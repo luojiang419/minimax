@@ -1,0 +1,178 @@
+const invoke = window.__TAURI__.core.invoke;
+
+const els = {
+  statusPill: document.querySelector("#statusPill"),
+  pidText: document.querySelector("#pidText"),
+  addressText: document.querySelector("#addressText"),
+  startBtn: document.querySelector("#startBtn"),
+  stopBtn: document.querySelector("#stopBtn"),
+  restartBtn: document.querySelector("#restartBtn"),
+  openBtn: document.querySelector("#openBtn"),
+  copyBtn: document.querySelector("#copyBtn"),
+  logBtn: document.querySelector("#logBtn"),
+  messageText: document.querySelector("#messageText"),
+  uptimeText: document.querySelector("#uptimeText"),
+  readyText: document.querySelector("#readyText"),
+  nodesText: document.querySelector("#nodesText"),
+  managedText: document.querySelector("#managedText"),
+  resourceTime: document.querySelector("#resourceTime"),
+  cpuText: document.querySelector("#cpuText"),
+  cpuBar: document.querySelector("#cpuBar"),
+  memoryText: document.querySelector("#memoryText"),
+  memoryBar: document.querySelector("#memoryBar"),
+  diskText: document.querySelector("#diskText"),
+  diskBar: document.querySelector("#diskBar"),
+  gpuText: document.querySelector("#gpuText"),
+  gpuBar: document.querySelector("#gpuBar"),
+  addressList: document.querySelector("#addressList")
+};
+
+let latestStatus = null;
+
+function setBusy(busy) {
+  for (const button of [els.startBtn, els.stopBtn, els.restartBtn]) {
+    button.disabled = busy;
+  }
+}
+
+function percentBar(bar, value) {
+  const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  bar.style.width = `${percent}%`;
+}
+
+function fmtPercent(value) {
+  return Number.isFinite(value) ? `${value.toFixed(1)}%` : "-";
+}
+
+function fmtUptime(startedAtMs) {
+  if (!startedAtMs) return "运行：-";
+  const seconds = Math.max(0, Math.floor((Date.now() - Number(startedAtMs)) / 1000));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return `运行：${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}:${s
+    .toString()
+    .padStart(2, "0")}`;
+}
+
+function renderStatus(status) {
+  latestStatus = status;
+  els.statusPill.textContent = status.running ? "服务运行中" : "服务未运行";
+  els.statusPill.classList.toggle("running", status.running);
+  els.pidText.textContent = `PID：${status.pid ?? "-"}`;
+  els.addressText.textContent = status.web_url;
+  els.messageText.textContent = status.message;
+  els.managedText.textContent = status.managed ? "控制面板托管" : status.running ? "外部进程" : "未运行";
+  els.readyText.textContent = status.running ? "可连接" : "未连接";
+  els.uptimeText.textContent = fmtUptime(status.started_at_ms);
+
+  const nodeStatus = status.api_status?.h3_nodes;
+  if (!status.running) {
+    els.nodesText.textContent = "-";
+  } else if (nodeStatus?.ok) {
+    els.nodesText.textContent = "正常";
+  } else if (Array.isArray(nodeStatus?.missing) && nodeStatus.missing.length) {
+    els.nodesText.textContent = nodeStatus.missing[0];
+  } else {
+    els.nodesText.textContent = "检查中";
+  }
+}
+
+function renderResources(resources) {
+  if (!resources) {
+    els.resourceTime.textContent = "服务未运行";
+    for (const [text, bar] of [
+      [els.cpuText, els.cpuBar],
+      [els.memoryText, els.memoryBar],
+      [els.diskText, els.diskBar],
+      [els.gpuText, els.gpuBar]
+    ]) {
+      text.textContent = "-";
+      percentBar(bar, 0);
+    }
+    return;
+  }
+
+  const cpu = resources.cpu?.percent;
+  const mem = resources.memory?.percent;
+  const disk = resources.disk?.percent;
+  const gpu = resources.gpu?.[0];
+
+  els.cpuText.textContent = fmtPercent(cpu);
+  percentBar(els.cpuBar, cpu);
+  els.memoryText.textContent = resources.memory
+    ? `${fmtPercent(mem)} · ${resources.memory.used_gb}/${resources.memory.total_gb} GB`
+    : "-";
+  percentBar(els.memoryBar, mem);
+  els.diskText.textContent = resources.disk
+    ? `${fmtPercent(disk)} · ${resources.disk.used_gb}/${resources.disk.total_gb} GB`
+    : "-";
+  percentBar(els.diskBar, disk);
+  els.gpuText.textContent = gpu
+    ? `${fmtPercent(gpu.percent)} · ${gpu.memory_used_gb}/${gpu.memory_total_gb} GB · ${gpu.temperature}°C`
+    : "未检测到 NVIDIA GPU";
+  percentBar(els.gpuBar, gpu?.memory_percent);
+  els.resourceTime.textContent = new Date().toLocaleTimeString();
+}
+
+async function refreshStatus() {
+  try {
+    renderStatus(await invoke("service_status"));
+    renderResources(await invoke("system_resources"));
+  } catch (err) {
+    els.messageText.textContent = String(err);
+    els.statusPill.textContent = "控制面板异常";
+    els.statusPill.classList.remove("running");
+  }
+}
+
+async function refreshAddresses() {
+  try {
+    const addresses = await invoke("copyable_addresses");
+    els.addressList.innerHTML = "";
+    for (const address of addresses) {
+      const button = document.createElement("button");
+      button.className = "address-item";
+      button.textContent = address;
+      button.addEventListener("click", () => navigator.clipboard.writeText(address));
+      els.addressList.append(button);
+    }
+  } catch {
+    els.addressList.textContent = "地址读取失败";
+  }
+}
+
+async function runCommand(command) {
+  setBusy(true);
+  try {
+    const result = await invoke(command);
+    els.messageText.textContent = result.message;
+    renderStatus(result.status);
+    renderResources(await invoke("system_resources"));
+    await refreshAddresses();
+  } catch (err) {
+    els.messageText.textContent = String(err);
+  } finally {
+    setBusy(false);
+  }
+}
+
+els.startBtn.addEventListener("click", () => runCommand("start_service"));
+els.stopBtn.addEventListener("click", () => runCommand("stop_service"));
+els.restartBtn.addEventListener("click", () => runCommand("restart_service"));
+els.openBtn.addEventListener("click", () => invoke("open_workbench"));
+els.logBtn.addEventListener("click", () => invoke("open_service_log"));
+els.copyBtn.addEventListener("click", async () => {
+  const text = latestStatus?.web_url || "http://127.0.0.1:7860";
+  await navigator.clipboard.writeText(text);
+  els.messageText.textContent = "地址已复制";
+});
+
+refreshStatus();
+refreshAddresses();
+setInterval(refreshStatus, 1500);
+setInterval(() => {
+  if (latestStatus?.running) {
+    els.uptimeText.textContent = fmtUptime(latestStatus.started_at_ms);
+  }
+}, 1000);

@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from app.job_store import JobStore
+from app.jobs import JobManager
+
+
+REQUEST = {
+    "mode": "keyframes",
+    "prompt": "A bird flies over a quiet lake.",
+    "resolution": "0.2MP 16:9 - 608x352",
+    "duration": 2,
+    "steps": 12,
+    "seed": 123,
+}
+
+
+class FakeLibrary:
+    def __init__(self, items: list[dict] | None = None) -> None:
+        self.items = items or []
+
+    def list_videos(self, offset: int, limit: int, order: str) -> dict:
+        ordered = self.items if order == "asc" else list(reversed(self.items))
+        page = ordered[offset:offset + limit]
+        next_offset = offset + len(page)
+        return {
+            "items": page,
+            "total": len(ordered),
+            "offset": offset,
+            "limit": limit,
+            "next_offset": next_offset,
+            "has_more": next_offset < len(ordered),
+            "order": order,
+        }
+
+
+class JobPersistenceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = Path(self.temp_dir.name) / "jobs.sqlite3"
+        self.managers: list[JobManager] = []
+
+    def tearDown(self) -> None:
+        for manager in self.managers:
+            manager._executor.shutdown(wait=False, cancel_futures=True)
+        self.temp_dir.cleanup()
+
+    def manager(self) -> JobManager:
+        manager = JobManager(store=JobStore(self.database), migrate_legacy=False)
+        self.managers.append(manager)
+        return manager
+
+    def test_created_job_is_written_before_background_submission(self) -> None:
+        manager = self.manager()
+        with patch.object(manager._executor, "submit") as submit:
+            job = manager.create(REQUEST)
+
+        stored = JobStore(self.database).get(job.id)
+        self.assertEqual(stored["status"], "queued")
+        self.assertEqual(stored["prompt"], REQUEST["prompt"])
+        submit.assert_called_once()
+
+    def test_restart_can_query_job_and_marks_unfinished_task_as_error(self) -> None:
+        manager = self.manager()
+        with patch.object(manager._executor, "submit"):
+            job = manager.create(REQUEST)
+
+        restarted = self.manager()
+        restored = restarted.get(job.id)
+
+        self.assertEqual(restored.id, job.id)
+        self.assertEqual(restored.status, "error")
+        self.assertIn("服务重启", restored.message)
+
+    def test_status_updates_and_reference_lists_survive_restart(self) -> None:
+        manager = self.manager()
+        request = {**REQUEST, "first_frame": "h3_refs/first.png"}
+        with patch.object(manager._executor, "submit"):
+            job = manager.create(request)
+        manager._update(
+            job.id,
+            status="done",
+            message="生成完成",
+            output="/outputs/result.mp4",
+            completed_at=300.0,
+            elapsed_seconds=120.0,
+        )
+
+        restored = self.manager().get(job.id)
+
+        self.assertEqual(restored.status, "done")
+        self.assertEqual(restored.output, "/outputs/result.mp4")
+        self.assertEqual(restored.first_frame, "h3_refs/first.png")
+
+    def test_cancel_status_is_persisted(self) -> None:
+        manager = self.manager()
+        with patch.object(manager._executor, "submit"):
+            job = manager.create(REQUEST)
+
+        manager.cancel(job.id)
+        restored = JobStore(self.database).get(job.id)
+
+        self.assertEqual(restored["status"], "canceled")
+        self.assertIsNotNone(restored["completed_at"])
+
+    def test_legacy_metadata_and_orphan_video_ids_are_migrated_once(self) -> None:
+        library = FakeLibrary([
+            {
+                "id": "original-job-id",
+                "output": "/outputs/recent.mp4",
+                "filename": "recent.mp4",
+                "prompt": "recent prompt",
+                "created_at": 100.0,
+                "completed_at": 200.0,
+            },
+            {
+                "id": "file:old.mp4",
+                "output": "/outputs/old.mp4",
+                "filename": "old.mp4",
+                "created_at": 50.0,
+                "has_metadata": False,
+            },
+        ])
+
+        first = JobManager(store=JobStore(self.database), library=library)
+        second = JobManager(store=JobStore(self.database), library=library)
+        self.managers.extend([first, second])
+
+        history = JobStore(self.database).list(limit=100)
+        self.assertEqual(history["total"], 2)
+        self.assertEqual(JobStore(self.database).get("original-job-id")["prompt"], "recent prompt")
+        self.assertEqual(JobStore(self.database).get("file:old.mp4")["status"], "done")
+
+
+if __name__ == "__main__":
+    unittest.main()

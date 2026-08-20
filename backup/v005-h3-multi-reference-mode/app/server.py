@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+from dataclasses import asdict
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image
+
+from .config import COMFY_INPUT_DIR, WEB_DIR, WEB_OUTPUT_DIR, WEB_PORT
+from .h3_workflow import RESOLUTION_PRESETS
+from .jobs import JobManager
+
+WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+REFERENCE_INPUT_DIR = COMFY_INPUT_DIR / "h3_refs"
+REFERENCE_INPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(title="MiniMax H3 Local Web")
+jobs = JobManager()
+
+app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
+app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/api/config")
+def config() -> dict:
+    return {
+        "resolutions": list(RESOLUTION_PRESETS.keys()),
+        "defaults": {
+            "resolution": "0.2MP 16:9 - 608x352",
+            "duration": 2,
+            "steps": 12,
+        },
+    }
+
+
+@app.get("/api/status")
+def status() -> dict:
+    return jobs.status_summary()
+
+
+@app.post("/api/generate")
+def generate(payload: dict) -> dict:
+    try:
+        job = jobs.create(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return asdict(job)
+
+
+@app.post("/api/generate-upload")
+async def generate_upload(
+    prompt: str = Form(...),
+    mode: str = Form("keyframes"),
+    resolution: str = Form("0.2MP 16:9 - 608x352"),
+    duration: float = Form(2),
+    steps: int = Form(12),
+    seed: str = Form(""),
+    first_frame: UploadFile | None = File(None),
+    last_frame: UploadFile | None = File(None),
+    reference_images: list[UploadFile] | None = File(None),
+) -> dict:
+    payload = {
+        "mode": mode,
+        "prompt": prompt,
+        "resolution": resolution,
+        "duration": duration,
+        "steps": steps,
+        "seed": seed,
+    }
+    if first_frame and first_frame.filename:
+        payload["first_frame"] = await _save_reference_image(first_frame, "first")
+    if last_frame and last_frame.filename:
+        payload["last_frame"] = await _save_reference_image(last_frame, "last")
+    saved_reference_images = []
+    for image in reference_images or []:
+        if image and image.filename:
+            if len(saved_reference_images) >= 9:
+                raise HTTPException(status_code=400, detail="多参考图最多支持 9 张")
+            saved_reference_images.append(await _save_reference_image(image, "ref"))
+    if saved_reference_images:
+        payload["reference_images"] = saved_reference_images
+    try:
+        job = jobs.create(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return asdict(job)
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str) -> dict:
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    data = asdict(job)
+    if data.get("error"):
+        data["error"] = data["error"].splitlines()[0]
+    return data
+
+
+@app.get("/api/works")
+def works() -> dict:
+    return {"items": jobs.list_works()}
+
+
+@app.delete("/api/works/{work_id}")
+def delete_work(work_id: str) -> dict:
+    if not jobs.delete_work(work_id):
+        raise HTTPException(status_code=404, detail="作品不存在")
+    return {"ok": True}
+
+
+async def _save_reference_image(upload: UploadFile, prefix: str) -> str:
+    suffix = Path(upload.filename or "").suffix.lower()
+    if suffix not in {".png", ".jpg", ".jpeg", ".webp"}:
+        raise HTTPException(status_code=400, detail="参考图只支持 png、jpg、jpeg、webp")
+
+    safe_name = f"{prefix}_{uuid4().hex}{suffix}"
+    target = REFERENCE_INPUT_DIR / safe_name
+    content = await upload.read()
+    if len(content) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="参考图不能超过 20MB")
+    target.write_bytes(content)
+
+    try:
+        with Image.open(target) as img:
+            img.verify()
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="参考图不是有效图片") from exc
+
+    return f"h3_refs/{safe_name}"
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run("app.server:app", host="127.0.0.1", port=WEB_PORT, reload=False)
+
+
+if __name__ == "__main__":
+    main()

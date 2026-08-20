@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MiniMax H3 本地生成</title>
+    <link rel="stylesheet" href="/assets/styles.css?v=20260813-reference-video" />
+  </head>
+  <body data-mobile-section="create">
+    <main class="shell">
+      <section class="panel controls" data-mobile-section="create">
+        <div class="title-row">
+          <div>
+            <h1>MiniMax H3</h1>
+            <p id="statusText">正在检测本地后端...</p>
+          </div>
+          <button id="refreshStatus" title="刷新状态">刷新</button>
+        </div>
+
+        <div class="controls-content">
+        <details class="parameters-disclosure">
+          <summary>生成参数</summary>
+          <div class="grid">
+            <label>
+              <span>分辨率</span>
+              <select id="resolution"></select>
+            </label>
+            <label>
+              <span>时长（秒）</span>
+              <input id="duration" type="number" min="1" max="15" step="0.5" value="2" />
+            </label>
+            <label>
+              <span>Steps</span>
+              <input id="steps" type="number" min="4" max="30" step="1" value="12" />
+            </label>
+            <label>
+              <span>Seed</span>
+              <input id="seed" type="text" placeholder="留空随机" />
+            </label>
+          </div>
+        </details>
+
+        <label>
+          <span>提示词</span>
+          <textarea id="prompt" rows="13" placeholder="描述画面、镜头、动作和音效。"></textarea>
+        </label>
+
+        <div class="mode-tabs" role="group" aria-label="生成模式">
+          <button class="mode-tab active" type="button" data-mode="references">多参考素材</button>
+          <button class="mode-tab" type="button" data-mode="keyframes">首尾帧</button>
+        </div>
+
+        <div id="keyframePanel" class="upload-grid" hidden>
+          <div class="upload-field">
+            <span>首帧参考图</span>
+            <button id="firstUploadBox" class="upload-box" type="button" aria-label="选择首帧参考图">
+              <img id="firstPreview" alt="" hidden />
+              <span class="upload-placeholder">点击或拖入图片</span>
+            </button>
+            <button id="firstRemove" class="upload-remove" type="button" title="移除首帧参考图" hidden>移除</button>
+            <input id="firstFrame" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+          <div class="upload-field">
+            <span>尾帧参考图</span>
+            <button id="lastUploadBox" class="upload-box" type="button" aria-label="选择尾帧参考图">
+              <img id="lastPreview" alt="" hidden />
+              <span class="upload-placeholder">点击或拖入图片</span>
+            </button>
+            <button id="lastRemove" class="upload-remove" type="button" title="移除尾帧参考图" hidden>移除</button>
+            <input id="lastFrame" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+        </div>
+
+        <div id="referencePanel" class="reference-panel">
+          <section class="reference-group" aria-labelledby="referenceImageTitle">
+            <div class="reference-group-head">
+              <strong id="referenceImageTitle">参考图片</strong>
+              <span>最多 9 张</span>
+            </div>
+            <div id="referenceGrid" class="reference-grid"></div>
+            <button id="addReference" class="secondary" type="button">添加参考图</button>
+            <p id="referenceHint" class="field-hint">提示词中使用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 引用。</p>
+          </section>
+          <section class="reference-group" aria-labelledby="referenceVideoTitle">
+            <div class="reference-group-head">
+              <strong id="referenceVideoTitle">参考视频</strong>
+              <span>最多 3 个</span>
+            </div>
+            <div id="referenceVideoGrid" class="reference-grid"></div>
+            <button id="addReferenceVideo" class="secondary" type="button">添加参考视频</button>
+            <p id="referenceVideoHint" class="field-hint">支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 &lt;Video 1&gt; 引用，视频内音轨会自动配对为 &lt;Audio N&gt;。</p>
+          </section>
+        </div>
+
+        </div>
+
+        <button id="generate" class="primary">开始生成</button>
+      </section>
+
+      <section class="panel preview-panel" data-mobile-section="output">
+        <div class="output-head">
+          <h2>输出</h2>
+          <span id="jobText">暂无任务</span>
+        </div>
+        <div class="wait-row">
+          <span id="timerText">等待生成中</span>
+          <span id="comfortText">低显存 H3 正在分段换入模型，页面可保持打开。</span>
+        </div>
+        <div class="stage">
+          <video id="video" controls playsinline hidden></video>
+          <span id="swipeFeedback" class="swipe-feedback" hidden aria-live="polite"></span>
+          <div id="emptyState">生成完成后，视频会显示在这里。</div>
+          <div id="waitingState" class="waiting-state" hidden aria-live="polite">
+            <span class="wait-spinner wait-spinner-large" aria-hidden="true"></span>
+            <strong id="stageStatus">等待生成中</strong>
+            <span id="waitTipText">正在等待 H3 接手任务，页面保持打开即可。</span>
+            <span class="waiting-placeholder" aria-hidden="true"></span>
+          </div>
+        </div>
+        <a id="download" class="download" hidden>下载视频</a>
+      </section>
+
+      <section class="panel works-panel" data-mobile-section="works">
+        <div class="resource-panel" aria-live="polite">
+          <div class="resource-head">
+            <h2>系统资源</h2>
+            <span id="resourceUpdated">等待刷新</span>
+          </div>
+          <div id="resourceGrid" class="resource-grid">
+            <div class="resource-card">
+              <span>CPU</span>
+              <strong id="cpuUsage">--</strong>
+            </div>
+            <div class="resource-card">
+              <span>内存</span>
+              <strong id="memoryUsage">--</strong>
+            </div>
+            <div class="resource-card">
+              <span>磁盘</span>
+              <strong id="diskUsage">--</strong>
+            </div>
+            <div class="resource-card">
+              <span>GPU</span>
+              <strong id="gpuUsage">--</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="works-head">
+          <h2>作品管理</h2>
+          <div class="works-head-actions">
+            <button id="showAllVideos" type="button" title="全屏查看全部视频">全部视频</button>
+            <button id="refreshWorks" type="button" title="刷新作品">刷新</button>
+          </div>
+        </div>
+        <div id="works" class="works"></div>
+      </section>
+    </main>
+
+    <nav class="mobile-dock" aria-label="移动端功能区">
+      <button class="mobile-dock-button active" type="button" data-mobile-target="create" aria-pressed="true">
+        <span class="dock-icon dock-create" aria-hidden="true"></span>
+        <span>生成</span>
+      </button>
+      <button class="mobile-dock-button" type="button" data-mobile-target="output" aria-pressed="false">
+        <span class="dock-icon dock-output" aria-hidden="true"></span>
+        <span>输出</span>
+      </button>
+      <button class="mobile-dock-button" type="button" data-mobile-target="works" aria-pressed="false">
+        <span class="dock-icon dock-works" aria-hidden="true"></span>
+        <span>作品</span>
+      </button>
+    </nav>
+
+    <div id="workMenuLayer" class="work-menu-layer" hidden></div>
+
+    <section id="allVideosModal" class="all-videos-modal" role="dialog" aria-modal="true" aria-labelledby="allVideosTitle" hidden>
+      <header class="all-videos-head">
+        <div>
+          <h2 id="allVideosTitle">全部视频</h2>
+          <span id="allVideosCount" class="all-videos-count">共 0 个视频</span>
+        </div>
+        <div class="all-videos-actions">
+          <div class="sort-switch" role="group" aria-label="视频显示顺序">
+            <button class="sort-button active" type="button" data-video-order="desc" aria-pressed="true">降序</button>
+            <button class="sort-button" type="button" data-video-order="asc" aria-pressed="false">顺序</button>
+          </div>
+          <button id="closeAllVideos" class="all-videos-close" type="button" aria-label="关闭全部视频">关闭</button>
+        </div>
+      </header>
+      <div id="allVideosContent" class="all-videos-content" tabindex="0" aria-label="全部视频列表">
+        <div class="all-videos-empty">正在读取视频...</div>
+      </div>
+    </section>
+
+    <script src="/assets/app.js?v=20260813-reference-video"></script>
+  </body>
+</html>

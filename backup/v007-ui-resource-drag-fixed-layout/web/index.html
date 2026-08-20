@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MiniMax H3 本地生成</title>
+    <link rel="stylesheet" href="/assets/styles.css?v=20260805-fixed-workbench" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="panel controls">
+        <div class="title-row">
+          <div>
+            <h1>MiniMax H3</h1>
+            <p id="statusText">正在检测本地后端...</p>
+          </div>
+          <button id="refreshStatus" title="刷新状态">刷新</button>
+        </div>
+
+        <label>
+          <span>提示词</span>
+          <textarea id="prompt" rows="13" placeholder="描述画面、镜头、动作和音效。"></textarea>
+        </label>
+
+        <div class="mode-tabs" role="group" aria-label="生成模式">
+          <button class="mode-tab active" type="button" data-mode="keyframes">首尾帧</button>
+          <button class="mode-tab" type="button" data-mode="references">多参考图</button>
+        </div>
+
+        <div id="keyframePanel" class="upload-grid">
+          <div class="upload-field">
+            <span>首帧参考图</span>
+            <button id="firstUploadBox" class="upload-box" type="button" aria-label="选择首帧参考图">
+              <img id="firstPreview" alt="" hidden />
+              <span class="upload-placeholder">点击或拖入图片</span>
+            </button>
+            <button id="firstRemove" class="upload-remove" type="button" title="移除首帧参考图" hidden>移除</button>
+            <input id="firstFrame" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+          <div class="upload-field">
+            <span>尾帧参考图</span>
+            <button id="lastUploadBox" class="upload-box" type="button" aria-label="选择尾帧参考图">
+              <img id="lastPreview" alt="" hidden />
+              <span class="upload-placeholder">点击或拖入图片</span>
+            </button>
+            <button id="lastRemove" class="upload-remove" type="button" title="移除尾帧参考图" hidden>移除</button>
+            <input id="lastFrame" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+        </div>
+
+        <div id="referencePanel" class="reference-panel" hidden>
+          <div id="referenceGrid" class="reference-grid"></div>
+          <button id="addReference" class="secondary" type="button">添加参考图</button>
+          <p id="referenceHint" class="field-hint">至少上传 1 张参考图，最多 9 张；提示词中用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 引用。</p>
+        </div>
+
+        <div class="grid">
+          <label>
+            <span>分辨率</span>
+            <select id="resolution"></select>
+          </label>
+          <label>
+            <span>时长（秒）</span>
+            <input id="duration" type="number" min="1" max="15" step="0.5" value="2" />
+          </label>
+          <label>
+            <span>Steps</span>
+            <input id="steps" type="number" min="4" max="30" step="1" value="12" />
+          </label>
+          <label>
+            <span>Seed</span>
+            <input id="seed" type="text" placeholder="留空随机" />
+          </label>
+        </div>
+
+        <button id="generate" class="primary">开始生成</button>
+      </section>
+
+      <section class="panel preview-panel">
+        <div class="output-head">
+          <h2>输出</h2>
+          <span id="jobText">暂无任务</span>
+        </div>
+        <div class="wait-row">
+          <span id="timerText">等待计时 00:00</span>
+          <span id="comfortText">低显存 H3 正在分段换入模型，页面可保持打开。</span>
+        </div>
+        <div class="stage">
+          <video id="video" controls hidden></video>
+          <div id="emptyState">生成完成后，视频会显示在这里。</div>
+        </div>
+        <a id="download" class="download" hidden>下载视频</a>
+      </section>
+
+      <section class="panel works-panel">
+        <div class="resource-panel" aria-live="polite">
+          <div class="resource-head">
+            <h2>系统资源</h2>
+            <span id="resourceUpdated">等待刷新</span>
+          </div>
+          <div id="resourceGrid" class="resource-grid">
+            <div class="resource-card">
+              <span>CPU</span>
+              <strong id="cpuUsage">--</strong>
+            </div>
+            <div class="resource-card">
+              <span>内存</span>
+              <strong id="memoryUsage">--</strong>
+            </div>
+            <div class="resource-card">
+              <span>磁盘</span>
+              <strong id="diskUsage">--</strong>
+            </div>
+            <div class="resource-card">
+              <span>GPU</span>
+              <strong id="gpuUsage">--</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="works-head">
+          <h2>作品管理</h2>
+          <button id="refreshWorks" title="刷新作品">刷新</button>
+        </div>
+        <div id="works" class="works"></div>
+      </section>
+    </main>
+
+    <script src="/assets/app.js?v=20260805-fixed-workbench"></script>
+  </body>
+</html>

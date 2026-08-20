@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import subprocess
+import threading
+import time
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from app.comfy_client import ComfyClient, ComfyError
+from app.process_lock import InterProcessLock
+
+
+class ComfySingleInstanceTests(unittest.TestCase):
+    def test_background_start_is_idempotent_while_running(self) -> None:
+        client = ComfyClient()
+        release = threading.Event()
+
+        def ensure_running() -> None:
+            release.wait(timeout=1)
+
+        with (
+            patch.object(client, "ensure_running", side_effect=ensure_running) as ensure,
+            patch.object(client, "check_h3_nodes", return_value={"ok": True, "missing": []}),
+        ):
+            first = client.request_start()
+            second = client.request_start()
+            self.assertEqual(first["attempt"], second["attempt"])
+            self.assertEqual(second["state"], "starting")
+            release.set()
+            client._startup_future.result(timeout=1)
+
+        ensure.assert_called_once_with()
+        self.assertEqual(client.startup_status()["state"], "ready")
+
+    def test_background_start_failure_is_reported_without_raising_to_caller(self) -> None:
+        client = ComfyClient()
+        with patch.object(client, "ensure_running", side_effect=ComfyError("port busy")):
+            response = client.request_start()
+            client._startup_future.result(timeout=1)
+
+        self.assertEqual(response["state"], "starting")
+        status = client.startup_status()
+        self.assertEqual(status["state"], "failed")
+        self.assertEqual(status["error"], "port busy")
+
+    def test_interprocess_lock_serializes_callers(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "comfy-start.lock"
+            entered = []
+
+            def hold_lock(name: str, delay: float) -> None:
+                with InterProcessLock(path, timeout_seconds=1):
+                    entered.append(name)
+                    time.sleep(delay)
+
+            first = threading.Thread(target=hold_lock, args=("first", 0.05))
+            second = threading.Thread(target=hold_lock, args=("second", 0))
+            first.start()
+            time.sleep(0.01)
+            second.start()
+            first.join()
+            second.join()
+
+        self.assertEqual(entered, ["first", "second"])
+
+    def test_existing_listener_is_never_restarted_when_health_check_times_out(self) -> None:
+        client = ComfyClient()
+        with (
+            patch.object(client, "_is_ready", return_value=False),
+            patch("app.comfy_client._is_tcp_port_in_use", return_value=True),
+            patch.object(client, "_wait_until_ready", side_effect=ComfyError("busy")) as wait,
+            patch("app.comfy_client.subprocess.Popen") as popen,
+        ):
+            with self.assertRaisesRegex(ComfyError, "busy"):
+                client._ensure_running_locked()
+
+        wait.assert_called_once_with()
+        popen.assert_not_called()
+
+    def test_live_owned_process_is_reused(self) -> None:
+        client = ComfyClient()
+        process = MagicMock(spec=subprocess.Popen)
+        process.poll.return_value = None
+        client._process = process
+        with (
+            patch.object(client, "_is_ready", return_value=False),
+            patch.object(client, "_wait_until_ready") as wait,
+            patch("app.comfy_client.subprocess.Popen") as popen,
+        ):
+            client._ensure_running_locked()
+
+        wait.assert_called_once_with(process)
+        popen.assert_not_called()
+
+    def test_concurrent_calls_in_one_process_spawn_once(self) -> None:
+        client = ComfyClient()
+        ready = threading.Event()
+        process = MagicMock(spec=subprocess.Popen)
+        process.poll.return_value = None
+        spawn_count = 0
+
+        def is_ready() -> bool:
+            return ready.is_set()
+
+        def spawn(*args, **kwargs):
+            nonlocal spawn_count
+            spawn_count += 1
+            return process
+
+        def wait_until_ready(_process=None) -> None:
+            time.sleep(0.02)
+            ready.set()
+
+        with (
+            patch.object(client, "_is_ready", side_effect=is_ready),
+            patch.object(client, "_wait_until_ready", side_effect=wait_until_ready),
+            patch("app.comfy_client._is_tcp_port_in_use", return_value=False),
+            patch("app.comfy_client.COMFY_DIR") as comfy_dir,
+            patch("app.comfy_client.InterProcessLock"),
+            patch("app.comfy_client.open", MagicMock()),
+            patch("app.comfy_client.subprocess.Popen", side_effect=spawn),
+        ):
+            comfy_dir.__truediv__.return_value.exists.return_value = True
+            threads = [threading.Thread(target=client.ensure_running) for _ in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+        self.assertEqual(spawn_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

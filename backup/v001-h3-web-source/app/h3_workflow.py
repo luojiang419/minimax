@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+
+from .config import AUDIO_VAE_MODEL, DIFFUSION_MODEL, TEXT_ENCODER_MODEL, VIDEO_VAE_MODEL
+
+
+RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
+    "0.2MP 16:9 - 608x352": (608, 352),
+    "0.3MP 16:9 - 736x416": (736, 416),
+    "0.4MP 16:9 - 864x480": (864, 480),
+    "0.5MP 16:9 - 960x544": (960, 544),
+    "0.6MP 16:9 - 1056x608": (1056, 608),
+    "0.2MP 9:16 - 352x608": (352, 608),
+    "0.3MP 9:16 - 416x736": (416, 736),
+    "0.4MP 9:16 - 480x864": (480, 864),
+    "Square 512x512": (512, 512),
+}
+
+
+@dataclass(frozen=True)
+class H3Request:
+    prompt: str
+    resolution: str
+    duration: float
+    steps: int
+    seed: int | None
+
+
+def duration_to_frame_length(duration: float) -> int:
+    base = max(5, round(duration * 24))
+    return base + (5 - (base % 17)) % 17
+
+
+def sanitize_request(data: dict) -> H3Request:
+    prompt = str(data.get("prompt", "")).strip()
+    if not prompt:
+        raise ValueError("提示词不能为空")
+
+    resolution = str(data.get("resolution") or "0.2MP 16:9 - 608x352")
+    if resolution not in RESOLUTION_PRESETS:
+        raise ValueError("分辨率预设不受支持")
+
+    duration = float(data.get("duration", 2.0))
+    if duration < 1 or duration > 15:
+        raise ValueError("H3 时长建议在 1 到 15 秒之间")
+
+    steps = int(data.get("steps", 12))
+    if steps < 4 or steps > 30:
+        raise ValueError("steps 需要在 4 到 30 之间")
+
+    raw_seed = data.get("seed")
+    seed = None if raw_seed in (None, "", "random") else int(raw_seed)
+    if seed is None or seed < 0:
+        seed = random.randint(1, 2**63 - 1)
+
+    return H3Request(prompt=prompt, resolution=resolution, duration=duration, steps=steps, seed=seed)
+
+
+def build_prompt(req: H3Request) -> dict:
+    width, height = RESOLUTION_PRESETS[req.resolution]
+    length = duration_to_frame_length(req.duration)
+
+    return {
+        "6": {
+            "class_type": "UNETLoader",
+            "inputs": {
+                "unet_name": DIFFUSION_MODEL,
+                "weight_dtype": "default",
+            },
+        },
+        "13": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+                "clip_name": TEXT_ENCODER_MODEL,
+                "type": "minimax",
+                "device": "default",
+            },
+        },
+        "11": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": VIDEO_VAE_MODEL},
+        },
+        "24": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": AUDIO_VAE_MODEL},
+        },
+        "104": {
+            "class_type": "MiniMaxH3ImageToVideo",
+            "inputs": {
+                "clip": ["13", 0],
+                "vae": ["11", 0],
+                "prompt": req.prompt,
+                "width": width,
+                "height": height,
+                "length": length,
+            },
+        },
+        "15": {
+            "class_type": "RandomNoise",
+            "inputs": {"noise_seed": req.seed},
+        },
+        "17": {
+            "class_type": "KSamplerSelect",
+            "inputs": {"sampler_name": "res_multistep"},
+        },
+        "9": {
+            "class_type": "BasicScheduler",
+            "inputs": {
+                "model": ["6", 0],
+                "scheduler": "simple",
+                "steps": req.steps,
+                "denoise": 1.0,
+            },
+        },
+        "16": {
+            "class_type": "BasicGuider",
+            "inputs": {
+                "model": ["6", 0],
+                "conditioning": ["104", 0],
+            },
+        },
+        "14": {
+            "class_type": "SamplerCustomAdvanced",
+            "inputs": {
+                "noise": ["15", 0],
+                "guider": ["16", 0],
+                "sampler": ["17", 0],
+                "sigmas": ["9", 0],
+                "latent_image": ["104", 1],
+            },
+        },
+        "10": {
+            "class_type": "VAEDecode",
+            "inputs": {
+                "samples": ["14", 0],
+                "vae": ["11", 0],
+            },
+        },
+        "23": {
+            "class_type": "VAEDecodeAudio",
+            "inputs": {
+                "samples": ["14", 0],
+                "vae": ["24", 0],
+            },
+        },
+        "91": {
+            "class_type": "CreateVideo",
+            "inputs": {
+                "images": ["10", 0],
+                "audio": ["23", 0],
+                "fps": 24,
+                "bit_depth": 8,
+            },
+        },
+        "92": {
+            "class_type": "SaveVideo",
+            "inputs": {
+                "video": ["91", 0],
+                "filename_prefix": "video/MiniMax_H3",
+                "format": "auto",
+                "codec": "auto",
+            },
+        },
+    }

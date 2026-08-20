@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+from threading import Lock
+
+from .config import COMFY_DIR, COMFY_HOST, COMFY_OUTPUT_DIR, COMFY_PORT, HF_ENDPOINT, LOG_DIR, WEB_OUTPUT_DIR
+
+
+class ComfyError(RuntimeError):
+    pass
+
+
+class ComfyClient:
+    def __init__(self) -> None:
+        self.base_url = f"http://{COMFY_HOST}:{COMFY_PORT}"
+        self._process: subprocess.Popen | None = None
+        self._lock = Lock()
+
+    def ensure_running(self) -> None:
+        if self._is_ready():
+            return
+
+        with self._lock:
+            if self._is_ready():
+                return
+            if not (COMFY_DIR / "main.py").exists():
+                raise ComfyError("未找到 vendor/ComfyUI/main.py，请先运行 scripts/prepare_env.ps1")
+
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            COMFY_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            log_file = open(LOG_DIR / "comfyui.log", "a", encoding="utf-8")
+            env = _clean_network_env()
+            command = [
+                sys.executable,
+                str(COMFY_DIR / "main.py"),
+                "--listen",
+                COMFY_HOST,
+                "--port",
+                str(COMFY_PORT),
+                "--lowvram",
+                "--disable-auto-launch",
+                "--output-directory",
+                str(COMFY_OUTPUT_DIR),
+            ]
+            self._process = subprocess.Popen(
+                command,
+                cwd=str(COMFY_DIR),
+                env=env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+            deadline = time.time() + 180
+            while time.time() < deadline:
+                if self._is_ready():
+                    return
+                if self._process.poll() is not None:
+                    raise ComfyError("ComfyUI 启动失败，请查看 logs/comfyui.log")
+                time.sleep(2)
+            raise ComfyError("ComfyUI 启动超时，请查看 logs/comfyui.log")
+
+    def check_h3_nodes(self) -> dict:
+        info = self._get_json("/object_info")
+        required = [
+            "MiniMaxH3ImageToVideo",
+            "UNETLoader",
+            "CLIPLoader",
+            "VAELoader",
+            "VAEDecodeAudio",
+            "CreateVideo",
+            "SaveVideo",
+        ]
+        missing = [name for name in required if name not in info]
+        return {"ok": not missing, "missing": missing}
+
+    def run_prompt(self, prompt: dict, timeout_seconds: int = 7200) -> Path:
+        self.ensure_running()
+        node_check = self.check_h3_nodes()
+        if not node_check["ok"]:
+            raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
+
+        started_at = time.time()
+        client_id = str(uuid.uuid4())
+        payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
+        response = self._post_json("/prompt", payload)
+        prompt_id = response.get("prompt_id")
+        if not prompt_id:
+            raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
+
+        deadline = time.time() + timeout_seconds
+        while time.time() < deadline:
+            history = self._get_json(f"/history/{prompt_id}")
+            if prompt_id in history:
+                if history[prompt_id].get("status", {}).get("status_str") == "error":
+                    raise ComfyError(f"H3 生成失败: {history[prompt_id].get('status')}")
+                return self._copy_latest_video(prompt_id, started_at)
+            time.sleep(5)
+        raise ComfyError("H3 生成超时")
+
+    def _copy_latest_video(self, prompt_id: str, started_at: float) -> Path:
+        WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        candidates = []
+        for suffix in ("*.mp4", "*.webm", "*.mov", "*.mkv"):
+            candidates.extend(COMFY_OUTPUT_DIR.rglob(suffix))
+        fresh = [p for p in candidates if p.stat().st_mtime >= started_at - 2]
+        if not fresh:
+            raise ComfyError("ComfyUI 已完成任务，但未找到视频输出文件")
+        source = max(fresh, key=lambda p: p.stat().st_mtime)
+        target = WEB_OUTPUT_DIR / f"{prompt_id}{source.suffix}"
+        shutil.copy2(source, target)
+        return target
+
+    def _is_ready(self) -> bool:
+        try:
+            self._get_json("/system_stats", timeout=3)
+            return True
+        except Exception:
+            return False
+
+    def _get_json(self, path: str, timeout: int = 20) -> dict:
+        with urllib.request.urlopen(self.base_url + path, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def _post_json(self, path: str, payload: bytes, timeout: int = 60) -> dict:
+        request = urllib.request.Request(
+            self.base_url + path,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise ComfyError(f"ComfyUI 请求失败: {detail}") from exc
+
+
+def _clean_network_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ]:
+        env.pop(key, None)
+    env["HF_ENDPOINT"] = HF_ENDPOINT
+    env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+    return env
+

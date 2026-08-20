@@ -1,0 +1,70 @@
+# MiniMax H3 本地 Web 生成器
+
+这是一个隐藏 ComfyUI 节点界面、只提供普通 Web 表单的 MiniMax H3 本地部署。
+
+## 功能
+
+- 文本生成视频
+- 首帧参考图上传
+- 尾帧参考图上传
+- 多参考素材模式：参考图 0-9 张、参考视频 0-3 个，二者至少提供一种
+- 参考视频内音轨自动与同编号视频配对，按 `<Video N>`、`<Audio N>` 引用
+- 生成等待计时
+- 历史作品管理、播放、下载、删除
+
+## 准备环境
+
+```powershell
+.\scripts\prepare_env.ps1
+```
+
+默认策略：
+
+- pip 依赖走清华源：`https://pypi.tuna.tsinghua.edu.cn/simple`
+- H3 模型优先走 ModelScope：`https://modelscope.cn`
+- H3 模型备选走 HF 国内镜像：`https://hf-mirror.com`
+- CUDA 版 PyTorch 走官方 CUDA wheel 源，原因是当前国内 cu128 wheel 源没有匹配包
+- 启动和下载脚本会清除 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`
+
+如果只想先安装依赖、不下载模型：
+
+```powershell
+.\scripts\prepare_env.ps1 -SkipModels
+```
+
+之后单独下载模型：
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\download_h3_models.py
+```
+
+## 启动
+
+```powershell
+.\scripts\start_web.ps1
+```
+
+打开：
+
+```text
+http://127.0.0.1:7860
+```
+
+## 当前 16GB 显存建议
+
+首次测试建议使用：
+
+- 分辨率：`0.2MP 16:9 - 608x352`
+- 时长：`2`
+- Steps：`8-12`
+
+H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型视频模型。
+
+参考图建议：
+
+- 支持 `png`、`jpg`、`jpeg`、`webp`
+- 单张不超过 `20MB`
+- 推荐参考图比例和当前分辨率预设一致
+- 多参考图模式下，提示词中建议明确引用 `<Picture 1>`、`<Picture 2>` 等编号
+- 参考视频支持 `mp4`、`mov`，单个不超过 `50MB`，时长 `2-15` 秒
+- 非 24 FPS 参考视频会在上传时自动转为 24 FPS；提示词中使用 `<Video 1>`、`<Video 2>` 引用

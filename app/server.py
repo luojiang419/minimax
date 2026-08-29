@@ -716,9 +716,10 @@ def _system_resources() -> dict:
         "gpu": gpu,
         "policy": {
             "vram_reserve_gb": reserve_gb,
+            "dynamic_vram_headroom_gb": reserve_gb,
             "model_residency": "pinned_system_ram_dynamic_vram",
             "disk_offload": False,
-            "description": "模型优先驻留系统内存，按需分段换入显存",
+            "description": "模型优先驻留系统内存；模型预算和 DynamicVRAM 外部压力余量均按预留值执行",
         },
     }
 

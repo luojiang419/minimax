@@ -151,7 +151,7 @@
             <label class="select-row select-row-copy">
               <span class="select-copy">
                 <strong>办公显存预留</strong>
-                <small>限制模型显存预算，为系统和其他软件保留显存；修改后重启服务生效。</small>
+                <small>限制模型显存预算并保留动态安全余量；不足时先释放后端 GPU 缓存，再判断其他软件占用。修改后重启服务生效。</small>
               </span>
               <select id="vramReserveSelect">
                 <option value="0">0 GB · 完全放开（挂机）</option>

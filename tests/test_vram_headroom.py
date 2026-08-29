@@ -38,11 +38,14 @@ class VramHeadroomSettingsTests(unittest.TestCase):
     def test_command_adds_or_removes_vram_reserve(self) -> None:
         with patch("app.comfy_client.comfy_vram_reserve_gb", return_value=2.0):
             command = _build_comfy_command()
-        self.assertEqual(command[-2:], ["--reserve-vram", "2"])
+        self.assertEqual(
+            command[-4:], ["--reserve-vram", "2", "--vram-headroom", "2"]
+        )
 
         with patch("app.comfy_client.comfy_vram_reserve_gb", return_value=0.0):
             command = _build_comfy_command()
         self.assertNotIn("--reserve-vram", command)
+        self.assertNotIn("--vram-headroom", command)
 
 
 if __name__ == "__main__":

@@ -245,8 +245,32 @@ class ComfyClient:
                 f"系统可用内存仅 {available_ram_gb:.1f}GB，已停止新任务以避免模型驻留内存触发分页"
             )
 
-        if not shutil.which("nvidia-smi"):
+        free_gb = self._nvidia_free_gb()
+        if free_gb is None or free_gb + 0.05 >= reserve_gb:
             return
+
+        # DynamicVRAM can keep model weights staged in RAM while releasing its
+        # own GPU cache. Give the backend a chance to do that before blaming
+        # another application for the missing office budget.
+        try:
+            self.free_memory()
+        except Exception:
+            pass
+        for _ in range(10):
+            time.sleep(0.5)
+            free_gb = self._nvidia_free_gb()
+            if free_gb is None or free_gb + 0.05 >= reserve_gb:
+                return
+
+        if free_gb is not None and free_gb + 0.05 < reserve_gb:
+            raise ComfyError(
+                f"GPU 当前空闲显存约 {free_gb:.1f}GB，低于办公预留 {reserve_gb:.1f}GB；"
+                "已暂停新任务，请关闭 GPU 占用程序或释放后端缓存后重试"
+            )
+
+    def _nvidia_free_gb(self) -> float | None:
+        if not shutil.which("nvidia-smi"):
+            return None
         command = [
             "nvidia-smi",
             "--query-gpu=memory.free",
@@ -256,13 +280,8 @@ class ComfyClient:
             result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
             free_mb = float(result.stdout.splitlines()[0].strip())
         except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-            return
-        free_gb = free_mb / 1024
-        if free_gb + 0.05 < reserve_gb:
-            raise ComfyError(
-                f"GPU 当前空闲显存约 {free_gb:.1f}GB，低于办公预留 {reserve_gb:.1f}GB；"
-                "已暂停新任务，请关闭 GPU 占用程序或释放后端缓存后重试"
-            )
+            return None
+        return free_mb / 1024
 
     def free_memory(self) -> dict:
         payload = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
@@ -350,6 +369,7 @@ def _build_comfy_command() -> list[str]:
     vram_reserve_gb = comfy_vram_reserve_gb()
     if vram_reserve_gb > 0:
         command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])
+        command.extend(["--vram-headroom", _format_cli_float(vram_reserve_gb)])
     return command
 
 

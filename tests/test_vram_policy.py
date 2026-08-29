@@ -41,14 +41,25 @@ class VramPolicyTests(unittest.TestCase):
         with (
             patch("app.comfy_client.comfy_vram_reserve_gb", return_value=2.0),
             patch("app.comfy_client.psutil.virtual_memory", return_value=SimpleNamespace(available=64 * 1024**3)),
-            patch("app.comfy_client.shutil.which", return_value="nvidia-smi"),
-            patch(
-                "app.comfy_client.subprocess.run",
-                return_value=SimpleNamespace(stdout="1536\n"),
-            ),
+            patch.object(client, "_nvidia_free_gb", return_value=1.5),
+            patch.object(client, "free_memory"),
+            patch("app.comfy_client.time.sleep"),
         ):
             with self.assertRaisesRegex(ComfyError, "低于办公预留"):
                 client._ensure_generation_budget()
+
+    def test_generation_guard_accepts_after_backend_releases_its_gpu_cache(self) -> None:
+        client = ComfyClient()
+        with (
+            patch("app.comfy_client.comfy_vram_reserve_gb", return_value=2.0),
+            patch("app.comfy_client.psutil.virtual_memory", return_value=SimpleNamespace(available=64 * 1024**3)),
+            patch.object(client, "_nvidia_free_gb", side_effect=[1.5, 2.1]),
+            patch.object(client, "free_memory") as free_memory,
+            patch("app.comfy_client.time.sleep"),
+        ):
+            client._ensure_generation_budget()
+
+        free_memory.assert_called_once_with()
 
 
 if __name__ == "__main__":

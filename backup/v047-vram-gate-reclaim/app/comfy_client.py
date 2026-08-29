@@ -1,0 +1,405 @@
+from __future__ import annotations
+
+import json
+import os
+import socket
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+from threading import Lock
+
+import psutil
+
+from .config import (
+    COMFY_DIR,
+    COMFY_HOST,
+    COMFY_OUTPUT_DIR,
+    COMFY_PORT,
+    HF_ENDPOINT,
+    LOG_DIR,
+    RUNTIME_DIR,
+    SAGE_ATTENTION_NODE_CLASS,
+    WEB_OUTPUT_DIR,
+    comfy_vram_reserve_gb,
+    sage_attention_enabled,
+)
+from .process_lock import InterProcessLock
+
+
+class ComfyError(RuntimeError):
+    pass
+
+
+class ComfyClient:
+    def __init__(self) -> None:
+        self.base_url = f"http://{COMFY_HOST}:{COMFY_PORT}"
+        self._process: subprocess.Popen | None = None
+        self._lock = Lock()
+        self._startup_lock = Lock()
+        self._startup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="comfy-start")
+        self._startup_future: Future | None = None
+        self._startup_attempt = 0
+        self._startup_state = {
+            "state": "stopped",
+            "message": "ComfyUI 尚未启动",
+            "attempt": 0,
+            "started_at": None,
+            "completed_at": None,
+            "error": None,
+            "h3_nodes": None,
+        }
+
+    def request_start(self) -> dict:
+        with self._startup_lock:
+            if self._startup_future is not None and not self._startup_future.done():
+                return dict(self._startup_state)
+
+            self._startup_attempt += 1
+            self._startup_state = {
+                "state": "starting",
+                "message": "正在确认 ComfyUI 单实例并启动后端",
+                "attempt": self._startup_attempt,
+                "started_at": time.time(),
+                "completed_at": None,
+                "error": None,
+                "h3_nodes": None,
+            }
+            self._startup_future = self._startup_executor.submit(self._start_in_background)
+            return dict(self._startup_state)
+
+    def startup_status(self) -> dict:
+        with self._startup_lock:
+            return dict(self._startup_state)
+
+    def _start_in_background(self) -> None:
+        try:
+            self.ensure_running()
+            self._update_startup_state(
+                state="checking_nodes",
+                message="ComfyUI 已连接，正在检查 H3 与 SageAttention 节点",
+            )
+            node_check = self.check_h3_nodes()
+            if not node_check["ok"]:
+                raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
+            self._update_startup_state(
+                state="ready",
+                message="ComfyUI 已启动，H3 与 SageAttention 节点可用",
+                completed_at=time.time(),
+                h3_nodes=node_check,
+            )
+        except Exception as exc:
+            self._update_startup_state(
+                state="failed",
+                message="ComfyUI 启动失败",
+                completed_at=time.time(),
+                error=str(exc),
+            )
+
+    def _update_startup_state(self, **changes) -> None:
+        with self._startup_lock:
+            self._startup_state.update(changes)
+
+    def ensure_running(self) -> None:
+        if self._is_ready():
+            return
+
+        with self._lock:
+            try:
+                with InterProcessLock(RUNTIME_DIR / "comfy-start.lock", timeout_seconds=185):
+                    self._ensure_running_locked()
+            except TimeoutError as exc:
+                raise ComfyError("等待其他进程启动 ComfyUI 超时，请查看后端状态") from exc
+
+    def _ensure_running_locked(self) -> None:
+        if self._is_ready():
+            return
+
+        if self._process is not None and self._process.poll() is None:
+            self._wait_until_ready(self._process)
+            return
+
+        if _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
+            self._wait_until_ready()
+            return
+
+        if not (COMFY_DIR / "main.py").exists():
+            raise ComfyError("未找到 vendor/ComfyUI/main.py，请先运行 scripts/prepare_env.ps1")
+
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        COMFY_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        log_file = open(LOG_DIR / "comfyui.log", "a", encoding="utf-8")
+        env = _clean_network_env()
+        command = _build_comfy_command()
+        try:
+            self._process = subprocess.Popen(
+                command,
+                cwd=str(COMFY_DIR),
+                env=env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+        finally:
+            log_file.close()
+        self._wait_until_ready(self._process)
+
+    def _wait_until_ready(self, process: subprocess.Popen | None = None) -> None:
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            if self._is_ready():
+                return
+            if process is not None and process.poll() is not None:
+                raise ComfyError("ComfyUI 启动失败，请查看 logs/comfyui.log")
+            time.sleep(2)
+        if process is None:
+            raise ComfyError("ComfyUI 端口已被占用但未响应；为避免重复实例，未再次启动")
+        raise ComfyError("ComfyUI 启动超时，请查看 logs/comfyui.log")
+
+    def probe(self) -> dict:
+        try:
+            self._get_json("/system_stats", timeout=3)
+            return {"ready": True, "state": "ready", "message": "ComfyUI 已就绪"}
+        except (TimeoutError, socket.timeout):
+            return {"ready": False, "state": "busy", "message": "ComfyUI 响应超时，可能正在生成或加载模型"}
+        except urllib.error.URLError as exc:
+            reason = getattr(exc, "reason", None)
+            if isinstance(reason, (TimeoutError, socket.timeout)):
+                return {"ready": False, "state": "busy", "message": "ComfyUI 响应超时，可能正在生成或加载模型"}
+            return {"ready": False, "state": "offline", "message": f"ComfyUI 未连接: {reason or exc}"}
+        except OSError as exc:
+            return {"ready": False, "state": "offline", "message": f"ComfyUI 未连接: {exc}"}
+        except Exception as exc:
+            return {"ready": False, "state": "unknown", "message": str(exc)}
+
+    def check_h3_nodes(self, require_sage_attention: bool | None = None) -> dict:
+        info = self._get_json("/object_info")
+        required = [
+            "MiniMaxH3ImageToVideo",
+            "MiniMaxH3ReferenceToVideo",
+            "UNETLoader",
+            "CLIPLoader",
+            "VAELoader",
+            "VAEDecodeAudio",
+            "CreateVideo",
+            "SaveVideo",
+        ]
+        if require_sage_attention is None:
+            require_sage_attention = sage_attention_enabled()
+        if require_sage_attention:
+            required.append(SAGE_ATTENTION_NODE_CLASS)
+        missing = [name for name in required if name not in info]
+        return {
+            "ok": not missing,
+            "missing": missing,
+            "sage_attention_enabled": require_sage_attention,
+            "sage_attention_ready": SAGE_ATTENTION_NODE_CLASS in info,
+        }
+
+    def run_prompt(self, prompt: dict, timeout_seconds: int = 7200) -> Path:
+        self.ensure_running()
+        self._ensure_generation_budget()
+        prompt_uses_sage_attention = any(
+            node.get("class_type") == SAGE_ATTENTION_NODE_CLASS for node in prompt.values()
+        )
+        node_check = self.check_h3_nodes(require_sage_attention=prompt_uses_sage_attention)
+        if not node_check["ok"]:
+            raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
+
+        started_at = time.time()
+        client_id = str(uuid.uuid4())
+        payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
+        response = self._post_json("/prompt", payload)
+        prompt_id = response.get("prompt_id")
+        if not prompt_id:
+            raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
+
+        deadline = time.time() + timeout_seconds
+        while time.time() < deadline:
+            try:
+                history = self._get_json(f"/history/{prompt_id}")
+            except (TimeoutError, socket.timeout, urllib.error.URLError, OSError):
+                time.sleep(5)
+                continue
+            if prompt_id in history:
+                if history[prompt_id].get("status", {}).get("status_str") == "error":
+                    raise ComfyError(f"H3 生成失败: {history[prompt_id].get('status')}")
+                return self._copy_latest_video(prompt_id, started_at)
+            time.sleep(5)
+        raise ComfyError("H3 生成超时")
+
+    def _ensure_generation_budget(self) -> None:
+        """Stop a new job when the configured office budget is already consumed."""
+        reserve_gb = comfy_vram_reserve_gb()
+        if reserve_gb <= 0:
+            return
+
+        available_ram_gb = psutil.virtual_memory().available / (1024**3)
+        if available_ram_gb < 6.0:
+            raise ComfyError(
+                f"系统可用内存仅 {available_ram_gb:.1f}GB，已停止新任务以避免模型驻留内存触发分页"
+            )
+
+        free_gb = self._nvidia_free_gb()
+        if free_gb is None or free_gb + 0.05 >= reserve_gb:
+            return
+
+        # DynamicVRAM can keep model weights staged in RAM while releasing its
+        # own GPU cache. Give the backend a chance to do that before blaming
+        # another application for the missing office budget.
+        try:
+            self.free_memory()
+        except Exception:
+            pass
+        for _ in range(10):
+            time.sleep(0.5)
+            free_gb = self._nvidia_free_gb()
+            if free_gb is None or free_gb + 0.05 >= reserve_gb:
+                return
+
+        if free_gb is not None and free_gb + 0.05 < reserve_gb:
+            raise ComfyError(
+                f"GPU 当前空闲显存约 {free_gb:.1f}GB，低于办公预留 {reserve_gb:.1f}GB；"
+                "已暂停新任务，请关闭 GPU 占用程序或释放后端缓存后重试"
+            )
+
+    def _nvidia_free_gb(self) -> float | None:
+        if not shutil.which("nvidia-smi"):
+            return None
+        command = [
+            "nvidia-smi",
+            "--query-gpu=memory.free",
+            "--format=csv,noheader,nounits",
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
+            free_mb = float(result.stdout.splitlines()[0].strip())
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return None
+        return free_mb / 1024
+
+    def free_memory(self) -> dict:
+        payload = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
+        body = self._post("/free", payload)
+        if not body:
+            return {"ok": True, "message": "已请求 ComfyUI 释放模型和显存缓存"}
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except json.JSONDecodeError:
+            return {"ok": True, "message": "已请求 ComfyUI 释放模型和显存缓存"}
+        return {"ok": True, "message": "已请求 ComfyUI 释放模型和显存缓存", "response": data}
+
+    def _copy_latest_video(self, prompt_id: str, started_at: float) -> Path:
+        WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        candidates = []
+        for suffix in ("*.mp4", "*.webm", "*.mov", "*.mkv"):
+            candidates.extend(COMFY_OUTPUT_DIR.rglob(suffix))
+        fresh = [p for p in candidates if p.stat().st_mtime >= started_at - 2]
+        if not fresh:
+            raise ComfyError("ComfyUI 已完成任务，但未找到视频输出文件")
+        source = max(fresh, key=lambda p: p.stat().st_mtime)
+        target = WEB_OUTPUT_DIR / f"{prompt_id}{source.suffix}"
+        shutil.copy2(source, target)
+        return target
+
+    def _is_ready(self) -> bool:
+        try:
+            self._get_json("/system_stats", timeout=3)
+            return True
+        except Exception:
+            return False
+
+    def _get_json(self, path: str, timeout: int = 20) -> dict:
+        with urllib.request.urlopen(self.base_url + path, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def _post_json(self, path: str, payload: bytes, timeout: int = 60) -> dict:
+        body = self._post(path, payload, timeout)
+        return json.loads(body.decode("utf-8"))
+
+    def _post(self, path: str, payload: bytes, timeout: int = 60) -> bytes:
+        request = urllib.request.Request(
+            self.base_url + path,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise ComfyError(f"ComfyUI 请求失败: {detail}") from exc
+
+
+def _clean_network_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ]:
+        env.pop(key, None)
+    env["HF_ENDPOINT"] = HF_ENDPOINT
+    env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+    return env
+
+
+def _build_comfy_command() -> list[str]:
+    command = [
+        sys.executable,
+        str(COMFY_DIR / "main.py"),
+        "--listen",
+        COMFY_HOST,
+        "--port",
+        str(COMFY_PORT),
+        "--lowvram",
+        "--disable-auto-launch",
+        "--output-directory",
+        str(COMFY_OUTPUT_DIR),
+    ]
+    vram_reserve_gb = comfy_vram_reserve_gb()
+    if vram_reserve_gb > 0:
+        command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])
+        command.extend(["--vram-headroom", _format_cli_float(vram_reserve_gb)])
+    return command
+
+
+def _format_cli_float(value: float) -> str:
+    if value.is_integer():
+        return str(int(value))
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
+def _is_tcp_port_in_use(host: str, port: int, timeout: float = 1.0) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        pass
+
+    try:
+        for connection in psutil.net_connections(kind="tcp"):
+            if connection.status != psutil.CONN_LISTEN or not connection.laddr:
+                continue
+            if connection.laddr.port == port:
+                return True
+    except (psutil.AccessDenied, psutil.Error, OSError):
+        pass
+
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            probe.bind((host, port))
+        return False
+    except OSError:
+        return True

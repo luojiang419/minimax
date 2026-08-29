@@ -26,7 +26,7 @@
 - 单元测试：Python 62 项通过；Rust 4 项通过
 - 编译：`npm run build` 通过，Tauri 0.2.21 Release 成功
 - 运行测试：未执行真实 GPU 生成（需用户选择方案后运行）
-- 最近 Git commit：`8e22e36 feat: add Turbo 8-step LoRA acceleration mode`
+- 最近 Git commit：`017f6f8 fix: record effective Turbo sampling steps`
 
 ---
 

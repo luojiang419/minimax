@@ -17,6 +17,7 @@ from threading import Lock
 import psutil
 
 from .config import (
+    ACCELERATION_MODES,
     COMFY_DIR,
     COMFY_HOST,
     COMFY_OUTPUT_DIR,
@@ -25,9 +26,11 @@ from .config import (
     LOG_DIR,
     RUNTIME_DIR,
     SAGE_ATTENTION_NODE_CLASS,
+    TURBO_LORA_MODEL,
+    TURBO_LORA_NODE_CLASS,
     WEB_OUTPUT_DIR,
+    acceleration_mode as get_acceleration_mode,
     comfy_vram_reserve_gb,
-    sage_attention_enabled,
 )
 from .process_lock import InterProcessLock
 
@@ -80,16 +83,17 @@ class ComfyClient:
     def _start_in_background(self) -> None:
         try:
             self.ensure_running()
+            selected_mode = get_acceleration_mode()
             self._update_startup_state(
                 state="checking_nodes",
-                message="ComfyUI 已连接，正在检查 H3 与 SageAttention 节点",
+                message=f"ComfyUI 已连接，正在检查 H3 与{_acceleration_label(selected_mode)}节点",
             )
             node_check = self.check_h3_nodes()
             if not node_check["ok"]:
                 raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
             self._update_startup_state(
                 state="ready",
-                message="ComfyUI 已启动，H3 与 SageAttention 节点可用",
+                message=f"ComfyUI 已启动，H3 与{_acceleration_label(node_check.get('acceleration_mode', selected_mode))}节点可用",
                 completed_at=time.time(),
                 h3_nodes=node_check,
             )
@@ -177,7 +181,11 @@ class ComfyClient:
         except Exception as exc:
             return {"ready": False, "state": "unknown", "message": str(exc)}
 
-    def check_h3_nodes(self, require_sage_attention: bool | None = None) -> dict:
+    def check_h3_nodes(
+        self,
+        require_sage_attention: bool | None = None,
+        acceleration_mode: str | None = None,
+    ) -> dict:
         info = self._get_json("/object_info")
         required = [
             "MiniMaxH3ImageToVideo",
@@ -189,16 +197,30 @@ class ComfyClient:
             "CreateVideo",
             "SaveVideo",
         ]
-        if require_sage_attention is None:
-            require_sage_attention = sage_attention_enabled()
+        if acceleration_mode is None:
+            if require_sage_attention is not None:
+                acceleration_mode = "sage_attention" if require_sage_attention else "standard"
+            else:
+                acceleration_mode = get_acceleration_mode()
+        if acceleration_mode not in ACCELERATION_MODES:
+            acceleration_mode = "standard"
+        require_sage_attention = acceleration_mode == "sage_attention"
+        missing = [name for name in required if name not in info]
+        turbo_lora_ready = True
+        if acceleration_mode == "turbo_8step":
+            required.append(TURBO_LORA_NODE_CLASS)
+            turbo_lora_ready = (COMFY_DIR / "models" / "loras" / TURBO_LORA_MODEL).is_file()
+            if not turbo_lora_ready:
+                missing.append(f"Turbo LoRA 模型: {TURBO_LORA_MODEL}")
         if require_sage_attention:
             required.append(SAGE_ATTENTION_NODE_CLASS)
-        missing = [name for name in required if name not in info]
         return {
             "ok": not missing,
             "missing": missing,
+            "acceleration_mode": acceleration_mode,
             "sage_attention_enabled": require_sage_attention,
             "sage_attention_ready": SAGE_ATTENTION_NODE_CLASS in info,
+            "turbo_lora_ready": turbo_lora_ready,
         }
 
     def run_prompt(self, prompt: dict, timeout_seconds: int = 7200) -> Path:
@@ -207,7 +229,13 @@ class ComfyClient:
         prompt_uses_sage_attention = any(
             node.get("class_type") == SAGE_ATTENTION_NODE_CLASS for node in prompt.values()
         )
-        node_check = self.check_h3_nodes(require_sage_attention=prompt_uses_sage_attention)
+        prompt_uses_turbo = any(
+            node.get("class_type") == TURBO_LORA_NODE_CLASS for node in prompt.values()
+        )
+        selected_mode = "turbo_8step" if prompt_uses_turbo else (
+            "sage_attention" if prompt_uses_sage_attention else "standard"
+        )
+        node_check = self.check_h3_nodes(acceleration_mode=selected_mode)
         if not node_check["ok"]:
             raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
 
@@ -377,6 +405,14 @@ def _format_cli_float(value: float) -> str:
     if value.is_integer():
         return str(int(value))
     return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
+def _acceleration_label(mode: str) -> str:
+    return {
+        "standard": "标准",
+        "sage_attention": "SageAttention ",
+        "turbo_8step": "Turbo 8-step LoRA ",
+    }.get(mode, "加速 ")
 
 
 def _is_tcp_port_in_use(host: str, port: int, timeout: float = 1.0) -> bool:

@@ -6,8 +6,11 @@ from scripts.build_sage_canvas_workflow import (
     LOCAL_TEXT_ENCODER,
     OFFICIAL_TEXT_ENCODER,
     SAGE_NODE_TYPE,
+    TURBO_LORA_NAME,
+    TURBO_NODE_TYPE,
     SOURCE_WORKFLOW,
     build_standard_workflow,
+    build_turbo_workflow,
     build_workflow,
 )
 
@@ -32,6 +35,15 @@ class CanvasWorkflowTests(unittest.TestCase):
         self.assertNotIn(SAGE_NODE_TYPE, text)
         self.assertIn(LOCAL_TEXT_ENCODER, text)
         self.assertNotIn(OFFICIAL_TEXT_ENCODER, text)
+
+    def test_turbo_canvas_contains_lora_and_eight_step_schedule(self) -> None:
+        workflow = build_turbo_workflow(self.source)
+        subgraph = workflow["definitions"]["subgraphs"][0]
+        nodes = {node["type"]: node for node in subgraph["nodes"]}
+
+        self.assertEqual(nodes[TURBO_NODE_TYPE]["widgets_values"], [TURBO_LORA_NAME, 1.0])
+        self.assertEqual(nodes["KSamplerSelect"]["widgets_values"], ["euler"])
+        self.assertEqual(nodes["BasicScheduler"]["widgets_values"], ["beta", 8, 1])
 
 
 if __name__ == "__main__":

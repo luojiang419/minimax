@@ -73,6 +73,14 @@ H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型
 
 控制面板中的“办公显存预留”会在下次重启服务时以 `--reserve-vram` 限制模型显存预算；模型权重优先驻留系统 RAM，并由 DynamicVRAM 分段换入 GPU。Windows 桌面和其他 GPU 程序仍会占用共享显存，若当前空闲显存低于预留值，新任务会被门禁暂停。
 
+生成加速方案可在控制面板“设置 → 生成加速”中选择：
+
+- `标准 Attention`：兼容优先，使用原始 `res_multistep` / `simple` 采样。
+- `SageAttention`：注入 KJNodes Sage Attention 节点。
+- `Turbo 8-step LoRA`：注入 `LoraLoaderModelOnly`，自动使用 `Euler`、`Beta` scheduler 和 8 steps；LoRA 文件位于 `vendor/ComfyUI/models/loras/`。
+
+首次准备环境时，`scripts/download_h3_models.py` 会自动下载约 1.95GB 的 Turbo LoRA；也可单独运行该脚本续传缺失文件。三种方案都复用现有 `/api/generate` 与 `/api/generate-upload` 接口，API 无需增加参数。
+
 参考图建议：
 
 - 支持 `png`、`jpg`、`jpeg`、`webp`

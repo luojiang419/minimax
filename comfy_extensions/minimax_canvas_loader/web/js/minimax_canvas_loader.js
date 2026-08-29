@@ -11,6 +11,10 @@ const WORKFLOWS = {
     path: "workflows/MiniMax-H3-Standard.json",
     title: "MiniMax-H3-Standard",
   },
+  turbo: {
+    path: "workflows/MiniMax-H3-Turbo8Step.json",
+    title: "MiniMax-H3-Turbo8Step",
+  },
 };
 
 let requestedWorkflow = null;

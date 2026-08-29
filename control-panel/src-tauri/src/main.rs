@@ -87,6 +87,7 @@ struct CacheClearResult {
 #[serde(default)]
 struct PanelSettings {
     close_behavior: String,
+    acceleration_mode: String,
     sage_attention_enabled: bool,
     #[serde(alias = "vram_headroom_gb")]
     vram_reserve_gb: f64,
@@ -96,6 +97,7 @@ impl Default for PanelSettings {
     fn default() -> Self {
         Self {
             close_behavior: CLOSE_TO_TRAY.to_string(),
+            acceleration_mode: "sage_attention".to_string(),
             sage_attention_enabled: true,
             vram_reserve_gb: 2.0,
         }
@@ -302,15 +304,20 @@ fn open_canvas(settings: tauri::State<SettingsState>) -> Result<(), String> {
     if !backend_ready {
         return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
     }
-    let sage_enabled = settings
+    let acceleration_mode = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?
-        .sage_attention_enabled;
-    open_target(&canvas_url(sage_enabled))
+        .acceleration_mode
+        .clone();
+    open_target(&canvas_url(&acceleration_mode))
 }
 
-fn canvas_url(sage_enabled: bool) -> String {
-    let workflow = if sage_enabled { "sage" } else { "standard" };
+fn canvas_url(acceleration_mode: &str) -> String {
+    let workflow = match acceleration_mode {
+        "turbo_8step" => "turbo",
+        "sage_attention" => "sage",
+        _ => "standard",
+    };
     format!("{COMFY_URL}/?minimax_workflow={workflow}")
 }
 
@@ -391,6 +398,29 @@ fn set_sage_attention_enabled(
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
     settings.sage_attention_enabled = enabled;
+    settings.acceleration_mode = if enabled {
+        "sage_attention".to_string()
+    } else {
+        "standard".to_string()
+    };
+    save_settings(&settings)?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_acceleration_mode(
+    mode: String,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !valid_acceleration_mode(&mode) {
+        return Err("未知生成加速方案".to_string());
+    }
+
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    settings.acceleration_mode = mode.clone();
+    settings.sage_attention_enabled = mode == "sage_attention";
     save_settings(&settings)?;
     Ok(settings.clone())
 }
@@ -937,9 +967,22 @@ fn load_settings() -> PanelSettings {
     let Ok(text) = fs::read_to_string(path) else {
         return PanelSettings::default();
     };
-    let Ok(mut settings) = serde_json::from_str::<PanelSettings>(&text) else {
+    let Ok(raw) = serde_json::from_str::<Value>(&text) else {
         return PanelSettings::default();
     };
+    let Ok(mut settings) = serde_json::from_value::<PanelSettings>(raw.clone()) else {
+        return PanelSettings::default();
+    };
+    if raw.get("acceleration_mode").is_none()
+        || !valid_acceleration_mode(&settings.acceleration_mode)
+    {
+        settings.acceleration_mode = if settings.sage_attention_enabled {
+            "sage_attention".to_string()
+        } else {
+            "standard".to_string()
+        };
+    }
+    settings.sage_attention_enabled = settings.acceleration_mode == "sage_attention";
     if !valid_vram_reserve(settings.vram_reserve_gb) {
         settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
     }
@@ -952,6 +995,10 @@ fn load_settings() -> PanelSettings {
 
 fn valid_vram_reserve(value: f64) -> bool {
     [0.0, 1.0, 2.0, 3.0, 4.0].contains(&value)
+}
+
+fn valid_acceleration_mode(value: &str) -> bool {
+    matches!(value, "standard" | "sage_attention" | "turbo_8step")
 }
 
 fn save_settings(settings: &PanelSettings) -> Result<(), String> {
@@ -1114,6 +1161,7 @@ fn main() {
             get_panel_settings,
             set_close_behavior,
             set_sage_attention_enabled,
+            set_acceleration_mode,
             set_vram_reserve
         ])
         .run(tauri::generate_context!())
@@ -1131,6 +1179,7 @@ mod tests {
                 .expect("old settings should remain compatible");
 
         assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
+        assert_eq!(settings.acceleration_mode, "sage_attention");
         assert!(settings.sage_attention_enabled);
         assert_eq!(settings.vram_reserve_gb, 2.0);
     }
@@ -1146,14 +1195,18 @@ mod tests {
     }
 
     #[test]
-    fn canvas_url_tracks_attention_setting() {
+    fn canvas_url_tracks_acceleration_setting() {
         assert_eq!(
-            canvas_url(true),
+            canvas_url("sage_attention"),
             "http://127.0.0.1:8188/?minimax_workflow=sage"
         );
         assert_eq!(
-            canvas_url(false),
+            canvas_url("standard"),
             "http://127.0.0.1:8188/?minimax_workflow=standard"
+        );
+        assert_eq!(
+            canvas_url("turbo_8step"),
+            "http://127.0.0.1:8188/?minimax_workflow=turbo"
         );
     }
 

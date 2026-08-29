@@ -165,14 +165,18 @@
           <div class="settings-group settings-group-separated">
             <div class="panel-title">
               <span>生成加速</span>
-              <small id="sageSettingsState">读取设置中</small>
+              <small id="accelerationSettingsState">读取设置中</small>
             </div>
-            <label class="toggle-row" for="sageAttentionToggle">
-              <span class="toggle-copy">
-                <strong>SageAttention</strong>
-                <small>加速 H3 每一步的注意力计算；关闭后下一次生成恢复标准 Attention。</small>
+            <label class="select-row select-row-copy">
+              <span class="select-copy">
+                <strong>加速方案</strong>
+                <small>选择后点击启动或打开画布会自动载入对应节点；Web/API 提交会使用当前方案。</small>
               </span>
-              <input id="sageAttentionToggle" type="checkbox" role="switch" />
+              <select id="accelerationModeSelect">
+                <option value="standard">标准 Attention · 兼容优先</option>
+                <option value="sage_attention">SageAttention · 注意力加速</option>
+                <option value="turbo_8step">Turbo 8-step LoRA · 采样加速</option>
+              </select>
             </label>
           </div>
         </div>

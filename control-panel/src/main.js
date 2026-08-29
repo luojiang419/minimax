@@ -41,8 +41,8 @@ const els = {
   settingsState: document.querySelector("#settingsState"),
   vramReserveSelect: document.querySelector("#vramReserveSelect"),
   vramSettingsState: document.querySelector("#vramSettingsState"),
-  sageAttentionToggle: document.querySelector("#sageAttentionToggle"),
-  sageSettingsState: document.querySelector("#sageSettingsState")
+  accelerationModeSelect: document.querySelector("#accelerationModeSelect"),
+  accelerationSettingsState: document.querySelector("#accelerationSettingsState")
 };
 
 let latestStatus = null;
@@ -122,6 +122,14 @@ function vramReserveLabel(value) {
   return Number(value) === 0 ? "完全放开" : `预留 ${Number(value)}GB`;
 }
 
+function accelerationLabel(mode) {
+  return {
+    standard: "标准 Attention",
+    sage_attention: "SageAttention",
+    turbo_8step: "Turbo 8-step LoRA"
+  }[mode] || "标准 Attention";
+}
+
 function renderStatus(status) {
   latestStatus = status;
   const apiStatus = latestApiStatus;
@@ -184,6 +192,9 @@ function renderStatus(status) {
     els.nodesText.textContent = apiStatus.backend.message;
   } else {
     els.nodesText.textContent = "检查中";
+  }
+  if (apiStatus?.acceleration_mode && !backendStarting) {
+    els.nodesText.textContent = `${els.nodesText.textContent} · ${accelerationLabel(apiStatus.acceleration_mode)}`;
   }
 }
 
@@ -345,14 +356,14 @@ async function refreshSettings() {
     const settings = await invoke("get_panel_settings");
     els.closeBehaviorSelect.value = settings.close_behavior;
     els.vramReserveSelect.value = String(settings.vram_reserve_gb);
-    els.sageAttentionToggle.checked = Boolean(settings.sage_attention_enabled);
+    els.accelerationModeSelect.value = settings.acceleration_mode || (settings.sage_attention_enabled ? "sage_attention" : "standard");
     els.settingsState.textContent = "已同步";
     els.vramSettingsState.textContent = "已同步";
-    els.sageSettingsState.textContent = "已同步";
+    els.accelerationSettingsState.textContent = "已同步";
   } catch (err) {
     els.settingsState.textContent = "读取失败";
     els.vramSettingsState.textContent = "读取失败";
-    els.sageSettingsState.textContent = "读取失败";
+    els.accelerationSettingsState.textContent = "读取失败";
     els.messageText.textContent = String(err);
   }
 }
@@ -517,24 +528,22 @@ els.vramReserveSelect.addEventListener("change", async () => {
     els.vramReserveSelect.disabled = false;
   }
 });
-els.sageAttentionToggle.addEventListener("change", async () => {
-  const enabled = els.sageAttentionToggle.checked;
-  els.sageAttentionToggle.disabled = true;
-  els.sageSettingsState.textContent = "保存中";
+els.accelerationModeSelect.addEventListener("change", async () => {
+  const mode = els.accelerationModeSelect.value;
+  els.accelerationModeSelect.disabled = true;
+  els.accelerationSettingsState.textContent = "保存中";
   try {
-    const settings = await invoke("set_sage_attention_enabled", { enabled });
-    els.sageAttentionToggle.checked = Boolean(settings.sage_attention_enabled);
-    els.sageSettingsState.textContent = "已保存";
-    els.messageText.textContent = settings.sage_attention_enabled
-      ? "SageAttention 已开启，将从下一次提交的生成任务开始生效"
-      : "SageAttention 已关闭，将从下一次提交的生成任务恢复标准 Attention";
+    const settings = await invoke("set_acceleration_mode", { mode });
+    els.accelerationModeSelect.value = settings.acceleration_mode;
+    els.accelerationSettingsState.textContent = "已保存";
+    els.messageText.textContent = `${accelerationLabel(settings.acceleration_mode)} 已选择，将从下一次提交的生成任务开始生效；打开画布时会载入对应节点方案`;
     await refreshApiStatus();
   } catch (err) {
-    els.sageSettingsState.textContent = "保存失败";
+    els.accelerationSettingsState.textContent = "保存失败";
     els.messageText.textContent = String(err);
     await refreshSettings();
   } finally {
-    els.sageAttentionToggle.disabled = false;
+    els.accelerationModeSelect.disabled = false;
   }
 });
 

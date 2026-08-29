@@ -9,10 +9,14 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 SOURCE_WORKFLOW = ROOT_DIR / "workflows" / "video_minimax_h3_t2v_official.json"
 OUTPUT_WORKFLOW = ROOT_DIR / "workflows" / "video_minimax_h3_sage_attention.json"
 STANDARD_OUTPUT_WORKFLOW = ROOT_DIR / "workflows" / "video_minimax_h3_standard.json"
+TURBO_OUTPUT_WORKFLOW = ROOT_DIR / "workflows" / "video_minimax_h3_turbo_8step.json"
 COMFY_WORKFLOW_DIR = ROOT_DIR / "vendor" / "ComfyUI" / "user" / "default" / "workflows"
 COMFY_WORKFLOW = COMFY_WORKFLOW_DIR / "MiniMax-H3-SageAttention.json"
 STANDARD_COMFY_WORKFLOW = COMFY_WORKFLOW_DIR / "MiniMax-H3-Standard.json"
+TURBO_COMFY_WORKFLOW = COMFY_WORKFLOW_DIR / "MiniMax-H3-Turbo8Step.json"
 SAGE_NODE_TYPE = "PathchSageAttentionKJ"
+TURBO_NODE_TYPE = "LoraLoaderModelOnly"
+TURBO_LORA_NAME = "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
 OFFICIAL_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
 LOCAL_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
 
@@ -122,13 +126,87 @@ def build_workflow(source: dict) -> dict:
     return workflow
 
 
+def build_turbo_workflow(source: dict) -> dict:
+    workflow = build_standard_workflow(source)
+    subgraphs = workflow.get("definitions", {}).get("subgraphs", [])
+    targets = [
+        subgraph
+        for subgraph in subgraphs
+        if any(node.get("type") == "UNETLoader" for node in subgraph.get("nodes", []))
+        and any(node.get("type") == "BasicGuider" for node in subgraph.get("nodes", []))
+    ]
+    if len(targets) != 1:
+        raise RuntimeError(f"期望找到 1 个 H3 子图，实际找到 {len(targets)} 个")
+
+    subgraph = targets[0]
+    nodes = subgraph["nodes"]
+    links = subgraph["links"]
+    unet = _single(nodes, node_type="UNETLoader")
+    guider = _single(nodes, node_type="BasicGuider")
+    model_input = next(item for item in guider["inputs"] if item.get("name") == "model")
+    guider_link = next(item for item in links if item.get("id") == model_input.get("link"))
+    if guider_link.get("origin_id") != unet["id"]:
+        raise RuntimeError("BasicGuider 并非直接连接 UNETLoader，无法安全注入 Turbo LoRA")
+
+    sampler = _single(nodes, node_type="KSamplerSelect")
+    scheduler = _single(nodes, node_type="BasicScheduler")
+    sampler["widgets_values"] = ["euler"]
+    scheduler["widgets_values"] = ["beta", 8, 1]
+
+    state = subgraph["state"]
+    node_id = int(state["lastNodeId"]) + 1
+    link_id = int(state["lastLinkId"]) + 1
+    insertion_order = int(guider["order"])
+    for node in nodes:
+        if int(node.get("order", -1)) >= insertion_order:
+            node["order"] = int(node["order"]) + 1
+
+    unet_output = next(item for item in unet["outputs"] if item.get("name") == "MODEL")
+    unet_output["links"] = [
+        link_id if existing == guider_link["id"] else existing
+        for existing in unet_output.get("links", [])
+    ]
+    guider_link["origin_id"] = node_id
+    guider_link["origin_slot"] = 0
+    turbo_node = {
+        "id": node_id,
+        "type": TURBO_NODE_TYPE,
+        "pos": [-1260, 4680],
+        "size": [420, 120],
+        "flags": {},
+        "order": insertion_order,
+        "mode": 0,
+        "inputs": [{"name": "model", "type": "MODEL", "link": link_id}],
+        "outputs": [{"name": "MODEL", "type": "MODEL", "links": [guider_link["id"]], "slot_index": 0}],
+        "properties": {"Node name for S&R": TURBO_NODE_TYPE},
+        "widgets_values": [TURBO_LORA_NAME, 1.0],
+        "title": "Turbo 8-step LoRA（H3 加速）",
+    }
+    nodes.append(turbo_node)
+    links.append({
+        "id": link_id,
+        "origin_id": unet["id"],
+        "origin_slot": 0,
+        "target_id": node_id,
+        "target_slot": 0,
+        "type": "MODEL",
+    })
+    state["lastNodeId"] = node_id
+    state["lastLinkId"] = link_id
+    workflow["last_node_id"] = max(int(workflow.get("last_node_id", 0)), node_id)
+    workflow["last_link_id"] = max(int(workflow.get("last_link_id", 0)), link_id)
+    return workflow
+
+
 def main() -> None:
     source = json.loads(SOURCE_WORKFLOW.read_text(encoding="utf-8"))
     outputs = {
         OUTPUT_WORKFLOW: build_workflow(source),
         COMFY_WORKFLOW: build_workflow(source),
         STANDARD_OUTPUT_WORKFLOW: build_standard_workflow(source),
+        TURBO_OUTPUT_WORKFLOW: build_turbo_workflow(source),
         STANDARD_COMFY_WORKFLOW: build_standard_workflow(source),
+        TURBO_COMFY_WORKFLOW: build_turbo_workflow(source),
     }
     for destination, workflow in outputs.items():
         destination.parent.mkdir(parents=True, exist_ok=True)

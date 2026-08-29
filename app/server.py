@@ -27,6 +27,7 @@ from .config import (
     WEB_HOST,
     WEB_OUTPUT_DIR,
     WEB_PORT,
+    acceleration_mode,
     comfy_vram_reserve_gb,
 )
 from .h3_workflow import RESOLUTION_PRESETS
@@ -81,6 +82,7 @@ def config() -> dict:
             "duration": 2,
             "steps": 12,
         },
+        "acceleration_mode": acceleration_mode(),
     }
 
 

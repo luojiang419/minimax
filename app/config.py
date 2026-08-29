@@ -71,6 +71,13 @@ AUDIO_VAE_MODEL = _string_env(
     "MINIMAX_AUDIO_VAE_MODEL", "minimax_h3_audio_vae_fp32.safetensors"
 )
 SAGE_ATTENTION_NODE_CLASS = "PathchSageAttentionKJ"
+TURBO_LORA_NODE_CLASS = "LoraLoaderModelOnly"
+TURBO_LORA_MODEL = _string_env(
+    "MINIMAX_TURBO_LORA_MODEL",
+    "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+)
+ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step")
+DEFAULT_ACCELERATION_MODE = "sage_attention"
 
 
 def comfy_vram_headroom_gb(settings_file: Path | None = None) -> float:
@@ -107,18 +114,34 @@ def comfy_vram_reserve_gb(settings_file: Path | None = None) -> float:
     return value if math.isfinite(value) and 0.0 <= value <= 8.0 else DEFAULT_COMFY_VRAM_RESERVE_GB
 
 
-def sage_attention_enabled(settings_file: Path | None = None) -> bool:
-    override = os.environ.get("MINIMAX_SAGE_ATTENTION_ENABLED")
-    if override and override.strip():
-        normalized = override.strip().lower()
+def acceleration_mode(settings_file: Path | None = None) -> str:
+    override = os.environ.get("MINIMAX_ACCELERATION_MODE")
+    if override and override.strip().lower() in ACCELERATION_MODES:
+        return override.strip().lower()
+
+    legacy_override = os.environ.get("MINIMAX_SAGE_ATTENTION_ENABLED")
+    if legacy_override and legacy_override.strip():
+        normalized = legacy_override.strip().lower()
         if normalized in {"1", "true", "yes", "on"}:
-            return True
+            return "sage_attention"
         if normalized in {"0", "false", "no", "off"}:
-            return False
+            return "standard"
+
     path = settings_file or CONTROL_PANEL_SETTINGS_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return True
-    value = data.get("sage_attention_enabled", True)
-    return value if isinstance(value, bool) else True
+        data = None
+    if isinstance(data, dict):
+        value = data.get("acceleration_mode")
+        if isinstance(value, str) and value in ACCELERATION_MODES:
+            return value
+    if not isinstance(data, dict):
+        return DEFAULT_ACCELERATION_MODE
+    legacy_value = data.get("sage_attention_enabled", True)
+    return "sage_attention" if legacy_value is not False else "standard"
+
+
+def sage_attention_enabled(settings_file: Path | None = None) -> bool:
+    """Backward-compatible boolean view of the selected acceleration mode."""
+    return acceleration_mode(settings_file) == "sage_attention"

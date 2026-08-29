@@ -9,6 +9,7 @@ from threading import Lock
 from time import time
 
 from .comfy_client import ComfyClient
+from .config import acceleration_mode
 from .h3_workflow import H3Request, build_prompt, sanitize_request
 from .job_store import JobStore
 from .library import WorkItem, WorkLibrary
@@ -182,6 +183,7 @@ class JobManager:
             "backend": backend,
             "backend_start": self._comfy.startup_status(),
             "h3_nodes": node_check,
+            "acceleration_mode": acceleration_mode(),
             "queue": {
                 "queued_count": queued_count,
                 "running_count": running_count,
@@ -204,7 +206,7 @@ class JobManager:
             raise RuntimeError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
         return {
             "ok": True,
-            "message": "ComfyUI 已启动，H3 与 SageAttention 节点可用",
+            "message": f"ComfyUI 已启动，当前使用 {_acceleration_label(node_check.get('acceleration_mode'))}方案",
             "h3_nodes": node_check,
         }
 
@@ -370,6 +372,14 @@ def _timing_warning(status: str, run_seconds: float | None) -> dict | None:
             "message": "当前任务已超出常规生成耗时，但 H3 仍可能最终完成，请结合 GPU 占用和 ComfyUI 日志判断",
         }
     return None
+
+
+def _acceleration_label(mode: str | None) -> str:
+    return {
+        "standard": "标准",
+        "sage_attention": "SageAttention",
+        "turbo_8step": "Turbo 8-step LoRA",
+    }.get(mode or "", "标准")
 
 
 def _job_from_record(record: dict) -> Job:

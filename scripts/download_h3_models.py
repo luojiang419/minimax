@@ -15,11 +15,16 @@ FILES = [
     "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
     "vae/minimax_h3_video_vae_fp16.safetensors",
     "vae/minimax_h3_audio_vae_fp32.safetensors",
+    "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
 ]
 
 MIRRORS = [
     "https://modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master",
     "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main",
+]
+TURBO_MIRRORS = [
+    "https://hf-mirror.com/lightx2v/Minimax-h3-Turbo/resolve/main",
+    "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main",
 ]
 
 
@@ -34,13 +39,14 @@ def main() -> None:
         if target.exists() and target.stat().st_size > 1024 * 1024:
             print(f"[H3] 已存在，跳过 {target}")
             continue
-        download_with_fallback(filename, target)
+        mirrors = TURBO_MIRRORS if filename.startswith("loras/") else MIRRORS
+        download_with_fallback(filename, target, mirrors)
     print("[H3] 模型准备完成")
 
 
-def download_with_fallback(filename: str, target: Path) -> None:
+def download_with_fallback(filename: str, target: Path, mirrors: list[str]) -> None:
     last_error: Exception | None = None
-    for base in MIRRORS:
+    for base in mirrors:
         url = f"{base}/{filename}"
         try:
             download_file(url, target)

@@ -5,7 +5,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.config import SAGE_ATTENTION_NODE_CLASS, sage_attention_enabled
+from app.config import (
+    SAGE_ATTENTION_NODE_CLASS,
+    TURBO_LORA_MODEL,
+    TURBO_LORA_NODE_CLASS,
+    acceleration_mode,
+    sage_attention_enabled,
+)
 from app.h3_workflow import H3Request, build_prompt
 
 
@@ -53,6 +59,24 @@ class SageAttentionWorkflowTests(unittest.TestCase):
         self.assertEqual(prompt["7"]["inputs"]["sage_attention"], "auto")
         self.assertEqual(prompt["16"]["inputs"]["model"], ["7", 0])
         self.assertEqual(prompt["9"]["inputs"]["model"], ["6", 0])
+
+    def test_turbo_mode_injects_lora_and_uses_eight_step_schedule(self) -> None:
+        prompt = build_prompt(sample_request(), acceleration_mode="turbo_8step")
+
+        self.assertEqual(prompt["7"]["class_type"], TURBO_LORA_NODE_CLASS)
+        self.assertEqual(prompt["7"]["inputs"]["lora_name"], TURBO_LORA_MODEL)
+        self.assertEqual(prompt["16"]["inputs"]["model"], ["7", 0])
+        self.assertEqual(prompt["9"]["inputs"]["scheduler"], "beta")
+        self.assertEqual(prompt["9"]["inputs"]["steps"], 8)
+        self.assertEqual(prompt["17"]["inputs"]["sampler_name"], "euler")
+
+    def test_acceleration_mode_setting_migrates_legacy_boolean(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "settings.json"
+            path.write_text(json.dumps({"sage_attention_enabled": False}), encoding="utf-8")
+            self.assertEqual(acceleration_mode(path), "standard")
+            path.write_text(json.dumps({"acceleration_mode": "turbo_8step"}), encoding="utf-8")
+            self.assertEqual(acceleration_mode(path), "turbo_8step")
 
     def test_disabled_keeps_original_model_connections(self) -> None:
         prompt = build_prompt(sample_request(), use_sage_attention=False)

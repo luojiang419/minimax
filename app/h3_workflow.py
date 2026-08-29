@@ -5,12 +5,15 @@ import random
 from dataclasses import dataclass
 
 from .config import (
+    ACCELERATION_MODES,
     AUDIO_VAE_MODEL,
     DIFFUSION_MODEL,
     SAGE_ATTENTION_NODE_CLASS,
     TEXT_ENCODER_MODEL,
+    TURBO_LORA_MODEL,
+    TURBO_LORA_NODE_CLASS,
     VIDEO_VAE_MODEL,
-    sage_attention_enabled,
+    acceleration_mode as configured_acceleration_mode,
 )
 
 
@@ -175,12 +178,25 @@ def _optional_video_names(value: object) -> tuple[str, ...]:
     return tuple(names)
 
 
-def build_prompt(req: H3Request, *, use_sage_attention: bool | None = None) -> dict:
+def build_prompt(
+    req: H3Request,
+    *,
+    acceleration_mode: str | None = None,
+    use_sage_attention: bool | None = None,
+) -> dict:
     width, height = RESOLUTION_PRESETS[req.resolution]
     length = duration_to_frame_length(req.duration)
-    if use_sage_attention is None:
-        use_sage_attention = sage_attention_enabled()
-    guider_model = ["7", 0] if use_sage_attention else ["6", 0]
+    if acceleration_mode is None:
+        if use_sage_attention is not None:
+            acceleration_mode = "sage_attention" if use_sage_attention else "standard"
+        else:
+            acceleration_mode = configured_acceleration_mode()
+    if acceleration_mode not in ACCELERATION_MODES:
+        raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
+    use_sage_attention = acceleration_mode == "sage_attention"
+    use_turbo = acceleration_mode == "turbo_8step"
+    guider_model = ["7", 0] if (use_sage_attention or use_turbo) else ["6", 0]
+    effective_steps = 8 if use_turbo else req.steps
 
     prompt = {
         "6": {
@@ -212,14 +228,14 @@ def build_prompt(req: H3Request, *, use_sage_attention: bool | None = None) -> d
         },
         "17": {
             "class_type": "KSamplerSelect",
-            "inputs": {"sampler_name": "res_multistep"},
+            "inputs": {"sampler_name": "euler" if use_turbo else "res_multistep"},
         },
         "9": {
             "class_type": "BasicScheduler",
             "inputs": {
                 "model": ["6", 0],
-                "scheduler": "simple",
-                "steps": req.steps,
+                "scheduler": "beta" if use_turbo else "simple",
+                "steps": effective_steps,
                 "denoise": 1.0,
             },
         },
@@ -281,6 +297,15 @@ def build_prompt(req: H3Request, *, use_sage_attention: bool | None = None) -> d
                 "model": ["6", 0],
                 "sage_attention": "auto",
                 "allow_compile": False,
+            },
+        }
+    elif use_turbo:
+        prompt["7"] = {
+            "class_type": TURBO_LORA_NODE_CLASS,
+            "inputs": {
+                "model": ["6", 0],
+                "lora_name": TURBO_LORA_MODEL,
+                "strength_model": 1.0,
             },
         }
 

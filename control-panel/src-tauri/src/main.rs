@@ -88,7 +88,8 @@ struct CacheClearResult {
 struct PanelSettings {
     close_behavior: String,
     sage_attention_enabled: bool,
-    vram_headroom_gb: f64,
+    #[serde(alias = "vram_headroom_gb")]
+    vram_reserve_gb: f64,
 }
 
 impl Default for PanelSettings {
@@ -96,7 +97,7 @@ impl Default for PanelSettings {
         Self {
             close_behavior: CLOSE_TO_TRAY.to_string(),
             sage_attention_enabled: true,
-            vram_headroom_gb: 2.0,
+            vram_reserve_gb: 2.0,
         }
     }
 }
@@ -395,18 +396,18 @@ fn set_sage_attention_enabled(
 }
 
 #[tauri::command]
-fn set_vram_headroom(
-    headroom_gb: f64,
+fn set_vram_reserve(
+    reserve_gb: f64,
     settings: tauri::State<SettingsState>,
 ) -> Result<PanelSettings, String> {
-    if !valid_vram_headroom(headroom_gb) {
+    if !valid_vram_reserve(reserve_gb) {
         return Err("显存预留仅支持 0、1、2、3 或 4GB".to_string());
     }
 
     let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
-    settings.vram_headroom_gb = headroom_gb;
+    settings.vram_reserve_gb = reserve_gb;
     save_settings(&settings)?;
     Ok(settings.clone())
 }
@@ -939,8 +940,8 @@ fn load_settings() -> PanelSettings {
     let Ok(mut settings) = serde_json::from_str::<PanelSettings>(&text) else {
         return PanelSettings::default();
     };
-    if !valid_vram_headroom(settings.vram_headroom_gb) {
-        settings.vram_headroom_gb = PanelSettings::default().vram_headroom_gb;
+    if !valid_vram_reserve(settings.vram_reserve_gb) {
+        settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
     }
     if settings.close_behavior == CLOSE_TO_TRAY || settings.close_behavior == CLOSE_AND_STOP {
         settings
@@ -949,7 +950,7 @@ fn load_settings() -> PanelSettings {
     }
 }
 
-fn valid_vram_headroom(value: f64) -> bool {
+fn valid_vram_reserve(value: f64) -> bool {
     [0.0, 1.0, 2.0, 3.0, 4.0].contains(&value)
 }
 
@@ -1113,7 +1114,7 @@ fn main() {
             get_panel_settings,
             set_close_behavior,
             set_sage_attention_enabled,
-            set_vram_headroom
+            set_vram_reserve
         ])
         .run(tauri::generate_context!())
         .expect("启动 MiniMax H3 控制面板失败");
@@ -1131,16 +1132,16 @@ mod tests {
 
         assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
         assert!(settings.sage_attention_enabled);
-        assert_eq!(settings.vram_headroom_gb, 2.0);
+        assert_eq!(settings.vram_reserve_gb, 2.0);
     }
 
     #[test]
     fn vram_headroom_accepts_control_panel_choices_only() {
         for value in [0.0, 1.0, 2.0, 3.0, 4.0] {
-            assert!(valid_vram_headroom(value));
+            assert!(valid_vram_reserve(value));
         }
         for value in [-1.0, 0.5, 5.0, f64::NAN] {
-            assert!(!valid_vram_headroom(value));
+            assert!(!valid_vram_reserve(value));
         }
     }
 

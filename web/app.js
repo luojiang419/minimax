@@ -932,8 +932,9 @@ function renderResources(data) {
   memoryUsage.textContent = `${formatPercent(data.memory?.percent)} · ${formatGb(data.memory?.used_gb)}/${formatGb(data.memory?.total_gb)}`;
   diskUsage.textContent = `${formatPercent(data.disk?.percent)} · ${formatGb(data.disk?.used_gb)}/${formatGb(data.disk?.total_gb)}`;
   const gpu = data.gpu?.[0];
+  const reserveGb = data.policy?.vram_reserve_gb;
   gpuUsage.textContent = gpu
-    ? `${formatPercent(gpu.percent)} · 显存 ${formatPercent(gpu.memory_percent)}`
+    ? `${formatPercent(gpu.percent)} · 显存 ${formatPercent(gpu.memory_percent)} · 预留 ${formatGb(reserveGb)}`
     : "未检测到";
   resourceUpdated.textContent = `更新于 ${new Date().toLocaleTimeString()}`;
 }

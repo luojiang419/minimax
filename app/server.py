@@ -20,7 +20,15 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
-from .config import COMFY_INPUT_DIR, OUTPUT_DIR, WEB_DIR, WEB_HOST, WEB_OUTPUT_DIR, WEB_PORT
+from .config import (
+    COMFY_INPUT_DIR,
+    OUTPUT_DIR,
+    WEB_DIR,
+    WEB_HOST,
+    WEB_OUTPUT_DIR,
+    WEB_PORT,
+    comfy_vram_reserve_gb,
+)
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
 
@@ -687,6 +695,11 @@ def _transcode_reference_video_to_24fps(path: Path) -> Path:
 def _system_resources() -> dict:
     memory = psutil.virtual_memory()
     disk = psutil.disk_usage(str(OUTPUT_DIR))
+    reserve_gb = comfy_vram_reserve_gb()
+    gpu = _gpu_resources()
+    for device in gpu:
+        total_gb = float(device.get("memory_total_gb") or 0)
+        device["model_vram_budget_gb"] = round(max(0.0, total_gb - reserve_gb), 1)
     return {
         "cpu": {"percent": round(psutil.cpu_percent(interval=None), 1)},
         "memory": {
@@ -700,7 +713,13 @@ def _system_resources() -> dict:
             "used_gb": round(disk.used / (1024**3), 1),
             "total_gb": round(disk.total / (1024**3), 1),
         },
-        "gpu": _gpu_resources(),
+        "gpu": gpu,
+        "policy": {
+            "vram_reserve_gb": reserve_gb,
+            "model_residency": "pinned_system_ram_dynamic_vram",
+            "disk_offload": False,
+            "description": "模型优先驻留系统内存，按需分段换入显存",
+        },
     }
 
 
@@ -747,19 +766,23 @@ def _generation_preflight() -> dict:
     resources = _system_resources()
     reasons: list[dict] = []
 
+    policy = resources.get("policy") or {}
+    reserve_gb = float(policy.get("vram_reserve_gb") or 0)
     gpu = (resources.get("gpu") or [None])[0]
     if gpu:
         free_gb = float(gpu.get("memory_free_gb") or 0)
         utilization = float(gpu.get("percent") or 0)
-        if free_gb < GPU_DANGER_FREE_GB:
+        danger_free_gb = max(GPU_DANGER_FREE_GB, reserve_gb)
+        warn_free_gb = max(GPU_WARN_FREE_GB, reserve_gb + 0.5)
+        if free_gb < danger_free_gb:
             reasons.append(
                 {
                     "level": "danger",
                     "kind": "gpu_vram_low",
-                    "message": f"GPU 空闲显存约 {free_gb:.1f}GB，H3 低显存换入换出可能明显变慢",
+                    "message": f"GPU 空闲显存约 {free_gb:.1f}GB，显存预留目标 {reserve_gb:.1f}GB；H3 低显存换入换出可能明显变慢",
                 }
             )
-        elif free_gb < GPU_WARN_FREE_GB:
+        elif free_gb < warn_free_gb:
             reasons.append(
                 {
                     "level": "warn",
@@ -831,6 +854,7 @@ def _generation_preflight() -> dict:
         "actions": _preflight_actions(level),
         "competitors": competitors,
         "resources": resources,
+        "policy": policy,
     }
 
 

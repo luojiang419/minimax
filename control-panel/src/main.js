@@ -39,7 +39,7 @@ const els = {
   settingsPage: document.querySelector("#settingsPage"),
   closeBehaviorSelect: document.querySelector("#closeBehaviorSelect"),
   settingsState: document.querySelector("#settingsState"),
-  vramHeadroomSelect: document.querySelector("#vramHeadroomSelect"),
+  vramReserveSelect: document.querySelector("#vramReserveSelect"),
   vramSettingsState: document.querySelector("#vramSettingsState"),
   sageAttentionToggle: document.querySelector("#sageAttentionToggle"),
   sageSettingsState: document.querySelector("#sageSettingsState")
@@ -118,7 +118,7 @@ function fmtUptime(startedAtMs) {
     .padStart(2, "0")}`;
 }
 
-function vramHeadroomLabel(value) {
+function vramReserveLabel(value) {
   return Number(value) === 0 ? "完全放开" : `预留 ${Number(value)}GB`;
 }
 
@@ -218,7 +218,7 @@ function renderResources(resources) {
     : "-";
   percentBar(els.diskBar, disk);
   els.gpuText.textContent = gpu
-    ? `${fmtPercent(gpu.percent)} · ${gpu.memory_used_gb}/${gpu.memory_total_gb} GB · ${gpu.temperature}°C`
+    ? `${fmtPercent(gpu.percent)} · ${gpu.memory_used_gb}/${gpu.memory_total_gb} GB · 预算 ${gpu.model_vram_budget_gb ?? "-"} GB · ${gpu.temperature}°C`
     : "未检测到 NVIDIA GPU";
   percentBar(els.gpuBar, gpu?.memory_percent);
   els.resourceTime.textContent = new Date().toLocaleTimeString();
@@ -344,7 +344,7 @@ async function refreshSettings() {
   try {
     const settings = await invoke("get_panel_settings");
     els.closeBehaviorSelect.value = settings.close_behavior;
-    els.vramHeadroomSelect.value = String(settings.vram_headroom_gb);
+    els.vramReserveSelect.value = String(settings.vram_reserve_gb);
     els.sageAttentionToggle.checked = Boolean(settings.sage_attention_enabled);
     els.settingsState.textContent = "已同步";
     els.vramSettingsState.textContent = "已同步";
@@ -497,16 +497,16 @@ els.closeBehaviorSelect.addEventListener("change", async () => {
     await refreshSettings();
   }
 });
-els.vramHeadroomSelect.addEventListener("change", async () => {
-  const headroomGb = Number(els.vramHeadroomSelect.value);
-  els.vramHeadroomSelect.disabled = true;
+els.vramReserveSelect.addEventListener("change", async () => {
+  const reserveGb = Number(els.vramReserveSelect.value);
+  els.vramReserveSelect.disabled = true;
   els.vramSettingsState.textContent = "保存中";
   try {
-    const settings = await invoke("set_vram_headroom", { headroomGb });
-    els.vramHeadroomSelect.value = String(settings.vram_headroom_gb);
+    const settings = await invoke("set_vram_reserve", { reserveGb });
+    els.vramReserveSelect.value = String(settings.vram_reserve_gb);
     const running = Boolean(latestStatus?.running);
     els.vramSettingsState.textContent = running ? "重启服务后生效" : "下次启动生效";
-    els.messageText.textContent = `${vramHeadroomLabel(settings.vram_headroom_gb)}已保存，${
+    els.messageText.textContent = `${vramReserveLabel(settings.vram_reserve_gb)}已保存，${
       running ? "请重启服务使显存策略生效" : "将在下次启动服务时生效"
     }`;
   } catch (err) {
@@ -514,7 +514,7 @@ els.vramHeadroomSelect.addEventListener("change", async () => {
     els.messageText.textContent = String(err);
     await refreshSettings();
   } finally {
-    els.vramHeadroomSelect.disabled = false;
+    els.vramReserveSelect.disabled = false;
   }
 });
 els.sageAttentionToggle.addEventListener("change", async () => {

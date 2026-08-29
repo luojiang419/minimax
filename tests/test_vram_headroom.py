@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.comfy_client import _build_comfy_command
-from app.config import comfy_vram_headroom_gb
+from app.config import comfy_vram_headroom_gb, comfy_vram_reserve_gb
 
 
 class VramHeadroomSettingsTests(unittest.TestCase):
@@ -29,14 +29,20 @@ class VramHeadroomSettingsTests(unittest.TestCase):
             with patch.dict(os.environ, {"COMFY_VRAM_HEADROOM_GB": "0.5"}):
                 self.assertEqual(comfy_vram_headroom_gb(path), 0.5)
 
-    def test_command_adds_or_removes_vram_headroom(self) -> None:
-        with patch("app.comfy_client.comfy_vram_headroom_gb", return_value=2.0):
-            command = _build_comfy_command()
-        self.assertEqual(command[-2:], ["--vram-headroom", "2"])
+            with patch.dict(
+                os.environ,
+                {"COMFY_VRAM_RESERVE_GB": "3", "COMFY_VRAM_HEADROOM_GB": "0.5"},
+            ):
+                self.assertEqual(comfy_vram_reserve_gb(path), 3.0)
 
-        with patch("app.comfy_client.comfy_vram_headroom_gb", return_value=0.0):
+    def test_command_adds_or_removes_vram_reserve(self) -> None:
+        with patch("app.comfy_client.comfy_vram_reserve_gb", return_value=2.0):
             command = _build_comfy_command()
-        self.assertNotIn("--vram-headroom", command)
+        self.assertEqual(command[-2:], ["--reserve-vram", "2"])
+
+        with patch("app.comfy_client.comfy_vram_reserve_gb", return_value=0.0):
+            command = _build_comfy_command()
+        self.assertNotIn("--reserve-vram", command)
 
 
 if __name__ == "__main__":

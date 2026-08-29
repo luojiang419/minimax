@@ -26,7 +26,7 @@ from .config import (
     RUNTIME_DIR,
     SAGE_ATTENTION_NODE_CLASS,
     WEB_OUTPUT_DIR,
-    comfy_vram_headroom_gb,
+    comfy_vram_reserve_gb,
     sage_attention_enabled,
 )
 from .process_lock import InterProcessLock
@@ -203,6 +203,7 @@ class ComfyClient:
 
     def run_prompt(self, prompt: dict, timeout_seconds: int = 7200) -> Path:
         self.ensure_running()
+        self._ensure_generation_budget()
         prompt_uses_sage_attention = any(
             node.get("class_type") == SAGE_ATTENTION_NODE_CLASS for node in prompt.values()
         )
@@ -231,6 +232,37 @@ class ComfyClient:
                 return self._copy_latest_video(prompt_id, started_at)
             time.sleep(5)
         raise ComfyError("H3 生成超时")
+
+    def _ensure_generation_budget(self) -> None:
+        """Stop a new job when the configured office budget is already consumed."""
+        reserve_gb = comfy_vram_reserve_gb()
+        if reserve_gb <= 0:
+            return
+
+        available_ram_gb = psutil.virtual_memory().available / (1024**3)
+        if available_ram_gb < 6.0:
+            raise ComfyError(
+                f"系统可用内存仅 {available_ram_gb:.1f}GB，已停止新任务以避免模型驻留内存触发分页"
+            )
+
+        if not shutil.which("nvidia-smi"):
+            return
+        command = [
+            "nvidia-smi",
+            "--query-gpu=memory.free",
+            "--format=csv,noheader,nounits",
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
+            free_mb = float(result.stdout.splitlines()[0].strip())
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return
+        free_gb = free_mb / 1024
+        if free_gb + 0.05 < reserve_gb:
+            raise ComfyError(
+                f"GPU 当前空闲显存约 {free_gb:.1f}GB，低于办公预留 {reserve_gb:.1f}GB；"
+                "已暂停新任务，请关闭 GPU 占用程序或释放后端缓存后重试"
+            )
 
     def free_memory(self) -> dict:
         payload = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
@@ -315,9 +347,9 @@ def _build_comfy_command() -> list[str]:
         "--output-directory",
         str(COMFY_OUTPUT_DIR),
     ]
-    vram_headroom_gb = comfy_vram_headroom_gb()
-    if vram_headroom_gb > 0:
-        command.extend(["--vram-headroom", _format_cli_float(vram_headroom_gb)])
+    vram_reserve_gb = comfy_vram_reserve_gb()
+    if vram_reserve_gb > 0:
+        command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])
     return command
 
 

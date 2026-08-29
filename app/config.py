@@ -76,7 +76,7 @@ TURBO_LORA_MODEL = _string_env(
     "MINIMAX_TURBO_LORA_MODEL",
     "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
 )
-ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step")
+ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage")
 DEFAULT_ACCELERATION_MODE = "sage_attention"
 
 
@@ -144,4 +144,4 @@ def acceleration_mode(settings_file: Path | None = None) -> str:
 
 def sage_attention_enabled(settings_file: Path | None = None) -> bool:
     """Backward-compatible boolean view of the selected acceleration mode."""
-    return acceleration_mode(settings_file) == "sage_attention"
+    return acceleration_mode(settings_file) in {"sage_attention", "turbo_8step_sage"}

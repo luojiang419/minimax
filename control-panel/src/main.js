@@ -126,7 +126,8 @@ function accelerationLabel(mode) {
   return {
     standard: "标准 Attention",
     sage_attention: "SageAttention",
-    turbo_8step: "Turbo 8-step LoRA"
+    turbo_8step: "Turbo 8-step LoRA",
+    turbo_8step_sage: "Turbo 8-step + SageAttention"
   }[mode] || "标准 Attention";
 }
 

@@ -204,10 +204,10 @@ class ComfyClient:
                 acceleration_mode = get_acceleration_mode()
         if acceleration_mode not in ACCELERATION_MODES:
             acceleration_mode = "standard"
-        require_sage_attention = acceleration_mode == "sage_attention"
+        require_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
         missing = [name for name in required if name not in info]
         turbo_lora_ready = True
-        if acceleration_mode == "turbo_8step":
+        if acceleration_mode in {"turbo_8step", "turbo_8step_sage"}:
             required.append(TURBO_LORA_NODE_CLASS)
             turbo_lora_ready = (COMFY_DIR / "models" / "loras" / TURBO_LORA_MODEL).is_file()
             if not turbo_lora_ready:
@@ -232,8 +232,14 @@ class ComfyClient:
         prompt_uses_turbo = any(
             node.get("class_type") == TURBO_LORA_NODE_CLASS for node in prompt.values()
         )
-        selected_mode = "turbo_8step" if prompt_uses_turbo else (
-            "sage_attention" if prompt_uses_sage_attention else "standard"
+        selected_mode = (
+            "turbo_8step_sage"
+            if prompt_uses_turbo and prompt_uses_sage_attention
+            else "turbo_8step"
+            if prompt_uses_turbo
+            else "sage_attention"
+            if prompt_uses_sage_attention
+            else "standard"
         )
         node_check = self.check_h3_nodes(acceleration_mode=selected_mode)
         if not node_check["ok"]:
@@ -412,6 +418,7 @@ def _acceleration_label(mode: str) -> str:
         "standard": "标准",
         "sage_attention": "SageAttention ",
         "turbo_8step": "Turbo 8-step LoRA ",
+        "turbo_8step_sage": "Turbo 8-step + SageAttention ",
     }.get(mode, "加速 ")
 
 

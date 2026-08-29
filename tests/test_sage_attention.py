@@ -70,6 +70,15 @@ class SageAttentionWorkflowTests(unittest.TestCase):
         self.assertEqual(prompt["9"]["inputs"]["steps"], 8)
         self.assertEqual(prompt["17"]["inputs"]["sampler_name"], "euler")
 
+    def test_turbo_sage_mode_chains_lora_into_sage_attention(self) -> None:
+        prompt = build_prompt(sample_request(), acceleration_mode="turbo_8step_sage")
+
+        self.assertEqual(prompt["7"]["class_type"], TURBO_LORA_NODE_CLASS)
+        self.assertEqual(prompt["8"]["class_type"], SAGE_ATTENTION_NODE_CLASS)
+        self.assertEqual(prompt["8"]["inputs"]["model"], ["7", 0])
+        self.assertEqual(prompt["16"]["inputs"]["model"], ["8", 0])
+        self.assertEqual(prompt["9"]["inputs"]["steps"], 8)
+
     def test_acceleration_mode_setting_migrates_legacy_boolean(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "settings.json"

@@ -11,6 +11,7 @@ from scripts.build_sage_canvas_workflow import (
     SOURCE_WORKFLOW,
     build_standard_workflow,
     build_turbo_workflow,
+    build_turbo_sage_workflow,
     build_workflow,
 )
 
@@ -42,6 +43,16 @@ class CanvasWorkflowTests(unittest.TestCase):
         nodes = {node["type"]: node for node in subgraph["nodes"]}
 
         self.assertEqual(nodes[TURBO_NODE_TYPE]["widgets_values"], [TURBO_LORA_NAME, 1.0])
+        self.assertEqual(nodes["KSamplerSelect"]["widgets_values"], ["euler"])
+        self.assertEqual(nodes["BasicScheduler"]["widgets_values"], ["beta", 8, 1])
+
+    def test_turbo_sage_canvas_chains_both_acceleration_nodes(self) -> None:
+        workflow = build_turbo_sage_workflow(self.source)
+        subgraph = workflow["definitions"]["subgraphs"][0]
+        nodes = {node["type"]: node for node in subgraph["nodes"]}
+
+        self.assertIn(TURBO_NODE_TYPE, nodes)
+        self.assertIn(SAGE_NODE_TYPE, nodes)
         self.assertEqual(nodes["KSamplerSelect"]["widgets_values"], ["euler"])
         self.assertEqual(nodes["BasicScheduler"]["widgets_values"], ["beta", 8, 1])
 

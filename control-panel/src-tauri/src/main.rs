@@ -315,6 +315,7 @@ fn open_canvas(settings: tauri::State<SettingsState>) -> Result<(), String> {
 fn canvas_url(acceleration_mode: &str) -> String {
     let workflow = match acceleration_mode {
         "turbo_8step" => "turbo",
+        "turbo_8step_sage" => "turbo_sage",
         "sage_attention" => "sage",
         _ => "standard",
     };
@@ -420,7 +421,7 @@ fn set_acceleration_mode(
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
     settings.acceleration_mode = mode.clone();
-    settings.sage_attention_enabled = mode == "sage_attention";
+    settings.sage_attention_enabled = mode == "sage_attention" || mode == "turbo_8step_sage";
     save_settings(&settings)?;
     Ok(settings.clone())
 }
@@ -982,7 +983,10 @@ fn load_settings() -> PanelSettings {
             "standard".to_string()
         };
     }
-    settings.sage_attention_enabled = settings.acceleration_mode == "sage_attention";
+    settings.sage_attention_enabled = matches!(
+        settings.acceleration_mode.as_str(),
+        "sage_attention" | "turbo_8step_sage"
+    );
     if !valid_vram_reserve(settings.vram_reserve_gb) {
         settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
     }
@@ -998,7 +1002,10 @@ fn valid_vram_reserve(value: f64) -> bool {
 }
 
 fn valid_acceleration_mode(value: &str) -> bool {
-    matches!(value, "standard" | "sage_attention" | "turbo_8step")
+    matches!(
+        value,
+        "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage"
+    )
 }
 
 fn save_settings(settings: &PanelSettings) -> Result<(), String> {

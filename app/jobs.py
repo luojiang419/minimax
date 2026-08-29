@@ -64,7 +64,7 @@ class JobManager:
     def create(self, data: dict) -> Job:
         req = sanitize_request(data)
         selected_mode = acceleration_mode()
-        if selected_mode == "turbo_8step":
+        if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
             req = replace(req, steps=8)
         prompt = build_prompt(req, acceleration_mode=selected_mode)
         job = Job(
@@ -382,6 +382,7 @@ def _acceleration_label(mode: str | None) -> str:
         "standard": "标准",
         "sage_attention": "SageAttention",
         "turbo_8step": "Turbo 8-step LoRA",
+        "turbo_8step_sage": "Turbo 8-step + SageAttention",
     }.get(mode or "", "标准")
 
 

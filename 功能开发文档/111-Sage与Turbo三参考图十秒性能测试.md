@@ -1,7 +1,7 @@
 # Sage 与 Turbo 三参考图十秒性能测试
 
-状态：已完成（稳定样本对比完成）
-当前阶段：3/3
+状态：已完成（含组合模式验证）
+当前阶段：4/4
 最后更新：2026-08-29
 
 ## 当前状态
@@ -53,6 +53,17 @@
 - Sage 稳定样本 job：`08b95719-1883-4abe-90a4-f1d57b37fddb`、`a7523828-d9a8-4419-b80d-909fbe984dee`、`3b02d168-6456-41a4-b60a-adba58b47771`。
 - Turbo 稳定样本 job：`b7ff58ea-9ecb-4067-9b48-3df780fddcbc`、`66cf2256-7a4b-4f2a-9bcb-67b18584f305`、`8174a1a5-b4cd-4179-ba99-41f2e7245e7e`。
 - 冷启动观察 job：`0b209889-6b37-4977-ae4f-b1764ec3444d`，Comfy 日志最终显示节点执行约 2822.89 s；API 任务已取消，未计入稳定样本。
+
+## Turbo + SageAttention 组合模式验证
+
+新增模式 `turbo_8step_sage`，工作流链路为 `UNETLoader → LoraLoaderModelOnly → PathchSageAttentionKJ → BasicGuider`，并自动使用 8 steps。启动检查确认 Turbo LoRA 与 SageAttention 节点均可用。
+
+| 样本 | Seed | 实际 steps | 运行时长 | 终态 | 输出 |
+|---:|---:|---:|---:|---|---|
+| 1 | 9401 | 8 | 225.931 s | done | `/outputs/a3e053ab-c903-4e20-99bc-dc1126bebe9a.mp4` |
+| 2 | 9402 | 8 | 519.735 s（轮询时） | canceled | 无；进度停在 2/8，GPU 满载且显存约 0.5GB |
+
+组合模式第 1 条比 Turbo 8-step 三条稳定样本平均（235.876 s）快约 9.945 s，但第 2 条出现显存/内核调度停滞，暂不能判定组合模式稳定优于单独 Turbo。组合模式代码已通过 63 项 Python 回归测试、Node 检查和 Tauri 构建。
 
 ## 接力信息
 

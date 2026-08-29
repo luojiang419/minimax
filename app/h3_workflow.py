@@ -193,9 +193,9 @@ def build_prompt(
             acceleration_mode = configured_acceleration_mode()
     if acceleration_mode not in ACCELERATION_MODES:
         raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
-    use_sage_attention = acceleration_mode == "sage_attention"
-    use_turbo = acceleration_mode == "turbo_8step"
-    guider_model = ["7", 0] if (use_sage_attention or use_turbo) else ["6", 0]
+    use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
+    use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
+    guider_model = ["6", 0]
     effective_steps = 8 if use_turbo else req.steps
 
     prompt = {
@@ -290,16 +290,8 @@ def build_prompt(
         },
     }
 
-    if use_sage_attention:
-        prompt["7"] = {
-            "class_type": SAGE_ATTENTION_NODE_CLASS,
-            "inputs": {
-                "model": ["6", 0],
-                "sage_attention": "auto",
-                "allow_compile": False,
-            },
-        }
-    elif use_turbo:
+    model_for_guider = ["6", 0]
+    if use_turbo:
         prompt["7"] = {
             "class_type": TURBO_LORA_NODE_CLASS,
             "inputs": {
@@ -308,6 +300,21 @@ def build_prompt(
                 "strength_model": 1.0,
             },
         }
+        model_for_guider = ["7", 0]
+    if use_sage_attention:
+        sage_node_id = "8" if use_turbo else "7"
+        prompt[sage_node_id] = {
+            "class_type": SAGE_ATTENTION_NODE_CLASS,
+            "inputs": {
+                "model": model_for_guider,
+                "sage_attention": "auto",
+                "allow_compile": False,
+            },
+        }
+        guider_model = [sage_node_id, 0]
+    else:
+        guider_model = model_for_guider
+    prompt["16"]["inputs"]["model"] = guider_model
 
     if req.mode == "references":
         prompt["104"] = {

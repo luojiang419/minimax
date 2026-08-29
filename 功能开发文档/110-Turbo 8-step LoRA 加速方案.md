@@ -26,7 +26,7 @@
 - 单元测试：Python 62 项通过；Rust 4 项通过
 - 编译：`npm run build` 通过，Tauri 0.2.21 Release 成功
 - 运行测试：未执行真实 GPU 生成（需用户选择方案后运行）
-- 最近 Git commit：待提交
+- 最近 Git commit：`8e22e36 feat: add Turbo 8-step LoRA acceleration mode`
 
 ---
 
@@ -42,6 +42,7 @@
 - SageAttention 与 Turbo 互斥：Turbo 只注入 LoRA；Sage 只注入 Sage 节点；Standard 不注入加速节点。
 - 画布工作流生成器输出三套 JSON，扩展通过 URL 参数载入对应工作流；API 生成不依赖画布加载。
 - `ComfyClient` 在启动/提交前按当前模式检查所需节点与 Turbo LoRA 文件，缺失时给出明确错误。
+- 本机 Turbo LoRA：`vendor/ComfyUI/models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors`，大小 1,956,193,000 bytes，SHA-256 `2339ACDF19BFE123F46B971EA35D367A84ADB85DE43627E1ECEAFA5A5B2B111E`（模型目录按项目规则被 Git 忽略）。
 
 ## 验收标准
 

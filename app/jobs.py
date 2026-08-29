@@ -3,7 +3,7 @@ from __future__ import annotations
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Lock
 from time import time
@@ -63,7 +63,10 @@ class JobManager:
 
     def create(self, data: dict) -> Job:
         req = sanitize_request(data)
-        prompt = build_prompt(req)
+        selected_mode = acceleration_mode()
+        if selected_mode == "turbo_8step":
+            req = replace(req, steps=8)
+        prompt = build_prompt(req, acceleration_mode=selected_mode)
         job = Job(
             id=str(uuid.uuid4()),
             mode=req.mode,

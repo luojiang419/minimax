@@ -15,6 +15,10 @@ class CloudSageStartupTests(unittest.TestCase):
             'export MINIMAX_SAGE_ATTENTION_ENABLED="${MINIMAX_SAGE_ATTENTION_ENABLED:-true}"',
             script,
         )
+        self.assertIn(
+            'export MINIMAX_ACCELERATION_MODE="${MINIMAX_ACCELERATION_MODE:-sage_attention}"',
+            script,
+        )
         self.assertNotIn('urlopen("http://127.0.0.1:8188/object_info"', script)
 
     def test_supervisor_persists_sage_override_across_reboots(self) -> None:
@@ -23,6 +27,7 @@ class CloudSageStartupTests(unittest.TestCase):
         )
 
         self.assertIn('MINIMAX_SAGE_ATTENTION_ENABLED="true"', config)
+        self.assertIn('MINIMAX_ACCELERATION_MODE="sage_attention"', config)
 
 
 if __name__ == "__main__":

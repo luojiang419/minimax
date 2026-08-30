@@ -71,6 +71,9 @@ export MINIMAX_TEXT_ENCODER_MODEL="${MINIMAX_TEXT_ENCODER_MODEL:-$TEXT_ENCODER}"
 # 尚未完成 custom node 加载而被一次性误判为关闭；节点异常时由健康检查
 # 明确阻止生成，不能静默回退到慢速工作流。
 export MINIMAX_SAGE_ATTENTION_ENABLED="${MINIMAX_SAGE_ATTENTION_ENABLED:-true}"
+# 新服务器本次只允许 SageAttention；强制覆盖旧配置中的 turbo_8step，
+# 保持 API 字段不变但禁止 4/8 步 LoRA 加速路径。
+export MINIMAX_ACCELERATION_MODE="${MINIMAX_ACCELERATION_MODE:-sage_attention}"
 export MINIMAX_HIGH_RESOLUTION_PRESETS="${MINIMAX_HIGH_RESOLUTION_PRESETS:-$HIGH_RESOLUTION_PRESETS}"
 
 cd "$ROOT_DIR"

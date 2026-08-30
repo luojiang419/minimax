@@ -254,6 +254,12 @@ class ComfyClient:
             raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
 
         deadline = time.time() + timeout_seconds
+        # ComfyUI 重启或内部校验失败后，prompt 可能既不在队列也不在
+        # history；旧逻辑会继续等待到 7200 秒，永久占住 Web 的单线程
+        # executor，后续任务只能排队且 GPU 保持空闲。允许短暂的队列
+        # 刷新窗口，随后明确失败并释放执行器。
+        last_prompt_seen_at = time.time()
+        prompt_missing_timeout = min(90, max(30, timeout_seconds // 20))
         while time.time() < deadline:
             try:
                 history = self._get_json(f"/history/{prompt_id}")
@@ -264,6 +270,25 @@ class ComfyClient:
                 if history[prompt_id].get("status", {}).get("status_str") == "error":
                     raise ComfyError(f"H3 生成失败: {history[prompt_id].get('status')}")
                 return self._copy_latest_video(prompt_id, started_at)
+
+            try:
+                queue = self._get_json("/queue", timeout=5)
+                queued_ids = {
+                    item[1]
+                    for key in ("queue_running", "queue_pending")
+                    for item in queue.get(key, [])
+                    if isinstance(item, list) and len(item) > 1
+                }
+                if prompt_id in queued_ids:
+                    last_prompt_seen_at = time.time()
+                elif time.time() - last_prompt_seen_at >= prompt_missing_timeout:
+                    raise ComfyError(
+                        "ComfyUI 未执行已提交的任务，可能刚刚重启或丢失队列；已释放任务执行器，请重试"
+                    )
+            except ComfyError:
+                raise
+            except (TimeoutError, socket.timeout, urllib.error.URLError, OSError, ValueError):
+                pass
             time.sleep(5)
         raise ComfyError("H3 生成超时")
 

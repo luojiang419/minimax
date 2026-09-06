@@ -18,6 +18,7 @@ TURBO_COMFY_WORKFLOW = COMFY_WORKFLOW_DIR / "MiniMax-H3-Turbo8Step.json"
 TURBO_SAGE_COMFY_WORKFLOW = COMFY_WORKFLOW_DIR / "MiniMax-H3-Turbo8Step-SageAttention.json"
 SAGE_NODE_TYPE = "PathchSageAttentionKJ"
 TURBO_NODE_TYPE = "LoraLoaderModelOnly"
+UNBOUNDED_SCHEDULER_NODE_TYPE = "MiniMaxUnboundedBasicScheduler"
 TURBO_LORA_NAME = "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
 OFFICIAL_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
 LOCAL_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
@@ -44,6 +45,12 @@ def build_standard_workflow(source: dict) -> dict:
     workflow = _use_local_text_encoder(copy.deepcopy(source))
     if not isinstance(workflow, dict):
         raise RuntimeError("工作流根节点格式无效")
+    for subgraph in workflow.get("definitions", {}).get("subgraphs", []):
+        for node in subgraph.get("nodes", []):
+            if node.get("type") == "BasicScheduler":
+                node["type"] = UNBOUNDED_SCHEDULER_NODE_TYPE
+                properties = node.setdefault("properties", {})
+                properties["Node name for S&R"] = UNBOUNDED_SCHEDULER_NODE_TYPE
     return workflow
 
 
@@ -151,7 +158,7 @@ def build_turbo_workflow(source: dict) -> dict:
         raise RuntimeError("BasicGuider 并非直接连接 UNETLoader，无法安全注入 Turbo LoRA")
 
     sampler = _single(nodes, node_type="KSamplerSelect")
-    scheduler = _single(nodes, node_type="BasicScheduler")
+    scheduler = _single(nodes, node_type=UNBOUNDED_SCHEDULER_NODE_TYPE)
     sampler["widgets_values"] = ["euler"]
     scheduler["widgets_values"] = ["beta", 8, 1]
 

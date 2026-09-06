@@ -120,7 +120,7 @@ curl "http://115.231.35.105:7866/api/config"
 | `mode` | string | 否 | `keyframes` | `keyframes` 或 `references` |
 | `resolution` | string | 否 | `0.2MP 16:9 - 608x352` | 必须完全匹配 `/api/config` 返回值 |
 | `duration` | number | 否 | `2` | 1-15 秒 |
-| `steps` | integer | 否 | `12` | 4-30 |
+| `steps` | integer | 否 | `12` | 不小于 4，无最高值限制；Turbo 模式固定为 8 |
 | `seed` | integer/string/null | 否 | 随机 | 省略、空字符串、`random` 或负数时随机生成 |
 | `first_frame` | string/object/null | 否 | `null` | 仅 `keyframes` 使用 |
 | `last_frame` | string/object/null | 否 | `null` | 仅 `keyframes` 使用 |
@@ -262,7 +262,7 @@ curl -X POST "http://115.231.35.105:7866/api/generate" \
 | `mode` | text | 否 | `keyframes` 或 `references` |
 | `resolution` | text | 否 | `/api/config` 中的完整预设名称 |
 | `duration` | number | 否 | 1-15 |
-| `steps` | integer | 否 | 4-30 |
+| `steps` | integer | 否 | 不小于 4，无最高值限制；Turbo 模式固定为 8 |
 | `seed` | text | 否 | 留空时随机 |
 | `first_frame` | file | 否 | 首帧图片 |
 | `last_frame` | file | 否 | 尾帧图片 |

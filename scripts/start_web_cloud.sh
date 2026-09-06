@@ -45,6 +45,11 @@ if [[ ! -x "$PYTHON" ]]; then
     PYTHON="$(command -v python3)"
 fi
 
+UNBOUNDED_SCHEDULER_SOURCE="$ROOT_DIR/comfy_extensions/minimax_unbounded_scheduler"
+UNBOUNDED_SCHEDULER_DIR="$COMFY_DIR/custom_nodes/minimax_unbounded_scheduler"
+mkdir -p "$UNBOUNDED_SCHEDULER_DIR"
+cp -a "$UNBOUNDED_SCHEDULER_SOURCE/." "$UNBOUNDED_SCHEDULER_DIR/"
+
 TEXT_ENCODER="qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
 if [[ ! -f "$COMFY_DIR/models/text_encoders/$TEXT_ENCODER" ]]; then
     TEXT_ENCODER="qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"

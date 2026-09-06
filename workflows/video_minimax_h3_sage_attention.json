@@ -674,7 +674,7 @@
           },
           {
             "id": 9,
-            "type": "BasicScheduler",
+            "type": "MiniMaxUnboundedBasicScheduler",
             "pos": [
               -790,
               5030
@@ -705,7 +705,7 @@
               }
             ],
             "properties": {
-              "Node name for S&R": "BasicScheduler"
+              "Node name for S&R": "MiniMaxUnboundedBasicScheduler"
             },
             "widgets_values": [
               "simple",

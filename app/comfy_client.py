@@ -28,6 +28,7 @@ from .config import (
     SAGE_ATTENTION_NODE_CLASS,
     TURBO_LORA_MODEL,
     TURBO_LORA_NODE_CLASS,
+    UNBOUNDED_SCHEDULER_NODE_CLASS,
     WEB_OUTPUT_DIR,
     acceleration_mode as get_acceleration_mode,
     comfy_vram_reserve_gb,
@@ -196,6 +197,7 @@ class ComfyClient:
             "VAEDecodeAudio",
             "CreateVideo",
             "SaveVideo",
+            UNBOUNDED_SCHEDULER_NODE_CLASS,
         ]
         if acceleration_mode is None:
             if require_sage_attention is not None:
@@ -220,6 +222,7 @@ class ComfyClient:
             "acceleration_mode": acceleration_mode,
             "sage_attention_enabled": require_sage_attention,
             "sage_attention_ready": SAGE_ATTENTION_NODE_CLASS in info,
+            "unbounded_scheduler_ready": UNBOUNDED_SCHEDULER_NODE_CLASS in info,
             "turbo_lora_ready": turbo_lora_ready,
         }
 

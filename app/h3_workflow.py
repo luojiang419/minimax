@@ -12,6 +12,7 @@ from .config import (
     TEXT_ENCODER_MODEL,
     TURBO_LORA_MODEL,
     TURBO_LORA_NODE_CLASS,
+    UNBOUNDED_SCHEDULER_NODE_CLASS,
     VIDEO_VAE_MODEL,
     acceleration_mode as configured_acceleration_mode,
 )
@@ -99,8 +100,8 @@ def sanitize_request(data: dict) -> H3Request:
         raise ValueError("H3 时长建议在 1 到 15 秒之间")
 
     steps = int(data.get("steps", 12))
-    if steps < 4 or steps > 30:
-        raise ValueError("steps 需要在 4 到 30 之间")
+    if steps < 4:
+        raise ValueError("steps 不能小于 4")
 
     raw_seed = data.get("seed")
     seed = None if raw_seed in (None, "", "random") else int(raw_seed)
@@ -231,7 +232,7 @@ def build_prompt(
             "inputs": {"sampler_name": "euler" if use_turbo else "res_multistep"},
         },
         "9": {
-            "class_type": "BasicScheduler",
+            "class_type": UNBOUNDED_SCHEDULER_NODE_CLASS,
             "inputs": {
                 "model": ["6", 0],
                 "scheduler": "beta" if use_turbo else "simple",

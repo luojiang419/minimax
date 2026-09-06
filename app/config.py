@@ -71,6 +71,7 @@ AUDIO_VAE_MODEL = _string_env(
     "MINIMAX_AUDIO_VAE_MODEL", "minimax_h3_audio_vae_fp32.safetensors"
 )
 SAGE_ATTENTION_NODE_CLASS = "PathchSageAttentionKJ"
+UNBOUNDED_SCHEDULER_NODE_CLASS = "MiniMaxUnboundedBasicScheduler"
 TURBO_LORA_NODE_CLASS = "LoraLoaderModelOnly"
 TURBO_LORA_MODEL = _string_env(
     "MINIMAX_TURBO_LORA_MODEL",

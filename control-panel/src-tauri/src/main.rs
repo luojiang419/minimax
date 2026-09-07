@@ -385,8 +385,10 @@ fn set_close_behavior(
     let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
-    settings.close_behavior = behavior;
-    save_settings(&settings)?;
+    let mut next = settings.clone();
+    next.close_behavior = behavior;
+    save_settings(&next)?;
+    *settings = next;
     Ok(settings.clone())
 }
 
@@ -398,13 +400,15 @@ fn set_sage_attention_enabled(
     let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
-    settings.sage_attention_enabled = enabled;
-    settings.acceleration_mode = if enabled {
+    let mut next = settings.clone();
+    next.sage_attention_enabled = enabled;
+    next.acceleration_mode = if enabled {
         "sage_attention".to_string()
     } else {
         "standard".to_string()
     };
-    save_settings(&settings)?;
+    save_settings(&next)?;
+    *settings = next;
     Ok(settings.clone())
 }
 
@@ -420,9 +424,11 @@ fn set_acceleration_mode(
     let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
-    settings.acceleration_mode = mode.clone();
-    settings.sage_attention_enabled = mode == "sage_attention" || mode == "turbo_8step_sage";
-    save_settings(&settings)?;
+    let mut next = settings.clone();
+    next.acceleration_mode = mode.clone();
+    next.sage_attention_enabled = mode == "sage_attention" || mode == "turbo_8step_sage";
+    save_settings(&next)?;
+    *settings = next;
     Ok(settings.clone())
 }
 
@@ -438,8 +444,10 @@ fn set_vram_reserve(
     let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
-    settings.vram_reserve_gb = reserve_gb;
-    save_settings(&settings)?;
+    let mut next = settings.clone();
+    next.vram_reserve_gb = reserve_gb;
+    save_settings(&next)?;
+    *settings = next;
     Ok(settings.clone())
 }
 
@@ -1011,12 +1019,38 @@ fn valid_acceleration_mode(value: &str) -> bool {
 fn save_settings(settings: &PanelSettings) -> Result<(), String> {
     let root = project_root()?;
     let path = settings_path(&root);
+    save_settings_at(&path, settings)
+}
+
+fn save_settings_at(path: &Path, settings: &PanelSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| format!("创建设置目录失败：{err}"))?;
     }
     let text =
         serde_json::to_string_pretty(settings).map_err(|err| format!("序列化设置失败：{err}"))?;
-    fs::write(path, text).map_err(|err| format!("保存设置失败：{err}"))
+    // Same-directory rename replaces the complete file; API readers must never
+    // observe the empty/partial JSON produced by fs::write on the live path.
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let result = (|| -> std::io::Result<()> {
+        let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&temporary)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        for attempt in 0..5 {
+            match fs::rename(&temporary, path) {
+                Ok(()) => return Ok(()),
+                Err(err) if attempt < 4 && err.kind() == std::io::ErrorKind::PermissionDenied => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        unreachable!()
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result.map_err(|err| format!("保存设置失败：{err}"))
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -1178,6 +1212,31 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atomic_settings_save_replaces_existing_file_without_partial_json() {
+        let dir = std::env::temp_dir().join(format!("minimax-settings-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let mut settings = PanelSettings::default();
+        save_settings_at(&path, &settings).unwrap();
+        let reader_path = path.clone();
+        let reader = std::thread::spawn(move || {
+            for _ in 0..500 {
+                let text = fs::read_to_string(&reader_path).unwrap();
+                let _: PanelSettings = serde_json::from_str(&text).unwrap();
+            }
+        });
+        for i in 0..30 {
+            settings.acceleration_mode = if i % 2 == 0 { "turbo_8step" } else { "turbo_8step_sage" }.to_string();
+            save_settings_at(&path, &settings).unwrap();
+        }
+        reader.join().unwrap();
+        let saved: PanelSettings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn old_settings_default_sage_attention_to_enabled() {

@@ -1,3 +1,5 @@
+import { accelerationSaveFeedback } from "./acceleration-status.js";
+
 const invoke = window.__TAURI__.core.invoke;
 
 const els = {
@@ -196,6 +198,11 @@ function renderStatus(status) {
   }
   if (apiStatus?.acceleration_mode && !backendStarting) {
     els.nodesText.textContent = `${els.nodesText.textContent} · ${accelerationLabel(apiStatus.acceleration_mode)}`;
+  }
+  if (!els.accelerationModeSelect.disabled && els.accelerationModeSelect.value) {
+    const feedback = accelerationSaveFeedback(els.accelerationModeSelect.value, apiStatus);
+    els.accelerationSettingsState.textContent = feedback.state;
+    document.querySelector("#accelerationModeHelp").textContent = feedback.message;
   }
 }
 
@@ -536,9 +543,18 @@ els.accelerationModeSelect.addEventListener("change", async () => {
   try {
     const settings = await invoke("set_acceleration_mode", { mode });
     els.accelerationModeSelect.value = settings.acceleration_mode;
-    els.accelerationSettingsState.textContent = "已保存";
-    els.messageText.textContent = `${accelerationLabel(settings.acceleration_mode)} 已选择，将从下一次提交的生成任务开始生效；打开画布时会载入对应节点方案`;
-    await refreshApiStatus();
+    // Read the running service directly. A periodic refresh may already be in
+    // flight and must not turn a stale status into a false success message.
+    let actual = null;
+    try {
+      actual = await invoke("api_status");
+    } catch {
+      // Saving succeeded; distinguish an unavailable status from save failure.
+    }
+    const feedback = accelerationSaveFeedback(settings.acceleration_mode, actual);
+    els.accelerationSettingsState.textContent = feedback.state;
+    document.querySelector("#accelerationModeHelp").textContent = feedback.message;
+    els.messageText.textContent = feedback.message;
   } catch (err) {
     els.accelerationSettingsState.textContent = "保存失败";
     els.messageText.textContent = String(err);

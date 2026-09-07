@@ -357,6 +357,7 @@ curl -X POST "http://115.231.35.105:7866/api/generate-upload" \
 | `output` | string/null | 完成后的视频相对 URL |
 | `error` | string/null | 首行错误信息 |
 | `seed` | integer | 最终使用的随机种子 |
+| `acceleration_mode` | string/null | 提交时固定的加速方案：`standard`、`sage_attention`、`turbo_8step`、`turbo_8step_sage`；旧记录为 null，不能由 steps=8 推断 Turbo |
 | `first_frame` | string/null | 首帧参考图归档路径 |
 | `last_frame` | string/null | 尾帧参考图归档路径 |
 | `reference_images` | array | 参考图片归档路径，按 `<Picture N>` 顺序排列 |

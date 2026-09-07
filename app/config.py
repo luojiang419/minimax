@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 from pathlib import Path
 
 
@@ -117,7 +118,9 @@ def comfy_vram_reserve_gb(settings_file: Path | None = None) -> float:
 
 def acceleration_mode(settings_file: Path | None = None) -> str:
     override = os.environ.get("MINIMAX_ACCELERATION_MODE")
-    if override and override.strip().lower() in ACCELERATION_MODES:
+    if override and override.strip():
+        if override.strip().lower() not in ACCELERATION_MODES:
+            raise ValueError("MINIMAX_ACCELERATION_MODE 指定了不支持的生成加速方案")
         return override.strip().lower()
 
     legacy_override = os.environ.get("MINIMAX_SAGE_ATTENTION_ENABLED")
@@ -129,16 +132,25 @@ def acceleration_mode(settings_file: Path | None = None) -> str:
             return "standard"
 
     path = settings_file or CONTROL_PANEL_SETTINGS_FILE
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        data = None
-    if isinstance(data, dict):
-        value = data.get("acceleration_mode")
-        if isinstance(value, str) and value in ACCELERATION_MODES:
-            return value
+    # Older control panels truncate the shared file before writing. Never
+    # silently turn a Turbo request into Sage while that write is in progress.
+    for attempt in range(3):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return DEFAULT_ACCELERATION_MODE
+        except (OSError, ValueError) as exc:
+            if attempt == 2:
+                raise ValueError("生成加速配置读取失败，请在控制面板重新保存；已阻止按默认模式生成") from exc
+            time.sleep(0.05)
     if not isinstance(data, dict):
-        return DEFAULT_ACCELERATION_MODE
+        raise ValueError("生成加速配置必须是 JSON 对象，请在控制面板重新保存")
+    if "acceleration_mode" in data:
+        value = data["acceleration_mode"]
+        if not isinstance(value, str) or value not in ACCELERATION_MODES:
+            raise ValueError("生成加速配置中的 acceleration_mode 无效，请重新选择方案")
+        return value
     legacy_value = data.get("sage_attention_enabled", True)
     return "sage_attention" if legacy_value is not False else "standard"
 

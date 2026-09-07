@@ -9,6 +9,7 @@ from threading import Lock
 from time import time
 
 from .comfy_client import ComfyClient
+from .acceleration import validate_acceleration_prompt
 from .config import acceleration_mode
 from .h3_workflow import H3Request, build_prompt, sanitize_request
 from .job_store import JobStore
@@ -37,6 +38,7 @@ class Job:
     last_frame: str | None = None
     reference_images: tuple[str, ...] = ()
     reference_videos: tuple[str, ...] = ()
+    acceleration_mode: str | None = None
 
 
 LONG_RUN_SECONDS = 20 * 60
@@ -67,6 +69,7 @@ class JobManager:
         if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
             req = replace(req, steps=8)
         prompt = build_prompt(req, acceleration_mode=selected_mode)
+        validate_acceleration_prompt(prompt, selected_mode)
         job = Job(
             id=str(uuid.uuid4()),
             mode=req.mode,
@@ -79,6 +82,7 @@ class JobManager:
             last_frame=req.last_frame,
             reference_images=req.reference_images,
             reference_videos=req.reference_videos,
+            acceleration_mode=selected_mode,
         )
         self._store.save(asdict(job))
         with self._lock:
@@ -172,10 +176,18 @@ class JobManager:
     def status_summary(self) -> dict:
         backend = self._comfy.probe()
         ready = backend["ready"]
+        try:
+            selected_mode = acceleration_mode()
+            acceleration_error = None
+        except ValueError as exc:
+            selected_mode = None
+            acceleration_error = str(exc)
         node_check = {"ok": False, "missing": [backend["message"]]}
-        if ready:
+        if acceleration_error:
+            node_check = {"ok": False, "missing": [acceleration_error]}
+        elif ready:
             try:
-                node_check = self._comfy.check_h3_nodes()
+                node_check = self._comfy.check_h3_nodes(acceleration_mode=selected_mode)
             except Exception as exc:
                 node_check = {"ok": False, "missing": [str(exc)]}
         with self._lock:
@@ -186,7 +198,8 @@ class JobManager:
             "backend": backend,
             "backend_start": self._comfy.startup_status(),
             "h3_nodes": node_check,
-            "acceleration_mode": acceleration_mode(),
+            "acceleration_mode": selected_mode,
+            "acceleration_error": acceleration_error,
             "queue": {
                 "queued_count": queued_count,
                 "running_count": running_count,
@@ -298,7 +311,9 @@ class JobManager:
             started_at=time(),
         )
         try:
-            output = self._comfy.run_prompt(prompt)
+            with self._lock:
+                selected_mode = self._jobs[job_id].acceleration_mode
+            output = self._comfy.run_prompt(prompt, expected_acceleration_mode=selected_mode)
             if self._is_canceled(job_id):
                 return
             output_url = f"/outputs/{Path(output).name}"

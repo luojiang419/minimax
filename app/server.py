@@ -75,6 +75,10 @@ def index() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
+    try:
+        selected_mode = acceleration_mode()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
         "resolutions": list(RESOLUTION_PRESETS.keys()),
         "defaults": {
@@ -82,7 +86,7 @@ def config() -> dict:
             "duration": 2,
             "steps": 12,
         },
-        "acceleration_mode": acceleration_mode(),
+        "acceleration_mode": selected_mode,
     }
 
 

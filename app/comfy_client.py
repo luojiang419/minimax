@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
 import shutil
@@ -33,6 +34,7 @@ from .config import (
     acceleration_mode as get_acceleration_mode,
     comfy_vram_reserve_gb,
 )
+from .acceleration import validate_acceleration_prompt
 from .process_lock import InterProcessLock
 
 
@@ -205,17 +207,21 @@ class ComfyClient:
             else:
                 acceleration_mode = get_acceleration_mode()
         if acceleration_mode not in ACCELERATION_MODES:
-            acceleration_mode = "standard"
+            raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
         require_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
-        missing = [name for name in required if name not in info]
+        missing = []
         turbo_lora_ready = True
         if acceleration_mode in {"turbo_8step", "turbo_8step_sage"}:
             required.append(TURBO_LORA_NODE_CLASS)
-            turbo_lora_ready = (COMFY_DIR / "models" / "loras" / TURBO_LORA_MODEL).is_file()
+            # Check the backend's actual model list, not just a local file that
+            # may belong to a different ComfyUI installation.
+            lora_names = info.get(TURBO_LORA_NODE_CLASS, {}).get("input", {}).get("required", {}).get("lora_name", [[]])[0]
+            turbo_lora_ready = TURBO_LORA_MODEL in lora_names
             if not turbo_lora_ready:
                 missing.append(f"Turbo LoRA 模型: {TURBO_LORA_MODEL}")
         if require_sage_attention:
             required.append(SAGE_ATTENTION_NODE_CLASS)
+        missing.extend(name for name in required if name not in info)
         return {
             "ok": not missing,
             "missing": missing,
@@ -226,7 +232,11 @@ class ComfyClient:
             "turbo_lora_ready": turbo_lora_ready,
         }
 
-    def run_prompt(self, prompt: dict, timeout_seconds: int = 7200) -> Path:
+    def run_prompt(
+        self, prompt: dict, timeout_seconds: int = 7200, *, expected_acceleration_mode: str | None = None
+    ) -> Path:
+        if expected_acceleration_mode is not None:
+            validate_acceleration_prompt(prompt, expected_acceleration_mode)
         self.ensure_running()
         self._ensure_generation_budget()
         prompt_uses_sage_attention = any(
@@ -244,6 +254,7 @@ class ComfyClient:
             if prompt_uses_sage_attention
             else "standard"
         )
+        selected_mode = expected_acceleration_mode or selected_mode
         node_check = self.check_h3_nodes(acceleration_mode=selected_mode)
         if not node_check["ok"]:
             raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
@@ -255,6 +266,10 @@ class ComfyClient:
         prompt_id = response.get("prompt_id")
         if not prompt_id:
             raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
+        logging.info(
+            "H3 submitted: prompt_id=%s acceleration_mode=%s turbo_lora=%s",
+            prompt_id, selected_mode, TURBO_LORA_MODEL if prompt_uses_turbo else "none",
+        )
 
         deadline = time.time() + timeout_seconds
         # ComfyUI 重启或内部校验失败后，prompt 可能既不在队列也不在

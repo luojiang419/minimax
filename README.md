@@ -86,6 +86,8 @@ H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型
 
 首次准备环境时，`scripts/download_h3_models.py` 会自动下载约 1.95GB 的 Turbo LoRA；也可单独运行该脚本续传缺失文件。四种方案都复用现有 `/api/generate` 与 `/api/generate-upload` 接口，API 无需增加参数。
 
+选择 Turbo 后，新任务会自动连接 Turbo LoRA，再使用 8 步采样；缺少 LoRA 节点、后端未识别到模型文件、工作流旁路 LoRA 或强度无效时会明确阻止生成。任务 API 的 `acceleration_mode` 保存提交时模式，后续切换配置不改变已排队任务。单独填写 `steps=8` 不会自动切换到 Turbo。控制面板 0.2.22 起使用原子保存，并区分“已保存”和服务实际“已生效”；启动环境变量覆盖面板配置时会提示不一致。
+
 参考图建议：
 
 - 支持 `png`、`jpg`、`jpeg`、`webp`

@@ -27,12 +27,22 @@ def sample_request() -> H3Request:
 
 
 class SageAttentionSettingsTests(unittest.TestCase):
-    def test_missing_or_invalid_settings_default_to_enabled(self) -> None:
+    def test_missing_settings_default_but_invalid_settings_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "settings.json"
             self.assertTrue(sage_attention_enabled(path))
             path.write_text("not json", encoding="utf-8")
-            self.assertTrue(sage_attention_enabled(path))
+            with self.assertRaisesRegex(ValueError, "已阻止按默认模式生成"):
+                sage_attention_enabled(path)
+
+    def test_partial_write_is_retried_without_switching_turbo_to_sage(self) -> None:
+        with patch.object(Path, "read_text", side_effect=['', '{', '{"acceleration_mode":"turbo_8step"}']), patch("app.config.time.sleep"):
+            self.assertEqual(acceleration_mode(Path("settings.json")), "turbo_8step")
+
+    def test_invalid_explicit_mode_does_not_fall_back_to_legacy_sage(self) -> None:
+        with patch.object(Path, "read_text", return_value='{"acceleration_mode":"turbo_typo","sage_attention_enabled":true}'):
+            with self.assertRaisesRegex(ValueError, "acceleration_mode 无效"):
+                acceleration_mode(Path("settings.json"))
 
     def test_boolean_setting_is_respected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

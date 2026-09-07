@@ -33,6 +33,7 @@ JOB_COLUMNS = (
     "reference_images_json",
     "reference_videos_json",
     "source",
+    "acceleration_mode",
 )
 
 
@@ -188,6 +189,9 @@ class JobStore:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC)"
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+            if "acceleration_mode" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN acceleration_mode TEXT")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -234,6 +238,7 @@ def _job_values(job: dict, source: str) -> tuple:
         json.dumps(list(job.get("reference_images") or []), ensure_ascii=False),
         json.dumps(list(job.get("reference_videos") or []), ensure_ascii=False),
         source,
+        _optional_text(job.get("acceleration_mode")),
     )
 
 
@@ -259,6 +264,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "last_frame": row["last_frame"],
         "reference_images": json.loads(row["reference_images_json"]),
         "reference_videos": json.loads(row["reference_videos_json"]),
+        "acceleration_mode": row["acceleration_mode"],
     }
 
 

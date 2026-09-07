@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import os
+import json
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +17,23 @@ from app.h3_workflow import (
 
 
 class HighResolutionPresetTests(unittest.TestCase):
+    def test_default_presets_include_high_resolutions_and_allow_opt_out(self) -> None:
+        for override, expected_count in ((None, 27), ("false", 18)):
+            with self.subTest(override=override):
+                env = dict(os.environ)
+                env.pop("MINIMAX_HIGH_RESOLUTION_PRESETS", None)
+                if override is not None:
+                    env["MINIMAX_HIGH_RESOLUTION_PRESETS"] = override
+                result = subprocess.run(
+                    [sys.executable, "-c",
+                     "import json; from app.h3_workflow import RESOLUTION_PRESETS; "
+                     "print(json.dumps(list(RESOLUTION_PRESETS)))"],
+                    env=env, capture_output=True, text=True, check=True,
+                )
+                presets = json.loads(result.stdout)
+                self.assertEqual(len(presets), expected_count)
+                self.assertEqual(set(HIGH_MEMORY_16_9_PRESETS).issubset(presets), override is None)
+
     def test_high_resolution_flag_is_explicit(self) -> None:
         with patch.dict(os.environ, {"MINIMAX_HIGH_RESOLUTION_PRESETS": "true"}):
             self.assertTrue(high_resolution_presets_enabled())

@@ -32,7 +32,7 @@ HIGH_MEMORY_16_9_PRESETS: dict[str, tuple[int, int]] = {
 
 
 def high_resolution_presets_enabled() -> bool:
-    return os.environ.get("MINIMAX_HIGH_RESOLUTION_PRESETS", "").strip().lower() in {
+    return os.environ.get("MINIMAX_HIGH_RESOLUTION_PRESETS", "true").strip().lower() in {
         "1",
         "true",
         "yes",

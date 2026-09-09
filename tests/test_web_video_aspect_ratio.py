@@ -25,7 +25,7 @@ class WebVideoAspectRatioTests(unittest.TestCase):
         self.assertIn('aspect-ratio: var(--video-aspect-ratio, 16 / 9);', self.styles)
 
     def test_static_asset_version_contains_portrait_fix(self) -> None:
-        self.assertEqual(self.html.count('v=20260909-portrait-video'), 2)
+        self.assertEqual(self.html.count('v=20260909-playback-refresh'), 2)
 
 
 if __name__ == "__main__":

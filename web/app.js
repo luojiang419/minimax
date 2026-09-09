@@ -132,6 +132,8 @@ async function startGenerate() {
   const canSubmit = await confirmPreflightRisk(submitToken);
   if (!canSubmit) return;
 
+  activeWorkOutput = "";
+  updateActiveWorkCard();
   setMobileSection("output");
   jobText.textContent = "正在提交新任务...";
   showWaitingState({ status: "queued", message: "正在提交新任务，已有任务时会等待生成" });
@@ -246,14 +248,16 @@ async function pollJob(jobId) {
     const res = await fetch(`/api/jobs/${jobId}`);
     const data = await res.json();
     const isFollowed = jobId === followedJobId;
+    const preserveWorkPlayback = isHistoryWorkPlaybackActive();
     if (isFollowed) {
-      jobText.textContent = formatJobStatus(data);
-      updateJobTimer(data);
+      const backgroundPrefix = preserveWorkPlayback ? "后台任务 · " : "";
+      jobText.textContent = `${backgroundPrefix}${formatJobStatus(data)}`;
+      if (!preserveWorkPlayback) updateJobTimer(data);
     }
 
     if (data.status === "done") {
       pollingJobIds.delete(jobId);
-      if (isFollowed) {
+      if (isFollowed && !preserveWorkPlayback) {
         const src = `${data.output}?t=${Date.now()}`;
         video.src = src;
         download.href = src;
@@ -272,7 +276,7 @@ async function pollJob(jobId) {
 
     if (data.status === "error") {
       pollingJobIds.delete(jobId);
-      if (isFollowed) {
+      if (isFollowed && !preserveWorkPlayback) {
         showOutputMessage(data.error || "生成失败，请查看 logs/comfyui.log", "任务失败了，日志里会保留原因。");
         stopTimer(false);
       }
@@ -280,15 +284,17 @@ async function pollJob(jobId) {
       return;
     }
 
-    if (isFollowed) showWaitingState(data);
+    if (isFollowed && !preserveWorkPlayback) showWaitingState(data);
     loadWorks();
     setTimeout(() => pollJob(jobId), 5000);
   } catch (err) {
     pollingJobIds.delete(jobId);
     if (jobId === followedJobId) {
       jobText.textContent = `轮询失败：${err.message}`;
-      hideWaitingState();
-      stopTimer(false);
+      if (!isHistoryWorkPlaybackActive()) {
+        hideWaitingState();
+        stopTimer(false);
+      }
     }
   }
 }
@@ -1307,6 +1313,10 @@ function playWorkInOutput(src) {
   comfortText.textContent = "可在输出面板播放，也可点击播放器自带全屏按钮全屏。";
   video.focus();
   video.play().catch(() => {});
+}
+
+function isHistoryWorkPlaybackActive() {
+  return Boolean(activeWorkOutput);
 }
 
 function updateActiveWorkCard() {

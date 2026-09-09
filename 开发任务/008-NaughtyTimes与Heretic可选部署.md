@@ -1,6 +1,6 @@
 # NaughtyTimes 与 Heretic 可选部署
 
-状态：功能、模型与发布完成，待 Git 提交推送
+状态：已完成
 当前阶段：4/4
 最后更新：2026-09-09 17:32
 
@@ -14,9 +14,7 @@
 
 下一步首先执行：
 
-1. 创建核心模块源码备份。
-2. 检查 Git diff/status 与敏感文件。
-3. 提交并推送当前 feature branch。
+当前任务已完成。日常使用优先选择 `NaughtyTimes v3 · 标准编码器`；Heretic 方案已验证 conditioning 可执行，但在 Ada 上属于 emulated ops 实验路径。
 
 ## 当前 TODO
 
@@ -26,7 +24,7 @@
 - [x] 实现设置页方案选择与旧配置兼容。
 - [x] 扩展国内镜像断点下载并完成两个模型下载。
 - [x] 增加专项测试并执行全量回归、界面和运行检查。
-- [ ] 构建 `0.4.0`、更新发布入口、备份、提交并推送（构建/发布已完成，待 Git）。
+- [x] 构建 `0.4.0`、更新发布入口、备份、提交并推送。
 
 ## 最近验证状态
 
@@ -35,6 +33,7 @@
 - 编译：Tauri `0.4.0` 最终 Release 通过
 - 运行测试：桌面/窄屏设置交互通过；模型 size/SHA-256、ComfyUI 文件发现通过；Heretic conditioning 实际编码 27.23 秒成功
 - 最近 Git commit：`a2f17d6 docs: complete NSFW model integration`
+- 最近功能 commit：`f2be2c7 feat: add selectable NaughtyTimes NSFW profiles`
 
 ---
 
@@ -132,6 +131,7 @@
 - 2026-09-09：完成目标仓库、模型兼容性、本机资源和国内镜像核对，启动开发。
 - 2026-09-09：完成三 profile 实现、双模型国内镜像下载、独立哈希、界面验证与 Heretic conditioning 实际编码。
 - 2026-09-09：发布 `MiniMax-H3-Control-v0.4.0.exe` 与稳定入口，Release SHA-256 为 `ae5dc833de38ba5ca379cff63690cbd4b5c7d0ff6be39aad3e634a6e2145bb57`。
+- 2026-09-09：创建 `backup/v049-naughtytimes-heretic-profile`，功能提交为 `f2be2c7`。
 
 ## 接力信息
 

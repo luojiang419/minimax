@@ -44,7 +44,9 @@ const els = {
   vramReserveSelect: document.querySelector("#vramReserveSelect"),
   vramSettingsState: document.querySelector("#vramSettingsState"),
   accelerationModeSelect: document.querySelector("#accelerationModeSelect"),
-  accelerationSettingsState: document.querySelector("#accelerationSettingsState")
+  accelerationSettingsState: document.querySelector("#accelerationSettingsState"),
+  nsfwToggle: document.querySelector("#nsfwToggle"),
+  nsfwSettingsState: document.querySelector("#nsfwSettingsState")
 };
 
 let latestStatus = null;
@@ -365,13 +367,16 @@ async function refreshSettings() {
     els.closeBehaviorSelect.value = settings.close_behavior;
     els.vramReserveSelect.value = String(settings.vram_reserve_gb);
     els.accelerationModeSelect.value = settings.acceleration_mode || (settings.sage_attention_enabled ? "sage_attention" : "standard");
+    els.nsfwToggle.checked = Boolean(settings.nsfw_enabled);
     els.settingsState.textContent = "已同步";
     els.vramSettingsState.textContent = "已同步";
     els.accelerationSettingsState.textContent = "已同步";
+    els.nsfwSettingsState.textContent = settings.nsfw_enabled ? "已开启" : "已关闭";
   } catch (err) {
     els.settingsState.textContent = "读取失败";
     els.vramSettingsState.textContent = "读取失败";
     els.accelerationSettingsState.textContent = "读取失败";
+    els.nsfwSettingsState.textContent = "读取失败";
     els.messageText.textContent = String(err);
   }
 }
@@ -561,6 +566,25 @@ els.accelerationModeSelect.addEventListener("change", async () => {
     await refreshSettings();
   } finally {
     els.accelerationModeSelect.disabled = false;
+  }
+});
+els.nsfwToggle.addEventListener("change", async () => {
+  const enabled = els.nsfwToggle.checked;
+  els.nsfwToggle.disabled = true;
+  els.nsfwSettingsState.textContent = "保存中";
+  try {
+    const settings = await invoke("set_nsfw_enabled", { enabled });
+    els.nsfwToggle.checked = Boolean(settings.nsfw_enabled);
+    els.nsfwSettingsState.textContent = settings.nsfw_enabled ? "已开启" : "已关闭";
+    els.messageText.textContent = settings.nsfw_enabled
+      ? "NSFW 已开启，新提交的多参考素材任务将按需加载 AfterMidnight v1.2"
+      : "NSFW 已关闭，新提交任务不再加载 AfterMidnight 模型";
+  } catch (err) {
+    els.nsfwSettingsState.textContent = "保存失败";
+    els.messageText.textContent = String(err);
+    await refreshSettings();
+  } finally {
+    els.nsfwToggle.disabled = false;
   }
 });
 

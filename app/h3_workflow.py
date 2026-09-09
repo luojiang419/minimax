@@ -8,6 +8,7 @@ from .config import (
     ACCELERATION_MODES,
     AUDIO_VAE_MODEL,
     DIFFUSION_MODEL,
+    NSFW_LORA_MODEL,
     SAGE_ATTENTION_NODE_CLASS,
     TEXT_ENCODER_MODEL,
     TURBO_LORA_MODEL,
@@ -15,6 +16,7 @@ from .config import (
     UNBOUNDED_SCHEDULER_NODE_CLASS,
     VIDEO_VAE_MODEL,
     acceleration_mode as configured_acceleration_mode,
+    nsfw_enabled as configured_nsfw_enabled,
 )
 
 
@@ -184,6 +186,7 @@ def build_prompt(
     *,
     acceleration_mode: str | None = None,
     use_sage_attention: bool | None = None,
+    nsfw_enabled: bool | None = None,
 ) -> dict:
     width, height = RESOLUTION_PRESETS[req.resolution]
     length = duration_to_frame_length(req.duration)
@@ -196,6 +199,10 @@ def build_prompt(
         raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
     use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
     use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
+    if nsfw_enabled is None:
+        nsfw_enabled = configured_nsfw_enabled()
+    use_nsfw = nsfw_enabled and req.mode == "references"
+    use_euler_beta = use_turbo or use_nsfw
     guider_model = ["6", 0]
     effective_steps = 8 if use_turbo else req.steps
 
@@ -229,13 +236,13 @@ def build_prompt(
         },
         "17": {
             "class_type": "KSamplerSelect",
-            "inputs": {"sampler_name": "euler" if use_turbo else "res_multistep"},
+            "inputs": {"sampler_name": "euler" if use_euler_beta else "res_multistep"},
         },
         "9": {
             "class_type": UNBOUNDED_SCHEDULER_NODE_CLASS,
             "inputs": {
                 "model": ["6", 0],
-                "scheduler": "beta" if use_turbo else "simple",
+                "scheduler": "beta" if use_euler_beta else "simple",
                 "steps": effective_steps,
                 "denoise": 1.0,
             },
@@ -302,6 +309,16 @@ def build_prompt(
             },
         }
         model_for_guider = ["7", 0]
+    if use_nsfw:
+        prompt["18"] = {
+            "class_type": TURBO_LORA_NODE_CLASS,
+            "inputs": {
+                "model": model_for_guider,
+                "lora_name": NSFW_LORA_MODEL,
+                "strength_model": 1.0,
+            },
+        }
+        model_for_guider = ["18", 0]
     if use_sage_attention:
         sage_node_id = "8" if use_turbo else "7"
         prompt[sage_node_id] = {

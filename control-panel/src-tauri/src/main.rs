@@ -89,6 +89,7 @@ struct PanelSettings {
     close_behavior: String,
     acceleration_mode: String,
     sage_attention_enabled: bool,
+    nsfw_enabled: bool,
     #[serde(alias = "vram_headroom_gb")]
     vram_reserve_gb: f64,
 }
@@ -99,6 +100,7 @@ impl Default for PanelSettings {
             close_behavior: CLOSE_TO_TRAY.to_string(),
             acceleration_mode: "sage_attention".to_string(),
             sage_attention_enabled: true,
+            nsfw_enabled: false,
             vram_reserve_gb: 2.0,
         }
     }
@@ -427,6 +429,21 @@ fn set_acceleration_mode(
     let mut next = settings.clone();
     next.acceleration_mode = mode.clone();
     next.sage_attention_enabled = mode == "sage_attention" || mode == "turbo_8step_sage";
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_nsfw_enabled(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.nsfw_enabled = enabled;
     save_settings(&next)?;
     *settings = next;
     Ok(settings.clone())
@@ -1032,7 +1049,11 @@ fn save_settings_at(path: &Path, settings: &PanelSettings) -> Result<(), String>
     // observe the empty/partial JSON produced by fs::write on the live path.
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     let result = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&temporary)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&temporary)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         drop(file);
@@ -1203,6 +1224,7 @@ fn main() {
             set_close_behavior,
             set_sage_attention_enabled,
             set_acceleration_mode,
+            set_nsfw_enabled,
             set_vram_reserve
         ])
         .run(tauri::generate_context!())
@@ -1215,7 +1237,11 @@ mod tests {
 
     #[test]
     fn atomic_settings_save_replaces_existing_file_without_partial_json() {
-        let dir = std::env::temp_dir().join(format!("minimax-settings-{}-{}", std::process::id(), now_ms()));
+        let dir = std::env::temp_dir().join(format!(
+            "minimax-settings-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         let mut settings = PanelSettings::default();
@@ -1228,11 +1254,17 @@ mod tests {
             }
         });
         for i in 0..30 {
-            settings.acceleration_mode = if i % 2 == 0 { "turbo_8step" } else { "turbo_8step_sage" }.to_string();
+            settings.acceleration_mode = if i % 2 == 0 {
+                "turbo_8step"
+            } else {
+                "turbo_8step_sage"
+            }
+            .to_string();
             save_settings_at(&path, &settings).unwrap();
         }
         reader.join().unwrap();
-        let saved: PanelSettings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let saved: PanelSettings =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
@@ -1247,6 +1279,7 @@ mod tests {
         assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
         assert_eq!(settings.acceleration_mode, "sage_attention");
         assert!(settings.sage_attention_enabled);
+        assert!(!settings.nsfw_enabled);
         assert_eq!(settings.vram_reserve_gb, 2.0);
     }
 

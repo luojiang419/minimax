@@ -10,7 +10,7 @@ from time import time
 
 from .comfy_client import ComfyClient
 from .acceleration import validate_acceleration_prompt
-from .config import acceleration_mode
+from .config import acceleration_mode, nsfw_enabled
 from .h3_workflow import H3Request, build_prompt, sanitize_request
 from .job_store import JobStore
 from .library import WorkItem, WorkLibrary
@@ -39,6 +39,7 @@ class Job:
     reference_images: tuple[str, ...] = ()
     reference_videos: tuple[str, ...] = ()
     acceleration_mode: str | None = None
+    nsfw_enabled: bool | None = None
 
 
 LONG_RUN_SECONDS = 20 * 60
@@ -66,10 +67,15 @@ class JobManager:
     def create(self, data: dict) -> Job:
         req = sanitize_request(data)
         selected_mode = acceleration_mode()
+        selected_nsfw = nsfw_enabled() and req.mode == "references"
         if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
             req = replace(req, steps=8)
-        prompt = build_prompt(req, acceleration_mode=selected_mode)
-        validate_acceleration_prompt(prompt, selected_mode)
+        prompt = build_prompt(
+            req,
+            acceleration_mode=selected_mode,
+            nsfw_enabled=selected_nsfw,
+        )
+        validate_acceleration_prompt(prompt, selected_mode, nsfw_enabled=selected_nsfw)
         job = Job(
             id=str(uuid.uuid4()),
             mode=req.mode,
@@ -83,6 +89,7 @@ class JobManager:
             reference_images=req.reference_images,
             reference_videos=req.reference_videos,
             acceleration_mode=selected_mode,
+            nsfw_enabled=selected_nsfw,
         )
         self._store.save(asdict(job))
         with self._lock:
@@ -178,16 +185,21 @@ class JobManager:
         ready = backend["ready"]
         try:
             selected_mode = acceleration_mode()
+            selected_nsfw = nsfw_enabled()
             acceleration_error = None
         except ValueError as exc:
             selected_mode = None
+            selected_nsfw = None
             acceleration_error = str(exc)
         node_check = {"ok": False, "missing": [backend["message"]]}
         if acceleration_error:
             node_check = {"ok": False, "missing": [acceleration_error]}
         elif ready:
             try:
-                node_check = self._comfy.check_h3_nodes(acceleration_mode=selected_mode)
+                node_check = self._comfy.check_h3_nodes(
+                    acceleration_mode=selected_mode,
+                    nsfw_enabled=selected_nsfw,
+                )
             except Exception as exc:
                 node_check = {"ok": False, "missing": [str(exc)]}
         with self._lock:
@@ -200,6 +212,7 @@ class JobManager:
             "h3_nodes": node_check,
             "acceleration_mode": selected_mode,
             "acceleration_error": acceleration_error,
+            "nsfw_enabled": selected_nsfw,
             "queue": {
                 "queued_count": queued_count,
                 "running_count": running_count,
@@ -313,7 +326,12 @@ class JobManager:
         try:
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
-            output = self._comfy.run_prompt(prompt, expected_acceleration_mode=selected_mode)
+                selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
+            output = self._comfy.run_prompt(
+                prompt,
+                expected_acceleration_mode=selected_mode,
+                expected_nsfw_enabled=selected_nsfw,
+            )
             if self._is_canceled(job_id):
                 return
             output_url = f"/outputs/{Path(output).name}"

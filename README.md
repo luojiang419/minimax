@@ -88,6 +88,18 @@ H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型
 
 选择 Turbo 后，新任务会自动连接 Turbo LoRA，再使用 8 步采样；缺少 LoRA 节点、后端未识别到模型文件、工作流旁路 LoRA 或强度无效时会明确阻止生成。任务 API 的 `acceleration_mode` 保存提交时模式，后续切换配置不改变已排队任务。单独填写 `steps=8` 不会自动切换到 Turbo。控制面板 0.2.22 起使用原子保存，并区分“已保存”和服务实际“已生效”；启动环境变量覆盖面板配置时会提示不一致。
 
+## NSFW Ref2VA 模型
+
+控制面板“设置 → 内容模型”提供默认关闭的 `NSFW` 开关。开启后，新提交的多参考素材（Ref2VA）任务会自动加载 `AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors`，强度为 1.0，并按模型作者要求使用 `Euler` sampler 与 `Beta` scheduler；文生视频和首尾帧模式不会加载这个 Ref2VA 专用 LoRA。
+
+模型来自 `SexGod1979/AfterMidnight-MiniMax-H3-NSFW` revision `4b325f60229c136b97501f5830bb277aace738b6`，下载脚本固定使用 `https://hf-mirror.com` 国内镜像，支持断点续传，并校验官方 LFS SHA-256。模型保存到：
+
+```text
+vendor/ComfyUI/models/loras/AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors
+```
+
+NSFW 与 Turbo 可以组合，模型链路会依次加载 Turbo LoRA 和 AfterMidnight LoRA，再按设置选择是否连接 SageAttention。任务记录中的 `nsfw_enabled` 保存提交时实际是否应用，之后切换开关不会改变已排队任务。
+
 参考图建议：
 
 - 支持 `png`、`jpg`、`jpeg`、`webp`

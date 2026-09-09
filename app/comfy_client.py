@@ -25,6 +25,7 @@ from .config import (
     COMFY_PORT,
     HF_ENDPOINT,
     LOG_DIR,
+    NSFW_LORA_MODEL,
     RUNTIME_DIR,
     SAGE_ATTENTION_NODE_CLASS,
     TURBO_LORA_MODEL,
@@ -33,6 +34,7 @@ from .config import (
     WEB_OUTPUT_DIR,
     acceleration_mode as get_acceleration_mode,
     comfy_vram_reserve_gb,
+    nsfw_enabled as get_nsfw_enabled,
 )
 from .acceleration import validate_acceleration_prompt
 from .process_lock import InterProcessLock
@@ -188,6 +190,7 @@ class ComfyClient:
         self,
         require_sage_attention: bool | None = None,
         acceleration_mode: str | None = None,
+        nsfw_enabled: bool | None = None,
     ) -> dict:
         info = self._get_json("/object_info")
         required = [
@@ -208,17 +211,25 @@ class ComfyClient:
                 acceleration_mode = get_acceleration_mode()
         if acceleration_mode not in ACCELERATION_MODES:
             raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
+        if nsfw_enabled is None:
+            nsfw_enabled = get_nsfw_enabled()
         require_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
         missing = []
         turbo_lora_ready = True
-        if acceleration_mode in {"turbo_8step", "turbo_8step_sage"}:
+        nsfw_lora_ready = True
+        if acceleration_mode in {"turbo_8step", "turbo_8step_sage"} or nsfw_enabled:
             required.append(TURBO_LORA_NODE_CLASS)
             # Check the backend's actual model list, not just a local file that
             # may belong to a different ComfyUI installation.
             lora_names = info.get(TURBO_LORA_NODE_CLASS, {}).get("input", {}).get("required", {}).get("lora_name", [[]])[0]
+        if acceleration_mode in {"turbo_8step", "turbo_8step_sage"}:
             turbo_lora_ready = TURBO_LORA_MODEL in lora_names
             if not turbo_lora_ready:
                 missing.append(f"Turbo LoRA 模型: {TURBO_LORA_MODEL}")
+        if nsfw_enabled:
+            nsfw_lora_ready = NSFW_LORA_MODEL in lora_names
+            if not nsfw_lora_ready:
+                missing.append(f"NSFW LoRA 模型: {NSFW_LORA_MODEL}")
         if require_sage_attention:
             required.append(SAGE_ATTENTION_NODE_CLASS)
         missing.extend(name for name in required if name not in info)
@@ -230,20 +241,38 @@ class ComfyClient:
             "sage_attention_ready": SAGE_ATTENTION_NODE_CLASS in info,
             "unbounded_scheduler_ready": UNBOUNDED_SCHEDULER_NODE_CLASS in info,
             "turbo_lora_ready": turbo_lora_ready,
+            "nsfw_enabled": nsfw_enabled,
+            "nsfw_lora_ready": nsfw_lora_ready,
         }
 
     def run_prompt(
-        self, prompt: dict, timeout_seconds: int = 7200, *, expected_acceleration_mode: str | None = None
+        self,
+        prompt: dict,
+        timeout_seconds: int = 7200,
+        *,
+        expected_acceleration_mode: str | None = None,
+        expected_nsfw_enabled: bool = False,
     ) -> Path:
         if expected_acceleration_mode is not None:
-            validate_acceleration_prompt(prompt, expected_acceleration_mode)
+            validate_acceleration_prompt(
+                prompt,
+                expected_acceleration_mode,
+                nsfw_enabled=expected_nsfw_enabled,
+            )
         self.ensure_running()
         self._ensure_generation_budget()
         prompt_uses_sage_attention = any(
             node.get("class_type") == SAGE_ATTENTION_NODE_CLASS for node in prompt.values()
         )
         prompt_uses_turbo = any(
-            node.get("class_type") == TURBO_LORA_NODE_CLASS for node in prompt.values()
+            node.get("class_type") == TURBO_LORA_NODE_CLASS
+            and node.get("inputs", {}).get("lora_name") == TURBO_LORA_MODEL
+            for node in prompt.values()
+        )
+        prompt_uses_nsfw = any(
+            node.get("class_type") == TURBO_LORA_NODE_CLASS
+            and node.get("inputs", {}).get("lora_name") == NSFW_LORA_MODEL
+            for node in prompt.values()
         )
         selected_mode = (
             "turbo_8step_sage"
@@ -255,7 +284,10 @@ class ComfyClient:
             else "standard"
         )
         selected_mode = expected_acceleration_mode or selected_mode
-        node_check = self.check_h3_nodes(acceleration_mode=selected_mode)
+        node_check = self.check_h3_nodes(
+            acceleration_mode=selected_mode,
+            nsfw_enabled=expected_nsfw_enabled or prompt_uses_nsfw,
+        )
         if not node_check["ok"]:
             raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
 
@@ -267,8 +299,11 @@ class ComfyClient:
         if not prompt_id:
             raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
         logging.info(
-            "H3 submitted: prompt_id=%s acceleration_mode=%s turbo_lora=%s",
-            prompt_id, selected_mode, TURBO_LORA_MODEL if prompt_uses_turbo else "none",
+            "H3 submitted: prompt_id=%s acceleration_mode=%s turbo_lora=%s nsfw_lora=%s",
+            prompt_id,
+            selected_mode,
+            TURBO_LORA_MODEL if prompt_uses_turbo else "none",
+            NSFW_LORA_MODEL if prompt_uses_nsfw else "none",
         )
 
         deadline = time.time() + timeout_seconds

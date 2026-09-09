@@ -34,6 +34,7 @@ JOB_COLUMNS = (
     "reference_videos_json",
     "source",
     "acceleration_mode",
+    "nsfw_enabled",
 )
 
 
@@ -182,7 +183,9 @@ class JobStore:
                     last_frame TEXT,
                     reference_images_json TEXT NOT NULL,
                     reference_videos_json TEXT NOT NULL,
-                    source TEXT NOT NULL DEFAULT 'api'
+                    source TEXT NOT NULL DEFAULT 'api',
+                    acceleration_mode TEXT,
+                    nsfw_enabled INTEGER
                 )
                 """
             )
@@ -192,6 +195,8 @@ class JobStore:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
             if "acceleration_mode" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN acceleration_mode TEXT")
+            if "nsfw_enabled" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_enabled INTEGER")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -239,6 +244,7 @@ def _job_values(job: dict, source: str) -> tuple:
         json.dumps(list(job.get("reference_videos") or []), ensure_ascii=False),
         source,
         _optional_text(job.get("acceleration_mode")),
+        _optional_bool_int(job.get("nsfw_enabled")),
     )
 
 
@@ -265,6 +271,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "reference_images": json.loads(row["reference_images_json"]),
         "reference_videos": json.loads(row["reference_videos_json"]),
         "acceleration_mode": row["acceleration_mode"],
+        "nsfw_enabled": None if row["nsfw_enabled"] is None else bool(row["nsfw_enabled"]),
     }
 
 
@@ -284,3 +291,7 @@ def _optional_int(value: object) -> int | None:
 
 def _optional_text(value: object) -> str | None:
     return None if value is None else str(value)
+
+
+def _optional_bool_int(value: object) -> int | None:
+    return int(value) if isinstance(value, bool) else None

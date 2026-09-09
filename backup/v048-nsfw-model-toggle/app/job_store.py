@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterable, Iterator
+
+from .config import JOB_DATABASE_FILE
+
+
+JOB_STATUSES = {"queued", "running", "done", "error", "canceled"}
+JOB_COLUMNS = (
+    "id",
+    "status",
+    "message",
+    "created_at",
+    "started_at",
+    "updated_at",
+    "output",
+    "error",
+    "completed_at",
+    "elapsed_seconds",
+    "mode",
+    "prompt",
+    "resolution",
+    "duration",
+    "steps",
+    "seed",
+    "first_frame",
+    "last_frame",
+    "reference_images_json",
+    "reference_videos_json",
+    "source",
+    "acceleration_mode",
+    "nsfw_enabled",
+)
+
+
+class JobStore:
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = Path(path or JOB_DATABASE_FILE)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def save(self, job: dict, source: str = "api") -> None:
+        values = _job_values(job, source=source)
+        placeholders = ", ".join("?" for _ in JOB_COLUMNS)
+        assignments = ", ".join(
+            f"{column}=excluded.{column}" for column in JOB_COLUMNS if column != "id"
+        )
+        sql = f"""
+            INSERT INTO jobs ({", ".join(JOB_COLUMNS)})
+            VALUES ({placeholders})
+            ON CONFLICT(id) DO UPDATE SET {assignments}
+            WHERE excluded.updated_at >= jobs.updated_at
+        """
+        with self._connection() as connection:
+            connection.execute(sql, values)
+
+    def get(self, job_id: str) -> dict | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+        return _row_to_job(row) if row else None
+
+    def list(
+        self,
+        offset: int = 0,
+        limit: int = 100,
+        status: str | None = None,
+        order: str = "desc",
+    ) -> dict:
+        if offset < 0:
+            raise ValueError("任务分页偏移不能小于 0")
+        if limit < 1 or limit > 100:
+            raise ValueError("任务分页数量必须在 1 到 100 之间")
+        if status is not None and status not in JOB_STATUSES:
+            raise ValueError("任务状态筛选值无效")
+        if order not in {"asc", "desc"}:
+            raise ValueError("任务排序只支持 asc 或 desc")
+
+        where = " WHERE status = ?" if status else ""
+        parameters: list[object] = [status] if status else []
+        direction = "ASC" if order == "asc" else "DESC"
+        with self._connection() as connection:
+            total = connection.execute(
+                f"SELECT COUNT(*) FROM jobs{where}",
+                parameters,
+            ).fetchone()[0]
+            rows = connection.execute(
+                f"SELECT * FROM jobs{where} ORDER BY created_at {direction}, id {direction} LIMIT ? OFFSET ?",
+                [*parameters, limit, offset],
+            ).fetchall()
+
+        items = [_row_to_job(row) for row in rows]
+        next_offset = offset + len(items)
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "next_offset": next_offset,
+            "has_more": next_offset < total,
+            "order": order,
+            "status": status,
+        }
+
+    def import_completed(self, items: Iterable[dict]) -> int:
+        imported = 0
+        with self._connection() as connection:
+            for item in items:
+                job_id = str(item.get("id") or "").strip()
+                output = str(item.get("output") or "").strip()
+                if not job_id or not output:
+                    continue
+                created_at = _number(item.get("created_at"), time.time())
+                completed_at = _number(item.get("completed_at"), created_at)
+                job = {
+                    **item,
+                    "id": job_id,
+                    "status": "done",
+                    "message": "生成完成",
+                    "created_at": created_at,
+                    "updated_at": completed_at,
+                    "completed_at": completed_at,
+                    "output": output,
+                }
+                values = _job_values(job, source="legacy")
+                cursor = connection.execute(
+                    f"INSERT OR IGNORE INTO jobs ({', '.join(JOB_COLUMNS)}) VALUES ({', '.join('?' for _ in JOB_COLUMNS)})",
+                    values,
+                )
+                imported += cursor.rowcount
+        return imported
+
+    def fail_incomplete(self) -> int:
+        now = time.time()
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE jobs
+                SET status = 'error',
+                    message = '服务重启，任务执行已中断',
+                    error = 'Web 服务在任务完成前重启，原进程中的生成队列无法恢复',
+                    completed_at = ?,
+                    updated_at = ?,
+                    elapsed_seconds = CASE
+                        WHEN started_at IS NULL THEN elapsed_seconds
+                        ELSE MAX(0, ? - started_at)
+                    END
+                WHERE status IN ('queued', 'running')
+                """,
+                (now, now, now),
+            )
+        return cursor.rowcount
+
+    def _initialize(self) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS jobs (
+                    id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    started_at REAL,
+                    updated_at REAL NOT NULL,
+                    output TEXT,
+                    error TEXT,
+                    completed_at REAL,
+                    elapsed_seconds REAL,
+                    mode TEXT NOT NULL,
+                    prompt TEXT NOT NULL,
+                    resolution TEXT NOT NULL,
+                    duration REAL NOT NULL,
+                    steps INTEGER NOT NULL,
+                    seed INTEGER,
+                    first_frame TEXT,
+                    last_frame TEXT,
+                    reference_images_json TEXT NOT NULL,
+                    reference_videos_json TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'api',
+                    acceleration_mode TEXT,
+                    nsfw_enabled INTEGER
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC)"
+            )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+            if "acceleration_mode" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN acceleration_mode TEXT")
+            if "nsfw_enabled" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_enabled INTEGER")
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
+            )
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.path, timeout=30)
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA synchronous=NORMAL")
+            connection.execute("PRAGMA busy_timeout=30000")
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+
+def _job_values(job: dict, source: str) -> tuple:
+    created_at = _number(job.get("created_at"), time.time())
+    updated_at = _number(job.get("updated_at"), created_at)
+    return (
+        str(job.get("id") or ""),
+        str(job.get("status") or "queued"),
+        str(job.get("message") or "等待开始"),
+        created_at,
+        _optional_number(job.get("started_at")),
+        updated_at,
+        _optional_text(job.get("output")),
+        _optional_text(job.get("error")),
+        _optional_number(job.get("completed_at")),
+        _optional_number(job.get("elapsed_seconds")),
+        str(job.get("mode") or "keyframes"),
+        str(job.get("prompt") or ""),
+        str(job.get("resolution") or ""),
+        _number(job.get("duration"), 0),
+        int(job.get("steps") or 0),
+        _optional_int(job.get("seed")),
+        _optional_text(job.get("first_frame")),
+        _optional_text(job.get("last_frame")),
+        json.dumps(list(job.get("reference_images") or []), ensure_ascii=False),
+        json.dumps(list(job.get("reference_videos") or []), ensure_ascii=False),
+        source,
+        _optional_text(job.get("acceleration_mode")),
+        _optional_bool_int(job.get("nsfw_enabled")),
+    )
+
+
+def _row_to_job(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "status": row["status"],
+        "message": row["message"],
+        "created_at": row["created_at"],
+        "started_at": row["started_at"],
+        "updated_at": row["updated_at"],
+        "output": row["output"],
+        "error": row["error"],
+        "completed_at": row["completed_at"],
+        "elapsed_seconds": row["elapsed_seconds"],
+        "mode": row["mode"],
+        "prompt": row["prompt"],
+        "resolution": row["resolution"],
+        "duration": row["duration"],
+        "steps": row["steps"],
+        "seed": row["seed"],
+        "first_frame": row["first_frame"],
+        "last_frame": row["last_frame"],
+        "reference_images": json.loads(row["reference_images_json"]),
+        "reference_videos": json.loads(row["reference_videos_json"]),
+        "acceleration_mode": row["acceleration_mode"],
+        "nsfw_enabled": None if row["nsfw_enabled"] is None else bool(row["nsfw_enabled"]),
+    }
+
+
+def _number(value: object, default: float) -> float:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else default
+
+
+def _optional_number(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _optional_int(value: object) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    return int(value)
+
+
+def _optional_text(value: object) -> str | None:
+    return None if value is None else str(value)
+
+
+def _optional_bool_int(value: object) -> int | None:
+    return int(value) if isinstance(value, bool) else None

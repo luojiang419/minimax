@@ -252,6 +252,9 @@ h1 {
 
 .settings-surface {
   width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
   border: 1px solid #27343a;
   border-radius: 8px;
   background: #12181b;

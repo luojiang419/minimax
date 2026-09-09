@@ -1,0 +1,110 @@
+# MiniMax H3 本地 Web 生成器
+
+这是一个隐藏 ComfyUI 节点界面、只提供普通 Web 表单的 MiniMax H3 本地部署。
+
+## 功能
+
+- 文本生成视频
+- 首帧参考图上传
+- 尾帧参考图上传
+- 多参考素材模式：参考图 0-9 张、参考视频 0-3 个，二者至少提供一种
+- 参考视频内音轨自动与同编号视频配对，按 `<Video N>`、`<Audio N>` 引用
+- 生成等待计时
+- 历史作品管理、播放、下载、删除
+- SQLite 持久化任务记录，服务重启后仍可按任务 ID 查询和补下载
+
+## 任务历史 API
+
+```text
+GET /api/jobs/{job_id}
+GET /api/job-history?offset=0&limit=100&status=done&order=desc
+GET /api/jobs/{job_id}/download
+```
+
+任务数据库默认位于 `outputs/jobs.sqlite3`。旧 `works.json` 和视频目录会在启动时自动迁移；最近作品保留原任务 ID，更早的孤立视频使用稳定的 `file:<filename>` 历史 ID。
+
+## 准备环境
+
+```powershell
+.\scripts\prepare_env.ps1
+```
+
+默认策略：
+
+- pip 依赖走清华源：`https://pypi.tuna.tsinghua.edu.cn/simple`
+- H3 模型优先走 ModelScope：`https://modelscope.cn`
+- H3 模型备选走 HF 国内镜像：`https://hf-mirror.com`
+- CUDA 版 PyTorch 走官方 CUDA wheel 源，原因是当前国内 cu128 wheel 源没有匹配包
+- 启动和下载脚本会清除 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`
+
+如果只想先安装依赖、不下载模型：
+
+```powershell
+.\scripts\prepare_env.ps1 -SkipModels
+```
+
+之后单独下载模型：
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\download_h3_models.py
+```
+
+## 启动
+
+```powershell
+.\scripts\start_web.ps1
+```
+
+打开：
+
+```text
+http://127.0.0.1:7860
+```
+
+## 当前 16GB 显存建议
+
+首次测试建议使用：
+
+- 分辨率：`0.2MP 16:9 - 608x352`
+- 时长：`2`
+- Steps：`8-12`
+
+标准与 SageAttention 模式的 Steps 只要求为不小于 4 的整数，不设置最高值。极高步数会线性增加生成耗时，并可能因实际内存、显存或运行时资源不足而失败。Turbo 方案按其模型设计固定使用 8 steps。
+
+H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型视频模型。
+
+本地分辨率列表默认显示全部 27 个预设，包括 0.7–0.98MP 和 1.0–2.0MP 高显存实验档。新增选项不代表已在 16GB 显卡上完成生成验证；1.0MP 及以上保留实验标识。启动 Web 服务前设置 `MINIMAX_HIGH_RESOLUTION_PRESETS=false` 可恢复原来的 18 个预设。云端启动脚本仍按显存自动决定是否开启，也可用同名环境变量覆盖。
+
+控制面板中的“办公显存预留”会在下次重启服务时以 `--reserve-vram` 限制模型显存预算；模型权重优先驻留系统 RAM，并由 DynamicVRAM 分段换入 GPU。Windows 桌面和其他 GPU 程序仍会占用共享显存，若当前空闲显存低于预留值，新任务会被门禁暂停。
+
+生成加速方案可在控制面板“设置 → 生成加速”中选择：
+
+- `标准 Attention`：兼容优先，使用原始 `res_multistep` / `simple` 采样。
+- `SageAttention`：注入 KJNodes Sage Attention 节点。
+- `Turbo 8-step LoRA`：注入 `LoraLoaderModelOnly`，自动使用 `Euler`、`Beta` scheduler 和 8 steps；LoRA 文件位于 `vendor/ComfyUI/models/loras/`。
+- `Turbo 8-step + SageAttention`：先注入 Turbo LoRA，再串接 SageAttention，并自动使用 8 steps；组合模式需要更多显存，建议先用小分辨率验证稳定性。
+
+首次准备环境时，`scripts/download_h3_models.py` 会自动下载约 1.95GB 的 Turbo LoRA；也可单独运行该脚本续传缺失文件。四种方案都复用现有 `/api/generate` 与 `/api/generate-upload` 接口，API 无需增加参数。
+
+选择 Turbo 后，新任务会自动连接 Turbo LoRA，再使用 8 步采样；缺少 LoRA 节点、后端未识别到模型文件、工作流旁路 LoRA 或强度无效时会明确阻止生成。任务 API 的 `acceleration_mode` 保存提交时模式，后续切换配置不改变已排队任务。单独填写 `steps=8` 不会自动切换到 Turbo。控制面板 0.2.22 起使用原子保存，并区分“已保存”和服务实际“已生效”；启动环境变量覆盖面板配置时会提示不一致。
+
+## NSFW Ref2VA 模型
+
+控制面板“设置 → 内容模型”提供默认关闭的 `NSFW` 开关。开启后，新提交的多参考素材（Ref2VA）任务会自动加载 `AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors`，强度为 1.0，并按模型作者要求使用 `Euler` sampler 与 `Beta` scheduler；文生视频和首尾帧模式不会加载这个 Ref2VA 专用 LoRA。
+
+模型来自 `SexGod1979/AfterMidnight-MiniMax-H3-NSFW` revision `4b325f60229c136b97501f5830bb277aace738b6`，下载脚本固定使用 `https://hf-mirror.com` 国内镜像，支持断点续传，并校验官方 LFS SHA-256。模型保存到：
+
+```text
+vendor/ComfyUI/models/loras/AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors
+```
+
+NSFW 与 Turbo 可以组合，模型链路会依次加载 Turbo LoRA 和 AfterMidnight LoRA，再按设置选择是否连接 SageAttention。任务记录中的 `nsfw_enabled` 保存提交时实际是否应用，之后切换开关不会改变已排队任务。
+
+参考图建议：
+
+- 支持 `png`、`jpg`、`jpeg`、`webp`
+- 单张不超过 `20MB`
+- 推荐参考图比例和当前分辨率预设一致
+- 多参考图模式下，提示词中建议明确引用 `<Picture 1>`、`<Picture 2>` 等编号
+- 参考视频支持 `mp4`、`mov`，单个不超过 `50MB`，时长 `2-15` 秒
+- 非 24 FPS 参考视频会在上传时自动转为 24 FPS；提示词中使用 `<Video 1>`、`<Video 2>` 引用

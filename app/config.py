@@ -78,6 +78,12 @@ TURBO_LORA_MODEL = _string_env(
     "MINIMAX_TURBO_LORA_MODEL",
     "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
 )
+NSFW_LORA_MODEL = _string_env(
+    "MINIMAX_NSFW_LORA_MODEL",
+    "AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors",
+)
+NSFW_LORA_REVISION = "4b325f60229c136b97501f5830bb277aace738b6"
+NSFW_LORA_SHA256 = "82226a7c7f0b4631092f9270fa33d078c985a2d757895fcbe8f3fca8881bef59"
 ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage")
 DEFAULT_ACCELERATION_MODE = "sage_attention"
 
@@ -131,21 +137,9 @@ def acceleration_mode(settings_file: Path | None = None) -> str:
         if normalized in {"0", "false", "no", "off"}:
             return "standard"
 
-    path = settings_file or CONTROL_PANEL_SETTINGS_FILE
-    # Older control panels truncate the shared file before writing. Never
-    # silently turn a Turbo request into Sage while that write is in progress.
-    for attempt in range(3):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            break
-        except FileNotFoundError:
-            return DEFAULT_ACCELERATION_MODE
-        except (OSError, ValueError) as exc:
-            if attempt == 2:
-                raise ValueError("生成加速配置读取失败，请在控制面板重新保存；已阻止按默认模式生成") from exc
-            time.sleep(0.05)
-    if not isinstance(data, dict):
-        raise ValueError("生成加速配置必须是 JSON 对象，请在控制面板重新保存")
+    data = _read_settings(settings_file)
+    if data is None:
+        return DEFAULT_ACCELERATION_MODE
     if "acceleration_mode" in data:
         value = data["acceleration_mode"]
         if not isinstance(value, str) or value not in ACCELERATION_MODES:
@@ -153,6 +147,44 @@ def acceleration_mode(settings_file: Path | None = None) -> str:
         return value
     legacy_value = data.get("sage_attention_enabled", True)
     return "sage_attention" if legacy_value is not False else "standard"
+
+
+def nsfw_enabled(settings_file: Path | None = None) -> bool:
+    override = os.environ.get("MINIMAX_NSFW_ENABLED")
+    if override and override.strip():
+        normalized = override.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+        raise ValueError("MINIMAX_NSFW_ENABLED 必须为 true 或 false")
+
+    data = _read_settings(settings_file)
+    if data is None or "nsfw_enabled" not in data:
+        return False
+    value = data["nsfw_enabled"]
+    if not isinstance(value, bool):
+        raise ValueError("NSFW 配置中的 nsfw_enabled 必须为布尔值")
+    return value
+
+
+def _read_settings(settings_file: Path | None = None) -> dict | None:
+    path = settings_file or CONTROL_PANEL_SETTINGS_FILE
+    # Older control panels truncated the shared file before writing. Retry so
+    # API submissions never silently use defaults during a partial write.
+    for attempt in range(3):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            if attempt == 2:
+                raise ValueError("控制面板配置读取失败，请重新保存；已阻止按默认模式生成") from exc
+            time.sleep(0.05)
+    if not isinstance(data, dict):
+        raise ValueError("控制面板配置必须是 JSON 对象，请重新保存")
+    return data
 
 
 def sage_attention_enabled(settings_file: Path | None = None) -> bool:

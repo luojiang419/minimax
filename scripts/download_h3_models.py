@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import time
@@ -26,6 +27,13 @@ TURBO_MIRRORS = [
     "https://hf-mirror.com/lightx2v/Minimax-h3-Turbo/resolve/main",
     "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main",
 ]
+NSFW_FILENAME = "AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors"
+NSFW_REVISION = "4b325f60229c136b97501f5830bb277aace738b6"
+NSFW_SIZE = 1_192_828_320
+NSFW_SHA256 = "82226a7c7f0b4631092f9270fa33d078c985a2d757895fcbe8f3fca8881bef59"
+NSFW_MIRRORS = [
+    f"https://hf-mirror.com/SexGod1979/AfterMidnight-MiniMax-H3-NSFW/resolve/{NSFW_REVISION}",
+]
 
 
 def main() -> None:
@@ -41,23 +49,68 @@ def main() -> None:
             continue
         mirrors = TURBO_MIRRORS if filename.startswith("loras/") else MIRRORS
         download_with_fallback(filename, target, mirrors)
+    nsfw_target = COMFY_MODELS / "loras" / NSFW_FILENAME
+    nsfw_target.parent.mkdir(parents=True, exist_ok=True)
+    if _matches_file(nsfw_target, NSFW_SIZE, NSFW_SHA256):
+        print(f"[H3] 已存在并通过校验，跳过 {nsfw_target}")
+    else:
+        if nsfw_target.exists():
+            nsfw_target.unlink()
+        download_with_fallback(
+            NSFW_FILENAME,
+            nsfw_target,
+            NSFW_MIRRORS,
+            expected_size=NSFW_SIZE,
+            expected_sha256=NSFW_SHA256,
+        )
     print("[H3] 模型准备完成")
 
 
-def download_with_fallback(filename: str, target: Path, mirrors: list[str]) -> None:
+def download_with_fallback(
+    filename: str,
+    target: Path,
+    mirrors: list[str],
+    *,
+    expected_size: int | None = None,
+    expected_sha256: str | None = None,
+) -> None:
     last_error: Exception | None = None
     for base in mirrors:
         url = f"{base}/{filename}"
-        try:
-            download_file(url, target)
-            return
-        except Exception as exc:
-            last_error = exc
-            print(f"[H3] 镜像失败：{base} -> {exc}", file=sys.stderr)
+        for attempt in range(1, 6):
+            try:
+                download_file(
+                    url,
+                    target,
+                    expected_size=expected_size,
+                    expected_sha256=expected_sha256,
+                )
+                return
+            except Exception as exc:
+                last_error = exc
+                print(
+                    f"[H3] 镜像下载失败（第 {attempt}/5 次）：{base} -> {exc}",
+                    file=sys.stderr,
+                )
+                if _is_non_retryable_http_error(exc):
+                    break
+                if attempt < 5:
+                    time.sleep(min(attempt * 2, 8))
     raise RuntimeError(f"所有镜像均下载失败：{filename}") from last_error
 
 
-def download_file(url: str, target: Path) -> None:
+def _is_non_retryable_http_error(exc: Exception) -> bool:
+    message = str(exc)
+    return message.startswith("HTTP 4") and not message.startswith(("HTTP 408", "HTTP 429"))
+
+
+def download_file(
+    url: str,
+    target: Path,
+    *,
+    expected_size: int | None = None,
+    expected_sha256: str | None = None,
+) -> None:
     part = target.with_suffix(target.suffix + ".part")
     downloaded = part.stat().st_size if part.exists() else 0
     headers = {"User-Agent": "MiniMax-H3-local-web/1.0"}
@@ -67,6 +120,7 @@ def download_file(url: str, target: Path) -> None:
     print(f"[H3] 下载 {url}")
     with requests.get(url, stream=True, headers=headers, timeout=60, proxies={}) as response:
         if response.status_code == 416:
+            _verify_file(part, expected_size, expected_sha256)
             part.replace(target)
             return
         if response.status_code not in (200, 206):
@@ -93,8 +147,34 @@ def download_file(url: str, target: Path) -> None:
 
     if total and part.stat().st_size < total:
         raise RuntimeError("下载未完成，保留 .part 文件供下次续传")
+    _verify_file(part, expected_size, expected_sha256)
     part.replace(target)
     print(f"[H3] 完成 {target}")
+
+
+def _matches_file(path: Path, expected_size: int, expected_sha256: str) -> bool:
+    if not path.is_file() or path.stat().st_size != expected_size:
+        return False
+    return _sha256(path) == expected_sha256
+
+
+def _verify_file(path: Path, expected_size: int | None, expected_sha256: str | None) -> None:
+    if expected_size is not None and path.stat().st_size != expected_size:
+        raise RuntimeError(
+            f"文件大小校验失败：期望 {expected_size} bytes，实际 {path.stat().st_size} bytes"
+        )
+    if expected_sha256 is not None:
+        actual = _sha256(path)
+        if actual != expected_sha256:
+            raise RuntimeError(f"SHA-256 校验失败：期望 {expected_sha256}，实际 {actual}")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _expected_total(response: requests.Response, downloaded: int) -> int | None:

@@ -77,6 +77,8 @@ let allVideosHasMore = true;
 let allVideosLoading = false;
 let allVideosLoadError = "";
 let allVideosLoadToken = 0;
+let outputVideoWidth = 0;
+let outputVideoHeight = 0;
 const referenceSlots = [];
 const referenceVideoSlots = [];
 const RESOURCE_REFRESH_MS = 1000;
@@ -1092,6 +1094,7 @@ function updateAllVideosLoadState() {
 function hydrateAllVideos(videos) {
   const loadVideo = (videoElement) => {
     if (videoElement.src || !videoElement.dataset.src) return;
+    bindVideoAspectRatio(videoElement);
     videoElement.preload = "metadata";
     videoElement.src = videoElement.dataset.src;
   };
@@ -1111,6 +1114,32 @@ function hydrateAllVideos(videos) {
     }, { root: allVideosContent, rootMargin: "320px 0px" });
   }
   videos.forEach((videoElement) => allVideosObserver.observe(videoElement));
+}
+
+function bindVideoAspectRatio(videoElement) {
+  if (videoElement.dataset.aspectRatioBound) return;
+  videoElement.dataset.aspectRatioBound = "1";
+  videoElement.addEventListener("loadedmetadata", () => syncVideoAspectRatio(videoElement));
+  if (videoElement.readyState >= 1) syncVideoAspectRatio(videoElement);
+}
+
+function syncVideoAspectRatio(videoElement) {
+  const width = Number(videoElement.videoWidth);
+  const height = Number(videoElement.videoHeight);
+  if (!(width > 0 && height > 0)) return;
+  videoElement.style.setProperty("--video-aspect-ratio", `${width} / ${height}`);
+  if (videoElement === video) {
+    outputVideoWidth = width;
+    outputVideoHeight = height;
+    fitOutputVideo();
+  }
+}
+
+function fitOutputVideo() {
+  if (!(outputVideoWidth > 0 && outputVideoHeight > 0 && stage?.clientWidth && stage.clientHeight)) return;
+  const videoRatio = outputVideoWidth / outputVideoHeight;
+  const stageRatio = stage.clientWidth / stage.clientHeight;
+  video.classList.toggle("video-fit-height", videoRatio < stageRatio);
 }
 
 function appendAllVideoItems(items) {
@@ -1706,6 +1735,7 @@ document.addEventListener("keydown", (event) => {
 works.addEventListener("scroll", closeWorkMenus);
 allVideosContent.addEventListener("scroll", loadMoreAllVideosNearBottom);
 window.addEventListener("resize", closeWorkMenus);
+window.addEventListener("resize", fitOutputVideo);
 modeTabs.forEach((tab) => {
   tab.addEventListener("click", () => setMode(tab.dataset.mode));
 });
@@ -1723,6 +1753,10 @@ bindRemoveUpload(lastRemove, lastFrameInput, lastPreview);
 bindPreview(firstFrameInput, firstPreview, firstRemove);
 bindPreview(lastFrameInput, lastPreview, lastRemove);
 bindOutputSwipe();
+bindVideoAspectRatio(video);
+if ("ResizeObserver" in window) {
+  new ResizeObserver(fitOutputVideo).observe(stage);
+}
 
 setMobileSection("create");
 setMode(activeMode);

@@ -2,19 +2,19 @@
 
 状态：已完成
 当前阶段：4/4
-最后更新：2026-09-09 17:32
+最后更新：2026-09-09 17:42
 
 ## 当前状态
 
 已核对 `revolverocelot1/ComfyUI-MiniMax-H3-L4-Workflows`、NaughtyTimes 上游和本机资源。仓库文档使用 Civitai NaughtyTimes v2 与 Heretic NVFP4；同作者已在 Hugging Face 发布更新的 NaughtyTimes v3，国内 `hf-mirror.com` 可用。
 
-后端三 profile、动态 encoder/LoRA、任务冻结、数据库迁移、模型发现和控制面板选择已实现。NaughtyTimes 与 Heretic 已通过国内镜像下载并完成独立 SHA-256 校验；Heretic 在 RTX 4070 Ti SUPER 上完成真实 conditioning 编码。无阻塞问题。
+后端三 profile、动态 encoder/LoRA、任务冻结、数据库迁移、模型发现和控制面板选择已实现。NaughtyTimes 与 Heretic 已通过国内镜像下载并完成独立 SHA-256 校验；`NaughtyTimes + Heretic` 已在 RTX 4070 Ti SUPER 上完成真实 3 秒视频生成。无阻塞问题。
 
 ## 下一步
 
 下一步首先执行：
 
-当前任务已完成。日常使用优先选择 `NaughtyTimes v3 · 标准编码器`；Heretic 方案已验证 conditioning 可执行，但在 Ada 上属于 emulated ops 实验路径。
+当前任务已完成。日常使用优先选择 `NaughtyTimes v3 · 标准编码器`；Heretic 方案已验证完整视频可生成，但在 Ada 上仍属于 emulated ops 实验路径。
 
 ## 当前 TODO
 
@@ -31,7 +31,7 @@
 - 静态检查：Python/Node 语法、Rust fmt、git diff check 通过
 - 单元测试：Python 全量 101 项通过；新增 profile 后专项 18 项通过；Node 4 项、Rust 6 项通过
 - 编译：Tauri `0.4.0` 最终 Release 通过
-- 运行测试：桌面/窄屏设置交互通过；模型 size/SHA-256、ComfyUI 文件发现通过；Heretic conditioning 实际编码 27.23 秒成功
+- 运行测试：桌面/窄屏设置交互通过；模型 size/SHA-256、ComfyUI 文件发现通过；Heretic conditioning 编码 27.23 秒成功；NaughtyTimes + Heretic 真实 3 秒视频生成通过
 - 最近 Git commit：`a2f17d6 docs: complete NSFW model integration`
 - 最近功能 commit：`f2be2c7 feat: add selectable NaughtyTimes NSFW profiles`
 
@@ -123,7 +123,7 @@
 
 - NaughtyTimes v3 作者只声明 T2V/I2V；不将其扩展到 Ref2VA，Ref2VA 继续使用 AfterMidnight。
 - Heretic 文件较大，镜像下载预计需要较长时间；必须保持自动断点续传。
-- Heretic NVFP4 上游只在 Blackwell `sm_120` 实测；RTX 40 系会使用 emulated ops。已完成真实 conditioning 编码，但标准编码器方案仍更适合日常稳定使用。
+- Heretic NVFP4 上游只在 Blackwell `sm_120` 实测；RTX 40 系会使用 emulated ops。已完成真实 3 秒视频生成，但标准编码器方案仍更适合日常稳定使用。
 - 不采信目标仓库未经实际节点连接支持的“SpeedStack 3×”宣传。
 
 ## 开发日志
@@ -132,6 +132,7 @@
 - 2026-09-09：完成三 profile 实现、双模型国内镜像下载、独立哈希、界面验证与 Heretic conditioning 实际编码。
 - 2026-09-09：发布 `MiniMax-H3-Control-v0.4.0.exe` 与稳定入口，Release SHA-256 为 `ae5dc833de38ba5ca379cff63690cbd4b5c7d0ff6be39aad3e634a6e2145bb57`。
 - 2026-09-09：创建 `backup/v049-naughtytimes-heretic-profile`，功能提交为 `f2be2c7`。
+- 2026-09-09：使用环境覆盖 `turbo_8step_sage + naughtytimes` 完成真实 T2VA 验收。Web job `7083dced-a9e5-4110-8763-36897159c98c`，Comfy prompt `9d8e05e3-c367-4db1-9b86-03c4d8a3cb79`；608×352、3.042 秒、24 FPS、73 帧、H.264 + 32kHz 双声道 AAC。任务耗时 150.06 秒，Comfy 执行 134.10 秒，采样 100.73 秒。日志确认 Heretic MixedPrecisionOps、`emulated ops: nvfp4`、SageAttention、19,995MB staged diffusion 和 208 patches；`ffmpeg` 完整解码通过，首中尾帧检查无黑屏、明显畸变或身份漂移。输出 `outputs/web/9d8e05e3-c367-4db1-9b86-03c4d8a3cb79.mp4`，SHA-256 `82310b370d9cacf829bbab484102860da3db1fd8825ae53fbcf177d97cdaf694`。测试后请求卸载模型并停止 7860/8188，未改写持久设置。
 
 ## 接力信息
 

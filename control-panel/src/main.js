@@ -46,7 +46,9 @@ const els = {
   accelerationModeSelect: document.querySelector("#accelerationModeSelect"),
   accelerationSettingsState: document.querySelector("#accelerationSettingsState"),
   nsfwToggle: document.querySelector("#nsfwToggle"),
-  nsfwSettingsState: document.querySelector("#nsfwSettingsState")
+  nsfwSettingsState: document.querySelector("#nsfwSettingsState"),
+  nsfwProfileSelect: document.querySelector("#nsfwProfileSelect"),
+  nsfwProfileHelp: document.querySelector("#nsfwProfileHelp")
 };
 
 let latestStatus = null;
@@ -133,6 +135,22 @@ function accelerationLabel(mode) {
     turbo_8step: "Turbo 8-step LoRA",
     turbo_8step_sage: "Turbo 8-step + SageAttention"
   }[mode] || "标准 Attention";
+}
+
+function nsfwProfileLabel(profile) {
+  if (profile === "naughtytimes") return "NaughtyTimes v3 + Heretic";
+  if (profile === "naughtytimes_standard") return "NaughtyTimes v3 + 标准编码器";
+  return "AfterMidnight v1.2";
+}
+
+function nsfwProfileHelp(profile) {
+  if (profile === "naughtytimes") {
+    return "NaughtyTimes v3 + Heretic：文生和首尾帧，NVFP4 在 RTX 40 系属实验兼容，strength 0.5。";
+  }
+  if (profile === "naughtytimes_standard") {
+    return "NaughtyTimes v3：文生和首尾帧，复用已验证的标准 INT8 编码器，strength 0.5。";
+  }
+  return "AfterMidnight v1.2：多参考素材 Ref2VA，强调动作连贯性。";
 }
 
 function renderStatus(status) {
@@ -368,6 +386,8 @@ async function refreshSettings() {
     els.vramReserveSelect.value = String(settings.vram_reserve_gb);
     els.accelerationModeSelect.value = settings.acceleration_mode || (settings.sage_attention_enabled ? "sage_attention" : "standard");
     els.nsfwToggle.checked = Boolean(settings.nsfw_enabled);
+    els.nsfwProfileSelect.value = settings.nsfw_profile || "aftermidnight";
+    els.nsfwProfileHelp.textContent = nsfwProfileHelp(els.nsfwProfileSelect.value);
     els.settingsState.textContent = "已同步";
     els.vramSettingsState.textContent = "已同步";
     els.accelerationSettingsState.textContent = "已同步";
@@ -577,14 +597,32 @@ els.nsfwToggle.addEventListener("change", async () => {
     els.nsfwToggle.checked = Boolean(settings.nsfw_enabled);
     els.nsfwSettingsState.textContent = settings.nsfw_enabled ? "已开启" : "已关闭";
     els.messageText.textContent = settings.nsfw_enabled
-      ? "NSFW 已开启，新提交的多参考素材任务将按需加载 AfterMidnight v1.2"
-      : "NSFW 已关闭，新提交任务不再加载 AfterMidnight 模型";
+      ? `NSFW 已开启，新任务将按需加载 ${nsfwProfileLabel(settings.nsfw_profile)}`
+      : "NSFW 已关闭，新提交任务不加载 NSFW 模型";
   } catch (err) {
     els.nsfwSettingsState.textContent = "保存失败";
     els.messageText.textContent = String(err);
     await refreshSettings();
   } finally {
     els.nsfwToggle.disabled = false;
+  }
+});
+els.nsfwProfileSelect.addEventListener("change", async () => {
+  const profile = els.nsfwProfileSelect.value;
+  els.nsfwProfileSelect.disabled = true;
+  els.nsfwSettingsState.textContent = "保存中";
+  try {
+    const settings = await invoke("set_nsfw_profile", { profile });
+    els.nsfwProfileSelect.value = settings.nsfw_profile;
+    els.nsfwProfileHelp.textContent = nsfwProfileHelp(settings.nsfw_profile);
+    els.nsfwSettingsState.textContent = settings.nsfw_enabled ? "已开启" : "已关闭";
+    els.messageText.textContent = `${nsfwProfileLabel(settings.nsfw_profile)} 已保存，将用于匹配的新提交任务`;
+  } catch (err) {
+    els.nsfwSettingsState.textContent = "保存失败";
+    els.messageText.textContent = String(err);
+    await refreshSettings();
+  } finally {
+    els.nsfwProfileSelect.disabled = false;
   }
 });
 

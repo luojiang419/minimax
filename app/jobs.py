@@ -10,8 +10,8 @@ from time import time
 
 from .comfy_client import ComfyClient
 from .acceleration import validate_acceleration_prompt
-from .config import acceleration_mode, nsfw_enabled
-from .h3_workflow import H3Request, build_prompt, sanitize_request
+from .config import acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile
+from .h3_workflow import H3Request, build_prompt, resolve_nsfw_profile, sanitize_request
 from .job_store import JobStore
 from .library import WorkItem, WorkLibrary
 
@@ -40,6 +40,7 @@ class Job:
     reference_videos: tuple[str, ...] = ()
     acceleration_mode: str | None = None
     nsfw_enabled: bool | None = None
+    nsfw_profile: str | None = None
 
 
 LONG_RUN_SECONDS = 20 * 60
@@ -67,15 +68,26 @@ class JobManager:
     def create(self, data: dict) -> Job:
         req = sanitize_request(data)
         selected_mode = acceleration_mode()
-        selected_nsfw = nsfw_enabled() and req.mode == "references"
+        selected_nsfw_profile = resolve_nsfw_profile(
+            req.mode,
+            nsfw_enabled(),
+            configured_nsfw_profile(),
+        )
+        selected_nsfw = selected_nsfw_profile is not None
         if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
             req = replace(req, steps=8)
         prompt = build_prompt(
             req,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
+            nsfw_profile=selected_nsfw_profile,
         )
-        validate_acceleration_prompt(prompt, selected_mode, nsfw_enabled=selected_nsfw)
+        validate_acceleration_prompt(
+            prompt,
+            selected_mode,
+            nsfw_enabled=selected_nsfw,
+            nsfw_profile=selected_nsfw_profile,
+        )
         job = Job(
             id=str(uuid.uuid4()),
             mode=req.mode,
@@ -90,6 +102,7 @@ class JobManager:
             reference_videos=req.reference_videos,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
+            nsfw_profile=selected_nsfw_profile,
         )
         self._store.save(asdict(job))
         with self._lock:
@@ -186,10 +199,12 @@ class JobManager:
         try:
             selected_mode = acceleration_mode()
             selected_nsfw = nsfw_enabled()
+            selected_nsfw_profile = configured_nsfw_profile()
             acceleration_error = None
         except ValueError as exc:
             selected_mode = None
             selected_nsfw = None
+            selected_nsfw_profile = None
             acceleration_error = str(exc)
         node_check = {"ok": False, "missing": [backend["message"]]}
         if acceleration_error:
@@ -199,6 +214,7 @@ class JobManager:
                 node_check = self._comfy.check_h3_nodes(
                     acceleration_mode=selected_mode,
                     nsfw_enabled=selected_nsfw,
+                    nsfw_profile=selected_nsfw_profile,
                 )
             except Exception as exc:
                 node_check = {"ok": False, "missing": [str(exc)]}
@@ -213,6 +229,7 @@ class JobManager:
             "acceleration_mode": selected_mode,
             "acceleration_error": acceleration_error,
             "nsfw_enabled": selected_nsfw,
+            "nsfw_profile": selected_nsfw_profile,
             "queue": {
                 "queued_count": queued_count,
                 "running_count": running_count,
@@ -327,10 +344,12 @@ class JobManager:
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
+                selected_nsfw_profile = self._jobs[job_id].nsfw_profile
             output = self._comfy.run_prompt(
                 prompt,
                 expected_acceleration_mode=selected_mode,
                 expected_nsfw_enabled=selected_nsfw,
+                expected_nsfw_profile=selected_nsfw_profile,
             )
             if self._is_canceled(job_id):
                 return

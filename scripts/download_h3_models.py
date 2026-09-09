@@ -34,6 +34,20 @@ NSFW_SHA256 = "82226a7c7f0b4631092f9270fa33d078c985a2d757895fcbe8f3fca8881bef59"
 NSFW_MIRRORS = [
     f"https://hf-mirror.com/SexGod1979/AfterMidnight-MiniMax-H3-NSFW/resolve/{NSFW_REVISION}",
 ]
+NAUGHTYTIMES_FILENAME = "SexGod_NaughtyTimes_v3_rank64_pruned_NOADALN.safetensors"
+NAUGHTYTIMES_REVISION = "cc027ae9e393578cf646f228d37c29b81bbf6cce"
+NAUGHTYTIMES_SIZE = 596_446_152
+NAUGHTYTIMES_SHA256 = "22466f81d4dc6a990e810aa2a57edf579015acb8ffc15e3f562ec21e82f9d0dd"
+NAUGHTYTIMES_MIRRORS = [
+    f"https://hf-mirror.com/SexGod1979/NaughtyTimes-MiniMax-H3/resolve/{NAUGHTYTIMES_REVISION}",
+]
+HERETIC_FILENAME = "qwen3vl_32b_heretic_minimax_h3_nvfp4.safetensors"
+HERETIC_REVISION = "2814607c9e6034e2cf2c76da82f996d179567551"
+HERETIC_SIZE = 15_683_129_587
+HERETIC_SHA256 = "a166c7bbbe66a22065159e478335fee4a633c4a3e3bb34c8e8ac4cc91bf4996f"
+HERETIC_MIRRORS = [
+    f"https://hf-mirror.com/sakamakismile/Qwen3-VL-32B-Heretic-MiniMax-H3-NVFP4/resolve/{HERETIC_REVISION}",
+]
 
 
 def main() -> None:
@@ -49,21 +63,45 @@ def main() -> None:
             continue
         mirrors = TURBO_MIRRORS if filename.startswith("loras/") else MIRRORS
         download_with_fallback(filename, target, mirrors)
-    nsfw_target = COMFY_MODELS / "loras" / NSFW_FILENAME
-    nsfw_target.parent.mkdir(parents=True, exist_ok=True)
-    if _matches_file(nsfw_target, NSFW_SIZE, NSFW_SHA256):
-        print(f"[H3] 已存在并通过校验，跳过 {nsfw_target}")
-    else:
-        if nsfw_target.exists():
-            nsfw_target.unlink()
-        download_with_fallback(
-            NSFW_FILENAME,
-            nsfw_target,
-            NSFW_MIRRORS,
-            expected_size=NSFW_SIZE,
-            expected_sha256=NSFW_SHA256,
-        )
+    prepare_checked_model("loras", NSFW_FILENAME, NSFW_MIRRORS, NSFW_SIZE, NSFW_SHA256)
+    prepare_checked_model(
+        "loras",
+        NAUGHTYTIMES_FILENAME,
+        NAUGHTYTIMES_MIRRORS,
+        NAUGHTYTIMES_SIZE,
+        NAUGHTYTIMES_SHA256,
+    )
+    prepare_checked_model(
+        "text_encoders",
+        HERETIC_FILENAME,
+        HERETIC_MIRRORS,
+        HERETIC_SIZE,
+        HERETIC_SHA256,
+    )
     print("[H3] 模型准备完成")
+
+
+def prepare_checked_model(
+    directory: str,
+    filename: str,
+    mirrors: list[str],
+    expected_size: int,
+    expected_sha256: str,
+) -> None:
+    target = COMFY_MODELS / directory / filename
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if _matches_file(target, expected_size, expected_sha256):
+        print(f"[H3] 已存在并通过校验，跳过 {target}")
+        return
+    if target.exists():
+        target.unlink()
+    download_with_fallback(
+        filename,
+        target,
+        mirrors,
+        expected_size=expected_size,
+        expected_sha256=expected_sha256,
+    )
 
 
 def download_with_fallback(

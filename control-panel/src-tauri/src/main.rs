@@ -90,6 +90,7 @@ struct PanelSettings {
     acceleration_mode: String,
     sage_attention_enabled: bool,
     nsfw_enabled: bool,
+    nsfw_profile: String,
     #[serde(alias = "vram_headroom_gb")]
     vram_reserve_gb: f64,
 }
@@ -101,6 +102,7 @@ impl Default for PanelSettings {
             acceleration_mode: "sage_attention".to_string(),
             sage_attention_enabled: true,
             nsfw_enabled: false,
+            nsfw_profile: "aftermidnight".to_string(),
             vram_reserve_gb: 2.0,
         }
     }
@@ -444,6 +446,24 @@ fn set_nsfw_enabled(
         .map_err(|_| "设置状态锁定失败".to_string())?;
     let mut next = settings.clone();
     next.nsfw_enabled = enabled;
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_nsfw_profile(
+    profile: String,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !valid_nsfw_profile(&profile) {
+        return Err("未知 NSFW 模型方案".to_string());
+    }
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.nsfw_profile = profile;
     save_settings(&next)?;
     *settings = next;
     Ok(settings.clone())
@@ -1015,6 +1035,9 @@ fn load_settings() -> PanelSettings {
     if !valid_vram_reserve(settings.vram_reserve_gb) {
         settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
     }
+    if !valid_nsfw_profile(&settings.nsfw_profile) {
+        settings.nsfw_profile = PanelSettings::default().nsfw_profile;
+    }
     if settings.close_behavior == CLOSE_TO_TRAY || settings.close_behavior == CLOSE_AND_STOP {
         settings
     } else {
@@ -1030,6 +1053,13 @@ fn valid_acceleration_mode(value: &str) -> bool {
     matches!(
         value,
         "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage"
+    )
+}
+
+fn valid_nsfw_profile(value: &str) -> bool {
+    matches!(
+        value,
+        "aftermidnight" | "naughtytimes_standard" | "naughtytimes"
     )
 }
 
@@ -1225,6 +1255,7 @@ fn main() {
             set_sage_attention_enabled,
             set_acceleration_mode,
             set_nsfw_enabled,
+            set_nsfw_profile,
             set_vram_reserve
         ])
         .run(tauri::generate_context!())
@@ -1280,6 +1311,7 @@ mod tests {
         assert_eq!(settings.acceleration_mode, "sage_attention");
         assert!(settings.sage_attention_enabled);
         assert!(!settings.nsfw_enabled);
+        assert_eq!(settings.nsfw_profile, "aftermidnight");
         assert_eq!(settings.vram_reserve_gb, 2.0);
     }
 
@@ -1291,6 +1323,15 @@ mod tests {
         for value in [-1.0, 0.5, 5.0, f64::NAN] {
             assert!(!valid_vram_reserve(value));
         }
+    }
+
+    #[test]
+    fn nsfw_profiles_are_strict_and_default_to_aftermidnight() {
+        assert!(valid_nsfw_profile("aftermidnight"));
+        assert!(valid_nsfw_profile("naughtytimes_standard"));
+        assert!(valid_nsfw_profile("naughtytimes"));
+        assert!(!valid_nsfw_profile("naughty_times"));
+        assert_eq!(PanelSettings::default().nsfw_profile, "aftermidnight");
     }
 
     #[test]

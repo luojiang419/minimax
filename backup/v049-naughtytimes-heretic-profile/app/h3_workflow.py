@@ -1,0 +1,441 @@
+from __future__ import annotations
+
+import os
+import random
+from dataclasses import dataclass
+
+from .config import (
+    ACCELERATION_MODES,
+    AFTERMIDNIGHT_PROFILE,
+    AUDIO_VAE_MODEL,
+    DIFFUSION_MODEL,
+    HERETIC_TEXT_ENCODER_MODEL,
+    NAUGHTYTIMES_LORA_MODEL,
+    NAUGHTYTIMES_LORA_STRENGTH,
+    NAUGHTYTIMES_PROFILE,
+    NAUGHTYTIMES_PROFILES,
+    NSFW_LORA_MODEL,
+    NSFW_PROFILES,
+    SAGE_ATTENTION_NODE_CLASS,
+    TEXT_ENCODER_MODEL,
+    TURBO_LORA_MODEL,
+    TURBO_LORA_NODE_CLASS,
+    UNBOUNDED_SCHEDULER_NODE_CLASS,
+    VIDEO_VAE_MODEL,
+    acceleration_mode as configured_acceleration_mode,
+    nsfw_enabled as configured_nsfw_enabled,
+    nsfw_profile as configured_nsfw_profile,
+)
+
+
+HIGH_MEMORY_16_9_PRESETS: dict[str, tuple[int, int]] = {
+    "0.7MP 16:9 - 1152x640": (1152, 640),
+    "0.8MP 16:9 - 1216x672": (1216, 672),
+    "0.9MP 16:9 - 1280x736": (1280, 736),
+    "0.98MP 16:9 - 1344x768 (H3 原生上限)": (1344, 768),
+    "1.0MP 16:9 - 1376x768 (高显存实验)": (1376, 768),
+    "1.2MP 16:9 - 1504x832 (高显存实验)": (1504, 832),
+    "1.5MP 16:9 - 1664x928 (高显存实验)": (1664, 928),
+    "1.8MP 16:9 - 1824x1024 (高显存实验)": (1824, 1024),
+    "2.0MP 16:9 - 1920x1088 (高显存实验)": (1920, 1088),
+}
+
+
+def high_resolution_presets_enabled() -> bool:
+    return os.environ.get("MINIMAX_HIGH_RESOLUTION_PRESETS", "true").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
+    "0.2MP 21:9 - 672x288": (672, 288),
+    "0.3MP 21:9 - 896x384": (896, 384),
+    "0.5MP 21:9 - 1120x480": (1120, 480),
+    "0.2MP 16:9 - 608x352": (608, 352),
+    "0.3MP 16:9 - 736x416": (736, 416),
+    "0.4MP 16:9 - 864x480": (864, 480),
+    "0.5MP 16:9 - 960x544": (960, 544),
+    "0.6MP 16:9 - 1056x608": (1056, 608),
+    **(HIGH_MEMORY_16_9_PRESETS if high_resolution_presets_enabled() else {}),
+    "0.2MP 4:3 - 512x384": (512, 384),
+    "0.3MP 4:3 - 640x480": (640, 480),
+    "0.4MP 4:3 - 768x576": (768, 576),
+    "Square 512x512": (512, 512),
+    "0.2MP 3:4 - 384x512": (384, 512),
+    "0.3MP 3:4 - 480x640": (480, 640),
+    "0.4MP 3:4 - 576x768": (576, 768),
+    "0.2MP 9:16 - 352x608": (352, 608),
+    "0.3MP 9:16 - 416x736": (416, 736),
+    "0.4MP 9:16 - 480x864": (480, 864),
+}
+
+
+@dataclass(frozen=True)
+class H3Request:
+    mode: str
+    prompt: str
+    resolution: str
+    duration: float
+    steps: int
+    seed: int | None
+    first_frame: str | None = None
+    last_frame: str | None = None
+    reference_images: tuple[str, ...] = ()
+    reference_videos: tuple[str, ...] = ()
+
+
+def duration_to_frame_length(duration: float) -> int:
+    base = max(5, round(duration * 24))
+    return base + (5 - (base % 17)) % 17
+
+
+def sanitize_request(data: dict) -> H3Request:
+    mode = str(data.get("mode") or "keyframes").strip()
+    if mode not in {"keyframes", "references"}:
+        raise ValueError("生成模式不受支持")
+
+    prompt = str(data.get("prompt", "")).strip()
+    if not prompt:
+        raise ValueError("提示词不能为空")
+
+    resolution = str(data.get("resolution") or "0.2MP 16:9 - 608x352")
+    if resolution not in RESOLUTION_PRESETS:
+        raise ValueError("分辨率预设不受支持")
+
+    duration = float(data.get("duration", 2.0))
+    if duration < 1 or duration > 15:
+        raise ValueError("H3 时长建议在 1 到 15 秒之间")
+
+    steps = int(data.get("steps", 12))
+    if steps < 4:
+        raise ValueError("steps 不能小于 4")
+
+    raw_seed = data.get("seed")
+    seed = None if raw_seed in (None, "", "random") else int(raw_seed)
+    if seed is None or seed < 0:
+        seed = random.randint(1, 2**63 - 1)
+
+    first_frame = _optional_image_name(data.get("first_frame"))
+    last_frame = _optional_image_name(data.get("last_frame"))
+    reference_images = _optional_image_names(data.get("reference_images"))
+    reference_videos = _optional_video_names(data.get("reference_videos"))
+    if mode == "references" and not reference_images and not reference_videos:
+        raise ValueError("多参考模式至少需要上传 1 个参考图片或参考视频")
+    if len(reference_images) > 9:
+        raise ValueError("多参考图模式最多支持 9 张参考图")
+    if len(reference_videos) > 3:
+        raise ValueError("多参考模式最多支持 3 个参考视频")
+
+    return H3Request(
+        mode=mode,
+        prompt=prompt,
+        resolution=resolution,
+        duration=duration,
+        steps=steps,
+        seed=seed,
+        first_frame=first_frame,
+        last_frame=last_frame,
+        reference_images=reference_images,
+        reference_videos=reference_videos,
+    )
+
+
+def _optional_image_name(value: object) -> str | None:
+    if value in (None, ""):
+        return None
+    name = str(value).strip().replace("\\", "/")
+    if not name or name.startswith("/") or ".." in name.split("/"):
+        raise ValueError("参考图文件名不安全")
+    return name
+
+
+def _optional_image_names(value: object) -> tuple[str, ...]:
+    if value in (None, ""):
+        return ()
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("多参考图参数格式不正确")
+    names = []
+    for item in value:
+        name = _optional_image_name(item)
+        if name:
+            names.append(name)
+    return tuple(names)
+
+
+def _optional_video_name(value: object) -> str | None:
+    if value in (None, ""):
+        return None
+    name = str(value).strip().replace("\\", "/")
+    if not name or name.startswith("/") or ".." in name.split("/"):
+        raise ValueError("参考视频文件名不安全")
+    if not name.lower().endswith((".mp4", ".mov")):
+        raise ValueError("参考视频只支持 mp4、mov")
+    return name
+
+
+def _optional_video_names(value: object) -> tuple[str, ...]:
+    if value in (None, ""):
+        return ()
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("参考视频参数格式不正确")
+    names = []
+    for item in value:
+        name = _optional_video_name(item)
+        if name:
+            names.append(name)
+    return tuple(names)
+
+
+def build_prompt(
+    req: H3Request,
+    *,
+    acceleration_mode: str | None = None,
+    use_sage_attention: bool | None = None,
+    nsfw_enabled: bool | None = None,
+    nsfw_profile: str | None = None,
+) -> dict:
+    width, height = RESOLUTION_PRESETS[req.resolution]
+    length = duration_to_frame_length(req.duration)
+    if acceleration_mode is None:
+        if use_sage_attention is not None:
+            acceleration_mode = "sage_attention" if use_sage_attention else "standard"
+        else:
+            acceleration_mode = configured_acceleration_mode()
+    if acceleration_mode not in ACCELERATION_MODES:
+        raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
+    use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
+    use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
+    if nsfw_enabled is None:
+        nsfw_enabled = configured_nsfw_enabled()
+    if nsfw_profile is None:
+        nsfw_profile = configured_nsfw_profile()
+    active_nsfw_profile = resolve_nsfw_profile(req.mode, nsfw_enabled, nsfw_profile)
+    use_nsfw = active_nsfw_profile is not None
+    use_euler = use_turbo or use_nsfw
+    use_beta = use_turbo or active_nsfw_profile == AFTERMIDNIGHT_PROFILE
+    text_encoder_model = (
+        HERETIC_TEXT_ENCODER_MODEL
+        if active_nsfw_profile == NAUGHTYTIMES_PROFILE
+        else TEXT_ENCODER_MODEL
+    )
+    guider_model = ["6", 0]
+    effective_steps = 8 if use_turbo else req.steps
+
+    prompt = {
+        "6": {
+            "class_type": "UNETLoader",
+            "inputs": {
+                "unet_name": DIFFUSION_MODEL,
+                "weight_dtype": "default",
+            },
+        },
+        "13": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+                "clip_name": text_encoder_model,
+                "type": "minimax",
+                "device": "default",
+            },
+        },
+        "11": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": VIDEO_VAE_MODEL},
+        },
+        "24": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": AUDIO_VAE_MODEL},
+        },
+        "15": {
+            "class_type": "RandomNoise",
+            "inputs": {"noise_seed": req.seed},
+        },
+        "17": {
+            "class_type": "KSamplerSelect",
+            "inputs": {"sampler_name": "euler" if use_euler else "res_multistep"},
+        },
+        "9": {
+            "class_type": UNBOUNDED_SCHEDULER_NODE_CLASS,
+            "inputs": {
+                "model": ["6", 0],
+                "scheduler": "beta" if use_beta else "simple",
+                "steps": effective_steps,
+                "denoise": 1.0,
+            },
+        },
+        "16": {
+            "class_type": "BasicGuider",
+            "inputs": {
+                "model": guider_model,
+                "conditioning": ["104", 0],
+            },
+        },
+        "14": {
+            "class_type": "SamplerCustomAdvanced",
+            "inputs": {
+                "noise": ["15", 0],
+                "guider": ["16", 0],
+                "sampler": ["17", 0],
+                "sigmas": ["9", 0],
+                "latent_image": ["104", 1],
+            },
+        },
+        "10": {
+            "class_type": "VAEDecode",
+            "inputs": {
+                "samples": ["14", 0],
+                "vae": ["11", 0],
+            },
+        },
+        "23": {
+            "class_type": "VAEDecodeAudio",
+            "inputs": {
+                "samples": ["14", 0],
+                "vae": ["24", 0],
+            },
+        },
+        "91": {
+            "class_type": "CreateVideo",
+            "inputs": {
+                "images": ["10", 0],
+                "audio": ["23", 0],
+                "fps": 24,
+                "bit_depth": 8,
+            },
+        },
+        "92": {
+            "class_type": "SaveVideo",
+            "inputs": {
+                "video": ["91", 0],
+                "filename_prefix": "video/MiniMax_H3",
+                "format": "auto",
+                "codec": "auto",
+            },
+        },
+    }
+
+    model_for_guider = ["6", 0]
+    if use_turbo:
+        prompt["7"] = {
+            "class_type": TURBO_LORA_NODE_CLASS,
+            "inputs": {
+                "model": ["6", 0],
+                "lora_name": TURBO_LORA_MODEL,
+                "strength_model": 1.0,
+            },
+        }
+        model_for_guider = ["7", 0]
+    if use_nsfw:
+        lora_name = (
+            NAUGHTYTIMES_LORA_MODEL
+            if active_nsfw_profile in NAUGHTYTIMES_PROFILES
+            else NSFW_LORA_MODEL
+        )
+        lora_strength = (
+            NAUGHTYTIMES_LORA_STRENGTH
+            if active_nsfw_profile in NAUGHTYTIMES_PROFILES
+            else 1.0
+        )
+        prompt["18"] = {
+            "class_type": TURBO_LORA_NODE_CLASS,
+            "inputs": {
+                "model": model_for_guider,
+                "lora_name": lora_name,
+                "strength_model": lora_strength,
+            },
+        }
+        model_for_guider = ["18", 0]
+    if use_sage_attention:
+        sage_node_id = "8" if use_turbo else "7"
+        prompt[sage_node_id] = {
+            "class_type": SAGE_ATTENTION_NODE_CLASS,
+            "inputs": {
+                "model": model_for_guider,
+                "sage_attention": "auto",
+                "allow_compile": False,
+            },
+        }
+        guider_model = [sage_node_id, 0]
+    else:
+        guider_model = model_for_guider
+    prompt["16"]["inputs"]["model"] = guider_model
+
+    if req.mode == "references":
+        prompt["104"] = {
+            "class_type": "MiniMaxH3ReferenceToVideo",
+            "inputs": {
+                "clip": ["13", 0],
+                "vae": ["11", 0],
+                "audio_vae": ["24", 0],
+                "prompt": req.prompt,
+                "width": width,
+                "height": height,
+                "length": length,
+                "ref_image_size": "match",
+            },
+        }
+        for index, image_name in enumerate(req.reference_images):
+            node_id = str(201 + index)
+            prompt[node_id] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": image_name},
+            }
+            prompt["104"]["inputs"][f"ref_images.ref_image_{index}"] = [node_id, 0]
+        for index, video_name in enumerate(req.reference_videos):
+            load_node_id = str(301 + index)
+            components_node_id = str(311 + index)
+            prompt[load_node_id] = {
+                "class_type": "LoadVideo",
+                "inputs": {"file": video_name},
+            }
+            prompt[components_node_id] = {
+                "class_type": "GetVideoComponents",
+                "inputs": {"video": [load_node_id, 0]},
+            }
+            prompt["104"]["inputs"][f"ref_videos.ref_video_{index}"] = [components_node_id, 0]
+            prompt["104"]["inputs"][f"ref_video_audios.ref_video_audio_{index}"] = [
+                components_node_id,
+                1,
+            ]
+    else:
+        prompt["104"] = {
+            "class_type": "MiniMaxH3ImageToVideo",
+            "inputs": {
+                "clip": ["13", 0],
+                "vae": ["11", 0],
+                "prompt": req.prompt,
+                "width": width,
+                "height": height,
+                "length": length,
+            },
+        }
+
+        if req.first_frame:
+            prompt["101"] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": req.first_frame},
+            }
+            prompt["104"]["inputs"]["first_frame"] = ["101", 0]
+
+        if req.last_frame:
+            prompt["102"] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": req.last_frame},
+            }
+            prompt["104"]["inputs"]["last_frame"] = ["102", 0]
+
+    return prompt
+
+
+def resolve_nsfw_profile(mode: str, enabled: bool, profile: str) -> str | None:
+    if profile not in NSFW_PROFILES:
+        raise ValueError(f"不支持的 NSFW 方案: {profile}")
+    if not enabled:
+        return None
+    if profile == AFTERMIDNIGHT_PROFILE and mode == "references":
+        return profile
+    if profile in NAUGHTYTIMES_PROFILES and mode != "references":
+        return profile
+    return None

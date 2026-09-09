@@ -84,6 +84,25 @@ NSFW_LORA_MODEL = _string_env(
 )
 NSFW_LORA_REVISION = "4b325f60229c136b97501f5830bb277aace738b6"
 NSFW_LORA_SHA256 = "82226a7c7f0b4631092f9270fa33d078c985a2d757895fcbe8f3fca8881bef59"
+AFTERMIDNIGHT_PROFILE = "aftermidnight"
+NAUGHTYTIMES_PROFILE = "naughtytimes"
+NAUGHTYTIMES_STANDARD_PROFILE = "naughtytimes_standard"
+NAUGHTYTIMES_PROFILES = (NAUGHTYTIMES_STANDARD_PROFILE, NAUGHTYTIMES_PROFILE)
+NSFW_PROFILES = (AFTERMIDNIGHT_PROFILE, *NAUGHTYTIMES_PROFILES)
+DEFAULT_NSFW_PROFILE = AFTERMIDNIGHT_PROFILE
+NAUGHTYTIMES_LORA_MODEL = _string_env(
+    "MINIMAX_NAUGHTYTIMES_LORA_MODEL",
+    "SexGod_NaughtyTimes_v3_rank64_pruned_NOADALN.safetensors",
+)
+NAUGHTYTIMES_LORA_STRENGTH = 0.5
+NAUGHTYTIMES_LORA_REVISION = "cc027ae9e393578cf646f228d37c29b81bbf6cce"
+NAUGHTYTIMES_LORA_SHA256 = "22466f81d4dc6a990e810aa2a57edf579015acb8ffc15e3f562ec21e82f9d0dd"
+HERETIC_TEXT_ENCODER_MODEL = _string_env(
+    "MINIMAX_HERETIC_TEXT_ENCODER_MODEL",
+    "qwen3vl_32b_heretic_minimax_h3_nvfp4.safetensors",
+)
+HERETIC_TEXT_ENCODER_REVISION = "2814607c9e6034e2cf2c76da82f996d179567551"
+HERETIC_TEXT_ENCODER_SHA256 = "a166c7bbbe66a22065159e478335fee4a633c4a3e3bb34c8e8ac4cc91bf4996f"
 ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage")
 DEFAULT_ACCELERATION_MODE = "sage_attention"
 
@@ -165,6 +184,23 @@ def nsfw_enabled(settings_file: Path | None = None) -> bool:
     value = data["nsfw_enabled"]
     if not isinstance(value, bool):
         raise ValueError("NSFW 配置中的 nsfw_enabled 必须为布尔值")
+    return value
+
+
+def nsfw_profile(settings_file: Path | None = None) -> str:
+    override = os.environ.get("MINIMAX_NSFW_PROFILE")
+    if override and override.strip():
+        value = override.strip().lower()
+        if value not in NSFW_PROFILES:
+            raise ValueError("MINIMAX_NSFW_PROFILE 指定了不支持的 NSFW 方案")
+        return value
+
+    data = _read_settings(settings_file)
+    if data is None or "nsfw_profile" not in data:
+        return DEFAULT_NSFW_PROFILE
+    value = data["nsfw_profile"]
+    if not isinstance(value, str) or value not in NSFW_PROFILES:
+        raise ValueError("NSFW 配置中的 nsfw_profile 无效，请重新选择方案")
     return value
 
 

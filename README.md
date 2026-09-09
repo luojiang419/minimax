@@ -88,17 +88,23 @@ H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型
 
 选择 Turbo 后，新任务会自动连接 Turbo LoRA，再使用 8 步采样；缺少 LoRA 节点、后端未识别到模型文件、工作流旁路 LoRA 或强度无效时会明确阻止生成。任务 API 的 `acceleration_mode` 保存提交时模式，后续切换配置不改变已排队任务。单独填写 `steps=8` 不会自动切换到 Turbo。控制面板 0.2.22 起使用原子保存，并区分“已保存”和服务实际“已生效”；启动环境变量覆盖面板配置时会提示不一致。
 
-## NSFW Ref2VA 模型
+## NSFW 模型方案
 
-控制面板“设置 → 内容模型”提供默认关闭的 `NSFW` 开关。开启后，新提交的多参考素材（Ref2VA）任务会自动加载 `AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors`，强度为 1.0，并按模型作者要求使用 `Euler` sampler 与 `Beta` scheduler；文生视频和首尾帧模式不会加载这个 Ref2VA 专用 LoRA。
+控制面板“设置 → 内容模型”提供默认关闭的 `NSFW` 开关和两种可选方案：
 
-模型来自 `SexGod1979/AfterMidnight-MiniMax-H3-NSFW` revision `4b325f60229c136b97501f5830bb277aace738b6`，下载脚本固定使用 `https://hf-mirror.com` 国内镜像，支持断点续传，并校验官方 LFS SHA-256。模型保存到：
+- `AfterMidnight v1.2 · Ref2VA`：仅对多参考素材任务生效，strength 1.0，使用标准 INT8 文本编码器及 `Euler + Beta`。
+- `NaughtyTimes v3 · 标准编码器`：仅对文生视频和首尾帧模式生效，使用适配当前 pruned base 的 `rank64_pruned_NOADALN` LoRA，strength 0.5，复用已验证的标准 INT8 编码器及 `Euler + Simple`。
+- `NaughtyTimes + Heretic · 实验`：与上一方案使用同一 LoRA，但切换到 Heretic NVFP4 文本编码器。上游只在 Blackwell `sm_120` 实测并注明 NVFP4 需要硬件支持，RTX 40 系 Ada `sm_89` 仅作为实验兼容方案。
+
+不匹配所选方案的生成模式不会错误加载 NSFW 模型。两种方案都可以与 Turbo/SageAttention 组合；Turbo 仍固定 `Euler + Beta + 8 steps`。任务记录中的 `nsfw_enabled` 和 `nsfw_profile` 保存提交时实际应用状态，之后切换设置不会改变已排队任务。
+
+下载脚本固定使用 `https://hf-mirror.com` 国内镜像，支持自动断点重连，并校验官方文件大小和 LFS SHA-256。模型保存到：
 
 ```text
 vendor/ComfyUI/models/loras/AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors
+vendor/ComfyUI/models/loras/SexGod_NaughtyTimes_v3_rank64_pruned_NOADALN.safetensors
+vendor/ComfyUI/models/text_encoders/qwen3vl_32b_heretic_minimax_h3_nvfp4.safetensors
 ```
-
-NSFW 与 Turbo 可以组合，模型链路会依次加载 Turbo LoRA 和 AfterMidnight LoRA，再按设置选择是否连接 SageAttention。任务记录中的 `nsfw_enabled` 保存提交时实际是否应用，之后切换开关不会改变已排队任务。
 
 参考图建议：
 

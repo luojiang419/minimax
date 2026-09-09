@@ -525,6 +525,10 @@ select {
   opacity: 0.65;
 }
 
+.nsfw-profile-row {
+  margin-top: 12px;
+}
+
 @media (max-width: 940px) {
   body {
     min-width: 0;

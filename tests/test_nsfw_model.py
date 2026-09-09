@@ -11,8 +11,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.acceleration import validate_acceleration_prompt
-from app.comfy_client import ComfyClient
+from app.comfy_client import ComfyClient, ComfyError
 from app.config import (
+    AFTERMIDNIGHT_PROFILE,
+    HERETIC_TEXT_ENCODER_MODEL,
+    HERETIC_TEXT_ENCODER_REVISION,
+    HERETIC_TEXT_ENCODER_SHA256,
+    NAUGHTYTIMES_LORA_MODEL,
+    NAUGHTYTIMES_LORA_REVISION,
+    NAUGHTYTIMES_LORA_SHA256,
+    NAUGHTYTIMES_LORA_STRENGTH,
+    NAUGHTYTIMES_PROFILE,
+    NAUGHTYTIMES_STANDARD_PROFILE,
     NSFW_LORA_MODEL,
     NSFW_LORA_REVISION,
     NSFW_LORA_SHA256,
@@ -20,6 +30,7 @@ from app.config import (
     TURBO_LORA_MODEL,
     TURBO_LORA_NODE_CLASS,
     nsfw_enabled,
+    nsfw_profile,
 )
 from app.h3_workflow import build_prompt, sanitize_request
 from app.jobs import JobManager
@@ -68,15 +79,34 @@ class NsfwSettingsTests(unittest.TestCase):
         self.assertTrue(download_h3_models._is_non_retryable_http_error(RuntimeError("HTTP 404")))
         self.assertFalse(download_h3_models._is_non_retryable_http_error(RuntimeError("HTTP 429")))
         self.assertFalse(download_h3_models._is_non_retryable_http_error(ConnectionError("reset")))
+        self.assertEqual(download_h3_models.NAUGHTYTIMES_REVISION, NAUGHTYTIMES_LORA_REVISION)
+        self.assertEqual(download_h3_models.NAUGHTYTIMES_SHA256, NAUGHTYTIMES_LORA_SHA256)
+        self.assertEqual(download_h3_models.HERETIC_REVISION, HERETIC_TEXT_ENCODER_REVISION)
+        self.assertEqual(download_h3_models.HERETIC_SHA256, HERETIC_TEXT_ENCODER_SHA256)
+        for mirrors in (download_h3_models.NAUGHTYTIMES_MIRRORS, download_h3_models.HERETIC_MIRRORS):
+            self.assertTrue(mirrors)
+            self.assertTrue(all(url.startswith("https://hf-mirror.com/") for url in mirrors))
 
     def test_missing_setting_defaults_off_and_boolean_values_are_respected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "settings.json"
             self.assertFalse(nsfw_enabled(path))
+            self.assertEqual(nsfw_profile(path), AFTERMIDNIGHT_PROFILE)
             path.write_text(json.dumps({"nsfw_enabled": True}), encoding="utf-8")
             self.assertTrue(nsfw_enabled(path))
             path.write_text(json.dumps({"nsfw_enabled": False}), encoding="utf-8")
             self.assertFalse(nsfw_enabled(path))
+
+    def test_profile_setting_is_validated_and_environment_can_override(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "settings.json"
+            path.write_text(json.dumps({"nsfw_profile": NAUGHTYTIMES_PROFILE}), encoding="utf-8")
+            self.assertEqual(nsfw_profile(path), NAUGHTYTIMES_PROFILE)
+            path.write_text(json.dumps({"nsfw_profile": "unknown"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "nsfw_profile 无效"):
+                nsfw_profile(path)
+        with patch.dict(os.environ, {"MINIMAX_NSFW_PROFILE": AFTERMIDNIGHT_PROFILE}):
+            self.assertEqual(nsfw_profile(), AFTERMIDNIGHT_PROFILE)
 
     def test_invalid_setting_and_environment_override_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -103,6 +133,58 @@ class NsfwWorkflowTests(unittest.TestCase):
         self.assertEqual(prompt["9"]["inputs"]["scheduler"], "beta")
         self.assertEqual(prompt["9"]["inputs"]["steps"], 12)
         validate_acceleration_prompt(prompt, "standard", nsfw_enabled=True)
+
+    def test_naughtytimes_t2v_loads_pruned_v3_and_heretic_encoder(self) -> None:
+        request = sanitize_request(KEYFRAME_REQUEST)
+        prompt = build_prompt(
+            request,
+            acceleration_mode="standard",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_PROFILE,
+        )
+
+        self.assertEqual(prompt["18"]["inputs"]["lora_name"], NAUGHTYTIMES_LORA_MODEL)
+        self.assertEqual(prompt["18"]["inputs"]["strength_model"], NAUGHTYTIMES_LORA_STRENGTH)
+        self.assertEqual(prompt["13"]["inputs"]["clip_name"], HERETIC_TEXT_ENCODER_MODEL)
+        self.assertEqual(prompt["17"]["inputs"]["sampler_name"], "euler")
+        self.assertEqual(prompt["9"]["inputs"]["scheduler"], "simple")
+        validate_acceleration_prompt(
+            prompt,
+            "standard",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_PROFILE,
+        )
+
+    def test_naughtytimes_standard_profile_keeps_verified_int8_encoder(self) -> None:
+        request = sanitize_request(KEYFRAME_REQUEST)
+        prompt = build_prompt(
+            request,
+            acceleration_mode="standard",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_STANDARD_PROFILE,
+        )
+
+        self.assertEqual(prompt["18"]["inputs"]["lora_name"], NAUGHTYTIMES_LORA_MODEL)
+        self.assertNotEqual(prompt["13"]["inputs"]["clip_name"], HERETIC_TEXT_ENCODER_MODEL)
+        validate_acceleration_prompt(
+            prompt,
+            "standard",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_STANDARD_PROFILE,
+        )
+
+    def test_naughtytimes_does_not_load_for_reference_mode(self) -> None:
+        request = sanitize_request(REFERENCE_REQUEST)
+        prompt = build_prompt(
+            request,
+            acceleration_mode="standard",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_PROFILE,
+        )
+
+        self.assertNotIn("18", prompt)
+        self.assertNotEqual(prompt["13"]["inputs"]["clip_name"], HERETIC_TEXT_ENCODER_MODEL)
+        self.assertEqual(prompt["17"]["inputs"]["sampler_name"], "res_multistep")
 
     def test_non_reference_mode_does_not_load_ref2va_lora(self) -> None:
         request = sanitize_request(KEYFRAME_REQUEST)
@@ -132,6 +214,27 @@ class NsfwWorkflowTests(unittest.TestCase):
             prompt,
             "turbo_8step_sage",
             nsfw_enabled=True,
+        )
+
+    def test_turbo_naughtytimes_sage_chain_keeps_beta_eight_steps(self) -> None:
+        prompt = build_prompt(
+            sanitize_request(KEYFRAME_REQUEST),
+            acceleration_mode="turbo_8step_sage",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_PROFILE,
+        )
+
+        self.assertEqual(prompt["7"]["inputs"]["lora_name"], TURBO_LORA_MODEL)
+        self.assertEqual(prompt["18"]["inputs"]["lora_name"], NAUGHTYTIMES_LORA_MODEL)
+        self.assertEqual(prompt["18"]["inputs"]["model"], ["7", 0])
+        self.assertEqual(prompt["8"]["inputs"]["model"], ["18", 0])
+        self.assertEqual(prompt["9"]["inputs"]["scheduler"], "beta")
+        self.assertEqual(prompt["9"]["inputs"]["steps"], 8)
+        validate_acceleration_prompt(
+            prompt,
+            "turbo_8step_sage",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_PROFILE,
         )
 
     def test_missing_or_bypassed_nsfw_lora_is_blocked_before_backend_start(self) -> None:
@@ -178,8 +281,69 @@ class NsfwWorkflowTests(unittest.TestCase):
             self.assertEqual(result["ok"], expected)
             self.assertEqual(result["nsfw_lora_ready"], expected)
 
+    def test_naughtytimes_requires_lora_and_heretic_in_backend_lists(self) -> None:
+        client = ComfyClient()
+        ready_info = {
+            **BASE_NODES,
+            TURBO_LORA_NODE_CLASS: {
+                "input": {"required": {"lora_name": [[NAUGHTYTIMES_LORA_MODEL]]}}
+            },
+            "CLIPLoader": {
+                "input": {"required": {"clip_name": [[HERETIC_TEXT_ENCODER_MODEL]]}}
+            },
+        }
+        for info, expected in ((ready_info, True), ({**ready_info, "CLIPLoader": {}}, False)):
+            with patch.object(client, "_get_json", return_value=info):
+                result = client.check_h3_nodes(
+                    acceleration_mode="standard",
+                    nsfw_enabled=True,
+                    nsfw_profile=NAUGHTYTIMES_PROFILE,
+                )
+            self.assertEqual(result["ok"], expected)
+            self.assertEqual(result["heretic_text_encoder_ready"], expected)
+
+    def test_prompt_inference_distinguishes_naughtytimes_from_turbo_lora(self) -> None:
+        prompt = build_prompt(
+            sanitize_request(KEYFRAME_REQUEST),
+            acceleration_mode="turbo_8step",
+            nsfw_enabled=True,
+            nsfw_profile=NAUGHTYTIMES_PROFILE,
+        )
+        client = ComfyClient()
+        with (
+            patch.object(client, "ensure_running"),
+            patch.object(client, "_ensure_generation_budget"),
+            patch.object(
+                client,
+                "check_h3_nodes",
+                return_value={"ok": False, "missing": ["test stop"]},
+            ) as check,
+        ):
+            with self.assertRaises(ComfyError):
+                client.run_prompt(prompt)
+        self.assertEqual(check.call_args.kwargs["acceleration_mode"], "turbo_8step")
+        self.assertEqual(check.call_args.kwargs["nsfw_profile"], NAUGHTYTIMES_PROFILE)
+
 
 class NsfwPersistenceTests(unittest.TestCase):
+    def test_queued_t2v_job_persists_naughtytimes_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = JobStore(Path(temp_dir) / "jobs.sqlite3")
+            manager = JobManager(store=store, migrate_legacy=False)
+            try:
+                with (
+                    patch("app.jobs.acceleration_mode", return_value="standard"),
+                    patch("app.jobs.nsfw_enabled", return_value=True),
+                    patch("app.jobs.configured_nsfw_profile", return_value=NAUGHTYTIMES_PROFILE),
+                    patch.object(manager._executor, "submit"),
+                ):
+                    job = manager.create(KEYFRAME_REQUEST)
+                self.assertTrue(job.nsfw_enabled)
+                self.assertEqual(job.nsfw_profile, NAUGHTYTIMES_PROFILE)
+                self.assertEqual(store.get(job.id)["nsfw_profile"], NAUGHTYTIMES_PROFILE)
+            finally:
+                manager._executor.shutdown(wait=True)
+
     def test_queued_reference_job_keeps_submission_setting(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             store = JobStore(Path(temp_dir) / "jobs.sqlite3")
@@ -188,11 +352,13 @@ class NsfwPersistenceTests(unittest.TestCase):
                 with (
                     patch("app.jobs.acceleration_mode", return_value="standard"),
                     patch("app.jobs.nsfw_enabled", return_value=True),
+                    patch("app.jobs.configured_nsfw_profile", return_value=AFTERMIDNIGHT_PROFILE),
                     patch.object(manager._executor, "submit") as submit,
                 ):
                     job = manager.create(REFERENCE_REQUEST)
                 self.assertTrue(job.nsfw_enabled)
                 self.assertTrue(store.get(job.id)["nsfw_enabled"])
+                self.assertEqual(store.get(job.id)["nsfw_profile"], AFTERMIDNIGHT_PROFILE)
                 args = submit.call_args.args
                 with (
                     patch("app.jobs.nsfw_enabled", return_value=False),
@@ -204,6 +370,7 @@ class NsfwPersistenceTests(unittest.TestCase):
                 ):
                     args[0](*args[1:])
                 self.assertTrue(run.call_args.kwargs["expected_nsfw_enabled"])
+                self.assertEqual(run.call_args.kwargs["expected_nsfw_profile"], AFTERMIDNIGHT_PROFILE)
             finally:
                 manager._executor.shutdown(wait=True)
 
@@ -214,9 +381,11 @@ class NsfwPersistenceTests(unittest.TestCase):
             store.save({"id": "old-job"})
             with closing(sqlite3.connect(path)) as connection:
                 connection.execute("ALTER TABLE jobs DROP COLUMN nsfw_enabled")
+                connection.execute("ALTER TABLE jobs DROP COLUMN nsfw_profile")
                 connection.commit()
             restored = JobStore(path).get("old-job")
             self.assertIsNone(restored["nsfw_enabled"])
+            self.assertIsNone(restored["nsfw_profile"])
 
 
 if __name__ == "__main__":

@@ -6,9 +6,16 @@ from dataclasses import dataclass
 
 from .config import (
     ACCELERATION_MODES,
+    AFTERMIDNIGHT_PROFILE,
     AUDIO_VAE_MODEL,
     DIFFUSION_MODEL,
+    HERETIC_TEXT_ENCODER_MODEL,
+    NAUGHTYTIMES_LORA_MODEL,
+    NAUGHTYTIMES_LORA_STRENGTH,
+    NAUGHTYTIMES_PROFILE,
+    NAUGHTYTIMES_PROFILES,
     NSFW_LORA_MODEL,
+    NSFW_PROFILES,
     SAGE_ATTENTION_NODE_CLASS,
     TEXT_ENCODER_MODEL,
     TURBO_LORA_MODEL,
@@ -17,6 +24,7 @@ from .config import (
     VIDEO_VAE_MODEL,
     acceleration_mode as configured_acceleration_mode,
     nsfw_enabled as configured_nsfw_enabled,
+    nsfw_profile as configured_nsfw_profile,
 )
 
 
@@ -187,6 +195,7 @@ def build_prompt(
     acceleration_mode: str | None = None,
     use_sage_attention: bool | None = None,
     nsfw_enabled: bool | None = None,
+    nsfw_profile: str | None = None,
 ) -> dict:
     width, height = RESOLUTION_PRESETS[req.resolution]
     length = duration_to_frame_length(req.duration)
@@ -201,8 +210,17 @@ def build_prompt(
     use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
     if nsfw_enabled is None:
         nsfw_enabled = configured_nsfw_enabled()
-    use_nsfw = nsfw_enabled and req.mode == "references"
-    use_euler_beta = use_turbo or use_nsfw
+    if nsfw_profile is None:
+        nsfw_profile = configured_nsfw_profile()
+    active_nsfw_profile = resolve_nsfw_profile(req.mode, nsfw_enabled, nsfw_profile)
+    use_nsfw = active_nsfw_profile is not None
+    use_euler = use_turbo or use_nsfw
+    use_beta = use_turbo or active_nsfw_profile == AFTERMIDNIGHT_PROFILE
+    text_encoder_model = (
+        HERETIC_TEXT_ENCODER_MODEL
+        if active_nsfw_profile == NAUGHTYTIMES_PROFILE
+        else TEXT_ENCODER_MODEL
+    )
     guider_model = ["6", 0]
     effective_steps = 8 if use_turbo else req.steps
 
@@ -217,7 +235,7 @@ def build_prompt(
         "13": {
             "class_type": "CLIPLoader",
             "inputs": {
-                "clip_name": TEXT_ENCODER_MODEL,
+                "clip_name": text_encoder_model,
                 "type": "minimax",
                 "device": "default",
             },
@@ -236,13 +254,13 @@ def build_prompt(
         },
         "17": {
             "class_type": "KSamplerSelect",
-            "inputs": {"sampler_name": "euler" if use_euler_beta else "res_multistep"},
+            "inputs": {"sampler_name": "euler" if use_euler else "res_multistep"},
         },
         "9": {
             "class_type": UNBOUNDED_SCHEDULER_NODE_CLASS,
             "inputs": {
                 "model": ["6", 0],
-                "scheduler": "beta" if use_euler_beta else "simple",
+                "scheduler": "beta" if use_beta else "simple",
                 "steps": effective_steps,
                 "denoise": 1.0,
             },
@@ -310,12 +328,22 @@ def build_prompt(
         }
         model_for_guider = ["7", 0]
     if use_nsfw:
+        lora_name = (
+            NAUGHTYTIMES_LORA_MODEL
+            if active_nsfw_profile in NAUGHTYTIMES_PROFILES
+            else NSFW_LORA_MODEL
+        )
+        lora_strength = (
+            NAUGHTYTIMES_LORA_STRENGTH
+            if active_nsfw_profile in NAUGHTYTIMES_PROFILES
+            else 1.0
+        )
         prompt["18"] = {
             "class_type": TURBO_LORA_NODE_CLASS,
             "inputs": {
                 "model": model_for_guider,
-                "lora_name": NSFW_LORA_MODEL,
-                "strength_model": 1.0,
+                "lora_name": lora_name,
+                "strength_model": lora_strength,
             },
         }
         model_for_guider = ["18", 0]
@@ -399,3 +427,15 @@ def build_prompt(
             prompt["104"]["inputs"]["last_frame"] = ["102", 0]
 
     return prompt
+
+
+def resolve_nsfw_profile(mode: str, enabled: bool, profile: str) -> str | None:
+    if profile not in NSFW_PROFILES:
+        raise ValueError(f"不支持的 NSFW 方案: {profile}")
+    if not enabled:
+        return None
+    if profile == AFTERMIDNIGHT_PROFILE and mode == "references":
+        return profile
+    if profile in NAUGHTYTIMES_PROFILES and mode != "references":
+        return profile
+    return None

@@ -188,9 +188,20 @@
             <label class="toggle-row">
               <span class="toggle-copy">
                 <strong>NSFW</strong>
-                <small>开启后，多参考素材任务按需加载 AfterMidnight v1.2；其他生成模式不加载。默认关闭。</small>
+                <small>开启后，新任务按所选方案和兼容模式按需加载；默认关闭。</small>
               </span>
               <input id="nsfwToggle" type="checkbox" aria-label="启用 NSFW 模型" />
+            </label>
+            <label class="select-row select-row-copy nsfw-profile-row">
+              <span class="select-copy">
+                <strong>模型方案</strong>
+                <small id="nsfwProfileHelp">AfterMidnight v1.2：多参考素材 Ref2VA，强调动作连贯性。</small>
+              </span>
+              <select id="nsfwProfileSelect" aria-label="NSFW 模型方案">
+                <option value="aftermidnight">AfterMidnight v1.2 · Ref2VA</option>
+                <option value="naughtytimes_standard">NaughtyTimes v3 · 标准编码器</option>
+                <option value="naughtytimes">NaughtyTimes + Heretic · 实验</option>
+              </select>
             </label>
           </div>
         </div>

@@ -1,0 +1,1364 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, WindowEvent,
+};
+
+const WEB_HOST: &str = "127.0.0.1";
+const WEB_PORT: u16 = 7860;
+const COMFY_PORT: u16 = 8188;
+const WEB_URL: &str = "http://127.0.0.1:7860";
+const COMFY_URL: &str = "http://127.0.0.1:8188";
+const CLOSE_TO_TRAY: &str = "minimize_to_tray";
+const CLOSE_AND_STOP: &str = "stop_service_and_exit";
+
+struct ManagedService {
+    child: Option<Child>,
+    started_at_ms: Option<u128>,
+}
+
+impl ManagedService {
+    fn new() -> Self {
+        Self {
+            child: None,
+            started_at_ms: None,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ServiceStatus {
+    running: bool,
+    managed: bool,
+    pid: Option<u32>,
+    started_at_ms: Option<u128>,
+    web_url: String,
+    log_path: String,
+    message: String,
+    api_status: Option<Value>,
+}
+
+#[derive(Serialize)]
+struct CommandResult {
+    ok: bool,
+    message: String,
+    status: ServiceStatus,
+}
+
+#[derive(Serialize)]
+struct CacheBucket {
+    id: String,
+    label: String,
+    path: String,
+    description: String,
+    size_bytes: u64,
+    file_count: u64,
+    clearable: bool,
+}
+
+#[derive(Serialize)]
+struct CacheStatus {
+    total_bytes: u64,
+    clearable_bytes: u64,
+    buckets: Vec<CacheBucket>,
+}
+
+#[derive(Serialize)]
+struct CacheClearResult {
+    ok: bool,
+    message: String,
+    freed_bytes: u64,
+    status: CacheStatus,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(default)]
+struct PanelSettings {
+    close_behavior: String,
+    acceleration_mode: String,
+    sage_attention_enabled: bool,
+    nsfw_enabled: bool,
+    nsfw_profile: String,
+    #[serde(alias = "vram_headroom_gb")]
+    vram_reserve_gb: f64,
+}
+
+impl Default for PanelSettings {
+    fn default() -> Self {
+        Self {
+            close_behavior: CLOSE_TO_TRAY.to_string(),
+            acceleration_mode: "sage_attention".to_string(),
+            sage_attention_enabled: true,
+            nsfw_enabled: false,
+            nsfw_profile: "aftermidnight".to_string(),
+            vram_reserve_gb: 2.0,
+        }
+    }
+}
+
+type ServiceState = Arc<Mutex<ManagedService>>;
+type SettingsState = Mutex<PanelSettings>;
+
+#[tauri::command]
+async fn start_service(state: tauri::State<'_, ServiceState>) -> Result<CommandResult, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state))
+        .await
+        .map_err(|err| format!("启动任务异常结束：{err}"))?
+}
+
+fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String> {
+    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+    reap_finished_child(&mut service);
+
+    if service.child.is_none() && !tcp_ready() {
+        let root = project_root()?;
+        let python = root.join(".venv").join("Scripts").join("python.exe");
+        if !python.is_file() {
+            return Err(format!(
+                "未找到虚拟环境 Python：{}，请先运行 scripts\\prepare_env.ps1",
+                python.display()
+            ));
+        }
+
+        let log_path = service_log_path(&root);
+        if let Some(parent) = log_path.parent() {
+            fs::create_dir_all(parent).map_err(|err| format!("创建日志目录失败：{err}"))?;
+        }
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+            .map_err(|err| format!("打开服务日志失败：{err}"))?;
+        let log_err = log
+            .try_clone()
+            .map_err(|err| format!("复制服务日志句柄失败：{err}"))?;
+
+        let mut command = Command::new(python);
+        command
+            .arg("-m")
+            .arg("app.server")
+            .current_dir(&root)
+            .env_remove("HTTP_PROXY")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("ALL_PROXY")
+            .env_remove("http_proxy")
+            .env_remove("https_proxy")
+            .env_remove("all_proxy")
+            .env("HF_ENDPOINT", "https://hf-mirror.com")
+            .env("PIP_INDEX_URL", "https://pypi.tuna.tsinghua.edu.cn/simple")
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log))
+            .stderr(Stdio::from(log_err));
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+
+        let child = command
+            .spawn()
+            .map_err(|err| format!("启动 MiniMax H3 Web 服务失败：{err}"))?;
+        service.started_at_ms = Some(now_ms());
+        service.child = Some(child);
+    }
+    drop(service);
+
+    wait_for_web_ready(Duration::from_secs(30))?;
+    let backend = post_json("/api/comfy/start", "{}")?;
+    let backend_message = backend
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or("ComfyUI 已启动并就绪");
+
+    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+    reap_finished_child(&mut service);
+    Ok(CommandResult {
+        ok: true,
+        message: format!("MiniMax H3 Web 已运行；{backend_message}"),
+        status: build_status(&mut service),
+    })
+}
+
+#[tauri::command]
+async fn stop_service(state: tauri::State<'_, ServiceState>) -> Result<CommandResult, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || stop_service_blocking(&state))
+        .await
+        .map_err(|err| format!("停止任务异常结束：{err}"))?
+}
+
+fn stop_service_blocking(state: &ServiceState) -> Result<CommandResult, String> {
+    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+    reap_finished_child(&mut service);
+
+    let stopped_pids = stop_all_services(&mut service)?;
+    let message = if stopped_pids.is_empty() {
+        "服务未运行".to_string()
+    } else {
+        format!(
+            "已停止服务进程：{}",
+            stopped_pids
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join("、")
+        )
+    };
+
+    Ok(CommandResult {
+        ok: true,
+        message,
+        status: build_status(&mut service),
+    })
+}
+
+#[tauri::command]
+async fn restart_service(state: tauri::State<'_, ServiceState>) -> Result<CommandResult, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+            reap_finished_child(&mut service);
+            let _ = stop_all_services(&mut service)?;
+        }
+        start_service_blocking(&state)
+    })
+    .await
+    .map_err(|err| format!("重启任务异常结束：{err}"))?
+}
+
+#[tauri::command]
+fn service_status(state: tauri::State<ServiceState>) -> Result<ServiceStatus, String> {
+    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+    reap_finished_child(&mut service);
+    Ok(build_status(&mut service))
+}
+
+#[tauri::command]
+fn system_resources() -> Result<Option<Value>, String> {
+    Ok(get_json("/api/resources", Duration::from_secs(2)))
+}
+
+#[tauri::command]
+fn api_status() -> Result<Option<Value>, String> {
+    Ok(get_json("/api/status", Duration::from_secs(10)))
+}
+
+#[tauri::command]
+fn free_backend_cache() -> Result<Value, String> {
+    post_json("/api/comfy/free", "{}")
+}
+
+#[tauri::command]
+async fn request_comfy_start() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| post_json("/api/comfy/start", "{}"))
+        .await
+        .map_err(|err| format!("后端启动请求异常结束：{err}"))?
+}
+
+#[tauri::command]
+fn reference_image_cache_status() -> Result<CacheStatus, String> {
+    build_cache_status()
+}
+
+#[tauri::command]
+fn clear_reference_image_cache() -> Result<CacheClearResult, String> {
+    let before = build_cache_status()?;
+    let root = project_root()?;
+
+    clear_stale_reference_images(&root)?;
+
+    let after = build_cache_status()?;
+    let freed_bytes = before.clearable_bytes.saturating_sub(after.clearable_bytes);
+    Ok(CacheClearResult {
+        ok: true,
+        message: format!("已清理可再生缓存，释放 {}", format_bytes(freed_bytes)),
+        freed_bytes,
+        status: after,
+    })
+}
+
+#[tauri::command]
+fn open_workbench() -> Result<(), String> {
+    open_target(WEB_URL)
+}
+
+#[tauri::command]
+fn open_canvas(settings: tauri::State<SettingsState>) -> Result<(), String> {
+    if !tcp_ready() {
+        return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
+    }
+    let backend_ready = get_json("/api/status", Duration::from_secs(2))
+        .and_then(|status| status.get("ready").and_then(Value::as_bool))
+        .unwrap_or(false);
+    if !backend_ready {
+        return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
+    }
+    let acceleration_mode = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?
+        .acceleration_mode
+        .clone();
+    open_target(&canvas_url(&acceleration_mode))
+}
+
+fn canvas_url(acceleration_mode: &str) -> String {
+    let workflow = match acceleration_mode {
+        "turbo_8step" => "turbo",
+        "turbo_8step_sage" => "turbo_sage",
+        "sage_attention" => "sage",
+        _ => "standard",
+    };
+    format!("{COMFY_URL}/?minimax_workflow={workflow}")
+}
+
+#[tauri::command]
+fn open_service_log() -> Result<(), String> {
+    let root = project_root()?;
+    let log_path = service_log_path(&root);
+    if let Some(parent) = log_path.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("创建日志目录失败：{err}"))?;
+    }
+    if !log_path.exists() {
+        fs::write(&log_path, "").map_err(|err| format!("创建日志文件失败：{err}"))?;
+    }
+    open_target(&log_path.to_string_lossy())
+}
+
+#[tauri::command]
+fn open_generated_directory() -> Result<(), String> {
+    let root = project_root()?;
+    let output_dir = root.join("outputs").join("web");
+    fs::create_dir_all(&output_dir).map_err(|err| format!("创建生成目录失败：{err}"))?;
+    open_target(&output_dir.to_string_lossy())
+}
+
+#[tauri::command]
+fn copyable_addresses() -> Result<Vec<String>, String> {
+    let mut addresses = vec![WEB_URL.to_string()];
+    if let Ok(output) = Command::new("ipconfig").output() {
+        let text = String::from_utf8_lossy(&output.stdout);
+        for line in text.lines() {
+            if !line.contains("IPv4") {
+                continue;
+            }
+            if let Some((_, value)) = line.split_once(':') {
+                let ip = value.trim();
+                if !ip.starts_with("127.") && !ip.starts_with("169.254.") && !ip.is_empty() {
+                    addresses.push(format!("http://{ip}:{WEB_PORT}"));
+                }
+            }
+        }
+    }
+    addresses.sort();
+    addresses.dedup();
+    Ok(addresses)
+}
+
+#[tauri::command]
+fn get_panel_settings(settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
+    let settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_close_behavior(
+    behavior: String,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if behavior != CLOSE_TO_TRAY && behavior != CLOSE_AND_STOP {
+        return Err("未知关闭行为".to_string());
+    }
+
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.close_behavior = behavior;
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_sage_attention_enabled(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.sage_attention_enabled = enabled;
+    next.acceleration_mode = if enabled {
+        "sage_attention".to_string()
+    } else {
+        "standard".to_string()
+    };
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_acceleration_mode(
+    mode: String,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !valid_acceleration_mode(&mode) {
+        return Err("未知生成加速方案".to_string());
+    }
+
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.acceleration_mode = mode.clone();
+    next.sage_attention_enabled = mode == "sage_attention" || mode == "turbo_8step_sage";
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_nsfw_enabled(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.nsfw_enabled = enabled;
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_nsfw_profile(
+    profile: String,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !valid_nsfw_profile(&profile) {
+        return Err("未知 NSFW 模型方案".to_string());
+    }
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.nsfw_profile = profile;
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_vram_reserve(
+    reserve_gb: f64,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !valid_vram_reserve(reserve_gb) {
+        return Err("显存预留仅支持 0、1、2、3 或 4GB".to_string());
+    }
+
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    next.vram_reserve_gb = reserve_gb;
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+fn build_status(service: &mut ManagedService) -> ServiceStatus {
+    let managed = service.child.is_some();
+    let pid = service.child.as_ref().map(|child| child.id());
+    let running = managed || tcp_ready();
+    let root = project_root().unwrap_or_else(|_| PathBuf::from("."));
+    let message = if managed {
+        "服务由控制面板托管运行".to_string()
+    } else if running {
+        "服务已运行，但不是由当前控制面板托管".to_string()
+    } else {
+        "服务未运行".to_string()
+    };
+
+    ServiceStatus {
+        running,
+        managed,
+        pid,
+        started_at_ms: service.started_at_ms,
+        web_url: WEB_URL.to_string(),
+        log_path: service_log_path(&root).to_string_lossy().to_string(),
+        message,
+        api_status: None,
+    }
+}
+
+fn stop_all_services(service: &mut ManagedService) -> Result<Vec<u32>, String> {
+    let root = project_root()?;
+    let mut stopped = stop_managed_service(service);
+    stopped.extend(stop_project_port_processes(&root)?);
+    stopped.sort_unstable();
+    stopped.dedup();
+    wait_for_ports_down(&[WEB_PORT, COMFY_PORT]);
+    Ok(stopped)
+}
+
+fn stop_managed_service(service: &mut ManagedService) -> Vec<u32> {
+    reap_finished_child(service);
+    if let Some(mut child) = service.child.take() {
+        let pid = child.id();
+        if !kill_process_tree(pid) {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
+        service.started_at_ms = None;
+        return vec![pid];
+    }
+    Vec::new()
+}
+
+fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
+    let mut stopped = Vec::new();
+    let mut pids = pids_listening_on_port(WEB_PORT)?;
+    pids.extend(pids_listening_on_port(COMFY_PORT)?);
+    pids.sort_unstable();
+    pids.dedup();
+
+    for pid in pids {
+        if process_belongs_to_project(pid, root)? && kill_process_tree(pid) {
+            stopped.push(pid);
+        }
+    }
+
+    Ok(stopped)
+}
+
+fn process_belongs_to_project(pid: u32, root: &Path) -> Result<bool, String> {
+    let command_line = process_command_line(pid)?;
+    let command_line_lower = command_line.to_lowercase();
+    let root_lower = root.to_string_lossy().to_lowercase();
+    Ok(command_line_lower.contains(&root_lower)
+        || command_line_lower.contains("app.server")
+        || command_line_lower.contains("comfyui"))
+}
+
+fn wait_for_ports_down(ports: &[u16]) {
+    for _ in 0..20 {
+        if ports.iter().all(|port| !port_ready(*port)) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+fn wait_for_web_ready(timeout: Duration) -> Result<(), String> {
+    if wait_for_port_ready(WEB_PORT, timeout) {
+        return Ok(());
+    }
+    Err("MiniMax H3 Web 服务启动超时，请查看控制面板服务日志".to_string())
+}
+
+fn wait_for_port_ready(port: u16, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if port_ready(port) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    port_ready(port)
+}
+
+fn reap_finished_child(service: &mut ManagedService) {
+    let finished = match service.child.as_mut() {
+        Some(child) => matches!(child.try_wait(), Ok(Some(_))),
+        None => false,
+    };
+    if finished {
+        service.child = None;
+        service.started_at_ms = None;
+    }
+}
+
+fn tcp_ready() -> bool {
+    port_ready(WEB_PORT)
+}
+
+fn port_ready(port: u16) -> bool {
+    let addr = format!("{WEB_HOST}:{port}");
+    let Ok(mut addrs) = addr.to_socket_addrs() else {
+        return false;
+    };
+    let Some(socket) = addrs.next() else {
+        return false;
+    };
+    TcpStream::connect_timeout(&socket, Duration::from_millis(250)).is_ok()
+}
+
+#[cfg(windows)]
+fn pids_listening_on_port(port: u16) -> Result<Vec<u32>, String> {
+    let script = format!(
+        "Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique"
+    );
+    let output = powershell_output(&script)?;
+    Ok(output
+        .lines()
+        .filter_map(|line| line.trim().parse::<u32>().ok())
+        .collect())
+}
+
+#[cfg(not(windows))]
+fn pids_listening_on_port(_port: u16) -> Result<Vec<u32>, String> {
+    Ok(Vec::new())
+}
+
+#[cfg(windows)]
+fn process_command_line(pid: u32) -> Result<String, String> {
+    let script = format!(
+        "(Get-CimInstance Win32_Process -Filter \"ProcessId = {pid}\" -ErrorAction SilentlyContinue).CommandLine"
+    );
+    powershell_output(&script)
+}
+
+#[cfg(not(windows))]
+fn process_command_line(_pid: u32) -> Result<String, String> {
+    Ok(String::new())
+}
+
+#[cfg(windows)]
+fn kill_process_tree(pid: u32) -> bool {
+    let mut command = Command::new("taskkill");
+    command
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    set_no_window(&mut command);
+    command
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+fn kill_process_tree(_pid: u32) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn powershell_output(script: &str) -> Result<String, String> {
+    let mut command = Command::new("powershell");
+    command
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped());
+    set_no_window(&mut command);
+    let output = command
+        .output()
+        .map_err(|err| format!("执行 PowerShell 失败：{err}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+#[cfg(windows)]
+fn set_no_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(0x08000000);
+}
+
+fn get_json(path: &str, timeout: Duration) -> Option<Value> {
+    let mut stream = TcpStream::connect((WEB_HOST, WEB_PORT)).ok()?;
+    stream.set_read_timeout(Some(timeout)).ok()?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(2)))
+        .ok()?;
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: {WEB_HOST}:{WEB_PORT}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut response = String::new();
+    stream.read_to_string(&mut response).ok()?;
+    let (_, body) = response.split_once("\r\n\r\n")?;
+    serde_json::from_str(body).ok()
+}
+
+fn post_json(path: &str, body: &str) -> Result<Value, String> {
+    let mut stream = TcpStream::connect((WEB_HOST, WEB_PORT))
+        .map_err(|_| "Web 服务未运行，无法连接后端".to_string())?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .map_err(|err| format!("设置读取超时失败：{err}"))?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .map_err(|err| format!("设置写入超时失败：{err}"))?;
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: {WEB_HOST}:{WEB_PORT}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.as_bytes().len()
+    );
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|err| format!("发送请求失败：{err}"))?;
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .map_err(|err| format!("读取响应失败：{err}"))?;
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .ok_or_else(|| "Web 服务响应格式异常".to_string())?;
+    let status_ok = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .is_some_and(|code| (200..300).contains(&code));
+    if !status_ok {
+        let detail = serde_json::from_str::<Value>(body)
+            .ok()
+            .and_then(|value| value.get("detail").cloned())
+            .and_then(|value| value.as_str().map(str::to_string))
+            .unwrap_or_else(|| body.trim().to_string());
+        return Err(if detail.is_empty() {
+            "释放后端缓存失败".to_string()
+        } else {
+            detail
+        });
+    }
+    if body.trim().is_empty() {
+        return Ok(serde_json::json!({"ok": true}));
+    }
+    serde_json::from_str(body).map_err(|err| format!("解析响应失败：{err}"))
+}
+
+fn build_cache_status() -> Result<CacheStatus, String> {
+    let root = project_root()?;
+    let referenced_refs = referenced_h3_refs(&root);
+    let h3_refs = root
+        .join("vendor")
+        .join("ComfyUI")
+        .join("input")
+        .join("h3_refs");
+    let (total_bytes, total_files) = directory_size(&h3_refs);
+    let (clearable_bytes, clearable_files) = stale_h3_refs_size(&h3_refs, &referenced_refs);
+    let buckets = vec![
+        CacheBucket {
+            id: "h3-refs-total".to_string(),
+            label: "提交参考图片总量".to_string(),
+            path: h3_refs.to_string_lossy().to_string(),
+            description: "Web 上传和 API 提交的参考图片缓存，用于作品重新编辑时回填参考图。"
+                .to_string(),
+            size_bytes: total_bytes,
+            file_count: total_files,
+            clearable: false,
+        },
+        CacheBucket {
+            id: "h3-refs-stale".to_string(),
+            label: "可安全清理的未引用参考图".to_string(),
+            path: h3_refs.to_string_lossy().to_string(),
+            description:
+                "没有被作品记录或当前队列引用的提交参考图片；清理后不影响已有作品视频和可回填作品。"
+                    .to_string(),
+            size_bytes: clearable_bytes,
+            file_count: clearable_files,
+            clearable: true,
+        },
+    ];
+    Ok(CacheStatus {
+        total_bytes,
+        clearable_bytes,
+        buckets,
+    })
+}
+
+fn directory_size(path: &Path) -> (u64, u64) {
+    if !path.exists() {
+        return (0, 0);
+    }
+    let Ok(metadata) = fs::metadata(path) else {
+        return (0, 0);
+    };
+    if metadata.is_file() {
+        return (metadata.len(), 1);
+    }
+
+    let mut size = 0;
+    let mut count = 0;
+    let Ok(entries) = fs::read_dir(path) else {
+        return (0, 0);
+    };
+    for entry in entries.flatten() {
+        let (child_size, child_count) = directory_size(&entry.path());
+        size += child_size;
+        count += child_count;
+    }
+    (size, count)
+}
+
+fn stale_h3_refs_size(path: &Path, referenced_refs: &HashSet<String>) -> (u64, u64) {
+    let mut size = 0;
+    let mut count = 0;
+    let Ok(entries) = fs::read_dir(path) else {
+        return (0, 0);
+    };
+    for entry in entries.flatten() {
+        let file_path = entry.path();
+        if !file_path.is_file() || !is_supported_image_file(&file_path) {
+            continue;
+        }
+        let Some(name) = file_path.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        let ref_name = format!("h3_refs/{name}");
+        if referenced_refs.contains(&ref_name) {
+            continue;
+        }
+        if let Ok(metadata) = entry.metadata() {
+            size += metadata.len();
+            count += 1;
+        }
+    }
+    (size, count)
+}
+
+fn clear_stale_reference_images(root: &Path) -> Result<(), String> {
+    let h3_refs = root
+        .join("vendor")
+        .join("ComfyUI")
+        .join("input")
+        .join("h3_refs");
+    if !h3_refs.exists() {
+        fs::create_dir_all(&h3_refs).map_err(|err| format!("创建参考图缓存目录失败：{err}"))?;
+        return Ok(());
+    }
+    ensure_inside_project(&h3_refs, root)?;
+    let referenced_refs = referenced_h3_refs(root);
+    let entries = fs::read_dir(&h3_refs).map_err(|err| format!("读取参考图缓存失败：{err}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("读取参考图条目失败：{err}"))?;
+        let target = entry.path();
+        ensure_inside_project(&target, root)?;
+        if !target.is_file() || !is_supported_image_file(&target) {
+            continue;
+        }
+        let Some(name) = target.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        let ref_name = format!("h3_refs/{name}");
+        if !referenced_refs.contains(&ref_name) {
+            fs::remove_file(&target).map_err(|err| format!("删除未引用参考图失败：{err}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn referenced_h3_refs(root: &Path) -> HashSet<String> {
+    let mut refs = HashSet::new();
+    let works_path = root.join("outputs").join("works.json");
+    if let Ok(text) = fs::read_to_string(works_path) {
+        if let Ok(value) = serde_json::from_str::<Value>(&text) {
+            collect_h3_refs(&value, &mut refs);
+        }
+    }
+    if let Some(value) = get_json("/api/jobs", Duration::from_secs(2)) {
+        collect_h3_refs(&value, &mut refs);
+    }
+    refs
+}
+
+fn collect_h3_refs(value: &Value, refs: &mut HashSet<String>) {
+    match value {
+        Value::String(text) => {
+            let normalized = text.trim().replace('\\', "/");
+            if normalized.starts_with("h3_refs/") && !normalized.contains("..") {
+                refs.insert(normalized);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_h3_refs(item, refs);
+            }
+        }
+        Value::Object(map) => {
+            for value in map.values() {
+                collect_h3_refs(value, refs);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn is_supported_image_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .map(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "png" | "jpg" | "jpeg" | "webp"
+            )
+        })
+        .unwrap_or(false)
+}
+
+fn ensure_inside_project(path: &Path, root: &Path) -> Result<(), String> {
+    let root = root
+        .canonicalize()
+        .map_err(|err| format!("解析项目根目录失败：{err}"))?;
+    let path = if path.exists() {
+        path.canonicalize()
+            .map_err(|err| format!("解析缓存路径失败：{err}"))?
+    } else {
+        path.parent()
+            .ok_or_else(|| "缓存路径无效".to_string())?
+            .canonicalize()
+            .map_err(|err| format!("解析缓存父目录失败：{err}"))?
+    };
+    if path.starts_with(&root) {
+        Ok(())
+    } else {
+        Err("拒绝清理项目目录之外的路径".to_string())
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit_index = 0;
+    while value >= 1024.0 && unit_index < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit_index += 1;
+    }
+    if unit_index == 0 {
+        format!("{bytes} {}", UNITS[unit_index])
+    } else {
+        format!("{value:.2} {}", UNITS[unit_index])
+    }
+}
+
+fn project_root() -> Result<PathBuf, String> {
+    if let Ok(root) = std::env::var("MINIMAX_ROOT") {
+        let path = PathBuf::from(root);
+        if path.join("app").join("server.py").is_file() {
+            return Ok(path);
+        }
+    }
+
+    let cwd = std::env::current_dir().map_err(|err| format!("读取当前目录失败：{err}"))?;
+    if let Some(root) = find_project_root(&cwd) {
+        return Ok(root);
+    }
+
+    let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
+    for parent in exe.ancestors() {
+        if let Some(root) = find_project_root(parent) {
+            return Ok(root);
+        }
+    }
+
+    Err("未能定位 minimax 项目根目录，请设置 MINIMAX_ROOT 环境变量".to_string())
+}
+
+fn find_project_root(start: &Path) -> Option<PathBuf> {
+    for parent in start.ancestors() {
+        if parent.join("app").join("server.py").is_file()
+            && parent.join("scripts").join("start_web.ps1").is_file()
+        {
+            return Some(parent.to_path_buf());
+        }
+    }
+    None
+}
+
+fn service_log_path(root: &Path) -> PathBuf {
+    root.join("logs").join("control-panel-service.log")
+}
+
+fn settings_path(root: &Path) -> PathBuf {
+    root.join("config").join("control-panel-settings.json")
+}
+
+fn load_settings() -> PanelSettings {
+    let Ok(root) = project_root() else {
+        return PanelSettings::default();
+    };
+    let path = settings_path(&root);
+    let Ok(text) = fs::read_to_string(path) else {
+        return PanelSettings::default();
+    };
+    let Ok(raw) = serde_json::from_str::<Value>(&text) else {
+        return PanelSettings::default();
+    };
+    let Ok(mut settings) = serde_json::from_value::<PanelSettings>(raw.clone()) else {
+        return PanelSettings::default();
+    };
+    if raw.get("acceleration_mode").is_none()
+        || !valid_acceleration_mode(&settings.acceleration_mode)
+    {
+        settings.acceleration_mode = if settings.sage_attention_enabled {
+            "sage_attention".to_string()
+        } else {
+            "standard".to_string()
+        };
+    }
+    settings.sage_attention_enabled = matches!(
+        settings.acceleration_mode.as_str(),
+        "sage_attention" | "turbo_8step_sage"
+    );
+    if !valid_vram_reserve(settings.vram_reserve_gb) {
+        settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
+    }
+    if !valid_nsfw_profile(&settings.nsfw_profile) {
+        settings.nsfw_profile = PanelSettings::default().nsfw_profile;
+    }
+    if settings.close_behavior == CLOSE_TO_TRAY || settings.close_behavior == CLOSE_AND_STOP {
+        settings
+    } else {
+        PanelSettings::default()
+    }
+}
+
+fn valid_vram_reserve(value: f64) -> bool {
+    [0.0, 1.0, 2.0, 3.0, 4.0].contains(&value)
+}
+
+fn valid_acceleration_mode(value: &str) -> bool {
+    matches!(
+        value,
+        "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage"
+    )
+}
+
+fn valid_nsfw_profile(value: &str) -> bool {
+    matches!(
+        value,
+        "aftermidnight" | "naughtytimes_standard" | "naughtytimes"
+    )
+}
+
+fn save_settings(settings: &PanelSettings) -> Result<(), String> {
+    let root = project_root()?;
+    let path = settings_path(&root);
+    save_settings_at(&path, settings)
+}
+
+fn save_settings_at(path: &Path, settings: &PanelSettings) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("创建设置目录失败：{err}"))?;
+    }
+    let text =
+        serde_json::to_string_pretty(settings).map_err(|err| format!("序列化设置失败：{err}"))?;
+    // Same-directory rename replaces the complete file; API readers must never
+    // observe the empty/partial JSON produced by fs::write on the live path.
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let result = (|| -> std::io::Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&temporary)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        for attempt in 0..5 {
+            match fs::rename(&temporary, path) {
+                Ok(()) => return Ok(()),
+                Err(err) if attempt < 4 && err.kind() == std::io::ErrorKind::PermissionDenied => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        unreachable!()
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result.map_err(|err| format!("保存设置失败：{err}"))
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "显示控制面板", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open_workbench", "打开 Web 工作台", true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, "stop_service", "停止托管服务", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &open, &stop, &quit])?;
+
+    let mut builder = TrayIconBuilder::new()
+        .tooltip("MiniMax H3 控制面板")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main_window(app),
+            "open_workbench" => {
+                let _ = open_target(WEB_URL);
+            }
+            "stop_service" => {
+                if let Ok(mut service) = app.state::<ServiceState>().lock() {
+                    let _ = stop_all_services(&mut service);
+                }
+            }
+            "quit" => {
+                if let Ok(mut service) = app.state::<ServiceState>().lock() {
+                    let _ = stop_all_services(&mut service);
+                }
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+fn handle_close_requested(window: &tauri::Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    let app = window.app_handle();
+    let behavior = app
+        .state::<SettingsState>()
+        .lock()
+        .map(|settings| settings.close_behavior.clone())
+        .unwrap_or_else(|_| CLOSE_TO_TRAY.to_string());
+
+    if behavior == CLOSE_AND_STOP {
+        if let Ok(mut service) = app.state::<ServiceState>().lock() {
+            let _ = stop_all_services(&mut service);
+        }
+        return;
+    }
+
+    api.prevent_close();
+    let _ = window.hide();
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+
+fn open_target(target: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", target])
+            .spawn()
+            .map_err(|err| format!("打开失败：{err}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(target)
+            .spawn()
+            .map_err(|err| format!("打开失败：{err}"))?;
+        return Ok(());
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|err| format!("打开失败：{err}"))?;
+        return Ok(());
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
+        .manage(Arc::new(Mutex::new(ManagedService::new())))
+        .manage(Mutex::new(load_settings()))
+        .setup(|app| {
+            if let (Some(window), Some(icon)) =
+                (app.get_webview_window("main"), app.default_window_icon())
+            {
+                window.set_icon(icon.clone())?;
+            }
+            setup_tray(app)?;
+            Ok(())
+        })
+        .on_window_event(handle_close_requested)
+        .invoke_handler(tauri::generate_handler![
+            start_service,
+            stop_service,
+            restart_service,
+            service_status,
+            system_resources,
+            api_status,
+            free_backend_cache,
+            request_comfy_start,
+            reference_image_cache_status,
+            clear_reference_image_cache,
+            open_workbench,
+            open_canvas,
+            open_service_log,
+            open_generated_directory,
+            copyable_addresses,
+            get_panel_settings,
+            set_close_behavior,
+            set_sage_attention_enabled,
+            set_acceleration_mode,
+            set_nsfw_enabled,
+            set_nsfw_profile,
+            set_vram_reserve
+        ])
+        .run(tauri::generate_context!())
+        .expect("启动 MiniMax H3 控制面板失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_settings_save_replaces_existing_file_without_partial_json() {
+        let dir = std::env::temp_dir().join(format!(
+            "minimax-settings-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let mut settings = PanelSettings::default();
+        save_settings_at(&path, &settings).unwrap();
+        let reader_path = path.clone();
+        let reader = std::thread::spawn(move || {
+            for _ in 0..500 {
+                let text = fs::read_to_string(&reader_path).unwrap();
+                let _: PanelSettings = serde_json::from_str(&text).unwrap();
+            }
+        });
+        for i in 0..30 {
+            settings.acceleration_mode = if i % 2 == 0 {
+                "turbo_8step"
+            } else {
+                "turbo_8step_sage"
+            }
+            .to_string();
+            save_settings_at(&path, &settings).unwrap();
+        }
+        reader.join().unwrap();
+        let saved: PanelSettings =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn old_settings_default_sage_attention_to_enabled() {
+        let settings: PanelSettings =
+            serde_json::from_str(r#"{"close_behavior":"stop_service_and_exit"}"#)
+                .expect("old settings should remain compatible");
+
+        assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
+        assert_eq!(settings.acceleration_mode, "sage_attention");
+        assert!(settings.sage_attention_enabled);
+        assert!(!settings.nsfw_enabled);
+        assert_eq!(settings.nsfw_profile, "aftermidnight");
+        assert_eq!(settings.vram_reserve_gb, 2.0);
+    }
+
+    #[test]
+    fn vram_headroom_accepts_control_panel_choices_only() {
+        for value in [0.0, 1.0, 2.0, 3.0, 4.0] {
+            assert!(valid_vram_reserve(value));
+        }
+        for value in [-1.0, 0.5, 5.0, f64::NAN] {
+            assert!(!valid_vram_reserve(value));
+        }
+    }
+
+    #[test]
+    fn nsfw_profiles_are_strict_and_default_to_aftermidnight() {
+        assert!(valid_nsfw_profile("aftermidnight"));
+        assert!(valid_nsfw_profile("naughtytimes_standard"));
+        assert!(valid_nsfw_profile("naughtytimes"));
+        assert!(!valid_nsfw_profile("naughty_times"));
+        assert_eq!(PanelSettings::default().nsfw_profile, "aftermidnight");
+    }
+
+    #[test]
+    fn canvas_url_tracks_acceleration_setting() {
+        assert_eq!(
+            canvas_url("sage_attention"),
+            "http://127.0.0.1:8188/?minimax_workflow=sage"
+        );
+        assert_eq!(
+            canvas_url("standard"),
+            "http://127.0.0.1:8188/?minimax_workflow=standard"
+        );
+        assert_eq!(
+            canvas_url("turbo_8step"),
+            "http://127.0.0.1:8188/?minimax_workflow=turbo"
+        );
+    }
+
+    #[test]
+    fn ready_port_is_detected_before_startup_timeout() {
+        let listener = std::net::TcpListener::bind((WEB_HOST, 0))
+            .expect("test listener should bind to an available port");
+        let port = listener
+            .local_addr()
+            .expect("test listener should expose its address")
+            .port();
+
+        assert!(wait_for_port_ready(port, Duration::from_millis(50)));
+    }
+}

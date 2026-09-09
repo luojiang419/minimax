@@ -35,6 +35,7 @@ JOB_COLUMNS = (
     "source",
     "acceleration_mode",
     "nsfw_enabled",
+    "nsfw_profile",
 )
 
 
@@ -185,7 +186,8 @@ class JobStore:
                     reference_videos_json TEXT NOT NULL,
                     source TEXT NOT NULL DEFAULT 'api',
                     acceleration_mode TEXT,
-                    nsfw_enabled INTEGER
+                    nsfw_enabled INTEGER,
+                    nsfw_profile TEXT
                 )
                 """
             )
@@ -197,6 +199,8 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN acceleration_mode TEXT")
             if "nsfw_enabled" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_enabled INTEGER")
+            if "nsfw_profile" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_profile TEXT")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -245,6 +249,7 @@ def _job_values(job: dict, source: str) -> tuple:
         source,
         _optional_text(job.get("acceleration_mode")),
         _optional_bool_int(job.get("nsfw_enabled")),
+        _optional_text(job.get("nsfw_profile")),
     )
 
 
@@ -272,6 +277,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "reference_videos": json.loads(row["reference_videos_json"]),
         "acceleration_mode": row["acceleration_mode"],
         "nsfw_enabled": None if row["nsfw_enabled"] is None else bool(row["nsfw_enabled"]),
+        "nsfw_profile": row["nsfw_profile"],
     }
 
 

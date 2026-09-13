@@ -125,7 +125,7 @@
 
         <div class="editor">
           <label><span>提示词</span><textarea placeholder="描述画面、镜头、动作和音效。"></textarea></label>
-          <aside class="summary"><h2>交互说明</h2><p>将鼠标停在任一缩略图上 1 秒，会显示大尺寸悬浮预览。视频会自动静音循环播放，移开后立即停止。</p><p>可点击按钮多选文件，也可将多个文件拖入对应缩略图区域。</p><button class="primary" type="button">开始生成</button></aside>
+          <aside class="summary"><h2>交互说明</h2><p>将鼠标停在任一缩略图上 0.5 秒，会显示大尺寸悬浮预览。视频会自动静音循环播放，移开后立即停止。</p><p>可点击按钮多选文件，也可将多个文件拖入对应缩略图区域。</p><button class="primary" type="button">开始生成</button></aside>
         </div>
       </section>
     </main>
@@ -182,7 +182,7 @@
         const card = event.target.closest(".asset-card");
         if (!card || card.contains(event.relatedTarget)) return;
         clearTimeout(hoverTimer);
-        hoverTimer = setTimeout(() => showPreview(card), 1000);
+        hoverTimer = setTimeout(() => showPreview(card), 500);
       });
       document.addEventListener("pointerout", (event) => {
         const card = event.target.closest(".asset-card");

@@ -1,0 +1,155 @@
+#ifndef StageDir
+  #define StageDir "..\..\.tmp\installer-stage"
+#endif
+#ifndef ModelDir
+  #define ModelDir "..\..\vendor\ComfyUI\models"
+#endif
+#ifndef OutputPath
+  #define OutputPath "E:\软件\MiniMax-H3-0.4.1-离线安装包"
+#endif
+
+[Setup]
+AppId={{A6522A82-D14F-4844-B805-E61F8C423E69}
+AppName=MiniMax H3
+AppVersion=0.4.1
+AppPublisher=MiniMax H3 Local
+DefaultDirName={autopf}\MiniMax H3
+DisableDirPage=no
+DefaultGroupName=MiniMax H3
+DisableProgramGroupPage=yes
+OutputDir={#OutputPath}
+OutputBaseFilename=MiniMax-H3-0.4.1-Setup
+SetupIconFile=..\..\control-panel\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\MiniMax-H3-Control.exe
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+PrivilegesRequired=admin
+Compression=zip/1
+SolidCompression=no
+DiskSpanning=yes
+DiskSliceSize=2000000000
+SlicesPerDisk=1
+WizardStyle=modern
+InfoBeforeFile=使用说明.txt
+LicenseFile=model-notices\MiniMax-H3-LICENSE.txt
+CloseApplications=yes
+RestartApplications=no
+UninstallDisplayName=MiniMax H3 0.4.1
+
+[Languages]
+Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
+
+[Types]
+Name: "full"; Description: "完整安装（程序与全部模型）"
+Name: "standard"; Description: "标准安装（程序、基础模型与 Turbo）"
+Name: "custom"; Description: "自定义安装"; Flags: iscustom
+
+[Components]
+Name: "core"; Description: "控制面板、服务与独立运行环境"; Types: full standard custom; Flags: fixed
+Name: "models"; Description: "基础模型与 Turbo（约 52 GiB）"; Types: full standard
+Name: "extras"; Description: "可选 LoRA 与 Heretic 实验编码器（约 16 GiB）"; Types: full
+
+[Dirs]
+Name: "{app}\config"; Permissions: users-modify
+Name: "{app}\logs"; Permissions: users-modify
+Name: "{app}\outputs"; Permissions: users-modify
+Name: "{app}\vendor\ComfyUI\input"; Permissions: users-modify
+Name: "{app}\vendor\ComfyUI\output"; Permissions: users-modify
+Name: "{app}\vendor\ComfyUI\user"; Permissions: users-modify
+Name: "{app}\vendor\ComfyUI\temp"; Permissions: users-modify
+
+[Files]
+Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "prereqs\*,config\*"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: core
+Source: "{#StageDir}\config\control-panel-settings.json"; DestDir: "{app}\config"; Flags: onlyifdoesntexist uninsneveruninstall; Components: core
+Source: "{#StageDir}\prereqs\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "{#StageDir}\prereqs\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+#ifndef NoModels
+Source: "{#ModelDir}\diffusion_models\*.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\diffusion_models"; Flags: ignoreversion nocompression; Components: models
+Source: "{#ModelDir}\text_encoders\qwen3vl_32b_minimax_h3_int8_convrot.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\text_encoders"; Flags: ignoreversion nocompression; Components: models
+Source: "{#ModelDir}\vae\*.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\vae"; Flags: ignoreversion nocompression; Components: models
+Source: "{#ModelDir}\loras\minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\loras"; Flags: ignoreversion nocompression; Components: models
+Source: "{#ModelDir}\loras\AfterMidnight*.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\loras"; Flags: ignoreversion nocompression; Components: extras
+Source: "{#ModelDir}\loras\SexGod*.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\loras"; Flags: ignoreversion nocompression; Components: extras
+Source: "{#ModelDir}\text_encoders\*heretic*.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\text_encoders"; Flags: ignoreversion nocompression; Components: extras
+#endif
+
+[Icons]
+Name: "{commondesktop}\MiniMax H3 控制面板"; Filename: "{app}\MiniMax-H3-Control.exe"; WorkingDir: "{app}"
+Name: "{group}\MiniMax H3 控制面板"; Filename: "{app}\MiniMax-H3-Control.exe"; WorkingDir: "{app}"
+Name: "{group}\使用说明"; Filename: "{app}\使用说明.txt"
+
+[Run]
+Filename: "{app}\MiniMax-H3-Control.exe"; Description: "打开 MiniMax H3 控制面板"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[Code]
+var
+  DiskHint: TNewStaticText;
+  PrerequisiteRestart: Boolean;
+
+procedure InitializeWizard;
+begin
+  DiskHint := TNewStaticText.Create(WizardForm);
+  DiskHint.Parent := WizardForm.SelectDirPage;
+  DiskHint.Left := WizardForm.DirEdit.Left;
+  DiskHint.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(20);
+  DiskHint.Width := WizardForm.DirEdit.Width;
+  DiskHint.Height := ScaleY(65);
+  DiskHint.AutoSize := False;
+  DiskHint.WordWrap := True;
+  DiskHint.Caption := '模型文件很大，建议安装在容量足够的固态硬盘' + #13#10 +
+    '完整安装建议预留至少 100 GiB，安装包自身占用另计。';
+end;
+
+function WebViewInstalled: Boolean;
+var
+  Version: String;
+  Key: String;
+begin
+  Key := 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  Result := (RegQueryStringValue(HKLM32, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+  if not Result then
+    Result := (RegQueryStringValue(HKCU, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+end;
+
+function VCInstalled: Boolean;
+var
+  Installed, Major, Minor: Cardinal;
+  Key: String;
+begin
+  Key := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  Result := RegQueryDWordValue(HKLM64, Key, 'Installed', Installed) and (Installed = 1)
+    and RegQueryDWordValue(HKLM64, Key, 'Major', Major)
+    and RegQueryDWordValue(HKLM64, Key, 'Minor', Minor)
+    and ((Major > 14) or ((Major = 14) and (Minor >= 44)));
+end;
+
+function NeedRestart: Boolean;
+begin
+  Result := PrerequisiteRestart;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssPostInstall then begin
+    if not VCInstalled then begin
+      WizardForm.StatusLabel.Caption := '正在安装 Microsoft Visual C++ 运行库...';
+      if not Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+        RaiseException('无法启动 Visual C++ 运行库安装程序。');
+      Log(Format('Visual C++ installer exit code: %d', [Code]));
+      if (Code <> 0) and (Code <> 1638) and (Code <> 3010) then
+        RaiseException(Format('Visual C++ 运行库安装失败，错误码 %d。', [Code]));
+      PrerequisiteRestart := Code = 3010;
+    end else
+      Log('Compatible Visual C++ runtime already installed; skipped.');
+    if not WebViewInstalled then begin
+      WizardForm.StatusLabel.Caption := '正在安装 Microsoft WebView2 运行库...';
+      if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+        RaiseException('无法启动 WebView2 安装程序。');
+      if (Code <> 0) or not WebViewInstalled then
+        RaiseException(Format('WebView2 安装未完成，错误码 %d。', [Code]));
+    end;
+  end;
+end;

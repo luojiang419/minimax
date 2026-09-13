@@ -1,6 +1,13 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Python = Join-Path $Root ".venv\Scripts\python.exe"
+$BundledPython = Join-Path $Root "runtime\python\python.exe"
+if (Test-Path $BundledPython) {
+    $Python = $BundledPython
+    $env:PATH = (Join-Path $Root "runtime\ffmpeg") + ";" + $env:PATH
+}
+Remove-Item Env:\PYTHONHOME,Env:\PYTHONPATH -ErrorAction SilentlyContinue
+$env:PYTHONNOUSERSITE = "1"
 
 "HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy" | ForEach-Object {
     Remove-Item "Env:\$_" -ErrorAction SilentlyContinue
@@ -16,4 +23,3 @@ if (-not (Test-Path $Python)) {
 Set-Location $Root
 Write-Host "MiniMax H3 Web: http://127.0.0.1:7860"
 & $Python -m app.server
-

@@ -125,10 +125,15 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
 
     if service.child.is_none() && !tcp_ready() {
         let root = project_root()?;
-        let python = root.join(".venv").join("Scripts").join("python.exe");
+        let bundled_python = root.join("runtime").join("python").join("python.exe");
+        let python = if bundled_python.is_file() {
+            bundled_python
+        } else {
+            root.join(".venv").join("Scripts").join("python.exe")
+        };
         if !python.is_file() {
             return Err(format!(
-                "未找到虚拟环境 Python：{}，请先运行 scripts\\prepare_env.ps1",
+                "未找到 Python：{}，安装版请重新安装；开发版请运行 scripts\\prepare_env.ps1",
                 python.display()
             ));
         }
@@ -147,10 +152,21 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
             .map_err(|err| format!("复制服务日志句柄失败：{err}"))?;
 
         let mut command = Command::new(python);
+        let tools_dir = root.join("runtime").join("ffmpeg");
+        if tools_dir.is_dir() {
+            let mut paths = vec![tools_dir];
+            paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+            let path = std::env::join_paths(paths)
+                .map_err(|err| format!("配置内置工具路径失败：{err}"))?;
+            command.env("PATH", path);
+        }
         command
             .arg("-m")
             .arg("app.server")
             .current_dir(&root)
+            .env_remove("PYTHONHOME")
+            .env_remove("PYTHONPATH")
+            .env("PYTHONNOUSERSITE", "1")
             .env_remove("HTTP_PROXY")
             .env_remove("HTTPS_PROXY")
             .env_remove("ALL_PROXY")

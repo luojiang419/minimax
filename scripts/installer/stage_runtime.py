@@ -1,0 +1,102 @@
+"""Prepare a relocatable offline payload; never copy user inputs or outputs."""
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EXCLUDED = {".git", ".github", "__pycache__", ".pytest_cache", ".cache", ".env",
+            "direct_url.json", "node_modules"}
+
+
+def ignore(directory: str, names: list[str]) -> list[str]:
+    return [name for name in names if name in EXCLUDED or name.endswith((".pyc", ".pyo", ".log"))
+            or name.startswith(".env.")]
+
+
+def copy_tree(source: Path, target: Path) -> None:
+    shutil.copytree(source, target, dirs_exist_ok=True, ignore=ignore)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stage", type=Path, default=ROOT / ".tmp" / "installer-stage")
+    args = parser.parse_args()
+    stage = args.stage.resolve()
+    if stage.exists():
+        raise SystemExit(f"Use a new staging directory to avoid stale payloads: {stage}")
+    stage.mkdir(parents=True)
+    for name in ("app", "web", "workflows", "comfy_extensions"):
+        copy_tree(ROOT / name, stage / name)
+    (stage / "scripts").mkdir()
+    shutil.copy2(ROOT / "scripts/start_web.ps1", stage / "scripts/start_web.ps1")
+    shutil.copy2(ROOT / "scripts/installer/check_install.py", stage / "scripts/check_install.py")
+    for name in ("README.md", "requirements.txt"):
+        shutil.copy2(ROOT / name, stage / name)
+    shutil.copy2(ROOT / "scripts/installer/使用说明.txt", stage / "使用说明.txt")
+    shutil.copy2(ROOT / "scripts/installer/THIRD_PARTY_NOTICES.md", stage / "THIRD_PARTY_NOTICES.md")
+    comfy = ROOT / "vendor/ComfyUI"
+    target = stage / "vendor/ComfyUI"
+    target.mkdir(parents=True)
+    omitted = EXCLUDED | {"input", "output", "user", "temp", "models", "tests", "tests-unit", ".ci"}
+    for path in comfy.iterdir():
+        if path.name in omitted or path.name.startswith(".env"):
+            continue
+        if path.is_dir():
+            copy_tree(path, target / path.name)
+        elif path.suffix not in (".pyc", ".log"):
+            shutil.copy2(path, target / path.name)
+    # The complete base interpreter relocates via Lib/os.py. A venv launcher does not.
+    base = Path(sys.base_prefix)
+    runtime = stage / "runtime/python"
+    runtime.mkdir(parents=True)
+    for name in ("DLLs", "include", "libs", "tcl"):
+        copy_tree(base / name, runtime / name)
+    shutil.copytree(base / "Lib", runtime / "Lib", ignore=lambda d, n: ignore(d, n) +
+                    (["site-packages"] if Path(d) == base / "Lib" else []))
+    for pattern in ("python*.exe", "*.dll", "LICENSE.txt"):
+        for path in base.glob(pattern):
+            shutil.copy2(path, runtime / path.name)
+    copy_tree(ROOT / ".venv/Lib/site-packages", runtime / "Lib/site-packages")
+    ffmpeg = Path(r"C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg")
+    tools = stage / "runtime/ffmpeg"
+    tools.mkdir()
+    for name in ("ffmpeg.exe", "ffprobe.exe"):
+        shutil.copy2(ffmpeg / "bin" / name, tools / name)
+    shutil.copy2(ffmpeg / "LICENSE", tools / "LICENSE")
+    prereqs = stage / "prereqs"
+    prereqs.mkdir()
+    for name in ("MicrosoftEdgeWebView2RuntimeInstallerX64.exe", "vc_redist.x64.exe"):
+        shutil.copy2(ROOT / ".tmp/installer-prereqs" / name, prereqs / name)
+    packages = sorted(f"{d.metadata['Name']}=={d.version}" for d in
+                      importlib.metadata.distributions(path=[str(runtime / "Lib/site-packages")]))
+    (stage / "runtime/requirements-lock.txt").write_text("\n".join(packages) + "\n", encoding="utf-8")
+    (stage / "config").mkdir()
+    (stage / "config/control-panel-settings.json").write_text(json.dumps({
+        "close_behavior": "minimize_to_tray", "acceleration_mode": "standard",
+        "sage_attention_enabled": False, "nsfw_enabled": False,
+        "nsfw_profile": "aftermidnight", "vram_reserve_gb": 2.0,
+    }, indent=2), encoding="utf-8")
+    revisions = {}
+    for name, path in (("application", ROOT), ("ComfyUI", comfy),
+                       ("KJNodes", comfy / "custom_nodes/ComfyUI-KJNodes")):
+        repo_root = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        if repo_root.returncode or Path(repo_root.stdout.strip()).resolve() != path.resolve():
+            revisions[name] = "vendored source included (KJNodes preparation pin: 092ddd7353ecd6ceb31430a79118567f7b97f494)"
+            continue
+        result = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True)
+        dirty = subprocess.run(["git", "-C", str(path), "diff", "--quiet"], capture_output=True).returncode != 0
+        revisions[name] = {"base_commit": result.stdout.strip(), "working_tree_modified": dirty,
+                           "note": "Installed source files are the exact bundled snapshot."}
+    (stage / "runtime/source-revisions.json").write_text(json.dumps(revisions, indent=2), encoding="utf-8")
+    total = sum(p.stat().st_size for p in stage.rglob("*") if p.is_file())
+    print(json.dumps({"stage": str(stage), "bytes": total, "packages": len(packages)}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

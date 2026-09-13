@@ -761,47 +761,10 @@ async function setReferenceSlotFile(slot, file) {
   slot.previewVersion = version;
   const oldPreviewUrl = slot.previewUrl;
   slot.file = file;
-  slot.previewUrl = "";
-  slot.isLoadingPreview = true;
-  updateReferenceSlots();
-  if (oldPreviewUrl) URL.revokeObjectURL(oldPreviewUrl);
-
-  let nextPreviewUrl = "";
-  try {
-    nextPreviewUrl = await createReferencePreviewUrl(file);
-  } catch {
-    nextPreviewUrl = URL.createObjectURL(file);
-  }
-
-  if (slot.previewVersion !== version) {
-    URL.revokeObjectURL(nextPreviewUrl);
-    return;
-  }
-  slot.previewUrl = nextPreviewUrl;
+  slot.previewUrl = URL.createObjectURL(file);
   slot.isLoadingPreview = false;
+  if (oldPreviewUrl) URL.revokeObjectURL(oldPreviewUrl);
   updateReferenceSlots();
-}
-
-async function createReferencePreviewUrl(file) {
-  if (!("createImageBitmap" in window)) return URL.createObjectURL(file);
-
-  const bitmap = await createImageBitmap(file);
-  try {
-    const maxPreviewSide = 960;
-    const scale = Math.min(1, maxPreviewSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => {
-      canvas.toBlob(resolve, "image/jpeg", 0.82);
-    });
-    if (!blob) return URL.createObjectURL(file);
-    return URL.createObjectURL(blob);
-  } finally {
-    bitmap.close?.();
-  }
 }
 
 function addReferenceVideoSlot() {

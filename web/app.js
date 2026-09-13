@@ -19,6 +19,7 @@ const referencePanel = document.querySelector("#referencePanel");
 const referenceGrid = document.querySelector("#referenceGrid");
 const addReferenceButton = document.querySelector("#addReference");
 const referenceFilesInput = document.querySelector("#referenceFiles");
+const referenceVideoFilesInput = document.querySelector("#referenceVideoFiles");
 const referenceHint = document.querySelector("#referenceHint");
 const referenceVideoGrid = referenceGrid;
 const addReferenceVideoButton = document.querySelector("#addReferenceVideo");
@@ -620,7 +621,8 @@ function createReferenceSlotElement(slot) {
 
   box.addEventListener("click", (event) => {
     event.stopPropagation();
-    input.click();
+    if (slot.file) input.click();
+    else referenceFilesInput.click();
   });
   bindReferenceUploadDrop(box, slot);
   remove.addEventListener("click", (event) => {
@@ -803,7 +805,7 @@ async function createReferencePreviewUrl(file) {
 }
 
 function addReferenceVideoSlot() {
-  if (referenceVideoSlots.length >= 3) return;
+  if (referenceVideoSlots.length >= 3) return null;
   const slot = {
     file: null,
     previewUrl: "",
@@ -812,6 +814,7 @@ function addReferenceVideoSlot() {
   referenceVideoSlots.push(slot);
   referenceVideoGrid.appendChild(createReferenceVideoSlotElement(slot));
   updateReferenceVideoSlots();
+  return slot;
 }
 
 function removeReferenceVideoSlot(slot) {
@@ -864,7 +867,8 @@ function createReferenceVideoSlotElement(slot) {
 
   box.addEventListener("click", (event) => {
     event.stopPropagation();
-    input.click();
+    if (slot.file) input.click();
+    else referenceVideoFilesInput.click();
   });
   bindVideoUploadDrop(box, (file) => setReferenceVideoSlotFile(slot, file));
   remove.addEventListener("click", (event) => {
@@ -914,6 +918,30 @@ function updateNumberedHint(element, number, text) {
   content.className = "hint-text";
   content.textContent = text;
   element.replaceChildren(badge, content);
+}
+
+function addReferenceVideoFiles(files) {
+  const incoming = Array.from(files || []);
+  const supported = incoming.filter(isSupportedVideoFile);
+  if (!supported.length) {
+    showUploadMessage("请选择 mp4 或 mov 视频");
+    return;
+  }
+
+  const targets = referenceVideoSlots.filter((slot) => !slot.file);
+  const selectedCount = referenceVideoSlots.filter((slot) => slot.file).length;
+  const accepted = supported.slice(0, Math.min(supported.length, 3 - selectedCount));
+  accepted.forEach(() => {
+    if (targets.length >= accepted.length) return;
+    const slot = addReferenceVideoSlot();
+    if (slot) targets.push(slot);
+  });
+  accepted.forEach((file, index) => setReferenceVideoSlotFile(targets[index], file));
+
+  const skipped = incoming.length - accepted.length;
+  if (skipped > 0) {
+    showUploadMessage(`已添加 ${accepted.length} 个参考视频，另有 ${skipped} 个因格式不支持或超过 3 个上限未添加。`);
+  }
 }
 
 function bindReferenceHoverPreview() {
@@ -1929,7 +1957,11 @@ referenceFilesInput.addEventListener("change", () => {
     referenceFilesInput.value = "";
   });
 });
-addReferenceVideoButton.addEventListener("click", addReferenceVideoSlot);
+addReferenceVideoButton.addEventListener("click", () => referenceVideoFilesInput.click());
+referenceVideoFilesInput.addEventListener("change", () => {
+  addReferenceVideoFiles(referenceVideoFilesInput.files);
+  referenceVideoFilesInput.value = "";
+});
 bindUploadBox(firstUploadBox, firstFrameInput);
 bindUploadBox(lastUploadBox, lastFrameInput);
 bindUploadDrop(firstUploadBox, (file) => setFileInput(firstFrameInput, file));

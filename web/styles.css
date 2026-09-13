@@ -291,6 +291,7 @@ textarea {
 
 .reference-panel .upload-box {
   min-height: 0;
+  aspect-ratio: 1;
   border-radius: 6px;
 }
 

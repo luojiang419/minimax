@@ -8,6 +8,7 @@ import mimetypes
 import re
 import shutil
 import subprocess
+from io import BytesIO
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -16,9 +17,9 @@ from uuid import uuid4
 
 import psutil
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .config import (
     COMFY_INPUT_DIR,
@@ -133,6 +134,38 @@ def generate(payload: dict) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return asdict(job)
+
+
+@app.post("/api/reference-thumbnail")
+async def reference_thumbnail(image: UploadFile = File(...)) -> Response:
+    content = await image.read(REFERENCE_IMAGE_MAX_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="参考图为空")
+    if len(content) > REFERENCE_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="参考图不能超过 20MB")
+    try:
+        thumbnail = await asyncio.to_thread(_create_reference_thumbnail, content)
+    except (OSError, UnidentifiedImageError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="参考图格式无效") from exc
+    return Response(content=thumbnail, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+def _create_reference_thumbnail(content: bytes) -> bytes:
+    with Image.open(BytesIO(content)) as source:
+        image = ImageOps.exif_transpose(source)
+        image.thumbnail((384, 384), Image.Resampling.BILINEAR, reducing_gap=3.0)
+        if image.mode not in {"RGB", "L"}:
+            background = Image.new("RGB", image.size, "black")
+            if "A" in image.getbands():
+                background.paste(image, mask=image.getchannel("A"))
+            else:
+                background.paste(image)
+            image = background
+        elif image.mode == "L":
+            image = image.convert("RGB")
+        output = BytesIO()
+        image.save(output, format="JPEG", quality=78, optimize=False)
+        return output.getvalue()
 
 
 @app.post("/api/generate-upload")

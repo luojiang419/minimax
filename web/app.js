@@ -761,10 +761,32 @@ async function setReferenceSlotFile(slot, file) {
   slot.previewVersion = version;
   const oldPreviewUrl = slot.previewUrl;
   slot.file = file;
-  slot.previewUrl = URL.createObjectURL(file);
-  slot.isLoadingPreview = false;
+  slot.previewUrl = "";
+  slot.isLoadingPreview = true;
   if (oldPreviewUrl) URL.revokeObjectURL(oldPreviewUrl);
   updateReferenceSlots();
+
+  try {
+    const nextPreviewUrl = await createServerThumbnailUrl(file);
+    if (slot.previewVersion !== version) {
+      URL.revokeObjectURL(nextPreviewUrl);
+      return;
+    }
+    slot.previewUrl = nextPreviewUrl;
+  } catch {
+    if (slot.previewVersion !== version) return;
+    slot.previewUrl = URL.createObjectURL(file);
+  }
+  slot.isLoadingPreview = false;
+  updateReferenceSlots();
+}
+
+async function createServerThumbnailUrl(file) {
+  const body = new FormData();
+  body.append("image", file);
+  const response = await fetch("/api/reference-thumbnail", { method: "POST", body });
+  if (!response.ok) throw new Error("缩略图生成失败");
+  return URL.createObjectURL(await response.blob());
 }
 
 function addReferenceVideoSlot() {

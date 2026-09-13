@@ -23,6 +23,7 @@ const referenceHint = document.querySelector("#referenceHint");
 const referenceVideoGrid = document.querySelector("#referenceVideoGrid");
 const addReferenceVideoButton = document.querySelector("#addReferenceVideo");
 const referenceVideoHint = document.querySelector("#referenceVideoHint");
+const referenceHoverPreview = document.querySelector("#referenceHoverPreview");
 const generateButton = document.querySelector("#generate");
 const refreshButton = document.querySelector("#refreshStatus");
 const refreshWorksButton = document.querySelector("#refreshWorks");
@@ -80,6 +81,7 @@ let allVideosLoadError = "";
 let allVideosLoadToken = 0;
 let outputVideoWidth = 0;
 let outputVideoHeight = 0;
+let referenceHoverTimer = null;
 const referenceSlots = [];
 const referenceVideoSlots = [];
 const RESOURCE_REFRESH_MS = 1000;
@@ -539,6 +541,7 @@ function clearReferenceVideoSlots() {
 }
 
 function setMode(mode) {
+  hideReferenceHoverPreview();
   activeMode = mode;
   modeTabs.forEach((tab) => {
     tab.classList.toggle("active", tab.dataset.mode === mode);
@@ -802,6 +805,10 @@ function createReferenceVideoSlotElement(slot) {
   preview.preload = "metadata";
   preview.hidden = true;
 
+  const order = document.createElement("span");
+  order.className = "reference-order";
+  order.setAttribute("aria-hidden", "true");
+
   const placeholder = document.createElement("span");
   placeholder.className = "upload-placeholder";
   placeholder.textContent = "点击或拖入视频";
@@ -816,9 +823,9 @@ function createReferenceVideoSlotElement(slot) {
   input.type = "file";
   input.accept = "video/mp4,video/quicktime,.mp4,.mov";
 
-  box.append(preview, placeholder);
+  box.append(preview, order, placeholder);
   field.append(label, box, remove, input);
-  slot.elements = { field, label, box, preview, placeholder, remove, input };
+  slot.elements = { field, label, box, preview, order, placeholder, remove, input };
 
   box.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -842,6 +849,7 @@ function updateReferenceVideoSlots() {
     const elements = slot.elements;
     if (!elements) return;
     elements.label.textContent = index === 0 ? "参考视频" : `参考视频 ${index + 1}`;
+    elements.order.textContent = String(index + 1);
     elements.box.classList.toggle("has-image", Boolean(slot.previewUrl));
     elements.box.setAttribute("aria-label", `选择参考视频 ${index + 1}`);
     elements.remove.title = `移除参考视频 ${index + 1}`;
@@ -857,6 +865,63 @@ function updateReferenceVideoSlots() {
   const selectedCount = referenceVideoSlots.filter((slot) => slot.file).length;
   const selectedText = selectedCount ? `已选择 ${selectedCount} 个参考视频。` : "";
   referenceVideoHint.textContent = `${selectedText}支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 <Video 1> 引用，视频内音轨会自动配对为 <Audio N>。`;
+}
+
+function bindReferenceHoverPreview() {
+  [referenceGrid, referenceVideoGrid].forEach((grid) => {
+    grid.addEventListener("pointerover", (event) => {
+      const box = event.target.closest(".upload-box");
+      if (!box || box.contains(event.relatedTarget)) return;
+      const media = box.querySelector("img:not([hidden]), video:not([hidden])");
+      if (!media?.src) return;
+      clearTimeout(referenceHoverTimer);
+      referenceHoverTimer = setTimeout(() => showReferenceHoverPreview(box, media), 500);
+    });
+    grid.addEventListener("pointerout", (event) => {
+      const box = event.target.closest(".upload-box");
+      if (!box || box.contains(event.relatedTarget)) return;
+      hideReferenceHoverPreview();
+    });
+    grid.addEventListener("scroll", hideReferenceHoverPreview);
+  });
+}
+
+function showReferenceHoverPreview(box, media) {
+  referenceHoverPreview.replaceChildren();
+  const preview = document.createElement(media.tagName === "VIDEO" ? "video" : "img");
+  preview.src = media.src;
+  if (preview.tagName === "VIDEO") {
+    preview.muted = true;
+    preview.loop = true;
+    preview.playsInline = true;
+    preview.autoplay = true;
+  } else {
+    preview.alt = "参考图大图预览";
+  }
+  referenceHoverPreview.append(preview);
+  referenceHoverPreview.hidden = false;
+
+  const boxRect = box.getBoundingClientRect();
+  const previewRect = referenceHoverPreview.getBoundingClientRect();
+  const gap = 10;
+  let left = boxRect.right + gap;
+  if (left + previewRect.width > window.innerWidth - gap) {
+    left = boxRect.left - previewRect.width - gap;
+  }
+  left = Math.max(gap, Math.min(left, window.innerWidth - previewRect.width - gap));
+  let top = boxRect.top + boxRect.height / 2 - previewRect.height / 2;
+  top = Math.max(gap, Math.min(top, window.innerHeight - previewRect.height - gap));
+  referenceHoverPreview.style.left = `${left}px`;
+  referenceHoverPreview.style.top = `${top}px`;
+  preview.play?.().catch(() => {});
+}
+
+function hideReferenceHoverPreview() {
+  clearTimeout(referenceHoverTimer);
+  referenceHoverTimer = null;
+  referenceHoverPreview.querySelector("video")?.pause();
+  referenceHoverPreview.hidden = true;
+  referenceHoverPreview.replaceChildren();
 }
 
 function setReferenceVideoSlotFile(slot, file) {
@@ -1825,6 +1890,7 @@ bindRemoveUpload(lastRemove, lastFrameInput, lastPreview);
 bindPreview(firstFrameInput, firstPreview, firstRemove);
 bindPreview(lastFrameInput, lastPreview, lastRemove);
 bindOutputSwipe();
+bindReferenceHoverPreview();
 bindVideoAspectRatio(video);
 if ("ResizeObserver" in window) {
   new ResizeObserver(fitOutputVideo).observe(stage);

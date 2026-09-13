@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20260913-reference-batch" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20260913-reference-hover" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -40,6 +40,32 @@
           </div>
         </section>
 
+        <div id="referencePanel" class="reference-panel">
+          <section class="reference-group" aria-labelledby="referenceImageTitle">
+            <div class="reference-group-head">
+              <strong id="referenceImageTitle">参考图片</strong>
+              <div class="reference-group-actions">
+                <span>最多 9 张</span>
+                <button id="addReference" class="secondary" type="button">添加图片</button>
+              </div>
+            </div>
+            <div id="referenceGrid" class="reference-grid"></div>
+            <input id="referenceFiles" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+            <p id="referenceHint" class="field-hint">提示词中使用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 引用。</p>
+          </section>
+          <section class="reference-group" aria-labelledby="referenceVideoTitle">
+            <div class="reference-group-head">
+              <strong id="referenceVideoTitle">参考视频</strong>
+              <div class="reference-group-actions">
+                <span>最多 3 个</span>
+                <button id="addReferenceVideo" class="secondary" type="button">添加视频</button>
+              </div>
+            </div>
+            <div id="referenceVideoGrid" class="reference-grid"></div>
+            <p id="referenceVideoHint" class="field-hint">支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 &lt;Video 1&gt; 引用，视频内音轨会自动配对为 &lt;Audio N&gt;。</p>
+          </section>
+        </div>
+
         <label>
           <span>提示词</span>
           <textarea id="prompt" rows="13" placeholder="描述画面、镜头、动作和音效。"></textarea>
@@ -69,28 +95,6 @@
             <button id="lastRemove" class="upload-remove" type="button" title="移除尾帧参考图" hidden>移除</button>
             <input id="lastFrame" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" />
           </div>
-        </div>
-
-        <div id="referencePanel" class="reference-panel">
-          <section class="reference-group" aria-labelledby="referenceImageTitle">
-            <div class="reference-group-head">
-              <strong id="referenceImageTitle">参考图片</strong>
-              <span>最多 9 张</span>
-            </div>
-            <div id="referenceGrid" class="reference-grid"></div>
-            <button id="addReference" class="secondary" type="button">添加参考图</button>
-            <input id="referenceFiles" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" multiple />
-            <p id="referenceHint" class="field-hint">提示词中使用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 引用。</p>
-          </section>
-          <section class="reference-group" aria-labelledby="referenceVideoTitle">
-            <div class="reference-group-head">
-              <strong id="referenceVideoTitle">参考视频</strong>
-              <span>最多 3 个</span>
-            </div>
-            <div id="referenceVideoGrid" class="reference-grid"></div>
-            <button id="addReferenceVideo" class="secondary" type="button">添加参考视频</button>
-            <p id="referenceVideoHint" class="field-hint">支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 &lt;Video 1&gt; 引用，视频内音轨会自动配对为 &lt;Audio N&gt;。</p>
-          </section>
         </div>
 
         </div>
@@ -177,6 +181,7 @@
     </nav>
 
     <div id="workMenuLayer" class="work-menu-layer" hidden></div>
+    <div id="referenceHoverPreview" class="reference-hover-preview" role="tooltip" hidden></div>
 
     <section id="allVideosModal" class="all-videos-modal" role="dialog" aria-modal="true" aria-labelledby="allVideosTitle" hidden>
       <header class="all-videos-head">
@@ -197,6 +202,6 @@
       </div>
     </section>
 
-    <script src="/assets/app.js?v=20260913-reference-batch"></script>
+    <script src="/assets/app.js?v=20260913-reference-hover"></script>
   </body>
 </html>

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20260909-playback-refresh" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20260913-parameters-bar" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -18,8 +18,8 @@
         </div>
 
         <div class="controls-content">
-        <details class="parameters-disclosure">
-          <summary>生成参数</summary>
+        <section class="parameters-bar" aria-labelledby="parametersTitle">
+          <h2 id="parametersTitle">生成参数</h2>
           <div class="grid">
             <label>
               <span>分辨率</span>
@@ -38,7 +38,7 @@
               <input id="seed" type="text" placeholder="留空随机" />
             </label>
           </div>
-        </details>
+        </section>
 
         <label>
           <span>提示词</span>

@@ -177,14 +177,16 @@ textarea {
 }
 
 .mode-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 16px;
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 .mode-tab {
+  width: auto;
+  padding: 7px 12px;
   background: #15191e;
+  font-size: 12px;
 }
 
 .mode-tab.active {
@@ -201,7 +203,7 @@ textarea {
 }
 
 .reference-panel {
-  margin-top: 16px;
+  margin-top: 10px;
 }
 
 .reference-group + .reference-group {
@@ -230,6 +232,34 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.reference-hints {
+  margin-top: 6px;
+}
+
+.reference-hints .field-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 5px;
+}
+
+.reference-hints .hint-number {
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.reference-hints .hint-text {
+  min-width: 0;
 }
 
 .reference-group-actions .secondary {
@@ -293,6 +323,18 @@ textarea {
 .reference-panel .upload-field:hover .upload-remove,
 .reference-panel .upload-remove:focus-visible {
   display: block;
+}
+
+.reference-panel .upload-field.is-dragging {
+  opacity: 0.45;
+}
+
+.reference-panel .upload-field[draggable="true"] {
+  cursor: grab;
+}
+
+.reference-panel .upload-field[draggable="true"]:active {
+  cursor: grabbing;
 }
 
 .upload-field {

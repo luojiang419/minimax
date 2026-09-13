@@ -20,7 +20,7 @@ const referenceGrid = document.querySelector("#referenceGrid");
 const addReferenceButton = document.querySelector("#addReference");
 const referenceFilesInput = document.querySelector("#referenceFiles");
 const referenceHint = document.querySelector("#referenceHint");
-const referenceVideoGrid = document.querySelector("#referenceVideoGrid");
+const referenceVideoGrid = referenceGrid;
 const addReferenceVideoButton = document.querySelector("#addReferenceVideo");
 const referenceVideoHint = document.querySelector("#referenceVideoHint");
 const referenceHoverPreview = document.querySelector("#referenceHoverPreview");
@@ -82,6 +82,7 @@ let allVideosLoadToken = 0;
 let outputVideoWidth = 0;
 let outputVideoHeight = 0;
 let referenceHoverTimer = null;
+let draggedReferenceSlot = null;
 const referenceSlots = [];
 const referenceVideoSlots = [];
 const RESOURCE_REFRESH_MS = 1000;
@@ -580,17 +581,20 @@ function removeReferenceSlot(slot) {
 
 function createReferenceSlotElement(slot) {
   const field = document.createElement("div");
-  field.className = "upload-field";
+  field.className = "upload-field reference-image-field";
+  field.draggable = true;
 
   const label = document.createElement("span");
 
   const box = document.createElement("button");
   box.className = "upload-box";
   box.type = "button";
+  box.draggable = true;
 
   const img = document.createElement("img");
   img.alt = "";
   img.hidden = true;
+  img.draggable = false;
 
   const order = document.createElement("span");
   order.className = "reference-order";
@@ -628,8 +632,34 @@ function createReferenceSlotElement(slot) {
     if (!file) return;
     setReferenceSlotFile(slot, file);
   });
+  field.addEventListener("dragstart", (event) => {
+    draggedReferenceSlot = slot;
+    field.classList.add("is-dragging");
+    event.dataTransfer.effectAllowed = "move";
+  });
+  field.addEventListener("dragend", () => {
+    draggedReferenceSlot = null;
+    field.classList.remove("is-dragging");
+    updateReferenceImageOrderFromDom();
+  });
+  field.addEventListener("dragover", (event) => {
+    if (!draggedReferenceSlot || draggedReferenceSlot === slot) return;
+    event.preventDefault();
+    const draggedField = draggedReferenceSlot.elements.field;
+    const rect = field.getBoundingClientRect();
+    const insertAfter = event.clientX > rect.left + rect.width / 2;
+    referenceGrid.insertBefore(draggedField, insertAfter ? field.nextSibling : field);
+  });
 
   return field;
+}
+
+function updateReferenceImageOrderFromDom() {
+  const ordered = Array.from(referenceGrid.querySelectorAll(".reference-image-field"))
+    .map((field) => referenceSlots.find((slot) => slot.elements?.field === field))
+    .filter(Boolean);
+  referenceSlots.splice(0, referenceSlots.length, ...ordered);
+  updateReferenceSlots();
 }
 
 function updateReferenceSlots() {
@@ -638,9 +668,13 @@ function updateReferenceSlots() {
   });
   addReferenceButton.disabled = referenceSlots.length >= 9;
   const selectedReferenceCount = referenceSlots.filter((slot) => slot.file).length;
-  referenceHint.textContent = selectedReferenceCount
-    ? `已选择 ${selectedReferenceCount} 张参考图；提示词中用 <Picture 1>、<Picture 2> 引用。`
-    : "可上传最多 9 张参考图；提示词中用 <Picture 1>、<Picture 2> 引用。";
+  updateNumberedHint(
+    referenceHint,
+    "1",
+    selectedReferenceCount
+      ? `已选择 ${selectedReferenceCount} 张参考图；提示词中用 <Picture 1>、<Picture 2> 引用。`
+      : "可上传最多 9 张参考图；提示词中用 <Picture 1>、<Picture 2> 引用。",
+  );
 }
 
 function updateReferenceSlotElement(slot, index) {
@@ -804,6 +838,7 @@ function createReferenceVideoSlotElement(slot) {
   preview.playsInline = true;
   preview.preload = "metadata";
   preview.hidden = true;
+  preview.draggable = false;
 
   const order = document.createElement("span");
   order.className = "reference-order";
@@ -864,11 +899,25 @@ function updateReferenceVideoSlots() {
   addReferenceVideoButton.disabled = referenceVideoSlots.length >= 3;
   const selectedCount = referenceVideoSlots.filter((slot) => slot.file).length;
   const selectedText = selectedCount ? `已选择 ${selectedCount} 个参考视频。` : "";
-  referenceVideoHint.textContent = `${selectedText}支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 <Video 1> 引用，视频内音轨会自动配对为 <Audio N>。`;
+  updateNumberedHint(
+    referenceVideoHint,
+    "2",
+    `${selectedText}支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 <Video 1> 引用，视频内音轨会自动配对为 <Audio N>。`,
+  );
+}
+
+function updateNumberedHint(element, number, text) {
+  const badge = document.createElement("span");
+  badge.className = "hint-number";
+  badge.textContent = number;
+  const content = document.createElement("span");
+  content.className = "hint-text";
+  content.textContent = text;
+  element.replaceChildren(badge, content);
 }
 
 function bindReferenceHoverPreview() {
-  [referenceGrid, referenceVideoGrid].forEach((grid) => {
+  new Set([referenceGrid, referenceVideoGrid]).forEach((grid) => {
     grid.addEventListener("pointerover", (event) => {
       const box = event.target.closest(".upload-box");
       if (!box || box.contains(event.relatedTarget)) return;

@@ -18,6 +18,7 @@ const keyframePanel = document.querySelector("#keyframePanel");
 const referencePanel = document.querySelector("#referencePanel");
 const referenceGrid = document.querySelector("#referenceGrid");
 const addReferenceButton = document.querySelector("#addReference");
+const referenceFilesInput = document.querySelector("#referenceFiles");
 const referenceHint = document.querySelector("#referenceHint");
 const referenceVideoGrid = document.querySelector("#referenceVideoGrid");
 const addReferenceVideoButton = document.querySelector("#addReferenceVideo");
@@ -550,7 +551,7 @@ function setMode(mode) {
 }
 
 function addReferenceSlot() {
-  if (referenceSlots.length >= 9) return;
+  if (referenceSlots.length >= 9) return null;
   const slot = {
     file: null,
     previewUrl: "",
@@ -561,6 +562,7 @@ function addReferenceSlot() {
   referenceSlots.push(slot);
   referenceGrid.appendChild(createReferenceSlotElement(slot));
   updateReferenceSlots();
+  return slot;
 }
 
 function removeReferenceSlot(slot) {
@@ -587,6 +589,10 @@ function createReferenceSlotElement(slot) {
   img.alt = "";
   img.hidden = true;
 
+  const order = document.createElement("span");
+  order.className = "reference-order";
+  order.setAttribute("aria-hidden", "true");
+
   const placeholder = document.createElement("span");
   placeholder.className = "upload-placeholder";
   placeholder.textContent = "点击或拖入图片";
@@ -601,15 +607,15 @@ function createReferenceSlotElement(slot) {
   input.type = "file";
   input.accept = "image/png,image/jpeg,image/webp";
 
-  box.append(img, placeholder);
+  box.append(img, order, placeholder);
   field.append(label, box, remove, input);
-  slot.elements = { field, label, box, img, placeholder, remove, input };
+  slot.elements = { field, label, box, img, order, placeholder, remove, input };
 
   box.addEventListener("click", (event) => {
     event.stopPropagation();
     input.click();
   });
-  bindUploadDrop(box, (file) => setReferenceSlotFile(slot, file));
+  bindReferenceUploadDrop(box, slot);
   remove.addEventListener("click", (event) => {
     event.stopPropagation();
     removeReferenceSlot(slot);
@@ -637,7 +643,8 @@ function updateReferenceSlots() {
 function updateReferenceSlotElement(slot, index) {
   const elements = slot.elements;
   if (!elements) return;
-  elements.label.textContent = index === 0 ? "参考图" : `参考图 ${index + 1}`;
+  elements.label.textContent = `参考图 ${index + 1}`;
+  elements.order.textContent = String(index + 1);
   elements.box.classList.toggle("has-image", Boolean(slot.previewUrl));
   elements.box.classList.toggle("is-loading", slot.isLoadingPreview);
   elements.box.setAttribute("aria-label", `选择参考图 ${index + 1}`);
@@ -654,6 +661,56 @@ function updateReferenceSlotElement(slot, index) {
     : slot.file
       ? "点击或拖入替换"
       : "点击或拖入图片";
+}
+
+async function addReferenceFiles(files, preferredSlot = null) {
+  const incoming = Array.from(files || []);
+  const supported = incoming.filter(isSupportedImageFile);
+  if (!supported.length) {
+    showUploadMessage("请选择 png、jpg、jpeg 或 webp 图片");
+    return;
+  }
+
+  const targets = [];
+  if (preferredSlot && referenceSlots.includes(preferredSlot)) targets.push(preferredSlot);
+  referenceSlots.forEach((slot) => {
+    if (!slot.file && !targets.includes(slot)) targets.push(slot);
+  });
+
+  const selectedCount = referenceSlots.filter((slot) => slot.file).length;
+  const replacementCapacity = preferredSlot?.file ? 1 : 0;
+  const accepted = supported.slice(0, Math.min(supported.length, 9 - selectedCount + replacementCapacity));
+  accepted.forEach(() => {
+    if (targets.length >= accepted.length) return;
+    const slot = addReferenceSlot();
+    if (slot) targets.push(slot);
+  });
+  await Promise.all(accepted.map((file, index) => setReferenceSlotFile(targets[index], file)));
+
+  const skipped = incoming.length - accepted.length;
+  if (skipped > 0) {
+    showUploadMessage(`已添加 ${accepted.length} 张参考图，另有 ${skipped} 张因格式不支持或超过 9 张上限未添加。`);
+  }
+}
+
+function bindReferenceUploadDrop(box, slot) {
+  box.addEventListener("dragenter", (event) => {
+    event.preventDefault();
+    box.classList.add("drag-over");
+  });
+  box.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    box.classList.add("drag-over");
+  });
+  box.addEventListener("dragleave", (event) => {
+    if (!box.contains(event.relatedTarget)) box.classList.remove("drag-over");
+  });
+  box.addEventListener("drop", (event) => {
+    event.preventDefault();
+    box.classList.remove("drag-over");
+    addReferenceFiles(event.dataTransfer?.files, slot);
+  });
 }
 
 async function setReferenceSlotFile(slot, file) {
@@ -1752,7 +1809,12 @@ modeTabs.forEach((tab) => {
 mobileDockButtons.forEach((button) => {
   button.addEventListener("click", () => setMobileSection(button.dataset.mobileTarget));
 });
-addReferenceButton.addEventListener("click", addReferenceSlot);
+addReferenceButton.addEventListener("click", () => referenceFilesInput.click());
+referenceFilesInput.addEventListener("change", () => {
+  addReferenceFiles(referenceFilesInput.files).finally(() => {
+    referenceFilesInput.value = "";
+  });
+});
 addReferenceVideoButton.addEventListener("click", addReferenceVideoSlot);
 bindUploadBox(firstUploadBox, firstFrameInput);
 bindUploadBox(lastUploadBox, lastFrameInput);

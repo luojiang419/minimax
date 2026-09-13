@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20260913-parameters-bar" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20260913-reference-batch" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -79,6 +79,7 @@
             </div>
             <div id="referenceGrid" class="reference-grid"></div>
             <button id="addReference" class="secondary" type="button">添加参考图</button>
+            <input id="referenceFiles" class="file-input" type="file" accept="image/png,image/jpeg,image/webp" multiple />
             <p id="referenceHint" class="field-hint">提示词中使用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 引用。</p>
           </section>
           <section class="reference-group" aria-labelledby="referenceVideoTitle">
@@ -196,6 +197,6 @@
       </div>
     </section>
 
-    <script src="/assets/app.js?v=20260909-playback-refresh"></script>
+    <script src="/assets/app.js?v=20260913-reference-batch"></script>
   </body>
 </html>

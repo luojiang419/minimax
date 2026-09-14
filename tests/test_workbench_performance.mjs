@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageCount, lastOffset, LatestRequest, createPoller } from "../desktop-workbench/src/performance.js";
+import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller } from "../desktop-workbench/src/performance.js";
+
+test("区分服务未启动、跨域网络故障、旧版接口和请求失败", () => {
+  assert.match(worksFailure(new TypeError("Failed to fetch"), { running: false }), /服务未启动/);
+  assert.match(worksFailure(new TypeError("Failed to fetch"), { running: true }), /无法连接本地服务/);
+  assert.match(worksFailure(Object.assign(new Error("Not Found"), {status: 404}), {running:false}), /需要更新/);
+  assert.match(worksFailure(Object.assign(new Error("busy"), {status: 503}), {running:false}), /busy/);
+  assert.match(worksFailure(Object.assign(new Error(), {name:"TimeoutError"}), {running:true}), /超时/);
+});
 
 test("分页覆盖空库、整页和超过200条的尾页", () => {
   assert.equal(pageCount(0, 24), 1);

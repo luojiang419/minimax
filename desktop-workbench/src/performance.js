@@ -1,6 +1,14 @@
 export const pageCount = (total, size) => Math.max(1, Math.ceil(total / size));
 export const lastOffset = (total, size) => (pageCount(total, size) - 1) * size;
 
+export function worksFailure(error, service) {
+  if (error.status === 404) return "本地服务需要更新，请在概览页重启服务后重试。";
+  if (!error.status && service?.running === false) return "服务未启动，启动服务后即可浏览作品。";
+  if (error.name === "TimeoutError") return "作品读取超时，已保留当前内容，请稍后刷新重试。";
+  if (error instanceof TypeError) return "无法连接本地服务，请在概览页检查服务状态后重试。";
+  return `作品读取失败：${error.message || error}，点击刷新重试`;
+}
+
 // 新请求取消旧请求；即使旧服务器仍返回，也不能覆盖当前页。
 export class LatestRequest {
   generation = 0;

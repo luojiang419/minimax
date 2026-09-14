@@ -44,8 +44,10 @@ def main():
     thumb_patch = patch("app.server.video_thumbnail", side_effect=lambda source: video_thumbnail(source, fixture.root / "thumbnails"))
     thumb_patch.start()
     bridge = """<script>
+    window.__serviceRunning = true;
     window.__TAURI__ = { core: { invoke: async (command) => {
-      if (command === 'service_status') return { running:true, message:'隔离验收服务' };
+      if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
+      if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
       if (command === 'api_status') return fetch('/api/status').then(r=>r.json());
       if (command === 'system_resources') return fetch('/api/resources').then(r=>r.json());
@@ -241,6 +243,17 @@ def main():
             page.wait_for_function("document.querySelector('.works-page-info').textContent.includes('第 2 / 2 页') && !document.querySelector('.refresh-works').disabled")
             assert page.locator('.work-card').count() == 100
             results["empty_last_page_recovery"] = True
+            page.evaluate("window.__serviceRunning = false")
+            page.route("**/api/works/page?**", lambda route: route.abort())
+            page.locator('.refresh-works').click()
+            page.wait_for_function("document.querySelector('[data-page=works] .subtitle').textContent.includes('服务未启动')")
+            assert page.locator('.works-start-service').is_visible()
+            assert page.locator('.work-card').count() == 100
+            page.unroute("**/api/works/page?**")
+            page.locator('.works-start-service').click()
+            page.wait_for_function("document.querySelector('.works-error-actions').hidden")
+            assert page.locator('.work-card').count() == 100
+            results["offline_start_recovery"] = True
             results["long_tasks"] = page.evaluate("window.__perf.longTasks")
             results["javascript_errors"] = errors
             assert not errors, errors

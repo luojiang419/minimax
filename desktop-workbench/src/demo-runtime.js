@@ -1,4 +1,4 @@
-import { pageCount, lastOffset, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
+import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -104,7 +104,11 @@ function bindInterface() {
 async function api(path, options = {}) {
   const response = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(options.method === "POST" ? 120000 : 15000), ...options });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `请求失败 (${response.status})`);
+  if (!response.ok) {
+    const error = new Error(data.detail || `请求失败 (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -617,6 +621,11 @@ function renderPagination() {
 }
 
 function bindWorksPagination() {
+  qs(".works-start-service").addEventListener("click", async () => {
+    await runServiceCommand("start_service", "启动中");
+    if (runtime.serviceStatus?.running && !runtime.worksLoading) loadWorks().catch(() => {});
+  });
+  qs(".works-service-overview").addEventListener("click", () => showPage("overview"));
   qs(".works-page-size").value = String(runtime.worksSize);
   qs(".works-page-size").addEventListener("change", (event) => {
     runtime.worksSize = Number(event.target.value);
@@ -674,6 +683,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     runtime.worksViewOrder = order;
     runtime.worksTotal = data.total;
     runtime.worksLoadedAt = Date.now();
+    qs(".works-error-actions").hidden = true;
     status.textContent = query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`;
     const signature = JSON.stringify([offset, size, query, order, data.items]);
     if (signature === runtime.worksSignature && !force) return;
@@ -745,7 +755,13 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   } catch (error) {
     if (!request.current()) return;
     runtime.worksFailed = true;
-    status.textContent = `作品读取失败：${error.message || error}，点击刷新重试`;
+    let service = runtime.serviceStatus;
+    if (!error.status) service = await invoke("service_status").catch(() => service);
+    if (!request.current()) return;
+    status.textContent = worksFailure(error, service);
+    qs(".works-error-actions").hidden = false;
+    qs(".works-start-service").hidden = Boolean(error.status) || service?.running !== false;
+    if (!runtime.worksSignature) qs(".works-empty").textContent = "作品将在服务连接后显示。";
     throw error;
   } finally {
     if (request.current()) { runtime.worksLoading = false; renderPagination(); }
@@ -818,6 +834,9 @@ async function runServiceCommand(command, pendingLabel) {
   runtime.serviceCommandRunning = true;
   runtime.overviewGeneration += 1;
   const controls = qsa(".service-control-actions button");
+  const worksStart = qs(".works-start-service");
+  worksStart.disabled = true;
+  worksStart.textContent = "启动中…";
   controls.forEach((button) => { button.disabled = true; });
   if (pendingLabel) qs(".start-service").textContent = pendingLabel;
   try {
@@ -825,8 +844,11 @@ async function runServiceCommand(command, pendingLabel) {
     renderOverview(result.status);
   } catch (error) {
     qs(".hero-status p").textContent = String(error);
+    if (runtime.page === "works") qs('[data-page="works"] .subtitle').textContent = `服务操作失败：${error}`;
   } finally {
     runtime.serviceCommandRunning = false;
+    worksStart.disabled = false;
+    worksStart.textContent = "启动服务";
     await refreshOverview();
     if (runtime.serviceStatus) renderOverview(runtime.serviceStatus, runtime.apiStatus, runtime.resources);
   }

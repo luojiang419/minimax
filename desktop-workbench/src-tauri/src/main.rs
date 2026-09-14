@@ -83,6 +83,114 @@ struct CacheClearResult {
     status: CacheStatus,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantApiRequest {
+    base_url: String,
+    api_key: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantModelsResult {
+    ok: bool,
+    message: String,
+    normalized_base_url: String,
+    models: Vec<String>,
+}
+
+fn normalize_openai_base_url(raw: &str) -> Result<String, String> {
+    let mut url = raw.trim().trim_end_matches('/').to_string();
+    if url.is_empty() {
+        return Err("请填写服务地址".to_string());
+    }
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        url = format!("http://{url}");
+    }
+    for suffix in ["/responses", "/chat/completions", "/models"] {
+        if url.to_ascii_lowercase().ends_with(suffix) {
+            url.truncate(url.len() - suffix.len());
+            break;
+        }
+    }
+    if !url.to_ascii_lowercase().ends_with("/v1") {
+        url.push_str("/v1");
+    }
+    Ok(url)
+}
+
+fn request_assistant_models(request: AssistantApiRequest) -> Result<AssistantModelsResult, String> {
+    let base_url = normalize_openai_base_url(&request.base_url)?;
+    let endpoint = format!("{base_url}/models");
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(30))
+        .build();
+    let mut call = agent.get(&endpoint).set("Accept", "application/json");
+    if !request.api_key.trim().is_empty() {
+        call = call.set(
+            "Authorization",
+            &format!("Bearer {}", request.api_key.trim()),
+        );
+    }
+    let response = call.call().map_err(|error| match error {
+        ureq::Error::Status(code, response) => {
+            let detail = response.into_string().unwrap_or_default();
+            let message = serde_json::from_str::<Value>(&detail)
+                .ok()
+                .and_then(|value| {
+                    value
+                        .pointer("/error/message")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| format!("接口返回 HTTP {code}"));
+            format!("连接失败：{message}")
+        }
+        ureq::Error::Transport(error) => format!("连接失败：{error}"),
+    })?;
+    let value: Value = response
+        .into_json()
+        .map_err(|error| format!("模型响应不是有效 JSON：{error}"))?;
+    let mut models: Vec<String> = value
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("id").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect();
+    models.sort_unstable();
+    models.dedup();
+    let message = if models.is_empty() {
+        "连接成功，但接口未返回模型"
+    } else {
+        "连接成功"
+    };
+    Ok(AssistantModelsResult {
+        ok: true,
+        message: message.to_string(),
+        normalized_base_url: base_url,
+        models,
+    })
+}
+
+#[tauri::command]
+async fn fetch_assistant_models(
+    request: AssistantApiRequest,
+) -> Result<AssistantModelsResult, String> {
+    tauri::async_runtime::spawn_blocking(move || request_assistant_models(request))
+        .await
+        .map_err(|error| format!("模型请求异常结束：{error}"))?
+}
+
+#[tauri::command]
+async fn test_assistant_connection(
+    request: AssistantApiRequest,
+) -> Result<AssistantModelsResult, String> {
+    fetch_assistant_models(request).await
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct PanelSettings {
@@ -155,7 +263,9 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
         let tools_dir = root.join("runtime").join("ffmpeg");
         if tools_dir.is_dir() {
             let mut paths = vec![tools_dir];
-            paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+            paths.extend(std::env::split_paths(
+                &std::env::var_os("PATH").unwrap_or_default(),
+            ));
             let path = std::env::join_paths(paths)
                 .map_err(|err| format!("配置内置工具路径失败：{err}"))?;
             command.env("PATH", path);
@@ -1250,10 +1360,9 @@ fn main() {
             setup_tray(app)?;
             let service = Arc::clone(app.state::<ServiceState>().inner());
             tauri::async_runtime::spawn(async move {
-                let _ = tauri::async_runtime::spawn_blocking(move || {
-                    start_service_blocking(&service)
-                })
-                .await;
+                let _ =
+                    tauri::async_runtime::spawn_blocking(move || start_service_blocking(&service))
+                        .await;
             });
             Ok(())
         })
@@ -1280,7 +1389,9 @@ fn main() {
             set_acceleration_mode,
             set_nsfw_enabled,
             set_nsfw_profile,
-            set_vram_reserve
+            set_vram_reserve,
+            fetch_assistant_models,
+            test_assistant_connection
         ])
         .run(tauri::generate_context!())
         .expect("启动 MiniMax H3 一体化工作台失败");
@@ -1384,5 +1495,56 @@ mod tests {
             .port();
 
         assert!(wait_for_port_ready(port, Duration::from_millis(50)));
+    }
+
+    #[test]
+    fn assistant_base_url_is_normalized_for_common_inputs() {
+        assert_eq!(
+            normalize_openai_base_url("api.example.com").unwrap(),
+            "http://api.example.com/v1"
+        );
+        assert_eq!(
+            normalize_openai_base_url("https://api.example.com/v1/responses").unwrap(),
+            "https://api.example.com/v1"
+        );
+        assert_eq!(
+            normalize_openai_base_url("https://api.example.com/v1/models/").unwrap(),
+            "https://api.example.com/v1"
+        );
+        assert!(normalize_openai_base_url("  ").is_err());
+    }
+
+    #[test]
+    fn assistant_models_request_sends_auth_and_parses_models() {
+        let listener = std::net::TcpListener::bind((WEB_HOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 2048];
+            let read = stream.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..read]);
+            assert!(request.starts_with("GET /v1/models HTTP/1.1"));
+            assert!(request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer test-key"));
+            let body = r#"{"data":[{"id":"model-b"},{"id":"model-a"},{"id":"model-a"}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        });
+
+        let result = request_assistant_models(AssistantApiRequest {
+            base_url: address.to_string(),
+            api_key: "test-key".to_string(),
+        })
+        .unwrap();
+        server.join().unwrap();
+
+        assert_eq!(result.normalized_base_url, format!("http://{address}/v1"));
+        assert_eq!(result.models, ["model-a", "model-b"]);
     }
 }

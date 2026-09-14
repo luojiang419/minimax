@@ -2148,7 +2148,7 @@
                   <div class="provider-form">
                     <label class="provider-field"
                       ><span>配置名称</span
-                      ><input value="" aria-label="配置名称"
+                      ><input class="provider-config-name" value="" aria-label="配置名称"
                     /></label>
                     <label class="provider-field"
                       ><span>接口类型</span
@@ -2169,6 +2169,7 @@
                     <label class="provider-field full"
                       ><span>服务地址</span
                       ><input
+                        class="provider-base-url"
                         value=""
                         placeholder="输入 IP+端口或域名，例如 127.0.0.1:8000"
                         aria-label="服务地址"
@@ -2179,6 +2180,7 @@
                     <label class="provider-field full"
                       ><span>API Key</span
                       ><input
+                        class="provider-api-key"
                         type="password"
                         value=""
                         aria-label="API Key"
@@ -2205,7 +2207,7 @@
                       <div class="model-options"><span class="subtitle">尚未获取模型</span></div>
                       <div class="model-row">
                         <span class="subtitle">默认优化模型</span
-                        ><select class="filter-select">
+                        ><select class="filter-select provider-default-model">
                           <option>未选择模型</option>
                         </select>
                       </div>

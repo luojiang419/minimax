@@ -624,6 +624,131 @@ function bindDesktopCommands() {
   intercept(titleButtons.find((button) => button.getAttribute("aria-label") === "关闭"), () => window.__TAURI__.window.getCurrentWindow().close());
 }
 
+const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
+
+function assistantElements() {
+  const card = qs(".provider-card");
+  return {
+    card,
+    name: card?.querySelector(".provider-config-name"),
+    baseUrl: card?.querySelector(".provider-base-url"),
+    apiKey: card?.querySelector(".provider-api-key"),
+    state: card?.querySelector(".provider-state"),
+    preview: card?.querySelector(".url-preview"),
+    models: card?.querySelector(".model-options"),
+    defaultModel: card?.querySelector(".provider-default-model"),
+    toggle: card?.querySelector(".toggle"),
+  };
+}
+
+function normalizedAssistantUrl(raw) {
+  let value = raw.trim().replace(/\/+$/, "");
+  if (!value) return "";
+  if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
+  value = value.replace(/\/(responses|chat\/completions|models)$/i, "");
+  if (!/\/v1$/i.test(value)) value += "/v1";
+  return value;
+}
+
+function renderAssistantModels(modelIds, selected = "") {
+  const els = assistantElements();
+  els.models.innerHTML = "";
+  els.defaultModel.innerHTML = "";
+  if (!modelIds.length) {
+    els.models.innerHTML = '<span class="subtitle">接口未返回可用模型</span>';
+    els.defaultModel.add(new Option("未选择模型", ""));
+    return;
+  }
+  for (const id of modelIds) {
+    const label = document.createElement("label");
+    label.className = "model-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = true;
+    checkbox.value = id;
+    label.append(checkbox, document.createTextNode(id));
+    els.models.append(label);
+    els.defaultModel.add(new Option(id, id));
+  }
+  els.defaultModel.value = modelIds.includes(selected) ? selected : modelIds[0];
+}
+
+async function runAssistantRequest(command, button) {
+  const els = assistantElements();
+  const request = { baseUrl: els.baseUrl.value, apiKey: els.apiKey.value };
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = command === "fetch_assistant_models" ? "获取中..." : "测试中...";
+  els.state.textContent = "正在连接接口";
+  try {
+    const result = await invoke(command, { request });
+    els.baseUrl.value = result.normalizedBaseUrl;
+    els.preview.textContent = `${result.normalizedBaseUrl}/models`;
+    renderAssistantModels(result.models, els.defaultModel.value);
+    els.state.textContent = result.models.length ? `已获取 ${result.models.length} 个模型` : result.message;
+    qs(".assistant-global-state").textContent = "可用";
+    return result;
+  } catch (error) {
+    els.state.textContent = String(error);
+    qs(".assistant-global-state").textContent = "连接失败";
+    throw error;
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+function bindAssistantSettings() {
+  const els = assistantElements();
+  if (!els.card) return;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(ASSISTANT_STORAGE_KEY) || "null"); } catch { localStorage.removeItem(ASSISTANT_STORAGE_KEY); }
+  if (saved) {
+    els.name.value = saved.name || "";
+    els.baseUrl.value = saved.baseUrl || "";
+    els.toggle.classList.toggle("off", saved.enabled === false);
+    els.providerEnabled = saved.enabled !== false;
+    renderAssistantModels(saved.models || [], saved.defaultModel || "");
+    els.state.textContent = "已加载本机配置";
+    qs(".provider-name").textContent = saved.name || "AI 接口";
+    qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
+  }
+  const updatePreview = () => {
+    const value = normalizedAssistantUrl(els.baseUrl.value);
+    els.preview.textContent = value ? `${value}/models` : "请输入服务地址";
+  };
+  els.baseUrl.addEventListener("input", updatePreview);
+  updatePreview();
+  els.toggle.addEventListener("click", () => {
+    els.providerEnabled = els.toggle.classList.contains("off");
+    els.toggle.classList.toggle("off", !els.providerEnabled);
+  });
+  qs(".fetch-models").addEventListener("click", () => runAssistantRequest("fetch_assistant_models", qs(".fetch-models")).catch(() => {}));
+  qs(".test-provider").addEventListener("click", () => runAssistantRequest("test_assistant_connection", qs(".test-provider")).catch(() => {}));
+  qs(".save-provider").addEventListener("click", async () => {
+    if (!els.baseUrl.value.trim()) { els.state.textContent = "请填写服务地址"; return; }
+    if (qs(".auto-models").checked) {
+      try { await runAssistantRequest("fetch_assistant_models", qs(".save-provider")); } catch { return; }
+    }
+    const models = [...els.models.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
+    const savedProvider = { name: els.name.value.trim(), baseUrl: normalizedAssistantUrl(els.baseUrl.value), enabled: els.providerEnabled !== false, models, defaultModel: els.defaultModel.value };
+    localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
+    els.name.value = savedProvider.name;
+    els.baseUrl.value = savedProvider.baseUrl;
+    qs(".provider-name").textContent = savedProvider.name || "AI 接口";
+    els.state.textContent = "配置已保存";
+    qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
+  });
+  qs(".delete-provider").addEventListener("click", () => {
+    localStorage.removeItem(ASSISTANT_STORAGE_KEY);
+    els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
+    renderAssistantModels([]); updatePreview();
+    els.state.textContent = "请填写并保存 API 配置";
+    qs(".provider-name").textContent = "未配置接口";
+    qs(".assistant-global-state").textContent = "未配置";
+  });
+}
+
 qsa("[data-work-mode]").forEach((button) => button.addEventListener("click", () => {
   runtime.mode = button.dataset.workMode;
   qs(".mode-output").textContent = runtime.mode === "references" ? "多参考素材" : "首尾帧";
@@ -635,6 +760,7 @@ intercept(qs(".refresh-tasks"), loadTasks);
 installAssetPicker();
 bindDesktopCommands();
 bindInterface();
+bindAssistantSettings();
 bindWorkViewer();
 Promise.allSettled([loadConfig(), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);
 setInterval(refreshOverview, 3000);

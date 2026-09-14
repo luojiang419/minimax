@@ -5,6 +5,51 @@ const invoke = window.__TAURI__.core.invoke;
 const API = "http://127.0.0.1:7860";
 const runtime = { mode: "references", files: [], currentJob: localStorage.getItem("minimax-current-job") || "" };
 
+function showPage(name) {
+  qsa(".page").forEach((page) => page.classList.toggle("active", page.dataset.page === name));
+  qsa(".dock button[data-target]").forEach((button) => {
+    const active = button.dataset.target === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  localStorage.setItem("minimax-page", name);
+}
+
+function setTheme(name) {
+  root.classList.toggle("theme-ivory", name === "ivory");
+  root.classList.toggle("theme-pure", name === "pure");
+  qsa(".theme-choice button").forEach((button) => button.classList.toggle("active", button.dataset.themeName === name));
+  localStorage.setItem("minimax-theme", name);
+}
+
+function bindInterface() {
+  qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
+  qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
+  qsa(".goto-works").forEach((button) => button.addEventListener("click", () => showPage("works")));
+  qsa(".goto-settings").forEach((button) => button.addEventListener("click", () => showPage("settings")));
+  qsa("[data-right-tab]").forEach((button) => button.addEventListener("click", () => {
+    qsa("[data-right-tab]").forEach((item) => {
+      const active = item === button;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-selected", String(active));
+    });
+    qsa("[data-right-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.rightPane === button.dataset.rightTab));
+  }));
+  qsa("[data-setting]").forEach((button) => button.addEventListener("click", () => {
+    qsa("[data-setting]").forEach((item) => item.classList.toggle("active", item === button));
+    qsa("[data-setting-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.settingPane === button.dataset.setting));
+  }));
+  const themes = ["night", "ivory", "pure"];
+  qs(".theme-switch")?.addEventListener("click", () => {
+    const current = localStorage.getItem("minimax-theme") || "night";
+    setTheme(themes[(themes.indexOf(current) + 1) % themes.length]);
+  });
+  qsa(".theme-choice button").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeName)));
+  qs(".work-prompt").addEventListener("input", () => { qs(".prompt-count").textContent = `${qs(".work-prompt").value.trim().length} 字`; });
+  showPage(localStorage.getItem("minimax-page") || "overview");
+  setTheme(localStorage.getItem("minimax-theme") || "night");
+}
+
 async function api(path, options = {}) {
   const response = await fetch(`${API}${path}`, options);
   const data = await response.json().catch(() => ({}));
@@ -168,7 +213,7 @@ async function loadTasks() {
     card.append(copy, action);
     list.append(card);
   }
-  qs(".task-count").textContent = "100";
+  qs(".task-count").textContent = "最近100";
   qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
   const activity = qs(".activity");
   qsa(".activity-row").forEach((row) => row.remove());
@@ -179,6 +224,22 @@ async function loadTasks() {
     row.innerHTML = `<span class="thumb">${job.status === "done" ? "▶" : "…"}</span><div><strong>任务 ${job.id.slice(0, 8)}</strong><small>${job.resolution || "-"} · ${job.duration || "-"} 秒 · ${job.steps || "-"} steps</small></div><span class="badge">${status}</span>`;
     activity.append(row);
   }
+}
+
+async function loadTodayCompleted() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const startSeconds = start.getTime() / 1000;
+  let offset = 0;
+  let count = 0;
+  while (true) {
+    const page = await api(`/api/job-history?limit=100&offset=${offset}&status=done&order=desc`);
+    const items = page.items || [];
+    count += items.filter((job) => Number(job.completed_at || 0) >= startSeconds).length;
+    if (!page.has_more || !items.length || Number(items.at(-1)?.completed_at || 0) < startSeconds) break;
+    offset = page.next_offset;
+  }
+  qsa(".metric strong")[2].textContent = String(count);
 }
 
 async function loadWorks() {
@@ -229,6 +290,8 @@ async function refreshOverview() {
     const ready = Boolean(service.running && apiStatus?.ready);
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>${ready ? "本地服务正常" : "服务启动中"} · 127.0.0.1:7860`;
     qs(".service-panel .badge").textContent = ready ? "运行正常" : "启动中";
+    qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : "服务启动中");
+    qs(".mini-status").title = ready ? "服务运行正常" : "服务启动中";
     qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : "正在启动 MiniMax H3";
     qs(".hero-status p").textContent = service.message;
     const metrics = qsa(".metric strong");
@@ -267,6 +330,8 @@ intercept(qs(".generate"), submitGeneration);
 intercept(qs(".refresh-tasks"), loadTasks);
 installAssetPicker();
 bindDesktopCommands();
-Promise.allSettled([loadConfig(), loadTasks(), loadWorks(), refreshOverview()]);
+bindInterface();
+Promise.allSettled([loadConfig(), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);
 setInterval(refreshOverview, 3000);
-setInterval(loadTasks, 3000);
+setInterval(() => loadTasks().catch(() => {}), 3000);
+setInterval(() => loadTodayCompleted().catch(() => {}), 30000);

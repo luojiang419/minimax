@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = ROOT / "desktop-workbench" / "src" / "index.html"
+RUNTIME = ROOT / "desktop-workbench" / "src" / "demo-runtime.js"
+
+
+class DesktopWorkbenchStaticTests(unittest.TestCase):
+    def test_demo_business_examples_are_not_shipped(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        banned = (
+            "城市夜景运镜测试",
+            "人物转身首尾帧",
+            "产品环绕展示",
+            "sk-demo-configured",
+            "13.2 / 16 GB",
+            "28.4 / 64 GB",
+            "预计剩余 07:42",
+            "生成中 · 63%",
+        )
+
+        for value in banned:
+            with self.subTest(value=value):
+                self.assertNotIn(value, html)
+        self.assertNotIn("<script>", html)
+
+    def test_runtime_uses_real_backend_contracts(self) -> None:
+        runtime = RUNTIME.read_text(encoding="utf-8")
+
+        for endpoint in (
+            "/api/config",
+            "/api/preflight",
+            "/api/generate-upload",
+            "/api/job-history",
+            "/api/works",
+        ):
+            with self.subTest(endpoint=endpoint):
+                self.assertIn(endpoint, runtime)
+        self.assertIn('method: "DELETE"', runtime)
+
+
+if __name__ == "__main__":
+    unittest.main()

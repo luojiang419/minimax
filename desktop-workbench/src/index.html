@@ -253,7 +253,7 @@
     }
     #minimax-plan .progress i {
       display: block;
-      width: 63%;
+      width: 0;
       height: 100%;
       background: var(--mm-accent);
     }
@@ -1490,7 +1490,7 @@
       </div>
       <div class="title-actions">
         <span class="status"
-          ><i class="dot"></i>本地服务正常 · 127.0.0.1:7860</span
+          ><i class="dot"></i>正在连接本地服务 · 127.0.0.1:7860</span
         ><button
           class="icon-btn theme-switch"
           type="button"
@@ -1515,12 +1515,12 @@
         <section class="panel service-panel">
           <div class="panel-head">
             <h2>服务状态</h2>
-            <span class="badge">运行正常</span>
+            <span class="badge">检查中</span>
           </div>
           <div class="hero-status">
             <div>
-              <strong>MiniMax H3 已就绪</strong>
-              <p>Web 服务与 H3 节点均可用，当前由桌面端托管</p>
+              <strong>正在检查 MiniMax H3</strong>
+              <p>正在读取 Web 服务与 H3 节点状态</p>
             </div>
             <button class="secondary" type="button">重启服务</button>
           </div>
@@ -1533,24 +1533,24 @@
         <section class="panel queue">
           <div class="panel-head">
             <h2>当前任务</h2>
-            <span class="badge">生成中</span>
+            <span class="badge">检查中</span>
           </div>
           <div class="queue-main">
             <div>
-              <strong>63%</strong><span>正在采样 · 预计剩余 07:42</span>
+              <strong>--</strong><span>正在读取任务队列</span>
             </div>
-            <span>队列 2</span>
+            <span>队列 --</span>
           </div>
           <div class="progress"><i></i></div>
         </section>
       </div>
       <div class="metrics">
         <div class="metric">
-          <span>GPU 显存</span><strong>13.2 / 16 GB</strong>
+          <span>GPU 显存</span><strong>--</strong>
         </div>
-        <div class="metric"><span>内存</span><strong>28.4 / 64 GB</strong></div>
-        <div class="metric"><span>今日完成</span><strong>12</strong></div>
-        <div class="metric"><span>作品总数</span><strong>186</strong></div>
+        <div class="metric"><span>内存</span><strong>--</strong></div>
+        <div class="metric"><span>今日完成</span><strong>--</strong></div>
+        <div class="metric"><span>作品总数</span><strong>--</strong></div>
       </div>
       <div class="lower-grid">
         <section class="panel activity">
@@ -1564,30 +1564,7 @@
               →
             </button>
           </div>
-          <div class="activity-row">
-            <span class="thumb">▶</span>
-            <div>
-              <strong>城市夜景运镜测试</strong
-              ><small>16:9 · 6 秒 · 12 steps</small>
-            </div>
-            <span class="badge">已完成</span>
-          </div>
-          <div class="activity-row">
-            <span class="thumb">▶</span>
-            <div>
-              <strong>人物转身首尾帧</strong
-              ><small>9:16 · 5 秒 · 12 steps</small>
-            </div>
-            <span class="badge">已完成</span>
-          </div>
-          <div class="activity-row">
-            <span class="thumb">…</span>
-            <div>
-              <strong>三参考素材运动镜头</strong
-              ><small>16:9 · 8 秒 · Turbo</small>
-            </div>
-            <span class="badge">排队中</span>
-          </div>
+          <p class="subtitle activity-empty">正在读取最近任务</p>
         </section>
         <section class="panel quick">
           <div class="panel-head"><h2>快捷操作</h2></div>
@@ -1628,39 +1605,12 @@
               ><button type="button" data-work-mode="keyframes">首尾帧</button>
             </div>
             <span class="field-label asset-summary"
-              >参考素材 · 图片 2/9 · 视频 1/3</span
+              >参考素材 · 图片 0/9 · 视频 0/3</span
             >
-            <div class="asset-grid">
-              <button
-                class="asset filled"
-                type="button"
-                draggable="true"
-                data-asset-kind="picture"
-                data-asset-name="人物正面"
-              >
-                人物正面 · P1</button
-              ><button
-                class="asset filled"
-                type="button"
-                draggable="true"
-                data-asset-kind="picture"
-                data-asset-name="夜景服装"
-              >
-                夜景服装 · P2</button
-              ><button
-                class="asset filled"
-                type="button"
-                draggable="true"
-                data-asset-kind="video"
-                data-asset-name="运镜参考"
-              >
-                运镜参考 · V1</button
-              ><button class="asset add-asset" type="button">＋</button>
-            </div>
+            <div class="asset-grid"><button class="asset add-asset" type="button">＋</button></div>
             <span class="field-label">提示词 · 输入 @ 调用素材</span>
             <div class="prompt-editor-wrap">
-              <textarea class="work-prompt" aria-label="提示词">
-镜头沿街道缓慢推进，@人物正面 中的人物穿过暖色灯光，参考 @运镜参考 的节奏和运镜...</textarea>
+              <textarea class="work-prompt" aria-label="提示词" placeholder="描述画面、镜头、动作和音效。"></textarea>
               <div
                 class="mention-menu"
                 role="listbox"
@@ -1670,7 +1620,7 @@
             <div class="inline" style="margin-top: 8px">
               <button class="secondary optimize-prompt" type="button">
                 优化提示词</button
-              ><span class="subtitle prompt-count">72 字</span>
+              ><span class="subtitle prompt-count">0 字</span>
             </div>
           </div>
         </aside>
@@ -1679,12 +1629,12 @@
             <div class="preview-copy">
               <span class="play">▶</span
               ><strong class="preview-title">准备生成</strong
-              ><span class="preview-message">参数已通过预检，可以提交任务</span>
+              ><span class="preview-message">正在读取生成配置与资源状态</span>
               <div class="preview-progress"><i></i></div>
             </div>
             <div class="canvas-status">
-              <span class="preview-spec">预览输出 · 1056 × 608 · 158 帧</span
-              ><span class="preview-time">00:06</span>
+              <span class="preview-spec">输出规格读取中</span
+              ><span class="preview-time">--:--</span>
             </div>
           </div>
         </main>
@@ -1706,7 +1656,7 @@
                 role="tab"
                 aria-selected="false"
               >
-                生成任务 <span class="rail-tab-badge task-count">100</span>
+                生成任务 <span class="rail-tab-badge task-count">最近100</span>
               </button>
             </div>
           </div>
@@ -1755,7 +1705,7 @@
                 </div>
                 <div class="parameter-row">
                   <span>输出帧数</span
-                  ><output class="frames-output">158 帧 · 自动对齐</output>
+                  ><output class="frames-output">-- 帧 · 自动对齐</output>
                 </div>
                 <div class="parameter-row">
                   <span>采样步数</span
@@ -1800,13 +1750,13 @@
               <div class="generate-footer">
                 <button class="primary generate" type="button">开始生成</button>
                 <p class="subtitle preflight-state">
-                  资源预检通过 · 预计占用显存 13.8 GB
+                  正在执行资源预检
                 </p>
               </div>
             </div>
             <div class="right-pane" data-right-pane="tasks">
               <div class="task-summary">
-                <span>最近 100 条 · 1 个生成中 · 2 个排队</span
+                <span>正在读取最近 100 条任务</span
                 ><button
                   class="icon-btn refresh-tasks"
                   type="button"
@@ -1831,7 +1781,7 @@
       <div class="page-head">
         <div>
           <h1>作品管理</h1>
-          <p class="subtitle">186 个作品 · 2 个生成中</p>
+          <p class="subtitle">正在读取作品</p>
         </div>
         <div class="filters">
           <input
@@ -1845,71 +1795,7 @@
         </div>
       </div>
       <div class="works-layout">
-        <div class="works-grid">
-          <article class="work-card">
-            <div
-              class="work-image media-target"
-              data-work-title="城市夜景运镜测试"
-            >
-              <span class="play">▶</span>
-            </div>
-            <div class="work-info">
-              <strong>城市夜景运镜测试</strong
-              ><small>今天 14:28 · 16:9 · 6 秒</small>
-            </div>
-          </article>
-          <article class="work-card">
-            <div
-              class="work-image media-target"
-              data-work-title="人物转身首尾帧"
-            >
-              <span class="play">▶</span>
-            </div>
-            <div class="work-info">
-              <strong>人物转身首尾帧</strong
-              ><small>今天 13:52 · 9:16 · 5 秒</small>
-            </div>
-          </article>
-          <article class="work-card">
-            <div class="work-image media-target" data-work-title="产品环绕展示">
-              <span class="play">▶</span>
-            </div>
-            <div class="work-info">
-              <strong>产品环绕展示</strong
-              ><small>昨天 23:18 · 1:1 · 8 秒</small>
-            </div>
-          </article>
-          <article class="work-card">
-            <div
-              class="work-image media-target"
-              data-work-title="海边逆光慢动作"
-            >
-              <span class="play">▶</span>
-            </div>
-            <div class="work-info">
-              <strong>海边逆光慢动作</strong
-              ><small>昨天 21:04 · 16:9 · 6 秒</small>
-            </div>
-          </article>
-          <article class="work-card">
-            <div class="work-image media-target" data-work-title="舞台灯光转场">
-              <span class="play">▶</span>
-            </div>
-            <div class="work-info">
-              <strong>舞台灯光转场</strong
-              ><small>昨天 19:42 · 16:9 · 5 秒</small>
-            </div>
-          </article>
-          <article class="work-card">
-            <div class="work-image media-target" data-work-title="服装细节推进">
-              <span class="play">▶</span>
-            </div>
-            <div class="work-info">
-              <strong>服装细节推进</strong
-              ><small>昨天 16:19 · 4:5 · 6 秒</small>
-            </div>
-          </article>
-        </div>
+        <div class="works-grid"><p class="subtitle works-empty">正在读取作品</p></div>
         <aside class="panel inspector">
           <div class="panel-head">
             <h2>作品详情</h2>
@@ -1917,22 +1803,17 @@
               •••
             </button>
           </div>
-          <div
-            class="large-preview media-target"
-            data-work-title="城市夜景运镜测试"
-          >
-            <span class="play">▶</span>
-          </div>
-          <h3>城市夜景运镜测试</h3>
+          <div class="large-preview"><span class="subtitle">选择作品查看详情</span></div>
+          <h3>未选择作品</h3>
           <p class="subtitle">双击画面可全屏播放</p>
           <div class="detail-row">
-            <span>任务 ID</span><strong>a8f1...d92</strong>
+            <span>任务 ID</span><strong>--</strong>
           </div>
           <div class="detail-row">
-            <span>规格</span><strong>16:9 · 0.6MP · 6s</strong>
+            <span>规格</span><strong>--</strong>
           </div>
           <div class="detail-row">
-            <span>模式</span><strong>多参考素材 · Turbo</strong>
+            <span>模式</span><strong>--</strong>
           </div>
           <div class="inline" style="margin-top: 14px; flex-wrap: wrap">
             <button class="primary" type="button">下载</button
@@ -1954,7 +1835,7 @@
           <h1>设置</h1>
           <p class="subtitle">服务、性能、存储、窗口与外观</p>
         </div>
-        <span class="badge">所有更改自动保存</span>
+        <span class="badge">正在读取设置</span>
       </div>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="设置分类">
@@ -2151,7 +2032,7 @@
                 <h2>AI 助手</h2>
                 <p>管理用于提示词优化的 OpenAI 兼容接口与模型</p>
               </div>
-              <span class="badge assistant-global-state">已启用</span>
+              <span class="badge assistant-global-state">未配置</span>
             </div>
             <div class="provider-toolbar">
               <div>
@@ -2166,9 +2047,9 @@
               <article class="provider-card">
                 <div class="provider-card-head">
                   <div>
-                    <h3 class="provider-name">主要优化接口</h3>
+                    <h3 class="provider-name">未配置接口</h3>
                     <p class="subtitle provider-state">
-                      连接正常 · 3 个模型可用
+                      请填写并保存 API 配置
                     </p>
                   </div>
                   <button
@@ -2181,7 +2062,7 @@
                   <div class="provider-form">
                     <label class="provider-field"
                       ><span>配置名称</span
-                      ><input value="主要优化接口" aria-label="配置名称"
+                      ><input value="" aria-label="配置名称"
                     /></label>
                     <label class="provider-field"
                       ><span>接口类型</span
@@ -2202,18 +2083,18 @@
                     <label class="provider-field full"
                       ><span>服务地址</span
                       ><input
-                        value="api.openai.com"
+                        value=""
                         placeholder="输入 IP+端口或域名，例如 127.0.0.1:8000"
                         aria-label="服务地址"
                       /><small class="url-preview"
-                        >实际请求地址：https://api.openai.com/v1</small
+                        >请输入服务地址</small
                       ></label
                     >
                     <label class="provider-field full"
                       ><span>API Key</span
                       ><input
                         type="password"
-                        value="sk-demo-configured"
+                        value=""
                         aria-label="API Key"
                     /></label>
                     <div class="model-picker">
@@ -2235,23 +2116,11 @@
                           </button>
                         </div>
                       </div>
-                      <div class="model-options">
-                        <label class="model-option"
-                          ><input type="checkbox" checked /> gpt-4.1-mini</label
-                        ><label class="model-option"
-                          ><input type="checkbox" checked /> gpt-4.1</label
-                        ><label class="model-option"
-                          ><input type="checkbox" /> gpt-4o-mini</label
-                        ><label class="model-option"
-                          ><input type="checkbox" checked /> o4-mini</label
-                        >
-                      </div>
+                      <div class="model-options"><span class="subtitle">尚未获取模型</span></div>
                       <div class="model-row">
                         <span class="subtitle">默认优化模型</span
                         ><select class="filter-select">
-                          <option>gpt-4.1-mini</option>
-                          <option>gpt-4.1</option>
-                          <option>o4-mini</option>
+                          <option>未选择模型</option>
                         </select>
                       </div>
                     </div>
@@ -2277,7 +2146,7 @@
                   参考模板；根据多参考或首尾帧模式自动路由</small
                 >
               </div>
-              <span class="badge">已内置 · 自动使用</span>
+              <span class="badge">待接入</span>
             </div>
           </div>
 
@@ -2287,7 +2156,7 @@
                 <h2>存储与缓存</h2>
                 <p>管理作品、任务数据库和可再生缓存</p>
               </div>
-              <span class="subtitle">已使用 38.6 GB</span>
+              <span class="subtitle">正在读取存储状态</span>
             </div>
             <section class="settings-section">
               <h2>目录</h2>
@@ -2305,7 +2174,7 @@
               <div class="setting">
                 <div>
                   <strong>任务数据库</strong
-                  ><small>SQLite · 186 个任务 · 最近备份今天 09:12</small>
+                  ><small>正在读取 SQLite 任务数据库状态</small>
                 </div>
                 <div class="setting-control">
                   <button class="secondary" type="button">备份</button
@@ -2318,14 +2187,14 @@
               <div class="setting">
                 <div>
                   <strong>参考素材缩略图</strong
-                  ><small>284 MB · 可重新生成，不影响原始素材</small>
+                  ><small>正在读取缓存容量</small>
                 </div>
                 <button class="secondary" type="button">清理</button>
               </div>
               <div class="setting">
                 <div>
                   <strong>未引用参考图</strong
-                  ><small>1.8 GB · 仅清理未被任务记录引用的副本</small>
+                  ><small>正在扫描未引用副本</small>
                 </div>
                 <button class="secondary" type="button">扫描并清理</button>
               </div>
@@ -2632,14 +2501,7 @@
       <button class="modal-close" type="button" aria-label="关闭提示词">
         ×
       </button>
-      <div class="prompt-dialog">
-        <h2>城市夜景运镜测试 · 提示词</h2>
-        <p>
-          电影级跟拍镜头沿湿润街道缓慢推进，&lt;Picture 1&gt;
-          中的人物从画面右侧进入，穿过暖色橱窗灯光。动作节奏参考 &lt;Video
-          1&gt;，镜头保持低机位平稳跟随，衣摆和发丝受夜风自然摆动。远处车辆灯光形成柔和散景，脚步声、城市环境声与动作严格同步，画面连续稳定。
-        </p>
-      </div>
+      <div class="prompt-dialog"><h2>作品提示词</h2><p>请选择作品后查看提示词。</p></div>
     </div>
     <div
       class="modal-layer player-modal"
@@ -2664,9 +2526,9 @@
             max="100"
             value="0"
             aria-label="播放进度"
-          /><span class="player-time">00:00 / 00:06</span>
+          /><span class="player-time">00:00 / 00:00</span>
         </div>
-        <p class="player-title">城市夜景运镜测试 · 空格键播放/暂停</p>
+        <p class="player-title">未选择作品</p>
       </div>
     </div>
     <nav class="dock" aria-label="主要功能">
@@ -2700,808 +2562,13 @@
       ><button
         class="mini-status"
         type="button"
-        aria-label="服务运行正常"
-        title="服务运行正常"
+        aria-label="正在检查服务状态"
+        title="正在检查服务状态"
       >
         ●
       </button>
     </nav>
   </div>
-  <script>
-    (() => {
-      const root = document.getElementById("minimax-plan");
-      const state = {
-        radius: 8,
-        density: "标准",
-        theme: "night",
-        workMode: "references",
-        running: false,
-        runTimer: null,
-      };
-      const qs = (selector) => root.querySelector(selector);
-      const qsa = (selector) => root.querySelectorAll(selector);
-      const show = (name) => {
-        qsa(".page").forEach((page) =>
-          page.classList.toggle("active", page.dataset.page === name),
-        );
-        qsa(".dock button[data-target]").forEach((btn) => {
-          const active = btn.dataset.target === name;
-          btn.classList.toggle("active", active);
-          btn.setAttribute("aria-pressed", String(active));
-        });
-      };
-      const setTheme = (name) => {
-        root.classList.toggle("theme-ivory", name === "ivory");
-        root.classList.toggle("theme-pure", name === "pure");
-        qsa(".theme-choice button").forEach((btn) =>
-          btn.classList.toggle("active", btn.dataset.themeName === name),
-        );
-        state.theme = name;
-      };
-      const frameCount = (seconds) => {
-        const base = Math.max(5, Math.round(seconds * 24));
-        return base + ((5 - (base % 17) + 17) % 17);
-      };
-      const updateSpecs = () => {
-        const duration = Math.max(
-          1,
-          Math.min(15, Number(qs(".duration-input").value) || 1),
-        );
-        const size = qs(".resolution-select").value;
-        const frames = frameCount(duration);
-        qs(".frames-output").textContent = `${frames} 帧 · 自动对齐`;
-        qs(".preview-spec").textContent =
-          `预览输出 · ${size.replace("x", " × ")} · ${frames} 帧`;
-        qs(".preview-time").textContent =
-          `00:${String(Math.round(duration)).padStart(2, "0")}`;
-      };
-      const updatePromptCount = () => {
-        qs(".prompt-count").textContent =
-          `${qs(".work-prompt").value.trim().length} 字`;
-        qs(".input-save-state").textContent = "已保存";
-      };
-      const refreshAssetLabels = () => {
-        let pictureIndex = 0;
-        let videoIndex = 0;
-        [...qsa(".asset-grid .asset[data-asset-kind]:not(.is-hidden)")].forEach(
-          (asset) => {
-            const isPicture = asset.dataset.assetKind === "picture";
-            const index = isPicture ? ++pictureIndex : ++videoIndex;
-            const prefix = isPicture ? "Picture" : "Video";
-            asset.dataset.officialLabel = `<${prefix} ${index}>`;
-            asset.textContent = `${asset.dataset.assetName} · ${isPicture ? "P" : "V"}${index}${asset.classList.contains("is-restored") ? " ✓" : ""}`;
-            asset.title = `${asset.dataset.assetName} → ${asset.dataset.officialLabel}；拖拽调整顺序`;
-          },
-        );
-      };
-      const setWorkMode = (mode) => {
-        state.workMode = mode;
-        qsa("[data-work-mode]").forEach((btn) =>
-          btn.classList.toggle("active", btn.dataset.workMode === mode),
-        );
-        const assets = [...qsa(".asset-grid .asset")];
-        if (mode === "keyframes") {
-          assets[0].dataset.assetKind = "picture";
-          assets[0].dataset.assetName = "首帧";
-          assets[1].dataset.assetKind = "picture";
-          assets[1].dataset.assetName = "尾帧";
-          assets[0].draggable = false;
-          assets[1].draggable = false;
-          assets[0].textContent = "首帧";
-          assets[1].textContent = "尾帧";
-          assets[2].classList.add("is-hidden");
-          assets[3].classList.add("is-hidden");
-          qs(".asset-summary").textContent = "关键帧 · 首帧已选择 · 尾帧可选";
-          qs(".mode-output").textContent = "首尾帧";
-        } else {
-          assets[0].dataset.assetKind = "picture";
-          assets[0].dataset.assetName = "人物正面";
-          assets[1].dataset.assetKind = "picture";
-          assets[1].dataset.assetName = "夜景服装";
-          assets[2].dataset.assetKind = "video";
-          assets[2].dataset.assetName = "运镜参考";
-          assets.slice(0, 3).forEach((asset) => (asset.draggable = true));
-          assets[2].classList.remove("is-hidden");
-          assets[3].classList.remove("is-hidden");
-          qs(".asset-summary").textContent = "参考素材 · 图片 2/9 · 视频 1/3";
-          qs(".mode-output").textContent = "多参考素材";
-          refreshAssetLabels();
-        }
-      };
-      const resolveAssetMentions = (text) => {
-        refreshAssetLabels();
-        const assets = [
-          ...qsa(".asset-grid .asset[data-asset-kind]:not(.is-hidden)"),
-        ];
-        return text.replace(/@([^\s，。；、]+)/g, (match, name) => {
-          const asset = assets.find((item) => item.dataset.assetName === name);
-          return asset ? asset.dataset.officialLabel : match;
-        });
-      };
-      const resetRun = () => {
-        state.running = false;
-        clearTimeout(state.runTimer);
-        qs(".generate").classList.remove("is-running");
-        qs(".generate").textContent = "开始生成";
-      };
-      const setRunStage = (title, message, progress) => {
-        qs(".preview-title").textContent = title;
-        qs(".preview-message").textContent = message;
-        qs(".preview-progress i").style.width = `${progress}%`;
-      };
-      const startDemoRun = () => {
-        if (state.running) {
-          resetRun();
-          setRunStage("任务已取消", "演示任务已从队列移除", 0);
-          qs(".preflight-state").textContent = "任务已取消，可以重新提交";
-          return;
-        }
-        state.running = true;
-        qs(".generate").classList.add("is-running");
-        qs(".generate").textContent = "取消任务";
-        qs(".preflight-state").textContent = "正在检查 GPU、内存与后端状态";
-        setRunStage("资源预检", "检查可用显存与 H3 节点", 12);
-        state.runTimer = setTimeout(() => {
-          setRunStage("等待生成中", "当前队列位置 1，任务将自动开始", 28);
-          qs(".preflight-state").textContent = "预检通过 · 已进入任务队列";
-          state.runTimer = setTimeout(() => {
-            setRunStage("生成中 · 63%", "模型采样进行中，预计剩余 07:42", 63);
-            qs(".preflight-state").textContent =
-              "Turbo 8-step + SageAttention 正在运行";
-            state.runTimer = setTimeout(() => {
-              resetRun();
-              setRunStage("生成完成", "总耗时 12:18 · 已加入作品管理", 100);
-              qs(".preview-copy .play").textContent = "▶";
-              qs(".preflight-state").textContent =
-                "生成完成 · 可以播放、下载或重新编辑";
-            }, 1500);
-          }, 1100);
-        }, 700);
-      };
-      qsa(".dock button[data-target]").forEach((btn) =>
-        btn.addEventListener("click", () => show(btn.dataset.target)),
-      );
-      qsa(".goto-workbench").forEach((btn) =>
-        btn.addEventListener("click", () => show("workbench")),
-      );
-      qsa(".goto-works").forEach((btn) =>
-        btn.addEventListener("click", () => show("works")),
-      );
-      qsa(".goto-settings").forEach((btn) =>
-        btn.addEventListener("click", () => show("settings")),
-      );
-      qsa(".settings-nav button[data-setting]").forEach((btn) =>
-        btn.addEventListener("click", () => {
-          qsa(".settings-nav button[data-setting]").forEach((item) =>
-            item.classList.toggle("active", item === btn),
-          );
-          qsa(".settings-pane").forEach((pane) =>
-            pane.classList.toggle(
-              "active",
-              pane.dataset.settingPane === btn.dataset.setting,
-            ),
-          );
-        }),
-      );
-      qsa(".theme-choice button[data-theme-name]").forEach((btn) =>
-        btn.addEventListener("click", () => setTheme(btn.dataset.themeName)),
-      );
-      qs(".theme-switch").addEventListener("click", () =>
-        setTheme(
-          state.theme === "night"
-            ? "ivory"
-            : state.theme === "ivory"
-              ? "pure"
-              : "night",
-        ),
-      );
-      qsa("[data-work-mode]").forEach((btn) =>
-        btn.addEventListener("click", () => setWorkMode(btn.dataset.workMode)),
-      );
-      qsa("[data-right-tab]").forEach((btn) =>
-        btn.addEventListener("click", () => {
-          qsa("[data-right-tab]").forEach((item) => {
-            const active = item === btn;
-            item.classList.toggle("active", active);
-            item.setAttribute("aria-selected", String(active));
-          });
-          qsa("[data-right-pane]").forEach((pane) =>
-            pane.classList.toggle(
-              "active",
-              pane.dataset.rightPane === btn.dataset.rightTab,
-            ),
-          );
-        }),
-      );
-      const renderTaskHistory = () => {
-        const names = [
-          "城市夜景运镜测试",
-          "人物转身首尾帧",
-          "产品环绕展示",
-          "海边逆光慢动作",
-          "舞台灯光转场",
-          "服装细节推进",
-        ];
-        const ratios = ["1056×608", "480×864", "512×512", "768×576"];
-        qs(".task-list").innerHTML = Array.from({ length: 100 }, (_, index) => {
-          const running = index === 0;
-          const queued = index === 1 || index === 2;
-          const failed = index > 2 && index % 17 === 0;
-          const status = running
-            ? "生成中 · 63%"
-            : queued
-              ? `排队中 · 第 ${index} 位`
-              : failed
-                ? "生成失败"
-                : "已完成";
-          const statusMarkup =
-            running || queued || failed
-              ? `<div class="task-meta"><span class="task-status">${status}</span></div>`
-              : "";
-          const progress = running
-            ? 63
-            : queued
-              ? 6 - index
-              : failed
-                ? 100
-                : 100;
-          const mode = index % 3 === 0 ? "多参考素材" : "首尾帧";
-          const seconds = 4 + (index % 5);
-          const seed = index % 4 === 0 ? "随机" : String(420108 + index * 37);
-          const action =
-            running || queued
-              ? `<button class="task-cancel" type="button" aria-label="取消任务 ${index + 1}" title="取消任务">×</button>`
-              : `<span class="task-result${failed ? " is-error" : ""}" aria-label="${failed ? "生成失败" : "生成完成"}" title="${failed ? "生成失败" : "生成完成"}">${failed ? "!" : "✓"}</span>`;
-          return `<article class="task-card${running ? " active-task" : ""}"><div><strong>${names[index % names.length]} · #${String(100 - index).padStart(3, "0")}</strong>${statusMarkup}<div class="task-meta"><span>${mode}</span><span>${ratios[index % ratios.length]}</span><span>${seconds}s</span></div><div class="task-meta"><span>8 Steps</span><span>Seed ${seed}</span></div><div class="task-progress"><i style="width:${progress}%"></i></div></div>${action}</article>`;
-        }).join("");
-      };
-      const updateTaskCount = () => {
-        qs(".task-count").textContent = "100";
-        const running = [...qsa(".task-card")].filter(
-          (card) =>
-            !card.classList.contains("is-cancelled") &&
-            card.querySelector(".task-status").textContent.includes("生成中"),
-        ).length;
-        const queued = [...qsa(".task-card")].filter(
-          (card) =>
-            !card.classList.contains("is-cancelled") &&
-            card.querySelector(".task-status").textContent.includes("排队中"),
-        ).length;
-        qs(".task-summary span").textContent =
-          `最近 100 条 · ${running} 个生成中 · ${queued} 个排队`;
-      };
-      renderTaskHistory();
-      qs(".task-list").addEventListener("click", (event) => {
-        const btn = event.target.closest(".task-cancel");
-        if (!btn) return;
-        const card = btn.closest(".task-card");
-        card.classList.add("is-cancelled");
-        card.querySelector(".task-status").textContent = "已取消";
-        card.querySelector(".task-progress i").style.width = "0%";
-        btn.disabled = true;
-        btn.textContent = "✓";
-        if (card.classList.contains("active-task")) {
-          resetRun();
-          setRunStage("任务已取消", "任务已从生成队列移除", 0);
-          qs(".preflight-state").textContent = "当前任务已取消，可以重新提交";
-        }
-        updateTaskCount();
-      });
-      qs(".refresh-tasks").addEventListener("click", () => {
-        renderTaskHistory();
-        updateTaskCount();
-      });
-      qs(".duration-input").addEventListener("input", updateSpecs);
-      qs(".resolution-select").addEventListener("change", updateSpecs);
-      const assetGrid = qs(".asset-grid");
-      let draggedAsset = null;
-      assetGrid.addEventListener("dragstart", (event) => {
-        draggedAsset = event.target.closest(".asset[data-asset-kind]");
-        if (!draggedAsset || state.workMode !== "references")
-          return event.preventDefault();
-        draggedAsset.classList.add("is-dragging");
-      });
-      assetGrid.addEventListener("dragover", (event) => {
-        const target = event.target.closest(".asset");
-        if (!draggedAsset || !target || target === draggedAsset) return;
-        event.preventDefault();
-        qsa(".asset.is-drag-target").forEach((item) =>
-          item.classList.remove("is-drag-target"),
-        );
-        target.classList.add("is-drag-target");
-      });
-      assetGrid.addEventListener("drop", (event) => {
-        const target = event.target.closest(".asset");
-        if (!draggedAsset || !target || target === draggedAsset) return;
-        event.preventDefault();
-        const rect = target.getBoundingClientRect();
-        const anchor = target.classList.contains("add-asset")
-          ? target
-          : event.clientX > rect.left + rect.width / 2
-            ? target.nextSibling
-            : target;
-        assetGrid.insertBefore(draggedAsset, anchor);
-        refreshAssetLabels();
-        qs(".asset-summary").textContent =
-          "素材顺序已更新 · 官方引用编号已同步重排";
-      });
-      assetGrid.addEventListener("dragend", () => {
-        qsa(".asset.is-dragging,.asset.is-drag-target").forEach((item) =>
-          item.classList.remove("is-dragging", "is-drag-target"),
-        );
-        draggedAsset = null;
-      });
-      const promptInput = qs(".work-prompt");
-      const mentionMenu = qs(".mention-menu");
-      const renderMentionMenu = () => {
-        const cursor = promptInput.selectionStart;
-        const before = promptInput.value.slice(0, cursor);
-        const match = before.match(/@([^\s，。；、]*)$/);
-        if (!match) return mentionMenu.classList.remove("open");
-        refreshAssetLabels();
-        const query = match[1];
-        const assets = [
-          ...qsa(".asset-grid .asset[data-asset-kind]:not(.is-hidden)"),
-        ].filter((asset) => asset.dataset.assetName.includes(query));
-        mentionMenu.innerHTML = assets
-          .map(
-            (asset) =>
-              `<button type="button" data-mention-name="${asset.dataset.assetName}"><span>@${asset.dataset.assetName}</span><small>${asset.dataset.officialLabel}</small></button>`,
-          )
-          .join("");
-        mentionMenu.classList.toggle("open", assets.length > 0);
-      };
-      promptInput.addEventListener("input", () => {
-        updatePromptCount();
-        renderMentionMenu();
-      });
-      mentionMenu.addEventListener("click", (event) => {
-        const option = event.target.closest("[data-mention-name]");
-        if (!option) return;
-        const cursor = promptInput.selectionStart;
-        const before = promptInput.value.slice(0, cursor);
-        const start = before.lastIndexOf("@");
-        promptInput.value = `${promptInput.value.slice(0, start)}@${option.dataset.mentionName} ${promptInput.value.slice(cursor)}`;
-        const nextCursor = start + option.dataset.mentionName.length + 2;
-        promptInput.setSelectionRange(nextCursor, nextCursor);
-        mentionMenu.classList.remove("open");
-        promptInput.focus();
-        updatePromptCount();
-      });
-      qs(".optimize-prompt").addEventListener("click", (event) => {
-        const button = event.currentTarget;
-        const resolvedInstruction = resolveAssetMentions(
-          qs(".work-prompt").value,
-        );
-        button.disabled = true;
-        button.textContent = "AI 助手优化中...";
-        qs(".input-save-state").textContent = "正在应用 H3 官方 Skill";
-        setTimeout(() => {
-          qs(".work-prompt").value =
-            state.workMode === "references"
-              ? `subject_definitions:\n<Subject 1>: The lead character defined by <Picture 1>, preserving facial identity, dark coat, and natural walking posture.\n<Video 1>: Motion and camera-rhythm reference for the continuous street tracking shot.\n\nsummary:\n[reference generation] ${resolvedInstruction}\n\nretention_analysis:\n<Subject 1>: fully_preserved — identity, wardrobe, body proportions, and screen direction remain consistent.\n<Video 1>: attribute_transfer — camera speed, walking cadence, and timing are transferred without copying its scene.\n\ndetailed_description:\n[Shot 1] A low-angle camera tracks steadily along a wet city street. <Subject 1> enters from frame right and walks through warm storefront light. At 00:03.000, the camera eases closer while the coat hem and hair react naturally to the night breeze. Reflections remain physically coherent and the motion cadence follows <Video 1>.\n\noverall_soundscape:\nSynchronized footsteps on wet pavement, distant traffic, soft wind, and restrained city ambience.\n\nnon_diegetic_music:\nMinimal cinematic electronic pulse with a slow build and no dominant melody.`
-              : `integrated_multimodal_description:\nHow the reference pictures align with the target video — <Picture 1> aligns with the 0.00-second mark; <Picture 2> aligns with the 6.00-second mark.\nUser direction resolved to official labels: ${resolvedInstruction}\n[Shot 1] A continuous cinematic tracking shot develops naturally from <Picture 1>. The subject moves through warm storefront light as the camera advances at a steady low angle. At 00:06.000, movement settles precisely into the composition and pose of <Picture 2>.\n\noverall_soundscape:\nSynchronized footsteps, distant traffic, soft night wind, and natural cloth movement.\n\nnon_diegetic_music:\nMinimal cinematic electronic pulse with a gentle six-second rise.`;
-          updatePromptCount();
-          qs(".input-save-state").textContent = "官方 H3 Skill 优化完成";
-          button.disabled = false;
-          button.textContent = "优化提示词";
-        }, 900);
-      });
-      qs(".add-asset").addEventListener("click", (event) => {
-        event.currentTarget.classList.add("filled");
-        event.currentTarget.classList.remove("add-asset");
-        event.currentTarget.dataset.assetKind = "picture";
-        event.currentTarget.dataset.assetName = "补充场景";
-        event.currentTarget.draggable = true;
-        refreshAssetLabels();
-        qs(".asset-summary").textContent = "参考素材 · 图片 3/9 · 视频 1/3";
-      });
-      qs(".reset-params").addEventListener("click", () => {
-        qs(".duration-input").value = "2";
-        qs(".steps-input").value = "8";
-        qs(".seed-input").value = "";
-        qs(".resolution-select").value = "608x352";
-        if (
-          ![...qs(".resolution-select").options].some(
-            (option) => option.value === "608x352",
-          )
-        ) {
-          const option = new Option("0.2MP · 16:9 · 608×352", "608x352");
-          qs(".resolution-select").prepend(option);
-          qs(".resolution-select").value = "608x352";
-        }
-        updateSpecs();
-        qs(".preflight-state").textContent = "已恢复默认参数";
-      });
-      qs(".generate").addEventListener("click", startDemoRun);
-      qs(".preview-copy .play").addEventListener("click", () => {
-        qs(".preview-title").textContent = "正在播放预览";
-        qs(".preview-message").textContent = "点击作品管理可查看全部结果";
-      });
-      let playerPlaying = false;
-      let playerTimer = null;
-      const playerProgress = qs(".player-progress");
-      const updatePlayerTime = () => {
-        const seconds = Math.round(Number(playerProgress.value) * 0.06);
-        qs(".player-time").textContent = `00:0${Math.min(6, seconds)} / 00:06`;
-      };
-      const setPlayerPlaying = (playing) => {
-        playerPlaying = playing;
-        qs(".player-toggle").textContent = playing ? "Ⅱ" : "▶";
-        qs(".player-stage-toggle").textContent = playing ? "Ⅱ" : "▶";
-        clearInterval(playerTimer);
-        if (playing)
-          playerTimer = setInterval(() => {
-            const next = Number(playerProgress.value) + 2;
-            playerProgress.value = next > 100 ? 0 : next;
-            updatePlayerTime();
-            if (next > 100) setPlayerPlaying(false);
-          }, 120);
-      };
-      const closeModal = (modal) => {
-        modal.classList.remove("open");
-        if (modal.classList.contains("player-modal")) setPlayerPlaying(false);
-      };
-      const workItems = [
-        {
-          title: "城市夜景运镜测试",
-          time: "今天 14:28",
-          ratio: "16:9",
-          size: "1056x608",
-          duration: 6,
-          steps: 8,
-          seed: "420219",
-          mode: "references",
-          shape: "landscape",
-          images: 2,
-          videos: 1,
-        },
-        {
-          title: "人物转身首尾帧",
-          time: "今天 13:52",
-          ratio: "9:16",
-          size: "480x864",
-          duration: 5,
-          steps: 12,
-          seed: "随机",
-          mode: "keyframes",
-          shape: "portrait",
-          firstFrame: true,
-          lastFrame: true,
-        },
-        {
-          title: "产品环绕展示",
-          time: "昨天 23:18",
-          ratio: "1:1",
-          size: "512x512",
-          duration: 8,
-          steps: 8,
-          seed: "512884",
-          mode: "references",
-          shape: "square",
-        },
-        {
-          title: "海边逆光慢动作",
-          time: "昨天 21:04",
-          ratio: "4:3",
-          size: "768x576",
-          duration: 6,
-          steps: 12,
-          seed: "随机",
-          mode: "keyframes",
-          shape: "standard",
-        },
-        {
-          title: "舞台灯光转场",
-          time: "昨天 19:42",
-          ratio: "16:9",
-          size: "960x544",
-          duration: 5,
-          steps: 8,
-          seed: "884201",
-          mode: "references",
-          shape: "landscape",
-        },
-        {
-          title: "服装细节推进",
-          time: "昨天 16:19",
-          ratio: "3:4",
-          size: "576x768",
-          duration: 6,
-          steps: 12,
-          seed: "随机",
-          mode: "references",
-          shape: "portrait-34",
-        },
-      ];
-      const restoreWorkAssets = (item) => {
-        const assets = [...qsa(".asset-grid .asset")];
-        assets.forEach((asset) => asset.classList.remove("is-restored"));
-        if (item.mode === "references") {
-          const imageCount = item.images || 2;
-          const videoCount = item.videos || 1;
-          assets[0].textContent = "Picture 1 ✓";
-          assets[1].textContent = imageCount > 1 ? "Picture 2 ✓" : "+";
-          assets[2].textContent = videoCount ? "Video 1 ✓" : "+";
-          assets[0].classList.add("filled", "is-restored");
-          if (imageCount > 1) assets[1].classList.add("filled", "is-restored");
-          if (videoCount) assets[2].classList.add("filled", "is-restored");
-          assets[3].textContent = "+";
-          refreshAssetLabels();
-          qs(".asset-summary").textContent =
-            `已自动回填 · 图片 ${imageCount}/9 · 视频 ${videoCount}/3 · 顺序保持不变`;
-        } else {
-          const hasFirst = item.firstFrame !== false;
-          const hasLast = item.lastFrame !== false;
-          assets[0].textContent = hasFirst ? "首帧 ✓" : "首帧 +";
-          assets[1].textContent = hasLast ? "尾帧 ✓" : "尾帧 +";
-          if (hasFirst) assets[0].classList.add("filled", "is-restored");
-          if (hasLast) assets[1].classList.add("filled", "is-restored");
-          refreshAssetLabels();
-          qs(".asset-summary").textContent =
-            `已自动回填 · 首帧${hasFirst ? "已恢复" : "未设置"} · 尾帧${hasLast ? "已恢复" : "未设置"}`;
-        }
-      };
-      const renderWorks = () => {
-        qs(".works-grid").innerHTML = workItems
-          .map(
-            (item, index) =>
-              `<article class="work-card" data-work-index="${index}"><div class="work-image media-target" data-work-title="${item.title}"><div class="media-shape ${item.shape}"><span class="play">▶</span></div></div><div class="work-info"><strong>${item.title}</strong><small>${item.time} · ${item.ratio} · ${item.duration} 秒</small></div><div class="work-actions"><button type="button" data-card-action="download">下载</button><button type="button" data-card-action="copy">复制提示词</button><button type="button" data-card-action="edit">重新编辑</button><button type="button" data-card-action="delete">删除</button></div></article>`,
-          )
-          .join("");
-      };
-      renderWorks();
-      qs(".works-grid").addEventListener("click", (event) => {
-        const action = event.target.closest("[data-card-action]");
-        if (!action) return;
-        const card = action.closest(".work-card");
-        const item = workItems[Number(card.dataset.workIndex)];
-        if (action.dataset.cardAction === "download") {
-          action.textContent = "已下载";
-        } else if (action.dataset.cardAction === "copy") {
-          action.textContent = "已复制";
-          setTimeout(() => (action.textContent = "复制提示词"), 900);
-        } else if (action.dataset.cardAction === "delete") {
-          card.remove();
-        } else if (action.dataset.cardAction === "edit") {
-          qs(".work-prompt").value =
-            `重新编辑 ${item.title}：保持原主体、构图与声音设计，允许在此继续微调镜头动作。`;
-          qs(".duration-input").value = String(item.duration);
-          qs(".steps-input").value = String(item.steps);
-          qs(".seed-input").value = item.seed === "随机" ? "" : item.seed;
-          if (
-            [...qs(".resolution-select").options].some(
-              (option) => option.value === item.size,
-            )
-          )
-            qs(".resolution-select").value = item.size;
-          setWorkMode(item.mode);
-          restoreWorkAssets(item);
-          updatePromptCount();
-          updateSpecs();
-          qs(".workbench-subtitle").textContent =
-            `对比再生成 · 来源：${item.title}`;
-          setRunStage(
-            "已载入作品状态",
-            "微调参数后可再次生成，新结果将独立保存",
-            0,
-          );
-          show("workbench");
-        }
-      });
-      qsa(".media-target").forEach((target) =>
-        target.addEventListener("dblclick", () => {
-          qs(".player-title").textContent =
-            `${target.dataset.workTitle} · 空格键播放/暂停`;
-          playerProgress.value = "0";
-          updatePlayerTime();
-          qs(".player-modal").classList.add("open");
-          setPlayerPlaying(true);
-        }),
-      );
-      qs(".view-prompt").addEventListener("click", () =>
-        qs(".prompt-modal").classList.add("open"),
-      );
-      qsa(".modal-close").forEach((button) =>
-        button.addEventListener("click", () =>
-          closeModal(button.closest(".modal-layer")),
-        ),
-      );
-      qsa(".modal-layer").forEach((modal) =>
-        modal.addEventListener("click", (event) => {
-          if (event.target === modal) closeModal(modal);
-        }),
-      );
-      qs(".player-toggle").addEventListener("click", () =>
-        setPlayerPlaying(!playerPlaying),
-      );
-      qs(".player-stage-toggle").addEventListener("click", () =>
-        setPlayerPlaying(!playerPlaying),
-      );
-      playerProgress.addEventListener("input", updatePlayerTime);
-      root.addEventListener("keydown", (event) => {
-        if (
-          event.code === "Space" &&
-          qs(".player-modal").classList.contains("open") &&
-          event.target.tagName !== "INPUT"
-        ) {
-          event.preventDefault();
-          setPlayerPlaying(!playerPlaying);
-        }
-        if (event.code === "Escape")
-          qsa(".modal-layer.open").forEach(closeModal);
-      });
-      qs(".delete-work").addEventListener("click", (event) => {
-        event.currentTarget.textContent = "已请求删除";
-        event.currentTarget.disabled = true;
-      });
-      const providerList = qs(".provider-list");
-      const providerHosts = {
-        "OpenAI Responses API": "api.openai.com",
-        "OpenAI Chat Completions API": "api.openai.com",
-        "Azure OpenAI": "YOUR-RESOURCE.openai.azure.com",
-        "DeepSeek · OpenAI 兼容": "api.deepseek.com",
-        "通义千问 DashScope 兼容": "dashscope.aliyuncs.com",
-        SiliconFlow: "api.siliconflow.cn",
-        OpenRouter: "openrouter.ai",
-        Groq: "api.groq.com",
-        "Gemini · OpenAI 兼容": "generativelanguage.googleapis.com",
-        "Ollama / vLLM / LM Studio": "127.0.0.1:11434",
-        "其他 OpenAI 兼容接口": "your-api.example.com",
-      };
-      const providerSuffixes = {
-        "Azure OpenAI": "/openai",
-        "通义千问 DashScope 兼容": "/compatible-mode/v1",
-        Groq: "/openai/v1",
-        "Gemini · OpenAI 兼容": "/v1beta/openai",
-      };
-      const setProviderState = (card, message) => {
-        card.querySelector(".provider-state").textContent = message;
-      };
-      const normalizeProviderUrl = (card) => {
-        const input = card.querySelector('input[aria-label="服务地址"]');
-        const type = card.querySelector(".api-type").value;
-        let raw = input.value.trim().replace(/\/+$/, "");
-        if (!raw) {
-          card.querySelector(".url-preview").textContent =
-            "请输入 IP+端口或域名";
-          return "";
-        }
-        if (!/^https?:\/\//i.test(raw)) {
-          const local =
-            /^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
-              raw,
-            );
-          raw = `${local ? "http" : "https"}://${raw}`;
-        }
-        try {
-          const url = new URL(raw);
-          const suffix = providerSuffixes[type] || "/v1";
-          const path = url.pathname.replace(/\/+$/, "");
-          if (!path.endsWith(suffix)) url.pathname = `${path}${suffix}`;
-          const result = url.toString().replace(/\/$/, "");
-          card.querySelector(".url-preview").textContent =
-            `实际请求地址：${result}`;
-          return result;
-        } catch {
-          card.querySelector(".url-preview").textContent =
-            "地址格式无法识别，请检查 IP、端口或域名";
-          return "";
-        }
-      };
-      qs(".add-provider").addEventListener("click", () => {
-        const card = providerList
-          .querySelector(".provider-card")
-          .cloneNode(true);
-        card.querySelector(".provider-name").textContent =
-          `自定义接口 ${providerList.children.length + 1}`;
-        card.querySelector('input[aria-label="配置名称"]').value =
-          `自定义接口 ${providerList.children.length + 1}`;
-        card.querySelector('input[aria-label="API Key"]').value = "";
-        card.querySelector('input[aria-label="服务地址"]').value = "";
-        normalizeProviderUrl(card);
-        setProviderState(card, "待填写并测试连接");
-        card
-          .querySelector(".toggle")
-          .addEventListener("click", (event) =>
-            event.currentTarget.classList.toggle("off"),
-          );
-        providerList.appendChild(card);
-        card.scrollIntoView({ block: "nearest" });
-      });
-      providerList.addEventListener("change", (event) => {
-        if (!event.target.classList.contains("api-type")) return;
-        const card = event.target.closest(".provider-card");
-        card.querySelector('input[aria-label="服务地址"]').value =
-          providerHosts[event.target.value] || "";
-        normalizeProviderUrl(card);
-        setProviderState(card, "接口类型已更新 · 待测试");
-      });
-      providerList.addEventListener("input", (event) => {
-        if (event.target.getAttribute("aria-label") !== "服务地址") return;
-        normalizeProviderUrl(event.target.closest(".provider-card"));
-      });
-      providerList.addEventListener("click", (event) => {
-        const card = event.target.closest(".provider-card");
-        if (!card) return;
-        if (event.target.closest(".fetch-models")) {
-          setProviderState(card, "正在自动获取模型...");
-          setTimeout(
-            () => setProviderState(card, "已获取 4 个模型 · 勾选 3 个使用"),
-            600,
-          );
-        }
-        if (event.target.closest(".test-provider")) {
-          const endpoint = normalizeProviderUrl(card);
-          setProviderState(
-            card,
-            endpoint ? `正在测试 ${endpoint}...` : "请先填写有效服务地址",
-          );
-          if (!endpoint) return;
-          setTimeout(
-            () => setProviderState(card, "连接正常 · 延迟 428 ms"),
-            700,
-          );
-        }
-        if (event.target.closest(".save-provider")) {
-          const name =
-            card.querySelector('input[aria-label="配置名称"]').value.trim() ||
-            "未命名接口";
-          card.querySelector(".provider-name").textContent = name;
-          setProviderState(card, "配置已保存 · 可用于提示词优化");
-        }
-        if (event.target.closest(".delete-provider")) {
-          if (providerList.children.length > 1) card.remove();
-          else setProviderState(card, "至少保留一个 API 配置");
-        }
-      });
-      qsa(".toggle").forEach((toggle) =>
-        toggle.addEventListener("click", () => toggle.classList.toggle("off")),
-      );
-      qsa(".choice:not(.theme-choice) button").forEach((btn) =>
-        btn.addEventListener("click", () => {
-          btn.parentElement
-            .querySelectorAll("button")
-            .forEach((item) => item.classList.toggle("active", item === btn));
-        }),
-      );
-      const render = () => {
-        root.style.setProperty("--mm-radius", state.radius + "px");
-        root.style.setProperty(
-          "--mm-gap",
-          state.density === "紧凑" ? "10px" : "14px",
-        );
-        setTheme(state.theme);
-      };
-      updatePromptCount();
-      updateSpecs();
-      render();
-      if (globalThis.Tweak) {
-        const tweak = new Tweak({ container: root, onChange: render });
-        tweak.addSelect(state, "theme", {
-          label: "主题",
-          options: [
-            { label: "象牙白", value: "ivory" },
-            { label: "星夜黑", value: "night" },
-            { label: "醇享白", value: "pure" },
-          ],
-          reference: "theme",
-        });
-        tweak.addSelect(state, "density", {
-          label: "界面密度",
-          options: ["标准", "紧凑"],
-          reference: "density",
-        });
-        tweak.addSlider(state, "radius", {
-          label: "圆角",
-          min: 4,
-          max: 12,
-          unit: "px",
-          reference: "--mm-radius",
-        });
-      }
-    })();
-  </script>
   <script type="module" src="./demo-runtime.js"></script>
 </div>
 </body></html>

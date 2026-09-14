@@ -10,9 +10,9 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "MiniMax H3",
-        "width": 1280,
-        "height": 820,
+        "title": "MiniMax H3 控制面板",
+        "width": 980,
+        "height": 720,
         "minWidth": 560,
         "minHeight": 520,
         "resizable": true,

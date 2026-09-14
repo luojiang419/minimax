@@ -38,7 +38,7 @@ const els = {
   worksCountText: document.querySelector("#worksCountText"),
   settingsBtn: document.querySelector("#settingsBtn"),
   settingsCloseBtn: document.querySelector("#settingsCloseBtn"),
-  settingsPage: document.querySelector('[data-page="settings"]'),
+  settingsPage: document.querySelector("#settingsPage"),
   closeBehaviorSelect: document.querySelector("#closeBehaviorSelect"),
   settingsState: document.querySelector("#settingsState"),
   vramReserveSelect: document.querySelector("#vramReserveSelect"),
@@ -175,8 +175,6 @@ function renderStatus(status) {
           ? "服务运行中"
           : "Web 已运行";
   els.statusPill.classList.toggle("running", status.running);
-  document.querySelector(".service-indicator")?.classList.toggle("running", status.running);
-  document.querySelector(".dock")?.classList.toggle("running", status.running);
   els.pidText.textContent = `PID：${status.pid ?? "-"}`;
   els.addressText.textContent = status.web_url;
   els.messageText.textContent = backendFailed
@@ -404,32 +402,11 @@ async function refreshSettings() {
 }
 
 function openSettings() {
-  showPage("settings");
+  els.settingsPage.hidden = false;
 }
 
 function closeSettings() {
-  showPage("overview");
-}
-
-function showPage(route) {
-  const target = document.querySelector(`[data-page="${route}"]`);
-  if (!target) return;
-  document.querySelectorAll("[data-page]").forEach((page) => page.classList.toggle("active", page === target));
-  document.querySelectorAll("[data-route]").forEach((button) => {
-    const active = button.dataset.route === route;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-current", active ? "page" : "false");
-  });
-  localStorage.setItem("minimax-route", route);
-  document.querySelector(".page-host")?.scrollTo({ top: 0 });
-}
-
-function setTheme(theme) {
-  const supported = new Set(["ivory", "night", "pure"]);
-  const next = supported.has(theme) ? theme : "night";
-  document.documentElement.dataset.theme = next;
-  document.querySelector("#themeSelect").value = next;
-  localStorage.setItem("minimax-theme", next);
+  els.settingsPage.hidden = true;
 }
 
 async function runCommand(command) {
@@ -509,7 +486,7 @@ async function clearDiskCache() {
 els.startBtn.addEventListener("click", () => runCommand("start_service"));
 els.stopBtn.addEventListener("click", () => runCommand("stop_service"));
 els.restartBtn.addEventListener("click", () => runCommand("restart_service"));
-els.openBtn.addEventListener("click", () => showPage("workbench"));
+els.openBtn.addEventListener("click", () => invoke("open_workbench"));
 els.canvasBtn.addEventListener("click", async () => {
   els.canvasBtn.disabled = true;
   try {
@@ -538,8 +515,9 @@ els.freeCacheBtn.addEventListener("click", freeBackendCache);
 els.clearCacheBtn.addEventListener("click", clearDiskCache);
 els.settingsBtn.addEventListener("click", openSettings);
 els.settingsCloseBtn.addEventListener("click", closeSettings);
-document.querySelectorAll("[data-route]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.route)));
-document.querySelector("#themeSelect").addEventListener("change", (event) => setTheme(event.target.value));
+els.settingsPage.addEventListener("click", (event) => {
+  if (event.target === els.settingsPage) closeSettings();
+});
 els.copyBtn.addEventListener("click", async () => {
   const text = latestStatus?.web_url || "http://127.0.0.1:7860";
   await navigator.clipboard.writeText(text);
@@ -648,8 +626,6 @@ els.nsfwProfileSelect.addEventListener("change", async () => {
   }
 });
 
-setTheme(localStorage.getItem("minimax-theme") || "night");
-showPage(localStorage.getItem("minimax-route") || "overview");
 refreshStatus();
 refreshApiStatus();
 refreshResourceStatus();

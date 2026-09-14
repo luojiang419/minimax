@@ -21,9 +21,12 @@ outputs/
 vendor/
 models/
 control-panel/node_modules/
+desktop-workbench/node_modules/
 
 # Build outputs
 control-panel/src-tauri/target/
+desktop-workbench/src-tauri/target/
+desktop-workbench/src-tauri/gen/
 android-app/.gradle/
 android-app/**/build/
 release/

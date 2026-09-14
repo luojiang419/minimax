@@ -2,11 +2,11 @@
 
 # 014 MiniMax H3 一体化桌面软件
 
-- 当前状态：一体化桌面壳与真实工作台核心链路已落地；阶段 2 进行中
-- 下一步：实现 `@` 稳定素材引用和缩略图接口，随后将 `/api/works` 作品管理、播放器和重新编辑迁入桌面窗口
+- 当前状态：轻量控制面板与一体化工作台已拆分为两个独立 Tauri 应用；工作台核心生成链路已落地，阶段 2 进行中
+- 下一步：完成双应用 release 编译和并行运行验证；随后实现 `@` 稳定素材引用和缩略图接口，并迁移作品管理
 - TODO：工作台仍需 `@` 菜单、素材显示名称/替换、后台缩略图和更完整的阶段进度；阶段 1 尚需自动启动设置与原生窗口视觉验证
 - 最近验证：两份桌面 JS 语法检查通过；相关后端 API/上传测试 17/17 通过；Tauri Rust 测试 6/6 通过；Tauri dev 编译并启动成功；全量 `unittest` 109 项中 102 项通过，7 项既有失败集中于 NSFW 工作流节点编号和旧 Web 静态版本断言，与本次 CORS/桌面工作台改动无关
-- branch/commit：`feat/minimax-h3-desktop` / `0bb574c`；本轮工作台模块待提交
+- branch/commit：`feat/minimax-h3-desktop` / `635a453`；双应用拆分待提交
 - 阻塞：无
 - 视觉原型：`C:\Users\jiang\.codex\visualizations\2026\09\14\01a09d66-a19e-7092-aff4-4af2493bfd8e\minimax-desktop-plan.html`
 
@@ -27,6 +27,12 @@
 - 官方 H3 Skill 来源：`E:\APP\SHIYIN-AI\skills\video-prompt-polish\minimax-h3\`，上游为 `MiniMax-AI/MiniMax-H3/skills/h3-prompt-writing/`。
 
 ## 总体架构
+
+### 双应用职责
+
+- `control-panel/`：保留原轻量控制面板，只负责服务启停、状态、资源、缓存、目录、日志、托盘和基础性能设置。
+- `desktop-workbench/`：一体化工作台，包含概览、生成、任务、作品与完整设置，并可自动启动本地生成服务。
+- 两者使用不同 package 名、Tauri identifier、可执行文件名和设置文件，可同时运行；共同控制同一个 Web/ComfyUI 服务并共享服务日志和生成数据。
 
 ### 桌面壳
 

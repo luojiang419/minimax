@@ -19,6 +19,9 @@ const runtime = {
   serviceStatus: null,
   apiStatus: null,
   resources: null,
+  settings: null,
+  taskStateInitialized: false,
+  activeJobIds: new Set(),
 };
 
 function showPage(name) {
@@ -141,7 +144,7 @@ async function loadConfig() {
   config.resolutions.forEach((name) => select.add(new Option(name, name)));
   select.value = config.defaults.resolution;
   qs(".duration-input").value = config.defaults.duration;
-  qs(".steps-input").value = config.acceleration_mode.startsWith("turbo") ? 8 : config.defaults.steps;
+  qs(".steps-input").value = config.acceleration_mode.startsWith("turbo") ? 8 : (runtime.settings?.default_steps || config.defaults.steps);
   qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
   const outputs = qsa('.parameter-row output');
   const accelerationOutput = outputs.find((item) => item.parentElement?.firstElementChild?.textContent === "加速方案");
@@ -220,9 +223,13 @@ async function submitGeneration() {
   if (!prompt) return setPreview("无法提交", "请输入提示词");
   if (runtime.mode === "references" && !runtime.files.length) return setPreview("无法提交", "请添加至少一个参考素材");
   try {
-    const preflight = await api("/api/preflight");
-    qs(".preflight-state").textContent = preflight.summary;
-    if (!preflight.ok && !window.confirm(`${preflight.summary}\n\n仍要继续提交吗？`)) return;
+    if (runtime.settings?.preflight_enabled !== false) {
+      const preflight = await api("/api/preflight");
+      qs(".preflight-state").textContent = preflight.summary;
+      if (!preflight.ok && !window.confirm(`${preflight.summary}\n\n仍要继续提交吗？`)) return;
+    } else {
+      qs(".preflight-state").textContent = "资源检查已关闭";
+    }
     const body = new FormData();
     body.append("mode", runtime.mode);
     body.append("prompt", prompt);
@@ -252,6 +259,12 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   const items = data.items || [];
+  if (runtime.taskStateInitialized && runtime.settings?.free_gpu_cache_after_task) {
+    const completed = items.some((job) => job.status === "done" && runtime.activeJobIds.has(job.id));
+    if (completed) invoke("free_backend_cache").catch(() => {});
+  }
+  runtime.activeJobIds = new Set(items.filter((job) => ["queued", "running"].includes(job.status)).map((job) => job.id));
+  runtime.taskStateInitialized = true;
   const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed]));
   const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
   qs(".task-count").textContent = "最近100";
@@ -669,6 +682,64 @@ function bindDesktopCommands() {
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => invoke("free_backend_cache").then(refreshOverview));
 }
 
+function setToggleState(toggle, enabled) {
+  toggle.classList.toggle("off", !enabled);
+  toggle.setAttribute("aria-pressed", String(enabled));
+}
+
+function renderPerformanceSettings(settings) {
+  runtime.settings = settings;
+  qs(".performance-acceleration").value = settings.acceleration_mode;
+  qs(".performance-default-steps").value = String(settings.default_steps);
+  qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
+  qs(".performance-nsfw-profile").value = settings.nsfw_profile;
+  setToggleState(qs(".performance-preflight"), settings.preflight_enabled);
+  setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
+  setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
+  const turbo = settings.acceleration_mode.startsWith("turbo");
+  qs(".steps-input").disabled = turbo;
+  qs(".steps-input").value = turbo ? 8 : settings.default_steps;
+  qs(".performance-settings-state").textContent = "已保存";
+}
+
+async function loadPerformanceSettings() {
+  try {
+    renderPerformanceSettings(await invoke("get_panel_settings"));
+  } catch (error) {
+    qs(".performance-settings-state").textContent = "读取失败";
+  }
+}
+
+async function savePerformanceSetting(control, command, args) {
+  control.disabled = true;
+  qs(".performance-settings-state").textContent = "保存中";
+  try {
+    renderPerformanceSettings(await invoke(command, args));
+  } catch (error) {
+    qs(".performance-settings-state").textContent = "保存失败";
+    await loadPerformanceSettings();
+  } finally {
+    control.disabled = false;
+  }
+}
+
+function bindPerformanceSettings() {
+  const acceleration = qs(".performance-acceleration");
+  const steps = qs(".performance-default-steps");
+  const preflight = qs(".performance-preflight");
+  const vram = qs(".performance-vram-reserve");
+  const freeCache = qs(".performance-free-cache");
+  const nsfw = qs(".performance-nsfw");
+  const profile = qs(".performance-nsfw-profile");
+  acceleration.addEventListener("change", () => savePerformanceSetting(acceleration, "set_acceleration_mode", { mode: acceleration.value }));
+  steps.addEventListener("change", () => savePerformanceSetting(steps, "set_default_steps", { steps: Number(steps.value) }));
+  preflight.addEventListener("click", () => savePerformanceSetting(preflight, "set_preflight_enabled", { enabled: preflight.classList.contains("off") }));
+  vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));
+  freeCache.addEventListener("click", () => savePerformanceSetting(freeCache, "set_free_gpu_cache_after_task", { enabled: freeCache.classList.contains("off") }));
+  nsfw.addEventListener("click", () => savePerformanceSetting(nsfw, "set_nsfw_enabled", { enabled: nsfw.classList.contains("off") }));
+  profile.addEventListener("change", () => savePerformanceSetting(profile, "set_nsfw_profile", { profile: profile.value }));
+}
+
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
 
 function assistantElements() {
@@ -821,9 +892,10 @@ intercept(qs(".refresh-tasks"), loadTasks);
 installAssetPicker();
 bindDesktopCommands();
 bindInterface();
+bindPerformanceSettings();
 bindAssistantSettings();
 bindWorkViewer();
-Promise.allSettled([loadConfig(), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);
+Promise.allSettled([loadPerformanceSettings().then(loadConfig), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);
 setInterval(refreshOverview, 3000);
 setInterval(() => loadTasks().catch(() => {}), 3000);
 setInterval(() => loadTodayCompleted().catch(() => {}), 30000);

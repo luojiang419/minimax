@@ -89,6 +89,9 @@ struct PanelSettings {
     close_behavior: String,
     acceleration_mode: String,
     sage_attention_enabled: bool,
+    default_steps: u32,
+    preflight_enabled: bool,
+    free_gpu_cache_after_task: bool,
     nsfw_enabled: bool,
     nsfw_profile: String,
     #[serde(alias = "vram_headroom_gb")]
@@ -101,6 +104,9 @@ impl Default for PanelSettings {
             close_behavior: CLOSE_TO_TRAY.to_string(),
             acceleration_mode: "sage_attention".to_string(),
             sage_attention_enabled: true,
+            default_steps: 12,
+            preflight_enabled: true,
+            free_gpu_cache_after_task: false,
             nsfw_enabled: false,
             nsfw_profile: "aftermidnight".to_string(),
             vram_reserve_gb: 2.0,
@@ -155,7 +161,9 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
         let tools_dir = root.join("runtime").join("ffmpeg");
         if tools_dir.is_dir() {
             let mut paths = vec![tools_dir];
-            paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+            paths.extend(std::env::split_paths(
+                &std::env::var_os("PATH").unwrap_or_default(),
+            ));
             let path = std::env::join_paths(paths)
                 .map_err(|err| format!("配置内置工具路径失败：{err}"))?;
             command.env("PATH", path);
@@ -1052,6 +1060,9 @@ fn load_settings() -> PanelSettings {
     if !valid_vram_reserve(settings.vram_reserve_gb) {
         settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
     }
+    if !matches!(settings.default_steps, 8 | 12 | 16) {
+        settings.default_steps = PanelSettings::default().default_steps;
+    }
     if !valid_nsfw_profile(&settings.nsfw_profile) {
         settings.nsfw_profile = PanelSettings::default().nsfw_profile;
     }
@@ -1327,6 +1338,9 @@ mod tests {
         assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
         assert_eq!(settings.acceleration_mode, "sage_attention");
         assert!(settings.sage_attention_enabled);
+        assert_eq!(settings.default_steps, 12);
+        assert!(settings.preflight_enabled);
+        assert!(!settings.free_gpu_cache_after_task);
         assert!(!settings.nsfw_enabled);
         assert_eq!(settings.nsfw_profile, "aftermidnight");
         assert_eq!(settings.vram_reserve_gb, 2.0);

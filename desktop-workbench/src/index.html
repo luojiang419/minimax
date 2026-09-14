@@ -2046,7 +2046,7 @@
                 <h2>生成性能</h2>
                 <p>配置加速方案、显存预算和内容模型</p>
               </div>
-              <span class="badge">重启后生效 1 项</span>
+              <span class="badge performance-settings-state">正在读取</span>
             </div>
             <section class="settings-section">
               <h2>推理</h2>
@@ -2057,11 +2057,11 @@
                     >新提交任务使用所选方案，已排队任务保留提交时配置</small
                   >
                 </div>
-                <select>
-                  <option>Turbo 8-step + SageAttention</option>
-                  <option>Turbo 8-step LoRA</option>
-                  <option>SageAttention</option>
-                  <option>标准 Attention</option>
+                <select class="performance-acceleration">
+                  <option value="turbo_8step_sage">Turbo 8-step + SageAttention</option>
+                  <option value="turbo_8step">Turbo 8-step LoRA</option>
+                  <option value="sage_attention">SageAttention</option>
+                  <option value="standard">标准 Attention</option>
                 </select>
               </div>
               <div class="setting">
@@ -2069,10 +2069,10 @@
                   <strong>默认采样步数</strong
                   ><small>Turbo 固定 8 步；其他方案作为工作台默认值</small>
                 </div>
-                <select>
-                  <option>12 Steps</option>
-                  <option>8 Steps</option>
-                  <option>16 Steps</option>
+                <select class="performance-default-steps">
+                  <option value="12">12 Steps</option>
+                  <option value="8">8 Steps</option>
+                  <option value="16">16 Steps</option>
                 </select>
               </div>
               <div class="setting">
@@ -2081,7 +2081,7 @@
                   ><small>提交前检查空闲显存和系统内存，避免已知失败</small>
                 </div>
                 <button
-                  class="toggle"
+                  class="toggle performance-preflight"
                   type="button"
                   aria-label="生成前资源检查"
                 ></button>
@@ -2094,12 +2094,12 @@
                   <strong>办公显存预留</strong
                   ><small>限制模型预算并为桌面和其他 GPU 软件保留空间</small>
                 </div>
-                <select>
-                  <option>2 GB · 办公推荐</option>
-                  <option>0 GB · 完全放开</option>
-                  <option>1 GB · 性能优先</option>
-                  <option>3 GB · 多任务优先</option>
-                  <option>4 GB · 流畅优先</option>
+                <select class="performance-vram-reserve">
+                  <option value="2">2 GB · 办公推荐</option>
+                  <option value="0">0 GB · 完全放开</option>
+                  <option value="1">1 GB · 性能优先</option>
+                  <option value="3">3 GB · 多任务优先</option>
+                  <option value="4">4 GB · 流畅优先</option>
                 </select>
               </div>
               <div class="setting">
@@ -2108,7 +2108,7 @@
                   ><small>降低空闲显存占用，会增加下一次模型恢复时间</small>
                 </div>
                 <button
-                  class="toggle"
+                  class="toggle performance-free-cache"
                   type="button"
                   aria-label="完成后释放 GPU 缓存"
                 ></button>
@@ -2122,7 +2122,7 @@
                   ><small>默认关闭；开启后仅在匹配任务中按需加载</small>
                 </div>
                 <button
-                  class="toggle"
+                  class="toggle performance-nsfw"
                   type="button"
                   aria-label="启用 NSFW 模型"
                 ></button>
@@ -2132,10 +2132,10 @@
                   <strong>模型方案</strong
                   ><small>选择与生成模式兼容的内容模型</small>
                 </div>
-                <select>
-                  <option>AfterMidnight v1.2 · Ref2VA</option>
-                  <option>NaughtyTimes v3 · 标准编码器</option>
-                  <option>NaughtyTimes + Heretic · 实验</option>
+                <select class="performance-nsfw-profile">
+                  <option value="aftermidnight">AfterMidnight v1.2 · Ref2VA</option>
+                  <option value="naughtytimes_standard">NaughtyTimes v3 · 标准编码器</option>
+                  <option value="naughtytimes">NaughtyTimes + Heretic · 实验</option>
                 </select>
               </div>
             </section>

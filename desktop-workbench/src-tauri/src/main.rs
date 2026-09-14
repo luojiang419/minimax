@@ -197,6 +197,9 @@ struct PanelSettings {
     close_behavior: String,
     acceleration_mode: String,
     sage_attention_enabled: bool,
+    default_steps: u32,
+    preflight_enabled: bool,
+    free_gpu_cache_after_task: bool,
     nsfw_enabled: bool,
     nsfw_profile: String,
     #[serde(alias = "vram_headroom_gb")]
@@ -209,6 +212,9 @@ impl Default for PanelSettings {
             close_behavior: CLOSE_TO_TRAY.to_string(),
             acceleration_mode: "sage_attention".to_string(),
             sage_attention_enabled: true,
+            default_steps: 12,
+            preflight_enabled: true,
+            free_gpu_cache_after_task: false,
             nsfw_enabled: false,
             nsfw_profile: "aftermidnight".to_string(),
             vram_reserve_gb: 2.0,
@@ -615,6 +621,47 @@ fn set_vram_reserve(
         .map_err(|_| "设置状态锁定失败".to_string())?;
     let mut next = settings.clone();
     next.vram_reserve_gb = reserve_gb;
+    save_settings(&next)?;
+    *settings = next;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_default_steps(
+    steps: u32,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !matches!(steps, 8 | 12 | 16) {
+        return Err("默认采样步数仅支持 8、12 或 16".to_string());
+    }
+    update_settings(settings, |next| next.default_steps = steps)
+}
+
+#[tauri::command]
+fn set_preflight_enabled(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    update_settings(settings, |next| next.preflight_enabled = enabled)
+}
+
+#[tauri::command]
+fn set_free_gpu_cache_after_task(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    update_settings(settings, |next| next.free_gpu_cache_after_task = enabled)
+}
+
+fn update_settings(
+    settings: tauri::State<SettingsState>,
+    update: impl FnOnce(&mut PanelSettings),
+) -> Result<PanelSettings, String> {
+    let mut settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?;
+    let mut next = settings.clone();
+    update(&mut next);
     save_settings(&next)?;
     *settings = next;
     Ok(settings.clone())
@@ -1134,7 +1181,7 @@ fn service_log_path(root: &Path) -> PathBuf {
 }
 
 fn settings_path(root: &Path) -> PathBuf {
-    root.join("config").join("workbench-settings.json")
+    root.join("config").join("control-panel-settings.json")
 }
 
 fn load_settings() -> PanelSettings {
@@ -1166,6 +1213,9 @@ fn load_settings() -> PanelSettings {
     );
     if !valid_vram_reserve(settings.vram_reserve_gb) {
         settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
+    }
+    if !matches!(settings.default_steps, 8 | 12 | 16) {
+        settings.default_steps = PanelSettings::default().default_steps;
     }
     if !valid_nsfw_profile(&settings.nsfw_profile) {
         settings.nsfw_profile = PanelSettings::default().nsfw_profile;
@@ -1389,6 +1439,9 @@ fn main() {
             set_nsfw_enabled,
             set_nsfw_profile,
             set_vram_reserve,
+            set_default_steps,
+            set_preflight_enabled,
+            set_free_gpu_cache_after_task,
             fetch_assistant_models,
             test_assistant_connection
         ])
@@ -1410,6 +1463,9 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         let mut settings = PanelSettings::default();
+        settings.default_steps = 16;
+        settings.preflight_enabled = false;
+        settings.free_gpu_cache_after_task = true;
         save_settings_at(&path, &settings).unwrap();
         let reader_path = path.clone();
         let reader = std::thread::spawn(move || {
@@ -1431,6 +1487,9 @@ mod tests {
         let saved: PanelSettings =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
+        assert_eq!(saved.default_steps, 16);
+        assert!(!saved.preflight_enabled);
+        assert!(saved.free_gpu_cache_after_task);
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
     }
@@ -1444,6 +1503,9 @@ mod tests {
         assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
         assert_eq!(settings.acceleration_mode, "sage_attention");
         assert!(settings.sage_attention_enabled);
+        assert_eq!(settings.default_steps, 12);
+        assert!(settings.preflight_enabled);
+        assert!(!settings.free_gpu_cache_after_task);
         assert!(!settings.nsfw_enabled);
         assert_eq!(settings.nsfw_profile, "aftermidnight");
         assert_eq!(settings.vram_reserve_gb, 2.0);

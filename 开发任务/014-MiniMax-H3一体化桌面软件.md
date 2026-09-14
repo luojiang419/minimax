@@ -5,8 +5,8 @@
 - 当前状态：轻量控制面板与一体化工作台为两个独立 Tauri 应用；作品视频缩略图、详情选中和全屏播放器已接入真实作品数据，工作台可随全屏视口纵向伸缩
 - 下一步：重启原生 Tauri 窗口复查不同画幅作品的全屏播放；随后实现 `@` 稳定素材引用和后台缩略图接口
 - TODO：工作台仍需 `@` 菜单、素材显示名称/替换、后台缩略图和更完整的阶段进度；阶段 1 尚需自动启动设置与原生窗口视觉验证
-- 最近验证：桌面静态回归测试 4/4 与 `node --check` 通过；浏览器使用真实 MP4 验证作品选中、双击打开播放器、播放时间推进及 Escape 清理媒体均成功；`cargo check --release` 通过；当前 release 程序占用 exe，完整 release 覆盖构建待重启后执行
-- branch/commit：`feat/minimax-h3-desktop` / `b01f7ab`；本次播放器修复待提交
+- 最近验证：桌面静态回归测试 4/4 与 `node --check` 通过；浏览器使用真实 MP4 验证作品选中、双击打开播放器、播放时间推进及 Escape 清理媒体均成功；最新工作台 release 完整构建成功并重新启动
+- branch/commit：`feat/minimax-h3-desktop` / `498fe87`
 - 阻塞：无
 - 视觉原型：`C:\Users\jiang\.codex\visualizations\2026\09\14\01a09d66-a19e-7092-aff4-4af2493bfd8e\minimax-desktop-plan.html`
 

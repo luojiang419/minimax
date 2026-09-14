@@ -2,11 +2,11 @@
 
 # 014 MiniMax H3 一体化桌面软件
 
-- 当前状态：规划已确认，尚未开始真实功能开发
-- 下一步：新窗口读取本文件，核对 Git 状态后创建适合本任务的 feature branch；先完成一体化桌面壳与四页导航，再按本文阶段顺序实现
-- TODO：见“实施阶段与 TODO”，当前全部待开发
-- 最近验证：交互原型已完成 HTML 渲染与 JavaScript 语法检查；项目代码未因本规划修改
-- branch/commit：当前基线 `feat/windows-offline-installer` / `be71eeb`；新功能分支尚未创建
+- 当前状态：真实开发已开始；一体化 Tauri 桌面壳、四页路由、底部 Dock 和三主题已落地，阶段 1 进行中
+- 下一步：把 `web/index.html`、`web/app.js` 的生成表单、任务轮询和作品数据按现有 API 迁入 `control-panel/src`，移除迁移期“打开现有生成界面”入口；随后完成桌面视觉与托盘恢复检查
+- TODO：阶段 1 尚需完成统一工作台内容、自动启动设置与原生窗口视觉验证；其余见“实施阶段与 TODO”
+- 最近验证：`node --check src/main.js` 通过；`cargo test` 6/6 通过；Tauri dev 编译并启动成功；DOM 查询 ID 完整性检查通过；本机自动化未暴露原生 Tauri 窗口，尚无截图级视觉结论
+- branch/commit：`feat/minimax-h3-desktop`；尚未提交
 - 阻塞：无
 - 视觉原型：`C:\Users\jiang\.codex\visualizations\2026\09\14\01a09d66-a19e-7092-aff4-4af2493bfd8e\minimax-desktop-plan.html`
 
@@ -318,12 +318,12 @@ API Key 不得提交到 Git，不得写入前端静态文件；真实实现优�
 
 ### 阶段 1：基线与一体化桌面壳
 
-- [ ] 核对当前分支、dirty 状态、现有测试与桌面启动方式。
-- [ ] 创建本任务 feature branch。
-- [ ] 确定统一前端目录和资源加载策略。
+- [x] 核对当前分支、dirty 状态、现有测试与桌面启动方式。
+- [x] 创建本任务 feature branch。
+- [x] 确定统一前端目录和资源加载策略（沿用 `control-panel/src` 原生前端，由 Tauri 直接加载）。
 - [ ] 合并 Tauri 控制与 Web 页面入口。
-- [ ] 实现顶部栏、四页路由和固定底部 Dock。
-- [ ] 实现三主题令牌和持久化。
+- [x] 实现顶部栏、四页路由和固定底部 Dock。
+- [x] 实现三主题令牌和持久化。
 - [ ] 验证服务启动、页面切换、托盘和窗口恢复。
 
 ### 阶段 2：工作台与任务
@@ -419,4 +419,3 @@ API Key 不得提交到 Git，不得写入前端静态文件；真实实现优�
 3. 创建本任务 feature branch。
 4. 从“阶段 1：基线与一体化桌面壳”继续。
 5. 每完成一个可独立验证的阶段，更新同一文档并执行匹配风险的验证。
-

@@ -1,19 +1,3507 @@
-<!doctype html><html lang="zh-CN" data-theme="night"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MiniMax H3</title><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./workbench.css"></head><body>
-<div class="app-shell"><header class="titlebar"><div class="brand"><span class="brand-mark">H3</span><strong>MiniMax H3</strong></div><div class="title-actions"><div class="service-indicator"><i></i><span id="statusPill">读取状态中</span></div><select id="themeSelect" aria-label="界面主题"><option value="ivory">象牙白</option><option value="night">星夜黑</option><option value="pure">醇享白</option></select><button id="settingsBtn" class="icon-button" title="设置">⚙</button></div></header>
-<main class="page-host">
-<section class="page active" data-page="overview"><div class="page-head"><div><h1>概览</h1><p>服务运行、任务与系统资源</p></div></div><div class="overview-grid">
-<section class="panel service-panel"><div class="panel-title"><span>服务控制</span><small id="pidText">PID：-</small></div><div class="hero-status"><div><strong id="readyText">正在连接</strong><p id="messageText">正在连接控制面板后端...</p></div><span id="uptimeText">运行：-</span></div><div class="address" id="addressText">http://127.0.0.1:7860</div><div class="actions"><button id="startBtn">启动</button><button id="stopBtn" class="secondary">停止</button><button id="restartBtn" class="secondary">重启</button><button id="openBtn" class="secondary">打开工作台</button><button id="canvasBtn" class="secondary">打开画布</button></div><div class="actions compact"><button id="copyBtn" class="ghost">复制地址</button><button id="outputDirBtn" class="ghost">打开生成目录</button><button id="logBtn" class="ghost">打开日志</button><button id="freeCacheBtn" class="ghost">释放后端缓存</button></div></section>
-<section class="panel health-panel"><div class="panel-title"><span>运行状态</span><small>实时</small></div><div class="health-list"><div><span>H3 节点</span><strong id="nodesText">-</strong></div><div><span>托管状态</span><strong id="managedText">-</strong></div><div><span>任务队列</span><strong id="queueText">-</strong></div><div><span>作品总数</span><strong id="worksCountText">-</strong></div></div></section></div>
-<section class="panel resource-panel"><div class="panel-title"><span>系统资源</span><small id="resourceTime">等待刷新</small></div><div class="resource-grid"><div class="meter"><span>CPU</span><strong id="cpuText">-</strong><div><i id="cpuBar"></i></div></div><div class="meter"><span>内存</span><strong id="memoryText">-</strong><div><i id="memoryBar"></i></div></div><div class="meter"><span>磁盘</span><strong id="diskText">-</strong><div><i id="diskBar"></i></div></div><div class="meter"><span>GPU / 显存</span><strong id="gpuText">-</strong><div><i id="gpuBar"></i></div></div></div></section><section class="panel links-panel"><div class="panel-title"><span>可用地址</span><small>局域网访问需放行防火墙</small></div><div id="addressList" class="address-list"></div></section></section>
-<section class="page" data-page="workbench"><div class="page-head"><div><h1>工作台</h1><p id="workbenchStatus">正在读取生成配置</p></div></div><div class="workbench-layout">
-<section class="rail input-rail"><div class="rail-head">创作输入</div><div class="rail-scroll"><div class="mode-switch"><button class="active" data-generate-mode="references">多参考素材</button><button data-generate-mode="keyframes">首尾帧</button></div><div id="referenceAssets"><div class="asset-head"><span>参考素材</span><small id="assetCount">图片 0/9 · 视频 0/3</small></div><div id="assetQueue" class="asset-queue"></div><button id="addAssetsBtn" class="secondary wide">添加图片或视频</button><input id="assetFiles" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,.mov" multiple hidden></div><div id="keyframeAssets" hidden><div class="keyframe-grid"><label>首帧<input id="firstFrameDesktop" type="file" accept="image/png,image/jpeg,image/webp"></label><label>尾帧<input id="lastFrameDesktop" type="file" accept="image/png,image/jpeg,image/webp"></label></div></div><label class="prompt-label">提示词<textarea id="promptDesktop" rows="9" placeholder="描述画面、镜头、动作和音效。"></textarea></label></div></section>
-<section class="canvas output-canvas"><video id="outputVideo" controls playsinline hidden></video><div id="outputState"><strong>输出预览</strong><span>提交任务后会在这里持续显示状态</span></div><a id="outputDownload" hidden>下载视频</a></section>
-<section class="rail params-rail"><div class="rail-tabs"><button class="active" data-workbench-tab="params">生成参数</button><button data-workbench-tab="tasks">生成任务 <small>100</small></button></div><div id="paramsPane" class="right-pane active"><div class="params-scroll"><label class="parameter-row"><span>生成模式</span><output id="modeSummary">多参考素材</output></label><label class="parameter-row"><span>分辨率</span><select id="resolutionDesktop"></select></label><label class="parameter-row"><span>时长</span><input id="durationDesktop" type="number" min="1" max="15" step="0.5" value="2"></label><label class="parameter-row"><span>输出帧数</span><output id="frameCount">56 帧</output></label><label class="parameter-row"><span>Steps</span><input id="stepsDesktop" type="number" min="4" step="1" value="12"></label><label class="parameter-row"><span>Seed</span><input id="seedDesktop" inputmode="numeric" placeholder="留空随机"></label><div id="engineSummary" class="engine-note">正在读取当前引擎配置</div></div><footer class="generate-footer"><div id="preflightSummary">提交前将检查系统资源</div><button id="generateDesktop" class="wide">开始生成</button></footer></div><div id="tasksPane" class="right-pane"><div id="taskList" class="task-list"><span class="muted">正在读取任务历史</span></div></div></section>
-</div></section>
-<section class="page" data-page="works"><div class="page-head"><div><h1>作品管理</h1><p>读取本地生成记录并管理作品</p></div><button id="refreshWorksShell" class="secondary">刷新</button></div><div id="worksShell" class="works-empty">服务连接后将在此读取真实作品。</div></section>
-<section class="page" data-page="settings"><div class="page-head"><div><h1>设置</h1><p>运行、性能、存储、窗口与外观</p></div><small id="settingsState">读取设置中</small></div><div class="settings-layout"><nav class="settings-nav"><button class="active">运行与服务</button><button>生成性能</button><button>AI 助手</button><button>存储与缓存</button><button>窗口与托盘</button><button>外观</button><button>关于</button></nav><div class="settings-content">
-<section class="settings-group"><div class="panel-title"><span>窗口与托盘</span><small>即时保存</small></div><label class="select-row"><span>关闭按钮</span><select id="closeBehaviorSelect"><option value="minimize_to_tray">最小化到系统托盘</option><option value="stop_service_and_exit">停止托管服务并退出</option></select></label></section>
-<section class="settings-group"><div class="panel-title"><span>生成性能</span><small id="accelerationSettingsState">读取设置中</small></div><label class="select-row"><span><strong>加速方案</strong><small id="accelerationModeHelp">新任务使用所选方案。</small></span><select id="accelerationModeSelect"><option value="standard">标准 Attention</option><option value="sage_attention">SageAttention</option><option value="turbo_8step">Turbo 8-step LoRA</option><option value="turbo_8step_sage">Turbo + SageAttention</option></select></label><label class="select-row"><span><strong>办公显存预留</strong><small>修改后重启服务生效。</small></span><select id="vramReserveSelect"><option value="0">0 GB</option><option value="1">1 GB</option><option value="2">2 GB</option><option value="3">3 GB</option><option value="4">4 GB</option></select></label><small id="vramSettingsState"></small></section>
-<section class="settings-group"><div class="panel-title"><span>内容模型</span><small id="nsfwSettingsState">读取设置中</small></div><label class="toggle-row"><span><strong>NSFW</strong><small>默认关闭，新任务按需加载。</small></span><input id="nsfwToggle" type="checkbox"></label><label class="select-row"><span><strong>模型方案</strong><small id="nsfwProfileHelp"></small></span><select id="nsfwProfileSelect"><option value="aftermidnight">AfterMidnight v1.2</option><option value="naughtytimes_standard">NaughtyTimes v3</option><option value="naughtytimes">NaughtyTimes + Heretic</option></select></label></section>
-<section class="settings-group"><div class="panel-title"><span>参考素材缓存</span><small id="cacheTime">等待扫描</small></div><div class="cache-summary"><div><span>缓存容量</span><strong id="cacheTotalText">-</strong></div><button id="clearCacheBtn" class="secondary">清理未引用参考图</button></div><div id="cacheList" class="cache-list"></div></section></div></div><button id="settingsCloseBtn" hidden>关闭</button></section>
-</main><nav class="dock"><button class="active" data-route="overview"><span>⌂</span>概览</button><button data-route="workbench"><span>＋</span>工作台</button><button data-route="works"><span>▣</span>作品管理</button><button data-route="settings"><span>⚙</span>设置</button><i class="dock-status"></i></nav></div><script type="module" src="./main.js"></script><script type="module" src="./workbench.js"></script></body></html>
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MiniMax Studio</title><style>html,body{margin:0;min-width:560px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan .app{height:100vh;min-height:520px;border-radius:0}</style></head><body>
+<div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
+  <style>
+    #minimax-plan {
+      --mm-bg: #1b1b1b;
+      --mm-surface: #1e1f1f;
+      --mm-raised: #292928;
+      --mm-field: #1a1a1a;
+      --mm-line: rgba(255, 255, 255, 0.08);
+      --mm-text: #f0eee9;
+      --mm-muted: #a7a6a2;
+      --mm-faint: #777773;
+      --mm-accent: #30302f;
+      --mm-accent-text: #f0eee9;
+      --mm-canvas: #171717;
+      --mm-preview: #222222;
+      --mm-media-line: rgba(255, 255, 255, 0.12);
+      --mm-green: #79c99e;
+      --mm-amber: #e8bd72;
+      --mm-red: #e17b7b;
+      --mm-radius: 8px;
+      --mm-gap: 14px;
+      color: var(--mm-text);
+      font-family:
+        "Microsoft YaHei UI", "PingFang SC", Inter, system-ui, sans-serif;
+      letter-spacing: 0;
+    }
+    #minimax-plan * {
+      box-sizing: border-box;
+      letter-spacing: 0;
+    }
+    #minimax-plan button,
+    #minimax-plan input,
+    #minimax-plan select,
+    #minimax-plan textarea {
+      font: inherit;
+    }
+    #minimax-plan button {
+      cursor: pointer;
+    }
+    #minimax-plan .app {
+      position: relative;
+      min-height: 760px;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-bg);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+    }
+    #minimax-plan .titlebar {
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--mm-line);
+      background: var(--mm-bg);
+    }
+    #minimax-plan .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+    }
+    #minimax-plan .brand-mark {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--mm-accent);
+      border-radius: 50%;
+      font-size: 11px;
+    }
+    #minimax-plan .title-actions,
+    #minimax-plan .inline,
+    #minimax-plan .filters {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #minimax-plan .status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--mm-muted);
+      font-size: 12px;
+    }
+    #minimax-plan .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mm-green);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mm-green) 16%, transparent);
+    }
+    #minimax-plan .icon-btn {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 6px;
+      color: var(--mm-muted);
+      background: transparent;
+    }
+    #minimax-plan .icon-btn:hover {
+      color: var(--mm-text);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .page {
+      display: none;
+      min-height: 705px;
+      padding: 22px 24px 112px;
+    }
+    #minimax-plan .page.active {
+      display: block;
+    }
+    #minimax-plan .page-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    #minimax-plan h1,
+    #minimax-plan h2,
+    #minimax-plan h3,
+    #minimax-plan p {
+      margin: 0;
+    }
+    #minimax-plan h1 {
+      font-size: 23px;
+      font-weight: 500;
+    }
+    #minimax-plan h2 {
+      font-size: 15px;
+      font-weight: 500;
+    }
+    #minimax-plan h3 {
+      font-size: 13px;
+      font-weight: 500;
+    }
+    #minimax-plan .subtitle {
+      margin-top: 5px;
+      color: var(--mm-muted);
+      font-size: 12px;
+    }
+    #minimax-plan .primary,
+    #minimax-plan .secondary {
+      height: 36px;
+      border-radius: 6px;
+      padding: 0 13px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    #minimax-plan .primary {
+      border: 1px solid var(--mm-accent);
+      color: var(--mm-accent-text);
+      background: var(--mm-accent);
+    }
+    #minimax-plan .secondary {
+      border: 1px solid var(--mm-line);
+      color: var(--mm-text);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .overview-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 0.95fr;
+      gap: var(--mm-gap);
+    }
+    #minimax-plan .panel {
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .service-panel {
+      padding: 18px;
+      min-height: 210px;
+    }
+    #minimax-plan .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    #minimax-plan .hero-status {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 18px;
+      padding: 16px;
+      border-radius: 6px;
+      background: var(--mm-raised);
+    }
+    #minimax-plan .hero-status strong {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 18px;
+      font-weight: 500;
+    }
+    #minimax-plan .hero-status p {
+      color: var(--mm-muted);
+      font-size: 11px;
+    }
+    #minimax-plan .service-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    #minimax-plan .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    #minimax-plan .metric {
+      padding: 12px;
+      border-left: 2px solid var(--mm-line);
+      background: var(--mm-field);
+    }
+    #minimax-plan .metric span {
+      display: block;
+      color: var(--mm-muted);
+      font-size: 11px;
+    }
+    #minimax-plan .metric strong {
+      display: block;
+      margin-top: 8px;
+      font-size: 18px;
+      font-weight: 500;
+    }
+    #minimax-plan .queue {
+      padding: 18px;
+    }
+    #minimax-plan .queue-main {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin: 22px 0;
+    }
+    #minimax-plan .queue-main strong {
+      font-size: 34px;
+      font-weight: 500;
+    }
+    #minimax-plan .queue-main span {
+      color: var(--mm-muted);
+      font-size: 11px;
+    }
+    #minimax-plan .progress {
+      height: 5px;
+      overflow: hidden;
+      background: var(--mm-field);
+    }
+    #minimax-plan .progress i {
+      display: block;
+      width: 63%;
+      height: 100%;
+      background: var(--mm-accent);
+    }
+    #minimax-plan .lower-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 0.95fr;
+      gap: var(--mm-gap);
+      margin-top: var(--mm-gap);
+    }
+    #minimax-plan .activity,
+    #minimax-plan .quick {
+      padding: 18px;
+    }
+    #minimax-plan .activity-row {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-top: 1px solid var(--mm-line);
+    }
+    #minimax-plan .activity-row:first-of-type {
+      border-top: 0;
+    }
+    #minimax-plan .thumb {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 5px;
+      color: var(--mm-muted);
+      background: var(--mm-raised);
+    }
+    #minimax-plan .activity-row strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    #minimax-plan .activity-row small {
+      color: var(--mm-muted);
+      font-size: 10px;
+    }
+    #minimax-plan .badge {
+      padding: 4px 7px;
+      border-radius: 999px;
+      color: var(--mm-green);
+      background: color-mix(in srgb, var(--mm-green) 12%, transparent);
+      font-size: 10px;
+    }
+    #minimax-plan .quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    #minimax-plan .quick-button {
+      min-height: 72px;
+      padding: 11px;
+      border: 1px solid var(--mm-line);
+      border-radius: 6px;
+      text-align: left;
+      color: var(--mm-text);
+      background: var(--mm-field);
+    }
+    #minimax-plan .quick-button span {
+      display: block;
+      margin-top: 10px;
+      font-size: 11px;
+    }
+    #minimax-plan .workbench {
+      display: grid;
+      grid-template-columns: 278px minmax(0, 1fr) 290px;
+      gap: 12px;
+      height: 590px;
+    }
+    #minimax-plan .rail {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .rail-head {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--mm-line);
+    }
+    #minimax-plan .rail-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+      height: 100%;
+    }
+    #minimax-plan .rail-tab {
+      position: relative;
+      border: 0;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 12px;
+    }
+    #minimax-plan .rail-tab.active {
+      color: var(--mm-text);
+    }
+    #minimax-plan .rail-tab.active:after {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: -1px;
+      height: 2px;
+      background: var(--mm-accent);
+      content: "";
+    }
+    #minimax-plan .rail-tab-badge {
+      display: inline-grid;
+      place-items: center;
+      min-width: 17px;
+      height: 17px;
+      margin-left: 4px;
+      border-radius: 999px;
+      color: var(--mm-accent-text);
+      background: var(--mm-accent);
+      font-size: 9px;
+    }
+    #minimax-plan .rail-body {
+      padding: 14px;
+    }
+    #minimax-plan .rail-body.scrollable {
+      height: calc(100% - 48px);
+      overflow-y: auto;
+    }
+    #minimax-plan .rail-body.scrollable:has(.right-pane) {
+      overflow: hidden;
+    }
+    #minimax-plan .mode {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      background: var(--mm-field);
+    }
+    #minimax-plan .mode button {
+      height: 30px;
+      border: 0;
+      border-radius: 4px;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 11px;
+    }
+    #minimax-plan .mode button.active {
+      color: var(--mm-text);
+      background: var(--mm-raised);
+    }
+    #minimax-plan .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin: 13px 0;
+    }
+    #minimax-plan .asset {
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border: 1px dashed var(--mm-line);
+      border-radius: 5px;
+      color: var(--mm-faint);
+      background: var(--mm-field);
+      font-size: 18px;
+    }
+    #minimax-plan .asset[draggable="true"] {
+      cursor: grab;
+    }
+    #minimax-plan .asset.is-dragging {
+      opacity: 0.42;
+      transform: scale(0.96);
+    }
+    #minimax-plan .asset.is-drag-target {
+      border-color: var(--mm-green);
+      box-shadow: inset 0 0 0 1px var(--mm-green);
+    }
+    #minimax-plan .asset.filled {
+      border-style: solid;
+      background: var(--mm-raised);
+      font-size: 10px;
+    }
+    #minimax-plan .asset.is-restored {
+      border-color: color-mix(in srgb, var(--mm-green) 52%, var(--mm-line));
+      color: var(--mm-green);
+    }
+    #minimax-plan .field-label {
+      display: block;
+      margin: 13px 0 7px;
+      color: var(--mm-muted);
+      font-size: 11px;
+    }
+    #minimax-plan textarea {
+      width: 100%;
+      height: 118px;
+      resize: none;
+      border: 1px solid var(--mm-line);
+      border-radius: 6px;
+      padding: 10px;
+      color: var(--mm-text);
+      background: var(--mm-field);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+    #minimax-plan .prompt-editor-wrap {
+      position: relative;
+    }
+    #minimax-plan .mention-menu {
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      bottom: 8px;
+      z-index: 8;
+      display: none;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: 6px;
+      background: var(--mm-raised);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26);
+    }
+    #minimax-plan .mention-menu.open {
+      display: block;
+    }
+    #minimax-plan .mention-menu button {
+      width: 100%;
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border: 0;
+      border-bottom: 1px solid var(--mm-line);
+      padding: 0 9px;
+      color: var(--mm-text);
+      background: transparent;
+      font-size: 10px;
+      text-align: left;
+    }
+    #minimax-plan .mention-menu button:last-child {
+      border-bottom: 0;
+    }
+    #minimax-plan .mention-menu button:hover {
+      background: var(--mm-field);
+    }
+    #minimax-plan .mention-menu small {
+      color: var(--mm-green);
+      font-size: 9px;
+    }
+    #minimax-plan .canvas {
+      position: relative;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-canvas);
+    }
+    #minimax-plan .canvas:before {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(
+        var(--mm-line) 0.7px,
+        transparent 0.7px
+      );
+      background-size: 18px 18px;
+      content: "";
+      opacity: 0.65;
+    }
+    #minimax-plan .preview {
+      position: relative;
+      width: min(72%, 510px);
+      aspect-ratio: 16/9;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--mm-media-line);
+      border-radius: 6px;
+      background: var(--mm-preview);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.28);
+    }
+    #minimax-plan .play {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #10141d;
+      background: #d8dee9;
+      font-size: 18px;
+    }
+    #minimax-plan .canvas-status {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      color: #a6acb7;
+      font-size: 10px;
+    }
+    #minimax-plan .parameter-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 0;
+      border-top: 1px solid var(--mm-line);
+      font-size: 11px;
+    }
+    #minimax-plan .parameter-row select,
+    #minimax-plan .parameter-row input {
+      max-width: 112px;
+      height: 30px;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      padding: 0 7px;
+      color: var(--mm-text);
+      background: var(--mm-field);
+    }
+    #minimax-plan .parameter-row output {
+      max-width: 128px;
+      color: var(--mm-muted);
+      font-size: 10px;
+      text-align: right;
+    }
+    #minimax-plan .parameter-group {
+      margin-top: 13px;
+      color: var(--mm-muted);
+      font-size: 10px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+    #minimax-plan .engine-note {
+      margin-top: 10px;
+      padding: 9px;
+      border-left: 2px solid var(--mm-green);
+      color: var(--mm-muted);
+      background: var(--mm-field);
+      font-size: 9px;
+      line-height: 1.5;
+    }
+    #minimax-plan .right-pane {
+      display: none;
+    }
+    #minimax-plan .right-pane.active {
+      display: block;
+    }
+    #minimax-plan .right-pane.active[data-right-pane="params"] {
+      height: 100%;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    #minimax-plan .right-pane.active[data-right-pane="tasks"] {
+      height: 100%;
+      overflow-y: auto;
+      padding-right: 3px;
+    }
+    #minimax-plan .params-scroll {
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    #minimax-plan .generate-footer {
+      padding-top: 10px;
+      border-top: 1px solid var(--mm-line);
+      background: var(--mm-surface);
+      box-shadow: 0 -12px 22px
+        color-mix(in srgb, var(--mm-surface) 92%, transparent);
+    }
+    #minimax-plan .generate-footer .generate {
+      margin-top: 0;
+    }
+    #minimax-plan .task-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      color: var(--mm-muted);
+      font-size: 10px;
+    }
+    #minimax-plan .task-list {
+      display: grid;
+      gap: 8px;
+    }
+    #minimax-plan .task-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 9px;
+      padding: 11px;
+      border: 1px solid var(--mm-line);
+      border-radius: 6px;
+      background: var(--mm-field);
+    }
+    #minimax-plan .task-card strong {
+      display: block;
+      overflow: hidden;
+      color: var(--mm-text);
+      font-size: 11px;
+      font-weight: 500;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #minimax-plan .task-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+      color: var(--mm-muted);
+      font-size: 9px;
+    }
+    #minimax-plan .task-progress {
+      height: 3px;
+      margin-top: 9px;
+      overflow: hidden;
+      background: var(--mm-line);
+    }
+    #minimax-plan .task-progress i {
+      display: block;
+      height: 100%;
+      background: var(--mm-green);
+    }
+    #minimax-plan .task-cancel {
+      align-self: center;
+      width: 28px;
+      height: 28px;
+      border: 1px solid color-mix(in srgb, var(--mm-red) 45%, var(--mm-line));
+      border-radius: 5px;
+      color: var(--mm-red);
+      background: transparent;
+      font-size: 13px;
+    }
+    #minimax-plan .task-cancel:disabled {
+      border-color: var(--mm-line);
+      color: var(--mm-faint);
+      cursor: default;
+    }
+    #minimax-plan .task-result {
+      align-self: center;
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border: 1px solid color-mix(in srgb, var(--mm-green) 45%, var(--mm-line));
+      border-radius: 5px;
+      color: var(--mm-green);
+      background: transparent;
+      font-size: 13px;
+    }
+    #minimax-plan .task-result.is-error {
+      border-color: color-mix(in srgb, var(--mm-red) 45%, var(--mm-line));
+      color: var(--mm-red);
+    }
+    #minimax-plan .task-card.is-cancelled {
+      opacity: 0.58;
+    }
+    #minimax-plan .task-card.is-cancelled .task-progress i {
+      background: var(--mm-faint);
+    }
+    #minimax-plan .task-history-note {
+      margin-bottom: 10px;
+      padding: 8px 9px;
+      border-left: 2px solid var(--mm-line);
+      color: var(--mm-muted);
+      background: var(--mm-field);
+      font-size: 9px;
+      line-height: 1.5;
+    }
+    #minimax-plan .generate {
+      width: 100%;
+      height: 42px;
+      margin-top: 14px;
+    }
+    #minimax-plan .generate.is-running {
+      border-color: var(--mm-red);
+      color: var(--mm-red);
+      background: transparent;
+    }
+    #minimax-plan .preview-copy {
+      position: absolute;
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      color: var(--mm-muted);
+      font-size: 11px;
+    }
+    #minimax-plan .preview-copy strong {
+      color: var(--mm-text);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    #minimax-plan .preview-progress {
+      width: 180px;
+      height: 4px;
+      overflow: hidden;
+      background: var(--mm-field);
+    }
+    #minimax-plan .preview-progress i {
+      display: block;
+      width: 0;
+      height: 100%;
+      background: var(--mm-green);
+      transition: width 0.35s ease;
+    }
+    #minimax-plan .asset.is-hidden {
+      display: none;
+    }
+    #minimax-plan .works-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 14px;
+    }
+    #minimax-plan .filter-input,
+    #minimax-plan .filter-select {
+      height: 34px;
+      border: 1px solid var(--mm-line);
+      border-radius: 6px;
+      padding: 0 10px;
+      color: var(--mm-text);
+      background: var(--mm-surface);
+      font-size: 11px;
+    }
+    #minimax-plan .filter-input {
+      width: 190px;
+    }
+    #minimax-plan .works-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    #minimax-plan .work-card {
+      display: grid;
+      grid-template-rows: auto auto auto;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .work-image {
+      position: relative;
+      height: 132px;
+      display: grid;
+      place-items: center;
+      padding: 8px;
+      background: var(--mm-preview);
+      color: var(--mm-faint);
+    }
+    #minimax-plan .media-shape {
+      display: grid;
+      place-items: center;
+      max-width: 100%;
+      max-height: 116px;
+      border: 1px solid var(--mm-media-line);
+      border-radius: 4px;
+      background: var(--mm-field);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+    }
+    #minimax-plan .media-shape.landscape {
+      width: 100%;
+      aspect-ratio: 16/9;
+    }
+    #minimax-plan .media-shape.portrait {
+      height: 116px;
+      aspect-ratio: 9/16;
+    }
+    #minimax-plan .media-shape.portrait-34 {
+      height: 116px;
+      aspect-ratio: 3/4;
+    }
+    #minimax-plan .media-shape.square {
+      height: 112px;
+      aspect-ratio: 1;
+    }
+    #minimax-plan .media-shape.standard {
+      height: 116px;
+      aspect-ratio: 4/3;
+    }
+    #minimax-plan .work-image .play {
+      width: 34px;
+      height: 34px;
+      font-size: 12px;
+    }
+    #minimax-plan .work-info {
+      padding: 9px 10px 8px;
+    }
+    #minimax-plan .work-info strong {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    #minimax-plan .work-info small {
+      display: block;
+      margin-top: 5px;
+      color: var(--mm-muted);
+      font-size: 9px;
+    }
+    #minimax-plan .work-actions {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--mm-line);
+    }
+    #minimax-plan .work-actions button {
+      min-width: 0;
+      height: 31px;
+      overflow: hidden;
+      border: 0;
+      border-right: 1px solid var(--mm-line);
+      padding: 0 3px;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 8px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #minimax-plan .work-actions button:last-child {
+      border-right: 0;
+      color: var(--mm-red);
+    }
+    #minimax-plan .work-actions button:hover {
+      color: var(--mm-text);
+      background: var(--mm-raised);
+    }
+    #minimax-plan .inspector {
+      padding: 16px;
+    }
+    #minimax-plan .large-preview {
+      aspect-ratio: 16/9;
+      display: grid;
+      place-items: center;
+      margin: 14px 0;
+      border: 1px solid var(--mm-media-line);
+      border-radius: 6px;
+      background: var(--mm-preview);
+    }
+    #minimax-plan .detail-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 0;
+      border-top: 1px solid var(--mm-line);
+      color: var(--mm-muted);
+      font-size: 10px;
+    }
+    #minimax-plan .detail-row strong {
+      color: var(--mm-text);
+      font-weight: 400;
+      text-align: right;
+    }
+    #minimax-plan .media-target {
+      cursor: zoom-in;
+    }
+    #minimax-plan .modal-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      background: rgba(7, 8, 10, 0.76);
+      backdrop-filter: blur(14px);
+    }
+    #minimax-plan .modal-layer.open {
+      display: flex;
+    }
+    #minimax-plan .modal-close {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 38px;
+      height: 38px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      color: #fff;
+      background: rgba(20, 21, 24, 0.72);
+      font-size: 18px;
+    }
+    #minimax-plan .prompt-dialog {
+      width: min(760px, 88%);
+      max-height: 78%;
+      overflow: auto;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 24px;
+      color: #f0eee9;
+      background: #1e1f1f;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.48);
+    }
+    #minimax-plan .prompt-dialog h2 {
+      margin-bottom: 14px;
+      font-size: 16px;
+    }
+    #minimax-plan .prompt-dialog p {
+      white-space: pre-wrap;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+    #minimax-plan .fullscreen-player {
+      width: min(1080px, 92%);
+    }
+    #minimax-plan .fullscreen-stage {
+      position: relative;
+      aspect-ratio: 16/9;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background: #111216;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.52);
+    }
+    #minimax-plan .fullscreen-stage .play {
+      width: 64px;
+      height: 64px;
+      font-size: 22px;
+      cursor: pointer;
+    }
+    #minimax-plan .player-controls {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+      color: #e8e8ea;
+      font-size: 11px;
+    }
+    #minimax-plan .player-toggle {
+      width: 34px;
+      height: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      color: #fff;
+      background: #1e1f1f;
+    }
+    #minimax-plan .player-progress {
+      width: 100%;
+      accent-color: #d8dee9;
+      cursor: pointer;
+    }
+    #minimax-plan .player-title {
+      margin-top: 10px;
+      color: #e8e8ea;
+      font-size: 12px;
+      text-align: center;
+    }
+    #minimax-plan .settings-layout {
+      display: grid;
+      grid-template-columns: 190px minmax(0, 1fr);
+      gap: 18px;
+    }
+    #minimax-plan .settings-nav {
+      padding: 7px;
+      border-right: 1px solid var(--mm-line);
+    }
+    #minimax-plan .settings-nav button {
+      width: 100%;
+      height: 38px;
+      border: 0;
+      border-radius: 5px;
+      padding: 0 10px;
+      text-align: left;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 11px;
+    }
+    #minimax-plan .settings-nav button.active {
+      color: var(--mm-text);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .settings-content {
+      max-width: 720px;
+    }
+    #minimax-plan .settings-pane {
+      display: none;
+    }
+    #minimax-plan .settings-pane.active {
+      display: block;
+    }
+    #minimax-plan .settings-pane-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+    #minimax-plan .settings-pane-head p {
+      margin-top: 4px;
+      color: var(--mm-muted);
+      font-size: 10px;
+    }
+    #minimax-plan .settings-section {
+      margin-bottom: 14px;
+      border-top: 1px solid var(--mm-line);
+    }
+    #minimax-plan .settings-section h2 {
+      padding: 15px 0 10px;
+    }
+    #minimax-plan .setting {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 240px;
+      align-items: center;
+      gap: 18px;
+      min-height: 64px;
+      padding: 10px 0;
+      border-top: 1px solid color-mix(in srgb, var(--mm-line) 60%, transparent);
+    }
+    #minimax-plan .setting:first-of-type {
+      border-top: 0;
+    }
+    #minimax-plan .setting strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    #minimax-plan .setting small {
+      display: block;
+      margin-top: 4px;
+      color: var(--mm-muted);
+      font-size: 10px;
+      line-height: 1.45;
+    }
+    #minimax-plan .setting select {
+      height: 34px;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      padding: 0 9px;
+      color: var(--mm-text);
+      background: var(--mm-surface);
+      font-size: 11px;
+    }
+    #minimax-plan .setting-control {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      min-width: 0;
+    }
+    #minimax-plan .setting-control .secondary {
+      white-space: nowrap;
+    }
+    #minimax-plan .path-field {
+      width: 100%;
+      height: 34px;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      padding: 8px 9px;
+      color: var(--mm-muted);
+      background: var(--mm-field);
+      font-size: 10px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #minimax-plan .choice {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      padding: 3px;
+      background: var(--mm-field);
+    }
+    #minimax-plan .choice button {
+      height: 29px;
+      border: 0;
+      border-radius: 4px;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 10px;
+    }
+    #minimax-plan .choice button.active {
+      color: var(--mm-text);
+      background: var(--mm-raised);
+    }
+    #minimax-plan .about-block {
+      display: grid;
+      grid-template-columns: 62px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 0 20px;
+      border-top: 1px solid var(--mm-line);
+    }
+    #minimax-plan .about-logo {
+      width: 56px;
+      height: 56px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--mm-accent);
+      border-radius: 50%;
+      font-weight: 500;
+    }
+    #minimax-plan .provider-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    #minimax-plan .provider-list {
+      display: grid;
+      gap: 10px;
+    }
+    #minimax-plan .provider-card {
+      border: 1px solid var(--mm-line);
+      border-radius: var(--mm-radius);
+      background: var(--mm-surface);
+    }
+    #minimax-plan .provider-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 48px;
+      padding: 0 13px;
+      border-bottom: 1px solid var(--mm-line);
+    }
+    #minimax-plan .provider-card-body {
+      padding: 13px;
+    }
+    #minimax-plan .provider-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    #minimax-plan .provider-field {
+      display: grid;
+      gap: 5px;
+      min-width: 0;
+      color: var(--mm-muted);
+      font-size: 10px;
+    }
+    #minimax-plan .provider-field.full {
+      grid-column: 1 / -1;
+    }
+    #minimax-plan .provider-field input,
+    #minimax-plan .provider-field select {
+      width: 100%;
+      height: 34px;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      padding: 0 9px;
+      color: var(--mm-text);
+      background: var(--mm-field);
+      font-size: 11px;
+    }
+    #minimax-plan .url-preview {
+      display: block;
+      overflow: hidden;
+      color: var(--mm-green);
+      font-size: 9px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #minimax-plan .model-picker {
+      grid-column: 1 / -1;
+      display: grid;
+      gap: 7px;
+      padding-top: 10px;
+      border-top: 1px solid var(--mm-line);
+    }
+    #minimax-plan .model-picker-head,
+    #minimax-plan .model-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #minimax-plan .model-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    #minimax-plan .model-option {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 32px;
+      padding: 6px 8px;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      color: var(--mm-muted);
+      background: var(--mm-field);
+      font-size: 10px;
+    }
+    #minimax-plan .skill-status {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+      padding: 13px;
+      border-left: 2px solid var(--mm-green);
+      background: var(--mm-field);
+    }
+    #minimax-plan .skill-status strong {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    #minimax-plan .skill-status small {
+      display: block;
+      margin-top: 4px;
+      color: var(--mm-muted);
+      font-size: 9px;
+    }
+    #minimax-plan .toggle {
+      justify-self: end;
+      width: 40px;
+      height: 22px;
+      border: 0;
+      border-radius: 999px;
+      padding: 3px;
+      background: var(--mm-accent);
+    }
+    #minimax-plan .toggle:before {
+      display: block;
+      width: 16px;
+      height: 16px;
+      margin-left: 18px;
+      border-radius: 50%;
+      background: var(--mm-accent-text);
+      content: "";
+    }
+    #minimax-plan .toggle.off {
+      background: var(--mm-line);
+    }
+    #minimax-plan .toggle.off:before {
+      margin-left: 0;
+      background: var(--mm-muted);
+    }
+    #minimax-plan .dock {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px;
+      border: 1px solid color-mix(in srgb, var(--mm-line) 86%, transparent);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--mm-surface) 92%, transparent);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
+      transform: translateX(-50%);
+      backdrop-filter: blur(18px);
+    }
+    #minimax-plan .dock button {
+      width: 82px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      gap: 3px;
+      border: 0;
+      border-radius: 8px;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 10px;
+    }
+    #minimax-plan .dock button svg {
+      width: 18px;
+      height: 18px;
+    }
+    #minimax-plan .dock button.active {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--mm-accent-text);
+      background: var(--mm-accent);
+      box-shadow:
+        0 14px 30px rgba(0, 0, 0, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transform: translateY(-2px);
+    }
+    #minimax-plan .dock .dock-divider {
+      width: 1px;
+      height: 32px;
+      margin: 0 2px;
+      background: var(--mm-line);
+    }
+    #minimax-plan .dock .mini-status {
+      width: 34px;
+      color: var(--mm-green);
+    }
+    #minimax-plan.theme-ivory {
+      --mm-bg: #f7f1e6;
+      --mm-surface: #faf2e7;
+      --mm-raised: #fffaf4;
+      --mm-field: #f4ecdf;
+      --mm-line: rgba(91, 74, 54, 0.12);
+      --mm-text: #332d28;
+      --mm-muted: #766f68;
+      --mm-faint: #a3978c;
+      --mm-accent: #5c4838;
+      --mm-accent-text: #fffaf4;
+      --mm-canvas: #f3eadc;
+      --mm-preview: #fffaf4;
+      --mm-media-line: rgba(91, 74, 54, 0.16);
+    }
+    #minimax-plan.theme-pure {
+      --mm-bg: #ffffff;
+      --mm-surface: #fafafa;
+      --mm-raised: #ffffff;
+      --mm-field: #f5f5f5;
+      --mm-line: rgba(23, 23, 23, 0.12);
+      --mm-text: #171717;
+      --mm-muted: #737373;
+      --mm-faint: #a3a3a3;
+      --mm-accent: #171717;
+      --mm-accent-text: #ffffff;
+      --mm-canvas: #f3f3f3;
+      --mm-preview: #ffffff;
+      --mm-media-line: rgba(23, 23, 23, 0.14);
+    }
+    #minimax-plan.theme-ivory .preview {
+      box-shadow:
+        0 22px 54px rgba(92, 72, 48, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    #minimax-plan.theme-pure .preview {
+      box-shadow:
+        0 22px 54px rgba(23, 23, 23, 0.13),
+        inset 0 1px 0 #fff;
+    }
+    #minimax-plan.theme-ivory .app {
+      box-shadow: 0 26px 76px rgba(92, 72, 48, 0.14);
+    }
+    #minimax-plan.theme-ivory .dock {
+      border-color: rgba(91, 74, 54, 0.1);
+      background: rgba(251, 245, 238, 0.92);
+      box-shadow:
+        0 18px 44px rgba(92, 72, 48, 0.15),
+        inset 0 1px 0 rgba(255, 255, 255, 0.86);
+    }
+    #minimax-plan.theme-ivory .dock button.active {
+      border-color: rgba(154, 102, 54, 0.2);
+      color: #332d28;
+      background: #fffaf4;
+      box-shadow:
+        0 0 0 3px rgba(255, 250, 244, 0.7),
+        0 13px 28px rgba(92, 72, 48, 0.22),
+        inset 0 1px 0 #fff;
+    }
+    #minimax-plan.theme-pure .app {
+      box-shadow: 0 26px 76px rgba(23, 23, 23, 0.12);
+    }
+    #minimax-plan.theme-pure .dock {
+      border-color: rgba(23, 23, 23, 0.1);
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow:
+        0 18px 44px rgba(23, 23, 23, 0.14),
+        inset 0 1px 0 #fff;
+    }
+    #minimax-plan.theme-pure .dock button.active {
+      border-color: rgba(23, 23, 23, 0.12);
+      color: #171717;
+      background: #ffffff;
+      box-shadow:
+        0 0 0 3px rgba(255, 255, 255, 0.78),
+        0 13px 30px rgba(23, 23, 23, 0.2),
+        inset 0 1px 0 #fff;
+    }
+    @media (max-width: 850px) {
+      #minimax-plan .overview-grid,
+      #minimax-plan .lower-grid,
+      #minimax-plan .works-layout {
+        grid-template-columns: 1fr;
+      }
+      #minimax-plan .workbench {
+        grid-template-columns: 240px minmax(360px, 1fr);
+        overflow-x: auto;
+      }
+      #minimax-plan .workbench > .rail:last-child {
+        display: none;
+      }
+      #minimax-plan .works-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      #minimax-plan .inspector {
+        display: none;
+      }
+    }
+    @media (max-width: 600px) {
+      #minimax-plan .page {
+        padding: 16px 12px 104px;
+      }
+      #minimax-plan .page-head {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      #minimax-plan .metrics {
+        grid-template-columns: 1fr 1fr;
+      }
+      #minimax-plan .filters {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      #minimax-plan .filter-input {
+        width: 100%;
+      }
+      #minimax-plan .works-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      #minimax-plan .settings-layout {
+        grid-template-columns: 1fr;
+      }
+      #minimax-plan .settings-nav {
+        display: flex;
+        overflow: auto;
+        border-right: 0;
+        border-bottom: 1px solid var(--mm-line);
+      }
+      #minimax-plan .settings-nav button {
+        width: auto;
+        white-space: nowrap;
+      }
+      #minimax-plan .setting {
+        grid-template-columns: 1fr;
+      }
+      #minimax-plan .setting select,
+      #minimax-plan .toggle {
+        justify-self: start;
+      }
+      #minimax-plan .dock button {
+        width: 66px;
+      }
+      .titlebar .status {
+        display: none;
+      }
+    }
+  </style>
+  <div class="app">
+    <header class="titlebar">
+      <div class="brand">
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span>
+      </div>
+      <div class="title-actions">
+        <span class="status"
+          ><i class="dot"></i>本地服务正常 · 127.0.0.1:7860</span
+        ><button
+          class="icon-btn theme-switch"
+          type="button"
+          aria-label="切换主题"
+          title="切换主题"
+        >
+          ◐</button
+        ><button class="icon-btn" type="button" aria-label="最小化">−</button
+        ><button class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+
+    <section class="page active" data-page="overview">
+      <div class="page-head">
+        <div>
+          <h1>概览</h1>
+          <p class="subtitle">本机生成服务、任务和资源状态</p>
+        </div>
+        <button class="primary goto-workbench" type="button">新建生成</button>
+      </div>
+      <div class="overview-grid">
+        <section class="panel service-panel">
+          <div class="panel-head">
+            <h2>服务状态</h2>
+            <span class="badge">运行正常</span>
+          </div>
+          <div class="hero-status">
+            <div>
+              <strong>MiniMax H3 已就绪</strong>
+              <p>Web 服务与 H3 节点均可用，当前由桌面端托管</p>
+            </div>
+            <button class="secondary" type="button">重启服务</button>
+          </div>
+          <div class="service-actions">
+            <button class="secondary" type="button">打开 ComfyUI 画布</button
+            ><button class="secondary" type="button">打开日志</button
+            ><button class="secondary" type="button">释放缓存</button>
+          </div>
+        </section>
+        <section class="panel queue">
+          <div class="panel-head">
+            <h2>当前任务</h2>
+            <span class="badge">生成中</span>
+          </div>
+          <div class="queue-main">
+            <div>
+              <strong>63%</strong><span>正在采样 · 预计剩余 07:42</span>
+            </div>
+            <span>队列 2</span>
+          </div>
+          <div class="progress"><i></i></div>
+        </section>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <span>GPU 显存</span><strong>13.2 / 16 GB</strong>
+        </div>
+        <div class="metric"><span>内存</span><strong>28.4 / 64 GB</strong></div>
+        <div class="metric"><span>今日完成</span><strong>12</strong></div>
+        <div class="metric"><span>作品总数</span><strong>186</strong></div>
+      </div>
+      <div class="lower-grid">
+        <section class="panel activity">
+          <div class="panel-head">
+            <h2>最近任务</h2>
+            <button
+              class="icon-btn goto-works"
+              type="button"
+              aria-label="查看全部"
+            >
+              →
+            </button>
+          </div>
+          <div class="activity-row">
+            <span class="thumb">▶</span>
+            <div>
+              <strong>城市夜景运镜测试</strong
+              ><small>16:9 · 6 秒 · 12 steps</small>
+            </div>
+            <span class="badge">已完成</span>
+          </div>
+          <div class="activity-row">
+            <span class="thumb">▶</span>
+            <div>
+              <strong>人物转身首尾帧</strong
+              ><small>9:16 · 5 秒 · 12 steps</small>
+            </div>
+            <span class="badge">已完成</span>
+          </div>
+          <div class="activity-row">
+            <span class="thumb">…</span>
+            <div>
+              <strong>三参考素材运动镜头</strong
+              ><small>16:9 · 8 秒 · Turbo</small>
+            </div>
+            <span class="badge">排队中</span>
+          </div>
+        </section>
+        <section class="panel quick">
+          <div class="panel-head"><h2>快捷操作</h2></div>
+          <div class="quick-grid">
+            <button class="quick-button goto-workbench" type="button">
+              ＋<span>多参考素材生成</span></button
+            ><button class="quick-button goto-workbench" type="button">
+              ▣<span>首尾帧生成</span></button
+            ><button class="quick-button" type="button">
+              ⌁<span>打开生成目录</span></button
+            ><button class="quick-button goto-settings" type="button">
+              ⚙<span>性能设置</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="page" data-page="workbench">
+      <div class="page-head">
+        <div>
+          <h1>工作台</h1>
+          <p class="subtitle workbench-subtitle">
+            上传参考素材、编写提示词并实时查看生成
+          </p>
+        </div>
+      </div>
+      <div class="workbench">
+        <aside class="rail">
+          <div class="rail-head">
+            <h2>创作输入</h2>
+            <span class="badge input-save-state">自动保存</span>
+          </div>
+          <div class="rail-body">
+            <div class="mode">
+              <button class="active" type="button" data-work-mode="references">
+                多参考素材</button
+              ><button type="button" data-work-mode="keyframes">首尾帧</button>
+            </div>
+            <span class="field-label asset-summary"
+              >参考素材 · 图片 2/9 · 视频 1/3</span
+            >
+            <div class="asset-grid">
+              <button
+                class="asset filled"
+                type="button"
+                draggable="true"
+                data-asset-kind="picture"
+                data-asset-name="人物正面"
+              >
+                人物正面 · P1</button
+              ><button
+                class="asset filled"
+                type="button"
+                draggable="true"
+                data-asset-kind="picture"
+                data-asset-name="夜景服装"
+              >
+                夜景服装 · P2</button
+              ><button
+                class="asset filled"
+                type="button"
+                draggable="true"
+                data-asset-kind="video"
+                data-asset-name="运镜参考"
+              >
+                运镜参考 · V1</button
+              ><button class="asset add-asset" type="button">＋</button>
+            </div>
+            <span class="field-label">提示词 · 输入 @ 调用素材</span>
+            <div class="prompt-editor-wrap">
+              <textarea class="work-prompt" aria-label="提示词">
+镜头沿街道缓慢推进，@人物正面 中的人物穿过暖色灯光，参考 @运镜参考 的节奏和运镜...</textarea>
+              <div
+                class="mention-menu"
+                role="listbox"
+                aria-label="选择参考素材"
+              ></div>
+            </div>
+            <div class="inline" style="margin-top: 8px">
+              <button class="secondary optimize-prompt" type="button">
+                优化提示词</button
+              ><span class="subtitle prompt-count">72 字</span>
+            </div>
+          </div>
+        </aside>
+        <main class="canvas">
+          <div class="preview">
+            <div class="preview-copy">
+              <span class="play">▶</span
+              ><strong class="preview-title">准备生成</strong
+              ><span class="preview-message">参数已通过预检，可以提交任务</span>
+              <div class="preview-progress"><i></i></div>
+            </div>
+            <div class="canvas-status">
+              <span class="preview-spec">预览输出 · 1056 × 608 · 158 帧</span
+              ><span class="preview-time">00:06</span>
+            </div>
+          </div>
+        </main>
+        <aside class="rail">
+          <div class="rail-head" style="padding: 0">
+            <div class="rail-tabs" role="tablist">
+              <button
+                class="rail-tab active"
+                type="button"
+                data-right-tab="params"
+                role="tab"
+                aria-selected="true"
+              >
+                生成参数</button
+              ><button
+                class="rail-tab"
+                type="button"
+                data-right-tab="tasks"
+                role="tab"
+                aria-selected="false"
+              >
+                生成任务 <span class="rail-tab-badge task-count">100</span>
+              </button>
+            </div>
+          </div>
+          <div class="rail-body scrollable">
+            <div class="right-pane active" data-right-pane="params">
+              <div class="params-scroll">
+                <div class="inline" style="justify-content: flex-end">
+                  <button
+                    class="icon-btn reset-params"
+                    type="button"
+                    aria-label="恢复默认"
+                    title="恢复默认"
+                  >
+                    ↺
+                  </button>
+                </div>
+                <div class="parameter-group">任务参数</div>
+                <div class="parameter-row">
+                  <span>生成模式</span
+                  ><output class="mode-output">多参考素材</output>
+                </div>
+                <div class="parameter-row">
+                  <span>分辨率预设</span
+                  ><select class="resolution-select">
+                    <option value="1056x608">0.6MP · 16:9 · 1056×608</option>
+                    <option value="960x544">0.5MP · 16:9 · 960×544</option>
+                    <option value="768x576">0.4MP · 4:3 · 768×576</option>
+                    <option value="512x512">Square · 512×512</option>
+                    <option value="576x768">0.4MP · 3:4 · 576×768</option>
+                    <option value="480x864">0.4MP · 9:16 · 480×864</option>
+                    <option value="1120x480">0.5MP · 21:9 · 1120×480</option>
+                    <option value="1920x1088">2.0MP · 16:9 · 实验</option>
+                  </select>
+                </div>
+                <div class="parameter-row">
+                  <span>时长</span
+                  ><input
+                    class="duration-input"
+                    type="number"
+                    min="1"
+                    max="15"
+                    step="0.5"
+                    value="6"
+                    aria-label="生成时长"
+                  />
+                </div>
+                <div class="parameter-row">
+                  <span>输出帧数</span
+                  ><output class="frames-output">158 帧 · 自动对齐</output>
+                </div>
+                <div class="parameter-row">
+                  <span>采样步数</span
+                  ><input
+                    class="steps-input"
+                    type="number"
+                    min="4"
+                    step="1"
+                    value="8"
+                    aria-label="采样步数"
+                  />
+                </div>
+                <div class="parameter-row">
+                  <span>Seed</span
+                  ><input
+                    class="seed-input"
+                    placeholder="留空随机"
+                    aria-label="Seed"
+                  />
+                </div>
+                <div class="parameter-group">当前引擎配置</div>
+                <div class="parameter-row">
+                  <span>加速方案</span><output>Turbo 8-step + Sage</output>
+                </div>
+                <div class="parameter-row">
+                  <span>帧率</span><output>24 FPS · 固定</output>
+                </div>
+                <div class="parameter-row">
+                  <span>输出</span><output>MP4 · H.264 · 含音频</output>
+                </div>
+                <div class="parameter-row">
+                  <span>显存预留</span><output>2 GB · 设置中修改</output>
+                </div>
+                <div class="parameter-row">
+                  <span>NSFW 模型</span><output>关闭 · 设置中修改</output>
+                </div>
+                <div class="engine-note">
+                  Turbo 模式固定使用 8
+                  Steps。切换其他加速方案后，采样步数输入才会生效。
+                </div>
+              </div>
+              <div class="generate-footer">
+                <button class="primary generate" type="button">开始生成</button>
+                <p class="subtitle preflight-state">
+                  资源预检通过 · 预计占用显存 13.8 GB
+                </p>
+              </div>
+            </div>
+            <div class="right-pane" data-right-pane="tasks">
+              <div class="task-summary">
+                <span>最近 100 条 · 1 个生成中 · 2 个排队</span
+                ><button
+                  class="icon-btn refresh-tasks"
+                  type="button"
+                  aria-label="刷新任务"
+                  title="刷新任务"
+                >
+                  ↻
+                </button>
+              </div>
+              <div class="task-history-note">
+                任务卡显示生成模式、输出尺寸、时长、Steps、Seed
+                和状态，不展示提示词。
+              </div>
+              <div class="task-list" aria-label="最近100条生成任务"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="page" data-page="works">
+      <div class="page-head">
+        <div>
+          <h1>作品管理</h1>
+          <p class="subtitle">186 个作品 · 2 个生成中</p>
+        </div>
+        <div class="filters">
+          <input
+            class="filter-input"
+            placeholder="搜索提示词或任务 ID"
+          /><select class="filter-select">
+            <option>全部状态</option></select
+          ><select class="filter-select">
+            <option>最新优先</option></select
+          ><button class="secondary" type="button">批量选择</button>
+        </div>
+      </div>
+      <div class="works-layout">
+        <div class="works-grid">
+          <article class="work-card">
+            <div
+              class="work-image media-target"
+              data-work-title="城市夜景运镜测试"
+            >
+              <span class="play">▶</span>
+            </div>
+            <div class="work-info">
+              <strong>城市夜景运镜测试</strong
+              ><small>今天 14:28 · 16:9 · 6 秒</small>
+            </div>
+          </article>
+          <article class="work-card">
+            <div
+              class="work-image media-target"
+              data-work-title="人物转身首尾帧"
+            >
+              <span class="play">▶</span>
+            </div>
+            <div class="work-info">
+              <strong>人物转身首尾帧</strong
+              ><small>今天 13:52 · 9:16 · 5 秒</small>
+            </div>
+          </article>
+          <article class="work-card">
+            <div class="work-image media-target" data-work-title="产品环绕展示">
+              <span class="play">▶</span>
+            </div>
+            <div class="work-info">
+              <strong>产品环绕展示</strong
+              ><small>昨天 23:18 · 1:1 · 8 秒</small>
+            </div>
+          </article>
+          <article class="work-card">
+            <div
+              class="work-image media-target"
+              data-work-title="海边逆光慢动作"
+            >
+              <span class="play">▶</span>
+            </div>
+            <div class="work-info">
+              <strong>海边逆光慢动作</strong
+              ><small>昨天 21:04 · 16:9 · 6 秒</small>
+            </div>
+          </article>
+          <article class="work-card">
+            <div class="work-image media-target" data-work-title="舞台灯光转场">
+              <span class="play">▶</span>
+            </div>
+            <div class="work-info">
+              <strong>舞台灯光转场</strong
+              ><small>昨天 19:42 · 16:9 · 5 秒</small>
+            </div>
+          </article>
+          <article class="work-card">
+            <div class="work-image media-target" data-work-title="服装细节推进">
+              <span class="play">▶</span>
+            </div>
+            <div class="work-info">
+              <strong>服装细节推进</strong
+              ><small>昨天 16:19 · 4:5 · 6 秒</small>
+            </div>
+          </article>
+        </div>
+        <aside class="panel inspector">
+          <div class="panel-head">
+            <h2>作品详情</h2>
+            <button class="icon-btn" type="button" aria-label="更多操作">
+              •••
+            </button>
+          </div>
+          <div
+            class="large-preview media-target"
+            data-work-title="城市夜景运镜测试"
+          >
+            <span class="play">▶</span>
+          </div>
+          <h3>城市夜景运镜测试</h3>
+          <p class="subtitle">双击画面可全屏播放</p>
+          <div class="detail-row">
+            <span>任务 ID</span><strong>a8f1...d92</strong>
+          </div>
+          <div class="detail-row">
+            <span>规格</span><strong>16:9 · 0.6MP · 6s</strong>
+          </div>
+          <div class="detail-row">
+            <span>模式</span><strong>多参考素材 · Turbo</strong>
+          </div>
+          <div class="inline" style="margin-top: 14px; flex-wrap: wrap">
+            <button class="primary" type="button">下载</button
+            ><button class="secondary view-prompt" type="button">
+              查看提示词</button
+            ><button class="secondary goto-workbench" type="button">
+              重新编辑</button
+            ><button class="secondary delete-work" type="button">
+              删除作品
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="page" data-page="settings">
+      <div class="page-head">
+        <div>
+          <h1>设置</h1>
+          <p class="subtitle">服务、性能、存储、窗口与外观</p>
+        </div>
+        <span class="badge">所有更改自动保存</span>
+      </div>
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="设置分类">
+          <button class="active" type="button" data-setting="service">
+            运行与服务</button
+          ><button type="button" data-setting="performance">生成性能</button
+          ><button type="button" data-setting="assistant">AI 助手</button
+          ><button type="button" data-setting="storage">存储与缓存</button
+          ><button type="button" data-setting="window">窗口与托盘</button
+          ><button type="button" data-setting="appearance">外观</button
+          ><button type="button" data-setting="about">关于</button>
+        </nav>
+        <main class="settings-content">
+          <div class="settings-pane active" data-setting-pane="service">
+            <div class="settings-pane-head">
+              <div>
+                <h2>运行与服务</h2>
+                <p>管理本地 Web 服务、ComfyUI 和启动行为</p>
+              </div>
+              <span class="badge">服务正常</span>
+            </div>
+            <section class="settings-section">
+              <h2>启动</h2>
+              <div class="setting">
+                <div>
+                  <strong>打开软件时启动生成服务</strong
+                  ><small>自动拉起 Web 服务；需要生成时再启动 ComfyUI</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="打开软件时启动服务"
+                ></button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>提前启动 ComfyUI</strong
+                  ><small>减少首次提交等待，但会提前占用内存和部分显存</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="提前启动 ComfyUI"
+                ></button>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>服务连接</h2>
+              <div class="setting">
+                <div>
+                  <strong>本地服务地址</strong
+                  ><small>桌面端内嵌工作台和 API 使用此地址</small>
+                </div>
+                <div class="setting-control">
+                  <span class="path-field">http://127.0.0.1:7860</span
+                  ><button class="secondary" type="button">复制</button>
+                </div>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>服务控制</strong
+                  ><small>重启会等待当前请求结束；强制停止需要二次确认</small>
+                </div>
+                <div class="setting-control">
+                  <button class="secondary" type="button">停止</button
+                  ><button class="secondary" type="button">重启</button
+                  ><button class="primary" type="button">状态诊断</button>
+                </div>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>外部入口</h2>
+              <div class="setting">
+                <div>
+                  <strong>ComfyUI 画布</strong
+                  ><small>打开当前加速方案对应的可视化工作流</small>
+                </div>
+                <button class="secondary" type="button">打开画布</button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>局域网地址</strong
+                  ><small>仅显示当前可用地址，并标记防火墙状态</small>
+                </div>
+                <button class="secondary" type="button">查看地址</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-pane" data-setting-pane="performance">
+            <div class="settings-pane-head">
+              <div>
+                <h2>生成性能</h2>
+                <p>配置加速方案、显存预算和内容模型</p>
+              </div>
+              <span class="badge">重启后生效 1 项</span>
+            </div>
+            <section class="settings-section">
+              <h2>推理</h2>
+              <div class="setting">
+                <div>
+                  <strong>加速方案</strong
+                  ><small
+                    >新提交任务使用所选方案，已排队任务保留提交时配置</small
+                  >
+                </div>
+                <select>
+                  <option>Turbo 8-step + SageAttention</option>
+                  <option>Turbo 8-step LoRA</option>
+                  <option>SageAttention</option>
+                  <option>标准 Attention</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>默认采样步数</strong
+                  ><small>Turbo 固定 8 步；其他方案作为工作台默认值</small>
+                </div>
+                <select>
+                  <option>12 Steps</option>
+                  <option>8 Steps</option>
+                  <option>16 Steps</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>生成前资源检查</strong
+                  ><small>提交前检查空闲显存和系统内存，避免已知失败</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="生成前资源检查"
+                ></button>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>显存</h2>
+              <div class="setting">
+                <div>
+                  <strong>办公显存预留</strong
+                  ><small>限制模型预算并为桌面和其他 GPU 软件保留空间</small>
+                </div>
+                <select>
+                  <option>2 GB · 办公推荐</option>
+                  <option>0 GB · 完全放开</option>
+                  <option>1 GB · 性能优先</option>
+                  <option>3 GB · 多任务优先</option>
+                  <option>4 GB · 流畅优先</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>任务完成后释放 GPU 缓存</strong
+                  ><small>降低空闲显存占用，会增加下一次模型恢复时间</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="完成后释放 GPU 缓存"
+                ></button>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>内容模型</h2>
+              <div class="setting">
+                <div>
+                  <strong>启用 NSFW 模型</strong
+                  ><small>默认关闭；开启后仅在匹配任务中按需加载</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="启用 NSFW 模型"
+                ></button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>模型方案</strong
+                  ><small>选择与生成模式兼容的内容模型</small>
+                </div>
+                <select>
+                  <option>AfterMidnight v1.2 · Ref2VA</option>
+                  <option>NaughtyTimes v3 · 标准编码器</option>
+                  <option>NaughtyTimes + Heretic · 实验</option>
+                </select>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-pane" data-setting-pane="assistant">
+            <div class="settings-pane-head">
+              <div>
+                <h2>AI 助手</h2>
+                <p>管理用于提示词优化的 OpenAI 兼容接口与模型</p>
+              </div>
+              <span class="badge assistant-global-state">已启用</span>
+            </div>
+            <div class="provider-toolbar">
+              <div>
+                <h3>API 配置</h3>
+                <p class="subtitle">按顺序使用可用配置，失败时自动切换</p>
+              </div>
+              <button class="primary add-provider" type="button">
+                添加 API
+              </button>
+            </div>
+            <div class="provider-list">
+              <article class="provider-card">
+                <div class="provider-card-head">
+                  <div>
+                    <h3 class="provider-name">主要优化接口</h3>
+                    <p class="subtitle provider-state">
+                      连接正常 · 3 个模型可用
+                    </p>
+                  </div>
+                  <button
+                    class="toggle"
+                    type="button"
+                    aria-label="启用主要优化接口"
+                  ></button>
+                </div>
+                <div class="provider-card-body">
+                  <div class="provider-form">
+                    <label class="provider-field"
+                      ><span>配置名称</span
+                      ><input value="主要优化接口" aria-label="配置名称"
+                    /></label>
+                    <label class="provider-field"
+                      ><span>接口类型</span
+                      ><select class="api-type">
+                        <option>OpenAI Responses API</option>
+                        <option>OpenAI Chat Completions API</option>
+                        <option>Azure OpenAI</option>
+                        <option>DeepSeek · OpenAI 兼容</option>
+                        <option>通义千问 DashScope 兼容</option>
+                        <option>SiliconFlow</option>
+                        <option>OpenRouter</option>
+                        <option>Groq</option>
+                        <option>Gemini · OpenAI 兼容</option>
+                        <option>Ollama / vLLM / LM Studio</option>
+                        <option>其他 OpenAI 兼容接口</option>
+                      </select></label
+                    >
+                    <label class="provider-field full"
+                      ><span>服务地址</span
+                      ><input
+                        value="api.openai.com"
+                        placeholder="输入 IP+端口或域名，例如 127.0.0.1:8000"
+                        aria-label="服务地址"
+                      /><small class="url-preview"
+                        >实际请求地址：https://api.openai.com/v1</small
+                      ></label
+                    >
+                    <label class="provider-field full"
+                      ><span>API Key</span
+                      ><input
+                        type="password"
+                        value="sk-demo-configured"
+                        aria-label="API Key"
+                    /></label>
+                    <div class="model-picker">
+                      <div class="model-picker-head">
+                        <label
+                          class="model-option"
+                          style="border: 0; background: transparent; padding: 0"
+                          ><input class="auto-models" type="checkbox" checked />
+                          自动获取模型</label
+                        >
+                        <div class="inline">
+                          <button class="secondary fetch-models" type="button">
+                            获取模型</button
+                          ><button
+                            class="secondary test-provider"
+                            type="button"
+                          >
+                            测试连接
+                          </button>
+                        </div>
+                      </div>
+                      <div class="model-options">
+                        <label class="model-option"
+                          ><input type="checkbox" checked /> gpt-4.1-mini</label
+                        ><label class="model-option"
+                          ><input type="checkbox" checked /> gpt-4.1</label
+                        ><label class="model-option"
+                          ><input type="checkbox" /> gpt-4o-mini</label
+                        ><label class="model-option"
+                          ><input type="checkbox" checked /> o4-mini</label
+                        >
+                      </div>
+                      <div class="model-row">
+                        <span class="subtitle">默认优化模型</span
+                        ><select class="filter-select">
+                          <option>gpt-4.1-mini</option>
+                          <option>gpt-4.1</option>
+                          <option>o4-mini</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    class="inline"
+                    style="justify-content: flex-end; margin-top: 12px"
+                  >
+                    <button class="secondary delete-provider" type="button">
+                      删除配置</button
+                    ><button class="primary save-provider" type="button">
+                      保存配置
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </div>
+            <div class="skill-status">
+              <div>
+                <strong>MiniMax H3 官方提示词 Skill</strong
+                ><small
+                  >内置官方仓库原始 Skill 与 base/ref
+                  参考模板；根据多参考或首尾帧模式自动路由</small
+                >
+              </div>
+              <span class="badge">已内置 · 自动使用</span>
+            </div>
+          </div>
+
+          <div class="settings-pane" data-setting-pane="storage">
+            <div class="settings-pane-head">
+              <div>
+                <h2>存储与缓存</h2>
+                <p>管理作品、任务数据库和可再生缓存</p>
+              </div>
+              <span class="subtitle">已使用 38.6 GB</span>
+            </div>
+            <section class="settings-section">
+              <h2>目录</h2>
+              <div class="setting">
+                <div>
+                  <strong>作品输出目录</strong
+                  ><small>视频文件和作品索引的默认保存位置</small>
+                </div>
+                <div class="setting-control">
+                  <span class="path-field">G:\app\minimax\outputs</span
+                  ><button class="secondary" type="button">打开</button
+                  ><button class="secondary" type="button">更改</button>
+                </div>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>任务数据库</strong
+                  ><small>SQLite · 186 个任务 · 最近备份今天 09:12</small>
+                </div>
+                <div class="setting-control">
+                  <button class="secondary" type="button">备份</button
+                  ><button class="secondary" type="button">打开位置</button>
+                </div>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>缓存</h2>
+              <div class="setting">
+                <div>
+                  <strong>参考素材缩略图</strong
+                  ><small>284 MB · 可重新生成，不影响原始素材</small>
+                </div>
+                <button class="secondary" type="button">清理</button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>未引用参考图</strong
+                  ><small>1.8 GB · 仅清理未被任务记录引用的副本</small>
+                </div>
+                <button class="secondary" type="button">扫描并清理</button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>后端模型缓存</strong
+                  ><small>释放内存与显存驻留，不删除模型文件</small>
+                </div>
+                <button class="secondary" type="button">立即释放</button>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>保留策略</h2>
+              <div class="setting">
+                <div>
+                  <strong>失败任务临时文件</strong
+                  ><small>超过保留时间后自动清理可再生的中间文件</small>
+                </div>
+                <select>
+                  <option>保留 7 天</option>
+                  <option>保留 30 天</option>
+                  <option>不自动清理</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>清理前确认</strong
+                  ><small>自动清理前显示预计数量和容量</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="清理前确认"
+                ></button>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-pane" data-setting-pane="window">
+            <div class="settings-pane-head">
+              <div>
+                <h2>窗口与托盘</h2>
+                <p>控制桌面窗口、后台运行和通知行为</p>
+              </div>
+            </div>
+            <section class="settings-section">
+              <h2>窗口</h2>
+              <div class="setting">
+                <div>
+                  <strong>关闭按钮行为</strong
+                  ><small>生成过程中建议最小化到托盘，避免任务中断</small>
+                </div>
+                <select>
+                  <option>最小化到系统托盘</option>
+                  <option>停止托管服务并退出</option>
+                  <option>每次询问</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>记住窗口位置与大小</strong
+                  ><small>下次启动恢复上次使用的显示器和窗口尺寸</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="记住窗口位置和大小"
+                ></button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>启动时窗口状态</strong
+                  ><small>自动启动软件时可直接进入后台</small>
+                </div>
+                <select>
+                  <option>显示主窗口</option>
+                  <option>最小化到托盘</option>
+                  <option>恢复上次状态</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>F11 全屏</strong
+                  ><small>在工作台和作品预览中允许切换全屏</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="启用 F11 全屏"
+                ></button>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>托盘与通知</h2>
+              <div class="setting">
+                <div>
+                  <strong>系统托盘图标</strong
+                  ><small>后台运行时显示服务状态和快捷菜单</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="显示托盘图标"
+                ></button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>任务完成通知</strong
+                  ><small>软件不在前台时发送系统通知</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="任务完成通知"
+                ></button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>任务失败通知</strong
+                  ><small>显示失败原因和返回工作台入口</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="任务失败通知"
+                ></button>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-pane" data-setting-pane="appearance">
+            <div class="settings-pane-head">
+              <div>
+                <h2>外观</h2>
+                <p>完整复用 SHIYIN-AI 的三套主题体系</p>
+              </div>
+            </div>
+            <section class="settings-section">
+              <h2>主题</h2>
+              <div class="setting">
+                <div>
+                  <strong>颜色模式</strong
+                  ><small
+                    >三套主题均使用独立的背景、面板、文字、边框和投影令牌</small
+                  >
+                </div>
+                <div class="choice theme-choice">
+                  <button
+                    class="appearance-theme-ivory"
+                    type="button"
+                    data-theme-name="ivory"
+                  >
+                    象牙白</button
+                  ><button
+                    class="active appearance-theme-night"
+                    type="button"
+                    data-theme-name="night"
+                  >
+                    星夜黑</button
+                  ><button
+                    class="appearance-theme-pure"
+                    type="button"
+                    data-theme-name="pure"
+                  >
+                    醇享白
+                  </button>
+                </div>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>界面密度</strong
+                  ><small>紧凑模式会缩小页面间距，控件点击区域保持不变</small>
+                </div>
+                <div class="choice">
+                  <button class="active" type="button">标准</button
+                  ><button type="button">紧凑</button
+                  ><button type="button">宽松</button>
+                </div>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>界面缩放</strong
+                  ><small>仅影响应用内容，不改变生成分辨率</small>
+                </div>
+                <select>
+                  <option>100%</option>
+                  <option>90%</option>
+                  <option>110%</option>
+                  <option>125%</option>
+                </select>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>显示</h2>
+              <div class="setting">
+                <div>
+                  <strong>减少动态效果</strong
+                  ><small>关闭页面切换和状态反馈中的非必要动画</small>
+                </div>
+                <button
+                  class="toggle"
+                  type="button"
+                  aria-label="减少动态效果"
+                ></button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>作品列表显示信息</strong
+                  ><small>在缩略图下展示名称、时间、比例和时长</small>
+                </div>
+                <select>
+                  <option>完整信息</option>
+                  <option>精简信息</option>
+                  <option>仅缩略图</option>
+                </select>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>默认作品视图</strong
+                  ><small>记住作品管理的筛选和显示方式</small>
+                </div>
+                <select>
+                  <option>网格</option>
+                  <option>紧凑网格</option>
+                  <option>列表</option>
+                </select>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-pane" data-setting-pane="about">
+            <div class="settings-pane-head">
+              <div>
+                <h2>关于</h2>
+                <p>版本、运行环境和问题诊断</p>
+              </div>
+            </div>
+            <div class="about-block">
+              <div class="about-logo">H3</div>
+              <div>
+                <h2>MiniMax Studio</h2>
+                <p class="subtitle">桌面端 0.5.0 · Windows x64</p>
+              </div>
+              <button class="primary" type="button">检查更新</button>
+            </div>
+            <section class="settings-section">
+              <h2>组件版本</h2>
+              <div class="setting">
+                <div>
+                  <strong>桌面框架</strong><small>Tauri 2 · WebView2</small>
+                </div>
+                <span class="badge">正常</span>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>生成服务</strong
+                  ><small>Python API · http://127.0.0.1:7860</small>
+                </div>
+                <span class="badge">已连接</span>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>ComfyUI 与 H3 节点</strong
+                  ><small>显示当前工作流依赖检查结果</small>
+                </div>
+                <button class="secondary" type="button">查看详情</button>
+              </div>
+            </section>
+            <section class="settings-section">
+              <h2>支持与诊断</h2>
+              <div class="setting">
+                <div>
+                  <strong>诊断报告</strong
+                  ><small>导出版本、配置和脱敏日志，不包含作品原文件</small>
+                </div>
+                <button class="secondary" type="button">导出报告</button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>服务日志</strong
+                  ><small>打开本次运行日志，便于定位启动或生成失败</small>
+                </div>
+                <button class="secondary" type="button">打开日志</button>
+              </div>
+              <div class="setting">
+                <div>
+                  <strong>许可与第三方组件</strong
+                  ><small>查看软件许可和开源组件声明</small>
+                </div>
+                <button class="secondary" type="button">查看许可</button>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </section>
+
+    <div
+      class="modal-layer prompt-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="作品提示词"
+    >
+      <button class="modal-close" type="button" aria-label="关闭提示词">
+        ×
+      </button>
+      <div class="prompt-dialog">
+        <h2>城市夜景运镜测试 · 提示词</h2>
+        <p>
+          电影级跟拍镜头沿湿润街道缓慢推进，&lt;Picture 1&gt;
+          中的人物从画面右侧进入，穿过暖色橱窗灯光。动作节奏参考 &lt;Video
+          1&gt;，镜头保持低机位平稳跟随，衣摆和发丝受夜风自然摆动。远处车辆灯光形成柔和散景，脚步声、城市环境声与动作严格同步，画面连续稳定。
+        </p>
+      </div>
+    </div>
+    <div
+      class="modal-layer player-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="全屏作品播放器"
+    >
+      <button class="modal-close" type="button" aria-label="关闭播放器">
+        ×
+      </button>
+      <div class="fullscreen-player">
+        <div class="fullscreen-stage">
+          <span class="play player-stage-toggle">▶</span>
+        </div>
+        <div class="player-controls">
+          <button class="player-toggle" type="button" aria-label="播放">
+            ▶</button
+          ><input
+            class="player-progress"
+            type="range"
+            min="0"
+            max="100"
+            value="0"
+            aria-label="播放进度"
+          /><span class="player-time">00:00 / 00:06</span>
+        </div>
+        <p class="player-title">城市夜景运镜测试 · 空格键播放/暂停</p>
+      </div>
+    </div>
+    <nav class="dock" aria-label="主要功能">
+      <button
+        class="active"
+        type="button"
+        data-target="overview"
+        aria-pressed="true"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path
+            d="M4 13h6V4H4v9Zm10 7h6V11h-6v9ZM4 20h6v-3H4v3Zm10-13h6V4h-6v3Z"
+          /></svg
+        ><span>概览</span></button
+      ><button type="button" data-target="workbench" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path d="M4 5h16v14H4zM8 9h8M8 13h5" /></svg
+        ><span>工作台</span></button
+      ><button type="button" data-target="works" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path d="M4 6h16v12H4zM8 3h8M9 10l6 3-6 3v-6Z" /></svg
+        ><span>作品管理</span></button
+      ><button type="button" data-target="settings" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A7 7 0 0 0 15 6l-.3-2.6h-4L10.5 6A7 7 0 0 0 9 7.1l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1A7 7 0 0 0 10.5 18l.2 2.6h4L15 18a7 7 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5c.1-.3.1-.7.1-1Z"
+          /></svg
+        ><span>设置</span></button
+      ><i class="dock-divider"></i
+      ><button
+        class="mini-status"
+        type="button"
+        aria-label="服务运行正常"
+        title="服务运行正常"
+      >
+        ●
+      </button>
+    </nav>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById("minimax-plan");
+      const state = {
+        radius: 8,
+        density: "标准",
+        theme: "night",
+        workMode: "references",
+        running: false,
+        runTimer: null,
+      };
+      const qs = (selector) => root.querySelector(selector);
+      const qsa = (selector) => root.querySelectorAll(selector);
+      const show = (name) => {
+        qsa(".page").forEach((page) =>
+          page.classList.toggle("active", page.dataset.page === name),
+        );
+        qsa(".dock button[data-target]").forEach((btn) => {
+          const active = btn.dataset.target === name;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+      };
+      const setTheme = (name) => {
+        root.classList.toggle("theme-ivory", name === "ivory");
+        root.classList.toggle("theme-pure", name === "pure");
+        qsa(".theme-choice button").forEach((btn) =>
+          btn.classList.toggle("active", btn.dataset.themeName === name),
+        );
+        state.theme = name;
+      };
+      const frameCount = (seconds) => {
+        const base = Math.max(5, Math.round(seconds * 24));
+        return base + ((5 - (base % 17) + 17) % 17);
+      };
+      const updateSpecs = () => {
+        const duration = Math.max(
+          1,
+          Math.min(15, Number(qs(".duration-input").value) || 1),
+        );
+        const size = qs(".resolution-select").value;
+        const frames = frameCount(duration);
+        qs(".frames-output").textContent = `${frames} 帧 · 自动对齐`;
+        qs(".preview-spec").textContent =
+          `预览输出 · ${size.replace("x", " × ")} · ${frames} 帧`;
+        qs(".preview-time").textContent =
+          `00:${String(Math.round(duration)).padStart(2, "0")}`;
+      };
+      const updatePromptCount = () => {
+        qs(".prompt-count").textContent =
+          `${qs(".work-prompt").value.trim().length} 字`;
+        qs(".input-save-state").textContent = "已保存";
+      };
+      const refreshAssetLabels = () => {
+        let pictureIndex = 0;
+        let videoIndex = 0;
+        [...qsa(".asset-grid .asset[data-asset-kind]:not(.is-hidden)")].forEach(
+          (asset) => {
+            const isPicture = asset.dataset.assetKind === "picture";
+            const index = isPicture ? ++pictureIndex : ++videoIndex;
+            const prefix = isPicture ? "Picture" : "Video";
+            asset.dataset.officialLabel = `<${prefix} ${index}>`;
+            asset.textContent = `${asset.dataset.assetName} · ${isPicture ? "P" : "V"}${index}${asset.classList.contains("is-restored") ? " ✓" : ""}`;
+            asset.title = `${asset.dataset.assetName} → ${asset.dataset.officialLabel}；拖拽调整顺序`;
+          },
+        );
+      };
+      const setWorkMode = (mode) => {
+        state.workMode = mode;
+        qsa("[data-work-mode]").forEach((btn) =>
+          btn.classList.toggle("active", btn.dataset.workMode === mode),
+        );
+        const assets = [...qsa(".asset-grid .asset")];
+        if (mode === "keyframes") {
+          assets[0].dataset.assetKind = "picture";
+          assets[0].dataset.assetName = "首帧";
+          assets[1].dataset.assetKind = "picture";
+          assets[1].dataset.assetName = "尾帧";
+          assets[0].draggable = false;
+          assets[1].draggable = false;
+          assets[0].textContent = "首帧";
+          assets[1].textContent = "尾帧";
+          assets[2].classList.add("is-hidden");
+          assets[3].classList.add("is-hidden");
+          qs(".asset-summary").textContent = "关键帧 · 首帧已选择 · 尾帧可选";
+          qs(".mode-output").textContent = "首尾帧";
+        } else {
+          assets[0].dataset.assetKind = "picture";
+          assets[0].dataset.assetName = "人物正面";
+          assets[1].dataset.assetKind = "picture";
+          assets[1].dataset.assetName = "夜景服装";
+          assets[2].dataset.assetKind = "video";
+          assets[2].dataset.assetName = "运镜参考";
+          assets.slice(0, 3).forEach((asset) => (asset.draggable = true));
+          assets[2].classList.remove("is-hidden");
+          assets[3].classList.remove("is-hidden");
+          qs(".asset-summary").textContent = "参考素材 · 图片 2/9 · 视频 1/3";
+          qs(".mode-output").textContent = "多参考素材";
+          refreshAssetLabels();
+        }
+      };
+      const resolveAssetMentions = (text) => {
+        refreshAssetLabels();
+        const assets = [
+          ...qsa(".asset-grid .asset[data-asset-kind]:not(.is-hidden)"),
+        ];
+        return text.replace(/@([^\s，。；、]+)/g, (match, name) => {
+          const asset = assets.find((item) => item.dataset.assetName === name);
+          return asset ? asset.dataset.officialLabel : match;
+        });
+      };
+      const resetRun = () => {
+        state.running = false;
+        clearTimeout(state.runTimer);
+        qs(".generate").classList.remove("is-running");
+        qs(".generate").textContent = "开始生成";
+      };
+      const setRunStage = (title, message, progress) => {
+        qs(".preview-title").textContent = title;
+        qs(".preview-message").textContent = message;
+        qs(".preview-progress i").style.width = `${progress}%`;
+      };
+      const startDemoRun = () => {
+        if (state.running) {
+          resetRun();
+          setRunStage("任务已取消", "演示任务已从队列移除", 0);
+          qs(".preflight-state").textContent = "任务已取消，可以重新提交";
+          return;
+        }
+        state.running = true;
+        qs(".generate").classList.add("is-running");
+        qs(".generate").textContent = "取消任务";
+        qs(".preflight-state").textContent = "正在检查 GPU、内存与后端状态";
+        setRunStage("资源预检", "检查可用显存与 H3 节点", 12);
+        state.runTimer = setTimeout(() => {
+          setRunStage("等待生成中", "当前队列位置 1，任务将自动开始", 28);
+          qs(".preflight-state").textContent = "预检通过 · 已进入任务队列";
+          state.runTimer = setTimeout(() => {
+            setRunStage("生成中 · 63%", "模型采样进行中，预计剩余 07:42", 63);
+            qs(".preflight-state").textContent =
+              "Turbo 8-step + SageAttention 正在运行";
+            state.runTimer = setTimeout(() => {
+              resetRun();
+              setRunStage("生成完成", "总耗时 12:18 · 已加入作品管理", 100);
+              qs(".preview-copy .play").textContent = "▶";
+              qs(".preflight-state").textContent =
+                "生成完成 · 可以播放、下载或重新编辑";
+            }, 1500);
+          }, 1100);
+        }, 700);
+      };
+      qsa(".dock button[data-target]").forEach((btn) =>
+        btn.addEventListener("click", () => show(btn.dataset.target)),
+      );
+      qsa(".goto-workbench").forEach((btn) =>
+        btn.addEventListener("click", () => show("workbench")),
+      );
+      qsa(".goto-works").forEach((btn) =>
+        btn.addEventListener("click", () => show("works")),
+      );
+      qsa(".goto-settings").forEach((btn) =>
+        btn.addEventListener("click", () => show("settings")),
+      );
+      qsa(".settings-nav button[data-setting]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          qsa(".settings-nav button[data-setting]").forEach((item) =>
+            item.classList.toggle("active", item === btn),
+          );
+          qsa(".settings-pane").forEach((pane) =>
+            pane.classList.toggle(
+              "active",
+              pane.dataset.settingPane === btn.dataset.setting,
+            ),
+          );
+        }),
+      );
+      qsa(".theme-choice button[data-theme-name]").forEach((btn) =>
+        btn.addEventListener("click", () => setTheme(btn.dataset.themeName)),
+      );
+      qs(".theme-switch").addEventListener("click", () =>
+        setTheme(
+          state.theme === "night"
+            ? "ivory"
+            : state.theme === "ivory"
+              ? "pure"
+              : "night",
+        ),
+      );
+      qsa("[data-work-mode]").forEach((btn) =>
+        btn.addEventListener("click", () => setWorkMode(btn.dataset.workMode)),
+      );
+      qsa("[data-right-tab]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          qsa("[data-right-tab]").forEach((item) => {
+            const active = item === btn;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-selected", String(active));
+          });
+          qsa("[data-right-pane]").forEach((pane) =>
+            pane.classList.toggle(
+              "active",
+              pane.dataset.rightPane === btn.dataset.rightTab,
+            ),
+          );
+        }),
+      );
+      const renderTaskHistory = () => {
+        const names = [
+          "城市夜景运镜测试",
+          "人物转身首尾帧",
+          "产品环绕展示",
+          "海边逆光慢动作",
+          "舞台灯光转场",
+          "服装细节推进",
+        ];
+        const ratios = ["1056×608", "480×864", "512×512", "768×576"];
+        qs(".task-list").innerHTML = Array.from({ length: 100 }, (_, index) => {
+          const running = index === 0;
+          const queued = index === 1 || index === 2;
+          const failed = index > 2 && index % 17 === 0;
+          const status = running
+            ? "生成中 · 63%"
+            : queued
+              ? `排队中 · 第 ${index} 位`
+              : failed
+                ? "生成失败"
+                : "已完成";
+          const statusMarkup =
+            running || queued || failed
+              ? `<div class="task-meta"><span class="task-status">${status}</span></div>`
+              : "";
+          const progress = running
+            ? 63
+            : queued
+              ? 6 - index
+              : failed
+                ? 100
+                : 100;
+          const mode = index % 3 === 0 ? "多参考素材" : "首尾帧";
+          const seconds = 4 + (index % 5);
+          const seed = index % 4 === 0 ? "随机" : String(420108 + index * 37);
+          const action =
+            running || queued
+              ? `<button class="task-cancel" type="button" aria-label="取消任务 ${index + 1}" title="取消任务">×</button>`
+              : `<span class="task-result${failed ? " is-error" : ""}" aria-label="${failed ? "生成失败" : "生成完成"}" title="${failed ? "生成失败" : "生成完成"}">${failed ? "!" : "✓"}</span>`;
+          return `<article class="task-card${running ? " active-task" : ""}"><div><strong>${names[index % names.length]} · #${String(100 - index).padStart(3, "0")}</strong>${statusMarkup}<div class="task-meta"><span>${mode}</span><span>${ratios[index % ratios.length]}</span><span>${seconds}s</span></div><div class="task-meta"><span>8 Steps</span><span>Seed ${seed}</span></div><div class="task-progress"><i style="width:${progress}%"></i></div></div>${action}</article>`;
+        }).join("");
+      };
+      const updateTaskCount = () => {
+        qs(".task-count").textContent = "100";
+        const running = [...qsa(".task-card")].filter(
+          (card) =>
+            !card.classList.contains("is-cancelled") &&
+            card.querySelector(".task-status").textContent.includes("生成中"),
+        ).length;
+        const queued = [...qsa(".task-card")].filter(
+          (card) =>
+            !card.classList.contains("is-cancelled") &&
+            card.querySelector(".task-status").textContent.includes("排队中"),
+        ).length;
+        qs(".task-summary span").textContent =
+          `最近 100 条 · ${running} 个生成中 · ${queued} 个排队`;
+      };
+      renderTaskHistory();
+      qs(".task-list").addEventListener("click", (event) => {
+        const btn = event.target.closest(".task-cancel");
+        if (!btn) return;
+        const card = btn.closest(".task-card");
+        card.classList.add("is-cancelled");
+        card.querySelector(".task-status").textContent = "已取消";
+        card.querySelector(".task-progress i").style.width = "0%";
+        btn.disabled = true;
+        btn.textContent = "✓";
+        if (card.classList.contains("active-task")) {
+          resetRun();
+          setRunStage("任务已取消", "任务已从生成队列移除", 0);
+          qs(".preflight-state").textContent = "当前任务已取消，可以重新提交";
+        }
+        updateTaskCount();
+      });
+      qs(".refresh-tasks").addEventListener("click", () => {
+        renderTaskHistory();
+        updateTaskCount();
+      });
+      qs(".duration-input").addEventListener("input", updateSpecs);
+      qs(".resolution-select").addEventListener("change", updateSpecs);
+      const assetGrid = qs(".asset-grid");
+      let draggedAsset = null;
+      assetGrid.addEventListener("dragstart", (event) => {
+        draggedAsset = event.target.closest(".asset[data-asset-kind]");
+        if (!draggedAsset || state.workMode !== "references")
+          return event.preventDefault();
+        draggedAsset.classList.add("is-dragging");
+      });
+      assetGrid.addEventListener("dragover", (event) => {
+        const target = event.target.closest(".asset");
+        if (!draggedAsset || !target || target === draggedAsset) return;
+        event.preventDefault();
+        qsa(".asset.is-drag-target").forEach((item) =>
+          item.classList.remove("is-drag-target"),
+        );
+        target.classList.add("is-drag-target");
+      });
+      assetGrid.addEventListener("drop", (event) => {
+        const target = event.target.closest(".asset");
+        if (!draggedAsset || !target || target === draggedAsset) return;
+        event.preventDefault();
+        const rect = target.getBoundingClientRect();
+        const anchor = target.classList.contains("add-asset")
+          ? target
+          : event.clientX > rect.left + rect.width / 2
+            ? target.nextSibling
+            : target;
+        assetGrid.insertBefore(draggedAsset, anchor);
+        refreshAssetLabels();
+        qs(".asset-summary").textContent =
+          "素材顺序已更新 · 官方引用编号已同步重排";
+      });
+      assetGrid.addEventListener("dragend", () => {
+        qsa(".asset.is-dragging,.asset.is-drag-target").forEach((item) =>
+          item.classList.remove("is-dragging", "is-drag-target"),
+        );
+        draggedAsset = null;
+      });
+      const promptInput = qs(".work-prompt");
+      const mentionMenu = qs(".mention-menu");
+      const renderMentionMenu = () => {
+        const cursor = promptInput.selectionStart;
+        const before = promptInput.value.slice(0, cursor);
+        const match = before.match(/@([^\s，。；、]*)$/);
+        if (!match) return mentionMenu.classList.remove("open");
+        refreshAssetLabels();
+        const query = match[1];
+        const assets = [
+          ...qsa(".asset-grid .asset[data-asset-kind]:not(.is-hidden)"),
+        ].filter((asset) => asset.dataset.assetName.includes(query));
+        mentionMenu.innerHTML = assets
+          .map(
+            (asset) =>
+              `<button type="button" data-mention-name="${asset.dataset.assetName}"><span>@${asset.dataset.assetName}</span><small>${asset.dataset.officialLabel}</small></button>`,
+          )
+          .join("");
+        mentionMenu.classList.toggle("open", assets.length > 0);
+      };
+      promptInput.addEventListener("input", () => {
+        updatePromptCount();
+        renderMentionMenu();
+      });
+      mentionMenu.addEventListener("click", (event) => {
+        const option = event.target.closest("[data-mention-name]");
+        if (!option) return;
+        const cursor = promptInput.selectionStart;
+        const before = promptInput.value.slice(0, cursor);
+        const start = before.lastIndexOf("@");
+        promptInput.value = `${promptInput.value.slice(0, start)}@${option.dataset.mentionName} ${promptInput.value.slice(cursor)}`;
+        const nextCursor = start + option.dataset.mentionName.length + 2;
+        promptInput.setSelectionRange(nextCursor, nextCursor);
+        mentionMenu.classList.remove("open");
+        promptInput.focus();
+        updatePromptCount();
+      });
+      qs(".optimize-prompt").addEventListener("click", (event) => {
+        const button = event.currentTarget;
+        const resolvedInstruction = resolveAssetMentions(
+          qs(".work-prompt").value,
+        );
+        button.disabled = true;
+        button.textContent = "AI 助手优化中...";
+        qs(".input-save-state").textContent = "正在应用 H3 官方 Skill";
+        setTimeout(() => {
+          qs(".work-prompt").value =
+            state.workMode === "references"
+              ? `subject_definitions:\n<Subject 1>: The lead character defined by <Picture 1>, preserving facial identity, dark coat, and natural walking posture.\n<Video 1>: Motion and camera-rhythm reference for the continuous street tracking shot.\n\nsummary:\n[reference generation] ${resolvedInstruction}\n\nretention_analysis:\n<Subject 1>: fully_preserved — identity, wardrobe, body proportions, and screen direction remain consistent.\n<Video 1>: attribute_transfer — camera speed, walking cadence, and timing are transferred without copying its scene.\n\ndetailed_description:\n[Shot 1] A low-angle camera tracks steadily along a wet city street. <Subject 1> enters from frame right and walks through warm storefront light. At 00:03.000, the camera eases closer while the coat hem and hair react naturally to the night breeze. Reflections remain physically coherent and the motion cadence follows <Video 1>.\n\noverall_soundscape:\nSynchronized footsteps on wet pavement, distant traffic, soft wind, and restrained city ambience.\n\nnon_diegetic_music:\nMinimal cinematic electronic pulse with a slow build and no dominant melody.`
+              : `integrated_multimodal_description:\nHow the reference pictures align with the target video — <Picture 1> aligns with the 0.00-second mark; <Picture 2> aligns with the 6.00-second mark.\nUser direction resolved to official labels: ${resolvedInstruction}\n[Shot 1] A continuous cinematic tracking shot develops naturally from <Picture 1>. The subject moves through warm storefront light as the camera advances at a steady low angle. At 00:06.000, movement settles precisely into the composition and pose of <Picture 2>.\n\noverall_soundscape:\nSynchronized footsteps, distant traffic, soft night wind, and natural cloth movement.\n\nnon_diegetic_music:\nMinimal cinematic electronic pulse with a gentle six-second rise.`;
+          updatePromptCount();
+          qs(".input-save-state").textContent = "官方 H3 Skill 优化完成";
+          button.disabled = false;
+          button.textContent = "优化提示词";
+        }, 900);
+      });
+      qs(".add-asset").addEventListener("click", (event) => {
+        event.currentTarget.classList.add("filled");
+        event.currentTarget.classList.remove("add-asset");
+        event.currentTarget.dataset.assetKind = "picture";
+        event.currentTarget.dataset.assetName = "补充场景";
+        event.currentTarget.draggable = true;
+        refreshAssetLabels();
+        qs(".asset-summary").textContent = "参考素材 · 图片 3/9 · 视频 1/3";
+      });
+      qs(".reset-params").addEventListener("click", () => {
+        qs(".duration-input").value = "2";
+        qs(".steps-input").value = "8";
+        qs(".seed-input").value = "";
+        qs(".resolution-select").value = "608x352";
+        if (
+          ![...qs(".resolution-select").options].some(
+            (option) => option.value === "608x352",
+          )
+        ) {
+          const option = new Option("0.2MP · 16:9 · 608×352", "608x352");
+          qs(".resolution-select").prepend(option);
+          qs(".resolution-select").value = "608x352";
+        }
+        updateSpecs();
+        qs(".preflight-state").textContent = "已恢复默认参数";
+      });
+      qs(".generate").addEventListener("click", startDemoRun);
+      qs(".preview-copy .play").addEventListener("click", () => {
+        qs(".preview-title").textContent = "正在播放预览";
+        qs(".preview-message").textContent = "点击作品管理可查看全部结果";
+      });
+      let playerPlaying = false;
+      let playerTimer = null;
+      const playerProgress = qs(".player-progress");
+      const updatePlayerTime = () => {
+        const seconds = Math.round(Number(playerProgress.value) * 0.06);
+        qs(".player-time").textContent = `00:0${Math.min(6, seconds)} / 00:06`;
+      };
+      const setPlayerPlaying = (playing) => {
+        playerPlaying = playing;
+        qs(".player-toggle").textContent = playing ? "Ⅱ" : "▶";
+        qs(".player-stage-toggle").textContent = playing ? "Ⅱ" : "▶";
+        clearInterval(playerTimer);
+        if (playing)
+          playerTimer = setInterval(() => {
+            const next = Number(playerProgress.value) + 2;
+            playerProgress.value = next > 100 ? 0 : next;
+            updatePlayerTime();
+            if (next > 100) setPlayerPlaying(false);
+          }, 120);
+      };
+      const closeModal = (modal) => {
+        modal.classList.remove("open");
+        if (modal.classList.contains("player-modal")) setPlayerPlaying(false);
+      };
+      const workItems = [
+        {
+          title: "城市夜景运镜测试",
+          time: "今天 14:28",
+          ratio: "16:9",
+          size: "1056x608",
+          duration: 6,
+          steps: 8,
+          seed: "420219",
+          mode: "references",
+          shape: "landscape",
+          images: 2,
+          videos: 1,
+        },
+        {
+          title: "人物转身首尾帧",
+          time: "今天 13:52",
+          ratio: "9:16",
+          size: "480x864",
+          duration: 5,
+          steps: 12,
+          seed: "随机",
+          mode: "keyframes",
+          shape: "portrait",
+          firstFrame: true,
+          lastFrame: true,
+        },
+        {
+          title: "产品环绕展示",
+          time: "昨天 23:18",
+          ratio: "1:1",
+          size: "512x512",
+          duration: 8,
+          steps: 8,
+          seed: "512884",
+          mode: "references",
+          shape: "square",
+        },
+        {
+          title: "海边逆光慢动作",
+          time: "昨天 21:04",
+          ratio: "4:3",
+          size: "768x576",
+          duration: 6,
+          steps: 12,
+          seed: "随机",
+          mode: "keyframes",
+          shape: "standard",
+        },
+        {
+          title: "舞台灯光转场",
+          time: "昨天 19:42",
+          ratio: "16:9",
+          size: "960x544",
+          duration: 5,
+          steps: 8,
+          seed: "884201",
+          mode: "references",
+          shape: "landscape",
+        },
+        {
+          title: "服装细节推进",
+          time: "昨天 16:19",
+          ratio: "3:4",
+          size: "576x768",
+          duration: 6,
+          steps: 12,
+          seed: "随机",
+          mode: "references",
+          shape: "portrait-34",
+        },
+      ];
+      const restoreWorkAssets = (item) => {
+        const assets = [...qsa(".asset-grid .asset")];
+        assets.forEach((asset) => asset.classList.remove("is-restored"));
+        if (item.mode === "references") {
+          const imageCount = item.images || 2;
+          const videoCount = item.videos || 1;
+          assets[0].textContent = "Picture 1 ✓";
+          assets[1].textContent = imageCount > 1 ? "Picture 2 ✓" : "+";
+          assets[2].textContent = videoCount ? "Video 1 ✓" : "+";
+          assets[0].classList.add("filled", "is-restored");
+          if (imageCount > 1) assets[1].classList.add("filled", "is-restored");
+          if (videoCount) assets[2].classList.add("filled", "is-restored");
+          assets[3].textContent = "+";
+          refreshAssetLabels();
+          qs(".asset-summary").textContent =
+            `已自动回填 · 图片 ${imageCount}/9 · 视频 ${videoCount}/3 · 顺序保持不变`;
+        } else {
+          const hasFirst = item.firstFrame !== false;
+          const hasLast = item.lastFrame !== false;
+          assets[0].textContent = hasFirst ? "首帧 ✓" : "首帧 +";
+          assets[1].textContent = hasLast ? "尾帧 ✓" : "尾帧 +";
+          if (hasFirst) assets[0].classList.add("filled", "is-restored");
+          if (hasLast) assets[1].classList.add("filled", "is-restored");
+          refreshAssetLabels();
+          qs(".asset-summary").textContent =
+            `已自动回填 · 首帧${hasFirst ? "已恢复" : "未设置"} · 尾帧${hasLast ? "已恢复" : "未设置"}`;
+        }
+      };
+      const renderWorks = () => {
+        qs(".works-grid").innerHTML = workItems
+          .map(
+            (item, index) =>
+              `<article class="work-card" data-work-index="${index}"><div class="work-image media-target" data-work-title="${item.title}"><div class="media-shape ${item.shape}"><span class="play">▶</span></div></div><div class="work-info"><strong>${item.title}</strong><small>${item.time} · ${item.ratio} · ${item.duration} 秒</small></div><div class="work-actions"><button type="button" data-card-action="download">下载</button><button type="button" data-card-action="copy">复制提示词</button><button type="button" data-card-action="edit">重新编辑</button><button type="button" data-card-action="delete">删除</button></div></article>`,
+          )
+          .join("");
+      };
+      renderWorks();
+      qs(".works-grid").addEventListener("click", (event) => {
+        const action = event.target.closest("[data-card-action]");
+        if (!action) return;
+        const card = action.closest(".work-card");
+        const item = workItems[Number(card.dataset.workIndex)];
+        if (action.dataset.cardAction === "download") {
+          action.textContent = "已下载";
+        } else if (action.dataset.cardAction === "copy") {
+          action.textContent = "已复制";
+          setTimeout(() => (action.textContent = "复制提示词"), 900);
+        } else if (action.dataset.cardAction === "delete") {
+          card.remove();
+        } else if (action.dataset.cardAction === "edit") {
+          qs(".work-prompt").value =
+            `重新编辑 ${item.title}：保持原主体、构图与声音设计，允许在此继续微调镜头动作。`;
+          qs(".duration-input").value = String(item.duration);
+          qs(".steps-input").value = String(item.steps);
+          qs(".seed-input").value = item.seed === "随机" ? "" : item.seed;
+          if (
+            [...qs(".resolution-select").options].some(
+              (option) => option.value === item.size,
+            )
+          )
+            qs(".resolution-select").value = item.size;
+          setWorkMode(item.mode);
+          restoreWorkAssets(item);
+          updatePromptCount();
+          updateSpecs();
+          qs(".workbench-subtitle").textContent =
+            `对比再生成 · 来源：${item.title}`;
+          setRunStage(
+            "已载入作品状态",
+            "微调参数后可再次生成，新结果将独立保存",
+            0,
+          );
+          show("workbench");
+        }
+      });
+      qsa(".media-target").forEach((target) =>
+        target.addEventListener("dblclick", () => {
+          qs(".player-title").textContent =
+            `${target.dataset.workTitle} · 空格键播放/暂停`;
+          playerProgress.value = "0";
+          updatePlayerTime();
+          qs(".player-modal").classList.add("open");
+          setPlayerPlaying(true);
+        }),
+      );
+      qs(".view-prompt").addEventListener("click", () =>
+        qs(".prompt-modal").classList.add("open"),
+      );
+      qsa(".modal-close").forEach((button) =>
+        button.addEventListener("click", () =>
+          closeModal(button.closest(".modal-layer")),
+        ),
+      );
+      qsa(".modal-layer").forEach((modal) =>
+        modal.addEventListener("click", (event) => {
+          if (event.target === modal) closeModal(modal);
+        }),
+      );
+      qs(".player-toggle").addEventListener("click", () =>
+        setPlayerPlaying(!playerPlaying),
+      );
+      qs(".player-stage-toggle").addEventListener("click", () =>
+        setPlayerPlaying(!playerPlaying),
+      );
+      playerProgress.addEventListener("input", updatePlayerTime);
+      root.addEventListener("keydown", (event) => {
+        if (
+          event.code === "Space" &&
+          qs(".player-modal").classList.contains("open") &&
+          event.target.tagName !== "INPUT"
+        ) {
+          event.preventDefault();
+          setPlayerPlaying(!playerPlaying);
+        }
+        if (event.code === "Escape")
+          qsa(".modal-layer.open").forEach(closeModal);
+      });
+      qs(".delete-work").addEventListener("click", (event) => {
+        event.currentTarget.textContent = "已请求删除";
+        event.currentTarget.disabled = true;
+      });
+      const providerList = qs(".provider-list");
+      const providerHosts = {
+        "OpenAI Responses API": "api.openai.com",
+        "OpenAI Chat Completions API": "api.openai.com",
+        "Azure OpenAI": "YOUR-RESOURCE.openai.azure.com",
+        "DeepSeek · OpenAI 兼容": "api.deepseek.com",
+        "通义千问 DashScope 兼容": "dashscope.aliyuncs.com",
+        SiliconFlow: "api.siliconflow.cn",
+        OpenRouter: "openrouter.ai",
+        Groq: "api.groq.com",
+        "Gemini · OpenAI 兼容": "generativelanguage.googleapis.com",
+        "Ollama / vLLM / LM Studio": "127.0.0.1:11434",
+        "其他 OpenAI 兼容接口": "your-api.example.com",
+      };
+      const providerSuffixes = {
+        "Azure OpenAI": "/openai",
+        "通义千问 DashScope 兼容": "/compatible-mode/v1",
+        Groq: "/openai/v1",
+        "Gemini · OpenAI 兼容": "/v1beta/openai",
+      };
+      const setProviderState = (card, message) => {
+        card.querySelector(".provider-state").textContent = message;
+      };
+      const normalizeProviderUrl = (card) => {
+        const input = card.querySelector('input[aria-label="服务地址"]');
+        const type = card.querySelector(".api-type").value;
+        let raw = input.value.trim().replace(/\/+$/, "");
+        if (!raw) {
+          card.querySelector(".url-preview").textContent =
+            "请输入 IP+端口或域名";
+          return "";
+        }
+        if (!/^https?:\/\//i.test(raw)) {
+          const local =
+            /^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+              raw,
+            );
+          raw = `${local ? "http" : "https"}://${raw}`;
+        }
+        try {
+          const url = new URL(raw);
+          const suffix = providerSuffixes[type] || "/v1";
+          const path = url.pathname.replace(/\/+$/, "");
+          if (!path.endsWith(suffix)) url.pathname = `${path}${suffix}`;
+          const result = url.toString().replace(/\/$/, "");
+          card.querySelector(".url-preview").textContent =
+            `实际请求地址：${result}`;
+          return result;
+        } catch {
+          card.querySelector(".url-preview").textContent =
+            "地址格式无法识别，请检查 IP、端口或域名";
+          return "";
+        }
+      };
+      qs(".add-provider").addEventListener("click", () => {
+        const card = providerList
+          .querySelector(".provider-card")
+          .cloneNode(true);
+        card.querySelector(".provider-name").textContent =
+          `自定义接口 ${providerList.children.length + 1}`;
+        card.querySelector('input[aria-label="配置名称"]').value =
+          `自定义接口 ${providerList.children.length + 1}`;
+        card.querySelector('input[aria-label="API Key"]').value = "";
+        card.querySelector('input[aria-label="服务地址"]').value = "";
+        normalizeProviderUrl(card);
+        setProviderState(card, "待填写并测试连接");
+        card
+          .querySelector(".toggle")
+          .addEventListener("click", (event) =>
+            event.currentTarget.classList.toggle("off"),
+          );
+        providerList.appendChild(card);
+        card.scrollIntoView({ block: "nearest" });
+      });
+      providerList.addEventListener("change", (event) => {
+        if (!event.target.classList.contains("api-type")) return;
+        const card = event.target.closest(".provider-card");
+        card.querySelector('input[aria-label="服务地址"]').value =
+          providerHosts[event.target.value] || "";
+        normalizeProviderUrl(card);
+        setProviderState(card, "接口类型已更新 · 待测试");
+      });
+      providerList.addEventListener("input", (event) => {
+        if (event.target.getAttribute("aria-label") !== "服务地址") return;
+        normalizeProviderUrl(event.target.closest(".provider-card"));
+      });
+      providerList.addEventListener("click", (event) => {
+        const card = event.target.closest(".provider-card");
+        if (!card) return;
+        if (event.target.closest(".fetch-models")) {
+          setProviderState(card, "正在自动获取模型...");
+          setTimeout(
+            () => setProviderState(card, "已获取 4 个模型 · 勾选 3 个使用"),
+            600,
+          );
+        }
+        if (event.target.closest(".test-provider")) {
+          const endpoint = normalizeProviderUrl(card);
+          setProviderState(
+            card,
+            endpoint ? `正在测试 ${endpoint}...` : "请先填写有效服务地址",
+          );
+          if (!endpoint) return;
+          setTimeout(
+            () => setProviderState(card, "连接正常 · 延迟 428 ms"),
+            700,
+          );
+        }
+        if (event.target.closest(".save-provider")) {
+          const name =
+            card.querySelector('input[aria-label="配置名称"]').value.trim() ||
+            "未命名接口";
+          card.querySelector(".provider-name").textContent = name;
+          setProviderState(card, "配置已保存 · 可用于提示词优化");
+        }
+        if (event.target.closest(".delete-provider")) {
+          if (providerList.children.length > 1) card.remove();
+          else setProviderState(card, "至少保留一个 API 配置");
+        }
+      });
+      qsa(".toggle").forEach((toggle) =>
+        toggle.addEventListener("click", () => toggle.classList.toggle("off")),
+      );
+      qsa(".choice:not(.theme-choice) button").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          btn.parentElement
+            .querySelectorAll("button")
+            .forEach((item) => item.classList.toggle("active", item === btn));
+        }),
+      );
+      const render = () => {
+        root.style.setProperty("--mm-radius", state.radius + "px");
+        root.style.setProperty(
+          "--mm-gap",
+          state.density === "紧凑" ? "10px" : "14px",
+        );
+        setTheme(state.theme);
+      };
+      updatePromptCount();
+      updateSpecs();
+      render();
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: root, onChange: render });
+        tweak.addSelect(state, "theme", {
+          label: "主题",
+          options: [
+            { label: "象牙白", value: "ivory" },
+            { label: "星夜黑", value: "night" },
+            { label: "醇享白", value: "pure" },
+          ],
+          reference: "theme",
+        });
+        tweak.addSelect(state, "density", {
+          label: "界面密度",
+          options: ["标准", "紧凑"],
+          reference: "density",
+        });
+        tweak.addSlider(state, "radius", {
+          label: "圆角",
+          min: 4,
+          max: 12,
+          unit: "px",
+          reference: "--mm-radius",
+        });
+      }
+    })();
+  </script>
+  <script type="module" src="./demo-runtime.js"></script>
+</div>
+</body></html>

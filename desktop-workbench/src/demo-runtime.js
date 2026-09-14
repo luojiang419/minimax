@@ -1,4 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
+import { validateReferences } from "./references.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
@@ -210,6 +211,7 @@ async function submitGeneration() {
   if (!prompt) return setPreview("无法提交", "请输入提示词");
   if (runtime.mode === "references" && !assetPicker.references.length) return setPreview("无法提交", "请添加至少一个参考素材");
   try {
+    validateReferences(prompt, runtime.mode, assetPicker.references);
     if (runtime.settings?.preflight_enabled !== false) {
       const preflight = await api("/api/preflight");
       qs(".preflight-state").textContent = preflight.summary;

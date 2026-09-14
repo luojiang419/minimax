@@ -143,6 +143,37 @@ def main():
             chooser.value.set_files([str(reference), str(sample)])
             page.wait_for_function("document.querySelectorAll('.asset-preview img').length === 2 && [...document.querySelectorAll('.asset-preview img')].every(i => i.naturalWidth > 0)")
             assert page.locator('.asset-grid video').count() == 0
+            with page.expect_file_chooser() as chooser:
+                page.locator('.asset.add-asset').click()
+            chooser.value.set_files(str(reference))
+            page.wait_for_function("document.querySelectorAll('.asset-preview img').length === 3")
+            prompt = page.locator('.work-prompt')
+            prompt.fill('@')
+            prompt.press('ArrowDown')
+            prompt.press('Enter')
+            assert prompt.input_value() == '<Video 1> '
+            prompt.fill('@P')
+            prompt.press('ArrowUp')
+            prompt.press('Enter')
+            assert prompt.input_value() == '<Picture 2> '
+            prompt.fill('@')
+            assert page.locator('.mention-menu.open img').count() == 3
+            page.screenshot(path=str(artifacts / "reference-menu.png"))
+            page.locator('.mention-menu button').first.click()
+            assert prompt.input_value() == '<Picture 1> '
+            cards = page.locator('.reference-asset')
+            first_id = cards.first.get_attribute('data-asset-id')
+            cards.first.drag_to(cards.last)
+            assert cards.last.get_attribute('data-asset-id') == first_id
+            assert prompt.input_value() == '<Picture 2> '
+            assert page.locator('.asset-number').all_text_contents() == ['V1','P1','P2']
+            prompt.fill('@不存在')
+            assert '没有匹配素材' in page.locator('.mention-menu').inner_text()
+            prompt.press('Escape')
+            assert not page.locator('.mention-menu').is_visible()
+            prompt.fill('')
+            page.locator('[aria-label="移除P2"]').click()
+            results['reference_drag_and_keyboard_menu'] = True
             page.locator('[data-work-mode="keyframes"]').click()
             assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
             assert page.locator('.asset[data-frame-role]').count() == 2

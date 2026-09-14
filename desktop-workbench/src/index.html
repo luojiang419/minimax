@@ -466,6 +466,11 @@
     #minimax-plan .asset-preview img { width:100%; height:100%; object-fit:contain; display:block; }
     #minimax-plan .asset-caption { width:100%; padding:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; }
     #minimax-plan .asset-remove { position:absolute; top:2px; right:2px; width:22px; height:22px; border:1px solid var(--mm-line); border-radius:4px; background:var(--mm-surface); color:var(--mm-text); }
+    #minimax-plan .asset-number { position:absolute; top:3px; left:3px; padding:2px 5px; border-radius:3px; background:var(--mm-surface); color:var(--mm-text); font-size:11px; font-weight:600; pointer-events:none; }
+    #minimax-plan .mention-menu button img, #minimax-plan .mention-placeholder { width:36px; height:36px; object-fit:contain; flex-shrink:0; }
+    #minimax-plan .mention-copy { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    #minimax-plan .mention-copy small { display:block; }
+    #minimax-plan .mention-menu button[aria-selected="true"] { background:var(--mm-raised); outline:1px solid var(--mm-green); outline-offset:-1px; }
     #minimax-plan .asset[data-frame-role] { font-size:12px; }
     #minimax-plan .asset.is-restored {
       border-color: color-mix(in srgb, var(--mm-green) 52%, var(--mm-line));
@@ -496,7 +501,7 @@
       position: absolute;
       left: 6px;
       right: 6px;
-      bottom: 8px;
+      bottom: calc(100% + 6px);
       z-index: 8;
       display: none;
       overflow: hidden;
@@ -507,6 +512,8 @@
     }
     #minimax-plan .mention-menu.open {
       display: block;
+      max-height: 190px;
+      overflow-y: auto;
     }
     #minimax-plan .mention-menu button {
       width: 100%;

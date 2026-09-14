@@ -1,3 +1,5 @@
+import { referenceEntries, remapReferences, ReferenceMenu } from "./references.js";
+
 export function appendAssetFiles(body, mode, references, frames) {
   const append = (field, file) => body.append(field, file, file.name.replace(/\.jfif$/i, ".jpg"));
   if (mode === "references") {
@@ -13,11 +15,14 @@ export class AssetPicker {
   frames = { first_frame: null, last_frame: null };
   queue = [];
   active = 0;
+  previousEntries = [];
+  dragging = "";
   constructor(root, api, onMode) {
     this.root = root;
     this.api = api;
     this.onMode = onMode;
     this.grid = root.querySelector(".asset-grid");
+    this.referenceMenu = new ReferenceMenu(root, () => this.mode === "references" ? referenceEntries(this.references) : Object.entries(this.frames).filter(([, item]) => item).map(([role, item]) => ({...item, label:role === "first_frame" ? "首帧" : "尾帧", tag:role === "first_frame" ? "首帧" : "尾帧"})));
     this.input = document.createElement("input");
     this.input.type = "file";
     this.input.className = "asset-file-input";
@@ -31,7 +36,7 @@ export class AssetPicker {
         if (!video && !isImage) continue;
         if (mode !== "references" && video) continue;
         if (mode === "references" && this.references.filter(item => item.video === video).length >= (video ? 3 : 9)) continue;
-        const item = { file, video, url: "", removed: false };
+        const item = { id: crypto.randomUUID(), file, video, url: "", removed: false };
         if (mode === "references") this.references.push(item);
         else { this.dispose(this.frames[role]); this.frames[role] = item; }
         this.queue.push(item);
@@ -49,6 +54,7 @@ export class AssetPicker {
   setMode(mode) {
     if (!["references", "keyframes"].includes(mode)) return;
     this.mode = mode;
+    this.referenceMenu.close();
     this.root.querySelectorAll("[data-work-mode]").forEach(button => {
       const selected = button.dataset.workMode === mode;
       button.classList.toggle("active", selected);
@@ -71,6 +77,35 @@ export class AssetPicker {
   card(item, label, role) {
     const card = document.createElement("div");
     card.className = "asset filled reference-asset";
+    card.dataset.assetId = item.id;
+    if (!role) {
+      card.draggable = true;
+      card.addEventListener("dragstart", event => {
+        if (event.target.closest(".asset-remove")) return event.preventDefault();
+        this.dragging = item.id;
+        event.dataTransfer.setData("application/x-minimax-asset", item.id);
+        event.dataTransfer.effectAllowed = "move";
+        card.classList.add("is-dragging");
+        this.referenceMenu.close();
+      });
+      card.addEventListener("dragover", event => {
+        if (!this.dragging) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        card.classList.add("is-drag-target");
+      });
+      card.addEventListener("dragleave", () => card.classList.remove("is-drag-target"));
+      card.addEventListener("drop", event => {
+        if (!this.dragging) return;
+        event.preventDefault();
+        const from = this.references.findIndex(value => value.id === this.dragging);
+        const to = this.references.indexOf(item);
+        this.dragging = "";
+        if (from >= 0 && to >= 0) this.references.splice(to, 0, this.references.splice(from, 1)[0]);
+        this.render();
+      });
+      card.addEventListener("dragend", () => { this.dragging = ""; this.render(); });
+    }
     if (role) card.dataset.frameRole = role;
     const preview = document.createElement("button");
     preview.type = "button";
@@ -81,6 +116,7 @@ export class AssetPicker {
       image.src = item.url;
       image.alt = item.file.name;
       image.decoding = "async";
+      image.draggable = false;
       preview.append(image);
     } else preview.textContent = item.failed ? (item.video ? "视频" : "预览不可用") : "加载中…";
     if (role) preview.addEventListener("click", () => this.choose(role));
@@ -99,10 +135,25 @@ export class AssetPicker {
       else this.references = this.references.filter(value => value !== item);
       this.render();
     });
-    card.append(preview, caption, remove);
+    const badge = document.createElement("span");
+    badge.className = "asset-number";
+    badge.textContent = label;
+    badge.title = role ? label : `${item.video ? "视频" : "图片"} ${label.slice(1)}，输入 @ 引用`;
+    card.append(preview, caption, badge, remove);
     return card;
   }
   render() {
+    if (this.dragging) return;
+    const current = referenceEntries(this.references);
+    const prompt = this.root.querySelector(".work-prompt");
+    const updated = remapReferences(prompt.value, this.previousEntries, current);
+    this.previousEntries = current;
+    if (updated !== prompt.value) {
+      const start = prompt.selectionStart, end = prompt.selectionEnd;
+      prompt.value = updated;
+      prompt.setSelectionRange(start, end);
+      prompt.dispatchEvent(new Event("input", {bubbles:true}));
+    }
     const nodes = [];
     let pictures = 0, videos = 0;
     const add = (label, role) => {
@@ -125,6 +176,7 @@ export class AssetPicker {
       }
     }
     this.grid.replaceChildren(...nodes);
+    this.referenceMenu.update();
     this.root.querySelector(".asset-summary").textContent = this.mode === "references"
       ? `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3`
       : "首尾帧 · 点击添加或替换，支持仅首帧或纯文本生成";

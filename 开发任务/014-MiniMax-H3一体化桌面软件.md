@@ -362,7 +362,7 @@ API Key 不得提交到 Git，不得写入前端静态文件；真实实现优�
 
 当前状态：AI 助手单配置卡片已可规范化 OpenAI 兼容地址、获取模型、测试连接、选择默认模型并保存非敏感配置。
 下一步：继续实现多 API 配置与官方 H3 Skill 提示词优化调用；API Key 安全持久化仍需单独完成。
-最近验证：2026-09-14 `cargo test` 8/8、`cargo check`、`node --check src/demo-runtime.js` 通过；本地假接口验证 `/v1/models` 路径、Bearer Header 和模型解析；截图域名无密钥访问返回预期的 HTTP 401。
+最近验证：2026-09-14 `cargo test` 8/8、`cargo check`、`node --check src/demo-runtime.js` 和 Release 构建通过；本地假接口验证 `/v1/models` 路径、Bearer Header 和模型解析；截图域名无密钥访问返回预期的 HTTP 401。API 配置保存后自动折叠，模型区限制高度滚动。
 
 - [ ] 完成七个设置分类。
 - [ ] 实现多 API 配置卡片和优先级。

@@ -638,7 +638,15 @@ function assistantElements() {
     models: card?.querySelector(".model-options"),
     defaultModel: card?.querySelector(".provider-default-model"),
     toggle: card?.querySelector(".toggle"),
+    collapse: card?.querySelector(".provider-collapse"),
   };
+}
+
+function setAssistantCardCollapsed(collapsed) {
+  const els = assistantElements();
+  els.card.classList.toggle("collapsed", collapsed);
+  els.collapse.setAttribute("aria-expanded", String(!collapsed));
+  els.collapse.setAttribute("aria-label", collapsed ? "展开 API 配置" : "收起 API 配置");
 }
 
 function normalizedAssistantUrl(raw) {
@@ -712,6 +720,7 @@ function bindAssistantSettings() {
     els.state.textContent = "已加载本机配置";
     qs(".provider-name").textContent = saved.name || "AI 接口";
     qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
+    setAssistantCardCollapsed(true);
   }
   const updatePreview = () => {
     const value = normalizedAssistantUrl(els.baseUrl.value);
@@ -722,6 +731,11 @@ function bindAssistantSettings() {
   els.toggle.addEventListener("click", () => {
     els.providerEnabled = els.toggle.classList.contains("off");
     els.toggle.classList.toggle("off", !els.providerEnabled);
+  });
+  els.collapse.addEventListener("click", () => setAssistantCardCollapsed(!els.card.classList.contains("collapsed")));
+  qs(".add-provider").addEventListener("click", () => {
+    setAssistantCardCollapsed(false);
+    els.name.focus();
   });
   qs(".fetch-models").addEventListener("click", () => runAssistantRequest("fetch_assistant_models", qs(".fetch-models")).catch(() => {}));
   qs(".test-provider").addEventListener("click", () => runAssistantRequest("test_assistant_connection", qs(".test-provider")).catch(() => {}));
@@ -738,6 +752,7 @@ function bindAssistantSettings() {
     qs(".provider-name").textContent = savedProvider.name || "AI 接口";
     els.state.textContent = "配置已保存";
     qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
+    setAssistantCardCollapsed(true);
   });
   qs(".delete-provider").addEventListener("click", () => {
     localStorage.removeItem(ASSISTANT_STORAGE_KEY);
@@ -746,6 +761,7 @@ function bindAssistantSettings() {
     els.state.textContent = "请填写并保存 API 配置";
     qs(".provider-name").textContent = "未配置接口";
     qs(".assistant-global-state").textContent = "未配置";
+    setAssistantCardCollapsed(false);
   });
 }
 

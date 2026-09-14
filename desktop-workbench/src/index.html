@@ -1262,6 +1262,39 @@
       padding: 0 13px;
       border-bottom: 1px solid var(--mm-line);
     }
+    #minimax-plan .provider-card-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    #minimax-plan .provider-collapse {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      padding: 0;
+      background: transparent;
+    }
+    #minimax-plan .provider-collapse:before {
+      position: absolute;
+      left: 9px;
+      top: 8px;
+      width: 7px;
+      height: 7px;
+      border-right: 1.5px solid var(--mm-muted);
+      border-bottom: 1.5px solid var(--mm-muted);
+      content: "";
+      transform: rotate(45deg);
+      transition: transform 0.16s ease, top 0.16s ease;
+    }
+    #minimax-plan .provider-card.collapsed .provider-collapse:before {
+      top: 10px;
+      transform: rotate(-45deg);
+    }
+    #minimax-plan .provider-card.collapsed .provider-card-body {
+      display: none;
+    }
     #minimax-plan .provider-card-body {
       padding: 13px;
     }
@@ -1317,6 +1350,8 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
+      max-height: 190px;
+      overflow: auto;
     }
     #minimax-plan .model-option {
       display: flex;
@@ -2138,11 +2173,14 @@
                       请填写并保存 API 配置
                     </p>
                   </div>
-                  <button
-                    class="toggle"
-                    type="button"
-                    aria-label="启用主要优化接口"
-                  ></button>
+                  <div class="provider-card-head-actions">
+                    <button class="provider-collapse" type="button" aria-label="收起 API 配置" aria-expanded="true"></button>
+                    <button
+                      class="toggle"
+                      type="button"
+                      aria-label="启用主要优化接口"
+                    ></button>
+                  </div>
                 </div>
                 <div class="provider-card-body">
                   <div class="provider-form">
@@ -2230,11 +2268,10 @@
               <div>
                 <strong>MiniMax H3 官方提示词 Skill</strong
                 ><small
-                  >内置官方仓库原始 Skill 与 base/ref
-                  参考模板；根据多参考或首尾帧模式自动路由</small
+                  >尚未安装 Skill 与 base/ref 参考模板，提示词优化暂不可用</small
                 >
               </div>
-              <span class="badge">待接入</span>
+              <span class="badge">尚未接入</span>
             </div>
           </div>
 

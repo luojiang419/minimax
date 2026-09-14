@@ -92,6 +92,9 @@ struct PanelSettings {
     default_steps: u32,
     preflight_enabled: bool,
     free_gpu_cache_after_task: bool,
+    prestart_comfyui: bool,
+    f11_fullscreen_enabled: bool,
+    reduce_motion: bool,
     nsfw_enabled: bool,
     nsfw_profile: String,
     #[serde(alias = "vram_headroom_gb")]
@@ -107,6 +110,9 @@ impl Default for PanelSettings {
             default_steps: 12,
             preflight_enabled: true,
             free_gpu_cache_after_task: false,
+            prestart_comfyui: true,
+            f11_fullscreen_enabled: true,
+            reduce_motion: false,
             nsfw_enabled: false,
             nsfw_profile: "aftermidnight".to_string(),
             vram_reserve_gb: 2.0,
@@ -1341,6 +1347,9 @@ mod tests {
         assert_eq!(settings.default_steps, 12);
         assert!(settings.preflight_enabled);
         assert!(!settings.free_gpu_cache_after_task);
+        assert!(settings.prestart_comfyui);
+        assert!(settings.f11_fullscreen_enabled);
+        assert!(!settings.reduce_motion);
         assert!(!settings.nsfw_enabled);
         assert_eq!(settings.nsfw_profile, "aftermidnight");
         assert_eq!(settings.vram_reserve_gb, 2.0);

@@ -605,7 +605,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     runtime.apiStatus = apiStatus;
     runtime.resources = resources;
     const running = Boolean(service?.running);
-    const ready = Boolean(running && apiStatus?.ready);
+    const ready = Boolean(running && (apiStatus?.ready || runtime.settings?.prestart_comfyui === false));
     qs(".start-service").textContent = running ? "运行中" : "启动服务";
     qs(".start-service").disabled = runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = runtime.serviceCommandRunning || !running;
@@ -613,6 +613,9 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const serviceLabel = ready ? "本地服务正常" : running ? "服务启动中" : "服务已停止";
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>${serviceLabel} · 127.0.0.1:7860`;
     qs(".service-panel .badge").textContent = ready ? "运行正常" : running ? "启动中" : "已停止";
+    qs(".settings-service-state").textContent = ready ? "服务正常" : running ? "启动中" : "已停止";
+    qs(".about-service-state").textContent = running ? "已连接" : "未连接";
+    qs(".about-backend-state").textContent = ready ? "正常" : running ? "启动中" : "未连接";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
     qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : running ? "正在启动 MiniMax H3" : "MiniMax H3 已停止";
@@ -700,6 +703,15 @@ function renderPerformanceSettings(settings) {
   qs(".steps-input").disabled = turbo;
   qs(".steps-input").value = turbo ? 8 : settings.default_steps;
   qs(".performance-settings-state").textContent = "已保存";
+  renderGeneralSettings(settings);
+}
+
+function renderGeneralSettings(settings) {
+  setToggleState(qs(".service-prestart-comfy"), settings.prestart_comfyui);
+  setToggleState(qs(".window-f11"), settings.f11_fullscreen_enabled);
+  setToggleState(qs(".appearance-reduce-motion"), settings.reduce_motion);
+  qs(".window-close-behavior").value = settings.close_behavior;
+  root.classList.toggle("reduce-motion", settings.reduce_motion);
 }
 
 async function loadPerformanceSettings() {
@@ -740,6 +752,79 @@ function bindPerformanceSettings() {
   profile.addEventListener("change", () => savePerformanceSetting(profile, "set_nsfw_profile", { profile: profile.value }));
 }
 
+async function saveGeneralSetting(control, command, args) {
+  control.disabled = true;
+  try {
+    renderPerformanceSettings(await invoke(command, args));
+  } catch (error) {
+    qs(".performance-settings-state").textContent = "保存失败";
+    await loadPerformanceSettings();
+  } finally {
+    control.disabled = false;
+  }
+}
+
+async function loadStorageSettings() {
+  try {
+    const [paths, cache] = await Promise.all([invoke("storage_paths"), invoke("reference_image_cache_status")]);
+    qs(".storage-output-path").textContent = paths.output;
+    qs(".storage-database-path").textContent = paths.database;
+    const stale = cache.buckets?.find((bucket) => bucket.id === "h3-refs-stale");
+    const copy = qs(".storage-clear-refs").parentElement.querySelector("small");
+    if (stale && copy) copy.textContent = `${stale.file_count} 个未引用文件，可释放 ${formatBytes(stale.size_bytes)}`;
+    qs('[data-setting-pane="storage"] .settings-pane-head .subtitle').textContent = "已读取存储状态";
+  } catch (error) {
+    qs('[data-setting-pane="storage"] .settings-pane-head .subtitle').textContent = "读取失败";
+  }
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 ** 3) return `${(value / 1024 ** 2).toFixed(1)} MB`;
+  return `${(value / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function bindRemainingSettings() {
+  const prestart = qs(".service-prestart-comfy");
+  const closeBehavior = qs(".window-close-behavior");
+  const f11 = qs(".window-f11");
+  const reduceMotion = qs(".appearance-reduce-motion");
+  prestart.addEventListener("click", () => saveGeneralSetting(prestart, "set_prestart_comfyui", { enabled: prestart.classList.contains("off") }));
+  closeBehavior.addEventListener("change", () => saveGeneralSetting(closeBehavior, "set_close_behavior", { behavior: closeBehavior.value }));
+  f11.addEventListener("click", () => saveGeneralSetting(f11, "set_f11_fullscreen_enabled", { enabled: f11.classList.contains("off") }));
+  reduceMotion.addEventListener("click", () => saveGeneralSetting(reduceMotion, "set_reduce_motion", { enabled: reduceMotion.classList.contains("off") }));
+
+  qs(".service-copy-address").addEventListener("click", () => navigator.clipboard.writeText(API));
+  qs(".settings-stop-service").addEventListener("click", () => runServiceCommand("stop_service"));
+  qs(".settings-restart-service").addEventListener("click", () => runServiceCommand("restart_service"));
+  qs(".settings-diagnose-service").addEventListener("click", refreshOverview);
+  qs(".settings-open-canvas").addEventListener("click", () => invoke("open_canvas").catch((error) => { qs(".settings-service-state").textContent = String(error); }));
+  qs(".settings-view-addresses").addEventListener("click", async () => {
+    const addresses = await invoke("copyable_addresses");
+    window.alert(addresses.join("\n"));
+  });
+
+  qs(".storage-open-output").addEventListener("click", () => invoke("open_generated_directory"));
+  qs(".storage-open-data").addEventListener("click", () => invoke("open_data_directory"));
+  qs(".storage-clear-refs").addEventListener("click", async () => {
+    if (!window.confirm("仅删除没有被作品或任务引用的参考图片，是否继续？")) return;
+    await invoke("clear_reference_image_cache");
+    await loadStorageSettings();
+  });
+  qs(".storage-free-backend").addEventListener("click", () => invoke("free_backend_cache").then(refreshOverview));
+  qs(".about-open-log").addEventListener("click", () => invoke("open_service_log"));
+
+  document.addEventListener("keydown", async (event) => {
+    if (event.key !== "F11" || !runtime.settings?.f11_fullscreen_enabled) return;
+    event.preventDefault();
+    const appWindow = window.__TAURI__.window.getCurrentWindow();
+    await appWindow.setFullscreen(!(await appWindow.isFullscreen()));
+  });
+  loadStorageSettings();
+}
+
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
 
 function assistantElements() {
@@ -749,6 +834,8 @@ function assistantElements() {
     name: card?.querySelector(".provider-config-name"),
     baseUrl: card?.querySelector(".provider-base-url"),
     apiKey: card?.querySelector(".provider-api-key"),
+    apiType: card?.querySelector(".api-type"),
+    autoModels: card?.querySelector(".auto-models"),
     state: card?.querySelector(".provider-state"),
     preview: card?.querySelector(".url-preview"),
     models: card?.querySelector(".model-options"),
@@ -830,6 +917,8 @@ function bindAssistantSettings() {
   if (saved) {
     els.name.value = saved.name || "";
     els.baseUrl.value = saved.baseUrl || "";
+    els.apiType.value = saved.apiType || "OpenAI Responses API";
+    els.autoModels.checked = saved.autoModels !== false;
     els.toggle.classList.toggle("off", saved.enabled === false);
     els.providerEnabled = saved.enabled !== false;
     renderAssistantModels(saved.models || [], saved.defaultModel || "");
@@ -861,7 +950,7 @@ function bindAssistantSettings() {
       try { await runAssistantRequest("fetch_assistant_models", qs(".save-provider")); } catch { return; }
     }
     const models = [...els.models.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
-    const savedProvider = { name: els.name.value.trim(), baseUrl: normalizedAssistantUrl(els.baseUrl.value), enabled: els.providerEnabled !== false, models, defaultModel: els.defaultModel.value };
+    const savedProvider = { name: els.name.value.trim(), apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: els.providerEnabled !== false, models, defaultModel: els.defaultModel.value };
     localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
     els.name.value = savedProvider.name;
     els.baseUrl.value = savedProvider.baseUrl;
@@ -893,6 +982,7 @@ installAssetPicker();
 bindDesktopCommands();
 bindInterface();
 bindPerformanceSettings();
+bindRemainingSettings();
 bindAssistantSettings();
 bindWorkViewer();
 Promise.allSettled([loadPerformanceSettings().then(loadConfig), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);

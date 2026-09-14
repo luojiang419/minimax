@@ -1,6 +1,14 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MiniMax Studio</title><style>html,body{width:100%;height:100%;margin:0;min-width:560px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}</style></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
+    #minimax-plan.reduce-motion *,
+    #minimax-plan.reduce-motion *:before,
+    #minimax-plan.reduce-motion *:after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
     #minimax-plan {
       --mm-bg: #1b1b1b;
       --mm-surface: #1e1f1f;
@@ -1974,7 +1982,7 @@
                 <h2>运行与服务</h2>
                 <p>管理本地 Web 服务、ComfyUI 和启动行为</p>
               </div>
-              <span class="badge">服务正常</span>
+              <span class="badge settings-service-state">检查中</span>
             </div>
             <section class="settings-section">
               <h2>启动</h2>
@@ -1991,7 +1999,7 @@
                   ><small>减少首次提交等待，但会提前占用内存和部分显存</small>
                 </div>
                 <button
-                  class="toggle"
+                  class="toggle service-prestart-comfy"
                   type="button"
                   aria-label="提前启动 ComfyUI"
                 ></button>
@@ -2006,7 +2014,7 @@
                 </div>
                 <div class="setting-control">
                   <span class="path-field">http://127.0.0.1:7860</span
-                  ><button class="secondary" type="button">复制</button>
+                  ><button class="secondary service-copy-address" type="button">复制</button>
                 </div>
               </div>
               <div class="setting">
@@ -2015,9 +2023,9 @@
                   ><small>重启会等待当前请求结束；强制停止需要二次确认</small>
                 </div>
                 <div class="setting-control">
-                  <button class="secondary" type="button">停止</button
-                  ><button class="secondary" type="button">重启</button
-                  ><button class="primary" type="button">状态诊断</button>
+                  <button class="secondary settings-stop-service" type="button">停止</button
+                  ><button class="secondary settings-restart-service" type="button">重启</button
+                  ><button class="primary settings-diagnose-service" type="button">状态诊断</button>
                 </div>
               </div>
             </section>
@@ -2028,14 +2036,14 @@
                   <strong>ComfyUI 画布</strong
                   ><small>打开当前加速方案对应的可视化工作流</small>
                 </div>
-                <button class="secondary" type="button">打开画布</button>
+                <button class="secondary settings-open-canvas" type="button">打开画布</button>
               </div>
               <div class="setting">
                 <div>
                   <strong>局域网地址</strong
                   ><small>仅显示当前可用地址，并标记防火墙状态</small>
                 </div>
-                <button class="secondary" type="button">查看地址</button>
+                <button class="secondary settings-view-addresses" type="button">查看地址</button>
               </div>
             </section>
           </div>
@@ -2285,19 +2293,17 @@
                   ><small>视频文件和作品索引的默认保存位置</small>
                 </div>
                 <div class="setting-control">
-                  <span class="path-field">G:\app\minimax\outputs</span
-                  ><button class="secondary" type="button">打开</button
-                  ><button class="secondary" type="button">更改</button>
+                  <span class="path-field storage-output-path">正在读取</span
+                  ><button class="secondary storage-open-output" type="button">打开</button>
                 </div>
               </div>
               <div class="setting">
                 <div>
                   <strong>任务数据库</strong
-                  ><small>正在读取 SQLite 任务数据库状态</small>
+                  ><small class="storage-database-path">正在读取 SQLite 任务数据库状态</small>
                 </div>
                 <div class="setting-control">
-                  <button class="secondary" type="button">备份</button
-                  ><button class="secondary" type="button">打开位置</button>
+                  <button class="secondary storage-open-data" type="button">打开位置</button>
                 </div>
               </div>
             </section>
@@ -2305,49 +2311,17 @@
               <h2>缓存</h2>
               <div class="setting">
                 <div>
-                  <strong>参考素材缩略图</strong
-                  ><small>正在读取缓存容量</small>
-                </div>
-                <button class="secondary" type="button">清理</button>
-              </div>
-              <div class="setting">
-                <div>
                   <strong>未引用参考图</strong
                   ><small>正在扫描未引用副本</small>
                 </div>
-                <button class="secondary" type="button">扫描并清理</button>
+                <button class="secondary storage-clear-refs" type="button">扫描并清理</button>
               </div>
               <div class="setting">
                 <div>
                   <strong>后端模型缓存</strong
                   ><small>释放内存与显存驻留，不删除模型文件</small>
                 </div>
-                <button class="secondary" type="button">立即释放</button>
-              </div>
-            </section>
-            <section class="settings-section">
-              <h2>保留策略</h2>
-              <div class="setting">
-                <div>
-                  <strong>失败任务临时文件</strong
-                  ><small>超过保留时间后自动清理可再生的中间文件</small>
-                </div>
-                <select>
-                  <option>保留 7 天</option>
-                  <option>保留 30 天</option>
-                  <option>不自动清理</option>
-                </select>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>清理前确认</strong
-                  ><small>自动清理前显示预计数量和容量</small>
-                </div>
-                <button
-                  class="toggle"
-                  type="button"
-                  aria-label="清理前确认"
-                ></button>
+                <button class="secondary storage-free-backend" type="button">立即释放</button>
               </div>
             </section>
           </div>
@@ -2366,32 +2340,9 @@
                   <strong>关闭按钮行为</strong
                   ><small>生成过程中建议最小化到托盘，避免任务中断</small>
                 </div>
-                <select>
-                  <option>最小化到系统托盘</option>
-                  <option>停止托管服务并退出</option>
-                  <option>每次询问</option>
-                </select>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>记住窗口位置与大小</strong
-                  ><small>下次启动恢复上次使用的显示器和窗口尺寸</small>
-                </div>
-                <button
-                  class="toggle"
-                  type="button"
-                  aria-label="记住窗口位置和大小"
-                ></button>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>启动时窗口状态</strong
-                  ><small>选择打开软件时主窗口的显示方式</small>
-                </div>
-                <select>
-                  <option>显示主窗口</option>
-                  <option>最小化到托盘</option>
-                  <option>恢复上次状态</option>
+                <select class="window-close-behavior">
+                  <option value="minimize_to_tray">最小化到系统托盘</option>
+                  <option value="stop_service_and_exit">停止托管服务并退出</option>
                 </select>
               </div>
               <div class="setting">
@@ -2400,45 +2351,9 @@
                   ><small>在工作台和作品预览中允许切换全屏</small>
                 </div>
                 <button
-                  class="toggle"
+                  class="toggle window-f11"
                   type="button"
                   aria-label="启用 F11 全屏"
-                ></button>
-              </div>
-            </section>
-            <section class="settings-section">
-              <h2>托盘与通知</h2>
-              <div class="setting">
-                <div>
-                  <strong>系统托盘图标</strong
-                  ><small>后台运行时显示服务状态和快捷菜单</small>
-                </div>
-                <button
-                  class="toggle"
-                  type="button"
-                  aria-label="显示托盘图标"
-                ></button>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>任务完成通知</strong
-                  ><small>软件不在前台时发送系统通知</small>
-                </div>
-                <button
-                  class="toggle"
-                  type="button"
-                  aria-label="任务完成通知"
-                ></button>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>任务失败通知</strong
-                  ><small>显示失败原因和返回工作台入口</small>
-                </div>
-                <button
-                  class="toggle"
-                  type="button"
-                  aria-label="任务失败通知"
                 ></button>
               </div>
             </section>
@@ -2482,29 +2397,6 @@
                   </button>
                 </div>
               </div>
-              <div class="setting">
-                <div>
-                  <strong>界面密度</strong
-                  ><small>紧凑模式会缩小页面间距，控件点击区域保持不变</small>
-                </div>
-                <div class="choice">
-                  <button class="active" type="button">标准</button
-                  ><button type="button">紧凑</button
-                  ><button type="button">宽松</button>
-                </div>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>界面缩放</strong
-                  ><small>仅影响应用内容，不改变生成分辨率</small>
-                </div>
-                <select>
-                  <option>100%</option>
-                  <option>90%</option>
-                  <option>110%</option>
-                  <option>125%</option>
-                </select>
-              </div>
             </section>
             <section class="settings-section">
               <h2>显示</h2>
@@ -2514,32 +2406,10 @@
                   ><small>关闭页面切换和状态反馈中的非必要动画</small>
                 </div>
                 <button
-                  class="toggle"
+                  class="toggle appearance-reduce-motion"
                   type="button"
                   aria-label="减少动态效果"
                 ></button>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>作品列表显示信息</strong
-                  ><small>在缩略图下展示名称、时间、比例和时长</small>
-                </div>
-                <select>
-                  <option>完整信息</option>
-                  <option>精简信息</option>
-                  <option>仅缩略图</option>
-                </select>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>默认作品视图</strong
-                  ><small>记住作品管理的筛选和显示方式</small>
-                </div>
-                <select>
-                  <option>网格</option>
-                  <option>紧凑网格</option>
-                  <option>列表</option>
-                </select>
               </div>
             </section>
           </div>
@@ -2555,9 +2425,8 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.5.0 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.1 · Windows x64</p>
               </div>
-              <button class="primary" type="button">检查更新</button>
             </div>
             <section class="settings-section">
               <h2>组件版本</h2>
@@ -2572,38 +2441,24 @@
                   <strong>生成服务</strong
                   ><small>Python API · http://127.0.0.1:7860</small>
                 </div>
-                <span class="badge">已连接</span>
+                <span class="badge about-service-state">正在检查</span>
               </div>
               <div class="setting">
                 <div>
                   <strong>ComfyUI 与 H3 节点</strong
                   ><small>显示当前工作流依赖检查结果</small>
                 </div>
-                <button class="secondary" type="button">查看详情</button>
+                <span class="badge about-backend-state">正在检查</span>
               </div>
             </section>
             <section class="settings-section">
               <h2>支持与诊断</h2>
               <div class="setting">
                 <div>
-                  <strong>诊断报告</strong
-                  ><small>导出版本、配置和脱敏日志，不包含作品原文件</small>
-                </div>
-                <button class="secondary" type="button">导出报告</button>
-              </div>
-              <div class="setting">
-                <div>
                   <strong>服务日志</strong
                   ><small>打开本次运行日志，便于定位启动或生成失败</small>
                 </div>
-                <button class="secondary" type="button">打开日志</button>
-              </div>
-              <div class="setting">
-                <div>
-                  <strong>许可与第三方组件</strong
-                  ><small>查看软件许可和开源组件声明</small>
-                </div>
-                <button class="secondary" type="button">查看许可</button>
+                <button class="secondary about-open-log" type="button">打开日志</button>
               </div>
             </section>
           </div>

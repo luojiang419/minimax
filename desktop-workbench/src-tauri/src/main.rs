@@ -200,6 +200,9 @@ struct PanelSettings {
     default_steps: u32,
     preflight_enabled: bool,
     free_gpu_cache_after_task: bool,
+    prestart_comfyui: bool,
+    f11_fullscreen_enabled: bool,
+    reduce_motion: bool,
     nsfw_enabled: bool,
     nsfw_profile: String,
     #[serde(alias = "vram_headroom_gb")]
@@ -215,6 +218,9 @@ impl Default for PanelSettings {
             default_steps: 12,
             preflight_enabled: true,
             free_gpu_cache_after_task: false,
+            prestart_comfyui: true,
+            f11_fullscreen_enabled: true,
+            reduce_motion: false,
             nsfw_enabled: false,
             nsfw_profile: "aftermidnight".to_string(),
             vram_reserve_gb: 2.0,
@@ -226,14 +232,24 @@ type ServiceState = Arc<Mutex<ManagedService>>;
 type SettingsState = Mutex<PanelSettings>;
 
 #[tauri::command]
-async fn start_service(state: tauri::State<'_, ServiceState>) -> Result<CommandResult, String> {
+async fn start_service(
+    state: tauri::State<'_, ServiceState>,
+    settings: tauri::State<'_, SettingsState>,
+) -> Result<CommandResult, String> {
     let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state))
+    let prestart_comfyui = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?
+        .prestart_comfyui;
+    tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, prestart_comfyui))
         .await
         .map_err(|err| format!("启动任务异常结束：{err}"))?
 }
 
-fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String> {
+fn start_service_blocking(
+    state: &ServiceState,
+    prestart_comfyui: bool,
+) -> Result<CommandResult, String> {
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
 
@@ -311,11 +327,16 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
     drop(service);
 
     wait_for_web_ready(Duration::from_secs(30))?;
-    let backend = post_json("/api/comfy/start", "{}")?;
-    let backend_message = backend
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or("ComfyUI 已启动并就绪");
+    let backend_message = if prestart_comfyui {
+        let backend = post_json("/api/comfy/start", "{}")?;
+        backend
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("ComfyUI 已启动并就绪")
+            .to_string()
+    } else {
+        "ComfyUI 将在首次生成时按需启动".to_string()
+    };
 
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
@@ -360,15 +381,22 @@ fn stop_service_blocking(state: &ServiceState) -> Result<CommandResult, String> 
 }
 
 #[tauri::command]
-async fn restart_service(state: tauri::State<'_, ServiceState>) -> Result<CommandResult, String> {
+async fn restart_service(
+    state: tauri::State<'_, ServiceState>,
+    settings: tauri::State<'_, SettingsState>,
+) -> Result<CommandResult, String> {
     let state = Arc::clone(state.inner());
+    let prestart_comfyui = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?
+        .prestart_comfyui;
     tauri::async_runtime::spawn_blocking(move || {
         {
             let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
             reap_finished_child(&mut service);
             let _ = stop_all_services(&mut service)?;
         }
-        start_service_blocking(&state)
+        start_service_blocking(&state, prestart_comfyui)
     })
     .await
     .map_err(|err| format!("重启任务异常结束：{err}"))?
@@ -483,6 +511,23 @@ fn open_generated_directory() -> Result<(), String> {
     let output_dir = root.join("outputs").join("web");
     fs::create_dir_all(&output_dir).map_err(|err| format!("创建生成目录失败：{err}"))?;
     open_target(&output_dir.to_string_lossy())
+}
+
+#[tauri::command]
+fn open_data_directory() -> Result<(), String> {
+    let root = project_root()?;
+    let output_dir = root.join("outputs");
+    fs::create_dir_all(&output_dir).map_err(|err| format!("创建数据目录失败：{err}"))?;
+    open_target(&output_dir.to_string_lossy())
+}
+
+#[tauri::command]
+fn storage_paths() -> Result<Value, String> {
+    let root = project_root()?;
+    Ok(serde_json::json!({
+        "output": root.join("outputs").join("web").to_string_lossy(),
+        "database": root.join("outputs").join("jobs.sqlite3").to_string_lossy(),
+    }))
 }
 
 #[tauri::command]
@@ -651,6 +696,30 @@ fn set_free_gpu_cache_after_task(
     settings: tauri::State<SettingsState>,
 ) -> Result<PanelSettings, String> {
     update_settings(settings, |next| next.free_gpu_cache_after_task = enabled)
+}
+
+#[tauri::command]
+fn set_prestart_comfyui(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    update_settings(settings, |next| next.prestart_comfyui = enabled)
+}
+
+#[tauri::command]
+fn set_f11_fullscreen_enabled(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    update_settings(settings, |next| next.f11_fullscreen_enabled = enabled)
+}
+
+#[tauri::command]
+fn set_reduce_motion(
+    enabled: bool,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    update_settings(settings, |next| next.reduce_motion = enabled)
 }
 
 fn update_settings(
@@ -1431,6 +1500,8 @@ fn main() {
             open_canvas,
             open_service_log,
             open_generated_directory,
+            open_data_directory,
+            storage_paths,
             copyable_addresses,
             get_panel_settings,
             set_close_behavior,
@@ -1442,6 +1513,9 @@ fn main() {
             set_default_steps,
             set_preflight_enabled,
             set_free_gpu_cache_after_task,
+            set_prestart_comfyui,
+            set_f11_fullscreen_enabled,
+            set_reduce_motion,
             fetch_assistant_models,
             test_assistant_connection
         ])
@@ -1506,6 +1580,9 @@ mod tests {
         assert_eq!(settings.default_steps, 12);
         assert!(settings.preflight_enabled);
         assert!(!settings.free_gpu_cache_after_task);
+        assert!(settings.prestart_comfyui);
+        assert!(settings.f11_fullscreen_enabled);
+        assert!(!settings.reduce_motion);
         assert!(!settings.nsfw_enabled);
         assert_eq!(settings.nsfw_profile, "aftermidnight");
         assert_eq!(settings.vram_reserve_gb, 2.0);

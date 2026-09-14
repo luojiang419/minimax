@@ -7,6 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "desktop-workbench" / "src" / "index.html"
 RUNTIME = ROOT / "desktop-workbench" / "src" / "demo-runtime.js"
+WORKBENCH_TAURI = ROOT / "desktop-workbench" / "src-tauri" / "src" / "main.rs"
+CONTROL_PANEL_TAURI = ROOT / "control-panel" / "src-tauri" / "src" / "main.rs"
+START_WEB = ROOT / "scripts" / "start_web.ps1"
 
 
 class DesktopWorkbenchStaticTests(unittest.TestCase):
@@ -64,6 +67,13 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("media.naturalWidth", runtime)
         self.assertIn("fitPlayerToMedia();", runtime)
         self.assertIn("bindWorkViewer();", runtime)
+
+    def test_windows_launchers_expose_the_api_to_other_hosts(self) -> None:
+        for path in (WORKBENCH_TAURI, CONTROL_PANEL_TAURI):
+            with self.subTest(path=path):
+                source = path.read_text(encoding="utf-8")
+                self.assertIn('.env("MINIMAX_WEB_HOST", "0.0.0.0")', source)
+        self.assertIn('$env:MINIMAX_WEB_HOST = "0.0.0.0"', START_WEB.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -167,6 +167,7 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
             .env_remove("PYTHONHOME")
             .env_remove("PYTHONPATH")
             .env("PYTHONNOUSERSITE", "1")
+            .env("MINIMAX_WEB_HOST", "0.0.0.0")
             .env_remove("HTTP_PROXY")
             .env_remove("HTTPS_PROXY")
             .env_remove("ALL_PROXY")

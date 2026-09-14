@@ -8,6 +8,7 @@ if (Test-Path $BundledPython) {
 }
 Remove-Item Env:\PYTHONHOME,Env:\PYTHONPATH -ErrorAction SilentlyContinue
 $env:PYTHONNOUSERSITE = "1"
+$env:MINIMAX_WEB_HOST = "0.0.0.0"
 
 "HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy" | ForEach-Object {
     Remove-Item "Env:\$_" -ErrorAction SilentlyContinue
@@ -21,5 +22,5 @@ if (-not (Test-Path $Python)) {
 }
 
 Set-Location $Root
-Write-Host "MiniMax H3 Web: http://127.0.0.1:7860"
+Write-Host "MiniMax H3 Web: http://0.0.0.0:7860 (local: http://127.0.0.1:7860)"
 & $Python -m app.server

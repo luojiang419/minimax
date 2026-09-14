@@ -461,6 +461,12 @@
       background: var(--mm-raised);
       font-size: 10px;
     }
+    #minimax-plan .reference-asset { position:relative; min-width:0; overflow:hidden; display:flex; flex-direction:column; }
+    #minimax-plan .asset-preview { flex:1; min-height:0; width:100%; border:0; padding:3px; background:transparent; color:var(--mm-muted); font-size:11px; }
+    #minimax-plan .asset-preview img { width:100%; height:100%; object-fit:contain; display:block; }
+    #minimax-plan .asset-caption { width:100%; padding:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; }
+    #minimax-plan .asset-remove { position:absolute; top:2px; right:2px; width:22px; height:22px; border:1px solid var(--mm-line); border-radius:4px; background:var(--mm-surface); color:var(--mm-text); }
+    #minimax-plan .asset[data-frame-role] { font-size:12px; }
     #minimax-plan .asset.is-restored {
       border-color: color-mix(in srgb, var(--mm-green) 52%, var(--mm-line));
       color: var(--mm-green);

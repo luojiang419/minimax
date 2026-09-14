@@ -1,3 +1,4 @@
+import { AssetPicker, appendAssetFiles } from "./assets.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
@@ -196,67 +197,18 @@ function updateSpecs() {
   qs(".preview-spec").textContent = dimensions ? `预览输出 · ${dimensions[1]} × ${dimensions[2]} · ${frameLength(duration)} 帧` : `${resolution} · ${frameLength(duration)} 帧`;
 }
 
+let assetPicker;
 function installAssetPicker() {
-  const grid = qs(".asset-grid");
-  const input = document.createElement("input");
-  input.type = "file";
-  input.multiple = true;
-  input.accept = "image/png,image/jpeg,image/webp,video/mp4,video/quicktime,.mov";
-  input.hidden = true;
-  root.append(input);
-  runtime.files = [];
-  renderFiles();
-  grid.addEventListener("click", (event) => {
-    const button = event.target.closest(".asset");
-    if (!button) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (button.classList.contains("add-asset")) input.click();
-    else if (button.dataset.runtimeIndex) {
-      const index = Number(button.dataset.runtimeIndex);
-      runtime.files.splice(index, 1);
-      renderFiles();
-    }
-  }, true);
-  input.addEventListener("change", () => {
-    for (const file of input.files) {
-      const video = file.type.startsWith("video/") || /\.(mp4|mov)$/i.test(file.name);
-      const count = runtime.files.filter((item) => item.video === video).length;
-      if (count < (video ? 3 : 9)) runtime.files.push({ file, video });
-    }
-    input.value = "";
-    renderFiles();
+  assetPicker = new AssetPicker(root, API, mode => {
+    runtime.mode = mode;
+    qs(".mode-output").textContent = mode === "references" ? "多参考素材" : "首尾帧";
   });
-}
-
-function renderFiles() {
-  const grid = qs(".asset-grid");
-  grid.innerHTML = "";
-  let pictures = 0;
-  let videos = 0;
-  runtime.files.forEach((item, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "asset filled";
-    button.dataset.runtimeIndex = String(index);
-    button.dataset.assetKind = item.video ? "video" : "picture";
-    const number = item.video ? ++videos : ++pictures;
-    button.textContent = `${item.file.name} · ${item.video ? "V" : "P"}${number}`;
-    button.title = "点击移除";
-    grid.append(button);
-  });
-  const add = document.createElement("button");
-  add.type = "button";
-  add.className = "asset add-asset";
-  add.textContent = "＋";
-  grid.append(add);
-  qs(".asset-summary").textContent = `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3`;
 }
 
 async function submitGeneration() {
   const prompt = qs(".work-prompt").value.trim();
   if (!prompt) return setPreview("无法提交", "请输入提示词");
-  if (runtime.mode === "references" && !runtime.files.length) return setPreview("无法提交", "请添加至少一个参考素材");
+  if (runtime.mode === "references" && !assetPicker.references.length) return setPreview("无法提交", "请添加至少一个参考素材");
   try {
     if (runtime.settings?.preflight_enabled !== false) {
       const preflight = await api("/api/preflight");
@@ -272,7 +224,7 @@ async function submitGeneration() {
     body.append("duration", qs(".duration-input").value);
     body.append("steps", qs(".steps-input").value);
     body.append("seed", qs(".seed-input").value.trim());
-    runtime.files.forEach(({ file, video }) => body.append(video ? "reference_videos" : "reference_images", file));
+    appendAssetFiles(body, runtime.mode, assetPicker.references, assetPicker.frames);
     setPreview("正在提交", "正在上传素材并创建任务", 8);
     const job = await api("/api/generate-upload", { method: "POST", body });
     runtime.currentJob = job.id;
@@ -1148,10 +1100,6 @@ function bindAssistantSettings() {
   });
 }
 
-qsa("[data-work-mode]").forEach((button) => button.addEventListener("click", () => {
-  runtime.mode = button.dataset.workMode;
-  qs(".mode-output").textContent = runtime.mode === "references" ? "多参考素材" : "首尾帧";
-}, true));
 qs(".duration-input").addEventListener("input", updateSpecs, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);
 intercept(qs(".generate"), submitGeneration);

@@ -1,0 +1,180 @@
+export function appendAssetFiles(body, mode, references, frames) {
+  const append = (field, file) => body.append(field, file, file.name.replace(/\.jfif$/i, ".jpg"));
+  if (mode === "references") {
+    references.forEach(({ file, video }) => append(video ? "reference_videos" : "reference_images", file));
+  } else {
+    for (const role of ["first_frame", "last_frame"]) if (frames[role]) append(role, frames[role].file);
+  }
+}
+
+export class AssetPicker {
+  mode = "references";
+  references = [];
+  frames = { first_frame: null, last_frame: null };
+  queue = [];
+  active = 0;
+  constructor(root, api, onMode) {
+    this.root = root;
+    this.api = api;
+    this.onMode = onMode;
+    this.grid = root.querySelector(".asset-grid");
+    this.input = document.createElement("input");
+    this.input.type = "file";
+    this.input.className = "asset-file-input";
+    this.input.hidden = true;
+    root.append(this.input);
+    this.input.addEventListener("change", () => {
+      const { mode, role } = this.pickTarget;
+      for (const file of this.input.files) {
+        const video = file.type.startsWith("video/") || /\.(mp4|mov)$/i.test(file.name);
+        const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|jfif|webp)$/i.test(file.name);
+        if (!video && !isImage) continue;
+        if (mode !== "references" && video) continue;
+        if (mode === "references" && this.references.filter(item => item.video === video).length >= (video ? 3 : 9)) continue;
+        const item = { file, video, url: "", removed: false };
+        if (mode === "references") this.references.push(item);
+        else { this.dispose(this.frames[role]); this.frames[role] = item; }
+        this.queue.push(item);
+      }
+      this.input.value = "";
+      this.render();
+      this.pump();
+    });
+    root.querySelectorAll("[data-work-mode]").forEach(button => button.addEventListener("click", () => this.setMode(button.dataset.workMode)));
+    this.setMode("references");
+    window.addEventListener("beforeunload", () => {
+      [...this.references, ...Object.values(this.frames)].forEach(item => this.dispose(item));
+    });
+  }
+  setMode(mode) {
+    if (!["references", "keyframes"].includes(mode)) return;
+    this.mode = mode;
+    this.root.querySelectorAll("[data-work-mode]").forEach(button => {
+      const selected = button.dataset.workMode === mode;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    this.onMode(mode);
+    this.render();
+  }
+  choose(role) {
+    this.pickTarget = { mode: this.mode, role };
+    this.input.multiple = this.mode === "references";
+    this.input.accept = this.mode === "references" ? "image/png,image/jpeg,image/webp,.jfif,video/mp4,video/quicktime,.mov" : "image/png,image/jpeg,image/webp,.jfif";
+    this.input.click();
+  }
+  dispose(item) {
+    if (!item) return;
+    item.removed = true;
+    if (item.url) URL.revokeObjectURL(item.url);
+  }
+  card(item, label, role) {
+    const card = document.createElement("div");
+    card.className = "asset filled reference-asset";
+    if (role) card.dataset.frameRole = role;
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.className = "asset-preview";
+    preview.title = `${label}：${item.file.name}${role ? "，点击替换" : ""}`;
+    if (item.url) {
+      const image = document.createElement("img");
+      image.src = item.url;
+      image.alt = item.file.name;
+      image.decoding = "async";
+      preview.append(image);
+    } else preview.textContent = item.failed ? (item.video ? "视频" : "预览不可用") : "加载中…";
+    if (role) preview.addEventListener("click", () => this.choose(role));
+    const caption = document.createElement("span");
+    caption.className = "asset-caption";
+    caption.textContent = `${label} · ${item.file.name}`;
+    caption.title = item.file.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "asset-remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `移除${label}`);
+    remove.addEventListener("click", () => {
+      this.dispose(item);
+      if (role) this.frames[role] = null;
+      else this.references = this.references.filter(value => value !== item);
+      this.render();
+    });
+    card.append(preview, caption, remove);
+    return card;
+  }
+  render() {
+    const nodes = [];
+    let pictures = 0, videos = 0;
+    const add = (label, role) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "asset add-asset";
+      button.textContent = label;
+      if (role) button.dataset.frameRole = role;
+      button.addEventListener("click", () => this.choose(role));
+      nodes.push(button);
+    };
+    if (this.mode === "references") {
+      this.references.forEach(item => nodes.push(this.card(item, item.video ? `V${++videos}` : `P${++pictures}`)));
+      if (pictures < 9 || videos < 3) add("＋");
+    } else {
+      for (const [role, label] of [["first_frame", "首帧"], ["last_frame", "尾帧"]]) {
+        const item = this.frames[role];
+        if (item) nodes.push(this.card(item, label, role));
+        else add(`＋ ${label}`, role);
+      }
+    }
+    this.grid.replaceChildren(...nodes);
+    this.root.querySelector(".asset-summary").textContent = this.mode === "references"
+      ? `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3`
+      : "首尾帧 · 点击添加或替换，支持仅首帧或纯文本生成";
+  }
+  pump() {
+    while (this.active < 2 && this.queue.length) {
+      const item = this.queue.shift();
+      if (item.removed) continue;
+      this.active++;
+      this.preview(item).then(blob => {
+        if (!item.removed) item.url = URL.createObjectURL(blob);
+      }).catch(() => { item.failed = true; }).finally(() => { this.active--; this.render(); this.pump(); });
+    }
+  }
+  async preview(item) {
+    if (!item.video) {
+      try {
+        const body = new FormData();
+        body.append("image", item.file);
+        const response = await fetch(`${this.api}/api/reference-thumbnail`, {method:"POST", body, signal:AbortSignal.timeout(8000)});
+        if (!response.ok) throw new Error("thumbnail");
+        return await response.blob();
+      } catch {
+        // 离线也可预览，原始文件始终保留用于上传。
+        const bitmap = await createImageBitmap(item.file);
+        try { return await scaledBlob(bitmap, bitmap.width, bitmap.height); }
+        finally { bitmap.close(); }
+      }
+    }
+    const url = URL.createObjectURL(item.file);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "auto";
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("video timeout")), 10000);
+        video.onloadeddata = () => { clearTimeout(timer); resolve(); };
+        video.onerror = () => { clearTimeout(timer); reject(new Error("video decode")); };
+        video.src = url;
+      });
+      return await scaledBlob(video, video.videoWidth, video.videoHeight);
+    } finally { video.removeAttribute("src"); video.load(); URL.revokeObjectURL(url); }
+  }
+}
+
+function scaledBlob(source, width, height) {
+  const scale = Math.min(1, 384 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("preview encode")), "image/jpeg", 0.85));
+}

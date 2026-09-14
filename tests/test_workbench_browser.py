@@ -113,6 +113,17 @@ def main():
             self.end_headers()
             self.wfile.write(response.content)
 
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            response = fixture.client.post(self.path, content=body, headers={"Content-Type": self.headers["Content-Type"]}) if self.path == "/api/reference-thumbnail" else None
+            if response is None:
+                self.send_error(400)
+                return
+            self.send_response(response.status_code)
+            self.send_header("Content-Type", response.headers.get("content-type"))
+            self.end_headers()
+            self.wfile.write(response.content)
+
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     results = {}
@@ -123,6 +134,34 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            from PIL import Image
+            reference = fixture.root / "reference.jfif"
+            Image.new("RGB", (1600, 1200), "teal").save(reference, format="JPEG")
+            page.locator('.dock [data-target="workbench"]').click()
+            with page.expect_file_chooser() as chooser:
+                page.locator('.asset.add-asset').click()
+            chooser.value.set_files([str(reference), str(sample)])
+            page.wait_for_function("document.querySelectorAll('.asset-preview img').length === 2 && [...document.querySelectorAll('.asset-preview img')].every(i => i.naturalWidth > 0)")
+            assert page.locator('.asset-grid video').count() == 0
+            page.locator('[data-work-mode="keyframes"]').click()
+            assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
+            assert page.locator('.asset[data-frame-role]').count() == 2
+            for role in ('first_frame', 'last_frame'):
+                with page.expect_file_chooser() as chooser:
+                    page.locator(f'.add-asset[data-frame-role="{role}"]').click()
+                chooser.value.set_files(str(reference))
+            page.wait_for_function("document.querySelectorAll('.asset-preview img').length === 2")
+            page.locator('[data-work-mode="references"]').click()
+            assert page.locator('.reference-asset').count() == 2
+            page.locator('[aria-label="移除P1"]').click()
+            assert page.locator('.reference-asset').count() == 1
+            page.locator('[data-work-mode="keyframes"]').click()
+            assert page.locator('.reference-asset').count() == 2
+            assert page.locator('[data-work-mode="keyframes"]').evaluate("e => e.classList.contains('active')")
+            assert not page.locator('[data-work-mode="references"]').evaluate("e => e.classList.contains('active')")
+            page.wait_for_timeout(100)
+            page.screenshot(path=str(artifacts / "asset-keyframes.png"))
+            results['asset_thumbnails_and_mode_switch'] = True
             page.locator('.dock [data-target="works"]').click()
             page.wait_for_function("document.querySelectorAll('.work-card').length === 24")
             page.wait_for_function("document.querySelector('.works-grid img')?.naturalWidth > 0")

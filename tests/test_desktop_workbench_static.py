@@ -60,6 +60,9 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('event.code === "Space"', runtime)
         self.assertIn('event.key === "Escape"', runtime)
         self.assertIn("media.currentTime =", runtime)
+        self.assertIn("media.videoWidth", runtime)
+        self.assertIn("media.naturalWidth", runtime)
+        self.assertIn("fitPlayerToMedia();", runtime)
         self.assertIn("bindWorkViewer();", runtime)
 
 

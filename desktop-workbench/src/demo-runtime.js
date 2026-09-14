@@ -301,6 +301,20 @@ function updatePlayerState() {
   time.textContent = `${formatMediaTime(media.currentTime)} / ${formatMediaTime(duration)}`;
 }
 
+function fitPlayerToMedia() {
+  const media = runtime.playerMedia;
+  if (!media) return;
+  const sourceWidth = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
+  const sourceHeight = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
+  if (!sourceWidth || !sourceHeight) return;
+  const ratio = sourceWidth / sourceHeight;
+  const maxWidth = Math.min(1080, window.innerWidth * 0.92);
+  const maxHeight = Math.max(240, window.innerHeight - 150);
+  const width = Math.min(maxWidth, maxHeight * ratio);
+  qs(".fullscreen-player").style.width = `${Math.round(width)}px`;
+  qs(".fullscreen-stage").style.aspectRatio = `${sourceWidth} / ${sourceHeight}`;
+}
+
 async function togglePlayerPlayback() {
   const media = runtime.playerMedia;
   if (!(media instanceof HTMLVideoElement)) return;
@@ -320,12 +334,18 @@ function openPlayer(work = runtime.selectedWork) {
   modal.classList.add("open");
   if (media instanceof HTMLVideoElement) {
     media.muted = false;
-    media.addEventListener("loadedmetadata", updatePlayerState);
+    media.addEventListener("loadedmetadata", () => {
+      fitPlayerToMedia();
+      updatePlayerState();
+    });
     media.addEventListener("timeupdate", updatePlayerState);
     media.addEventListener("play", updatePlayerState);
     media.addEventListener("pause", updatePlayerState);
     media.addEventListener("ended", updatePlayerState);
+  } else {
+    media.addEventListener("load", fitPlayerToMedia);
   }
+  if ((media instanceof HTMLVideoElement && media.readyState >= 1) || (media instanceof HTMLImageElement && media.complete)) fitPlayerToMedia();
   updatePlayerState();
 }
 
@@ -335,7 +355,10 @@ function closePlayer() {
   runtime.playerMedia = null;
   qs(".player-modal").classList.remove("open");
   const stageToggle = qs(".player-stage-toggle");
-  qs(".fullscreen-stage").replaceChildren(stageToggle);
+  const stage = qs(".fullscreen-stage");
+  stage.style.aspectRatio = "";
+  qs(".fullscreen-player").style.width = "";
+  stage.replaceChildren(stageToggle);
 }
 
 function selectWork(work, card) {
@@ -406,6 +429,9 @@ function bindWorkViewer() {
       event.preventDefault();
       toggle();
     }
+  });
+  window.addEventListener("resize", () => {
+    if (playerModal.classList.contains("open")) fitPlayerToMedia();
   });
 }
 

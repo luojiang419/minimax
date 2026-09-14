@@ -983,10 +983,13 @@
     }
     #minimax-plan .fullscreen-player {
       width: min(1080px, 92%);
+      max-width: 92vw;
     }
     #minimax-plan .fullscreen-stage {
       position: relative;
       aspect-ratio: 16/9;
+      width: 100%;
+      max-height: calc(100dvh - 150px);
       display: grid;
       place-items: center;
       border: 1px solid rgba(255, 255, 255, 0.12);

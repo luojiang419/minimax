@@ -369,10 +369,15 @@ async fn restart_service(state: tauri::State<'_, ServiceState>) -> Result<Comman
 }
 
 #[tauri::command]
-fn service_status(state: tauri::State<ServiceState>) -> Result<ServiceStatus, String> {
-    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
-    reap_finished_child(&mut service);
-    Ok(build_status(&mut service))
+async fn service_status(state: tauri::State<'_, ServiceState>) -> Result<ServiceStatus, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+        reap_finished_child(&mut service);
+        Ok(build_status(&mut service))
+    })
+    .await
+    .map_err(|err| format!("读取服务状态异常结束：{err}"))?
 }
 
 #[tauri::command]

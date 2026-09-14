@@ -12,6 +12,13 @@ const runtime = {
   previewJobId: "",
   taskSignature: "",
   tasksLoading: false,
+  worksLoading: false,
+  overviewRefreshInFlight: false,
+  serviceCommandRunning: false,
+  overviewGeneration: 0,
+  serviceStatus: null,
+  apiStatus: null,
+  resources: null,
 };
 
 function showPage(name) {
@@ -22,6 +29,7 @@ function showPage(name) {
     button.setAttribute("aria-pressed", String(active));
   });
   localStorage.setItem("minimax-page", name);
+  if (name === "works") loadWorks().catch(() => {});
 }
 
 function setTheme(name) {
@@ -519,11 +527,16 @@ function bindWorkViewer() {
 }
 
 async function loadWorks() {
-  const data = await api("/api/works");
   const grid = qs(".works-grid");
-  grid.innerHTML = "";
-  qs('[data-page="works"] .subtitle').textContent = `${data.total} 个作品`;
-  for (const work of (data.items || []).slice(0, 24)) {
+  const status = qs('[data-page="works"] .subtitle');
+  if (runtime.worksLoading) return;
+  runtime.worksLoading = true;
+  status.textContent = "正在读取作品";
+  try {
+    const data = await api("/api/works", { signal: AbortSignal.timeout(8000) });
+    grid.innerHTML = "";
+    status.textContent = `${data.total} 个作品`;
+    for (const work of (data.items || []).slice(0, 24)) {
     const card = document.createElement("article");
     card.className = "work-card";
     const media = document.createElement("div");
@@ -557,32 +570,40 @@ async function loadWorks() {
       actions.append(button);
     }
     card.append(media, info, actions);
-    grid.append(card);
-  }
-  if (runtime.selectedWork) {
-    const selectedCard = qsa(".work-card").find((card) => card.querySelector("strong")?.textContent === runtime.selectedWork.filename);
-    const selected = (data.items || []).find((work) => work.id === runtime.selectedWork.id);
-    if (selected && selectedCard) selectWork(selected, selectedCard);
-    else runtime.selectedWork = null;
+      grid.append(card);
+    }
+    if (runtime.selectedWork) {
+      const selectedCard = qsa(".work-card").find((card) => card.querySelector("strong")?.textContent === runtime.selectedWork.filename);
+      const selected = (data.items || []).find((work) => work.id === runtime.selectedWork.id);
+      if (selected && selectedCard) selectWork(selected, selectedCard);
+      else runtime.selectedWork = null;
+    }
+  } catch (error) {
+    status.textContent = runtime.serviceStatus?.running ? `作品读取失败：${error.message || error}` : "服务未启动";
+    throw error;
+  } finally {
+    runtime.worksLoading = false;
   }
 }
 
-async function refreshOverview() {
-  try {
-    const [service, apiStatus, resources] = await Promise.all([invoke("service_status"), invoke("api_status"), invoke("system_resources")]);
-    const ready = Boolean(service.running && apiStatus?.ready);
-    const running = Boolean(service.running);
+function renderOverview(service, apiStatus = null, resources = null) {
+    const wasRunning = Boolean(runtime.serviceStatus?.running);
+    runtime.serviceStatus = service;
+    runtime.apiStatus = apiStatus;
+    runtime.resources = resources;
+    const running = Boolean(service?.running);
+    const ready = Boolean(running && apiStatus?.ready);
     qs(".start-service").textContent = running ? "运行中" : "启动服务";
-    qs(".start-service").disabled = running;
-    qs(".stop-service").disabled = !running;
-    qs(".restart-service").disabled = !running;
+    qs(".start-service").disabled = runtime.serviceCommandRunning || running;
+    qs(".stop-service").disabled = runtime.serviceCommandRunning || !running;
+    qs(".restart-service").disabled = runtime.serviceCommandRunning || !running;
     const serviceLabel = ready ? "本地服务正常" : running ? "服务启动中" : "服务已停止";
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>${serviceLabel} · 127.0.0.1:7860`;
     qs(".service-panel .badge").textContent = ready ? "运行正常" : running ? "启动中" : "已停止";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
     qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : running ? "正在启动 MiniMax H3" : "MiniMax H3 已停止";
-    qs(".hero-status p").textContent = service.message;
+    qs(".hero-status p").textContent = service?.message || "服务未运行";
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
     metrics[0].textContent = gpu ? `${gpu.memory_used_gb} / ${gpu.memory_total_gb} GB` : "-";
@@ -593,21 +614,48 @@ async function refreshOverview() {
     qs(".queue .badge").textContent = runningJobs ? "生成中" : queued ? "排队中" : "空闲";
     qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
     qs(".queue-main span").textContent = `队列 ${queued}`;
+    if (running && !wasRunning) {
+      Promise.allSettled([loadWorks(), loadTasks(), loadTodayCompleted(), loadConfig()]);
+    }
+}
+
+async function refreshOverview() {
+  if (runtime.overviewRefreshInFlight || runtime.serviceCommandRunning) return;
+  const generation = runtime.overviewGeneration;
+  runtime.overviewRefreshInFlight = true;
+  try {
+    const service = await invoke("service_status");
+    let apiStatus = null;
+    let resources = null;
+    if (service.running) {
+      [apiStatus, resources] = await Promise.all([invoke("api_status"), invoke("system_resources")]);
+    }
+    if (generation === runtime.overviewGeneration && !runtime.serviceCommandRunning) {
+      renderOverview(service, apiStatus, resources);
+    }
   } catch (error) {
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>服务连接中 · ${error}`;
+  } finally {
+    runtime.overviewRefreshInFlight = false;
   }
 }
 
 async function runServiceCommand(command, pendingLabel) {
+  if (runtime.serviceCommandRunning) return;
+  runtime.serviceCommandRunning = true;
+  runtime.overviewGeneration += 1;
   const controls = qsa(".service-control-actions button");
   controls.forEach((button) => { button.disabled = true; });
   if (pendingLabel) qs(".start-service").textContent = pendingLabel;
   try {
-    await invoke(command);
+    const result = await invoke(command);
+    renderOverview(result.status);
   } catch (error) {
     qs(".hero-status p").textContent = String(error);
   } finally {
+    runtime.serviceCommandRunning = false;
     await refreshOverview();
+    if (runtime.serviceStatus) renderOverview(runtime.serviceStatus, runtime.apiStatus, runtime.resources);
   }
 }
 
@@ -619,9 +667,6 @@ function bindDesktopCommands() {
   intercept(serviceButtons.find((button) => button.textContent.includes("画布")), () => invoke("open_canvas"));
   intercept(serviceButtons.find((button) => button.textContent.includes("日志")), () => invoke("open_service_log"));
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => invoke("free_backend_cache").then(refreshOverview));
-  const titleButtons = qsa(".titlebar .icon-btn");
-  intercept(titleButtons.find((button) => button.getAttribute("aria-label") === "最小化"), () => window.__TAURI__.window.getCurrentWindow().minimize());
-  intercept(titleButtons.find((button) => button.getAttribute("aria-label") === "关闭"), () => window.__TAURI__.window.getCurrentWindow().close());
 }
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
@@ -782,3 +827,8 @@ Promise.allSettled([loadConfig(), loadTasks(), loadTodayCompleted(), loadWorks()
 setInterval(refreshOverview, 3000);
 setInterval(() => loadTasks().catch(() => {}), 3000);
 setInterval(() => loadTodayCompleted().catch(() => {}), 30000);
+setInterval(() => {
+  if (qs('[data-page="works"]').classList.contains("active") && runtime.serviceStatus?.running) {
+    loadWorks().catch(() => {});
+  }
+}, 10000);

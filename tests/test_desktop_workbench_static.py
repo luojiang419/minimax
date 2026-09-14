@@ -97,6 +97,9 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
         self.assertIn('class="preview-media"', html)
         self.assertIn("function playTaskInPreview(job)", runtime)
+        self.assertIn("function fitCenterPreview()", runtime)
+        self.assertIn("media.videoWidth / media.videoHeight", runtime)
+        self.assertIn('media.addEventListener("loadedmetadata", fitCenterPreview)', runtime)
         self.assertIn('card.addEventListener("click"', runtime)
         self.assertIn("signature === runtime.taskSignature", runtime)
         self.assertIn("if (runtime.tasksLoading) return", runtime)

@@ -84,11 +84,27 @@ function setPreview(title, message, progress = 0) {
   if (!media.hidden) media.pause();
   media.hidden = true;
   qs(".preview-copy").hidden = false;
+  const preview = qs(".preview");
+  preview.style.width = "";
+  preview.style.aspectRatio = "";
   runtime.previewJobId = "";
   qsa(".task-card").forEach((card) => card.classList.remove("selected"));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
+}
+
+function fitCenterPreview() {
+  const media = qs(".preview-media");
+  if (media.hidden || !media.videoWidth || !media.videoHeight) return;
+  const canvas = qs(".canvas").getBoundingClientRect();
+  const ratio = media.videoWidth / media.videoHeight;
+  const maxWidth = Math.min(510, canvas.width * 0.84);
+  const maxHeight = canvas.height * 0.8;
+  const width = Math.min(maxWidth, maxHeight * ratio);
+  const preview = qs(".preview");
+  preview.style.width = `${Math.round(width)}px`;
+  preview.style.aspectRatio = `${media.videoWidth} / ${media.videoHeight}`;
 }
 
 function playTaskInPreview(job) {
@@ -99,6 +115,11 @@ function playTaskInPreview(job) {
   qs(".preview-copy").hidden = true;
   media.hidden = false;
   if (media.getAttribute("src") !== src) media.src = src;
+  if (!media.dataset.aspectRatioBound) {
+    media.dataset.aspectRatioBound = "1";
+    media.addEventListener("loadedmetadata", fitCenterPreview);
+  }
+  if (media.readyState >= 1) fitCenterPreview();
   qs(".preview-spec").textContent = `历史任务 · ${job.resolution || "规格未知"}`;
   qs(".preview-time").textContent = `${job.duration || "--"} 秒`;
   qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === job.id));
@@ -493,6 +514,7 @@ function bindWorkViewer() {
   });
   window.addEventListener("resize", () => {
     if (playerModal.classList.contains("open")) fitPlayerToMedia();
+    fitCenterPreview();
   });
 }
 

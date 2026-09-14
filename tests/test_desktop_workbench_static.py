@@ -51,6 +51,17 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("#minimax-plan .work-image video", html)
         self.assertIn("object-fit: contain;", html)
 
+    def test_work_viewer_binds_real_media_controls(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+
+        self.assertIn('data-inspector-action="download"', html)
+        self.assertIn('media.addEventListener("dblclick"', runtime)
+        self.assertIn('event.code === "Space"', runtime)
+        self.assertIn('event.key === "Escape"', runtime)
+        self.assertIn("media.currentTime =", runtime)
+        self.assertIn("bindWorkViewer();", runtime)
+
 
 if __name__ == "__main__":
     unittest.main()

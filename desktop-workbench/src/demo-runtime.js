@@ -3,7 +3,13 @@ const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const invoke = window.__TAURI__.core.invoke;
 const API = "http://127.0.0.1:7860";
-const runtime = { mode: "references", files: [], currentJob: localStorage.getItem("minimax-current-job") || "" };
+const runtime = {
+  mode: "references",
+  files: [],
+  currentJob: localStorage.getItem("minimax-current-job") || "",
+  selectedWork: null,
+  playerMedia: null,
+};
 
 function showPage(name) {
   qsa(".page").forEach((page) => page.classList.toggle("active", page.dataset.page === name));
@@ -242,6 +248,167 @@ async function loadTodayCompleted() {
   qsa(".metric strong")[2].textContent = String(count);
 }
 
+function isImageWork(work) {
+  return /\.(?:avif|gif|jpe?g|png|webp)$/i.test(work.filename || work.output || "");
+}
+
+function createWorkMedia(work) {
+  const element = document.createElement(isImageWork(work) ? "img" : "video");
+  element.src = `${API}${work.output}`;
+  element.setAttribute("aria-label", work.filename || "作品预览");
+  if (element instanceof HTMLVideoElement) {
+    element.preload = "metadata";
+    element.muted = true;
+    element.playsInline = true;
+  } else {
+    element.alt = work.filename || "作品预览";
+    element.loading = "lazy";
+  }
+  return element;
+}
+
+function formatMediaTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.floor(seconds % 60);
+  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+function updatePlayerState() {
+  const media = runtime.playerMedia;
+  const toggle = qs(".player-toggle");
+  const stageToggle = qs(".player-stage-toggle");
+  const progress = qs(".player-progress");
+  const time = qs(".player-time");
+  if (!(media instanceof HTMLVideoElement)) {
+    qs(".player-controls").classList.add("image-mode");
+    toggle.hidden = true;
+    stageToggle.hidden = true;
+    progress.hidden = true;
+    time.textContent = "图片";
+    return;
+  }
+  qs(".player-controls").classList.remove("image-mode");
+  toggle.hidden = false;
+  stageToggle.hidden = false;
+  progress.hidden = false;
+  const paused = media.paused;
+  toggle.textContent = paused ? "▶" : "Ⅱ";
+  toggle.setAttribute("aria-label", paused ? "播放" : "暂停");
+  stageToggle.textContent = paused ? "▶" : "Ⅱ";
+  const duration = Number.isFinite(media.duration) ? media.duration : 0;
+  progress.value = duration ? String((media.currentTime / duration) * 100) : "0";
+  time.textContent = `${formatMediaTime(media.currentTime)} / ${formatMediaTime(duration)}`;
+}
+
+async function togglePlayerPlayback() {
+  const media = runtime.playerMedia;
+  if (!(media instanceof HTMLVideoElement)) return;
+  if (media.paused) await media.play();
+  else media.pause();
+  updatePlayerState();
+}
+
+function openPlayer(work = runtime.selectedWork) {
+  if (!work) return;
+  const modal = qs(".player-modal");
+  const stage = qs(".fullscreen-stage");
+  const media = createWorkMedia(work);
+  stage.replaceChildren(media, qs(".player-stage-toggle"));
+  runtime.playerMedia = media;
+  qs(".player-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
+  modal.classList.add("open");
+  if (media instanceof HTMLVideoElement) {
+    media.muted = false;
+    media.addEventListener("loadedmetadata", updatePlayerState);
+    media.addEventListener("timeupdate", updatePlayerState);
+    media.addEventListener("play", updatePlayerState);
+    media.addEventListener("pause", updatePlayerState);
+    media.addEventListener("ended", updatePlayerState);
+  }
+  updatePlayerState();
+}
+
+function closePlayer() {
+  const media = runtime.playerMedia;
+  if (media instanceof HTMLVideoElement) media.pause();
+  runtime.playerMedia = null;
+  qs(".player-modal").classList.remove("open");
+  const stageToggle = qs(".player-stage-toggle");
+  qs(".fullscreen-stage").replaceChildren(stageToggle);
+}
+
+function selectWork(work, card) {
+  runtime.selectedWork = work;
+  qsa(".work-card").forEach((item) => item.classList.toggle("selected", item === card));
+  const preview = qs(".large-preview");
+  preview.replaceChildren(createWorkMedia(work));
+  qs(".inspector-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
+  qs(".inspector-subtitle").textContent = "双击画面可全屏播放";
+  qs('[data-work-detail="id"]').textContent = work.id || "--";
+  qs('[data-work-detail="spec"]').textContent = `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
+  qs('[data-work-detail="mode"]').textContent = work.mode || "--";
+}
+
+function editSelectedWork() {
+  const work = runtime.selectedWork;
+  if (!work) return;
+  qs(".work-prompt").value = work.prompt || "";
+  if (work.duration != null) qs(".duration-input").value = work.duration;
+  if (work.steps != null) qs(".steps-input").value = work.steps;
+  qs(".seed-input").value = work.seed || "";
+  showPage("workbench");
+  updateSpecs();
+}
+
+function bindWorkViewer() {
+  const playerModal = qs(".player-modal");
+  const promptModal = qs(".prompt-modal");
+  const toggle = () => { void togglePlayerPlayback().catch(() => {}); };
+
+  qs(".large-preview").addEventListener("click", () => openPlayer());
+  qs(".player-toggle").addEventListener("click", toggle);
+  qs(".player-stage-toggle").addEventListener("click", toggle);
+  qs(".player-progress").addEventListener("input", (event) => {
+    const media = runtime.playerMedia;
+    if (!(media instanceof HTMLVideoElement) || !Number.isFinite(media.duration)) return;
+    media.currentTime = media.duration * (Number(event.currentTarget.value) / 100);
+    updatePlayerState();
+  });
+  qs('[aria-label="关闭播放器"]').addEventListener("click", closePlayer);
+  qs('[aria-label="关闭提示词"]').addEventListener("click", () => promptModal.classList.remove("open"));
+  playerModal.addEventListener("click", (event) => { if (event.target === playerModal) closePlayer(); });
+  promptModal.addEventListener("click", (event) => { if (event.target === promptModal) promptModal.classList.remove("open"); });
+
+  qs('[data-inspector-action="download"]').addEventListener("click", () => {
+    if (runtime.selectedWork) location.href = `${API}${runtime.selectedWork.output}`;
+  });
+  qs('[data-inspector-action="prompt"]').addEventListener("click", () => {
+    if (!runtime.selectedWork) return;
+    qs(".prompt-dialog p").textContent = runtime.selectedWork.prompt || "此作品没有可用提示词。";
+    promptModal.classList.add("open");
+  });
+  qs('[data-inspector-action="edit"]').addEventListener("click", editSelectedWork);
+  qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
+    const work = runtime.selectedWork;
+    if (!work || !window.confirm("确定删除这个作品吗？")) return;
+    await api(`/api/works/${work.id}`, { method: "DELETE" });
+    runtime.selectedWork = null;
+    await loadWorks();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (playerModal.classList.contains("open")) closePlayer();
+      if (promptModal.classList.contains("open")) promptModal.classList.remove("open");
+    }
+    if (event.code === "Space" && playerModal.classList.contains("open")) {
+      event.preventDefault();
+      toggle();
+    }
+  });
+}
+
 async function loadWorks() {
   const data = await api("/api/works");
   const grid = qs(".works-grid");
@@ -252,11 +419,12 @@ async function loadWorks() {
     card.className = "work-card";
     const media = document.createElement("div");
     media.className = "work-image media-target";
-    const video = document.createElement("video");
-    video.src = `${API}${work.output}`;
-    video.preload = "metadata";
-    video.muted = true;
-    media.append(video);
+    media.append(createWorkMedia(work));
+    card.addEventListener("click", () => selectWork(work, card));
+    media.addEventListener("dblclick", () => {
+      selectWork(work, card);
+      openPlayer(work);
+    });
     const info = document.createElement("div");
     info.className = "work-info";
     const title = document.createElement("strong");
@@ -281,6 +449,12 @@ async function loadWorks() {
     }
     card.append(media, info, actions);
     grid.append(card);
+  }
+  if (runtime.selectedWork) {
+    const selectedCard = qsa(".work-card").find((card) => card.querySelector("strong")?.textContent === runtime.selectedWork.filename);
+    const selected = (data.items || []).find((work) => work.id === runtime.selectedWork.id);
+    if (selected && selectedCard) selectWork(selected, selectedCard);
+    else runtime.selectedWork = null;
   }
 }
 
@@ -331,6 +505,7 @@ intercept(qs(".refresh-tasks"), loadTasks);
 installAssetPicker();
 bindDesktopCommands();
 bindInterface();
+bindWorkViewer();
 Promise.allSettled([loadConfig(), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);
 setInterval(refreshOverview, 3000);
 setInterval(() => loadTasks().catch(() => {}), 3000);

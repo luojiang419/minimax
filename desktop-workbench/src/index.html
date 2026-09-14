@@ -802,6 +802,10 @@
       border-radius: var(--mm-radius);
       background: var(--mm-surface);
     }
+    #minimax-plan .work-card.selected {
+      border-color: var(--mm-green);
+      box-shadow: inset 0 0 0 1px var(--mm-green);
+    }
     #minimax-plan .work-image {
       position: relative;
       height: 132px;
@@ -912,6 +916,7 @@
       border: 1px solid var(--mm-media-line);
       border-radius: 6px;
       background: var(--mm-preview);
+      overflow: hidden;
     }
     #minimax-plan .detail-row {
       display: flex;
@@ -931,7 +936,7 @@
       cursor: zoom-in;
     }
     #minimax-plan .modal-layer {
-      position: absolute;
+      position: fixed;
       inset: 0;
       z-index: 30;
       display: none;
@@ -988,6 +993,14 @@
       border-radius: 8px;
       background: #111216;
       box-shadow: 0 28px 90px rgba(0, 0, 0, 0.52);
+      overflow: hidden;
+    }
+    #minimax-plan .fullscreen-stage video,
+    #minimax-plan .fullscreen-stage img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
     }
     #minimax-plan .fullscreen-stage .play {
       width: 64px;
@@ -1003,6 +1016,10 @@
       margin-top: 12px;
       color: #e8e8ea;
       font-size: 11px;
+    }
+    #minimax-plan .player-controls.image-mode {
+      grid-template-columns: 1fr;
+      text-align: center;
     }
     #minimax-plan .player-toggle {
       width: 34px;
@@ -1824,25 +1841,25 @@
               •••
             </button>
           </div>
-          <div class="large-preview"><span class="subtitle">选择作品查看详情</span></div>
-          <h3>未选择作品</h3>
-          <p class="subtitle">双击画面可全屏播放</p>
+          <div class="large-preview media-target"><span class="subtitle">选择作品查看详情</span></div>
+          <h3 class="inspector-title">未选择作品</h3>
+          <p class="subtitle inspector-subtitle">双击画面可全屏播放</p>
           <div class="detail-row">
-            <span>任务 ID</span><strong>--</strong>
+            <span>任务 ID</span><strong data-work-detail="id">--</strong>
           </div>
           <div class="detail-row">
-            <span>规格</span><strong>--</strong>
+            <span>规格</span><strong data-work-detail="spec">--</strong>
           </div>
           <div class="detail-row">
-            <span>模式</span><strong>--</strong>
+            <span>模式</span><strong data-work-detail="mode">--</strong>
           </div>
           <div class="inline" style="margin-top: 14px; flex-wrap: wrap">
-            <button class="primary" type="button">下载</button
-            ><button class="secondary view-prompt" type="button">
+            <button class="primary" type="button" data-inspector-action="download">下载</button
+            ><button class="secondary view-prompt" type="button" data-inspector-action="prompt">
               查看提示词</button
-            ><button class="secondary goto-workbench" type="button">
+            ><button class="secondary goto-workbench" type="button" data-inspector-action="edit">
               重新编辑</button
-            ><button class="secondary delete-work" type="button">
+            ><button class="secondary delete-work" type="button" data-inspector-action="delete">
               删除作品
             </button>
           </div>

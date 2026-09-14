@@ -42,6 +42,15 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
                 self.assertIn(endpoint, runtime)
         self.assertIn('method: "DELETE"', runtime)
 
+    def test_layout_tracks_window_and_contains_work_media(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+
+        self.assertIn("height:100dvh", html)
+        self.assertIn('#minimax-plan .page[data-page="workbench"].active', html)
+        self.assertNotIn("height: 590px;", html)
+        self.assertIn("#minimax-plan .work-image video", html)
+        self.assertIn("object-fit: contain;", html)
+
 
 if __name__ == "__main__":
     unittest.main()

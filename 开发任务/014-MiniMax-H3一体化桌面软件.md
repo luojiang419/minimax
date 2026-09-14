@@ -6,7 +6,7 @@
 - 下一步：把 `web/index.html`、`web/app.js` 的生成表单、任务轮询和作品数据按现有 API 迁入 `control-panel/src`，移除迁移期“打开现有生成界面”入口；随后完成桌面视觉与托盘恢复检查
 - TODO：阶段 1 尚需完成统一工作台内容、自动启动设置与原生窗口视觉验证；其余见“实施阶段与 TODO”
 - 最近验证：`node --check src/main.js` 通过；`cargo test` 6/6 通过；Tauri dev 编译并启动成功；DOM 查询 ID 完整性检查通过；本机自动化未暴露原生 Tauri 窗口，尚无截图级视觉结论
-- branch/commit：`feat/minimax-h3-desktop`；尚未提交
+- branch/commit：`feat/minimax-h3-desktop` / `1225633`（一体化桌面壳基点，已推送）
 - 阻塞：无
 - 视觉原型：`C:\Users\jiang\.codex\visualizations\2026\09\14\01a09d66-a19e-7092-aff4-4af2493bfd8e\minimax-desktop-plan.html`
 

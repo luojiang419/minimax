@@ -199,6 +199,19 @@ async function loadTasks() {
     if (["queued", "running"].includes(job.status)) active++;
     const card = document.createElement("article");
     card.className = `task-card${job.status === "cancelled" ? " is-cancelled" : ""}`;
+    const thumbnail = document.createElement("div");
+    thumbnail.className = "task-thumbnail";
+    if (job.output) {
+      const video = document.createElement("video");
+      video.src = `${API}${job.output}`;
+      video.preload = "metadata";
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute("aria-label", `任务 ${job.id.slice(0, 8)} 视频缩略图`);
+      thumbnail.append(video);
+    } else {
+      thumbnail.textContent = job.status === "running" ? "生成中" : job.status === "queued" ? "排队" : "--";
+    }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
     title.textContent = `任务 ${job.id.slice(0, 8)}`;
@@ -216,7 +229,7 @@ async function loadTasks() {
       action.className = `task-result${job.status === "done" ? "" : " is-error"}`;
       action.textContent = job.status === "done" ? "✓" : "!";
     }
-    card.append(copy, action);
+    card.append(thumbnail, copy, action);
     list.append(card);
   }
   qs(".task-count").textContent = "最近100";
@@ -488,30 +501,51 @@ async function refreshOverview() {
   try {
     const [service, apiStatus, resources] = await Promise.all([invoke("service_status"), invoke("api_status"), invoke("system_resources")]);
     const ready = Boolean(service.running && apiStatus?.ready);
-    qs(".titlebar .status").innerHTML = `<i class="dot"></i>${ready ? "本地服务正常" : "服务启动中"} · 127.0.0.1:7860`;
-    qs(".service-panel .badge").textContent = ready ? "运行正常" : "启动中";
-    qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : "服务启动中");
-    qs(".mini-status").title = ready ? "服务运行正常" : "服务启动中";
-    qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : "正在启动 MiniMax H3";
+    const running = Boolean(service.running);
+    qs(".start-service").textContent = running ? "运行中" : "启动服务";
+    qs(".start-service").disabled = running;
+    qs(".stop-service").disabled = !running;
+    qs(".restart-service").disabled = !running;
+    const serviceLabel = ready ? "本地服务正常" : running ? "服务启动中" : "服务已停止";
+    qs(".titlebar .status").innerHTML = `<i class="dot"></i>${serviceLabel} · 127.0.0.1:7860`;
+    qs(".service-panel .badge").textContent = ready ? "运行正常" : running ? "启动中" : "已停止";
+    qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
+    qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
+    qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : running ? "正在启动 MiniMax H3" : "MiniMax H3 已停止";
     qs(".hero-status p").textContent = service.message;
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
     metrics[0].textContent = gpu ? `${gpu.memory_used_gb} / ${gpu.memory_total_gb} GB` : "-";
     metrics[1].textContent = resources?.memory ? `${resources.memory.used_gb} / ${resources.memory.total_gb} GB` : "-";
     metrics[3].textContent = `${apiStatus?.works_count ?? 0}`;
-    const running = Number(apiStatus?.queue?.running_count || 0);
+    const runningJobs = Number(apiStatus?.queue?.running_count || 0);
     const queued = Number(apiStatus?.queue?.queued_count || 0);
-    qs(".queue .badge").textContent = running ? "生成中" : queued ? "排队中" : "空闲";
-    qs(".queue-main strong").textContent = running ? "运行中" : "空闲";
+    qs(".queue .badge").textContent = runningJobs ? "生成中" : queued ? "排队中" : "空闲";
+    qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
     qs(".queue-main span").textContent = `队列 ${queued}`;
   } catch (error) {
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>服务连接中 · ${error}`;
   }
 }
 
+async function runServiceCommand(command, pendingLabel) {
+  const controls = qsa(".service-control-actions button");
+  controls.forEach((button) => { button.disabled = true; });
+  if (pendingLabel) qs(".start-service").textContent = pendingLabel;
+  try {
+    await invoke(command);
+  } catch (error) {
+    qs(".hero-status p").textContent = String(error);
+  } finally {
+    await refreshOverview();
+  }
+}
+
 function bindDesktopCommands() {
   const serviceButtons = qsa(".service-panel button");
-  intercept(serviceButtons.find((button) => button.textContent.includes("重启")), () => invoke("restart_service").then(refreshOverview));
+  intercept(qs(".start-service"), () => runServiceCommand("start_service", "启动中"));
+  intercept(qs(".stop-service"), () => runServiceCommand("stop_service"));
+  intercept(qs(".restart-service"), () => runServiceCommand("restart_service"));
   intercept(serviceButtons.find((button) => button.textContent.includes("画布")), () => invoke("open_canvas"));
   intercept(serviceButtons.find((button) => button.textContent.includes("日志")), () => invoke("open_service_log"));
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => invoke("free_backend_cache").then(refreshOverview));

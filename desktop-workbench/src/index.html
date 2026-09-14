@@ -200,6 +200,11 @@
       border-radius: 6px;
       background: var(--mm-raised);
     }
+    #minimax-plan .service-control-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     #minimax-plan .hero-status strong {
       display: block;
       margin-bottom: 5px;
@@ -621,11 +626,18 @@
       height: 100%;
       overflow-y: auto;
       padding-right: 3px;
+      scrollbar-width: none;
     }
     #minimax-plan .params-scroll {
       min-height: 0;
       overflow-y: auto;
       padding-right: 4px;
+      scrollbar-width: none;
+    }
+    #minimax-plan .right-pane.active[data-right-pane="tasks"]::-webkit-scrollbar,
+    #minimax-plan .params-scroll::-webkit-scrollbar {
+      width: 0;
+      height: 0;
     }
     #minimax-plan .generate-footer {
       padding-top: 10px;
@@ -651,12 +663,31 @@
     }
     #minimax-plan .task-card {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: 46px minmax(0, 1fr) auto;
+      align-items: center;
       gap: 9px;
       padding: 11px;
       border: 1px solid var(--mm-line);
       border-radius: 6px;
       background: var(--mm-field);
+    }
+    #minimax-plan .task-thumbnail {
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid var(--mm-line);
+      border-radius: 4px;
+      color: var(--mm-faint);
+      background: var(--mm-preview);
+      font-size: 10px;
+    }
+    #minimax-plan .task-thumbnail video,
+    #minimax-plan .task-thumbnail img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
     #minimax-plan .task-card strong {
       display: block;
@@ -906,6 +937,9 @@
       background: var(--mm-raised);
     }
     #minimax-plan .inspector {
+      position: sticky;
+      top: 0;
+      align-self: start;
       padding: 16px;
     }
     #minimax-plan .large-preview {
@@ -1563,7 +1597,11 @@
               <strong>正在检查 MiniMax H3</strong>
               <p>正在读取 Web 服务与 H3 节点状态</p>
             </div>
-            <button class="secondary" type="button">重启服务</button>
+            <div class="service-control-actions">
+              <button class="primary start-service" type="button">启动服务</button>
+              <button class="secondary stop-service" type="button">停止服务</button>
+              <button class="secondary restart-service" type="button">重启服务</button>
+            </div>
           </div>
           <div class="service-actions">
             <button class="secondary" type="button">打开 ComfyUI 画布</button
@@ -1704,16 +1742,6 @@
           <div class="rail-body scrollable">
             <div class="right-pane active" data-right-pane="params">
               <div class="params-scroll">
-                <div class="inline" style="justify-content: flex-end">
-                  <button
-                    class="icon-btn reset-params"
-                    type="button"
-                    aria-label="恢复默认"
-                    title="恢复默认"
-                  >
-                    ↺
-                  </button>
-                </div>
                 <div class="parameter-group">任务参数</div>
                 <div class="parameter-row">
                   <span>生成模式</span

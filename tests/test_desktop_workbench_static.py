@@ -75,6 +75,22 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
                 self.assertIn('.env("MINIMAX_WEB_HOST", "0.0.0.0")', source)
         self.assertIn('$env:MINIMAX_WEB_HOST = "0.0.0.0"', START_WEB.read_text(encoding="utf-8"))
 
+    def test_requested_desktop_controls_are_wired(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+
+        self.assertIn('class="primary start-service"', html)
+        self.assertIn('class="secondary stop-service"', html)
+        self.assertIn('class="secondary restart-service"', html)
+        self.assertNotIn("reset-params", html)
+        self.assertIn("#minimax-plan .inspector", html)
+        self.assertIn("position: sticky;", html)
+        self.assertIn("scrollbar-width: none;", html)
+        self.assertIn('runServiceCommand("start_service"', runtime)
+        self.assertIn('runServiceCommand("stop_service"', runtime)
+        self.assertIn('className = "task-thumbnail"', runtime)
+        self.assertIn("job.output", runtime)
+
 
 if __name__ == "__main__":
     unittest.main()

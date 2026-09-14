@@ -5,8 +5,8 @@
 - 当前状态：轻量控制面板与一体化工作台已拆分为两个独立 Tauri 应用；工作台核心生成链路已落地，阶段 2 进行中
 - 下一步：完成双应用 release 编译和并行运行验证；随后实现 `@` 稳定素材引用和缩略图接口，并迁移作品管理
 - TODO：工作台仍需 `@` 菜单、素材显示名称/替换、后台缩略图和更完整的阶段进度；阶段 1 尚需自动启动设置与原生窗口视觉验证
-- 最近验证：控制面板与工作台 Rust 测试各 6/6 通过；两套 release 编译成功；`minimax-h3-control-panel.exe` 与 `minimax-h3-workbench.exe` 已同时运行；工作台自动启动后 `127.0.0.1:7860` 监听且 `/api/config` 返回真实配置
-- branch/commit：`feat/minimax-h3-desktop` / `c359366`（双应用拆分，已推送）
+- 最近验证：修正双应用拆分时工作台误复制控制面板前端的问题；工作台静态入口确认包含四页路由、主题、Dock 和生成表单，JS 语法与 DOM 绑定检查通过；release 于 2026-09-14 11:09:52 重新编译并启动，`/api/config` 返回真实配置
+- branch/commit：`feat/minimax-h3-desktop` / `f55533a`；工作台前端打包修复待提交
 - 阻塞：无
 - 视觉原型：`C:\Users\jiang\.codex\visualizations\2026\09\14\01a09d66-a19e-7092-aff4-4af2493bfd8e\minimax-desktop-plan.html`
 

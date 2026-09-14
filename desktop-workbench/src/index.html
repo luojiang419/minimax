@@ -848,7 +848,22 @@
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
+      align-content: start;
+      align-items: start;
     }
+    #minimax-plan .works-results { min-width: 0; }
+    #minimax-plan [data-page="works"] .page-head { flex-wrap:wrap; }
+    #minimax-plan [data-page="works"] .filters { flex-wrap:wrap; }
+    #minimax-plan .works-pagination { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; margin-bottom:10px; background:var(--mm-bg); }
+    #minimax-plan .works-pagination .subtitle { margin:0; margin-right:auto; }
+    #minimax-plan button:disabled { cursor:default; opacity:0.45; }
+    #minimax-plan .work-card:focus-visible { outline:2px solid var(--mm-green); outline-offset:2px; }
+    #minimax-plan .work-card { contain:layout paint; }
+    #minimax-plan .task-card { content-visibility:auto; contain-intrinsic-size:auto 86px; }
+    #minimax-plan .thumbnail-fallback { display:grid; place-items:center; width:100%; height:100%; color:var(--mm-faint); font-size:11px; }
+    #minimax-plan img[data-src]:not(.is-loaded) { opacity:0; }
+    #minimax-plan .work-image:has(img[data-src]:not(.is-loaded)):after { content:"预览加载中"; position:absolute; font-size:11px; color:var(--mm-faint); }
+    #minimax-plan .works-empty { grid-column:1 / -1; padding:30px 10px; }
     #minimax-plan .work-card {
       display: grid;
       grid-template-rows: auto auto auto;
@@ -1911,18 +1926,27 @@
           <p class="subtitle">正在读取作品</p>
         </div>
         <div class="filters">
-          <input
-            class="filter-input"
-            placeholder="搜索提示词或任务 ID"
-          /><select class="filter-select">
-            <option>全部状态</option></select
-          ><select class="filter-select">
-            <option>最新优先</option></select
-          ><button class="secondary" type="button">批量选择</button>
+          <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
+          <select class="filter-select works-order" aria-label="作品排序">
+            <option value="desc">最新优先</option><option value="asc">最早优先</option>
+          </select>
+          <label class="subtitle">每页 <select class="filter-select works-page-size" aria-label="每页作品数量">
+            <option value="12">12</option><option value="24" selected>24</option><option value="48">48</option><option value="100">100</option>
+          </select></label>
+          <button class="secondary refresh-works" type="button">刷新</button>
         </div>
       </div>
       <div class="works-layout">
-        <div class="works-grid"><p class="subtitle works-empty">正在读取作品</p></div>
+        <div class="works-results">
+          <nav class="works-pagination" aria-label="作品分页">
+            <span class="subtitle works-page-info" role="status" aria-live="polite">第 1 / 1 页</span>
+            <button class="secondary" data-works-page="first" disabled>首页</button>
+            <button class="secondary" data-works-page="previous" disabled>上一页</button>
+            <button class="secondary" data-works-page="next" disabled>下一页</button>
+            <button class="secondary" data-works-page="last" disabled>末页</button>
+          </nav>
+          <div class="works-grid" aria-busy="false"><p class="subtitle works-empty">进入此页后读取作品</p></div>
+        </div>
         <aside class="panel inspector">
           <div class="panel-head">
             <h2>作品详情</h2>

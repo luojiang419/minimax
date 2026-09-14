@@ -1,0 +1,259 @@
+"""可重复的桌面前端验收；使用隔离的 251 条作品和真实 API/FFmpeg。
+
+运行：python tests/test_workbench_browser.py
+需要 Playwright 和本机 Edge；不启动生成模型，不接触用户作品。
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / ".tmp/ui-test-deps"))
+import tempfile
+
+
+def main():
+    # 必须在 import app.server 前隔离全局 JobManager 的初始化。
+    isolated_database = tempfile.TemporaryDirectory()
+    os.environ["MINIMAX_JOB_DATABASE_FILE"] = str(Path(isolated_database.name) / "initial.sqlite3")
+    from playwright.sync_api import sync_playwright
+    from tests.test_workbench_performance import WorkbenchPaginationTests
+
+    fixture = WorkbenchPaginationTests()
+    fixture.setUp()
+    artifacts = ROOT / ".tmp/workbench-performance"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    sample = fixture.root / "sample.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=1", "-y", str(sample)], check=True, capture_output=True)
+    sample_bytes = sample.read_bytes()
+    for index in range(251):
+        path = fixture.output / f"clip_{index:03d}.mp4"
+        path.write_bytes(sample_bytes)
+        os.utime(path, (1700000000 + index, 1700000000 + index))
+    from app.thumbnails import video_thumbnail
+    thumb_patch = patch("app.server.video_thumbnail", side_effect=lambda source: video_thumbnail(source, fixture.root / "thumbnails"))
+    thumb_patch.start()
+    bridge = """<script>
+    window.__TAURI__ = { core: { invoke: async (command) => {
+      if (command === 'service_status') return { running:true, message:'隔离验收服务' };
+      if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
+      if (command === 'api_status') return fetch('/api/status').then(r=>r.json());
+      if (command === 'system_resources') return fetch('/api/resources').then(r=>r.json());
+      if (command === 'storage_paths') return {output:'测试目录',database:'测试数据库'};
+      if (command === 'reference_image_cache_status') return {buckets:[]};
+      return {};
+    } } };
+    window.__perf = {longTasks:[]};
+    new PerformanceObserver(list => window.__perf.longTasks.push(...list.getEntries().map(e => e.duration))).observe({type:'longtask',buffered:true});
+    </script>"""
+    request_counts = {}
+    controls = {"slow": False, "fail": False}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            path = urlparse(self.path).path
+            request_counts[path] = request_counts.get(path, 0) + 1
+            if path.startswith("/api/"):
+                if path == "/api/status":
+                    data = json.dumps({"ready": True, "works_count": 251, "queue": {}}).encode()
+                    content_type, status = "application/json", 200
+                elif path == "/api/resources":
+                    data = json.dumps({"memory": {"used_gb": 8, "total_gb": 32}, "gpu": []}).encode()
+                    content_type, status = "application/json", 200
+                else:
+                    if path == "/api/works/page" and controls["slow"]:
+                        time.sleep(1)
+                    if path == "/api/works/page" and controls["fail"]:
+                        data, content_type, status = b'{"detail":"test unavailable"}', "application/json", 503
+                    else:
+                        response = fixture.client.get(self.path)
+                        data, content_type, status = response.content, response.headers.get("content-type", "application/json"), response.status_code
+            elif path.startswith("/outputs/"):
+                data, content_type, status = sample_bytes, "video/mp4", 200
+            else:
+                source = ROOT / "desktop-workbench/src" / (path.lstrip("/") or "index.html")
+                if not source.is_file():
+                    self.send_error(404)
+                    return
+                data = source.read_bytes()
+                content_type = "text/html" if source.suffix == ".html" else "text/javascript"
+                if source.suffix == ".html":
+                    data = data.replace(b"<head>", ("<head>" + bridge).encode())
+                if source.name == "demo-runtime.js":
+                    data = data.replace(b'const API = "http://127.0.0.1:7860";', b'const API = location.origin;')
+                status = 200
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+
+        def do_DELETE(self):
+            response = fixture.client.delete(self.path)
+            self.send_response(response.status_code)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(response.content)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    results = {}
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 820})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{server.server_port}")
+            page.locator('.dock [data-target="works"]').click()
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 24")
+            page.wait_for_function("document.querySelector('.works-grid img')?.naturalWidth > 0")
+            assert page.locator('.works-grid video, .task-list video').count() == 0
+            page.screenshot(path=str(artifacts / "works-desktop.png"))
+            for size in (12, 48, 100, 24):
+                page.locator('.works-page-size').select_option(str(size))
+                page.wait_for_function(f"document.querySelectorAll('.work-card').length === {size}")
+                page.locator('[data-works-page="last"]').click()
+                page.wait_for_function("document.querySelector('[data-works-page=last]').disabled && !document.querySelector('.refresh-works').disabled")
+                assert "clip_000" in page.locator('.work-card').last.inner_text()
+                page.locator('[data-works-page="first"]').click()
+                page.wait_for_function(f"document.querySelectorAll('.work-card').length === {size}")
+            results["pagination_sizes"] = [12, 24, 48, 100]
+            page.locator('.works-search').fill("素材 0")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 1")
+            assert "clip_000" in page.locator('.work-card').inner_text()
+            page.locator('.works-search').fill("absent-result")
+            page.wait_for_function("document.querySelector('.works-empty')?.textContent.includes('没有匹配')")
+            page.locator('.works-search').fill("")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 24")
+            page.locator('.work-card').first.click()
+            selected = page.locator('.inspector-title').inner_text()
+            page.evaluate("window.__firstCard = document.querySelector('.work-card')")
+            # 普通离开/返回和后台刷新必须保留节点与详情。
+            page.locator('.dock [data-target="settings"]').click()
+            page.locator('.dock [data-target="works"]').click()
+            page.wait_for_timeout(300)
+            assert page.evaluate("window.__firstCard === document.querySelector('.work-card')")
+            assert page.locator('.inspector-title').inner_text() == selected
+            page.locator('.work-image').first.dblclick()
+            page.locator('.player-toggle').click()
+            page.wait_for_function("document.querySelector('.fullscreen-stage video').currentTime > 0")
+            page.keyboard.press("Escape")
+            assert page.locator('.fullscreen-stage video').count() == 0
+            results["playback_release"] = True
+            controls["slow"] = True
+            page.locator('.works-search').fill("素材 1")
+            page.wait_for_timeout(300)
+            page.locator('.works-search').fill("素材 0")
+            started = time.perf_counter()
+            page.locator('.dock [data-target="settings"]').click()
+            results["navigation_during_slow_api_ms"] = round((time.perf_counter() - started) * 1000, 1)
+            page.wait_for_timeout(1300)
+            assert page.locator('[data-page="settings"]').evaluate("e => e.classList.contains('active')")
+            controls["slow"] = False
+            page.locator('.dock [data-target="works"]').click()
+            page.locator('.refresh-works').click()
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 1")
+            assert "clip_000" in page.locator('.work-card').inner_text()
+            controls["fail"] = True
+            page.locator('.refresh-works').click()
+            page.wait_for_function("document.querySelector('[data-page=works] .subtitle').textContent.includes('读取失败')")
+            assert page.locator('.work-card').count() == 1
+            controls["fail"] = False
+            page.locator('.refresh-works').click()
+            page.wait_for_function("!document.querySelector('.refresh-works').disabled")
+            page.locator('.works-search').fill("")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 24")
+            page.locator('.works-page-size').select_option("100")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 100")
+            page.locator('.dock [data-target="workbench"]').click()
+            page.locator('[data-right-tab="tasks"]').click()
+            page.wait_for_function("document.querySelectorAll('.task-card').length === 100")
+            assert page.locator('.task-list video').count() == 0
+            from app.jobs import Job
+            from dataclasses import asdict
+            active = Job(id="active-test-job", status="running")
+            fixture.manager._jobs[active.id] = active
+            fixture.store.save(asdict(active))
+            page.locator('.refresh-tasks').click()
+            page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-cancel')")
+            page.locator('.task-card.can-preview').first.click()
+            page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
+            playing_source = page.locator('.preview-media').get_attribute('src')
+            active.status = "done"
+            active.output = "/outputs/clip_250.mp4"
+            active.updated_at = time.time()
+            fixture.store.save(asdict(active))
+            page.locator('.refresh-tasks').click()
+            page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-result')")
+            assert page.locator('.preview-media').get_attribute('src') == playing_source
+            results["task_completion_preserves_preview"] = True
+            page.screenshot(path=str(artifacts / "workbench.png"))
+            page.locator('.dock [data-target="works"]').click()
+            scroll = page.evaluate("""async () => {
+              const panel = document.querySelector('[data-page=works]');
+              const gaps = []; let previous = performance.now();
+              for(let i=0; i<90; i++) {
+                await new Promise(requestAnimationFrame);
+                const now = performance.now(); gaps.push(now-previous); previous = now;
+                panel.scrollTop += 35;
+              }
+              gaps.sort((a,b)=>a-b);
+              return {p95_ms:gaps[Math.floor(gaps.length*0.95)], max_ms:Math.max(...gaps)};
+            }""")
+            results["scroll_100_cards"] = scroll
+            for theme in ("ivory", "pure", "night"):
+                page.evaluate("theme => { localStorage.setItem('minimax-theme',theme); const root=document.querySelector('#minimax-plan'); root.classList.toggle('theme-ivory',theme==='ivory'); root.classList.toggle('theme-pure',theme==='pure'); document.querySelector('[data-page=works]').scrollTop=0; }", theme)
+                page.screenshot(path=str(artifacts / f"works-{theme}.png"))
+            page.set_viewport_size({"width": 560, "height": 520})
+            page.screenshot(path=str(artifacts / "works-compact.png"))
+            assert page.locator('.works-page-size').is_visible()
+            # 删除最后一个搜索结果，确认详情、空态和分页一起更新。
+            page.locator('.works-search').fill("素材 0")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 1")
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.locator('.work-card button', has_text="删除").click()
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 0")
+            assert "第 1 / 1 页" in page.locator('.works-page-info').inner_text()
+            page.locator('.works-search').fill("")
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 100")
+            page.locator('[data-works-page="last"]').click()
+            page.wait_for_function("document.querySelectorAll('.work-card').length === 50")
+            for index in range(1, 51):
+                assert fixture.manager.delete_work(f"job-{index}")
+            page.locator('.refresh-works').click()
+            page.wait_for_function("document.querySelector('.works-page-info').textContent.includes('第 2 / 2 页') && !document.querySelector('.refresh-works').disabled")
+            assert page.locator('.work-card').count() == 100
+            results["empty_last_page_recovery"] = True
+            results["long_tasks"] = page.evaluate("window.__perf.longTasks")
+            results["javascript_errors"] = errors
+            assert not errors, errors
+            results["requests"] = request_counts
+            browser.close()
+        (artifacts / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps({key: value for key, value in results.items() if key != "requests"}, ensure_ascii=False, indent=2))
+    finally:
+        server.shutdown()
+        thumb_patch.stop()
+        fixture.tearDown()
+        isolated_database.cleanup()
+
+
+if __name__ == "__main__":
+    main()

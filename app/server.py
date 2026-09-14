@@ -34,6 +34,7 @@ from .config import (
 )
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
+from .thumbnails import video_thumbnail
 
 WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 REFERENCE_INPUT_DIR = COMFY_INPUT_DIR / "h3_refs"
@@ -285,6 +286,31 @@ def videos(offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
         return jobs.list_videos(offset=offset, limit=limit, order=order)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/works/page")
+def works_page(offset: int = 0, limit: int = 24, order: str = "desc", query: str = "") -> dict:
+    try:
+        return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/job-stats")
+def job_stats(since: float = 0) -> dict:
+    return {"completed": jobs.completed_since(since)}
+
+
+@app.get("/api/work-thumbnail/{filename}")
+def work_thumbnail(filename: str) -> FileResponse:
+    path = _resolve_job_output(f"/outputs/{filename}")
+    if not path.is_file() or path.suffix.lower() not in {".mp4", ".webm", ".mov", ".mkv"}:
+        raise HTTPException(status_code=404, detail="作品不存在")
+    try:
+        thumbnail = video_thumbnail(path)
+    except (RuntimeError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="预览暂不可用，请刷新重试") from exc
+    return FileResponse(thumbnail, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/api/jobs")

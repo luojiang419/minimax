@@ -49,15 +49,15 @@ class WorkLibrary:
         with self._lock:
             return self._read()
 
-    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
+    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "") -> dict:
         with self._lock:
             works = self._read()
-        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order)
+        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query)
 
     def count_videos(self) -> int:
         return count_video_files(WEB_OUTPUT_DIR)
 
-    def delete(self, work_id: str) -> bool:
+    def delete(self, work_id: str, fallback: dict | None = None) -> bool:
         with self._lock:
             items = self._read()
             kept = []
@@ -67,6 +67,7 @@ class WorkLibrary:
                     removed = item
                 else:
                     kept.append(item)
+            removed = removed or fallback
             if not removed:
                 return False
 
@@ -125,6 +126,9 @@ def paginate_video_files(
     offset: int = 0,
     limit: int = 100,
     order: str = "desc",
+    *,
+    allowed_outputs: set[str] | None = None,
+    query: str = "",
 ) -> dict:
     if offset < 0:
         raise ValueError("视频分页偏移不能小于 0")
@@ -144,6 +148,9 @@ def paginate_video_files(
     except OSError:
         candidates = iter(())
     for path in candidates:
+        if allowed_outputs is not None and f"/outputs/{quote(path.name)}" not in allowed_outputs and f"/outputs/{path.name}" not in allowed_outputs:
+            if not query or query.casefold() not in path.name.casefold():
+                continue
         if not path.is_file() or path.suffix.lower() not in VIDEO_SUFFIXES:
             continue
         try:
@@ -170,6 +177,7 @@ def paginate_video_files(
                 "filename": path.name,
                 "output": f"/outputs/{quote(path.name)}",
                 "created_at": generated_at,
+                "thumbnail_version": str(modified_at),
                 "has_metadata": bool(metadata),
             }
         )

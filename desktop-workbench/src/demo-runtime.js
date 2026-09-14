@@ -1,9 +1,26 @@
+import { pageCount, lastOffset, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const invoke = window.__TAURI__.core.invoke;
 const API = "http://127.0.0.1:7860";
 const runtime = {
+  page: "overview",
+  worksOffset: 0,
+  worksTargetOffset: 0,
+  worksTotal: 0,
+  worksSize: [12, 24, 48, 100].includes(Number(localStorage.getItem("minimax-works-size"))) ? Number(localStorage.getItem("minimax-works-size")) : 24,
+  worksQuery: "",
+  worksOrder: "desc",
+  worksSignature: "",
+  worksLoadedAt: 0,
+  worksFailed: false,
+  worksViewSize: 24,
+  worksViewQuery: "",
+  worksViewOrder: "desc",
+  tasksLoadedAt: 0,
+  taskItems: [],
+  activeSignature: "",
   mode: "references",
   files: [],
   currentJob: localStorage.getItem("minimax-current-job") || "",
@@ -24,7 +41,18 @@ const runtime = {
   activeJobIds: new Set(),
 };
 
+const worksRequest = new LatestRequest();
+const thumbnails = new ThumbnailLoader(4);
+
 function showPage(name) {
+  if (!["overview", "workbench", "works", "settings"].includes(name)) name = "overview";
+  const changed = runtime.page !== name;
+  runtime.page = name;
+  if (changed) {
+    qs(".preview-media")?.pause();
+    closePlayer();
+    if (name !== "works") { worksRequest.cancel(); runtime.worksLoading = false; renderPagination(); }
+  }
   qsa(".page").forEach((page) => page.classList.toggle("active", page.dataset.page === name));
   qsa(".dock button[data-target]").forEach((button) => {
     const active = button.dataset.target === name;
@@ -32,7 +60,9 @@ function showPage(name) {
     button.setAttribute("aria-pressed", String(active));
   });
   localStorage.setItem("minimax-page", name);
-  if (name === "works") loadWorks().catch(() => {});
+  if (name === "works" && (Date.now() - runtime.worksLoadedAt > 15000 || !runtime.worksSignature || runtime.worksQuery !== runtime.worksViewQuery || runtime.worksOrder !== runtime.worksViewOrder || runtime.worksSize !== runtime.worksViewSize || runtime.worksTargetOffset !== runtime.worksOffset)) loadWorks().catch(() => {});
+  if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
+  if (name === "workbench") requestAnimationFrame(fitCenterPreview);
 }
 
 function setTheme(name) {
@@ -58,6 +88,7 @@ function bindInterface() {
   qsa("[data-setting]").forEach((button) => button.addEventListener("click", () => {
     qsa("[data-setting]").forEach((item) => item.classList.toggle("active", item === button));
     qsa("[data-setting-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.settingPane === button.dataset.setting));
+    if (button.dataset.setting === "storage") loadStorageSettings();
   }));
   const themes = ["night", "ivory", "pure"];
   qs(".theme-switch")?.addEventListener("click", () => {
@@ -71,7 +102,7 @@ function bindInterface() {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(`${API}${path}`, options);
+  const response = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(options.method === "POST" ? 120000 : 15000), ...options });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || `请求失败 (${response.status})`);
   return data;
@@ -254,7 +285,17 @@ async function loadTasks() {
   runtime.tasksLoading = true;
   let data;
   try {
-    data = await api("/api/job-history?limit=100&order=desc");
+    const activeData = await api("/api/jobs");
+    const activeItems = activeData.items || [];
+    const activeSignature = JSON.stringify(activeItems.map((job) => [job.id, job.status, job.updated_at]));
+    if (activeSignature !== runtime.activeSignature || Date.now() - runtime.tasksLoadedAt > 30000) {
+      data = await api("/api/job-history?limit=100&order=desc");
+      runtime.taskItems = data.items || [];
+      runtime.tasksLoadedAt = Date.now();
+      runtime.activeSignature = activeSignature;
+    }
+    const activeIds = new Set(activeItems.map((job) => job.id));
+    data = { items: [...activeItems, ...runtime.taskItems.filter((job) => !activeIds.has(job.id) && !["queued", "running"].includes(job.status))] };
   } finally {
     runtime.tasksLoading = false;
   }
@@ -267,16 +308,22 @@ async function loadTasks() {
   runtime.taskStateInitialized = true;
   const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed]));
   const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
-  qs(".task-count").textContent = "最近100";
+  if (!["overview", "workbench"].includes(runtime.page)) return;
+  qs(".task-count").textContent = String(items.length);
   qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
   if (signature === runtime.taskSignature) return;
   runtime.taskSignature = signature;
   const list = qs(".task-list");
-  list.innerHTML = "";
-  for (const job of items) {
+  const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
+  const cards = [];
+  for (const job of (runtime.page === "workbench" ? items : [])) {
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed]);
+    const old = previous.get(job.id);
+    if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${job.output ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
+    card.dataset.signature = cardSignature;
     if (job.output) {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
@@ -294,13 +341,7 @@ async function loadTasks() {
     const thumbnail = document.createElement("div");
     thumbnail.className = "task-thumbnail";
     if (job.output) {
-      const video = document.createElement("video");
-      video.src = `${API}${job.output}#t=0.12`;
-      video.preload = "metadata";
-      video.muted = true;
-      video.playsInline = true;
-      video.setAttribute("aria-label", `任务 ${job.id.slice(0, 8)} 视频缩略图`);
-      thumbnail.append(video);
+      thumbnail.append(createThumbnail(job));
     } else {
       thumbnail.textContent = job.status === "running" ? "生成中" : job.status === "queued" ? "排队" : "--";
     }
@@ -322,7 +363,12 @@ async function loadTasks() {
       action.textContent = job.status === "done" ? "✓" : "!";
     }
     card.append(thumbnail, copy, action);
-    list.append(card);
+    cards.push(card);
+  }
+  if (runtime.page === "workbench") {
+    for (const card of previous.values()) { thumbnails.release(card); card.remove(); }
+    // insertBefore 只移动顺序有变化的卡片，保留焦点和已加载缩略图。
+    cards.forEach((card, index) => { if (list.children[index] !== card) list.insertBefore(card, list.children[index] || null); });
   }
   const activity = qs(".activity");
   qsa(".activity-row").forEach((row) => row.remove());
@@ -338,17 +384,25 @@ async function loadTasks() {
 async function loadTodayCompleted() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const startSeconds = start.getTime() / 1000;
-  let offset = 0;
-  let count = 0;
-  while (true) {
-    const page = await api(`/api/job-history?limit=100&offset=${offset}&status=done&order=desc`);
-    const items = page.items || [];
-    count += items.filter((job) => Number(job.completed_at || 0) >= startSeconds).length;
-    if (!page.has_more || !items.length || Number(items.at(-1)?.completed_at || 0) < startSeconds) break;
-    offset = page.next_offset;
-  }
-  qsa(".metric strong")[2].textContent = String(count);
+  const data = await api(`/api/job-stats?since=${start.getTime() / 1000}`);
+  qsa(".metric strong")[2].textContent = String(data.completed);
+}
+
+function createThumbnail(work) {
+  const image = document.createElement("img");
+  image.alt = work.filename || `任务 ${String(work.id).slice(0, 8)}`;
+  image.decoding = "async";
+  const filename = work.filename || decodeURIComponent(work.output.split("/").at(-1));
+  image.dataset.src = isImageWork(work) ? `${API}${work.output}` : `${API}/api/work-thumbnail/${encodeURIComponent(filename)}?v=${encodeURIComponent(work.thumbnail_version || work.completed_at || work.created_at || 0)}`;
+  thumbnails.observe(image);
+  return image;
+}
+
+function releaseMedia(media) {
+  if (!(media instanceof HTMLVideoElement)) return;
+  media.pause();
+  media.removeAttribute("src");
+  media.load();
 }
 
 function isImageWork(work) {
@@ -430,6 +484,7 @@ function openPlayer(work = runtime.selectedWork) {
   if (!work) return;
   const modal = qs(".player-modal");
   const stage = qs(".fullscreen-stage");
+  releaseMedia(runtime.playerMedia);
   const media = createWorkMedia(work);
   stage.replaceChildren(media, qs(".player-stage-toggle"));
   runtime.playerMedia = media;
@@ -454,7 +509,7 @@ function openPlayer(work = runtime.selectedWork) {
 
 function closePlayer() {
   const media = runtime.playerMedia;
-  if (media instanceof HTMLVideoElement) media.pause();
+  releaseMedia(media);
   runtime.playerMedia = null;
   qs(".player-modal").classList.remove("open");
   const stageToggle = qs(".player-stage-toggle");
@@ -465,10 +520,11 @@ function closePlayer() {
 }
 
 function selectWork(work, card) {
+  const unchanged = runtime.selectedWork?.id === work.id;
   runtime.selectedWork = work;
   qsa(".work-card").forEach((item) => item.classList.toggle("selected", item === card));
   const preview = qs(".large-preview");
-  preview.replaceChildren(createWorkMedia(work));
+  if (!unchanged) { thumbnails.release(preview); preview.replaceChildren(createThumbnail(work)); }
   qs(".inspector-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
   qs(".inspector-subtitle").textContent = "双击画面可全屏播放";
   qs('[data-work-detail="id"]').textContent = work.id || "--";
@@ -518,9 +574,9 @@ function bindWorkViewer() {
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
     const work = runtime.selectedWork;
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
-    await api(`/api/works/${work.id}`, { method: "DELETE" });
-    runtime.selectedWork = null;
-    await loadWorks();
+    await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
+    clearSelectedWork();
+    await loadWorks({ force: true });
   });
 
   document.addEventListener("keydown", (event) => {
@@ -539,63 +595,160 @@ function bindWorkViewer() {
   });
 }
 
-async function loadWorks() {
+function clearSelectedWork() {
+  runtime.selectedWork = null;
+  const preview = qs(".large-preview");
+  thumbnails.release(preview);
+  preview.textContent = "选择作品查看详情";
+  qs(".inspector-title").textContent = "未选择作品";
+  for (const field of qsa("[data-work-detail]")) field.textContent = "--";
+}
+
+function renderPagination() {
+  const page = Math.floor(runtime.worksOffset / runtime.worksViewSize) + 1;
+  const pages = pageCount(runtime.worksTotal, runtime.worksViewSize);
+  qs(".works-page-info").textContent = `第 ${page} / ${pages} 页 · 共 ${runtime.worksTotal} 个作品`;
+  for (const button of qsa("[data-works-page]")) {
+    const backwards = ["first", "previous"].includes(button.dataset.worksPage);
+    button.disabled = runtime.worksLoading || runtime.worksFailed || (backwards ? page <= 1 : page >= pages);
+  }
+  qs(".refresh-works").disabled = runtime.worksLoading;
+  qs(".works-grid").setAttribute("aria-busy", String(runtime.worksLoading));
+}
+
+function bindWorksPagination() {
+  qs(".works-page-size").value = String(runtime.worksSize);
+  qs(".works-page-size").addEventListener("change", (event) => {
+    runtime.worksSize = Number(event.target.value);
+    localStorage.setItem("minimax-works-size", String(runtime.worksSize));
+    loadWorks({ offset: 0 }).catch(() => {});
+  });
+  qs(".works-order").addEventListener("change", (event) => {
+    runtime.worksOrder = event.target.value;
+    loadWorks({ offset: 0 }).catch(() => {});
+  });
+  let searchTimer;
+  qs(".works-search").addEventListener("input", (event) => {
+    clearTimeout(searchTimer);
+    worksRequest.cancel();
+    runtime.worksLoading = false;
+    runtime.worksQuery = event.target.value.trim();
+    searchTimer = setTimeout(() => loadWorks({ offset: 0 }).catch(() => {}), 250);
+  });
+  qs(".refresh-works").addEventListener("click", () => loadWorks({ force: true }).catch(() => {}));
+  for (const button of qsa("[data-works-page]")) button.addEventListener("click", () => {
+    const offsets = { first: 0, previous: Math.max(0, runtime.worksOffset - runtime.worksSize), next: runtime.worksOffset + runtime.worksSize, last: lastOffset(runtime.worksTotal, runtime.worksSize) };
+    loadWorks({ offset: offsets[button.dataset.worksPage] }).catch(() => {});
+  });
+}
+
+async function loadWorks({ offset = runtime.worksTargetOffset, force = false, background = false } = {}) {
+  if (background && (runtime.worksLoading || runtime.page !== "works")) return;
+  const request = worksRequest.begin();
   const grid = qs(".works-grid");
   const status = qs('[data-page="works"] .subtitle');
-  if (runtime.worksLoading) return;
   runtime.worksLoading = true;
-  status.textContent = "正在读取作品";
+  runtime.worksTargetOffset = offset;
+  runtime.worksFailed = false;
+  if (!background) status.textContent = "正在读取作品…";
+  renderPagination();
+  const size = runtime.worksSize;
+  const query = runtime.worksQuery;
+  const order = runtime.worksOrder;
   try {
-    const data = await api("/api/works", { signal: AbortSignal.timeout(8000) });
-    grid.innerHTML = "";
-    status.textContent = `${data.total} 个作品`;
-    for (const work of (data.items || []).slice(0, 24)) {
-    const card = document.createElement("article");
-    card.className = "work-card";
-    const media = document.createElement("div");
-    media.className = "work-image media-target";
-    media.append(createWorkMedia(work));
-    card.addEventListener("click", () => selectWork(work, card));
-    media.addEventListener("dblclick", () => {
-      selectWork(work, card);
-      openPlayer(work);
-    });
-    const info = document.createElement("div");
-    info.className = "work-info";
-    const title = document.createElement("strong");
-    title.textContent = work.filename || `作品 ${work.id.slice(0, 8)}`;
-    const meta = document.createElement("small");
-    meta.textContent = `${work.resolution || "-"} · ${work.duration || "-"} 秒`;
-    info.append(title, meta);
-    const actions = document.createElement("div");
-    actions.className = "work-actions";
-    for (const [label, action] of [["下载", "download"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      button.addEventListener("click", async (event) => {
-        event.stopPropagation();
-        if (action === "download") location.href = `${API}/api/jobs/${work.id}/download`;
-        if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
-        if (action === "edit") { qs(".work-prompt").value = work.prompt || ""; qs(".duration-input").value = work.duration; qs(".steps-input").value = work.steps; qs(".seed-input").value = work.seed || ""; qsa('.dock button[data-target="workbench"]')[0]?.click(); updateSpecs(); }
-        if (action === "delete" && window.confirm("确定删除这个作品吗？")) { await api(`/api/works/${work.id}`, { method: "DELETE" }); await loadWorks(); }
-      }, true);
-      actions.append(button);
+    const params = new URLSearchParams({ offset, limit: size, order, query });
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+    let data = await api(`/api/works/page?${params}`, { signal });
+    if (!request.current()) return;
+    if (offset > lastOffset(data.total, size)) {
+      offset = lastOffset(data.total, size);
+      params.set("offset", offset);
+      data = await api(`/api/works/page?${params}`, { signal });
+      if (!request.current()) return;
     }
-    card.append(media, info, actions);
-      grid.append(card);
+    const changedPage = runtime.worksOffset !== offset || size !== runtime.worksViewSize || query !== runtime.worksViewQuery || order !== runtime.worksViewOrder;
+    runtime.worksOffset = offset;
+    runtime.worksTargetOffset = offset;
+    runtime.worksViewSize = size;
+    runtime.worksViewQuery = query;
+    runtime.worksViewOrder = order;
+    runtime.worksTotal = data.total;
+    runtime.worksLoadedAt = Date.now();
+    status.textContent = query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`;
+    const signature = JSON.stringify([offset, size, query, order, data.items]);
+    if (signature === runtime.worksSignature && !force) return;
+    runtime.worksSignature = signature;
+    thumbnails.release(grid);
+    const fragment = document.createDocumentFragment();
+    for (const work of data.items || []) {
+      const card = document.createElement("article");
+      card.className = "work-card";
+      card.dataset.workId = work.id;
+      card.tabIndex = 0;
+      card.setAttribute("aria-label", `查看 ${work.filename || work.id}`);
+      const media = document.createElement("div");
+      media.className = "work-image media-target";
+      media.append(createThumbnail(work));
+      card.addEventListener("click", () => selectWork(work, card));
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && event.target === card) { selectWork(work, card); openPlayer(work); }
+      });
+      media.addEventListener("dblclick", () => { selectWork(work, card); openPlayer(work); });
+      const info = document.createElement("div");
+      info.className = "work-info";
+      const title = document.createElement("strong");
+      title.textContent = work.filename || `作品 ${work.id.slice(0, 8)}`;
+      title.title = title.textContent;
+      const meta = document.createElement("small");
+      meta.textContent = `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒`;
+      info.append(title, meta);
+      const actions = document.createElement("div");
+      actions.className = "work-actions";
+      for (const [label, action] of [["下载", "download"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", async (event) => {
+          event.stopPropagation();
+          try {
+            if (action === "download") location.href = `${API}/api/jobs/${encodeURIComponent(work.id)}/download`;
+            if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
+            if (action === "edit") { selectWork(work, card); editSelectedWork(); }
+            if (action === "delete" && window.confirm("确定删除这个作品吗？")) {
+              button.disabled = true;
+              await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
+              if (runtime.selectedWork?.id === work.id) clearSelectedWork();
+              await loadWorks({ force: true });
+            }
+          } catch (error) { status.textContent = `操作失败：${error.message || error}`; }
+          finally { button.disabled = false; }
+        });
+        actions.append(button);
+      }
+      card.append(media, info, actions);
+      fragment.append(card);
     }
+    if (!data.items?.length) {
+      const empty = document.createElement("p");
+      empty.className = "subtitle works-empty";
+      empty.textContent = query ? "没有匹配的作品，请调整搜索条件。" : "还没有作品，完成生成后会显示在这里。";
+      fragment.append(empty);
+    }
+    grid.replaceChildren(fragment);
     if (runtime.selectedWork) {
-      const selectedCard = qsa(".work-card").find((card) => card.querySelector("strong")?.textContent === runtime.selectedWork.filename);
-      const selected = (data.items || []).find((work) => work.id === runtime.selectedWork.id);
+      const selected = data.items.find((work) => work.id === runtime.selectedWork.id);
+      const selectedCard = [...grid.children].find((card) => card.dataset.workId === runtime.selectedWork.id);
       if (selected && selectedCard) selectWork(selected, selectedCard);
-      else runtime.selectedWork = null;
+      else clearSelectedWork();
     }
+    if (changedPage) qs('[data-page="works"]').scrollTop = 0;
   } catch (error) {
-    status.textContent = runtime.serviceStatus?.running ? `作品读取失败：${error.message || error}` : "服务未启动";
+    if (!request.current()) return;
+    runtime.worksFailed = true;
+    status.textContent = `作品读取失败：${error.message || error}，点击刷新重试`;
     throw error;
   } finally {
-    runtime.worksLoading = false;
+    if (request.current()) { runtime.worksLoading = false; renderPagination(); }
   }
 }
 
@@ -631,7 +784,8 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
     qs(".queue-main span").textContent = `队列 ${queued}`;
     if (running && !wasRunning) {
-      Promise.allSettled([loadWorks(), loadTasks(), loadTodayCompleted(), loadConfig()]);
+      runtime.tasksLoadedAt = 0;
+      Promise.allSettled([runtime.page === "works" ? loadWorks() : Promise.resolve(), loadTasks(), loadTodayCompleted(), loadConfig()]);
     }
 }
 
@@ -642,9 +796,12 @@ async function refreshOverview() {
   try {
     const service = await invoke("service_status");
     let apiStatus = null;
-    let resources = null;
+    let resources = runtime.resources;
     if (service.running) {
-      [apiStatus, resources] = await Promise.all([invoke("api_status"), invoke("system_resources")]);
+      [apiStatus, resources] = await Promise.all([
+        api("/api/status"),
+        runtime.page === "overview" ? api("/api/resources", { signal: AbortSignal.timeout(5000) }).catch(() => runtime.resources) : Promise.resolve(resources),
+      ]);
     }
     if (generation === runtime.overviewGeneration && !runtime.serviceCommandRunning) {
       renderOverview(service, apiStatus, resources);
@@ -822,7 +979,6 @@ function bindRemainingSettings() {
     const appWindow = window.__TAURI__.window.getCurrentWindow();
     await appWindow.setFullscreen(!(await appWindow.isFullscreen()));
   });
-  loadStorageSettings();
 }
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
@@ -980,17 +1136,21 @@ intercept(qs(".generate"), submitGeneration);
 intercept(qs(".refresh-tasks"), loadTasks);
 installAssetPicker();
 bindDesktopCommands();
+bindWorksPagination();
 bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
 bindWorkViewer();
-Promise.allSettled([loadPerformanceSettings().then(loadConfig), loadTasks(), loadTodayCompleted(), loadWorks(), refreshOverview()]);
-setInterval(refreshOverview, 3000);
-setInterval(() => loadTasks().catch(() => {}), 3000);
-setInterval(() => loadTodayCompleted().catch(() => {}), 30000);
-setInterval(() => {
-  if (qs('[data-page="works"]').classList.contains("active") && runtime.serviceStatus?.running) {
-    loadWorks().catch(() => {});
-  }
-}, 10000);
+Promise.allSettled([loadPerformanceSettings().then(loadConfig), refreshOverview()]);
+const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
+const tasksPoller = createPoller(() => runtime.serviceStatus?.running ? loadTasks() : Promise.resolve(), () => runtime.activeJobIds.size ? 3000 : 15000);
+const worksPoller = createPoller(() => loadWorks({ background: true }), () => 30000, () => !document.hidden && runtime.page === "works" && Boolean(runtime.serviceStatus?.running));
+const statsPoller = createPoller(loadTodayCompleted, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
+const pollers = [overviewPoller, tasksPoller, worksPoller, statsPoller];
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { pollers.forEach((poller) => poller.pause()); qs(".preview-media").pause(); closePlayer(); }
+  else pollers.forEach((poller) => poller.wake());
+});
+qsa(".dock button[data-target], .goto-workbench, .goto-works, .goto-settings").forEach((button) => button.addEventListener("click", () => { overviewPoller.wake(); worksPoller.wake(); statsPoller.wake(); }));
+pollers.forEach((poller) => poller.wake());

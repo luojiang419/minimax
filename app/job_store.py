@@ -110,6 +110,30 @@ class JobStore:
             "status": status,
         }
 
+    def matching_outputs(self, query: str) -> set[str]:
+        # 只读取匹配的输出键；大提示词留在 SQLite，打开当前页时再查询。
+        where = ["status = 'done'", "output IS NOT NULL"]
+        params: list[object] = []
+        if query:
+            where.append("(instr(lower(prompt), lower(?)) > 0 OR instr(lower(id), lower(?)) > 0 OR instr(lower(output), lower(?)) > 0)")
+            params.extend([query] * 3)
+        with self._connection() as connection:
+            return {row[0] for row in connection.execute(f"SELECT output FROM jobs WHERE {' AND '.join(where)}", params)}
+
+    def output_metadata(self, outputs: list[str]) -> dict[str, dict]:
+        if not outputs:
+            return {}
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"SELECT * FROM jobs WHERE output IN ({','.join('?' for _ in outputs)}) ORDER BY updated_at ASC",
+                outputs,
+            ).fetchall()
+        return {row['output']: _row_to_job(row) for row in rows}
+
+    def completed_since(self, since: float) -> int:
+        with self._connection() as connection:
+            return connection.execute("SELECT COUNT(*) FROM jobs WHERE status = 'done' AND completed_at >= ?", (since,)).fetchone()[0]
+
     def import_completed(self, items: Iterable[dict]) -> int:
         imported = 0
         with self._connection() as connection:
@@ -204,6 +228,8 @@ class JobStore:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_jobs_output ON jobs(output)")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_jobs_completed ON jobs(status, completed_at)")
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:

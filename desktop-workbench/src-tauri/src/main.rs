@@ -415,17 +415,35 @@ async fn service_status(state: tauri::State<'_, ServiceState>) -> Result<Service
 }
 
 #[tauri::command]
-fn system_resources() -> Result<Option<Value>, String> {
+async fn system_resources() -> Result<Option<Value>, String> {
+    tauri::async_runtime::spawn_blocking(system_resources_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn system_resources_blocking() -> Result<Option<Value>, String> {
     Ok(get_json("/api/resources", Duration::from_secs(2)))
 }
 
 #[tauri::command]
-fn api_status() -> Result<Option<Value>, String> {
+async fn api_status() -> Result<Option<Value>, String> {
+    tauri::async_runtime::spawn_blocking(api_status_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn api_status_blocking() -> Result<Option<Value>, String> {
     Ok(get_json("/api/status", Duration::from_secs(10)))
 }
 
 #[tauri::command]
-fn free_backend_cache() -> Result<Value, String> {
+async fn free_backend_cache() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(free_backend_cache_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn free_backend_cache_blocking() -> Result<Value, String> {
     post_json("/api/comfy/free", "{}")
 }
 
@@ -437,12 +455,24 @@ async fn request_comfy_start() -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn reference_image_cache_status() -> Result<CacheStatus, String> {
+async fn reference_image_cache_status() -> Result<CacheStatus, String> {
+    tauri::async_runtime::spawn_blocking(reference_image_cache_status_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn reference_image_cache_status_blocking() -> Result<CacheStatus, String> {
     build_cache_status()
 }
 
 #[tauri::command]
-fn clear_reference_image_cache() -> Result<CacheClearResult, String> {
+async fn clear_reference_image_cache() -> Result<CacheClearResult, String> {
+    tauri::async_runtime::spawn_blocking(clear_reference_image_cache_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn clear_reference_image_cache_blocking() -> Result<CacheClearResult, String> {
     let before = build_cache_status()?;
     let root = project_root()?;
 
@@ -464,22 +494,20 @@ fn open_workbench() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_canvas(settings: tauri::State<SettingsState>) -> Result<(), String> {
-    if !tcp_ready() {
-        return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
-    }
-    let backend_ready = get_json("/api/status", Duration::from_secs(2))
-        .and_then(|status| status.get("ready").and_then(Value::as_bool))
-        .unwrap_or(false);
-    if !backend_ready {
-        return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
-    }
-    let acceleration_mode = settings
-        .lock()
-        .map_err(|_| "设置状态锁定失败".to_string())?
-        .acceleration_mode
-        .clone();
-    open_target(&canvas_url(&acceleration_mode))
+async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), String> {
+    let acceleration_mode = settings.lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?.acceleration_mode.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if !tcp_ready() {
+            return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
+        }
+        let backend_ready = get_json("/api/status", Duration::from_secs(2))
+            .and_then(|status| status.get("ready").and_then(Value::as_bool)).unwrap_or(false);
+        if !backend_ready {
+            return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
+        }
+        open_target(&canvas_url(&acceleration_mode))
+    }).await.map_err(|err| format!("打开画布异常结束：{err}"))?
 }
 
 fn canvas_url(acceleration_mode: &str) -> String {
@@ -493,7 +521,13 @@ fn canvas_url(acceleration_mode: &str) -> String {
 }
 
 #[tauri::command]
-fn open_service_log() -> Result<(), String> {
+async fn open_service_log() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open_service_log_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn open_service_log_blocking() -> Result<(), String> {
     let root = project_root()?;
     let log_path = service_log_path(&root);
     if let Some(parent) = log_path.parent() {
@@ -506,7 +540,13 @@ fn open_service_log() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_generated_directory() -> Result<(), String> {
+async fn open_generated_directory() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open_generated_directory_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn open_generated_directory_blocking() -> Result<(), String> {
     let root = project_root()?;
     let output_dir = root.join("outputs").join("web");
     fs::create_dir_all(&output_dir).map_err(|err| format!("创建生成目录失败：{err}"))?;
@@ -514,7 +554,13 @@ fn open_generated_directory() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_data_directory() -> Result<(), String> {
+async fn open_data_directory() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open_data_directory_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn open_data_directory_blocking() -> Result<(), String> {
     let root = project_root()?;
     let output_dir = root.join("outputs");
     fs::create_dir_all(&output_dir).map_err(|err| format!("创建数据目录失败：{err}"))?;
@@ -531,9 +577,17 @@ fn storage_paths() -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn copyable_addresses() -> Result<Vec<String>, String> {
+async fn copyable_addresses() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(copyable_addresses_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn copyable_addresses_blocking() -> Result<Vec<String>, String> {
     let mut addresses = vec![WEB_URL.to_string()];
-    if let Ok(output) = Command::new("ipconfig").output() {
+    let mut command = Command::new("ipconfig");
+    set_no_window(&mut command);
+    if let Ok(output) = command.output() {
         let text = String::from_utf8_lossy(&output.stdout);
         for line in text.lines() {
             if !line.contains("IPv4") {

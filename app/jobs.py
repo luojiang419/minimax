@@ -7,10 +7,11 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Lock
 from time import time
+from urllib.parse import unquote
 
 from .comfy_client import ComfyClient
 from .acceleration import validate_acceleration_prompt
-from .config import acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile
+from .config import WEB_OUTPUT_DIR, acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile
 from .h3_workflow import H3Request, build_prompt, resolve_nsfw_profile, sanitize_request
 from .job_store import JobStore
 from .library import WorkItem, WorkLibrary
@@ -273,6 +274,20 @@ class JobManager:
     def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
         return self._library.list_videos(offset=offset, limit=limit, order=order)
 
+    def page_works(self, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "") -> dict:
+        allowed = self._store.matching_outputs(query) if query else None
+        page = self._library.list_videos(offset=offset, limit=limit, order=order, allowed_outputs=allowed, query=query)
+        outputs = [item["output"] for item in page["items"]]
+        metadata = self._store.output_metadata(list(dict.fromkeys(outputs + [unquote(output) for output in outputs])))
+        for item in page["items"]:
+            saved = metadata.get(item["output"]) or metadata.get(unquote(item["output"]))
+            if saved:
+                item.update({**saved, "filename": item["filename"], "output": item["output"], "has_metadata": True})
+        return page
+
+    def completed_since(self, since: float) -> int:
+        return self._store.completed_since(since)
+
     def list_active_jobs(self) -> list[dict]:
         with self._lock:
             now = time()
@@ -319,7 +334,19 @@ class JobManager:
         return self._store.list(offset=offset, limit=limit, status=status, order=order)
 
     def delete_work(self, work_id: str) -> bool:
-        return self._library.delete(work_id)
+        saved = self._store.get(work_id)
+        fallback = None
+        if saved and saved.get("status") == "done" and (saved.get("output") or "").startswith("/outputs/"):
+            filename = unquote(saved["output"][len("/outputs/"):])
+            path = (WEB_OUTPUT_DIR / filename).resolve()
+            if path.parent == WEB_OUTPUT_DIR.resolve() and path.is_file():
+                fallback = {"id": work_id, "filename": filename}
+        elif work_id.startswith("file:"):
+            filename = work_id[len("file:"):]
+            path = (WEB_OUTPUT_DIR / filename).resolve()
+            if path.parent == WEB_OUTPUT_DIR.resolve() and path.is_file() and path.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}:
+                fallback = {"id": work_id, "filename": filename}
+        return self._library.delete(work_id, fallback=fallback)
 
     def _migrate_legacy_history(self) -> int:
         offset = 0

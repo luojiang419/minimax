@@ -13,6 +13,13 @@ START_WEB = ROOT / "scripts" / "start_web.ps1"
 
 
 class DesktopWorkbenchStaticTests(unittest.TestCase):
+    def test_slow_desktop_commands_run_outside_window_thread(self) -> None:
+        source = WORKBENCH_TAURI.read_text(encoding="utf-8")
+        for name in ("system_resources", "api_status", "free_backend_cache", "reference_image_cache_status", "clear_reference_image_cache", "copyable_addresses"):
+            with self.subTest(command=name):
+                self.assertIn(f"async fn {name}()", source)
+                self.assertIn(f"spawn_blocking({name}_blocking)", source)
+
     def test_demo_business_examples_are_not_shipped(self) -> None:
         html = INDEX.read_text(encoding="utf-8")
         banned = (

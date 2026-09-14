@@ -510,7 +510,6 @@ els.startBtn.addEventListener("click", () => runCommand("start_service"));
 els.stopBtn.addEventListener("click", () => runCommand("stop_service"));
 els.restartBtn.addEventListener("click", () => runCommand("restart_service"));
 els.openBtn.addEventListener("click", () => showPage("workbench"));
-document.querySelector("#legacyWorkbenchBtn").addEventListener("click", () => invoke("open_workbench"));
 els.canvasBtn.addEventListener("click", async () => {
   els.canvasBtn.disabled = true;
   try {

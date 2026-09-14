@@ -17,6 +17,7 @@ from uuid import uuid4
 
 import psutil
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -44,6 +45,12 @@ REFERENCE_VIDEO_MIN_SECONDS = 2.0
 REFERENCE_VIDEO_MAX_SECONDS = 15.0
 
 app = FastAPI(title="MiniMax H3 Local Web")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 jobs = JobManager()
 
 app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")

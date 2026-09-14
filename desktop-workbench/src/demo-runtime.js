@@ -9,6 +9,9 @@ const runtime = {
   currentJob: localStorage.getItem("minimax-current-job") || "",
   selectedWork: null,
   playerMedia: null,
+  previewJobId: "",
+  taskSignature: "",
+  tasksLoading: false,
 };
 
 function showPage(name) {
@@ -77,9 +80,29 @@ function frameLength(duration) {
 }
 
 function setPreview(title, message, progress = 0) {
+  const media = qs(".preview-media");
+  if (!media.hidden) media.pause();
+  media.hidden = true;
+  qs(".preview-copy").hidden = false;
+  runtime.previewJobId = "";
+  qsa(".task-card").forEach((card) => card.classList.remove("selected"));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
+}
+
+function playTaskInPreview(job) {
+  if (!job?.output) return;
+  const media = qs(".preview-media");
+  const src = `${API}${job.output}`;
+  runtime.previewJobId = job.id;
+  qs(".preview-copy").hidden = true;
+  media.hidden = false;
+  if (media.getAttribute("src") !== src) media.src = src;
+  qs(".preview-spec").textContent = `历史任务 · ${job.resolution || "规格未知"}`;
+  qs(".preview-time").textContent = `${job.duration || "--"} 秒`;
+  qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === job.id));
+  media.play().catch(() => {});
 }
 
 async function loadConfig() {
@@ -191,19 +214,46 @@ async function submitGeneration() {
 }
 
 async function loadTasks() {
-  const data = await api("/api/job-history?limit=100&order=desc");
+  if (runtime.tasksLoading) return;
+  runtime.tasksLoading = true;
+  let data;
+  try {
+    data = await api("/api/job-history?limit=100&order=desc");
+  } finally {
+    runtime.tasksLoading = false;
+  }
+  const items = data.items || [];
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed]));
+  const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
+  qs(".task-count").textContent = "最近100";
+  qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
+  if (signature === runtime.taskSignature) return;
+  runtime.taskSignature = signature;
   const list = qs(".task-list");
   list.innerHTML = "";
-  let active = 0;
-  for (const job of data.items || []) {
-    if (["queued", "running"].includes(job.status)) active++;
+  for (const job of items) {
     const card = document.createElement("article");
-    card.className = `task-card${job.status === "cancelled" ? " is-cancelled" : ""}`;
+    card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${job.output ? " can-preview" : ""}`;
+    card.dataset.jobId = job.id;
+    if (job.output) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `在中心区域播放任务 ${job.id.slice(0, 8)}`);
+      card.classList.toggle("selected", runtime.previewJobId === job.id);
+      card.addEventListener("click", (event) => {
+        if (!event.target.closest("button")) playTaskInPreview(job);
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        playTaskInPreview(job);
+      });
+    }
     const thumbnail = document.createElement("div");
     thumbnail.className = "task-thumbnail";
     if (job.output) {
       const video = document.createElement("video");
-      video.src = `${API}${job.output}`;
+      video.src = `${API}${job.output}#t=0.12`;
       video.preload = "metadata";
       video.muted = true;
       video.playsInline = true;
@@ -232,11 +282,9 @@ async function loadTasks() {
     card.append(thumbnail, copy, action);
     list.append(card);
   }
-  qs(".task-count").textContent = "最近100";
-  qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
   const activity = qs(".activity");
   qsa(".activity-row").forEach((row) => row.remove());
-  for (const job of (data.items || []).slice(0, 3)) {
+  for (const job of items.slice(0, 3)) {
     const row = document.createElement("div");
     row.className = "activity-row";
     const status = job.status === "done" ? "已完成" : job.status === "running" ? "生成中" : job.status === "queued" ? "排队中" : "失败";

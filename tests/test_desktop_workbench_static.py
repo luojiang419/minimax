@@ -91,6 +91,16 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('className = "task-thumbnail"', runtime)
         self.assertIn("job.output", runtime)
 
+    def test_task_polling_preserves_unchanged_dom_and_center_playback(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+
+        self.assertIn('class="preview-media"', html)
+        self.assertIn("function playTaskInPreview(job)", runtime)
+        self.assertIn('card.addEventListener("click"', runtime)
+        self.assertIn("signature === runtime.taskSignature", runtime)
+        self.assertIn("if (runtime.tasksLoading) return", runtime)
+
 
 if __name__ == "__main__":
     unittest.main()

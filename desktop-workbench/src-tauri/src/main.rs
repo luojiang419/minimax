@@ -41,6 +41,7 @@ impl ManagedService {
 #[derive(Serialize)]
 struct ServiceStatus {
     running: bool,
+    backend_running: bool,
     managed: bool,
     pid: Option<u32>,
     started_at_ms: Option<u128>,
@@ -798,13 +799,14 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
     let message = if managed {
         "服务由一体化工作台托管运行".to_string()
     } else if running {
-        "服务已运行，但不是由当前工作台托管".to_string()
+        "本地服务已连接（由外部进程启动，可停止本项目服务）".to_string()
     } else {
         "服务未运行".to_string()
     };
 
     ServiceStatus {
         running,
+        backend_running: port_ready(COMFY_PORT),
         managed,
         pid,
         started_at_ms: service.started_at_ms,
@@ -822,6 +824,11 @@ fn stop_all_services(service: &mut ManagedService) -> Result<Vec<u32>, String> {
     stopped.sort_unstable();
     stopped.dedup();
     wait_for_ports_down(&[WEB_PORT, COMFY_PORT]);
+    let remaining: Vec<String> = [WEB_PORT, COMFY_PORT].into_iter()
+        .filter(|port| port_ready(*port)).map(|port| port.to_string()).collect();
+    if !remaining.is_empty() {
+        return Err(format!("端口 {} 仍在运行：进程可能不属于本项目或当前权限不足，未能完成停止，请查看服务日志", remaining.join("、")));
+    }
     Ok(stopped)
 }
 
@@ -857,11 +864,14 @@ fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
 
 fn process_belongs_to_project(pid: u32, root: &Path) -> Result<bool, String> {
     let command_line = process_command_line(pid)?;
-    let command_line_lower = command_line.to_lowercase();
-    let root_lower = root.to_string_lossy().to_lowercase();
-    Ok(command_line_lower.contains(&root_lower)
-        || command_line_lower.contains("app.server")
-        || command_line_lower.contains("comfyui"))
+    Ok(command_matches_project(&command_line, root))
+}
+
+fn command_matches_project(command_line: &str, root: &Path) -> bool {
+    let command_line_lower = command_line.replace('/', "\\").to_lowercase();
+    let root_lower = format!("{}\\", root.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase());
+    command_line_lower.contains(&root_lower)
+        && (command_line_lower.contains("app.server") || command_line_lower.contains("comfyui"))
 }
 
 fn wait_for_ports_down(ports: &[u16]) {
@@ -920,7 +930,7 @@ fn port_ready(port: u16) -> bool {
 #[cfg(windows)]
 fn pids_listening_on_port(port: u16) -> Result<Vec<u32>, String> {
     let script = format!(
-        "Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique"
+        "Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq {port} | Select-Object -ExpandProperty OwningProcess -Unique"
     );
     let output = powershell_output(&script)?;
     Ok(output
@@ -937,7 +947,7 @@ fn pids_listening_on_port(_port: u16) -> Result<Vec<u32>, String> {
 #[cfg(windows)]
 fn process_command_line(pid: u32) -> Result<String, String> {
     let script = format!(
-        "(Get-CimInstance Win32_Process -Filter \"ProcessId = {pid}\" -ErrorAction SilentlyContinue).CommandLine"
+        "$candidate = {pid}; for ($i = 0; $i -lt 8 -and $candidate -gt 0; $i++) {{ $proc = Get-CimInstance Win32_Process -Filter \"ProcessId = $candidate\" -ErrorAction Stop; if (-not $proc) {{ break }}; if ($i -gt 0 -and $proc.Name -notmatch '^python(w)?([0-9.]+)?\\.exe$') {{ break }}; $proc.ExecutablePath; $proc.CommandLine; $candidate = $proc.ParentProcessId }}"
     );
     powershell_output(&script)
 }
@@ -989,7 +999,8 @@ fn powershell_output(script: &str) -> Result<String, String> {
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if detail.is_empty() { format!("PowerShell 查询失败（退出状态 {}）", output.status) } else { detail })
     }
 }
 
@@ -1420,7 +1431,7 @@ fn show_main_window(app: &AppHandle) {
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示一体化工作台", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open_workbench", "打开 Web 工作台", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop_service", "停止托管服务", true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, "stop_service", "停止本地服务", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &open, &stop, &quit])?;
 
@@ -1580,6 +1591,49 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ownership_requires_project_path_and_service_identity() {
+        let root = Path::new(r"G:\app\minimax");
+        assert!(command_matches_project(r"G:\app\minimax\.venv\Scripts\python.exe -m app.server", root));
+        assert!(command_matches_project(r"python G:\app\minimax\vendor\ComfyUI\main.py", root));
+        assert!(!command_matches_project(r"G:\other\python.exe -m app.server", root));
+        assert!(!command_matches_project(r"G:\app\minimax-other\python.exe -m app.server", root));
+        assert!(!command_matches_project(r"G:\app\minimax\python.exe unrelated.py", root));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn empty_listening_port_is_not_an_error() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert!(pids_listening_on_port(port).unwrap().contains(&std::process::id()));
+        drop(listener);
+        assert!(pids_listening_on_port(port).unwrap().is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn virtualenv_listener_can_be_identified_and_stopped() {
+        use std::io::BufRead;
+        let root = project_root().unwrap();
+        let mut command = Command::new(root.join(".venv/Scripts/python.exe"));
+        command.args(["-u", "-c", "import socket,time; s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(); print(s.getsockname()[1],flush=True); time.sleep(30)", "app.server"])
+            .stdout(Stdio::piped()).stderr(Stdio::null());
+        set_no_window(&mut command);
+        let mut child = command.spawn().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let port: u16 = line.trim().parse().unwrap();
+        let pids = pids_listening_on_port(port).unwrap();
+        assert!(!pids.is_empty());
+        for pid in pids {
+            assert!(process_belongs_to_project(pid, &root).unwrap());
+            assert!(kill_process_tree(pid));
+        }
+        child.wait().unwrap();
+        assert!(!port_ready(port));
+    }
 
     #[test]
     fn atomic_settings_save_replaces_existing_file_without_partial_json() {

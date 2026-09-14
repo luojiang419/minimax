@@ -48,6 +48,7 @@ def main():
     window.__TAURI__ = { core: { invoke: async (command) => {
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
+      if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
       if (command === 'api_status') return fetch('/api/status').then(r=>r.json());
       if (command === 'system_resources') return fetch('/api/resources').then(r=>r.json());
@@ -324,6 +325,15 @@ def main():
             page.wait_for_function("document.querySelector('.works-error-actions').hidden")
             assert page.locator('.work-card').count() == 100
             results["offline_start_recovery"] = True
+            page.set_viewport_size({"width":1280,"height":820})
+            page.locator('.dock [data-target="overview"]').click()
+            page.locator('.stop-service').click()
+            page.wait_for_function("!document.querySelector('.stop-service').disabled && document.querySelector('.hero-status p').textContent.includes('权限不足')")
+            page.locator('.dock [data-target="settings"]').click()
+            page.locator('.dock [data-target="overview"]').click()
+            page.wait_for_timeout(200)
+            assert '权限不足' in page.locator('.hero-status p').inner_text()
+            results['stop_error_preserved'] = True
             results["long_tasks"] = page.evaluate("window.__perf.longTasks")
             results["javascript_errors"] = errors
             assert not errors, errors

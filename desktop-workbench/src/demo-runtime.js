@@ -34,6 +34,7 @@ const runtime = {
   worksLoading: false,
   overviewRefreshInFlight: false,
   serviceCommandRunning: false,
+  serviceCommandError: "",
   overviewGeneration: 0,
   serviceStatus: null,
   apiStatus: null,
@@ -731,7 +732,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const ready = Boolean(running && (apiStatus?.ready || runtime.settings?.prestart_comfyui === false));
     qs(".start-service").textContent = running ? "运行中" : "启动服务";
     qs(".start-service").disabled = runtime.serviceCommandRunning || running;
-    qs(".stop-service").disabled = runtime.serviceCommandRunning || !running;
+    qs(".stop-service").disabled = runtime.serviceCommandRunning || !(running || service?.backend_running);
     qs(".restart-service").disabled = runtime.serviceCommandRunning || !running;
     const serviceLabel = ready ? "本地服务正常" : running ? "服务启动中" : "服务已停止";
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>${serviceLabel} · 127.0.0.1:7860`;
@@ -742,7 +743,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
     qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : running ? "正在启动 MiniMax H3" : "MiniMax H3 已停止";
-    qs(".hero-status p").textContent = service?.message || "服务未运行";
+    qs(".hero-status p").textContent = runtime.serviceCommandError || service?.message || "服务未运行";
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
     metrics[0].textContent = gpu ? `${gpu.memory_used_gb} / ${gpu.memory_total_gb} GB` : "-";
@@ -786,6 +787,7 @@ async function refreshOverview() {
 async function runServiceCommand(command, pendingLabel) {
   if (runtime.serviceCommandRunning) return;
   runtime.serviceCommandRunning = true;
+  runtime.serviceCommandError = "";
   runtime.overviewGeneration += 1;
   const controls = qsa(".service-control-actions button");
   const worksStart = qs(".works-start-service");
@@ -797,6 +799,7 @@ async function runServiceCommand(command, pendingLabel) {
     const result = await invoke(command);
     renderOverview(result.status);
   } catch (error) {
+    runtime.serviceCommandError = String(error);
     qs(".hero-status p").textContent = String(error);
     if (runtime.page === "works") qs('[data-page="works"] .subtitle').textContent = `服务操作失败：${error}`;
   } finally {

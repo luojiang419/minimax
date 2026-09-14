@@ -2,8 +2,6 @@ const API = "http://127.0.0.1:7860";
 const $ = (selector) => document.querySelector(selector);
 const invoke = window.__TAURI__.core.invoke;
 const state = { mode: "references", assets: [], currentJob: localStorage.getItem("minimax-current-job") || "", timer: null, config: null };
-let startupAttempted = false;
-
 function frameLength(duration) {
   const base = Math.max(5, Math.round(Number(duration) * 24));
   return base + ((5 - (base % 17)) % 17);
@@ -235,18 +233,7 @@ async function loadConfig() {
     await loadTasks();
     if (state.currentJob) startPolling();
   } catch (error) {
-    if (!startupAttempted) {
-      startupAttempted = true;
-      $("#workbenchStatus").textContent = "正在自动启动本地生成服务...";
-      try {
-        await invoke("start_service");
-        return loadConfig();
-      } catch (startupError) {
-        $("#workbenchStatus").textContent = `服务启动失败：${startupError}`;
-        return;
-      }
-    }
-    $("#workbenchStatus").textContent = `服务未连接：${error.message}`;
+    $("#workbenchStatus").textContent = `服务未启动，请先点击“启动服务”：${error.message}`;
   }
 }
 

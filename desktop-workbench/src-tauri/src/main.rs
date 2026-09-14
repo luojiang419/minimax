@@ -1358,12 +1358,6 @@ fn main() {
                 window.set_icon(icon.clone())?;
             }
             setup_tray(app)?;
-            let service = Arc::clone(app.state::<ServiceState>().inner());
-            tauri::async_runtime::spawn(async move {
-                let _ =
-                    tauri::async_runtime::spawn_blocking(move || start_service_blocking(&service))
-                        .await;
-            });
             Ok(())
         })
         .on_window_event(handle_close_requested)

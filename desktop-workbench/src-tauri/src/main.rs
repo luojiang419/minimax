@@ -4,7 +4,7 @@ mod assistant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -1279,16 +1279,14 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 fn project_root() -> Result<PathBuf, String> {
+    if let Some(root) = saved_install_root() {
+        return Ok(root);
+    }
     if let Ok(root) = std::env::var("MINIMAX_ROOT") {
         let path = PathBuf::from(root);
-        if path.join("app").join("server.py").is_file() {
+        if valid_install_root(&path) {
             return Ok(path);
         }
-    }
-
-    let cwd = std::env::current_dir().map_err(|err| format!("读取当前目录失败：{err}"))?;
-    if let Some(root) = find_project_root(&cwd) {
-        return Ok(root);
     }
 
     let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
@@ -1297,8 +1295,8 @@ fn project_root() -> Result<PathBuf, String> {
             return Ok(root);
         }
     }
-
-    if let Some(root) = saved_install_root() {
+    let cwd = std::env::current_dir().map_err(|err| format!("读取当前目录失败：{err}"))?;
+    if let Some(root) = find_project_root(&cwd) {
         return Ok(root);
     }
     if let Some(root) = detect_legacy_install_root() {
@@ -1307,6 +1305,139 @@ fn project_root() -> Result<PathBuf, String> {
     }
 
     Err("未找到旧版 MiniMax H3 安装目录，请选择原控制面板的安装目录".to_string())
+}
+
+fn resolve_install_candidates(selected: &Path) -> Result<Vec<PathBuf>, String> {
+    let selected = display_install_path(fs::canonicalize(selected).map_err(|_| "所选目录不存在".to_string())?);
+    if !selected.is_dir() {
+        return Err("请选择目录".to_string());
+    }
+    for parent in selected.ancestors() {
+        if valid_install_root(parent) {
+            return Ok(vec![parent.to_path_buf()]);
+        }
+    }
+
+    let mut queue = VecDeque::from([(selected, 0usize)]);
+    let mut seen = HashSet::new();
+    let mut matches = Vec::new();
+    let mut nearest_depth = None;
+    while let Some((directory, depth)) = queue.pop_front() {
+        if nearest_depth.is_some_and(|nearest| depth > nearest) || seen.len() >= 750 {
+            break;
+        }
+        let Ok(canonical) = fs::canonicalize(&directory) else { continue };
+        if !seen.insert(canonical.clone()) { continue; }
+        if valid_install_root(&directory) {
+            nearest_depth = Some(depth);
+            matches.push(directory);
+            continue;
+        }
+        if depth >= 3 || nearest_depth.is_some() { continue; }
+        let Ok(entries) = fs::read_dir(&directory) else { continue };
+        let mut children = entries.filter_map(Result::ok).filter_map(|entry| {
+            let file_type = entry.file_type().ok()?;
+            if !file_type.is_dir() || file_type.is_symlink() { return None; }
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if matches!(name.as_str(), ".git" | ".venv" | "runtime" | "vendor" | "models" | "node_modules" | "backup" | "outputs" | "logs") {
+                return None;
+            }
+            Some((name, entry.path()))
+        }).collect::<Vec<_>>();
+        children.sort_by(|(left, _), (right, _)| {
+            let rank = |name: &str| if name.contains("minimax") || name.contains("mini max") { 0 } else { 1 };
+            rank(left).cmp(&rank(right)).then_with(|| left.cmp(right))
+        });
+        queue.extend(children.into_iter().map(|(_, path)| (path, depth + 1)));
+    }
+    Ok(matches)
+}
+
+fn display_install_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let value = path.to_string_lossy();
+        if let Some(rest) = value.strip_prefix(r"\\?\") {
+            if let Some(unc) = rest.strip_prefix("UNC\\") {
+                return PathBuf::from(format!(r"\\{}", unc));
+            }
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
+fn same_install_root(left: &Path, right: &Path) -> bool {
+    match (fs::canonicalize(left), fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
+#[tauri::command]
+async fn inspect_install_directory(path: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        resolve_install_candidates(Path::new(&path))
+            .map(|roots| roots.into_iter().map(|root| root.to_string_lossy().into_owned()).collect())
+    }).await.map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn pick_install_directory() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(windows)]
+        { choose_install_root().map(|root| root.to_string_lossy().into_owned()) }
+        #[cfg(not(windows))]
+        { None }
+    }).await.ok().flatten()
+}
+
+#[tauri::command]
+async fn detect_install_directories() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut roots = Vec::new();
+        if let Some(root) = detect_legacy_install_root() { roots.push(root); }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(root) = find_project_root(&exe) { roots.push(root); }
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            if let Some(root) = find_project_root(&cwd) { roots.push(root); }
+        }
+        let mut seen = HashSet::new();
+        roots.retain(|root| fs::canonicalize(root).ok().is_some_and(|path| seen.insert(path)));
+        roots.into_iter().map(|root| root.to_string_lossy().into_owned()).collect()
+    }).await.unwrap_or_default()
+}
+
+#[tauri::command]
+fn install_directory_status() -> Value {
+    let manual = saved_install_root();
+    let root = project_root().ok();
+    serde_json::json!({
+        "path": root.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default(),
+        "source": if manual.is_some() { "manual" } else if root.is_some() { "auto" } else { "missing" },
+    })
+}
+
+#[tauri::command]
+async fn bind_install_directory(
+    path: String,
+    settings: tauri::State<'_, SettingsState>,
+    service: tauri::State<'_, ServiceState>,
+) -> Result<Value, String> {
+    let roots = tauri::async_runtime::spawn_blocking(move || resolve_install_candidates(Path::new(&path)))
+        .await.map_err(|err| err.to_string())??;
+    let [root] = roots.as_slice() else {
+        return Err(if roots.is_empty() { "未找到有效的 MiniMax 安装目录" } else { "找到多个安装目录，请选择其中一个具体目录" }.to_string());
+    };
+    let managed = service.lock().map_err(|_| "服务状态锁定失败".to_string())?.child.is_some();
+    if !project_root().ok().as_ref().is_some_and(|current| same_install_root(current, root))
+        && (managed || tcp_ready() || port_ready(COMFY_PORT)) {
+        return Err("请先停止当前服务，再切换 MiniMax 安装目录".to_string());
+    }
+    save_install_root(root)?;
+    *settings.lock().map_err(|_| "设置状态锁定失败".to_string())? = load_settings();
+    Ok(install_directory_status())
 }
 
 fn valid_install_root(root: &Path) -> bool {
@@ -1355,7 +1486,7 @@ fn detect_legacy_install_root() -> Option<PathBuf> { None }
 
 #[cfg(windows)]
 fn choose_install_root() -> Option<PathBuf> {
-    let script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '选择原 MiniMax H3 控制面板安装目录'; if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.SelectedPath) }";
+    let script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '选择 MiniMax H3 目录或上级目录'; if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.SelectedPath) }";
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
     let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
@@ -1364,16 +1495,14 @@ fn choose_install_root() -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn show_invalid_install_root() {
-    let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('该目录缺少原版服务或独立 Python，请重新选择安装目录。', 'MiniMax H3 工作台')";
+    let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('该目录及附近未找到 MiniMax H3 服务和 Python，请重新选择。', 'MiniMax H3 工作台')";
     let _ = Command::new("powershell.exe")
         .args(["-NoProfile", "-STA", "-Command", script]).status();
 }
 
 fn find_project_root(start: &Path) -> Option<PathBuf> {
     for parent in start.ancestors() {
-        if parent.join("app").join("server.py").is_file()
-            && parent.join("scripts").join("start_web.ps1").is_file()
-        {
+        if valid_install_root(parent) {
             return Some(parent.to_path_buf());
         }
     }
@@ -1622,11 +1751,16 @@ fn main() {
             #[cfg(windows)]
             if project_root().is_err() {
                 while let Some(root) = choose_install_root() {
-                    if save_install_root(&root).is_ok() {
-                        break;
+                    if let Ok(roots) = resolve_install_candidates(&root) {
+                        if let [candidate] = roots.as_slice() {
+                            if save_install_root(candidate).is_ok() { break; }
+                        }
                     }
                     show_invalid_install_root();
                 }
+            }
+            if let Ok(mut settings) = app.state::<SettingsState>().lock() {
+                *settings = load_settings();
             }
             if let (Some(window), Some(icon)) =
                 (app.get_webview_window("main"), app.default_window_icon())
@@ -1654,6 +1788,11 @@ fn main() {
             open_generated_directory,
             open_data_directory,
             storage_paths,
+            inspect_install_directory,
+            pick_install_directory,
+            detect_install_directories,
+            install_directory_status,
+            bind_install_directory,
             copyable_addresses,
             get_panel_settings,
             set_close_behavior,
@@ -1695,6 +1834,30 @@ mod tests {
     #[test]
     fn invalid_binding_does_not_accept_empty_directory() {
         assert!(!valid_install_root(Path::new(r"G:\not-installed-minimax")));
+    }
+
+    #[test]
+    fn fuzzy_install_path_finds_nearest_roots_and_keeps_ambiguous_candidates() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let base = std::env::temp_dir().join(format!("minimax-install-scan-{}-{unique}", std::process::id()));
+        let venv_root = base.join("MiniMax H3");
+        let runtime_root = base.join("minimax-alt");
+        for root in [&venv_root, &runtime_root] {
+            fs::create_dir_all(root.join("app")).unwrap();
+            fs::create_dir_all(root.join("scripts")).unwrap();
+            fs::write(root.join("app/server.py"), "").unwrap();
+            fs::write(root.join("scripts/start_web.ps1"), "").unwrap();
+        }
+        fs::create_dir_all(venv_root.join(".venv/Scripts")).unwrap();
+        fs::write(venv_root.join(".venv/Scripts/python.exe"), "").unwrap();
+        fs::create_dir_all(runtime_root.join("runtime/python")).unwrap();
+        fs::write(runtime_root.join("runtime/python/python.exe"), "").unwrap();
+        fs::create_dir_all(venv_root.join("vendor/ComfyUI")).unwrap();
+
+        assert_eq!(resolve_install_candidates(&venv_root.join("vendor/ComfyUI")).unwrap(), vec![venv_root.clone()]);
+        let found = resolve_install_candidates(&base).unwrap().into_iter().collect::<HashSet<_>>();
+        assert_eq!(found, HashSet::from([venv_root, runtime_root]));
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[cfg(windows)]

@@ -1062,6 +1062,11 @@ async function saveGeneralSetting(control, command, args) {
 
 async function loadStorageSettings() {
   try {
+    renderInstallDirectory(await invoke("install_directory_status"));
+  } catch (error) {
+    qs(".install-directory-state").textContent = `识别失败：${error.message || error}`;
+  }
+  try {
     const [paths, cache] = await Promise.all([invoke("storage_paths"), invoke("reference_image_cache_status")]);
     qs(".storage-output-path").textContent = paths.output;
     qs(".storage-database-path").textContent = paths.database;
@@ -1074,6 +1079,86 @@ async function loadStorageSettings() {
   }
 }
 
+function renderInstallDirectory(status) {
+  qs(".install-directory-input").value = status.path || "";
+  qs(".install-directory-state").textContent = status.path
+    ? status.source === "manual" ? "手动绑定" : "自动识别"
+    : "未找到安装目录";
+}
+
+function showInstallCandidates(paths) {
+  const select = qs(".install-directory-candidates");
+  select.replaceChildren(...paths.map((path) => {
+    const option = document.createElement("option");
+    option.value = path;
+    option.textContent = path;
+    return option;
+  }));
+  select.hidden = paths.length < 2;
+  if (paths.length > 1) qs(".install-directory-state").textContent = `找到 ${paths.length} 个安装目录`;
+}
+
+async function applyInstallDirectory(path) {
+  const state = qs(".install-directory-state");
+  state.textContent = "正在绑定";
+  const previous = await invoke("install_directory_status");
+  const status = await invoke("bind_install_directory", { path });
+  showInstallCandidates([]);
+  renderInstallDirectory(status);
+  if (previous.path?.toLowerCase() !== status.path?.toLowerCase()) {
+    runtime.taskSignature = "";
+    runtime.worksSignature = "";
+    runtime.worksLoadedAt = 0;
+    runtime.tasksLoadedAt = 0;
+    runtime.config = null;
+    runtime.currentJob = "";
+    runtime.selectedWork = null;
+    runtime.activeJobIds.clear();
+    localStorage.removeItem("minimax-current-job");
+  }
+  await Promise.all([loadStorageSettings(), loadPerformanceSettings(), refreshOverview()]);
+}
+
+async function inspectInstallDirectory(path) {
+  const candidates = await invoke("inspect_install_directory", { path });
+  if (!candidates.length) throw new Error("未找到有效的 MiniMax 安装目录");
+  showInstallCandidates(candidates);
+  if (candidates.length === 1) await applyInstallDirectory(candidates[0]);
+}
+
+function bindInstallDirectorySettings() {
+  const input = qs(".install-directory-input");
+  const select = qs(".install-directory-candidates");
+  const state = qs(".install-directory-state");
+  const pick = qs(".install-directory-pick");
+  const apply = qs(".install-directory-apply");
+  const detect = qs(".install-directory-detect");
+  const run = async (button, action) => {
+    button.disabled = true;
+    try { await action(); }
+    catch (error) { state.textContent = `绑定失败：${error.message || error}`; }
+    finally { button.disabled = false; }
+  };
+  input.addEventListener("input", () => { select.hidden = true; });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); apply.click(); }
+  });
+  pick.addEventListener("click", () => run(pick, async () => {
+    const path = await invoke("pick_install_directory");
+    if (path) { input.value = path; await inspectInstallDirectory(path); }
+  }));
+  apply.addEventListener("click", () => run(apply, async () => {
+    if (!select.hidden && select.value) await applyInstallDirectory(select.value);
+    else await inspectInstallDirectory(input.value.trim());
+  }));
+  detect.addEventListener("click", () => run(detect, async () => {
+    const candidates = await invoke("detect_install_directories");
+    if (!candidates.length) throw new Error("未找到有效的 MiniMax 安装目录");
+    showInstallCandidates(candidates);
+    if (candidates.length === 1) await applyInstallDirectory(candidates[0]);
+  }));
+}
+
 function formatBytes(bytes) {
   const value = Number(bytes) || 0;
   if (value < 1024) return `${value} B`;
@@ -1083,6 +1168,7 @@ function formatBytes(bytes) {
 }
 
 function bindRemainingSettings() {
+  bindInstallDirectorySettings();
   const prestart = qs(".service-prestart-comfy");
   const closeBehavior = qs(".window-close-behavior");
   const f11 = qs(".window-f11");

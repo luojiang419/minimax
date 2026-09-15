@@ -1373,6 +1373,33 @@
     #minimax-plan .setting-control .secondary {
       white-space: nowrap;
     }
+    #minimax-plan .install-directory-setting {
+      grid-template-columns: minmax(0, 1fr) minmax(240px, 1fr);
+    }
+    #minimax-plan .install-directory-control {
+      display: grid;
+      gap: 7px;
+      min-width: 0;
+    }
+    #minimax-plan .install-directory-input,
+    #minimax-plan .install-directory-candidates {
+      width: 100%;
+      min-width: 0;
+      height: 34px;
+      box-sizing: border-box;
+      border: 1px solid var(--mm-line);
+      border-radius: 5px;
+      padding: 0 9px;
+      color: var(--mm-text);
+      background: var(--mm-field);
+      font-size: 10px;
+    }
+    #minimax-plan .install-directory-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      justify-content: flex-end;
+    }
     #minimax-plan .path-field {
       width: 100%;
       height: 34px;
@@ -2487,6 +2514,21 @@
             </div>
             <section class="settings-section">
               <h2>目录</h2>
+              <div class="setting install-directory-setting">
+                <div>
+                  <strong>MiniMax 安装目录</strong>
+                  <small class="install-directory-state">正在识别</small>
+                </div>
+                <div class="install-directory-control">
+                  <input class="install-directory-input" type="text" aria-label="MiniMax 安装目录" autocomplete="off" spellcheck="false" placeholder="未找到安装目录" />
+                  <select class="install-directory-candidates" aria-label="匹配的安装目录" hidden></select>
+                  <div class="install-directory-actions">
+                    <button class="secondary install-directory-pick" type="button">选择目录</button>
+                    <button class="secondary install-directory-apply" type="button">应用</button>
+                    <button class="secondary install-directory-detect" type="button">自动识别</button>
+                  </div>
+                </div>
+              </div>
               <div class="setting">
                 <div>
                   <strong>作品输出目录</strong

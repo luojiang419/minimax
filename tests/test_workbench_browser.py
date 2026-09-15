@@ -45,6 +45,8 @@ def main():
     thumb_patch.start()
     bridge = """<script>
     window.__serviceRunning = true;
+    window.__installPath = 'C:/install/minimax';
+    window.__rejectBind = false;
     window.__commands = [];
     window.__TAURI__ = { core: { invoke: async (command, args) => {
       window.__commands.push(command);
@@ -60,6 +62,10 @@ def main():
       if (command === 'api_status') return fetch('/api/status').then(r=>r.json());
       if (command === 'system_resources') return fetch('/api/resources').then(r=>r.json());
       if (command === 'storage_paths') return {output:'测试目录',database:'测试数据库'};
+      if (command === 'install_directory_status') return {path:window.__installPath,source:'manual'};
+      if (command === 'inspect_install_directory') return args.path === 'C:/parent' ? ['C:/parent/MiniMax H3','C:/parent/minimax-alt'] : ['C:/install/minimax'];
+      if (command === 'bind_install_directory') { if (window.__rejectBind) throw new Error('请先停止当前服务'); window.__installPath = args.path; return {path:args.path,source:'manual'}; }
+      if (command === 'detect_install_directories') return ['C:/install/minimax'];
       if (command === 'reference_image_cache_status') return {buckets:[]};
       return {};
     } } };
@@ -142,6 +148,38 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            page.locator('.dock [data-target="settings"]').click()
+            page.locator('.settings-nav [data-setting="storage"]').click()
+            page.wait_for_function("document.querySelector('.install-directory-input').value === 'C:/install/minimax'")
+            page.locator('.install-directory-input').fill('C:/parent')
+            page.locator('.install-directory-apply').click()
+            page.wait_for_function("document.querySelector('.install-directory-candidates').options.length === 2")
+            page.locator('.install-directory-candidates').select_option('C:/parent/minimax-alt')
+            page.locator('.install-directory-apply').click()
+            page.wait_for_function("document.querySelector('.install-directory-input').value === 'C:/parent/minimax-alt'")
+            page.locator('.install-directory-detect').click()
+            page.wait_for_function("document.querySelector('.install-directory-input').value === 'C:/install/minimax'")
+            page.evaluate("localStorage.setItem('minimax-current-job', 'job-keep')")
+            page.locator('.install-directory-detect').click()
+            page.wait_for_function("!document.querySelector('.install-directory-detect').disabled")
+            assert page.evaluate("localStorage.getItem('minimax-current-job')") == 'job-keep'
+            page.evaluate('window.__rejectBind = true')
+            page.locator('.install-directory-input').fill('C:/parent')
+            page.locator('.install-directory-apply').click()
+            page.locator('.install-directory-candidates').select_option('C:/parent/MiniMax H3')
+            page.locator('.install-directory-apply').click()
+            page.wait_for_function("document.querySelector('.install-directory-state').textContent.includes('请先停止当前服务')")
+            page.evaluate('window.__rejectBind = false')
+            page.locator('.install-directory-detect').click()
+            page.wait_for_function("document.querySelector('.install-directory-input').value === 'C:/install/minimax'")
+            page.screenshot(path=str(artifacts / 'install-directory-desktop.png'))
+            page.set_viewport_size({"width": 560, "height": 520})
+            page.locator('.install-directory-apply').scroll_into_view_if_needed()
+            page.locator('.install-directory-apply').click()
+            page.wait_for_function("!document.querySelector('.install-directory-apply').disabled")
+            page.screenshot(path=str(artifacts / 'install-directory-mobile.png'))
+            page.set_viewport_size({"width": 1280, "height": 820})
+            results['install_directory_settings'] = True
             from PIL import Image
             reference = fixture.root / "reference.jfif"
             Image.new("RGB", (1600, 1200), "teal").save(reference, format="JPEG")

@@ -1298,7 +1298,74 @@ fn project_root() -> Result<PathBuf, String> {
         }
     }
 
-    Err("未能定位 minimax 项目根目录，请设置 MINIMAX_ROOT 环境变量".to_string())
+    if let Some(root) = saved_install_root() {
+        return Ok(root);
+    }
+    if let Some(root) = detect_legacy_install_root() {
+        let _ = save_install_root(&root);
+        return Ok(root);
+    }
+
+    Err("未找到旧版 MiniMax H3 安装目录，请选择原控制面板的安装目录".to_string())
+}
+
+fn valid_install_root(root: &Path) -> bool {
+    root.join("app/server.py").is_file()
+        && root.join("scripts/start_web.ps1").is_file()
+        && root.join("runtime/python/python.exe").is_file()
+}
+
+fn binding_file() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("MiniMax H3 Workbench/install-root.txt"))
+}
+
+fn saved_install_root() -> Option<PathBuf> {
+    let root = PathBuf::from(fs::read_to_string(binding_file()?).ok()?.trim());
+    valid_install_root(&root).then_some(root)
+}
+
+fn save_install_root(root: &Path) -> Result<(), String> {
+    if !valid_install_root(root) {
+        return Err("所选目录缺少旧安装包的服务或独立 Python 运行环境".to_string());
+    }
+    let file = binding_file().ok_or("无法定位用户配置目录")?;
+    fs::create_dir_all(file.parent().unwrap()).map_err(|err| err.to_string())?;
+    fs::write(file, root.to_string_lossy().as_bytes()).map_err(|err| err.to_string())
+}
+
+#[cfg(windows)]
+fn detect_legacy_install_root() -> Option<PathBuf> {
+    let key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A6522A82-D14F-4844-B805-E61F8C423E69}_is1";
+    for (hive, view) in [("LocalMachine", "Registry64"), ("LocalMachine", "Registry32"), ("CurrentUser", "Default")] {
+        let script = format!("[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::{hive},[Microsoft.Win32.RegistryView]::{view}); $entry=$base.OpenSubKey('{key}'); if ($entry) {{ [Console]::Write($entry.GetValue('InstallLocation')) }}");
+        let Ok(output) = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &script]).output() else { continue };
+        let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+        if valid_install_root(&root) {
+            return Some(root);
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn detect_legacy_install_root() -> Option<PathBuf> { None }
+
+
+#[cfg(windows)]
+fn choose_install_root() -> Option<PathBuf> {
+    let script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '选择原 MiniMax H3 控制面板安装目录'; if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.SelectedPath) }";
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
+    let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    (!root.as_os_str().is_empty()).then_some(root)
+}
+
+#[cfg(windows)]
+fn show_invalid_install_root() {
+    let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('该目录缺少原版服务或独立 Python，请重新选择安装目录。', 'MiniMax H3 工作台')";
+    let _ = Command::new("powershell.exe")
+        .args(["-NoProfile", "-STA", "-Command", script]).status();
 }
 
 fn find_project_root(start: &Path) -> Option<PathBuf> {
@@ -1551,6 +1618,15 @@ fn main() {
         .manage(Arc::new(Mutex::new(ManagedService::new())))
         .manage(Mutex::new(load_settings()))
         .setup(|app| {
+            #[cfg(windows)]
+            if project_root().is_err() {
+                while let Some(root) = choose_install_root() {
+                    if save_install_root(&root).is_ok() {
+                        break;
+                    }
+                    show_invalid_install_root();
+                }
+            }
             if let (Some(window), Some(icon)) =
                 (app.get_webview_window("main"), app.default_window_icon())
             {
@@ -1613,6 +1689,11 @@ mod tests {
         assert!(!command_matches_project(r"G:\other\python.exe -m app.server", root));
         assert!(!command_matches_project(r"G:\app\minimax-other\python.exe -m app.server", root));
         assert!(!command_matches_project(r"G:\app\minimax\python.exe unrelated.py", root));
+    }
+
+    #[test]
+    fn invalid_binding_does_not_accept_empty_directory() {
+        assert!(!valid_install_root(Path::new(r"G:\not-installed-minimax")));
     }
 
     #[cfg(windows)]

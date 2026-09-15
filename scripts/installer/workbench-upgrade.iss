@@ -1,0 +1,65 @@
+#ifndef WorkbenchExe
+  #define WorkbenchExe "..\..\desktop-workbench\src-tauri\target\release\minimax-h3-workbench.exe"
+#endif
+#ifndef OutputPath
+  #define OutputPath "..\..\release\workbench-upgrade"
+#endif
+#ifndef ProjectRoot
+  #define ProjectRoot "..\.."
+#endif
+
+[Setup]
+AppId={{64B94350-4AC3-4E03-B024-544AACBEEA31}
+AppName=MiniMax H3 Workbench
+AppVersion=0.4.1
+DefaultDirName={code:LegacyInstallDir}
+DisableDirPage=no
+OutputDir={#OutputPath}
+OutputBaseFilename=MiniMax-H3-Workbench-Setup
+SetupIconFile=..\..\desktop-workbench\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\MiniMax-H3-Workbench.exe
+ArchitecturesAllowed=x64compatible
+MinVersion=10.0
+PrivilegesRequired=admin
+WizardStyle=modern
+CloseApplications=yes
+
+[Languages]
+Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
+
+[Files]
+Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
+Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+
+[Icons]
+Name: "{autodesktop}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
+Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
+
+[Run]
+Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工作台"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function LegacyInstallDir(Param: String): String;
+var
+  Key, Dir: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A6522A82-D14F-4844-B805-E61F8C423E69}_is1';
+  if RegQueryStringValue(HKLM64, Key, 'InstallLocation', Dir) or
+     RegQueryStringValue(HKCU, Key, 'InstallLocation', Dir) then
+    Result := Dir
+  else
+    Result := ExpandConstant('{autopf}\MiniMax H3');
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then begin
+    if not FileExists(ExpandConstant('{app}\app\server.py')) or
+       not FileExists(ExpandConstant('{app}\runtime\python\python.exe')) then begin
+      MsgBox('请选择原 MiniMax H3 控制面板的安装目录。', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;

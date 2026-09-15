@@ -1,6 +1,7 @@
 """功能清查回归：真实前端，隔离数据库；生成提交和外部 AI 用边界替身。"""
 import time
 from dataclasses import asdict
+from pathlib import Path
 
 
 def run_audit(page, fixture, reference):
@@ -20,6 +21,13 @@ def run_audit(page, fixture, reference):
     result['quick_actions_and_setting_failure'] = True
 
     page.locator('.dock [data-target="workbench"]').click()
+    page.locator('[data-right-tab="tasks"]').click()
+    page.locator('.task-card.can-preview').first.click()
+    page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
+    assert not page.locator('.preview-copy').is_visible()
+    assert not page.locator('.preview-copy .play').is_visible()
+    page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/historical-preview.png'))
+    result['historical_preview_has_no_overlay'] = True
     page.locator('[data-right-tab="params"]').click()
     page.locator('.duration-input').fill('6')
     assert page.locator('.frames-output').inner_text().startswith('158 帧')
@@ -51,10 +59,21 @@ def run_audit(page, fixture, reference):
     page.locator('.refresh-tasks').click()
     page.wait_for_function("document.querySelector('.preview-title').textContent === '正在生成'")
     assert '真实阶段消息' in page.locator('.preview-message').inner_text()
+    assert page.locator('.preview-copy').is_visible()
+    assert page.locator('.preview-spinner').is_visible()
+    assert page.locator('.preview-tip').is_visible()
+    assert not page.locator('.preview-media').is_visible()
+    assert not page.locator('.preview-copy .play').is_visible()
     job.status = 'done'; job.output = '/outputs/clip_051.mp4'; job.completed_at = time.time()
     fixture.store.save(asdict(job))
     page.locator('.refresh-tasks').click()
     page.wait_for_function("document.querySelector('.preview-media').getAttribute('src')?.endsWith('clip_051.mp4') && !document.querySelector('.preview-media').hidden")
+    page.wait_for_function("document.querySelector('.preview-media').videoWidth > 0")
+    assert page.locator('.preview-media').is_visible()
+    assert not page.locator('.preview-copy').is_visible()
+    assert not page.locator('.preview-spinner').is_visible()
+    assert not page.locator('.preview').evaluate("e => e.classList.contains('is-loading')")
+    page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/completed-preview.png'))
     result['single_submission_and_completion_preview'] = True
 
     work = {**asdict(job), 'id':'audit-work', 'filename':'clip_051.mp4', 'first_frame':'h3_refs/audit.jpg', 'prompt':'恢复原图', 'seed':0}

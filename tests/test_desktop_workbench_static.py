@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+import json
 from pathlib import Path
 
 
@@ -13,6 +14,11 @@ START_WEB = ROOT / "scripts" / "start_web.ps1"
 
 
 class DesktopWorkbenchStaticTests(unittest.TestCase):
+    def test_windows_allows_frontend_asset_drag_and_drop(self) -> None:
+        config = json.loads((ROOT / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        for window in config["app"]["windows"]:
+            self.assertIs(window.get("dragDropEnabled"), False)
+
     def test_slow_desktop_commands_run_outside_window_thread(self) -> None:
         for path in (WORKBENCH_TAURI, CONTROL_PANEL_TAURI):
             source = path.read_text(encoding="utf-8")

@@ -16,6 +16,7 @@
         "minWidth": 560,
         "minHeight": 520,
         "resizable": true,
+        "dragDropEnabled": false,
         "fullscreen": false
       }
     ],

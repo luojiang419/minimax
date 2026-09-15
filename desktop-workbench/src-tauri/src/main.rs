@@ -1312,7 +1312,8 @@ fn project_root() -> Result<PathBuf, String> {
 fn valid_install_root(root: &Path) -> bool {
     root.join("app/server.py").is_file()
         && root.join("scripts/start_web.ps1").is_file()
-        && root.join("runtime/python/python.exe").is_file()
+        && (root.join("runtime/python/python.exe").is_file()
+            || root.join(".venv/Scripts/python.exe").is_file())
 }
 
 fn binding_file() -> Option<PathBuf> {
@@ -1326,7 +1327,7 @@ fn saved_install_root() -> Option<PathBuf> {
 
 fn save_install_root(root: &Path) -> Result<(), String> {
     if !valid_install_root(root) {
-        return Err("所选目录缺少旧安装包的服务或独立 Python 运行环境".to_string());
+        return Err("所选目录缺少 MiniMax H3 服务或 Python 运行环境".to_string());
     }
     let file = binding_file().ok_or("无法定位用户配置目录")?;
     fs::create_dir_all(file.parent().unwrap()).map_err(|err| err.to_string())?;

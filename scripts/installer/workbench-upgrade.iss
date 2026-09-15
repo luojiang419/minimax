@@ -40,25 +40,41 @@ Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"
 Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工作台"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function UsableRoot(Dir: String): Boolean;
+begin
+  Result := FileExists(Dir + '\app\server.py') and
+    FileExists(Dir + '\scripts\start_web.ps1') and
+    (FileExists(Dir + '\runtime\python\python.exe') or
+     FileExists(Dir + '\.venv\Scripts\python.exe'));
+end;
+
 function LegacyInstallDir(Param: String): String;
 var
   Key, Dir: String;
 begin
   Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A6522A82-D14F-4844-B805-E61F8C423E69}_is1';
-  if RegQueryStringValue(HKLM64, Key, 'InstallLocation', Dir) or
-     RegQueryStringValue(HKCU, Key, 'InstallLocation', Dir) then
-    Result := Dir
-  else
-    Result := ExpandConstant('{autopf}\MiniMax H3');
+  if (RegQueryStringValue(HKLM64, Key, 'InstallLocation', Dir) or
+      RegQueryStringValue(HKCU, Key, 'InstallLocation', Dir)) and UsableRoot(Dir) then begin
+    Result := Dir;
+    Exit;
+  end;
+  Dir := ExpandConstant('{src}');
+  while Dir <> ExtractFileDir(Dir) do begin
+    if UsableRoot(Dir) then begin
+      Result := Dir;
+      Exit;
+    end;
+    Dir := ExtractFileDir(Dir);
+  end;
+  Result := ExpandConstant('{autopf}\MiniMax H3');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
   if CurPageID = wpSelectDir then begin
-    if not FileExists(ExpandConstant('{app}\app\server.py')) or
-       not FileExists(ExpandConstant('{app}\runtime\python\python.exe')) then begin
-      MsgBox('请选择原 MiniMax H3 控制面板的安装目录。', mbError, MB_OK);
+    if not UsableRoot(ExpandConstant('{app}')) then begin
+      MsgBox('请选择包含 MiniMax H3 服务及 Python 运行环境的目录。', mbError, MB_OK);
       Result := False;
     end;
   end;

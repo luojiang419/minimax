@@ -30,6 +30,9 @@ desktop-workbench/src-tauri/gen/
 android-app/.gradle/
 android-app/**/build/
 release/
+/MiniMax-H3-Workbench.exe
+/unins000.dat
+/unins000.exe
 backup/**/*.exe
 backup/**/*.apk
 backup/**/*.aab

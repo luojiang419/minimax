@@ -81,6 +81,12 @@
       border-radius: 50%;
       font-size: 11px;
     }
+    #minimax-plan .brand-version {
+      color: var(--mm-muted);
+      font-size: 10px;
+      font-weight: 400;
+      white-space: nowrap;
+    }
     #minimax-plan .title-actions,
     #minimax-plan .inline,
     #minimax-plan .filters {
@@ -1830,7 +1836,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span>
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.3</span>
       </div>
       <div class="title-actions">
         <span class="status"
@@ -2672,7 +2678,7 @@
               <div class="setting"><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
               <div class="setting"><div><strong>GitHub Release 更新源</strong></div><input id="updateReleaseUrl" type="url" placeholder="https://api.github.com/repos/OWNER/REPO/releases/latest"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.2</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>安装更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.3</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>安装更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -2686,7 +2692,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.2 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.3 · Windows x64</p>
               </div>
             </div>
             <section class="settings-section">

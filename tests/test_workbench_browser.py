@@ -148,6 +148,14 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            expected_version = json.loads((ROOT / 'desktop-workbench/src-tauri/tauri.conf.json').read_text(encoding='utf-8'))['version']
+            assert page.locator('.brand-version').inner_text() == f'v{expected_version}'
+            page.screenshot(path=str(artifacts / 'version-title-desktop.png'))
+            page.set_viewport_size({"width": 560, "height": 520})
+            assert page.locator('.brand-version').is_visible()
+            assert page.locator('.theme-switch').is_visible()
+            page.screenshot(path=str(artifacts / 'version-title-compact.png'))
+            page.set_viewport_size({"width": 1280, "height": 820})
             page.locator('.dock [data-target="settings"]').click()
             page.locator('.settings-nav [data-setting="storage"]').click()
             page.wait_for_function("document.querySelector('.install-directory-input').value === 'C:/install/minimax'")

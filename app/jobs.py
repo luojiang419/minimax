@@ -216,6 +216,7 @@ class JobManager:
                     acceleration_mode=selected_mode,
                     nsfw_enabled=selected_nsfw,
                     nsfw_profile=selected_nsfw_profile,
+                    max_age=30,
                 )
             except Exception as exc:
                 node_check = {"ok": False, "missing": [str(exc)]}

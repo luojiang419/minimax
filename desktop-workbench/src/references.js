@@ -19,10 +19,14 @@ export function remapReferences(text, previous, current) {
   });
 }
 
-export function validateReferences(text, mode, items) {
+export function validateReferences(text, mode, items, frames = {}) {
   if (text.includes("[已移除素材：")) throw new Error("提示词包含已移除素材，请删除失效引用或重新选择素材。");
   const tags = [...text.matchAll(/<(Picture|Video|Audio) (\d+)>/g)];
-  if (mode !== "references" && tags.length) throw new Error("首尾帧模式不使用多参考编号，请调整提示词或切回多参考素材。");
+  if (mode !== "references") {
+    const count = Number(Boolean(frames.first_frame)) + Number(Boolean(frames.last_frame));
+    if (tags.some(([,kind,number]) => kind !== 'Picture' || Number(number) < 1 || Number(number) > count)) throw new Error("首尾帧引用没有对应图片，请调整提示词或切回多参考素材。");
+    return;
+  }
   const entries = referenceEntries(items);
   for (const [, kind, number] of tags) {
     const tag = `<${kind === "Audio" ? "Video" : kind} ${number}>`;

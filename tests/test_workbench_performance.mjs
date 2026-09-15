@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller } from "../desktop-workbench/src/performance.js";
+import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "../desktop-workbench/src/performance.js";
 
 test("区分服务未启动、跨域网络故障、旧版接口和请求失败", () => {
   assert.match(worksFailure(new TypeError("Failed to fetch"), { running: false }), /服务未启动/);
@@ -15,6 +15,22 @@ test("分页覆盖空库、整页和超过200条的尾页", () => {
   assert.equal(lastOffset(0, 24), 0);
   assert.equal(lastOffset(240, 24), 216);
   assert.equal(lastOffset(251, 100), 200);
+});
+
+test('离开作品页后取消在途缩略图并立即归还并发槽位', () => {
+  globalThis.IntersectionObserver = class { observe() {} unobserve() {} };
+  const loader = new ThumbnailLoader(1);
+  const old = {isConnected:true,dataset:{src:'old'},removeAttribute(){this.src='';}};
+  const next = {isConnected:true,dataset:{src:'new'},removeAttribute(){this.src='';}};
+  loader.queue = [old,next]; loader.pump();
+  assert.equal(loader.active,1);
+  loader.release({contains:image=>image===old});
+  assert.equal(old.src,'');
+  assert.equal(next.src,'new');
+  assert.equal(loader.active,1);
+  loader.release({contains:()=>true});
+  assert.equal(loader.active,0);
+  assert.equal(loader.inflight.size,0);
 });
 
 test("旧请求取消后不能发布结果", () => {

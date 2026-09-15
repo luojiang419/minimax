@@ -120,6 +120,12 @@ class NsfwSettingsTests(unittest.TestCase):
 
 
 class NsfwWorkflowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # 工作流默认用 AfterMidnight，不能读取开发者当前选择的其它模型配置。
+        defaults = patch.dict(os.environ, {"MINIMAX_NSFW_PROFILE": AFTERMIDNIGHT_PROFILE, "MINIMAX_NSFW_ENABLED": "false"})
+        defaults.start()
+        self.addCleanup(defaults.stop)
+
     def test_enabled_reference_mode_loads_v12_with_euler_beta(self) -> None:
         request = sanitize_request(REFERENCE_REQUEST)
         prompt = build_prompt(request, acceleration_mode="standard", nsfw_enabled=True)

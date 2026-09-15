@@ -1,0 +1,115 @@
+"""功能清查回归：真实前端，隔离数据库；生成提交和外部 AI 用边界替身。"""
+import time
+from dataclasses import asdict
+
+
+def run_audit(page, fixture, reference):
+    from app.jobs import Job
+    result = {}
+    page.locator('.dock [data-target="overview"]').click()
+    page.locator('[data-quick-mode="keyframes"]').click()
+    assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
+    page.locator('.dock [data-target="overview"]').click()
+    page.locator('.quick-open-output').click()
+    page.wait_for_function("window.__commands.includes('open_generated_directory')")
+    page.locator('.quick-performance').click()
+    assert page.locator('[data-setting-pane="performance"]').is_visible()
+    page.evaluate('window.__failSettings = true')
+    page.locator('.performance-default-steps').select_option('16')
+    page.wait_for_function("document.querySelector('.performance-settings-state').textContent.includes('测试保存失败')")
+    result['quick_actions_and_setting_failure'] = True
+
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('[data-right-tab="params"]').click()
+    page.locator('.duration-input').fill('6')
+    assert page.locator('.frames-output').inner_text().startswith('158 帧')
+    page.locator('.seed-input').fill('0')
+    page.locator('.work-prompt').fill('草稿恢复验收')
+    page.reload()
+    page.wait_for_function("document.querySelector('.work-prompt').value === '草稿恢复验收'")
+    assert page.locator('.duration-input').input_value() == '6'
+    assert page.locator('.seed-input').input_value() == '0'
+    assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
+    result['draft_restore_and_frame_alignment'] = True
+
+    submitted = []
+    job = Job(id='audit-submission', status='queued', prompt='草稿恢复验收', duration=6, seed=0, steps=12, resolution='0.2MP 16:9 - 608x352')
+    def submit(route):
+        submitted.append(route.request.post_data_buffer)
+        fixture.manager._jobs[job.id] = job
+        fixture.store.save(asdict(job))
+        route.fulfill(json=asdict(job))
+    page.route('**/api/preflight', lambda route: route.fulfill(json={'ok':True, 'summary':'隔离预检通过'}))
+    page.route('**/api/generate-upload', submit)
+    page.evaluate("document.querySelector('.generate').click(); document.querySelector('.generate').click()")
+    page.wait_for_function("!document.querySelector('.generate').disabled && localStorage.getItem('minimax-current-job') === 'audit-submission'")
+    assert len(submitted) == 1
+    assert b'name="seed"\r\n\r\n0' in submitted[0]
+    job.status = 'running'; job.message = '真实阶段消息'; job.started_at = time.time()-5
+    fixture.store.save(asdict(job))
+    page.locator('[data-right-tab="tasks"]').click()
+    page.locator('.refresh-tasks').click()
+    page.wait_for_function("document.querySelector('.preview-title').textContent === '正在生成'")
+    assert '真实阶段消息' in page.locator('.preview-message').inner_text()
+    job.status = 'done'; job.output = '/outputs/clip_051.mp4'; job.completed_at = time.time()
+    fixture.store.save(asdict(job))
+    page.locator('.refresh-tasks').click()
+    page.wait_for_function("document.querySelector('.preview-media').getAttribute('src')?.endsWith('clip_051.mp4') && !document.querySelector('.preview-media').hidden")
+    result['single_submission_and_completion_preview'] = True
+
+    work = {**asdict(job), 'id':'audit-work', 'filename':'clip_051.mp4', 'first_frame':'h3_refs/audit.jpg', 'prompt':'恢复原图', 'seed':0}
+    page.route('**/api/works/page?**', lambda route: route.fulfill(json={'items':[work], 'total':1, 'offset':0, 'limit':100}))
+    page.route('**/api/reference-input/**', lambda route: route.fulfill(body=reference.read_bytes(), content_type='image/jpeg'))
+    page.locator('.dock [data-target="works"]').click()
+    page.locator('.refresh-works').click()
+    page.wait_for_function("document.querySelectorAll('.work-card').length === 1")
+    page.locator('.work-card button', has_text='重新编辑').click()
+    page.wait_for_function("document.querySelector('.work-prompt').value === '恢复原图'")
+    assert page.locator('.seed-input').input_value() == '0'
+    page.wait_for_function("document.querySelector('.reference-asset[data-frame-role=first_frame] img')?.naturalWidth > 0")
+    assert page.locator('.resolution-select').input_value() == work['resolution']
+    page.locator('.dock [data-target="works"]').click()
+    url_before = page.url
+    with page.expect_download() as download:
+        page.locator('.work-card button', has_text='下载').click()
+    assert download.value.suggested_filename == 'clip_051.mp4'
+    assert page.url == url_before
+    result['reedit_restores_assets_and_download_preserves_app'] = True
+
+    page.locator('.dock [data-target="workbench"]').click()
+    page.evaluate("localStorage.setItem('minimax-assistant-provider', JSON.stringify({enabled:true, defaultModel:'test-model', baseUrl:'http://127.0.0.1:1/v1', apiType:'OpenAI Responses API'}))")
+    page.locator('.work-prompt').fill('一只猫走过')
+    page.locator('.optimize-prompt').click()
+    page.wait_for_function("document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")
+    page.locator('.optimize-prompt').click()
+    page.locator('.work-prompt').fill('优化期间的新编辑')
+    page.wait_for_function("document.querySelector('.prompt-modal').classList.contains('open')")
+    assert page.locator('.work-prompt').input_value() == '优化期间的新编辑'
+    page.locator('[aria-label="关闭提示词"]').click()
+    result['optimization_and_edit_race'] = True
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="assistant"]').click()
+    for name in ('接口一', '接口二'):
+        page.locator('.add-provider').click()
+        page.locator('.provider-config-name').fill(name)
+        page.locator('.provider-base-url').fill('http://127.0.0.1:1/v1')
+        page.locator('.provider-api-key').fill('test-only-key')
+        page.locator('.save-provider').click()
+        page.wait_for_function("document.querySelector('.provider-state').textContent === '配置已保存'")
+    saved = page.evaluate("JSON.parse(localStorage.getItem('minimax-assistant-providers'))")
+    assert len(saved) == 3
+    assert saved[-1]['encryptedKey'] == 'encrypted-test-only'
+    assert all('apiKey' not in item for item in saved)
+    page.evaluate("const p=JSON.parse(localStorage.getItem('minimax-assistant-providers')); p[0].defaultModel='fail-model'; localStorage.setItem('minimax-assistant-providers',JSON.stringify(p));")
+    page.locator('.dock [data-target="workbench"]').click()
+    before = page.evaluate("window.__commands.filter(x=>x==='optimize_assistant_prompt').length")
+    page.locator('.optimize-prompt').click()
+    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")
+    assert page.evaluate("window.__commands.filter(x=>x==='optimize_assistant_prompt').length") == before+2
+    result['multiple_providers_encrypted_save_and_fallback'] = True
+    page.screenshot(path=str(fixture.root / 'audit.png'))
+    page.unroute('**/api/works/page?**')
+    page.unroute('**/api/reference-input/**')
+    page.unroute('**/api/preflight')
+    page.unroute('**/api/generate-upload')
+    return result

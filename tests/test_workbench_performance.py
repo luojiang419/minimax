@@ -82,6 +82,30 @@ class WorkbenchPaginationTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/works/page").json()["total"], 250)
         self.assertEqual(self.client.delete("/api/works/job-0").status_code, 404)
 
+    def test_delete_waits_for_thumbnail_without_blocking_library_reads(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from types import SimpleNamespace
+        started, release = Event(), Event()
+        source = self.output / 'clip_000.mp4'
+        def transcode(*args, **kwargs):
+            started.set()
+            if not release.wait(3):
+                raise TimeoutError('test worker did not release')
+            return SimpleNamespace(stdout=b'fake-jpeg')
+        with patch('app.thumbnails.subprocess.run', side_effect=transcode), patch('app.thumbnails.shutil.which', return_value='ffmpeg'), ThreadPoolExecutor(max_workers=3) as pool:
+            thumb = pool.submit(video_thumbnail, source, self.root / 'cache')
+            self.assertTrue(started.wait(2))
+            delete = pool.submit(self.manager.delete_work, 'job-0')
+            try:
+                pool.submit(self.manager.list_works).result(timeout=1)
+                self.assertFalse(delete.done())
+            finally:
+                release.set()
+            self.assertTrue(thumb.result().is_file())
+            self.assertTrue(delete.result())
+            self.assertFalse(source.exists())
+
     def test_invalid_pagination_and_missing_thumbnail(self):
         for query in ("limit=101", "offset=-1", "limit=0", "order=invalid"):
             self.assertEqual(self.client.get(f"/api/works/page?{query}").status_code, 400)

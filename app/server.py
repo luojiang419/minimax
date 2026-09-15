@@ -31,6 +31,8 @@ from .config import (
     WEB_PORT,
     acceleration_mode,
     comfy_vram_reserve_gb,
+    nsfw_enabled,
+    nsfw_profile,
 )
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
@@ -96,6 +98,9 @@ def config() -> dict:
             "steps": 12,
         },
         "acceleration_mode": selected_mode,
+        "vram_reserve_gb": comfy_vram_reserve_gb(),
+        "nsfw_enabled": nsfw_enabled(),
+        "nsfw_profile": nsfw_profile(),
     }
 
 
@@ -320,8 +325,11 @@ def active_jobs() -> dict:
 
 @app.delete("/api/works/{work_id}")
 def delete_work(work_id: str) -> dict:
-    if not jobs.delete_work(work_id):
-        raise HTTPException(status_code=404, detail="作品不存在")
+    try:
+        if not jobs.delete_work(work_id):
+            raise HTTPException(status_code=404, detail="作品不存在")
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail="视频被其他程序占用或无删除权限，请关闭外部播放器后重试；作品记录已保留") from exc
     return {"ok": True}
 
 

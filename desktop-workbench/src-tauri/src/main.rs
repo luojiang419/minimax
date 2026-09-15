@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistant;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -1444,17 +1446,8 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
             "open_workbench" => {
                 let _ = open_target(WEB_URL);
             }
-            "stop_service" => {
-                if let Ok(mut service) = app.state::<ServiceState>().lock() {
-                    let _ = stop_all_services(&mut service);
-                }
-            }
-            "quit" => {
-                if let Ok(mut service) = app.state::<ServiceState>().lock() {
-                    let _ = stop_all_services(&mut service);
-                }
-                app.exit(0);
-            }
+            "stop_service" => stop_from_shell(app.clone(), false),
+            "quit" => stop_from_shell(app.clone(), true),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -1475,6 +1468,24 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+// 托盘和窗口事件在主线程触发，停止进程树必须在后台等待。
+fn stop_from_shell(app: AppHandle, exit_after: bool) {
+    let state = Arc::clone(app.state::<ServiceState>().inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = state.lock().map_err(|_| "服务状态锁定失败".to_string())
+            .and_then(|mut service| stop_all_services(&mut service));
+        match result {
+            Ok(_) if exit_after => app.exit(0),
+            Ok(_) => {},
+            Err(error) => {
+                use tauri::Emitter;
+                let _ = app.emit("service-operation-error", &error);
+                show_main_window(&app);
+            }
+        }
+    });
+}
+
 fn handle_close_requested(window: &tauri::Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
@@ -1487,9 +1498,8 @@ fn handle_close_requested(window: &tauri::Window, event: &WindowEvent) {
         .unwrap_or_else(|_| CLOSE_TO_TRAY.to_string());
 
     if behavior == CLOSE_AND_STOP {
-        if let Ok(mut service) = app.state::<ServiceState>().lock() {
-            let _ = stop_all_services(&mut service);
-        }
+        api.prevent_close();
+        stop_from_shell(app.clone(), true);
         return;
     }
 
@@ -1581,6 +1591,9 @@ fn main() {
             set_prestart_comfyui,
             set_f11_fullscreen_enabled,
             set_reduce_motion,
+            assistant::optimize_assistant_prompt,
+            assistant::protect_assistant_key,
+            assistant::unprotect_assistant_key,
             fetch_assistant_models,
             test_assistant_connection
         ])

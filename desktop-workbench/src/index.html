@@ -1030,7 +1030,7 @@
       justify-content: center;
       padding: 28px;
       background: rgba(7, 8, 10, 0.76);
-      backdrop-filter: blur(14px);
+      backdrop-filter: none;
     }
     #minimax-plan .modal-layer.open {
       display: flex;
@@ -1461,7 +1461,7 @@
       background: color-mix(in srgb, var(--mm-surface) 92%, transparent);
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
       transform: translateX(-50%);
-      backdrop-filter: blur(18px);
+      backdrop-filter: none;
     }
     #minimax-plan .dock button {
       width: 82px;
@@ -1733,13 +1733,13 @@
         <section class="panel quick">
           <div class="panel-head"><h2>快捷操作</h2></div>
           <div class="quick-grid">
-            <button class="quick-button goto-workbench" type="button">
+            <button class="quick-button goto-workbench" data-quick-mode="references" type="button">
               ＋<span>多参考素材生成</span></button
-            ><button class="quick-button goto-workbench" type="button">
+            ><button class="quick-button goto-workbench" data-quick-mode="keyframes" type="button">
               ▣<span>首尾帧生成</span></button
-            ><button class="quick-button" type="button">
+            ><button class="quick-button quick-open-output" type="button">
               ⌁<span>打开生成目录</span></button
-            ><button class="quick-button goto-settings" type="button">
+            ><button class="quick-button goto-settings quick-performance" type="button">
               ⚙<span>性能设置</span>
             </button>
           </div>
@@ -1760,7 +1760,7 @@
         <aside class="rail">
           <div class="rail-head">
             <h2>创作输入</h2>
-            <span class="badge input-save-state">自动保存</span>
+            <span class="badge input-save-state">文本参数自动保存</span>
           </div>
           <div class="rail-body">
             <div class="mode">
@@ -1883,7 +1883,7 @@
                 </div>
                 <div class="parameter-group">当前引擎配置</div>
                 <div class="parameter-row">
-                  <span>加速方案</span><output>Turbo 8-step + Sage</output>
+                  <span>加速方案</span><output>等待服务配置</output>
                 </div>
                 <div class="parameter-row">
                   <span>帧率</span><output>24 FPS · 固定</output>
@@ -1892,10 +1892,10 @@
                   <span>输出</span><output>MP4 · H.264 · 含音频</output>
                 </div>
                 <div class="parameter-row">
-                  <span>显存预留</span><output>2 GB · 设置中修改</output>
+                  <span>显存预留</span><output>等待服务配置</output>
                 </div>
                 <div class="parameter-row">
-                  <span>NSFW 模型</span><output>关闭 · 设置中修改</output>
+                  <span>NSFW 模型</span><output>等待服务配置</output>
                 </div>
                 <div class="engine-note">
                   Turbo 模式固定使用 8
@@ -1905,7 +1905,7 @@
               <div class="generate-footer">
                 <button class="primary generate" type="button">开始生成</button>
                 <p class="subtitle preflight-state">
-                  正在执行资源预检
+                  提交时执行资源检查
                 </p>
               </div>
             </div>
@@ -2208,6 +2208,7 @@
               </button>
             </div>
             <div class="provider-list">
+              <select class="provider-choice" aria-label="选择 API 配置" style="width:100%;margin-bottom:12px"></select>
               <article class="provider-card">
                 <div class="provider-card-head">
                   <div>
@@ -2236,7 +2237,7 @@
                       ><select class="api-type">
                         <option>OpenAI Responses API</option>
                         <option>OpenAI Chat Completions API</option>
-                        <option>Azure OpenAI</option>
+                        <option disabled>Azure 专用接口（暂不支持）</option>
                         <option>DeepSeek · OpenAI 兼容</option>
                         <option>通义千问 DashScope 兼容</option>
                         <option>SiliconFlow</option>
@@ -2286,6 +2287,7 @@
                         </div>
                       </div>
                       <div class="model-options"><span class="subtitle">尚未获取模型</span></div>
+                      <div class="inline"><input class="manual-model" aria-label="手动模型 ID" placeholder="接口不支持模型列表时填写模型 ID" /><button class="secondary add-model" type="button">添加模型</button></div>
                       <div class="model-row">
                         <span class="subtitle">默认优化模型</span
                         ><select class="filter-select provider-default-model">
@@ -2311,10 +2313,10 @@
               <div>
                 <strong>MiniMax H3 官方提示词 Skill</strong
                 ><small
-                  >尚未安装 Skill 与 base/ref 参考模板，提示词优化暂不可用</small
+                  >已内置 H3 base/ref 规则；使用已保存接口优化文本，参考画面内容需在提示词中说明</small
                 >
               </div>
-              <span class="badge">尚未接入</span>
+              <span class="badge">已内置</span>
             </div>
           </div>
 

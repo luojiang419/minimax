@@ -58,6 +58,9 @@ class ComfyClient:
         self._process: subprocess.Popen | None = None
         self._lock = Lock()
         self._startup_lock = Lock()
+        self._node_info_lock = Lock()
+        self._node_info_cache = None
+        self._node_info_loaded_at = 0.0
         self._startup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="comfy-start")
         self._startup_future: Future | None = None
         self._startup_attempt = 0
@@ -200,8 +203,17 @@ class ComfyClient:
         acceleration_mode: str | None = None,
         nsfw_enabled: bool | None = None,
         nsfw_profile: str | None = None,
+        max_age: float = 0,
     ) -> dict:
-        info = self._get_json("/object_info")
+        # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
+        if max_age <= 0:
+            info = self._get_json("/object_info")
+        else:
+            with self._node_info_lock:
+                if self._node_info_cache is None or time.monotonic() - self._node_info_loaded_at >= max_age:
+                    self._node_info_cache = self._get_json("/object_info")
+                    self._node_info_loaded_at = time.monotonic()
+                info = self._node_info_cache
         required = [
             "MiniMaxH3ImageToVideo",
             "MiniMaxH3ReferenceToVideo",

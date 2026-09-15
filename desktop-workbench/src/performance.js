@@ -45,6 +45,7 @@ export class ThumbnailLoader {
   observed = new Set();
   queue = [];
   active = 0;
+  inflight = new Map();
   constructor(limit = 4) {
     this.limit = limit;
     this.observer = new IntersectionObserver((entries) => {
@@ -65,6 +66,7 @@ export class ThumbnailLoader {
       this.observed.delete(image);
     }
     this.queue = this.queue.filter((image) => !container.contains(image));
+    for (const [image, cancel] of this.inflight) if (container.contains(image)) cancel();
   }
   pump() {
     while (this.active < this.limit && this.queue.length) {
@@ -76,6 +78,9 @@ export class ThumbnailLoader {
         if (finished) return;
         finished = true;
         clearTimeout(timeout);
+        image.onload = null;
+        image.onerror = null;
+        this.inflight.delete(image);
         this.active--;
         this.pump();
       };
@@ -88,6 +93,7 @@ export class ThumbnailLoader {
         finish();
       };
       const timeout = setTimeout(fail, 15000);
+      this.inflight.set(image, () => { image.onload = null; image.onerror = null; image.removeAttribute('src'); finish(); });
       image.onload = () => { image.classList.add("is-loaded"); finish(); };
       image.onerror = fail;
       image.src = image.dataset.src;

@@ -45,7 +45,14 @@ def main():
     thumb_patch.start()
     bridge = """<script>
     window.__serviceRunning = true;
-    window.__TAURI__ = { core: { invoke: async (command) => {
+    window.__commands = [];
+    window.__TAURI__ = { core: { invoke: async (command, args) => {
+      window.__commands.push(command);
+      if (command === 'set_default_steps' && window.__failSettings) throw new Error('测试保存失败');
+      if (command === 'optimize_assistant_prompt') { await new Promise(r => setTimeout(r, 200)); if (args.request.model === 'fail-model') throw new Error('测试接口不可用'); return 'integrated_multimodal_description: [Shot 1] A cat walks.\\noverall_soundscape: Footsteps.\\nnon_diegetic_music: N/A'; }
+      if (command === 'fetch_assistant_models') return {normalizedBaseUrl:args.request.baseUrl,models:['test-model'],message:'已连接'};
+      if (command === 'protect_assistant_key') return 'encrypted-test-only';
+      if (command === 'unprotect_assistant_key') return 'test-only';
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
@@ -138,6 +145,12 @@ def main():
             from PIL import Image
             reference = fixture.root / "reference.jfif"
             Image.new("RGB", (1600, 1200), "teal").save(reference, format="JPEG")
+            if '--audit-only' in sys.argv:
+                from tests.workbench_audit_checks import run_audit
+                print(json.dumps(run_audit(page, fixture, reference), ensure_ascii=False, indent=2))
+                assert not errors, errors
+                browser.close()
+                return
             page.locator('.dock [data-target="workbench"]').click()
             with page.expect_file_chooser() as chooser:
                 page.locator('.asset.add-asset').click()
@@ -334,6 +347,8 @@ def main():
             page.wait_for_timeout(200)
             assert '权限不足' in page.locator('.hero-status p').inner_text()
             results['stop_error_preserved'] = True
+            from tests.workbench_audit_checks import run_audit
+            results['functional_audit'] = run_audit(page, fixture, reference)
             results["long_tasks"] = page.evaluate("window.__perf.longTasks")
             results["javascript_errors"] = errors
             assert not errors, errors

@@ -8,6 +8,7 @@ from threading import Lock
 from urllib.parse import quote
 
 from .config import WEB_OUTPUT_DIR, WORK_LIBRARY_FILE
+from .media_access import media_source_lock
 
 
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
@@ -60,24 +61,19 @@ class WorkLibrary:
     def delete(self, work_id: str, fallback: dict | None = None) -> bool:
         with self._lock:
             items = self._read()
-            kept = []
-            removed: dict | None = None
-            for item in items:
-                if item.get("id") == work_id:
-                    removed = item
-                else:
-                    kept.append(item)
-            removed = removed or fallback
-            if not removed:
-                return False
-
-            output_name = Path(str(removed.get("filename", ""))).name
-            if output_name:
-                output_file = (WEB_OUTPUT_DIR / output_name).resolve()
+            removed = next((item for item in items if item.get("id") == work_id), None) or fallback
+        if not removed:
+            return False
+        output_name = Path(str(removed.get("filename", ""))).name
+        if output_name:
+            output_file = (WEB_OUTPUT_DIR / output_name).resolve()
+            # 等待本文件转码时不持有作品库锁，其他列表和写入仍可继续。
+            with media_source_lock(output_file):
                 if _is_inside(output_file, WEB_OUTPUT_DIR.resolve()) and output_file.exists():
                     output_file.unlink()
-            self._write(kept)
-            return True
+        with self._lock:
+            self._write([item for item in self._read() if item.get("id") != work_id])
+        return True
 
     def _read(self) -> list[dict]:
         if not WORK_LIBRARY_FILE.exists():

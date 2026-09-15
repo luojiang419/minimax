@@ -17,3 +17,10 @@ test("删除已引用素材不会悄悄指向下一个素材，提交时阻止�
   assert.throws(()=>validateReferences('<Video 2>','references',[v]), /没有对应/);
   assert.throws(()=>validateReferences('<Picture 1>','keyframes',[a]), /首尾帧/);
 });
+
+test('关键帧优化结果仅允许实际存在的首尾图片编号', () => {
+  validateReferences('<Picture 1> <Picture 2>', 'keyframes', [], {first_frame:a,last_frame:b});
+  validateReferences('<Picture 1>', 'keyframes', [], {last_frame:b});
+  assert.throws(() => validateReferences('<Picture 2>', 'keyframes', [], {first_frame:a}), /没有对应/);
+  assert.throws(() => validateReferences('<Video 1>', 'keyframes', [], {first_frame:a}), /没有对应/);
+});

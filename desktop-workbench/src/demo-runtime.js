@@ -5,6 +5,11 @@ const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const invoke = window.__TAURI__.core.invoke;
+window.__TAURI__.event?.listen('service-operation-error', event => {
+  runtime.serviceCommandError = String(event.payload);
+  qs('.hero-status p').textContent = runtime.serviceCommandError;
+  notifyError(event.payload);
+}).catch(error => console.error(error));
 const API = "http://127.0.0.1:7860";
 const runtime = {
   page: "overview",
@@ -41,6 +46,10 @@ const runtime = {
   resources: null,
   settings: null,
   taskStateInitialized: false,
+  submitting: false,
+  config: null,
+  configLoading: null,
+  draftRestored: false,
   activeJobIds: new Set(),
 };
 
@@ -119,18 +128,23 @@ function intercept(element, handler) {
   element?.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
-    handler(event);
+    Promise.resolve().then(() => handler(event)).catch(error => notifyError(error));
   }, true);
+}
+
+function notifyError(error) {
+  qs('.workbench-subtitle').textContent = `操作失败：${error.message || error}`;
+  window.alert(`操作失败：${error.message || error}`);
 }
 
 function frameLength(duration) {
   const base = Math.max(5, Math.round(Number(duration) * 24));
-  return base + ((5 - (base % 17)) % 17);
+  return base + ((5 - (base % 17) + 17) % 17);
 }
 
 function setPreview(title, message, progress = 0) {
   const media = qs(".preview-media");
-  if (!media.hidden) media.pause();
+  if (media.getAttribute('src')) releaseMedia(media);
   media.hidden = true;
   qs(".preview-copy").hidden = false;
   const preview = qs(".preview");
@@ -176,17 +190,34 @@ function playTaskInPreview(job) {
 }
 
 async function loadConfig() {
+  if (runtime.configLoading) return runtime.configLoading;
+  runtime.configLoading = applyConfig().finally(() => { runtime.configLoading = null; });
+  return runtime.configLoading;
+}
+
+async function applyConfig() {
   const config = await api("/api/config");
   const select = qs(".resolution-select");
+  const previous = select.value;
   select.innerHTML = "";
   config.resolutions.forEach((name) => select.add(new Option(name, name)));
-  select.value = config.defaults.resolution;
-  qs(".duration-input").value = config.defaults.duration;
-  qs(".steps-input").value = config.acceleration_mode.startsWith("turbo") ? 8 : (runtime.settings?.default_steps || config.defaults.steps);
+  select.value = config.resolutions.includes(previous) ? previous : config.defaults.resolution;
+  if (!runtime.config) {
+    qs(".duration-input").value = config.defaults.duration;
+    qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
+  }
+  if (config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
   qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
+  runtime.config = config;
+  restoreDraft();
   const outputs = qsa('.parameter-row output');
   const accelerationOutput = outputs.find((item) => item.parentElement?.firstElementChild?.textContent === "加速方案");
   if (accelerationOutput) accelerationOutput.textContent = config.acceleration_mode;
+  const reserve = outputs.find(item => item.parentElement?.firstElementChild?.textContent === '显存预留');
+  if (reserve) reserve.textContent = config.vram_reserve_gb != null ? `${config.vram_reserve_gb} GB` : '等待服务配置';
+  const nsfw = outputs.find(item => item.parentElement?.firstElementChild?.textContent === 'NSFW 模型');
+  if (nsfw) nsfw.textContent = config.nsfw_enabled ? config.nsfw_profile : '关闭';
+  qs('.preflight-state').textContent = runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查';
   updateSpecs();
 }
 
@@ -208,18 +239,23 @@ function installAssetPicker() {
 }
 
 async function submitGeneration() {
+  if (runtime.submitting) return;
   const prompt = qs(".work-prompt").value.trim();
   if (!prompt) return setPreview("无法提交", "请输入提示词");
   if (runtime.mode === "references" && !assetPicker.references.length) return setPreview("无法提交", "请添加至少一个参考素材");
+  if (!runtime.config) return setPreview('无法提交', '请先启动服务并等待生成配置加载完成');
+  for (const input of qsa('.duration-input, .steps-input, .seed-input')) {
+    if (!input.reportValidity()) return;
+  }
+  const seed = qs('.seed-input').value.trim();
+  if (seed && (!/^-?\d+$/.test(seed) || BigInt(seed) > 9223372036854775807n)) return setPreview('无法提交', 'Seed 请输入不大于 9223372036854775807 的整数，留空或负数为随机');
+  runtime.submitting = true;
+  const button = qs('.generate');
+  button.disabled = true;
+  const label = button.textContent;
+  button.textContent = '提交中…';
   try {
-    validateReferences(prompt, runtime.mode, assetPicker.references);
-    if (runtime.settings?.preflight_enabled !== false) {
-      const preflight = await api("/api/preflight");
-      qs(".preflight-state").textContent = preflight.summary;
-      if (!preflight.ok && !window.confirm(`${preflight.summary}\n\n仍要继续提交吗？`)) return;
-    } else {
-      qs(".preflight-state").textContent = "资源检查已关闭";
-    }
+    validateReferences(prompt, runtime.mode, assetPicker.references, assetPicker.frames);
     const body = new FormData();
     body.append("mode", runtime.mode);
     body.append("prompt", prompt);
@@ -228,14 +264,25 @@ async function submitGeneration() {
     body.append("steps", qs(".steps-input").value);
     body.append("seed", qs(".seed-input").value.trim());
     appendAssetFiles(body, runtime.mode, assetPicker.references, assetPicker.frames);
-    setPreview("正在提交", "正在上传素材并创建任务", 8);
+    if (runtime.settings?.preflight_enabled !== false) {
+      const preflight = await api("/api/preflight");
+      qs(".preflight-state").textContent = preflight.summary;
+      if (!preflight.ok && !window.confirm(`${preflight.summary}\n\n仍要继续提交吗？`)) return;
+    } else {
+      qs(".preflight-state").textContent = "资源检查已关闭";
+    }
+    setPreview("正在提交", "正在上传素材并创建任务");
     const job = await api("/api/generate-upload", { method: "POST", body });
     runtime.currentJob = job.id;
     localStorage.setItem("minimax-current-job", job.id);
-    setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`, 12);
+    setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`);
     await loadTasks();
   } catch (error) {
     setPreview("提交失败", error.message, 0);
+  } finally {
+    runtime.submitting = false;
+    button.disabled = false;
+    button.textContent = label;
   }
 }
 
@@ -246,7 +293,7 @@ async function loadTasks() {
   try {
     const activeData = await api("/api/jobs");
     const activeItems = activeData.items || [];
-    const activeSignature = JSON.stringify(activeItems.map((job) => [job.id, job.status, job.updated_at]));
+    const activeSignature = JSON.stringify(activeItems.map((job) => [job.id, job.status]));
     if (activeSignature !== runtime.activeSignature || Date.now() - runtime.tasksLoadedAt > 30000) {
       data = await api("/api/job-history?limit=100&order=desc");
       runtime.taskItems = data.items || [];
@@ -259,6 +306,11 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   const items = data.items || [];
+  if (runtime.currentJob && !items.some(job => job.id === runtime.currentJob)) {
+    try { items.push(await api(`/api/jobs/${encodeURIComponent(runtime.currentJob)}`)); }
+    catch (error) { if (error.status === 404) { runtime.currentJob = ''; localStorage.removeItem('minimax-current-job'); } }
+  }
+  updateCurrentTask(items);
   if (runtime.taskStateInitialized && runtime.settings?.free_gpu_cache_after_task) {
     const completed = items.some((job) => job.status === "done" && runtime.activeJobIds.has(job.id));
     if (completed) invoke("free_backend_cache").catch(() => {});
@@ -309,17 +361,23 @@ async function loadTasks() {
     title.textContent = `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
-    meta.textContent = `${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed || "随机"}`;
+    meta.textContent = `${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}`;
     copy.append(title, meta);
     const action = document.createElement("button");
     if (["queued", "running"].includes(job.status)) {
       action.className = "task-cancel";
       action.textContent = "×";
       action.title = "取消任务";
-      action.addEventListener("click", async () => { await api(`/api/jobs/${job.id}`, { method: "DELETE" }); await loadTasks(); });
+      intercept(action, async () => {
+        action.disabled = true;
+        try { await api(`/api/jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" }); await loadTasks(); }
+        finally { action.disabled = false; }
+      });
     } else {
       action.className = `task-result${job.status === "done" ? "" : " is-error"}`;
       action.textContent = job.status === "done" ? "✓" : "!";
+      action.title = job.error || job.message || (job.status === 'canceled' ? '已取消' : '已完成');
+      intercept(action, () => job.output ? playTaskInPreview(job) : setPreview(job.status === 'canceled' ? '任务已取消' : '任务失败', job.error || job.message));
     }
     card.append(thumbnail, copy, action);
     cards.push(card);
@@ -330,11 +388,13 @@ async function loadTasks() {
     cards.forEach((card, index) => { if (list.children[index] !== card) list.insertBefore(card, list.children[index] || null); });
   }
   const activity = qs(".activity");
+  qs('.activity-empty').hidden = items.length > 0;
+  qs('.activity-empty').textContent = '暂无任务';
   qsa(".activity-row").forEach((row) => row.remove());
   for (const job of items.slice(0, 3)) {
     const row = document.createElement("div");
     row.className = "activity-row";
-    const status = job.status === "done" ? "已完成" : job.status === "running" ? "生成中" : job.status === "queued" ? "排队中" : "失败";
+    const status = job.status === "done" ? "已完成" : job.status === "running" ? "生成中" : job.status === "queued" ? "排队中" : job.status === 'canceled' ? '已取消' : "失败";
     row.innerHTML = `<span class="thumb">${job.status === "done" ? "▶" : "…"}</span><div><strong>任务 ${job.id.slice(0, 8)}</strong><small>${job.resolution || "-"} · ${job.duration || "-"} 秒 · ${job.steps || "-"} steps</small></div><span class="badge">${status}</span>`;
     activity.append(row);
   }
@@ -345,6 +405,50 @@ async function loadTodayCompleted() {
   start.setHours(0, 0, 0, 0);
   const data = await api(`/api/job-stats?since=${start.getTime() / 1000}`);
   qsa(".metric strong")[2].textContent = String(data.completed);
+}
+
+function updateCurrentTask(items) {
+  const active = items.find(job => job.status === 'running') || items.find(job => job.status === 'queued');
+  const detail = active ? `${active.message || ''}${active.run_seconds != null ? ` · 已用 ${Math.floor(active.run_seconds)} 秒` : ` · 前方 ${active.jobs_ahead ?? 0} 个任务`}` : '暂无活动任务';
+  qs('.queue-main div span').textContent = detail;
+  qs('.queue-main > span').textContent = `队列 ${items.filter(job => job.status === 'queued').length}`;
+  const job = items.find(job => job.id === runtime.currentJob);
+  if (!job || runtime.page !== 'workbench' || runtime.submitting || runtime.previewJobId) return;
+  if (job.status === 'done' && job.output) {
+    playTaskInPreview(job);
+  } else {
+    const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
+    setPreview(titles[job.status] || job.status, job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用 ${Math.floor(job.run_seconds)} 秒` : ''}`);
+  }
+}
+
+const DRAFT_KEY = 'minimax-workbench-draft';
+function saveDraft() {
+  if (!runtime.draftRestored) return;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({prompt: qs('.work-prompt').value, mode: runtime.mode,
+      resolution: qs('.resolution-select').value, duration: qs('.duration-input').value,
+      steps: qs('.steps-input').value, seed: qs('.seed-input').value}));
+    qs('.input-save-state').textContent = '文本参数已保存';
+    qs('.input-save-state').title = '参考文件仅在本次窗口内保留，重新打开后需重新选择';
+  } catch { qs('.input-save-state').textContent = '草稿保存失败'; }
+}
+function restoreDraft() {
+  if (runtime.draftRestored) return;
+  runtime.draftRestored = true;
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (!draft) return;
+    assetPicker.setMode(draft.mode);
+    qs('.work-prompt').value = draft.prompt || '';
+    for (const key of ['resolution', 'duration', 'steps', 'seed']) {
+      const input = qs(key === 'resolution' ? '.resolution-select' : `.${key}-input`);
+      if (draft[key] != null && !input.disabled && (key !== 'resolution' || runtime.config.resolutions.includes(draft[key]))) input.value = draft[key];
+    }
+    qs('.work-prompt').dispatchEvent(new Event('input'));
+    qs('.input-save-state').textContent = '草稿已恢复';
+    qs('.workbench-subtitle').textContent = '已恢复文本和参数，参考文件需重新选择';
+  } catch { qs('.input-save-state').textContent = '草稿读取失败'; }
 }
 
 function createThumbnail(work) {
@@ -491,13 +595,17 @@ function selectWork(work, card) {
   qs('[data-work-detail="mode"]').textContent = work.mode || "--";
 }
 
-function editSelectedWork() {
+async function editSelectedWork() {
   const work = runtime.selectedWork;
   if (!work) return;
+  await loadConfig();
+  await assetPicker.restoreWork(work);
   qs(".work-prompt").value = work.prompt || "";
+  if (runtime.config.resolutions.includes(work.resolution)) qs('.resolution-select').value = work.resolution;
   if (work.duration != null) qs(".duration-input").value = work.duration;
-  if (work.steps != null) qs(".steps-input").value = work.steps;
-  qs(".seed-input").value = work.seed || "";
+  if (work.steps != null && !qs('.steps-input').disabled) qs(".steps-input").value = work.steps;
+  qs(".seed-input").value = work.seed ?? "";
+  qs('.work-prompt').dispatchEvent(new Event('input'));
   showPage("workbench");
   updateSpecs();
 }
@@ -522,14 +630,14 @@ function bindWorkViewer() {
   promptModal.addEventListener("click", (event) => { if (event.target === promptModal) promptModal.classList.remove("open"); });
 
   qs('[data-inspector-action="download"]').addEventListener("click", () => {
-    if (runtime.selectedWork) location.href = `${API}${runtime.selectedWork.output}`;
+    if (runtime.selectedWork) downloadWork(runtime.selectedWork).catch(notifyError);
   });
   qs('[data-inspector-action="prompt"]').addEventListener("click", () => {
     if (!runtime.selectedWork) return;
     qs(".prompt-dialog p").textContent = runtime.selectedWork.prompt || "此作品没有可用提示词。";
     promptModal.classList.add("open");
   });
-  qs('[data-inspector-action="edit"]').addEventListener("click", editSelectedWork);
+  intercept(qs('[data-inspector-action="edit"]'), editSelectedWork);
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
     const work = runtime.selectedWork;
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
@@ -676,9 +784,9 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
-            if (action === "download") location.href = `${API}/api/jobs/${encodeURIComponent(work.id)}/download`;
+            if (action === "download") await downloadWork(work);
             if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
-            if (action === "edit") { selectWork(work, card); editSelectedWork(); }
+            if (action === "edit") { selectWork(work, card); await editSelectedWork(); }
             if (action === "delete" && window.confirm("确定删除这个作品吗？")) {
               button.disabled = true;
               await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
@@ -729,20 +837,21 @@ function renderOverview(service, apiStatus = null, resources = null) {
     runtime.apiStatus = apiStatus;
     runtime.resources = resources;
     const running = Boolean(service?.running);
-    const ready = Boolean(running && (apiStatus?.ready || runtime.settings?.prestart_comfyui === false));
+    const ready = Boolean(running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
+    const onDemand = running && !apiStatus?.ready && runtime.settings?.prestart_comfyui === false;
     qs(".start-service").textContent = running ? "运行中" : "启动服务";
     qs(".start-service").disabled = runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = runtime.serviceCommandRunning || !(running || service?.backend_running);
     qs(".restart-service").disabled = runtime.serviceCommandRunning || !running;
-    const serviceLabel = ready ? "本地服务正常" : running ? "服务启动中" : "服务已停止";
+    const serviceLabel = ready ? "本地服务正常" : onDemand ? 'Web 已就绪 · 模型按需启动' : running ? "后端检查中" : "服务已停止";
     qs(".titlebar .status").innerHTML = `<i class="dot"></i>${serviceLabel} · 127.0.0.1:7860`;
-    qs(".service-panel .badge").textContent = ready ? "运行正常" : running ? "启动中" : "已停止";
-    qs(".settings-service-state").textContent = ready ? "服务正常" : running ? "启动中" : "已停止";
+    qs(".service-panel .badge").textContent = ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
+    qs(".settings-service-state").textContent = ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
-    qs(".about-backend-state").textContent = ready ? "正常" : running ? "启动中" : "未连接";
+    qs(".about-backend-state").textContent = ready ? "正常" : apiStatus?.h3_nodes?.ok === false && apiStatus?.ready ? '节点缺失' : onDemand ? '尚未启动' : running ? "未就绪" : "未连接";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
-    qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : running ? "正在启动 MiniMax H3" : "MiniMax H3 已停止";
+    qs(".hero-status strong").textContent = ready ? "MiniMax H3 已就绪" : onDemand ? 'Web 已就绪，生成时启动模型' : running ? "MiniMax H3 未就绪" : "MiniMax H3 已停止";
     qs(".hero-status p").textContent = runtime.serviceCommandError || service?.message || "服务未运行";
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
@@ -753,7 +862,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const queued = Number(apiStatus?.queue?.queued_count || 0);
     qs(".queue .badge").textContent = runningJobs ? "生成中" : queued ? "排队中" : "空闲";
     qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
-    qs(".queue-main span").textContent = `队列 ${queued}`;
+    qs(".queue-main > span").textContent = `队列 ${queued}`;
     if (running && !wasRunning) {
       runtime.tasksLoadedAt = 0;
       Promise.allSettled([runtime.page === "works" ? loadWorks() : Promise.resolve(), loadTasks(), loadTodayCompleted(), loadConfig()]);
@@ -778,7 +887,7 @@ async function refreshOverview() {
       renderOverview(service, apiStatus, resources);
     }
   } catch (error) {
-    qs(".titlebar .status").innerHTML = `<i class="dot"></i>服务连接中 · ${error}`;
+    qs(".titlebar .status").textContent = `服务状态读取失败 · ${error.message || error}`;
   } finally {
     runtime.overviewRefreshInFlight = false;
   }
@@ -835,9 +944,9 @@ function renderPerformanceSettings(settings) {
   setToggleState(qs(".performance-preflight"), settings.preflight_enabled);
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
-  const turbo = settings.acceleration_mode.startsWith("turbo");
+  const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
   qs(".steps-input").disabled = turbo;
-  qs(".steps-input").value = turbo ? 8 : settings.default_steps;
+  if (turbo || !runtime.config) qs(".steps-input").value = turbo ? 8 : settings.default_steps;
   qs(".performance-settings-state").textContent = "已保存";
   renderGeneralSettings(settings);
 }
@@ -863,9 +972,13 @@ async function savePerformanceSetting(control, command, args) {
   qs(".performance-settings-state").textContent = "保存中";
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (runtime.serviceStatus?.running) {
+      await loadConfig();
+      qs('.performance-settings-state').textContent = runtime.config.acceleration_mode === runtime.settings.acceleration_mode ? '已保存' : '已保存但未生效：服务配置被环境变量覆盖';
+    }
   } catch (error) {
-    qs(".performance-settings-state").textContent = "保存失败";
     await loadPerformanceSettings();
+    qs(".performance-settings-state").textContent = `保存失败：${error.message || error}`;
   } finally {
     control.disabled = false;
   }
@@ -893,8 +1006,8 @@ async function saveGeneralSetting(control, command, args) {
   try {
     renderPerformanceSettings(await invoke(command, args));
   } catch (error) {
-    qs(".performance-settings-state").textContent = "保存失败";
     await loadPerformanceSettings();
+    qs(".performance-settings-state").textContent = `保存失败：${error.message || error}`;
   } finally {
     control.disabled = false;
   }
@@ -961,6 +1074,15 @@ function bindRemainingSettings() {
 }
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
+const PROVIDERS_KEY = 'minimax-assistant-providers';
+function savedProviders() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PROVIDERS_KEY) || 'null');
+    if (Array.isArray(list)) return list;
+    const legacy = JSON.parse(localStorage.getItem(ASSISTANT_STORAGE_KEY) || 'null');
+    return legacy ? [{...legacy,id:legacy.id || 'legacy'}] : [];
+  } catch { return []; }
+}
 
 function assistantElements() {
   const card = qs(".provider-card");
@@ -1028,6 +1150,7 @@ async function runAssistantRequest(command, button) {
   els.state.textContent = "正在连接接口";
   try {
     const result = await invoke(command, { request });
+    if (els.baseUrl.value !== request.baseUrl || els.apiKey.value !== request.apiKey) throw new Error('请求期间接口配置已改变，请重新操作');
     els.baseUrl.value = result.normalizedBaseUrl;
     els.preview.textContent = `${result.normalizedBaseUrl}/models`;
     renderAssistantModels(result.models, els.defaultModel.value);
@@ -1047,8 +1170,16 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(ASSISTANT_STORAGE_KEY) || "null"); } catch { localStorage.removeItem(ASSISTANT_STORAGE_KEY); }
+  let activeId = '';
+  const choice = qs('.provider-choice');
+  const updateChoices = () => {
+    choice.replaceChildren(...savedProviders().map((item,index) => new Option(`${index+1}. ${item.name || 'AI 接口'}${item.enabled === false ? '（停用）' : ''}`,item.id)));
+    if (!choice.options.length) choice.add(new Option('尚未保存接口',''));
+    choice.value = activeId;
+  };
+  const displayProvider = saved => {
+  activeId = saved?.id || crypto.randomUUID();
+  els.apiKey.value = '';
   if (saved) {
     els.name.value = saved.name || "";
     els.baseUrl.value = saved.baseUrl || "";
@@ -1057,11 +1188,21 @@ function bindAssistantSettings() {
     els.toggle.classList.toggle("off", saved.enabled === false);
     els.providerEnabled = saved.enabled !== false;
     renderAssistantModels(saved.models || [], saved.defaultModel || "");
+    if (saved.encryptedKey) invoke('unprotect_assistant_key', {encrypted:saved.encryptedKey}).then(key => { if (activeId === saved.id && !els.apiKey.value) els.apiKey.value = key; }).catch(error => { els.state.textContent = String(error); });
     els.state.textContent = "已加载本机配置";
     qs(".provider-name").textContent = saved.name || "AI 接口";
     qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
     setAssistantCardCollapsed(true);
+  } else {
+    els.name.value = ''; els.baseUrl.value = ''; els.apiType.value = 'OpenAI Responses API'; els.autoModels.checked = true;
+    els.toggle.classList.remove('off'); renderAssistantModels([]);
+    els.state.textContent = '请填写并保存 API 配置'; qs('.provider-name').textContent = '新接口';
+    setAssistantCardCollapsed(false);
   }
+  updateChoices();
+  };
+  displayProvider(savedProviders()[0]);
+  choice.addEventListener('change', () => { displayProvider(savedProviders().find(item => item.id === choice.value)); updatePreview(); });
   const updatePreview = () => {
     const value = normalizedAssistantUrl(els.baseUrl.value);
     els.preview.textContent = value ? `${value}/models` : "请输入服务地址";
@@ -1074,19 +1215,37 @@ function bindAssistantSettings() {
   });
   els.collapse.addEventListener("click", () => setAssistantCardCollapsed(!els.card.classList.contains("collapsed")));
   qs(".add-provider").addEventListener("click", () => {
-    setAssistantCardCollapsed(false);
+    displayProvider(null); updatePreview();
     els.name.focus();
   });
   qs(".fetch-models").addEventListener("click", () => runAssistantRequest("fetch_assistant_models", qs(".fetch-models")).catch(() => {}));
+  qs('.add-model').addEventListener('click', () => {
+    const id = qs('.manual-model').value.trim();
+    if (!id) { els.state.textContent = '请填写模型 ID'; return; }
+    const ids = [...els.models.querySelectorAll('input:checked')].map(input => input.value);
+    renderAssistantModels([...new Set([...ids,id])], els.defaultModel.value || id);
+    els.autoModels.checked = false;
+    qs('.manual-model').value = '';
+    els.state.textContent = '已添加模型，请保存配置';
+  });
   qs(".test-provider").addEventListener("click", () => runAssistantRequest("test_assistant_connection", qs(".test-provider")).catch(() => {}));
   qs(".save-provider").addEventListener("click", async () => {
+    const savingId = activeId;
     if (!els.baseUrl.value.trim()) { els.state.textContent = "请填写服务地址"; return; }
     if (qs(".auto-models").checked) {
       try { await runAssistantRequest("fetch_assistant_models", qs(".save-provider")); } catch { return; }
     }
     const models = [...els.models.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
-    const savedProvider = { name: els.name.value.trim(), apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: els.providerEnabled !== false, models, defaultModel: els.defaultModel.value };
+    if (!models.length) { els.state.textContent = '请获取并选中至少一个模型'; return; }
+    const savedProvider = { name: els.name.value.trim(), apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: !els.toggle.classList.contains('off'), models, defaultModel: models.includes(els.defaultModel.value) ? els.defaultModel.value : models[0], encryptedKey: await invoke('protect_assistant_key', {key:els.apiKey.value}) };
+    if (activeId !== savingId) return;
+    savedProvider.id = savingId;
+    const list = savedProviders();
+    const index = list.findIndex(item => item.id === activeId);
+    if (index < 0) list.push(savedProvider); else list[index] = savedProvider;
+    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
     localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
+    updateChoices();
     els.name.value = savedProvider.name;
     els.baseUrl.value = savedProvider.baseUrl;
     qs(".provider-name").textContent = savedProvider.name || "AI 接口";
@@ -1095,6 +1254,8 @@ function bindAssistantSettings() {
     setAssistantCardCollapsed(true);
   });
   qs(".delete-provider").addEventListener("click", () => {
+    const list = savedProviders().filter(item => item.id !== activeId);
+    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
     localStorage.removeItem(ASSISTANT_STORAGE_KEY);
     els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
     renderAssistantModels([]); updatePreview();
@@ -1102,8 +1263,51 @@ function bindAssistantSettings() {
     qs(".provider-name").textContent = "未配置接口";
     qs(".assistant-global-state").textContent = "未配置";
     setAssistantCardCollapsed(false);
+    displayProvider(list[0]); updatePreview();
   });
 }
+
+intercept(qs('.optimize-prompt'), async () => {
+  const input = qs('.work-prompt');
+  const original = input.value;
+  if (!original.trim()) throw new Error('请先填写需要优化的提示词');
+  const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
+  if (!providers.length) {
+    showPage('settings'); qs('[data-setting="assistant"]').click();
+    assistantElements().state.textContent = '请先保存并启用优化接口与模型'; return;
+  }
+  const mode = runtime.mode;
+  const entries = mode === 'references' ? assetPicker.references.map(item => [item.id, item.file.name]) : Object.entries(assetPicker.frames).map(([role, item]) => [role, item?.id]);
+  const fingerprint = JSON.stringify(entries);
+  const button = qs('.optimize-prompt');
+  if (button.disabled) return;
+  button.disabled = true; button.textContent = '优化中…';
+  try {
+    validateReferences(original, mode, assetPicker.references, assetPicker.frames);
+    let p = 0, v = 0;
+    const assets = mode === 'references' ? assetPicker.references.map(item => `${item.video ? `<Video ${++v}>` : `<Picture ${++p}>`}: ${item.file.name}`).join('\n') : Object.entries(assetPicker.frames).filter(([,item]) => item).map(([role,item]) => `${role}: ${item.file.name}`).join('\n');
+    let text;
+    const failures = [];
+    for (const provider of providers) {
+      try {
+        const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : '';
+        text = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, prompt:original, mode, duration:Number(qs('.duration-input').value), assets}});
+        qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel} 优化`;
+        break;
+      } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
+    }
+    if (!text) throw new Error(failures.join('\n'));
+    const current = mode === 'references' ? assetPicker.references.map(item => [item.id,item.file.name]) : Object.entries(assetPicker.frames).map(([role,item]) => [role,item?.id]);
+    if (input.value !== original || runtime.mode !== mode || JSON.stringify(current) !== fingerprint) {
+      qs('.prompt-dialog p').textContent = text; qs('.prompt-modal').classList.add('open');
+      qs('.workbench-subtitle').textContent = '优化期间输入已改变，结果已单独展示，原输入保留';
+    } else {
+      validateReferences(text, mode, assetPicker.references, assetPicker.frames);
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    }
+  } finally { button.disabled = false; button.textContent = '优化提示词'; }
+});
 
 qs(".duration-input").addEventListener("input", updateSpecs, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);
@@ -1117,15 +1321,34 @@ bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
 bindWorkViewer();
-Promise.allSettled([loadPerformanceSettings().then(loadConfig), refreshOverview()]);
+loadPerformanceSettings().then(loadConfig).catch(error => { qs(".preflight-state").textContent = "配置读取失败，请启动服务后重试"; });
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(() => runtime.serviceStatus?.running ? loadTasks() : Promise.resolve(), () => runtime.activeJobIds.size ? 3000 : 15000);
-const worksPoller = createPoller(() => loadWorks({ background: true }), () => 30000, () => !document.hidden && runtime.page === "works" && Boolean(runtime.serviceStatus?.running));
-const statsPoller = createPoller(loadTodayCompleted, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
+const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 30000 ? loadWorks({ background: true }) : Promise.resolve(), () => 30000, () => !document.hidden && runtime.page === "works" && Boolean(runtime.serviceStatus?.running));
+let statsLoadedAt = 0;
+const statsPoller = createPoller(async () => { if (Date.now() - statsLoadedAt < 60000) return; await loadTodayCompleted(); statsLoadedAt = Date.now(); }, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
 const pollers = [overviewPoller, tasksPoller, worksPoller, statsPoller];
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { pollers.forEach((poller) => poller.pause()); qs(".preview-media").pause(); closePlayer(); }
   else pollers.forEach((poller) => poller.wake());
 });
-qsa(".dock button[data-target], .goto-workbench, .goto-works, .goto-settings").forEach((button) => button.addEventListener("click", () => { overviewPoller.wake(); worksPoller.wake(); statsPoller.wake(); }));
+qsa(".dock button[data-target], .goto-workbench, .goto-works, .goto-settings").forEach((button) => button.addEventListener("click", () => { worksPoller.wake(); statsPoller.wake(); }));
 pollers.forEach((poller) => poller.wake());
+
+qsa('[data-quick-mode]').forEach(button => button.addEventListener('click', () => assetPicker.setMode(button.dataset.quickMode)));
+intercept(qs('.quick-open-output'), () => invoke('open_generated_directory'));
+intercept(qs('.quick-performance'), () => { showPage('settings'); qs('[data-setting="performance"]').click(); });
+for (const selector of ['.work-prompt', '.duration-input', '.steps-input', '.seed-input', '.resolution-select']) {
+  qs(selector).addEventListener('input', saveDraft);
+  qs(selector).addEventListener('change', saveDraft);
+}
+qsa('[data-work-mode]').forEach(button => button.addEventListener('click', saveDraft));
+window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
+async function downloadWork(work) {
+  const response = await fetch(`${API}${work.output}`, {signal:AbortSignal.timeout(120000)});
+  if (!response.ok) throw new Error(`下载失败 (${response.status})`);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url; link.download = work.filename || decodeURIComponent(work.output.split('/').pop());
+  link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

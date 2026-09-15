@@ -41,6 +41,7 @@ impl ManagedService {
 #[derive(Serialize)]
 struct ServiceStatus {
     running: bool,
+    backend_running: bool,
     managed: bool,
     pid: Option<u32>,
     started_at_ms: Option<u128>,
@@ -273,24 +274,47 @@ async fn restart_service(state: tauri::State<'_, ServiceState>) -> Result<Comman
 }
 
 #[tauri::command]
-fn service_status(state: tauri::State<ServiceState>) -> Result<ServiceStatus, String> {
-    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
-    reap_finished_child(&mut service);
-    Ok(build_status(&mut service))
+async fn service_status(state: tauri::State<'_, ServiceState>) -> Result<ServiceStatus, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+        reap_finished_child(&mut service);
+        Ok(build_status(&mut service))
+    })
+    .await
+    .map_err(|err| format!("读取服务状态异常结束：{err}"))?
 }
 
 #[tauri::command]
-fn system_resources() -> Result<Option<Value>, String> {
+async fn system_resources() -> Result<Option<Value>, String> {
+    tauri::async_runtime::spawn_blocking(system_resources_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn system_resources_blocking() -> Result<Option<Value>, String> {
     Ok(get_json("/api/resources", Duration::from_secs(2)))
 }
 
 #[tauri::command]
-fn api_status() -> Result<Option<Value>, String> {
+async fn api_status() -> Result<Option<Value>, String> {
+    tauri::async_runtime::spawn_blocking(api_status_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn api_status_blocking() -> Result<Option<Value>, String> {
     Ok(get_json("/api/status", Duration::from_secs(10)))
 }
 
 #[tauri::command]
-fn free_backend_cache() -> Result<Value, String> {
+async fn free_backend_cache() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(free_backend_cache_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn free_backend_cache_blocking() -> Result<Value, String> {
     post_json("/api/comfy/free", "{}")
 }
 
@@ -302,12 +326,24 @@ async fn request_comfy_start() -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn reference_image_cache_status() -> Result<CacheStatus, String> {
+async fn reference_image_cache_status() -> Result<CacheStatus, String> {
+    tauri::async_runtime::spawn_blocking(reference_image_cache_status_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn reference_image_cache_status_blocking() -> Result<CacheStatus, String> {
     build_cache_status()
 }
 
 #[tauri::command]
-fn clear_reference_image_cache() -> Result<CacheClearResult, String> {
+async fn clear_reference_image_cache() -> Result<CacheClearResult, String> {
+    tauri::async_runtime::spawn_blocking(clear_reference_image_cache_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn clear_reference_image_cache_blocking() -> Result<CacheClearResult, String> {
     let before = build_cache_status()?;
     let root = project_root()?;
 
@@ -329,22 +365,20 @@ fn open_workbench() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_canvas(settings: tauri::State<SettingsState>) -> Result<(), String> {
-    if !tcp_ready() {
-        return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
-    }
-    let backend_ready = get_json("/api/status", Duration::from_secs(2))
-        .and_then(|status| status.get("ready").and_then(Value::as_bool))
-        .unwrap_or(false);
-    if !backend_ready {
-        return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
-    }
-    let acceleration_mode = settings
-        .lock()
-        .map_err(|_| "设置状态锁定失败".to_string())?
-        .acceleration_mode
-        .clone();
-    open_target(&canvas_url(&acceleration_mode))
+async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), String> {
+    let acceleration_mode = settings.lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?.acceleration_mode.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if !tcp_ready() {
+            return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
+        }
+        let backend_ready = get_json("/api/status", Duration::from_secs(2))
+            .and_then(|status| status.get("ready").and_then(Value::as_bool)).unwrap_or(false);
+        if !backend_ready {
+            return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
+        }
+        open_target(&canvas_url(&acceleration_mode))
+    }).await.map_err(|err| format!("打开画布异常结束：{err}"))?
 }
 
 fn canvas_url(acceleration_mode: &str) -> String {
@@ -358,7 +392,13 @@ fn canvas_url(acceleration_mode: &str) -> String {
 }
 
 #[tauri::command]
-fn open_service_log() -> Result<(), String> {
+async fn open_service_log() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open_service_log_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn open_service_log_blocking() -> Result<(), String> {
     let root = project_root()?;
     let log_path = service_log_path(&root);
     if let Some(parent) = log_path.parent() {
@@ -371,7 +411,13 @@ fn open_service_log() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_generated_directory() -> Result<(), String> {
+async fn open_generated_directory() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open_generated_directory_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn open_generated_directory_blocking() -> Result<(), String> {
     let root = project_root()?;
     let output_dir = root.join("outputs").join("web");
     fs::create_dir_all(&output_dir).map_err(|err| format!("创建生成目录失败：{err}"))?;
@@ -379,9 +425,17 @@ fn open_generated_directory() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn copyable_addresses() -> Result<Vec<String>, String> {
+async fn copyable_addresses() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(copyable_addresses_blocking)
+        .await
+        .map_err(|err| format!("后台任务异常结束：{err}"))?
+}
+
+fn copyable_addresses_blocking() -> Result<Vec<String>, String> {
     let mut addresses = vec![WEB_URL.to_string()];
-    if let Ok(output) = Command::new("ipconfig").output() {
+    let mut command = Command::new("ipconfig");
+    set_no_window(&mut command);
+    if let Ok(output) = command.output() {
         let text = String::from_utf8_lossy(&output.stdout);
         for line in text.lines() {
             if !line.contains("IPv4") {
@@ -534,6 +588,7 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
 
     ServiceStatus {
         running,
+        backend_running: port_ready(COMFY_PORT),
         managed,
         pid,
         started_at_ms: service.started_at_ms,
@@ -551,6 +606,11 @@ fn stop_all_services(service: &mut ManagedService) -> Result<Vec<u32>, String> {
     stopped.sort_unstable();
     stopped.dedup();
     wait_for_ports_down(&[WEB_PORT, COMFY_PORT]);
+    let remaining: Vec<String> = [WEB_PORT, COMFY_PORT].into_iter()
+        .filter(|port| port_ready(*port)).map(|port| port.to_string()).collect();
+    if !remaining.is_empty() {
+        return Err(format!("端口 {} 仍在运行：进程可能不属于本项目或当前权限不足，未能完成停止，请查看服务日志", remaining.join("、")));
+    }
     Ok(stopped)
 }
 
@@ -586,11 +646,14 @@ fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
 
 fn process_belongs_to_project(pid: u32, root: &Path) -> Result<bool, String> {
     let command_line = process_command_line(pid)?;
-    let command_line_lower = command_line.to_lowercase();
-    let root_lower = root.to_string_lossy().to_lowercase();
-    Ok(command_line_lower.contains(&root_lower)
-        || command_line_lower.contains("app.server")
-        || command_line_lower.contains("comfyui"))
+    Ok(command_matches_project(&command_line, root))
+}
+
+fn command_matches_project(command_line: &str, root: &Path) -> bool {
+    let command_line_lower = command_line.replace('/', "\\").to_lowercase();
+    let root_lower = format!("{}\\", root.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase());
+    command_line_lower.contains(&root_lower)
+        && (command_line_lower.contains("app.server") || command_line_lower.contains("comfyui"))
 }
 
 fn wait_for_ports_down(ports: &[u16]) {
@@ -649,7 +712,7 @@ fn port_ready(port: u16) -> bool {
 #[cfg(windows)]
 fn pids_listening_on_port(port: u16) -> Result<Vec<u32>, String> {
     let script = format!(
-        "Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique"
+        "Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq {port} | Select-Object -ExpandProperty OwningProcess -Unique"
     );
     let output = powershell_output(&script)?;
     Ok(output
@@ -666,7 +729,7 @@ fn pids_listening_on_port(_port: u16) -> Result<Vec<u32>, String> {
 #[cfg(windows)]
 fn process_command_line(pid: u32) -> Result<String, String> {
     let script = format!(
-        "(Get-CimInstance Win32_Process -Filter \"ProcessId = {pid}\" -ErrorAction SilentlyContinue).CommandLine"
+        "$candidate = {pid}; for ($i = 0; $i -lt 8 -and $candidate -gt 0; $i++) {{ $proc = Get-CimInstance Win32_Process -Filter \"ProcessId = $candidate\" -ErrorAction Stop; if (-not $proc) {{ break }}; if ($i -gt 0 -and $proc.Name -notmatch '^python(w)?([0-9.]+)?\\.exe$') {{ break }}; $proc.ExecutablePath; $proc.CommandLine; $candidate = $proc.ParentProcessId }}"
     );
     powershell_output(&script)
 }
@@ -1162,17 +1225,8 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
             "open_workbench" => {
                 let _ = open_target(WEB_URL);
             }
-            "stop_service" => {
-                if let Ok(mut service) = app.state::<ServiceState>().lock() {
-                    let _ = stop_all_services(&mut service);
-                }
-            }
-            "quit" => {
-                if let Ok(mut service) = app.state::<ServiceState>().lock() {
-                    let _ = stop_all_services(&mut service);
-                }
-                app.exit(0);
-            }
+            "stop_service" => stop_from_shell(app.clone(), false),
+            "quit" => stop_from_shell(app.clone(), true),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -1193,6 +1247,24 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+// 托盘和窗口事件在主线程触发，停止进程树必须在后台等待。
+fn stop_from_shell(app: AppHandle, exit_after: bool) {
+    let state = Arc::clone(app.state::<ServiceState>().inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = state.lock().map_err(|_| "服务状态锁定失败".to_string())
+            .and_then(|mut service| stop_all_services(&mut service));
+        match result {
+            Ok(_) if exit_after => app.exit(0),
+            Ok(_) => {},
+            Err(error) => {
+                use tauri::Emitter;
+                let _ = app.emit("service-operation-error", &error);
+                show_main_window(&app);
+            }
+        }
+    });
+}
+
 fn handle_close_requested(window: &tauri::Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
@@ -1205,9 +1277,8 @@ fn handle_close_requested(window: &tauri::Window, event: &WindowEvent) {
         .unwrap_or_else(|_| CLOSE_TO_TRAY.to_string());
 
     if behavior == CLOSE_AND_STOP {
-        if let Ok(mut service) = app.state::<ServiceState>().lock() {
-            let _ = stop_all_services(&mut service);
-        }
+        api.prevent_close();
+        stop_from_shell(app.clone(), true);
         return;
     }
 
@@ -1299,6 +1370,49 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ownership_requires_project_path_and_service_identity() {
+        let root = Path::new(r"G:\app\minimax");
+        assert!(command_matches_project(r"G:\app\minimax\.venv\Scripts\python.exe -m app.server", root));
+        assert!(command_matches_project(r"python G:\app\minimax\vendor\ComfyUI\main.py", root));
+        assert!(!command_matches_project(r"G:\other\python.exe -m app.server", root));
+        assert!(!command_matches_project(r"G:\app\minimax-other\python.exe -m app.server", root));
+        assert!(!command_matches_project(r"G:\app\minimax\python.exe unrelated.py", root));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn empty_listening_port_is_not_an_error() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert!(pids_listening_on_port(port).unwrap().contains(&std::process::id()));
+        drop(listener);
+        assert!(pids_listening_on_port(port).unwrap().is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn virtualenv_listener_can_be_identified_and_stopped() {
+        use std::io::BufRead;
+        let root = project_root().unwrap();
+        let mut command = Command::new(root.join(".venv/Scripts/python.exe"));
+        command.args(["-u", "-c", "import socket,time; s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(); print(s.getsockname()[1],flush=True); time.sleep(30)", "app.server"])
+            .stdout(Stdio::piped()).stderr(Stdio::null());
+        set_no_window(&mut command);
+        let mut child = command.spawn().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let port: u16 = line.trim().parse().unwrap();
+        let pids = pids_listening_on_port(port).unwrap();
+        assert!(!pids.is_empty());
+        for pid in pids {
+            assert!(process_belongs_to_project(pid, &root).unwrap());
+            assert!(kill_process_tree(pid));
+        }
+        child.wait().unwrap();
+        assert!(!port_ready(port));
+    }
 
     #[test]
     fn atomic_settings_save_replaces_existing_file_without_partial_json() {

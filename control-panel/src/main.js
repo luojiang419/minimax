@@ -1,6 +1,10 @@
 import { accelerationSaveFeedback } from "./acceleration-status.js";
 
 const invoke = window.__TAURI__.core.invoke;
+window.__TAURI__.event?.listen('service-operation-error', event => {
+  commandError = `操作失败：${event.payload}`;
+  els.messageText.textContent = commandError;
+}).catch(error => console.error(error));
 
 const els = {
   statusPill: document.querySelector("#statusPill"),
@@ -54,6 +58,7 @@ const els = {
 let latestStatus = null;
 let latestApiStatus = null;
 let commandBusy = false;
+let commandError = '';
 let statusRefreshInFlight = false;
 let apiRefreshInFlight = false;
 let resourceRefreshInFlight = false;
@@ -85,7 +90,7 @@ function syncServiceButtons() {
           ? "运行中"
           : "启动";
   els.startBtn.disabled = commandBusy || backendStarting || (running && backendReady);
-  els.stopBtn.disabled = commandBusy || !running;
+  els.stopBtn.disabled = commandBusy || !(running || latestStatus?.backend_running);
   els.restartBtn.disabled = commandBusy;
   els.freeCacheBtn.disabled = commandBusy || !running;
   els.clearCacheBtn.disabled = commandBusy;
@@ -177,11 +182,11 @@ function renderStatus(status) {
   els.statusPill.classList.toggle("running", status.running);
   els.pidText.textContent = `PID：${status.pid ?? "-"}`;
   els.addressText.textContent = status.web_url;
-  els.messageText.textContent = backendFailed
+  els.messageText.textContent = commandError || (backendFailed
     ? `${backendStart.message}：${backendStart.error || "请查看服务日志"}`
     : backendStarting || backendState === "ready"
       ? backendStart.message
-      : status.message;
+      : status.message);
   els.managedText.textContent = status.managed ? "控制面板托管" : status.running ? "外部进程" : "未运行";
   els.readyText.textContent = !status.running
     ? "未连接"
@@ -299,6 +304,7 @@ function renderCacheStatus(status) {
 }
 
 async function refreshStatus() {
+  if (document.hidden) return;
   if (statusRefreshInFlight) return;
   statusRefreshInFlight = true;
   try {
@@ -313,6 +319,7 @@ async function refreshStatus() {
 }
 
 async function refreshApiStatus() {
+  if (document.hidden) return;
   if (apiRefreshInFlight) return;
   if (!latestStatus) return;
   if (!latestStatus?.running) {
@@ -334,6 +341,7 @@ async function refreshApiStatus() {
 }
 
 async function refreshResourceStatus() {
+  if (document.hidden) return;
   if (resourceRefreshInFlight) return;
   if (!latestStatus?.running) {
     renderResources(null);
@@ -351,6 +359,7 @@ async function refreshResourceStatus() {
 }
 
 async function refreshCacheStatus() {
+  if (document.hidden) return;
   if (cacheRefreshInFlight) return;
   cacheRefreshInFlight = true;
   try {
@@ -410,6 +419,8 @@ function closeSettings() {
 }
 
 async function runCommand(command) {
+  if (commandBusy) return;
+  commandError = '';
   setBusy(true);
   try {
     const result = await invoke(command);
@@ -419,7 +430,8 @@ async function runCommand(command) {
     await refreshResourceStatus();
     await refreshAddresses();
   } catch (err) {
-    els.messageText.textContent = String(err);
+    commandError = String(err);
+    els.messageText.textContent = commandError;
   } finally {
     setBusy(false);
   }
@@ -641,3 +653,5 @@ setInterval(() => {
     els.uptimeText.textContent = fmtUptime(latestStatus.started_at_ms);
   }
 }, 1000);
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshStatus(); refreshApiStatus(); refreshResourceStatus(); } });

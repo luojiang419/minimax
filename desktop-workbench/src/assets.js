@@ -29,27 +29,44 @@ export class AssetPicker {
     this.input.hidden = true;
     root.append(this.input);
     this.input.addEventListener("change", () => {
-      const { mode, role } = this.pickTarget;
-      for (const file of this.input.files) {
-        const video = file.type.startsWith("video/") || /\.(mp4|mov)$/i.test(file.name);
-        const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|jfif|webp)$/i.test(file.name);
-        if (!video && !isImage) continue;
-        if (mode !== "references" && video) continue;
-        if (mode === "references" && this.references.filter(item => item.video === video).length >= (video ? 3 : 9)) continue;
-        const item = { id: crypto.randomUUID(), file, video, url: "", removed: false };
-        if (mode === "references") this.references.push(item);
-        else { this.dispose(this.frames[role]); this.frames[role] = item; }
-        this.queue.push(item);
-      }
-      this.input.value = "";
-      this.render();
-      this.pump();
+      this.addFiles(this.input.files, this.pickTarget);
+      this.input.value = '';
+    });
+    this.grid.addEventListener('dragover', event => {
+      if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+    });
+    this.grid.addEventListener('drop', event => {
+      if (!event.dataTransfer.files.length) return;
+      event.preventDefault();
+      const role = event.target.closest('[data-frame-role]')?.dataset.frameRole || 'first_frame';
+      this.addFiles(event.dataTransfer.files, {mode: this.mode, role});
     });
     root.querySelectorAll("[data-work-mode]").forEach(button => button.addEventListener("click", () => this.setMode(button.dataset.workMode)));
     this.setMode("references");
     window.addEventListener("beforeunload", () => {
       [...this.references, ...Object.values(this.frames)].forEach(item => this.dispose(item));
     });
+  }
+  addFiles(files, {mode = this.mode, role, replaceId} = {}) {
+      let rejected = 0;
+      for (const file of files) {
+        const video = file.type.startsWith("video/") || /\.(mp4|mov)$/i.test(file.name);
+        const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|jfif|webp)$/i.test(file.name);
+        if ((!video && !isImage) || (mode !== 'references' && video)) { rejected++; continue; }
+        const replaceIndex = replaceId ? this.references.findIndex(item => item.id === replaceId) : -1;
+        if (replaceId && (replaceIndex < 0 || this.references[replaceIndex].video !== video)) { rejected++; continue; }
+        if (mode === "references" && replaceIndex < 0 && this.references.filter(item => item.video === video).length >= (video ? 3 : 9)) { rejected++; continue; }
+        const item = { id: crypto.randomUUID(), file, video, url: "", removed: false };
+        if (replaceIndex >= 0) { item.id = replaceId; this.dispose(this.references[replaceIndex]); this.references[replaceIndex] = item; }
+        else if (mode === "references") this.references.push(item);
+        else { this.dispose(this.frames[role]); this.frames[role] = item; }
+        this.queue.push(item);
+        if (replaceId || mode !== 'references') break;
+      }
+      this.input.value = "";
+      this.render();
+      this.pump();
+      if (rejected) this.root.querySelector('.asset-summary').textContent += ` · ${rejected} 个文件类型不支持或超出数量限制`;
   }
   setMode(mode) {
     if (!["references", "keyframes"].includes(mode)) return;
@@ -63,9 +80,9 @@ export class AssetPicker {
     this.onMode(mode);
     this.render();
   }
-  choose(role) {
-    this.pickTarget = { mode: this.mode, role };
-    this.input.multiple = this.mode === "references";
+  choose(role, replaceId) {
+    this.pickTarget = { mode: this.mode, role, replaceId };
+    this.input.multiple = this.mode === "references" && !replaceId;
     this.input.accept = this.mode === "references" ? "image/png,image/jpeg,image/webp,.jfif,video/mp4,video/quicktime,.mov" : "image/png,image/jpeg,image/webp,.jfif";
     this.input.click();
   }
@@ -119,7 +136,8 @@ export class AssetPicker {
       image.draggable = false;
       preview.append(image);
     } else preview.textContent = item.failed ? (item.video ? "视频" : "预览不可用") : "加载中…";
-    if (role) preview.addEventListener("click", () => this.choose(role));
+    preview.title = `${label}：${item.file.name}，点击替换`;
+    preview.addEventListener("click", () => this.choose(role, role ? undefined : item.id));
     const caption = document.createElement("span");
     caption.className = "asset-caption";
     caption.textContent = `${label} · ${item.file.name}`;
@@ -190,6 +208,25 @@ export class AssetPicker {
         if (!item.removed) item.url = URL.createObjectURL(blob);
       }).catch(() => { item.failed = true; }).finally(() => { this.active--; this.render(); this.pump(); });
     }
+  }
+  async restoreWork(work) {
+    const mode = work.mode === 'references' ? 'references' : 'keyframes';
+    const paths = mode === 'references'
+      ? [...(work.reference_images || []).map(path => ({path, video:false})), ...(work.reference_videos || []).map(path => ({path, video:true}))]
+      : ['first_frame', 'last_frame'].filter(role => work[role]).map(role => ({path:work[role], role, video:false}));
+    // 顺序下载限制解码和网络占用；缺失时保留整个当前创作，避免悄悄错用素材。
+    const restored = [];
+    for (const entry of paths) {
+      const url = `${this.api}/api/reference-input/${entry.path.split('/').map(encodeURIComponent).join('/')}`;
+      const response = await fetch(url, {signal:AbortSignal.timeout(15000)});
+      if (!response.ok) throw new Error(`参考素材不可用：${entry.path} (${response.status})，当前创作已保留`);
+      const blob = await response.blob();
+      restored.push({...entry, file:new File([blob], entry.path.split('/').pop(), {type:blob.type})});
+    }
+    [...this.references, ...Object.values(this.frames)].forEach(item => this.dispose(item));
+    this.references = []; this.frames = {first_frame:null, last_frame:null}; this.previousEntries = [];
+    this.setMode(mode);
+    for (const entry of restored) this.addFiles([entry.file], {mode, role:entry.role});
   }
   async preview(item) {
     if (!item.video) {

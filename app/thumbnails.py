@@ -8,11 +8,17 @@ from pathlib import Path
 from threading import BoundedSemaphore
 
 from .config import OUTPUT_DIR
+from .media_access import media_source_lock
 
 _slots = BoundedSemaphore(2)
 
 
 def video_thumbnail(source: Path, cache_dir: Path | None = None) -> Path:
+    with media_source_lock(source):
+        return _video_thumbnail(source, cache_dir)
+
+
+def _video_thumbnail(source: Path, cache_dir: Path | None = None) -> Path:
     stat = source.stat()
     key = hashlib.sha256(f"{source.resolve()}:{stat.st_size}:{stat.st_mtime_ns}".encode()).hexdigest()
     cache = cache_dir or OUTPUT_DIR / "thumbnails"

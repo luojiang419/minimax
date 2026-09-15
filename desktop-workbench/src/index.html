@@ -599,25 +599,25 @@
     #minimax-plan .preview.is-loading:before,
     #minimax-plan .preview.is-loading:after {
       position: absolute;
-      inset: 18%;
+      inset: 0;
+      width: 124px;
+      height: 124px;
+      margin: auto;
+      border-radius: 50%;
       pointer-events: none;
       content: "";
     }
     #minimax-plan .preview.is-loading:before {
-      border: 1px solid color-mix(in srgb, var(--mm-green) 28%, transparent);
-      background:
-        linear-gradient(100deg, transparent 10%, color-mix(in srgb, var(--mm-green) 18%, transparent) 44%, transparent 74%),
-        linear-gradient(180deg, color-mix(in srgb, var(--mm-green) 7%, transparent), transparent);
-      background-size: 220% 100%, 100% 100%;
-      filter: blur(0.1px);
-      opacity: 0.58;
-      animation: mm-preview-sheen 3.6s ease-in-out infinite;
+      border: 1px solid color-mix(in srgb, var(--mm-green) 24%, transparent);
+      background: radial-gradient(circle, color-mix(in srgb, var(--mm-green) 12%, transparent), transparent 70%);
+      box-shadow: 0 0 36px color-mix(in srgb, var(--mm-green) 12%, transparent);
+      animation: mm-preview-pulse 3.2s ease-in-out infinite;
     }
     #minimax-plan .preview.is-loading:after {
-      inset: 26%;
-      border: 1px solid color-mix(in srgb, var(--mm-green) 16%, transparent);
-      opacity: 0.42;
-      animation: mm-preview-pulse 2.4s ease-in-out infinite;
+      width: 86px;
+      height: 86px;
+      border: 1px solid color-mix(in srgb, var(--mm-green) 20%, transparent);
+      animation: mm-preview-pulse 3.2s ease-in-out -1.6s infinite;
     }
     #minimax-plan .play {
       width: 48px;
@@ -933,11 +933,10 @@
       display: none;
       width: 42px;
       height: 42px;
-      border: 2px solid color-mix(in srgb, var(--mm-green) 18%, transparent);
-      border-top-color: var(--mm-green);
+      border: 2px solid color-mix(in srgb, var(--mm-green) 48%, transparent);
       border-radius: 50%;
-      box-shadow: 0 0 22px color-mix(in srgb, var(--mm-green) 18%, transparent);
-      animation: mm-preview-spin 1.05s linear infinite;
+      box-shadow: 0 0 18px color-mix(in srgb, var(--mm-green) 20%, transparent);
+      animation: mm-preview-pulse 3.2s ease-in-out infinite;
     }
     #minimax-plan .preview-copy.is-loading .preview-spinner {
       display: block;
@@ -961,24 +960,6 @@
       height: 100%;
       background: var(--mm-green);
       transition: width 0.35s ease;
-    }
-    @keyframes mm-preview-spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-    @keyframes mm-preview-sheen {
-      0% {
-        background-position: 160% 0, 0 0;
-        opacity: 0.22;
-      }
-      45% {
-        opacity: 0.66;
-      }
-      100% {
-        background-position: -80% 0, 0 0;
-        opacity: 0.28;
-      }
     }
     @keyframes mm-preview-pulse {
       0%,

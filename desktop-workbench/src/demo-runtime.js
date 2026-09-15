@@ -1360,6 +1360,32 @@ qs(".duration-input").addEventListener("input", updateSpecs, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);
 intercept(qs(".generate"), submitGeneration);
 intercept(qs(".refresh-tasks"), loadTasks);
+intercept(qs(".clear-failed-tasks"), async () => {
+  const button = qs(".clear-failed-tasks");
+  const status = qs(".task-cleanup-status");
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = "正在清理…";
+  try {
+    const result = await api("/api/job-history/failed", { method: "DELETE" });
+    if (result.deleted_ids.includes(runtime.currentJob)) {
+      runtime.currentJob = "";
+      localStorage.removeItem("minimax-current-job");
+    }
+    if (result.deleted_ids.includes(runtime.previewJobId)) {
+      setPreview("Minimax H3 导演工作台", "开始创造你的想法");
+      qs(".preview").classList.add("is-welcome");
+    }
+    runtime.tasksLoadedAt = 0;
+    runtime.taskSignature = "";
+    status.textContent = result.deleted_count ? `已清理 ${result.deleted_count} 条失败任务` : "没有需要清理的失败任务";
+    await loadTasks();
+  } catch (error) {
+    status.textContent = `清理失败：${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
 installAssetPicker();
 bindDesktopCommands();
 bindWorksPagination();

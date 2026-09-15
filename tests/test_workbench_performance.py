@@ -67,6 +67,28 @@ class WorkbenchPaginationTests(unittest.TestCase):
             self.assertEqual(ids[0], "job-250")
             self.assertEqual(ids[-1], "job-0")
 
+    def test_clear_failed_history_preserves_other_tasks_and_files(self):
+        from dataclasses import asdict
+        from app.jobs import Job
+        for index in range(105):
+            job = Job(id=f"failed-{index}", status="error")
+            self.store.save(asdict(job))
+            self.manager._jobs[job.id] = job
+        for status in ("queued", "running", "canceled"):
+            job = Job(id=f"keep-{status}", status=status)
+            self.store.save(asdict(job))
+            self.manager._jobs[job.id] = job
+        response = self.client.delete('/api/job-history/failed')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['deleted_count'], 105)
+        self.assertIsNone(self.manager.get('failed-0'))
+        self.assertEqual(self.store.list(status='error')['total'], 0)
+        for status in ("queued", "running", "canceled"):
+            self.assertEqual(self.manager.get(f'keep-{status}').status, status)
+        self.assertEqual(self.store.list(status='done')['total'], 251)
+        self.assertEqual(len(list(self.output.glob('*.mp4'))), 251)
+        self.assertEqual(self.client.delete('/api/job-history/failed').json()['deleted_count'], 0)
+
     def test_search_old_prompt_filename_id_and_literal_wildcard(self):
         for query in ("素材 0", "job-0", "clip_000"):
             data = self.client.get("/api/works/page", params={"query": query}).json()

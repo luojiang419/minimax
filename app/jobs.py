@@ -442,6 +442,13 @@ class JobManager:
             record = asdict(job)
         self._store.save(record)
 
+    def clear_failed_jobs(self) -> list[str]:
+        with self._lock:
+            deleted = self._store.clear_failed()
+            for job_id in deleted:
+                self._jobs.pop(job_id, None)
+        return deleted
+
     def _is_canceled(self, job_id: str) -> bool:
         with self._lock:
             return self._jobs.get(job_id, None) is not None and self._jobs[job_id].status == "canceled"

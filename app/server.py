@@ -258,6 +258,12 @@ def job_history(
     return data
 
 
+@app.delete("/api/job-history/failed")
+def clear_failed_job_history() -> dict:
+    deleted = jobs.clear_failed_jobs()
+    return {"deleted_count": len(deleted), "deleted_ids": deleted}
+
+
 @app.get("/api/jobs/{job_id}/download")
 def download_job_output(job_id: str) -> FileResponse:
     job = jobs.get(job_id)

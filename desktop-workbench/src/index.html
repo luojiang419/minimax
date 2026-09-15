@@ -724,6 +724,46 @@
       display: grid;
       gap: 8px;
     }
+    #minimax-plan .task-summary {
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #minimax-plan .task-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    #minimax-plan .clear-failed-tasks {
+      width: auto;
+      height: 24px;
+      padding: 0 6px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--mm-muted);
+      font: inherit;
+      font-size: 10px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #minimax-plan .clear-failed-tasks:hover:not(:disabled),
+    #minimax-plan .clear-failed-tasks:focus-visible {
+      background: var(--mm-raised);
+      border-color: var(--mm-line);
+      color: var(--mm-text);
+    }
+    #minimax-plan .clear-failed-tasks:disabled {
+      opacity: 0.45;
+      cursor: wait;
+    }
+    #minimax-plan .task-cleanup-status {
+      margin: 0 0 8px;
+      font-size: 10px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
     #minimax-plan .task-card {
       display: grid;
       grid-template-columns: 46px minmax(0, 1fr) auto;
@@ -2021,8 +2061,10 @@
             </div>
             <div class="right-pane" data-right-pane="tasks">
               <div class="task-summary">
-                <span>正在读取最近 100 条任务</span
-                ><button
+                <span>正在读取最近 100 条任务</span>
+                <div class="task-actions">
+                <button class="clear-failed-tasks" type="button" title="清理全部失败任务记录">清理失败任务</button>
+                <button
                   class="icon-btn refresh-tasks"
                   type="button"
                   aria-label="刷新任务"
@@ -2030,7 +2072,9 @@
                 >
                   ↻
                 </button>
+                </div>
               </div>
+              <p class="task-cleanup-status subtitle" role="status" hidden></p>
               <div class="task-history-note">
                 任务卡显示生成模式、输出尺寸、时长、Steps、Seed
                 和状态，不展示提示词。

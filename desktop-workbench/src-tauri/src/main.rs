@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod updater;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1795,6 +1796,10 @@ fn main() {
             bind_install_directory,
             copyable_addresses,
             get_panel_settings,
+            updater::get_update_settings,
+            updater::save_update_settings,
+            updater::check_workbench_update,
+            updater::install_workbench_update,
             set_close_behavior,
             set_sage_attention_enabled,
             set_acceleration_mode,

@@ -1373,6 +1373,12 @@
     #minimax-plan .setting-control .secondary {
       white-space: nowrap;
     }
+    #minimax-plan [data-setting-pane="update"] .setting input,
+    #minimax-plan [data-setting-pane="update"] .setting select {
+      min-width: 0;
+      width: 100%;
+      box-sizing: border-box;
+    }
     #minimax-plan .install-directory-setting {
       grid-template-columns: minmax(0, 1fr) minmax(240px, 1fr);
     }
@@ -2198,6 +2204,7 @@
           ><button type="button" data-setting="storage">存储与缓存</button
           ><button type="button" data-setting="window">窗口与托盘</button
           ><button type="button" data-setting="appearance">外观</button
+          ><button type="button" data-setting="update">软件更新</button
           ><button type="button" data-setting="about">关于</button>
         </nav>
         <main class="settings-content">
@@ -2656,6 +2663,18 @@
             </section>
           </div>
 
+          <div class="settings-pane" data-setting-pane="update">
+            <div class="settings-pane-head"><div><h2>软件更新</h2></div><span class="badge update-state">正在读取</span></div>
+            <section class="settings-section">
+              <h2>更新策略</h2>
+              <div class="setting"><div><strong>检查方式</strong></div><select id="updatePolicy"><option value="automatic">自动检查并下载</option><option value="manual">仅手动检查</option><option value="disabled">关闭更新</option></select></div>
+              <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="automaticProxy">自动使用系统代理</option><option value="manualProxy">手动代理</option><option value="direct">直连</option></select></div>
+              <div class="setting"><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
+              <div class="setting"><div><strong>GitHub Release 更新源</strong></div><input id="updateReleaseUrl" type="url" placeholder="https://api.github.com/repos/OWNER/REPO/releases/latest"></div>
+            </section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.2</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>安装更新</button></div></section>
+          </div>
+
           <div class="settings-pane" data-setting-pane="about">
             <div class="settings-pane-head">
               <div>
@@ -2667,7 +2686,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.1 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.2 · Windows x64</p>
               </div>
             </div>
             <section class="settings-section">
@@ -2786,5 +2805,6 @@
     </nav>
   </div>
   <script type="module" src="./demo-runtime.js"></script>
+  <script type="module" src="./updater-ui.js"></script>
 </div>
 </body></html>

@@ -7,15 +7,18 @@
 #ifndef ProjectRoot
   #define ProjectRoot "..\.."
 #endif
+#ifndef SetupVersion
+  #define SetupVersion "0.4.2"
+#endif
 
 [Setup]
 AppId={{64B94350-4AC3-4E03-B024-544AACBEEA31}
 AppName=MiniMax H3 Workbench
-AppVersion=0.4.1
+AppVersion={#SetupVersion}
 DefaultDirName={code:LegacyInstallDir}
 DisableDirPage=no
 OutputDir={#OutputPath}
-OutputBaseFilename=MiniMax-H3-Workbench-Setup
+OutputBaseFilename=MiniMax-H3-Workbench-Setup-{#SetupVersion}
 SetupIconFile=..\..\desktop-workbench\src-tauri\icons\icon.ico
 UninstallDisplayIcon={app}\MiniMax-H3-Workbench.exe
 ArchitecturesAllowed=x64compatible

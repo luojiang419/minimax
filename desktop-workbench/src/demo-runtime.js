@@ -173,11 +173,12 @@ function setPreview(title, message, progress = 0, options = {}) {
   const preview = qs(".preview");
   const loading = Boolean(options.loading);
   preview.classList.toggle("is-loading", loading);
+  preview.classList.remove("is-welcome");
   qs(".preview-copy").classList.toggle("is-loading", loading);
   preview.style.width = "";
   preview.style.aspectRatio = "";
-  runtime.previewJobId = "";
-  qsa(".task-card").forEach((card) => card.classList.remove("selected"));
+  runtime.previewJobId = options.jobId || "";
+  qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === runtime.previewJobId));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
   const tip = qs(".preview-tip");
@@ -204,7 +205,7 @@ function playTaskInPreview(job) {
   const media = qs(".preview-media");
   const src = `${API}${job.output}`;
   runtime.previewJobId = job.id;
-  qs(".preview").classList.remove("is-loading");
+  qs(".preview").classList.remove("is-loading", "is-welcome");
   qs(".preview-copy").classList.remove("is-loading");
   qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
@@ -307,7 +308,7 @@ async function submitGeneration() {
     const job = await api("/api/generate-upload", { method: "POST", body });
     runtime.currentJob = job.id;
     localStorage.setItem("minimax-current-job", job.id);
-    setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`, 0, { loading: true });
+    setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`, 0, { loading: true, jobId: job.id });
     await loadTasks();
   } catch (error) {
     setPreview("提交失败", error.message, 0);
@@ -364,21 +365,22 @@ async function loadTasks() {
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
-    card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${job.output ? " can-preview" : ""}`;
+    const selectable = Boolean(job.output) || ["queued", "running"].includes(job.status);
+    card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
     card.dataset.signature = cardSignature;
-    if (job.output) {
+    if (selectable) {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-label", `在中心区域播放任务 ${job.id.slice(0, 8)}`);
+      card.setAttribute("aria-label", `在中心区域查看任务 ${job.id.slice(0, 8)}`);
       card.classList.toggle("selected", runtime.previewJobId === job.id);
       card.addEventListener("click", (event) => {
-        if (!event.target.closest("button")) playTaskInPreview(job);
+        if (!event.target.closest("button")) showTaskInPreview(job);
       });
       card.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter") return;
+        if (event.target !== card || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
-        playTaskInPreview(job);
+        showTaskInPreview(job);
       });
     }
     const thumbnail = document.createElement("div");
@@ -444,8 +446,13 @@ function updateCurrentTask(items) {
   const detail = active ? `${active.message || ''}${active.run_seconds != null ? ` · 已用 ${Math.floor(active.run_seconds)} 秒` : ` · 前方 ${active.jobs_ahead ?? 0} 个任务`}` : '暂无活动任务';
   qs('.queue-main div span').textContent = detail;
   qs('.queue-main > span').textContent = `队列 ${items.filter(job => job.status === 'queued').length}`;
-  const job = items.find(job => job.id === runtime.currentJob);
-  if (!job || runtime.page !== 'workbench' || runtime.submitting || runtime.previewJobId) return;
+  const job = items.find(job => job.id === runtime.previewJobId);
+  if (!job || runtime.page !== 'workbench' || runtime.submitting) return;
+  if (job.output && !qs('.preview-media').hidden) return;
+  showTaskInPreview(job);
+}
+
+function showTaskInPreview(job) {
   if (job.status === 'done' && job.output) {
     playTaskInPreview(job);
   } else {
@@ -455,7 +462,7 @@ function updateCurrentTask(items) {
       titles[job.status] || job.status,
       job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用 ${Math.floor(job.run_seconds)} 秒` : ''}`,
       0,
-      { loading }
+      { loading, jobId: job.id }
     );
   }
 }

@@ -279,7 +279,7 @@ def main():
             fixture.store.save(asdict(active))
             page.locator('.refresh-tasks').click()
             page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-cancel')")
-            page.locator('.task-card.can-preview').first.click()
+            page.locator('.task-card.can-preview:has(.task-result)').first.click()
             page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
             playing_source = page.locator('.preview-media').get_attribute('src')
             active.status = "done"

@@ -583,6 +583,7 @@
       object-fit: contain;
       background: var(--mm-preview);
     }
+    #minimax-plan .preview.is-welcome,
     #minimax-plan .preview.is-loading {
       border-color: transparent;
       background: transparent;
@@ -850,6 +851,20 @@
       gap: 8px;
       color: var(--mm-muted);
       font-size: 11px;
+    }
+    #minimax-plan .preview.is-welcome .play,
+    #minimax-plan .preview.is-loading .canvas-status,
+    #minimax-plan .preview.is-welcome .preview-progress,
+    #minimax-plan .preview.is-welcome .canvas-status {
+      display: none;
+    }
+    #minimax-plan .preview.is-welcome .preview-copy {
+      width: 90%;
+      text-align: center;
+    }
+    #minimax-plan .preview.is-welcome .preview-title {
+      font-size: 22px;
+      line-height: 1.5;
     }
     #minimax-plan .preview-copy[hidden] {
       display: none;
@@ -1883,12 +1898,12 @@
           </div>
         </aside>
         <main class="canvas">
-          <div class="preview">
+          <div class="preview is-welcome">
             <video class="preview-media" controls playsinline hidden></video>
             <div class="preview-copy">
               <span class="play">▶</span><span class="preview-spinner" aria-hidden="true"></span
-              ><strong class="preview-title">准备生成</strong
-              ><span class="preview-message">正在读取生成配置与资源状态</span>
+              ><strong class="preview-title">Minimax H3 导演工作台</strong
+              ><span class="preview-message">开始创造你的想法</span>
               <span class="preview-tip" hidden></span>
               <div class="preview-progress"><i></i></div>
             </div>

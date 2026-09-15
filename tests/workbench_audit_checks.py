@@ -6,6 +6,7 @@ from pathlib import Path
 
 def run_audit(page, fixture, reference):
     from app.jobs import Job
+    page.reload()
     result = {}
     page.locator('.dock [data-target="overview"]').click()
     page.locator('[data-quick-mode="keyframes"]').click()
@@ -22,6 +23,10 @@ def run_audit(page, fixture, reference):
 
     page.locator('.dock [data-target="workbench"]').click()
     page.locator('[data-right-tab="tasks"]').click()
+    assert page.locator('.preview-title').inner_text() == 'Minimax H3 导演工作台'
+    assert page.locator('.preview-message').inner_text() == '开始创造你的想法'
+    assert not page.locator('.preview-media').is_visible()
+    page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/welcome.png'))
     page.locator('.task-card.can-preview').first.click()
     page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
     assert not page.locator('.preview-copy').is_visible()
@@ -33,11 +38,16 @@ def run_audit(page, fixture, reference):
     assert page.locator('.frames-output').inner_text().startswith('158 帧')
     page.locator('.seed-input').fill('0')
     page.locator('.work-prompt').fill('草稿恢复验收')
+    page.evaluate("localStorage.setItem('minimax-current-job', 'job-250')")
     page.reload()
     page.wait_for_function("document.querySelector('.work-prompt').value === '草稿恢复验收'")
     assert page.locator('.duration-input').input_value() == '6'
     assert page.locator('.seed-input').input_value() == '0'
     assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
+    page.locator('[data-right-tab="tasks"]').click()
+    page.locator('.refresh-tasks').click()
+    assert page.locator('.preview-title').inner_text() == 'Minimax H3 导演工作台'
+    assert not page.locator('.preview-media').get_attribute('src')
     result['draft_restore_and_frame_alignment'] = True
 
     submitted = []
@@ -64,11 +74,21 @@ def run_audit(page, fixture, reference):
     assert page.locator('.preview-tip').is_visible()
     assert not page.locator('.preview-media').is_visible()
     assert not page.locator('.preview-copy .play').is_visible()
+    page.locator('[data-job-id="job-250"]').click()
+    page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
+    page.locator('[data-job-id="audit-submission"]').click()
+    assert page.locator('.preview-spinner').is_visible()
+    assert page.locator('[data-job-id="audit-submission"]').evaluate("e => e.classList.contains('selected')")
+    tip = page.locator('.preview-tip').inner_text()
+    page.wait_for_function("previous => document.querySelector('.preview-tip').textContent !== previous", arg=tip)
+    page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/selected-running-task.png'))
+    result['running_task_selection_and_rotating_tips'] = True
     job.status = 'done'; job.output = '/outputs/clip_051.mp4'; job.completed_at = time.time()
     fixture.store.save(asdict(job))
     page.locator('.refresh-tasks').click()
     page.wait_for_function("document.querySelector('.preview-media').getAttribute('src')?.endsWith('clip_051.mp4') && !document.querySelector('.preview-media').hidden")
     page.wait_for_function("document.querySelector('.preview-media').videoWidth > 0")
+    page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
     assert page.locator('.preview-media').is_visible()
     assert not page.locator('.preview-copy').is_visible()
     assert not page.locator('.preview-spinner').is_visible()

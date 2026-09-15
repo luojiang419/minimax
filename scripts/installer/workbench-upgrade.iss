@@ -8,7 +8,7 @@
   #define ProjectRoot "..\.."
 #endif
 #ifndef SetupVersion
-  #define SetupVersion "0.4.3"
+  #define SetupVersion "0.4.5"
 #endif
 
 [Setup]
@@ -43,6 +43,22 @@ Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"
 Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工作台"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  UpdateProgressFile: String;
+
+function InitializeSetup(): Boolean;
+begin
+  UpdateProgressFile := ExpandConstant('{param:UPDATEPROGRESS|}');
+  Result := True;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if (UpdateProgressFile <> '') and (MaxProgress > 0) then
+    SaveStringToFile(UpdateProgressFile,
+      IntToStr(CurProgress) + '|' + IntToStr(MaxProgress), False);
+end;
+
 function UsableRoot(Dir: String): Boolean;
 begin
   Result := FileExists(Dir + '\app\server.py') and

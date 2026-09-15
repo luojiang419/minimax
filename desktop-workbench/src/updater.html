@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MiniMax H3 正在更新</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #e8eceb; background: #191b1b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #191b1b; }
+    main { width: min(100%, 620px); margin: auto; padding: 32px 38px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+    .mark { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid #79a9ac; border-radius: 50%; font-size: 11px; }
+    h1 { margin: 30px 0 6px; font-size: 24px; font-weight: 600; }
+    #message { min-height: 25px; margin: 0; color: #aab3b1; font-size: 14px; }
+    .meter { display: flex; justify-content: space-between; margin: 28px 0 9px; font-size: 13px; }
+    #percent { color: #85bfc0; font-variant-numeric: tabular-nums; }
+    .track { height: 9px; overflow: hidden; border: 1px solid #394241; border-radius: 4px; background: #101313; }
+    #fill { width: 0; height: 100%; background: #6ca7a8; transition: width 160ms linear; }
+    ol { display: flex; justify-content: space-between; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+    li { color: #798683; font-size: 11px; }
+    li.active { color: #e8eceb; }
+    li.done { color: #83b995; }
+    #error { display: none; margin-top: 26px; padding: 12px; border-left: 3px solid #c97872; background: #30201f; color: #ffc4bc; font-size: 13px; overflow-wrap: anywhere; }
+    #error.visible { display: block; }
+    @media (max-width: 560px) { main { padding: 28px 24px; } ol { flex-wrap: wrap; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="mark">H3</span><span>MiniMax Studio</span></div>
+    <h1 id="stage">正在准备更新</h1>
+    <p id="message">正在连接独立更新器</p>
+    <div class="meter"><span>更新进度</span><strong id="percent">0%</strong></div>
+    <div class="track" role="progressbar" aria-label="更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
+    <ol id="steps"><li>准备安装</li><li>关闭旧版本</li><li>安装新版本</li><li>启动新版本</li><li>完成</li></ol>
+    <p id="error" role="alert"></p>
+  </main>
+  <script>
+    const invoke = window.__TAURI__?.core?.invoke;
+    const listen = window.__TAURI__?.event?.listen;
+    const steps = [...document.querySelectorAll('#steps li')];
+    function render(data) {
+      const percent = Math.max(0, Math.min(100, Number(data.progressPercent) || 0));
+      document.querySelector('#stage').textContent = data.stepLabel || '正在更新';
+      document.querySelector('#message').textContent = data.message || '';
+      document.querySelector('#percent').textContent = `${percent}%`;
+      document.querySelector('#fill').style.width = `${percent}%`;
+      document.querySelector('.track').setAttribute('aria-valuenow', String(percent));
+      steps.forEach((step, index) => {
+        step.classList.toggle('active', index === data.stepIndex && !data.isError && !data.isSuccess);
+        step.classList.toggle('done', index < data.stepIndex || data.isSuccess);
+      });
+      if (data.isError) {
+        const error = document.querySelector('#error');
+        error.textContent = data.message || '更新失败';
+        error.classList.add('visible');
+      }
+    }
+    async function start() {
+      if (!invoke || !listen) { render({stepLabel:'更新失败',message:'更新器运行环境不可用',stepIndex:0,isError:true}); return; }
+      try {
+        await listen('workbench-update-progress', event => render(event.payload));
+        await invoke('run_update_session');
+      } catch (error) { render({stepLabel:'更新失败',message:String(error),stepIndex:0,isError:true}); }
+    }
+    start();
+  </script>
+</body>
+</html>

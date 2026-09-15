@@ -1,0 +1,6 @@
+{
+  "identifier": "update-window",
+  "description": "独立软件更新器的命令和进度事件",
+  "windows": ["update"],
+  "permissions": ["core:default", "core:event:allow-listen"]
+}

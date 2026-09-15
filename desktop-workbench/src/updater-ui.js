@@ -8,6 +8,27 @@ const check = pick(".update-check");
 
 function show(message) { state.textContent = message; result.textContent = message; }
 function values() { return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.trim()])); }
+let activeModal = null;
+function showUpdateModal(info) {
+  if (activeModal) return;
+  const layer = document.createElement("div");
+  layer.className = "workbench-update-modal";
+  layer.innerHTML = '<div class="workbench-update-dialog" role="dialog" aria-modal="true" aria-label="软件更新"><h2>更新已准备好</h2><p class="version"></p><p class="notes"></p><p class="activity" role="status"></p><div class="actions"><button type="button" class="later">稍后</button><button type="button" class="primary apply">立即更新</button></div></div>';
+  layer.querySelector(".version").textContent = `MiniMax Studio v${info.latestVersion} · 更新后自动重新打开工作台`;
+  layer.querySelector(".notes").textContent = info.notes || "";
+  const apply = layer.querySelector(".apply");
+  const activity = layer.querySelector(".activity");
+  layer.querySelector(".later").addEventListener("click", () => { layer.remove(); activeModal = null; });
+  apply.addEventListener("click", async () => {
+    apply.disabled = true;
+    activity.textContent = "正在启动独立更新器";
+    try { await invoke("install_workbench_update"); }
+    catch (error) { activity.textContent = String(error); apply.disabled = false; }
+  });
+  document.body.append(layer);
+  activeModal = layer;
+  apply.focus();
+}
 async function save() {
   try {
     await invoke("save_update_settings", { settings: values() });
@@ -25,6 +46,7 @@ async function run(download) {
     pick(".update-notes").textContent = info.notes || "";
     show(info.message);
     install.hidden = !info.downloaded;
+    if (info.available && info.downloaded) showUpdateModal(info);
   } catch (error) { show(String(error)); }
   finally { check.disabled = false; }
 }

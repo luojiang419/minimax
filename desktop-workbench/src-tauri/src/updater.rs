@@ -5,7 +5,6 @@ use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     path::PathBuf,
-    process::Command,
     time::Duration,
 };
 use tauri::AppHandle;
@@ -229,7 +228,7 @@ fn release(settings: &UpdateSettings) -> Result<(Release, Asset, String, ureq::A
     Err(format!("无法连接更新源：{last}"))
 }
 
-fn parse_version(value: &str) -> Option<(u32, u32, u32)> {
+pub(crate) fn parse_version(value: &str) -> Option<(u32, u32, u32)> {
     let parts = value
         .split('.')
         .map(str::parse::<u32>)
@@ -292,7 +291,7 @@ pub fn check_workbench_update(download: bool) -> Result<UpdateInfo, String> {
     })
 }
 
-fn verified(path: &PathBuf, digest: &str, size: u64) -> bool {
+pub(crate) fn verified(path: &PathBuf, digest: &str, size: u64) -> bool {
     let Ok(mut file) = fs::File::open(path) else {
         return false;
     };
@@ -322,9 +321,12 @@ pub fn install_workbench_update(app: AppHandle) -> Result<(), String> {
     if !verified(&target, &digest, asset.size) {
         return Err("已下载的安装包校验失败".into());
     }
-    Command::new(target)
-        .spawn()
-        .map_err(|e| format!("启动安装器失败：{e}"))?;
+    crate::updater_session::launch(
+        &target,
+        &digest,
+        asset.size,
+        release.tag_name.trim_start_matches('v'),
+    )?;
     app.exit(0);
     Ok(())
 }

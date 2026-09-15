@@ -2,6 +2,7 @@
 
 mod assistant;
 mod updater;
+mod updater_session;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1742,6 +1743,9 @@ fn open_target(target: &str) -> Result<(), String> {
 }
 
 fn main() {
+    if updater_session::run_from_args() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);

@@ -59,6 +59,10 @@ def main():
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
+      if (command === 'get_update_settings') return {policy:'manual',networkMode:'automaticProxy',manualProxyUrl:'http://127.0.0.1:7890',releaseUrl:'https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest'};
+      if (command === 'check_workbench_update') return {currentVersion:'0.4.4',latestVersion:'0.4.5',available:true,downloaded:true,notes:'测试更新说明',message:'更新已下载，可以安装'};
+      if (command === 'install_workbench_update') return {};
+      if (command === 'run_update_session') return {};
       if (command === 'api_status') return fetch('/api/status').then(r=>r.json());
       if (command === 'system_resources') return fetch('/api/resources').then(r=>r.json());
       if (command === 'storage_paths') return {output:'测试目录',database:'测试数据库'};
@@ -69,6 +73,7 @@ def main():
       if (command === 'reference_image_cache_status') return {buckets:[]};
       return {};
     } } };
+    window.__TAURI__.event = { listen: async (_name, callback) => { window.__updateListener = callback; return () => {}; } };
     window.__perf = {longTasks:[]};
     new PerformanceObserver(list => window.__perf.longTasks.push(...list.getEntries().map(e => e.duration))).observe({type:'longtask',buffered:true});
     </script>"""
@@ -148,6 +153,15 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            update_page = browser.new_page(viewport={"width": 620, "height": 430})
+            update_page.goto(f"http://127.0.0.1:{server.server_port}/updater.html")
+            update_page.wait_for_function("window.__commands.includes('run_update_session')")
+            update_page.evaluate("window.__updateListener({payload:{stepIndex:2,progressPercent:60,stepLabel:'安装新版本',message:'正在写入更新文件 3/5',isError:false,isSuccess:false}})")
+            assert update_page.locator('#percent').inner_text() == '60%'
+            update_page.screenshot(path=str(artifacts / 'updater-window-desktop.png'))
+            update_page.set_viewport_size({"width": 520, "height": 390})
+            update_page.screenshot(path=str(artifacts / 'updater-window-compact.png'))
+            update_page.close()
             expected_version = json.loads((ROOT / 'desktop-workbench/src-tauri/tauri.conf.json').read_text(encoding='utf-8'))['version']
             assert page.locator('.brand-version').inner_text() == f'v{expected_version}'
             page.screenshot(path=str(artifacts / 'version-title-desktop.png'))
@@ -157,6 +171,18 @@ def main():
             page.screenshot(path=str(artifacts / 'version-title-compact.png'))
             page.set_viewport_size({"width": 1280, "height": 820})
             page.locator('.dock [data-target="settings"]').click()
+            page.locator('.settings-nav [data-setting="update"]').click()
+            page.locator('.update-check').click()
+            page.locator('.workbench-update-modal .apply').wait_for()
+            page.screenshot(path=str(artifacts / 'update-ready-desktop.png'))
+            page.set_viewport_size({"width": 560, "height": 520})
+            assert page.locator('.workbench-update-modal .apply').is_visible()
+            assert page.locator('.workbench-update-modal .later').is_visible()
+            page.screenshot(path=str(artifacts / 'update-ready-compact.png'))
+            page.set_viewport_size({"width": 1280, "height": 820})
+            page.locator('.workbench-update-modal .apply').click()
+            page.wait_for_function("window.__commands.includes('install_workbench_update')")
+            page.locator('.workbench-update-modal .later').click()
             page.locator('.settings-nav [data-setting="storage"]').click()
             page.wait_for_function("document.querySelector('.install-directory-input').value === 'C:/install/minimax'")
             page.locator('.install-directory-input').fill('C:/parent')

@@ -401,6 +401,9 @@
       background: var(--mm-accent);
       font-size: 9px;
     }
+    #minimax-plan .rail-tab-badge:empty {
+      display: none;
+    }
     #minimax-plan .rail-body {
       padding: 14px;
     }
@@ -579,6 +582,35 @@
       height: 100%;
       object-fit: contain;
       background: var(--mm-preview);
+    }
+    #minimax-plan .preview.is-loading {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
+    }
+    #minimax-plan .preview.is-loading:before,
+    #minimax-plan .preview.is-loading:after {
+      position: absolute;
+      inset: 18%;
+      pointer-events: none;
+      content: "";
+    }
+    #minimax-plan .preview.is-loading:before {
+      border: 1px solid color-mix(in srgb, var(--mm-green) 28%, transparent);
+      background:
+        linear-gradient(100deg, transparent 10%, color-mix(in srgb, var(--mm-green) 18%, transparent) 44%, transparent 74%),
+        linear-gradient(180deg, color-mix(in srgb, var(--mm-green) 7%, transparent), transparent);
+      background-size: 220% 100%, 100% 100%;
+      filter: blur(0.1px);
+      opacity: 0.58;
+      animation: mm-preview-sheen 3.6s ease-in-out infinite;
+    }
+    #minimax-plan .preview.is-loading:after {
+      inset: 26%;
+      border: 1px solid color-mix(in srgb, var(--mm-green) 16%, transparent);
+      opacity: 0.42;
+      animation: mm-preview-pulse 2.4s ease-in-out infinite;
     }
     #minimax-plan .play {
       width: 48px;
@@ -812,6 +844,7 @@
     }
     #minimax-plan .preview-copy {
       position: absolute;
+      z-index: 2;
       display: grid;
       justify-items: center;
       gap: 8px;
@@ -822,6 +855,35 @@
       color: var(--mm-text);
       font-size: 13px;
       font-weight: 500;
+    }
+    #minimax-plan .preview-copy.is-loading {
+      width: min(420px, 86%);
+      gap: 10px;
+      text-align: center;
+    }
+    #minimax-plan .preview-copy.is-loading .play,
+    #minimax-plan .preview-copy.is-loading .preview-progress {
+      display: none;
+    }
+    #minimax-plan .preview-spinner {
+      display: none;
+      width: 42px;
+      height: 42px;
+      border: 2px solid color-mix(in srgb, var(--mm-green) 18%, transparent);
+      border-top-color: var(--mm-green);
+      border-radius: 50%;
+      box-shadow: 0 0 22px color-mix(in srgb, var(--mm-green) 18%, transparent);
+      animation: mm-preview-spin 1.05s linear infinite;
+    }
+    #minimax-plan .preview-copy.is-loading .preview-spinner {
+      display: block;
+    }
+    #minimax-plan .preview-tip {
+      max-width: 100%;
+      min-height: 28px;
+      color: color-mix(in srgb, var(--mm-muted) 86%, var(--mm-green));
+      font-size: 10px;
+      line-height: 1.45;
     }
     #minimax-plan .preview-progress {
       width: 180px;
@@ -835,6 +897,35 @@
       height: 100%;
       background: var(--mm-green);
       transition: width 0.35s ease;
+    }
+    @keyframes mm-preview-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    @keyframes mm-preview-sheen {
+      0% {
+        background-position: 160% 0, 0 0;
+        opacity: 0.22;
+      }
+      45% {
+        opacity: 0.66;
+      }
+      100% {
+        background-position: -80% 0, 0 0;
+        opacity: 0.28;
+      }
+    }
+    @keyframes mm-preview-pulse {
+      0%,
+      100% {
+        transform: scale(0.96);
+        opacity: 0.22;
+      }
+      50% {
+        transform: scale(1.03);
+        opacity: 0.5;
+      }
     }
     #minimax-plan .asset.is-hidden {
       display: none;
@@ -1792,9 +1883,10 @@
           <div class="preview">
             <video class="preview-media" controls playsinline hidden></video>
             <div class="preview-copy">
-              <span class="play">▶</span
+              <span class="play">▶</span><span class="preview-spinner" aria-hidden="true"></span
               ><strong class="preview-title">准备生成</strong
               ><span class="preview-message">正在读取生成配置与资源状态</span>
+              <span class="preview-tip" hidden></span>
               <div class="preview-progress"><i></i></div>
             </div>
             <div class="canvas-status">
@@ -1821,7 +1913,7 @@
                 role="tab"
                 aria-selected="false"
               >
-                生成任务 <span class="rail-tab-badge task-count">最近100</span>
+                生成任务 <span class="rail-tab-badge task-count"></span>
               </button>
             </div>
           </div>
@@ -1982,6 +2074,9 @@
           </div>
           <div class="detail-row">
             <span>模式</span><strong data-work-detail="mode">--</strong>
+          </div>
+          <div class="detail-row">
+            <span>生成耗时</span><strong data-work-detail="elapsed">--</strong>
           </div>
           <div class="inline" style="margin-top: 14px; flex-wrap: wrap">
             <button class="primary" type="button" data-inspector-action="download">下载</button

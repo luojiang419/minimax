@@ -11,6 +11,14 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
   notifyError(event.payload);
 }).catch(error => console.error(error));
 const API = "http://127.0.0.1:7860";
+const H3_TIPS = [
+  "H3 多参考素材会按 Picture / Video 编号理解，提示词中写明主体、动作和镜头关系更稳定。",
+  "首尾帧模式适合控制开头和结尾姿态，中间动作建议描述为连续变化，避免互相冲突。",
+  "Turbo 8-step 会固定采样步数；想要更细腻的运动细节，可在设置里切回非 Turbo 方案。",
+  "参考素材越清晰，主体一致性越好；同一人物建议保留服装、发型和场景线索。",
+  "长镜头更容易累积漂移，提示词可以按先后顺序写动作节奏，帮助 H3 维持方向感。",
+  "Seed 留空会随机探索；喜欢某次构图时，复制 Seed 可以复用同一随机起点继续微调。"
+];
 const runtime = {
   page: "overview",
   worksOffset: 0,
@@ -142,18 +150,39 @@ function frameLength(duration) {
   return base + ((5 - (base % 17) + 17) % 17);
 }
 
-function setPreview(title, message, progress = 0) {
+function currentH3Tip(seed = "") {
+  const textSeed = [...String(seed)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const index = (Math.floor(Date.now() / 5200) + textSeed) % H3_TIPS.length;
+  return H3_TIPS[index];
+}
+
+function formatElapsedSeconds(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  const rounded = Math.round(value);
+  const minutes = Math.floor(rounded / 60);
+  const rest = rounded % 60;
+  return minutes > 0 ? `${minutes} 分 ${String(rest).padStart(2, "0")} 秒` : `${rest} 秒`;
+}
+
+function setPreview(title, message, progress = 0, options = {}) {
   const media = qs(".preview-media");
   if (media.getAttribute('src')) releaseMedia(media);
   media.hidden = true;
   qs(".preview-copy").hidden = false;
   const preview = qs(".preview");
+  const loading = Boolean(options.loading);
+  preview.classList.toggle("is-loading", loading);
+  qs(".preview-copy").classList.toggle("is-loading", loading);
   preview.style.width = "";
   preview.style.aspectRatio = "";
   runtime.previewJobId = "";
   qsa(".task-card").forEach((card) => card.classList.remove("selected"));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
+  const tip = qs(".preview-tip");
+  tip.hidden = !loading;
+  tip.textContent = loading ? options.tip || currentH3Tip(`${title}${message || ""}`) : "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
 }
 
@@ -175,6 +204,9 @@ function playTaskInPreview(job) {
   const media = qs(".preview-media");
   const src = `${API}${job.output}`;
   runtime.previewJobId = job.id;
+  qs(".preview").classList.remove("is-loading");
+  qs(".preview-copy").classList.remove("is-loading");
+  qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
   media.hidden = false;
   if (media.getAttribute("src") !== src) media.src = src;
@@ -271,11 +303,11 @@ async function submitGeneration() {
     } else {
       qs(".preflight-state").textContent = "资源检查已关闭";
     }
-    setPreview("正在提交", "正在上传素材并创建任务");
+    setPreview("正在提交", "正在上传素材并创建任务", 0, { loading: true });
     const job = await api("/api/generate-upload", { method: "POST", body });
     runtime.currentJob = job.id;
     localStorage.setItem("minimax-current-job", job.id);
-    setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`);
+    setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`, 0, { loading: true });
     await loadTasks();
   } catch (error) {
     setPreview("提交失败", error.message, 0);
@@ -317,10 +349,10 @@ async function loadTasks() {
   }
   runtime.activeJobIds = new Set(items.filter((job) => ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed]));
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]));
   const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
-  qs(".task-count").textContent = String(items.length);
+  qs(".task-count").textContent = "";
   qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
   if (signature === runtime.taskSignature) return;
   runtime.taskSignature = signature;
@@ -328,7 +360,7 @@ async function loadTasks() {
   const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]);
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
@@ -418,7 +450,13 @@ function updateCurrentTask(items) {
     playTaskInPreview(job);
   } else {
     const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
-    setPreview(titles[job.status] || job.status, job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用 ${Math.floor(job.run_seconds)} 秒` : ''}`);
+    const loading = ["queued", "running"].includes(job.status);
+    setPreview(
+      titles[job.status] || job.status,
+      job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用 ${Math.floor(job.run_seconds)} 秒` : ''}`,
+      0,
+      { loading }
+    );
   }
 }
 
@@ -593,6 +631,7 @@ function selectWork(work, card) {
   qs('[data-work-detail="id"]').textContent = work.id || "--";
   qs('[data-work-detail="spec"]').textContent = `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
   qs('[data-work-detail="mode"]').textContent = work.mode || "--";
+  qs('[data-work-detail="elapsed"]').textContent = formatElapsedSeconds(work.elapsed_seconds) || "--";
 }
 
 async function editSelectedWork() {
@@ -773,7 +812,8 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       title.textContent = work.filename || `作品 ${work.id.slice(0, 8)}`;
       title.title = title.textContent;
       const meta = document.createElement("small");
-      meta.textContent = `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒`;
+      const elapsed = formatElapsedSeconds(work.elapsed_seconds);
+      meta.textContent = `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
       const actions = document.createElement("div");
       actions.className = "work-actions";
@@ -1343,6 +1383,13 @@ for (const selector of ['.work-prompt', '.duration-input', '.steps-input', '.see
   qs(selector).addEventListener('change', saveDraft);
 }
 qsa('[data-work-mode]').forEach(button => button.addEventListener('click', saveDraft));
+setInterval(() => {
+  const preview = qs(".preview");
+  const tip = qs(".preview-tip");
+  if (document.hidden || runtime.page !== "workbench" || !preview.classList.contains("is-loading")) return;
+  tip.hidden = false;
+  tip.textContent = currentH3Tip(qs(".preview-title").textContent);
+}, 5200);
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
 async function downloadWork(work) {
   const response = await fetch(`${API}${work.output}`, {signal:AbortSignal.timeout(120000)});

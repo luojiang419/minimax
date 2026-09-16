@@ -973,6 +973,7 @@ function bindDesktopCommands() {
   intercept(qs(".stop-service"), () => runServiceCommand("stop_service"));
   intercept(qs(".restart-service"), () => runServiceCommand("restart_service"));
   intercept(serviceButtons.find((button) => button.textContent.includes("画布")), () => invoke("open_canvas"));
+  intercept(qs(".open-web-workbench"), () => invoke("open_workbench"));
   intercept(serviceButtons.find((button) => button.textContent.includes("日志")), () => invoke("open_service_log"));
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => invoke("free_backend_cache").then(refreshOverview));
 }

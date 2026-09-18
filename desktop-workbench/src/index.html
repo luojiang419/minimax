@@ -1774,12 +1774,52 @@
         inset 0 1px 0 #fff;
     }
     @media (min-width: 1600px) and (min-height: 900px) {
-      /* 1080p 以上桌面窗口按用户显示偏好以 200% 呈现。 */
+      /* 保持全窗口布局，只放大文字与常用控件，避免 zoom 压缩可用画布。 */
+      #minimax-plan .brand { font-size: 32px; }
+      #minimax-plan .brand-mark { width: 48px; height: 48px; font-size: 22px; }
+      #minimax-plan .brand-version,
+      #minimax-plan .status,
+      #minimax-plan .subtitle { font-size: 20px; }
+      #minimax-plan h1 { font-size: 46px; }
+      #minimax-plan h2 { font-size: 30px; }
+      #minimax-plan h3 { font-size: 26px; }
+      #minimax-plan .app :is(span, strong, small, output, label, p) { font-size: 20px; }
+      #minimax-plan .primary,
+      #minimax-plan .secondary,
+      #minimax-plan .mode button,
+      #minimax-plan .rail-tab,
+      #minimax-plan .settings-nav button,
+      #minimax-plan .dock button,
+      #minimax-plan input,
+      #minimax-plan select,
+      #minimax-plan textarea { font-size: 20px; }
+      #minimax-plan .primary,
+      #minimax-plan .secondary,
+      #minimax-plan .mode button,
+      #minimax-plan input,
+      #minimax-plan select { min-height: 52px; }
+      #minimax-plan .rail-head { min-height: 62px; }
+      #minimax-plan .parameter-row { min-height: 72px; }
+      #minimax-plan textarea { min-height: 236px; }
+      #minimax-plan .dock button { height: 78px; }
+      #minimax-plan .dock { padding: 10px; }
+      #minimax-plan .icon-btn,
+      #minimax-plan .task-cancel,
+      #minimax-plan .task-result,
+      #minimax-plan .asset-remove { min-height: 0; }
+      #minimax-plan .icon-btn { width: 48px; height: 48px; }
+      #minimax-plan .task-card { padding: 16px; }
+      #minimax-plan .task-thumbnail { width: 58px; height: 58px; }
+      #minimax-plan .asset-caption,
+      #minimax-plan .asset-number,
+      #minimax-plan .mention-menu small { font-size: 16px; }
+      #minimax-plan .preview-copy .preview-title { font-size: 34px; }
+      #minimax-plan .preview-copy .preview-message { font-size: 20px; }
+      #minimax-plan .canvas-status span { font-size: 18px; }
       #minimax-plan .app {
-        width: 50%;
-        height: 50dvh;
-        min-height: 260px;
-        zoom: 2;
+        width: 100%;
+        height: 100dvh;
+        min-height: 520px;
       }
     }
     @media (min-width: 2000px), (min-width: 1600px) and (min-resolution: 144dpi) {

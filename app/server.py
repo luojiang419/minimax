@@ -63,8 +63,6 @@ GPU_WARN_FREE_GB = 2.0
 GPU_DANGER_FREE_GB = 1.0
 GPU_WARN_UTIL_PERCENT = 70.0
 GPU_DANGER_UTIL_PERCENT = 90.0
-MEMORY_WARN_AVAILABLE_GB = 12.0
-MEMORY_DANGER_AVAILABLE_GB = 6.0
 COMPETITION_PROCESS_HINTS = {
     "lm studio": "LM Studio",
     "lmstudio": "LM Studio",
@@ -899,25 +897,6 @@ def _generation_preflight() -> dict:
                 "level": "warn",
                 "kind": "gpu_unknown",
                 "message": "未检测到 NVIDIA GPU 资源数据，无法提前判断显存风险",
-            }
-        )
-
-    memory = resources.get("memory") or {}
-    available_gb = float(memory.get("available_gb") or 0)
-    if available_gb < MEMORY_DANGER_AVAILABLE_GB:
-        reasons.append(
-            {
-                "level": "danger",
-                "kind": "system_memory_low",
-                "message": f"系统可用内存约 {available_gb:.1f}GB，DynamicVRAM 回退到内存时可能长时间等待",
-            }
-        )
-    elif available_gb < MEMORY_WARN_AVAILABLE_GB:
-        reasons.append(
-            {
-                "level": "warn",
-                "kind": "system_memory_low",
-                "message": f"系统可用内存约 {available_gb:.1f}GB，建议关闭无关大内存程序后再生成",
             }
         )
 

@@ -61,6 +61,37 @@ class VramPolicyTests(unittest.TestCase):
 
         free_memory.assert_called_once_with()
 
+    def test_generation_guard_allows_low_system_memory_when_vram_reserve_is_met(self) -> None:
+        client = ComfyClient()
+        with (
+            patch("app.comfy_client.comfy_vram_reserve_gb", return_value=2.0),
+            patch("app.comfy_client.psutil.virtual_memory", return_value=SimpleNamespace(available=3.8 * 1024**3)),
+            patch.object(client, "_nvidia_free_gb", return_value=2.1),
+        ):
+            client._ensure_generation_budget()
+
+    def test_preflight_does_not_report_low_system_memory(self) -> None:
+        resources = {
+            "cpu": {},
+            "memory": {"available_gb": 3.8},
+            "disk": {},
+            "gpu": [
+                {
+                    "memory_free_gb": 8.0,
+                    "memory_total_gb": 16.0,
+                    "percent": 10.0,
+                }
+            ],
+            "policy": {"vram_reserve_gb": 2.0},
+        }
+        with patch("app.server._system_resources", return_value=resources), patch(
+            "app.server._competition_processes", return_value=[]
+        ):
+            result = _generation_preflight()
+
+        self.assertEqual(result["level"], "ok")
+        self.assertFalse(any(item["kind"] == "system_memory_low" for item in result["reasons"]))
+
 
 if __name__ == "__main__":
     unittest.main()

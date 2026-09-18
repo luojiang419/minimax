@@ -8,7 +8,7 @@
   #define ProjectRoot "..\.."
 #endif
 #ifndef SetupVersion
-  #define SetupVersion "0.4.12"
+  #define SetupVersion "0.4.13"
 #endif
 
 [Setup]

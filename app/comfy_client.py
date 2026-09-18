@@ -411,12 +411,6 @@ class ComfyClient:
         if reserve_gb <= 0:
             return
 
-        available_ram_gb = psutil.virtual_memory().available / (1024**3)
-        if available_ram_gb < 6.0:
-            raise ComfyError(
-                f"系统可用内存仅 {available_ram_gb:.1f}GB，已停止新任务以避免模型驻留内存触发分页"
-            )
-
         free_gb = self._nvidia_free_gb()
         if free_gb is None or free_gb + 0.05 >= reserve_gb:
             return

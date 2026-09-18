@@ -592,14 +592,19 @@
       transform-origin: center;
       will-change: transform;
     }
+    #minimax-plan .preview-wrap {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      gap: 10px;
+      justify-items: end;
+    }
     #minimax-plan .media-viewport { cursor: zoom-in; }
     #minimax-plan .media-viewport.is-zoomed { cursor: grab; }
     #minimax-plan .media-viewport.is-panning { cursor: grabbing; }
     #minimax-plan .preview-download {
-      position: absolute;
-      z-index: 3;
-      bottom: 12px;
-      right: 12px;
+      position: static;
+      min-height: 36px;
     }
     #minimax-plan .preview.is-welcome,
     #minimax-plan .preview.is-loading {
@@ -2213,20 +2218,22 @@
           </div>
         </aside>
         <main class="canvas">
-          <div class="preview media-viewport is-welcome">
-            <video class="preview-media" controls playsinline hidden></video>
-            <button class="secondary preview-download" type="button" hidden>下载视频</button>
-            <div class="preview-copy">
+          <div class="preview-wrap">
+            <div class="preview media-viewport is-welcome">
+              <video class="preview-media" controls playsinline hidden></video>
+              <div class="preview-copy">
               <span class="play">▶</span><span class="preview-spinner" aria-hidden="true"></span
               ><strong class="preview-title">Minimax H3 导演工作台</strong
               ><span class="preview-message">开始创造你的想法</span>
               <span class="preview-tip" hidden></span>
               <div class="preview-progress"><i></i></div>
             </div>
-            <div class="canvas-status">
+              <div class="canvas-status">
               <span class="preview-spec">输出规格读取中</span
               ><span class="preview-time">--:--</span>
+              </div>
             </div>
+            <button class="secondary preview-download" type="button" hidden>下载视频</button>
           </div>
         </main>
         <aside class="rail">

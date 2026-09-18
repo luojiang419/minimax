@@ -1589,3 +1589,16 @@ video {
     padding: 8px 34px 8px 8px;
   }
 }
+
+@media (min-width: 1600px) and (min-resolution: 144dpi) {
+  body { font-size: 17px; }
+  .shell { max-width: 1900px; gap: 20px; }
+  .panel { padding: 22px; }
+  h1 { font-size: 32px; }
+  h2 { font-size: 21px; }
+  button, input, select, textarea { font-size: 16px; }
+  .parameters-bar .grid { gap: 16px; }
+  .reference-panel .upload-field { flex-basis: 132px; width: 132px; }
+  .reference-group-actions .secondary { padding: 10px 14px; font-size: 14px; }
+  .field-hint, .work-meta { font-size: 14px; }
+}

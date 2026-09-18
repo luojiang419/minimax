@@ -3,7 +3,7 @@ import { referenceEntries, remapReferences, ReferenceMenu } from "./references.j
 export function appendAssetFiles(body, mode, references, frames) {
   const append = (field, file) => body.append(field, file, file.name.replace(/\.jfif$/i, ".jpg"));
   if (mode === "references") {
-    references.forEach(({ file, video }) => append(video ? "reference_videos" : "reference_images", file));
+    references.forEach(({ file, video, audio }) => append(audio ? "reference_audios" : video ? "reference_videos" : "reference_images", file));
   } else {
     for (const role of ["first_frame", "last_frame"]) if (frames[role]) append(role, frames[role].file);
   }
@@ -51,12 +51,13 @@ export class AssetPicker {
       let rejected = 0;
       for (const file of files) {
         const video = file.type.startsWith("video/") || /\.(mp4|mov)$/i.test(file.name);
+        const audio = file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(file.name);
         const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|jfif|webp)$/i.test(file.name);
-        if ((!video && !isImage) || (mode !== 'references' && video)) { rejected++; continue; }
+        if ((!video && !audio && !isImage) || (mode !== 'references' && (video || audio))) { rejected++; continue; }
         const replaceIndex = replaceId ? this.references.findIndex(item => item.id === replaceId) : -1;
-        if (replaceId && (replaceIndex < 0 || this.references[replaceIndex].video !== video)) { rejected++; continue; }
-        if (mode === "references" && replaceIndex < 0 && this.references.filter(item => item.video === video).length >= (video ? 3 : 9)) { rejected++; continue; }
-        const item = { id: crypto.randomUUID(), file, video, url: "", removed: false };
+        if (replaceId && (replaceIndex < 0 || this.references[replaceIndex].video !== video || Boolean(this.references[replaceIndex].audio) !== audio)) { rejected++; continue; }
+        if (mode === "references" && replaceIndex < 0 && this.references.filter(item => item.video === video && Boolean(item.audio) === audio).length >= (video || audio ? 3 : 9)) { rejected++; continue; }
+        const item = { id: crypto.randomUUID(), file, video, audio, url: "", removed: false };
         if (replaceIndex >= 0) { item.id = replaceId; this.dispose(this.references[replaceIndex]); this.references[replaceIndex] = item; }
         else if (mode === "references") this.references.push(item);
         else { this.dispose(this.frames[role]); this.frames[role] = item; }
@@ -83,7 +84,7 @@ export class AssetPicker {
   choose(role, replaceId) {
     this.pickTarget = { mode: this.mode, role, replaceId };
     this.input.multiple = this.mode === "references" && !replaceId;
-    this.input.accept = this.mode === "references" ? "image/png,image/jpeg,image/webp,.jfif,video/mp4,video/quicktime,.mov" : "image/png,image/jpeg,image/webp,.jfif";
+    this.input.accept = this.mode === "references" ? "image/png,image/jpeg,image/webp,.jfif,video/mp4,video/quicktime,.mov,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/flac,audio/ogg,.mp3,.wav,.m4a,.aac,.flac,.ogg" : "image/png,image/jpeg,image/webp,.jfif";
     this.input.click();
   }
   dispose(item) {
@@ -135,7 +136,7 @@ export class AssetPicker {
       image.decoding = "async";
       image.draggable = false;
       preview.append(image);
-    } else preview.textContent = item.failed ? (item.video ? "视频" : "预览不可用") : "加载中…";
+    } else preview.textContent = item.failed ? (item.audio ? "音频" : item.video ? "视频" : "预览不可用") : item.audio ? "音频素材" : "加载中…";
     preview.title = `${label}：${item.file.name}，点击替换`;
     preview.addEventListener("click", () => this.choose(role, role ? undefined : item.id));
     const caption = document.createElement("span");
@@ -173,7 +174,7 @@ export class AssetPicker {
       prompt.dispatchEvent(new Event("input", {bubbles:true}));
     }
     const nodes = [];
-    let pictures = 0, videos = 0;
+    let pictures = 0, videos = 0, audios = 0;
     const add = (label, role) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -184,8 +185,8 @@ export class AssetPicker {
       nodes.push(button);
     };
     if (this.mode === "references") {
-      this.references.forEach(item => nodes.push(this.card(item, item.video ? `V${++videos}` : `P${++pictures}`)));
-      if (pictures < 9 || videos < 3) add("＋");
+      this.references.forEach(item => nodes.push(this.card(item, item.audio ? `A${++audios}` : item.video ? `V${++videos}` : `P${++pictures}`)));
+      if (pictures < 9 || videos < 3 || audios < 3) add("＋");
     } else {
       for (const [role, label] of [["first_frame", "首帧"], ["last_frame", "尾帧"]]) {
         const item = this.frames[role];
@@ -196,7 +197,7 @@ export class AssetPicker {
     this.grid.replaceChildren(...nodes);
     this.referenceMenu.update();
     this.root.querySelector(".asset-summary").textContent = this.mode === "references"
-      ? `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3`
+      ? `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3 · 音频 ${audios}/3`
       : "首尾帧 · 点击添加或替换，支持仅首帧或纯文本生成";
   }
   pump() {
@@ -212,7 +213,7 @@ export class AssetPicker {
   async restoreWork(work) {
     const mode = work.mode === 'references' ? 'references' : 'keyframes';
     const paths = mode === 'references'
-      ? [...(work.reference_images || []).map(path => ({path, video:false})), ...(work.reference_videos || []).map(path => ({path, video:true}))]
+      ? [...(work.reference_images || []).map(path => ({path, video:false})), ...(work.reference_videos || []).map(path => ({path, video:true})), ...(work.reference_audios || []).map(path => ({path, video:false, audio:true}))]
       : ['first_frame', 'last_frame'].filter(role => work[role]).map(role => ({path:work[role], role, video:false}));
     // 顺序下载限制解码和网络占用；缺失时保留整个当前创作，避免悄悄错用素材。
     const restored = [];
@@ -229,6 +230,7 @@ export class AssetPicker {
     for (const entry of restored) this.addFiles([entry.file], {mode, role:entry.role});
   }
   async preview(item) {
+    if (item.audio) throw new Error("audio preview not required");
     if (!item.video) {
       try {
         const body = new FormData();

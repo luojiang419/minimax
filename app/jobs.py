@@ -39,6 +39,7 @@ class Job:
     last_frame: str | None = None
     reference_images: tuple[str, ...] = ()
     reference_videos: tuple[str, ...] = ()
+    reference_audios: tuple[str, ...] = ()
     acceleration_mode: str | None = None
     nsfw_enabled: bool | None = None
     nsfw_profile: str | None = None
@@ -101,6 +102,7 @@ class JobManager:
             last_frame=req.last_frame,
             reference_images=req.reference_images,
             reference_videos=req.reference_videos,
+            reference_audios=req.reference_audios,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
@@ -403,6 +405,7 @@ class JobManager:
                     last_frame=req.last_frame,
                     reference_images=list(req.reference_images),
                     reference_videos=list(req.reference_videos),
+                    reference_audios=list(req.reference_audios),
                     created_at=created_at,
                     completed_at=completed_at,
                     elapsed_seconds=elapsed_seconds,
@@ -477,4 +480,5 @@ def _job_from_record(record: dict) -> Job:
     values = {item.name: record.get(item.name) for item in fields(Job)}
     values["reference_images"] = tuple(values.get("reference_images") or ())
     values["reference_videos"] = tuple(values.get("reference_videos") or ())
+    values["reference_audios"] = tuple(values.get("reference_audios") or ())
     return Job(**values)

@@ -85,6 +85,7 @@ class H3Request:
     last_frame: str | None = None
     reference_images: tuple[str, ...] = ()
     reference_videos: tuple[str, ...] = ()
+    reference_audios: tuple[str, ...] = ()
 
 
 def duration_to_frame_length(duration: float) -> int:
@@ -122,12 +123,15 @@ def sanitize_request(data: dict) -> H3Request:
     last_frame = _optional_image_name(data.get("last_frame"))
     reference_images = _optional_image_names(data.get("reference_images"))
     reference_videos = _optional_video_names(data.get("reference_videos"))
-    if mode == "references" and not reference_images and not reference_videos:
-        raise ValueError("多参考模式至少需要上传 1 个参考图片或参考视频")
+    reference_audios = _optional_audio_names(data.get("reference_audios"))
+    if mode == "references" and not reference_images and not reference_videos and not reference_audios:
+        raise ValueError("多参考模式至少需要上传 1 个参考图片或参考视频，也可上传参考音频")
     if len(reference_images) > 9:
         raise ValueError("多参考图模式最多支持 9 张参考图")
     if len(reference_videos) > 3:
         raise ValueError("多参考模式最多支持 3 个参考视频")
+    if len(reference_audios) > 3:
+        raise ValueError("多参考模式最多支持 3 个参考音频")
 
     return H3Request(
         mode=mode,
@@ -140,6 +144,7 @@ def sanitize_request(data: dict) -> H3Request:
         last_frame=last_frame,
         reference_images=reference_images,
         reference_videos=reference_videos,
+        reference_audios=reference_audios,
     )
 
 
@@ -187,6 +192,30 @@ def _optional_video_names(value: object) -> tuple[str, ...]:
         if name:
             names.append(name)
     return tuple(names)
+
+
+def _optional_audio_names(value: object) -> tuple[str, ...]:
+    if value in (None, ""):
+        return ()
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("参考音频参数格式不正确")
+    names = []
+    for item in value:
+        name = _optional_audio_name(item)
+        if name:
+            names.append(name)
+    return tuple(names)
+
+
+def _optional_audio_name(value: object) -> str | None:
+    if value in (None, ""):
+        return None
+    name = str(value).strip().replace("\\", "/")
+    if not name or name.startswith("/") or ".." in name.split("/"):
+        raise ValueError("参考音频文件名不安全")
+    if not name.lower().endswith((".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg")):
+        raise ValueError("参考音频只支持 mp3、wav、m4a、aac、flac、ogg")
+    return name
 
 
 def build_prompt(
@@ -399,6 +428,13 @@ def build_prompt(
                 components_node_id,
                 1,
             ]
+        for index, audio_name in enumerate(req.reference_audios):
+            node_id = str(401 + index)
+            prompt[node_id] = {
+                "class_type": "LoadAudio",
+                "inputs": {"audio": audio_name},
+            }
+            prompt["104"]["inputs"][f"ref_audios.ref_audio_{index}"] = [node_id, 0]
     else:
         prompt["104"] = {
             "class_type": "MiniMaxH3ImageToVideo",

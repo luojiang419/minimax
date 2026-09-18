@@ -61,6 +61,13 @@ class ReferenceVideoRequestTests(unittest.TestCase):
             ["311", 1],
         )
 
+    def test_workflow_accepts_standalone_audio_reference(self) -> None:
+        request = reference_request(reference_videos=[], reference_audios=["h3_refs/voice.wav"])
+        prompt = build_prompt(request, use_sage_attention=False)
+
+        self.assertEqual(prompt["401"], {"class_type": "LoadAudio", "inputs": {"audio": "h3_refs/voice.wav"}})
+        self.assertEqual(prompt["104"]["inputs"]["ref_audios.ref_audio_0"], ["401", 0])
+
 
 class ReferenceVideoPreparationTests(unittest.TestCase):
     def test_24fps_video_is_kept_without_transcoding(self) -> None:
@@ -127,6 +134,23 @@ class ReferenceVideoApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["reference_videos"], [saved_path])
         self.assertEqual(create_job.call_args.args[0]["reference_videos"], [saved_path])
+
+    def test_multipart_endpoint_passes_saved_reference_audio_to_job(self) -> None:
+        client = TestClient(app)
+        saved_path = "h3_refs/audio_test.wav"
+        with patch("app.server._save_reference_audio", new=AsyncMock(return_value=saved_path)), patch(
+            "app.server.jobs.create",
+            return_value=Job(id="job-test", mode="references", reference_audios=(saved_path,)),
+        ) as create_job:
+            response = client.post(
+                "/api/generate-upload",
+                data={"mode": "references", "prompt": "Use <Audio 1>.", "resolution": "0.2MP 16:9 - 608x352", "duration": "4", "steps": "8"},
+                files={"reference_audios": ("voice.wav", b"audio", "audio/wav")},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["reference_audios"], [saved_path])
+        self.assertEqual(create_job.call_args.args[0]["reference_audios"], [saved_path])
 
     def test_json_base64_video_is_archived_as_reference_video(self) -> None:
         encoded = base64.b64encode(b"video-bytes").decode("ascii")

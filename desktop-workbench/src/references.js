@@ -1,8 +1,9 @@
 export function referenceEntries(items) {
-  let pictures = 0, videos = 0;
+  let pictures = 0, videos = 0, audios = 0;
   return items.map(item => {
-    const number = item.video ? ++videos : ++pictures;
-    return { ...item, number, label: `${item.video ? "V" : "P"}${number}`, tag: `<${item.video ? "Video" : "Picture"} ${number}>` };
+    const type = item.audio ? "Audio" : item.video ? "Video" : "Picture";
+    const number = type === "Audio" ? ++audios : type === "Video" ? ++videos : ++pictures;
+    return { ...item, number, label: `${type === "Audio" ? "A" : type === "Video" ? "V" : "P"}${number}`, tag: `<${type} ${number}>` };
   });
 }
 
@@ -11,7 +12,7 @@ export function remapReferences(text, previous, current) {
   const newIds = new Map(current.map(item => [item.id, item]));
   // 单次替换，交换编号时不会把刚更新的引用再次替换。
   return text.replace(/<(Picture|Video|Audio) (\d+)>/g, (tag, kind, number) => {
-    const old = oldTags.get(kind === "Audio" ? `<Video ${number}>` : tag);
+    const old = oldTags.get(tag) || oldTags.get(kind === "Audio" ? `<Video ${number}>` : tag);
     if (!old) return tag;
     const next = newIds.get(old.id);
     if (!next) return `[已移除素材：${old.file.name}]`;
@@ -29,8 +30,11 @@ export function validateReferences(text, mode, items, frames = {}) {
   }
   const entries = referenceEntries(items);
   for (const [, kind, number] of tags) {
-    const tag = `<${kind === "Audio" ? "Video" : kind} ${number}>`;
-    if (!entries.some(item => item.tag === tag)) throw new Error(`引用 ${tag} 没有对应素材，请重新选择。`);
+    const tag = `<${kind} ${number}>`;
+    const supported = kind === "Audio"
+      ? entries.some(item => item.tag === tag || item.tag === `<Video ${number}>`)
+      : entries.some(item => item.tag === tag);
+    if (!supported) throw new Error(`引用 ${tag} 没有对应素材，请重新选择。`);
   }
 }
 

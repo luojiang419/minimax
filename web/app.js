@@ -20,10 +20,13 @@ const referenceGrid = document.querySelector("#referenceGrid");
 const addReferenceButton = document.querySelector("#addReference");
 const referenceFilesInput = document.querySelector("#referenceFiles");
 const referenceVideoFilesInput = document.querySelector("#referenceVideoFiles");
+const referenceAudioFilesInput = document.querySelector("#referenceAudioFiles");
 const referenceHint = document.querySelector("#referenceHint");
 const referenceVideoGrid = referenceGrid;
 const addReferenceVideoButton = document.querySelector("#addReferenceVideo");
 const referenceVideoHint = document.querySelector("#referenceVideoHint");
+const addReferenceAudioButton = document.querySelector("#addReferenceAudio");
+const referenceAudioHint = document.querySelector("#referenceAudioHint");
 const referenceHoverPreview = document.querySelector("#referenceHoverPreview");
 const generateButton = document.querySelector("#generate");
 const refreshButton = document.querySelector("#refreshStatus");
@@ -86,6 +89,7 @@ let referenceHoverTimer = null;
 let draggedReferenceSlot = null;
 const referenceSlots = [];
 const referenceVideoSlots = [];
+const referenceAudioSlots = [];
 const RESOURCE_REFRESH_MS = 1000;
 const ALL_VIDEOS_PAGE_SIZE = 100;
 const WAIT_HINTS = [
@@ -160,6 +164,9 @@ async function startGenerate() {
       referenceVideoSlots.forEach((slot) => {
         if (slot.file) body.append("reference_videos", slot.file);
       });
+      referenceAudioSlots.forEach((slot) => {
+        if (slot.file) body.append("reference_audios", slot.file);
+      });
     } else {
       if (firstFrameInput.files[0]) body.append("first_frame", firstFrameInput.files[0]);
       if (lastFrameInput.files[0]) body.append("last_frame", lastFrameInput.files[0]);
@@ -232,11 +239,12 @@ function validateBeforeSubmit() {
   if (activeMode === "references") {
     const selectedImageCount = referenceSlots.filter((slot) => slot.file).length;
     const selectedVideoCount = referenceVideoSlots.filter((slot) => slot.file).length;
-    if (selectedImageCount + selectedVideoCount === 0) {
+    const selectedAudioCount = referenceAudioSlots.filter((slot) => slot.file).length;
+    if (selectedImageCount + selectedVideoCount + selectedAudioCount === 0) {
       const hasKeyframeImage = Boolean(firstFrameInput.files[0] || lastFrameInput.files[0]);
       return hasKeyframeImage
-        ? "多参考素材模式需要上传参考图片或参考视频，首帧/尾帧图片只用于首尾帧模式"
-        : "多参考素材模式至少需要上传 1 个参考图片或参考视频";
+        ? "多参考素材模式需要上传参考图片、视频或音频，首帧/尾帧图片只用于首尾帧模式"
+        : "多参考素材模式至少需要上传 1 个参考图片、视频或音频";
     }
   }
   return "";
@@ -540,6 +548,45 @@ function clearReferenceVideoSlots() {
   while (referenceVideoSlots.length) {
     removeReferenceVideoSlot(referenceVideoSlots[0]);
   }
+}
+
+function clearReferenceAudioSlots() {
+  referenceAudioSlots.splice(0).forEach((slot) => slot.element.remove());
+  updateReferenceAudioSlots();
+}
+
+function addReferenceAudioFiles(files) {
+  const accepted = Array.from(files || []).filter(isSupportedAudioFile).slice(0, 3 - referenceAudioSlots.length);
+  accepted.forEach((file) => {
+    const element = document.createElement("div");
+    element.className = "upload-field reference-audio-field";
+    const name = document.createElement("span");
+    name.textContent = file.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "upload-remove";
+    remove.textContent = "移除";
+    const slot = { file, element };
+    remove.addEventListener("click", () => {
+      referenceAudioSlots.splice(referenceAudioSlots.indexOf(slot), 1);
+      element.remove();
+      updateReferenceAudioSlots();
+    });
+    element.append(name, remove);
+    referenceGrid.append(element);
+    referenceAudioSlots.push(slot);
+  });
+  updateReferenceAudioSlots();
+}
+
+function updateReferenceAudioSlots() {
+  addReferenceAudioButton.disabled = referenceAudioSlots.length >= 3;
+  const count = referenceAudioSlots.length;
+  updateNumberedHint(referenceAudioHint, "3", `${count ? `已选择 ${count} 个参考音频。` : ""}支持 MP3、WAV、M4A、AAC、FLAC、OGG，单个不超过 50MB；提示词中使用 <Audio 1> 引用。`);
+}
+
+function isSupportedAudioFile(file) {
+  return Boolean(file) && (file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(file.name || ""));
 }
 
 function setMode(mode) {
@@ -1673,12 +1720,14 @@ async function reeditWork(id) {
     clearKeyframeInputs();
     clearReferenceSlots();
     clearReferenceVideoSlots();
+    clearReferenceAudioSlots();
 
     if (item.mode === "references") {
       setMode("references");
       clearReferenceSlots();
       await restoreReferenceImages(item.reference_images || [], failedAssets);
       await restoreReferenceVideos(item.reference_videos || [], failedAssets);
+      await restoreReferenceAudios(item.reference_audios || [], failedAssets);
     } else {
       setMode("keyframes");
       await restoreKeyframeImage(item.first_frame, firstFrameInput, firstPreview, firstRemove, "first_frame.png", failedAssets);
@@ -1721,6 +1770,13 @@ async function restoreReferenceVideos(videoPaths, failedAssets) {
       failedAssets.push(videoPath);
     }
   }));
+}
+
+async function restoreReferenceAudios(audioPaths, failedAssets) {
+  for (const [index, audioPath] of audioPaths.slice(0, 3).entries()) {
+    try { addReferenceAudioFiles([await fetchReferenceAssetFile(audioPath, `reference_audio_${index + 1}.mp3`)]); }
+    catch { failedAssets.push(audioPath); }
+  }
 }
 
 async function restoreKeyframeImage(imagePath, input, preview, removeButton, fallbackName, failedImages) {
@@ -1946,6 +2002,11 @@ addReferenceVideoButton.addEventListener("click", () => referenceVideoFilesInput
 referenceVideoFilesInput.addEventListener("change", () => {
   addReferenceVideoFiles(referenceVideoFilesInput.files);
   referenceVideoFilesInput.value = "";
+});
+addReferenceAudioButton.addEventListener("click", () => referenceAudioFilesInput.click());
+referenceAudioFilesInput.addEventListener("change", () => {
+  addReferenceAudioFiles(referenceAudioFilesInput.files);
+  referenceAudioFilesInput.value = "";
 });
 bindUploadBox(firstUploadBox, firstFrameInput);
 bindUploadBox(lastUploadBox, lastFrameInput);

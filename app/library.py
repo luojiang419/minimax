@@ -29,6 +29,7 @@ class WorkItem:
     last_frame: str | None
     reference_images: list[str]
     reference_videos: list[str]
+    reference_audios: list[str]
     created_at: float
     completed_at: float
     elapsed_seconds: float

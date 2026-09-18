@@ -32,6 +32,7 @@ JOB_COLUMNS = (
     "last_frame",
     "reference_images_json",
     "reference_videos_json",
+    "reference_audios_json",
     "source",
     "acceleration_mode",
     "nsfw_enabled",
@@ -213,6 +214,7 @@ class JobStore:
                     last_frame TEXT,
                     reference_images_json TEXT NOT NULL,
                     reference_videos_json TEXT NOT NULL,
+                    reference_audios_json TEXT NOT NULL DEFAULT '[]',
                     source TEXT NOT NULL DEFAULT 'api',
                     acceleration_mode TEXT,
                     nsfw_enabled INTEGER,
@@ -230,6 +232,8 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_enabled INTEGER")
             if "nsfw_profile" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_profile TEXT")
+            if "reference_audios_json" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN reference_audios_json TEXT NOT NULL DEFAULT '[]'")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -277,6 +281,7 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_text(job.get("last_frame")),
         json.dumps(list(job.get("reference_images") or []), ensure_ascii=False),
         json.dumps(list(job.get("reference_videos") or []), ensure_ascii=False),
+        json.dumps(list(job.get("reference_audios") or []), ensure_ascii=False),
         source,
         _optional_text(job.get("acceleration_mode")),
         _optional_bool_int(job.get("nsfw_enabled")),
@@ -306,6 +311,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "last_frame": row["last_frame"],
         "reference_images": json.loads(row["reference_images_json"]),
         "reference_videos": json.loads(row["reference_videos_json"]),
+        "reference_audios": json.loads(row["reference_audios_json"]),
         "acceleration_mode": row["acceleration_mode"],
         "nsfw_enabled": None if row["nsfw_enabled"] is None else bool(row["nsfw_enabled"]),
         "nsfw_profile": row["nsfw_profile"],

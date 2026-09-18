@@ -403,7 +403,8 @@ async function loadTasks() {
     title.textContent = `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
-    meta.textContent = `${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}`;
+    const elapsed = formatElapsedSeconds(job.elapsed_seconds);
+    meta.textContent = `${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
     copy.append(title, meta);
     const action = document.createElement("button");
     if (["queued", "running"].includes(job.status)) {

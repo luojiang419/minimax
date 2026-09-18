@@ -46,6 +46,8 @@ REFERENCE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
 REFERENCE_VIDEO_MAX_BYTES = 50 * 1024 * 1024
 REFERENCE_VIDEO_MIN_SECONDS = 2.0
 REFERENCE_VIDEO_MAX_SECONDS = 15.0
+REFERENCE_AUDIO_MAX_BYTES = 50 * 1024 * 1024
+REFERENCE_AUDIO_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 
 app = FastAPI(title="MiniMax H3 Local Web")
 app.add_middleware(
@@ -191,6 +193,7 @@ async def generate_upload(
     last_frame: UploadFile | None = File(None),
     reference_images: list[UploadFile] | None = File(None),
     reference_videos: list[UploadFile] | None = File(None),
+    reference_audios: list[UploadFile] | None = File(None),
 ) -> dict:
     payload = {
         "mode": mode,
@@ -220,6 +223,14 @@ async def generate_upload(
             saved_reference_videos.append(await _save_reference_video(video, "video"))
     if saved_reference_videos:
         payload["reference_videos"] = saved_reference_videos
+    saved_reference_audios = []
+    for audio in reference_audios or []:
+        if audio and audio.filename:
+            if len(saved_reference_audios) >= 3:
+                raise HTTPException(status_code=400, detail="多参考模式最多支持 3 个参考音频")
+            saved_reference_audios.append(await _save_reference_audio(audio, "audio"))
+    if saved_reference_audios:
+        payload["reference_audios"] = saved_reference_audios
     try:
         job = jobs.create(payload)
     except ValueError as exc:
@@ -420,6 +431,23 @@ def _archive_api_reference_payload(payload: dict) -> dict:
                 )
                 if video
             ]
+    if "reference_audios" in archived:
+        raw_audios = archived.get("reference_audios")
+        if raw_audios in (None, ""):
+            archived["reference_audios"] = []
+        elif not isinstance(raw_audios, (list, tuple)):
+            raise ValueError("参考音频参数格式不正确")
+        else:
+            if len(raw_audios) > 3:
+                raise ValueError("多参考模式最多支持 3 个参考音频")
+            archived["reference_audios"] = [
+                audio
+                for audio in (
+                    _archive_api_reference_audio_value(item, "audio")
+                    for item in raw_audios
+                )
+                if audio
+            ]
     return archived
 
 
@@ -465,6 +493,23 @@ def _archive_api_reference_video_value(value: Any, prefix: str) -> str | None:
             return _save_reference_video_bytes(_decode_video_payload(text, filename), filename, prefix)
         return _archive_existing_reference_video_path(text, prefix)
     raise ValueError("参考视频参数格式不正确")
+
+
+def _archive_api_reference_audio_value(value: Any, prefix: str) -> str | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, dict):
+        filename = str(value.get("filename") or value.get("name") or f"{prefix}.mp3")
+        content = value.get("data") or value.get("base64") or value.get("content")
+        if not content:
+            raise ValueError("API 参考音频缺少 data/base64/content")
+        return _save_reference_audio_bytes(_decode_audio_payload(str(content), filename), filename, prefix)
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith("data:audio/"):
+            return _save_reference_audio_bytes(_decode_audio_payload(text, f"{prefix}.mp3"), f"{prefix}.mp3", prefix)
+        return _archive_existing_reference_audio_path(text, prefix)
+    raise ValueError("参考音频参数格式不正确")
 
 
 def _archive_existing_reference_path(image_path: str, prefix: str) -> str:
@@ -523,6 +568,29 @@ def _archive_existing_reference_video_path(video_path: str, prefix: str) -> str:
     return f"h3_refs/{prepared.name}"
 
 
+def _archive_existing_reference_audio_path(audio_path: str, prefix: str) -> str:
+    normalized = unquote(audio_path).strip().replace("\\", "/")
+    normalized = re.sub(r"^/api/reference-input/", "", normalized).lstrip("/")
+    if not normalized or ".." in normalized.split("/") or Path(normalized).is_absolute():
+        raise ValueError("参考音频文件名不安全")
+    if not _is_supported_audio_suffix(Path(normalized).suffix):
+        raise ValueError("参考音频只支持 mp3、wav、m4a、aac、flac、ogg")
+    source = (COMFY_INPUT_DIR / normalized).resolve()
+    try:
+        source.relative_to(COMFY_INPUT_DIR.resolve())
+    except ValueError as exc:
+        raise ValueError("参考音频文件名不安全") from exc
+    if not source.is_file():
+        raise ValueError("参考音频文件不存在")
+    if normalized.startswith("h3_refs/"):
+        _verify_reference_audio_file(source)
+        return normalized
+    target = _next_reference_audio_target(Path(normalized).name, prefix)
+    shutil.copyfile(source, target)
+    _verify_reference_audio_file(target, remove_invalid=True)
+    return f"h3_refs/{target.name}"
+
+
 def _decode_image_payload(content: str, filename: str) -> bytes:
     data = content.strip()
     if data.startswith("data:image/"):
@@ -547,6 +615,19 @@ def _decode_video_payload(content: str, filename: str) -> bytes:
         return base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise ValueError(f"API 参考视频 {filename} 不是有效 base64") from exc
+
+
+def _decode_audio_payload(content: str, filename: str) -> bytes:
+    data = content.strip()
+    if data.startswith("data:audio/"):
+        header, _, body = data.partition(",")
+        if ";base64" not in header:
+            raise ValueError("API 参考音频 data URL 必须使用 base64")
+        data = body
+    try:
+        return base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"API 参考音频 {filename} 不是有效 base64") from exc
 
 
 def _data_url_filename(content: str, prefix: str) -> str:
@@ -592,6 +673,15 @@ def _save_reference_video_bytes(content: bytes, filename: str, prefix: str) -> s
     return f"h3_refs/{prepared.name}"
 
 
+def _save_reference_audio_bytes(content: bytes, filename: str, prefix: str) -> str:
+    target = _next_reference_audio_target(filename, prefix)
+    if len(content) > REFERENCE_AUDIO_MAX_BYTES:
+        raise ValueError("参考音频不能超过 50MB")
+    target.write_bytes(content)
+    _verify_reference_audio_file(target, remove_invalid=True)
+    return f"h3_refs/{target.name}"
+
+
 def _next_reference_target(filename: str, prefix: str) -> Path:
     suffix = Path(filename or "").suffix.lower() or ".png"
     if not _is_supported_image_suffix(suffix):
@@ -603,6 +693,13 @@ def _next_reference_video_target(filename: str, prefix: str) -> Path:
     suffix = Path(filename or "").suffix.lower() or ".mp4"
     if not _is_supported_video_suffix(suffix):
         raise ValueError("参考视频只支持 mp4、mov")
+    return REFERENCE_INPUT_DIR / f"{prefix}_{uuid4().hex}{suffix}"
+
+
+def _next_reference_audio_target(filename: str, prefix: str) -> Path:
+    suffix = Path(filename or "").suffix.lower() or ".mp3"
+    if not _is_supported_audio_suffix(suffix):
+        raise ValueError("参考音频只支持 mp3、wav、m4a、aac、flac、ogg")
     return REFERENCE_INPUT_DIR / f"{prefix}_{uuid4().hex}{suffix}"
 
 
@@ -624,6 +721,20 @@ def _is_supported_image_suffix(suffix: str) -> bool:
 
 def _is_supported_video_suffix(suffix: str) -> bool:
     return suffix.lower() in {".mp4", ".mov"}
+
+
+def _is_supported_audio_suffix(suffix: str) -> bool:
+    return suffix.lower() in REFERENCE_AUDIO_SUFFIXES
+
+
+def _verify_reference_audio_file(path: Path, remove_invalid: bool = False) -> None:
+    try:
+        if path.stat().st_size == 0 or path.stat().st_size > REFERENCE_AUDIO_MAX_BYTES:
+            raise ValueError("参考音频不能为空且不能超过 50MB")
+    except Exception:
+        if remove_invalid:
+            path.unlink(missing_ok=True)
+        raise
 
 
 async def _save_reference_image(upload: UploadFile, prefix: str) -> str:
@@ -662,6 +773,19 @@ async def _save_reference_video(upload: UploadFile, prefix: str) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return f"h3_refs/{prepared.name}"
+
+
+async def _save_reference_audio(upload: UploadFile, prefix: str) -> str:
+    target = _next_reference_audio_target(upload.filename or f"{prefix}.mp3", prefix)
+    content = await upload.read(REFERENCE_AUDIO_MAX_BYTES + 1)
+    if len(content) > REFERENCE_AUDIO_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="参考音频不能超过 50MB")
+    target.write_bytes(content)
+    try:
+        _verify_reference_audio_file(target, remove_invalid=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return f"h3_refs/{target.name}"
 
 
 def _prepare_reference_video(path: Path, normalize_fps: bool) -> Path:

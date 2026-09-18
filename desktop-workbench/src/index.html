@@ -1773,6 +1773,15 @@
         0 13px 30px rgba(23, 23, 23, 0.2),
         inset 0 1px 0 #fff;
     }
+    @media (min-width: 1600px) and (min-height: 900px) {
+      /* 1080p 以上桌面窗口按用户显示偏好以 200% 呈现。 */
+      #minimax-plan .app {
+        width: 50%;
+        height: 50dvh;
+        min-height: 260px;
+        zoom: 2;
+      }
+    }
     @media (min-width: 2000px), (min-width: 1600px) and (min-resolution: 144dpi) {
       #minimax-plan {
         --mm-gap: 20px;

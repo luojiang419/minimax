@@ -71,7 +71,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
     def test_high_resolution_layout_has_readable_density(self) -> None:
         html = INDEX.read_text(encoding="utf-8")
 
-        self.assertIn("@media (min-width: 2000px), (min-width: 1600px) and (min-resolution: 144dpi)", html)
+        self.assertIn("@media (min-width: 1600px) and (min-height: 900px)", html)
         self.assertIn("grid-template-columns: 360px minmax(720px, 1fr) 370px;", html)
         self.assertIn("max-width: 1440px;", html)
         self.assertIn("font-size: 30px;", html)
@@ -90,6 +90,8 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("fitPlayerToMedia();", runtime)
         self.assertIn("bindWorkViewer();", runtime)
         self.assertIn('class="player-tool player-download"', html)
+        self.assertIn('class="workbench-generate-footer"', html)
+        self.assertIn('white-space: nowrap;', html)
         self.assertIn('bindMediaViewport(qs(".fullscreen-stage"))', runtime)
         self.assertIn('bindMediaViewport(qs(".preview"))', runtime)
         self.assertIn('event.button !== 1', runtime)

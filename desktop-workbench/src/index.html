@@ -735,6 +735,24 @@
     #minimax-plan .generate-footer .generate {
       margin-top: 0;
     }
+    #minimax-plan .workbench > .rail:first-child {
+      display: flex;
+      flex-direction: column;
+    }
+    #minimax-plan .workbench > .rail:first-child .rail-body {
+      flex: 1;
+      overflow-y: auto;
+    }
+    #minimax-plan .workbench-generate-footer {
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--mm-line);
+      background: var(--mm-surface);
+      box-shadow: 0 -12px 22px color-mix(in srgb, var(--mm-surface) 92%, transparent);
+    }
     #minimax-plan .task-summary {
       display: flex;
       align-items: center;
@@ -1671,6 +1689,7 @@
       color: var(--mm-muted);
       background: transparent;
       font-size: 10px;
+      white-space: nowrap;
     }
     #minimax-plan .dock button svg {
       width: 18px;
@@ -1775,15 +1794,15 @@
     }
     @media (min-width: 1600px) and (min-height: 900px) {
       /* 保持全窗口布局，只放大文字与常用控件，避免 zoom 压缩可用画布。 */
-      #minimax-plan .brand { font-size: 32px; }
-      #minimax-plan .brand-mark { width: 48px; height: 48px; font-size: 22px; }
+      #minimax-plan .brand { font-size: 24px; }
+      #minimax-plan .brand-mark { width: 36px; height: 36px; font-size: 16px; }
       #minimax-plan .brand-version,
       #minimax-plan .status,
-      #minimax-plan .subtitle { font-size: 20px; }
-      #minimax-plan h1 { font-size: 46px; }
-      #minimax-plan h2 { font-size: 30px; }
-      #minimax-plan h3 { font-size: 26px; }
-      #minimax-plan .app :is(span, strong, small, output, label, p) { font-size: 20px; }
+      #minimax-plan .subtitle { font-size: 18px; }
+      #minimax-plan h1 { font-size: 35px; }
+      #minimax-plan h2 { font-size: 23px; }
+      #minimax-plan h3 { font-size: 20px; }
+      #minimax-plan .app :is(span, strong, small, output, label, p) { font-size: 15px; }
       #minimax-plan .primary,
       #minimax-plan .secondary,
       #minimax-plan .mode button,
@@ -1792,37 +1811,43 @@
       #minimax-plan .dock button,
       #minimax-plan input,
       #minimax-plan select,
-      #minimax-plan textarea { font-size: 20px; }
+      #minimax-plan textarea { font-size: 15px; }
       #minimax-plan .primary,
       #minimax-plan .secondary,
       #minimax-plan .mode button,
       #minimax-plan input,
-      #minimax-plan select { min-height: 52px; }
-      #minimax-plan .rail-head { min-height: 62px; }
-      #minimax-plan .parameter-row { min-height: 72px; }
-      #minimax-plan textarea { min-height: 236px; }
-      #minimax-plan .dock button { height: 78px; }
-      #minimax-plan .dock { padding: 10px; }
+      #minimax-plan select { min-height: 54px; }
+      #minimax-plan .rail-head { min-height: 72px; }
+      #minimax-plan .parameter-row { min-height: 54px; }
+      #minimax-plan textarea { min-height: 177px; }
+      #minimax-plan .dock { gap: 6px; padding: 8px; }
+      #minimax-plan .dock button {
+        width: 116px;
+        height: 81px;
+        grid-template-rows: 24px minmax(0, 1fr);
+        font-size: 15px;
+        white-space: nowrap;
+      }
       #minimax-plan .icon-btn,
       #minimax-plan .task-cancel,
       #minimax-plan .task-result,
       #minimax-plan .asset-remove { min-height: 0; }
-      #minimax-plan .icon-btn { width: 48px; height: 48px; }
-      #minimax-plan .task-card { padding: 16px; }
-      #minimax-plan .task-thumbnail { width: 58px; height: 58px; }
+      #minimax-plan .icon-btn { width: 36px; height: 36px; }
+      #minimax-plan .task-card { padding: 12px; }
+      #minimax-plan .task-thumbnail { width: 52px; height: 52px; }
       #minimax-plan .asset-caption,
       #minimax-plan .asset-number,
-      #minimax-plan .mention-menu small { font-size: 16px; }
-      #minimax-plan .preview-copy .preview-title { font-size: 34px; }
-      #minimax-plan .preview-copy .preview-message { font-size: 20px; }
-      #minimax-plan .canvas-status span { font-size: 18px; }
+      #minimax-plan .mention-menu small { font-size: 12px; }
+      #minimax-plan .preview-copy .preview-title { font-size: 26px; }
+      #minimax-plan .preview-copy .preview-message { font-size: 15px; }
+      #minimax-plan .canvas-status span { font-size: 14px; }
       #minimax-plan .app {
         width: 100%;
         height: 100dvh;
         min-height: 520px;
       }
     }
-    @media (min-width: 2000px), (min-width: 1600px) and (min-resolution: 144dpi) {
+    @media (min-width: 2000px) and (min-height: 900px) {
       #minimax-plan {
         --mm-gap: 20px;
       }
@@ -2264,6 +2289,10 @@
                 优化提示词</button
               ><span class="subtitle prompt-count">0 字</span>
             </div>
+            <div class="workbench-generate-footer">
+              <button class="primary generate" type="button">开始生成</button>
+              <p class="subtitle preflight-state">提交时执行资源检查</p>
+            </div>
           </div>
         </aside>
         <main class="canvas">
@@ -2383,12 +2412,6 @@
                   Turbo 模式固定使用 8
                   Steps。切换其他加速方案后，采样步数输入才会生效。
                 </div>
-              </div>
-              <div class="generate-footer">
-                <button class="primary generate" type="button">开始生成</button>
-                <p class="subtitle preflight-state">
-                  提交时执行资源检查
-                </p>
               </div>
             </div>
             <div class="right-pane" data-right-pane="tasks">

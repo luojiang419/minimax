@@ -68,6 +68,14 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("#minimax-plan .work-image video", html)
         self.assertIn("object-fit: contain;", html)
 
+    def test_high_resolution_layout_has_readable_density(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+
+        self.assertIn("@media (min-width: 2000px), (min-width: 1600px) and (min-resolution: 144dpi)", html)
+        self.assertIn("grid-template-columns: 360px minmax(720px, 1fr) 370px;", html)
+        self.assertIn("max-width: 1440px;", html)
+        self.assertIn("font-size: 30px;", html)
+
     def test_work_viewer_binds_real_media_controls(self) -> None:
         html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")

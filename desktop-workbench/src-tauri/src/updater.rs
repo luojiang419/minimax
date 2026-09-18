@@ -10,6 +10,10 @@ use std::{
 use tauri::AppHandle;
 
 const PREFIX: &str = "MiniMax-H3-Workbench-Setup-";
+const MODELSCOPE_MANIFEST: &str =
+    "https://modelscope.cn/models/luojiang419/minimaxh3/resolve/master/updates/latest.json";
+const GITHUB_LATEST: &str =
+    "https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -22,9 +26,12 @@ pub struct UpdateSettings {
 
 impl Default for UpdateSettings {
     fn default() -> Self {
-        Self { policy: "automatic".into(), network_mode: "automaticProxy".into(),
+        Self {
+            policy: "automatic".into(),
+            network_mode: "automaticProxy".into(),
             manual_proxy_url: "http://127.0.0.1:7890".into(),
-            release_url: "https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest".into() }
+            release_url: MODELSCOPE_MANIFEST.into(),
+        }
     }
 }
 
@@ -47,6 +54,22 @@ struct Asset {
     size: u64,
     #[serde(default)]
     digest: String,
+}
+
+#[derive(Deserialize)]
+struct UpdateManifest {
+    version: String,
+    #[serde(default)]
+    notes: String,
+    asset: ManifestAsset,
+}
+
+#[derive(Deserialize)]
+struct ManifestAsset {
+    name: String,
+    url: String,
+    size: u64,
+    sha256: String,
 }
 
 #[derive(Serialize)]
@@ -86,14 +109,8 @@ fn validate(settings: &UpdateSettings) -> Result<(), String> {
     if settings.network_mode == "manualProxy" {
         ureq::Proxy::new(&settings.manual_proxy_url).map_err(|_| "手动代理地址无效".to_string())?;
     }
-    if !settings.release_url.is_empty()
-        && (!settings
-            .release_url
-            .starts_with("https://api.github.com/repos/")
-            || !settings.release_url.ends_with("/releases/latest")
-            || settings.release_url.contains(['?', '#', '@']))
-    {
-        return Err("更新源必须是 GitHub Release API 的 HTTPS 地址".into());
+    if !settings.release_url.is_empty() && !valid_source_url(&settings.release_url) {
+        return Err("更新源必须是 ModelScope 清单或 GitHub Release API 的 HTTPS 地址".into());
     }
     Ok(())
 }
@@ -105,8 +122,31 @@ pub fn load() -> UpdateSettings {
     fs::read(path.join("settings.json"))
         .ok()
         .and_then(|v| serde_json::from_slice::<UpdateSettings>(&v).ok())
+        .map(migrate_legacy_source)
         .filter(|s| validate(s).is_ok())
         .unwrap_or_default()
+}
+
+fn migrate_legacy_source(mut settings: UpdateSettings) -> UpdateSettings {
+    if settings.release_url == GITHUB_LATEST {
+        settings.release_url = MODELSCOPE_MANIFEST.into();
+    }
+    settings
+}
+
+fn valid_source_url(url: &str) -> bool {
+    if url.contains(['?', '#', '@']) {
+        return false;
+    }
+    (url.starts_with("https://api.github.com/repos/") && url.ends_with("/releases/latest"))
+        || (url.starts_with("https://modelscope.cn/models/")
+            && url.ends_with("/updates/latest.json"))
+}
+
+fn valid_download_url(url: &str) -> bool {
+    !url.contains(['#', '@'])
+        && (url.starts_with("https://github.com/")
+            || (url.starts_with("https://modelscope.cn/models/") && url.contains("/resolve/")))
 }
 
 #[tauri::command]
@@ -179,53 +219,83 @@ fn release(settings: &UpdateSettings) -> Result<(Release, Asset, String, ureq::A
         return Err("请先配置公开更新源".into());
     }
     let mut last = String::new();
-    for agent in agents(settings)? {
-        let response = agent
-            .get(&settings.release_url)
-            .set("User-Agent", "MiniMax-H3-Workbench")
-            .call();
-        let Ok(response) = response else {
-            last = response.err().unwrap().to_string();
-            continue;
-        };
-        let Ok(release) = response.into_json::<Release>() else {
-            last = "更新源返回数据无效".into();
-            continue;
-        };
-        if release.draft || release.prerelease {
-            return Err("最新 Release 不是正式版本".into());
+    let mut sources = vec![settings.release_url.clone()];
+    if settings.release_url != GITHUB_LATEST {
+        sources.push(GITHUB_LATEST.into());
+    }
+    for source in sources {
+        for agent in agents(settings)? {
+            let response = agent
+                .get(&source)
+                .set("User-Agent", "MiniMax-H3-Workbench")
+                .call();
+            let Ok(response) = response else {
+                last = response.err().unwrap().to_string();
+                continue;
+            };
+            let Ok(bytes) = response
+                .into_reader()
+                .bytes()
+                .collect::<Result<Vec<_>, _>>()
+            else {
+                last = "读取更新源失败".into();
+                continue;
+            };
+            let Ok(release) = parse_release(&source, &bytes) else {
+                last = "更新源返回数据无效".into();
+                continue;
+            };
+            if release.draft || release.prerelease {
+                return Err("最新 Release 不是正式版本".into());
+            }
+            let version = release.tag_name.trim_start_matches('v').to_string();
+            if parse_version(&version).is_none() {
+                return Err("Release 版本格式无效".into());
+            }
+            let name = format!("{PREFIX}{version}.exe");
+            let Some(asset) = release.assets.iter().find(|a| a.name == name) else {
+                return Err(format!("Release 缺少安装包 {name}"));
+            };
+            let digest = asset
+                .digest
+                .strip_prefix("sha256:")
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("Release 安装包缺少 SHA-256 digest".into());
+            }
+            if !valid_download_url(&asset.browser_download_url) {
+                return Err("安装包下载地址无效".into());
+            }
+            let selected = Asset {
+                name: asset.name.clone(),
+                browser_download_url: asset.browser_download_url.clone(),
+                size: asset.size,
+                digest: asset.digest.clone(),
+            };
+            return Ok((release, selected, digest, agent));
         }
-        let version = release.tag_name.trim_start_matches('v').to_string();
-        if parse_version(&version).is_none() {
-            return Err("Release 版本格式无效".into());
-        }
-        let name = format!("{PREFIX}{version}.exe");
-        let Some(asset) = release.assets.iter().find(|a| a.name == name) else {
-            return Err(format!("Release 缺少安装包 {name}"));
-        };
-        let digest = asset
-            .digest
-            .strip_prefix("sha256:")
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("Release 安装包缺少 SHA-256 digest".into());
-        }
-        if !asset
-            .browser_download_url
-            .starts_with("https://github.com/")
-        {
-            return Err("安装包下载地址无效".into());
-        }
-        let selected = Asset {
-            name: asset.name.clone(),
-            browser_download_url: asset.browser_download_url.clone(),
-            size: asset.size,
-            digest: asset.digest.clone(),
-        };
-        return Ok((release, selected, digest, agent));
     }
     Err(format!("无法连接更新源：{last}"))
+}
+
+fn parse_release(source: &str, bytes: &[u8]) -> Result<Release, serde_json::Error> {
+    if source.starts_with("https://api.github.com/") {
+        return serde_json::from_slice(bytes);
+    }
+    let manifest: UpdateManifest = serde_json::from_slice(bytes)?;
+    Ok(Release {
+        tag_name: format!("v{}", manifest.version),
+        body: manifest.notes,
+        draft: false,
+        prerelease: false,
+        assets: vec![Asset {
+            name: manifest.asset.name,
+            browser_download_url: manifest.asset.url,
+            size: manifest.asset.size,
+            digest: format!("sha256:{}", manifest.asset.sha256),
+        }],
+    })
 }
 
 pub(crate) fn parse_version(value: &str) -> Option<(u32, u32, u32)> {
@@ -343,9 +413,28 @@ mod tests {
     }
 
     #[test]
-    fn update_source_rejects_non_github_api_urls() {
+    fn update_source_rejects_untrusted_urls() {
         let mut settings = UpdateSettings::default();
         settings.release_url = "http://api.github.com/repos/example/releases/latest".into();
         assert!(validate(&settings).is_err());
+    }
+
+    #[test]
+    fn modelscope_manifest_is_normalized() {
+        let json = br#"{"version":"0.4.8","notes":"test","asset":{"name":"MiniMax-H3-Workbench-Setup-0.4.8.exe","url":"https://modelscope.cn/models/luojiang419/minimaxh3/resolve/master/updates/releases/0.4.8/MiniMax-H3-Workbench-Setup-0.4.8.exe","size":42,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
+        let release = parse_release(MODELSCOPE_MANIFEST, json).unwrap();
+        assert_eq!(release.tag_name, "v0.4.8");
+        assert_eq!(release.assets[0].size, 42);
+        assert!(valid_download_url(&release.assets[0].browser_download_url));
+    }
+
+    #[test]
+    fn legacy_default_moves_to_modelscope() {
+        let mut settings = UpdateSettings::default();
+        settings.release_url = GITHUB_LATEST.into();
+        assert_eq!(
+            migrate_legacy_source(settings).release_url,
+            MODELSCOPE_MANIFEST
+        );
     }
 }

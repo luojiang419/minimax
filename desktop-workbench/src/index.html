@@ -589,6 +589,17 @@
       height: 100%;
       object-fit: contain;
       background: var(--mm-preview);
+      transform-origin: center;
+      will-change: transform;
+    }
+    #minimax-plan .media-viewport { cursor: zoom-in; }
+    #minimax-plan .media-viewport.is-zoomed { cursor: grab; }
+    #minimax-plan .media-viewport.is-panning { cursor: grabbing; }
+    #minimax-plan .preview-download {
+      position: absolute;
+      z-index: 3;
+      top: 12px;
+      right: 12px;
     }
     #minimax-plan .preview.is-welcome,
     #minimax-plan .preview.is-loading {
@@ -1227,6 +1238,8 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
+      transform-origin: center;
+      will-change: transform;
     }
     #minimax-plan .fullscreen-stage .play {
       width: 64px;
@@ -1236,7 +1249,7 @@
     }
     #minimax-plan .player-controls {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-columns: auto minmax(0, 1fr) auto auto auto;
       align-items: center;
       gap: 12px;
       margin-top: 12px;
@@ -1360,6 +1373,15 @@
     }
     #minimax-plan .setting-control .secondary {
       white-space: nowrap;
+    }
+    #minimax-plan .player-tool {
+      min-width: 34px;
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      color: #fff;
+      background: #1e1f1f;
     }
     #minimax-plan [data-setting-pane="update"] .setting input,
     #minimax-plan [data-setting-pane="update"] .setting select {
@@ -1985,8 +2007,9 @@
           </div>
         </aside>
         <main class="canvas">
-          <div class="preview is-welcome">
+          <div class="preview media-viewport is-welcome">
             <video class="preview-media" controls playsinline hidden></video>
+            <button class="secondary preview-download" type="button" hidden>下载视频</button>
             <div class="preview-copy">
               <span class="play">▶</span><span class="preview-spinner" aria-hidden="true"></span
               ><strong class="preview-title">Minimax H3 导演工作台</strong
@@ -2562,6 +2585,23 @@
               </div>
               <div class="setting">
                 <div>
+                  <strong>作品下载方式</strong>
+                  <small>手动保存每次选择路径；快速保存直接写入指定目录</small>
+                </div>
+                <select class="storage-download-mode" aria-label="作品下载方式">
+                  <option value="manual">手动保存</option>
+                  <option value="quick">快速保存</option>
+                </select>
+              </div>
+              <div class="setting storage-download-directory-setting" hidden>
+                <div>
+                  <strong>快速保存目录</strong>
+                  <small class="storage-download-directory">尚未选择目录</small>
+                </div>
+                <button class="secondary storage-pick-download-directory" type="button">选择目录</button>
+              </div>
+              <div class="setting">
+                <div>
                   <strong>任务数据库</strong
                   ><small class="storage-database-path">正在读取 SQLite 任务数据库状态</small>
                 </div>
@@ -2761,7 +2801,7 @@
         ×
       </button>
       <div class="fullscreen-player">
-        <div class="fullscreen-stage">
+        <div class="fullscreen-stage media-viewport">
           <span class="play player-stage-toggle">▶</span>
         </div>
         <div class="player-controls">
@@ -2775,6 +2815,8 @@
             value="0"
             aria-label="播放进度"
           /><span class="player-time">00:00 / 00:00</span>
+          <button class="player-tool player-reset-view" type="button" aria-label="复位画面" title="复位画面">↺</button>
+          <button class="player-tool player-download" type="button">下载</button>
         </div>
         <p class="player-title">未选择作品</p>
       </div>

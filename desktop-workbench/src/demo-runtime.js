@@ -41,6 +41,8 @@ const runtime = {
   currentJob: localStorage.getItem("minimax-current-job") || "",
   selectedWork: null,
   playerMedia: null,
+  previewWork: null,
+  mediaViews: new WeakMap(),
   previewJobId: "",
   taskSignature: "",
   tasksLoading: false,
@@ -167,8 +169,11 @@ function formatElapsedSeconds(seconds) {
 
 function setPreview(title, message, progress = 0, options = {}) {
   const media = qs(".preview-media");
+  resetMediaView(qs(".preview"));
   if (media.getAttribute('src')) releaseMedia(media);
   media.hidden = true;
+  runtime.previewWork = null;
+  qs(".preview-download").hidden = true;
   qs(".preview-copy").hidden = false;
   const preview = qs(".preview");
   const loading = Boolean(options.loading);
@@ -205,11 +210,14 @@ function playTaskInPreview(job) {
   const media = qs(".preview-media");
   const src = `${API}${job.output}`;
   runtime.previewJobId = job.id;
+  runtime.previewWork = job;
+  resetMediaView(qs(".preview"));
   qs(".preview").classList.remove("is-loading", "is-welcome");
   qs(".preview-copy").classList.remove("is-loading");
   qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
   media.hidden = false;
+  qs(".preview-download").hidden = false;
   if (media.getAttribute("src") !== src) media.src = src;
   if (!media.dataset.aspectRatioBound) {
     media.dataset.aspectRatioBound = "1";
@@ -594,6 +602,7 @@ function openPlayer(work = runtime.selectedWork) {
   const stage = qs(".fullscreen-stage");
   releaseMedia(runtime.playerMedia);
   const media = createWorkMedia(work);
+  resetMediaView(stage);
   stage.replaceChildren(media, qs(".player-stage-toggle"));
   runtime.playerMedia = media;
   qs(".player-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
@@ -622,6 +631,7 @@ function closePlayer() {
   qs(".player-modal").classList.remove("open");
   const stageToggle = qs(".player-stage-toggle");
   const stage = qs(".fullscreen-stage");
+  resetMediaView(stage);
   stage.style.aspectRatio = "";
   qs(".fullscreen-player").style.width = "";
   stage.replaceChildren(stageToggle);
@@ -639,6 +649,77 @@ function selectWork(work, card) {
   qs('[data-work-detail="spec"]').textContent = `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
   qs('[data-work-detail="mode"]').textContent = work.mode || "--";
   qs('[data-work-detail="elapsed"]').textContent = formatElapsedSeconds(work.elapsed_seconds) || "--";
+}
+
+function resetMediaView(viewport) {
+  if (!viewport) return;
+  const media = viewport.querySelector("video, img");
+  if (media) media.style.transform = "";
+  runtime.mediaViews.delete(viewport);
+  viewport.classList.remove("is-zoomed", "is-panning");
+}
+
+function applyMediaView(viewport) {
+  const media = viewport.querySelector("video:not([hidden]), img:not([hidden])");
+  const view = runtime.mediaViews.get(viewport);
+  if (!media || !view) return;
+  media.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  viewport.classList.toggle("is-zoomed", view.scale > 1 || view.x !== 0 || view.y !== 0);
+}
+
+function bindMediaViewport(viewport) {
+  runtime.mediaViews.set(viewport, { scale: 1, x: 0, y: 0 });
+  viewport.addEventListener("wheel", (event) => {
+    const media = viewport.querySelector("video:not([hidden]), img:not([hidden])");
+    if (!media) return;
+    event.preventDefault();
+    const view = runtime.mediaViews.get(viewport) || { scale: 1, x: 0, y: 0 };
+    const nextScale = Math.max(1, Math.min(5, view.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    const bounds = viewport.getBoundingClientRect();
+    const px = event.clientX - bounds.left - bounds.width / 2;
+    const py = event.clientY - bounds.top - bounds.height / 2;
+    view.x = px - ((px - view.x) * nextScale) / view.scale;
+    view.y = py - ((py - view.y) * nextScale) / view.scale;
+    view.scale = nextScale;
+    if (nextScale === 1) view.x = view.y = 0;
+    runtime.mediaViews.set(viewport, view);
+    applyMediaView(viewport);
+  }, { passive: false });
+  viewport.addEventListener("mousedown", (event) => {
+    if (event.button !== 1 || !viewport.querySelector("video:not([hidden]), img:not([hidden])")) return;
+    event.preventDefault();
+    const view = runtime.mediaViews.get(viewport) || { scale: 1, x: 0, y: 0 };
+    const origin = { clientX: event.clientX, clientY: event.clientY, x: view.x, y: view.y };
+    viewport.classList.add("is-panning");
+    const move = (moveEvent) => {
+      view.x = origin.x + moveEvent.clientX - origin.clientX;
+      view.y = origin.y + moveEvent.clientY - origin.clientY;
+      runtime.mediaViews.set(viewport, view);
+      applyMediaView(viewport);
+    };
+    const stop = () => {
+      viewport.classList.remove("is-panning");
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", stop);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", stop, { once: true });
+  });
+  viewport.addEventListener("auxclick", (event) => { if (event.button === 1) event.preventDefault(); });
+}
+
+function activePlaybackVideo() {
+  if (qs(".player-modal").classList.contains("open") && runtime.playerMedia instanceof HTMLVideoElement) return runtime.playerMedia;
+  const preview = qs(".preview-media");
+  return runtime.page === "workbench" && !preview.hidden ? preview : null;
+}
+
+async function toggleActivePlayback() {
+  const media = activePlaybackVideo();
+  if (!media) return;
+  if (media.paused) await media.play();
+  else media.pause();
+  if (media === runtime.playerMedia) updatePlayerState();
 }
 
 async function editSelectedWork() {
@@ -664,6 +745,15 @@ function bindWorkViewer() {
   qs(".large-preview").addEventListener("click", () => openPlayer());
   qs(".player-toggle").addEventListener("click", toggle);
   qs(".player-stage-toggle").addEventListener("click", toggle);
+  bindMediaViewport(qs(".fullscreen-stage"));
+  bindMediaViewport(qs(".preview"));
+  qs(".player-reset-view").addEventListener("click", () => resetMediaView(qs(".fullscreen-stage")));
+  qs(".player-download").addEventListener("click", () => {
+    if (runtime.selectedWork) downloadWork(runtime.selectedWork).catch(notifyError);
+  });
+  qs(".preview-download").addEventListener("click", () => {
+    if (runtime.previewWork) downloadWork(runtime.previewWork).catch(notifyError);
+  });
   qs(".player-progress").addEventListener("input", (event) => {
     const media = runtime.playerMedia;
     if (!(media instanceof HTMLVideoElement) || !Number.isFinite(media.duration)) return;
@@ -697,9 +787,11 @@ function bindWorkViewer() {
       if (playerModal.classList.contains("open")) closePlayer();
       if (promptModal.classList.contains("open")) promptModal.classList.remove("open");
     }
-    if (event.code === "Space" && playerModal.classList.contains("open")) {
+    const target = event.target;
+    const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+    if (event.code === "Space" && !event.repeat && !editing && activePlaybackVideo()) {
       event.preventDefault();
-      toggle();
+      void toggleActivePlayback().catch(() => {});
     }
   });
   window.addEventListener("resize", () => {
@@ -1068,9 +1160,10 @@ async function loadStorageSettings() {
     qs(".install-directory-state").textContent = `识别失败：${error.message || error}`;
   }
   try {
-    const [paths, cache] = await Promise.all([invoke("storage_paths"), invoke("reference_image_cache_status")]);
+    const [paths, cache, settings] = await Promise.all([invoke("storage_paths"), invoke("reference_image_cache_status"), invoke("get_panel_settings")]);
     qs(".storage-output-path").textContent = paths.output;
     qs(".storage-database-path").textContent = paths.database;
+    renderDownloadSettings(settings);
     const stale = cache.buckets?.find((bucket) => bucket.id === "h3-refs-stale");
     const copy = qs(".storage-clear-refs").parentElement.querySelector("small");
     if (stale && copy) copy.textContent = `${stale.file_count} 个未引用文件，可释放 ${formatBytes(stale.size_bytes)}`;
@@ -1085,6 +1178,14 @@ function renderInstallDirectory(status) {
   qs(".install-directory-state").textContent = status.path
     ? status.source === "manual" ? "手动绑定" : "自动识别"
     : "未找到安装目录";
+}
+
+function renderDownloadSettings(settings) {
+  runtime.settings = settings;
+  qs(".storage-download-mode").value = settings.download_mode;
+  const quick = settings.download_mode === "quick";
+  qs(".storage-download-directory-setting").hidden = !quick;
+  qs(".storage-download-directory").textContent = settings.download_directory || "尚未选择目录";
 }
 
 function showInstallCandidates(paths) {
@@ -1190,6 +1291,12 @@ function bindRemainingSettings() {
   });
 
   qs(".storage-open-output").addEventListener("click", () => invoke("open_generated_directory"));
+  qs(".storage-download-mode").addEventListener("change", async (event) => {
+    renderDownloadSettings(await invoke("set_download_mode", { mode: event.currentTarget.value }));
+  });
+  qs(".storage-pick-download-directory").addEventListener("click", async () => {
+    renderDownloadSettings(await invoke("pick_download_directory"));
+  });
   qs(".storage-open-data").addEventListener("click", () => invoke("open_data_directory"));
   qs(".storage-clear-refs").addEventListener("click", async () => {
     if (!window.confirm("仅删除没有被作品或任务引用的参考图片，是否继续？")) return;
@@ -1512,10 +1619,15 @@ setInterval(() => {
 }, 5200);
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
 async function downloadWork(work) {
-  const response = await fetch(`${API}${work.output}`, {signal:AbortSignal.timeout(120000)});
-  if (!response.ok) throw new Error(`下载失败 (${response.status})`);
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a');
-  link.href = url; link.download = work.filename || decodeURIComponent(work.output.split('/').pop());
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  if (runtime.settings?.download_mode === "quick" && !runtime.settings.download_directory) {
+    renderDownloadSettings(await invoke("pick_download_directory"));
+    if (!runtime.settings.download_directory) return;
+  }
+  const sourceFilename = decodeURIComponent(String(work.output || "").split('/').pop());
+  if (!sourceFilename) throw new Error("作品文件名无效");
+  const result = await invoke("download_work", {
+    sourceFilename,
+    suggestedFilename: work.filename || sourceFilename,
+  });
+  if (result.saved) window.alert(`作品已保存到：\n${result.path}`);
 }

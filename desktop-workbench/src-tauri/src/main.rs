@@ -27,6 +27,8 @@ const WEB_URL: &str = "http://127.0.0.1:7860";
 const COMFY_URL: &str = "http://127.0.0.1:8188";
 const CLOSE_TO_TRAY: &str = "minimize_to_tray";
 const CLOSE_AND_STOP: &str = "stop_service_and_exit";
+const DOWNLOAD_MANUAL: &str = "manual";
+const DOWNLOAD_QUICK: &str = "quick";
 
 struct ManagedService {
     child: Option<Child>,
@@ -210,6 +212,8 @@ struct PanelSettings {
     reduce_motion: bool,
     nsfw_enabled: bool,
     nsfw_profile: String,
+    download_mode: String,
+    download_directory: String,
     #[serde(alias = "vram_headroom_gb")]
     vram_reserve_gb: f64,
 }
@@ -228,9 +232,17 @@ impl Default for PanelSettings {
             reduce_motion: false,
             nsfw_enabled: false,
             nsfw_profile: "aftermidnight".to_string(),
+            download_mode: DOWNLOAD_MANUAL.to_string(),
+            download_directory: String::new(),
             vram_reserve_gb: 2.0,
         }
     }
+}
+
+#[derive(Serialize)]
+struct DownloadResult {
+    saved: bool,
+    path: String,
 }
 
 type ServiceState = Arc<Mutex<ManagedService>>;
@@ -1309,6 +1321,122 @@ fn project_root() -> Result<PathBuf, String> {
     Err("未找到旧版 MiniMax H3 安装目录，请选择原控制面板的安装目录".to_string())
 }
 
+fn valid_download_mode(value: &str) -> bool {
+    matches!(value, DOWNLOAD_MANUAL | DOWNLOAD_QUICK)
+}
+
+#[tauri::command]
+fn set_download_mode(
+    mode: String,
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    if !valid_download_mode(&mode) {
+        return Err("未知下载保存方式".to_string());
+    }
+    update_settings(settings, |next| next.download_mode = mode)
+}
+
+#[tauri::command]
+fn pick_download_directory(
+    settings: tauri::State<SettingsState>,
+) -> Result<PanelSettings, String> {
+    let current = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?
+        .download_directory
+        .clone();
+    let mut dialog = rfd::FileDialog::new().set_title("选择作品快速保存目录");
+    if !current.is_empty() {
+        dialog = dialog.set_directory(current);
+    }
+    let Some(path) = dialog.pick_folder() else {
+        return get_panel_settings(settings);
+    };
+    let text = path.to_string_lossy().to_string();
+    update_settings(settings, |next| next.download_directory = text)
+}
+
+fn available_download_path(directory: &Path, filename: &str) -> PathBuf {
+    let requested = directory.join(filename);
+    if !requested.exists() {
+        return requested;
+    }
+    let path = Path::new(filename);
+    let stem = path.file_stem().and_then(|value| value.to_str()).unwrap_or("作品");
+    let extension = path.extension().and_then(|value| value.to_str());
+    for index in 1..10_000 {
+        let candidate = match extension {
+            Some(value) => directory.join(format!("{stem} ({index}).{value}")),
+            None => directory.join(format!("{stem} ({index})")),
+        };
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    directory.join(format!("{stem}-{}", now_ms()))
+}
+
+fn download_work_blocking(
+    source_filename: String,
+    suggested_filename: String,
+    settings: PanelSettings,
+) -> Result<DownloadResult, String> {
+    let source_name = Path::new(&source_filename)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "作品源文件名无效".to_string())?;
+    let save_name = Path::new(&suggested_filename)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .unwrap_or(source_name);
+    let source = project_root()?.join("outputs").join("web").join(source_name);
+    if !source.is_file() {
+        return Err(format!("作品文件不存在：{}", source.display()));
+    }
+
+    let destination = if settings.download_mode == DOWNLOAD_QUICK {
+        if settings.download_directory.is_empty() {
+            return Err("请先在设置中选择快速保存目录".to_string());
+        }
+        let directory = PathBuf::from(&settings.download_directory);
+        fs::create_dir_all(&directory).map_err(|err| format!("创建快速保存目录失败：{err}"))?;
+        available_download_path(&directory, save_name)
+    } else {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("保存作品")
+            .set_file_name(save_name)
+            .save_file()
+        else {
+            return Ok(DownloadResult { saved: false, path: String::new() });
+        };
+        path
+    };
+
+    fs::copy(&source, &destination).map_err(|err| format!("保存作品失败：{err}"))?;
+    Ok(DownloadResult {
+        saved: true,
+        path: destination.to_string_lossy().to_string(),
+    })
+}
+
+#[tauri::command]
+async fn download_work(
+    source_filename: String,
+    suggested_filename: String,
+    settings: tauri::State<'_, SettingsState>,
+) -> Result<DownloadResult, String> {
+    let settings = settings
+        .lock()
+        .map_err(|_| "设置状态锁定失败".to_string())?
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        download_work_blocking(source_filename, suggested_filename, settings)
+    })
+    .await
+    .map_err(|err| format!("下载任务异常结束：{err}"))?
+}
+
 fn resolve_install_candidates(selected: &Path) -> Result<Vec<PathBuf>, String> {
     let selected = display_install_path(fs::canonicalize(selected).map_err(|_| "所选目录不存在".to_string())?);
     if !selected.is_dir() {
@@ -1555,6 +1683,9 @@ fn load_settings() -> PanelSettings {
     if !valid_nsfw_profile(&settings.nsfw_profile) {
         settings.nsfw_profile = PanelSettings::default().nsfw_profile;
     }
+    if !valid_download_mode(&settings.download_mode) {
+        settings.download_mode = DOWNLOAD_MANUAL.to_string();
+    }
     if settings.close_behavior == CLOSE_TO_TRAY || settings.close_behavior == CLOSE_AND_STOP {
         settings
     } else {
@@ -1793,6 +1924,9 @@ fn main() {
             open_generated_directory,
             open_data_directory,
             storage_paths,
+            set_download_mode,
+            pick_download_directory,
+            download_work,
             inspect_install_directory,
             pick_install_directory,
             detect_install_directories,
@@ -1961,6 +2095,29 @@ mod tests {
         assert!(!settings.nsfw_enabled);
         assert_eq!(settings.nsfw_profile, "aftermidnight");
         assert_eq!(settings.vram_reserve_gb, 2.0);
+        assert_eq!(settings.download_mode, DOWNLOAD_MANUAL);
+        assert!(settings.download_directory.is_empty());
+    }
+
+    #[test]
+    fn quick_download_keeps_existing_files() {
+        let directory = std::env::temp_dir().join(format!(
+            "minimax-download-path-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("work.mp4"), "original").unwrap();
+        fs::write(directory.join("work (1).mp4"), "first copy").unwrap();
+        assert_eq!(
+            available_download_path(&directory, "work.mp4"),
+            directory.join("work (2).mp4")
+        );
+        assert_eq!(
+            available_download_path(&directory, "new.mp4"),
+            directory.join("new.mp4")
+        );
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

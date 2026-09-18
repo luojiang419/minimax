@@ -81,6 +81,26 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("media.naturalWidth", runtime)
         self.assertIn("fitPlayerToMedia();", runtime)
         self.assertIn("bindWorkViewer();", runtime)
+        self.assertIn('class="player-tool player-download"', html)
+        self.assertIn('bindMediaViewport(qs(".fullscreen-stage"))', runtime)
+        self.assertIn('bindMediaViewport(qs(".preview"))', runtime)
+        self.assertIn('event.button !== 1', runtime)
+        self.assertIn('event.deltaY < 0', runtime)
+        self.assertIn('activePlaybackVideo()', runtime)
+
+    def test_download_uses_native_save_policy(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+        rust = WORKBENCH_TAURI.read_text(encoding="utf-8")
+
+        self.assertIn('class="storage-download-mode"', html)
+        self.assertIn('storage-pick-download-directory', html)
+        self.assertIn('invoke("download_work"', runtime)
+        self.assertNotIn("URL.createObjectURL(await response.blob())", runtime)
+        self.assertIn("fn set_download_mode(", rust)
+        self.assertIn("fn pick_download_directory(", rust)
+        self.assertIn("async fn download_work(", rust)
+        self.assertIn("available_download_path", rust)
 
     def test_windows_launchers_expose_the_api_to_other_hosts(self) -> None:
         for path in (WORKBENCH_TAURI, CONTROL_PANEL_TAURI):

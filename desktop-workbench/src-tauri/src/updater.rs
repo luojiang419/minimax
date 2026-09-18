@@ -28,7 +28,7 @@ impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
             policy: "automatic".into(),
-            network_mode: "automaticProxy".into(),
+            network_mode: "direct".into(),
             manual_proxy_url: "http://127.0.0.1:7890".into(),
             release_url: MODELSCOPE_MANIFEST.into(),
         }
@@ -109,9 +109,6 @@ fn validate(settings: &UpdateSettings) -> Result<(), String> {
     if settings.network_mode == "manualProxy" {
         ureq::Proxy::new(&settings.manual_proxy_url).map_err(|_| "手动代理地址无效".to_string())?;
     }
-    if !settings.release_url.is_empty() && !valid_source_url(&settings.release_url) {
-        return Err("更新源必须是 ModelScope 清单或 GitHub Release API 的 HTTPS 地址".into());
-    }
     Ok(())
 }
 
@@ -122,25 +119,17 @@ pub fn load() -> UpdateSettings {
     fs::read(path.join("settings.json"))
         .ok()
         .and_then(|v| serde_json::from_slice::<UpdateSettings>(&v).ok())
-        .map(migrate_legacy_source)
+        .map(use_builtin_source)
         .filter(|s| validate(s).is_ok())
         .unwrap_or_default()
 }
 
-fn migrate_legacy_source(mut settings: UpdateSettings) -> UpdateSettings {
-    if settings.release_url == GITHUB_LATEST {
-        settings.release_url = MODELSCOPE_MANIFEST.into();
+fn use_builtin_source(mut settings: UpdateSettings) -> UpdateSettings {
+    settings.release_url = MODELSCOPE_MANIFEST.into();
+    if settings.network_mode == "automaticProxy" {
+        settings.network_mode = "direct".into();
     }
     settings
-}
-
-fn valid_source_url(url: &str) -> bool {
-    if url.contains(['?', '#', '@']) {
-        return false;
-    }
-    (url.starts_with("https://api.github.com/repos/") && url.ends_with("/releases/latest"))
-        || (url.starts_with("https://modelscope.cn/models/")
-            && url.ends_with("/updates/latest.json"))
 }
 
 fn valid_download_url(url: &str) -> bool {
@@ -156,6 +145,7 @@ pub fn get_update_settings() -> UpdateSettings {
 
 #[tauri::command]
 pub fn save_update_settings(settings: UpdateSettings) -> Result<UpdateSettings, String> {
+    let settings = use_builtin_source(settings);
     validate(&settings)?;
     let dir = directory()?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -196,18 +186,18 @@ fn agents(settings: &UpdateSettings) -> Result<Vec<ureq::Agent>, String> {
         _ => {}
     }
     let mut result = Vec::new();
+    if settings.network_mode != "manualProxy" {
+        result.push(
+            ureq::AgentBuilder::new()
+                .timeout(Duration::from_secs(30))
+                .build(),
+        );
+    }
     for proxy in proxies {
         result.push(
             ureq::AgentBuilder::new()
                 .timeout(Duration::from_secs(30))
                 .proxy(ureq::Proxy::new(&proxy).map_err(|e| e.to_string())?)
-                .build(),
-        );
-    }
-    if settings.network_mode != "manualProxy" {
-        result.push(
-            ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(30))
                 .build(),
         );
     }
@@ -413,28 +403,37 @@ mod tests {
     }
 
     #[test]
-    fn update_source_rejects_untrusted_urls() {
+    fn update_source_is_always_builtin() {
         let mut settings = UpdateSettings::default();
         settings.release_url = "http://api.github.com/repos/example/releases/latest".into();
-        assert!(validate(&settings).is_err());
+        let settings = use_builtin_source(settings);
+        assert_eq!(settings.release_url, MODELSCOPE_MANIFEST);
+        assert!(validate(&settings).is_ok());
+    }
+
+    #[test]
+    fn hidden_source_can_be_omitted_by_frontend() {
+        let settings: UpdateSettings = serde_json::from_str(
+            r#"{"policy":"manual","networkMode":"direct","manualProxyUrl":""}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.release_url, MODELSCOPE_MANIFEST);
     }
 
     #[test]
     fn modelscope_manifest_is_normalized() {
-        let json = br#"{"version":"0.4.10","notes":"test","asset":{"name":"MiniMax-H3-Workbench-Setup-0.4.10.exe","url":"https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.10/MiniMax-H3-Workbench-Setup-0.4.10.exe","size":42,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
+        let json = br#"{"version":"0.4.11","notes":"test","asset":{"name":"MiniMax-H3-Workbench-Setup-0.4.11.exe","url":"https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.11/MiniMax-H3-Workbench-Setup-0.4.11.exe","size":42,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
         let release = parse_release(MODELSCOPE_MANIFEST, json).unwrap();
-        assert_eq!(release.tag_name, "v0.4.10");
+        assert_eq!(release.tag_name, "v0.4.11");
         assert_eq!(release.assets[0].size, 42);
         assert!(valid_download_url(&release.assets[0].browser_download_url));
     }
 
     #[test]
-    fn legacy_default_moves_to_modelscope() {
-        let mut settings = UpdateSettings::default();
-        settings.release_url = GITHUB_LATEST.into();
-        assert_eq!(
-            migrate_legacy_source(settings).release_url,
-            MODELSCOPE_MANIFEST
-        );
+    fn direct_download_is_the_default() {
+        assert_eq!(UpdateSettings::default().network_mode, "direct");
+        let mut legacy = UpdateSettings::default();
+        legacy.network_mode = "automaticProxy".into();
+        assert_eq!(use_builtin_source(legacy).network_mode, "direct");
     }
 }

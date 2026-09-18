@@ -1,6 +1,6 @@
 const invoke = window.__TAURI__?.core?.invoke;
 const pick = (selector) => document.querySelector(selector);
-const fields = { policy: pick("#updatePolicy"), networkMode: pick("#updateNetworkMode"), manualProxyUrl: pick("#updateManualProxy"), releaseUrl: pick("#updateReleaseUrl") };
+const fields = { policy: pick("#updatePolicy"), networkMode: pick("#updateNetworkMode"), manualProxyUrl: pick("#updateManualProxy") };
 const state = pick(".update-state");
 const result = pick(".update-result");
 const install = pick(".update-install");
@@ -56,7 +56,7 @@ if (invoke) {
     for (const [key, field] of Object.entries(fields)) field.value = settings[key] || "";
     fields.manualProxyUrl.disabled = fields.networkMode.value !== "manualProxy";
     state.textContent = "已就绪";
-    if (settings.policy === "automatic" && settings.releaseUrl) run(true);
+    if (settings.policy === "automatic") run(true);
   }).catch((error) => show(String(error)));
   for (const field of Object.values(fields)) field.addEventListener("change", save);
   check.addEventListener("click", () => run(true));
@@ -67,7 +67,7 @@ if (invoke) {
   });
   setInterval(async () => {
     const settings = await invoke("get_update_settings").catch(() => null);
-    if (settings?.policy === "automatic" && settings.releaseUrl && !install.hidden) return;
-    if (settings?.policy === "automatic" && settings.releaseUrl) run(true);
+    if (settings?.policy === "automatic" && !install.hidden) return;
+    if (settings?.policy === "automatic") run(true);
   }, 6 * 60 * 60 * 1000);
 }

@@ -1,6 +1,6 @@
 param(
     [string]$OutputPath = "",
-    [string]$ModelScopeRepo = "luojiang419/minimaxh3",
+    [string]$ModelScopeRepo = "jiangjiang419/minimaxh3",
     [string]$ReleaseNotes = ""
 )
 $ErrorActionPreference = "Stop"

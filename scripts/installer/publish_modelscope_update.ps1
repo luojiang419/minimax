@@ -1,5 +1,5 @@
 param(
-    [string]$RepoId = "luojiang419/minimaxh3",
+    [string]$RepoId = "jiangjiang419/minimaxh3",
     [string]$OutputPath = ""
 )
 
@@ -8,7 +8,7 @@ $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $OutputPath) { $OutputPath = Join-Path $Root "release\workbench-upgrade" }
 $ManifestPath = Join-Path $OutputPath "latest.json"
 if (-not (Test-Path -LiteralPath $ManifestPath)) { throw "Manifest missing: $ManifestPath" }
-$Manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
+$Manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $Installer = Join-Path $OutputPath $Manifest.asset.name
 if (-not (Test-Path -LiteralPath $Installer)) { throw "Installer missing: $Installer" }
 

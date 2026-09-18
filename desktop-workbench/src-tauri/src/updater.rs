@@ -11,7 +11,7 @@ use tauri::AppHandle;
 
 const PREFIX: &str = "MiniMax-H3-Workbench-Setup-";
 const MODELSCOPE_MANIFEST: &str =
-    "https://modelscope.cn/models/luojiang419/minimaxh3/resolve/master/updates/latest.json";
+    "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json";
 const GITHUB_LATEST: &str =
     "https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest";
 
@@ -421,9 +421,9 @@ mod tests {
 
     #[test]
     fn modelscope_manifest_is_normalized() {
-        let json = br#"{"version":"0.4.8","notes":"test","asset":{"name":"MiniMax-H3-Workbench-Setup-0.4.8.exe","url":"https://modelscope.cn/models/luojiang419/minimaxh3/resolve/master/updates/releases/0.4.8/MiniMax-H3-Workbench-Setup-0.4.8.exe","size":42,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
+        let json = br#"{"version":"0.4.9","notes":"test","asset":{"name":"MiniMax-H3-Workbench-Setup-0.4.9.exe","url":"https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.9/MiniMax-H3-Workbench-Setup-0.4.9.exe","size":42,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
         let release = parse_release(MODELSCOPE_MANIFEST, json).unwrap();
-        assert_eq!(release.tag_name, "v0.4.8");
+        assert_eq!(release.tag_name, "v0.4.9");
         assert_eq!(release.assets[0].size, 42);
         assert!(valid_download_url(&release.assets[0].browser_download_url));
     }

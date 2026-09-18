@@ -334,7 +334,28 @@ class JobManager:
         status: str | None = None,
         order: str = "desc",
     ) -> dict:
-        return self._store.list(offset=offset, limit=limit, status=status, order=order)
+        page = self._store.list(offset=offset, limit=limit, status=status, order=order)
+        for item in page["items"]:
+            if item.get("output"):
+                item["output_available"] = self._output_is_available(item["output"])
+        return page
+
+    @staticmethod
+    def _output_is_available(output: str) -> bool:
+        normalized = unquote(str(output)).strip().replace("\\", "/")
+        prefix = "/outputs/"
+        if not normalized.startswith(prefix):
+            return False
+        relative = normalized[len(prefix):]
+        if not relative or ".." in relative.split("/"):
+            return False
+        root = WEB_OUTPUT_DIR.resolve()
+        try:
+            path = (WEB_OUTPUT_DIR / relative).resolve()
+            path.relative_to(root)
+        except ValueError:
+            return False
+        return path.is_file()
 
     def delete_work(self, work_id: str) -> bool:
         saved = self._store.get(work_id)

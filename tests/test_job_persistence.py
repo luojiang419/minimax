@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
 from app.job_store import JobStore
-from app.jobs import JobManager
+from app.jobs import Job, JobManager
 
 
 REQUEST = {
@@ -95,6 +96,20 @@ class JobPersistenceTests(unittest.TestCase):
         self.assertEqual(restored.status, "done")
         self.assertEqual(restored.output, "/outputs/result.mp4")
         self.assertEqual(restored.first_frame, "h3_refs/first.png")
+
+    def test_history_reports_whether_completed_output_still_exists(self) -> None:
+        manager = self.manager()
+        output_dir = Path(self.temp_dir.name) / "web"
+        output_dir.mkdir()
+        manager._store.save(asdict(Job(id="present", status="done", output="/outputs/present.mp4")))
+        manager._store.save(asdict(Job(id="missing", status="done", output="/outputs/missing.mp4")))
+        (output_dir / "present.mp4").write_bytes(b"video")
+
+        with patch("app.jobs.WEB_OUTPUT_DIR", output_dir):
+            history = manager.list_job_history(limit=100)
+
+        availability = {item["id"]: item["output_available"] for item in history["items"]}
+        self.assertEqual(availability, {"present": True, "missing": False})
 
     def test_cancel_status_is_persisted(self) -> None:
         manager = self.manager()

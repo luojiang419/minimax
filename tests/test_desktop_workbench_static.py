@@ -134,6 +134,8 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('runServiceCommand("stop_service"', runtime)
         self.assertIn('className = "task-thumbnail"', runtime)
         self.assertIn("job.output", runtime)
+        self.assertIn("job.output_available !== false", runtime)
+        self.assertIn("视频文件已不存在", runtime)
 
     def test_task_polling_preserves_unchanged_dom_and_center_playback(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

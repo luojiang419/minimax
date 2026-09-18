@@ -206,7 +206,10 @@ function fitCenterPreview() {
 }
 
 function playTaskInPreview(job) {
-  if (!job?.output) return;
+  if (!job?.output || job.output_available === false) {
+    setPreview("视频文件已不存在", "该任务已完成，但历史输出文件已被移除，无法播放。任务参数和提示词仍会保留。");
+    return;
+  }
   const media = qs(".preview-media");
   const src = `${API}${job.output}`;
   runtime.previewJobId = job.id;
@@ -222,6 +225,14 @@ function playTaskInPreview(job) {
   if (!media.dataset.aspectRatioBound) {
     media.dataset.aspectRatioBound = "1";
     media.addEventListener("loadedmetadata", fitCenterPreview);
+  }
+  if (!media.dataset.playbackErrorBound) {
+    media.dataset.playbackErrorBound = "1";
+    media.addEventListener("error", () => {
+      if (runtime.previewJobId === runtime.previewWork?.id) {
+        setPreview("视频无法播放", "视频文件无法加载，可能已被移除或当前媒体格式无法解码。请刷新任务列表后重试。");
+      }
+    });
   }
   if (media.readyState >= 1) fitCenterPreview();
   qs(".preview-spec").textContent = `历史任务 · ${job.resolution || "规格未知"}`;
@@ -358,7 +369,7 @@ async function loadTasks() {
   }
   runtime.activeJobIds = new Set(items.filter((job) => ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]));
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]));
   const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = "";
@@ -369,11 +380,12 @@ async function loadTasks() {
   const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]);
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
-    const selectable = Boolean(job.output) || ["queued", "running"].includes(job.status);
+    const outputAvailable = Boolean(job.output) && job.output_available !== false;
+    const selectable = outputAvailable || ["queued", "running"].includes(job.status) || (job.status === "done" && Boolean(job.output));
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
     card.dataset.signature = cardSignature;
@@ -393,8 +405,10 @@ async function loadTasks() {
     }
     const thumbnail = document.createElement("div");
     thumbnail.className = "task-thumbnail";
-    if (job.output) {
+    if (outputAvailable) {
       thumbnail.append(createThumbnail(job));
+    } else if (job.status === "done" && job.output) {
+      thumbnail.textContent = "文件缺失";
     } else {
       thumbnail.textContent = job.status === "running" ? "生成中" : job.status === "queued" ? "排队" : "--";
     }
@@ -417,10 +431,11 @@ async function loadTasks() {
         finally { action.disabled = false; }
       });
     } else {
-      action.className = `task-result${job.status === "done" ? "" : " is-error"}`;
-      action.textContent = job.status === "done" ? "✓" : "!";
-      action.title = job.error || job.message || (job.status === 'canceled' ? '已取消' : '已完成');
-      intercept(action, () => job.output ? playTaskInPreview(job) : setPreview(job.status === 'canceled' ? '任务已取消' : '任务失败', job.error || job.message));
+      const missingOutput = job.status === "done" && job.output && !outputAvailable;
+      action.className = `task-result${job.status === "done" && !missingOutput ? "" : " is-error"}`;
+      action.textContent = job.status === "done" && !missingOutput ? "✓" : "!";
+      action.title = missingOutput ? "视频文件已不存在" : job.error || job.message || (job.status === 'canceled' ? '已取消' : '已完成');
+      intercept(action, () => missingOutput ? playTaskInPreview(job) : job.output ? playTaskInPreview(job) : setPreview(job.status === 'canceled' ? '任务已取消' : '任务失败', job.error || job.message));
     }
     card.append(thumbnail, copy, action);
     cards.push(card);
@@ -457,13 +472,15 @@ function updateCurrentTask(items) {
   qs('.queue-main > span').textContent = `队列 ${items.filter(job => job.status === 'queued').length}`;
   const job = items.find(job => job.id === runtime.previewJobId);
   if (!job || runtime.page !== 'workbench' || runtime.submitting) return;
-  if (job.output && !qs('.preview-media').hidden) return;
+  if (job.output && job.output_available !== false && !qs('.preview-media').hidden) return;
   showTaskInPreview(job);
 }
 
 function showTaskInPreview(job) {
-  if (job.status === 'done' && job.output) {
+  if (job.status === 'done' && job.output && job.output_available !== false) {
     playTaskInPreview(job);
+  } else if (job.status === 'done' && job.output) {
+    setPreview('视频文件已不存在', '该任务已完成，但历史输出文件已被移除，无法播放。任务参数和提示词仍会保留。');
   } else {
     const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
     const loading = ["queued", "running"].includes(job.status);

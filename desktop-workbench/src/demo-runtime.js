@@ -119,7 +119,7 @@ function bindInterface() {
   });
   qsa(".theme-choice button").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeName)));
   qs(".work-prompt").addEventListener("input", () => {
-    qs(".prompt-count").textContent = `${qs(".work-prompt").value.trim().length} 字`;
+    qs(".prompt-count").textContent = `${Array.from(qs(".work-prompt").value.trim()).length} / 7000 字`;
     updateOptimizePromptButton();
   });
   showPage(localStorage.getItem("minimax-page") || "overview");
@@ -327,6 +327,7 @@ async function submitGeneration() {
   if (runtime.submitting) return;
   const prompt = qs(".work-prompt").value.trim();
   if (!prompt) return setPreview("无法提交", "请输入提示词");
+  if (Array.from(prompt).length > 7000) return setPreview("无法提交", "提示词超过 7000 字符上限，请先优化或缩短后再生成");
   if (runtime.mode === "references" && !assetPicker.references.length) return setPreview("无法提交", "请添加至少一个参考素材");
   if (!runtime.config) return setPreview('无法提交', '请先启动服务并等待生成配置加载完成');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) {

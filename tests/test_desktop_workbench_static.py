@@ -71,10 +71,14 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("dataUrl:canvas.toDataURL('image/jpeg', 0.86)", runtime)
         self.assertIn("prompt:original, mode, duration", runtime)
         self.assertIn("assets, images", runtime)
+        self.assertIn("提示词超过 7000 字符上限", runtime)
         self.assertIn('"type":"image_url"', assistant)
         self.assertIn('"type":"input_image"', assistant)
         self.assertIn("用户提示词是最高优先级", assistant)
-        self.assertIn("生成的提示词未覆盖全部参考图", assistant)
+        self.assertIn("缺少图片引用", assistant)
+        self.assertIn("H3_PROMPT_MAX_CHARS: usize = 7000", assistant)
+        self.assertIn("自动导演与动作编排规则", assistant)
+        self.assertIn("自动解析/润色结果未通过导演质检", assistant)
 
     def test_layout_tracks_window_and_contains_work_media(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

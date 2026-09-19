@@ -71,6 +71,69 @@ fn picture_mentioned(text: &str, number: usize) -> bool {
     text.match_indices(&needle).any(|(index, value)| text[index+value.len()..].chars().next().map(|c|!c.is_ascii_digit()).unwrap_or(true))
 }
 
+const H3_PROMPT_MAX_CHARS: usize = 7000;
+
+fn character_count(text: &str) -> usize { text.chars().count() }
+
+fn duration_directing_plan(duration: f64, image_count: usize) -> String {
+    let shots = if duration <= 3.5 { "一个连续镜头，禁止无依据切镜" }
+        else if duration <= 7.5 { "一到两个镜头，默认优先一个连续镜头" }
+        else if duration <= 11.5 { "两到三个镜头，按动作转折或空间揭示切换" }
+        else { "最多三个镜头，保留开场、发展和收束" };
+    let image_rule = if image_count == 1 { "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。" } else { "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。" };
+    format!("目标时长为 {duration} 秒：{shots}。{image_rule} 所有 H3 时间点、首尾帧对齐和切镜必须落在该总时长内。")
+}
+
+fn has_explicit_static_request(text: &str) -> bool {
+    ["static shot", "static camera", "locked camera", "fixed camera", "no camera movement", "静止机位", "固定机位", "镜头不动"].iter().any(|term| text.to_lowercase().contains(&term.to_lowercase()))
+}
+
+fn has_dynamic_direction(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let camera = ["camera", "push", "pull", "pan", "tilt", "track", "dolly", "truck", "arc", "orbit", "handheld", "镜头", "运镜", "前推", "后拉", "横移", "环绕", "跟随"].iter().any(|term| lower.contains(term));
+    let progression = ["then", "followed", "finally", "before", "after", "随后", "紧接着", "最后", "先", "同时"].iter().any(|term| lower.contains(term));
+    camera && progression
+}
+
+fn required_sections(mode: &str) -> &'static [&'static str] {
+    if mode == "references" {
+        &["subject_definitions:", "summary:", "retention_analysis:", "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
+    } else {
+        &["integrated_multimodal_description:", "overall_soundscape:", "non_diegetic_music:"]
+    }
+}
+
+fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
+    let mut issues = Vec::new();
+    if character_count(text) > H3_PROMPT_MAX_CHARS { issues.push(format!("长度为 {}，超过 {} 字符",character_count(text),H3_PROMPT_MAX_CHARS)); }
+    let lower = text.to_lowercase();
+    let missing_sections = required_sections(&request.mode).iter().filter(|field| !lower.contains(&field.to_lowercase())).copied().collect::<Vec<_>>();
+    if !missing_sections.is_empty() { issues.push(format!("缺少 H3 字段：{}",missing_sections.join("、"))); }
+    let missing_images = (1..=request.images.len()).filter(|number| !picture_mentioned(text,*number)).map(|number|format!("<Picture {number}>")).collect::<Vec<_>>();
+    if !missing_images.is_empty() { issues.push(format!("缺少图片引用：{}",missing_images.join("、"))); }
+    if !has_explicit_static_request(&request.prompt) && has_explicit_static_request(text) { issues.push("包含静止机位，但用户未要求固定镜头".into()); }
+    if !has_explicit_static_request(&request.prompt) && !has_dynamic_direction(text) { issues.push("缺少可执行的主导运镜或连续动作节拍".into()); }
+    issues
+}
+
+fn text_only_body(request: &OptimizeRequest, responses: bool, system: &str, input: &str) -> Value {
+    if responses { json!({"model":request.model,"instructions":system,"input":input}) }
+    else { json!({"model":request.model,"messages":[{"role":"system","content":system},{"role":"user","content":input}]}) }
+}
+
+fn request_completion(base: &str, request: &OptimizeRequest, responses: bool, body: Value) -> Result<String, String> {
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).timeout_write(Duration::from_secs(30)).build();
+    let endpoint = format!("{base}/{}",if responses {"responses"} else {"chat/completions"});
+    let mut call = agent.post(&endpoint);
+    if !request.api_key.trim().is_empty() { call = call.set("Authorization",&format!("Bearer {}",request.api_key.trim())); }
+    let result = call.send_json(body).map_err(|error|match error {
+        ureq::Error::Status(code,_) => format!("优化接口返回 HTTP {code}，请检查接口类型、模型与 API Key"),
+        ureq::Error::Transport(_) => "优化接口连接失败或超时，原提示词已保留".to_string(),
+    })?;
+    let value: Value = result.into_json().map_err(|_|"优化接口返回了无效 JSON".to_string())?;
+    extract_text(&value,responses)
+}
+
 fn multimodal_body(request: &OptimizeRequest, responses: bool, system: &str, input: &str) -> Value {
     if responses {
         let mut content = vec![json!({"type":"input_text","text":input})];
@@ -104,22 +167,21 @@ fn optimize(request: OptimizeRequest) -> Result<String, String> {
     } else {
         "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
     };
-    let system = format!("你是 MiniMax H3 视频提示词导演与多模态图片分析器。{task} 图片按收到的顺序编号，每张图片都必须被实际分析并在最终结果中以对应的 <Picture N> 至少引用一次；不得遗漏、调换编号或声称看到了未提供的视频/音频内容。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际图片为准。不要增加用户未要求且图片不能支持的品牌、真实人物身份、对白或声轨。遵循以下 H3 指南：\n{guide}");
+    let directing_plan = duration_directing_plan(request.duration,request.images.len());
+    let director_rules = include_str!("../prompts/director-cn.txt");
+    let system = format!("你是 MiniMax H3 视频提示词导演与多模态图片分析器。{task} 图片按收到的顺序编号，每张图片都必须被实际分析并在最终结果中以对应的 <Picture N> 至少引用一次；不得遗漏、调换编号或声称看到了未提供的视频/音频内容。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际图片为准。不要增加用户未要求且图片不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}");
     let prompt = if creative { "（空，由你根据图片序列智能创作）" } else { request.prompt.trim() };
     let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n以下图片是本次提交的真实视觉输入，顺序与 Picture 编号严格一致。",request.mode,request.duration,request.assets,prompt);
     let body = multimodal_body(&request,responses,&system,&input);
-    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).timeout_write(Duration::from_secs(30)).build();
-    let endpoint = format!("{base}/{}",if responses {"responses"} else {"chat/completions"});
-    let mut call = agent.post(&endpoint);
-    if !request.api_key.trim().is_empty() { call = call.set("Authorization",&format!("Bearer {}",request.api_key.trim())); }
-    let result = call.send_json(body).map_err(|error|match error {
-        ureq::Error::Status(code,_) => format!("优化接口返回 HTTP {code}，请检查接口类型、模型与 API Key"),
-        ureq::Error::Transport(_) => "优化接口连接失败或超时，原提示词已保留".to_string(),
-    })?;
-    let value: Value = result.into_json().map_err(|_|"优化接口返回了无效 JSON".to_string())?;
-    let text = extract_text(&value,responses)?;
-    let missing = (1..=request.images.len()).filter(|number|!picture_mentioned(&text,*number)).map(|number|format!("<Picture {number}>")).collect::<Vec<_>>();
-    if !missing.is_empty() { return Err(format!("生成的提示词未覆盖全部参考图，缺少：{}。请重试，原提示词已保留",missing.join("、"))); }
+    let mut text = request_completion(&base,&request,responses,body)?;
+    let issues = prompt_issues(&text,&request);
+    if !issues.is_empty() {
+        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实图片引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}");
+        let repair_input = format!("目标时长：{} 秒。{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
+        text = request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?;
+    }
+    let final_issues = prompt_issues(&text,&request);
+    if !final_issues.is_empty() { return Err(format!("自动解析/润色结果未通过导演质检：{}。系统未写入无效提示词，请重试。",final_issues.join("；"))); }
     Ok(text)
 }
 
@@ -164,11 +226,11 @@ mod tests {
             let text=String::from_utf8_lossy(&received);
             assert!(text.starts_with("POST /v1/chat/completions"));
             assert!(text.contains("integrated_multimodal_description"));
-            let body=r#"{"choices":[{"message":{"content":"optimized"}}]}"#;
+            let body=r#"{"choices":[{"message":{"content":"integrated_multimodal_description: [Shot 1] A cat lowers its shoulders, then steps toward the window as the camera tracks left at a slow pace, finally holding on its alert gaze.\noverall_soundscape: Soft pawsteps and a quiet room tone.\nnon_diegetic_music: N/A"}}]}"#;
             write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         });
         let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猫走过".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new()}).unwrap();
-        assert_eq!(output,"optimized"); worker.join().unwrap();
+        assert!(output.contains("camera tracks left")); worker.join().unwrap();
     }
     #[test]
     fn builds_multimodal_payloads_for_both_protocols() {
@@ -180,5 +242,36 @@ mod tests {
         assert_eq!(responses.pointer("/input/0/content/2/type").and_then(Value::as_str),Some("input_image"));
         assert!(picture_mentioned("uses <Picture 1>.",1));
         assert!(!picture_mentioned("uses <Picture 10>.",1));
+    }
+    #[test]
+    fn director_quality_gate_requires_h3_structure_motion_and_limit() {
+        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new()};
+        let valid="integrated_multimodal_description: [Shot 1] A woman shifts her weight, then turns toward the door while the camera pushes in slowly, finally settling as her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A";
+        assert!(prompt_issues(valid,&request).is_empty());
+        assert!(prompt_issues("integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",&request).iter().any(|issue|issue.contains("运镜")));
+        let static_camera=valid.replace("camera pushes in slowly","static camera holds");
+        assert!(prompt_issues(&static_camera,&request).iter().any(|issue|issue.contains("静止机位")));
+        let oversized=format!("{}{}",valid,"x".repeat(H3_PROMPT_MAX_CHARS));
+        assert!(prompt_issues(&oversized,&request).iter().any(|issue|issue.contains("超过")));
+    }
+    #[test]
+    fn invalid_static_result_is_repaired_before_delivery() {
+        use std::io::{Read,Write};
+        let server=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address=server.local_addr().unwrap();
+        let worker=std::thread::spawn(move || {
+            for content in [
+                "integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",
+                "integrated_multimodal_description: [Shot 1] A woman shifts her weight, then walks to the door as the camera tracks right, finally pausing when her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A",
+            ] {
+                let (mut stream,_)=server.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut received=Vec::new(); let mut buf=[0u8;4096];
+                loop { let count=stream.read(&mut buf).unwrap(); received.extend_from_slice(&buf[..count]); let text=String::from_utf8_lossy(&received); if let Some(end)=text.find("\r\n\r\n") { let length:usize=text[..end].lines().find_map(|line|line.to_lowercase().strip_prefix("content-length:").map(|v|v.trim().parse().unwrap())).unwrap(); if received.len()>=end+4+length { break; } } }
+                let body=json!({"choices":[{"message":{"content":content}}]}).to_string();
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+            }
+        });
+        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new()}).unwrap();
+        assert!(output.contains("camera tracks right")); worker.join().unwrap();
     }
 }

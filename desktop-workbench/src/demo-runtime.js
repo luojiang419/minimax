@@ -1452,11 +1452,53 @@ function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
   let activeId = '';
-  const choice = qs('.provider-choice');
+  const picker = qs('.provider-picker');
   const updateChoices = () => {
-    choice.replaceChildren(...savedProviders().map((item,index) => new Option(`${index+1}. ${item.name || 'AI 接口'}${item.enabled === false ? '（停用）' : ''}`,item.id)));
-    if (!choice.options.length) choice.add(new Option('尚未保存接口',''));
-    choice.value = activeId;
+    const providers = savedProviders();
+    picker.replaceChildren();
+    if (!providers.length) {
+      const empty = document.createElement('div');
+      empty.className = 'provider-picker-empty';
+      empty.textContent = '尚未添加 API 配置';
+      picker.append(empty);
+      return;
+    }
+    for (const item of providers) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${item.enabled === false ? ' disabled' : ''}`;
+      card.setAttribute('role', 'listitem');
+      card.setAttribute('aria-pressed', String(item.id === activeId));
+      card.title = '单击选用，双击编辑';
+      const name = document.createElement('span');
+      name.className = 'provider-choice-name';
+      name.textContent = item.name || '未命名接口';
+      const status = document.createElement('span');
+      status.className = 'provider-choice-status';
+      status.textContent = item.enabled === false ? '已停用' : '可用';
+      const meta = document.createElement('span');
+      meta.className = 'provider-choice-meta';
+      meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
+      card.append(name, status, meta);
+      card.addEventListener('click', () => {
+        if (item.id === activeId) return;
+        displayProvider(item);
+        updatePreview();
+      });
+      card.addEventListener('dblclick', () => {
+        displayProvider(item);
+        updatePreview();
+        setAssistantCardCollapsed(false);
+        els.name.focus();
+      });
+      card.addEventListener('keydown', event => {
+        if (event.key === 'F2') {
+          event.preventDefault();
+          card.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        }
+      });
+      picker.append(card);
+    }
   };
   const displayProvider = saved => {
   activeId = saved?.id || crypto.randomUUID();
@@ -1483,7 +1525,6 @@ function bindAssistantSettings() {
   updateChoices();
   };
   displayProvider(savedProviders()[0]);
-  choice.addEventListener('change', () => { displayProvider(savedProviders().find(item => item.id === choice.value)); updatePreview(); });
   const updatePreview = () => {
     const value = normalizedAssistantUrl(els.baseUrl.value);
     els.preview.textContent = value ? `${value}/models` : "请输入服务地址";

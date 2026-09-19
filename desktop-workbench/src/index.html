@@ -2091,14 +2091,15 @@
       #minimax-plan .task-card strong { font-size: 14px; }
       #minimax-plan .task-meta { font-size: 12px; }
     }
-    @media (max-width: 850px) {
+    /* 中等宽度窗口优先保留中央预览画布，避免三列同时显示时状态文案被压成逐字换行。 */
+    @media (max-width: 1180px) {
       #minimax-plan .overview-grid,
       #minimax-plan .lower-grid,
       #minimax-plan .works-layout {
         grid-template-columns: 1fr;
       }
       #minimax-plan .workbench {
-        grid-template-columns: 240px minmax(360px, 1fr);
+        grid-template-columns: 240px minmax(440px, 1fr);
         overflow-x: auto;
       }
       #minimax-plan .workbench > .rail:last-child {

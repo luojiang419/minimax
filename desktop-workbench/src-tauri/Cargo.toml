@@ -1,6 +1,6 @@
 [package]
 name = "minimax-h3-workbench"
-version = "0.4.21"
+version = "0.4.22"
 description = "MiniMax H3 integrated desktop workbench"
 authors = ["MiniMax H3"]
 edition = "2021"

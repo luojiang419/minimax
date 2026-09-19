@@ -448,12 +448,33 @@ async function loadTasks() {
   const activity = qs(".activity");
   qs('.activity-empty').hidden = items.length > 0;
   qs('.activity-empty').textContent = '暂无任务';
+  thumbnails.release(activity);
   qsa(".activity-row").forEach((row) => row.remove());
   for (const job of items.slice(0, 3)) {
     const row = document.createElement("div");
     row.className = "activity-row";
-    const status = job.status === "done" ? "已完成" : job.status === "running" ? "生成中" : job.status === "queued" ? "排队中" : job.status === 'canceled' ? '已取消' : "失败";
-    row.innerHTML = `<span class="thumb">${job.status === "done" ? "▶" : "…"}</span><div><strong>任务 ${job.id.slice(0, 8)}</strong><small>${job.resolution || "-"} · ${job.duration || "-"} 秒 · ${job.steps || "-"} steps</small></div><span class="badge">${status}</span>`;
+    const outputAvailable = Boolean(job.output) && job.output_available !== false;
+    const missingOutput = job.status === "done" && job.output && !outputAvailable;
+    const status = missingOutput ? "文件缺失" : job.status === "done" ? "已完成" : job.status === "running" ? "生成中" : job.status === "queued" ? "排队中" : job.status === 'canceled' ? '已取消' : "失败";
+    const thumbnail = document.createElement("div");
+    thumbnail.className = "activity-thumb";
+    if (outputAvailable) thumbnail.append(createThumbnail(job));
+    else {
+      const label = document.createElement("span");
+      label.className = "activity-thumb-label";
+      label.textContent = missingOutput ? "文件缺失" : job.status === "running" ? "生成中" : "任务";
+      thumbnail.append(label);
+    }
+    const copy = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = `任务 ${job.id.slice(0, 8)}`;
+    const meta = document.createElement("small");
+    meta.textContent = `${job.resolution || "-"} · ${job.duration || "-"} 秒 · ${job.steps || "-"} steps`;
+    copy.append(title, meta);
+    const badge = document.createElement("span");
+    badge.className = `badge${missingOutput ? " is-missing" : ""}`;
+    badge.textContent = status;
+    row.append(thumbnail, copy, badge);
     activity.append(row);
   }
 }

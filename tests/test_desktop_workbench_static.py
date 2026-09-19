@@ -137,6 +137,16 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("job.output_available !== false", runtime)
         self.assertIn("视频文件已不存在", runtime)
 
+    def test_overview_uses_thumbnails_and_themed_quick_action_icons(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+
+        self.assertIn("#minimax-plan .activity-thumb", html)
+        self.assertIn('class="quick-icon"', html)
+        self.assertIn("color: var(--mm-quick-icon);", html)
+        self.assertIn("thumbnail.append(createThumbnail(job))", runtime)
+        self.assertIn('missingOutput ? "文件缺失"', runtime)
+
     def test_task_polling_preserves_unchanged_dom_and_center_playback(self) -> None:
         html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")

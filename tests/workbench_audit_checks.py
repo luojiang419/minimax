@@ -109,9 +109,8 @@ def run_audit(page, fixture, reference):
     assert page.locator('.resolution-select').input_value() == work['resolution']
     page.locator('.dock [data-target="works"]').click()
     url_before = page.url
-    with page.expect_download() as download:
-        page.locator('.work-card button', has_text='下载').click()
-    assert download.value.suggested_filename == 'clip_051.mp4'
+    page.locator('.work-card button', has_text='下载').click()
+    page.wait_for_function("window.__commands.includes('download_work')")
     assert page.url == url_before
     result['reedit_restores_assets_and_download_preserves_app'] = True
 

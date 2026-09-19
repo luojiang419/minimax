@@ -164,6 +164,9 @@ def main():
             update_page.close()
             expected_version = json.loads((ROOT / 'desktop-workbench/src-tauri/tauri.conf.json').read_text(encoding='utf-8'))['version']
             assert page.locator('.brand-version').inner_text() == f'v{expected_version}'
+            page.wait_for_function("document.querySelectorAll('.activity-thumb img.is-loaded').length === 3")
+            assert page.locator('.quick-icon').count() == 4
+            page.screenshot(path=str(artifacts / 'overview-recent-tasks.png'))
             page.screenshot(path=str(artifacts / 'version-title-desktop.png'))
             page.set_viewport_size({"width": 560, "height": 520})
             assert page.locator('.brand-version').is_visible()

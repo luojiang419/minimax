@@ -17,10 +17,11 @@ export class AssetPicker {
   active = 0;
   previousEntries = [];
   dragging = "";
-  constructor(root, api, onMode) {
+  constructor(root, api, onMode, onChange = () => {}) {
     this.root = root;
     this.api = api;
     this.onMode = onMode;
+    this.onChange = onChange;
     this.grid = root.querySelector(".asset-grid");
     this.referenceMenu = new ReferenceMenu(root, () => this.mode === "references" ? referenceEntries(this.references) : Object.entries(this.frames).filter(([, item]) => item).map(([role, item]) => ({...item, label:role === "first_frame" ? "首帧" : "尾帧", tag:role === "first_frame" ? "首帧" : "尾帧"})));
     this.input = document.createElement("input");
@@ -199,6 +200,7 @@ export class AssetPicker {
     this.root.querySelector(".asset-summary").textContent = this.mode === "references"
       ? `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3 · 音频 ${audios}/3`
       : "首尾帧 · 点击添加或替换，支持仅首帧或纯文本生成";
+    this.onChange();
   }
   pump() {
     while (this.active < 2 && this.queue.length) {

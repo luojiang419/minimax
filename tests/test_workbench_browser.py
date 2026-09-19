@@ -51,7 +51,7 @@ def main():
     window.__TAURI__ = { core: { invoke: async (command, args) => {
       window.__commands.push(command);
       if (command === 'set_default_steps' && window.__failSettings) throw new Error('测试保存失败');
-      if (command === 'optimize_assistant_prompt') { await new Promise(r => setTimeout(r, 200)); if (args.request.model === 'fail-model') throw new Error('测试接口不可用'); return 'integrated_multimodal_description: [Shot 1] A cat walks.\\noverall_soundscape: Footsteps.\\nnon_diegetic_music: N/A'; }
+      if (command === 'optimize_assistant_prompt') { window.__lastOptimizeRequest = args.request; await new Promise(r => setTimeout(r, 200)); if (args.request.model === 'fail-model') throw new Error('测试接口不可用'); return 'integrated_multimodal_description: [Shot 1] A cat walks using <Picture 1>.\\noverall_soundscape: Footsteps.\\nnon_diegetic_music: N/A'; }
       if (command === 'fetch_assistant_models') return {normalizedBaseUrl:args.request.baseUrl,models:['test-model'],message:'已连接'};
       if (command === 'protect_assistant_key') return 'encrypted-test-only';
       if (command === 'unprotect_assistant_key') return 'test-only';

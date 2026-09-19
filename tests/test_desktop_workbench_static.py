@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "desktop-workbench" / "src" / "index.html"
 RUNTIME = ROOT / "desktop-workbench" / "src" / "demo-runtime.js"
 WORKBENCH_TAURI = ROOT / "desktop-workbench" / "src-tauri" / "src" / "main.rs"
+ASSISTANT_TAURI = ROOT / "desktop-workbench" / "src-tauri" / "src" / "assistant.rs"
 CONTROL_PANEL_TAURI = ROOT / "control-panel" / "src-tauri" / "src" / "main.rs"
 START_WEB = ROOT / "scripts" / "start_web.ps1"
 
@@ -58,6 +59,21 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
             with self.subTest(endpoint=endpoint):
                 self.assertIn(endpoint, runtime)
         self.assertIn('method: "DELETE"', runtime)
+
+    def test_prompt_assistant_sends_ordered_images_and_supports_creative_mode(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+        assistant = ASSISTANT_TAURI.read_text(encoding="utf-8")
+
+        self.assertIn("智能创作", html)
+        self.assertIn("async function assistantImages(mode)", runtime)
+        self.assertIn("dataUrl:canvas.toDataURL('image/jpeg', 0.86)", runtime)
+        self.assertIn("prompt:original, mode, duration", runtime)
+        self.assertIn("assets, images", runtime)
+        self.assertIn('"type":"image_url"', assistant)
+        self.assertIn('"type":"input_image"', assistant)
+        self.assertIn("用户提示词是最高优先级", assistant)
+        self.assertIn("生成的提示词未覆盖全部参考图", assistant)
 
     def test_layout_tracks_window_and_contains_work_media(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

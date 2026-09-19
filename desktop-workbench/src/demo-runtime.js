@@ -118,7 +118,10 @@ function bindInterface() {
     setTheme(themes[(themes.indexOf(current) + 1) % themes.length]);
   });
   qsa(".theme-choice button").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeName)));
-  qs(".work-prompt").addEventListener("input", () => { qs(".prompt-count").textContent = `${qs(".work-prompt").value.trim().length} 字`; });
+  qs(".work-prompt").addEventListener("input", () => {
+    qs(".prompt-count").textContent = `${qs(".work-prompt").value.trim().length} 字`;
+    updateOptimizePromptButton();
+  });
   showPage(localStorage.getItem("minimax-page") || "overview");
   setTheme(localStorage.getItem("minimax-theme") || "night");
 }
@@ -283,11 +286,41 @@ function updateSpecs() {
 }
 
 let assetPicker;
+function updateOptimizePromptButton() {
+  const button = qs('.optimize-prompt');
+  if (!button || button.disabled) return;
+  const creative = !qs('.work-prompt').value.trim();
+  button.textContent = creative ? '智能创作' : '优化提示词';
+  button.title = creative ? '按图片顺序解析画面并创作视频故事提示词' : '结合图片内容优化当前提示词';
+}
+
 function installAssetPicker() {
   assetPicker = new AssetPicker(root, API, mode => {
     runtime.mode = mode;
     qs(".mode-output").textContent = mode === "references" ? "多参考素材" : "首尾帧";
-  });
+  }, updateOptimizePromptButton);
+}
+
+async function fileToAssistantImage(item, tag) {
+  const bitmap = await createImageBitmap(item.file);
+  try {
+    const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return {tag, name:item.file.name, dataUrl:canvas.toDataURL('image/jpeg', 0.86)};
+  } finally { bitmap.close(); }
+}
+
+async function assistantImages(mode) {
+  if (mode === 'references') {
+    let picture = 0;
+    const items = assetPicker.references.filter(item => !item.video && !item.audio);
+    return Promise.all(items.map(item => fileToAssistantImage(item, `<Picture ${++picture}>`)));
+  }
+  const items = [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
+  return Promise.all(items.map((item, index) => fileToAssistantImage(item, `<Picture ${index + 1}>`)));
 }
 
 async function submitGeneration() {
@@ -1592,7 +1625,11 @@ function bindAssistantSettings() {
 intercept(qs('.optimize-prompt'), async () => {
   const input = qs('.work-prompt');
   const original = input.value;
-  if (!original.trim()) throw new Error('请先填写需要优化的提示词');
+  const creative = !original.trim();
+  const imageCount = runtime.mode === 'references'
+    ? assetPicker.references.filter(item => !item.video && !item.audio).length
+    : Object.values(assetPicker.frames).filter(Boolean).length;
+  if (creative && !imageCount) throw new Error('智能创作至少需要一张图片');
   const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
   if (!providers.length) {
     showPage('settings'); qs('[data-setting="assistant"]').click();
@@ -1603,18 +1640,19 @@ intercept(qs('.optimize-prompt'), async () => {
   const fingerprint = JSON.stringify(entries);
   const button = qs('.optimize-prompt');
   if (button.disabled) return;
-  button.disabled = true; button.textContent = '优化中…';
+  button.disabled = true; button.textContent = creative ? '创作中…' : '优化中…';
   try {
     validateReferences(original, mode, assetPicker.references, assetPicker.frames);
-    let p = 0, v = 0;
-    const assets = mode === 'references' ? assetPicker.references.map(item => `${item.video ? `<Video ${++v}>` : `<Picture ${++p}>`}: ${item.file.name}`).join('\n') : Object.entries(assetPicker.frames).filter(([,item]) => item).map(([role,item]) => `${role}: ${item.file.name}`).join('\n');
+    let p = 0, v = 0, a = 0;
+    const assets = mode === 'references' ? assetPicker.references.map(item => `${item.audio ? `<Audio ${++a}>` : item.video ? `<Video ${++v}>` : `<Picture ${++p}>`}: ${item.file.name}`).join('\n') : Object.entries(assetPicker.frames).filter(([,item]) => item).map(([role,item], index) => `<Picture ${index + 1}> (${role}): ${item.file.name}`).join('\n');
+    const images = await assistantImages(mode);
     let text;
     const failures = [];
     for (const provider of providers) {
       try {
         const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : '';
-        text = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, prompt:original, mode, duration:Number(qs('.duration-input').value), assets}});
-        qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel} 优化`;
+        text = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, prompt:original, mode, duration:Number(qs('.duration-input').value), assets, images}});
+        qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel}${creative ? ' 智能创作' : ' 优化'}`;
         break;
       } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
     }
@@ -1628,7 +1666,7 @@ intercept(qs('.optimize-prompt'), async () => {
       input.value = text;
       input.dispatchEvent(new Event('input'));
     }
-  } finally { button.disabled = false; button.textContent = '优化提示词'; }
+  } finally { button.disabled = false; updateOptimizePromptButton(); }
 });
 
 qs(".duration-input").addEventListener("input", updateSpecs, true);

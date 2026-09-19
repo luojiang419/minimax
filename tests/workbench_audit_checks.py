@@ -116,6 +116,15 @@ def run_audit(page, fixture, reference):
 
     page.locator('.dock [data-target="workbench"]').click()
     page.evaluate("localStorage.setItem('minimax-assistant-provider', JSON.stringify({enabled:true, defaultModel:'test-model', baseUrl:'http://127.0.0.1:1/v1', apiType:'OpenAI Responses API'}))")
+    page.locator('.work-prompt').fill('')
+    assert page.locator('.optimize-prompt').inner_text() == '智能创作'
+    page.locator('.optimize-prompt').click()
+    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")
+    creative_request = page.evaluate("window.__lastOptimizeRequest")
+    assert creative_request['prompt'] == ''
+    assert creative_request['images'][0]['tag'] == '<Picture 1>'
+    assert creative_request['images'][0]['dataUrl'].startswith('data:image/jpeg;base64,')
+    result['smart_creation_sends_ordered_image'] = True
     page.locator('.work-prompt').fill('一只猫走过')
     page.locator('.optimize-prompt').click()
     page.wait_for_function("document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")

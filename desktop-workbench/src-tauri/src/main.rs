@@ -367,6 +367,22 @@ struct SaveDramaH3Settings {
     model: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkbenchDramaProvider {
+    id: String,
+    base_url: String,
+    api_type: String,
+    models: Vec<String>,
+    default_model: String,
+    api_key: String,
+}
+
+#[derive(Deserialize)]
+struct SyncDramaAssistantProviders {
+    providers: Vec<WorkbenchDramaProvider>,
+}
+
 fn drama_api_value(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
     let url = format!("http://127.0.0.1:5679/api/v1{path}");
     let request = match method {
@@ -410,12 +426,37 @@ fn ensure_local_drama_h3_config() -> Result<(), String> {
     Ok(())
 }
 
+fn sync_workbench_assistant_providers(request: SyncDramaAssistantProviders) -> Result<(), String> {
+    let value = drama_api_value("GET", "/ai-configs?service_type=text", None)?;
+    let existing = value.pointer("/data").and_then(Value::as_array).ok_or_else(|| "短剧配置响应无效".to_string())?;
+    for provider in request.providers.into_iter().filter(|item| !item.id.trim().is_empty() && !item.base_url.trim().is_empty() && !item.default_model.trim().is_empty()) {
+        let name = format!("工作台 AI 助手 · {}", provider.id);
+        let models: Vec<String> = provider.models.into_iter().filter(|model| !model.trim().is_empty()).collect();
+        let body = serde_json::json!({
+            "service_type": "text", "provider": "openai", "name": name, "base_url": provider.base_url.trim(),
+            "api_key": provider.api_key.trim(), "model": models, "default_model": provider.default_model.trim(),
+            "endpoint": "/chat/completions", "is_default": false,
+            "settings": serde_json::json!({"workbench_api_type": provider.api_type}).to_string()
+        });
+        if let Some(id) = existing.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(name.as_str())).and_then(|item| item.get("id").and_then(Value::as_i64)) {
+            drama_api_value("PUT", &format!("/ai-configs/{id}"), Some(body))?;
+        } else {
+            drama_api_value("POST", "/ai-configs", Some(body))?;
+        }
+    }
+    Ok(())
+}
+
 fn start_local_drama_blocking(app: &AppHandle, state: &DramaServiceState) -> Result<(), String> {
     let mut service = state.lock().map_err(|_| "短剧服务状态锁定失败".to_string())?;
     if let Some(child) = service.child.as_mut() {
         if child.try_wait().map_err(|err| format!("检查短剧服务失败：{err}"))?.is_some() { service.child = None; }
     }
-    if service.child.is_some() || local_drama_ready() { return Ok(()); }
+    if service.child.is_some() || local_drama_ready() {
+        drop(service);
+        ensure_local_drama_h3_config()?;
+        return Ok(());
+    }
     let (user_root, backend, web_dist, node) = local_drama_paths(app)?;
     ensure_local_drama_user_data(&user_root, &backend)?;
     if !web_dist.join("index.html").is_file() { return Err("短剧助手前端资源不完整，请重新安装工作台".to_string()); }
@@ -464,6 +505,15 @@ async fn save_drama_h3_settings(app: AppHandle, state: tauri::State<'_, DramaSer
         if request.api_key.trim().is_empty() { saved.configured = current.configured; }
         Ok(saved)
     }).await.map_err(|err| format!("保存短剧 H3 配置异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn sync_drama_assistant_providers(app: AppHandle, state: tauri::State<'_, DramaServiceState>, request: SyncDramaAssistantProviders) -> Result<(), String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        start_local_drama_blocking(&app, &state)?;
+        sync_workbench_assistant_providers(request)
+    }).await.map_err(|err| format!("同步 AI 助手异常结束：{err}"))?
 }
 
 #[tauri::command]
@@ -2207,6 +2257,7 @@ fn main() {
             open_local_drama_config,
             get_drama_h3_settings,
             save_drama_h3_settings,
+            sync_drama_assistant_providers,
             fetch_assistant_models,
             test_assistant_connection,
             submit_external_video

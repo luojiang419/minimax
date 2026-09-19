@@ -93,12 +93,27 @@ function showPage(name) {
 
 async function openLocalDrama() {
   try {
+    await syncDramaAssistantProviders();
     await invoke("open_local_drama");
   } catch (error) {
     runtime.serviceCommandError = `打开短剧助手失败：${error.message || error}`;
     qs(".hero-status p").textContent = runtime.serviceCommandError;
     notifyError(runtime.serviceCommandError);
   }
+}
+
+async function syncDramaAssistantProviders() {
+  const providers = await Promise.all(savedProviders()
+    .filter((provider) => provider.enabled !== false && provider.baseUrl && provider.defaultModel)
+    .map(async (provider) => ({
+      id: provider.id,
+      baseUrl: provider.baseUrl,
+      apiType: provider.apiType,
+      models: provider.models || [],
+      defaultModel: provider.defaultModel,
+      apiKey: provider.encryptedKey ? await invoke("unprotect_assistant_key", { encrypted: provider.encryptedKey }) : "",
+    })));
+  await invoke("sync_drama_assistant_providers", { request: { providers } });
 }
 
 function setTheme(name) {

@@ -148,6 +148,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('data-target="short-drama"', INDEX.read_text(encoding="utf-8"))
         self.assertIn('if (name === "short-drama")', runtime)
         self.assertIn('invoke("open_local_drama")', runtime)
+        self.assertIn('sync_drama_assistant_providers', runtime)
         self.assertIn('class="short-drama-link"', web_index)
         self.assertIn('href="http://127.0.0.1:5679"', web_index)
 

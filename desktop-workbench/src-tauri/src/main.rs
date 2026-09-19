@@ -432,12 +432,15 @@ fn sync_workbench_assistant_providers(request: SyncDramaAssistantProviders) -> R
     for provider in request.providers.into_iter().filter(|item| !item.id.trim().is_empty() && !item.base_url.trim().is_empty() && !item.default_model.trim().is_empty()) {
         let name = format!("工作台 AI 助手 · {}", provider.id);
         let models: Vec<String> = provider.models.into_iter().filter(|model| !model.trim().is_empty()).collect();
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "service_type": "text", "provider": "openai", "name": name, "base_url": provider.base_url.trim(),
-            "api_key": provider.api_key.trim(), "model": models, "default_model": provider.default_model.trim(),
+            "model": models, "default_model": provider.default_model.trim(),
             "endpoint": "/chat/completions", "is_default": false,
             "settings": serde_json::json!({"workbench_api_type": provider.api_type}).to_string()
         });
+        if !provider.api_key.trim().is_empty() {
+            body["api_key"] = Value::String(provider.api_key.trim().to_string());
+        }
         if let Some(id) = existing.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(name.as_str())).and_then(|item| item.get("id").and_then(Value::as_i64)) {
             drama_api_value("PUT", &format!("/ai-configs/{id}"), Some(body))?;
         } else {

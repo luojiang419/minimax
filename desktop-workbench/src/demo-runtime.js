@@ -111,7 +111,9 @@ async function syncDramaAssistantProviders() {
       apiType: provider.apiType,
       models: provider.models || [],
       defaultModel: provider.defaultModel,
-      apiKey: provider.encryptedKey ? await invoke("unprotect_assistant_key", { encrypted: provider.encryptedKey }) : "",
+      apiKey: provider.encryptedKey
+        ? await invoke("unprotect_assistant_key", { encrypted: provider.encryptedKey })
+        : (provider.apiKey || provider.api_key || provider.key || ""),
     })));
   await invoke("sync_drama_assistant_providers", { request: { providers } });
 }

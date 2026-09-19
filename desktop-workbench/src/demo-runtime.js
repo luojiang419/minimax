@@ -67,6 +67,10 @@ const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
+  if (name === "short-drama") {
+    openLocalDrama();
+    return;
+  }
   if (!["overview", "workbench", "works", "settings"].includes(name)) name = "overview";
   const changed = runtime.page !== name;
   runtime.page = name;
@@ -85,6 +89,16 @@ function showPage(name) {
   if (name === "works" && (Date.now() - runtime.worksLoadedAt > 15000 || !runtime.worksSignature || runtime.worksQuery !== runtime.worksViewQuery || runtime.worksOrder !== runtime.worksViewOrder || runtime.worksSize !== runtime.worksViewSize || runtime.worksTargetOffset !== runtime.worksOffset)) loadWorks().catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
   if (name === "workbench") requestAnimationFrame(fitCenterPreview);
+}
+
+async function openLocalDrama() {
+  try {
+    await invoke("open_local_drama");
+  } catch (error) {
+    runtime.serviceCommandError = `打开短剧助手失败：${error.message || error}`;
+    qs(".hero-status p").textContent = runtime.serviceCommandError;
+    notifyError(runtime.serviceCommandError);
+  }
 }
 
 function setTheme(name) {

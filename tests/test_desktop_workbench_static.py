@@ -12,6 +12,7 @@ WORKBENCH_TAURI = ROOT / "desktop-workbench" / "src-tauri" / "src" / "main.rs"
 ASSISTANT_TAURI = ROOT / "desktop-workbench" / "src-tauri" / "src" / "assistant.rs"
 CONTROL_PANEL_TAURI = ROOT / "control-panel" / "src-tauri" / "src" / "main.rs"
 START_WEB = ROOT / "scripts" / "start_web.ps1"
+WEB_INDEX = ROOT / "web" / "index.html"
 
 
 class DesktopWorkbenchStaticTests(unittest.TestCase):
@@ -139,6 +140,16 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
                 source = path.read_text(encoding="utf-8")
                 self.assertIn('.env("MINIMAX_WEB_HOST", "0.0.0.0")', source)
         self.assertIn('$env:MINIMAX_WEB_HOST = "0.0.0.0"', START_WEB.read_text(encoding="utf-8"))
+
+    def test_short_drama_entries_open_the_integrated_web_app(self) -> None:
+        runtime = RUNTIME.read_text(encoding="utf-8")
+        web_index = WEB_INDEX.read_text(encoding="utf-8")
+
+        self.assertIn('data-target="short-drama"', INDEX.read_text(encoding="utf-8"))
+        self.assertIn('if (name === "short-drama")', runtime)
+        self.assertIn('invoke("open_local_drama")', runtime)
+        self.assertIn('class="short-drama-link"', web_index)
+        self.assertIn('href="http://127.0.0.1:5679"', web_index)
 
     def test_requested_desktop_controls_are_wired(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

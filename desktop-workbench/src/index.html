@@ -3043,19 +3043,24 @@
 
           <div class="settings-pane" data-setting-pane="drama-ai">
             <div class="settings-pane-head">
-              <div><h2>短剧助手 AI 配置</h2><p>文本默认复用 AI 助手；视频默认提交至本机 H3，也可添加兼容视频任务端点。</p></div>
-              <span class="badge drama-config-state">已使用默认配置</span>
+              <div><h2>短剧助手 AI 配置</h2><p>与完整短剧 Web 页面共用同一份本地配置和数据；视频默认使用 MiniMax H3。</p></div>
+              <span class="badge drama-config-state">正在读取</span>
             </div>
             <section class="settings-section">
-              <h2>剧本与分镜文本模型</h2>
+              <h2>MiniMax H3 视频</h2>
               <div class="setting">
-                <div><strong>默认文本模型</strong><small>自动使用“AI 助手”中第一个已启用且已选择模型的配置，并跟随其持久化设置。</small></div>
-                <select class="drama-text-provider"></select>
+                <div><strong>服务地址</strong><small>默认使用 MiniMax H3 官方 V2 地址；也可填写兼容网关。</small></div>
+                <input class="drama-h3-base-url" type="url" aria-label="MiniMax H3 服务地址" />
               </div>
-            </section>
-            <section class="settings-section">
-              <div class="drama-video-config-head"><div><h2>视频生成服务</h2><p class="subtitle">本机 H3 始终保留为默认服务。外部服务使用 OpenAI 兼容视频创建接口。</p></div><button class="secondary drama-add-video-provider" type="button">添加视频 API</button></div>
-              <div class="drama-video-config-list"></div>
+              <div class="setting">
+                <div><strong>API Key</strong><small>留空时保留已保存的 Key。完整 Web 页面可继续配置其他文本、图片、视频和语音服务。</small></div>
+                <input class="drama-h3-api-key" type="password" autocomplete="new-password" placeholder="留空保持已保存的 Key" />
+              </div>
+              <div class="setting">
+                <div><strong>默认模型</strong><small>Web 端视频生成会默认使用此配置；时长、比例、分辨率、水印、Seed 与镜头参数仍在原始制作页逐镜控制。</small></div>
+                <input class="drama-h3-model" type="text" value="MiniMax-H3" aria-label="MiniMax H3 模型" />
+              </div>
+              <div class="drama-config-actions"><button class="primary drama-h3-save" type="button">保存并同步</button><button class="secondary drama-open-web-config" type="button">打开完整短剧配置</button></div>
             </section>
           </div>
 

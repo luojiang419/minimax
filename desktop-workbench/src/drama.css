@@ -106,6 +106,10 @@
 #minimax-plan .drama-video-config.builtin { grid-template-columns: minmax(0, 1fr) auto; }
 #minimax-plan .drama-video-config.builtin strong { color: var(--mm-text); font-size: 12px; }
 #minimax-plan .drama-video-config.builtin span { color: var(--mm-muted); font-size: 11px; }
+#minimax-plan .drama-h3-base-url,
+#minimax-plan .drama-h3-api-key,
+#minimax-plan .drama-h3-model { width: min(460px, 100%); border: 1px solid var(--mm-line); border-radius: 6px; padding: 9px 10px; background: var(--mm-field); color: var(--mm-text); font: inherit; }
+#minimax-plan .drama-config-actions { display: flex; gap: 8px; margin-top: 12px; }
 #minimax-plan .theme-ivory .drama-project-rail,
 #minimax-plan .theme-ivory .drama-run-rail,
 #minimax-plan .theme-ivory .drama-story-section,

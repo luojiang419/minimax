@@ -123,6 +123,30 @@ function renderVideoConfig() {
   }
 }
 
+async function loadSharedH3Settings() {
+  const stateNode = $('.drama-config-state');
+  if (!stateNode) return;
+  stateNode.textContent = '正在读取';
+  try {
+    const settings = await invoke('get_drama_h3_settings');
+    $('.drama-h3-base-url').value = settings.baseUrl || 'https://api.minimaxi.com';
+    $('.drama-h3-model').value = settings.model || 'MiniMax-H3';
+    $('.drama-h3-api-key').value = '';
+    stateNode.textContent = settings.configured ? '已同步 Web 配置' : '待填写 API Key';
+  } catch (error) { stateNode.textContent = `读取失败：${error.message || error}`; }
+}
+
+async function saveSharedH3Settings() {
+  const button = $('.drama-h3-save'); const stateNode = $('.drama-config-state');
+  button.disabled = true; stateNode.textContent = '保存中';
+  try {
+    const settings = await invoke('save_drama_h3_settings', { request: { baseUrl: $('.drama-h3-base-url').value, apiKey: $('.drama-h3-api-key').value, model: $('.drama-h3-model').value } });
+    $('.drama-h3-api-key').value = '';
+    stateNode.textContent = settings.configured ? '已保存并同步到 Web' : '已保存，待填写 API Key';
+  } catch (error) { stateNode.textContent = `保存失败：${error.message || error}`; }
+  finally { button.disabled = false; }
+}
+
 function configInput(labelText, value, type) { const label = document.createElement('label'); const span = document.createElement('span'); span.textContent = labelText; const input = document.createElement('input'); input.type = type; input.value = value; label.append(span, input); return { label, input }; }
 function updateVideoProvider(id, patch) { saveVideoProviders(videoProviders().map(item => item.id === id ? { ...item, ...patch } : item)); $('.drama-config-state').textContent = '外部视频 API 已保存'; renderVideoProviders(); }
 
@@ -191,7 +215,9 @@ function bind() {
     try { await invoke('open_local_drama'); }
     catch (error) { alert(`完整短剧助手启动失败：${error.message || error}`); }
   }));
-  document.querySelectorAll('[data-setting="drama-ai"]').forEach(node => node.addEventListener('click', render));
+  $('.drama-h3-save')?.addEventListener('click', saveSharedH3Settings);
+  $('.drama-open-web-config')?.addEventListener('click', () => invoke('open_local_drama_config').catch(error => alert(`短剧配置窗口启动失败：${error.message || error}`)));
+  document.querySelectorAll('[data-setting="drama-ai"]').forEach(node => node.addEventListener('click', loadSharedH3Settings));
 }
 
-ensureState(); bind(); render();
+ensureState(); bind(); render(); loadSharedH3Settings();

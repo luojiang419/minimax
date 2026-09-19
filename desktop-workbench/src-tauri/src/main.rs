@@ -351,6 +351,65 @@ fn local_drama_ready() -> bool {
     TcpStream::connect_timeout(&"127.0.0.1:5679".parse().unwrap(), Duration::from_millis(300)).is_ok()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DramaH3Settings {
+    base_url: String,
+    model: String,
+    configured: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveDramaH3Settings {
+    base_url: String,
+    api_key: String,
+    model: String,
+}
+
+fn drama_api_value(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    let url = format!("http://127.0.0.1:5679/api/v1{path}");
+    let request = match method {
+        "GET" => ureq::get(&url),
+        "POST" => ureq::post(&url),
+        "PUT" => ureq::put(&url),
+        _ => return Err("短剧配置请求方法无效".to_string()),
+    };
+    let response = if let Some(body) = body {
+        request.set("Content-Type", "application/json").send_json(body)
+    } else {
+        request.call()
+    }.map_err(|err| format!("访问短剧配置失败：{err}"))?;
+    response.into_json::<Value>().map_err(|err| format!("解析短剧配置失败：{err}"))
+}
+
+fn h3_config_from_api() -> Result<(Option<i64>, DramaH3Settings), String> {
+    let value = drama_api_value("GET", "/ai-configs?service_type=video", None)?;
+    let configs = value.pointer("/data").and_then(Value::as_array).ok_or_else(|| "短剧配置响应无效".to_string())?;
+    let config = configs.iter().find(|item| item.get("provider").and_then(Value::as_str) == Some("minimax_h3"));
+    let Some(config) = config else {
+        return Ok((None, DramaH3Settings { base_url: "https://api.minimaxi.com".to_string(), model: "MiniMax-H3".to_string(), configured: false }));
+    };
+    Ok((
+        config.get("id").and_then(Value::as_i64),
+        DramaH3Settings {
+            base_url: config.get("base_url").and_then(Value::as_str).unwrap_or("https://api.minimaxi.com").to_string(),
+            model: config.get("default_model").and_then(Value::as_str).unwrap_or("MiniMax-H3").to_string(),
+            configured: !config.get("api_key").and_then(Value::as_str).unwrap_or("").trim().is_empty(),
+        },
+    ))
+}
+
+fn ensure_local_drama_h3_config() -> Result<(), String> {
+    if h3_config_from_api()?.0.is_some() { return Ok(()); }
+    drama_api_value("POST", "/ai-configs", Some(serde_json::json!({
+        "service_type": "video", "name": "MiniMax H3", "provider": "minimax_h3", "api_protocol": "minimax_h3",
+        "base_url": "https://api.minimaxi.com", "api_key": "", "model": ["MiniMax-H3"], "default_model": "MiniMax-H3",
+        "endpoint": "/v2/video_generation", "query_endpoint": "/v2/query/video_generation?task_id={taskId}", "is_default": true
+    })))?;
+    Ok(())
+}
+
 fn start_local_drama_blocking(app: &AppHandle, state: &DramaServiceState) -> Result<(), String> {
     let mut service = state.lock().map_err(|_| "短剧服务状态锁定失败".to_string())?;
     if let Some(child) = service.child.as_mut() {
@@ -371,10 +430,40 @@ fn start_local_drama_blocking(app: &AppHandle, state: &DramaServiceState) -> Res
     drop(service);
     let deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < deadline {
-        if local_drama_ready() { return Ok(()); }
+        if local_drama_ready() { ensure_local_drama_h3_config()?; return Ok(()); }
         std::thread::sleep(Duration::from_millis(200));
     }
     Err("短剧服务启动超时，请查看用户数据目录中的 local-mini-drama\\logs\\server.log".to_string())
+}
+
+#[tauri::command]
+async fn get_drama_h3_settings(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<DramaH3Settings, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        start_local_drama_blocking(&app, &state)?;
+        h3_config_from_api().map(|(_, settings)| settings)
+    }).await.map_err(|err| format!("读取短剧 H3 配置异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn save_drama_h3_settings(app: AppHandle, state: tauri::State<'_, DramaServiceState>, request: SaveDramaH3Settings) -> Result<DramaH3Settings, String> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        start_local_drama_blocking(&app, &state)?;
+        let (id, current) = h3_config_from_api()?;
+        let base_url = if request.base_url.trim().is_empty() { "https://api.minimaxi.com" } else { request.base_url.trim() };
+        let model = if request.model.trim().is_empty() { "MiniMax-H3" } else { request.model.trim() };
+        let mut body = serde_json::json!({"name":"MiniMax H3", "provider":"minimax_h3", "api_protocol":"minimax_h3", "base_url":base_url, "model":[model], "default_model":model, "endpoint":"/v2/video_generation", "query_endpoint":"/v2/query/video_generation?task_id={taskId}", "is_default":true});
+        if !request.api_key.trim().is_empty() { body["api_key"] = Value::String(request.api_key.trim().to_string()); }
+        if let Some(id) = id { drama_api_value("PUT", &format!("/ai-configs/{id}"), Some(body))?; } else {
+            if body.get("api_key").is_none() { body["api_key"] = Value::String(String::new()); }
+            body["service_type"] = Value::String("video".to_string());
+            drama_api_value("POST", "/ai-configs", Some(body))?;
+        }
+        let (_, mut saved) = h3_config_from_api()?;
+        if request.api_key.trim().is_empty() { saved.configured = current.configured; }
+        Ok(saved)
+    }).await.map_err(|err| format!("保存短剧 H3 配置异常结束：{err}"))?
 }
 
 #[tauri::command]
@@ -389,6 +478,21 @@ async fn open_local_drama(app: AppHandle, state: tauri::State<'_, DramaServiceSt
     }
     let url = "http://127.0.0.1:5679".parse().map_err(|err| format!("短剧地址无效：{err}"))?;
     tauri::WebviewWindowBuilder::new(&app, "local-mini-drama", tauri::WebviewUrl::External(url)).title("本地短剧助手").inner_size(1440.0, 920.0).min_inner_size(900.0, 620.0).build().map_err(|err| format!("创建短剧窗口失败：{err}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_local_drama_config(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<(), String> {
+    let state = Arc::clone(state.inner());
+    let app_for_start = app.clone();
+    tauri::async_runtime::spawn_blocking(move || start_local_drama_blocking(&app_for_start, &state)).await.map_err(|err| format!("短剧服务启动任务异常结束：{err}"))??;
+    if let Some(window) = app.get_webview_window("local-mini-drama-config") {
+        window.show().map_err(|err| format!("显示短剧配置窗口失败：{err}"))?;
+        window.set_focus().map_err(|err| format!("聚焦短剧配置窗口失败：{err}"))?;
+        return Ok(());
+    }
+    let url = "http://127.0.0.1:5679/ai-config".parse().map_err(|err| format!("短剧配置地址无效：{err}"))?;
+    tauri::WebviewWindowBuilder::new(&app, "local-mini-drama-config", tauri::WebviewUrl::External(url)).title("本地短剧助手 AI 配置").inner_size(1180.0, 860.0).min_inner_size(820.0, 620.0).build().map_err(|err| format!("创建短剧配置窗口失败：{err}"))?;
     Ok(())
 }
 
@@ -2100,6 +2204,9 @@ fn main() {
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
             open_local_drama,
+            open_local_drama_config,
+            get_drama_h3_settings,
+            save_drama_h3_settings,
             fetch_assistant_models,
             test_assistant_connection,
             submit_external_video

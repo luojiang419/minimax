@@ -304,7 +304,7 @@ function installAssetPicker() {
 async function fileToAssistantImage(item, tag) {
   const bitmap = await createImageBitmap(item.file);
   try {
-    const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));

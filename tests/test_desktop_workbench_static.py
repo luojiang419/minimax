@@ -67,6 +67,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
         self.assertIn("智能创作", html)
         self.assertIn("async function assistantImages(mode)", runtime)
+        self.assertIn("4096 / Math.max(bitmap.width, bitmap.height)", runtime)
         self.assertIn("dataUrl:canvas.toDataURL('image/jpeg', 0.86)", runtime)
         self.assertIn("prompt:original, mode, duration", runtime)
         self.assertIn("assets, images", runtime)

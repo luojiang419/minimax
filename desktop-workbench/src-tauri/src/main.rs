@@ -198,6 +198,78 @@ async fn test_assistant_connection(
     fetch_assistant_models(request).await
 }
 
+struct ManagedDramaService {
+    child: Option<Child>,
+}
+
+impl ManagedDramaService {
+    fn new() -> Self { Self { child: None } }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExternalVideoRequest {
+    endpoint: String,
+    api_key: String,
+    model: String,
+    prompt: String,
+    duration: f64,
+    resolution: String,
+}
+
+#[derive(Serialize)]
+struct ExternalVideoResult {
+    message: String,
+}
+
+fn submit_external_video_request(request: ExternalVideoRequest) -> Result<ExternalVideoResult, String> {
+    let mut endpoint = request.endpoint.trim().trim_end_matches('/').to_string();
+    if endpoint.is_empty() || request.model.trim().is_empty() || request.prompt.trim().is_empty() {
+        return Err("请填写外部视频 API 的创建接口、模型 ID 和分镜提示词".to_string());
+    }
+    if !endpoint.starts_with("http://") && !endpoint.starts_with("https://") {
+        endpoint = format!("https://{endpoint}");
+    }
+    let body = serde_json::json!({
+        "model": request.model,
+        "prompt": request.prompt,
+        "duration": request.duration,
+        "seconds": request.duration,
+        "size": request.resolution,
+    });
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(90))
+        .timeout_write(Duration::from_secs(30))
+        .build();
+    let mut call = agent.post(&endpoint).set("Accept", "application/json");
+    if !request.api_key.trim().is_empty() {
+        call = call.set("Authorization", &format!("Bearer {}", request.api_key.trim()));
+    }
+    let response = call.send_json(body).map_err(|error| match error {
+        ureq::Error::Status(code, _) => format!("外部视频 API 返回 HTTP {code}"),
+        ureq::Error::Transport(error) => format!("外部视频 API 连接失败：{error}"),
+    })?;
+    let value: Value = response.into_json().map_err(|_| "外部视频 API 返回了无效 JSON".to_string())?;
+    let task_id = value.pointer("/id").or_else(|| value.pointer("/task_id")).or_else(|| value.pointer("/data/0/id")).and_then(Value::as_str);
+    let video_url = value.pointer("/url").or_else(|| value.pointer("/video_url")).or_else(|| value.pointer("/data/0/url")).and_then(Value::as_str);
+    let message = if let Some(url) = video_url {
+        format!("外部视频已返回：{url}")
+    } else if let Some(id) = task_id {
+        format!("外部视频任务已提交：{id}")
+    } else {
+        "外部视频请求已提交，请在服务商控制台查看任务状态".to_string()
+    };
+    Ok(ExternalVideoResult { message })
+}
+
+#[tauri::command]
+async fn submit_external_video(request: ExternalVideoRequest) -> Result<ExternalVideoResult, String> {
+    tauri::async_runtime::spawn_blocking(move || submit_external_video_request(request))
+        .await
+        .map_err(|error| format!("外部视频请求异常结束：{error}"))?
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct PanelSettings {
@@ -246,7 +318,79 @@ struct DownloadResult {
 }
 
 type ServiceState = Arc<Mutex<ManagedService>>;
+type DramaServiceState = Arc<Mutex<ManagedDramaService>>;
 type SettingsState = Mutex<PanelSettings>;
+
+fn local_drama_runtime_root() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
+    let installed = exe.parent().ok_or_else(|| "读取安装目录失败".to_string())?.join("LocalMiniDrama");
+    if installed.join("runtime/node.exe").is_file() && installed.join("backend/server.js").is_file() { return Ok(installed); }
+    let dev = project_root()?.join("LocalMiniDrama");
+    if dev.join("backend-node/src/server.js").is_file() { return Ok(dev); }
+    Err("短剧助手运行时不完整，请重新安装工作台".to_string())
+}
+
+fn local_drama_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
+    let runtime = local_drama_runtime_root()?;
+    let user_root = app.path().app_data_dir().map_err(|err| format!("读取短剧用户目录失败：{err}"))?.join("local-mini-drama");
+    let backend = if runtime.join("backend/server.js").is_file() { runtime.join("backend") } else { runtime.join("backend-node") };
+    let node = if runtime.join("runtime/node.exe").is_file() { runtime.join("runtime/node.exe") } else { PathBuf::from("node") };
+    Ok((user_root, backend, runtime.join("frontweb/dist"), node))
+}
+
+fn ensure_local_drama_user_data(user_root: &Path, backend: &Path) -> Result<(), String> {
+    for directory in [user_root.to_path_buf(), user_root.join("configs"), user_root.join("data"), user_root.join("logs")] {
+        fs::create_dir_all(directory).map_err(|err| format!("创建短剧数据目录失败：{err}"))?;
+    }
+    let config = user_root.join("configs/config.yaml");
+    if !config.is_file() { fs::copy(backend.join("configs/config.yaml"), config).map_err(|err| format!("初始化短剧配置失败：{err}"))?; }
+    Ok(())
+}
+
+fn local_drama_ready() -> bool {
+    TcpStream::connect_timeout(&"127.0.0.1:5679".parse().unwrap(), Duration::from_millis(300)).is_ok()
+}
+
+fn start_local_drama_blocking(app: &AppHandle, state: &DramaServiceState) -> Result<(), String> {
+    let mut service = state.lock().map_err(|_| "短剧服务状态锁定失败".to_string())?;
+    if let Some(child) = service.child.as_mut() {
+        if child.try_wait().map_err(|err| format!("检查短剧服务失败：{err}"))?.is_some() { service.child = None; }
+    }
+    if service.child.is_some() || local_drama_ready() { return Ok(()); }
+    let (user_root, backend, web_dist, node) = local_drama_paths(app)?;
+    ensure_local_drama_user_data(&user_root, &backend)?;
+    if !web_dist.join("index.html").is_file() { return Err("短剧助手前端资源不完整，请重新安装工作台".to_string()); }
+    let log = OpenOptions::new().create(true).append(true).open(user_root.join("logs/server.log")).map_err(|err| format!("打开短剧服务日志失败：{err}"))?;
+    let log_err = log.try_clone().map_err(|err| format!("复制短剧服务日志句柄失败：{err}"))?;
+    let mut command = Command::new(node);
+    let server = if backend.join("server.js").is_file() { backend.join("server.js") } else { backend.join("src/server.js") };
+    command.arg(server).current_dir(&user_root).env("WEB_DIST_PATH", web_dist).env("PORT", "5679").env_remove("NODE_OPTIONS").stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
+    service.child = Some(command.spawn().map_err(|err| format!("启动完整短剧服务失败：{err}"))?);
+    drop(service);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if local_drama_ready() { return Ok(()); }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Err("短剧服务启动超时，请查看用户数据目录中的 local-mini-drama\\logs\\server.log".to_string())
+}
+
+#[tauri::command]
+async fn open_local_drama(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<(), String> {
+    let state = Arc::clone(state.inner());
+    let app_for_start = app.clone();
+    tauri::async_runtime::spawn_blocking(move || start_local_drama_blocking(&app_for_start, &state)).await.map_err(|err| format!("短剧服务启动任务异常结束：{err}"))??;
+    if let Some(window) = app.get_webview_window("local-mini-drama") {
+        window.show().map_err(|err| format!("显示短剧窗口失败：{err}"))?;
+        window.set_focus().map_err(|err| format!("聚焦短剧窗口失败：{err}"))?;
+        return Ok(());
+    }
+    let url = "http://127.0.0.1:5679".parse().map_err(|err| format!("短剧地址无效：{err}"))?;
+    tauri::WebviewWindowBuilder::new(&app, "local-mini-drama", tauri::WebviewUrl::External(url)).title("本地短剧助手").inner_size(1440.0, 920.0).min_inner_size(900.0, 620.0).build().map_err(|err| format!("创建短剧窗口失败：{err}"))?;
+    Ok(())
+}
 
 #[tauri::command]
 async fn start_service(
@@ -1882,6 +2026,7 @@ fn main() {
             show_main_window(app);
         }))
         .manage(Arc::new(Mutex::new(ManagedService::new())))
+        .manage(Arc::new(Mutex::new(ManagedDramaService::new())))
         .manage(Mutex::new(load_settings()))
         .setup(|app| {
             #[cfg(windows)]
@@ -1951,10 +2096,13 @@ fn main() {
             set_f11_fullscreen_enabled,
             set_reduce_motion,
             assistant::optimize_assistant_prompt,
+            assistant::generate_drama_text,
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
+            open_local_drama,
             fetch_assistant_models,
-            test_assistant_connection
+            test_assistant_connection,
+            submit_external_video
         ])
         .run(tauri::generate_context!())
         .expect("启动 MiniMax H3 一体化工作台失败");

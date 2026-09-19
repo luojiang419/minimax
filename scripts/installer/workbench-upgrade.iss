@@ -34,6 +34,7 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\.tmp\local-drama-runtime\*"; DestDir: "{app}\LocalMiniDrama"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autodesktop}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"

@@ -1,0 +1,118 @@
+#minimax-plan .drama-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(440px, 1fr) 250px;
+  gap: var(--mm-gap);
+  min-height: calc(100vh - 220px);
+}
+#minimax-plan .drama-project-rail,
+#minimax-plan .drama-run-rail,
+#minimax-plan .drama-story-section,
+#minimax-plan .drama-board-section {
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-radius);
+  background: var(--mm-surface);
+}
+#minimax-plan .drama-project-rail,
+#minimax-plan .drama-run-rail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 12px;
+}
+#minimax-plan .drama-rail-head,
+#minimax-plan .drama-section-head,
+#minimax-plan .drama-video-config-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+#minimax-plan .drama-rail-head { align-items: center; padding-bottom: 11px; border-bottom: 1px solid var(--mm-line); }
+#minimax-plan .drama-rail-head h2,
+#minimax-plan .drama-section-head h2,
+#minimax-plan .drama-video-config-head h2 { margin: 0; font-size: 14px; }
+#minimax-plan .drama-rail-head .icon-btn { width: 28px; height: 28px; }
+#minimax-plan .drama-project-list { display: grid; gap: 5px; padding: 10px 0; overflow: auto; }
+#minimax-plan .drama-project-choice {
+  display: grid; gap: 3px; width: 100%; padding: 9px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--mm-muted); text-align: left; font: inherit; cursor: pointer;
+}
+#minimax-plan .drama-project-choice:hover { background: var(--mm-raised); color: var(--mm-text); }
+#minimax-plan .drama-project-choice.active { border-color: var(--mm-line); background: var(--mm-raised); color: var(--mm-text); }
+#minimax-plan .drama-project-choice strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#minimax-plan .drama-project-choice small { color: var(--mm-faint); font-size: 10px; }
+#minimax-plan .drama-add-project { margin-top: auto; border: 1px dashed var(--mm-line); background: var(--mm-field); color: var(--mm-muted); }
+#minimax-plan .drama-editor { display: grid; align-content: start; gap: var(--mm-gap); min-width: 0; }
+#minimax-plan .drama-story-section,
+#minimax-plan .drama-board-section { padding: 16px; }
+#minimax-plan .drama-section-head p,
+#minimax-plan .drama-video-config-head p { margin: 5px 0 0; }
+#minimax-plan .drama-head-actions,
+#minimax-plan .drama-board-actions { display: flex; align-items: center; gap: 8px; }
+#minimax-plan .drama-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 10px; margin-top: 14px; }
+#minimax-plan .drama-form-grid label,
+#minimax-plan .drama-run-rail label,
+#minimax-plan .drama-script-field { display: grid; gap: 6px; color: var(--mm-muted); font-size: 11px; }
+#minimax-plan .drama-form-grid input,
+#minimax-plan .drama-form-grid select,
+#minimax-plan .drama-form-grid textarea,
+#minimax-plan .drama-script-field textarea,
+#minimax-plan .drama-run-rail input,
+#minimax-plan .drama-run-rail select,
+#minimax-plan .drama-video-config-list input,
+#minimax-plan .drama-video-config-list select,
+#minimax-plan .drama-text-provider {
+  width: 100%; border: 1px solid var(--mm-line); border-radius: 6px; padding: 9px 10px; background: var(--mm-field); color: var(--mm-text); font: inherit;
+}
+#minimax-plan .drama-form-grid textarea,
+#minimax-plan .drama-script-field textarea { resize: vertical; line-height: 1.55; }
+#minimax-plan .drama-wide { grid-column: 1 / -1; }
+#minimax-plan .drama-episode-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 13px 0 10px; }
+#minimax-plan .drama-episode-tabs { display: flex; gap: 5px; overflow: auto; }
+#minimax-plan .drama-episode-tab { min-width: max-content; padding: 7px 10px; border: 1px solid var(--mm-line); border-radius: 5px; background: transparent; color: var(--mm-muted); font: inherit; font-size: 11px; cursor: pointer; }
+#minimax-plan .drama-episode-tab.active { background: var(--mm-raised); color: var(--mm-text); }
+#minimax-plan .drama-script-field { margin-top: 4px; }
+#minimax-plan .drama-board-list { display: grid; gap: 8px; margin-top: 13px; }
+#minimax-plan .drama-board {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 9px; align-items: start; padding: 10px;
+  border: 1px solid var(--mm-line); border-radius: 6px; background: var(--mm-field);
+}
+#minimax-plan .drama-board-index { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; background: var(--mm-raised); color: var(--mm-muted); font-size: 11px; }
+#minimax-plan .drama-board-body { min-width: 0; }
+#minimax-plan .drama-board-title { width: 100%; border: 0; background: transparent; color: var(--mm-text); font: inherit; font-weight: 600; }
+#minimax-plan .drama-board-prompt { width: 100%; min-height: 58px; margin-top: 6px; resize: vertical; border: 0; background: transparent; color: var(--mm-muted); font: inherit; font-size: 12px; line-height: 1.5; }
+#minimax-plan .drama-board-actions { display: flex; flex-direction: column; }
+#minimax-plan .drama-board-actions button { min-width: 58px; }
+#minimax-plan .drama-board-status { display: block; margin-top: 5px; color: var(--mm-faint); font-size: 10px; }
+#minimax-plan .drama-run-rail { gap: 12px; }
+#minimax-plan .drama-run-rail > label > span { color: var(--mm-muted); }
+#minimax-plan .drama-parameter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#minimax-plan .drama-h3-note { display: grid; gap: 4px; padding: 10px; border-left: 2px solid var(--mm-green); background: var(--mm-field); color: var(--mm-muted); font-size: 10px; line-height: 1.45; }
+#minimax-plan .drama-h3-note strong { color: var(--mm-text); font-size: 11px; }
+#minimax-plan .drama-generate-all { width: 100%; margin-top: 2px; }
+#minimax-plan .drama-run-state { margin: 0; min-height: 30px; }
+#minimax-plan .drama-job-list { display: grid; gap: 7px; overflow: auto; }
+#minimax-plan .drama-job { padding: 8px; border: 1px solid var(--mm-line); border-radius: 5px; background: var(--mm-field); }
+#minimax-plan .drama-job strong { display: block; color: var(--mm-text); font-size: 11px; }
+#minimax-plan .drama-job small { display: block; margin-top: 4px; color: var(--mm-muted); font-size: 10px; }
+#minimax-plan .drama-empty { margin: 0; padding: 16px 0; color: var(--mm-faint); font-size: 12px; text-align: center; }
+#minimax-plan .drama-video-config-list { display: grid; gap: 9px; margin-top: 12px; }
+#minimax-plan .drama-video-config {
+  display: grid; grid-template-columns: minmax(0, 1fr) 180px 140px auto; gap: 8px; align-items: end; padding: 10px; border: 1px solid var(--mm-line); border-radius: 6px; background: var(--mm-field);
+}
+#minimax-plan .drama-video-config label { display: grid; gap: 5px; color: var(--mm-muted); font-size: 11px; }
+#minimax-plan .drama-video-config small { grid-column: 1 / -1; color: var(--mm-faint); font-size: 10px; }
+#minimax-plan .drama-video-config button { height: 34px; }
+#minimax-plan .drama-video-config.builtin { grid-template-columns: minmax(0, 1fr) auto; }
+#minimax-plan .drama-video-config.builtin strong { color: var(--mm-text); font-size: 12px; }
+#minimax-plan .drama-video-config.builtin span { color: var(--mm-muted); font-size: 11px; }
+#minimax-plan .theme-ivory .drama-project-rail,
+#minimax-plan .theme-ivory .drama-run-rail,
+#minimax-plan .theme-ivory .drama-story-section,
+#minimax-plan .theme-ivory .drama-board-section,
+#minimax-plan .theme-pure .drama-project-rail,
+#minimax-plan .theme-pure .drama-run-rail,
+#minimax-plan .theme-pure .drama-story-section,
+#minimax-plan .theme-pure .drama-board-section { box-shadow: none; }
+@media (max-width: 1080px) { #minimax-plan .drama-layout { grid-template-columns: 180px minmax(0, 1fr); } #minimax-plan .drama-run-rail { grid-column: 2; } }
+@media (max-width: 760px) { #minimax-plan .drama-layout { grid-template-columns: 1fr; } #minimax-plan .drama-project-rail { max-height: 230px; } #minimax-plan .drama-run-rail { grid-column: auto; } #minimax-plan .drama-form-grid { grid-template-columns: 1fr; } #minimax-plan .drama-video-config { grid-template-columns: 1fr; } }

@@ -29,6 +29,7 @@
       --mm-red: #e17b7b;
       --mm-radius: 8px;
       --mm-gap: 14px;
+      color-scheme: dark;
       color: var(--mm-text);
       font-family:
         "Microsoft YaHei UI", "PingFang SC", Inter, system-ui, sans-serif;
@@ -43,6 +44,32 @@
     #minimax-plan select,
     #minimax-plan textarea {
       font: inherit;
+    }
+    #minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    #minimax-plan select,
+    #minimax-plan textarea {
+      border: 1px solid var(--mm-line);
+      color: var(--mm-text);
+      background: var(--mm-field);
+      color-scheme: inherit;
+    }
+    #minimax-plan input::placeholder,
+    #minimax-plan textarea::placeholder {
+      color: var(--mm-faint);
+      opacity: 1;
+    }
+    #minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+    #minimax-plan select:focus-visible,
+    #minimax-plan textarea:focus-visible {
+      border-color: color-mix(in srgb, var(--mm-green) 68%, var(--mm-line));
+      outline: 2px solid color-mix(in srgb, var(--mm-green) 24%, transparent);
+      outline-offset: 1px;
+    }
+    #minimax-plan input[type="checkbox"],
+    #minimax-plan input[type="radio"],
+    #minimax-plan input[type="range"] {
+      accent-color: var(--mm-green);
+      color-scheme: inherit;
     }
     #minimax-plan button {
       cursor: pointer;
@@ -1845,6 +1872,7 @@
       color: var(--mm-green);
     }
     #minimax-plan.theme-ivory {
+      color-scheme: light;
       --mm-bg: #f7f1e6;
       --mm-surface: #faf2e7;
       --mm-raised: #fffaf4;
@@ -1861,6 +1889,7 @@
       --mm-media-line: rgba(91, 74, 54, 0.16);
     }
     #minimax-plan.theme-pure {
+      color-scheme: light;
       --mm-bg: #ffffff;
       --mm-surface: #fafafa;
       --mm-raised: #ffffff;

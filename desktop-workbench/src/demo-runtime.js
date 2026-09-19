@@ -830,9 +830,10 @@ function bindWorkViewer() {
     const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
     if (event.code === "Space" && !event.repeat && !editing && activePlaybackVideo()) {
       event.preventDefault();
+      event.stopPropagation();
       void toggleActivePlayback().catch(() => {});
     }
-  });
+  }, true);
   window.addEventListener("resize", () => {
     if (playerModal.classList.contains("open")) fitPlayerToMedia();
     fitCenterPreview();

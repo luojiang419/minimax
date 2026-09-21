@@ -125,6 +125,30 @@ class JobPersistenceTests(unittest.TestCase):
         self.assertEqual(restored["status"], "canceled")
         self.assertIsNotNone(restored["completed_at"])
 
+    def test_cancel_running_job_cancels_its_comfy_prompt(self) -> None:
+        manager = self.manager()
+        with patch.object(manager._executor, "submit"):
+            job = manager.create(REQUEST)
+        manager._update(job.id, status="running", started_at=100.0)
+        manager._on_prompt_submitted(job.id, "comfy-prompt")
+
+        with patch.object(manager._comfy, "cancel_prompt", return_value=True) as cancel_prompt:
+            manager.cancel(job.id)
+
+        cancel_prompt.assert_called_once_with("comfy-prompt")
+
+    def test_prompt_submitted_after_cancel_is_immediately_stopped(self) -> None:
+        manager = self.manager()
+        with patch.object(manager._executor, "submit"):
+            job = manager.create(REQUEST)
+        manager.cancel(job.id)
+
+        with patch.object(manager._comfy, "cancel_prompt", return_value=True) as cancel_prompt:
+            manager._on_prompt_submitted(job.id, "late-comfy-prompt")
+
+        cancel_prompt.assert_called_once_with("late-comfy-prompt")
+        self.assertEqual(manager.get(job.id).status, "canceled")
+
     def test_running_job_reports_generation_after_comfy_accepts_prompt(self) -> None:
         manager = JobManager(
             store=JobStore(self.database),
@@ -136,7 +160,7 @@ class JobPersistenceTests(unittest.TestCase):
             job = manager.create(REQUEST)
 
         def run_prompt(*_args, **kwargs):
-            kwargs["on_submitted"]()
+            kwargs["on_submitted"]("accepted-prompt")
             self.assertEqual(manager.get(job.id).message, "H3 已接收任务，正在生成视频")
             output = Path(self.temp_dir.name) / "result.mp4"
             output.touch()

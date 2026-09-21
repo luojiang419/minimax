@@ -293,7 +293,7 @@ class ComfyClient:
         expected_acceleration_mode: str | None = None,
         expected_nsfw_enabled: bool = False,
         expected_nsfw_profile: str | None = None,
-        on_submitted: Callable[[], None] | None = None,
+        on_submitted: Callable[[str], None] | None = None,
     ) -> Path:
         if expected_nsfw_enabled and expected_nsfw_profile is None:
             expected_nsfw_profile = AFTERMIDNIGHT_PROFILE
@@ -368,7 +368,7 @@ class ComfyClient:
             prompt_nsfw_profile or "none",
         )
         if on_submitted is not None:
-            on_submitted()
+            on_submitted(prompt_id)
 
         deadline = time.time() + timeout_seconds
         # ComfyUI 重启或内部校验失败后，prompt 可能既不在队列也不在
@@ -408,6 +408,14 @@ class ComfyClient:
                 pass
             time.sleep(5)
         raise ComfyError("H3 生成超时")
+
+    def cancel_prompt(self, prompt_id: str) -> bool:
+        """Cancel one running or pending ComfyUI prompt without affecting others."""
+        if not prompt_id:
+            return False
+        payload = json.dumps({}).encode("utf-8")
+        response = self._post_json(f"/api/jobs/{prompt_id}/cancel", payload)
+        return bool(response.get("cancelled"))
 
     def _ensure_generation_budget(self) -> None:
         """Stop a new job when the configured office budget is already consumed."""

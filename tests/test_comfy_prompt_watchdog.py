@@ -20,9 +20,19 @@ class ComfyPromptWatchdogTests(unittest.TestCase):
         client._copy_latest_video = lambda *_args, **_kwargs: Path("result.mp4")
         callbacks = []
 
-        client.run_prompt({}, on_submitted=lambda: callbacks.append("submitted"))
+        client.run_prompt({}, on_submitted=lambda prompt_id: callbacks.append(prompt_id))
 
-        self.assertEqual(callbacks, ["submitted"])
+        self.assertEqual(callbacks, ["accepted-prompt"])
+
+    def test_cancel_prompt_targets_only_the_requested_comfy_job(self) -> None:
+        client = ComfyClient()
+        calls = []
+        client._post_json = lambda path, payload: calls.append((path, payload)) or {"cancelled": True}
+
+        cancelled = client.cancel_prompt("accepted-prompt")
+
+        self.assertTrue(cancelled)
+        self.assertEqual(calls, [("/api/jobs/accepted-prompt/cancel", b"{}")])
 
     def test_missing_prompt_is_failed_instead_of_waiting_for_two_hours(self) -> None:
         client = ComfyClient()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -59,6 +60,7 @@ class JobManager:
         self._job_order: dict[str, int] = {}
         self._next_order = 0
         self._lock = Lock()
+        self._prompt_ids: dict[str, str] = {}
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._comfy = ComfyClient()
         self._library = library or WorkLibrary()
@@ -124,6 +126,7 @@ class JobManager:
         return _job_from_record(record) if record else None
 
     def cancel(self, job_id: str) -> Job | None:
+        prompt_id = None
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
@@ -139,11 +142,17 @@ class JobManager:
                 job.message = "已取消"
                 job.completed_at = time()
                 job.updated_at = time()
+                prompt_id = self._prompt_ids.get(job_id)
                 record = asdict(job)
         if job is None:
             stored = self._store.get(job_id)
             return _job_from_record(stored) if stored else None
         self._store.save(record)
+        if prompt_id:
+            try:
+                self._comfy.cancel_prompt(prompt_id)
+            except Exception:
+                logging.exception("Failed to cancel ComfyUI prompt %s for job %s", prompt_id, job_id)
         return job
 
     def queue_details(self, job_id: str) -> dict:
@@ -401,10 +410,7 @@ class JobManager:
                 expected_acceleration_mode=selected_mode,
                 expected_nsfw_enabled=selected_nsfw,
                 expected_nsfw_profile=selected_nsfw_profile,
-                on_submitted=lambda: self._update(
-                    job_id,
-                    message="H3 已接收任务，正在生成视频",
-                ),
+                on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
             )
             if self._is_canceled(job_id):
                 return
@@ -458,6 +464,18 @@ class JobManager:
                 completed_at=completed_at,
                 elapsed_seconds=max(0, completed_at - started_at) if started_at else None,
             )
+        finally:
+            with self._lock:
+                self._prompt_ids.pop(job_id, None)
+
+    def _on_prompt_submitted(self, job_id: str, prompt_id: str) -> None:
+        with self._lock:
+            self._prompt_ids[job_id] = prompt_id
+            canceled = self._jobs[job_id].status == "canceled"
+        if canceled:
+            self._comfy.cancel_prompt(prompt_id)
+            return
+        self._update(job_id, message="H3 已接收任务，正在生成视频")
 
     def _update(self, job_id: str, **changes) -> None:
         with self._lock:

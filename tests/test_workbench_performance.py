@@ -77,17 +77,21 @@ class WorkbenchPaginationTests(unittest.TestCase):
         abnormal = Job(id="abnormal-status", status="unexpected")
         self.store.save(asdict(abnormal))
         self.manager._jobs[abnormal.id] = abnormal
-        for status in ("queued", "running", "canceled"):
+        canceled = Job(id="canceled-task", status="canceled")
+        self.store.save(asdict(canceled))
+        self.manager._jobs[canceled.id] = canceled
+        for status in ("queued", "running"):
             job = Job(id=f"keep-{status}", status=status)
             self.store.save(asdict(job))
             self.manager._jobs[job.id] = job
         response = self.client.delete('/api/job-history/failed')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['deleted_count'], 106)
+        self.assertEqual(response.json()['deleted_count'], 107)
         self.assertIsNone(self.manager.get('failed-0'))
         self.assertIsNone(self.manager.get('abnormal-status'))
+        self.assertIsNone(self.manager.get('canceled-task'))
         self.assertEqual(self.store.list(status='error')['total'], 0)
-        for status in ("queued", "running", "canceled"):
+        for status in ("queued", "running"):
             self.assertEqual(self.manager.get(f'keep-{status}').status, status)
         self.assertEqual(self.store.list(status='done')['total'], 251)
         self.assertEqual(len(list(self.output.glob('*.mp4'))), 251)

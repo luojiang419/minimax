@@ -90,10 +90,19 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
 begin
   Result := True;
   if CurPageID = wpSelectDir then begin
-    if not UsableRoot(ExpandConstant('{app}')) then begin
+    Dir := WizardDirValue;
+    Log(Format('Validating install root: %s (server=%s, bundled_python=%s, venv_python=%s)', [
+      Dir,
+      IntToStr(Ord(FileExists(Dir + '\app\server.py'))),
+      IntToStr(Ord(FileExists(Dir + '\runtime\python\python.exe'))),
+      IntToStr(Ord(FileExists(Dir + '\.venv\Scripts\python.exe')))
+    ]));
+    if not UsableRoot(Dir) then begin
       MsgBox('请选择包含 MiniMax H3 服务及 Python 运行环境的目录。', mbError, MB_OK);
       Result := False;
     end;

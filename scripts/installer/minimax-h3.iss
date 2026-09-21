@@ -15,6 +15,7 @@ AppVersion=0.4.1
 AppPublisher=MiniMax H3 Local
 DefaultDirName={autopf}\MiniMax H3
 DisableDirPage=no
+DirExistsWarning=no
 DefaultGroupName=MiniMax H3
 DisableProgramGroupPage=yes
 OutputDir={#OutputPath}

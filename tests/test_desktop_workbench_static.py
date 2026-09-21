@@ -13,9 +13,16 @@ ASSISTANT_TAURI = ROOT / "desktop-workbench" / "src-tauri" / "src" / "assistant.
 CONTROL_PANEL_TAURI = ROOT / "control-panel" / "src-tauri" / "src" / "main.rs"
 START_WEB = ROOT / "scripts" / "start_web.ps1"
 WEB_INDEX = ROOT / "web" / "index.html"
+WORKBENCH_INSTALLER = ROOT / "scripts" / "installer" / "workbench-upgrade.iss"
+FULL_INSTALLER = ROOT / "scripts" / "installer" / "minimax-h3.iss"
 
 
 class DesktopWorkbenchStaticTests(unittest.TestCase):
+    def test_installers_do_not_warn_when_target_directory_exists(self) -> None:
+        for path in (WORKBENCH_INSTALLER, FULL_INSTALLER):
+            with self.subTest(installer=path):
+                self.assertIn("DirExistsWarning=no", path.read_text(encoding="utf-8"))
+
     def test_windows_allows_frontend_asset_drag_and_drop(self) -> None:
         config = json.loads((ROOT / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
         for window in config["app"]["windows"]:

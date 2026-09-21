@@ -17,6 +17,7 @@ AppName=MiniMax H3 Workbench
 AppVersion={#SetupVersion}
 DefaultDirName={code:LegacyInstallDir}
 DisableDirPage=no
+DirExistsWarning=no
 OutputDir={#OutputPath}
 OutputBaseFilename=MiniMax-H3-Workbench-Setup-{#SetupVersion}
 SetupIconFile=..\..\desktop-workbench\src-tauri\icons\icon.ico

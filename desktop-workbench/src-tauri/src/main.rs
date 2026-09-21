@@ -1456,7 +1456,7 @@ fn project_root() -> Result<PathBuf, String> {
         return Ok(root);
     }
 
-    Err("未找到旧版 MiniMax H3 安装目录，请选择原控制面板的安装目录".to_string())
+    Err("未找到 MiniMax H3 安装目录，请选择包含本地服务和 Python 运行环境的目录".to_string())
 }
 
 fn valid_download_mode(value: &str) -> bool {

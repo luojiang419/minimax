@@ -5,13 +5,16 @@
   #define ModelDir "..\..\vendor\ComfyUI\models"
 #endif
 #ifndef OutputPath
-  #define OutputPath "E:\软件\MiniMax-H3-0.4.1-离线安装包"
+  #define OutputPath "E:\MinimaxH3"
+#endif
+#ifndef SetupVersion
+  #define SetupVersion "0.4.43"
 #endif
 
 [Setup]
 AppId={{A6522A82-D14F-4844-B805-E61F8C423E69}
 AppName=MiniMax H3
-AppVersion=0.4.1
+AppVersion={#SetupVersion}
 AppPublisher=MiniMax H3 Local
 DefaultDirName={autopf}\MiniMax H3
 DisableDirPage=no
@@ -19,9 +22,9 @@ DirExistsWarning=no
 DefaultGroupName=MiniMax H3
 DisableProgramGroupPage=yes
 OutputDir={#OutputPath}
-OutputBaseFilename=MiniMax-H3-0.4.1-Setup
-SetupIconFile=..\..\control-panel\src-tauri\icons\icon.ico
-UninstallDisplayIcon={app}\MiniMax-H3-Control.exe
+OutputBaseFilename=MiniMax-H3-{#SetupVersion}-Setup
+SetupIconFile=..\..\desktop-workbench\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\MiniMax-H3-Workbench.exe
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -36,7 +39,7 @@ InfoBeforeFile=使用说明.txt
 LicenseFile=model-notices\MiniMax-H3-LICENSE.txt
 CloseApplications=yes
 RestartApplications=no
-UninstallDisplayName=MiniMax H3 0.4.1
+UninstallDisplayName=MiniMax H3 {#SetupVersion}
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
@@ -47,7 +50,7 @@ Name: "standard"; Description: "标准安装（程序、基础模型与 Turbo）
 Name: "custom"; Description: "自定义安装"; Flags: iscustom
 
 [Components]
-Name: "core"; Description: "控制面板、服务与独立运行环境"; Types: full standard custom; Flags: fixed
+Name: "core"; Description: "工作台、服务与独立运行环境"; Types: full standard custom; Flags: fixed
 Name: "models"; Description: "基础模型与 Turbo（约 52 GiB）"; Types: full standard
 Name: "extras"; Description: "可选 LoRA 与 Heretic 实验编码器（约 16 GiB）"; Types: full
 
@@ -75,13 +78,18 @@ Source: "{#ModelDir}\loras\SexGod*.safetensors"; DestDir: "{app}\vendor\ComfyUI\
 Source: "{#ModelDir}\text_encoders\*heretic*.safetensors"; DestDir: "{app}\vendor\ComfyUI\models\text_encoders"; Flags: ignoreversion nocompression; Components: extras
 #endif
 
+[InstallDelete]
+Type: files; Name: "{app}\MiniMax-H3-Control.exe"
+Type: files; Name: "{commondesktop}\MiniMax H3 控制面板.lnk"
+Type: files; Name: "{group}\MiniMax H3 控制面板.lnk"
+
 [Icons]
-Name: "{commondesktop}\MiniMax H3 控制面板"; Filename: "{app}\MiniMax-H3-Control.exe"; WorkingDir: "{app}"
-Name: "{group}\MiniMax H3 控制面板"; Filename: "{app}\MiniMax-H3-Control.exe"; WorkingDir: "{app}"
+Name: "{commondesktop}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
+Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
 Name: "{group}\使用说明"; Filename: "{app}\使用说明.txt"
 
 [Run]
-Filename: "{app}\MiniMax-H3-Control.exe"; Description: "打开 MiniMax H3 控制面板"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工作台"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 var

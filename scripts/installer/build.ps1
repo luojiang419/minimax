@@ -1,12 +1,16 @@
 param(
-    [string]$OutputPath = "E:\软件\MiniMax-H3-0.4.1-离线安装包",
+    [string]$OutputPath = "E:\MinimaxH3",
     [switch]$ReuseStage,
-    [switch]$SkipPanelBuild
+    [Alias("SkipPanelBuild")]
+    [switch]$SkipWorkbenchBuild
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Stage = Join-Path $Root ".tmp\installer-stage"
 $Prereqs = Join-Path $Root ".tmp\installer-prereqs"
+$WorkbenchTarget = Join-Path $Root ".tmp\workbench-release-target"
+$WorkbenchExe = Join-Path $WorkbenchTarget "release\minimax-h3-workbench.exe"
+$SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
 New-Item -ItemType Directory -Force $Prereqs | Out-Null
 $Downloads = @{
     "MicrosoftEdgeWebView2RuntimeInstallerX64.exe" = "https://go.microsoft.com/fwlink/?linkid=2124701"
@@ -23,23 +27,26 @@ foreach ($Name in $Downloads.Keys) {
         throw "Microsoft 安装程序签名验证失败：$Name"
     }
 }
-if (-not $SkipPanelBuild) {
-    Push-Location (Join-Path $Root "control-panel")
+if (-not $SkipWorkbenchBuild) {
+    $env:CARGO_TARGET_DIR = $WorkbenchTarget
+    Push-Location (Join-Path $Root "desktop-workbench")
     try {
         & npm.cmd run build -- --no-bundle
-        if ($LASTEXITCODE -ne 0) { throw "控制面板构建失败" }
+        if ($LASTEXITCODE -ne 0) { throw "工作台构建失败" }
     } finally { Pop-Location }
 }
+if (-not (Test-Path -LiteralPath $WorkbenchExe)) { throw "缺少工作台程序：$WorkbenchExe" }
 if (-not $ReuseStage) {
     & python (Join-Path $PSScriptRoot "stage_runtime.py")
     if ($LASTEXITCODE -ne 0) { throw "运行时整理失败" }
 }
 if (-not (Test-Path (Join-Path $Stage "runtime\python\python.exe"))) { throw "缺少独立运行时" }
-Copy-Item -LiteralPath (Join-Path $Root "control-panel\src-tauri\target\release\minimax-h3-control-panel.exe") -Destination (Join-Path $Stage "MiniMax-H3-Control.exe") -Force
+Remove-Item -LiteralPath (Join-Path $Stage "MiniMax-H3-Control.exe") -Force -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath $WorkbenchExe -Destination (Join-Path $Stage "MiniMax-H3-Workbench.exe") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "model-notices") -Destination $Stage -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "NOTICE") -Destination $Stage -Force
 New-Item -ItemType Directory -Force $OutputPath | Out-Null
-& ISCC.exe /Q ("/DStageDir=" + $Stage) ("/DModelDir=" + (Join-Path $Root "vendor\ComfyUI\models")) ("/DOutputPath=" + $OutputPath) (Join-Path $PSScriptRoot "minimax-h3.iss")
+& ISCC.exe /Q ("/DStageDir=" + $Stage) ("/DModelDir=" + (Join-Path $Root "vendor\ComfyUI\models")) ("/DOutputPath=" + $OutputPath) ("/DSetupVersion=" + $SetupVersion) (Join-Path $PSScriptRoot "minimax-h3.iss")
 if ($LASTEXITCODE -ne 0) { throw "安装包编译失败" }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "使用说明.txt") -Destination $OutputPath -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "NOTICE") -Destination $OutputPath -Force

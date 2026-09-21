@@ -76,9 +76,9 @@ H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型
 
 本地分辨率列表默认显示全部 27 个预设，包括 0.7–0.98MP 和 1.0–2.0MP 高显存实验档。新增选项不代表已在 16GB 显卡上完成生成验证；1.0MP 及以上保留实验标识。启动 Web 服务前设置 `MINIMAX_HIGH_RESOLUTION_PRESETS=false` 可恢复原来的 18 个预设。云端启动脚本仍按显存自动决定是否开启，也可用同名环境变量覆盖。
 
-控制面板中的“办公显存预留”会在下次重启服务时以 `--reserve-vram` 限制模型显存预算；模型权重优先驻留系统 RAM，并由 DynamicVRAM 分段换入 GPU。Windows 桌面和其他 GPU 程序仍会占用共享显存，若当前空闲显存低于预留值，新任务会被门禁暂停。
+工作台中的“办公显存预留”会在下次重启服务时以 `--reserve-vram` 限制模型显存预算；模型权重优先驻留系统 RAM，并由 DynamicVRAM 分段换入 GPU。Windows 桌面和其他 GPU 程序仍会占用共享显存，若当前空闲显存低于预留值，新任务会被门禁暂停。
 
-生成加速方案可在控制面板“设置 → 生成加速”中选择：
+生成加速方案可在工作台“设置 → 生成加速”中选择：
 
 - `标准 Attention`：兼容优先，使用原始 `res_multistep` / `simple` 采样。
 - `SageAttention`：注入 KJNodes Sage Attention 节点。
@@ -87,11 +87,11 @@ H3 在 16GB 显存上依赖低显存 offload，生成速度会明显慢于小型
 
 首次准备环境时，`scripts/download_h3_models.py` 会自动下载约 1.95GB 的 Turbo LoRA；也可单独运行该脚本续传缺失文件。四种方案都复用现有 `/api/generate` 与 `/api/generate-upload` 接口，API 无需增加参数。
 
-选择 Turbo 后，新任务会自动连接 Turbo LoRA，再使用 8 步采样；缺少 LoRA 节点、后端未识别到模型文件、工作流旁路 LoRA 或强度无效时会明确阻止生成。任务 API 的 `acceleration_mode` 保存提交时模式，后续切换配置不改变已排队任务。单独填写 `steps=8` 不会自动切换到 Turbo。控制面板 0.2.22 起使用原子保存，并区分“已保存”和服务实际“已生效”；启动环境变量覆盖面板配置时会提示不一致。
+选择 Turbo 后，新任务会自动连接 Turbo LoRA，再使用 8 步采样；缺少 LoRA 节点、后端未识别到模型文件、工作流旁路 LoRA 或强度无效时会明确阻止生成。任务 API 的 `acceleration_mode` 保存提交时模式，后续切换配置不改变已排队任务。单独填写 `steps=8` 不会自动切换到 Turbo。工作台使用原子保存，并区分“已保存”和服务实际“已生效”；启动环境变量覆盖工作台配置时会提示不一致。
 
 ## NSFW 模型方案
 
-控制面板“设置 → 内容模型”提供默认关闭的 `NSFW` 开关和两种可选方案：
+工作台“设置 → 内容模型”提供默认关闭的 `NSFW` 开关和两种可选方案：
 
 - `AfterMidnight v1.2 · Ref2VA`：仅对多参考素材任务生效，strength 1.0，使用标准 INT8 文本编码器及 `Euler + Beta`。
 - `NaughtyTimes v3 · 标准编码器`：仅对文生视频和首尾帧模式生效，使用适配当前 pruned base 的 `rank64_pruned_NOADALN` LoRA，strength 0.5，复用已验证的标准 INT8 编码器及 `Euler + Simple`。

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 import json
+import re
 from pathlib import Path
 
 
@@ -250,6 +251,19 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('classList.toggle("has-update", available)', updater)
         self.assertIn("showUpdateModal(latestInfo)", updater)
         self.assertIn("if (reveal && info.available && info.downloaded)", updater)
+
+    def test_resolution_fallback_matches_all_h3_presets(self) -> None:
+        from app.h3_workflow import RESOLUTION_PRESETS
+
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+        select = re.search(r'<select class="resolution-select">(.*?)</select>', html, re.DOTALL)
+        self.assertIsNotNone(select)
+        values = re.findall(r'<option value="([^"]+)"', select.group(1))
+
+        self.assertEqual(values, list(RESOLUTION_PRESETS))
+        self.assertEqual(len(values), 27)
+        self.assertIn("resolutionOptionLabel(name)", runtime)
 
 
 if __name__ == "__main__":

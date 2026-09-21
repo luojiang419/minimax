@@ -168,6 +168,11 @@ def main():
             expected_version = json.loads((ROOT / 'desktop-workbench/src-tauri/tauri.conf.json').read_text(encoding='utf-8'))['version']
             assert page.locator('.brand-version').inner_text() == f'v{expected_version}'
             assert page.locator('.title-update-check').is_visible()
+            page.wait_for_function("document.querySelectorAll('.resolution-select option').length === 27")
+            resolution_values = page.locator('.resolution-select option').evaluate_all("options => options.map(option => option.value)")
+            assert resolution_values[0] == '0.2MP 21:9 - 672x288'
+            assert '0.98MP 16:9 - 1344x768 (H3 原生上限)' in resolution_values
+            assert resolution_values[-1] == '0.4MP 9:16 - 480x864'
             page.wait_for_function("document.querySelectorAll('.activity-thumb img.is-loaded').length === 3")
             assert page.locator('.quick-icon').count() == 4
             page.screenshot(path=str(artifacts / 'overview-recent-tasks.png'))

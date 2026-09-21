@@ -278,12 +278,21 @@ async function loadConfig() {
   return runtime.configLoading;
 }
 
+function resolutionOptionLabel(name) {
+  const value = String(name);
+  const square = value.match(/^Square (\d+)x(\d+)$/);
+  if (square) return `Square · ${square[1]}×${square[2]}`;
+  const match = value.match(/^(\S+MP)\s+(\S+)\s+-\s+(\d+)x(\d+)(?:\s+\((.+)\))?$/);
+  if (!match) return value;
+  return [match[1], match[2], `${match[3]}×${match[4]}`, match[5]].filter(Boolean).join(" · ");
+}
+
 async function applyConfig() {
   const config = await api("/api/config");
   const select = qs(".resolution-select");
   const previous = select.value;
   select.innerHTML = "";
-  config.resolutions.forEach((name) => select.add(new Option(name, name)));
+  config.resolutions.forEach((name) => select.add(new Option(resolutionOptionLabel(name), name)));
   select.value = config.resolutions.includes(previous) ? previous : config.defaults.resolution;
   if (!runtime.config) {
     qs(".duration-input").value = config.defaults.duration;

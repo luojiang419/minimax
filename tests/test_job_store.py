@@ -105,6 +105,17 @@ class JobStoreTests(unittest.TestCase):
         self.assertIn("服务重启", self.store.get("running-job")["message"])
         self.assertEqual(self.store.get("done-job")["status"], "done")
 
+    def test_clear_failed_can_include_selected_missing_outputs(self) -> None:
+        self.store.save(sample_job("present", status="done", output="/outputs/present.mp4"))
+        self.store.save(sample_job("missing", status="done", output="/outputs/missing.mp4"))
+        self.store.save(sample_job("queued"))
+
+        deleted = self.store.clear_failed(["missing"])
+
+        self.assertEqual(deleted, ["missing"])
+        self.assertIsNotNone(self.store.get("present"))
+        self.assertIsNotNone(self.store.get("queued"))
+
     def test_invalid_history_parameters_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
             self.store.list(offset=-1)

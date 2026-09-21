@@ -162,9 +162,13 @@ def run_audit(page, fixture, reference):
     failed = Job(id='audit-failed', status='error', error='测试失败')
     fixture.manager._jobs[failed.id] = failed
     fixture.store.save(asdict(failed))
+    missing = Job(id='audit-missing-output', status='done', output='/outputs/deleted-video.mp4')
+    fixture.manager._jobs[missing.id] = missing
+    fixture.store.save(asdict(missing))
     page.reload()
     page.locator('[data-right-tab="tasks"]').click()
     page.wait_for_selector('[data-job-id="audit-failed"]')
+    page.wait_for_selector('[data-job-id="audit-missing-output"]')
     page.route('**/api/job-history/failed', lambda route: route.fulfill(status=503, json={'detail':'测试清理失败'}))
     page.locator('.clear-failed-tasks').click()
     page.wait_for_function("document.querySelector('.task-cleanup-status').textContent.includes('测试清理失败')")
@@ -172,11 +176,13 @@ def run_audit(page, fixture, reference):
     assert page.locator('.clear-failed-tasks').is_enabled()
     page.unroute('**/api/job-history/failed')
     page.locator('.clear-failed-tasks').click()
-    page.wait_for_function("document.querySelector('.task-cleanup-status').textContent === '已清理 1 条失败任务'")
+    page.wait_for_function("document.querySelector('.task-cleanup-status').textContent === '已清理 2 条异常任务'")
     page.wait_for_selector('[data-job-id="audit-failed"]', state='detached')
+    page.wait_for_selector('[data-job-id="audit-missing-output"]', state='detached')
     assert fixture.manager.get(failed.id) is None
+    assert fixture.manager.get(missing.id) is None
     page.locator('.clear-failed-tasks').click()
-    page.wait_for_function("document.querySelector('.task-cleanup-status').textContent === '没有需要清理的失败任务'")
+    page.wait_for_function("document.querySelector('.task-cleanup-status').textContent === '没有需要清理的异常任务'")
     page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/cleanup-failed.png'))
     result['clear_failed_tasks_and_retry'] = True
     return result

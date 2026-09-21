@@ -80,16 +80,20 @@ class WorkbenchPaginationTests(unittest.TestCase):
         canceled = Job(id="canceled-task", status="canceled")
         self.store.save(asdict(canceled))
         self.manager._jobs[canceled.id] = canceled
+        missing = Job(id="missing-output", status="done", output="/outputs/deleted.mp4")
+        self.store.save(asdict(missing))
+        self.manager._jobs[missing.id] = missing
         for status in ("queued", "running"):
             job = Job(id=f"keep-{status}", status=status)
             self.store.save(asdict(job))
             self.manager._jobs[job.id] = job
         response = self.client.delete('/api/job-history/failed')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['deleted_count'], 107)
+        self.assertEqual(response.json()['deleted_count'], 108)
         self.assertIsNone(self.manager.get('failed-0'))
         self.assertIsNone(self.manager.get('abnormal-status'))
         self.assertIsNone(self.manager.get('canceled-task'))
+        self.assertIsNone(self.manager.get('missing-output'))
         self.assertEqual(self.store.list(status='error')['total'], 0)
         for status in ("queued", "running"):
             self.assertEqual(self.manager.get(f'keep-{status}').status, status)

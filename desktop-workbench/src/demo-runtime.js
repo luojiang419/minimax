@@ -1796,7 +1796,7 @@ intercept(qs(".clear-failed-tasks"), async () => {
     }
     runtime.tasksLoadedAt = 0;
     runtime.taskSignature = "";
-    status.textContent = result.deleted_count ? `已清理 ${result.deleted_count} 条失败任务` : "没有需要清理的失败任务";
+    status.textContent = result.deleted_count ? `已清理 ${result.deleted_count} 条异常任务` : "没有需要清理的异常任务";
     await loadTasks();
   } catch (error) {
     status.textContent = `清理失败：${error.message}`;

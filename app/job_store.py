@@ -121,15 +121,31 @@ class JobStore:
         with self._connection() as connection:
             return {row[0] for row in connection.execute(f"SELECT output FROM jobs WHERE {' AND '.join(where)}", params)}
 
-    def clear_failed(self) -> list[str]:
+    def completed_outputs(self) -> list[tuple[str, str]]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT id, output FROM jobs WHERE status = 'done' AND output IS NOT NULL"
+            ).fetchall()
+        return [(row["id"], row["output"]) for row in rows]
+
+    def clear_failed(self, missing_output_ids: Iterable[str] = ()) -> list[str]:
         retained_statuses = sorted(JOB_STATUSES - {"error", "canceled"})
         placeholders = ", ".join("?" for _ in retained_statuses)
+        missing_ids = list(dict.fromkeys(missing_output_ids))
         with self._connection() as connection:
             rows = connection.execute(
                 f"DELETE FROM jobs WHERE status NOT IN ({placeholders}) RETURNING id",
                 retained_statuses,
             ).fetchall()
-        return [row[0] for row in rows]
+            deleted = [row[0] for row in rows]
+            for job_id in missing_ids:
+                cursor = connection.execute(
+                    "DELETE FROM jobs WHERE status = 'done' AND id = ?",
+                    (job_id,),
+                )
+                if cursor.rowcount:
+                    deleted.append(job_id)
+        return deleted
 
     def output_metadata(self, outputs: list[str]) -> dict[str, dict]:
         if not outputs:

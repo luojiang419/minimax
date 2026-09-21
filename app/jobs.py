@@ -471,8 +471,13 @@ class JobManager:
         self._store.save(record)
 
     def clear_failed_jobs(self) -> list[str]:
+        missing_output_ids = [
+            job_id
+            for job_id, output in self._store.completed_outputs()
+            if not self._output_is_available(output)
+        ]
         with self._lock:
-            deleted = self._store.clear_failed()
+            deleted = self._store.clear_failed(missing_output_ids)
             for job_id in deleted:
                 self._jobs.pop(job_id, None)
         return deleted

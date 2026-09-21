@@ -5,10 +5,23 @@ const state = pick(".update-state");
 const result = pick(".update-result");
 const install = pick(".update-install");
 const check = pick(".update-check");
+const titleCheck = pick(".title-update-check");
 
 function show(message) { state.textContent = message; result.textContent = message; }
 function values() { return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.trim()])); }
 let activeModal = null;
+let latestInfo = null;
+let checkInFlight = null;
+
+function renderTitleCheck({ checking = false, available = false, message = "检查更新" } = {}) {
+  titleCheck.classList.toggle("is-checking", checking);
+  titleCheck.classList.toggle("has-update", available);
+  titleCheck.disabled = checking;
+  titleCheck.setAttribute("aria-busy", String(checking));
+  titleCheck.setAttribute("aria-label", message);
+  titleCheck.title = message;
+}
+
 function showUpdateModal(info) {
   if (activeModal) return;
   const layer = document.createElement("div");
@@ -36,19 +49,38 @@ async function save() {
     show("已保存");
   } catch (error) { show(String(error)); }
 }
-async function run(download) {
+async function run(download, reveal = false) {
   if (!invoke) return;
-  check.disabled = true;
-  show(download ? "正在检查并下载" : "正在检查");
-  try {
-    const info = await invoke("check_workbench_update", { download });
-    pick(".update-version").textContent = `当前版本 ${info.currentVersion} · 最新版本 ${info.latestVersion}`;
-    pick(".update-notes").textContent = info.notes || "";
-    show(info.message);
-    install.hidden = !info.downloaded;
-    if (info.available && info.downloaded) showUpdateModal(info);
-  } catch (error) { show(String(error)); }
-  finally { check.disabled = false; }
+  if (checkInFlight) return checkInFlight;
+  checkInFlight = (async () => {
+    check.disabled = true;
+    renderTitleCheck({ checking: true, message: download ? "正在检查并准备更新" : "正在检查更新" });
+    show(download ? "正在检查并下载" : "正在检查");
+    try {
+      const info = await invoke("check_workbench_update", { download });
+      latestInfo = info;
+      pick(".update-version").textContent = `当前版本 ${info.currentVersion} · 最新版本 ${info.latestVersion}`;
+      pick(".update-notes").textContent = info.notes || "";
+      show(info.message);
+      install.hidden = !info.downloaded;
+      const title = info.available
+        ? `发现新版本 v${info.latestVersion}，点击${info.downloaded ? "安装" : "准备更新"}`
+        : "已是最新版本，点击重新检查";
+      renderTitleCheck({ available: info.available, message: title });
+      if (reveal && info.available && info.downloaded) showUpdateModal(info);
+      return info;
+    } catch (error) {
+      const message = String(error);
+      show(message);
+      const knownUpdate = Boolean(latestInfo?.available);
+      renderTitleCheck({ available: knownUpdate, message: knownUpdate ? `已发现 v${latestInfo.latestVersion}，点击安装` : `检查更新失败：${message}` });
+      return null;
+    } finally {
+      check.disabled = false;
+    }
+  })();
+  try { return await checkInFlight; }
+  finally { checkInFlight = null; }
 }
 
 if (invoke) {
@@ -59,7 +91,11 @@ if (invoke) {
     if (settings.policy === "automatic") run(true);
   }).catch((error) => show(String(error)));
   for (const field of Object.values(fields)) field.addEventListener("change", save);
-  check.addEventListener("click", () => run(true));
+  check.addEventListener("click", () => run(true, true));
+  titleCheck.addEventListener("click", () => {
+    if (latestInfo?.available && latestInfo.downloaded) showUpdateModal(latestInfo);
+    else run(true, true);
+  });
   install.addEventListener("click", async () => {
     install.disabled = true;
     try { await invoke("install_workbench_update"); }

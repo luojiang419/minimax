@@ -115,6 +115,60 @@
       font-weight: 400;
       white-space: nowrap;
     }
+    #minimax-plan .title-update-check {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      margin-left: -4px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 50%;
+      color: var(--mm-muted);
+      background: transparent;
+      transition: color 160ms ease, border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+    }
+    #minimax-plan .title-update-check svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    #minimax-plan .title-update-check:hover,
+    #minimax-plan .title-update-check:focus-visible {
+      color: var(--mm-text);
+      border-color: var(--mm-line);
+      background: var(--mm-surface);
+      outline: none;
+    }
+    #minimax-plan .title-update-check:disabled { cursor: wait; }
+    #minimax-plan .title-update-check.is-checking svg { animation: mm-update-spin .9s linear infinite; }
+    #minimax-plan .title-update-check.has-update {
+      color: var(--mm-green);
+      border-color: color-mix(in srgb, var(--mm-green) 48%, transparent);
+      background: color-mix(in srgb, var(--mm-green) 10%, transparent);
+      animation: mm-update-glow 2.4s ease-in-out infinite;
+    }
+    #minimax-plan .title-update-check.has-update::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--mm-green);
+      box-shadow: 0 0 7px var(--mm-green);
+    }
+    @keyframes mm-update-spin { to { transform: rotate(360deg); } }
+    @keyframes mm-update-glow {
+      0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mm-green) 9%, transparent), 0 0 7px color-mix(in srgb, var(--mm-green) 18%, transparent); }
+      50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mm-green) 18%, transparent), 0 0 14px color-mix(in srgb, var(--mm-green) 42%, transparent); }
+    }
     #minimax-plan .title-actions,
     #minimax-plan .inline,
     #minimax-plan .filters {
@@ -2442,7 +2496,10 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.41</span>
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.41</span
+        ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
+        </button>
       </div>
       <div class="title-actions">
         <span class="status"

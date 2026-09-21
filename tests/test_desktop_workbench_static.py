@@ -239,6 +239,18 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('assetPicker.setMode("keyframes")', runtime)
         self.assertIn('body.append("mode", runtime.mode)', runtime)
 
+    def test_titlebar_exposes_update_check_and_available_glow(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        updater = (ROOT / "desktop-workbench/src/updater-ui.js").read_text(encoding="utf-8")
+
+        self.assertIn('class="title-update-check"', html)
+        self.assertIn("#minimax-plan .title-update-check.has-update", html)
+        self.assertIn("@keyframes mm-update-glow", html)
+        self.assertIn('pick(".title-update-check")', updater)
+        self.assertIn('classList.toggle("has-update", available)', updater)
+        self.assertIn("showUpdateModal(latestInfo)", updater)
+        self.assertIn("if (reveal && info.available && info.downloaded)", updater)
+
 
 if __name__ == "__main__":
     unittest.main()

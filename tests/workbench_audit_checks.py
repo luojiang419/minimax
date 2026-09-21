@@ -22,7 +22,6 @@ def run_audit(page, fixture, reference):
     result['quick_actions_and_setting_failure'] = True
 
     page.locator('.dock [data-target="workbench"]').click()
-    page.locator('[data-right-tab="tasks"]').click()
     assert page.locator('.preview-title').inner_text() == 'Minimax H3 导演工作台'
     assert page.locator('.preview-message').inner_text() == '开始创造你的想法'
     assert not page.locator('.preview-media').is_visible()
@@ -33,7 +32,6 @@ def run_audit(page, fixture, reference):
     assert not page.locator('.preview-copy .play').is_visible()
     page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/historical-preview.png'))
     result['historical_preview_has_no_overlay'] = True
-    page.locator('[data-right-tab="params"]').click()
     page.locator('.duration-input').fill('6')
     assert page.locator('.frames-output').inner_text().startswith('158 帧')
     page.locator('.seed-input').fill('0')
@@ -44,7 +42,6 @@ def run_audit(page, fixture, reference):
     assert page.locator('.duration-input').input_value() == '6'
     assert page.locator('.seed-input').input_value() == '0'
     assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
-    page.locator('[data-right-tab="tasks"]').click()
     page.locator('.refresh-tasks').click()
     assert page.locator('.preview-title').inner_text() == 'Minimax H3 导演工作台'
     assert not page.locator('.preview-media').get_attribute('src')
@@ -59,13 +56,15 @@ def run_audit(page, fixture, reference):
         route.fulfill(json=asdict(job))
     page.route('**/api/preflight', lambda route: route.fulfill(json={'ok':True, 'summary':'隔离预检通过'}))
     page.route('**/api/generate-upload', submit)
+    page.locator('[data-work-mode="references"]').click()
     page.evaluate("document.querySelector('.generate').click(); document.querySelector('.generate').click()")
     page.wait_for_function("!document.querySelector('.generate').disabled && localStorage.getItem('minimax-current-job') === 'audit-submission'")
     assert len(submitted) == 1
+    assert b'name="mode"\r\n\r\nkeyframes' in submitted[0]
+    assert page.locator('[data-work-mode="keyframes"]').get_attribute('aria-pressed') == 'true'
     assert b'name="seed"\r\n\r\n0' in submitted[0]
     job.status = 'running'; job.message = '真实阶段消息'; job.started_at = time.time()-5
     fixture.store.save(asdict(job))
-    page.locator('[data-right-tab="tasks"]').click()
     page.locator('.refresh-tasks').click()
     page.wait_for_function("document.querySelector('.preview-title').textContent === '正在生成'")
     assert '真实阶段消息' in page.locator('.preview-message').inner_text()
@@ -93,6 +92,19 @@ def run_audit(page, fixture, reference):
     assert not page.locator('.preview-copy').is_visible()
     assert not page.locator('.preview-spinner').is_visible()
     assert not page.locator('.preview').evaluate("e => e.classList.contains('is-loading')")
+    assert page.locator('.mode-output').count() == 0
+    canvas_box = page.locator('.canvas').bounding_box()
+    controls_box = page.locator('.canvas-controls').bounding_box()
+    download_box = page.locator('.preview-download').bounding_box()
+    assert controls_box['x'] >= canvas_box['x'] and controls_box['x'] + controls_box['width'] <= canvas_box['x'] + canvas_box['width']
+    assert download_box['x'] + download_box['width'] <= canvas_box['x'] + canvas_box['width']
+    parameter_tops = page.locator('.canvas-parameter').evaluate_all("nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top))")
+    assert len(set(parameter_tops)) == 1
+    page.locator('[data-job-id="audit-submission"] .task-menu-trigger').click()
+    menu_labels = page.locator('.task-menu-panel button').all_text_contents()
+    assert menu_labels[:4] == ['重新编辑', '复制提示词', '下载视频', '删除视频']
+    page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/task-menu.png'))
+    page.keyboard.press('Escape')
     page.screenshot(path=str(Path(__file__).resolve().parents[1] / '.tmp/workbench-performance/completed-preview.png'))
     result['single_submission_and_completion_preview'] = True
 
@@ -115,7 +127,7 @@ def run_audit(page, fixture, reference):
     result['reedit_restores_assets_and_download_preserves_app'] = True
 
     page.locator('.dock [data-target="workbench"]').click()
-    page.evaluate("localStorage.setItem('minimax-assistant-provider', JSON.stringify({enabled:true, defaultModel:'test-model', baseUrl:'http://127.0.0.1:1/v1', apiType:'OpenAI Responses API'}))")
+    page.evaluate("const p={id:'audit-provider',enabled:true,defaultModel:'test-model',baseUrl:'http://127.0.0.1:1/v1',apiType:'OpenAI Responses API'}; localStorage.setItem('minimax-assistant-provider',JSON.stringify(p)); localStorage.setItem('minimax-assistant-providers',JSON.stringify([p]));")
     page.locator('.work-prompt').fill('')
     assert page.locator('.optimize-prompt').inner_text() == '智能创作'
     page.locator('.optimize-prompt').click()
@@ -166,7 +178,6 @@ def run_audit(page, fixture, reference):
     fixture.manager._jobs[missing.id] = missing
     fixture.store.save(asdict(missing))
     page.reload()
-    page.locator('[data-right-tab="tasks"]').click()
     page.wait_for_selector('[data-job-id="audit-failed"]')
     page.wait_for_selector('[data-job-id="audit-missing-output"]')
     page.route('**/api/job-history/failed', lambda route: route.fulfill(status=503, json={'detail':'测试清理失败'}))

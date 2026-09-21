@@ -222,6 +222,23 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn("signature === runtime.taskSignature", runtime)
         self.assertIn("if (runtime.tasksLoading) return", runtime)
 
+    def test_workbench_uses_center_parameters_and_task_menus(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
+        runtime = RUNTIME.read_text(encoding="utf-8")
+
+        self.assertIn('class="canvas-controls"', html)
+        self.assertIn('class="secondary preview-download"', html)
+        self.assertNotIn('class="mode-output"', html)
+        self.assertNotIn("当前引擎配置", html)
+        self.assertNotIn("data-right-tab", html)
+        self.assertIn('class="task-menu-layer"', html)
+        self.assertIn('action.className = "task-menu-trigger"', runtime)
+        for label in ("重新编辑", "复制提示词", "下载视频", "删除视频", "取消任务"):
+            with self.subTest(label=label):
+                self.assertIn(label, runtime)
+        self.assertIn('assetPicker.setMode("keyframes")', runtime)
+        self.assertIn('body.append("mode", runtime.mode)', runtime)
+
 
 if __name__ == "__main__":
     unittest.main()

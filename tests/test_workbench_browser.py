@@ -57,6 +57,8 @@ def main():
       if (command === 'unprotect_assistant_key') return 'test-only';
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
       if (command === 'list_local_works') return {items:[{id:'file:offline.mp4',filename:'offline.mp4',localPath:'C:/install/minimax/outputs/web/offline.mp4',offline:true}],total:1,offset:0,limit:args.limit};
+      if (command === 'list_drama_video_works') return [];
+      if (command === 'list_drama_assistant_providers') return [];
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
@@ -152,7 +154,7 @@ def main():
             browser = playwright.chromium.launch(channel="msedge", headless=True)
             page = browser.new_page(viewport={"width": 1280, "height": 820})
             errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("pageerror", lambda error: errors.append(f"{error}\n{getattr(error, 'stack', '')}"))
             page.goto(f"http://127.0.0.1:{server.server_port}")
             update_page = browser.new_page(viewport={"width": 620, "height": 430})
             update_page.goto(f"http://127.0.0.1:{server.server_port}/updater.html")
@@ -345,7 +347,6 @@ def main():
             page.locator('.works-page-size').select_option("100")
             page.wait_for_function("document.querySelectorAll('.work-card').length === 100")
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('[data-right-tab="tasks"]').click()
             page.wait_for_function("document.querySelectorAll('.task-card').length === 100")
             assert page.locator('.task-list video').count() == 0
             from app.jobs import Job
@@ -354,8 +355,11 @@ def main():
             fixture.manager._jobs[active.id] = active
             fixture.store.save(asdict(active))
             page.locator('.refresh-tasks').click()
-            page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-cancel')")
-            page.locator('.task-card.can-preview:has(.task-result)').first.click()
+            page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-menu-trigger')")
+            page.locator('[data-job-id="active-test-job"] .task-menu-trigger').click()
+            assert page.locator('.task-menu-panel button', has_text='取消任务').is_visible()
+            page.keyboard.press('Escape')
+            page.locator('.task-card.can-preview:not([data-job-id="active-test-job"])').first.click()
             page.wait_for_function("document.querySelector('.preview-media').currentTime > 0")
             playing_source = page.locator('.preview-media').get_attribute('src')
             active.status = "done"
@@ -363,7 +367,7 @@ def main():
             active.updated_at = time.time()
             fixture.store.save(asdict(active))
             page.locator('.refresh-tasks').click()
-            page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-result')")
+            page.wait_for_function("document.querySelector('[data-job-id=active-test-job] .task-meta').textContent.includes('已完成')")
             assert page.locator('.preview-media').get_attribute('src') == playing_source
             results["task_completion_preserves_preview"] = True
             page.screenshot(path=str(artifacts / "workbench.png"))

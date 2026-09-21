@@ -130,14 +130,6 @@ function bindInterface() {
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
   qsa(".goto-works").forEach((button) => button.addEventListener("click", () => showPage("works")));
   qsa(".goto-settings").forEach((button) => button.addEventListener("click", () => showPage("settings")));
-  qsa("[data-right-tab]").forEach((button) => button.addEventListener("click", () => {
-    qsa("[data-right-tab]").forEach((item) => {
-      const active = item === button;
-      item.classList.toggle("active", active);
-      item.setAttribute("aria-selected", String(active));
-    });
-    qsa("[data-right-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.rightPane === button.dataset.rightTab));
-  }));
   qsa("[data-setting]").forEach((button) => button.addEventListener("click", () => {
     qsa("[data-setting]").forEach((item) => item.classList.toggle("active", item === button));
     qsa("[data-setting-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.settingPane === button.dataset.setting));
@@ -152,6 +144,11 @@ function bindInterface() {
   qs(".work-prompt").addEventListener("input", () => {
     qs(".prompt-count").textContent = `${Array.from(qs(".work-prompt").value.trim()).length} / 7000 字`;
     updateOptimizePromptButton();
+  });
+  qs(".task-menu-layer")?.addEventListener("click", (event) => { if (event.target === event.currentTarget) closeTaskMenu(); });
+  document.addEventListener("pointerdown", (event) => {
+    if (qs(".task-menu-layer")?.hidden || event.target.closest(".task-menu-panel, .task-menu-trigger")) return;
+    closeTaskMenu();
   });
   showPage(localStorage.getItem("minimax-page") || "overview");
   setTheme(localStorage.getItem("minimax-theme") || "night");
@@ -229,7 +226,7 @@ function setPreview(title, message, progress = 0, options = {}) {
 function fitCenterPreview() {
   const media = qs(".preview-media");
   if (media.hidden || !media.videoWidth || !media.videoHeight) return;
-  const canvas = qs(".canvas").getBoundingClientRect();
+  const canvas = qs(".preview-wrap").getBoundingClientRect();
   const ratio = media.videoWidth / media.videoHeight;
   const maxWidth = Math.min(510, canvas.width * 0.84);
   const maxHeight = canvas.height * 0.8;
@@ -296,13 +293,6 @@ async function applyConfig() {
   qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
-  const outputs = qsa('.parameter-row output');
-  const accelerationOutput = outputs.find((item) => item.parentElement?.firstElementChild?.textContent === "加速方案");
-  if (accelerationOutput) accelerationOutput.textContent = config.acceleration_mode;
-  const reserve = outputs.find(item => item.parentElement?.firstElementChild?.textContent === '显存预留');
-  if (reserve) reserve.textContent = config.vram_reserve_gb != null ? `${config.vram_reserve_gb} GB` : '等待服务配置';
-  const nsfw = outputs.find(item => item.parentElement?.firstElementChild?.textContent === 'NSFW 模型');
-  if (nsfw) nsfw.textContent = config.nsfw_enabled ? config.nsfw_profile : '关闭';
   qs('.preflight-state').textContent = runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查';
   updateSpecs();
 }
@@ -328,7 +318,6 @@ function updateOptimizePromptButton() {
 function installAssetPicker() {
   assetPicker = new AssetPicker(root, API, mode => {
     runtime.mode = mode;
-    qs(".mode-output").textContent = mode === "references" ? "多参考素材" : "首尾帧";
   }, updateOptimizePromptButton);
 }
 
@@ -359,7 +348,11 @@ async function submitGeneration() {
   const prompt = qs(".work-prompt").value.trim();
   if (!prompt) return setPreview("无法提交", "请输入提示词");
   if (Array.from(prompt).length > 7000) return setPreview("无法提交", "提示词超过 7000 字符上限，请先优化或缩短后再生成");
-  if (runtime.mode === "references" && !assetPicker.references.length) return setPreview("无法提交", "请添加至少一个参考素材");
+  if (runtime.mode === "references" && !assetPicker.references.length) {
+    assetPicker.setMode("keyframes");
+    saveDraft();
+    qs(".workbench-subtitle").textContent = "未检测到参考素材，已自动切换为首尾帧纯文本生成";
+  }
   if (!runtime.config) return setPreview('无法提交', '请先启动服务并等待生成配置加载完成');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) {
     if (!input.reportValidity()) return;
@@ -434,10 +427,10 @@ async function loadTasks() {
   }
   runtime.activeJobIds = new Set(items.filter((job) => ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]));
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt]));
   const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
-  qs(".task-count").textContent = "";
+  qs(".task-count").textContent = active ? String(active) : "";
   qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
   if (signature === runtime.taskSignature) return;
   runtime.taskSignature = signature;
@@ -445,7 +438,7 @@ async function loadTasks() {
   const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt]);
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
@@ -483,25 +476,20 @@ async function loadTasks() {
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
-    meta.textContent = `${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
+    meta.textContent = `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
     copy.append(title, meta);
     const action = document.createElement("button");
-    if (["queued", "running"].includes(job.status)) {
-      action.className = "task-cancel";
-      action.textContent = "×";
-      action.title = "取消任务";
-      intercept(action, async () => {
-        action.disabled = true;
-        try { await api(`/api/jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" }); await loadTasks(); }
-        finally { action.disabled = false; }
-      });
-    } else {
-      const missingOutput = job.status === "done" && job.output && !outputAvailable;
-      action.className = `task-result${job.status === "done" && !missingOutput ? "" : " is-error"}`;
-      action.textContent = job.status === "done" && !missingOutput ? "✓" : "!";
-      action.title = missingOutput ? "视频文件已不存在" : job.error || job.message || (job.status === 'canceled' ? '已取消' : '已完成');
-      intercept(action, () => missingOutput ? playTaskInPreview(job) : job.output ? playTaskInPreview(job) : setPreview(job.status === 'canceled' ? '任务已取消' : '任务失败', job.error || job.message));
-    }
+    action.className = "task-menu-trigger";
+    action.textContent = "⋯";
+    action.title = "任务菜单";
+    action.setAttribute("aria-label", `打开任务 ${job.id.slice(0, 8)} 的菜单`);
+    action.setAttribute("aria-haspopup", "menu");
+    action.setAttribute("aria-expanded", "false");
+    action.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openTaskMenu(job, action);
+    });
     card.append(thumbnail, copy, action);
     cards.push(card);
   }
@@ -844,8 +832,7 @@ async function toggleActivePlayback() {
   if (media === runtime.playerMedia) updatePlayerState();
 }
 
-async function editSelectedWork() {
-  const work = runtime.selectedWork;
+async function editWork(work) {
   if (!work) return;
   await loadConfig();
   await assetPicker.restoreWork(work);
@@ -857,6 +844,107 @@ async function editSelectedWork() {
   qs('.work-prompt').dispatchEvent(new Event('input'));
   showPage("workbench");
   updateSpecs();
+}
+
+async function editSelectedWork() {
+  await editWork(runtime.selectedWork);
+}
+
+function taskStatusLabel(job) {
+  if (job.status === "done" && job.output && job.output_available === false) return "文件缺失";
+  return ({ queued: "排队中", running: "生成中", done: "已完成", failed: "失败", error: "失败", canceled: "已取消", cancelled: "已取消" })[job.status] || job.status || "未知";
+}
+
+function closeTaskMenu() {
+  const layer = qs(".task-menu-layer");
+  if (!layer) return;
+  layer.hidden = true;
+  layer.innerHTML = "";
+  qsa(".task-menu-trigger[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
+}
+
+function positionTaskMenu(trigger) {
+  const panel = qs(".task-menu-panel");
+  if (!panel) return;
+  const triggerRect = trigger.getBoundingClientRect();
+  const panelRect = panel.getBoundingClientRect();
+  const gap = 5;
+  const left = Math.max(8, Math.min(window.innerWidth - panelRect.width - 8, triggerRect.right - panelRect.width));
+  let top = triggerRect.bottom + gap;
+  if (top + panelRect.height > window.innerHeight - 8) top = Math.max(8, triggerRect.top - panelRect.height - gap);
+  panel.style.left = `${left}px`;
+  panel.style.top = `${top}px`;
+}
+
+async function deleteTaskVideo(job) {
+  if (!job?.output || job.output_available === false) return;
+  if (!window.confirm("确定删除这个视频吗？视频文件和对应作品记录都会被移除。")) return;
+  await api(`/api/works/${encodeURIComponent(job.id)}`, { method: "DELETE" });
+  if (runtime.previewJobId === job.id) {
+    setPreview("Minimax H3 导演工作台", "开始创造你的想法");
+    qs(".preview").classList.add("is-welcome");
+  }
+  runtime.tasksLoadedAt = 0;
+  runtime.taskSignature = "";
+  await loadTasks();
+}
+
+function openTaskMenu(job, trigger) {
+  const layer = qs(".task-menu-layer");
+  if (!layer) return;
+  const wasOpen = trigger.getAttribute("aria-expanded") === "true";
+  closeTaskMenu();
+  if (wasOpen) return;
+  const outputAvailable = Boolean(job.output) && job.output_available !== false;
+  const active = ["queued", "running"].includes(job.status);
+  const actions = [
+    { label: "重新编辑", run: () => editWork(job) },
+    { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
+    { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(job) },
+    { label: "删除视频", disabled: !outputAvailable, danger: true, run: () => deleteTaskVideo(job) },
+  ];
+  if (active) {
+    actions.push({
+      label: "取消任务",
+      danger: true,
+      run: async () => {
+        await api(`/api/jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" });
+        if (runtime.currentJob === job.id) {
+          runtime.currentJob = "";
+          localStorage.removeItem("minimax-current-job");
+        }
+        runtime.tasksLoadedAt = 0;
+        runtime.taskSignature = "";
+        await loadTasks();
+      },
+    });
+  }
+  const panel = document.createElement("div");
+  panel.className = "task-menu-panel";
+  panel.setAttribute("role", "menu");
+  for (const action of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action.label;
+    button.disabled = Boolean(action.disabled);
+    button.classList.toggle("danger", Boolean(action.danger));
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (button.disabled) return;
+      button.disabled = true;
+      try { await action.run(button); }
+      catch (error) { notifyError(error); }
+      finally { if (button.isConnected) button.disabled = false; }
+      if (action.label !== "复制提示词") closeTaskMenu();
+    });
+    panel.append(button);
+  }
+  layer.replaceChildren(panel);
+  layer.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  positionTaskMenu(trigger);
+  panel.querySelector("button:not(:disabled)")?.focus();
 }
 
 function bindWorkViewer() {
@@ -906,6 +994,7 @@ function bindWorkViewer() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      closeTaskMenu();
       if (playerModal.classList.contains("open")) closePlayer();
       if (promptModal.classList.contains("open")) promptModal.classList.remove("open");
     }
@@ -918,6 +1007,7 @@ function bindWorkViewer() {
     }
   }, true);
   window.addEventListener("resize", () => {
+    closeTaskMenu();
     if (playerModal.classList.contains("open")) fitPlayerToMedia();
     fitCenterPreview();
   });

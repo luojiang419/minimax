@@ -74,14 +74,18 @@ class WorkbenchPaginationTests(unittest.TestCase):
             job = Job(id=f"failed-{index}", status="error")
             self.store.save(asdict(job))
             self.manager._jobs[job.id] = job
+        abnormal = Job(id="abnormal-status", status="unexpected")
+        self.store.save(asdict(abnormal))
+        self.manager._jobs[abnormal.id] = abnormal
         for status in ("queued", "running", "canceled"):
             job = Job(id=f"keep-{status}", status=status)
             self.store.save(asdict(job))
             self.manager._jobs[job.id] = job
         response = self.client.delete('/api/job-history/failed')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['deleted_count'], 105)
+        self.assertEqual(response.json()['deleted_count'], 106)
         self.assertIsNone(self.manager.get('failed-0'))
+        self.assertIsNone(self.manager.get('abnormal-status'))
         self.assertEqual(self.store.list(status='error')['total'], 0)
         for status in ("queued", "running", "canceled"):
             self.assertEqual(self.manager.get(f'keep-{status}').status, status)

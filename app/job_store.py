@@ -122,8 +122,13 @@ class JobStore:
             return {row[0] for row in connection.execute(f"SELECT output FROM jobs WHERE {' AND '.join(where)}", params)}
 
     def clear_failed(self) -> list[str]:
+        known_statuses = sorted(JOB_STATUSES)
+        placeholders = ", ".join("?" for _ in known_statuses)
         with self._connection() as connection:
-            rows = connection.execute("DELETE FROM jobs WHERE status = 'error' RETURNING id").fetchall()
+            rows = connection.execute(
+                f"DELETE FROM jobs WHERE status = 'error' OR status NOT IN ({placeholders}) RETURNING id",
+                known_statuses,
+            ).fetchall()
         return [row[0] for row in rows]
 
     def output_metadata(self, outputs: list[str]) -> dict[str, dict]:

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$OutputPath = "",
     [string]$ModelScopeRepo = "jiangjiang419/minimaxh3",
     [string]$ReleaseNotes = ""

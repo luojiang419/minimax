@@ -23,6 +23,11 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
             with self.subTest(installer=path):
                 self.assertIn("DirExistsWarning=no", path.read_text(encoding="utf-8"))
 
+    def test_workbench_installer_uses_a_fixed_start_menu_group(self) -> None:
+        installer = WORKBENCH_INSTALLER.read_text(encoding="utf-8")
+        self.assertIn("DefaultGroupName=MiniMax H3 Workbench", installer)
+        self.assertIn("DisableProgramGroupPage=yes", installer)
+
     def test_windows_allows_frontend_asset_drag_and_drop(self) -> None:
         config = json.loads((ROOT / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
         for window in config["app"]["windows"]:

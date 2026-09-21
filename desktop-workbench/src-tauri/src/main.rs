@@ -199,14 +199,6 @@ async fn test_assistant_connection(
     fetch_assistant_models(request).await
 }
 
-struct ManagedDramaService {
-    child: Option<Child>,
-}
-
-impl ManagedDramaService {
-    fn new() -> Self { Self { child: None } }
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ExternalVideoRequest {
@@ -319,318 +311,7 @@ struct DownloadResult {
 }
 
 type ServiceState = Arc<Mutex<ManagedService>>;
-type DramaServiceState = Arc<Mutex<ManagedDramaService>>;
 type SettingsState = Mutex<PanelSettings>;
-
-fn local_drama_runtime_root() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
-    let installed = exe.parent().ok_or_else(|| "读取安装目录失败".to_string())?.join("LocalMiniDrama");
-    if installed.join("runtime/node.exe").is_file() && installed.join("backend/server.js").is_file() { return Ok(installed); }
-    let dev = project_root()?.join("LocalMiniDrama");
-    if dev.join("backend-node/src/server.js").is_file() { return Ok(dev); }
-    Err("短剧助手运行时不完整，请重新安装工作台".to_string())
-}
-
-fn local_drama_paths(_app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
-    let runtime = local_drama_runtime_root()?;
-    let install_root = runtime.parent().ok_or_else(|| "读取短剧安装目录失败".to_string())?;
-    let user_root = install_root.join("data").join("local-mini-drama");
-    let backend = if runtime.join("backend/server.js").is_file() { runtime.join("backend") } else { runtime.join("backend-node") };
-    let node = if runtime.join("runtime/node.exe").is_file() { runtime.join("runtime/node.exe") } else { PathBuf::from("node") };
-    Ok((user_root, backend, runtime.join("frontweb/dist"), node))
-}
-
-fn ensure_local_drama_user_data(user_root: &Path, backend: &Path) -> Result<(), String> {
-    for directory in [user_root.to_path_buf(), user_root.join("configs"), user_root.join("data"), user_root.join("logs")] {
-        fs::create_dir_all(directory).map_err(|err| format!("创建短剧数据目录失败：{err}"))?;
-    }
-    let config = user_root.join("configs/config.yaml");
-    if !config.is_file() { fs::copy(backend.join("configs/config.yaml"), config).map_err(|err| format!("初始化短剧配置失败：{err}"))?; }
-    Ok(())
-}
-
-fn local_drama_ready() -> bool {
-    TcpStream::connect_timeout(&"127.0.0.1:5679".parse().unwrap(), Duration::from_millis(300)).is_ok()
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct DramaH3Settings {
-    base_url: String,
-    model: String,
-    configured: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SaveDramaH3Settings {
-    base_url: String,
-    api_key: String,
-    model: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WorkbenchDramaProvider {
-    id: String,
-    #[serde(default)]
-    name: String,
-    base_url: String,
-    api_type: String,
-    models: Vec<String>,
-    default_model: String,
-    api_key: String,
-}
-
-#[derive(Deserialize)]
-struct SyncDramaAssistantProviders {
-    providers: Vec<WorkbenchDramaProvider>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UpdateDramaAssistantProvider {
-    id: i64,
-    provider: WorkbenchDramaProvider,
-}
-
-fn drama_api_value(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
-    let url = format!("http://127.0.0.1:5679/api/v1{path}");
-    let request = match method {
-        "GET" => ureq::get(&url),
-        "POST" => ureq::post(&url),
-        "PUT" => ureq::put(&url),
-        "DELETE" => ureq::delete(&url),
-        _ => return Err("短剧配置请求方法无效".to_string()),
-    };
-    let response = if let Some(body) = body {
-        request.set("Content-Type", "application/json").send_json(body)
-    } else {
-        request.call()
-    }.map_err(|err| format!("访问短剧配置失败：{err}"))?;
-    response.into_json::<Value>().map_err(|err| format!("解析短剧配置失败：{err}"))
-}
-
-fn h3_config_from_api() -> Result<(Option<i64>, DramaH3Settings), String> {
-    let value = drama_api_value("GET", "/ai-configs?service_type=video", None)?;
-    let configs = value.pointer("/data").and_then(Value::as_array).ok_or_else(|| "短剧配置响应无效".to_string())?;
-    let config = configs.iter().find(|item| item.get("provider").and_then(Value::as_str) == Some("minimax_h3"));
-    let Some(config) = config else {
-        return Ok((None, DramaH3Settings { base_url: "https://api.minimaxi.com".to_string(), model: "MiniMax-H3".to_string(), configured: false }));
-    };
-    Ok((
-        config.get("id").and_then(Value::as_i64),
-        DramaH3Settings {
-            base_url: config.get("base_url").and_then(Value::as_str).unwrap_or("https://api.minimaxi.com").to_string(),
-            model: config.get("default_model").and_then(Value::as_str).unwrap_or("MiniMax-H3").to_string(),
-            configured: !config.get("api_key").and_then(Value::as_str).unwrap_or("").trim().is_empty(),
-        },
-    ))
-}
-
-fn ensure_local_drama_h3_config() -> Result<(), String> {
-    if h3_config_from_api()?.0.is_some() { return Ok(()); }
-    drama_api_value("POST", "/ai-configs", Some(serde_json::json!({
-        "service_type": "video", "name": "MiniMax H3", "provider": "minimax_h3", "api_protocol": "minimax_h3",
-        "base_url": "https://api.minimaxi.com", "api_key": "", "model": ["MiniMax-H3"], "default_model": "MiniMax-H3",
-        "endpoint": "/v2/video_generation", "query_endpoint": "/v2/query/video_generation?task_id={taskId}", "is_default": true
-    })))?;
-    Ok(())
-}
-
-fn sync_workbench_assistant_providers(request: SyncDramaAssistantProviders) -> Result<(), String> {
-    let value = drama_api_value("GET", "/ai-configs?service_type=text", None)?;
-    let existing = value.pointer("/data").and_then(Value::as_array).ok_or_else(|| "短剧配置响应无效".to_string())?;
-    let providers: Vec<_> = request.providers.into_iter()
-        .filter(|item| !item.id.trim().is_empty() && !item.base_url.trim().is_empty() && !item.default_model.trim().is_empty())
-        .collect();
-    let managed_names: HashSet<String> = providers.iter()
-        .map(|provider| format!("工作台 AI 助手 · {}", provider.id))
-        .collect();
-
-    for provider in providers {
-        let name = format!("工作台 AI 助手 · {}", provider.id);
-        let models: Vec<String> = provider.models.into_iter().filter(|model| !model.trim().is_empty()).collect();
-        let mut body = serde_json::json!({
-            "service_type": "text", "provider": "openai", "name": name, "base_url": provider.base_url.trim(),
-            "model": models, "default_model": provider.default_model.trim(),
-            "endpoint": "/chat/completions", "is_default": false,
-            "settings": serde_json::json!({"workbench_api_type": provider.api_type}).to_string()
-        });
-        if !provider.api_key.trim().is_empty() {
-            body["api_key"] = Value::String(provider.api_key.trim().to_string());
-        }
-        if let Some(id) = existing.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(name.as_str())).and_then(|item| item.get("id").and_then(Value::as_i64)) {
-            drama_api_value("PUT", &format!("/ai-configs/{id}"), Some(body))?;
-        } else {
-            drama_api_value("POST", "/ai-configs", Some(body))?;
-        }
-    }
-
-    // 工作台是这些托管配置的唯一来源，已删除的本机配置也必须从短剧端移除。
-    for id in existing.iter()
-        .filter(|item| item.get("name").and_then(Value::as_str).is_some_and(|name| name.starts_with("工作台 AI 助手 · ")))
-        .filter(|item| !item.get("name").and_then(Value::as_str).is_some_and(|name| managed_names.contains(name)))
-        .filter_map(|item| item.get("id").and_then(Value::as_i64)) {
-        drama_api_value("DELETE", &format!("/ai-configs/{id}"), None)?;
-    }
-    Ok(())
-}
-
-fn drama_assistant_providers() -> Result<Vec<Value>, String> {
-    let value = drama_api_value("GET", "/ai-configs?service_type=text", None)?;
-    let configs = value.pointer("/data").and_then(Value::as_array).ok_or_else(|| "短剧配置响应无效".to_string())?;
-    Ok(configs.iter().filter_map(|config| {
-        let id = config.get("id").and_then(Value::as_i64)?;
-        let name = config.get("name").and_then(Value::as_str)?.trim();
-        if name.starts_with("工作台 AI 助手 · ") { return None; }
-        let base_url = config.get("base_url").and_then(Value::as_str)?.trim();
-        let default_model = config.get("default_model").and_then(Value::as_str)?.trim();
-        if base_url.is_empty() || default_model.is_empty() { return None; }
-        let models = config.get("model").and_then(Value::as_array).cloned().unwrap_or_default();
-        Some(serde_json::json!({
-            "id": format!("drama-{id}"), "dramaId": id, "source": "drama", "name": name,
-            "baseUrl": base_url, "apiKey": config.get("api_key").and_then(Value::as_str).unwrap_or(""),
-            "apiType": "OpenAI Chat Completions API", "models": models, "defaultModel": default_model,
-            "enabled": config.get("is_active").and_then(Value::as_bool).unwrap_or(true)
-        }))
-    }).collect())
-}
-
-#[tauri::command]
-async fn update_drama_assistant_provider(app: AppHandle, state: tauri::State<'_, DramaServiceState>, request: UpdateDramaAssistantProvider) -> Result<(), String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || update_drama_assistant_provider_blocking(&app, &state, request)).await.map_err(|err| format!("更新短剧 AI 助手异常结束：{err}"))?
-}
-
-fn update_drama_assistant_provider_blocking(app: &AppHandle, state: &DramaServiceState, request: UpdateDramaAssistantProvider) -> Result<(), String> {
-    start_local_drama_blocking(app, state)?;
-    let provider = request.provider;
-    let mut body = serde_json::json!({
-        "name": provider.name.trim(), "base_url": provider.base_url.trim(), "model": provider.models,
-        "default_model": provider.default_model.trim(), "is_active": true, "endpoint": "/chat/completions"
-    });
-    if !provider.api_key.trim().is_empty() { body["api_key"] = Value::String(provider.api_key); }
-    drama_api_value("PUT", &format!("/ai-configs/{}", request.id), Some(body))?;
-    Ok(())
-}
-
-#[tauri::command]
-async fn delete_drama_assistant_provider(app: AppHandle, state: tauri::State<'_, DramaServiceState>, id: i64) -> Result<(), String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        start_local_drama_blocking(&app, &state)?;
-        drama_api_value("DELETE", &format!("/ai-configs/{id}"), None).map(|_| ())
-    }).await.map_err(|err| format!("删除短剧 AI 助手异常结束：{err}"))?
-}
-
-fn start_local_drama_blocking(app: &AppHandle, state: &DramaServiceState) -> Result<(), String> {
-    let mut service = state.lock().map_err(|_| "短剧服务状态锁定失败".to_string())?;
-    if let Some(child) = service.child.as_mut() {
-        if child.try_wait().map_err(|err| format!("检查短剧服务失败：{err}"))?.is_some() { service.child = None; }
-    }
-    if service.child.is_some() || local_drama_ready() {
-        drop(service);
-        ensure_local_drama_h3_config()?;
-        return Ok(());
-    }
-    let (user_root, backend, web_dist, node) = local_drama_paths(app)?;
-    ensure_local_drama_user_data(&user_root, &backend)?;
-    if !web_dist.join("index.html").is_file() { return Err("短剧助手前端资源不完整，请重新安装工作台".to_string()); }
-    let log = OpenOptions::new().create(true).append(true).open(user_root.join("logs/server.log")).map_err(|err| format!("打开短剧服务日志失败：{err}"))?;
-    let log_err = log.try_clone().map_err(|err| format!("复制短剧服务日志句柄失败：{err}"))?;
-    let mut command = Command::new(node);
-    let server = if backend.join("server.js").is_file() { backend.join("server.js") } else { backend.join("src/server.js") };
-    command.arg(server).current_dir(&user_root).env("WEB_DIST_PATH", web_dist).env("PORT", "5679").env_remove("NODE_OPTIONS").stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
-    #[cfg(windows)]
-    { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
-    service.child = Some(command.spawn().map_err(|err| format!("启动完整短剧服务失败：{err}"))?);
-    drop(service);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < deadline {
-        if local_drama_ready() { ensure_local_drama_h3_config()?; return Ok(()); }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    Err("短剧服务启动超时，请查看用户数据目录中的 local-mini-drama\\logs\\server.log".to_string())
-}
-
-#[tauri::command]
-async fn get_drama_h3_settings(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<DramaH3Settings, String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        start_local_drama_blocking(&app, &state)?;
-        h3_config_from_api().map(|(_, settings)| settings)
-    }).await.map_err(|err| format!("读取短剧 H3 配置异常结束：{err}"))?
-}
-
-#[tauri::command]
-async fn save_drama_h3_settings(app: AppHandle, state: tauri::State<'_, DramaServiceState>, request: SaveDramaH3Settings) -> Result<DramaH3Settings, String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        start_local_drama_blocking(&app, &state)?;
-        let (id, current) = h3_config_from_api()?;
-        let base_url = if request.base_url.trim().is_empty() { "https://api.minimaxi.com" } else { request.base_url.trim() };
-        let model = if request.model.trim().is_empty() { "MiniMax-H3" } else { request.model.trim() };
-        let mut body = serde_json::json!({"name":"MiniMax H3", "provider":"minimax_h3", "api_protocol":"minimax_h3", "base_url":base_url, "model":[model], "default_model":model, "endpoint":"/v2/video_generation", "query_endpoint":"/v2/query/video_generation?task_id={taskId}", "is_default":true});
-        if !request.api_key.trim().is_empty() { body["api_key"] = Value::String(request.api_key.trim().to_string()); }
-        if let Some(id) = id { drama_api_value("PUT", &format!("/ai-configs/{id}"), Some(body))?; } else {
-            if body.get("api_key").is_none() { body["api_key"] = Value::String(String::new()); }
-            body["service_type"] = Value::String("video".to_string());
-            drama_api_value("POST", "/ai-configs", Some(body))?;
-        }
-        let (_, mut saved) = h3_config_from_api()?;
-        if request.api_key.trim().is_empty() { saved.configured = current.configured; }
-        Ok(saved)
-    }).await.map_err(|err| format!("保存短剧 H3 配置异常结束：{err}"))?
-}
-
-#[tauri::command]
-async fn sync_drama_assistant_providers(app: AppHandle, state: tauri::State<'_, DramaServiceState>, request: SyncDramaAssistantProviders) -> Result<(), String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        start_local_drama_blocking(&app, &state)?;
-        sync_workbench_assistant_providers(request)
-    }).await.map_err(|err| format!("同步 AI 助手异常结束：{err}"))?
-}
-
-#[tauri::command]
-async fn list_drama_assistant_providers(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<Vec<Value>, String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || { start_local_drama_blocking(&app, &state)?; drama_assistant_providers() }).await.map_err(|err| format!("读取短剧 AI 助手异常结束：{err}"))?
-}
-
-fn drama_video_items() -> Result<Vec<Value>, String> {
-    let value = drama_api_value("GET", "/videos?status=completed&page_size=100", None)?;
-    let items = value.pointer("/data/items").and_then(Value::as_array).ok_or_else(|| "短剧视频响应无效".to_string())?;
-    Ok(items.iter().filter_map(|item| {
-        let id = item.get("id").and_then(Value::as_i64)?;
-        let local_path = item.get("local_path").and_then(Value::as_str)?.replace('\\', "/");
-        if local_path.is_empty() || local_path.split('/').any(|part| part == "..") { return None; }
-        let video_url = item.get("video_url").and_then(Value::as_str).unwrap_or("");
-        let filename = Path::new(&local_path).file_name()?.to_string_lossy().to_string();
-        Some(serde_json::json!({"id": format!("drama-video-{id}"), "filename": filename, "prompt": item.get("prompt").and_then(Value::as_str).unwrap_or(""), "output": video_url, "externalUrl": video_url, "localPath": local_path, "source": "drama", "duration": "短剧", "resolution": "短剧助手", "completed_at": item.get("completed_at").and_then(Value::as_str).unwrap_or(""), "created_at": item.get("created_at").and_then(Value::as_str).unwrap_or("")}))
-    }).collect())
-}
-
-#[tauri::command]
-async fn list_drama_video_works(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<Vec<Value>, String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || { start_local_drama_blocking(&app, &state)?; drama_video_items() }).await.map_err(|err| format!("读取短剧作品异常结束：{err}"))?
-}
-
-#[tauri::command]
-async fn open_drama_video_path(app: AppHandle, local_path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let (user_root, _, _, _) = local_drama_paths(&app)?;
-        let relative = Path::new(&local_path);
-        if relative.is_absolute() || relative.components().any(|part| matches!(part, std::path::Component::ParentDir)) { return Err("短剧视频路径无效".to_string()); }
-        let path = user_root.join("data/storage").join(relative);
-        if !path.is_file() { return Err("短剧视频文件不存在".to_string()); }
-        #[cfg(windows)] { Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn().map_err(|err| format!("打开视频目录失败：{err}"))?; }
-        #[cfg(not(windows))] { open_target(&path.to_string_lossy())?; }
-        Ok(())
-    }).await.map_err(|err| format!("打开短剧视频目录异常结束：{err}"))?
-}
 
 #[tauri::command]
 async fn open_work_video_path(source_filename: String) -> Result<(), String> {
@@ -702,36 +383,6 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
 async fn list_local_works(offset: usize, limit: usize, order: String, query: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || local_work_items(offset, limit, &order, &query))
         .await.map_err(|err| format!("读取本地作品异常结束：{err}"))?
-}
-
-#[tauri::command]
-async fn open_local_drama(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<(), String> {
-    let state = Arc::clone(state.inner());
-    let app_for_start = app.clone();
-    tauri::async_runtime::spawn_blocking(move || start_local_drama_blocking(&app_for_start, &state)).await.map_err(|err| format!("短剧服务启动任务异常结束：{err}"))??;
-    if let Some(window) = app.get_webview_window("local-mini-drama") {
-        window.show().map_err(|err| format!("显示短剧窗口失败：{err}"))?;
-        window.set_focus().map_err(|err| format!("聚焦短剧窗口失败：{err}"))?;
-        return Ok(());
-    }
-    let url = "http://127.0.0.1:5679".parse().map_err(|err| format!("短剧地址无效：{err}"))?;
-    tauri::WebviewWindowBuilder::new(&app, "local-mini-drama", tauri::WebviewUrl::External(url)).title("本地短剧助手").inner_size(1440.0, 920.0).min_inner_size(900.0, 620.0).build().map_err(|err| format!("创建短剧窗口失败：{err}"))?;
-    Ok(())
-}
-
-#[tauri::command]
-async fn open_local_drama_config(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<(), String> {
-    let state = Arc::clone(state.inner());
-    let app_for_start = app.clone();
-    tauri::async_runtime::spawn_blocking(move || start_local_drama_blocking(&app_for_start, &state)).await.map_err(|err| format!("短剧服务启动任务异常结束：{err}"))??;
-    if let Some(window) = app.get_webview_window("local-mini-drama-config") {
-        window.show().map_err(|err| format!("显示短剧配置窗口失败：{err}"))?;
-        window.set_focus().map_err(|err| format!("聚焦短剧配置窗口失败：{err}"))?;
-        return Ok(());
-    }
-    let url = "http://127.0.0.1:5679/ai-config".parse().map_err(|err| format!("短剧配置地址无效：{err}"))?;
-    tauri::WebviewWindowBuilder::new(&app, "local-mini-drama-config", tauri::WebviewUrl::External(url)).title("本地短剧助手 AI 配置").inner_size(1180.0, 860.0).min_inner_size(820.0, 620.0).build().map_err(|err| format!("创建短剧配置窗口失败：{err}"))?;
-    Ok(())
 }
 
 #[tauri::command]
@@ -992,14 +643,11 @@ fn clear_reference_image_cache_blocking() -> Result<CacheClearResult, String> {
 }
 
 #[tauri::command]
-async fn open_workbench(app: AppHandle, state: tauri::State<'_, DramaServiceState>) -> Result<(), String> {
-    let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        start_local_drama_blocking(&app, &state)?;
-        open_target(WEB_URL)
-    }).await.map_err(|err| format!("打开 Web 工作台异常结束：{err}"))?
+async fn open_workbench() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| open_target(WEB_URL))
+        .await
+        .map_err(|err| format!("打开 Web 工作台异常结束：{err}"))?
 }
-
 #[tauri::command]
 async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), String> {
     let acceleration_mode = settings.lock()
@@ -2372,7 +2020,6 @@ fn main() {
             show_main_window(app);
         }))
         .manage(Arc::new(Mutex::new(ManagedService::new())))
-        .manage(Arc::new(Mutex::new(ManagedDramaService::new())))
         .manage(Mutex::new(load_settings()))
         .setup(|app| {
             #[cfg(windows)]
@@ -2442,19 +2089,8 @@ fn main() {
             set_f11_fullscreen_enabled,
             set_reduce_motion,
             assistant::optimize_assistant_prompt,
-            assistant::generate_drama_text,
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
-            open_local_drama,
-            open_local_drama_config,
-            get_drama_h3_settings,
-            save_drama_h3_settings,
-            sync_drama_assistant_providers,
-            list_drama_assistant_providers,
-            update_drama_assistant_provider,
-            delete_drama_assistant_provider,
-            list_drama_video_works,
-            open_drama_video_path,
             open_work_video_path,
             list_local_works,
             fetch_assistant_models,

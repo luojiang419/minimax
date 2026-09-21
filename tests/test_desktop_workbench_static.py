@@ -163,24 +163,28 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
                 self.assertIn('.env("MINIMAX_WEB_HOST", "0.0.0.0")', source)
         self.assertIn('$env:MINIMAX_WEB_HOST = "0.0.0.0"', START_WEB.read_text(encoding="utf-8"))
 
-    def test_short_drama_entries_open_the_integrated_web_app(self) -> None:
-        html = INDEX.read_text(encoding="utf-8")
-        runtime = RUNTIME.read_text(encoding="utf-8")
-        rust = WORKBENCH_TAURI.read_text(encoding="utf-8")
-        web_index = WEB_INDEX.read_text(encoding="utf-8")
+    def test_short_drama_is_fully_decoupled_from_the_workbench(self) -> None:
+        sources = (
+            INDEX,
+            RUNTIME,
+            WORKBENCH_TAURI,
+            ASSISTANT_TAURI,
+            WEB_INDEX,
+            ROOT / "scripts" / "installer" / "build_workbench.ps1",
+            WORKBENCH_INSTALLER,
+        )
+        for path in sources:
+            with self.subTest(path=path):
+                source = path.read_text(encoding="utf-8").lower()
+                for marker in ("localminidrama", "local-mini-drama", "short-drama", "短剧助手"):
+                    self.assertNotIn(marker, source)
+        self.assertFalse((ROOT / "desktop-workbench" / "src" / "drama-runtime.js").exists())
+        self.assertFalse((ROOT / "desktop-workbench" / "src" / "drama.css").exists())
 
-        self.assertIn('open-web-workbench" type="button">打开 Web 工作台</button\n            ><button class="secondary open-local-drama"', html)
-        self.assertNotIn('data-target="short-drama"', html)
-        self.assertIn('intercept(qs(".open-local-drama"), openLocalDrama);', runtime)
-        self.assertIn('invoke("open_local_drama")', runtime)
-        self.assertIn('sync_drama_assistant_providers', runtime)
-        self.assertIn('provider.apiKey || provider.api_key || provider.key', runtime)
-        self.assertIn('await syncDramaAssistantProviders();', runtime)
-        self.assertIn('"DELETE" => ureq::delete(&url)', rust)
-        self.assertIn('工作台 AI 助手 · ', rust)
-        self.assertIn('class="short-drama-link"', web_index)
-        self.assertIn('href="http://127.0.0.1:5679/"', web_index)
-        self.assertIn('target="_blank"', web_index)
+    def test_new_installations_default_to_sage_attention(self) -> None:
+        stage = (ROOT / "scripts" / "installer" / "stage_runtime.py").read_text(encoding="utf-8")
+        self.assertIn('"acceleration_mode": "sage_attention"', stage)
+        self.assertIn('"sage_attention_enabled": True', stage)
 
     def test_requested_desktop_controls_are_wired(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

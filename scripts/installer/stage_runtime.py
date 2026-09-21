@@ -78,8 +78,8 @@ def main() -> None:
     (stage / "runtime/requirements-lock.txt").write_text("\n".join(packages) + "\n", encoding="utf-8")
     (stage / "config").mkdir()
     (stage / "config/control-panel-settings.json").write_text(json.dumps({
-        "close_behavior": "minimize_to_tray", "acceleration_mode": "standard",
-        "sage_attention_enabled": False, "nsfw_enabled": False,
+        "close_behavior": "minimize_to_tray", "acceleration_mode": "sage_attention",
+        "sage_attention_enabled": True, "nsfw_enabled": False,
         "nsfw_profile": "aftermidnight", "vram_reserve_gb": 2.0,
     }, indent=2), encoding="utf-8")
     revisions = {}

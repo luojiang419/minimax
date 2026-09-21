@@ -190,56 +190,6 @@ pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<Strin
     tauri::async_runtime::spawn_blocking(move ||optimize(request)).await.map_err(|e|format!("优化任务异常：{e}"))?
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DramaTextRequest {
-    base_url: String,
-    api_key: String,
-    model: String,
-    api_type: String,
-    prompt: String,
-}
-
-fn request_drama_text(request: DramaTextRequest) -> Result<String, String> {
-    if request.model.trim().is_empty() {
-        return Err("请选择用于短剧剧本的文本模型".into());
-    }
-    if request.prompt.trim().is_empty() {
-        return Err("剧本生成请求不能为空".into());
-    }
-    let base = super::normalize_openai_base_url(&request.base_url)?;
-    let responses = request.api_type == "OpenAI Responses API";
-    let system = "你是专业短剧编剧。依据用户提供的梗概写出连贯、可拍摄的中文剧本。保留人物关系、冲突与转折，使用具体动作、场景和自然对白；不要输出 Markdown、解释、标题或任何无关内容。";
-    let body = if responses {
-        json!({"model": request.model, "instructions": system, "input": request.prompt})
-    } else {
-        json!({"model": request.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": request.prompt}]})
-    };
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(120))
-        .timeout_write(Duration::from_secs(30))
-        .build();
-    let endpoint = format!("{base}/{}", if responses { "responses" } else { "chat/completions" });
-    let mut call = agent.post(&endpoint);
-    if !request.api_key.trim().is_empty() {
-        call = call.set("Authorization", &format!("Bearer {}", request.api_key.trim()));
-    }
-    let response = call.send_json(body).map_err(|error| match error {
-        ureq::Error::Status(code, _) => format!("剧本接口返回 HTTP {code}，请检查模型、地址和 API Key"),
-        ureq::Error::Transport(_) => "剧本接口连接失败或超时".to_string(),
-    })?;
-    let value: Value = response.into_json().map_err(|_| "剧本接口返回了无效 JSON".to_string())?;
-    extract_text(&value, responses)
-}
-
-#[tauri::command]
-pub async fn generate_drama_text(request: DramaTextRequest) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || request_drama_text(request))
-        .await
-        .map_err(|error| format!("剧本生成任务异常结束：{error}"))?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

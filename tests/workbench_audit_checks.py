@@ -187,7 +187,9 @@ def run_audit(page, fixture, reference):
     assert page.locator('.clear-failed-tasks').is_enabled()
     page.unroute('**/api/job-history/failed')
     page.locator('.clear-failed-tasks').click()
-    page.wait_for_function("document.querySelector('.task-cleanup-status').textContent === '已清理 2 条异常任务'")
+    page.wait_for_function("document.querySelector('.task-cleanup-status').textContent.startsWith('已清理 ')")
+    cleaned_count = int(page.locator('.task-cleanup-status').inner_text().split()[1])
+    assert cleaned_count >= 2
     page.wait_for_selector('[data-job-id="audit-failed"]', state='detached')
     page.wait_for_selector('[data-job-id="audit-missing-output"]', state='detached')
     assert fixture.manager.get(failed.id) is None

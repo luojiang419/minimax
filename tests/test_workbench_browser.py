@@ -57,11 +57,9 @@ def main():
       if (command === 'unprotect_assistant_key') return 'test-only';
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
       if (command === 'list_local_works') return {items:[{id:'file:offline.mp4',filename:'offline.mp4',localPath:'C:/install/minimax/outputs/web/offline.mp4',offline:true}],total:1,offset:0,limit:args.limit};
-      if (command === 'list_drama_video_works') return [];
-      if (command === 'list_drama_assistant_providers') return [];
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
-      if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
+      if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'sage_attention', prestart_comfyui:false };
       if (command === 'get_update_settings') return {policy:'manual',networkMode:'automaticProxy',manualProxyUrl:'http://127.0.0.1:7890',releaseUrl:'https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest'};
       if (command === 'check_workbench_update') return {currentVersion:'0.4.4',latestVersion:'0.4.5',available:true,downloaded:true,notes:'测试更新说明',message:'更新已下载，可以安装'};
       if (command === 'install_workbench_update') return {};
@@ -428,7 +426,9 @@ def main():
             page.unroute("**/api/works/page?**")
             results["offline_works_browsing"] = True
             page.set_viewport_size({"width":1280,"height":820})
+            page.evaluate("window.__serviceRunning = true")
             page.locator('.dock [data-target="overview"]').click()
+            page.wait_for_function("!document.querySelector('.stop-service').disabled")
             page.locator('.stop-service').click()
             page.wait_for_function("!document.querySelector('.stop-service').disabled && document.querySelector('.hero-status p').textContent.includes('权限不足')")
             page.locator('.dock [data-target="settings"]').click()

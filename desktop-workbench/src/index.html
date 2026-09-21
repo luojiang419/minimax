@@ -2542,7 +2542,6 @@
           <div class="service-actions">
             <button class="secondary" type="button">打开 ComfyUI 画布</button
             ><button class="secondary open-web-workbench" type="button">打开 Web 工作台</button
-            ><button class="secondary open-local-drama" type="button">短剧助手</button
             ><button class="secondary" type="button">打开日志</button
             ><button class="secondary" type="button">释放缓存</button>
           </div>
@@ -2747,51 +2746,6 @@
       </div>
     </section>
 
-    <section class="page" data-page="short-drama">
-      <div class="page-head drama-page-head">
-        <div>
-          <h1>短剧助手</h1>
-          <p class="subtitle">从故事梗概到分镜视频，默认由本机 MiniMax H3 完成生成。</p>
-        </div>
-        <div class="drama-head-actions">
-          <span class="badge drama-save-state">本机草稿已保存</span>
-          <button class="secondary drama-new-project" type="button">新建项目</button>
-        </div>
-      </div>
-      <div class="drama-layout">
-        <aside class="drama-project-rail">
-          <div class="drama-rail-head"><h2>短剧项目</h2><button class="icon-btn drama-new-project" type="button" aria-label="新建项目">＋</button></div>
-          <div class="drama-project-list" aria-label="短剧项目列表"></div>
-          <button class="drama-add-project" type="button">＋ 新建短剧项目</button>
-        </aside>
-        <main class="drama-editor">
-          <section class="drama-story-section">
-            <div class="drama-section-head"><div><h2>故事与剧本</h2><p class="subtitle">先确定故事主线，再拆分成可生成的镜头。</p></div><button class="secondary drama-ai-script" type="button">AI 生成剧本</button></div>
-            <div class="drama-form-grid">
-              <label><span>项目名称</span><input class="drama-title" maxlength="80" placeholder="例如：雨夜重逢" /></label>
-              <label><span>剧集风格</span><select class="drama-style"><option value="电影感现实主义">电影感现实主义</option><option value="国风奇幻">国风奇幻</option><option value="都市情感">都市情感</option><option value="动画漫剧">动画漫剧</option></select></label>
-              <label class="drama-wide"><span>故事梗概</span><textarea class="drama-synopsis" rows="4" placeholder="人物、冲突、场景与结局方向。AI 会保留你的核心情节。"></textarea></label>
-            </div>
-            <div class="drama-episode-toolbar"><div class="drama-episode-tabs" role="tablist"></div><button class="secondary drama-add-episode" type="button">＋ 添加一集</button></div>
-            <label class="drama-script-field"><span>本集剧本</span><textarea class="drama-script" rows="11" placeholder="写入本集剧情、人物动作和对白，或使用 AI 生成剧本。"></textarea></label>
-          </section>
-          <section class="drama-board-section">
-            <div class="drama-section-head"><div><h2>分镜编排</h2><p class="subtitle">每条分镜可独立修改提示词，并提交到 H3 或外部视频服务。</p></div><div class="drama-board-actions"><button class="secondary drama-create-boards" type="button">从剧本拆分</button><button class="secondary drama-add-board" type="button">＋ 添加分镜</button></div></div>
-            <div class="drama-board-list" aria-label="分镜列表"></div>
-          </section>
-        </main>
-        <aside class="drama-run-rail">
-          <div class="drama-rail-head"><h2>生成控制</h2></div>
-          <label><span>视频服务</span><select class="drama-video-provider"></select></label>
-          <label><span>分辨率</span><select class="drama-resolution"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9</option><option value="0.5MP 16:9 - 960x544">0.5MP · 16:9</option><option value="0.4MP 9:16 - 480x864">0.4MP · 9:16</option></select></label>
-          <div class="drama-parameter-row"><label><span>时长</span><input class="drama-duration" type="number" min="1" max="15" step="1" value="5" /></label><label><span>Steps</span><input class="drama-steps" type="number" min="4" value="12" /></label></div>
-          <div class="drama-h3-note"><strong>本机 H3</strong><span>使用当前工作台的加速、显存和内容模型设置；Turbo 模式自动固定为 8 Steps。</span></div>
-          <button class="primary drama-generate-all" type="button">生成本集全部视频</button>
-          <p class="subtitle drama-run-state">选择分镜后即可开始生成。</p>
-          <div class="drama-job-list" aria-label="短剧生成任务"></div>
-        </aside>
-      </div>
-    </section>
 
     <section class="page" data-page="works">
       <div class="page-head">
@@ -2875,7 +2829,6 @@
             运行与服务</button
           ><button type="button" data-setting="performance">生成性能</button
           ><button type="button" data-setting="assistant">AI 助手</button
-          ><button type="button" data-setting="drama-ai">短剧助手 AI 配置</button
           ><button type="button" data-setting="storage">存储与缓存</button
           ><button type="button" data-setting="window">窗口与托盘</button
           ><button type="button" data-setting="appearance">外观</button
@@ -3186,28 +3139,6 @@
             </div>
           </div>
 
-          <div class="settings-pane" data-setting-pane="drama-ai">
-            <div class="settings-pane-head">
-              <div><h2>短剧助手 AI 配置</h2><p>与完整短剧 Web 页面共用同一份本地配置和数据；视频默认使用 MiniMax H3。</p></div>
-              <span class="badge drama-config-state">正在读取</span>
-            </div>
-            <section class="settings-section">
-              <h2>MiniMax H3 视频</h2>
-              <div class="setting">
-                <div><strong>服务地址</strong><small>默认使用 MiniMax H3 官方 V2 地址；也可填写兼容网关。</small></div>
-                <input class="drama-h3-base-url" type="url" aria-label="MiniMax H3 服务地址" />
-              </div>
-              <div class="setting">
-                <div><strong>API Key</strong><small>留空时保留已保存的 Key。完整 Web 页面可继续配置其他文本、图片、视频和语音服务。</small></div>
-                <input class="drama-h3-api-key" type="password" autocomplete="new-password" placeholder="留空保持已保存的 Key" />
-              </div>
-              <div class="setting">
-                <div><strong>默认模型</strong><small>Web 端视频生成会默认使用此配置；时长、比例、分辨率、水印、Seed 与镜头参数仍在原始制作页逐镜控制。</small></div>
-                <input class="drama-h3-model" type="text" value="MiniMax-H3" aria-label="MiniMax H3 模型" />
-              </div>
-              <div class="drama-config-actions"><button class="primary drama-h3-save" type="button">保存并同步</button><button class="secondary drama-open-web-config" type="button">打开完整短剧配置</button></div>
-            </section>
-          </div>
 
           <div class="settings-pane" data-setting-pane="storage">
             <div class="settings-pane-head">
@@ -3521,9 +3452,7 @@
       </button>
     </nav>
   </div>
-  <link rel="stylesheet" href="./drama.css" />
   <script type="module" src="./demo-runtime.js"></script>
-  <script type="module" src="./drama-runtime.js"></script>
   <script type="module" src="./updater-ui.js"></script>
 </div>
 </body></html>

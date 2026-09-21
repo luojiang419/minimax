@@ -143,6 +143,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
     def test_short_drama_entries_open_the_integrated_web_app(self) -> None:
         runtime = RUNTIME.read_text(encoding="utf-8")
+        rust = WORKBENCH_TAURI.read_text(encoding="utf-8")
         web_index = WEB_INDEX.read_text(encoding="utf-8")
 
         self.assertIn('data-target="short-drama"', INDEX.read_text(encoding="utf-8"))
@@ -150,8 +151,12 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('invoke("open_local_drama")', runtime)
         self.assertIn('sync_drama_assistant_providers', runtime)
         self.assertIn('provider.apiKey || provider.api_key || provider.key', runtime)
+        self.assertIn('await syncDramaAssistantProviders();', runtime)
+        self.assertIn('"DELETE" => ureq::delete(&url)', rust)
+        self.assertIn('工作台 AI 助手 · ', rust)
         self.assertIn('class="short-drama-link"', web_index)
-        self.assertIn('href="http://127.0.0.1:5679"', web_index)
+        self.assertIn('href="http://127.0.0.1:5679/"', web_index)
+        self.assertIn('target="_blank"', web_index)
 
     def test_requested_desktop_controls_are_wired(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

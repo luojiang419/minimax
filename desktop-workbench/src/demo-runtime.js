@@ -94,6 +94,10 @@ function showPage(name) {
 async function openLocalDrama() {
   try {
     await syncDramaAssistantProviders();
+    await refreshDramaAssistantProviders();
+    if (!dramaAssistantRefreshTimer) {
+      dramaAssistantRefreshTimer = window.setInterval(() => refreshDramaAssistantProviders().catch(() => {}), 3000);
+    }
     await invoke("open_local_drama");
   } catch (error) {
     runtime.serviceCommandError = `打开短剧助手失败：${error.message || error}`;
@@ -104,7 +108,7 @@ async function openLocalDrama() {
 
 async function syncDramaAssistantProviders() {
   const providers = await Promise.all(savedProviders()
-    .filter((provider) => provider.enabled !== false && provider.baseUrl && provider.defaultModel)
+    .filter((provider) => provider.source !== 'drama' && provider.enabled !== false && provider.baseUrl && provider.defaultModel)
     .map(async (provider) => ({
       id: provider.id,
       baseUrl: provider.baseUrl,
@@ -609,6 +613,12 @@ function restoreDraft() {
 }
 
 function createThumbnail(work) {
+  if (work.externalUrl) {
+    const video = document.createElement("video");
+    video.src = work.externalUrl;
+    video.muted = true; video.playsInline = true; video.preload = "metadata";
+    return video;
+  }
   const image = document.createElement("img");
   image.alt = work.filename || `任务 ${String(work.id).slice(0, 8)}`;
   image.decoding = "async";
@@ -631,7 +641,7 @@ function isImageWork(work) {
 
 function createWorkMedia(work) {
   const element = document.createElement(isImageWork(work) ? "img" : "video");
-  element.src = `${API}${work.output}`;
+  element.src = work.externalUrl || `${API}${work.output}`;
   element.setAttribute("aria-label", work.filename || "作品预览");
   if (element instanceof HTMLVideoElement) {
     element.preload = "metadata";
@@ -974,6 +984,10 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const params = new URLSearchParams({ offset, limit: size, order, query });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
     let data = await api(`/api/works/page?${params}`, { signal });
+    if (offset === 0) {
+      const dramaWorks = await invoke('list_drama_video_works').catch(() => []);
+      data = { ...data, items: [...dramaWorks, ...(data.items || [])], total: data.total + dramaWorks.length };
+    }
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
@@ -1021,13 +1035,17 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       info.append(title, meta);
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      for (const [label, action] of [["下载", "download"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
+      for (const [label, action] of [["打开视频路径", "open-path"], ["下载", "download"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
+            if (action === "open-path") {
+              if (work.localPath) await invoke('open_drama_video_path', { localPath: work.localPath });
+              else await invoke('open_work_video_path', { sourceFilename: decodeURIComponent(String(work.output || '').split('/').pop()) });
+            }
             if (action === "download") await downloadWork(work);
             if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
             if (action === "edit") { selectWork(work, card); await editSelectedWork(); }
@@ -1421,6 +1439,8 @@ function bindRemainingSettings() {
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
 const PROVIDERS_KEY = 'minimax-assistant-providers';
+let dramaAssistantProviders = [];
+let dramaAssistantRefreshTimer = 0;
 function savedProviders() {
   try {
     const list = JSON.parse(localStorage.getItem(PROVIDERS_KEY) || 'null');
@@ -1428,6 +1448,12 @@ function savedProviders() {
     const legacy = JSON.parse(localStorage.getItem(ASSISTANT_STORAGE_KEY) || 'null');
     return legacy ? [{...legacy,id:legacy.id || 'legacy'}] : [];
   } catch { return []; }
+}
+function allAssistantProviders() { return [...savedProviders(), ...dramaAssistantProviders]; }
+async function refreshDramaAssistantProviders() {
+  dramaAssistantProviders = await invoke('list_drama_assistant_providers');
+  document.dispatchEvent(new Event('drama-assistant-providers-updated'));
+  return allAssistantProviders();
 }
 
 function assistantElements() {
@@ -1519,7 +1545,7 @@ function bindAssistantSettings() {
   let activeId = '';
   const picker = qs('.provider-picker');
   const updateChoices = () => {
-    const providers = savedProviders();
+    const providers = allAssistantProviders();
     picker.replaceChildren();
     if (!providers.length) {
       const empty = document.createElement('div');
@@ -1577,6 +1603,7 @@ function bindAssistantSettings() {
     els.providerEnabled = saved.enabled !== false;
     renderAssistantModels(saved.models || [], saved.defaultModel || "");
     if (saved.encryptedKey) invoke('unprotect_assistant_key', {encrypted:saved.encryptedKey}).then(key => { if (activeId === saved.id && !els.apiKey.value) els.apiKey.value = key; }).catch(error => { els.state.textContent = String(error); });
+    else els.apiKey.value = saved.apiKey || '';
     els.state.textContent = "已加载本机配置";
     qs(".provider-name").textContent = saved.name || "AI 接口";
     qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
@@ -1589,7 +1616,8 @@ function bindAssistantSettings() {
   }
   updateChoices();
   };
-  displayProvider(savedProviders()[0]);
+  displayProvider(allAssistantProviders()[0]);
+  document.addEventListener('drama-assistant-providers-updated', updateChoices);
   const updatePreview = () => {
     const value = normalizedAssistantUrl(els.baseUrl.value);
     els.preview.textContent = value ? `${value}/models` : "请输入服务地址";
@@ -1627,30 +1655,55 @@ function bindAssistantSettings() {
     const savedProvider = { name: els.name.value.trim(), apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: !els.toggle.classList.contains('off'), models, defaultModel: models.includes(els.defaultModel.value) ? els.defaultModel.value : models[0], encryptedKey: await invoke('protect_assistant_key', {key:els.apiKey.value}) };
     if (activeId !== savingId) return;
     savedProvider.id = savingId;
+    const remote = dramaAssistantProviders.find(item => item.id === activeId);
+    if (remote) {
+      await invoke('update_drama_assistant_provider', { request: { id: remote.dramaId, provider: { ...savedProvider, apiKey: els.apiKey.value, name: savedProvider.name } } });
+      await refreshDramaAssistantProviders();
+      els.state.textContent = '配置已保存并同步到短剧助手';
+      return;
+    }
     const list = savedProviders();
     const index = list.findIndex(item => item.id === activeId);
     if (index < 0) list.push(savedProvider); else list[index] = savedProvider;
     localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
     localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
+    let dramaSyncError = '';
+    try {
+      await syncDramaAssistantProviders();
+    } catch (error) {
+      dramaSyncError = String(error.message || error);
+    }
     updateChoices();
     els.name.value = savedProvider.name;
     els.baseUrl.value = savedProvider.baseUrl;
     qs(".provider-name").textContent = savedProvider.name || "AI 接口";
-    els.state.textContent = "配置已保存";
+    els.state.textContent = dramaSyncError ? `配置已保存，短剧助手同步失败：${dramaSyncError}` : "配置已保存";
     qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
     setAssistantCardCollapsed(true);
   });
-  qs(".delete-provider").addEventListener("click", () => {
+  qs(".delete-provider").addEventListener("click", async () => {
+    const remote = dramaAssistantProviders.find(item => item.id === activeId);
+    if (remote) {
+      await invoke('delete_drama_assistant_provider', { id: remote.dramaId });
+      await refreshDramaAssistantProviders();
+      displayProvider(allAssistantProviders()[0]); updatePreview();
+      return;
+    }
     const list = savedProviders().filter(item => item.id !== activeId);
     localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
     localStorage.removeItem(ASSISTANT_STORAGE_KEY);
+    try {
+      await syncDramaAssistantProviders();
+    } catch (error) {
+      els.state.textContent = `短剧助手同步失败：${error.message || error}`;
+    }
     els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
     renderAssistantModels([]); updatePreview();
     els.state.textContent = "请填写并保存 API 配置";
     qs(".provider-name").textContent = "未配置接口";
     qs(".assistant-global-state").textContent = "未配置";
     setAssistantCardCollapsed(false);
-    displayProvider(list[0]); updatePreview();
+    displayProvider(allAssistantProviders()[0]); updatePreview();
   });
 }
 
@@ -1662,7 +1715,7 @@ intercept(qs('.optimize-prompt'), async () => {
     ? assetPicker.references.filter(item => !item.video && !item.audio).length
     : Object.values(assetPicker.frames).filter(Boolean).length;
   if (creative && !imageCount) throw new Error('智能创作至少需要一张图片');
-  const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
+  const providers = (await refreshDramaAssistantProviders()).filter(provider => provider.enabled !== false && provider.defaultModel);
   if (!providers.length) {
     showPage('settings'); qs('[data-setting="assistant"]').click();
     assistantElements().state.textContent = '请先保存并启用优化接口与模型'; return;
@@ -1682,7 +1735,7 @@ intercept(qs('.optimize-prompt'), async () => {
     const failures = [];
     for (const provider of providers) {
       try {
-        const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : '';
+        const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
         text = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, prompt:original, mode, duration:Number(qs('.duration-input').value), assets, images}});
         qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel}${creative ? ' 智能创作' : ' 优化'}`;
         break;

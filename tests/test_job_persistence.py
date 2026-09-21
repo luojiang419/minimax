@@ -38,6 +38,9 @@ class FakeLibrary:
             "order": order,
         }
 
+    def add(self, item) -> None:
+        self.items.insert(0, asdict(item))
+
 
 class JobPersistenceTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -121,6 +124,31 @@ class JobPersistenceTests(unittest.TestCase):
 
         self.assertEqual(restored["status"], "canceled")
         self.assertIsNotNone(restored["completed_at"])
+
+    def test_running_job_reports_generation_after_comfy_accepts_prompt(self) -> None:
+        manager = JobManager(
+            store=JobStore(self.database),
+            library=FakeLibrary(),
+            migrate_legacy=False,
+        )
+        self.managers.append(manager)
+        with patch.object(manager._executor, "submit") as submit:
+            job = manager.create(REQUEST)
+
+        def run_prompt(*_args, **kwargs):
+            kwargs["on_submitted"]()
+            self.assertEqual(manager.get(job.id).message, "H3 已接收任务，正在生成视频")
+            output = Path(self.temp_dir.name) / "result.mp4"
+            output.touch()
+            return output
+
+        args = submit.call_args.args
+        with patch.object(manager._comfy, "run_prompt", side_effect=run_prompt):
+            args[0](*args[1:])
+
+        stored = JobStore(self.database).get(job.id)
+        self.assertEqual(stored["message"], "生成完成")
+        self.assertEqual(stored["status"], "done")
 
     def test_legacy_metadata_and_orphan_video_ids_are_migrated_once(self) -> None:
         library = FakeLibrary([

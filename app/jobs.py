@@ -388,7 +388,7 @@ class JobManager:
         self._update(
             job_id,
             status="running",
-            message="正在启动隐藏 ComfyUI 后端并加载 H3 模型",
+            message="正在准备 H3 生成任务",
             started_at=time(),
         )
         try:
@@ -401,6 +401,10 @@ class JobManager:
                 expected_acceleration_mode=selected_mode,
                 expected_nsfw_enabled=selected_nsfw,
                 expected_nsfw_profile=selected_nsfw_profile,
+                on_submitted=lambda: self._update(
+                    job_id,
+                    message="H3 已接收任务，正在生成视频",
+                ),
             )
             if self._is_canceled(job_id):
                 return

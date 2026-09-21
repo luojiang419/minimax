@@ -1,12 +1,29 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from app.comfy_client import ComfyClient, ComfyError
 
 
 class ComfyPromptWatchdogTests(unittest.TestCase):
+    def test_submission_callback_runs_after_comfy_returns_prompt_id(self) -> None:
+        client = ComfyClient()
+        client.ensure_running = lambda: None
+        client._ensure_generation_budget = lambda: None
+        client.check_h3_nodes = lambda **_: {"ok": True, "missing": []}
+        client._post_json = lambda *_args, **_kwargs: {"prompt_id": "accepted-prompt"}
+        client._get_json = lambda *_args, **_kwargs: {
+            "accepted-prompt": {"status": {"status_str": "success"}}
+        }
+        client._copy_latest_video = lambda *_args, **_kwargs: Path("result.mp4")
+        callbacks = []
+
+        client.run_prompt({}, on_submitted=lambda: callbacks.append("submitted"))
+
+        self.assertEqual(callbacks, ["submitted"])
+
     def test_missing_prompt_is_failed_instead_of_waiting_for_two_hours(self) -> None:
         client = ComfyClient()
         client.ensure_running = lambda: None

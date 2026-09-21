@@ -14,6 +14,7 @@ import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
+from typing import Callable
 
 import psutil
 
@@ -292,6 +293,7 @@ class ComfyClient:
         expected_acceleration_mode: str | None = None,
         expected_nsfw_enabled: bool = False,
         expected_nsfw_profile: str | None = None,
+        on_submitted: Callable[[], None] | None = None,
     ) -> Path:
         if expected_nsfw_enabled and expected_nsfw_profile is None:
             expected_nsfw_profile = AFTERMIDNIGHT_PROFILE
@@ -365,6 +367,8 @@ class ComfyClient:
             TURBO_LORA_MODEL if prompt_uses_turbo else "none",
             prompt_nsfw_profile or "none",
         )
+        if on_submitted is not None:
+            on_submitted()
 
         deadline = time.time() + timeout_seconds
         # ComfyUI 重启或内部校验失败后，prompt 可能既不在队列也不在

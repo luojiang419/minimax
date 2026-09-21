@@ -210,11 +210,6 @@ function bind() {
   $('.drama-title').addEventListener('input', event => updateProject(project => { project.title = event.target.value; })); $('.drama-style').addEventListener('change', event => updateProject(project => { project.style = event.target.value; })); $('.drama-synopsis').addEventListener('input', event => updateProject(project => { project.synopsis = event.target.value; })); $('.drama-script').addEventListener('input', event => updateProject(() => { activeEpisode().script = event.target.value; }));
   $('.drama-video-provider').addEventListener('change', event => localStorage.setItem('minimax-drama-selected-video-provider', event.target.value)); $('.drama-text-provider').addEventListener('change', event => { localStorage.setItem(TEXT_PROVIDER_KEY, event.target.value); $('.drama-config-state').textContent = '默认文本模型已保存'; });
   $('.drama-add-video-provider').addEventListener('click', () => { const items = videoProviders(); items.push({ id: uid(), name: '外部视频 API', endpoint: '', model: '', enabled: true }); saveVideoProviders(items); renderVideoProviders(); renderVideoConfig(); });
-  document.querySelectorAll('[data-target="short-drama"]').forEach(node => node.addEventListener('click', async event => {
-    event.preventDefault();
-    try { await invoke('open_local_drama'); }
-    catch (error) { alert(`完整短剧助手启动失败：${error.message || error}`); }
-  }));
   $('.drama-h3-save')?.addEventListener('click', saveSharedH3Settings);
   $('.drama-open-web-config')?.addEventListener('click', () => invoke('open_local_drama_config').catch(error => alert(`短剧配置窗口启动失败：${error.message || error}`)));
   document.querySelectorAll('[data-setting="drama-ai"]').forEach(node => node.addEventListener('click', loadSharedH3Settings));

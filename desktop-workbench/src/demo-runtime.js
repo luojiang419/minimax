@@ -67,10 +67,6 @@ const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
-  if (name === "short-drama") {
-    openLocalDrama();
-    return;
-  }
   if (!["overview", "workbench", "works", "settings"].includes(name)) name = "overview";
   const changed = runtime.page !== name;
   runtime.page = name;
@@ -1209,6 +1205,7 @@ function bindDesktopCommands() {
   intercept(qs(".restart-service"), () => runServiceCommand("restart_service"));
   intercept(serviceButtons.find((button) => button.textContent.includes("画布")), () => invoke("open_canvas"));
   intercept(qs(".open-web-workbench"), () => invoke("open_workbench"));
+  intercept(qs(".open-local-drama"), openLocalDrama);
   intercept(serviceButtons.find((button) => button.textContent.includes("日志")), () => invoke("open_service_log"));
   intercept(serviceButtons.find((button) => button.textContent.includes("缓存")), () => invoke("free_backend_cache").then(refreshOverview));
 }

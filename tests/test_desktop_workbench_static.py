@@ -163,12 +163,14 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('$env:MINIMAX_WEB_HOST = "0.0.0.0"', START_WEB.read_text(encoding="utf-8"))
 
     def test_short_drama_entries_open_the_integrated_web_app(self) -> None:
+        html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")
         rust = WORKBENCH_TAURI.read_text(encoding="utf-8")
         web_index = WEB_INDEX.read_text(encoding="utf-8")
 
-        self.assertIn('data-target="short-drama"', INDEX.read_text(encoding="utf-8"))
-        self.assertIn('if (name === "short-drama")', runtime)
+        self.assertIn('open-web-workbench" type="button">打开 Web 工作台</button\n            ><button class="secondary open-local-drama"', html)
+        self.assertNotIn('data-target="short-drama"', html)
+        self.assertIn('intercept(qs(".open-local-drama"), openLocalDrama);', runtime)
         self.assertIn('invoke("open_local_drama")', runtime)
         self.assertIn('sync_drama_assistant_providers', runtime)
         self.assertIn('provider.apiKey || provider.api_key || provider.key', runtime)

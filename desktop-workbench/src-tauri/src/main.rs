@@ -29,6 +29,7 @@ const CLOSE_TO_TRAY: &str = "minimize_to_tray";
 const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
+const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
 
 struct ManagedService {
     child: Option<Child>,
@@ -641,6 +642,66 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
         #[cfg(not(windows))] { open_target(&path.to_string_lossy())?; }
         Ok(())
     }).await.map_err(|err| format!("打开作品视频目录异常结束：{err}"))?
+}
+
+fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Result<Value, String> {
+    if limit == 0 || limit > 100 { return Err("作品分页数量必须在 1 到 100 之间".to_string()); }
+    if !matches!(order, "asc" | "desc") { return Err("作品排序只支持 asc 或 desc".to_string()); }
+
+    let root = project_root()?;
+    let output_dir = root.join("outputs").join("web");
+    let metadata_by_filename = fs::read_to_string(root.join("outputs").join("works.json"))
+        .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.as_array().cloned()).unwrap_or_default().into_iter()
+        .filter_map(|item| {
+            let filename = item.get("filename")?.as_str()?.to_string();
+            Path::new(&filename)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| (name.to_string(), item))
+        }).collect::<std::collections::HashMap<_, _>>();
+    let query = query.trim().to_lowercase();
+    let mut files = Vec::new();
+    if let Ok(entries) = fs::read_dir(&output_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() || !path.extension().and_then(|ext| ext.to_str()).map(|ext| LOCAL_WORK_VIDEO_SUFFIXES.contains(&ext.to_ascii_lowercase().as_str())).unwrap_or(false) { continue; }
+            let filename = entry.file_name().to_string_lossy().to_string();
+            let metadata = metadata_by_filename.get(&filename);
+            let prompt = metadata.and_then(|item| item.get("prompt")).and_then(Value::as_str).unwrap_or("");
+            if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) { continue; }
+            let modified_at = path.metadata().and_then(|value| value.modified()).ok()
+                .and_then(|value| value.duration_since(UNIX_EPOCH).ok()).map(|value| value.as_secs_f64()).unwrap_or(0.0);
+            files.push((path, filename, modified_at));
+        }
+    }
+    files.sort_by(|left, right| {
+        let comparison = left.2.partial_cmp(&right.2).unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left.1.to_lowercase().cmp(&right.1.to_lowercase()));
+        if order == "desc" { comparison.reverse() } else { comparison }
+    });
+    let total = files.len();
+    let items = files.into_iter().skip(offset).take(limit).map(|(path, filename, modified_at)| {
+        let metadata = metadata_by_filename
+            .get(&filename)
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        let mut item = metadata.as_object().cloned().unwrap_or_default();
+        item.insert("id".to_string(), item.get("id").cloned().unwrap_or_else(|| Value::String(format!("file:{filename}"))));
+        item.insert("filename".to_string(), Value::String(filename));
+        item.insert("localPath".to_string(), Value::String(path.to_string_lossy().to_string()));
+        item.insert("offline".to_string(), Value::Bool(true));
+        item.insert("thumbnail_version".to_string(), Value::String(modified_at.to_string()));
+        item.entry("created_at".to_string()).or_insert_with(|| serde_json::json!(modified_at));
+        Value::Object(item)
+    }).collect::<Vec<_>>();
+    Ok(serde_json::json!({"items": items, "total": total, "offset": offset, "limit": limit, "order": order}))
+}
+
+#[tauri::command]
+async fn list_local_works(offset: usize, limit: usize, order: String, query: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || local_work_items(offset, limit, &order, &query))
+        .await.map_err(|err| format!("读取本地作品异常结束：{err}"))?
 }
 
 #[tauri::command]
@@ -2395,6 +2456,7 @@ fn main() {
             list_drama_video_works,
             open_drama_video_path,
             open_work_video_path,
+            list_local_works,
             fetch_assistant_models,
             test_assistant_connection,
             submit_external_video

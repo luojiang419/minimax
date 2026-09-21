@@ -56,6 +56,7 @@ def main():
       if (command === 'protect_assistant_key') return 'encrypted-test-only';
       if (command === 'unprotect_assistant_key') return 'test-only';
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
+      if (command === 'list_local_works') return {items:[{id:'file:offline.mp4',filename:'offline.mp4',localPath:'C:/install/minimax/outputs/web/offline.mp4',offline:true}],total:1,offset:0,limit:args.limit};
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'standard', prestart_comfyui:false };
@@ -405,14 +406,11 @@ def main():
             page.evaluate("window.__serviceRunning = false")
             page.route("**/api/works/page?**", lambda route: route.abort())
             page.locator('.refresh-works').click()
-            page.wait_for_function("document.querySelector('[data-page=works] .subtitle').textContent.includes('服务未启动')")
-            assert page.locator('.works-start-service').is_visible()
-            assert page.locator('.work-card').count() == 100
+            page.wait_for_function("document.querySelector('[data-page=works] .subtitle').textContent.includes('离线浏览')")
+            assert page.locator('.works-start-service').is_hidden()
+            assert page.locator('.work-card').count() == 1
             page.unroute("**/api/works/page?**")
-            page.locator('.works-start-service').click()
-            page.wait_for_function("document.querySelector('.works-error-actions').hidden")
-            assert page.locator('.work-card').count() == 100
-            results["offline_start_recovery"] = True
+            results["offline_works_browsing"] = True
             page.set_viewport_size({"width":1280,"height":820})
             page.locator('.dock [data-target="overview"]').click()
             page.locator('.stop-service').click()

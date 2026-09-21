@@ -619,6 +619,12 @@ function createThumbnail(work) {
     video.muted = true; video.playsInline = true; video.preload = "metadata";
     return video;
   }
+  if (work.localPath) {
+    const video = document.createElement("video");
+    video.src = localWorkUrl(work);
+    video.muted = true; video.playsInline = true; video.preload = "metadata";
+    return video;
+  }
   const image = document.createElement("img");
   image.alt = work.filename || `任务 ${String(work.id).slice(0, 8)}`;
   image.decoding = "async";
@@ -626,6 +632,12 @@ function createThumbnail(work) {
   image.dataset.src = isImageWork(work) ? `${API}${work.output}` : `${API}/api/work-thumbnail/${encodeURIComponent(filename)}?v=${encodeURIComponent(work.thumbnail_version || work.completed_at || work.created_at || 0)}`;
   thumbnails.observe(image);
   return image;
+}
+
+function localWorkUrl(work) {
+  const convertFileSrc = window.__TAURI__?.core?.convertFileSrc;
+  if (work.localPath && typeof convertFileSrc === "function") return convertFileSrc(work.localPath);
+  return `${API}${work.output || ""}`;
 }
 
 function releaseMedia(media) {
@@ -641,7 +653,7 @@ function isImageWork(work) {
 
 function createWorkMedia(work) {
   const element = document.createElement(isImageWork(work) ? "img" : "video");
-  element.src = work.externalUrl || `${API}${work.output}`;
+  element.src = work.externalUrl || localWorkUrl(work);
   element.setAttribute("aria-label", work.filename || "作品预览");
   if (element instanceof HTMLVideoElement) {
     element.preload = "metadata";
@@ -983,8 +995,12 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   try {
     const params = new URLSearchParams({ offset, limit: size, order, query });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
-    let data = await api(`/api/works/page?${params}`, { signal });
-    if (offset === 0) {
+    const service = await invoke("service_status").catch(() => runtime.serviceStatus);
+    const offline = service?.running === false;
+    let data = offline
+      ? await invoke("list_local_works", { offset, limit: size, order, query })
+      : await api(`/api/works/page?${params}`, { signal });
+    if (!offline && offset === 0) {
       const dramaWorks = await invoke('list_drama_video_works').catch(() => []);
       data = { ...data, items: [...dramaWorks, ...(data.items || [])], total: data.total + dramaWorks.length };
     }
@@ -992,7 +1008,9 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
-      data = await api(`/api/works/page?${params}`, { signal });
+      data = offline
+        ? await invoke("list_local_works", { offset, limit: size, order, query })
+        : await api(`/api/works/page?${params}`, { signal });
       if (!request.current()) return;
     }
     const changedPage = runtime.worksOffset !== offset || size !== runtime.worksViewSize || query !== runtime.worksViewQuery || order !== runtime.worksViewOrder;
@@ -1004,7 +1022,9 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     runtime.worksTotal = data.total;
     runtime.worksLoadedAt = Date.now();
     qs(".works-error-actions").hidden = true;
-    status.textContent = query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`;
+    status.textContent = offline
+      ? (query ? `离线浏览：找到 ${data.total} 个作品` : `离线浏览：${data.total} 个作品`)
+      : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
     const signature = JSON.stringify([offset, size, query, order, data.items]);
     if (signature === runtime.worksSignature && !force) return;
     runtime.worksSignature = signature;

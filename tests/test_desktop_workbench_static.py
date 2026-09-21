@@ -73,6 +73,15 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
                 self.assertIn(endpoint, runtime)
         self.assertIn('method: "DELETE"', runtime)
 
+    def test_works_can_be_browsed_from_the_local_output_directory(self) -> None:
+        runtime = RUNTIME.read_text(encoding="utf-8")
+        rust = WORKBENCH_TAURI.read_text(encoding="utf-8")
+
+        self.assertIn('invoke("list_local_works"', runtime)
+        self.assertIn('function localWorkUrl(work)', runtime)
+        self.assertIn('async fn list_local_works(', rust)
+        self.assertIn('fn local_work_items(', rust)
+
     def test_prompt_assistant_sends_ordered_images_and_supports_creative_mode(self) -> None:
         html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")

@@ -560,7 +560,7 @@ async function startProcess(kind) {
       await api("/tasks/" + task.id, { method: "DELETE" });
       return;
     }
-    state.pending = { id: task.id, kind, epoch };
+    state.pending = { id: task.id, kind };
     progress(
       kind === "depth" ? "深度视频提取" : "Qwen 人物解析",
       task.message,
@@ -899,13 +899,13 @@ async function poll() {
             (job.kind === "analyze" && job.request?.depth_id === state.depthId)),
       );
       if (activeTask) {
-        pending = { id: activeTask.id, kind: activeTask.kind, epoch: state.epoch };
+        pending = { id: activeTask.id, kind: activeTask.kind };
         state.pending = pending;
         state.busy = true;
       }
     }
     const task = pending && state.jobs.find((t) => t.id === pending.id);
-    if (task && pending.epoch === state.epoch) {
+    if (task) {
       progress(
         task.kind === "depth" ? "深度视频提取" : "Qwen 人物解析",
         task.message,

@@ -24,9 +24,10 @@ function boot(settings = {}) {
   const timers = [];
   const requests = [];
   const posts = [];
+  const created = [];
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: () => element(), addEventListener() {} },
+    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener() {} },
     window: { addEventListener() {} }, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
     fetch: async (url, options = {}) => {
@@ -39,8 +40,16 @@ function boot(settings = {}) {
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, posts, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, overlay, timers, requests, posts, created, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test("任务卡展示同人多视图识别与实际引用数", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({kind: "generate", request: {people: [{prepared_images: ["front", "side", "back"]}], reference_summary: ["same_person_multiview"]}});
+  await vm.runInContext("poll()", ui.context);
+  assert.ok(ui.created.some((item) => item.tagName === "small" && item.textContent.includes("已识别1张同人多视图 → 3张引用")));
+});
 
 test("模型设置从服务恢复，保存后提交任务使用独立Base快照", async () => {
   const ui = boot({depth_model:"base"});

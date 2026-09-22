@@ -18,6 +18,132 @@ ROOT = Path(__file__).resolve().parents[1]
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
+def vision_json(url, prompt, paths, max_tokens=1400):
+    import io
+
+    from PIL import Image, ImageOps
+
+    content = [{"type": "text", "text": prompt}]
+    for path in paths:
+        with Image.open(path) as opened:
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+            image.thumbnail((1280, 1280))
+            buffer = io.BytesIO()
+            image.save(buffer, format="JPEG", quality=90)
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {
+                    "url": "data:image/jpeg;base64,"
+                    + base64.b64encode(buffer.getvalue()).decode()
+                },
+            }
+        )
+    result = request(
+        url + "/v1/chat/completions",
+        {
+            "messages": [{"role": "user", "content": content}],
+            "temperature": 0,
+            "max_tokens": max_tokens,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=240,
+    )
+    text = result["choices"][0]["message"]["content"]
+    return json.loads(text[text.index("{") : text.rindex("}") + 1])
+
+
+def analyze_reference_groups(url, task):
+    sys.path.insert(0, str(ROOT))
+    from app.clone_reference_analysis import (
+        LAYOUT_PROMPT,
+        crop_views,
+        is_empty_panel,
+        select_views,
+        validate_crop_check,
+        validate_layout,
+    )
+
+    directory = Path(task["directory"])
+    report = {
+        "schema": "clone.reference-plan/v1",
+        "model": "Qwen3-VL-4B Q4_K_M",
+        "assets": [],
+        "groups": [],
+    }
+    report_path = directory / "reference-plan.json"
+    groups = []
+    try:
+        for person_index, group in enumerate(task["reference_groups"]):
+            views = []
+            for source_index, asset in enumerate(group):
+                emit(
+                    5,
+                    f"正在识别人物{person_index + 1}参考图{source_index + 1}的单人/多视图类型",
+                )
+                raw = vision_json(url, LAYOUT_PROMPT, [asset["path"]])
+                entry = {
+                    "person": person_index + 1,
+                    "asset_id": asset["asset_id"],
+                    "raw": raw,
+                }
+                report["assets"].append(entry)
+                layout = validate_layout(raw)
+                cropped = crop_views(
+                    asset["path"],
+                    layout,
+                    directory / "references",
+                    f"person-{person_index + 1}-asset-{source_index + 1}",
+                )
+                entry.update(layout=layout, crops=cropped)
+                for view in cropped:
+                    if layout["kind"] == "same_person_multiview" and is_empty_panel(
+                        view["path"]
+                    ):
+                        view["ignored_reason"] = "uniform_empty_panel"
+                        continue
+                    if layout["kind"] == "same_person_multiview":
+                        check = vision_json(
+                            url,
+                            "Inspect this extracted reference panel. Return ONLY a JSON object with keys: single_depiction (boolean: exactly one depiction/view of a person), neighbor_fragment (boolean: visible pieces of a SECOND depicted person intrude at an edge), confidence (number 0 to 1: your actual certainty in this assessment, near 1 for unambiguous images), evidence (short visual explanation). A plain border is not a neighboring person. A portrait may be partial; do not require feet. Decide every value from the image; do not use placeholder values.",
+                            [view["path"]],
+                            300,
+                        )
+                        view["verification"] = check
+                        emit(6, "正在复核独立视角裁切", verification=check)
+                        validate_crop_check(check)
+                    view["asset_id"] = asset["asset_id"]
+                entry.update(layout=layout, crops=cropped)
+                verified_views = [
+                    view for view in cropped if not view.get("ignored_reason")
+                ]
+                if (
+                    layout["kind"] == "same_person_multiview"
+                    and len(verified_views) < 2
+                ):
+                    raise ValueError("有效多视图不足，请核对参考图")
+                views.extend(verified_views)
+            groups.append(views)
+        selected = select_views(groups)
+        report["groups"] = [
+            {
+                "person": index + 1,
+                "views": group,
+                "omitted_count": len(groups[index]) - len(group),
+            }
+            for index, group in enumerate(selected)
+        ]
+        report["status"] = "verified"
+        return report
+    except Exception as exc:
+        report.update(status="needs_review", error=str(exc))
+        raise
+    finally:
+        report_path.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+
 def emit(percent, message, **extra):
     print(
         json.dumps(
@@ -173,7 +299,11 @@ def analyze(task):
         samples = frames(Path(task["source"]), Path(task["directory"]) / "frames")
     emit(
         5,
-        f"已准备 {len(samples)} 张{'人物参考图' if reference_mode else '变化/补充关键帧'}，正在加载 Qwen Q4",
+        (
+            f"已准备 {len(task['reference_images'])} 个人物槽位和 {len(samples) - len(task['reference_images'])} 张源视频关键帧，正在加载 Qwen Q4"
+            if reference_mode
+            else f"已准备 {len(samples)} 张变化/补充关键帧，正在加载 Qwen Q4"
+        ),
     )
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -204,6 +334,7 @@ def analyze(task):
     scene_description = ""
     observations = []
     motion_observations = []
+    reference_plan = None
     with log.open("w", encoding="utf-8") as output:
         process = subprocess.Popen(
             cmd, stdout=output, stderr=subprocess.STDOUT, creationflags=FLAGS
@@ -223,13 +354,33 @@ def analyze(task):
                     time.sleep(1)
             else:
                 raise TimeoutError("Qwen加载超时")
+            if task.get("reference_groups"):
+                reference_plan = analyze_reference_groups(url, task)
+                from PIL import Image, ImageOps
+
+                for index, group in enumerate(reference_plan["groups"]):
+                    primary = group["views"][0]["path"]
+                    output_path = (
+                        Path(task["directory"]) / f"appearance-primary-{index}.jpg"
+                    )
+                    with Image.open(primary) as opened:
+                        image = ImageOps.exif_transpose(opened).convert("RGB")
+                        image.thumbnail((960, 960))
+                        image.save(output_path)
+                    samples[index] = (index, output_path)
             anchor = base64.b64encode(samples[0][1].read_bytes()).decode()
             for i, (timestamp, path) in enumerate(samples):
                 emit(
                     round(10 + 80 * i / len(samples)),
-                    f"正在解析人物参考图 {i + 1}/{len(samples)}"
-                    if reference_mode
-                    else f"Qwen正在解析第 {i + 1}/{len(samples)} 帧 · {timestamp:.2f}s",
+                    (
+                        f"正在解析源镜头 {i - motion_start + 1}/{len(samples) - motion_start} · {timestamp:.2f}s"
+                        if motion_start is not None and i >= motion_start
+                        else f"正在解析人物外观 {i + 1}/{len(task['reference_images'])}"
+                        if reference_mode and i < len(task["reference_images"])
+                        else "正在解析源场景环境"
+                        if reference_mode
+                        else f"Qwen正在解析第 {i + 1}/{len(samples)} 帧 · {timestamp:.2f}s"
+                    ),
                     frame=i + 1,
                     total_frames=len(samples),
                 )
@@ -238,7 +389,7 @@ def analyze(task):
                     + json.dumps(list(people.values()))
                 )
                 if reference_mode:
-                    prompt = 'Describe the single main person in image 2 only, not image 1. Multiple views in a character sheet are the SAME person. Give a concrete English appearance description with hair, face, visible clothing colors, materials, garment types, neckline, whether fasteners/buttons are closed or open, sleeve length, build and shoes. Return ONLY JSON: {"people":[{"id":1,"position":"center","description":"appearance and clothing only in one sentence","action":""}]}. Do not describe pose, posture, standing, actions, background or composition. This is an identity and clothing description for a replacement character, not an action reference.'
+                    prompt = 'Describe the single main person in image 2 only, not image 1. Multiple views in a character sheet are the SAME person. Return ONLY JSON with people array; each person has id=1, position="center", description (one concrete English appearance-only sentence), action="", appearance_attributes object with hair, upper_garment (type/color/material), closure (closed/open/partially_open/unknown), neckline, sleeves, lower_garment, footwear. Use "unknown" for invisible or uncertain attributes; never invent details. Judge closure from visible fasteners. Do not describe pose, posture, actions, background or composition. This defines replacement identity and clothing only.'
                 is_scene = (
                     reference_mode
                     and task.get("scene_source")
@@ -340,6 +491,7 @@ def analyze(task):
         "needs_review": True,
         "scene_description": scene_description,
         "motion_observations": motion_observations,
+        "reference_plan": reference_plan,
     }
 
 

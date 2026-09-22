@@ -1,4 +1,4 @@
-"""保守拆分带贯穿白色分隔线的三视图，保留原始素材。"""
+"""旧版白线裁切辅助，保留历史兼容；正式自动流程使用clone_reference_analysis。"""
 
 from itertools import pairwise
 from pathlib import Path

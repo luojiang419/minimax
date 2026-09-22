@@ -12,11 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("task_id")
+    parser.add_argument("--task-root", type=Path, default=ROOT / "outputs/clone")
     args = parser.parse_args()
     task = json.loads(
-        (ROOT / "outputs/clone" / args.task_id / "task.json").read_text(
-            encoding="utf-8"
-        )
+        (args.task_root / args.task_id / "task.json").read_text(encoding="utf-8")
     )
     depth = ROOT / "outputs/clone" / task["request"]["depth_id"]
     output = ROOT / "outputs/clone-consistency-validation" / args.task_id

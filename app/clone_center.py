@@ -97,101 +97,14 @@ def validate_interval(start, end, duration):
 
 
 def prompt_for(
-    people,
-    duration,
-    depth_mode,
-    observations=None,
-    scene_description="",
-    motion_observations=None,
+    people, duration, depth_mode, observations=None,
+    scene_description="", motion_observations=None,
 ):
-    definitions = []
-    retention = []
-    appearance = []
-    picture = 1
-    for i, p in enumerate(people, 1):
-        tags = []
-        for _ in p.get("prepared_images", p["images"]):
-            tags.append(f"<Picture {picture}>")
-            picture += 1
-        definitions.append(
-            f"<Subject {i}> is ONE character whose appearance and clothing are defined by {', '.join(tags)}. All assigned pictures and all views within them depict the SAME individual, never separate cast members. Use these views only for identity and clothing. Initial screen position: {p['position']}. Reference track: {p.get('track_id', i)}."
-        )
-        if p.get("description"):
-            definitions[-1] += (
-                " The target character is " + str(p["description"])[:600] + "."
-            )
-        retention.append(
-            f"<Subject {i}>: fully_preserved — retain the identity, face, clothing and body proportions from the assigned reference pictures."
-        )
-        appearance.append(f"<Subject {i}> initially at screen {p['position']}")
-    definitions.append(
-        f"<Video 1> is the selected depth video, starting at 0.00 seconds and lasting {duration:.2f} seconds, providing movement timing and spatial structure."
-    )
-    retention.append(
-        "<Video 1>: attribute_transfer — transfer tracked body motion, interactions, camera movement and temporal rhythm"
-        + (
-            " together with environment geometry."
-            if depth_mode == "professional"
-            else "; preserve screen positions, subject scale, framing, depth ordering and camera trajectory."
-        )
-    )
-    if depth_mode == "professional":
-        definitions.append(
-            f"<Subject {len(people) + 1}> is the environment reconstructed from the depth geometry. Appearance: {scene_description or 'natural full-color materials and outdoor lighting appropriate to the scene'}."
-        )
-        retention.append(
-            f"<Subject {len(people) + 1}>: attribute_transfer — retain the spatial layout and props from the depth geometry, and render the described natural colors and materials."
-        )
-    events = []
-    mapping = {str(p.get("track_id", i)): i for i, p in enumerate(people, 1)}
-    for f in observations or []:
-        actions = [
-            f"<Subject {mapping[str(p['id'])]}> {str(p.get('action', ''))[:240]}"
-            for p in f.get("people", [])
-            if str(p.get("id")) in mapping and p.get("action")
-        ]
-        if actions:
-            events.append(
-                f"At {float(f['time']):.2f} seconds, " + "; ".join(actions) + "."
-            )
-    detail = (
-        f"[Shot 1] Begin at the exact opening composition of <Video 1>, with {', '.join(appearance)}. Map each character to the corresponding tracked person in <Video 1>. Throughout 0.00 to {duration:.2f} seconds, reproduce the visible body orientation, joint motion, weight shifts, physical contact and action timing of the assigned track. Maintain stable identity when people cross, overlap, leave or re-enter the frame; never swap identities merely because left and right positions change. Keep natural anatomy and coherent occlusion. Preserve every source cut at its original timestamp, including the new framing and pose after each cut. Match subject size and screen coordinates, camera trajectory and action rhythm at each corresponding time. "
-        + (
-            "Preserve the depth-defined scene geometry with plausible consistent surface appearance."
-            if depth_mode == "professional"
-            else "Transfer character motion into a coherent natural scene; do not treat the black depth background as visible scenery."
-        )
-        + " "
-        + " ".join(events)
-        + f" End in the final reference pose at {duration:.2f} seconds."
-    )
-    detail = (
-        f"Show exactly {len(people)} person(s) per frame, following the shot structure of <Video 1>. Each target character appears once only. Do not show a comparison, collage, duplicate, extra bystander, or the standing reference-photo pose. Reference pictures supply appearance and clothing only; every pose and action comes from <Video 1>. "
-        + detail
-    )
-    if depth_mode == "professional":
-        detail += f" Throughout the shot, render <Subject {len(people) + 1}> in full natural color. <Video 1> is a structural guide, never a visible style reference. Do not output a depth map or grayscale background."
-    if motion_observations:
-        detail += "\nSource-aligned visual timeline (all people use their assigned target identity and clothing):\n"
-        shot = 1
-        for observation in motion_observations:
-            seconds = float(observation["time"])
-            if observation.get("cut"):
-                shot += 1
-                prefix = f"[Shot {shot}] At {int(seconds // 60):02d}:{seconds % 60:06.3f}, preserve the source cut. "
-            else:
-                prefix = f"At {seconds:.3f} seconds, "
-            detail += prefix + observation["description"] + "\n"
-    return "\n\n".join(
-        [
-            "subject_definitions\n" + "\n".join(definitions),
-            f"summary\n[video editing] Completely replace every source person in <Video 1> with the {len(people)} target characters defined by the reference pictures. Render a full-color photorealistic {duration:.2f}-second video, never a grayscale visualization. The source provides motion only; faces, hair, physique and clothing must come exclusively from the assigned pictures.",
-            "retention_analysis\n" + "\n".join(retention),
-            "detailed_description\n" + detail,
-            "overall_soundscape\nNatural ambient and physical movement sounds appropriate to the visible actions. No invented dialogue.",
-            "non_diegetic_music\nN/A",
-        ]
-    )
+    from .clone_prompt_compiler import compile_prompt
+
+    return compile_prompt(
+        people, duration, depth_mode, observations, scene_description, motion_observations,
+    )["prompt"]
 
 
 class CloneManager:
@@ -576,7 +489,6 @@ class CloneManager:
                 paths = []
                 self.update(id, diffusion_model=REFERENCE_DIFFUSION_MODEL)
                 from .clone_control_runtime import prepare_control
-                from .clone_references import prepare_reference
 
                 self.update(id, phase="prepare", message="正在核验深度结构控制模型")
                 prepare_control(ROOT_DIR)
@@ -589,24 +501,15 @@ class CloneManager:
                         "深度结构控制节点已部署，请重启本机生成服务后重试"
                     )
 
-                for person_index, person in enumerate(p["people"]):
+                for person in p["people"]:
                     prepared = []
-                    for image_index, aid in enumerate(person["images"]):
+                    for aid in person["images"]:
                         asset = self.asset(aid, "image")
-                        if p.get("auto_prompt"):
-                            prepared.extend(
-                                prepare_reference(
-                                    self.folder(aid) / asset["file"],
-                                    directory / "references",
-                                    f"person-{person_index + 1}-{image_index + 1}",
-                                )
-                            )
-                        else:
-                            prepared.append(self.folder(aid) / asset["file"])
+                        prepared.append(self.folder(aid) / asset["file"])
                     person["prepared_images"] = [str(path) for path in prepared]
                 if sum(len(person["prepared_images"]) for person in p["people"]) > 9:
                     raise ValueError(
-                        "拆分三视图后超过9张参考图，请减少每个人物的重复参考图"
+                        "实际引用超过9张参考图，请减少每个人物的重复参考图"
                     )
                 if p.get("auto_prompt"):
                     self.update(
@@ -615,14 +518,21 @@ class CloneManager:
                         message="正在解析目标人物外观并规划替换指令",
                     )
                     images = []
+                    reference_groups = []
                     for person in p["people"]:
                         asset = self.asset(person["images"][0], "image")
                         images.append(str(self.folder(asset["id"]) / asset["file"]))
+                        reference_groups.append(
+                            [{"asset_id": aid, "path": str(
+                                self.folder(aid) / self.asset(aid, "image")["file"]
+                            )} for aid in person["images"]]
+                        )
                     args = directory / "appearance.json"
                     args.write_text(
                         json.dumps(
                             {
                                 "reference_images": images,
+                                "reference_groups": reference_groups,
                                 "motion_source": str(
                                     self.folder(p["depth_id"]) / "clip.mp4"
                                 ),
@@ -655,16 +565,28 @@ class CloneManager:
                     by_id = {
                         row["id"]: row["description"] for row in appearance["people"]
                     }
+                    attributes_by_id = {
+                        row["id"]: row.get("appearance_attributes", {})
+                        for row in appearance["people"]
+                    }
                     for i, person in enumerate(p["people"], 1):
                         if i not in by_id:
                             raise ValueError("人物参考图未识别到清晰主体，请更换参考图")
                         person["description"] = by_id[i]
+                        person["appearance_attributes"] = attributes_by_id[i]
+                        group = appearance["reference_plan"]["groups"][i - 1]
+                        person["prepared_views"] = group["views"]
+                        person["prepared_images"] = [
+                            view["path"] for view in group["views"]
+                        ]
                     observations = (
                         self.get(p["analysis_id"])["result"]["frames"]
                         if p.get("analysis_id")
                         else []
                     )
-                    p["prompt"] = prompt_for(
+                    from .clone_prompt_compiler import compile_prompt
+
+                    compiled = compile_prompt(
                         p["people"],
                         d["result"]["duration"],
                         d["request"]["depth_mode"],
@@ -672,7 +594,17 @@ class CloneManager:
                         appearance.get("scene_description", ""),
                         appearance.get("motion_observations", []),
                     )
-                    self.update(id, request=p)
+                    p["prompt"] = compiled["prompt"]
+                    (directory / "prompt-plan.json").write_text(
+                        json.dumps(compiled, ensure_ascii=False, indent=2), encoding="utf-8"
+                    )
+                    p["reference_summary"] = [
+                        entry["layout"]["kind"] for entry in appearance["reference_plan"]["assets"]
+                    ]
+                    self.update(
+                        id, request=p, reference_plan=appearance["reference_plan"],
+                        prompt_schema=compiled["schema"],
+                    )
                 references = COMFY_INPUT_DIR / "h3_refs"
                 references.mkdir(parents=True, exist_ok=True)
                 for person in p["people"]:

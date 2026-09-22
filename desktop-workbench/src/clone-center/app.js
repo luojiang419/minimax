@@ -820,6 +820,11 @@ function renderQueue() {
     source.textContent = job.request.source_name || "参考视频";
     const meta = document.createElement("small");
     meta.textContent = `${job.request.resolution || "0.2MP"} · ${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
+    if (job.request.reference_summary?.length) {
+      const multi = job.request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
+      const count = job.request.people.reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);
+      meta.textContent += ` · ${multi ? `已识别${multi}张同人多视图` : "单人图已识别"} → ${count}张引用`;
+    }
     copy.append(head, source, meta);
     if (["queued", "running"].includes(job.status)) {
       const progressBar = document.createElement("progress");

@@ -46,6 +46,8 @@ def frames(source, folder):
             "select='gt(scene,0.18)',scale=640:-2,showinfo",
             "-fps_mode",
             "vfr",
+            "-pix_fmt",
+            "yuvj420p",
             "-frames:v",
             "6",
             "-y",

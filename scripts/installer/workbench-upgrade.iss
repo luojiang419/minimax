@@ -40,6 +40,7 @@ Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*
 Source: "{#ProjectRoot}\tools\clone_depth\*"; DestDir: "{app}\tools\clone_depth"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\third_party\video-depth-anything\*"; DestDir: "{app}\third_party\video-depth-anything"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\setup_clone_runtime.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\clone_model_download.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\download_clone_reference_model.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-clone.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall

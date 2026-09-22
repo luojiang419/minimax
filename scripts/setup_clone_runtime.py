@@ -1,13 +1,15 @@
 """部署克隆中心本机模型；权重/二进制写入Git忽略目录，既有资源不重复下载。"""
 
 import argparse
-import concurrent.futures
 import hashlib
 import json
 import shutil
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from clone_model_download import download_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path("E:/APP/SHIYIN-AI/tools/video-depth-lab")
@@ -73,7 +75,8 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
         else:
-            download(url, target)
+            expected = MANIFEST["models"][f"depth/{name}"]
+            download_file([url], target, expected["size"], expected["sha256"])
     projector = Path(
         "E:/data/LMmodel/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/mmproj-Qwen3-VL-4B-Instruct-F16.gguf"
     )
@@ -83,25 +86,41 @@ def main():
         if projector.is_file():
             shutil.copy2(projector, qwen / "mmproj.gguf")
         else:
-            download(
-                "https://huggingface.co/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/9eaf9988fe9b5e33541dc614622c36d5e90dd509/mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
+            download_file(
+                [
+                    "https://modelscope.cn/models/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/master/mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
+                    "https://hf-mirror.com/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/9eaf9988fe9b5e33541dc614622c36d5e90dd509/mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
+                    "https://huggingface.co/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/9eaf9988fe9b5e33541dc614622c36d5e90dd509/mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
+                ],
                 qwen / "mmproj.gguf",
+                MANIFEST["models"]["qwen/mmproj.gguf"]["size"],
+                MANIFEST["models"]["qwen/mmproj.gguf"]["sha256"],
             )
     print("深度与视觉投影模型已就绪", flush=True)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         tasks = [
             pool.submit(install_llama),
             pool.submit(
-                download,
-                "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/"
-                + MANIFEST["qwen_revision"]
-                + "/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                download_file,
+                [
+                    "https://modelscope.cn/models/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/master/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                    "https://hf-mirror.com/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/"
+                    + MANIFEST["qwen_revision"]
+                    + "/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                    "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/"
+                    + MANIFEST["qwen_revision"]
+                    + "/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                ],
                 qwen / "Qwen3-VL-4B-Q4_K_M.gguf",
+                MANIFEST["models"]["qwen/Qwen3-VL-4B-Q4_K_M.gguf"]["size"],
+                MANIFEST["models"]["qwen/Qwen3-VL-4B-Q4_K_M.gguf"]["sha256"],
             ),
             pool.submit(
-                download,
-                "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth",
+                download_file,
+                ["https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"],
                 ROOT / "models/clone/upscale/RealESRGAN_x2plus.pth",
+                MANIFEST["models"]["upscale/RealESRGAN_x2plus.pth"]["size"],
+                MANIFEST["models"]["upscale/RealESRGAN_x2plus.pth"]["sha256"],
             ),
         ]
         for task in tasks:

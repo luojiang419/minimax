@@ -62,6 +62,9 @@ DEFAULT_COMFY_VRAM_RESERVE_GB = 2.0
 DIFFUSION_MODEL = _string_env(
     "MINIMAX_DIFFUSION_MODEL", "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
 )
+REFERENCE_DIFFUSION_MODEL = _string_env(
+    "MINIMAX_REFERENCE_DIFFUSION_MODEL", "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+)
 TEXT_ENCODER_MODEL = _string_env(
     "MINIMAX_TEXT_ENCODER_MODEL", "qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
 )

@@ -1,0 +1,123 @@
+"""部署克隆中心本机模型；权重/二进制写入Git忽略目录，既有资源不重复下载。"""
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import shutil
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = Path("E:/APP/SHIYIN-AI/tools/video-depth-lab")
+MANIFEST = json.loads((ROOT / "scripts/clone-models.json").read_text(encoding="utf-8"))
+
+
+def download(url, target):
+    target = Path(target)
+    if target.exists():
+        print("已有", target.name, flush=True)
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(target.suffix + ".part")
+    with urllib.request.urlopen(url, timeout=90) as response, part.open("wb") as out:
+        shutil.copyfileobj(response, out, 4 * 1024 * 1024)
+    part.replace(target)
+    print("下载完成", target.name, target.stat().st_size, flush=True)
+    return target
+
+
+def install_llama():
+    target = ROOT / "vendor/clone-llama"
+    if (target / "ready.json").exists():
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "llama-b11100-bin-win-cuda-12.4-x64.zip",
+        "cudart-llama-bin-win-cuda-12.4-x64.zip",
+    ):
+        archive = download(
+            "https://github.com/ggml-org/llama.cpp/releases/download/b11100/" + name,
+            ROOT / "vendor/clone-downloads" / name,
+        )
+        with zipfile.ZipFile(archive) as z:
+            for info in z.infolist():
+                if not info.is_dir():
+                    with (
+                        z.open(info) as src,
+                        (target / Path(info.filename).name).open("wb") as dst,
+                    ):
+                        shutil.copyfileobj(src, dst)
+    (target / "ready.json").write_text(
+        json.dumps({"release": "b11100"}), encoding="utf-8"
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description="部署克隆中心模型与运行时")
+    parser.add_argument(
+        "--with-h3-reference", action="store_true", help="同时部署约21GB的H3 Ref2VA权重"
+    )
+    args = parser.parse_args()
+    depth_files = {
+        "video-depth-anything-small/video_depth_anything_vits.pth": "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/main/video_depth_anything_vits.pth",
+        "person-mask/human_segmentation_pphumanseg_2023mar.onnx": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx",
+    }
+    for name, url in depth_files.items():
+        target = ROOT / "models/clone/depth" / name
+        if target.exists():
+            continue
+        source = SOURCE / "runtime/models" / name
+        if source.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        else:
+            download(url, target)
+    projector = Path(
+        "E:/data/LMmodel/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/mmproj-Qwen3-VL-4B-Instruct-F16.gguf"
+    )
+    qwen = ROOT / "models/clone/qwen"
+    qwen.mkdir(parents=True, exist_ok=True)
+    if not (qwen / "mmproj.gguf").exists():
+        if projector.is_file():
+            shutil.copy2(projector, qwen / "mmproj.gguf")
+        else:
+            download(
+                "https://huggingface.co/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/9eaf9988fe9b5e33541dc614622c36d5e90dd509/mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
+                qwen / "mmproj.gguf",
+            )
+    print("深度与视觉投影模型已就绪", flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        tasks = [
+            pool.submit(install_llama),
+            pool.submit(
+                download,
+                "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/"
+                + MANIFEST["qwen_revision"]
+                + "/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                qwen / "Qwen3-VL-4B-Q4_K_M.gguf",
+            ),
+            pool.submit(
+                download,
+                "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth",
+                ROOT / "models/clone/upscale/RealESRGAN_x2plus.pth",
+            ),
+        ]
+        for task in tasks:
+            task.result()
+    for name, expected in MANIFEST["models"].items():
+        path = ROOT / "models/clone" / name
+        with path.open("rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
+        if path.stat().st_size != expected["size"] or digest != expected["sha256"]:
+            raise ValueError("模型校验失败：" + name)
+    print("所有模型SHA-256与大小校验通过", flush=True)
+    if args.with_h3_reference:
+        from download_clone_reference_model import main as install_reference
+
+        install_reference()
+
+
+if __name__ == "__main__":
+    main()

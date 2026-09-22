@@ -13,6 +13,7 @@ COMFY_MODELS = ROOT / "vendor" / "ComfyUI" / "models"
 
 FILES = [
     "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+    "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
     "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
     "vae/minimax_h3_video_vae_fp16.safetensors",
     "vae/minimax_h3_audio_vae_fp32.safetensors",

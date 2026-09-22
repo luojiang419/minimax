@@ -294,6 +294,7 @@ class ComfyClient:
         expected_nsfw_enabled: bool = False,
         expected_nsfw_profile: str | None = None,
         on_submitted: Callable[[str], None] | None = None,
+        on_progress: Callable[[int, str], None] | None = None,
     ) -> Path:
         if expected_nsfw_enabled and expected_nsfw_profile is None:
             expected_nsfw_profile = AFTERMIDNIGHT_PROFILE
@@ -355,59 +356,69 @@ class ComfyClient:
 
         started_at = time.time()
         client_id = str(uuid.uuid4())
-        payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
-        response = self._post_json("/prompt", payload)
-        prompt_id = response.get("prompt_id")
-        if not prompt_id:
-            raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
-        logging.info(
-            "H3 submitted: prompt_id=%s acceleration_mode=%s turbo_lora=%s nsfw_profile=%s",
-            prompt_id,
-            selected_mode,
-            TURBO_LORA_MODEL if prompt_uses_turbo else "none",
-            prompt_nsfw_profile or "none",
-        )
-        if on_submitted is not None:
-            on_submitted(prompt_id)
+        observer = None
+        if on_progress is not None:
+            from .comfy_progress import ProgressObserver
+            observer = ProgressObserver(self.base_url.replace("http", "ws", 1) + "/ws?clientId=" + client_id, on_progress)
+        try:
+            payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
+            response = self._post_json("/prompt", payload)
+            prompt_id = response.get("prompt_id")
+            if not prompt_id:
+                raise ComfyError(f"ComfyUI 未返回 prompt_id: {response}")
+            logging.info(
+                "H3 submitted: prompt_id=%s acceleration_mode=%s turbo_lora=%s nsfw_profile=%s",
+                prompt_id,
+                selected_mode,
+                TURBO_LORA_MODEL if prompt_uses_turbo else "none",
+                prompt_nsfw_profile or "none",
+            )
+            if observer is not None:
+                observer.prompt_id = prompt_id
+            if on_submitted is not None:
+                on_submitted(prompt_id)
 
-        deadline = time.time() + timeout_seconds
-        # ComfyUI 重启或内部校验失败后，prompt 可能既不在队列也不在
-        # history；旧逻辑会继续等待到 7200 秒，永久占住 Web 的单线程
-        # executor，后续任务只能排队且 GPU 保持空闲。允许短暂的队列
-        # 刷新窗口，随后明确失败并释放执行器。
-        last_prompt_seen_at = time.time()
-        prompt_missing_timeout = min(90, max(30, timeout_seconds // 20))
-        while time.time() < deadline:
-            try:
-                history = self._get_json(f"/history/{prompt_id}")
-            except (TimeoutError, socket.timeout, urllib.error.URLError, OSError):
+            deadline = time.time() + timeout_seconds
+            # ComfyUI 重启或内部校验失败后，prompt 可能既不在队列也不在
+            # history；旧逻辑会继续等待到 7200 秒，永久占住 Web 的单线程
+            # executor，后续任务只能排队且 GPU 保持空闲。允许短暂的队列
+            # 刷新窗口，随后明确失败并释放执行器。
+            last_prompt_seen_at = time.time()
+            prompt_missing_timeout = min(90, max(30, timeout_seconds // 20))
+            while time.time() < deadline:
+                try:
+                    history = self._get_json(f"/history/{prompt_id}")
+                except (TimeoutError, socket.timeout, urllib.error.URLError, OSError):
+                    time.sleep(5)
+                    continue
+                if prompt_id in history:
+                    if history[prompt_id].get("status", {}).get("status_str") == "error":
+                        raise ComfyError(f"H3 生成失败: {history[prompt_id].get('status')}")
+                    return self._copy_latest_video(prompt_id, started_at)
+
+                try:
+                    queue = self._get_json("/queue", timeout=5)
+                    queued_ids = {
+                        item[1]
+                        for key in ("queue_running", "queue_pending")
+                        for item in queue.get(key, [])
+                        if isinstance(item, list) and len(item) > 1
+                    }
+                    if prompt_id in queued_ids:
+                        last_prompt_seen_at = time.time()
+                    elif time.time() - last_prompt_seen_at >= prompt_missing_timeout:
+                        raise ComfyError(
+                            "ComfyUI 未执行已提交的任务，可能刚刚重启或丢失队列；已释放任务执行器，请重试"
+                        )
+                except ComfyError:
+                    raise
+                except (TimeoutError, socket.timeout, urllib.error.URLError, OSError, ValueError):
+                    pass
                 time.sleep(5)
-                continue
-            if prompt_id in history:
-                if history[prompt_id].get("status", {}).get("status_str") == "error":
-                    raise ComfyError(f"H3 生成失败: {history[prompt_id].get('status')}")
-                return self._copy_latest_video(prompt_id, started_at)
-
-            try:
-                queue = self._get_json("/queue", timeout=5)
-                queued_ids = {
-                    item[1]
-                    for key in ("queue_running", "queue_pending")
-                    for item in queue.get(key, [])
-                    if isinstance(item, list) and len(item) > 1
-                }
-                if prompt_id in queued_ids:
-                    last_prompt_seen_at = time.time()
-                elif time.time() - last_prompt_seen_at >= prompt_missing_timeout:
-                    raise ComfyError(
-                        "ComfyUI 未执行已提交的任务，可能刚刚重启或丢失队列；已释放任务执行器，请重试"
-                    )
-            except ComfyError:
-                raise
-            except (TimeoutError, socket.timeout, urllib.error.URLError, OSError, ValueError):
-                pass
-            time.sleep(5)
-        raise ComfyError("H3 生成超时")
+            raise ComfyError("H3 生成超时")
+        finally:
+            if observer is not None:
+                observer.close()
 
     def cancel_prompt(self, prompt_id: str) -> bool:
         """Cancel one running or pending ComfyUI prompt without affecting others."""
@@ -474,6 +485,25 @@ class ComfyClient:
 
     def _copy_latest_video(self, prompt_id: str, started_at: float) -> Path:
         WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        # 优先使用本任务history登记的文件，避免其他Comfy任务的新文件串入结果。
+        history = self._get_json(f"/history/{prompt_id}").get(prompt_id, {})
+        outputs = history.get("outputs", {})
+        records = [outputs["92"]] if "92" in outputs else outputs.values()
+        for record in records:
+            for item in record.get("images", []) + record.get("videos", []):
+                filename = item.get("filename", "")
+                if item.get("type") != "output" or Path(filename).suffix.lower() not in {".mp4", ".webm", ".mov", ".mkv"}:
+                    continue
+                source = (COMFY_OUTPUT_DIR / item.get("subfolder", "") / filename).resolve()
+                try:
+                    source.relative_to(COMFY_OUTPUT_DIR.resolve())
+                except ValueError as exc:
+                    raise ComfyError("ComfyUI返回了无效视频路径") from exc
+                if not source.is_file():
+                    raise ComfyError("当前任务登记的视频文件不存在")
+                target = WEB_OUTPUT_DIR / f"{prompt_id}{source.suffix}"
+                shutil.copy2(source, target)
+                return target
         candidates = []
         for suffix in ("*.mp4", "*.webm", "*.mov", "*.mkv"):
             candidates.extend(COMFY_OUTPUT_DIR.rglob(suffix))

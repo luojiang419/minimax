@@ -1153,5 +1153,9 @@ def main() -> None:
     uvicorn.run("app.server:app", host=WEB_HOST, port=WEB_PORT, reload=False)
 
 
+from .clone_center import install_routes as install_clone_routes
+clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
+app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
+
 if __name__ == "__main__":
     main()

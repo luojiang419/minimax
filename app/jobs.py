@@ -44,6 +44,7 @@ class Job:
     acceleration_mode: str | None = None
     nsfw_enabled: bool | None = None
     nsfw_profile: str | None = None
+    progress: int = 0
 
 
 LONG_RUN_SECONDS = 20 * 60
@@ -72,6 +73,8 @@ class JobManager:
     def create(self, data: dict) -> Job:
         req = sanitize_request(data)
         selected_mode = acceleration_mode()
+        if req.mode == 'references' and selected_mode in {'turbo_8step','turbo_8step_sage'}:
+            selected_mode = 'sage_attention' if selected_mode.endswith('sage') else 'standard'
         selected_nsfw_profile = resolve_nsfw_profile(
             req.mode,
             nsfw_enabled(),
@@ -392,6 +395,15 @@ class JobManager:
             offset = page["next_offset"]
 
     def _run(self, job_id: str, prompt: dict, req: H3Request) -> None:
+        from .process_lock import InterProcessLock
+        from .config import OUTPUT_DIR
+        try:
+            with InterProcessLock(OUTPUT_DIR / 'runtime/clone-gpu.lock', 7200):
+                self._run_locked(job_id, prompt, req)
+        except Exception as exc:
+            self._update(job_id, status='error', message='等待GPU执行失败', error=str(exc))
+
+    def _run_locked(self, job_id: str, prompt: dict, req: H3Request) -> None:
         if self._is_canceled(job_id):
             return
         self._update(
@@ -411,6 +423,7 @@ class JobManager:
                 expected_nsfw_enabled=selected_nsfw,
                 expected_nsfw_profile=selected_nsfw_profile,
                 on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
+                on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
             )
             if self._is_canceled(job_id):
                 return

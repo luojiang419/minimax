@@ -9,6 +9,7 @@ from .config import (
     AFTERMIDNIGHT_PROFILE,
     AUDIO_VAE_MODEL,
     DIFFUSION_MODEL,
+    REFERENCE_DIFFUSION_MODEL,
     HERETIC_TEXT_ENCODER_MODEL,
     NAUGHTYTIMES_LORA_MODEL,
     NAUGHTYTIMES_LORA_STRENGTH,
@@ -237,6 +238,8 @@ def build_prompt(
         raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
     use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
     use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
+    if req.mode == "references" and use_turbo:
+        raise ValueError("多参考Ref2VA不能使用首尾帧FL2VA的Turbo适配器，请使用标准或SageAttention模式")
     if nsfw_enabled is None:
         nsfw_enabled = configured_nsfw_enabled()
     if nsfw_profile is None:
@@ -257,7 +260,7 @@ def build_prompt(
         "6": {
             "class_type": "UNETLoader",
             "inputs": {
-                "unet_name": DIFFUSION_MODEL,
+                "unet_name": REFERENCE_DIFFUSION_MODEL if req.mode == "references" else DIFFUSION_MODEL,
                 "weight_dtype": "default",
             },
         },

@@ -67,9 +67,12 @@ const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
-  if (!["overview", "workbench", "works", "settings"].includes(name)) name = "overview";
+  if (!["overview", "workbench", "clone", "works", "settings"].includes(name)) name = "overview";
   const changed = runtime.page !== name;
   runtime.page = name;
+  const cloneFrame = qs('.clone-center-frame');
+  if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame();
+  if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, 'http://127.0.0.1:7860');
   if (changed) {
     qs(".preview-media")?.pause();
     closePlayer();
@@ -94,7 +97,17 @@ function setTheme(name) {
   localStorage.setItem("minimax-theme", name);
 }
 
+async function connectCloneFrame() {
+  const frame=qs('.clone-center-frame');const bar=qs('.clone-service-bar');
+  try{const response=await fetch(API+'/api/clone/config');if(!response.ok)throw new Error('clone service unavailable');bar.hidden=true;frame.hidden=false;frame.src=frame.dataset.src;}catch{bar.hidden=false;frame.hidden=true;}
+}
 function bindInterface() {
+  qs('.clone-start-service')?.addEventListener('click',async()=>{await runServiceCommand('start_service','启动中');await connectCloneFrame();});
+  qs('.open-clone-settings')?.addEventListener('click', () => {
+    const frame=qs('.clone-center-frame');const loaded=frame.hasAttribute('src');
+    if (!loaded) frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'clone-settings'},'http://127.0.0.1:7860'),{once:true});
+    showPage('clone');if(loaded)frame.contentWindow.postMessage({type:'clone-settings'},'http://127.0.0.1:7860');
+  });
   qsa(".dock button[data-target]").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.target)));
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
   qsa(".goto-works").forEach((button) => button.addEventListener("click", () => showPage("works")));

@@ -2747,6 +2747,10 @@
     </section>
 
 
+    <section class="page" data-page="clone" style="padding:0 0 88px;height:calc(100dvh - 54px);overflow:hidden">
+      <div class="clone-service-bar" hidden style="padding:12px 20px">本地服务未连接。<button type="button" class="clone-start-service">启动服务并重试</button></div>
+      <iframe class="clone-center-frame" title="克隆中心" style="width:100%;height:100%;border:0;display:block" data-src="http://127.0.0.1:7860/clone-center/"></iframe>
+    </section>
     <section class="page" data-page="works">
       <div class="page-head">
         <div>
@@ -2828,7 +2832,7 @@
           <button class="active" type="button" data-setting="service">
             运行与服务</button
           ><button type="button" data-setting="performance">生成性能</button
-          ><button type="button" data-setting="assistant">AI 助手</button
+          ><button type="button" data-setting="clone">深度视频</button><button type="button" data-setting="assistant">AI 助手</button
           ><button type="button" data-setting="storage">存储与缓存</button
           ><button type="button" data-setting="window">窗口与托盘</button
           ><button type="button" data-setting="appearance">外观</button
@@ -3009,6 +3013,7 @@
             </section>
           </div>
 
+          <div class="settings-pane" data-setting-pane="clone"><div class="settings-pane-head"><div><h2>深度视频</h2><p>设置默认人像/专业模式、Qwen人物解析与生成后超分</p></div></div><button type="button" class="open-clone-settings">打开深度视频设置</button></div>
           <div class="settings-pane" data-setting-pane="assistant">
             <div class="settings-pane-head">
               <div>
@@ -3430,7 +3435,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 5h16v14H4zM8 9h8M8 13h5" /></svg
         ><span>工作台</span></button
-      ><button type="button" data-target="works" aria-pressed="false">
+      ><button type="button" data-target="clone" aria-pressed="false"><span>克隆中心</span></button><button type="button" data-target="works" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 6h16v12H4zM8 3h8M9 10l6 3-6 3v-6Z" /></svg
         ><span>作品管理</span></button

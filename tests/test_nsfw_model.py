@@ -203,24 +203,10 @@ class NsfwWorkflowTests(unittest.TestCase):
         self.assertEqual(prompt["17"]["inputs"]["sampler_name"], "res_multistep")
         self.assertEqual(prompt["9"]["inputs"]["scheduler"], "simple")
 
-    def test_turbo_nsfw_sage_chain_is_continuous(self) -> None:
+    def test_reference_model_rejects_fl2va_turbo_adapter(self) -> None:
         request = sanitize_request(REFERENCE_REQUEST)
-        prompt = build_prompt(
-            request,
-            acceleration_mode="turbo_8step_sage",
-            nsfw_enabled=True,
-        )
-
-        self.assertEqual(prompt["7"]["inputs"]["lora_name"], TURBO_LORA_MODEL)
-        self.assertEqual(prompt["18"]["inputs"]["model"], ["7", 0])
-        self.assertEqual(prompt["8"]["class_type"], SAGE_ATTENTION_NODE_CLASS)
-        self.assertEqual(prompt["8"]["inputs"]["model"], ["18", 0])
-        self.assertEqual(prompt["16"]["inputs"]["model"], ["8", 0])
-        validate_acceleration_prompt(
-            prompt,
-            "turbo_8step_sage",
-            nsfw_enabled=True,
-        )
+        with self.assertRaisesRegex(ValueError, "Ref2VA"):
+            build_prompt(request, acceleration_mode="turbo_8step_sage", nsfw_enabled=True)
 
     def test_turbo_naughtytimes_sage_chain_keeps_beta_eight_steps(self) -> None:
         prompt = build_prompt(

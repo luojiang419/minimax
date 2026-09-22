@@ -18,3 +18,5 @@
 - Heretic：https://huggingface.co/sakamakismile/Qwen3-VL-32B-Heretic-MiniMax-H3-NVFP4
 
 上游模型说明与许可证副本放在 model-notices/。此文件是来源索引，不替代上游完整许可。
+
+克隆中心新增来源：Video Depth Anything Small（Apache-2.0，源码与许可证位于third_party/video-depth-anything）、OpenCV Zoo PPHumanSeg、Qwen3-VL-4B-Instruct Q4（https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF）、llama.cpp b11100（https://github.com/ggml-org/llama.cpp）、Real-ESRGAN x2plus（https://github.com/xinntao/Real-ESRGAN）。权重校验值位于scripts/clone-models.json；H3多参考采用Comfy-Org的Ref2VA权重，下载与校验脚本为scripts/download_clone_reference_model.py。

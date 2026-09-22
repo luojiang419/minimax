@@ -33,7 +33,15 @@ def main() -> None:
     stage.mkdir(parents=True)
     for name in ("app", "web", "workflows", "comfy_extensions"):
         copy_tree(ROOT / name, stage / name)
+    copy_tree(ROOT / 'tools/clone_depth', stage / 'tools/clone_depth')
+    copy_tree(ROOT / 'third_party/video-depth-anything', stage / 'third_party/video-depth-anything')
+    for name in ('models/clone', 'vendor/clone-llama'):
+        if (ROOT / name).is_dir():
+            copy_tree(ROOT / name, stage / name)
     (stage / "scripts").mkdir()
+    for name in ('setup_clone_runtime.py', 'download_clone_reference_model.py', 'clone-models.json'):
+        shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
+    shutil.copy2(ROOT / 'requirements-clone.txt', stage / 'requirements-clone.txt')
     shutil.copy2(ROOT / "scripts/start_web.ps1", stage / "scripts/start_web.ps1")
     shutil.copy2(ROOT / "scripts/installer/check_install.py", stage / "scripts/check_install.py")
     for name in ("README.md", "requirements.txt"):

@@ -1,11 +1,11 @@
 {
   "name": "minimax-h3-workbench",
-  "version": "0.4.44",
+  "version": "0.4.45",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build"
+    "dev": "node ./scripts/sync-clone-center.mjs && tauri dev",
+    "build": "node ./scripts/sync-clone-center.mjs && tauri build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0"

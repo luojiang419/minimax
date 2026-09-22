@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const video = $("video");
 const depthVideo = $("depthVideo");
 const resultVideo = $("resultVideo");
-const API = location.origin.startsWith("http")
+const API = location.hostname === "127.0.0.1" && location.port === "7860"
   ? location.origin
   : "http://127.0.0.1:7860";
 const api = async (path, options = {}) => {
@@ -914,7 +914,7 @@ async function poll() {
     }
     $("connection").textContent = "本机服务已连接";
   } catch (e) {
-    $("connection").textContent = "服务连接失败";
+    $("connection").textContent = "本地服务未启动 · 浏览模式";
   } finally {
     polling = false;
   }
@@ -954,7 +954,7 @@ $("saveSettings").onclick = async () => {
     update();
     toast("设置已保存");
   } catch (e) {
-    toast(e.message);
+    $("connection").textContent = "本地服务未启动 · 浏览模式";
   }
 };
 $("closeTask").onclick = () => $("taskDialog").close();
@@ -999,7 +999,7 @@ $("reset").onclick = () => {
     const missing = Object.keys(config.models).filter((k) => !config.models[k]);
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {
-    toast(e.message);
+    $("connection").textContent = "本地服务未启动 · 浏览模式";
   }
   renderPeople();
   update();

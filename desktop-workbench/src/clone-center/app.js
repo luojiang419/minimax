@@ -1,0 +1,1015 @@
+const $ = (id) => document.getElementById(id);
+const video = $("video");
+const depthVideo = $("depthVideo");
+const resultVideo = $("resultVideo");
+const API = location.hostname === "127.0.0.1" && location.port === "7860"
+  ? location.origin
+  : "http://127.0.0.1:7860";
+const api = async (path, options = {}) => {
+  const r = await fetch(API + "/api/clone" + path, options);
+  const data = await r.json();
+  if (!r.ok) throw Error(data.detail || "服务请求失败");
+  return data;
+};
+const post = (path, data) =>
+  api(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+async function upload(file, kind) {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("kind", kind);
+  return api("/assets", { method: "POST", body });
+}
+
+// 处理状态叠加在视频画面中央，不占用底部编辑空间。
+const processing = document.querySelector(".processing");
+$("dropzone").append(processing);
+processing.hidden = true;
+const state = {
+  sourceId: null,
+  depthId: null,
+  analysisId: null,
+  pending: null,
+  sourceToken: 0,
+  name: "",
+  url: "",
+  duration: 0,
+  start: 0,
+  end: 0,
+  mode: null,
+  people: [],
+  depth: false,
+  analyzed: false,
+  busy: false,
+  epoch: 0,
+  jobs: [],
+  paused: false,
+  autoPrompt: true,
+  sample: false,
+  nextId: 1,
+};
+const positionNames = ["左侧", "中间", "右侧"];
+const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
+let activeSlot = 0,
+  toastTimer,
+  processTimer;
+const fmt = (n) =>
+  `${String(Math.floor(n / 60)).padStart(2, "0")}:${(n % 60).toFixed(1).padStart(4, "0")}`;
+const validRange = () =>
+  state.duration > 0 &&
+  state.end - state.start >= 2 &&
+  state.end - state.start <= 15.001;
+const escape = (s) =>
+  String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 3600);
+}
+function progress(title, detail, value) {
+  $("progressTitle").textContent = title;
+  $("progressDetail").textContent = detail;
+  $("percent").textContent = `${Math.round(value)}%`;
+  $("progress").value = value;
+  processing.hidden = value <= 0;
+}
+function stopProcessing() {
+  state.epoch++;
+  if (state.pending)
+    api("/tasks/" + state.pending.id, { method: "DELETE" }).catch(() => {});
+  state.pending = null;
+  state.busy = false;
+}
+function invalidate() {
+  stopProcessing();
+  state.depthId = null;
+  state.analysisId = null;
+  state.depth = false;
+  state.analyzed = false;
+  if (state.mode === "multi") state.people = [];
+  $("depthHint").textContent = "复用 SHIYIN 深度视频模块 · 当前配置待提取";
+  $("pipeDepth").classList.remove("done");
+  $("pipeVlm").classList.remove("done");
+  sourceView();
+  renderPeople();
+  progress(
+    "区间配置已更新",
+    "请重新提取当前区间的深度视频，已入队任务不受影响。",
+    0,
+  );
+}
+function update() {
+  const length = state.end - state.start;
+  $("filename").textContent = state.name || "尚未添加视频";
+  $("peopleMode").disabled = !state.duration;
+  $("peopleMode").textContent =
+    state.mode === "single"
+      ? "单人复刻 · 切换"
+      : state.mode === "multi"
+        ? "多人复刻 · 切换"
+        : "选择单人 / 多人";
+  $("length").textContent = `${length.toFixed(1)} s`;
+  $("durationBadge").textContent = `${length.toFixed(1)} s / 15 s`;
+  $("durationBadge").classList.toggle(
+    "error",
+    state.duration > 0 && !validRange(),
+  );
+  $("rangeHint").textContent =
+    state.duration && !validRange()
+      ? "请选择 2–15 秒区间，当前无法生成"
+      : "H3参考视频要求 2–15 秒";
+  $("rangeHint").classList.toggle("error", state.duration > 0 && !validRange());
+  if (document.activeElement !== $("inTime"))
+    $("inTime").value = state.start.toFixed(1);
+  if (document.activeElement !== $("outTime"))
+    $("outTime").value = state.end.toFixed(1);
+  const left = state.duration ? (state.start / state.duration) * 100 : 0,
+    right = state.duration ? (state.end / state.duration) * 100 : 100;
+  $("selectedRange").style.left = `${left}%`;
+  $("selectedRange").style.width = `${right - left}%`;
+  for (const [id, value] of [
+    ["inHandle", state.start],
+    ["outHandle", state.end],
+  ]) {
+    $(id).style.left = `${id === "inHandle" ? left : right}%`;
+    $(id).disabled = !state.duration;
+    $(id).setAttribute("aria-valuemax", state.duration);
+    $(id).setAttribute("aria-valuenow", value.toFixed(1));
+    $(id).setAttribute(
+      "aria-valuetext",
+      `${value.toFixed(1)} 秒，选中 ${length.toFixed(1)} 秒`,
+    );
+  }
+  $("extract").disabled =
+    !validRange() || !state.mode || !state.sourceId || state.busy;
+  $("extract").textContent = state.depth ? "重新提取深度视频" : "提取深度视频";
+  $("analyze").hidden = state.mode !== "multi";
+  $("analyze").disabled = !state.depth || state.busy;
+  $("analyze").textContent = state.analyzed
+    ? "重新解析视频人数"
+    : "解析视频人数";
+  const allImages =
+    state.people.length > 0 &&
+    state.people.every(
+      (p) => p.images.length && p.images.every((img) => img.id),
+    );
+  const ready =
+    validRange() &&
+    state.sourceId &&
+    state.depth &&
+    allImages &&
+    (state.mode === "single" || state.analyzed) &&
+    !state.busy;
+  $("generate").disabled = !ready;
+  $("readyTitle").textContent = ready
+    ? "一切就绪，开始复刻"
+    : !state.name
+      ? "准备开始你的第一次复刻"
+      : !state.mode
+        ? "选择单人或多人复刻"
+        : !validRange()
+          ? "调整复刻区间"
+          : !state.depth
+            ? "先提取选中区间的深度视频"
+            : state.mode === "multi" && !state.analyzed
+              ? "下一步：解析视频人数"
+              : "为每个人物添加参考图";
+  $("readyDetail").textContent = ready
+    ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 可连续点击入队`
+    : "本地处理 · 素材仅发送到本机生成服务";
+  if (state.autoPrompt) {
+    $("prompt").value = makePrompt();
+    refreshPrompt();
+  }
+  $("promptState").textContent = state.autoPrompt
+    ? "自动模式 · 素材与位置变化时同步更新"
+    : "手动模式 · 素材变化后请核对引用，或恢复自动模板";
+}
+function makePrompt() {
+  if (!state.people.length) return "";
+  let picture = 1;
+  const subjects = state.people.map((p, i) => {
+    const refs = p.images.map(() => `<Picture ${picture++}>`);
+    return {
+      id: i + 1,
+      position: positionEn[p.position],
+      refs: refs.length ? refs.join(", ") : "[reference images pending]",
+    };
+  });
+  const length = (state.end - state.start).toFixed(2);
+  return `subject_definitions\n${subjects.map((p) => `<Subject ${p.id}> is the character whose identity, clothing and appearance come from ${p.refs}; their initial screen position is ${p.position}.`).join("\n")}\n<Video 1> is the trimmed depth reference, rebased to 0.00 seconds, providing motion and temporal structure for the ${length}-second target.\n\nsummary\n[reference generation] Recreate the reference movement with ${subjects.length} mapped character${subjects.length > 1 ? "s" : ""} over ${length} seconds.\n\nretention_analysis\n${subjects.map((p) => `<Subject ${p.id}>: fully_preserved — preserve identity and clothing from the assigned reference images throughout the shot.`).join("\n")}\n<Video 1>: attribute_transfer — transfer pose, movement timing, interactions and camera structure${$("depthMode").value === "professional" ? ", including scene geometry" : "; use depth only for character motion"}.\n\ndetailed_description\n[Shot 1] At 00:00.000, establish ${subjects.map((p) => `<Subject ${p.id}> at the ${p.position} of the frame`).join(" and ")}. Match each subject to the corresponding reference track at the beginning of <Video 1>. From 0.00 to ${length} seconds, reproduce the visible action timing, body orientation, limb movement and physical interactions from that track. Keep the assigned identity consistent when subjects move across the frame, overlap or exchange positions; initial left/right placement is not a rule for swapping identities. Preserve natural body proportions and coherent contacts. ${$("depthMode").value === "professional" ? "Preserve the spatial layout and camera movement represented in the depth reference; infer plausible surface appearance without treating depth values as colors." : "Use the reference for character movement; render a coherent background without copying source-person appearance."} End at the corresponding final pose of the selected interval.\n\noverall_soundscape\nNatural ambient sound and subtle physical movement sounds appropriate to the visible action. No added dialogue.\n\nnon_diegetic_music\nN/A`;
+}
+function makePeople(count) {
+  let nextTrack = Math.max(0, ...state.people.map((p) => p.trackId || p.id)) + 1;
+  state.people = Array.from(
+    { length: count },
+    (_, i) =>
+      state.people[i] || {
+        id: i + 1,
+        trackId: nextTrack++,
+        position:
+          count === 1
+            ? "中间"
+            : i === 0
+              ? "左侧"
+              : i === count - 1
+                ? "右侧"
+                : "中间",
+        images: [],
+      },
+  );
+  renderPeople();
+  update();
+}
+function renderPeople() {
+  $("assetCount").textContent = `${state.people.length} 位人物`;
+  $("peopleTools").hidden = !state.people.length;
+  $("personCount").disabled = state.mode === "single";
+  $("personCount").value = String(state.people.length || 2);
+  if (!state.people.length) {
+    $("slots").innerHTML =
+      '<div class="slotempty">单人：直接配置人物<br><br>多人：解析完成后生成槽位<br><br>位置以区间起始画面为准</div>';
+    return;
+  }
+  $("slots").innerHTML = state.people
+    .map(
+      (p, i) =>
+        `<div class="slot"><div class="slotheader"><strong>人物 ${i + 1}</strong><select aria-label="人物 ${i + 1} 空间位置" data-position="${i}">${positionNames.map((x) => `<option${x === p.position ? " selected" : ""}>${x}</option>`).join("")}</select></div><p>Subject ${i + 1} · 起始位置，身份持续绑定</p><div class="slotimages">${p.images.map((img, j) => `<div class="thumb"><img src="${escape(img.url)}" alt="${escape(img.name)}"><button data-remove="${i}:${j}" aria-label="移除人物 ${i + 1} 第 ${j + 1} 张图片">×</button></div>`).join("")}</div><button data-upload="${i}">${p.images.length ? "继续添加参考图" : "添加人物资产图"}</button><small>${p.images.length ? `${p.images.length} 张图已绑定` : "支持多张 · 正面 / 侧面 / 全身"}</small></div>`,
+    )
+    .join("");
+  $("slots")
+    .querySelectorAll("[data-upload]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          activeSlot = Number(b.dataset.upload);
+          $("imageFiles").click();
+        }),
+    );
+  $("slots")
+    .querySelectorAll("[data-position]")
+    .forEach(
+      (s) =>
+        (s.onchange = () => {
+          state.people[Number(s.dataset.position)].position = s.value;
+          update();
+        }),
+    );
+  $("slots")
+    .querySelectorAll("[data-remove]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          const [i, j] = b.dataset.remove.split(":").map(Number);
+          state.people[i].images.splice(j, 1);
+          renderPeople();
+          update();
+        }),
+    );
+}
+function loadVideo(url, name, sample = false) {
+  state.sourceId = null;
+  state.depthId = null;
+  state.analysisId = null;
+  state.sourceToken++;
+  stopProcessing();
+  video.pause();
+  Object.assign(state, {
+    url,
+    name,
+    sample,
+    duration: 0,
+    start: 0,
+    end: 0,
+    mode: null,
+    people: [],
+    depth: false,
+    analyzed: false,
+    autoPrompt: true,
+  });
+  video.src = url;
+  video.load();
+  $("videoEmpty").hidden = true;
+  $("videoLabel").hidden = false;
+  sourceView();
+  renderPeople();
+  update();
+  progress("正在读取视频", "读取时长与画面尺寸，随后选择单人或多人。", 0);
+}
+video.addEventListener("loadedmetadata", () => {
+  if (!Number.isFinite(video.duration) || video.duration <= 0) {
+    toast("无法读取视频时长，请换用 MP4 或 WebM。");
+    return;
+  }
+  state.duration = video.duration;
+  state.start = 0;
+  state.end = Math.min(8, video.duration);
+  $("seek").max = video.duration;
+  $("seek").value = 0;
+  for (const id of ["play", "seek", "inTime", "outTime"])
+    $(id).disabled = false;
+  $("inTime").max = video.duration;
+  $("outTime").max = video.duration;
+  $("sourceMeta").textContent =
+    `${video.videoWidth} × ${video.videoHeight} · ${video.duration.toFixed(1)} s`;
+  $("playtime").textContent = `${fmt(0)} / ${fmt(video.duration)}`;
+  $("midtick").textContent = fmt(video.duration / 2);
+  $("endtick").textContent = fmt(video.duration);
+  progress("视频已就绪", "选择单人或多人，再调整复刻区间。", 0);
+  update();
+  if (!$("modeDialog").open) $("modeDialog").showModal();
+});
+video.addEventListener("error", () => {
+  state.duration = 0;
+  state.depth = false;
+  state.people = [];
+  state.mode = null;
+  for (const id of ["play", "seek", "inTime", "outTime"]) $(id).disabled = true;
+  renderPeople();
+  update();
+  toast("浏览器无法解码该视频，请使用 H.264 MP4 或 WebM。");
+});
+video.addEventListener("timeupdate", () => {
+  $("seek").value = video.currentTime;
+  $("playtime").textContent =
+    `${fmt(video.currentTime)} / ${fmt(state.duration)}`;
+  if (
+    !video.paused &&
+    $("loop").getAttribute("aria-pressed") === "true" &&
+    video.currentTime >= state.end
+  )
+    video.currentTime = state.start;
+});
+video.onplay = () => {
+  $("play").textContent = "暂停";
+  if (
+    !state.busy &&
+    !state.jobs.some((j) => ["生成中", "超分中"].includes(j.status))
+  )
+    processing.hidden = true;
+};
+video.onpause = () => ($("play").textContent = "播放");
+$("play").onclick = async () => {
+  if (!depthVideo.hidden) {
+    if (depthVideo.paused) {
+      try {
+        await depthVideo.play();
+      } catch (e) {
+        toast(e.message);
+      }
+    } else depthVideo.pause();
+    return;
+  }
+  if (video.paused) {
+    if (video.currentTime < state.start || video.currentTime >= state.end)
+      video.currentTime = state.start;
+    try {
+      await video.play();
+    } catch {
+      toast("播放失败，请检查视频格式。");
+    }
+  } else video.pause();
+};
+$("seek").oninput = () => {
+  video.currentTime = Number($("seek").value);
+  if (!depthVideo.hidden)
+    depthVideo.currentTime = Math.max(0, video.currentTime - state.start);
+};
+depthVideo.onplay = () => {
+  $("play").textContent = "暂停";
+  if (!state.busy) processing.hidden = true;
+};
+depthVideo.onpause = () => ($("play").textContent = "播放");
+depthVideo.ontimeupdate = () => {
+  if (depthVideo.hidden) return;
+  $("seek").value = state.start + depthVideo.currentTime;
+  $("playtime").textContent =
+    fmt(depthVideo.currentTime) + " / " + fmt(state.end - state.start);
+  if (depthVideo.ended && $("loop").getAttribute("aria-pressed") === "true") {
+    depthVideo.currentTime = 0;
+    depthVideo.play().catch(() => {});
+  }
+};
+$("loop").onclick = () => {
+  const on = $("loop").getAttribute("aria-pressed") !== "true";
+  $("loop").setAttribute("aria-pressed", String(on));
+  $("loop").classList.toggle("selected", on);
+};
+function setRange(which, value) {
+  if (!Number.isFinite(value)) return;
+  const v = Math.max(0, Math.min(state.duration, value));
+  if (which === "in") state.start = Math.min(v, state.end - 0.1);
+  else state.end = Math.max(v, state.start + 0.1);
+  invalidate();
+  video.currentTime =
+    which === "in" ? state.start : Math.max(state.start, state.end - 0.04);
+  update();
+}
+for (const [id, which] of [
+  ["inHandle", "in"],
+  ["outHandle", "out"],
+]) {
+  const el = $(id);
+  el.onpointerdown = (e) => {
+    if (!state.duration) return;
+    video.pause();
+    el.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const r = $("timeline").getBoundingClientRect();
+      setRange(which, ((ev.clientX - r.left) / r.width) * state.duration);
+    };
+    el.onpointermove = move;
+    el.onpointerup = () => {
+      el.onpointermove = null;
+    };
+    el.onlostpointercapture = () => (el.onpointermove = null);
+  };
+  el.onkeydown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      setRange(
+        which,
+        (which === "in" ? state.start : state.end) +
+          (e.key === "ArrowRight" ? 0.1 : -0.1),
+      );
+    }
+  };
+}
+for (const [id, which] of [
+  ["inTime", "in"],
+  ["outTime", "out"],
+]) {
+  $(id).oninput = () => {
+    if ($(id).value !== "") setRange(which, Number($(id).value));
+  };
+  $(id).onchange = () => {
+    if ($(id).value !== "") setRange(which, Number($(id).value));
+  };
+  $(id).onblur = () =>
+    ($(id).value = (which === "in" ? state.start : state.end).toFixed(1));
+}
+async function importVideo(file) {
+  if (!file) return;
+  if (
+    !file.type.startsWith("video/") &&
+    !/\.(mp4|webm|mov|m4v)$/i.test(file.name)
+  ) {
+    toast("请选择视频文件");
+    return;
+  }
+  loadVideo(URL.createObjectURL(file), file.name);
+  const token = state.sourceToken;
+  $("connection").textContent = "正在导入源视频…";
+  try {
+    const asset = await upload(file, "video");
+    if (token !== state.sourceToken) return;
+    state.sourceId = asset.id;
+    $("connection").textContent = "本机服务已连接";
+    update();
+  } catch (e) {
+    if (token === state.sourceToken) {
+      toast(e.message);
+      $("connection").textContent = "视频导入失败";
+    }
+  }
+}
+$("uploadVideo").onclick = () => $("videoFile").click();
+$("videoFile").onchange = (e) => {
+  importVideo(e.target.files[0]);
+  e.target.value = "";
+};
+for (const id of ["dropzone", "uploadVideo"]) {
+  const el = $(id);
+  el.ondragover = (e) => {
+    e.preventDefault();
+    el.classList.add("dragover");
+  };
+  el.ondragleave = () => el.classList.remove("dragover");
+  el.ondrop = (e) => {
+    e.preventDefault();
+    el.classList.remove("dragover");
+    importVideo(e.dataTransfer.files[0]);
+  };
+}
+
+$("peopleMode").onclick = () => $("modeDialog").showModal();
+function chooseMode(mode) {
+  invalidate();
+  state.mode = mode;
+  state.analyzed = false;
+  state.people = [];
+  if (mode === "single") makePeople(1);
+  else renderPeople();
+  $("modeDialog").close();
+  progress("选择复刻区间", "拖动 I / O 手柄后，点击「提取深度视频」。", 0);
+  update();
+}
+$("single").onclick = () => chooseMode("single");
+$("multi").onclick = () => chooseMode("multi");
+$("depthMode").onchange = () => {
+  if (state.duration) invalidate();
+  update();
+};
+async function startProcess(kind) {
+  if (state.busy) return;
+  if (kind === "depth") invalidate();
+  else {
+    state.analysisId = null;
+    state.analyzed = false;
+    state.people = [];
+    renderPeople();
+  }
+  const epoch = state.epoch;
+  state.busy = true;
+  update();
+  try {
+    const task = await post(
+      "/tasks/" + kind,
+      kind === "depth"
+        ? {
+            source_id: state.sourceId,
+            start: state.start,
+            end: state.end,
+            depth_mode: $("depthMode").value,
+          }
+        : { depth_id: state.depthId },
+    );
+    if (epoch !== state.epoch) {
+      await api("/tasks/" + task.id, { method: "DELETE" });
+      return;
+    }
+    state.pending = { id: task.id, kind, epoch };
+    progress("任务已提交", task.message, 0);
+    processing.hidden = false;
+  } catch (e) {
+    if (epoch === state.epoch) {
+      state.busy = false;
+      update();
+      toast(e.message);
+    }
+  }
+}
+$("extract").onclick = () => startProcess("depth");
+$("analyze").onclick = () => startProcess("analyze");
+$("personCount").onchange = () => {
+  makePeople(Number($("personCount").value));
+  toast("人数已修正，请检查各人物位置与参考图。");
+};
+$("imageFiles").onchange = async (e) => {
+  const p = state.people[activeSlot];
+  const files = Array.from(e.target.files).filter((f) =>
+    f.type.startsWith("image/"),
+  );
+  e.target.value = "";
+  if (!p) return;
+  if (
+    state.people.reduce((n, x) => n + x.images.length, 0) + files.length >
+    9
+  ) {
+    toast("H3参考图总数不能超过9张");
+    return;
+  }
+  for (const f of files) {
+    const img = { name: f.name, url: URL.createObjectURL(f) };
+    p.images.push(img);
+    renderPeople();
+    update();
+    try {
+      const a = await upload(f, "image");
+      Object.assign(img, { id: a.id });
+    } catch (err) {
+      p.images.splice(p.images.indexOf(img), 1);
+      toast(err.message);
+    }
+    renderPeople();
+    update();
+  }
+};
+$("prompt").oninput = () => {
+  state.autoPrompt = false;
+  update();
+};
+$("restorePrompt").onclick = () => {
+  state.autoPrompt = true;
+  update();
+};
+$("upscale").onchange = update;
+function sourceView() {
+  resultVideo.pause();
+  resultVideo.hidden = true;
+  depthVideo.hidden = true;
+  depthVideo.pause();
+  video.hidden = false;
+  $("sourceTab").classList.add("active");
+  $("depthTab").classList.remove("active");
+  $("resultTab").classList.remove("active");
+}
+$("sourceTab").onclick = sourceView;
+$("depthTab").onclick = () => {
+  if (!state.depthId) {
+    toast("请先提取深度视频");
+    return;
+  }
+  video.pause();
+  resultVideo.pause();
+  resultVideo.hidden = true;
+  depthVideo.src = API + "/api/clone/tasks/" + state.depthId + "/media";
+  depthVideo.currentTime = Math.max(0, video.currentTime - state.start);
+  depthVideo.hidden = false;
+  video.hidden = true;
+  $("sourceTab").classList.remove("active");
+  $("depthTab").classList.add("active");
+  $("resultTab").classList.remove("active");
+};
+function showResultInPreview(job) {
+  const src = API + job.result.video;
+  state.previewJobId = job.id;
+  video.pause();
+  depthVideo.pause();
+  video.hidden = true;
+  depthVideo.hidden = true;
+  $("videoEmpty").hidden = true;
+  $("videoLabel").hidden = false;
+  $("videoLabel").textContent = `复刻 ${job.id.slice(0, 6)} · 生成结果`;
+  $("resultTab").hidden = false;
+  $("sourceTab").classList.remove("active");
+  $("depthTab").classList.remove("active");
+  $("resultTab").classList.add("active");
+  if (resultVideo.getAttribute("src") !== src) resultVideo.src = src;
+  resultVideo.hidden = false;
+  resultVideo.play().catch(() => {});
+  renderQueue();
+}
+$("resultTab").onclick = () => {
+  const job = state.jobs.find((item) => item.id === state.previewJobId);
+  if (job?.result?.video) showResultInPreview(job);
+};
+let promptSignature = "";
+let plannedPrompt = "";
+let pollStarted = false;
+function payload() {
+  return {
+    depth_id: state.depthId,
+    analysis_id: state.analysisId,
+    people: state.people.map((p, i) => ({
+      track_id: p.trackId || i + 1,
+      position: positionEn[p.position],
+      images: p.images.map((x) => x.id),
+    })),
+    resolution: $("resolution").value,
+    upscale: $("upscale").checked,
+    steps: 20,
+    source_name: state.name,
+  };
+}
+async function refreshPrompt() {
+  if (
+    !state.depthId ||
+    !state.people.length ||
+    state.people.some((p) => !p.images.length || p.images.some((x) => !x.id)) ||
+    (state.mode === "multi" && !state.analysisId)
+  )
+    return;
+  const p = payload();
+  const key = JSON.stringify(p);
+  if (key === promptSignature) {
+    if (plannedPrompt && state.autoPrompt) $("prompt").value = plannedPrompt;
+    return;
+  }
+  promptSignature = key;
+  try {
+    const result = await post("/prompt", p);
+    if (promptSignature === key && state.autoPrompt) {
+      plannedPrompt = result.prompt;
+      $("prompt").value = result.prompt;
+    }
+  } catch (e) {
+    if (promptSignature === key) {
+      promptSignature = "";
+      $("promptState").textContent = e.message;
+    }
+  }
+}
+$("generate").onclick = async () => {
+  if ($("generate").disabled) return;
+  const p = payload();
+  if (!state.autoPrompt) p.prompt = $("prompt").value;
+  try {
+    await post("/tasks/generate", p);
+    toast("复刻任务已提交，可继续添加任务");
+    await poll();
+  } catch (e) {
+    toast(e.message);
+  }
+};
+function renderQueue() {
+  const jobs = state.jobs.filter((j) => j.kind === "generate");
+  $("queueCount").textContent = jobs.length;
+  if (!jobs.length) {
+    $("queue").innerHTML =
+      '<div class="queueempty"><strong>你的下一支作品<br>从这里诞生</strong><p>素材与参数随每个任务独立保存</p></div>';
+    return;
+  }
+  const names = {
+    queued: "等待中",
+    running: "处理中",
+    done: "完成",
+    error: "失败",
+    canceled: "已取消",
+  };
+  const queue = $("queue");
+  queue.replaceChildren();
+  for (const job of jobs) {
+    const completed = job.status === "done" && Boolean(job.result?.video);
+    const card = document.createElement("article");
+    card.className = `job${completed ? " can-preview" : ""}${state.previewJobId === job.id ? " selected" : ""}`;
+    if (completed) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `在中央区域播放复刻 ${job.id.slice(0, 6)}`);
+      card.addEventListener("click", (event) => {
+        if (!event.target.closest("button")) showResultInPreview(job);
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.target === card && ["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          showResultInPreview(job);
+        }
+      });
+    }
+    const thumbnail = document.createElement("div");
+    thumbnail.className = "job-thumbnail";
+    if (completed) {
+      const preview = document.createElement("video");
+      preview.src = API + job.result.video;
+      preview.muted = true;
+      preview.preload = "metadata";
+      preview.playsInline = true;
+      thumbnail.append(preview);
+    } else thumbnail.textContent = names[job.status] || "任务";
+    const copy = document.createElement("div");
+    copy.className = "jobcopy";
+    const head = document.createElement("div");
+    head.className = "jobhead";
+    const title = document.createElement("strong");
+    title.textContent = `复刻 ${job.id.slice(0, 6)}`;
+    const status = document.createElement("span");
+    status.textContent = names[job.status];
+    head.append(title, status);
+    const source = document.createElement("p");
+    source.textContent = job.request.source_name || "参考视频";
+    const meta = document.createElement("small");
+    meta.textContent = `${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
+    copy.append(head, source, meta);
+    if (["queued", "running"].includes(job.status)) {
+      const progressBar = document.createElement("progress");
+      progressBar.max = 100;
+      progressBar.value = Number(job.percent) || 0;
+      copy.append(progressBar);
+    }
+    const action = document.createElement("button");
+    action.className = "job-menu-trigger";
+    action.type = "button";
+    action.textContent = "...";
+    action.title = "任务菜单";
+    action.setAttribute("aria-label", `打开复刻 ${job.id.slice(0, 6)} 的菜单`);
+    action.setAttribute("aria-haspopup", "menu");
+    action.setAttribute("aria-expanded", "false");
+    action.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openTaskMenu(job, action);
+    });
+    card.append(thumbnail, copy, action);
+    queue.append(card);
+  }
+}
+function closeTaskMenu() {
+  const layer = $("taskMenuLayer");
+  layer.hidden = true;
+  layer.replaceChildren();
+  document.querySelectorAll(".job-menu-trigger[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
+}
+function openTaskMenu(job, trigger) {
+  const wasOpen = trigger.getAttribute("aria-expanded") === "true";
+  closeTaskMenu();
+  if (wasOpen) return;
+  const menu = document.createElement("div");
+  menu.className = "task-menu";
+  menu.setAttribute("role", "menu");
+  const actions = [
+    { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
+    { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = API + job.result.video; link.download = ""; link.click(); } },
+    ["queued", "running"].includes(job.status)
+      ? { label: "取消任务", danger: true, run: async () => { await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
+      : { label: "再次入队", run: async () => { await post("/tasks/generate", job.request); await poll(); } },
+  ];
+  for (const item of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = item.label;
+    button.disabled = Boolean(item.disabled);
+    button.classList.toggle("danger", Boolean(item.danger));
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (button.disabled) return;
+      button.disabled = true;
+      try { await item.run(); } catch (error) { toast(error.message); } finally { closeTaskMenu(); }
+    });
+    menu.append(button);
+  }
+  const layer = $("taskMenuLayer");
+  layer.append(menu);
+  layer.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  const rect = trigger.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, rect.right - menuRect.width)}px`;
+  menu.style.top = `${Math.min(window.innerHeight - menuRect.height - 8, rect.bottom + 5)}px`;
+}
+$("taskMenuLayer").onclick = (event) => { if (event.target === event.currentTarget) closeTaskMenu(); };
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeTaskMenu(); });
+let polling = false;
+let previousQueue = "";
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    const response = await api("/tasks");
+    state.jobs = response.items;
+    state.paused = response.paused;
+    $("pauseQueue").textContent = state.paused ? "恢复队列" : "暂停队列";
+    const signature = JSON.stringify(
+      state.jobs.filter((t) => t.kind === "generate"),
+    );
+    if (signature !== previousQueue) {
+      previousQueue = signature;
+      renderQueue();
+    }
+    const pending = state.pending;
+    const task = pending && state.jobs.find((t) => t.id === pending.id);
+    if (task && pending.epoch === state.epoch) {
+      progress(
+        task.kind === "depth" ? "深度视频提取" : "Qwen 人物解析",
+        task.message,
+        task.percent,
+      );
+      processing.hidden = false;
+      if (["done", "error", "canceled"].includes(task.status)) {
+        state.pending = null;
+        state.busy = false;
+        if (task.status === "done") {
+          if (task.kind === "depth") {
+            state.depthId = task.id;
+            state.depth = true;
+            state.end = state.start + task.result.duration;
+            $("depthHint").textContent = "深度视频已生成，可切换到深度视频预览";
+            $("pipeDepth").classList.add("done");
+          } else {
+            state.analysisId = task.id;
+            state.analyzed = true;
+            state.people = task.result.people.map((p, i) => ({
+              id: i + 1,
+              trackId: p.id,
+              position: { left: "左侧", center: "中间", right: "右侧" }[
+                p.position
+              ],
+              images: [],
+            }));
+            renderPeople();
+            $("pipeVlm").classList.add("done");
+            toast(
+              "已解析 " + state.people.length + " 位人物，请核对人数和初始位置",
+            );
+          }
+        } else toast(task.message);
+        update();
+      }
+    } else if (!state.busy) {
+      const job = state.jobs.find(
+        (j) => j.kind === "generate" && j.status === "running",
+      );
+      if (job) {
+        progress(
+          job.phase === "upscale"
+            ? "生成视频超分"
+            : job.phase === "appearance"
+              ? "人物参考图解析"
+              : "H3 视频生成",
+          job.message,
+          job.percent,
+        );
+        processing.hidden = false;
+      }
+    }
+    $("connection").textContent = "本机服务已连接";
+  } catch (e) {
+    $("connection").textContent = "本地服务未启动 · 浏览模式";
+  } finally {
+    polling = false;
+  }
+}
+async function pollingLoop() {
+  await poll();
+  setTimeout(pollingLoop, 1000);
+}
+$("pauseQueue").onclick = async () => {
+  try {
+    await post("/queue", { paused: !state.paused });
+    await poll();
+    toast(state.paused ? "后续任务已暂停，正在执行的任务会完成" : "队列已恢复");
+  } catch (e) {
+    toast(e.message);
+  }
+};
+function openSettings() {
+  $("defaultMode").value = $("depthMode").value;
+  $("srSetting").value = $("upscale").checked ? "2" : "0";
+  $("settingsDialog").showModal();
+}
+$("settingsOpen").onclick = openSettings;
+$("saveSettings").onclick = async () => {
+  try {
+    const data = {
+      depth_mode: $("defaultMode").value,
+      upscale: $("srSetting").value === "2",
+    };
+    await post("/settings", data);
+    if ($("depthMode").value !== data.depth_mode) {
+      $("depthMode").value = data.depth_mode;
+      if (state.duration) invalidate();
+    }
+    $("upscale").checked = data.upscale;
+    $("settingsDialog").close();
+    update();
+    toast("设置已保存");
+  } catch (e) {
+    $("connection").textContent = "本地服务未启动 · 浏览模式";
+  }
+};
+$("closeTask").onclick = () => $("taskDialog").close();
+$("resolution").onchange = update;
+$("reset").onclick = () => {
+  stopProcessing();
+  state.sourceToken++;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  Object.assign(state, {
+    sourceId: null,
+    depthId: null,
+    analysisId: null,
+    name: "",
+    url: "",
+    duration: 0,
+    start: 0,
+    end: 0,
+    mode: null,
+    people: [],
+    depth: false,
+    analyzed: false,
+    autoPrompt: true,
+  });
+  $("videoEmpty").hidden = false;
+  $("videoLabel").hidden = true;
+  $("sourceMeta").textContent = "等待素材";
+  $("playtime").textContent = "00:00.0 / 00:00.0";
+  $("seek").value = 0;
+  for (const id of ["play", "seek", "inTime", "outTime"]) $(id).disabled = true;
+  sourceView();
+  renderPeople();
+  update();
+  processing.hidden = true;
+};
+(async () => {
+  try {
+    const config = await api("/config");
+    $("depthMode").value = config.settings.depth_mode;
+    $("upscale").checked = config.settings.upscale;
+    const missing = Object.keys(config.models).filter((k) => !config.models[k]);
+    if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
+  } catch (e) {
+    $("connection").textContent = "本地服务未启动 · 浏览模式";
+  }
+  renderPeople();
+  update();
+  pollingLoop();
+})();
+window.addEventListener("message", (e) => {
+  if (e.source !== parent) return;
+  if (e.data?.type === "clone-settings") openSettings();
+  if (e.data?.type === "clone-hidden") {
+    video.pause();
+    depthVideo.pause();
+  }
+});

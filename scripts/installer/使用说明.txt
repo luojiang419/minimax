@@ -1,4 +1,4 @@
-MiniMax H3 0.4.44 Windows x64 离线安装版
+MiniMax H3 0.4.45 Windows x64 离线安装版
 
 安装：将 Setup.exe 和全部 Setup-*.bin 放在同一目录，双击 Setup.exe。
 可以手动选择安装路径。模型文件很大，建议安装在容量足够的固态硬盘。

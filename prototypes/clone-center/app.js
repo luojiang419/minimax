@@ -1,7 +1,9 @@
 const $ = (id) => document.getElementById(id);
 const video = $('video');
-// 持续显示处理进度，不随视频与资产编辑区滚动离开视野。
-document.querySelector('.workspace').insertBefore(document.querySelector('.processing'), document.querySelector('.workspacefoot'));
+// 处理状态叠加在视频画面中央，不占用底部编辑空间。
+const processing = document.querySelector('.processing');
+$('dropzone').append(processing);
+processing.hidden = true;
 const state = { name:'', url:'', duration:0, start:0, end:0, mode:null, people:[], depth:false, analyzed:false, busy:false, epoch:0, jobs:[], paused:false, autoPrompt:true, sample:false, nextId:1 };
 const positionNames = ['左侧','中间','右侧'];
 const positionEn = {'左侧':'left','中间':'center','右侧':'right'};
@@ -10,7 +12,7 @@ const fmt = (n) => `${String(Math.floor(n/60)).padStart(2,'0')}:${(n%60).toFixed
 const validRange = () => state.duration>0 && state.end-state.start>=1 && state.end-state.start<=15.001;
 const escape = (s) => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(message){ $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').hidden=true,3600); }
-function progress(title,detail,value){ $('progressTitle').textContent=title; $('progressDetail').textContent=detail; $('percent').textContent=`${Math.round(value)}%`; $('progress').value=value; }
+function progress(title,detail,value){ $('progressTitle').textContent=title; $('progressDetail').textContent=detail; $('percent').textContent=`${Math.round(value)}%`; $('progress').value=value; processing.hidden=value<=0; }
 function stopProcessing(){ state.epoch++; clearInterval(processTimer); state.busy=false; }
 function invalidate(){ stopProcessing(); state.depth=false; state.analyzed=false; if(state.mode==='multi')state.people=[]; $('depthHint').textContent='复用 SHIYIN 深度视频模块 · 当前配置待提取'; $('pipeDepth').classList.remove('done'); $('pipeVlm').classList.remove('done'); sourceView(); renderPeople(); progress('区间配置已更新','请重新提取当前区间的深度视频，已入队任务不受影响。',0); }
 function update(){
@@ -79,7 +81,7 @@ video.addEventListener('loadedmetadata',()=>{
 });
 video.addEventListener('error',()=>{state.duration=0;state.depth=false;state.people=[];state.mode=null;for(const id of ['play','seek','inTime','outTime'])$(id).disabled=true;renderPeople();update();toast('浏览器无法解码该视频，请使用 H.264 MP4 或 WebM。');});
 video.addEventListener('timeupdate',()=>{$('seek').value=video.currentTime;$('playtime').textContent=`${fmt(video.currentTime)} / ${fmt(state.duration)}`;if(!video.paused&&$('loop').getAttribute('aria-pressed')==='true'&&video.currentTime>=state.end)video.currentTime=state.start;});
-video.onplay=()=>$('play').textContent='暂停';video.onpause=()=>$('play').textContent='播放';
+video.onplay=()=>{$('play').textContent='暂停';if(!state.busy&&!state.jobs.some(j=>['生成中','超分中'].includes(j.status)))processing.hidden=true;};video.onpause=()=>$('play').textContent='播放';
 $('play').onclick=async()=>{if(video.paused){if(video.currentTime<state.start||video.currentTime>=state.end)video.currentTime=state.start;try{await video.play();}catch{toast('播放失败，请检查视频格式。');}}else video.pause();};
 $('seek').oninput=()=>video.currentTime=Number($('seek').value);
 $('loop').onclick=()=>{const on=$('loop').getAttribute('aria-pressed')!=='true';$('loop').setAttribute('aria-pressed',String(on));$('loop').classList.toggle('selected',on);};

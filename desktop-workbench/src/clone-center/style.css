@@ -324,6 +324,12 @@ main {
   color: var(--muted);
   white-space: nowrap;
 }
+.generation-parameters input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 8px 6px 8px 0;
+  vertical-align: middle;
+}
 @media (max-width: 820px) {
   .generation-parameters {
     left: 12px;

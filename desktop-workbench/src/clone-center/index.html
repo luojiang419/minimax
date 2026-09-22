@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-progress-20260923" />
+    <link rel="stylesheet" href="style.css?v=clone-init-20260923" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -93,6 +93,7 @@
             <div><span>输出帧数</span><output id="parameterFrames">-- 帧 · 自动对齐</output></div>
             <label><span>采样步数</span><input id="steps" type="number" min="4" max="50" step="1" value="12" /></label>
             <label><span>Seed</span><input id="seed" inputmode="numeric" placeholder="留空随机" /></label>
+            <label><span>画质提升</span><input id="upscale" type="checkbox" checked />生成后 2× 超分</label>
           </section>
           <div class="editor">
             <div class="videoarea">
@@ -348,6 +349,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-progress-20260923"></script>
+    <script type="module" src="app.js?v=clone-init-20260923"></script>
   </body>
 </html>

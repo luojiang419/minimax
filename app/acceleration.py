@@ -60,6 +60,8 @@ def validate_acceleration_prompt(
         guider = linked_node(inputs.get("guider"))
         require(guider.get("class_type") == "BasicGuider", "采样器未连接 BasicGuider")
         model = linked_node(guider.get("inputs", {}).get("model"))
+        if model.get("class_type") == "MiniMaxCloneDepthControlApply":
+            model = linked_node(model.get("inputs", {}).get("model"))
         if mode in {"sage_attention", "turbo_8step_sage"}:
             require(model.get("class_type") == SAGE_ATTENTION_NODE_CLASS, "组合模式缺少 SageAttention")
             require(model.get("inputs", {}).get("sage_attention") == "auto", "SageAttention 未启用")

@@ -37,6 +37,7 @@ JOB_COLUMNS = (
     "acceleration_mode",
     "nsfw_enabled",
     "nsfw_profile",
+    "depth_control",
 )
 
 
@@ -255,6 +256,8 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN nsfw_profile TEXT")
             if "reference_audios_json" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN reference_audios_json TEXT NOT NULL DEFAULT '[]'")
+            if "depth_control" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN depth_control INTEGER NOT NULL DEFAULT 0")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -307,6 +310,7 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_text(job.get("acceleration_mode")),
         _optional_bool_int(job.get("nsfw_enabled")),
         _optional_text(job.get("nsfw_profile")),
+        int(bool(job.get("depth_control", False))),
     )
 
 
@@ -336,6 +340,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "acceleration_mode": row["acceleration_mode"],
         "nsfw_enabled": None if row["nsfw_enabled"] is None else bool(row["nsfw_enabled"]),
         "nsfw_profile": row["nsfw_profile"],
+        "depth_control": bool(row["depth_control"]),
     }
 
 

@@ -1,5 +1,7 @@
 # 第三方组件与模型来源
 
+克隆结构控制节点：ComfyUI-H3-FunControl，https://github.com/wyzborrero/ComfyUI-H3-FunControl ，Apache-2.0；固定源码与本地修改说明位于 third_party/h3-fun-control。控制权重来源：https://huggingface.co/Kijai/MiniMax-H3-experimental ，原始模型：https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union ，适用 MiniMax-H3 Community License。权重校验值见 app/clone_control_runtime.py。
+
 本离线包保留 ComfyUI、custom_nodes、Python、FFmpeg 及各 Python 包自带的许可文件和源码。依赖版本见 runtime/requirements-lock.txt；源码版本见 runtime/source-revisions.json。
 
 - ComfyUI：vendor/ComfyUI/LICENSE（GPL-3.0），源码 https://github.com/Comfy-Org/ComfyUI

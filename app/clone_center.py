@@ -22,6 +22,7 @@ from uuid import uuid4
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
+from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
 from .config import (
     COMFY_DIR,
     COMFY_INPUT_DIR,
@@ -33,7 +34,6 @@ from .config import (
 from .h3_workflow import RESOLUTION_PRESETS
 from .process_lock import InterProcessLock
 from .worker_lifetime import WorkerLifetime
-from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
 
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 GPU_LOCK = OUTPUT_DIR / "runtime/clone-gpu.lock"
@@ -96,18 +96,25 @@ def validate_interval(start, end, duration):
     return start, end
 
 
-def prompt_for(people, duration, depth_mode, observations=None, scene_description=""):
+def prompt_for(
+    people,
+    duration,
+    depth_mode,
+    observations=None,
+    scene_description="",
+    motion_observations=None,
+):
     definitions = []
     retention = []
     appearance = []
     picture = 1
     for i, p in enumerate(people, 1):
         tags = []
-        for _ in p["images"]:
+        for _ in p.get("prepared_images", p["images"]):
             tags.append(f"<Picture {picture}>")
             picture += 1
         definitions.append(
-            f"<Subject {i}> is the character whose appearance and clothing are defined by {', '.join(tags)}. Initial screen position: {p['position']}. Reference track: {p.get('track_id', i)}."
+            f"<Subject {i}> is ONE character whose appearance and clothing are defined by {', '.join(tags)}. All assigned pictures and all views within them depict the SAME individual, never separate cast members. Use these views only for identity and clothing. Initial screen position: {p['position']}. Reference track: {p.get('track_id', i)}."
         )
         if p.get("description"):
             definitions[-1] += (
@@ -125,7 +132,7 @@ def prompt_for(people, duration, depth_mode, observations=None, scene_descriptio
         + (
             " together with environment geometry."
             if depth_mode == "professional"
-            else "; use character motion without copying the original background."
+            else "; preserve screen positions, subject scale, framing, depth ordering and camera trajectory."
         )
     )
     if depth_mode == "professional":
@@ -148,7 +155,7 @@ def prompt_for(people, duration, depth_mode, observations=None, scene_descriptio
                 f"At {float(f['time']):.2f} seconds, " + "; ".join(actions) + "."
             )
     detail = (
-        f"[Shot 1] At 00:00.000, establish {', '.join(appearance)}. Map each character to the corresponding tracked person in <Video 1>. Throughout 0.00 to {duration:.2f} seconds, reproduce the visible body orientation, joint motion, weight shifts, physical contact and action timing of the assigned track. Maintain stable identity when people cross, overlap, leave or re-enter the frame; never swap identities merely because left and right positions change. Keep natural anatomy and coherent occlusion. Preserve the camera trajectory and action rhythm of the selected reference without introducing additional cuts or unrelated actions. "
+        f"[Shot 1] Begin at the exact opening composition of <Video 1>, with {', '.join(appearance)}. Map each character to the corresponding tracked person in <Video 1>. Throughout 0.00 to {duration:.2f} seconds, reproduce the visible body orientation, joint motion, weight shifts, physical contact and action timing of the assigned track. Maintain stable identity when people cross, overlap, leave or re-enter the frame; never swap identities merely because left and right positions change. Keep natural anatomy and coherent occlusion. Preserve every source cut at its original timestamp, including the new framing and pose after each cut. Match subject size and screen coordinates, camera trajectory and action rhythm at each corresponding time. "
         + (
             "Preserve the depth-defined scene geometry with plausible consistent surface appearance."
             if depth_mode == "professional"
@@ -159,11 +166,22 @@ def prompt_for(people, duration, depth_mode, observations=None, scene_descriptio
         + f" End in the final reference pose at {duration:.2f} seconds."
     )
     detail = (
-        f"Show exactly {len(people)} person(s) in one continuous camera view. Each target character appears once only. Do not show a comparison, collage, duplicate, extra bystander, or the standing reference-photo pose. Reference pictures supply appearance and clothing only; every pose and action comes from <Video 1>. "
+        f"Show exactly {len(people)} person(s) per frame, following the shot structure of <Video 1>. Each target character appears once only. Do not show a comparison, collage, duplicate, extra bystander, or the standing reference-photo pose. Reference pictures supply appearance and clothing only; every pose and action comes from <Video 1>. "
         + detail
     )
     if depth_mode == "professional":
         detail += f" Throughout the shot, render <Subject {len(people) + 1}> in full natural color. <Video 1> is a structural guide, never a visible style reference. Do not output a depth map or grayscale background."
+    if motion_observations:
+        detail += "\nSource-aligned visual timeline (all people use their assigned target identity and clothing):\n"
+        shot = 1
+        for observation in motion_observations:
+            seconds = float(observation["time"])
+            if observation.get("cut"):
+                shot += 1
+                prefix = f"[Shot {shot}] At {int(seconds // 60):02d}:{seconds % 60:06.3f}, preserve the source cut. "
+            else:
+                prefix = f"At {seconds:.3f} seconds, "
+            detail += prefix + observation["description"] + "\n"
     return "\n\n".join(
         [
             "subject_definitions\n" + "\n".join(definitions),
@@ -258,10 +276,9 @@ class CloneManager:
             if not isinstance(payload.get("remove_background", False), bool):
                 raise ValueError("人物遮罩开关必须为布尔值")
             # 人像复刻是生成意图，不等于强制对深度图进行人物抠像。
-            payload["remove_background"] = (
-                payload["depth_mode"] == "portrait"
-                and payload.get("remove_background", False)
-            )
+            payload["remove_background"] = payload[
+                "depth_mode"
+            ] == "portrait" and payload.get("remove_background", False)
         elif kind == "analyze":
             d = self.get(payload.get("depth_id"))
             if d["kind"] != "depth" or d["status"] != "done":
@@ -341,6 +358,7 @@ class CloneManager:
                 "duration": d["result"]["duration"],
                 "resolution": p.get("resolution"),
                 "steps": p.get("steps", 12),
+                "seed": p.get("seed"),
                 "reference_images": ["validation.png"],
             }
         )
@@ -451,10 +469,16 @@ class CloneManager:
             }
             if t["kind"] == "depth":
                 model = p.get("depth_model", "small")
-                self.update(id, phase="preparing", percent=0, message="正在准备深度模型与运行时")
+                self.update(
+                    id, phase="preparing", percent=0, message="正在准备深度模型与运行时"
+                )
                 runtime = prepare_depth(
-                    ROOT_DIR, model, p.get("remove_background", False),
-                    emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                    ROOT_DIR,
+                    model,
+                    p.get("remove_background", False),
+                    emit=lambda percent, message: self.update(
+                        id, percent=percent, message=message
+                    ),
                     canceled=lambda: self.canceled(id),
                 )
                 env = runtime["env"]
@@ -463,7 +487,12 @@ class CloneManager:
                 start, end = validate_interval(p["start"], p["end"], a["duration"])
                 count = math.floor((end - start) * 24 + 1e-6)
                 clip = directory / "clip.mp4"
-                self.update(id, phase="depth", percent=1, message="正在原分辨率无损裁切并对齐24 FPS")
+                self.update(
+                    id,
+                    phase="depth",
+                    percent=1,
+                    message="正在原分辨率无损裁切并对齐24 FPS",
+                )
                 self.run_command(
                     id,
                     [
@@ -503,7 +532,8 @@ class CloneManager:
                     "-1",
                     "--extraction-mode",
                     "person"
-                    if p["depth_mode"] == "portrait" and p.get("remove_background", False)
+                    if p["depth_mode"] == "portrait"
+                    and p.get("remove_background", False)
                     else "professional",
                 ]
                 metadata = self.gpu_work(id, lambda: self.run_command(id, command, env))
@@ -545,6 +575,39 @@ class CloneManager:
                 d = self.get(p["depth_id"])
                 paths = []
                 self.update(id, diffusion_model=REFERENCE_DIFFUSION_MODEL)
+                from .clone_control_runtime import prepare_control
+                from .clone_references import prepare_reference
+
+                self.update(id, phase="prepare", message="正在核验深度结构控制模型")
+                prepare_control(ROOT_DIR)
+                self.jobs._comfy.ensure_running()
+                node_info = self.jobs._comfy._get_json(
+                    "/object_info/MiniMaxCloneDepthControlApply"
+                )
+                if "MiniMaxCloneDepthControlApply" not in node_info:
+                    raise RuntimeError(
+                        "深度结构控制节点已部署，请重启本机生成服务后重试"
+                    )
+
+                for person_index, person in enumerate(p["people"]):
+                    prepared = []
+                    for image_index, aid in enumerate(person["images"]):
+                        asset = self.asset(aid, "image")
+                        if p.get("auto_prompt"):
+                            prepared.extend(
+                                prepare_reference(
+                                    self.folder(aid) / asset["file"],
+                                    directory / "references",
+                                    f"person-{person_index + 1}-{image_index + 1}",
+                                )
+                            )
+                        else:
+                            prepared.append(self.folder(aid) / asset["file"])
+                    person["prepared_images"] = [str(path) for path in prepared]
+                if sum(len(person["prepared_images"]) for person in p["people"]) > 9:
+                    raise ValueError(
+                        "拆分三视图后超过9张参考图，请减少每个人物的重复参考图"
+                    )
                 if p.get("auto_prompt"):
                     self.update(
                         id,
@@ -560,6 +623,9 @@ class CloneManager:
                         json.dumps(
                             {
                                 "reference_images": images,
+                                "motion_source": str(
+                                    self.folder(p["depth_id"]) / "clip.mp4"
+                                ),
                                 "scene_source": str(
                                     self.folder(p["depth_id"]) / "clip.mp4"
                                 )
@@ -604,20 +670,40 @@ class CloneManager:
                         d["request"]["depth_mode"],
                         observations,
                         appearance.get("scene_description", ""),
+                        appearance.get("motion_observations", []),
                     )
                     self.update(id, request=p)
                 references = COMFY_INPUT_DIR / "h3_refs"
                 references.mkdir(parents=True, exist_ok=True)
                 for person in p["people"]:
-                    for aid in person["images"]:
-                        a = self.asset(aid, "image")
+                    for prepared in person["prepared_images"]:
                         name = f"clone-{id}-{len(paths) + 1}.png"
-                        shutil.copy2(self.folder(aid) / a["file"], references / name)
+                        shutil.copy2(prepared, references / name)
                         paths.append("h3_refs/" + name)
                 depth_name = f"clone-{id}-depth.mp4"
-                shutil.copy2(
-                    self.folder(p["depth_id"]) / "depth/depth-preview.mp4",
-                    references / depth_name,
+                from .h3_workflow import duration_to_frame_length
+
+                width, height = RESOLUTION_PRESETS[
+                    p.get("resolution", "0.2MP 16:9 - 608x352")
+                ]
+                self.run_command(
+                    id,
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-y",
+                        "-i",
+                        str(self.folder(p["depth_id"]) / "depth/depth-preview.mp4"),
+                        "-vf",
+                        f"scale={width}:{height},tpad=stop_mode=clone:stop_duration=1",
+                        "-frames:v",
+                        str(duration_to_frame_length(d["result"]["duration"])),
+                        "-an",
+                        "-crf",
+                        "0",
+                        str(references / depth_name),
+                    ],
                 )
                 videos = ["h3_refs/" + depth_name]
                 data = self.archive(
@@ -627,8 +713,10 @@ class CloneManager:
                         "duration": d["result"]["duration"],
                         "resolution": p.get("resolution", "0.2MP 16:9 - 608x352"),
                         "steps": p.get("steps", 12),
+                        "seed": p.get("seed"),
                         "reference_images": paths,
                         "reference_videos": videos,
+                        "depth_control": True,
                     }
                 )
                 job = self.jobs.create(data)

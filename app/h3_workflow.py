@@ -87,6 +87,7 @@ class H3Request:
     reference_images: tuple[str, ...] = ()
     reference_videos: tuple[str, ...] = ()
     reference_audios: tuple[str, ...] = ()
+    depth_control: bool = False
 
 
 def duration_to_frame_length(duration: float) -> int:
@@ -125,6 +126,11 @@ def sanitize_request(data: dict) -> H3Request:
     reference_images = _optional_image_names(data.get("reference_images"))
     reference_videos = _optional_video_names(data.get("reference_videos"))
     reference_audios = _optional_audio_names(data.get("reference_audios"))
+    depth_control = data.get("depth_control", False)
+    if not isinstance(depth_control, bool):
+        raise ValueError("深度结构控制开关必须为布尔值")  # noqa: TRY004 - API以ValueError返回400
+    if depth_control and (mode != "references" or not reference_videos):
+        raise ValueError("深度结构控制需要Ref2VA及对齐后的深度视频")
     if mode == "references" and not reference_images and not reference_videos and not reference_audios:
         raise ValueError("多参考模式至少需要上传 1 个参考图片或参考视频，也可上传参考音频")
     if len(reference_images) > 9:
@@ -146,6 +152,7 @@ def sanitize_request(data: dict) -> H3Request:
         reference_images=reference_images,
         reference_videos=reference_videos,
         reference_audios=reference_audios,
+        depth_control=depth_control,
     )
 
 
@@ -438,6 +445,21 @@ def build_prompt(
                 "inputs": {"audio": audio_name},
             }
             prompt["104"]["inputs"][f"ref_audios.ref_audio_{index}"] = [node_id, 0]
+        if req.depth_control:
+            prompt["501"] = {
+                "class_type": "MiniMaxCloneDepthControlLoader",
+                "inputs": {"control_net_name": "minimax_h3_fun_controlnet_union_pruned_bf16.safetensors"},
+            }
+            prompt["502"] = {
+                "class_type": "MiniMaxCloneDepthControlApply",
+                "inputs": {
+                    "model": prompt["16"]["inputs"]["model"],
+                    "control_net": ["501", 0], "vae": ["11", 0],
+                    "control_video": ["311", 0], "strength": 1.0,
+                    "start_percent": 0.0, "end_percent": 1.0,
+                },
+            }
+            prompt["16"]["inputs"]["model"] = ["502", 0]
     else:
         prompt["104"] = {
             "class_type": "MiniMaxH3ImageToVideo",

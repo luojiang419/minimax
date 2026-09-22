@@ -41,6 +41,7 @@ class Job:
     reference_images: tuple[str, ...] = ()
     reference_videos: tuple[str, ...] = ()
     reference_audios: tuple[str, ...] = ()
+    depth_control: bool = False
     acceleration_mode: str | None = None
     nsfw_enabled: bool | None = None
     nsfw_profile: str | None = None
@@ -108,6 +109,7 @@ class JobManager:
             reference_images=req.reference_images,
             reference_videos=req.reference_videos,
             reference_audios=req.reference_audios,
+            depth_control=req.depth_control,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,

@@ -35,11 +35,12 @@ def main() -> None:
         copy_tree(ROOT / name, stage / name)
     copy_tree(ROOT / 'tools/clone_depth', stage / 'tools/clone_depth')
     copy_tree(ROOT / 'third_party/video-depth-anything', stage / 'third_party/video-depth-anything')
+    copy_tree(ROOT / 'third_party/h3-fun-control', stage / 'third_party/h3-fun-control')
     for name in ('models/clone', 'vendor/clone-llama'):
         if (ROOT / name).is_dir():
             copy_tree(ROOT / name, stage / name)
     (stage / "scripts").mkdir()
-    for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json'):
+    for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json'):
         shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
     shutil.copy2(ROOT / 'requirements-clone.txt', stage / 'requirements-clone.txt')
     shutil.copy2(ROOT / "scripts/start_web.ps1", stage / "scripts/start_web.ps1")
@@ -51,6 +52,10 @@ def main() -> None:
     comfy = ROOT / "vendor/ComfyUI"
     target = stage / "vendor/ComfyUI"
     target.mkdir(parents=True)
+    control_model = comfy / 'models/controlnet/minimax_h3_fun_controlnet_union_pruned_bf16.safetensors'
+    if control_model.is_file():
+        (target / 'models/controlnet').mkdir(parents=True)
+        shutil.copy2(control_model, target / 'models/controlnet' / control_model.name)
     omitted = EXCLUDED | {"input", "output", "user", "temp", "models", "tests", "tests-unit", ".ci"}
     for path in comfy.iterdir():
         if path.name in omitted or path.name.startswith(".env"):

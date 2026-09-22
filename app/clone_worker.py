@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -88,6 +89,11 @@ def frames(source, folder):
     for t, p in samples:
         if not result or t - result[-1][0] > 0.12:
             result.append((t, p))
+        elif p.name.startswith("scene-") and not result[-1][1].name.startswith(
+            "scene-"
+        ):
+            # 真正切镜时间优先，不能被邻近均匀采样帧覆盖。
+            result[-1] = (t, p)
     if not result:
         raise ValueError("无法从裁切视频提取关键帧")
     return result
@@ -103,8 +109,33 @@ def request(url, body=None, timeout=120):
         return json.load(r)
 
 
+def motion_description(parsed):
+    """只接收运动/空间字段，阻止源人物外观覆盖目标身份。"""
+    appearance = re.compile(
+        r"\b(hair|haired|wear\w*|cloth\w*|shirt|jacket|jeans|dress|outfit|attire|blond\w*|brunette)\b",
+        re.IGNORECASE,
+    )
+    pieces = []
+    for person in parsed.get("people", []):
+        fields = []
+        for key in ("orientation", "screen_position", "pose", "gaze"):
+            value = str(person.get(key, "")).strip()[:250]
+            if value and not appearance.search(value):
+                fields.append(f"{key}: {value}")
+        if fields:
+            pieces.append("Person: " + "; ".join(fields) + ".")
+    # 稀疏静帧无法可靠推断运镜，Qwen也会误判全身/中景；画框与运镜由
+    # 逐帧深度控制保留，不能让这些猜测覆盖空间条件。
+    for key in ("environment",):
+        value = str(parsed.get(key, "")).strip()[:700]
+        if value and not appearance.search(value):
+            pieces.append(f"{key}: {value}.")
+    return " ".join(pieces)
+
+
 def analyze(task):
     reference_mode = bool(task.get("reference_images"))
+    motion_start = None
     if reference_mode:
         from PIL import Image, ImageOps
 
@@ -130,6 +161,14 @@ def analyze(task):
             scene_path = Path(task["directory"]) / "scene.jpg"
             cv2.imwrite(str(scene_path), scene)
             samples.append((len(samples), scene_path))
+        if task.get("motion_source"):
+            motion_start = len(samples)
+            samples.extend(
+                frames(
+                    Path(task["motion_source"]),
+                    Path(task["directory"]) / "motion-frames",
+                )
+            )
     else:
         samples = frames(Path(task["source"]), Path(task["directory"]) / "frames")
     emit(
@@ -164,6 +203,7 @@ def analyze(task):
     people = {}
     scene_description = ""
     observations = []
+    motion_observations = []
     with log.open("w", encoding="utf-8") as output:
         process = subprocess.Popen(
             cmd, stdout=output, stderr=subprocess.STDOUT, creationflags=FLAGS
@@ -198,14 +238,17 @@ def analyze(task):
                     + json.dumps(list(people.values()))
                 )
                 if reference_mode:
-                    prompt = 'Describe the single main person in image 2 only, not image 1. Give a concrete English appearance description with hair, face, visible clothing colors and garment types, build and shoes. Return ONLY JSON: {"people":[{"id":1,"position":"center","description":"appearance and clothing only in one sentence","action":""}]}. Do not describe pose, posture, standing, actions, background or composition. This is an identity and clothing description for a replacement character, not an action reference.'
+                    prompt = 'Describe the single main person in image 2 only, not image 1. Multiple views in a character sheet are the SAME person. Give a concrete English appearance description with hair, face, visible clothing colors, materials, garment types, neckline, whether fasteners/buttons are closed or open, sleeve length, build and shoes. Return ONLY JSON: {"people":[{"id":1,"position":"center","description":"appearance and clothing only in one sentence","action":""}]}. Do not describe pose, posture, standing, actions, background or composition. This is an identity and clothing description for a replacement character, not an action reference.'
                 is_scene = (
                     reference_mode
                     and task.get("scene_source")
-                    and i == len(samples) - 1
+                    and i == len(task["reference_images"])
                 )
+                is_motion = motion_start is not None and i >= motion_start
                 if is_scene:
                     prompt = 'Describe only the environment in image 2: background, props, their colors/materials, lighting and camera framing. Exclude all people and human appearance. Return ONLY JSON: {"people":[],"scene_description":"a detailed English environment description"}.'
+                if is_motion:
+                    prompt = 'Image 1 is the opening source-video frame, image 2 is the current source-video frame. Extract spatial and action facts from image 2. Return ONLY JSON: {"people":[{"orientation":"front, back or side relative to camera","screen_position":"left, center or right","framing":"close, medium or full-body","pose":"limb positions and action only","gaze":"gaze direction only"}],"environment":"environment, props, colors and spatial relationships; exclude people","camera":"supported framing or viewpoint changes only"}. NEVER include hair, face, identity, clothing, garment or appearance descriptions in ANY field. All people will have new identities. When both images are the same do not infer a stationary camera or absence of motion. Describe only visible facts.'
                 image = base64.b64encode(path.read_bytes()).decode()
                 body = {
                     "messages": [
@@ -216,7 +259,14 @@ def analyze(task):
                                 {
                                     "type": "image_url",
                                     "image_url": {
-                                        "url": "data:image/jpeg;base64," + anchor
+                                        "url": "data:image/jpeg;base64,"
+                                        + (
+                                            base64.b64encode(
+                                                samples[motion_start][1].read_bytes()
+                                            ).decode()
+                                            if is_motion
+                                            else anchor
+                                        )
                                     },
                                 },
                                 {
@@ -235,6 +285,18 @@ def analyze(task):
                 result = request(url + "/v1/chat/completions", body, timeout=240)
                 text = result["choices"][0]["message"]["content"]
                 parsed = json.loads(text[text.index("{") : text.rindex("}") + 1])
+                if is_motion:
+                    description = motion_description(parsed)
+                    if not description:
+                        raise ValueError("源视频构图解析没有返回有效描述")
+                    motion_observations.append(
+                        {
+                            "time": timestamp,
+                            "description": description[:1400],
+                            "cut": path.name.startswith("scene-"),
+                        }
+                    )
+                    continue
                 if is_scene:
                     scene_description = str(parsed.get("scene_description", ""))[:1500]
                     if not scene_description:
@@ -277,6 +339,7 @@ def analyze(task):
         "model": "Qwen3-VL-4B Q4_K_M",
         "needs_review": True,
         "scene_description": scene_description,
+        "motion_observations": motion_observations,
     }
 
 

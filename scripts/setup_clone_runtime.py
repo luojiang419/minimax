@@ -141,6 +141,10 @@ def main():
         if path.stat().st_size != expected["size"] or digest != expected["sha256"]:
             raise ValueError("模型校验失败：" + name)
     print("所有模型SHA-256与大小校验通过", flush=True)
+    sys.path.insert(0, str(ROOT))
+    from app.clone_control_runtime import prepare_control
+
+    prepare_control(ROOT)
     if args.with_h3_reference:
         from download_clone_reference_model import main as install_reference
 

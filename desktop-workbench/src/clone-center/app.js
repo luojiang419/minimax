@@ -50,6 +50,7 @@ const state = {
   autoPrompt: true,
   sample: false,
   nextId: 1,
+  pollFailures: 0,
 };
 const positionNames = ["左侧", "中间", "右侧"];
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
@@ -871,6 +872,7 @@ async function poll() {
   polling = true;
   try {
     const response = await api("/tasks");
+    state.pollFailures = 0;
     state.jobs = response.items;
     state.paused = response.paused;
     $("pauseQueue").textContent = state.paused ? "恢复队列" : "暂停队列";
@@ -881,7 +883,17 @@ async function poll() {
       previousQueue = signature;
       renderQueue();
     }
-    const pending = state.pending;
+    let pending = state.pending;
+    if (!pending) {
+      const activeTask = state.jobs.find(
+        (job) => ["depth", "analyze"].includes(job.kind) && ["queued", "running"].includes(job.status),
+      );
+      if (activeTask) {
+        pending = { id: activeTask.id, kind: activeTask.kind, epoch: state.epoch };
+        state.pending = pending;
+        state.busy = true;
+      }
+    }
     const task = pending && state.jobs.find((t) => t.id === pending.id);
     if (task && pending.epoch === state.epoch) {
       progress(
@@ -919,6 +931,7 @@ async function poll() {
           }
         } else toast(task.message);
         update();
+        processing.hidden = true;
       }
     } else if (!state.busy) {
       const job = state.jobs.find(
@@ -939,7 +952,15 @@ async function poll() {
     }
     $("connection").textContent = "本机服务已连接";
   } catch (e) {
+    state.pollFailures += 1;
     $("connection").textContent = "本地服务未启动 · 浏览模式";
+    if (state.pollFailures >= 3 && (state.pending || state.busy)) {
+      state.pending = null;
+      state.busy = false;
+      processing.hidden = true;
+      update();
+      toast("本地服务连接已断开，任务状态恢复后会自动刷新。");
+    }
   } finally {
     polling = false;
   }

@@ -8,7 +8,7 @@
   #define OutputPath "E:\MinimaxH3"
 #endif
 #ifndef SetupVersion
-  #define SetupVersion "0.4.47"
+  #define SetupVersion "0.4.48"
 #endif
 
 [Setup]

@@ -6,7 +6,10 @@ const API = location.hostname === "127.0.0.1" && location.port === "7860"
   ? location.origin
   : "http://127.0.0.1:7860";
 const api = async (path, options = {}) => {
-  const r = await fetch(API + "/api/clone" + path, options);
+  const r = await fetch(API + "/api/clone" + path, {
+    cache: "no-store",
+    ...options,
+  });
   const data = await r.json();
   if (!r.ok) throw Error(data.detail || "服务请求失败");
   return data;
@@ -85,6 +88,11 @@ function progress(title, detail, value) {
   $("progressDetail").textContent = detail;
   $("percent").textContent = `${Math.round(percent)}%`;
   $("progress").value = percent;
+}
+function taskDetail(task) {
+  const message = String(task.message || "").trim();
+  if (message) return message;
+  return task.status === "queued" ? "正在等待执行器启动" : "正在同步任务状态";
 }
 function stopProcessing() {
   state.epoch++;
@@ -877,7 +885,7 @@ async function poll() {
   if (polling) return;
   polling = true;
   try {
-    const response = await api("/tasks");
+    const response = await api(`/tasks?refresh=${Date.now()}`);
     state.pollFailures = 0;
     state.jobs = response.items;
     state.paused = response.paused;
@@ -904,11 +912,18 @@ async function poll() {
         state.busy = true;
       }
     }
-    const task = pending && state.jobs.find((t) => t.id === pending.id);
+    let task = pending && state.jobs.find((t) => t.id === pending.id);
+    if (pending) {
+      try {
+        task = await api(`/tasks/${pending.id}?refresh=${Date.now()}`);
+      } catch {
+        // The list snapshot remains usable while a task detail request retries.
+      }
+    }
     if (task) {
       progress(
         task.kind === "depth" ? "深度视频提取" : "Qwen 人物解析",
-        task.message,
+        taskDetail(task),
         task.percent,
       );
       processing.hidden = false;

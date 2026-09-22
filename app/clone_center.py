@@ -20,7 +20,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .config import (
     COMFY_DIR,
@@ -716,6 +716,12 @@ def install_routes(app, jobs, archive):
         except (ValueError, TypeError, KeyError) as e:
             raise HTTPException(400, str(e)) from e
 
+    def task_response(data):
+        return JSONResponse(
+            data,
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
+
     @router.get("/config")
     def config():
         files = {
@@ -829,14 +835,14 @@ def install_routes(app, jobs, archive):
     @router.get("/tasks")
     def tasks():
         with manager.lock:
-            return {
+            return task_response({
                 "items": sorted(
                     copy.deepcopy(list(manager.tasks.values())),
                     key=lambda x: x["created_at"],
                     reverse=True,
                 ),
                 "paused": manager.paused,
-            }
+            })
 
     @router.post("/tasks/{kind}")
     def create(kind: str, data: dict):
@@ -849,7 +855,7 @@ def install_routes(app, jobs, archive):
 
     @router.get("/tasks/{id}")
     def task(id: str):
-        return action(lambda: manager.get(id))
+        return task_response(action(lambda: manager.get(id)))
 
     @router.delete("/tasks/{id}")
     def cancel(id: str):

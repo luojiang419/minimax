@@ -30,6 +30,7 @@ from .config import (
     ROOT_DIR,
     WEB_OUTPUT_DIR,
 )
+from .h3_workflow import RESOLUTION_PRESETS
 from .process_lock import InterProcessLock
 from .worker_lifetime import WorkerLifetime
 
@@ -38,6 +39,14 @@ GPU_LOCK = OUTPUT_DIR / "runtime/clone-gpu.lock"
 CLONE_ROOT = OUTPUT_DIR / "clone"
 FINAL = {"done", "error", "canceled"}
 LOGGER = logging.getLogger(__name__)
+CLONE_RESOLUTIONS = tuple(RESOLUTION_PRESETS)
+DEFAULT_CLONE_SETTINGS = {
+    "depth_mode": "portrait",
+    "resolution": "0.2MP 16:9 - 608x352",
+    "upscale": True,
+    "steps": 12,
+    "seed": "",
+}
 
 
 def probe(path):
@@ -720,12 +729,18 @@ def install_routes(app, jobs, archive):
             "llama": ROOT_DIR / "vendor/clone-llama/llama-server.exe",
             "upscale": ROOT_DIR / "models/clone/upscale/RealESRGAN_x2plus.pth",
         }
-        settings = manager.settings_path
+        settings = DEFAULT_CLONE_SETTINGS.copy()
+        if manager.settings_path.exists():
+            try:
+                stored = json.loads(manager.settings_path.read_text(encoding="utf-8"))
+                if isinstance(stored, dict):
+                    settings.update({key: stored[key] for key in settings if key in stored})
+            except (OSError, ValueError):
+                pass
         return {
             "models": {k: p.is_file() for k, p in files.items()},
-            "settings": json.loads(settings.read_text())
-            if settings.exists()
-            else {"depth_mode": "portrait", "upscale": True},
+            "settings": settings,
+            "resolutions": list(CLONE_RESOLUTIONS),
             "min_duration": 2,
             "max_duration": 15,
             "max_images": 9,
@@ -733,13 +748,28 @@ def install_routes(app, jobs, archive):
 
     @router.post("/settings")
     def settings(data: dict):
-        if data.get("depth_mode") not in ("portrait", "professional") or not isinstance(
-            data.get("upscale"), bool
+        if (
+            data.get("depth_mode") not in ("portrait", "professional")
+            or data.get("resolution") not in CLONE_RESOLUTIONS
+            or not isinstance(data.get("upscale"), bool)
+            or not isinstance(data.get("steps"), int)
+            or not 4 <= data["steps"] <= 50
+            or not isinstance(data.get("seed"), str)
+            or (data["seed"] and (not data["seed"].isdigit() or int(data["seed"]) < 0))
         ):
             raise HTTPException(400, "设置无效")
         manager.settings_path.parent.mkdir(parents=True, exist_ok=True)
         manager.settings_path.write_text(
-            json.dumps({"depth_mode": data["depth_mode"], "upscale": data["upscale"]}),
+            json.dumps(
+                {
+                    "depth_mode": data["depth_mode"],
+                    "resolution": data["resolution"],
+                    "upscale": data["upscale"],
+                    "steps": data["steps"],
+                    "seed": data["seed"],
+                },
+                ensure_ascii=False,
+            ),
             encoding="utf-8",
         )
         return {"ok": True}

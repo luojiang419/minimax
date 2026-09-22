@@ -70,6 +70,7 @@ function showPage(name) {
   if (!["overview", "workbench", "clone", "works", "settings"].includes(name)) name = "overview";
   const changed = runtime.page !== name;
   runtime.page = name;
+  qs(".app").classList.toggle("show-overview-titlebar", name === "overview");
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame();
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');

@@ -69,18 +69,9 @@
           </section>
           <section class="step">
             <div class="stephead">
-              <span class="num">4</span><strong>配置人物并复刻</strong>
+              <span class="num">4</span><strong>人物参考配置</strong>
             </div>
-            <p>为右侧每个人物添加参考图，提示词与素材引用自动安排。</p>
-            <label class="field"
-              >生成分辨率<select id="resolution">
-                <option value="0.2MP 16:9 - 608x352">608 × 352 · 低显存</option>
-                <option value="0.8MP 16:9 - 1216x672">1216 × 672 · 高清</option>
-              </select></label
-            ><label class="toggle"
-              ><input id="upscale" type="checkbox" checked /> 完成后超分至
-              2×</label
-            ><small>分阶段释放模型 · Real-ESRGAN分块超分</small>
+            <p>为右侧人物添加参考图；提示词与素材引用会自动规划。</p>
           </section>
           <button id="settingsOpen" class="wide settingslink">
             深度视频与模型设置
@@ -91,10 +82,18 @@
             <div class="tabs">
               <button id="sourceTab" class="active">源视频</button
               ><button id="depthTab">深度视频</button
-              ><button id="resultTab" hidden>生成结果</button>
+              ><button id="resultTab" hidden>生成结果</button
+              ><button id="parametersToggle" class="parameters-toggle" type="button" aria-expanded="false" aria-controls="generationParameters">生成参数</button>
             </div>
             <span id="sourceMeta" class="muted">等待素材</span>
           </div>
+          <section id="generationParameters" class="generation-parameters" hidden aria-label="生成参数配置">
+            <label><span>分辨率预设</span><select id="resolution"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option></select></label>
+            <div><span>时长</span><output id="parameterDuration">-- 秒</output></div>
+            <div><span>输出帧数</span><output id="parameterFrames">-- 帧 · 自动对齐</output></div>
+            <label><span>采样步数</span><input id="steps" type="number" min="4" max="50" step="1" value="12" /></label>
+            <label><span>Seed</span><input id="seed" inputmode="numeric" placeholder="留空随机" /></label>
+          </section>
           <div class="editor">
             <div class="videoarea">
               <div class="viewport" id="dropzone">

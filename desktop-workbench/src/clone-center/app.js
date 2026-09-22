@@ -110,6 +110,7 @@ function invalidate() {
 }
 function update() {
   const length = state.end - state.start;
+  syncGenerationParameters(length);
   $("filename").textContent = state.name || "尚未添加视频";
   $("peopleMode").disabled = !state.duration;
   $("peopleMode").textContent =
@@ -194,6 +195,13 @@ function update() {
   $("promptState").textContent = state.autoPrompt
     ? "自动模式 · 素材与位置变化时同步更新"
     : "手动模式 · 素材变化后请核对引用，或恢复自动模板";
+}
+function syncGenerationParameters(length) {
+  const duration = Math.max(0, length);
+  const frames = Math.max(5, Math.round(duration * 24));
+  const alignedFrames = frames + ((5 - (frames % 17) + 17) % 17);
+  $("parameterDuration").textContent = duration ? `${duration.toFixed(1)} 秒` : "-- 秒";
+  $("parameterFrames").textContent = duration ? `${alignedFrames} 帧 · 自动对齐` : "-- 帧 · 自动对齐";
 }
 function makePrompt() {
   if (!state.people.length) return "";
@@ -518,6 +526,7 @@ $("single").onclick = () => chooseMode("single");
 $("multi").onclick = () => chooseMode("multi");
 $("depthMode").onchange = () => {
   if (state.duration) invalidate();
+  persistGenerationSettings();
   update();
 };
 async function startProcess(kind) {
@@ -603,7 +612,22 @@ $("restorePrompt").onclick = () => {
   state.autoPrompt = true;
   update();
 };
-$("upscale").onchange = update;
+async function persistGenerationSettings() {
+  try {
+    await post("/settings", {
+      depth_mode: $("depthMode").value,
+      resolution: $("resolution").value,
+      upscale: $("upscale").checked,
+      steps: Number($("steps").value),
+      seed: $("seed").value.trim(),
+    });
+  } catch {
+    // 离线浏览模式不写入，服务恢复后再次调整即可保存。
+  }
+}
+$("upscale").onchange = () => { persistGenerationSettings(); update(); };
+$("steps").onchange = persistGenerationSettings;
+$("seed").onchange = persistGenerationSettings;
 function sourceView() {
   resultVideo.pause();
   resultVideo.hidden = true;
@@ -668,7 +692,8 @@ function payload() {
     })),
     resolution: $("resolution").value,
     upscale: $("upscale").checked,
-    steps: 20,
+    steps: Number($("steps").value),
+    seed: $("seed").value.trim(),
     source_name: state.name,
   };
 }
@@ -769,7 +794,7 @@ function renderQueue() {
     const source = document.createElement("p");
     source.textContent = job.request.source_name || "参考视频";
     const meta = document.createElement("small");
-    meta.textContent = `${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
+    meta.textContent = `${job.request.resolution || "0.2MP"} · ${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
     copy.append(head, source, meta);
     if (["queued", "running"].includes(job.status)) {
       const progressBar = document.createElement("progress");
@@ -942,7 +967,10 @@ $("saveSettings").onclick = async () => {
   try {
     const data = {
       depth_mode: $("defaultMode").value,
+      resolution: $("resolution").value,
       upscale: $("srSetting").value === "2",
+      steps: Number($("steps").value),
+      seed: $("seed").value.trim(),
     };
     await post("/settings", data);
     if ($("depthMode").value !== data.depth_mode) {
@@ -958,7 +986,13 @@ $("saveSettings").onclick = async () => {
   }
 };
 $("closeTask").onclick = () => $("taskDialog").close();
-$("resolution").onchange = update;
+$("resolution").onchange = () => { persistGenerationSettings(); update(); };
+$("parametersToggle").onclick = () => {
+  const panel = $("generationParameters");
+  const expanded = panel.hidden;
+  panel.hidden = !expanded;
+  $("parametersToggle").setAttribute("aria-expanded", String(expanded));
+};
 $("reset").onclick = () => {
   stopProcessing();
   state.sourceToken++;
@@ -994,8 +1028,15 @@ $("reset").onclick = () => {
 (async () => {
   try {
     const config = await api("/config");
+    const previousResolution = $("resolution").value;
+    $("resolution").replaceChildren(
+      ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
+    );
     $("depthMode").value = config.settings.depth_mode;
+    $("resolution").value = config.settings.resolution || previousResolution;
     $("upscale").checked = config.settings.upscale;
+    $("steps").value = config.settings.steps;
+    $("seed").value = config.settings.seed;
     const missing = Object.keys(config.models).filter((k) => !config.models[k]);
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {

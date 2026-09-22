@@ -78,11 +78,13 @@ function toast(message) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 3600);
 }
 function progress(title, detail, value) {
+  const percent = Number.isFinite(Number(value))
+    ? Math.max(0, Math.min(100, Number(value)))
+    : 0;
   $("progressTitle").textContent = title;
   $("progressDetail").textContent = detail;
-  $("percent").textContent = `${Math.round(value)}%`;
-  $("progress").value = value;
-  processing.hidden = value <= 0;
+  $("percent").textContent = `${Math.round(percent)}%`;
+  $("progress").value = percent;
 }
 function stopProcessing() {
   state.epoch++;
@@ -559,7 +561,11 @@ async function startProcess(kind) {
       return;
     }
     state.pending = { id: task.id, kind, epoch };
-    progress("任务已提交", task.message, 0);
+    progress(
+      kind === "depth" ? "深度视频提取" : "Qwen 人物解析",
+      task.message,
+      task.percent,
+    );
     processing.hidden = false;
   } catch (e) {
     if (epoch === state.epoch) {
@@ -886,7 +892,11 @@ async function poll() {
     let pending = state.pending;
     if (!pending) {
       const activeTask = state.jobs.find(
-        (job) => ["depth", "analyze"].includes(job.kind) && ["queued", "running"].includes(job.status),
+        (job) =>
+          ["depth", "analyze"].includes(job.kind) &&
+          ["queued", "running"].includes(job.status) &&
+          ((job.kind === "depth" && job.request?.source_id === state.sourceId) ||
+            (job.kind === "analyze" && job.request?.depth_id === state.depthId)),
       );
       if (activeTask) {
         pending = { id: activeTask.id, kind: activeTask.kind, epoch: state.epoch };
@@ -933,6 +943,12 @@ async function poll() {
         update();
         processing.hidden = true;
       }
+    } else if (pending && !task) {
+      // The service no longer knows this task, so leave the editor usable.
+      state.pending = null;
+      state.busy = false;
+      processing.hidden = true;
+      update();
     } else if (!state.busy) {
       const job = state.jobs.find(
         (j) => j.kind === "generate" && j.status === "running",
@@ -1008,12 +1024,12 @@ $("saveSettings").onclick = async () => {
 };
 $("closeTask").onclick = () => $("taskDialog").close();
 $("resolution").onchange = () => { persistGenerationSettings(); update(); };
-$("parametersToggle").onclick = () => {
+$("parametersToggle").addEventListener("click", () => {
   const panel = $("generationParameters");
   const expanded = panel.hidden;
   panel.hidden = !expanded;
   $("parametersToggle").setAttribute("aria-expanded", String(expanded));
-};
+});
 $("reset").onclick = () => {
   stopProcessing();
   state.sourceToken++;

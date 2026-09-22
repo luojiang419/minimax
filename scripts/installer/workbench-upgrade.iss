@@ -43,7 +43,9 @@ Source: "{#ProjectRoot}\scripts\setup_clone_runtime.py"; DestDir: "{app}\scripts
 Source: "{#ProjectRoot}\scripts\clone_model_download.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\download_clone_reference_model.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\clone-depth-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-clone.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\installer\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 [Icons]
 Name: "{autodesktop}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
 Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"

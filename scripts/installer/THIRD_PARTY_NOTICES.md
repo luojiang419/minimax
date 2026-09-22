@@ -19,4 +19,6 @@
 
 上游模型说明与许可证副本放在 model-notices/。此文件是来源索引，不替代上游完整许可。
 
+可选视频深度高质量档：Video Depth Anything Base（CC-BY-NC-4.0，仅限非商业用途），权重不作修改。模型来自 https://modelscope.cn/models/depth-anything/Video-Depth-Anything-Base ，独立运行时来自 https://modelscope.cn/models/jiangjiang419/shiyin-video-depth-runtime 。运行时依赖按原许可证分发，清单和SHA-256位于scripts/clone-depth-runtime.json；当前worker复用冻结依赖，不使用包内旧版CLI。
+
 克隆中心新增来源：Video Depth Anything Small（Apache-2.0，源码与许可证位于third_party/video-depth-anything）、OpenCV Zoo PPHumanSeg、Qwen3-VL-4B-Instruct Q4（https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF）、llama.cpp b11100（https://github.com/ggml-org/llama.cpp）、Real-ESRGAN x2plus（https://github.com/xinntao/Real-ESRGAN）。权重校验值位于scripts/clone-models.json；H3多参考采用Comfy-Org的Ref2VA权重，下载与校验脚本为scripts/download_clone_reference_model.py。

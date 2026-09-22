@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--duration", type=float, default=5)
+    parser.add_argument("--model", choices=["small", "base"], default="small")
     args = parser.parse_args()
     source = args.source.resolve()
     manager = CloneManager(ValidationJobs(), lambda value: value, root=args.output.resolve())
@@ -34,7 +35,7 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "asset.json").write_text(json.dumps({"id": asset_id, "kind": "video", "file": str(source), **probe(source)}), encoding="utf-8")
     try:
-        task = manager.submit("depth", {"source_id": asset_id, "start": 0, "end": args.duration, "depth_mode": "portrait"})
+        task = manager.submit("depth", {"source_id": asset_id, "start": 0, "end": args.duration, "depth_mode": "portrait", "depth_model": args.model})
         previous = None
         while True:
             task = manager.get(task["id"])
@@ -48,7 +49,7 @@ def main():
         if task["status"] != "done":
             raise RuntimeError(task["message"])
         metadata = task["result"]["metadata"]
-        assert metadata["model"]["key"] == "vda_small_fp16_relative"
+        assert metadata["model"]["key"] == f"vda_{args.model}_fp16_relative"
         assert not metadata["personSegmentation"]["enabled"]
         assert metadata["input"]["sourceResolutionPreserved"]
         assert metadata["input"]["processedFrames"] == int(args.duration * 24)

@@ -33,6 +33,7 @@ from .config import (
 from .h3_workflow import RESOLUTION_PRESETS
 from .process_lock import InterProcessLock
 from .worker_lifetime import WorkerLifetime
+from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
 
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 GPU_LOCK = OUTPUT_DIR / "runtime/clone-gpu.lock"
@@ -42,6 +43,7 @@ LOGGER = logging.getLogger(__name__)
 CLONE_RESOLUTIONS = tuple(RESOLUTION_PRESETS)
 DEFAULT_CLONE_SETTINGS = {
     "depth_mode": "portrait",
+    "depth_model": "small",
     "resolution": "0.2MP 16:9 - 608x352",
     "upscale": True,
     "steps": 12,
@@ -52,7 +54,7 @@ DEFAULT_CLONE_SETTINGS = {
 def probe(path):
     result = subprocess.run(
         [
-            "ffprobe",
+            find_tool(ROOT_DIR, "ffprobe") or "ffprobe",
             "-v",
             "error",
             "-select_streams",
@@ -250,6 +252,9 @@ class CloneManager:
             validate_interval(payload.get("start"), payload.get("end"), a["duration"])
             if payload.get("depth_mode") not in ("portrait", "professional"):
                 raise ValueError("深度模式无效")
+            payload.setdefault("depth_model", "small")
+            if payload["depth_model"] not in DEPTH_MODELS:
+                raise ValueError("深度模型无效")
             if not isinstance(payload.get("remove_background", False), bool):
                 raise ValueError("人物遮罩开关必须为布尔值")
             # 人像复刻是生成意图，不等于强制对深度图进行人物抠像。
@@ -445,16 +450,24 @@ class CloneManager:
                 "SHIYIN_VIDEO_DEPTH_SOURCE_ROOT": str(ROOT_DIR / "third_party"),
             }
             if t["kind"] == "depth":
+                model = p.get("depth_model", "small")
+                self.update(id, phase="preparing", percent=0, message="正在准备深度模型与运行时")
+                runtime = prepare_depth(
+                    ROOT_DIR, model, p.get("remove_background", False),
+                    emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                    canceled=lambda: self.canceled(id),
+                )
+                env = runtime["env"]
                 a = self.asset(p["source_id"], "video")
                 source = self.folder(a["id"]) / a["file"]
                 start, end = validate_interval(p["start"], p["end"], a["duration"])
                 count = math.floor((end - start) * 24 + 1e-6)
                 clip = directory / "clip.mp4"
-                self.update(id, percent=1, message="正在原分辨率无损裁切并对齐24 FPS")
+                self.update(id, phase="depth", percent=1, message="正在原分辨率无损裁切并对齐24 FPS")
                 self.run_command(
                     id,
                     [
-                        "ffmpeg",
+                        runtime["ffmpeg"],
                         "-v",
                         "error",
                         "-y",
@@ -473,13 +486,13 @@ class CloneManager:
                         "0",
                         str(clip),
                     ],
+                    env,
                 )
                 command = [
-                    sys.executable,
-                    str(ROOT_DIR / "tools/clone_depth/worker/main.py"),
+                    *runtime["command"],
                     "infer",
                     "--model",
-                    "vda_small_fp16_relative",
+                    DEPTH_MODELS[model]["key"],
                     "--input",
                     str(clip),
                     "--output-dir",
@@ -752,9 +765,16 @@ def install_routes(app, jobs, archive):
                     settings.update({key: stored[key] for key in settings if key in stored})
             except (OSError, ValueError):
                 pass
+        if settings["depth_model"] not in DEPTH_MODELS:
+            settings["depth_model"] = "small"
+        files["depth"] = ROOT_DIR / "models/clone/depth" / DEPTH_MODELS[settings["depth_model"]]["file"]
         return {
             "models": {k: p.is_file() for k, p in files.items()},
             "settings": settings,
+            "depth_models": [{"id": key, "label": value["label"], "license": value["license"],
+                              "installed": (ROOT_DIR / "models/clone/depth" / value["file"]).is_file()}
+                             for key, value in DEPTH_MODELS.items()],
+            "depth_auto_install": True,
             "resolutions": list(CLONE_RESOLUTIONS),
             "min_duration": 2,
             "max_duration": 15,
@@ -765,6 +785,7 @@ def install_routes(app, jobs, archive):
     def settings(data: dict):
         if (
             data.get("depth_mode") not in ("portrait", "professional")
+            or data.get("depth_model", "small") not in DEPTH_MODELS
             or data.get("resolution") not in CLONE_RESOLUTIONS
             or not isinstance(data.get("upscale"), bool)
             or not isinstance(data.get("steps"), int)
@@ -778,6 +799,7 @@ def install_routes(app, jobs, archive):
             json.dumps(
                 {
                     "depth_mode": data["depth_mode"],
+                    "depth_model": data.get("depth_model", "small"),
                     "resolution": data["resolution"],
                     "upscale": data["upscale"],
                     "steps": data["steps"],

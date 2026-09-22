@@ -34,6 +34,8 @@ processing.hidden = true;
 const state = {
   sourceId: null,
   depthId: null,
+  depthModel: "small",
+  depthModels: [],
   analysisId: null,
   pending: null,
   sourceToken: 0,
@@ -108,7 +110,7 @@ function invalidate() {
   state.depth = false;
   state.analyzed = false;
   if (state.mode === "multi") state.people = [];
-  $("depthHint").textContent = "Small · 当前配置待提取";
+  $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 当前配置待提取`;
   $("pipeDepth").classList.remove("done");
   $("pipeVlm").classList.remove("done");
   sourceView();
@@ -566,6 +568,7 @@ async function startProcess(kind) {
             start: state.start,
             end: state.end,
             depth_mode: $("depthMode").value,
+            depth_model: state.depthModel,
             remove_background: $("depthMode").value === "portrait" && $("personMask").checked,
           }
         : { depth_id: state.depthId },
@@ -637,6 +640,7 @@ async function persistGenerationSettings() {
   try {
     await post("/settings", {
       depth_mode: $("depthMode").value,
+      depth_model: state.depthModel,
       resolution: $("resolution").value,
       upscale: $("upscale").checked,
       steps: Number($("steps").value),
@@ -1017,22 +1021,31 @@ $("pauseQueue").onclick = async () => {
 };
 function openSettings() {
   $("defaultMode").value = $("depthMode").value;
+  $("depthModelSetting").value = state.depthModel;
+  updateDepthModelStatus();
   $("srSetting").value = $("upscale").checked ? "2" : "0";
   $("settingsDialog").showModal();
 }
+function updateDepthModelStatus() {
+  const selected = state.depthModels.find((model) => model.id === $("depthModelSetting").value);
+  $("depthModelStatus").textContent = `${selected?.installed ? "所选模型已安装" : "所选模型将在首次提取时从魔搭自动下载"}。缺失运行时也会自动补齐，下载进度显示在提取任务中。`;
+}
+$("depthModelSetting").onchange = updateDepthModelStatus;
 $("settingsOpen").onclick = openSettings;
 $("saveSettings").onclick = async () => {
   try {
     const data = {
       depth_mode: $("defaultMode").value,
+      depth_model: $("depthModelSetting").value,
       resolution: $("resolution").value,
       upscale: $("srSetting").value === "2",
       steps: Number($("steps").value),
       seed: $("seed").value.trim(),
     };
     await post("/settings", data);
-    if ($("depthMode").value !== data.depth_mode) {
+    if ($("depthMode").value !== data.depth_mode || state.depthModel !== data.depth_model) {
       $("depthMode").value = data.depth_mode;
+      state.depthModel = data.depth_model;
       if (state.duration) invalidate();
     }
     $("upscale").checked = data.upscale;
@@ -1091,11 +1104,14 @@ $("reset").onclick = () => {
       ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
     );
     $("depthMode").value = config.settings.depth_mode;
+    state.depthModel = config.settings.depth_model || "small";
+    state.depthModels = config.depth_models || [];
+    $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;
     $("resolution").value = config.settings.resolution || previousResolution;
     $("upscale").checked = config.settings.upscale;
     $("steps").value = config.settings.steps;
     $("seed").value = config.settings.seed;
-    const missing = Object.keys(config.models).filter((k) => !config.models[k]);
+    const missing = Object.keys(config.models).filter((k) => !config.models[k] && !(k === "depth" && config.depth_auto_install));
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {
     $("connection").textContent = "本地服务未启动 · 浏览模式";

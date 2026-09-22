@@ -33,6 +33,7 @@ class CloneDepthQualityTests(unittest.TestCase):
                     if mask is not None:
                         payload["remove_background"] = mask
                     with patch.object(manager, "asset", return_value={"id": "a" * 32, "file": "source.mp4", "duration": 2}), \
+                            patch("app.clone_center.prepare_depth", return_value={"command": ["python", "worker.py"], "env": {}, "ffmpeg": "ffmpeg"}), \
                             patch.object(manager.executor, "submit"), \
                             patch.object(manager, "run_command", side_effect=run_command), \
                             patch.object(manager, "gpu_work", side_effect=lambda _, callback: callback()):

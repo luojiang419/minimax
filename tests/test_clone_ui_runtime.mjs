@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // 从正式 HTML 构造最小 DOM，完整运行脚本，捕获初始化中断与轮询未启动。
-function boot() {
+function boot(settings = {}) {
   const html = readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8");
   const script = readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8");
   function element() {
@@ -15,28 +15,48 @@ function boot() {
       addEventListener(name, fn) { this.listeners[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
       pause() {},
+      showModal() { this.hidden = false; },
+      close() { this.hidden = true; },
     };
   }
   const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map((m) => [m[1], element()]));
   const overlay = element();
   const timers = [];
   const requests = [];
+  const posts = [];
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
     document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, addEventListener() {} },
     window: { addEventListener() {} }, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
-    fetch: async (url) => {
+    fetch: async (url, options = {}) => {
       requests.push(url);
+      if (options.method === "POST") posts.push({url, body: JSON.parse(options.body)});
       const data = url.includes("/config")
-        ? { resolutions: ["0.2MP 16:9 - 608x352"], settings: { depth_mode: "portrait", upscale: true, steps: 20, seed: "" }, models: {} }
-        : url.includes("/tasks/depth-test") ? task : { items: [task], paused: false };
+        ? { resolutions: ["0.2MP 16:9 - 608x352"], settings: { depth_mode: "portrait", depth_model: "small", upscale: true, steps: 20, seed: "", ...settings }, models: {}, depth_models: [{id:"base",installed:false}] }
+        : url.includes("/tasks/depth-test") || options.method === "POST" ? task : { items: [task], paused: false };
       return { ok: true, json: async () => data };
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, overlay, timers, requests, posts, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test("模型设置从服务恢复，保存后提交任务使用独立Base快照", async () => {
+  const ui = boot({depth_model:"base"});
+  await new Promise(setImmediate);
+  ui.elements.get("settingsOpen").onclick();
+  assert.equal(ui.elements.get("depthModelSetting").value, "base");
+  assert.match(ui.elements.get("depthModelStatus").textContent, /自动下载/);
+  await ui.elements.get("saveSettings").onclick();
+  assert.equal(ui.posts.at(-1).body.depth_model, "base");
+  vm.runInContext('state.sourceId="source-test";state.duration=2;state.end=2;state.mode="single";', ui.context);
+  await ui.elements.get("extract").onclick();
+  const request = ui.posts.find((p) => p.url.endsWith("/tasks/depth"));
+  assert.equal(request.body.depth_model, "base");
+  vm.runInContext('state.depthModel="small";', ui.context);
+  assert.equal(request.body.depth_model, "base");
+});
 
 test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数可展开收起", async () => {
   const ui = boot();

@@ -22,6 +22,9 @@ config/workbench-web-cache-version.txt
 # Large local dependencies and models
 vendor/
 models/
+runtime/clone-depth/
+runtime/clone-depth-downloads/
+runtime/clone-depth-install.lock
 control-panel/node_modules/
 desktop-workbench/node_modules/
 

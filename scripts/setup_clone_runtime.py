@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import sys
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -61,10 +62,18 @@ def main():
     parser.add_argument(
         "--with-h3-reference", action="store_true", help="同时部署约21GB的H3 Ref2VA权重"
     )
+    parser.add_argument("--depth-only", action="store_true", help="仅按需准备深度模型与运行时")
+    parser.add_argument("--depth-model", choices=["small", "base"], default="small")
     args = parser.parse_args()
+    if args.depth_only:
+        sys.path.insert(0, str(ROOT))
+        from app.clone_depth_runtime import prepare_depth
+
+        prepare_depth(ROOT, args.depth_model, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
+        return
     depth_files = {
-        "video-depth-anything-small/video_depth_anything_vits.pth": "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/main/video_depth_anything_vits.pth",
-        "person-mask/human_segmentation_pphumanseg_2023mar.onnx": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx",
+        name.removeprefix("depth/"): spec["urls"][0]
+        for name, spec in MANIFEST["models"].items() if name.startswith("depth/")
     }
     for name, url in depth_files.items():
         target = ROOT / "models/clone/depth" / name

@@ -31,7 +31,7 @@ from .config import (
     ROOT_DIR,
     WEB_OUTPUT_DIR,
 )
-from .h3_workflow import RESOLUTION_PRESETS
+from .h3_workflow import RESOLUTION_PRESETS, duration_to_frame_length
 from .process_lock import InterProcessLock
 from .worker_lifetime import WorkerLifetime
 
@@ -49,6 +49,48 @@ DEFAULT_CLONE_SETTINGS = {
     "steps": 12,
     "seed": "",
 }
+LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS = 45_000_000
+LOW_VRAM_GPU_LIMIT_GB = 16.5
+
+
+def _gpu_memory_total_gb():
+    """Return the primary GPU capacity when NVIDIA tooling is available."""
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=True,
+            creationflags=FLAGS,
+        )
+        return float(result.stdout.splitlines()[0].strip()) / 1024
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
+    """Keep long depth-controlled clips inside the validated 16GB temporal budget."""
+    if gpu_memory_gb is None or gpu_memory_gb > LOW_VRAM_GPU_LIMIT_GB:
+        return resolution
+    width, height = RESOLUTION_PRESETS[resolution]
+    temporal_pixels = width * height * duration_to_frame_length(duration)
+    if temporal_pixels <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS:
+        return resolution
+
+    aspect_ratio = width / height
+    candidates = [
+        (name, candidate_width * candidate_height)
+        for name, (candidate_width, candidate_height) in RESOLUTION_PRESETS.items()
+        if abs(candidate_width / candidate_height - aspect_ratio) < 1e-6
+        and candidate_width * candidate_height * duration_to_frame_length(duration)
+        <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS
+    ]
+    return max(candidates, key=lambda item: item[1])[0] if candidates else resolution
 
 
 def probe(path):
@@ -264,7 +306,7 @@ class CloneManager:
             raise ValueError("提示词过长")
         from .h3_workflow import sanitize_request
 
-        sanitize_request(
+        request = sanitize_request(
             {
                 "mode": "references",
                 "prompt": p["prompt"],
@@ -275,6 +317,16 @@ class CloneManager:
                 "reference_images": ["validation.png"],
             }
         )
+        compatible_resolution = _compatible_clone_resolution(
+            request.resolution, request.duration, _gpu_memory_total_gb()
+        )
+        if compatible_resolution != request.resolution:
+            p["requested_resolution"] = request.resolution
+            p["resolution"] = compatible_resolution
+            p["resolution_adjustment"] = (
+                f"检测到 {request.duration:.1f} 秒深度复刻在 16GB 显存上的采样峰值风险，"
+                f"已从 {request.resolution} 自动调整为 {compatible_resolution}，保留原始时长"
+            )
         if (
             p.get("upscale")
             and not (ROOT_DIR / "models/clone/upscale/RealESRGAN_x2plus.pth").is_file()

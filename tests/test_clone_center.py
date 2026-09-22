@@ -154,6 +154,25 @@ class CloneContractTests(unittest.TestCase):
                 self.manager.submit("generate", p)
         submit.assert_not_called()
 
+    def test_long_depth_clone_uses_same_aspect_safe_resolution_on_16gb_gpu(self):
+        p = copy.deepcopy(self.payload)
+        p["resolution"] = "0.3MP 3:4 - 480x640"
+        self.manager.tasks[self.depth]["result"]["duration"] = 8.916666666666666
+        with patch("app.clone_center._gpu_memory_total_gb", return_value=16.0):
+            self.manager.validate_generation(p)
+        self.assertEqual(p["requested_resolution"], "0.3MP 3:4 - 480x640")
+        self.assertEqual(p["resolution"], "0.2MP 3:4 - 384x512")
+        self.assertIn("保留原始时长", p["resolution_adjustment"])
+
+    def test_long_depth_clone_keeps_selected_resolution_on_larger_gpu(self):
+        p = copy.deepcopy(self.payload)
+        p["resolution"] = "0.3MP 3:4 - 480x640"
+        self.manager.tasks[self.depth]["result"]["duration"] = 8.916666666666666
+        with patch("app.clone_center._gpu_memory_total_gb", return_value=24.0):
+            self.manager.validate_generation(p)
+        self.assertEqual(p["resolution"], "0.3MP 3:4 - 480x640")
+        self.assertNotIn("resolution_adjustment", p)
+
     def test_cancel_is_terminal_and_cannot_be_overwritten_by_late_result(self):
         with patch.object(self.manager.executor, "submit"):
             t = self.manager.submit("generate", self.payload)

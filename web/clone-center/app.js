@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const video = $("video");
 const depthVideo = $("depthVideo");
+const resultVideo = $("resultVideo");
 const API = location.origin.startsWith("http")
   ? location.origin
   : "http://127.0.0.1:7860";
@@ -604,11 +605,14 @@ $("restorePrompt").onclick = () => {
 };
 $("upscale").onchange = update;
 function sourceView() {
+  resultVideo.pause();
+  resultVideo.hidden = true;
   depthVideo.hidden = true;
   depthVideo.pause();
   video.hidden = false;
   $("sourceTab").classList.add("active");
   $("depthTab").classList.remove("active");
+  $("resultTab").classList.remove("active");
 }
 $("sourceTab").onclick = sourceView;
 $("depthTab").onclick = () => {
@@ -617,12 +621,38 @@ $("depthTab").onclick = () => {
     return;
   }
   video.pause();
+  resultVideo.pause();
+  resultVideo.hidden = true;
   depthVideo.src = API + "/api/clone/tasks/" + state.depthId + "/media";
   depthVideo.currentTime = Math.max(0, video.currentTime - state.start);
   depthVideo.hidden = false;
   video.hidden = true;
   $("sourceTab").classList.remove("active");
   $("depthTab").classList.add("active");
+  $("resultTab").classList.remove("active");
+};
+function showResultInPreview(job) {
+  const src = API + job.result.video;
+  state.previewJobId = job.id;
+  video.pause();
+  depthVideo.pause();
+  video.hidden = true;
+  depthVideo.hidden = true;
+  $("videoEmpty").hidden = true;
+  $("videoLabel").hidden = false;
+  $("videoLabel").textContent = `复刻 ${job.id.slice(0, 6)} · 生成结果`;
+  $("resultTab").hidden = false;
+  $("sourceTab").classList.remove("active");
+  $("depthTab").classList.remove("active");
+  $("resultTab").classList.add("active");
+  if (resultVideo.getAttribute("src") !== src) resultVideo.src = src;
+  resultVideo.hidden = false;
+  resultVideo.play().catch(() => {});
+  renderQueue();
+}
+$("resultTab").onclick = () => {
+  const job = state.jobs.find((item) => item.id === state.previewJobId);
+  if (job?.result?.video) showResultInPreview(job);
 };
 let promptSignature = "";
 let plannedPrompt = "";
@@ -697,52 +727,118 @@ function renderQueue() {
     error: "失败",
     canceled: "已取消",
   };
-  $("queue").innerHTML = jobs
-    .map(
-      (j) =>
-        `<article class="job"><div class="jobhead"><strong>复刻 ${j.id.slice(0, 6)}</strong><span>${names[j.status]}</span></div><p>${escape(j.request.source_name || "参考视频")}</p><small>${j.request.people.length}人 · ${j.request.upscale ? "2×超分" : "原分辨率"}</small><progress max="100" value="${Number(j.percent) || 0}"></progress><small>${escape(j.message)}</small>${j.result?.video ? `<p><a href="${escape(j.result.video)}" target="_blank" rel="noopener">播放结果</a> · <a href="${escape(j.result.video)}" download>下载视频</a></p>` : ""}<div class="jobactions"><button data-inspect="${j.id}">查看参数</button>${["queued", "running"].includes(j.status) ? `<button data-cancel="${j.id}">取消</button>` : `<button data-retry="${j.id}">再次入队</button>`}</div></article>`,
-    )
-    .join("");
-  $("queue")
-    .querySelectorAll("[data-inspect]")
-    .forEach(
-      (b) =>
-        (b.onclick = () => {
-          const j = state.jobs.find((j) => j.id === b.dataset.inspect);
-          $("taskSnapshot").textContent = JSON.stringify(j, null, 2);
-          $("taskDialog").showModal();
-        }),
-    );
-  $("queue")
-    .querySelectorAll("[data-cancel]")
-    .forEach(
-      (b) =>
-        (b.onclick = async () => {
-          try {
-            await api("/tasks/" + b.dataset.cancel, { method: "DELETE" });
-            await poll();
-          } catch (e) {
-            toast(e.message);
-          }
-        }),
-    );
-  $("queue")
-    .querySelectorAll("[data-retry]")
-    .forEach(
-      (b) =>
-        (b.onclick = async () => {
-          try {
-            await post(
-              "/tasks/generate",
-              state.jobs.find((j) => j.id === b.dataset.retry).request,
-            );
-            await poll();
-          } catch (e) {
-            toast(e.message);
-          }
-        }),
-    );
+  const queue = $("queue");
+  queue.replaceChildren();
+  for (const job of jobs) {
+    const completed = job.status === "done" && Boolean(job.result?.video);
+    const card = document.createElement("article");
+    card.className = `job${completed ? " can-preview" : ""}${state.previewJobId === job.id ? " selected" : ""}`;
+    if (completed) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `在中央区域播放复刻 ${job.id.slice(0, 6)}`);
+      card.addEventListener("click", (event) => {
+        if (!event.target.closest("button")) showResultInPreview(job);
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.target === card && ["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          showResultInPreview(job);
+        }
+      });
+    }
+    const thumbnail = document.createElement("div");
+    thumbnail.className = "job-thumbnail";
+    if (completed) {
+      const preview = document.createElement("video");
+      preview.src = API + job.result.video;
+      preview.muted = true;
+      preview.preload = "metadata";
+      preview.playsInline = true;
+      thumbnail.append(preview);
+    } else thumbnail.textContent = names[job.status] || "任务";
+    const copy = document.createElement("div");
+    copy.className = "jobcopy";
+    const head = document.createElement("div");
+    head.className = "jobhead";
+    const title = document.createElement("strong");
+    title.textContent = `复刻 ${job.id.slice(0, 6)}`;
+    const status = document.createElement("span");
+    status.textContent = names[job.status];
+    head.append(title, status);
+    const source = document.createElement("p");
+    source.textContent = job.request.source_name || "参考视频";
+    const meta = document.createElement("small");
+    meta.textContent = `${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
+    copy.append(head, source, meta);
+    if (["queued", "running"].includes(job.status)) {
+      const progressBar = document.createElement("progress");
+      progressBar.max = 100;
+      progressBar.value = Number(job.percent) || 0;
+      copy.append(progressBar);
+    }
+    const action = document.createElement("button");
+    action.className = "job-menu-trigger";
+    action.type = "button";
+    action.textContent = "...";
+    action.title = "任务菜单";
+    action.setAttribute("aria-label", `打开复刻 ${job.id.slice(0, 6)} 的菜单`);
+    action.setAttribute("aria-haspopup", "menu");
+    action.setAttribute("aria-expanded", "false");
+    action.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openTaskMenu(job, action);
+    });
+    card.append(thumbnail, copy, action);
+    queue.append(card);
+  }
 }
+function closeTaskMenu() {
+  const layer = $("taskMenuLayer");
+  layer.hidden = true;
+  layer.replaceChildren();
+  document.querySelectorAll(".job-menu-trigger[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
+}
+function openTaskMenu(job, trigger) {
+  const wasOpen = trigger.getAttribute("aria-expanded") === "true";
+  closeTaskMenu();
+  if (wasOpen) return;
+  const menu = document.createElement("div");
+  menu.className = "task-menu";
+  menu.setAttribute("role", "menu");
+  const actions = [
+    { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
+    { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = API + job.result.video; link.download = ""; link.click(); } },
+    ["queued", "running"].includes(job.status)
+      ? { label: "取消任务", danger: true, run: async () => { await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
+      : { label: "再次入队", run: async () => { await post("/tasks/generate", job.request); await poll(); } },
+  ];
+  for (const item of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = item.label;
+    button.disabled = Boolean(item.disabled);
+    button.classList.toggle("danger", Boolean(item.danger));
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (button.disabled) return;
+      button.disabled = true;
+      try { await item.run(); } catch (error) { toast(error.message); } finally { closeTaskMenu(); }
+    });
+    menu.append(button);
+  }
+  const layer = $("taskMenuLayer");
+  layer.append(menu);
+  layer.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  const rect = trigger.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, rect.right - menuRect.width)}px`;
+  menu.style.top = `${Math.min(window.innerHeight - menuRect.height - 8, rect.bottom + 5)}px`;
+}
+$("taskMenuLayer").onclick = (event) => { if (event.target === event.currentTarget) closeTaskMenu(); };
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeTaskMenu(); });
 let polling = false;
 let previousQueue = "";
 async function poll() {

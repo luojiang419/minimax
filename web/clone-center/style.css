@@ -706,8 +706,17 @@ textarea {
   border: 1px solid var(--line);
   background: var(--field);
   border-radius: 6px;
-  padding: 12px;
+  padding: 9px;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 28px;
+  gap: 9px;
+  align-items: start;
 }
+.job.can-preview { cursor: pointer; }
+.job.selected { border-color: #79c99e88; background: #1d2821; }
+.job-thumbnail { width: 64px; height: 48px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--raised); color: var(--muted); font-size: 9px; }
+.job-thumbnail video { width: 100%; height: 100%; object-fit: cover; }
+.jobcopy { min-width: 0; }
 .jobhead {
   display: flex;
   justify-content: space-between;
@@ -723,19 +732,21 @@ textarea {
 }
 .job p {
   font-size: 10px;
-  margin: 10px 0;
-}
-.jobactions {
-  display: flex;
-  justify-content: space-between;
-}
-.jobactions button {
-  font-size: 9px;
-  padding: 5px 7px;
+  margin: 5px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .job small {
   font-size: 9px;
 }
+.job progress { margin: 7px 0 0; }
+.job-menu-trigger { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); font-weight: bold; letter-spacing: 1px; }
+.task-menu-layer { position: fixed; inset: 0; z-index: 20; }
+.task-menu { position: fixed; min-width: 118px; padding: 4px; border: 1px solid #ffffff26; border-radius: 6px; background: #292928; box-shadow: 0 10px 28px #0008; }
+.task-menu button { display: block; width: 100%; border: 0; border-radius: 4px; padding: 8px 10px; text-align: left; background: transparent; font-size: 10px; }
+.task-menu button:hover { background: #3a3d3a; }
+.task-menu button.danger { color: #ef9c9c; }
 .dock {
   position: fixed;
   bottom: 18px;

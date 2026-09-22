@@ -90,7 +90,8 @@
           <div class="panelhead">
             <div class="tabs">
               <button id="sourceTab" class="active">源视频</button
-              ><button id="depthTab">深度视频</button>
+              ><button id="depthTab">深度视频</button
+              ><button id="resultTab" hidden>生成结果</button>
             </div>
             <span id="sourceMeta" class="muted">等待素材</span>
           </div>
@@ -98,6 +99,13 @@
             <div class="videoarea">
               <div class="viewport" id="dropzone">
                 <video id="video" playsinline preload="metadata"></video>
+                <video
+                  id="resultVideo"
+                  hidden
+                  playsinline
+                  preload="metadata"
+                  controls
+                ></video>
                 <div id="videoEmpty" class="empty">
                   <strong>从一个动作开始</strong>
                   <p>导入参考视频，开始复刻人物动作</p>
@@ -339,6 +347,7 @@
       </div>
       <pre id="taskSnapshot"></pre>
     </dialog>
+    <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
     <script type="module" src="app.js"></script>
   </body>

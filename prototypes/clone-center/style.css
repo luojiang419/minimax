@@ -18,5 +18,9 @@
 .viewport #percent{font-size:26px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
 .viewport .processing p{font-size:10px;min-height:0;margin:8px 0;line-height:1.5}
 .viewport .pipeline{font-size:9px;gap:5px}
-@media(min-width:1101px){.viewport{height:clamp(210px,32vh,400px)}}
+@media(min-width:1101px){
+ .videoarea{display:flex;flex-direction:column;min-height:0}
+ .videoarea>.viewport{flex:1 0 210px;height:auto;min-height:210px}
+ .videoarea>:not(.viewport){flex-shrink:0}
+}
 @media(min-width:1101px){.layout{height:calc(100dvh - 222px)}body{overflow:hidden}.dock{bottom:12px}}

@@ -1,0 +1,32 @@
+"""Ensure Tauri rebuilds when an embedded workbench asset changes."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class WorkbenchFrontendBundleTests(unittest.TestCase):
+    def test_build_script_watches_frontend_dist_assets(self) -> None:
+        source = (ROOT / "desktop-workbench/src-tauri/build.rs").read_text(encoding="utf-8")
+        self.assertIn('watch_frontend(Path::new("../src"))', source)
+        self.assertIn('cargo:rerun-if-changed=', source)
+        self.assertIn("tauri_build::build()", source)
+
+    def test_workbench_clears_stale_webview_assets_once_per_cache_version(self) -> None:
+        source = (ROOT / "desktop-workbench/src-tauri/src/main.rs").read_text(encoding="utf-8")
+        self.assertIn("WEBVIEW_CACHE_VERSION", source)
+        self.assertIn("window.clear_all_browsing_data()", source)
+        self.assertIn("window.reload()", source)
+
+    def test_service_start_loads_the_live_clone_center(self) -> None:
+        source = (ROOT / "desktop-workbench/src-tauri/src/main.rs").read_text(encoding="utf-8")
+        self.assertIn("load_live_clone_center(&app)", source)
+        self.assertIn("/clone-center/index.html?workbench=", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

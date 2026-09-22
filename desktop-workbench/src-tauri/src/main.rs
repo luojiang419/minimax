@@ -30,6 +30,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
+const WEBVIEW_CACHE_VERSION: &str = "clone-progress-20260922";
 
 struct ManagedService {
     child: Option<Child>,
@@ -387,6 +388,7 @@ async fn list_local_works(offset: usize, limit: usize, order: String, query: Str
 
 #[tauri::command]
 async fn start_service(
+    app: tauri::AppHandle,
     state: tauri::State<'_, ServiceState>,
     settings: tauri::State<'_, SettingsState>,
 ) -> Result<CommandResult, String> {
@@ -395,9 +397,25 @@ async fn start_service(
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?
         .prestart_comfyui;
-    tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, prestart_comfyui))
+    let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, prestart_comfyui))
         .await
-        .map_err(|err| format!("启动任务异常结束：{err}"))?
+        .map_err(|err| format!("启动任务异常结束：{err}"))??;
+    load_live_clone_center(&app);
+    Ok(result)
+}
+
+fn load_live_clone_center(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let url = format!("{WEB_URL}/clone-center/index.html?workbench={}", now_ms());
+    let Ok(url) = serde_json::to_string(&url) else {
+        return;
+    };
+    let script = format!(
+        "(() => {{ const frame = document.querySelector('.clone-center-frame'); if (frame) {{ frame.dataset.src = {url}; frame.src = {url}; }} }})();"
+    );
+    let _ = window.eval(&script);
 }
 
 fn start_service_blocking(
@@ -2041,6 +2059,7 @@ fn main() {
             {
                 window.set_icon(icon.clone())?;
             }
+            refresh_webview_cache(app);
             setup_tray(app)?;
             Ok(())
         })
@@ -2099,6 +2118,33 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("启动 MiniMax H3 一体化工作台失败");
+}
+
+fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
+    let Ok(root) = project_root() else {
+        return;
+    };
+    let marker = root.join("config").join("workbench-web-cache-version.txt");
+    let stale = fs::read_to_string(&marker)
+        .map(|value| value.trim() != WEBVIEW_CACHE_VERSION)
+        .unwrap_or(true);
+    if !stale {
+        return;
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if window.clear_all_browsing_data().is_err() {
+        return;
+    }
+    if let Some(parent) = marker.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&marker, WEBVIEW_CACHE_VERSION);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(350));
+        let _ = window.reload();
+    });
 }
 
 #[cfg(test)]

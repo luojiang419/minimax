@@ -18,6 +18,12 @@
 .viewport #percent{font-size:26px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
 .viewport .processing p{font-size:10px;min-height:0;margin:8px 0;line-height:1.5}
 .viewport .pipeline{font-size:9px;gap:5px}
+.editor>.assetsarea{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden}
+.assetscontent{flex:1;min-height:0;overflow:auto;padding:16px 13px}
+.assetscontent>p{font-size:10px}
+.assetsarea>.workspacefoot{flex-shrink:0;flex-direction:column;align-items:stretch;gap:10px;padding:14px 13px;background:var(--surface)}
+.assetsarea>.workspacefoot strong{line-height:1.6;font-size:11px}
+.assetsarea>.workspacefoot .primary{width:100%}
 @media(min-width:1101px){
  .videoarea{display:flex;flex-direction:column;min-height:0}
  .videoarea>.viewport{flex:1 0 210px;height:auto;min-height:210px}

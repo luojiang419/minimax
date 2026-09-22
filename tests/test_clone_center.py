@@ -146,6 +146,14 @@ class CloneContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "9张"):
             self.manager.submit("generate", p)
 
+    def test_invalid_seed_is_rejected_before_queueing(self):
+        p = copy.deepcopy(self.payload)
+        p["seed"] = "invalid"
+        with patch.object(self.manager.executor, "submit") as submit:
+            with self.assertRaises(ValueError):
+                self.manager.submit("generate", p)
+        submit.assert_not_called()
+
     def test_cancel_is_terminal_and_cannot_be_overwritten_by_late_result(self):
         with patch.object(self.manager.executor, "submit"):
             t = self.manager.submit("generate", self.payload)

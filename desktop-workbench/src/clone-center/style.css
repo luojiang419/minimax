@@ -330,6 +330,13 @@ main {
   margin: 8px 6px 8px 0;
   vertical-align: middle;
 }
+.person-mask-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 5px;
+  font-size: 11px;
+}
 @media (max-width: 820px) {
   .generation-parameters {
     left: 12px;

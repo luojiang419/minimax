@@ -250,6 +250,13 @@ class CloneManager:
             validate_interval(payload.get("start"), payload.get("end"), a["duration"])
             if payload.get("depth_mode") not in ("portrait", "professional"):
                 raise ValueError("深度模式无效")
+            if not isinstance(payload.get("remove_background", False), bool):
+                raise ValueError("人物遮罩开关必须为布尔值")
+            # 人像复刻是生成意图，不等于强制对深度图进行人物抠像。
+            payload["remove_background"] = (
+                payload["depth_mode"] == "portrait"
+                and payload.get("remove_background", False)
+            )
         elif kind == "analyze":
             d = self.get(payload.get("depth_id"))
             if d["kind"] != "depth" or d["status"] != "done":
@@ -443,7 +450,7 @@ class CloneManager:
                 start, end = validate_interval(p["start"], p["end"], a["duration"])
                 count = math.floor((end - start) * 24 + 1e-6)
                 clip = directory / "clip.mp4"
-                self.update(id, percent=1, message="正在精确裁切并转换24 FPS")
+                self.update(id, percent=1, message="正在原分辨率无损裁切并对齐24 FPS")
                 self.run_command(
                     id,
                     [
@@ -456,14 +463,14 @@ class CloneManager:
                         "-i",
                         str(source),
                         "-vf",
-                        "scale='min(1280,iw)':-2,fps=24",
+                        "fps=24",
                         "-frames:v",
                         str(count),
                         "-an",
                         "-c:v",
                         "libx264",
                         "-crf",
-                        "18",
+                        "0",
                         str(clip),
                     ],
                 )
@@ -480,9 +487,11 @@ class CloneManager:
                     "--input-size",
                     "322",
                     "--max-resolution",
-                    "1280",
+                    "-1",
                     "--extraction-mode",
-                    "person" if p["depth_mode"] == "portrait" else "professional",
+                    "person"
+                    if p["depth_mode"] == "portrait" and p.get("remove_background", False)
+                    else "professional",
                 ]
                 metadata = self.gpu_work(id, lambda: self.run_command(id, command, env))
                 output = directory / "depth/depth-preview.mp4"

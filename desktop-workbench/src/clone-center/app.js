@@ -108,7 +108,7 @@ function invalidate() {
   state.depth = false;
   state.analyzed = false;
   if (state.mode === "multi") state.people = [];
-  $("depthHint").textContent = "复用 SHIYIN 深度视频模块 · 当前配置待提取";
+  $("depthHint").textContent = "Small · 当前配置待提取";
   $("pipeDepth").classList.remove("done");
   $("pipeVlm").classList.remove("done");
   sourceView();
@@ -165,6 +165,7 @@ function update() {
   $("extract").disabled =
     !validRange() || !state.mode || !state.sourceId || state.busy;
   $("extract").textContent = state.depth ? "重新提取深度视频" : "提取深度视频";
+  $("personMask").disabled = state.busy || $("depthMode").value !== "portrait";
   $("analyze").hidden = state.mode !== "multi";
   $("analyze").disabled = !state.depth || state.busy;
   $("analyze").textContent = state.analyzed
@@ -540,6 +541,10 @@ $("depthMode").onchange = () => {
   persistGenerationSettings();
   update();
 };
+$("personMask").onchange = () => {
+  if (state.duration) invalidate();
+  update();
+};
 async function startProcess(kind) {
   if (state.busy) return;
   if (kind === "depth") invalidate();
@@ -561,6 +566,7 @@ async function startProcess(kind) {
             start: state.start,
             end: state.end,
             depth_mode: $("depthMode").value,
+            remove_background: $("depthMode").value === "portrait" && $("personMask").checked,
           }
         : { depth_id: state.depthId },
     );

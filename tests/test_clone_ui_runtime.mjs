@@ -50,6 +50,8 @@ test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数�
   button.listeners.click();
   assert.equal(ui.elements.get("generationParameters").hidden, true);
   assert.equal(ui.elements.get("upscale").checked, true);
+  assert.equal(ui.elements.get("personMask").checked, false);
+  assert.equal(typeof ui.elements.get("personMask").onchange, "function");
 });
 
 test("完整初始化后深度进度与详细消息持续更新，完成和失败均恢复操作", async () => {

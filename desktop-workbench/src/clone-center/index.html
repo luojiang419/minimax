@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-init-20260923" />
+    <link rel="stylesheet" href="style.css?v=clone-depth-quality-20260923" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -58,14 +58,16 @@
             </div>
             <label class="field"
               >深度视频模式<select id="depthMode">
-                <option value="portrait">人像 · 只复刻人物动作</option>
+                <option value="portrait">人像 · 优先复刻人物动作</option>
                 <option value="professional">专业 · 同时保留空间结构</option>
               </select></label
             ><button id="extract" class="wide" disabled>提取深度视频</button
             ><button id="analyze" class="wide" hidden disabled>
               解析视频人数
             </button>
-            <p id="depthHint">复用 SHIYIN 深度视频模块</p>
+            <label class="person-mask-option"><input id="personMask" type="checkbox" />黑底人物遮罩（实验）</label>
+            <small>默认保留完整深度。遮罩可能遗漏头发、肢体和道具，按需开启。</small>
+            <p id="depthHint">Small · 完整场景深度</p>
           </section>
           <section class="step">
             <div class="stephead">
@@ -314,8 +316,8 @@
           </select></label
         >
         <p>
-          人像模式只保留人物动作；专业模式保留整幅画面空间深度。沿用 SHIYIN
-          现有实现。
+          两种模式默认均保留完整深度。人像模式在复刻时优先人物动作；专业模式同时参考场景结构。
+          黑底人物遮罩为单次提取的可选实验处理，默认关闭。
         </p>
         <label class="field"
           >Qwen 解析方案<select>
@@ -349,6 +351,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-init-20260923"></script>
+    <script type="module" src="app.js?v=clone-depth-quality-20260923"></script>
   </body>
 </html>

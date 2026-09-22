@@ -989,6 +989,8 @@ async function poll() {
           job.percent,
         );
         processing.hidden = false;
+      } else {
+        processing.hidden = true;
       }
     }
     $("connection").textContent = "本机服务已连接";

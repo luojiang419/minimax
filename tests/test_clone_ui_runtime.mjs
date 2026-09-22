@@ -26,7 +26,7 @@ function boot(settings = {}) {
   const posts = [];
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, addEventListener() {} },
+    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: () => element(), addEventListener() {} },
     window: { addEventListener() {} }, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
     fetch: async (url, options = {}) => {
@@ -56,6 +56,20 @@ test("模型设置从服务恢复，保存后提交任务使用独立Base快照"
   assert.equal(request.body.depth_model, "base");
   vm.runInContext('state.depthModel="small";', ui.context);
   assert.equal(request.body.depth_model, "base");
+});
+
+test("生成超分98%后done、error、canceled均关闭进度浮层", async () => {
+  for (const status of ["done", "error", "canceled"]) {
+    const ui = boot();
+    await new Promise(setImmediate);
+    ui.setTask({kind: "generate", status: "running", phase: "upscale", percent: 98, request: {people: [{}]}});
+    await vm.runInContext("poll()", ui.context);
+    assert.equal(ui.overlay.hidden, false);
+    assert.equal(ui.elements.get("percent").textContent, "98%");
+    ui.setTask({status, percent: 100});
+    await vm.runInContext("poll()", ui.context);
+    assert.equal(ui.overlay.hidden, true);
+  }
 });
 
 test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数可展开收起", async () => {

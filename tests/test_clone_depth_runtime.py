@@ -78,6 +78,15 @@ class DownloadTests(unittest.TestCase):
         runtime.download_verified([self.url], target, spec(self.data))
         self.assertEqual(target.read_bytes(), self.data)
 
+    def test_corrupt_existing_file_is_redownloaded_automatically(self):
+        target = self.root / "asset"
+        target.write_bytes(b"x" * len(self.data))
+        messages = []
+        runtime.download_verified([self.url], target, spec(self.data), lambda _, message: messages.append(message))
+        self.assertEqual(target.read_bytes(), self.data)
+        self.assertEqual(self.requests, [None])
+        self.assertTrue(any("自动重新下载" in message for message in messages))
+
     def test_corrupt_partial_recovers_and_bad_download_cannot_replace_target(self):
         target = self.root / "asset"
         target.with_name("asset.part").write_bytes(b"bad-prefix")

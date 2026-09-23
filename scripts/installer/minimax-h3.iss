@@ -13,7 +13,11 @@
 
 [Setup]
 AppId={{A6522A82-D14F-4844-B805-E61F8C423E69}
+#ifdef RuntimeOnly
+AppName=MiniMax H3 运行时
+#else
 AppName=MiniMax H3
+#endif
 AppVersion={#SetupVersion}
 AppPublisher=MiniMax H3 Local
 DefaultDirName={autopf}\MiniMax H3
@@ -22,7 +26,11 @@ DirExistsWarning=no
 DefaultGroupName=MiniMax H3
 DisableProgramGroupPage=yes
 OutputDir={#OutputPath}
+#ifdef RuntimeOnly
+OutputBaseFilename=MiniMax-H3-{#SetupVersion}-Runtime-Setup
+#else
 OutputBaseFilename=MiniMax-H3-{#SetupVersion}-Setup
+#endif
 SetupIconFile=..\..\desktop-workbench\src-tauri\icons\icon.ico
 UninstallDisplayIcon={app}\MiniMax-H3-Workbench.exe
 ArchitecturesAllowed=x64compatible
@@ -35,24 +43,40 @@ DiskSpanning=yes
 DiskSliceSize=2000000000
 SlicesPerDisk=1
 WizardStyle=modern
+#ifdef RuntimeOnly
+InfoBeforeFile=运行时包使用说明.txt
+#else
 InfoBeforeFile=使用说明.txt
+#endif
 LicenseFile=model-notices\MiniMax-H3-LICENSE.txt
 CloseApplications=yes
 RestartApplications=no
+#ifdef RuntimeOnly
+UninstallDisplayName=MiniMax H3 运行时 {#SetupVersion}
+#else
 UninstallDisplayName=MiniMax H3 {#SetupVersion}
+#endif
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 
 [Types]
+#ifdef RuntimeOnly
+Name: "runtime"; Description: "工作台、独立运行环境与克隆辅助资源"
+#else
 Name: "full"; Description: "完整安装（程序与全部模型）"
 Name: "standard"; Description: "标准安装（程序、基础模型与 Turbo）"
 Name: "custom"; Description: "自定义安装"; Flags: iscustom
+#endif
 
 [Components]
+#ifdef RuntimeOnly
+Name: "core"; Description: "工作台、服务、独立运行环境与克隆辅助资源"; Types: runtime; Flags: fixed
+#else
 Name: "core"; Description: "工作台、服务与独立运行环境"; Types: full standard custom; Flags: fixed
 Name: "models"; Description: "基础模型与 Turbo（约 52 GiB）"; Types: full standard
 Name: "extras"; Description: "可选 LoRA 与 Heretic 实验编码器（约 16 GiB）"; Types: full
+#endif
 
 [Dirs]
 Name: "{app}\config"; Permissions: users-modify
@@ -106,8 +130,13 @@ begin
   DiskHint.Height := ScaleY(65);
   DiskHint.AutoSize := False;
   DiskHint.WordWrap := True;
+#ifdef RuntimeOnly
+  DiskHint.Caption := '运行时与克隆辅助资源安装后约需 11 GiB。' + #13#10 +
+    '大型 H3 模型权重需另行提供，安装包自身占用另计。';
+#else
   DiskHint.Caption := '模型文件很大，建议安装在容量足够的固态硬盘' + #13#10 +
     '完整安装建议预留至少 100 GiB，安装包自身占用另计。';
+#endif
 end;
 
 function WebViewInstalled: Boolean;

@@ -1,0 +1,8 @@
+MiniMax H3 0.4.63 Windows x64 运行时安装包
+
+将 Setup.exe 和全部 Setup-*.bin 放在同一目录，双击 Setup.exe 安装；请勿改名或遗漏分卷。
+包含工作台、独立 Python、FFmpeg、ComfyUI、llama.cpp CUDA 运行文件、克隆辅助模型和必要的微软先决组件。
+本包不包含基础 H3 模型权重，包括约 21GB 的 Ref2VA；这些权重需在生成前另行提供或由软件自动补齐。
+安装前退出旧工作台并停止本地服务。建议安装到原目录以复用现有 H3 模型和作品。
+安装后可执行 runtime\python\python.exe -s scripts\check_install.py 检查运行时。
+本包未做商业代码签名；请核对随包 SHA256SUMS.txt。第三方许可和来源见安装目录 THIRD_PARTY_NOTICES.md。

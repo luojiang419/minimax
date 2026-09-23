@@ -26,6 +26,7 @@ def copy_tree(source: Path, target: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", type=Path, default=ROOT / ".tmp" / "installer-stage")
+    parser.add_argument("--omit-control-model", action="store_true", help="运行时包不预置 H3 结构控制权重")
     args = parser.parse_args()
     stage = args.stage.resolve()
     if stage.exists():
@@ -53,7 +54,7 @@ def main() -> None:
     target = stage / "vendor/ComfyUI"
     target.mkdir(parents=True)
     control_model = comfy / 'models/controlnet/minimax_h3_fun_controlnet_union_pruned_bf16.safetensors'
-    if control_model.is_file():
+    if control_model.is_file() and not args.omit_control_model:
         (target / 'models/controlnet').mkdir(parents=True)
         shutil.copy2(control_model, target / 'models/controlnet' / control_model.name)
     omitted = EXCLUDED | {"input", "output", "user", "temp", "models", "tests", "tests-unit", ".ci"}

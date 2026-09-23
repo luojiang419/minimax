@@ -31,14 +31,20 @@ def check_canceled(canceled):
         raise InterruptedError("资源准备已取消，下载进度已保留")
 
 
-def matches(path, spec, canceled=lambda: False):
+def matches(path, spec, canceled=lambda: False, emit=None):
     if not path.is_file() or path.stat().st_size != spec["size"]:
         return False
     digest = hashlib.sha256()
+    checked = 0
+    last = 0.0
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
             check_canceled(canceled)
             digest.update(block)
+            checked += len(block)
+            if emit and time.monotonic() - last >= 0.4:
+                emit(round(checked * 100 / spec["size"]), f"正在校验 {path.name} · {checked / 1048576:.1f}/{spec['size'] / 1048576:.1f} MB")
+                last = time.monotonic()
     return digest.hexdigest() == spec["sha256"].lower()
 
 
@@ -47,17 +53,20 @@ def download_verified(urls, target, spec, emit=lambda *_: None, canceled=lambda:
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     emit(0, f"正在校验 {target.name}")
-    if matches(target, spec, canceled):
+    if matches(target, spec, canceled, emit):
         return target
+    if target.is_file():
+        emit(0, f"校验未通过，自动重新下载 {target.name}")
     part = target.with_name(target.name + ".part")
     errors = []
     for url in urls:
         for attempt in range(2):
             check_canceled(canceled)
             if part.exists() and part.stat().st_size >= spec["size"]:
-                if matches(part, spec, canceled):
+                if matches(part, spec, canceled, emit):
                     part.replace(target)
                     return target
+                emit(0, f"下载断点校验未通过，重新下载 {target.name}")
                 part.unlink()
             offset = part.stat().st_size if part.exists() else 0
             headers = {"User-Agent": "MiniMax-H3-depth/1.0"}
@@ -89,10 +98,11 @@ def download_verified(urls, target, spec, emit=lambda *_: None, canceled=lambda:
                                 emit(round(offset * 100 / spec["size"]), f"魔搭下载 {target.name} · {offset / 1048576:.1f}/{spec['size'] / 1048576:.1f} MB")
                                 last = time.monotonic()
                 emit(99, f"正在验证SHA-256：{target.name}")
-                if not matches(part, spec, canceled):
+                if not matches(part, spec, canceled, emit):
                     # 已完成但校验不符不能继续拼接到坏断点。
                     if part.stat().st_size >= spec["size"]:
                         part.unlink()
+                        emit(0, f"下载校验失败，自动重新下载 {target.name}")
                     raise ValueError("大小或SHA-256校验失败")
                 part.replace(target)
                 emit(100, f"已就绪：{target.name}")

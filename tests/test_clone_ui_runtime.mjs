@@ -27,6 +27,7 @@ function boot(settings = {}, storage = new Map()) {
       setAttribute(name, value) { this[name] = value; },
       getAttribute(name) { return this[name] ?? null; },
       pause() {},
+      play() { return Promise.resolve(); },
       showModal() { this.hidden = false; },
       close() { this.hidden = true; },
     };
@@ -139,6 +140,42 @@ test("生成超分98%后done、error、canceled均关闭进度浮层", async () 
     await vm.runInContext("poll()", ui.context);
     assert.equal(ui.overlay.hidden, true);
   }
+});
+
+test("轮询只更新运行中任务的进度，保留任务卡与视频缩略图节点", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({kind: "generate", status: "running", percent: 25, request: {people: [{}]}});
+  await vm.runInContext("poll()", ui.context);
+  const card = vm.runInContext('queueCards.get("depth-test").card', ui.context);
+  const count = ui.created.length;
+  ui.setTask({percent: 55, message: "超分 67/120 帧", phase: "upscale"});
+  await vm.runInContext("poll()", ui.context);
+  assert.equal(vm.runInContext('queueCards.get("depth-test").card', ui.context), card);
+  assert.equal(vm.runInContext('queueCards.get("depth-test").progressBar.value', ui.context), 55);
+  assert.equal(ui.created.length, count);
+});
+
+test("浏览已完成视频隐藏生成浮层，再点击运行中任务恢复", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  const running = {id: "running-test", kind: "generate", status: "running", percent: 55,
+    phase: "upscale", message: "超分 67/120 帧", request: {people: [{}]}};
+  const completed = {id: "completed-test", kind: "generate", status: "done", percent: 100,
+    result: {video: "/outputs/done.mp4"}, request: {people: [{}]}};
+  ui.context.fetch = async () => ({ok: true, json: async () => ({items: [running, completed], paused: false})});
+  await vm.runInContext("poll()", ui.context);
+  assert.equal(ui.overlay.hidden, false);
+  vm.runInContext('showResultInPreview(state.jobs.find(job => job.id === "completed-test"))', ui.context);
+  assert.equal(ui.overlay.hidden, true);
+  await vm.runInContext("poll()", ui.context);
+  assert.equal(ui.overlay.hidden, true);
+  const card = vm.runInContext('queueCards.get("running-test").card', ui.context);
+  card.listeners.click({target: {closest: () => null}});
+  assert.equal(ui.overlay.hidden, false);
+  assert.equal(ui.elements.get("percent").textContent, "55%");
+  await vm.runInContext("poll()", ui.context);
+  assert.equal(ui.overlay.hidden, false);
 });
 
 test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数可展开收起", async () => {

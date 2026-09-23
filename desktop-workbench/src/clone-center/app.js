@@ -71,6 +71,8 @@ const state = {
   busy: false,
   epoch: 0,
   jobs: [],
+  selectedJobId: null,
+  generationSelectionExplicit: false,
   paused: false,
   autoPrompt: true,
   sample: false,
@@ -799,6 +801,9 @@ $("depthTab").onclick = () => {
 function showResultInPreview(job) {
   const src = API + job.result.video;
   state.previewJobId = job.id;
+  state.selectedJobId = job.id;
+  state.generationSelectionExplicit = true;
+  processing.hidden = true;
   video.pause();
   depthVideo.pause();
   video.hidden = true;
@@ -885,7 +890,9 @@ $("generate").onclick = async () => {
   const p = payload();
   if (!state.autoPrompt) p.prompt = $("prompt").value;
   try {
-    await post("/tasks/generate", p);
+    const task = await post("/tasks/generate", p);
+    state.selectedJobId = task.id;
+    state.generationSelectionExplicit = true;
     toast(editingJobId ? "重新生成任务已提交" : "复刻任务已提交，可继续添加任务");
     if (sourceToken === state.sourceToken && editingJobId === state.editingJobId)
       state.editingJobId = null;
@@ -902,9 +909,36 @@ $("generate").onclick = async () => {
     submittingGeneration = false;
   }
 };
+let queueLayoutSignature = "";
+const queueCards = new Map();
+function showRunningJob(job) {
+  state.selectedJobId = job.id;
+  state.generationSelectionExplicit = true;
+  sourceView();
+  progress(
+    job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成",
+    taskDetail(job),
+    job.percent,
+  );
+  processing.hidden = false;
+  renderQueue();
+}
 function renderQueue() {
   const jobs = state.jobs.filter((j) => j.kind === "generate");
   $("queueCount").textContent = jobs.length;
+  const signature = JSON.stringify(jobs.map((job) => [
+    job.id, job.status, job.request, job.result?.video, job.supplement_plan,
+  ]));
+  if (signature === queueLayoutSignature) {
+    for (const job of jobs) {
+      const entry = queueCards.get(job.id);
+      entry?.card.classList.toggle("selected", state.selectedJobId === job.id);
+      if (entry?.progressBar) entry.progressBar.value = Number(job.percent) || 0;
+    }
+    return;
+  }
+  queueLayoutSignature = signature;
+  queueCards.clear();
   if (!jobs.length) {
     $("queue").innerHTML =
       '<div class="queueempty"><strong>你的下一支作品<br>从这里诞生</strong><p>素材与参数随每个任务独立保存</p></div>';
@@ -922,7 +956,7 @@ function renderQueue() {
   for (const job of jobs) {
     const completed = job.status === "done" && Boolean(job.result?.video);
     const card = document.createElement("article");
-    card.className = `job${completed ? " can-preview" : ""}${state.previewJobId === job.id ? " selected" : ""}`;
+    card.className = `job${completed ? " can-preview" : ""}${state.selectedJobId === job.id ? " selected" : ""}`;
     if (completed) {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
@@ -934,6 +968,20 @@ function renderQueue() {
         if (event.target === card && ["Enter", " "].includes(event.key)) {
           event.preventDefault();
           showResultInPreview(job);
+        }
+      });
+    } else if (job.status === "running") {
+      card.classList.add("can-preview");
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `查看复刻 ${job.id.slice(0, 6)} 的处理进度`);
+      card.addEventListener("click", (event) => {
+        if (!event.target.closest("button")) showRunningJob(state.jobs.find((item) => item.id === job.id) || job);
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.target === card && ["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          showRunningJob(state.jobs.find((item) => item.id === job.id) || job);
         }
       });
     }
@@ -979,8 +1027,9 @@ function renderQueue() {
       details.addEventListener("click", event => event.stopPropagation());
       copy.append(details);
     }
+    let progressBar = null;
     if (["queued", "running"].includes(job.status)) {
-      const progressBar = document.createElement("progress");
+      progressBar = document.createElement("progress");
       progressBar.max = 100;
       progressBar.value = Number(job.percent) || 0;
       copy.append(progressBar);
@@ -999,6 +1048,7 @@ function renderQueue() {
     });
     card.append(thumbnail, copy, action);
     queue.append(card);
+    queueCards.set(job.id, { card, progressBar });
   }
 }
 function closeTaskMenu() {
@@ -1102,7 +1152,6 @@ function openTaskMenu(job, trigger) {
 $("taskMenuLayer").onclick = (event) => { if (event.target === event.currentTarget) closeTaskMenu(); };
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeTaskMenu(); });
 let polling = false;
-let previousQueue = "";
 async function poll() {
   if (polling) return;
   polling = true;
@@ -1112,13 +1161,11 @@ async function poll() {
     state.jobs = response.items;
     state.paused = response.paused;
     $("pauseQueue").textContent = state.paused ? "恢复队列" : "暂停队列";
-    const signature = JSON.stringify(
-      state.jobs.filter((t) => t.kind === "generate"),
-    );
-    if (signature !== previousQueue) {
-      previousQueue = signature;
-      renderQueue();
+    if (!state.generationSelectionExplicit) {
+      const runningJob = state.jobs.find((job) => job.kind === "generate" && job.status === "running");
+      if (runningJob) state.selectedJobId = runningJob.id;
     }
+    renderQueue();
     let pending = state.pending;
     if (!pending) {
       const activeTask = state.jobs.find(
@@ -1188,17 +1235,12 @@ async function poll() {
       update();
     } else if (!state.busy) {
       const job = state.jobs.find(
-        (j) => j.kind === "generate" && j.status === "running",
+        (j) => j.id === state.selectedJobId && j.kind === "generate" && j.status === "running",
       );
       if (job) {
         progress(
-          job.phase === "upscale"
-            ? "生成视频超分"
-            : job.phase === "appearance"
-              ? "人物参考图解析"
-              : "H3 视频生成",
-          job.message,
-          job.percent,
+          job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成",
+          taskDetail(job), job.percent,
         );
         processing.hidden = false;
       } else {

@@ -20,6 +20,7 @@ from .h3_workflow import (
 )
 from .job_store import JobStore
 from .library import WorkItem, WorkLibrary
+from .video_names import promote_generated_video
 
 
 @dataclass
@@ -461,6 +462,7 @@ class JobManager:
                         logging.exception("Could not free ComfyUI memory before OOM retry")
             if self._is_canceled(job_id):
                 return
+            output = promote_generated_video(Path(output), WEB_OUTPUT_DIR)
             output_url = f"/outputs/{Path(output).name}"
             completed_at = time()
             with self._lock:

@@ -96,16 +96,23 @@ pub async fn cloud_h3_cancel(task_id: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn cloud_h3_download(task_id: String, url: String) -> Result<String, String> {
+pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<String>) -> Result<String, String> {
     if !valid_id(&task_id) || !url.starts_with("https://") { return Err("下载地址无效".into()); }
     tauri::async_runtime::spawn_blocking(move || {
         let root = super::project_root()?;
-        let filename = format!("cloud-h3-{task_id}.mp4");
-        let output = root.join("outputs/web").join(&filename);
+        let directory = root.join("outputs/web");
+        let filename = match filename {
+            Some(name) if super::video_names::canonical_number(&name).is_some() => name,
+            Some(_) => super::video_names::reserve_video_name(&directory)?,
+            None => super::video_names::reserve_video_name(&directory)?,
+        };
+        let output = directory.join(&filename);
         fs::create_dir_all(output.parent().unwrap()).map_err(|e| format!("创建输出目录失败：{e}"))?;
-        let legacy = root.join("outputs").join(&filename);
-        if !output.exists() && legacy.is_file() {
-            fs::copy(&legacy, &output).map_err(|e| format!("迁移已保存云端原片失败：{e}"))?;
+        let legacy_name = format!("cloud-h3-{task_id}.mp4");
+        for legacy in [directory.join(&legacy_name), root.join("outputs").join(&legacy_name)] {
+            if !output.exists() && legacy.is_file() {
+                fs::rename(&legacy, &output).map_err(|e| format!("迁移已保存云端原片失败：{e}"))?;
+            }
         }
         if output.metadata().is_ok_and(|meta| meta.len() > 0) {
             return Ok(output.to_string_lossy().to_string());

@@ -35,6 +35,7 @@ from .config import (
 from .h3_workflow import RESOLUTION_PRESETS, duration_to_frame_length
 from .process_lock import InterProcessLock
 from .worker_lifetime import WorkerLifetime
+from .video_names import reserve_video_name
 
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 GPU_LOCK = OUTPUT_DIR / "runtime/clone-gpu.lock"
@@ -927,7 +928,8 @@ class CloneManager:
                 from urllib.parse import unquote
 
                 raw = WEB_OUTPUT_DIR / Path(unquote(h3.output)).name
-                trimmed = WEB_OUTPUT_DIR / f"clone-{id}.mp4"
+                trimmed = WEB_OUTPUT_DIR / reserve_video_name(WEB_OUTPUT_DIR)
+                temporary_trimmed = directory / "trimmed.partial.mp4"
                 self.update(id, percent=0, message="正在对齐选定时长")
                 self.run_command(
                     id,
@@ -952,9 +954,10 @@ class CloneManager:
                         "aac",
                         "-movflags",
                         "+faststart",
-                        str(trimmed),
+                        str(temporary_trimmed),
                     ],
                 )
+                temporary_trimmed.replace(trimmed)
                 result = {
                     "video": f"/outputs/{trimmed.name}",
                     "h3_job_id": job.id,
@@ -966,7 +969,7 @@ class CloneManager:
                         id, phase="upscale", percent=0, message="准备进行2×超分"
                     )
                     src = trimmed
-                    out = WEB_OUTPUT_DIR / f"clone-{id}-2x.mp4"
+                    out = trimmed.with_name(f"{trimmed.stem}-2x.mp4")
                     args = directory / "upscale.json"
                     args.write_text(
                         json.dumps({"source": str(src), "output": str(out)}),

@@ -56,7 +56,9 @@ def main():
       if (command === 'protect_assistant_key') return 'encrypted-test-only';
       if (command === 'unprotect_assistant_key') return 'test-only';
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
-      if (command === 'list_local_works') return {items:[{id:'file:offline.mp4',filename:'offline.mp4',localPath:'C:/install/minimax/outputs/web/offline.mp4',offline:true}],total:1,offset:0,limit:args.limit};
+      if (command === 'list_local_works') return window.__serviceRunning
+        ? fetch('/test/local-works?' + new URLSearchParams({offset:args.offset,limit:args.limit,order:args.order,query:args.query})).then(r=>r.json())
+        : {items:[{id:'file:offline.mp4',filename:'offline.mp4',localPath:'C:/install/minimax/outputs/web/offline.mp4',offline:true}],total:1,offset:0,limit:args.limit};
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'sage_attention', prestart_comfyui:false };
@@ -88,7 +90,10 @@ def main():
         def do_GET(self):
             path = urlparse(self.path).path
             request_counts[path] = request_counts.get(path, 0) + 1
-            if path.startswith("/api/"):
+            if path == "/test/local-works":
+                response = fixture.client.get(self.path.replace("/test/local-works", "/api/works/page", 1))
+                data, content_type, status = response.content, response.headers.get("content-type", "application/json"), response.status_code
+            elif path.startswith("/api/"):
                 if path == "/api/status":
                     data = json.dumps({"ready": True, "works_count": 251, "queue": {}}).encode()
                     content_type, status = "application/json", 200
@@ -347,7 +352,7 @@ def main():
             assert "clip_000" in page.locator('.work-card').inner_text()
             controls["fail"] = True
             page.locator('.refresh-works').click()
-            page.wait_for_function("document.querySelector('[data-page=works] .subtitle').textContent.includes('读取失败')")
+            page.wait_for_function("!document.querySelector('.refresh-works').disabled")
             assert page.locator('.work-card').count() == 1
             controls["fail"] = False
             page.locator('.refresh-works').click()

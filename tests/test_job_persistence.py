@@ -167,12 +167,14 @@ class JobPersistenceTests(unittest.TestCase):
             return output
 
         args = submit.call_args.args
-        with patch.object(manager._comfy, "run_prompt", side_effect=run_prompt):
+        with patch.object(manager._comfy, "run_prompt", side_effect=run_prompt), patch("app.jobs.WEB_OUTPUT_DIR", Path(self.temp_dir.name)):
             args[0](*args[1:])
 
         stored = JobStore(self.database).get(job.id)
         self.assertEqual(stored["message"], "生成完成")
         self.assertEqual(stored["status"], "done")
+        self.assertRegex(stored["output"], r"^/outputs/\d{6}-LWai-\d{8}-\d{6}\.mp4$")
+        self.assertTrue((Path(self.temp_dir.name) / stored["output"].split("/")[-1]).is_file())
 
     def test_legacy_metadata_and_orphan_video_ids_are_migrated_once(self) -> None:
         library = FakeLibrary([

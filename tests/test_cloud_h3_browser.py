@@ -9,8 +9,9 @@ sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import sync_playwright
 
 BRIDGE = """<script>
-window.__engine = 'local'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false;
+window.__engine = 'local'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__serviceRunning=false; window.__commands=[];
 window.__TAURI__ = {core:{invoke:async (command,args={}) => {
+  window.__commands.push(command);
   if (command === 'get_panel_settings' || command === 'set_generation_engine') {
     if (command === 'set_generation_engine') window.__engine=args.engine;
     return {generation_engine:window.__engine,acceleration_mode:'standard',default_steps:12,preflight_enabled:true,vram_reserve_gb:2,nsfw_profile:'aftermidnight'};
@@ -20,11 +21,16 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   if (command === 'cloud_h3_balance') return {available_points:850,reserved_points:100,total_points:950};
   if (command === 'cloud_h3_submit') { window.__submitted=args.payload; return {task_id:'cloud-123'}; }
   if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:window.__cloudDone ? 'succeeded' : 'queued',estimated_remaining_seconds:window.__cloudDone ? 0 : 60,content:window.__cloudDone ? {url:'https://example.com/original.mp4'} : {}}};
-  if (command === 'cloud_h3_download') return 'C:/test/outputs/web/cloud-h3-cloud-123.mp4';
+  if (command === 'cloud_h3_download') return 'C:/test/outputs/web/000001-LWai-20260923-220001.mp4';
   if (command === 'aux_runtime_available') return true;
-  if (command === 'upscale_video') { window.__upscaled=true; return {path:'C:/test/outputs/web/cloud-h3-cloud-123-2x.mp4',output:'/outputs/cloud-h3-cloud-123-2x.mp4',name:'cloud-h3-cloud-123-2x.mp4'}; }
-  if (command === 'service_status') return {running:false,message:'本地服务未运行'};
-  if (command === 'list_local_works') return {items:[],total:0};
+  if (command === 'upscale_video') { window.__upscaled=true; return {path:'C:/test/outputs/web/000001-LWai-20260923-220001-2x.mp4',output:'/outputs/000001-LWai-20260923-220001-2x.mp4',name:'000001-LWai-20260923-220001-2x.mp4'}; }
+  if (command === 'start_aux_service') {window.__serviceRunning=true; return {status:{running:true,message:'辅助 API 已启动'}};}
+  if (command === 'service_status') return {running:window.__serviceRunning,message:window.__serviceRunning ? '辅助 API 已启动' : '本地服务未运行'};
+  if (command === 'list_local_works') {
+    const items = window.__cloudDone ? [{id:'cloud-123',cloud:true,filename:'000001-LWai-20260923-220001.mp4',output:'/outputs/000001-LWai-20260923-220001.mp4',localPath:'C:/test/outputs/web/000001-LWai-20260923-220001.mp4',created_at:1},
+      ...(window.__upscaled ? [{id:'cloud-123:2x',cloud:true,isUpscaleVariant:true,sourceId:'cloud-123',filename:'000001-LWai-20260923-220001-2x.mp4',output:'/outputs/000001-LWai-20260923-220001-2x.mp4',localPath:'C:/test/outputs/web/000001-LWai-20260923-220001-2x.mp4',created_at:2}] : [])] : [];
+    return {items,total:items.length};
+  }
   return {};
 }}};
 </script>"""
@@ -96,6 +102,9 @@ def test_cloud_without_local_service():
             page.wait_for_function("window.__upscaled && document.querySelector('.task-variants')?.textContent.includes('2× 超分')")
             page.locator('.dock [data-target="works"]').click()
             page.wait_for_function("document.querySelectorAll('.works-grid .work-card').length === 2")
+            page.locator('.dock [data-target="clone"]').click()
+            page.wait_for_function("window.__commands.includes('start_aux_service')")
+            assert 'request_comfy_start' not in page.evaluate('window.__commands')
             assert not errors, errors
             browser.close()
     finally:

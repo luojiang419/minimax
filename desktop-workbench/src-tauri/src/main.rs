@@ -3,6 +3,7 @@
 mod assistant;
 mod cloud_h3;
 mod state_store;
+mod video_names;
 mod updater;
 mod updater_session;
 
@@ -32,7 +33,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "lightweight-cloud-upscale-0.4.65";
+const WEBVIEW_CACHE_VERSION: &str = "unified-video-library-0.4.66";
 
 struct ManagedService {
     child: Option<Child>,
@@ -336,7 +337,7 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
 
     let root = project_root()?;
     let output_dir = root.join("outputs").join("web");
-    let metadata_by_filename = fs::read_to_string(root.join("outputs").join("works.json"))
+    let mut metadata_by_filename = fs::read_to_string(root.join("outputs").join("works.json"))
         .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.as_array().cloned()).unwrap_or_default().into_iter()
         .filter_map(|item| {
@@ -346,6 +347,33 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
                 .and_then(|name| name.to_str())
                 .map(|name| (name.to_string(), item))
         }).collect::<std::collections::HashMap<_, _>>();
+    let cloud_tasks = fs::read_to_string(root.join("config/cloud-h3-tasks.json"))
+        .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.as_array().cloned()).unwrap_or_default();
+    for task in cloud_tasks {
+        let Some(id) = task.get("id").and_then(Value::as_str) else { continue };
+        let Some(filename) = task.get("filename").and_then(Value::as_str) else { continue };
+        if Path::new(filename).file_name().and_then(|name| name.to_str()) != Some(filename) { continue; }
+        let metadata = serde_json::json!({
+            "id":id, "filename":filename, "prompt":task.get("prompt"),
+            "resolution":task.get("resolution"), "duration":task.get("duration"),
+            "mode":task.get("mode"), "created_at":task.get("created_at"),
+            "cloud":true, "engine":"compshare_h3"
+        });
+        metadata_by_filename.insert(filename.to_string(), metadata);
+    }
+    let originals = metadata_by_filename.clone();
+    for (filename, source) in originals {
+        let Some(stem) = filename.strip_suffix(".mp4") else { continue };
+        let variant_name = format!("{stem}-2x.mp4");
+        let mut variant = source.as_object().cloned().unwrap_or_default();
+        let source_id = source.get("id").and_then(Value::as_str).unwrap_or("");
+        variant.insert("id".into(), Value::String(format!("{source_id}:2x")));
+        variant.insert("sourceId".into(), Value::String(source_id.to_string()));
+        variant.insert("isUpscaleVariant".into(), Value::Bool(true));
+        variant.insert("filename".into(), Value::String(variant_name.clone()));
+        metadata_by_filename.entry(variant_name).or_insert(Value::Object(variant));
+    }
     let query = query.trim().to_lowercase();
     let mut files = Vec::new();
     if let Ok(entries) = fs::read_dir(&output_dir) {
@@ -375,6 +403,7 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
         let mut item = metadata.as_object().cloned().unwrap_or_default();
         item.insert("id".to_string(), item.get("id").cloned().unwrap_or_else(|| Value::String(format!("file:{filename}"))));
         item.insert("filename".to_string(), Value::String(filename));
+        item.insert("output".to_string(), Value::String(format!("/outputs/{}", path.file_name().unwrap().to_string_lossy())));
         item.insert("localPath".to_string(), Value::String(path.to_string_lossy().to_string()));
         item.insert("offline".to_string(), Value::Bool(true));
         item.insert("thumbnail_version".to_string(), Value::String(modified_at.to_string()));
@@ -791,6 +820,29 @@ fn get_panel_settings(settings: tauri::State<SettingsState>) -> Result<PanelSett
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
     Ok(settings.clone())
+}
+
+#[tauri::command]
+async fn start_aux_service(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ServiceState>,
+) -> Result<CommandResult, String> {
+    let state = Arc::clone(state.inner());
+    let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, false))
+        .await.map_err(|error| format!("启动辅助服务异常结束：{error}"))??;
+    load_live_clone_center(&app);
+    Ok(result)
+}
+
+#[tauri::command]
+fn delete_unified_work(filename: String) -> Result<(), String> {
+    if Path::new(&filename).file_name().and_then(|name| name.to_str()) != Some(filename.as_str())
+        || !filename.to_ascii_lowercase().ends_with(".mp4") {
+        return Err("作品文件名无效".into());
+    }
+    let path = project_root()?.join("outputs/web").join(filename);
+    if path.exists() { fs::remove_file(path).map_err(|e| format!("删除作品失败：{e}"))?; }
+    Ok(())
 }
 
 #[tauri::command]
@@ -2190,6 +2242,7 @@ fn main() {
         .on_window_event(handle_close_requested)
         .invoke_handler(tauri::generate_handler![
             start_service,
+            start_aux_service,
             stop_service,
             restart_service,
             service_status,
@@ -2249,6 +2302,7 @@ fn main() {
             assistant::unprotect_assistant_key,
             open_work_video_path,
             list_local_works,
+            delete_unified_work,
             fetch_assistant_models,
             test_assistant_connection,
             submit_external_video

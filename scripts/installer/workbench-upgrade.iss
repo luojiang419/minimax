@@ -65,10 +65,25 @@ Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工�
 var
   UpdateProgressFile: String;
 
+function WorkbenchRunning(): Boolean;
+var
+  ExitCode: Integer;
+begin
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -WindowStyle Hidden -Command "if (Get-Process -Name MiniMax-H3-Workbench -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    RaiseException('无法检查工作台是否仍在运行。');
+  Result := ExitCode = 0;
+end;
+
 function InitializeSetup(): Boolean;
 begin
   UpdateProgressFile := ExpandConstant('{param:UPDATEPROGRESS|}');
   Result := True;
+  if WorkbenchRunning() then begin
+    MsgBox('检测到旧版 MiniMax H3 工作台仍在运行。请从托盘退出工作台后重新安装，否则新版本启动时会立即切回旧实例。', mbError, MB_OK);
+    Result := False;
+  end;
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);

@@ -887,6 +887,10 @@ textarea {
 .job-thumbnail { width: 64px; height: 48px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--raised); color: var(--muted); font-size: 9px; }
 .job-thumbnail video { width: 100%; height: 100%; object-fit: cover; }
 .jobcopy { min-width: 0; }
+.job-variants { display:flex; gap:6px; align-items:center; margin-top:6px; flex-wrap:wrap; }
+.job-variants button { border:1px solid var(--line); border-radius:4px; padding:3px 6px; background:var(--raised); color:var(--text); font-size:10px; cursor:pointer; }
+.job-variants button:hover { border-color:var(--green); }
+.job-variants span { color:var(--muted); font-size:10px; }
 .jobhead {
   display: flex;
   justify-content: space-between;

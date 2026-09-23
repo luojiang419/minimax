@@ -27,6 +27,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", type=Path, default=ROOT / ".tmp" / "installer-stage")
     parser.add_argument("--omit-control-model", action="store_true", help="运行时包不预置 H3 结构控制权重")
+    parser.add_argument("--omit-aux-models", action="store_true", help="辅助运行时不预置深度/Qwen/超分权重，首次使用时按需补齐")
     args = parser.parse_args()
     stage = args.stage.resolve()
     if stage.exists():
@@ -37,9 +38,10 @@ def main() -> None:
     copy_tree(ROOT / 'tools/clone_depth', stage / 'tools/clone_depth')
     copy_tree(ROOT / 'third_party/video-depth-anything', stage / 'third_party/video-depth-anything')
     copy_tree(ROOT / 'third_party/h3-fun-control', stage / 'third_party/h3-fun-control')
-    for name in ('models/clone', 'vendor/clone-llama'):
-        if (ROOT / name).is_dir():
-            copy_tree(ROOT / name, stage / name)
+    if not args.omit_aux_models:
+        for name in ('models/clone', 'vendor/clone-llama'):
+            if (ROOT / name).is_dir():
+                copy_tree(ROOT / name, stage / name)
     (stage / "scripts").mkdir()
     for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json'):
         shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)

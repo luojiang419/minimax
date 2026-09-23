@@ -825,8 +825,9 @@ $("depthTab").onclick = () => {
   $("depthTab").classList.add("active");
   $("resultTab").classList.remove("active");
 };
-function showResultInPreview(job) {
-  const src = job.cloud ? job.result.video : API + job.result.video;
+function resultUrl(job, videoPath) { return job.cloud ? videoPath : API + videoPath; }
+function showResultInPreview(job, videoPath = job.result.video) {
+  const src = resultUrl(job, videoPath);
   state.previewJobId = job.id;
   state.selectedJobId = job.id;
   state.generationSelectionExplicit = true;
@@ -848,7 +849,7 @@ function showResultInPreview(job) {
   renderQueue();
 }
 $("resultTab").onclick = () => {
-  const job = state.jobs.find((item) => item.id === state.previewJobId);
+  const job = [...state.jobs, ...cloudJobs].find((item) => item.id === state.previewJobId);
   if (job?.result?.video) showResultInPreview(job);
 };
 let promptSignature = "";
@@ -1019,7 +1020,7 @@ function renderQueue() {
     thumbnail.className = "job-thumbnail";
     if (completed) {
       const preview = document.createElement("video");
-      preview.src = job.cloud ? job.result.video : API + job.result.video;
+      preview.src = resultUrl(job, job.result.video);
       preview.muted = true;
       preview.preload = "metadata";
       preview.playsInline = true;
@@ -1044,6 +1045,23 @@ function renderQueue() {
       meta.textContent += ` · ${multi ? `已识别${multi}张同人多视图` : "单人图已识别"} → ${count}张引用`;
     }
     copy.append(head, source, meta);
+    if (completed) {
+      const variants = document.createElement('div');
+      variants.className = 'job-variants';
+      const original = document.createElement('button');
+      original.type = 'button'; original.textContent = '原片';
+      original.addEventListener('click', event => { event.stopPropagation(); showResultInPreview(job, job.result.original_video || job.result.video); });
+      variants.append(original);
+      if (job.result.upscaled_video) {
+        const upscaled = document.createElement('button');
+        upscaled.type = 'button'; upscaled.textContent = '2× 超分';
+        upscaled.addEventListener('click', event => { event.stopPropagation(); showResultInPreview(job, job.result.upscaled_video); });
+        variants.append(upscaled);
+      } else if (job.cloud && job.request.upscale) {
+        const pending = document.createElement('span'); pending.textContent = '超分准备中'; variants.append(pending);
+      }
+      copy.append(variants);
+    }
     if (job.request.supplement) {
       const details = document.createElement("details");
       const title = document.createElement("summary");
@@ -1150,7 +1168,8 @@ function openTaskMenu(job, trigger) {
   menu.setAttribute("role", "menu");
   const actions = [
     { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
-    { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = job.cloud ? job.result.video : API + job.result.video; link.download = ""; link.click(); } },
+    { label: "下载原片", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.original_video || job.result.video); link.download = ""; link.click(); } },
+    { label: "下载超分视频", disabled: !job.result?.upscaled_video, run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.upscaled_video); link.download = ""; link.click(); } },
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { if (job.cloud) window.parent.postMessage({type:'clone-cloud-cancel',taskId:job.id},'*'); else await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
       : { label: "重新生成", run: () => restoreGeneration(job) },

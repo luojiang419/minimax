@@ -1,5 +1,6 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import { cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask } from "./cloud-h3.js";
+import { upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { validateReferences } from "./references.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 const root = document.querySelector("#minimax-plan");
@@ -126,6 +127,10 @@ function setTheme(name) {
 async function connectCloneFrame() {
   const frame=qs('.clone-center-frame');
   frame.hidden=false;
+  if (!runtime.serviceStatus?.running) {
+    await runServiceCommand('start_service', '启动中');
+    if (!runtime.serviceStatus?.running) return;
+  }
   frame.src=frame.dataset.src;
   frame.addEventListener('load', sendCloneState, {once:true});
 }
@@ -133,9 +138,12 @@ function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
     jobs:savedCloudTasks().filter(row => row.clone).map(row => ({id:row.id,kind:'generate',cloud:true,status:row.status === 'done' ? 'done' : row.status === 'failed' ? 'error' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
-      result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output} : null}))}, '*');
+      result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
+        original_video:row.localPath ? localWorkUrl(row) : row.output,
+        upscaled_video:upscaleRecord(row.id)?.status === 'done' ? localWorkUrl({localPath:upscaleRecord(row.id).path}) : ''} : null}))}, '*');
 }
 async function submitCloneCloud(request) {
+  if (request.upscale && !(await ensureAuxRuntime())) throw new Error('已取消辅助运行时安装；关闭超分后仍可直接使用云端生成');
   const files = [];
   for (const person of request.people || []) {
     for (const id of person.images || []) {
@@ -154,7 +162,6 @@ async function submitCloneCloud(request) {
   if (duration !== Number(request.duration)) prompt += `\n云端输出为 ${duration} 秒；参考片段长 ${Number(request.duration).toFixed(2)} 秒，请等比例调整动作节奏。`;
   const payload = await buildCloudPayload({prompt,resolution:mapLocalResolution(request.resolution),duration,mode:'references',references:files});
   payload.use_context_ir = true;
-  if (request.upscale) payload.resolution = ({'480P':'1080P','768P':'2K','1080P':'2K','2K':'4K'})[payload.resolution] || '4K';
   const result = await invoke('cloud_h3_submit', {payload});
   if (!result.task_id) throw new Error('优云智算未返回任务 ID');
   saveCloudTask({id:result.task_id,cloud:true,clone:true,cloneRequest:request,mode:'references',prompt,
@@ -365,6 +372,48 @@ async function applyConfig() {
   renderEngineControls();
 }
 
+const runningUpscales = new Set();
+async function upscaleWork(job) {
+  if (runningUpscales.has(job.id) || !job.output) return;
+  if (!(await ensureAuxRuntime())) {
+    saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
+    return;
+  }
+  runningUpscales.add(job.id);
+  saveUpscaleRecord({sourceId:job.id,status:'running',createdAt:Date.now()});
+  runtime.taskSignature = '';
+  loadTasks().catch(() => {});
+  try {
+    const sourceFilename = job.cloud ? `cloud-h3-${job.id}.mp4` : decodeURIComponent(job.output.split('/').pop());
+    if (job.cloud) {
+      const localPath = await invoke('cloud_h3_download', {taskId:job.id,url:job.output});
+      saveCloudTask({...job,localPath});
+    }
+    const result = await invoke('upscale_video', {sourceFilename});
+    saveUpscaleRecord({sourceId:job.id,status:'done',path:result.path,output:result.output,name:result.name,createdAt:Date.now()});
+    runtime.worksSignature = '';
+    if (runtime.page === 'works') loadWorks({force:true}).catch(() => {});
+    sendCloneState();
+  } catch (error) {
+    saveUpscaleRecord({sourceId:job.id,status:'failed',error:String(error),createdAt:Date.now()});
+    notifyError(error);
+  } finally {
+    runningUpscales.delete(job.id);
+    runtime.taskSignature = '';
+    loadTasks().catch(() => {});
+  }
+}
+
+let auxiliaryInstallPromise = null;
+async function ensureAuxRuntime() {
+  if (await invoke('aux_runtime_available')) return true;
+  if (!window.confirm('此功能需要可选辅助运行时（约 8 GB，不包含本地 H3 权重）。现在安装吗？')) return false;
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  qs('.workbench-subtitle').textContent = '正在安装深度、Qwen 与超分所需的辅助运行环境…';
+  await auxiliaryInstallPromise;
+  return true;
+}
+
 function updateSpecs() {
   const duration = Number(qs(".duration-input").value) || 1;
   qs(".frames-output").textContent = isCloud() ? '云端自动决定' : `${frameLength(duration)} 帧 · 自动对齐`;
@@ -486,7 +535,8 @@ async function loadTasks() {
   try {
     if (isCloud()) {
       const rows = savedCloudTasks();
-      const active = rows.filter(row => ['queued','running'].includes(row.status));
+      const active = rows.filter(row => ['queued','running'].includes(row.status) ||
+        (row.cloneRequest?.upscale && row.status === 'done' && !upscaleRecord(row.id)));
       await Promise.all(active.map(async row => {
         try {
           const result = await invoke('cloud_h3_task', {taskId:row.id});
@@ -496,6 +546,9 @@ async function loadTasks() {
             catch (error) { next.message = `视频已生成，自动保存失败：${error}`; }
           }
           saveCloudTask(next);
+          if (next.cloneRequest?.upscale && next.status === 'done' && next.output && !upscaleRecord(next.id)) {
+            queueMicrotask(() => upscaleWork(next).catch(notifyError));
+          }
         } catch (error) { row.message = String(error); }
       }));
       data = {items:savedCloudTasks()};
@@ -530,7 +583,7 @@ async function loadTasks() {
   }
   runtime.activeJobIds = new Set(items.filter((job) => ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt]));
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt, upscaleRecord(job.id)]));
   const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -541,7 +594,7 @@ async function loadTasks() {
   const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt, upscaleRecord(job.id)]);
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
@@ -581,6 +634,29 @@ async function loadTasks() {
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
     meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${job.duration}秒${job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
     copy.append(title, meta);
+    if (job.status === 'done' && outputAvailable) {
+      const variants = document.createElement('div');
+      variants.className = 'task-variants';
+      const original = document.createElement('button');
+      original.type = 'button'; original.textContent = '原片';
+      original.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview(job); });
+      variants.append(original);
+      const record = upscaleRecord(job.id);
+      if (record?.status === 'done') {
+        const upscaled = document.createElement('button');
+        upscaled.type = 'button'; upscaled.textContent = '2× 超分';
+        upscaled.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview({...job,output:record.output,localPath:record.path,cloud:false,resolution:`${job.resolution} · 2×`}); });
+        variants.append(upscaled);
+      } else if (record?.status === 'running') {
+        const pending = document.createElement('span'); pending.textContent = '超分中…'; variants.append(pending);
+      } else {
+        const create = document.createElement('button');
+        create.type = 'button'; create.textContent = '生成 2× 超分';
+        create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
+        variants.append(create);
+      }
+      copy.append(variants);
+    }
     const action = document.createElement("button");
     action.className = "task-menu-trigger";
     action.textContent = "⋯";
@@ -1112,7 +1188,8 @@ function bindWorkViewer() {
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
     const work = runtime.selectedWork;
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
-    if (work.cloud) removeCloudTask(work.id);
+    if (work.isUpscaleVariant) removeUpscaleRecord(work.sourceId);
+    else if (work.cloud) removeCloudTask(work.id);
     else await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
     clearSelectedWork();
     await loadWorks({ force: true });
@@ -1211,9 +1288,15 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const offline = service?.running === false;
     const cloudPage = pageOffset => {
       const all = savedCloudTasks().filter(row => row.status === 'done' && row.output)
-        .filter(row => !query || `${row.prompt} ${row.id}`.toLowerCase().includes(query.toLowerCase()))
-        .sort((a,b) => order === 'asc' ? a.created_at - b.created_at : b.created_at - a.created_at)
-        .map(row => ({...row,externalUrl:row.localPath ? '' : row.output,filename:`cloud-h3-${row.id}.mp4`}));
+        .flatMap(row => {
+          const original = {...row,externalUrl:row.localPath ? '' : row.output,filename:`cloud-h3-${row.id}.mp4`};
+          const record = upscaleRecord(row.id);
+          return record?.status === 'done' ? [original,{...row,id:`${row.id}:2x`,sourceId:row.id,
+            output:record.output,localPath:record.path,externalUrl:'',filename:record.name,
+            resolution:`${row.resolution} · 2×`,isUpscaleVariant:true}] : [original];
+        })
+        .filter(row => !query || `${row.prompt} ${row.id} ${row.filename}`.toLowerCase().includes(query.toLowerCase()))
+        .sort((a,b) => order === 'asc' ? a.created_at - b.created_at : b.created_at - a.created_at);
       return {total:all.length,items:all.slice(pageOffset,pageOffset+size)};
     };
     let data = isCloud() ? cloudPage(offset) : offline
@@ -1270,20 +1353,23 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       info.append(title, meta);
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      for (const [label, action] of [["打开视频路径", "open-path"], ["下载", "download"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
+      for (const [label, action] of [["打开视频路径", "open-path"], ["下载", "download"], ["2× 超分", "upscale"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
+        if (action === 'upscale' && (work.isUpscaleVariant || String(work.filename || work.output).toLowerCase().endsWith('-2x.mp4'))) button.disabled = true;
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
             if (action === "open-path") await invoke('open_work_video_path', { sourceFilename: work.localPath ? work.localPath.split(/[\\/]/).pop() : decodeURIComponent(String(work.output || '').split('/').pop()) });
             if (action === "download") await downloadWork(work);
+            if (action === 'upscale') await upscaleWork(work);
             if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
             if (action === "edit") { selectWork(work, card); await editSelectedWork(); }
             if (action === "delete" && window.confirm("确定删除这个作品吗？")) {
               button.disabled = true;
-              if (work.cloud) removeCloudTask(work.id);
+              if (work.isUpscaleVariant) removeUpscaleRecord(work.sourceId);
+              else if (work.cloud) removeCloudTask(work.id);
               else await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
               if (runtime.selectedWork?.id === work.id) clearSelectedWork();
               await loadWorks({ force: true });
@@ -1390,6 +1476,10 @@ async function refreshOverview() {
 
 async function runServiceCommand(command, pendingLabel) {
   if (runtime.serviceCommandRunning) return;
+  if (['start_service','restart_service'].includes(command)) {
+    try { if (!(await ensureAuxRuntime())) return; }
+    catch (error) { notifyError(error); return; }
+  }
   runtime.serviceCommandRunning = true;
   runtime.serviceCommandError = "";
   runtime.overviewGeneration += 1;
@@ -1647,6 +1737,15 @@ function formatBytes(bytes) {
 
 function bindRemainingSettings() {
   bindInstallDirectorySettings();
+  const auxState = qs('.aux-runtime-state');
+  const refreshAux = () => invoke('aux_runtime_available').then(ready => { auxState.textContent = ready ? '已安装' : '未安装'; });
+  refreshAux().catch(() => { auxState.textContent = '检查失败'; });
+  qs('.aux-runtime-install').addEventListener('click', async event => {
+    const button = event.currentTarget; button.disabled = true;
+    try { if (await ensureAuxRuntime()) await refreshAux(); }
+    catch (error) { auxState.textContent = String(error); }
+    finally { button.disabled = false; }
+  });
   const prestart = qs(".service-prestart-comfy");
   const closeBehavior = qs(".window-close-behavior");
   const f11 = qs(".window-f11");
@@ -2044,7 +2143,21 @@ bindRemainingSettings();
 bindAssistantSettings();
 bindCloudSettings();
 bindWorkViewer();
-loadPerformanceSettings().then(loadConfig).then(refreshCloudBalance).catch(error => { qs(".preflight-state").textContent = String(error); });
+async function restoreSavedVideoState() {
+  try {
+    const saved = await invoke('restore_workbench_state');
+    for (const [kind,key,id] of [['cloud-tasks','minimax-cloud-h3-tasks','id'],['upscales','minimax-upscale-records','sourceId']]) {
+      const disk = saved[kind === 'cloud-tasks' ? 'cloudTasks' : 'upscales'] || [];
+      let local = [];
+      try { local = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+      const merged = new Map([...disk, ...local].filter(item => item?.[id]).map(item => [item[id],item]));
+      const rows = [...merged.values()];
+      localStorage.setItem(key, JSON.stringify(rows));
+      await invoke('persist_workbench_state', {kind,data:rows});
+    }
+  } catch (error) { qs('.workbench-subtitle').textContent = `任务状态恢复失败：${error}`; }
+}
+restoreSavedVideoState().then(loadPerformanceSettings).then(loadConfig).then(refreshCloudBalance).catch(error => { qs(".preflight-state").textContent = String(error); });
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(() => (isCloud() || runtime.serviceStatus?.running) ? loadTasks() : Promise.resolve(), () => runtime.activeJobIds.size ? 3000 : 15000);
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);
@@ -2077,10 +2190,13 @@ setInterval(() => {
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
 async function downloadWork(work) {
   if (work.cloud) {
-    if (!work.localPath) {
-      const localPath = await invoke('cloud_h3_download', {taskId:work.id,url:work.output});
-      saveCloudTask({...work,localPath});
+    if (work.isUpscaleVariant) {
+      const result = await invoke('download_work', {sourceFilename:work.filename,suggestedFilename:work.filename});
+      if (result.saved) window.alert(`作品已保存到：\n${result.path}`);
+      return;
     }
+    const localPath = await invoke('cloud_h3_download', {taskId:work.id,url:work.output});
+    saveCloudTask({...work,localPath});
     const sourceFilename = `cloud-h3-${work.id}.mp4`;
     const result = await invoke('download_work', {sourceFilename,suggestedFilename:sourceFilename});
     if (result.saved) window.alert(`作品已保存到：\n${result.path}`);

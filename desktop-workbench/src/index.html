@@ -1658,6 +1658,10 @@
       background: var(--mm-surface);
       font-size: 11px;
     }
+    #minimax-plan .task-variants { display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
+    #minimax-plan .task-variants button { border:1px solid var(--mm-line); border-radius:4px; padding:3px 6px; color:var(--mm-text); background:var(--mm-surface); font-size:10px; cursor:pointer; }
+    #minimax-plan .task-variants button:hover { border-color:var(--mm-green); }
+    #minimax-plan .task-variants span { color:var(--mm-green); font-size:10px; }
     #minimax-plan .cloud-h3-key {
       width: 100%; height: 34px; border: 1px solid var(--mm-line); border-radius: 5px;
       padding: 0 9px; color: var(--mm-text); background: var(--mm-field); font-size: 11px;
@@ -2505,7 +2509,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.64</span
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.65</span
         ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
         </button>
@@ -2867,6 +2871,10 @@
                   ><small>打开软件时保持停止；需要生成时点击“启动服务”</small>
                 </div>
                 <span class="badge">手动</span>
+              </div>
+              <div class="setting">
+                <div><strong>可选辅助运行时</strong><small>深度、Qwen 与 2× 超分首次使用时按需安装；云端生成不需要</small></div>
+                <div class="setting-control"><span class="badge aux-runtime-state">正在检查</span><button class="secondary aux-runtime-install" type="button">安装辅助运行时</button></div>
               </div>
               <div class="setting">
                 <div>
@@ -3343,7 +3351,7 @@
               <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="direct">直连</option><option value="manualProxy">手动代理</option></select></div>
               <div class="setting"><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.64</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.65</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -3357,7 +3365,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.64 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.65 · Windows x64</p>
               </div>
             </div>
             <section class="settings-section">
@@ -3484,7 +3492,7 @@
       </button>
     </nav>
   </div>
-  <script type="module" src="./demo-runtime.js"></script>
-  <script type="module" src="./updater-ui.js"></script>
+  <script type="module" src="./demo-runtime.js?v=0.4.65"></script>
+  <script type="module" src="./updater-ui.js?v=0.4.65"></script>
 </div>
 </body></html>

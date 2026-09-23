@@ -16,11 +16,12 @@ class WorkbenchFrontendBundleTests(unittest.TestCase):
         self.assertIn('cargo:rerun-if-changed=', source)
         self.assertIn("tauri_build::build()", source)
 
-    def test_workbench_clears_stale_webview_assets_once_per_cache_version(self) -> None:
+    def test_workbench_refreshes_stale_assets_without_erasing_local_state(self) -> None:
         source = (ROOT / "desktop-workbench/src-tauri/src/main.rs").read_text(encoding="utf-8")
         self.assertIn("WEBVIEW_CACHE_VERSION", source)
-        self.assertIn("window.clear_all_browsing_data()", source)
-        self.assertIn("window.reload()", source)
+        self.assertIn("workbench-cache", source)
+        self.assertIn("window.location.replace", source)
+        self.assertNotIn("window.clear_all_browsing_data()", source)
 
     def test_service_start_loads_the_live_clone_center(self) -> None:
         source = (ROOT / "desktop-workbench/src-tauri/src/main.rs").read_text(encoding="utf-8")

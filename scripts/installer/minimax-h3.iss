@@ -44,7 +44,11 @@ DiskSliceSize=2000000000
 SlicesPerDisk=1
 WizardStyle=modern
 #ifdef RuntimeOnly
+#ifdef AuxiliaryOnly
+InfoBeforeFile=辅助运行时使用说明.txt
+#else
 InfoBeforeFile=运行时包使用说明.txt
+#endif
 #else
 InfoBeforeFile=使用说明.txt
 #endif
@@ -62,7 +66,11 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 
 [Types]
 #ifdef RuntimeOnly
+#ifdef AuxiliaryOnly
+Name: "runtime"; Description: "深度、Qwen 与超分可选运行环境（不含本地 H3 权重）"
+#else
 Name: "runtime"; Description: "工作台、独立运行环境与克隆辅助资源"
+#endif
 #else
 Name: "full"; Description: "完整安装（程序与全部模型）"
 Name: "standard"; Description: "标准安装（程序、基础模型与 Turbo）"
@@ -71,7 +79,11 @@ Name: "custom"; Description: "自定义安装"; Flags: iscustom
 
 [Components]
 #ifdef RuntimeOnly
+#ifdef AuxiliaryOnly
+Name: "core"; Description: "深度、Qwen 与超分辅助环境"; Types: runtime; Flags: fixed
+#else
 Name: "core"; Description: "工作台、服务、独立运行环境与克隆辅助资源"; Types: runtime; Flags: fixed
+#endif
 #else
 Name: "core"; Description: "工作台、服务与独立运行环境"; Types: full standard custom; Flags: fixed
 Name: "models"; Description: "基础模型与 Turbo（约 52 GiB）"; Types: full standard
@@ -88,7 +100,11 @@ Name: "{app}\vendor\ComfyUI\user"; Permissions: users-modify
 Name: "{app}\vendor\ComfyUI\temp"; Permissions: users-modify
 
 [Files]
+#ifdef AuxiliaryOnly
+Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "prereqs\*,config\*,MiniMax-H3-Workbench.exe"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: core
+#else
 Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "prereqs\*,config\*"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: core
+#endif
 Source: "{#StageDir}\config\control-panel-settings.json"; DestDir: "{app}\config"; Flags: onlyifdoesntexist uninsneveruninstall; Components: core
 Source: "{#StageDir}\prereqs\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "{#StageDir}\prereqs\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
@@ -113,7 +129,9 @@ Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"
 Name: "{group}\使用说明"; Filename: "{app}\使用说明.txt"
 
 [Run]
+#ifndef AuxiliaryOnly
 Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工作台"; Flags: nowait postinstall skipifsilent runasoriginaluser
+#endif
 
 [Code]
 var

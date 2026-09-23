@@ -1,6 +1,10 @@
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
 export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 const TASKS_KEY = 'minimax-cloud-h3-tasks';
+function persistTasks(rows) {
+  localStorage.setItem(TASKS_KEY, JSON.stringify(rows));
+  window.__TAURI__?.core?.invoke('persist_workbench_state', {kind:'cloud-tasks',data:rows}).catch(() => {});
+}
 
 export function cloudOptions() {
   return CLOUD_RESOLUTIONS.flatMap(resolution => CLOUD_RATIOS.map(ratio => ({ value: `${resolution}|${ratio}`, label: `${resolution} · ${ratio}` })));
@@ -70,11 +74,11 @@ export function savedCloudTasks() {
 export function saveCloudTask(task) {
   const rows = savedCloudTasks().filter(row => row.id !== task.id);
   rows.unshift(task);
-  localStorage.setItem(TASKS_KEY, JSON.stringify(rows.slice(0, 100)));
+  persistTasks(rows.slice(0, 100));
 }
 
 export function removeCloudTask(id) {
-  localStorage.setItem(TASKS_KEY, JSON.stringify(savedCloudTasks().filter(row => row.id !== id)));
+  persistTasks(savedCloudTasks().filter(row => row.id !== id));
 }
 
 export function normalizeCloudTask(result, previous) {

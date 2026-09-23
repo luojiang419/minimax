@@ -958,7 +958,8 @@ class CloneManager:
                 result = {
                     "video": f"/outputs/{trimmed.name}",
                     "h3_job_id": job.id,
-                    "original_video": h3.output,
+                    "original_video": f"/outputs/{trimmed.name}",
+                    "raw_h3_video": h3.output,
                 }
                 if p.get("upscale"):
                     self.update(
@@ -985,6 +986,7 @@ class CloneManager:
                         ),
                     )
                     result["video"] = f"/outputs/{out.name}"
+                    result["upscaled_video"] = f"/outputs/{out.name}"
                     result["upscale_info"] = upscale_info
             self.update(
                 id, status="done", percent=100, message="处理完成", result=result

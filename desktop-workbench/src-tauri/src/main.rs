@@ -2,6 +2,7 @@
 
 mod assistant;
 mod cloud_h3;
+mod state_store;
 mod updater;
 mod updater_session;
 
@@ -31,7 +32,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "compshare-h3-engine-0.4.64";
+const WEBVIEW_CACHE_VERSION: &str = "lightweight-cloud-upscale-0.4.65";
 
 struct ManagedService {
     child: Option<Child>,
@@ -399,7 +400,8 @@ async fn start_service(
     let prestart_comfyui = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?
-        .prestart_comfyui;
+        .clone();
+    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local";
     let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, prestart_comfyui))
         .await
         .map_err(|err| format!("启动任务异常结束：{err}"))??;
@@ -564,7 +566,8 @@ async fn restart_service(
     let prestart_comfyui = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?
-        .prestart_comfyui;
+        .clone();
+    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local";
     tauri::async_runtime::spawn_blocking(move || {
         {
             let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
@@ -1486,7 +1489,7 @@ fn project_root() -> Result<PathBuf, String> {
         return Ok(root);
     }
 
-    Err("未找到 MiniMax H3 安装目录，请选择包含本地服务和 Python 运行环境的目录".to_string())
+    Err("未找到 MiniMax H3 工作台安装目录".to_string())
 }
 
 fn valid_download_mode(value: &str) -> bool {
@@ -1603,6 +1606,111 @@ async fn download_work(
     })
     .await
     .map_err(|err| format!("下载任务异常结束：{err}"))?
+}
+
+fn auxiliary_python(root: &Path) -> Option<PathBuf> {
+    [root.join("runtime/python/python.exe"), root.join(".venv/Scripts/python.exe")]
+        .into_iter().find(|path| path.is_file())
+}
+
+fn auxiliary_runtime_ready(root: &Path) -> bool {
+    let site_packages = if root.join("runtime/python/python.exe").is_file() {
+        root.join("runtime/python/Lib/site-packages")
+    } else {
+        root.join(".venv/Lib/site-packages")
+    };
+    auxiliary_python(root).is_some()
+        && ["torch/__init__.py", "cv2/__init__.py", "spandrel/__init__.py"]
+            .iter().all(|name| site_packages.join(name).is_file())
+        && root.join("scripts/clone-models.json").is_file()
+        &&
+        (root.join("runtime/ffmpeg/ffmpeg.exe").is_file() || Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok())
+}
+
+#[tauri::command]
+fn aux_runtime_available() -> bool {
+    project_root().ok().as_deref().is_some_and(auxiliary_runtime_ready)
+}
+
+fn installer_source_dir(root: &Path) -> Option<PathBuf> {
+    let bytes = fs::read(root.join("config/installer-source.ini")).ok()?;
+    let text = if bytes.starts_with(&[0xff, 0xfe]) {
+        String::from_utf16_lossy(&bytes[2..].chunks_exact(2).map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]])).collect::<Vec<_>>())
+    } else { String::from_utf8_lossy(&bytes).into_owned() };
+    text.lines().find_map(|line| line.trim().strip_prefix("SourceDir=").map(|value| PathBuf::from(value.trim().trim_matches('"'))))
+}
+
+fn auxiliary_installer(root: &Path) -> Option<PathBuf> {
+    let name = format!("MiniMax-H3-{}-Runtime-Setup.exe", env!("CARGO_PKG_VERSION"));
+    let mut candidates = vec![root.join("aux-runtime").join(&name)];
+    if let Some(source) = installer_source_dir(root) {
+        candidates.push(source.join("aux-runtime").join(&name));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+fn install_aux_runtime_blocking() -> Result<bool, String> {
+    let root = project_root()?;
+    if auxiliary_runtime_ready(&root) { return Ok(true); }
+    let expected = format!("MiniMax-H3-{}-Runtime-Setup.exe", env!("CARGO_PKG_VERSION"));
+    let installer = match auxiliary_installer(&root) {
+        Some(path) => path,
+        None => rfd::FileDialog::new().set_title("选择可选辅助运行时安装包")
+            .add_filter("辅助运行时安装包", &["exe"]).pick_file()
+            .ok_or_else(|| "未找到可选辅助运行时安装包；请将 aux-runtime 文件夹与工作台安装包一起保存".to_string())?,
+    };
+    if installer.file_name().and_then(|name| name.to_str()) != Some(&expected) {
+        return Err(format!("请选择同版本的 {expected}"));
+    }
+    let installer_text = installer.to_string_lossy().replace('\'', "''");
+    let root_text = root.to_string_lossy().replace('\'', "''");
+    let script = format!("$p = Start-Process -FilePath '{installer_text}' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','\"/DIR={root_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    let status = Command::new("powershell.exe")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .status().map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
+    if !status.success() || !auxiliary_runtime_ready(&root) {
+        return Err("辅助运行时安装未完成；请检查安装日志或重新运行同版本安装包".into());
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+async fn install_aux_runtime() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(install_aux_runtime_blocking)
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn upscale_video(source_filename: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = project_root()?;
+        if !auxiliary_runtime_ready(&root) { return Err("请先安装可选辅助运行时".to_string()); }
+        if Path::new(&source_filename).file_name().and_then(|name| name.to_str()) != Some(source_filename.as_str())
+            || !source_filename.to_ascii_lowercase().ends_with(".mp4") {
+            return Err("视频文件名无效".into());
+        }
+        let python = auxiliary_python(&root).ok_or("Python 辅助运行时不可用")?;
+        let mut command = Command::new(python);
+        let ffmpeg = root.join("runtime/ffmpeg");
+        if ffmpeg.is_dir() {
+            let mut paths = vec![ffmpeg];
+            paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+            command.env("PATH", std::env::join_paths(paths).map_err(|e| e.to_string())?);
+        }
+        command.args(["-m", "app.upscale_task", &source_filename]).current_dir(&root)
+            .env("PYTHONNOUSERSITE", "1").stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
+        let output = command.output().map_err(|e| format!("启动超分任务失败：{e}"))?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("超分失败：{}", detail.lines().last().unwrap_or("未知错误")));
+        }
+        let stem = Path::new(&source_filename).file_stem().and_then(|value| value.to_str()).ok_or("视频文件名无效")?;
+        let name = format!("{stem}-2x.mp4");
+        let path = root.join("outputs/web").join(&name);
+        if !path.is_file() { return Err("超分任务未生成视频".into()); }
+        Ok(serde_json::json!({"name":name,"path":path.to_string_lossy(),"output":format!("/outputs/{name}")}))
+    }).await.map_err(|e| e.to_string())?
 }
 
 fn resolve_install_candidates(selected: &Path) -> Result<Vec<PathBuf>, String> {
@@ -1740,9 +1848,10 @@ async fn bind_install_directory(
 
 fn valid_install_root(root: &Path) -> bool {
     root.join("app/server.py").is_file()
-        && root.join("scripts/start_web.ps1").is_file()
-        && (root.join("runtime/python/python.exe").is_file()
-            || root.join(".venv/Scripts/python.exe").is_file())
+        && (root.join("MiniMax-H3-Workbench.exe").is_file()
+            || (root.join("scripts/start_web.ps1").is_file()
+                && (root.join("runtime/python/python.exe").is_file()
+                    || root.join(".venv/Scripts/python.exe").is_file())))
 }
 
 fn binding_file() -> Option<PathBuf> {
@@ -1756,7 +1865,7 @@ fn saved_install_root() -> Option<PathBuf> {
 
 fn save_install_root(root: &Path) -> Result<(), String> {
     if !valid_install_root(root) {
-        return Err("所选目录缺少 MiniMax H3 服务或 Python 运行环境".to_string());
+        return Err("所选目录不是 MiniMax H3 工作台安装目录".to_string());
     }
     let file = binding_file().ok_or("无法定位用户配置目录")?;
     fs::create_dir_all(file.parent().unwrap()).map_err(|err| err.to_string())?;
@@ -1784,7 +1893,7 @@ fn detect_legacy_install_root() -> Option<PathBuf> { None }
 
 #[cfg(windows)]
 fn choose_install_root() -> Option<PathBuf> {
-    let script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '选择 MiniMax H3 目录或上级目录'; if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.SelectedPath) }";
+    let script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '选择 MiniMax H3 工作台安装目录或上级目录'; if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.SelectedPath) }";
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
     let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
@@ -1793,7 +1902,7 @@ fn choose_install_root() -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn show_invalid_install_root() {
-    let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('该目录及附近未找到 MiniMax H3 服务和 Python，请重新选择。', 'MiniMax H3 工作台')";
+    let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('该目录及附近未找到 MiniMax H3 工作台，请重新选择。', 'MiniMax H3 工作台')";
     let _ = Command::new("powershell.exe")
         .args(["-NoProfile", "-STA", "-Command", script]).status();
 }
@@ -2114,6 +2223,11 @@ fn main() {
             cloud_h3::cloud_h3_task,
             cloud_h3::cloud_h3_cancel,
             cloud_h3::cloud_h3_download,
+            state_store::restore_workbench_state,
+            state_store::persist_workbench_state,
+            aux_runtime_available,
+            install_aux_runtime,
+            upscale_video,
             updater::get_update_settings,
             updater::save_update_settings,
             updater::check_workbench_update,
@@ -2157,16 +2271,15 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    if window.clear_all_browsing_data().is_err() {
-        return;
-    }
     if let Some(parent) = marker.parent() {
         let _ = fs::create_dir_all(parent);
     }
     let _ = fs::write(&marker, WEBVIEW_CACHE_VERSION);
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(350));
-        let _ = window.reload();
+        let version = serde_json::to_string(WEBVIEW_CACHE_VERSION).unwrap_or_default();
+        let script = format!("(() => {{ const url = new URL(window.location.href); url.searchParams.set('workbench-cache', {version}); window.location.replace(url.href); }})()");
+        let _ = window.eval(&script);
     });
 }
 
@@ -2187,6 +2300,32 @@ mod tests {
     #[test]
     fn invalid_binding_does_not_accept_empty_directory() {
         assert!(!valid_install_root(Path::new(r"G:\not-installed-minimax")));
+    }
+
+    #[test]
+    fn cloud_only_install_root_needs_workbench_and_server_but_no_python() {
+        let root = std::env::temp_dir().join(format!("minimax-cloud-root-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::write(root.join("app/server.py"), "").unwrap();
+        assert!(!valid_install_root(&root));
+        fs::write(root.join("MiniMax-H3-Workbench.exe"), "").unwrap();
+        assert!(valid_install_root(&root));
+        assert!(!auxiliary_runtime_ready(&root));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn auxiliary_installer_is_found_beside_lightweight_setup() {
+        let base = std::env::temp_dir().join(format!("minimax-aux-source-{}-{}", std::process::id(), now_ms()));
+        let root = base.join("installed");
+        let source = base.join("delivery");
+        fs::create_dir_all(root.join("config")).unwrap();
+        fs::create_dir_all(source.join("aux-runtime")).unwrap();
+        fs::write(root.join("config/installer-source.ini"), format!("[AuxRuntime]\r\nSourceDir={}\r\n", source.display())).unwrap();
+        let installer = source.join("aux-runtime").join(format!("MiniMax-H3-{}-Runtime-Setup.exe", env!("CARGO_PKG_VERSION")));
+        fs::write(&installer, "").unwrap();
+        assert_eq!(auxiliary_installer(&root), Some(installer));
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

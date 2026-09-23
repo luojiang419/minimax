@@ -1,6 +1,7 @@
 param(
     [string]$StagePath = "",
-    [string]$OutputPath = ""
+    [string]$OutputPath = "",
+    [switch]$AuxiliaryOnly
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -11,12 +12,15 @@ $StagePath = [System.IO.Path]::GetFullPath($StagePath)
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath)
 $WorkbenchExe = Join-Path $Root ".tmp\workbench-release-target\release\minimax-h3-workbench.exe"
 
-foreach ($Required in @(
+$RequiredFiles = @(
     (Join-Path $StagePath "runtime\python\python.exe"),
-    (Join-Path $StagePath "runtime\ffmpeg\ffmpeg.exe"),
-    (Join-Path $StagePath "vendor\clone-llama\llama-server.exe"),
-    $WorkbenchExe
-)) {
+    (Join-Path $StagePath "runtime\ffmpeg\ffmpeg.exe")
+)
+if (-not $AuxiliaryOnly) {
+    $RequiredFiles += (Join-Path $StagePath "vendor\clone-llama\llama-server.exe")
+    $RequiredFiles += $WorkbenchExe
+}
+foreach ($Required in $RequiredFiles) {
     if (-not (Test-Path -LiteralPath $Required -PathType Leaf)) { throw "缺少运行时文件：$Required" }
 }
 if (Test-Path -LiteralPath (Join-Path $StagePath "vendor\ComfyUI\models\diffusion_models\minimax_h3_ref2va_pruned_int8_convrot.safetensors")) {
@@ -26,15 +30,19 @@ if (Test-Path -LiteralPath (Join-Path $StagePath "vendor\ComfyUI\models\controln
     throw "暂存目录意外包含 4GB 结构控制权重；请使用 --omit-control-model 重新暂存"
 }
 
-Copy-Item -LiteralPath $WorkbenchExe -Destination (Join-Path $StagePath "MiniMax-H3-Workbench.exe") -Force
+if (-not $AuxiliaryOnly) { Copy-Item -LiteralPath $WorkbenchExe -Destination (Join-Path $StagePath "MiniMax-H3-Workbench.exe") -Force }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "model-notices") -Destination $StagePath -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "NOTICE") -Destination $StagePath -Force
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot "运行时包使用说明.txt") -Destination (Join-Path $StagePath "使用说明.txt") -Force
+if ($AuxiliaryOnly) { $Readme = Join-Path $PSScriptRoot "辅助运行时使用说明.txt" }
+else { $Readme = Join-Path $PSScriptRoot "运行时包使用说明.txt" }
+Copy-Item -LiteralPath $Readme -Destination (Join-Path $StagePath "使用说明.txt") -Force
 New-Item -ItemType Directory -Force $OutputPath | Out-Null
 
-& ISCC.exe /Q "/DRuntimeOnly=1" "/DNoModels=1" ("/DStageDir=" + $StagePath) ("/DOutputPath=" + $OutputPath) ("/DSetupVersion=" + $Version) (Join-Path $PSScriptRoot "minimax-h3.iss")
+$Defines = @('/DRuntimeOnly=1', '/DNoModels=1')
+if ($AuxiliaryOnly) { $Defines += '/DAuxiliaryOnly=1' }
+& ISCC.exe /Q @Defines ("/DStageDir=" + $StagePath) ("/DOutputPath=" + $OutputPath) ("/DSetupVersion=" + $Version) (Join-Path $PSScriptRoot "minimax-h3.iss")
 if ($LASTEXITCODE -ne 0) { throw "运行时安装包编译失败" }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot "运行时包使用说明.txt") -Destination (Join-Path $OutputPath "使用说明.txt") -Force
+Copy-Item -LiteralPath $Readme -Destination (Join-Path $OutputPath "使用说明.txt") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "THIRD_PARTY_NOTICES.md") -Destination $OutputPath -Force
 & python (Join-Path $PSScriptRoot "hash_delivery.py") $OutputPath
 if ($LASTEXITCODE -ne 0) { throw "校验清单生成失败" }

@@ -33,6 +33,14 @@ CloseApplications=yes
 [Languages]
 Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 
+[Dirs]
+Name: "{app}\config"; Permissions: users-modify
+Name: "{app}\outputs"; Permissions: users-modify
+Name: "{app}\logs"; Permissions: users-modify
+
+[INI]
+Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
+
 [Files]
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
@@ -73,9 +81,10 @@ end;
 function UsableRoot(Dir: String): Boolean;
 begin
   Result := FileExists(Dir + '\app\server.py') and
-    FileExists(Dir + '\scripts\start_web.ps1') and
-    (FileExists(Dir + '\runtime\python\python.exe') or
-     FileExists(Dir + '\.venv\Scripts\python.exe'));
+    (FileExists(Dir + '\MiniMax-H3-Workbench.exe') or
+     (FileExists(Dir + '\scripts\start_web.ps1') and
+      (FileExists(Dir + '\runtime\python\python.exe') or
+       FileExists(Dir + '\.venv\Scripts\python.exe'))));
 end;
 
 function LegacyInstallDir(Param: String): String;
@@ -113,8 +122,7 @@ begin
       IntToStr(Ord(FileExists(Dir + '\.venv\Scripts\python.exe')))
     ]));
     if not UsableRoot(Dir) then begin
-      MsgBox('请选择包含 MiniMax H3 服务及 Python 运行环境的目录。', mbError, MB_OK);
-      Result := False;
+      Result := MsgBox('所选目录没有本地 H3 部署。继续安装将仅使用云端生成功能；深度、Qwen 和超分需要随后安装可选辅助运行时。是否继续？', mbConfirmation, MB_YESNO) = IDYES;
     end;
   end;
 end;

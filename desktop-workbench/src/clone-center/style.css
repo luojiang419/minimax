@@ -138,10 +138,6 @@ h2 {
 .pagehead p {
   margin-bottom: 0;
 }
-.actions {
-  display: flex;
-  gap: 8px;
-}
 main {
   padding: 24px 22px 108px;
 }
@@ -1100,9 +1096,6 @@ pre {
   }
   .pagehead h1 {
     font-size: 22px;
-  }
-  .actions {
-    flex-direction: column;
   }
   .titlebar {
     padding: 0 12px;

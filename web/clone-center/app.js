@@ -528,17 +528,14 @@ async function importVideo(file) {
   }
   loadVideo(URL.createObjectURL(file), file.name);
   const token = state.sourceToken;
-  $("connection").textContent = "正在导入源视频…";
   try {
     const asset = await upload(file, "video");
     if (token !== state.sourceToken) return;
     state.sourceId = asset.id;
-    $("connection").textContent = "本机服务已连接";
     update();
   } catch (e) {
     if (token === state.sourceToken) {
       toast(e.message);
-      $("connection").textContent = "视频导入失败";
     }
   }
 }
@@ -938,7 +935,7 @@ function openTaskMenu(job, trigger) {
     { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = API + job.result.video; link.download = ""; link.click(); } },
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
-      : { label: "再次入队", run: async () => { await post("/tasks/generate", { retry_of: job.id }); await poll(); } },
+      : { label: "重新生成", run: async () => { await post("/tasks/generate", { retry_of: job.id }); await poll(); } },
   ];
   for (const item of actions) {
     const button = document.createElement("button");
@@ -1070,10 +1067,8 @@ async function poll() {
         processing.hidden = true;
       }
     }
-    $("connection").textContent = "本机服务已连接";
   } catch (e) {
     state.pollFailures += 1;
-    $("connection").textContent = "本地服务未启动 · 浏览模式";
     if (state.pollFailures >= 3 && (state.pending || state.busy)) {
       state.pending = null;
       state.busy = false;
@@ -1150,7 +1145,7 @@ $("saveSettings").onclick = async () => {
     update();
     toast("设置已保存");
   } catch (e) {
-    $("connection").textContent = "本地服务未启动 · 浏览模式";
+    toast(e.message);
   }
 };
 $("closeTask").onclick = () => $("taskDialog").close();
@@ -1161,40 +1156,6 @@ $("parametersToggle").addEventListener("click", () => {
   panel.hidden = !expanded;
   $("parametersToggle").setAttribute("aria-expanded", String(expanded));
 });
-$("reset").onclick = () => {
-  $("supplement").value = "";
-  $("supplementTarget").value = "all";
-  stopProcessing();
-  state.sourceToken++;
-  video.pause();
-  video.removeAttribute("src");
-  video.load();
-  Object.assign(state, {
-    sourceId: null,
-    depthId: null,
-    analysisId: null,
-    name: "",
-    url: "",
-    duration: 0,
-    start: 0,
-    end: 0,
-    mode: null,
-    people: [],
-    depth: false,
-    analyzed: false,
-    autoPrompt: true,
-  });
-  $("videoEmpty").hidden = false;
-  $("videoLabel").hidden = true;
-  $("sourceMeta").textContent = "等待素材";
-  $("playtime").textContent = "00:00.0 / 00:00.0";
-  $("seek").value = 0;
-  for (const id of ["play", "seek", "inTime", "outTime"]) $(id).disabled = true;
-  sourceView();
-  renderPeople();
-  update();
-  processing.hidden = true;
-};
 (async () => {
   try {
     const config = await api("/config");
@@ -1213,7 +1174,7 @@ $("reset").onclick = () => {
     const missing = Object.keys(config.models).filter((k) => !config.models[k] && !(k === "depth" && config.depth_auto_install));
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {
-    $("connection").textContent = "本地服务未启动 · 浏览模式";
+    // 本地服务不可用时，保留表单默认值供浏览。
   }
   renderPeople();
   update();

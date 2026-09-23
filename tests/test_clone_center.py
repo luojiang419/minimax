@@ -9,7 +9,10 @@ from unittest.mock import Mock, patch
 
 from app.clone_center import (
     CloneManager,
+    _closest_clone_resolution,
+    _compatible_clone_resolution,
     install_routes,
+    probe,
     prompt_for,
     validate_interval,
     validate_supplement,
@@ -299,6 +302,69 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(p["requested_resolution"], "0.3MP 3:4 - 480x640")
         self.assertEqual(p["resolution"], "0.2MP 3:4 - 384x512")
         self.assertIn("保留原始时长", p["resolution_adjustment"])
+
+    def test_source_aspect_matches_named_h3_ratio_without_exact_pixel_match(self):
+        cases = [
+            (1920, 1080, "0.2MP 16:9 - 608x352"),
+            (1080, 1920, "0.2MP 9:16 - 352x608"),
+            (1000, 760, "0.2MP 4:3 - 512x384"),
+            (900, 900, "Square 512x512"),
+            (1600, 700, "0.2MP 21:9 - 672x288"),
+        ]
+        for width, height, expected in cases:
+            with self.subTest(size=(width, height)):
+                selected, _ = _closest_clone_resolution(
+                    width, height, "0.2MP 16:9 - 608x352"
+                )
+                self.assertEqual(selected, expected)
+        selected, _ = _closest_clone_resolution(
+            1080, 1920, "0.5MP 16:9 - 960x544"
+        )
+        self.assertEqual(selected, "0.4MP 9:16 - 480x864")
+
+    def test_generation_corrects_wrong_aspect_and_keeps_low_vram_fallback_in_ratio(self):
+        source_id = "f" * 32
+        self.manager.folder(source_id).mkdir()
+        (self.manager.folder(source_id) / "asset.json").write_text(
+            json.dumps({"id": source_id, "kind": "video", "file": "source.mp4",
+                        "width": 1080, "height": 1920, "rotation": 0})
+        )
+        self.manager.tasks[self.depth]["request"]["source_id"] = source_id
+        p = {**copy.deepcopy(self.payload), "resolution": "0.2MP 16:9 - 608x352"}
+        with patch("app.clone_center._gpu_memory_total_gb", return_value=24.0):
+            self.manager.validate_generation(p)
+        self.assertEqual(p["requested_resolution"], "0.2MP 16:9 - 608x352")
+        self.assertEqual(p["resolution"], "0.2MP 9:16 - 352x608")
+        self.assertIn("9:16", p["resolution_adjustment"])
+        self.assertEqual(
+            _compatible_clone_resolution("0.4MP 16:9 - 864x480", 7, 16.0),
+            "0.2MP 16:9 - 608x352",
+        )
+
+    def test_probe_uses_display_orientation_for_rotated_video(self):
+        ffprobe_output = {"streams": [{"width": 1920, "height": 1080,
+                                        "avg_frame_rate": "24/1", "side_data_list": [{"rotation": -90}]}],
+                          "format": {"duration": "3.0"}}
+        with patch("app.clone_center.subprocess.run", return_value=Mock(stdout=json.dumps(ffprobe_output))):
+            info = probe(Path("rotated.mp4"))
+        self.assertEqual((info["width"], info["height"]), (1080, 1920))
+        self.assertEqual(info["rotation"], -90)
+
+    def test_saved_video_without_rotation_metadata_is_reprobed(self):
+        source_id = "f" * 32
+        self.manager.folder(source_id).mkdir()
+        (self.manager.folder(source_id) / "source.mp4").write_bytes(b"old video")
+        (self.manager.folder(source_id) / "asset.json").write_text(
+            json.dumps({"id": source_id, "kind": "video", "file": "source.mp4",
+                        "width": 1920, "height": 1080})
+        )
+        self.manager.tasks[self.depth]["request"]["source_id"] = source_id
+        p = {**copy.deepcopy(self.payload), "resolution": "0.2MP 16:9 - 608x352"}
+        with patch("app.clone_center.probe", return_value={"width": 1080, "height": 1920,
+                                                          "rotation": -90}), \
+             patch("app.clone_center._gpu_memory_total_gb", return_value=24.0):
+            self.manager.validate_generation(p)
+        self.assertEqual(p["resolution"], "0.2MP 9:16 - 352x608")
 
     def test_long_depth_clone_keeps_selected_resolution_on_larger_gpu(self):
         p = copy.deepcopy(self.payload)

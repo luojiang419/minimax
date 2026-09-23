@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-regenerate-20260923" />
+    <link rel="stylesheet" href="style.css?v=clone-auto-aspect-20260923" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -94,7 +94,7 @@
             </div>
           </div>
           <section id="generationParameters" class="generation-parameters" hidden aria-label="生成参数配置">
-            <label><span>分辨率预设</span><select id="resolution"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option></select></label>
+            <label><span>分辨率预设</span><select id="resolution"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option></select><small id="aspectHint">导入视频后自动匹配 H3 画幅</small></label>
             <div><span>时长</span><output id="parameterDuration">-- 秒</output></div>
             <div><span>输出帧数</span><output id="parameterFrames">-- 帧 · 自动对齐</output></div>
             <label><span>采样步数</span><input id="steps" type="number" min="4" max="50" step="1" value="12" /></label>
@@ -372,6 +372,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-regenerate-20260923"></script>
+    <script type="module" src="app.js?v=clone-auto-aspect-20260923"></script>
   </body>
 </html>

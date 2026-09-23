@@ -57,6 +57,8 @@ const state = {
   sourceToken: 0,
   restoreRange: null,
   editingJobId: null,
+  sourceDimensions: null,
+  desiredResolution: null,
   name: "",
   url: "",
   duration: 0,
@@ -94,6 +96,46 @@ const escape = (s) =>
         c
       ],
   );
+function presetAspect(name) {
+  const ratio = name.match(/(\d+):(\d+)/);
+  if (ratio) return { label: `${ratio[1]}:${ratio[2]}`, value: Number(ratio[1]) / Number(ratio[2]) };
+  if (name.startsWith("Square")) return { label: "1:1", value: 1 };
+  return null;
+}
+function presetArea(name) {
+  const dimensions = name.match(/(\d+)x(\d+)$/);
+  return dimensions ? Number(dimensions[1]) * Number(dimensions[2]) : 0;
+}
+function matchSourceResolution(notify = false) {
+  const source = state.sourceDimensions;
+  if (!source?.width || !source?.height) return;
+  const select = $("resolution");
+  const presets = Array.from(select.options, (option) => ({
+    name: option.value,
+    aspect: presetAspect(option.value),
+    area: presetArea(option.value),
+  })).filter((preset) => preset.aspect && preset.area);
+  const ratios = new Map(presets.map((preset) => [preset.aspect.label, preset.aspect.value]));
+  if (ratios.size < 2) {
+    $("aspectHint").textContent = "正在读取 H3 画幅预设…";
+    return;
+  }
+  const sourceRatio = source.width / source.height;
+  const label = Array.from(ratios).reduce((best, candidate) =>
+    Math.abs(Math.log(sourceRatio / candidate[1])) < Math.abs(Math.log(sourceRatio / best[1])) ? candidate : best
+  )[0];
+  const preferredArea = presetArea(state.desiredResolution || select.value) || presets[0].area;
+  const candidates = presets.filter((preset) => preset.aspect.label === label);
+  const selected = candidates.reduce((best, candidate) =>
+    Math.abs(Math.log(candidate.area / preferredArea)) < Math.abs(Math.log(best.area / preferredArea)) ? candidate : best
+  ).name;
+  const changed = select.value !== selected;
+  select.value = selected;
+  state.desiredResolution = selected;
+  $("aspectHint").textContent = `源视频约 ${label} · 已匹配同画幅预设`;
+  $("sourceMeta").textContent = `${source.width} × ${source.height} · ${state.duration.toFixed(1)} s · 匹配 ${label}`;
+  if (notify && changed) toast(`已按源视频画幅自动选择 ${selected}`);
+}
 function toast(message) {
   $("toast").textContent = message;
   $("toast").hidden = false;
@@ -339,6 +381,7 @@ function renderPeople() {
     );
 }
 function loadVideo(url, name, sample = false, restoreRange = null) {
+  const preferredResolution = $("resolution").value || state.desiredResolution;
   state.sourceId = null;
   state.depthId = null;
   state.analysisId = null;
@@ -352,6 +395,8 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
     name,
     sample,
     restoreRange,
+    sourceDimensions: null,
+    desiredResolution: preferredResolution,
     duration: 0,
     start: 0,
     end: 0,
@@ -394,6 +439,7 @@ video.addEventListener("loadedmetadata", () => {
     return;
   }
   state.duration = video.duration;
+  state.sourceDimensions = { width: video.videoWidth, height: video.videoHeight };
   const restored = state.restoreRange;
   state.restoreRange = null;
   state.start = restored ? Math.max(0, Math.min(restored.start, video.duration)) : 0;
@@ -406,6 +452,7 @@ video.addEventListener("loadedmetadata", () => {
   $("outTime").max = video.duration;
   $("sourceMeta").textContent =
     `${video.videoWidth} × ${video.videoHeight} · ${video.duration.toFixed(1)} s`;
+  matchSourceResolution(true);
   $("playtime").textContent = `${fmt(0)} / ${fmt(video.duration)}`;
   $("midtick").textContent = fmt(video.duration / 2);
   $("endtick").textContent = fmt(video.duration);
@@ -415,6 +462,7 @@ video.addEventListener("loadedmetadata", () => {
 });
 video.addEventListener("error", () => {
   state.duration = 0;
+  state.sourceDimensions = null;
   state.depth = false;
   state.people = [];
   state.mode = null;
@@ -994,7 +1042,9 @@ async function restoreGeneration(job) {
   $("depthMode").value = depth.request.depth_mode;
   state.depthModel = depth.request.depth_model || "small";
   $("personMask").checked = Boolean(depth.request.remove_background);
-  $("resolution").value = request.requested_resolution || request.resolution || $("resolution").value;
+  state.desiredResolution = request.requested_resolution || request.resolution || $("resolution").value;
+  if (Array.from($("resolution").options).some((option) => option.value === state.desiredResolution))
+    $("resolution").value = state.desiredResolution;
   $("upscale").checked = Boolean(request.upscale);
   $("steps").value = request.steps ?? 12;
   $("seed").value = request.seed ?? "";
@@ -1237,7 +1287,12 @@ $("saveSettings").onclick = async () => {
   }
 };
 $("closeTask").onclick = () => $("taskDialog").close();
-$("resolution").onchange = () => { persistGenerationSettings(); update(); };
+$("resolution").onchange = () => {
+  state.desiredResolution = $("resolution").value;
+  matchSourceResolution(true);
+  persistGenerationSettings();
+  update();
+};
 $("parametersToggle").addEventListener("click", () => {
   const panel = $("generationParameters");
   const expanded = panel.hidden;
@@ -1255,7 +1310,9 @@ $("parametersToggle").addEventListener("click", () => {
     state.depthModel = config.settings.depth_model || "small";
     state.depthModels = config.depth_models || [];
     $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;
-    $("resolution").value = config.settings.resolution || previousResolution;
+    const desired = state.desiredResolution || config.settings.resolution || previousResolution;
+    if (config.resolutions.includes(desired)) $("resolution").value = desired;
+    matchSourceResolution(Boolean(state.sourceDimensions));
     $("upscale").checked = config.settings.upscale;
     $("steps").value = config.settings.steps;
     $("seed").value = config.settings.seed;

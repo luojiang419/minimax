@@ -54,6 +54,36 @@ LOW_VRAM_GPU_LIMIT_GB = 16.5
 SUPPLEMENT_MAX_LENGTH = 600
 
 
+def _preset_aspect(name):
+    """Use the H3 preset's named aspect, not its alignment-adjusted pixel ratio."""
+    match = re.search(r"\b(\d+):(\d+)\b", name)
+    if match:
+        width, height = map(int, match.groups())
+        return f"{width}:{height}", width / height
+    if name.startswith("Square"):
+        return "1:1", 1.0
+    width, height = RESOLUTION_PRESETS[name]
+    return name, width / height
+
+
+def _closest_clone_resolution(width, height, preferred):
+    """Match the nearest supported aspect while keeping the preferred pixel tier."""
+    if width <= 0 or height <= 0:
+        return preferred, None
+    source_aspect = width / height
+    aspects = dict(_preset_aspect(name) for name in RESOLUTION_PRESETS)
+    label = min(aspects, key=lambda name: abs(math.log(source_aspect / aspects[name])))
+    preferred_area = math.prod(RESOLUTION_PRESETS[preferred])
+    candidates = [
+        name for name in RESOLUTION_PRESETS if _preset_aspect(name)[0] == label
+    ]
+    selected = min(
+        candidates,
+        key=lambda name: abs(math.log(math.prod(RESOLUTION_PRESETS[name]) / preferred_area)),
+    )
+    return selected, label
+
+
 def _gpu_memory_total_gb():
     """Return the primary GPU capacity when NVIDIA tooling is available."""
     try:
@@ -83,11 +113,10 @@ def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
     if temporal_pixels <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS:
         return resolution
 
-    aspect_ratio = width / height
     candidates = [
         (name, candidate_width * candidate_height)
         for name, (candidate_width, candidate_height) in RESOLUTION_PRESETS.items()
-        if abs(candidate_width / candidate_height - aspect_ratio) < 1e-6
+        if _preset_aspect(name)[0] == _preset_aspect(resolution)[0]
         and candidate_width * candidate_height * duration_to_frame_length(duration)
         <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS
     ]
@@ -103,7 +132,7 @@ def probe(path):
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height,avg_frame_rate,nb_frames:format=duration",
+            "stream=width,height,avg_frame_rate,nb_frames:stream_tags=rotate:stream_side_data=rotation:format=duration",
             "-of",
             "json",
             str(path),
@@ -119,9 +148,18 @@ def probe(path):
     data = json.loads(result.stdout)
     s = data["streams"][0]
     a, b = s["avg_frame_rate"].split("/")
+    rotation = s.get("tags", {}).get("rotate", 0)
+    for item in s.get("side_data_list", []):
+        if "rotation" in item:
+            rotation = item["rotation"]
+    width, height = int(s["width"]), int(s["height"])
+    display_rotation = round(float(rotation))
+    if display_rotation % 180 == 90:
+        width, height = height, width
     return {
-        "width": int(s["width"]),
-        "height": int(s["height"]),
+        "width": width,
+        "height": height,
+        "rotation": display_rotation,
         "fps": float(a) / float(b),
         "duration": float(data["format"]["duration"]),
     }
@@ -324,6 +362,8 @@ class CloneManager:
         d = self.get(p.get("depth_id"))
         if d["kind"] != "depth" or d["status"] != "done":
             raise ValueError("深度视频尚未准备完成")
+        p.pop("requested_resolution", None)
+        p.pop("resolution_adjustment", None)
         people = p.get("people")
         if not isinstance(people, list) or not 1 <= len(people) <= 9:
             raise ValueError("请配置1–9位人物")
@@ -388,16 +428,37 @@ class CloneManager:
                 "reference_images": ["validation.png"],
             }
         )
+        matched_resolution = request.resolution
+        matched_aspect = None
+        if d["request"].get("source_id"):
+            source = self.asset(d["request"]["source_id"], "video")
+            if "rotation" not in source:
+                source_path = self.folder(source["id"]) / source["file"]
+                if source_path.is_file():
+                    try:
+                        source = {**source, **probe(source_path)}
+                    except (OSError, ValueError, KeyError, IndexError, ZeroDivisionError, subprocess.SubprocessError):
+                        pass
+            matched_resolution, matched_aspect = _closest_clone_resolution(
+                source.get("width", 0), source.get("height", 0), request.resolution
+            )
         compatible_resolution = _compatible_clone_resolution(
-            request.resolution, request.duration, _gpu_memory_total_gb()
+            matched_resolution, request.duration, _gpu_memory_total_gb()
         )
+        p["resolution"] = compatible_resolution
         if compatible_resolution != request.resolution:
             p["requested_resolution"] = request.resolution
-            p["resolution"] = compatible_resolution
-            p["resolution_adjustment"] = (
-                f"检测到 {request.duration:.1f} 秒深度复刻在 16GB 显存上的采样峰值风险，"
-                f"已从 {request.resolution} 自动调整为 {compatible_resolution}，保留原始时长"
-            )
+            adjustments = []
+            if matched_resolution != request.resolution:
+                adjustments.append(
+                    f"源视频最接近 H3 {matched_aspect} 画幅，已从 {request.resolution} 调整为 {matched_resolution}"
+                )
+            if compatible_resolution != matched_resolution:
+                adjustments.append(
+                    f"检测到 {request.duration:.1f} 秒深度复刻在 16GB 显存上的采样峰值风险，"
+                    f"已调整为 {compatible_resolution}，保留原始时长"
+                )
+            p["resolution_adjustment"] = "；".join(adjustments)
         if (
             p.get("upscale")
             and not (ROOT_DIR / "models/clone/upscale/RealESRGAN_x2plus.pth").is_file()
@@ -784,6 +845,11 @@ class CloneManager:
                 width, height = RESOLUTION_PRESETS[
                     p.get("resolution", "0.2MP 16:9 - 608x352")
                 ]
+                depth_filter = (
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
+                    "tpad=stop_mode=clone:stop_duration=1"
+                )
                 self.run_command(
                     id,
                     [
@@ -794,7 +860,7 @@ class CloneManager:
                         "-i",
                         str(self.folder(p["depth_id"]) / "depth/depth-preview.mp4"),
                         "-vf",
-                        f"scale={width}:{height},tpad=stop_mode=clone:stop_duration=1",
+                        depth_filter,
                         "-frames:v",
                         str(duration_to_frame_length(d["result"]["duration"])),
                         "-an",

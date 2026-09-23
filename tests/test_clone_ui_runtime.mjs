@@ -8,9 +8,20 @@ function boot(settings = {}, storage = new Map()) {
   const html = readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8");
   const script = readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8");
   function element() {
+    const classes = new Set();
     return {
       value: "", checked: false, hidden: true, style: {}, dataset: {}, listeners: {},
-      classList: { add() {}, remove() {}, toggle() {} },
+      classList: {
+        add(name) { classes.add(name); },
+        remove(name) { classes.delete(name); },
+        toggle(name, force) {
+          const enabled = force ?? !classes.has(name);
+          if (enabled) classes.add(name);
+          else classes.delete(name);
+          return enabled;
+        },
+        contains(name) { return classes.has(name); },
+      },
       append() {}, replaceChildren() {}, querySelectorAll: () => [],
       addEventListener(name, fn) { this.listeners[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
@@ -49,18 +60,20 @@ test("生成任务首次折叠，用户展开或收起后跨页面实例保留�
   const storage = new Map();
   const first = boot({}, storage);
   await new Promise(setImmediate);
-  assert.equal(first.elements.get("queueBody").hidden, true);
+  assert.equal(first.elements.get("queuePanel").hidden, true);
+  assert.equal(first.elements.get("cloneLayout").classList.contains("queue-collapsed"), true);
   assert.equal(first.elements.get("queueToggle")["aria-expanded"], "false");
   first.elements.get("queueToggle").onclick();
-  assert.equal(first.elements.get("queueBody").hidden, false);
+  assert.equal(first.elements.get("queuePanel").hidden, false);
+  assert.equal(first.elements.get("cloneLayout").classList.contains("queue-collapsed"), false);
   assert.equal(storage.get("clone-center.queue-panel.expanded.v1"), "true");
   const second = boot({}, storage);
   await new Promise(setImmediate);
-  assert.equal(second.elements.get("queueBody").hidden, false);
+  assert.equal(second.elements.get("queuePanel").hidden, false);
   second.elements.get("queueToggle").onclick();
   assert.equal(storage.get("clone-center.queue-panel.expanded.v1"), "false");
   const third = boot({}, storage);
-  assert.equal(third.elements.get("queueBody").hidden, true);
+  assert.equal(third.elements.get("queuePanel").hidden, true);
 });
 
 test("折叠时任务数仍随队列轮询更新", async () => {
@@ -68,7 +81,7 @@ test("折叠时任务数仍随队列轮询更新", async () => {
   await new Promise(setImmediate);
   ui.setTask({kind: "generate", request: {people: [{}]}});
   await vm.runInContext("poll()", ui.context);
-  assert.equal(ui.elements.get("queueBody").hidden, true);
+  assert.equal(ui.elements.get("queuePanel").hidden, true);
   assert.equal(String(ui.elements.get("queueCount").textContent), "1");
 });
 

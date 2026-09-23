@@ -1,10 +1,10 @@
 const $ = (id) => document.getElementById(id);
 const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
 function setQueueExpanded(expanded, persist = false) {
-  $("queueBody").hidden = !expanded;
+  $("queuePanel").hidden = !expanded;
+  $("cloneLayout").classList.toggle("queue-collapsed", !expanded);
   $("queueToggle").setAttribute("aria-expanded", String(expanded));
   $("queueToggle").setAttribute("aria-label", expanded ? "收起生成任务" : "展开生成任务");
-  $("queuePanel").classList.toggle("is-collapsed", !expanded);
   if (persist) {
     try { localStorage.setItem(QUEUE_PANEL_KEY, String(expanded)); } catch { /* 隐私模式仍可在当前页面操作 */ }
   }

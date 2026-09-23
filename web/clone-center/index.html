@@ -25,7 +25,7 @@
           ><span id="connection" class="muted">正在连接服务</span>
         </div>
       </div>
-      <div class="layout">
+      <div id="cloneLayout" class="layout queue-collapsed">
         <aside class="panel guide">
           <div class="panelhead">
             <strong>创作流程</strong><span class="muted">01 — 04</span>
@@ -87,7 +87,13 @@
               ><button id="resultTab" hidden>生成结果</button
               ><button id="parametersToggle" class="parameters-toggle" type="button" aria-expanded="false" aria-controls="generationParameters">生成参数</button>
             </div>
-            <span id="sourceMeta" class="muted">等待素材</span>
+            <div class="workspace-meta">
+              <span id="sourceMeta" class="muted">等待素材</span>
+              <button id="queueToggle" class="queue-toggle" type="button" aria-controls="queuePanel" aria-expanded="false" aria-label="展开生成任务">
+                <span class="queue-chevron" aria-hidden="true">❮</span>
+                <span>生成任务 <span id="queueCount" class="counter">0</span></span>
+              </button>
+            </div>
           </div>
           <section id="generationParameters" class="generation-parameters" hidden aria-label="生成参数配置">
             <label><span>分辨率预设</span><select id="resolution"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option></select></label>
@@ -265,15 +271,12 @@
             </div>
           </div>
         </section>
-        <aside id="queuePanel" class="panel queuepanel is-collapsed">
+        <aside id="queuePanel" class="panel queuepanel" hidden>
           <div class="panelhead">
-            <button id="queueToggle" class="queue-toggle" type="button" aria-controls="queueBody" aria-expanded="false">
-              <span class="queue-chevron" aria-hidden="true">⌄</span>
-              <strong>生成任务 <span id="queueCount" class="counter">0</span></strong>
-            </button>
+            <strong>生成任务</strong>
             <button id="pauseQueue" class="quiet">暂停队列</button>
           </div>
-          <div id="queueBody" hidden>
+          <div id="queueBody">
             <p class="queuehint">每次点击创建独立任务，按顺序生成。</p>
             <div id="queue">
               <div class="queueempty">

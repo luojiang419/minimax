@@ -80,6 +80,34 @@ class ReferenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sanitize_request(invalid)
 
+    def test_high_resolution_depth_uses_bounded_model_and_control(self):
+        from app.h3_workflow import build_prompt, sanitize_request
+
+        request = sanitize_request({
+            "mode": "references", "prompt": "One person",
+            "resolution": "0.6MP 16:9 - 1056x608", "duration": 6.04,
+            "steps": 20, "seed": 123, "reference_images": ["one.png"],
+            "reference_videos": ["depth.mp4"], "depth_control": True,
+        })
+        graph = build_prompt(request, acceleration_mode="standard", nsfw_enabled=False)
+        self.assertEqual(graph["16"]["inputs"]["model"], ["502", 0])
+        self.assertEqual(graph["502"]["inputs"]["model"], ["504", 0])
+        self.assertEqual(graph["502"]["inputs"]["low_vram_chunk_rows"], 2048)
+        self.assertEqual(graph["504"]["inputs"]["model"], ["503", 0])
+        self.assertEqual(graph["503"]["inputs"]["qkv_streaming_mode"], "Forced")
+        self.assertEqual(graph["9"]["inputs"]["steps"], 20)
+        higher = sanitize_request({
+            "mode": "references", "prompt": "One person",
+            "resolution": "0.8MP 16:9 - 1216x672", "duration": 6.04,
+            "steps": 20, "seed": 123, "reference_images": ["one.png"],
+            "reference_videos": ["depth.mp4"], "depth_control": True,
+        })
+        higher_graph = build_prompt(higher, acceleration_mode="standard", nsfw_enabled=False)
+        self.assertEqual(higher_graph["503"]["inputs"]["chunk_rows"], 1024)
+        self.assertEqual(higher_graph["502"]["inputs"]["low_vram_chunk_rows"], 1024)
+        with self.assertRaisesRegex(ValueError, "标准注意力"):
+            build_prompt(request, acceleration_mode="sage_attention", nsfw_enabled=False)
+
     def test_motion_timeline_preserves_detected_cut_timestamp(self):
         prompt = prompt_for(
             [{"images": ["a"], "position": "center"}],

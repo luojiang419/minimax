@@ -6,7 +6,10 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Venv = Join-Path $Root ".venv"
 $ComfyDir = Join-Path $Root "vendor\ComfyUI"
+$ComfyTag = "v0.33.4"
 $KJNodesDir = Join-Path $ComfyDir "custom_nodes\ComfyUI-KJNodes"
+$H3OptimizationsDir = Join-Path $ComfyDir "custom_nodes\H3-Optimizations"
+$H3OptimizationsCommit = "2c5b1a1176d9ad0e39f5112b7246b7c5ba2254b0"
 $CanvasLoaderSource = Join-Path $Root "comfy_extensions\minimax_canvas_loader"
 $CanvasLoaderDir = Join-Path $ComfyDir "custom_nodes\minimax_canvas_loader"
 $UnboundedSchedulerSource = Join-Path $Root "comfy_extensions\minimax_unbounded_scheduler"
@@ -55,12 +58,18 @@ $Python = Join-Path $Venv "Scripts\python.exe"
 
 if (-not (Test-Path $ComfyDir)) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Root "vendor") | Out-Null
-    git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git $ComfyDir
+    git clone --depth 1 --branch $ComfyTag https://github.com/comfyanonymous/ComfyUI.git $ComfyDir
 }
 else {
-    Push-Location $ComfyDir
-    git pull --ff-only
-    Pop-Location
+    git -C $ComfyDir fetch --depth 1 origin tag $ComfyTag
+    $CurrentComfy = (git -C $ComfyDir rev-parse HEAD).Trim()
+    $ExpectedComfy = (git -C $ComfyDir rev-list -n 1 $ComfyTag).Trim()
+    if ($CurrentComfy -ne $ExpectedComfy) {
+        git -C $ComfyDir switch --detach $ComfyTag
+        if ($LASTEXITCODE -ne 0) {
+            throw "ComfyUI 有本地改动阻止切换到 $ComfyTag，请先保留这些改动再重试"
+        }
+    }
 }
 
 & $Python -m pip install -r (Join-Path $ComfyDir "requirements.txt") --index-url $env:PIP_INDEX_URL
@@ -83,6 +92,26 @@ if (-not (Test-Path $KJNodesDir)) {
 }
 
 & $Python -m pip install -r (Join-Path $KJNodesDir "requirements.txt") --index-url $env:PIP_INDEX_URL
+
+Write-Host "[prepare] 安装固定版本 H3 显存优化节点"
+$H3VersionFile = Join-Path $H3OptimizationsDir ".minimax-commit"
+if (Test-Path $H3OptimizationsDir) {
+    if (-not (Test-Path $H3VersionFile) -or
+        (Get-Content -LiteralPath $H3VersionFile -Raw).Trim() -ne $H3OptimizationsCommit) {
+        throw "H3-Optimizations 已存在但版本未知或不同，请保留现有目录并检查后再安装固定版本"
+    }
+}
+else {
+    $H3Zip = Join-Path $Root ".tmp\H3-Optimizations-$H3OptimizationsCommit.zip"
+    $H3Extract = Join-Path $Root ".tmp\H3-Optimizations-$H3OptimizationsCommit"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $H3Zip) | Out-Null
+    Download-File -Uri "https://codeload.github.com/Zironic/H3-Optimizations/zip/$H3OptimizationsCommit" -OutFile $H3Zip
+    Expand-Archive -LiteralPath $H3Zip -DestinationPath $H3Extract -Force
+    New-Item -ItemType Directory -Path $H3OptimizationsDir -Force | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $H3Extract "H3-Optimizations-$H3OptimizationsCommit") -Force |
+        Copy-Item -Destination $H3OptimizationsDir -Recurse -Force
+    Set-Content -LiteralPath $H3VersionFile -Value $H3OptimizationsCommit -Encoding UTF8
+}
 $TritonWheel = Join-Path $Root ".tmp\$TritonWheelName"
 $SageAttentionWheel = Join-Path $Root ".tmp\$SageAttentionWheelName"
 Download-File -Uri $TritonWheelUri -OutFile $TritonWheel

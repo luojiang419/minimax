@@ -95,6 +95,16 @@ def duration_to_frame_length(duration: float) -> int:
     return base + (5 - (base % 17)) % 17
 
 
+def low_vram_depth_chunk_rows(req: H3Request) -> int | None:
+    if not req.depth_control:
+        return None
+    width, height = RESOLUTION_PRESETS[req.resolution]
+    area = width * height
+    if area < 864 * 480:
+        return None
+    return 1024 if area >= 1216 * 672 else 2048
+
+
 def sanitize_request(data: dict) -> H3Request:
     mode = str(data.get("mode") or "keyframes").strip()
     if mode not in {"keyframes", "references"}:
@@ -236,6 +246,7 @@ def build_prompt(
 ) -> dict:
     width, height = RESOLUTION_PRESETS[req.resolution]
     length = duration_to_frame_length(req.duration)
+    low_vram_chunk_rows = low_vram_depth_chunk_rows(req)
     if acceleration_mode is None:
         if use_sage_attention is not None:
             acceleration_mode = "sage_attention" if use_sage_attention else "standard"
@@ -244,6 +255,8 @@ def build_prompt(
     if acceleration_mode not in ACCELERATION_MODES:
         raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
     use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
+    if low_vram_chunk_rows and use_sage_attention:
+        raise ValueError("高分辨率深度复刻需要标准注意力模式以启用分块 QKV")
     use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
     if req.mode == "references" and use_turbo:
         raise ValueError("多参考Ref2VA不能使用首尾帧FL2VA的Turbo适配器，请使用标准或SageAttention模式")
@@ -401,6 +414,28 @@ def build_prompt(
         guider_model = model_for_guider
     prompt["16"]["inputs"]["model"] = guider_model
 
+    if low_vram_chunk_rows:
+        prompt["503"] = {
+            "class_type": "H3MemoryOptimization",
+            "inputs": {
+                "model": guider_model,
+                "fused_qkv": "auto",
+                "mlp_memory": "auto",
+                "chunk_rows": low_vram_chunk_rows,
+                "preserve_precision": True,
+                "precision_mode": "Preserve native",
+                "qkv_streaming_mode": "Forced",
+                "embedding_memory_mode": "Auto",
+                "kitchen_v_memory_mode": "Lower VRAM (slower)",
+            },
+        }
+        prompt["504"] = {
+            "class_type": "H3AIMDOResidencyLimiter",
+            "inputs": {"model": ["503", 0], "residency": "0 blocks"},
+        }
+        guider_model = ["504", 0]
+        prompt["16"]["inputs"]["model"] = guider_model
+
     if req.mode == "references":
         prompt["104"] = {
             "class_type": "MiniMaxH3ReferenceToVideo",
@@ -457,6 +492,8 @@ def build_prompt(
                     "control_net": ["501", 0], "vae": ["11", 0],
                     "control_video": ["311", 0], "strength": 1.0,
                     "start_percent": 0.0, "end_percent": 1.0,
+                    **({"low_vram": True, "low_vram_chunk_rows": low_vram_chunk_rows}
+                       if low_vram_chunk_rows else {}),
                 },
             }
             prompt["16"]["inputs"]["model"] = ["502", 0]

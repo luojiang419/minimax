@@ -341,6 +341,16 @@ class CloneContractTests(unittest.TestCase):
             "0.2MP 16:9 - 608x352",
         )
 
+    def test_verified_six_second_depth_profiles_keep_requested_resolution(self):
+        for label in (
+            "0.4MP 16:9 - 864x480",
+            "0.6MP 16:9 - 1056x608",
+            "0.8MP 16:9 - 1216x672",
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(_compatible_clone_resolution(label, 6.04, 16.0), label)
+                self.assertNotEqual(_compatible_clone_resolution(label, 7, 16.0), label)
+
     def test_probe_uses_display_orientation_for_rotated_video(self):
         ffprobe_output = {"streams": [{"width": 1920, "height": 1080,
                                         "avg_frame_rate": "24/1", "side_data_list": [{"rotation": -90}]}],

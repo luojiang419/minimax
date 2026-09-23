@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import traceback
 import uuid
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -10,10 +11,13 @@ from threading import Lock
 from time import time
 from urllib.parse import unquote
 
-from .comfy_client import ComfyClient
+from .comfy_client import ComfyClient, ComfyError
 from .acceleration import validate_acceleration_prompt
 from .config import WEB_OUTPUT_DIR, acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile
-from .h3_workflow import H3Request, build_prompt, resolve_nsfw_profile, sanitize_request
+from .h3_workflow import (
+    H3Request, build_prompt, low_vram_depth_chunk_rows, resolve_nsfw_profile,
+    sanitize_request,
+)
 from .job_store import JobStore
 from .library import WorkItem, WorkLibrary
 
@@ -76,6 +80,8 @@ class JobManager:
         selected_mode = acceleration_mode()
         if req.mode == 'references' and selected_mode in {'turbo_8step','turbo_8step_sage'}:
             selected_mode = 'sage_attention' if selected_mode.endswith('sage') else 'standard'
+        if low_vram_depth_chunk_rows(req):
+            selected_mode = 'standard'
         selected_nsfw_profile = resolve_nsfw_profile(
             req.mode,
             nsfw_enabled(),
@@ -400,7 +406,8 @@ class JobManager:
         from .process_lock import InterProcessLock
         from .config import OUTPUT_DIR
         try:
-            with InterProcessLock(OUTPUT_DIR / 'runtime/clone-gpu.lock', 7200):
+            lock_wait = 6 * 3600 if low_vram_depth_chunk_rows(req) else 7200
+            with InterProcessLock(OUTPUT_DIR / 'runtime/clone-gpu.lock', lock_wait):
                 self._run_locked(job_id, prompt, req)
         except Exception as exc:
             self._update(job_id, status='error', message='等待GPU执行失败', error=str(exc))
@@ -419,14 +426,39 @@ class JobManager:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
                 selected_nsfw_profile = self._jobs[job_id].nsfw_profile
-            output = self._comfy.run_prompt(
-                prompt,
-                expected_acceleration_mode=selected_mode,
-                expected_nsfw_enabled=selected_nsfw,
-                expected_nsfw_profile=selected_nsfw_profile,
-                on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
-                on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
-            )
+            trial_prompt = prompt
+            while True:
+                try:
+                    output = self._comfy.run_prompt(
+                        trial_prompt,
+                        timeout_seconds=6 * 3600 if low_vram_depth_chunk_rows(req) else 7200,
+                        expected_acceleration_mode=selected_mode,
+                        expected_nsfw_enabled=selected_nsfw,
+                        expected_nsfw_profile=selected_nsfw_profile,
+                        on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
+                        on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
+                    )
+                    break
+                except ComfyError as exc:
+                    if self._is_canceled(job_id) or not low_vram_depth_chunk_rows(req):
+                        raise
+                    if "out of memory" not in str(exc).lower():
+                        raise
+                    current_rows = trial_prompt["503"]["inputs"]["chunk_rows"]
+                    if current_rows <= 256:
+                        raise
+                    next_rows = current_rows // 2
+                    trial_prompt = deepcopy(trial_prompt)
+                    trial_prompt["503"]["inputs"]["chunk_rows"] = next_rows
+                    trial_prompt["502"]["inputs"]["low_vram_chunk_rows"] = next_rows
+                    self._update(
+                        job_id, progress=0,
+                        message=f"显存不足，释放缓存后以 {next_rows} 行分块重试原分辨率和步数",
+                    )
+                    try:
+                        self._comfy.free_memory()
+                    except ComfyError:
+                        logging.exception("Could not free ComfyUI memory before OOM retry")
             if self._is_canceled(job_id):
                 return
             output_url = f"/outputs/{Path(output).name}"

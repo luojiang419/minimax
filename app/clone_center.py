@@ -51,6 +51,12 @@ DEFAULT_CLONE_SETTINGS = {
 }
 LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS = 45_000_000
 LOW_VRAM_GPU_LIMIT_GB = 16.5
+LOW_VRAM_VERIFIED_DEPTH_PROFILES = {
+    "0.4MP 16:9 - 864x480",
+    "0.6MP 16:9 - 1056x608",
+    "0.8MP 16:9 - 1216x672",
+}
+LOW_VRAM_VERIFIED_MAX_FRAMES = 158
 SUPPLEMENT_MAX_LENGTH = 600
 
 
@@ -107,6 +113,9 @@ def _gpu_memory_total_gb():
 def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
     """Keep long depth-controlled clips inside the validated 16GB temporal budget."""
     if gpu_memory_gb is None or gpu_memory_gb > LOW_VRAM_GPU_LIMIT_GB:
+        return resolution
+    if (resolution in LOW_VRAM_VERIFIED_DEPTH_PROFILES
+            and duration_to_frame_length(duration) <= LOW_VRAM_VERIFIED_MAX_FRAMES):
         return resolution
     width, height = RESOLUTION_PRESETS[resolution]
     temporal_pixels = width * height * duration_to_frame_length(duration)

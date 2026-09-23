@@ -205,6 +205,7 @@ class ComfyClient:
         nsfw_enabled: bool | None = None,
         nsfw_profile: str | None = None,
         max_age: float = 0,
+        require_low_vram_depth: bool = False,
     ) -> dict:
         # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
         if max_age <= 0:
@@ -270,6 +271,12 @@ class ComfyClient:
                 missing.append(f"Heretic 文本编码器: {HERETIC_TEXT_ENCODER_MODEL}")
         if require_sage_attention:
             required.append(SAGE_ATTENTION_NODE_CLASS)
+        if require_low_vram_depth:
+            required.extend([
+                "H3MemoryOptimization",
+                "H3AIMDOResidencyLimiter",
+                "MiniMaxCloneDepthControlApply",
+            ])
         missing.extend(name for name in required if name not in info)
         return {
             "ok": not missing,
@@ -350,6 +357,10 @@ class ComfyClient:
             acceleration_mode=selected_mode,
             nsfw_enabled=bool(expected_nsfw_profile or prompt_nsfw_profile),
             nsfw_profile=expected_nsfw_profile or prompt_nsfw_profile,
+            require_low_vram_depth=any(
+                node.get("class_type") == "H3MemoryOptimization"
+                for node in prompt.values()
+            ),
         )
         if not node_check["ok"]:
             raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))

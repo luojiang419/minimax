@@ -100,7 +100,7 @@ def wait_for_vram_release(baseline: int | None, seconds: int = 45) -> int | None
     return last
 
 
-def start_backend(log_path: Path) -> subprocess.Popen:
+def start_backend(log_path: Path, args: argparse.Namespace) -> subprocess.Popen:
     try:
         read_json(f"{BASE_URL}/system_stats", timeout=2)
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -108,17 +108,21 @@ def start_backend(log_path: Path) -> subprocess.Popen:
     else:
         raise RuntimeError(f"测试端口 {PORT} 已被占用，拒绝启动第二个后端")
     command = [
-        sys.executable, str(COMFY_DIR / "main.py"),
+        sys.executable, str(args.comfy_dir / "main.py"),
         "--listen", "127.0.0.1", "--port", str(PORT),
         "--lowvram", "--disable-auto-launch",
         "--output-directory", str(ROOT / "outputs" / "comfy"),
         "--reserve-vram", "2", "--vram-headroom", "2",
         "--database-url", "sqlite:///:memory:",
     ]
+    if args.input_dir:
+        command.extend(["--input-directory", str(args.input_dir)])
+    if args.extra_model_paths:
+        command.extend(["--extra-model-paths-config", str(args.extra_model_paths)])
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     with log_path.open("wb") as log:
         process = subprocess.Popen(
-            command, cwd=COMFY_DIR, stdout=log, stderr=subprocess.STDOUT,
+            command, cwd=args.comfy_dir, stdout=log, stderr=subprocess.STDOUT,
             creationflags=creationflags,
         )
     deadline = time.monotonic() + 90
@@ -177,7 +181,7 @@ def prepare_video(job: dict, label: str) -> str:
     return relative
 
 
-def build_trial_prompt(job: dict, label: str, video_name: str) -> dict:
+def build_trial_prompt(job: dict, label: str, video_name: str, args: argparse.Namespace) -> dict:
     request = sanitize_request({
         "mode": job["mode"], "prompt": job["prompt"],
         "resolution": PRESETS[label], "duration": job["duration"],
@@ -185,10 +189,41 @@ def build_trial_prompt(job: dict, label: str, video_name: str) -> dict:
         "reference_images": json.loads(job["reference_images_json"]),
         "reference_videos": [video_name], "depth_control": True,
     })
-    return build_prompt(
-        request, acceleration_mode=job["acceleration_mode"],
+    prompt = build_prompt(
+        request, acceleration_mode=args.acceleration_mode or job["acceleration_mode"],
         nsfw_enabled=bool(job["nsfw_enabled"]), nsfw_profile=job["nsfw_profile"],
     )
+    if args.h3_memory_optimization and "503" not in prompt:
+        model_input = prompt["502"]["inputs"]["model"]
+        prompt["502"]["inputs"]["low_vram"] = True
+        prompt["502"]["inputs"]["low_vram_chunk_rows"] = args.chunk_rows
+        prompt["503"] = {
+            "class_type": "H3MemoryOptimization",
+            "inputs": {
+                "model": model_input,
+                "fused_qkv": "auto",
+                "mlp_memory": "auto",
+                "chunk_rows": args.chunk_rows,
+                "preserve_precision": True,
+                "precision_mode": "Preserve native",
+                "qkv_streaming_mode": args.qkv_streaming_mode,
+                "embedding_memory_mode": "Auto",
+                "kitchen_v_memory_mode": "Lower VRAM (slower)",
+            },
+        }
+        optimized_model = ["503", 0]
+        if args.aimdo_zero_residency:
+            prompt["504"] = {
+                "class_type": "H3AIMDOResidencyLimiter",
+                "inputs": {"model": optimized_model, "residency": "0 blocks"},
+            }
+            optimized_model = ["504", 0]
+        prompt["502"]["inputs"]["model"] = optimized_model
+    elif "503" in prompt:
+        prompt["503"]["inputs"]["chunk_rows"] = args.chunk_rows
+        prompt["503"]["inputs"]["qkv_streaming_mode"] = args.qkv_streaming_mode
+        prompt["502"]["inputs"]["low_vram_chunk_rows"] = args.chunk_rows
+    return prompt
 
 
 def latest_step(log_text: str) -> int:
@@ -199,13 +234,16 @@ def latest_step(log_text: str) -> int:
 def run_trial(job: dict, label: str, baseline: int | None, args: argparse.Namespace) -> dict:
     started = time.time()
     video_name = prepare_video(job, label)
-    prompt = build_trial_prompt(job, label, video_name)
+    prompt = build_trial_prompt(job, label, video_name, args)
     log_path = RESULT_DIR / f"{label}mp.log"
-    process = start_backend(log_path)
+    process = start_backend(log_path, args)
     result = {
         "resolution": PRESETS[label], "duration": job["duration"],
         "steps": 20, "status": "unknown", "last_step": 0,
         "peak_gpu_used_mib": baseline, "log": str(log_path),
+        "acceleration_mode": args.acceleration_mode or job["acceleration_mode"],
+        "qkv_streaming_mode": args.qkv_streaming_mode if args.h3_memory_optimization else None,
+        "aimdo_zero_residency": args.aimdo_zero_residency,
     }
     print(f"[{label}MP] 后端已启动，提交 20 步任务", flush=True)
     try:
@@ -290,6 +328,7 @@ def run_trial(job: dict, label: str, baseline: int | None, args: argparse.Namesp
 
 
 def main() -> None:
+    global INPUT_DIR, RESULT_DIR
     parser = argparse.ArgumentParser()
     parser.add_argument("--job-id", required=True)
     parser.add_argument("--profiles", nargs="+", choices=PRESETS, default=list(PRESETS))
@@ -297,7 +336,22 @@ def main() -> None:
     parser.add_argument("--setup-stall-seconds", type=int, default=600)
     parser.add_argument("--pressure-stall-seconds", type=int, default=120)
     parser.add_argument("--max-seconds", type=int, default=2700)
+    parser.add_argument("--comfy-dir", type=Path, default=COMFY_DIR)
+    parser.add_argument("--input-dir", type=Path, default=INPUT_DIR)
+    parser.add_argument("--extra-model-paths", type=Path)
+    parser.add_argument("--result-dir", type=Path, default=RESULT_DIR)
+    parser.add_argument("--h3-memory-optimization", action="store_true")
+    parser.add_argument("--aimdo-zero-residency", action="store_true")
+    parser.add_argument("--acceleration-mode", choices=["standard", "sage_attention"])
+    parser.add_argument("--qkv-streaming-mode", choices=["Auto", "Forced"], default="Auto")
+    parser.add_argument("--chunk-rows", type=int, default=2048)
     args = parser.parse_args()
+    args.comfy_dir = args.comfy_dir.resolve()
+    args.input_dir = args.input_dir.resolve()
+    if args.extra_model_paths:
+        args.extra_model_paths = args.extra_model_paths.resolve()
+    INPUT_DIR = args.input_dir
+    RESULT_DIR = args.result_dir.resolve()
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     job = load_job(args.job_id)
     baseline = gpu_used_mib()

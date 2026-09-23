@@ -102,6 +102,10 @@ class H3FunControlApply:
                                         "step": 0.01}),
             "end_percent": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0,
                                       "step": 0.01}),
+        }, "optional": {
+            "low_vram": ("BOOLEAN", {"default": False}),
+            "low_vram_chunk_rows": ("INT", {"default": 2048, "min": 256,
+                                            "max": 8192, "step": 256}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -112,7 +116,8 @@ class H3FunControlApply:
                    "196 columns and injected at base layers 0/10/20/30/40.")
 
     def apply(self, model, control_net, vae, control_video, strength,
-              start_percent, end_percent):
+              start_percent, end_percent, low_vram=False,
+              low_vram_chunk_rows=2048):
         patched = model.clone()
         # Use Comfy's active patcher (DynamicVRAM when available) so control
         # weights stay staged in RAM and are transferred for each operation.
@@ -121,6 +126,33 @@ class H3FunControlApply:
             load_device=comfy.model_management.get_torch_device(),
             offload_device=comfy.model_management.unet_offload_device(),
         )
+        if low_vram:
+            from h3_optimizations.attention_forward import make_forward as make_attention_forward
+            from h3_optimizations.kitchen_qkv import ChunkedKitchenAttentionBackend
+            from h3_optimizations.memory.config import ActivationMemoryConfig
+            from h3_optimizations.memory.forward import make_forward as make_block_forward
+            from h3_optimizations.qkv.bf16 import StreamedDenseBF16QKVProjector
+
+            chunk_rows = int(low_vram_chunk_rows)
+            block_config = ActivationMemoryConfig(
+                chunk_rows=chunk_rows, prefer_held_weights=False,
+            )
+            for index, control_block in enumerate(control_net.control_blocks):
+                block = control_block.block
+                control_patcher.add_object_patch(
+                    f"control_blocks.{index}.block.attn.forward",
+                    make_attention_forward(
+                        block.attn, index,
+                        backend=ChunkedKitchenAttentionBackend(),
+                        projector=StreamedDenseBF16QKVProjector(
+                            chunk_rows=chunk_rows, projection_mode="native",
+                        ),
+                    ),
+                )
+                control_patcher.add_object_patch(
+                    f"control_blocks.{index}.block.forward",
+                    make_block_forward(block, index, block_config),
+                )
         patched.set_additional_models("minimax_clone_depth", [control_patcher])
 
         # Encode once, here, rather than per sampling step.

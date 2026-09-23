@@ -51,6 +51,8 @@ DEFAULT_CLONE_SETTINGS = {
 }
 LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS = 45_000_000
 LOW_VRAM_GPU_LIMIT_GB = 16.5
+SUPPLEMENT_MAX_LENGTH = 600
+SUPPLEMENT_OPERATIONS = {"replace_or_modify", "preserve", "remove", "add"}
 
 
 def _gpu_memory_total_gb():
@@ -136,6 +138,54 @@ def validate_interval(start, end, duration):
     ):
         raise ValueError("请选择源视频内连续2–15秒的有效区间")
     return start, end
+
+
+def validate_supplement(value, people):
+    """Normalize browser input into a task-bound, unambiguous supplement request."""
+    if not value:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("补充需求格式无效")
+    text = str(value.get("text") or "").strip()
+    if not text:
+        return None
+    if len(text) > SUPPLEMENT_MAX_LENGTH or re.search(r"[\x00-\x1f<>]", text):
+        raise ValueError("补充需求应为1–600个普通字符，且不能包含素材标签")
+    target = value.get("target") or {"kind": "all"}
+    if not isinstance(target, dict) or target.get("kind") not in {"all", "subject"}:
+        raise ValueError("补充需求的作用对象无效")
+    if target["kind"] == "all":
+        return {"text": text, "target": {"kind": "all"}}
+    try:
+        index, track = int(target["subject_index"]), int(target["track_id"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("补充需求的人物对象无效") from exc
+    if not 1 <= index <= len(people) or int(people[index - 1].get("track_id", index)) != track:
+        raise ValueError("补充需求的人物对象与当前槽位不匹配")
+    return {"text": text, "target": {"kind": "subject", "subject_index": index, "track_id": track}}
+
+
+def validate_supplement_plan(raw, supplement, people):
+    if not isinstance(raw, dict) or not isinstance(raw.get("directives"), list):
+        raise ValueError("Qwen未返回有效的补充需求计划")
+    directives = []
+    for item in raw["directives"][:6]:
+        if not isinstance(item, dict) or item.get("operation") not in SUPPLEMENT_OPERATIONS:
+            raise ValueError("Qwen返回了不支持的补充操作")
+        instruction = str(item.get("instruction_en") or "").strip()
+        preserve = item.get("preserve", [])
+        confidence = item.get("confidence")
+        if (not instruction or len(instruction) > 700 or re.search(r"<[^>]*>|[\x00-\x1f]", instruction)
+                or not isinstance(preserve, list) or not isinstance(confidence, (int, float))
+                or isinstance(confidence, bool) or not math.isfinite(confidence) or confidence < 0.7):
+            raise ValueError("Qwen补充需求不够明确，请修改后重试")
+        preserved = [str(x).strip()[:160] for x in preserve if str(x).strip()]
+        if any(re.search(r"<[^>]*>|[\x00-\x1f]", x) for x in preserved):
+            raise ValueError("Qwen补充需求包含无效引用")
+        directives.append({"operation": item["operation"], "instruction_en": instruction, "preserve": preserved, "confidence": float(confidence)})
+    if not directives:
+        raise ValueError("Qwen未识别到可执行的补充需求，请描述要改动的内容")
+    return {"schema": "clone.supplement/v1", "source_text": supplement["text"], "target": supplement["target"], "directives": directives, "model": "Qwen3-VL-4B Q4_K_M"}
 
 
 def prompt_for(
@@ -293,6 +343,11 @@ class CloneManager:
         elif len(people) > 1:
             raise ValueError("多人复刻请先解析视频人数")
         p["auto_prompt"] = p.get("auto_prompt", not bool(p.get("prompt")))
+        supplement = validate_supplement(p.get("supplement"), people)
+        if supplement:
+            p["supplement"] = supplement
+        else:
+            p.pop("supplement", None)
         p["prompt"] = str(
             p.get("prompt")
             or prompt_for(
@@ -657,6 +712,27 @@ class CloneManager:
                         id, request=p, reference_plan=appearance["reference_plan"],
                         prompt_schema=compiled["schema"],
                     )
+                if p.get("supplement"):
+                    self.update(id, phase="supplement", message="正在转译本次补充需求")
+                    supplement_path = directory / "supplement-request.json"
+                    supplement_path.write_text(
+                        json.dumps({"supplement": p["supplement"], "people": [{"subject_index": i, "track_id": person.get("track_id", i), "position": person["position"]} for i, person in enumerate(p["people"], 1)]}, ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                    raw_plan = self.gpu_work(id, lambda: self.run_command(id, [sys.executable, str(ROOT_DIR / "app/clone_worker.py"), "translate-supplement", str(supplement_path)], env))
+                    if self.canceled(id):
+                        return
+                    plan = validate_supplement_plan(raw_plan, p["supplement"], p["people"])
+                    (directory / "supplement-plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+                    if p.get("auto_prompt"):
+                        compiled = compile_prompt(p["people"], d["result"]["duration"], d["request"]["depth_mode"], observations if 'observations' in locals() else [], appearance.get("scene_description", "") if 'appearance' in locals() else "", appearance.get("motion_observations", []) if 'appearance' in locals() else [], plan)
+                        p["prompt"] = compiled["prompt"]
+                        (directory / "prompt-plan.json").write_text(json.dumps(compiled, ensure_ascii=False, indent=2), encoding="utf-8")
+                        self.update(id, prompt_schema=compiled["schema"])
+                    else:
+                        p["prompt"] += "\n\nuser_requested_overrides\n" + "\n".join("- " + directive["instruction_en"] for directive in plan["directives"])
+                    p["supplement_plan"] = plan
+                    self.update(id, request=p, supplement_plan=plan, message="补充需求已合并到本次提示词")
                 references = COMFY_INPUT_DIR / "h3_refs"
                 references.mkdir(parents=True, exist_ok=True)
                 for person in p["people"]:

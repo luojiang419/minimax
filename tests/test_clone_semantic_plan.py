@@ -177,3 +177,18 @@ class SemanticPlanTests(unittest.TestCase):
                 "portrait",
                 motion_observations=[{"time": 3, "description": "bad"}],
             )
+
+    def test_supplement_is_merged_into_the_existing_six_part_prompt(self):
+        plan = compile_prompt(
+            [{"images": ["x"], "position": "left", "track_id": 4}],
+            2,
+            "portrait",
+            supplement_plan={
+                "target": {"kind": "subject", "subject_index": 1, "track_id": 4},
+                "directives": [{"operation": "replace_or_modify", "instruction_en": "Use a black long-sleeved jacket.", "preserve": ["background"], "confidence": 0.9}],
+            },
+        )
+        self.assertIn("User-requested overrides for this generation only", plan["prompt"])
+        self.assertIn("<Subject 1> only", plan["prompt"])
+        self.assertIn("black long-sleeved jacket", plan["prompt"])
+        self.assertIn("User-requested preservation: background", plan["prompt"])

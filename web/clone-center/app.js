@@ -209,6 +209,23 @@ function update() {
   $("promptState").textContent = state.autoPrompt
     ? "自动模式 · 素材与位置变化时同步更新"
     : "手动模式 · 素材变化后请核对引用，或恢复自动模板";
+  renderSupplementTargets();
+  const supplement = $("supplement").value.trim();
+  $("supplementState").textContent = supplement
+    ? `将仅作用于本次提交（${supplement.length}/600），由本机 Qwen 转译并合并。`
+    : "提交时由本机 Qwen 转译并合并，不会带入下一条视频。";
+}
+function renderSupplementTargets() {
+  const select = $("supplementTarget");
+  const previous = select.value || "all";
+  select.replaceChildren();
+  select.append(new Option("全部人物", "all"));
+  state.people.forEach((person, index) => {
+    const trackId = person.trackId || index + 1;
+    select.append(new Option(`人物 ${index + 1}（${person.position}，轨迹 ${trackId}）`, `subject:${index + 1}:${trackId}`));
+  });
+  select.value = previous;
+  if (!select.value) select.value = "all";
 }
 function syncGenerationParameters(length) {
   const duration = Math.max(0, length);
@@ -304,6 +321,7 @@ function loadVideo(url, name, sample = false) {
   state.depthId = null;
   state.analysisId = null;
   state.sourceToken++;
+  $("supplement").value = "";
   stopProcessing();
   video.pause();
   Object.assign(state, {
@@ -632,6 +650,7 @@ $("prompt").oninput = () => {
   state.autoPrompt = false;
   update();
 };
+$("supplement").oninput = update;
 $("restorePrompt").onclick = () => {
   state.autoPrompt = true;
   update();
@@ -707,7 +726,7 @@ let promptSignature = "";
 let plannedPrompt = "";
 let pollStarted = false;
 function payload() {
-  return {
+  const request = {
     depth_id: state.depthId,
     analysis_id: state.analysisId,
     people: state.people.map((p, i) => ({
@@ -721,6 +740,15 @@ function payload() {
     seed: $("seed").value.trim(),
     source_name: state.name,
   };
+  const text = $("supplement").value.trim();
+  if (text) {
+    const [kind, subjectIndex, trackId] = $("supplementTarget").value.split(":");
+    request.supplement = {
+      text,
+      target: kind === "subject" ? { kind, subject_index: Number(subjectIndex), track_id: Number(trackId) } : { kind: "all" },
+    };
+  }
+  return request;
 }
 async function refreshPrompt() {
   if (
@@ -757,6 +785,9 @@ $("generate").onclick = async () => {
   try {
     await post("/tasks/generate", p);
     toast("复刻任务已提交，可继续添加任务");
+    $("supplement").value = "";
+    $("supplementTarget").value = "all";
+    update();
     await poll();
   } catch (e) {
     toast(e.message);

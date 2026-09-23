@@ -119,3 +119,18 @@ test("完整初始化后深度进度与详细消息持续更新，完成和失�
   assert.equal(ui.elements.get("toast").textContent, "深度模型加载失败");
   assert.equal(vm.runInContext("state.busy", ui.context), false);
 });
+
+test("补充需求随当前提交绑定人物轨迹，不进入默认请求", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext('state.people=[{trackId:7,position:"左侧",images:[]}];', ui.context);
+  ui.elements.get("supplement").value = "只替换左侧人物";
+  ui.elements.get("supplementTarget").value = "subject:1:7";
+  const request = vm.runInContext("payload()", ui.context);
+  assert.deepEqual(JSON.parse(JSON.stringify(request.supplement)), {
+    text: "只替换左侧人物",
+    target: {kind: "subject", subject_index: 1, track_id: 7},
+  });
+  ui.elements.get("supplement").value = "";
+  assert.equal(vm.runInContext("payload().supplement", ui.context), undefined);
+});

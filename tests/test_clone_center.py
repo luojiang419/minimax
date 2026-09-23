@@ -7,7 +7,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from app.clone_center import CloneManager, prompt_for, validate_interval
+from app.clone_center import (
+    CloneManager,
+    prompt_for,
+    validate_interval,
+    validate_supplement,
+    validate_supplement_plan,
+)
 
 
 class CloneContractTests(unittest.TestCase):
@@ -121,6 +127,44 @@ class CloneContractTests(unittest.TestCase):
         stored = self.manager.get(task["id"])
         self.assertEqual(stored["request"]["people"][0]["position"], "left")
         self.assertEqual(stored["request"]["people"][0]["images"], [self.asset])
+
+    def test_supplement_is_bound_to_the_current_subject_and_snapshotted(self):
+        p = copy.deepcopy(self.payload)
+        p["supplement"] = {
+            "text": "只替换左侧人物，保留背景",
+            "target": {"kind": "subject", "subject_index": 1, "track_id": 1},
+        }
+        with patch.object(self.manager.executor, "submit"):
+            task = self.manager.submit("generate", p)
+        stored = self.manager.get(task["id"])["request"]
+        self.assertEqual(stored["supplement"]["target"]["subject_index"], 1)
+        self.assertEqual(stored["supplement"]["text"], "只替换左侧人物，保留背景")
+        p["supplement"]["text"] = "污染下一条"
+        self.assertNotEqual(self.manager.get(task["id"])["request"]["supplement"]["text"], p["supplement"]["text"])
+
+    def test_supplement_rejects_stale_subject_and_media_tags(self):
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            validate_supplement(
+                {"text": "替换人物", "target": {"kind": "subject", "subject_index": 1, "track_id": 9}},
+                self.payload["people"],
+            )
+        with self.assertRaisesRegex(ValueError, "素材标签"):
+            validate_supplement({"text": "使用 <Picture 9>"}, self.payload["people"])
+
+    def test_supplement_plan_rejects_tags_and_low_confidence(self):
+        supplement = validate_supplement({"text": "保留背景"}, self.payload["people"])
+        valid = validate_supplement_plan(
+            {"directives": [{"operation": "preserve", "instruction_en": "Preserve the background.", "preserve": ["background"], "confidence": 0.9}]},
+            supplement,
+            self.payload["people"],
+        )
+        self.assertEqual(valid["schema"], "clone.supplement/v1")
+        with self.assertRaisesRegex(ValueError, "不够明确"):
+            validate_supplement_plan(
+                {"directives": [{"operation": "preserve", "instruction_en": "Use <Picture 2>", "preserve": [], "confidence": 0.4}]},
+                supplement,
+                self.payload["people"],
+            )
 
     def test_analysis_from_another_clip_is_rejected(self):
         p = copy.deepcopy(self.payload)

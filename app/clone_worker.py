@@ -235,6 +235,44 @@ def request(url, body=None, timeout=120):
         return json.load(r)
 
 
+def translate_supplement(task):
+    """Run the local Qwen Q4 as a constrained Chinese-to-English directive compiler."""
+    supplement, people = task["supplement"], task["people"]
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    model = ROOT / "models/clone/qwen"
+    cmd = [str(ROOT / "vendor/clone-llama/llama-server.exe"), "-m", str(model / "Qwen3-VL-4B-Q4_K_M.gguf"), "--mmproj", str(model / "mmproj.gguf"), "--host", "127.0.0.1", "--port", str(port), "-c", "4096", "-ngl", "99", "--parallel", "1", "--threads", "8", "--no-warmup"]
+    emit(5, "正在加载 Qwen Q4 转译补充需求")
+    process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
+    try:
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(180):
+            if process.poll() is not None:
+                raise RuntimeError("Qwen运行程序启动失败")
+            try:
+                request(url + "/health", timeout=2)
+                break
+            except (urllib.error.URLError, OSError, ValueError):
+                time.sleep(1)
+        else:
+            raise TimeoutError("Qwen加载超时")
+        target = supplement["target"]
+        prompt = "Translate this Chinese user request into concise English video-generation directives. Return ONLY JSON: {\"directives\":[{\"operation\":\"replace_or_modify|preserve|remove|add\",\"instruction_en\":\"English instruction without any angle-bracket tags\",\"preserve\":[\"English preserved object or role\"],\"confidence\":0.0}]}. Do not invent people, references, camera moves, timing, cuts or media tags. The depth video controls geometry and timing. " + json.dumps({"request": supplement["text"], "target": target, "available_subjects": people}, ensure_ascii=False)
+        emit(55, "Qwen正在转译补充需求")
+        result = request(url + "/v1/chat/completions", {"messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 900, "response_format": {"type": "json_object"}}, timeout=240)
+        text = result["choices"][0]["message"]["content"]
+        emit(90, "Qwen补充需求转译完成")
+        return json.loads(text[text.index("{") : text.rindex("}") + 1])
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 def motion_description(parsed):
     """只接收运动/空间字段，阻止源人物外观覆盖目标身份。"""
     appearance = re.compile(
@@ -658,7 +696,7 @@ def upscale(task):
 if __name__ == "__main__":
     try:
         task = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-        result = analyze(task) if sys.argv[1] == "analyze" else upscale(task)
+        result = analyze(task) if sys.argv[1] == "analyze" else translate_supplement(task) if sys.argv[1] == "translate-supplement" else upscale(task)
         print(
             json.dumps({"type": "result", "result": result}, ensure_ascii=False),
             flush=True,

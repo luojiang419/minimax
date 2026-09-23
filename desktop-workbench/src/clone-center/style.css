@@ -684,6 +684,11 @@ textarea {
 #promptState {
   font-size: 9px;
 }
+.supplement-field { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.supplement-field > label { display: block; margin-bottom: 7px; color: var(--text); font-size: 11px; }
+#supplementTarget { width: 100%; margin-bottom: 8px; padding: 7px; font-size: 10px; }
+#supplement { height: 82px; font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif; font-size: 11px; }
+#supplementState { font-size: 9px; }
 .workspacefoot {
   padding: 18px 16px;
   border-top: 1px solid var(--line);

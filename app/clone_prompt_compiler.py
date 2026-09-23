@@ -57,6 +57,7 @@ def compile_prompt(
     observations=None,
     scene_description="",
     motion_observations=None,
+    supplement_plan=None,
 ):
     duration = float(duration)
     if (
@@ -190,6 +191,30 @@ def compile_prompt(
     detail = [
         f"Show exactly {len(people)} person(s) per frame, each target appearing once only. Reference pictures supply identity and clothing only, never a collage, turntable, camera plan or standing pose. Preserve every source cut and follow the aligned depth-control sequence; text must not override its framing or timing. Render a full-color photorealistic scene, not grayscale depth shading or the reference-photo studio."
     ]
+    if supplement_plan:
+        target = supplement_plan["target"]
+        target_label = (
+            "every assigned subject"
+            if target["kind"] == "all"
+            else f"<Subject {target['subject_index']}> only"
+        )
+        definitions.append(
+            f"This generation has user-requested semantic overrides for {target_label}; they do not change <Video 1> geometry, timing, cuts, or media bindings."
+        )
+        preserved = []
+        for directive in supplement_plan["directives"]:
+            preserved.extend(directive.get("preserve", []))
+        if preserved:
+            retention.append(
+                "User-requested preservation: " + "; ".join(dict.fromkeys(preserved)) + ". Preserve these roles and appearances except for unavoidable generative variation."
+            )
+        detail.append(
+            f"User-requested overrides for this generation only, applying to {target_label}:"
+        )
+        detail.extend(
+            f"- {directive['instruction_en']}"
+            for directive in supplement_plan["directives"]
+        )
     for shot in shots:
         prefix = (
             "[Shot 1] "
@@ -235,6 +260,7 @@ def compile_prompt(
         "shots": shots,
         "priority": [
             "depth_geometry_and_timing",
+            "user_requested_semantic_overrides",
             "target_identity_and_garments",
             "source_action_and_environment",
         ],

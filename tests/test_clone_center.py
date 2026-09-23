@@ -132,6 +132,22 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(stored["request"]["people"][0]["position"], "left")
         self.assertEqual(stored["request"]["people"][0]["images"], [self.asset])
 
+    def test_missing_auxiliary_models_are_prepared_inside_tasks(self):
+        with patch.object(self.manager.executor, "submit"), \
+             patch("app.clone_center.prepare_auxiliary") as prepare, \
+             patch("app.clone_center.LOGGER.exception"):
+            analysis = self.manager.submit("analyze", {"depth_id": self.depth})
+            with patch.object(self.manager, "gpu_work", side_effect=RuntimeError("test boundary")):
+                self.manager.run(analysis["id"])
+            self.assertTrue(prepare.call_args.kwargs["qwen"])
+
+            prepare.reset_mock()
+            generation = self.manager.submit("generate", {**self.payload, "upscale": True, "auto_prompt": True})
+            with patch("app.clone_control_runtime.prepare_control", side_effect=RuntimeError("test boundary")):
+                self.manager.run(generation["id"])
+            self.assertTrue(prepare.call_args.kwargs["qwen"])
+            self.assertTrue(prepare.call_args.kwargs["upscale"])
+
     def test_supplement_is_bound_to_the_current_subject_and_snapshotted(self):
         p = copy.deepcopy(self.payload)
         p["supplement"] = {

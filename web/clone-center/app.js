@@ -911,12 +911,15 @@ $("generate").onclick = async () => {
 };
 let queueLayoutSignature = "";
 const queueCards = new Map();
+function generationPhaseLabel(job) {
+  return job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成";
+}
 function showRunningJob(job) {
   state.selectedJobId = job.id;
   state.generationSelectionExplicit = true;
   sourceView();
   progress(
-    job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成",
+    generationPhaseLabel(job),
     taskDetail(job),
     job.percent,
   );
@@ -1239,7 +1242,7 @@ async function poll() {
       );
       if (job) {
         progress(
-          job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成",
+          generationPhaseLabel(job),
           taskDetail(job), job.percent,
         );
         processing.hidden = false;
@@ -1358,7 +1361,8 @@ $("parametersToggle").addEventListener("click", () => {
     $("upscale").checked = config.settings.upscale;
     $("steps").value = config.settings.steps;
     $("seed").value = config.settings.seed;
-    const missing = Object.keys(config.models).filter((k) => !config.models[k] && !(k === "depth" && config.depth_auto_install));
+    const autoInstall = new Set([...(config.depth_auto_install ? ["depth"] : []), ...(config.aux_auto_install ? ["qwen", "projector", "llama", "upscale"] : [])]);
+    const missing = Object.keys(config.models).filter((k) => !config.models[k] && !autoInstall.has(k));
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {
     // 本地服务不可用时，保留表单默认值供浏览。

@@ -23,6 +23,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
+from .clone_aux_runtime import prepare_auxiliary
 from .config import (
     COMFY_DIR,
     COMFY_INPUT_DIR,
@@ -468,11 +469,6 @@ class CloneManager:
                     f"已调整为 {compatible_resolution}，保留原始时长"
                 )
             p["resolution_adjustment"] = "；".join(adjustments)
-        if (
-            p.get("upscale")
-            and not (ROOT_DIR / "models/clone/upscale/RealESRGAN_x2plus.pth").is_file()
-        ):
-            raise ValueError("超分模型未安装，请先安装或关闭超分")
 
     def run_command(self, id, command, env=None):
         lines = queue.Queue()
@@ -666,6 +662,12 @@ class CloneManager:
                     "metadata": metadata,
                 }
             elif t["kind"] == "analyze":
+                self.update(id, phase="preparing", percent=0, message="正在准备 Qwen 视觉模型")
+                prepare_auxiliary(
+                    ROOT_DIR, qwen=True,
+                    emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                    canceled=lambda: self.canceled(id),
+                )
                 source = self.folder(p["depth_id"]) / "clip.mp4"
                 args = directory / "request.json"
                 args.write_text(
@@ -694,6 +696,16 @@ class CloneManager:
             else:
                 d = self.get(p["depth_id"])
                 paths = []
+                needs_qwen = (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
+                if needs_qwen or p.get("upscale"):
+                    self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
+                    prepare_auxiliary(
+                        ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")),
+                        emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                        canceled=lambda: self.canceled(id),
+                    )
+                    if self.canceled(id):
+                        return
                 self.update(id, diffusion_model=REFERENCE_DIFFUSION_MODEL)
                 from .clone_control_runtime import prepare_control
 
@@ -1082,6 +1094,7 @@ def install_routes(app, jobs, archive):
                               "installed": (ROOT_DIR / "models/clone/depth" / value["file"]).is_file()}
                              for key, value in DEPTH_MODELS.items()],
             "depth_auto_install": True,
+            "aux_auto_install": True,
             "resolutions": list(CLONE_RESOLUTIONS),
             "min_duration": 2,
             "max_duration": 15,

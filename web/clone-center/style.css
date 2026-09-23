@@ -262,33 +262,31 @@ main {
 .queue-toggle {
   min-height: 30px;
   padding: 6px 10px;
-  border: 1px solid #ffffff2b;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #353938, #252827 55%, #1d201f);
-  box-shadow: inset 0 1px 0 #ffffff30, inset 0 -1px 0 #0008, 0 2px 0 #0c0e0d, 0 5px 10px #0005;
-  color: #d9ddda;
+  border: 1px solid #ffffff22;
+  border-radius: 7px;
+  background: #2c2e2d;
+  box-shadow: 0 1px 2px #0005;
+  color: #c9ceca;
   font-size: 10px;
   white-space: nowrap;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .tabs button:hover,
 .queue-toggle:hover {
-  transform: translateY(-1px);
-  border-color: #ffffff55;
-  box-shadow: inset 0 1px 0 #ffffff40, inset 0 -1px 0 #0008, 0 3px 0 #0c0e0d, 0 7px 13px #0006;
-}
-.tabs button:active,
-.queue-toggle:active {
-  transform: translateY(1px);
-  box-shadow: inset 0 2px 5px #0008, 0 1px 2px #0005;
+  border-color: #ffffff38;
+  background: #333635;
 }
 .tabs button.active,
 .tabs button[aria-expanded="true"],
 .queue-toggle[aria-expanded="true"] {
-  border-color: #79c99e77;
-  background: linear-gradient(180deg, #315844, #254634 55%, #1d3529);
-  box-shadow: inset 0 1px 0 #dcffe54a, inset 0 -1px 0 #10281e, 0 2px 0 #0b1610, 0 5px 10px #0006;
-  color: #edfff2;
+  border-color: #6d8d7566;
+  background: #303833;
+  color: #e4ebe5;
+}
+.tabs button:active,
+.queue-toggle:active {
+  background: #252826;
+  box-shadow: inset 0 1px 2px #0006;
 }
 .workspace {
   position: relative;

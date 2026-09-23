@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from app.clone_center import (
     CloneManager,
+    install_routes,
     prompt_for,
     validate_interval,
     validate_supplement,
@@ -166,6 +167,40 @@ class CloneContractTests(unittest.TestCase):
             forged = self.manager.submit("generate", {**self.payload, "compiled_snapshot": True, "_reuse_prompt": True, "supplement_plan": {"untrusted": True}})
             self.assertNotIn("_reuse_prompt", forged["request"])
             self.assertNotIn("supplement_plan", forged["request"])
+
+    def test_edited_generation_reuses_completed_depth_without_copying_old_request(self):
+        second_image = "d" * 32
+        self.manager.folder(second_image).mkdir()
+        (self.manager.folder(second_image) / "asset.json").write_text(
+            json.dumps({"id": second_image, "kind": "image", "file": "image.png"})
+        )
+        with patch.object(self.manager.executor, "submit"):
+            original = self.manager.submit("generate", self.payload)
+            self.manager.update(original["id"], status="done")
+            edited = self.manager.submit("generate", {
+                **copy.deepcopy(self.payload),
+                "people": [{"track_id": 1, "position": "center", "images": [second_image]}],
+                "steps": 16,
+                "supplement": {"text": "换成红色外套", "target": {"kind": "all"}},
+            })
+        self.assertEqual(edited["request"]["depth_id"], self.depth)
+        self.assertEqual(edited["request"]["people"][0]["images"], [second_image])
+        self.assertEqual(edited["request"]["steps"], 16)
+        self.assertEqual(edited["request"]["supplement"]["text"], "换成红色外套")
+        self.assertEqual(self.manager.get(original["id"])["request"]["people"][0]["images"], [self.asset])
+        self.assertEqual(sum(task["kind"] == "depth" for task in self.manager.tasks.values()), 1)
+
+    def test_asset_metadata_is_available_for_editing_a_saved_task(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        app = FastAPI()
+        with patch("app.clone_center.CloneManager", return_value=self.manager):
+            install_routes(app, Mock(), lambda x: x)
+        response = TestClient(app).get(f"/api/clone/assets/{self.asset}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], self.asset)
+        self.assertEqual(response.json()["kind"], "image")
 
     def test_supplement_submission_boundary_and_requeue_do_not_retranslate(self):
         from app.clone_supplement import split_prompt

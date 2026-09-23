@@ -1090,6 +1090,10 @@ def install_routes(app, jobs, archive):
             path.unlink(missing_ok=True)
             raise HTTPException(400, str(e)) from e
 
+    @router.get("/assets/{id}")
+    def asset_info(id: str):
+        return action(lambda: manager.asset(id))
+
     @router.get("/assets/{id}/media")
     def asset_media(id: str):
         a = action(lambda: manager.asset(id))

@@ -55,6 +55,8 @@ const state = {
   analysisId: null,
   pending: null,
   sourceToken: 0,
+  restoreRange: null,
+  editingJobId: null,
   name: "",
   url: "",
   duration: 0,
@@ -120,6 +122,7 @@ function stopProcessing() {
   state.busy = false;
 }
 function invalidate() {
+  state.editingJobId = null;
   $("supplement").value = "";
   $("supplementTarget").value = "all";
   stopProcessing();
@@ -204,6 +207,7 @@ function update() {
     (state.mode === "single" || state.analyzed) &&
     !state.busy;
   $("generate").disabled = !ready;
+  $("generate").textContent = state.editingJobId ? "重新生成" : "开始复刻";
   $("readyTitle").textContent = ready
     ? "一切就绪，开始复刻"
     : !state.name
@@ -334,7 +338,7 @@ function renderPeople() {
         }),
     );
 }
-function loadVideo(url, name, sample = false) {
+function loadVideo(url, name, sample = false, restoreRange = null) {
   state.sourceId = null;
   state.depthId = null;
   state.analysisId = null;
@@ -347,6 +351,7 @@ function loadVideo(url, name, sample = false) {
     url,
     name,
     sample,
+    restoreRange,
     duration: 0,
     start: 0,
     end: 0,
@@ -355,9 +360,22 @@ function loadVideo(url, name, sample = false) {
     depth: false,
     analyzed: false,
     autoPrompt: true,
+    editingJobId: null,
   });
+  state.previewJobId = null;
+  $("resultTab").hidden = true;
+  resultVideo.pause();
+  resultVideo.removeAttribute("src");
+  resultVideo.load();
   video.src = url;
   video.load();
+  const uploadPreview = $("uploadPreview");
+  uploadPreview.src = url;
+  uploadPreview.load();
+  $("uploadPlaceholder").hidden = true;
+  uploadPreview.hidden = false;
+  $("uploadReplace").hidden = false;
+  $("uploadVideo").classList.add("has-video");
   $("videoEmpty").hidden = true;
   $("videoLabel").hidden = false;
   sourceView();
@@ -365,14 +383,21 @@ function loadVideo(url, name, sample = false) {
   update();
   progress("正在读取视频", "读取时长与画面尺寸，随后选择单人或多人。", 0);
 }
+$("uploadPreview").addEventListener("loadedmetadata", (event) => {
+  const preview = event.currentTarget;
+  if (Number.isFinite(preview.duration) && preview.duration > 0.2)
+    preview.currentTime = Math.min(0.2, preview.duration / 2);
+});
 video.addEventListener("loadedmetadata", () => {
   if (!Number.isFinite(video.duration) || video.duration <= 0) {
     toast("无法读取视频时长，请换用 MP4 或 WebM。");
     return;
   }
   state.duration = video.duration;
-  state.start = 0;
-  state.end = Math.min(8, video.duration);
+  const restored = state.restoreRange;
+  state.restoreRange = null;
+  state.start = restored ? Math.max(0, Math.min(restored.start, video.duration)) : 0;
+  state.end = restored ? Math.min(restored.end, video.duration) : Math.min(8, video.duration);
   $("seek").max = video.duration;
   $("seek").value = 0;
   for (const id of ["play", "seek", "inTime", "outTime"])
@@ -384,9 +409,9 @@ video.addEventListener("loadedmetadata", () => {
   $("playtime").textContent = `${fmt(0)} / ${fmt(video.duration)}`;
   $("midtick").textContent = fmt(video.duration / 2);
   $("endtick").textContent = fmt(video.duration);
-  progress("视频已就绪", "选择单人或多人，再调整复刻区间。", 0);
+  progress("视频已就绪", restored ? "深度视频已复用，可调整参数后重新生成。" : "选择单人或多人，再调整复刻区间。", 0);
   update();
-  if (!$("modeDialog").open) $("modeDialog").showModal();
+  if (!restored && !$("modeDialog").open) $("modeDialog").showModal();
 });
 video.addEventListener("error", () => {
   state.duration = 0;
@@ -560,14 +585,22 @@ for (const id of ["dropzone", "uploadVideo"]) {
 
 $("peopleMode").onclick = () => $("modeDialog").showModal();
 function chooseMode(mode) {
-  invalidate();
+  if (state.mode === mode) {
+    $("modeDialog").close();
+    return;
+  }
+  if (state.depth) {
+    state.analysisId = null;
+    state.analyzed = false;
+    $("pipeVlm").classList.remove("done");
+  } else invalidate();
   state.mode = mode;
   state.analyzed = false;
   state.people = [];
   if (mode === "single") makePeople(1);
   else renderPeople();
   $("modeDialog").close();
-  progress("选择复刻区间", "拖动 I / O 手柄后，点击「提取深度视频」。", 0);
+  progress("人物模式已更新", state.depth ? "可沿用深度视频，继续配置人物参考图。" : "拖动 I / O 手柄后，点击「提取深度视频」。", 0);
   update();
 }
 $("single").onclick = () => chooseMode("single");
@@ -800,11 +833,14 @@ $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
+  const editingJobId = state.editingJobId;
   const p = payload();
   if (!state.autoPrompt) p.prompt = $("prompt").value;
   try {
     await post("/tasks/generate", p);
-    toast("复刻任务已提交，可继续添加任务");
+    toast(editingJobId ? "重新生成任务已提交" : "复刻任务已提交，可继续添加任务");
+    if (sourceToken === state.sourceToken && editingJobId === state.editingJobId)
+      state.editingJobId = null;
     // 等待请求期间新输入的草稿属于下一次，不能被旧响应清空。
     if (sourceToken === state.sourceToken && JSON.stringify(payload().supplement) === JSON.stringify(p.supplement)) {
       $("supplement").value = "";
@@ -923,6 +959,58 @@ function closeTaskMenu() {
   layer.replaceChildren();
   document.querySelectorAll(".job-menu-trigger[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
 }
+let restoreSequence = 0;
+async function restoreGeneration(job) {
+  if (state.busy || state.pending) throw Error("请等待当前深度处理完成后再回填任务");
+  const sequence = ++restoreSequence;
+  const sourceToken = state.sourceToken;
+  const request = job.request || {};
+  const depth = await api(`/tasks/${request.depth_id}`);
+  if (depth.kind !== "depth" || depth.status !== "done" || !depth.request?.source_id || !depth.result?.duration)
+    throw Error("原任务的深度视频不可用，无法回填");
+  const source = await api(`/assets/${depth.request.source_id}`);
+  const people = await Promise.all((request.people || []).map(async (person, index) => ({
+    id: index + 1,
+    trackId: person.track_id || index + 1,
+    position: { left: "左侧", center: "中间", right: "右侧" }[person.position] || "中间",
+    images: await Promise.all((person.images || []).map(async (id) => {
+      const asset = await api(`/assets/${id}`);
+      return { id, name: asset.name || "人物参考图", url: API + (asset.url || `/api/clone/assets/${id}/media`) };
+    })),
+  })));
+  if (sequence !== restoreSequence || sourceToken !== state.sourceToken) return;
+  const start = Number(depth.request.start) || 0;
+  const end = start + Number(depth.result.duration);
+  loadVideo(API + (source.url || `/api/clone/assets/${source.id}/media`), source.name || request.source_name || "参考视频", false, { start, end });
+  state.sourceId = source.id;
+  state.depthId = depth.id;
+  state.analysisId = request.analysis_id || null;
+  state.depth = true;
+  state.analyzed = Boolean(request.analysis_id);
+  state.mode = request.analysis_id || people.length > 1 ? "multi" : "single";
+  state.people = people;
+  state.autoPrompt = request.auto_prompt !== false;
+  state.editingJobId = job.id;
+  $("depthMode").value = depth.request.depth_mode;
+  state.depthModel = depth.request.depth_model || "small";
+  $("personMask").checked = Boolean(depth.request.remove_background);
+  $("resolution").value = request.requested_resolution || request.resolution || $("resolution").value;
+  $("upscale").checked = Boolean(request.upscale);
+  $("steps").value = request.steps ?? 12;
+  $("seed").value = request.seed ?? "";
+  $("prompt").value = request.base_prompt || request.prompt || "";
+  $("supplement").value = request.supplement?.text || "";
+  $("depthHint").textContent = "已复用原任务深度视频；修改区间或深度模式需重新提取";
+  $("pipeDepth").classList.add("done");
+  $("pipeVlm").classList.toggle("done", state.analyzed);
+  renderPeople();
+  update();
+  if (request.supplement?.target?.kind === "subject") {
+    const target = request.supplement.target;
+    $("supplementTarget").value = `subject:${target.subject_index}:${target.track_id}`;
+  }
+  toast("原任务已回填；调整参数、补充需求或参考图后点击「重新生成」");
+}
 function openTaskMenu(job, trigger) {
   const wasOpen = trigger.getAttribute("aria-expanded") === "true";
   closeTaskMenu();
@@ -935,7 +1023,7 @@ function openTaskMenu(job, trigger) {
     { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = API + job.result.video; link.download = ""; link.click(); } },
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
-      : { label: "重新生成", run: async () => { await post("/tasks/generate", { retry_of: job.id }); await poll(); } },
+      : { label: "重新生成", run: () => restoreGeneration(job) },
   ];
   for (const item of actions) {
     const button = document.createElement("button");
@@ -987,8 +1075,8 @@ async function poll() {
         (job) =>
           ["depth", "analyze"].includes(job.kind) &&
           ["queued", "running"].includes(job.status) &&
-          ((job.kind === "depth" && job.request?.source_id === state.sourceId) ||
-            (job.kind === "analyze" && job.request?.depth_id === state.depthId)),
+          ((job.kind === "depth" && !state.depth && job.request?.source_id === state.sourceId) ||
+            (job.kind === "analyze" && !state.analyzed && job.request?.depth_id === state.depthId)),
       );
       if (activeTask) {
         pending = { id: activeTask.id, kind: activeTask.kind };

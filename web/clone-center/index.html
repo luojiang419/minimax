@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-depth-models-20260923" />
+    <link rel="stylesheet" href="style.css?v=clone-regenerate-20260923" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -31,7 +31,9 @@
               <span class="num">1</span><strong>添加参考视频</strong>
             </div>
             <button class="upload" id="uploadVideo">
-              <b>选择本地视频</b><small>或拖入 MP4 / WebM 视频</small>
+              <span id="uploadPlaceholder"><b>选择本地视频</b><small>或拖入 MP4 / WebM 视频</small></span>
+              <video id="uploadPreview" muted playsinline preload="metadata" hidden aria-hidden="true"></video>
+              <span id="uploadReplace" hidden>点击更换视频</span>
             </button>
             <p id="filename" class="muted filename">尚未添加视频</p>
             <button id="peopleMode" class="wide" disabled>
@@ -370,6 +372,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-depth-models-20260923"></script>
+    <script type="module" src="app.js?v=clone-regenerate-20260923"></script>
   </body>
 </html>

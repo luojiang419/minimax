@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 from threading import Lock
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from app.comfy_client import ComfyError
 from app.h3_workflow import build_prompt, sanitize_request
@@ -9,6 +9,29 @@ from app.jobs import Job, JobManager
 
 
 class H3OOMRetryTests(unittest.TestCase):
+    def test_depth_job_keeps_twenty_steps_when_turbo_is_configured(self):
+        manager = JobManager.__new__(JobManager)
+        manager._lock = Lock()
+        manager._jobs = {}
+        manager._job_order = {}
+        manager._next_order = 0
+        manager._prompt_ids = {}
+        manager._store = Mock()
+        manager._executor = Mock()
+        with patch("app.jobs.acceleration_mode", return_value="turbo_8step_sage"), \
+                patch("app.jobs.nsfw_enabled", return_value=False):
+            job = manager.create({
+                "mode": "references", "prompt": "One person",
+                "resolution": "0.8MP 16:9 - 1216x672", "duration": 6.04,
+                "steps": 20, "seed": 42, "reference_images": ["one.png"],
+                "reference_videos": ["depth.mp4"], "depth_control": True,
+            })
+        graph = manager._executor.submit.call_args.args[2]
+        self.assertEqual(job.acceleration_mode, "standard")
+        self.assertEqual(job.steps, 20)
+        self.assertEqual(graph["9"]["inputs"]["steps"], 20)
+        self.assertEqual(graph["503"]["inputs"]["chunk_rows"], 1024)
+
     def test_depth_generation_retries_same_job_with_smaller_chunks(self):
         request = sanitize_request({
             "mode": "references", "prompt": "One person",

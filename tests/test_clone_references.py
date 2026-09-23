@@ -108,6 +108,18 @@ class ReferenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "标准注意力"):
             build_prompt(request, acceleration_mode="sage_attention", nsfw_enabled=False)
 
+        from app.acceleration import validate_acceleration_prompt
+        from app.config import AFTERMIDNIGHT_PROFILE
+
+        nsfw_graph = build_prompt(
+            request, acceleration_mode="standard", nsfw_enabled=True,
+            nsfw_profile=AFTERMIDNIGHT_PROFILE,
+        )
+        validate_acceleration_prompt(
+            nsfw_graph, "standard", nsfw_enabled=True,
+            nsfw_profile=AFTERMIDNIGHT_PROFILE,
+        )
+
     def test_motion_timeline_preserves_detected_cut_timestamp(self):
         prompt = prompt_for(
             [{"images": ["a"], "position": "center"}],

@@ -62,6 +62,9 @@ def validate_acceleration_prompt(
         model = linked_node(guider.get("inputs", {}).get("model"))
         if model.get("class_type") == "MiniMaxCloneDepthControlApply":
             model = linked_node(model.get("inputs", {}).get("model"))
+        for class_type in ("H3AIMDOResidencyLimiter", "H3MemoryOptimization"):
+            if model.get("class_type") == class_type:
+                model = linked_node(model.get("inputs", {}).get("model"))
         if mode in {"sage_attention", "turbo_8step_sage"}:
             require(model.get("class_type") == SAGE_ATTENTION_NODE_CLASS, "组合模式缺少 SageAttention")
             require(model.get("inputs", {}).get("sage_attention") == "auto", "SageAttention 未启用")

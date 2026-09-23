@@ -193,6 +193,7 @@ def build_trial_prompt(job: dict, label: str, video_name: str, args: argparse.Na
         request, acceleration_mode=args.acceleration_mode or job["acceleration_mode"],
         nsfw_enabled=bool(job["nsfw_enabled"]), nsfw_profile=job["nsfw_profile"],
     )
+    residency = args.aimdo_residency or ("0 blocks" if args.aimdo_zero_residency else None)
     if args.h3_memory_optimization and "503" not in prompt:
         model_input = prompt["502"]["inputs"]["model"]
         prompt["502"]["inputs"]["low_vram"] = True
@@ -212,10 +213,10 @@ def build_trial_prompt(job: dict, label: str, video_name: str, args: argparse.Na
             },
         }
         optimized_model = ["503", 0]
-        if args.aimdo_zero_residency:
+        if residency:
             prompt["504"] = {
                 "class_type": "H3AIMDOResidencyLimiter",
-                "inputs": {"model": optimized_model, "residency": "0 blocks"},
+                "inputs": {"model": optimized_model, "residency": residency},
             }
             optimized_model = ["504", 0]
         prompt["502"]["inputs"]["model"] = optimized_model
@@ -223,6 +224,8 @@ def build_trial_prompt(job: dict, label: str, video_name: str, args: argparse.Na
         prompt["503"]["inputs"]["chunk_rows"] = args.chunk_rows
         prompt["503"]["inputs"]["qkv_streaming_mode"] = args.qkv_streaming_mode
         prompt["502"]["inputs"]["low_vram_chunk_rows"] = args.chunk_rows
+        if residency:
+            prompt["504"]["inputs"]["residency"] = residency
     return prompt
 
 
@@ -243,7 +246,9 @@ def run_trial(job: dict, label: str, baseline: int | None, args: argparse.Namesp
         "peak_gpu_used_mib": baseline, "log": str(log_path),
         "acceleration_mode": args.acceleration_mode or job["acceleration_mode"],
         "qkv_streaming_mode": args.qkv_streaming_mode if args.h3_memory_optimization else None,
-        "aimdo_zero_residency": args.aimdo_zero_residency,
+        "aimdo_residency": prompt.get("504", {}).get("inputs", {}).get(
+            "residency", "stock"
+        ),
     }
     print(f"[{label}MP] 后端已启动，提交 20 步任务", flush=True)
     try:
@@ -279,6 +284,9 @@ def run_trial(job: dict, label: str, baseline: int | None, args: argparse.Namesp
                 result["last_step"] = step
                 last_change = time.monotonic()
                 print(f"[{label}MP] 采样 {step}/20，GPU {used} MiB", flush=True)
+                if args.stop_after_step and step >= args.stop_after_step:
+                    result["status"] = "probe_complete"
+                    break
             if not sampler_started and "Model Initializing" in text:
                 sampler_started = True
                 last_change = time.monotonic()
@@ -342,6 +350,11 @@ def main() -> None:
     parser.add_argument("--result-dir", type=Path, default=RESULT_DIR)
     parser.add_argument("--h3-memory-optimization", action="store_true")
     parser.add_argument("--aimdo-zero-residency", action="store_true")
+    parser.add_argument(
+        "--aimdo-residency",
+        choices=["stock", "0 blocks", "1 block", "2 blocks", "4 blocks"],
+    )
+    parser.add_argument("--stop-after-step", type=int)
     parser.add_argument("--acceleration-mode", choices=["standard", "sage_attention"])
     parser.add_argument("--qkv-streaming-mode", choices=["Auto", "Forced"], default="Auto")
     parser.add_argument("--chunk-rows", type=int, default=2048)

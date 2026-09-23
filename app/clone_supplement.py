@@ -92,8 +92,13 @@ def validate_plan(raw, supplement, people):
         directives.append({"operation": item["operation"], "scope": scope, "subject_index": index,
                            "attribute": attribute, "instruction_en": instruction,
                            "preserve": [english(x, 160) for x in preserve], "confidence": float(confidence)})
+    protected_subjects = (
+        [index for index in range(1, len(people) + 1) if index != target["subject_index"]]
+        if target["kind"] == "subject" else []
+    )
     return {"schema": "clone.supplement/v2", "source_text": supplement["text"],
-            "target": copy.deepcopy(target), "directives": directives, "model": "Qwen3-VL-4B Q4_K_M"}
+            "target": copy.deepcopy(target), "directives": directives,
+            "protected_subjects": protected_subjects, "model": "Qwen3-VL-4B Q4_K_M"}
 
 
 def merge_prompt(prompt, plan):
@@ -106,6 +111,16 @@ def merge_prompt(prompt, plan):
     sections["subject_definitions"] += "\nUser overrides below affect this generation only; subject identities, media bindings, depth geometry, camera, cuts and timing remain fixed."
     if preserved:
         sections["retention_analysis"] += "\nUser-requested preservation: " + "; ".join(dict.fromkeys(preserved)) + "."
+    protected_subjects = plan.get("protected_subjects", [])
+    if protected_subjects:
+        sections["retention_analysis"] += "\nScope protection: " + "; ".join(
+            f"<Subject {index}> must keep its assigned identity and full reference appearance"
+            for index in protected_subjects
+        ) + ". Never apply the selected subject's edits to these people."
+        sections["retention_analysis"] += (
+            "\nEnvironment protection: retain the depth-defined spatial layout, "
+            "prop positions, camera motion and cuts. Surface appearance may vary in generation."
+        )
     sections["detailed_description"] = (
         "User-requested overrides for this generation only:\n" + "\n".join(lines)
         + "\nOnly the listed attributes change; all other reference attributes remain unchanged.\n"

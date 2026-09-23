@@ -26,6 +26,9 @@ class SupplementTests(unittest.TestCase):
         self.assertIn("black long-sleeved jacket", prompt)
         self.assertIn("<Subject 1> only (clothing)", prompt)
         self.assertIn("<Subject 2>: fully_preserved", prompt)
+        self.assertIn("<Subject 2> must keep its assigned identity and full reference appearance", prompt)
+        self.assertIn("Environment protection: retain the depth-defined spatial layout", prompt)
+        self.assertEqual(plan["protected_subjects"], [2])
         self.assertEqual(self.people[0]["appearance_attributes"]["sleeves"], "short")
         self.assertEqual(result["subjects"][0]["appearance_attributes"], {"hair": "black"})
 
@@ -57,6 +60,11 @@ class SupplementTests(unittest.TestCase):
         self.assertNotIn("overrides", prompt)
         with self.assertRaises(ValueError):
             merge_prompt("plain unstructured text", plan)
+
+    def test_all_target_does_not_claim_other_people_are_protected(self):
+        request = validate_supplement({"text": "给人物换衣服", "target": {"kind": "all"}}, self.people)
+        plan = validate_plan(self.raw, request, self.people)
+        self.assertEqual(plan["protected_subjects"], [])
 
     def test_empty_and_multiline_input(self):
         self.assertNotIn("\n", self.request["text"])

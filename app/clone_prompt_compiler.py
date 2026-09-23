@@ -66,6 +66,16 @@ def compile_prompt(
         or not 1 <= len(people) <= 9
     ):
         raise ValueError("提示词计划的人数或时长无效")
+    environment_override = any(
+        item["scope"] == "environment" and item["operation"] == "replace_or_modify"
+        for item in (supplement_plan or {}).get("directives", [])
+    )
+    if environment_override:
+        scene_description = "natural surfaces using the explicit user-requested appearance below; retain depth-defined spatial layout"
+    overrides = {}
+    for directive in (supplement_plan or {}).get("directives", []):
+        if directive["operation"] == "replace_or_modify" and directive["scope"] == "subject":
+            overrides.setdefault(directive["subject_index"], set()).add(directive["attribute"])
     subjects, references, definitions, retention = [], [], [], []
     for index, person in enumerate(people, 1):
         paths = person.get("prepared_images", person["images"])
@@ -103,6 +113,14 @@ def compile_prompt(
         definitions.append(
             f"<Subject {index}> is ONE character defined by {', '.join(tags)}. These are views of the SAME individual, never separate cast members. View roles: {'; '.join(roles)}. {tags[0]} is the primary identity and garment reference; other views fill unseen details and must not override it when details disagree. Appearance: {subject['appearance'] or 'the identity and clothing visible in the assigned pictures'}. Initial screen position: {subject['position']}."
         )
+        changed = overrides.get(index, set())
+        if changed:
+            # 自由外观描述可能混有衣服/发型；避免将旧外观作为另一条硬约束。
+            definitions[-1] = definitions[-1].split(" Appearance:")[0] + f" Initial screen position: {subject['position']}. Use the assigned identity; appearance follows the explicit attribute overrides below."
+            subject["appearance_attributes"] = {
+                key: value for key, value in subject["appearance_attributes"].items()
+                if not ("clothing" in changed and key != "hair") and not ("hair" in changed and key == "hair")
+            }
         if subject["appearance_attributes"]:
             definitions[-1] += (
                 " Visible locked attributes: "
@@ -115,6 +133,8 @@ def compile_prompt(
         retention.append(
             f"<Subject {index}>: fully_preserved — retain identity, face, hair, body proportions and the SAME garments in every shot. Preserve collar, neckline, button closure, sleeve length, garment material, colors and shoes as shown; never copy the source person's outfit or open a closed garment after a cut."
         )
+        if changed:
+            retention[-1] = f"<Subject {index}>: partially_preserved — preserve reference identity and all attributes except the explicitly overridden {', '.join(sorted(changed))}. Keep the resulting appearance continuous across shots."
     definitions.append(
         f"<Video 1> is the depth source for 0.00–{duration:.3f} seconds; its aligned ControlNet sequence determines framing, body motion, depth ordering, occlusion, camera trajectory and cut timing."
     )
@@ -191,30 +211,6 @@ def compile_prompt(
     detail = [
         f"Show exactly {len(people)} person(s) per frame, each target appearing once only. Reference pictures supply identity and clothing only, never a collage, turntable, camera plan or standing pose. Preserve every source cut and follow the aligned depth-control sequence; text must not override its framing or timing. Render a full-color photorealistic scene, not grayscale depth shading or the reference-photo studio."
     ]
-    if supplement_plan:
-        target = supplement_plan["target"]
-        target_label = (
-            "every assigned subject"
-            if target["kind"] == "all"
-            else f"<Subject {target['subject_index']}> only"
-        )
-        definitions.append(
-            f"This generation has user-requested semantic overrides for {target_label}; they do not change <Video 1> geometry, timing, cuts, or media bindings."
-        )
-        preserved = []
-        for directive in supplement_plan["directives"]:
-            preserved.extend(directive.get("preserve", []))
-        if preserved:
-            retention.append(
-                "User-requested preservation: " + "; ".join(dict.fromkeys(preserved)) + ". Preserve these roles and appearances except for unavoidable generative variation."
-            )
-        detail.append(
-            f"User-requested overrides for this generation only, applying to {target_label}:"
-        )
-        detail.extend(
-            f"- {directive['instruction_en']}"
-            for directive in supplement_plan["directives"]
-        )
     for shot in shots:
         prefix = (
             "[Shot 1] "
@@ -231,6 +227,9 @@ def compile_prompt(
                 for key in ("upper_garment", "closure", "neckline", "sleeves")
                 if key in subject["appearance_attributes"]
             )
+            if overrides.get(subject["subject"]):
+                detail.append(f"<Subject {subject['subject']}> retains the assigned identity, with the explicit appearance overrides applied consistently in this shot and across cuts.")
+                continue
             detail.append(
                 f"<Subject {subject['subject']}> remains the person from {subject['primary_picture']} in this shot. "
                 + (f"Visible upper-body wardrobe: {clothing}. " if clothing else "")
@@ -249,7 +248,12 @@ def compile_prompt(
         "overall_soundscape": "Natural ambient and movement sounds appropriate to each source scene. No invented speech.",
         "non_diegetic_music": "N/A",
     }
+    if overrides:
+        sections["summary"] += " Explicit user-requested appearance attributes below replace only their corresponding reference attributes."
     prompt = "\n\n".join(f"{key}\n{value}" for key, value in sections.items())
+    if supplement_plan:
+        from .clone_supplement import merge_prompt
+        prompt = merge_prompt(prompt, supplement_plan)
     if len(prompt) > 18000:
         raise ValueError("镜头计划过长，请缩短区间或减少人物，避免静默截断引用")
     return {

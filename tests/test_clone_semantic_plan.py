@@ -185,7 +185,7 @@ class SemanticPlanTests(unittest.TestCase):
             "portrait",
             supplement_plan={
                 "target": {"kind": "subject", "subject_index": 1, "track_id": 4},
-                "directives": [{"operation": "replace_or_modify", "instruction_en": "Use a black long-sleeved jacket.", "preserve": ["background"], "confidence": 0.9}],
+                "directives": [{"operation": "replace_or_modify", "scope": "subject", "subject_index": 1, "attribute": "clothing", "instruction_en": "Use a black long-sleeved jacket.", "preserve": ["background"], "confidence": 0.9}],
             },
         )
         self.assertIn("User-requested overrides for this generation only", plan["prompt"])

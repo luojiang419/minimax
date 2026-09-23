@@ -246,13 +246,14 @@
                   ></textarea
                   ><button id="restorePrompt" class="quiet">恢复自动模板</button
                   ><small id="promptState">无需手写提示词</small>
+                </details>
                   <div class="supplement-field">
                     <label for="supplementTarget">补充需求（仅本次）</label>
-                    <select id="supplementTarget" aria-label="补充需求作用对象"><option value="all">全部人物</option></select>
-                    <textarea id="supplement" rows="4" maxlength="600" aria-label="补充需求" placeholder="例如：只替换此人物，保留其他人物、背景和道具；将外套改为黑色长袖夹克。"></textarea>
+                    <select id="supplementTarget" aria-label="补充需求作用对象"><option value="all">按文字指定对象</option></select>
+                    <textarea id="supplement" rows="4" maxlength="600" aria-label="补充需求" placeholder="例如：将所选人物的外套改为黑色长袖夹克，保留参考图中的脸和发型。"></textarea>
+                    <small>可指定人物及服装、发型等外观；不支持改变动作、镜头或保证其他区域像素不变。</small>
                     <small id="supplementState">提交时由本机 Qwen 转译并合并，不会带入下一条视频。</small>
                   </div>
-                </details>
               </div>
               <div class="workspacefoot">
                 <div>

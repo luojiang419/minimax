@@ -134,3 +134,44 @@ test("补充需求随当前提交绑定人物轨迹，不进入默认请求", as
   ui.elements.get("supplement").value = "";
   assert.equal(vm.runInContext("payload().supplement", ui.context), undefined);
 });
+
+test("提交防重、成功清空及失败保留补充草稿", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.elements.get("supplement").value = "黑色夹克";
+  ui.elements.get("supplementTarget").value = "all";
+  ui.elements.get("generate").disabled = false;
+  let resolveRequest;
+  let calls = 0;
+  ui.context.fetch = () => { calls++; return new Promise(resolve => { resolveRequest = resolve; }); };
+  const first = ui.elements.get("generate").onclick();
+  await ui.elements.get("generate").onclick();
+  assert.equal(calls, 1);
+  ui.context.fetch = async () => ({ ok: true, json: async () => ({ items: [], paused: false }) });
+  resolveRequest({ ok: true, json: async () => ({ id: "submitted" }) });
+  await first;
+  assert.equal(ui.elements.get("supplement").value, "");
+  ui.elements.get("supplement").value = "失败时保留";
+  ui.elements.get("generate").disabled = false;
+  ui.context.fetch = async () => { throw Error("network failed"); };
+  await ui.elements.get("generate").onclick();
+  assert.equal(ui.elements.get("supplement").value, "失败时保留");
+});
+
+test("旧请求完成不清除新草稿，切换区间清空旧需求", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.elements.get("supplement").value = "旧需求";
+  ui.elements.get("supplementTarget").value = "all";
+  ui.elements.get("generate").disabled = false;
+  let resolveRequest;
+  ui.context.fetch = () => new Promise(resolve => { resolveRequest = resolve; });
+  const pending = ui.elements.get("generate").onclick();
+  ui.elements.get("supplement").value = "新的草稿";
+  ui.context.fetch = async () => ({ ok: true, json: async () => ({ items: [], paused: false }) });
+  resolveRequest({ ok: true, json: async () => ({ id: "submitted" }) });
+  await pending;
+  assert.equal(ui.elements.get("supplement").value, "新的草稿");
+  vm.runInContext("invalidate()", ui.context);
+  assert.equal(ui.elements.get("supplement").value, "");
+});

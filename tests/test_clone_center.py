@@ -151,17 +151,74 @@ class CloneContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "素材标签"):
             validate_supplement({"text": "使用 <Picture 9>"}, self.payload["people"])
 
+    def test_requeue_uses_server_snapshot_and_cannot_be_forged(self):
+        with patch.object(self.manager.executor, "submit"):
+            original = self.manager.submit("generate", self.payload)
+            self.manager.update(original["id"], status="done")
+            saved = self.manager.tasks[original["id"]]["request"]
+            saved["compiled_snapshot"] = True
+            saved["prompt"] = "immutable compiled prompt"
+            saved["supplement_plan"] = {"source_text": "immutable plan"}
+            retry = self.manager.submit("generate", {"retry_of": original["id"], "prompt": "tampered"})
+            self.assertEqual(retry["request"]["prompt"], "immutable compiled prompt")
+            self.assertEqual(retry["request"]["supplement_plan"], saved["supplement_plan"])
+            self.assertTrue(retry["request"]["_reuse_prompt"])
+            forged = self.manager.submit("generate", {**self.payload, "compiled_snapshot": True, "_reuse_prompt": True, "supplement_plan": {"untrusted": True}})
+            self.assertNotIn("_reuse_prompt", forged["request"])
+            self.assertNotIn("supplement_plan", forged["request"])
+
+    def test_supplement_submission_boundary_and_requeue_do_not_retranslate(self):
+        from app.clone_supplement import split_prompt
+
+        p = copy.deepcopy(self.payload)
+        p["auto_prompt"] = False
+        p["prompt"] = prompt_for(p["people"], 2, "portrait")
+        p["supplement"] = {"text": "保留参考图的人脸", "target": {"kind": "all"}}
+        raw = {"status": "ready", "directives": [{"operation": "preserve", "scope": "subject", "subject_index": 1, "attribute": "preservation", "instruction_en": "Preserve the assigned reference face.", "preserve": ["face"], "confidence": .95}]}
+        (self.manager.folder(self.asset) / "image.png").write_bytes(b"test reference")
+        self.manager.jobs._comfy._get_json.return_value = {"MiniMaxCloneDepthControlApply": {}}
+        # 截止真实H3提交接口，避免单元测试触发GPU视频生成。
+        self.manager.jobs.create.side_effect = RuntimeError("test submission boundary")
+        with patch.object(self.manager.executor, "submit"), patch("app.clone_control_runtime.prepare_control"), patch("app.clone_center.COMFY_INPUT_DIR", self.root), patch("app.clone_center.LOGGER.exception"), patch.object(self.manager, "gpu_work", side_effect=lambda _, fn: fn()), patch.object(self.manager, "run_command", return_value=raw) as command:
+            task = self.manager.submit("generate", p)
+            self.manager.run(task["id"])
+            submitted = self.manager.jobs.create.call_args.args[0]["prompt"]
+            self.assertEqual(len(split_prompt(submitted)), 6)
+            self.assertIn("Preserve the assigned reference face", submitted)
+            self.assertEqual(sum("translate-supplement" in call.args[1] for call in command.call_args_list), 1)
+            command.reset_mock()
+            retry = self.manager.submit("generate", {"retry_of": task["id"]})
+            self.manager.run(retry["id"])
+            self.assertEqual(self.manager.jobs.create.call_args.args[0]["prompt"], submitted)
+            self.assertFalse(any("translate-supplement" in call.args[1] for call in command.call_args_list))
+
+    def test_invalid_or_canceled_translation_never_submits_h3(self):
+        for cancel in (False, True):
+            with self.subTest(cancel=cancel):
+                p = {**copy.deepcopy(self.payload), "auto_prompt": False, "prompt": prompt_for(self.payload["people"], 2, "portrait"), "supplement": {"text": "保留脸"}}
+                self.manager.jobs.create.reset_mock()
+                self.manager.jobs._comfy._get_json.return_value = {"MiniMaxCloneDepthControlApply": {}}
+                def translate(task_id, *args, cancel=cancel):
+                    if cancel:
+                        self.manager.cancel(task_id)
+                    return {"status": "conflict", "directives": []}
+                with patch.object(self.manager.executor, "submit"), patch("app.clone_control_runtime.prepare_control"), patch("app.clone_center.LOGGER.exception"), patch.object(self.manager, "gpu_work", side_effect=lambda _, fn: fn()), patch.object(self.manager, "run_command", side_effect=translate):
+                    task = self.manager.submit("generate", p)
+                    self.manager.run(task["id"])
+                self.manager.jobs.create.assert_not_called()
+                self.assertEqual(self.manager.get(task["id"])["status"], "canceled" if cancel else "error")
+
     def test_supplement_plan_rejects_tags_and_low_confidence(self):
         supplement = validate_supplement({"text": "保留背景"}, self.payload["people"])
         valid = validate_supplement_plan(
-            {"directives": [{"operation": "preserve", "instruction_en": "Preserve the background.", "preserve": ["background"], "confidence": 0.9}]},
+            {"status": "ready", "directives": [{"operation": "preserve", "scope": "environment", "subject_index": None, "attribute": "preservation", "instruction_en": "Preserve the background.", "preserve": ["background"], "confidence": 0.9}]},
             supplement,
             self.payload["people"],
         )
-        self.assertEqual(valid["schema"], "clone.supplement/v1")
+        self.assertEqual(valid["schema"], "clone.supplement/v2")
         with self.assertRaisesRegex(ValueError, "不够明确"):
             validate_supplement_plan(
-                {"directives": [{"operation": "preserve", "instruction_en": "Use <Picture 2>", "preserve": [], "confidence": 0.4}]},
+                {"status": "ready", "directives": [{"operation": "preserve", "scope": "environment", "subject_index": None, "attribute": "preservation", "instruction_en": "Use <Picture 2>", "preserve": [], "confidence": 0.4}]},
                 supplement,
                 self.payload["people"],
             )

@@ -104,6 +104,8 @@ function stopProcessing() {
   state.busy = false;
 }
 function invalidate() {
+  $("supplement").value = "";
+  $("supplementTarget").value = "all";
   stopProcessing();
   state.depthId = null;
   state.analysisId = null;
@@ -219,7 +221,7 @@ function renderSupplementTargets() {
   const select = $("supplementTarget");
   const previous = select.value || "all";
   select.replaceChildren();
-  select.append(new Option("全部人物", "all"));
+  select.append(new Option("按文字指定对象", "all"));
   state.people.forEach((person, index) => {
     const trackId = person.trackId || index + 1;
     select.append(new Option(`人物 ${index + 1}（${person.position}，轨迹 ${trackId}）`, `subject:${index + 1}:${trackId}`));
@@ -322,6 +324,7 @@ function loadVideo(url, name, sample = false) {
   state.analysisId = null;
   state.sourceToken++;
   $("supplement").value = "";
+  $("supplementTarget").value = "all";
   stopProcessing();
   video.pause();
   Object.assign(state, {
@@ -759,6 +762,7 @@ async function refreshPrompt() {
   )
     return;
   const p = payload();
+  delete p.supplement;
   const key = JSON.stringify(p);
   if (key === promptSignature) {
     if (plannedPrompt && state.autoPrompt) $("prompt").value = plannedPrompt;
@@ -778,19 +782,27 @@ async function refreshPrompt() {
     }
   }
 }
+let submittingGeneration = false;
 $("generate").onclick = async () => {
-  if ($("generate").disabled) return;
+  if ($("generate").disabled || submittingGeneration) return;
+  submittingGeneration = true;
+  const sourceToken = state.sourceToken;
   const p = payload();
   if (!state.autoPrompt) p.prompt = $("prompt").value;
   try {
     await post("/tasks/generate", p);
     toast("复刻任务已提交，可继续添加任务");
-    $("supplement").value = "";
-    $("supplementTarget").value = "all";
+    // 等待请求期间新输入的草稿属于下一次，不能被旧响应清空。
+    if (sourceToken === state.sourceToken && JSON.stringify(payload().supplement) === JSON.stringify(p.supplement)) {
+      $("supplement").value = "";
+      $("supplementTarget").value = "all";
+    }
     update();
     await poll();
   } catch (e) {
     toast(e.message);
+  } finally {
+    submittingGeneration = false;
   }
 };
 function renderQueue() {
@@ -857,6 +869,19 @@ function renderQueue() {
       meta.textContent += ` · ${multi ? `已识别${multi}张同人多视图` : "单人图已识别"} → ${count}张引用`;
     }
     copy.append(head, source, meta);
+    if (job.request.supplement) {
+      const details = document.createElement("details");
+      const title = document.createElement("summary");
+      const content = document.createElement("p");
+      const plan = job.supplement_plan || job.request.supplement_plan;
+      title.textContent = "本次补充需求 · " + (plan ? "已合并" : job.status === "error" ? "未完成" : "待处理");
+      const target = job.request.supplement.target;
+      content.textContent = (target.kind === "subject" ? `人物 ${target.subject_index}（轨迹 ${target.track_id}）` : "按文字指定对象")
+        + "：" + job.request.supplement.text + (plan ? "\n" + plan.directives.map(d => d.instruction_en).join("\n") : "");
+      details.append(title, content);
+      details.addEventListener("click", event => event.stopPropagation());
+      copy.append(details);
+    }
     if (["queued", "running"].includes(job.status)) {
       const progressBar = document.createElement("progress");
       progressBar.max = 100;
@@ -897,7 +922,7 @@ function openTaskMenu(job, trigger) {
     { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = API + job.result.video; link.download = ""; link.click(); } },
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
-      : { label: "再次入队", run: async () => { await post("/tasks/generate", job.request); await poll(); } },
+      : { label: "再次入队", run: async () => { await post("/tasks/generate", { retry_of: job.id }); await poll(); } },
   ];
   for (const item of actions) {
     const button = document.createElement("button");
@@ -1103,6 +1128,8 @@ $("parametersToggle").addEventListener("click", () => {
   $("parametersToggle").setAttribute("aria-expanded", String(expanded));
 });
 $("reset").onclick = () => {
+  $("supplement").value = "";
+  $("supplementTarget").value = "all";
   stopProcessing();
   state.sourceToken++;
   video.pause();

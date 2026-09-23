@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from app.clone_aux_runtime import prepare_auxiliary
+from app.clone_aux_runtime import cleanup_llama_archives, prepare_auxiliary
 
 
 def archive(files):
@@ -29,6 +29,7 @@ class CloneAuxRuntimeTests(unittest.TestCase):
             "mmproj.gguf": b"projector",
             "Qwen3-VL-4B-Q4_K_M.gguf": b"qwen weights",
             "RealESRGAN_x2plus.pth": b"upscale weights",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors": b"reference weights",
             "llama.zip": archive({"llama-server.exe": b"server", "llama-server-impl.dll": b"impl", "ggml-cuda.dll": b"cuda"}),
             "cudart.zip": archive({"cudart64_12.dll": b"runtime"}),
         }
@@ -45,6 +46,7 @@ class CloneAuxRuntimeTests(unittest.TestCase):
                 "upscale/RealESRGAN_x2plus.pth": spec("RealESRGAN_x2plus.pth"),
             },
             "llama_archives": {"llama.zip": spec("llama.zip"), "cudart.zip": spec("cudart.zip")},
+            "reference_model": spec("minimax_h3_ref2va_pruned_int8_convrot.safetensors"),
         }
         (self.root / "scripts/clone-models.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -60,17 +62,26 @@ class CloneAuxRuntimeTests(unittest.TestCase):
 
     def test_missing_resources_install_and_existing_resources_are_reused(self):
         progress = []
+        old_cache = self.root / "vendor/clone-downloads/ref2va"
+        old_cache.mkdir(parents=True)
+        (old_cache / "000.part").write_bytes(b"old chunk")
         with patch("app.clone_depth_runtime.urllib.request.urlopen", side_effect=self._response) as fetch:
-            prepare_auxiliary(self.root, qwen=True, upscale=True, emit=lambda percent, message: progress.append(message))
-            self.assertEqual(fetch.call_count, 5)
+            prepare_auxiliary(self.root, qwen=True, upscale=True, reference=True, emit=lambda percent, message: progress.append(message))
+            self.assertEqual(fetch.call_count, 6)
             self.assertEqual((self.root / "vendor/clone-llama/ready.json").read_text(), '{"release": "test"}')
             self.assertTrue((self.root / "models/clone/upscale/RealESRGAN_x2plus.pth").is_file())
+            self.assertTrue((self.root / "vendor/ComfyUI/models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors").is_file())
+            self.assertFalse(old_cache.exists())
+            self.assertTrue((self.root / "vendor/clone-downloads/llama.zip").is_file())
             self.assertTrue(any("已就绪" in item for item in progress))
-            prepare_auxiliary(self.root, qwen=True, upscale=True)
-            self.assertEqual(fetch.call_count, 5)
+            cleanup_llama_archives(self.root)
+            self.assertFalse((self.root / "vendor/clone-downloads/llama.zip").exists())
+            self.assertFalse((self.root / "vendor/clone-downloads/cudart.zip").exists())
+            prepare_auxiliary(self.root, qwen=True, upscale=True, reference=True)
+            self.assertEqual(fetch.call_count, 6)
             (self.root / "models/clone/upscale/RealESRGAN_x2plus.pth").write_bytes(b"broken")
             prepare_auxiliary(self.root, upscale=True)
-            self.assertEqual(fetch.call_count, 6)
+            self.assertEqual(fetch.call_count, 7)
 
     def test_cancel_before_download_preserves_task_state(self):
         with self.assertRaises(InterruptedError):

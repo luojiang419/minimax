@@ -7,7 +7,7 @@ MODEL_NAME = "minimax_h3_fun_controlnet_union_pruned_bf16.safetensors"
 MODEL_SIZE = 4222169456
 MODEL_SHA256 = "57fe1e64928a63a55e3cd4586b55cd5d0eb4980648b6f31e5d9dac16fe7f1c48"
 MODEL_URL = (
-    "https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/main/model_patches/"
+    "https://modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/model_patches/"
     + MODEL_NAME
 )
 

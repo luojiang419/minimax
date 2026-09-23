@@ -697,15 +697,14 @@ class CloneManager:
                 d = self.get(p["depth_id"])
                 paths = []
                 needs_qwen = (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
-                if needs_qwen or p.get("upscale"):
-                    self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
-                    prepare_auxiliary(
-                        ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")),
-                        emit=lambda percent, message: self.update(id, percent=percent, message=message),
-                        canceled=lambda: self.canceled(id),
-                    )
-                    if self.canceled(id):
-                        return
+                self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
+                prepare_auxiliary(
+                    ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")), reference=True,
+                    emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                    canceled=lambda: self.canceled(id),
+                )
+                if self.canceled(id):
+                    return
                 self.update(id, diffusion_model=REFERENCE_DIFFUSION_MODEL)
                 from .clone_control_runtime import prepare_control
 

@@ -11,6 +11,7 @@ from .clone_depth_runtime import check_canceled, download_verified
 from .process_lock import InterProcessLock
 
 LLAMA_REQUIRED = ("llama-server.exe", "llama-server-impl.dll", "ggml-cuda.dll", "cudart64_12.dll")
+REFERENCE_NAME = "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
 
 
 def _manifest(root):
@@ -62,7 +63,7 @@ def _install_llama(root, manifest, emit, canceled):
     emit(100, "Qwen 运行程序已就绪")
 
 
-def prepare_auxiliary(root, *, qwen=False, upscale=False, emit=lambda *_: None, canceled=lambda: False):
+def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, emit=lambda *_: None, canceled=lambda: False):
     """串行准备所需资源；已有文件也经过清单校验，损坏文件重新下载。"""
     root = Path(root)
     lock = InterProcessLock(root / "runtime/clone-aux-install.lock", 1)
@@ -80,15 +81,48 @@ def prepare_auxiliary(root, *, qwen=False, upscale=False, emit=lambda *_: None, 
             names.extend(("qwen/mmproj.gguf", "qwen/Qwen3-VL-4B-Q4_K_M.gguf"))
         if upscale:
             names.append("upscale/RealESRGAN_x2plus.pth")
-        total = len(names) + int(qwen)
+        total = len(names) + int(qwen) + int(reference)
         for index, name in enumerate(names):
             spec = manifest["models"][name]
             step_emit = lambda percent, message, index=index: emit(round((index + percent / 100) * 100 / total), message)
             download_verified(spec["urls"], root / "models/clone" / name, spec, step_emit, canceled)
             emit(round((index + 1) * 100 / total), f"已就绪：{Path(name).name}")
+        if reference:
+            spec = manifest["reference_model"]
+            index = len(names)
+            target = root / "vendor/ComfyUI/models/diffusion_models" / REFERENCE_NAME
+            step_emit = lambda percent, message: emit(round((index + percent / 100) * 100 / total), message)
+            download_verified(spec["urls"], target, spec, step_emit, canceled)
+            emit(round((index + 1) * 100 / total), "Ref2VA 权重已就绪")
+            # 兼容旧分块下载脚本遗留的缓存；完整权重校验成功后才清理。
+            old_cache = root / "vendor/clone-downloads/ref2va"
+            if old_cache.is_dir():
+                for part in old_cache.glob("[0-9][0-9][0-9].part"):
+                    part.unlink()
+                if not any(old_cache.iterdir()):
+                    old_cache.rmdir()
         if qwen:
-            _install_llama(root, manifest, lambda percent, message: emit(round((len(names) + percent / 100) * 100 / total), message), canceled)
-            emit(100, "Qwen 模型与运行程序已就绪" if not upscale else "Qwen 与超分模型已就绪")
+            completed = len(names) + int(reference)
+            _install_llama(root, manifest, lambda percent, message: emit(round((completed + percent / 100) * 100 / total), message), canceled)
+            emit(100, "复刻所需模型已就绪")
         check_canceled(canceled)
     finally:
         lock.__exit__(None, None, None)
+
+
+def cleanup_llama_archives(root):
+    """Qwen 运行成功后删除受管理的压缩包，保留安装文件与未完成任务的断点。"""
+    root = Path(root)
+    manifest = _manifest(root)
+    target = root / "vendor/clone-llama"
+    try:
+        ready = json.loads((target / "ready.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if ready.get("release") != manifest["llama_release"] or not all((target / name).is_file() for name in LLAMA_REQUIRED):
+        return
+    with InterProcessLock(root / "runtime/clone-aux-install.lock", 10):
+        cache = root / "vendor/clone-downloads"
+        for name in manifest["llama_archives"]:
+            (cache / name).unlink(missing_ok=True)
+            (cache / (name + ".part")).unlink(missing_ok=True)

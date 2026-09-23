@@ -43,6 +43,8 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(reference["9"]["inputs"]["scheduler"], "simple")
 
     def setUp(self):
+        self.aux_patch = patch("app.clone_center.prepare_auxiliary")
+        self.aux_patch.start()
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.manager = CloneManager(Mock(), lambda x: x, root=self.root)
@@ -74,6 +76,7 @@ class CloneContractTests(unittest.TestCase):
         }
 
     def tearDown(self):
+        self.aux_patch.stop()
         self.manager.executor.shutdown(wait=True, cancel_futures=True)
         self.temp.cleanup()
 
@@ -147,6 +150,7 @@ class CloneContractTests(unittest.TestCase):
                 self.manager.run(generation["id"])
             self.assertTrue(prepare.call_args.kwargs["qwen"])
             self.assertTrue(prepare.call_args.kwargs["upscale"])
+            self.assertTrue(prepare.call_args.kwargs["reference"])
 
     def test_supplement_is_bound_to_the_current_subject_and_snapshotted(self):
         p = copy.deepcopy(self.payload)

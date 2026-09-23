@@ -707,6 +707,15 @@ if __name__ == "__main__":
     try:
         task = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
         result = analyze(task) if sys.argv[1] == "analyze" else translate_supplement(task) if sys.argv[1] == "translate-supplement" else upscale(task)
+        if sys.argv[1] in {"analyze", "translate-supplement"}:
+            try:
+                sys.path.insert(0, str(ROOT))
+                from app.clone_aux_runtime import cleanup_llama_archives
+
+                cleanup_llama_archives(ROOT)
+            except (OSError, TimeoutError, ValueError):
+                # 清理失败不改变已完成的模型处理结果；下次成功运行会重试。
+                pass
         print(
             json.dumps({"type": "result", "result": result}, ensure_ascii=False),
             flush=True,

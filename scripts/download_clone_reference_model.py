@@ -15,8 +15,6 @@ SHA = "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779"
 REVISION = "7e75982b97cd5a41d2dcfa1904ee88d0686d6fd1"
 URLS = [
     f"https://modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/diffusion_models/{NAME}",
-    f"https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/{REVISION}/diffusion_models/{NAME}",
-    f"https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/{REVISION}/diffusion_models/{NAME}",
 ]
 
 

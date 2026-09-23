@@ -41,7 +41,7 @@ def install_llama():
         "cudart-llama-bin-win-cuda-12.4-x64.zip",
     ):
         archive = download(
-            "https://github.com/ggml-org/llama.cpp/releases/download/b11100/" + name,
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/clone-deps/" + name,
             ROOT / "vendor/clone-downloads" / name,
         )
         with zipfile.ZipFile(archive) as z:
@@ -126,7 +126,7 @@ def main():
             ),
             pool.submit(
                 download_file,
-                ["https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"],
+                ["https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/clone-deps/RealESRGAN_x2plus.pth"],
                 ROOT / "models/clone/upscale/RealESRGAN_x2plus.pth",
                 MANIFEST["models"]["upscale/RealESRGAN_x2plus.pth"]["size"],
                 MANIFEST["models"]["upscale/RealESRGAN_x2plus.pth"]["sha256"],

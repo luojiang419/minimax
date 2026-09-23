@@ -1361,7 +1361,7 @@ $("parametersToggle").addEventListener("click", () => {
     $("upscale").checked = config.settings.upscale;
     $("steps").value = config.settings.steps;
     $("seed").value = config.settings.seed;
-    const autoInstall = new Set([...(config.depth_auto_install ? ["depth"] : []), ...(config.aux_auto_install ? ["qwen", "projector", "llama", "upscale"] : [])]);
+    const autoInstall = new Set([...(config.depth_auto_install ? ["depth"] : []), ...(config.aux_auto_install ? ["h3_ref2va", "qwen", "projector", "llama", "upscale"] : [])]);
     const missing = Object.keys(config.models).filter((k) => !config.models[k] && !autoInstall.has(k));
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {

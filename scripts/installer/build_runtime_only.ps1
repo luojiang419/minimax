@@ -46,4 +46,8 @@ Copy-Item -LiteralPath $Readme -Destination (Join-Path $OutputPath "使用说明
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "THIRD_PARTY_NOTICES.md") -Destination $OutputPath -Force
 & python (Join-Path $PSScriptRoot "hash_delivery.py") $OutputPath
 if ($LASTEXITCODE -ne 0) { throw "校验清单生成失败" }
+if ($AuxiliaryOnly) {
+    & python (Join-Path $PSScriptRoot "aux_runtime_manifest.py") $OutputPath $Version
+    if ($LASTEXITCODE -ne 0) { throw "魔塔下载清单生成失败" }
+}
 Write-Host "运行时安装包完成：$OutputPath"

@@ -424,9 +424,9 @@ async function upscaleWork(job) {
 let auxiliaryInstallPromise = null;
 async function ensureAuxRuntime() {
   if (await invoke('aux_runtime_available')) return true;
-  if (!window.confirm('此功能需要可选辅助运行时（约 8 GB，不包含本地 H3 权重）。现在安装吗？')) return false;
+  if (!window.confirm('此功能需要可选辅助运行时（下载约 4 GB，安装后约 8 GB，不包含本地 H3 权重）。现在从魔塔下载并安装吗？')) return false;
   if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
-  qs('.workbench-subtitle').textContent = '正在安装深度、Qwen 与超分所需的辅助运行环境…';
+  qs('.workbench-subtitle').textContent = '正在从魔塔下载并安装辅助运行环境…';
   await auxiliaryInstallPromise;
   return true;
 }
@@ -1781,6 +1781,11 @@ function formatBytes(bytes) {
 function bindRemainingSettings() {
   bindInstallDirectorySettings();
   const auxState = qs('.aux-runtime-state');
+  window.__TAURI__.event?.listen('aux-runtime-progress', event => {
+    if (event.payload.phase === 'installing') { auxState.textContent = '正在安装'; return; }
+    const {index, total, downloaded, size} = event.payload;
+    auxState.textContent = `下载 ${index}/${total}：${Math.min(100, Math.floor(downloaded / size * 100))}%`;
+  });
   const refreshAux = () => invoke('aux_runtime_available').then(ready => { auxState.textContent = ready ? '已安装' : '未安装'; });
   refreshAux().catch(() => { auxState.textContent = '检查失败'; });
   qs('.aux-runtime-install').addEventListener('click', async event => {

@@ -164,6 +164,10 @@ pub fn save_update_settings(settings: UpdateSettings) -> Result<UpdateSettings, 
 }
 
 fn agents(settings: &UpdateSettings) -> Result<Vec<ureq::Agent>, String> {
+    agents_with_timeout(settings, Duration::from_secs(30))
+}
+
+pub(crate) fn agents_with_timeout(settings: &UpdateSettings, timeout: Duration) -> Result<Vec<ureq::Agent>, String> {
     let mut proxies = Vec::new();
     match settings.network_mode.as_str() {
         "manualProxy" => proxies.push(settings.manual_proxy_url.clone()),
@@ -189,14 +193,18 @@ fn agents(settings: &UpdateSettings) -> Result<Vec<ureq::Agent>, String> {
     if settings.network_mode != "manualProxy" {
         result.push(
             ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(30))
+                .timeout(timeout)
+                .timeout_connect(Duration::from_secs(10))
+                .timeout_read(Duration::from_secs(120))
                 .build(),
         );
     }
     for proxy in proxies {
         result.push(
             ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(30))
+                .timeout(timeout)
+                .timeout_connect(Duration::from_secs(10))
+                .timeout_read(Duration::from_secs(120))
                 .proxy(ureq::Proxy::new(&proxy).map_err(|e| e.to_string())?)
                 .build(),
         );

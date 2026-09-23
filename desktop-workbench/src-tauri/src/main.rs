@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod aux_runtime;
 mod cloud_h3;
 mod state_store;
 mod video_names;
@@ -20,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WindowEvent,
+    AppHandle, Emitter, Manager, WindowEvent,
 };
 
 const WEB_HOST: &str = "127.0.0.1";
@@ -33,7 +34,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "unified-video-library-0.4.66";
+const WEBVIEW_CACHE_VERSION: &str = "unified-video-library-0.4.67";
 
 struct ManagedService {
     child: Option<Child>,
@@ -1684,36 +1685,11 @@ fn aux_runtime_available() -> bool {
     project_root().ok().as_deref().is_some_and(auxiliary_runtime_ready)
 }
 
-fn installer_source_dir(root: &Path) -> Option<PathBuf> {
-    let bytes = fs::read(root.join("config/installer-source.ini")).ok()?;
-    let text = if bytes.starts_with(&[0xff, 0xfe]) {
-        String::from_utf16_lossy(&bytes[2..].chunks_exact(2).map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]])).collect::<Vec<_>>())
-    } else { String::from_utf8_lossy(&bytes).into_owned() };
-    text.lines().find_map(|line| line.trim().strip_prefix("SourceDir=").map(|value| PathBuf::from(value.trim().trim_matches('"'))))
-}
-
-fn auxiliary_installer(root: &Path) -> Option<PathBuf> {
-    let name = format!("MiniMax-H3-{}-Runtime-Setup.exe", env!("CARGO_PKG_VERSION"));
-    let mut candidates = vec![root.join("aux-runtime").join(&name)];
-    if let Some(source) = installer_source_dir(root) {
-        candidates.push(source.join("aux-runtime").join(&name));
-    }
-    candidates.into_iter().find(|path| path.is_file())
-}
-
-fn install_aux_runtime_blocking() -> Result<bool, String> {
+fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
     let root = project_root()?;
     if auxiliary_runtime_ready(&root) { return Ok(true); }
-    let expected = format!("MiniMax-H3-{}-Runtime-Setup.exe", env!("CARGO_PKG_VERSION"));
-    let installer = match auxiliary_installer(&root) {
-        Some(path) => path,
-        None => rfd::FileDialog::new().set_title("选择可选辅助运行时安装包")
-            .add_filter("辅助运行时安装包", &["exe"]).pick_file()
-            .ok_or_else(|| "未找到可选辅助运行时安装包；请将 aux-runtime 文件夹与工作台安装包一起保存".to_string())?,
-    };
-    if installer.file_name().and_then(|name| name.to_str()) != Some(&expected) {
-        return Err(format!("请选择同版本的 {expected}"));
-    }
+    let installer = aux_runtime::prepare(&app)?;
+    let _ = app.emit("aux-runtime-progress", serde_json::json!({"phase": "installing"}));
     let installer_text = installer.to_string_lossy().replace('\'', "''");
     let root_text = root.to_string_lossy().replace('\'', "''");
     let script = format!("$p = Start-Process -FilePath '{installer_text}' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','\"/DIR={root_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
@@ -1727,8 +1703,8 @@ fn install_aux_runtime_blocking() -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn install_aux_runtime() -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(install_aux_runtime_blocking)
+async fn install_aux_runtime(app: AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || install_aux_runtime_blocking(app))
         .await.map_err(|e| e.to_string())?
 }
 
@@ -2366,20 +2342,6 @@ mod tests {
         assert!(valid_install_root(&root));
         assert!(!auxiliary_runtime_ready(&root));
         fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn auxiliary_installer_is_found_beside_lightweight_setup() {
-        let base = std::env::temp_dir().join(format!("minimax-aux-source-{}-{}", std::process::id(), now_ms()));
-        let root = base.join("installed");
-        let source = base.join("delivery");
-        fs::create_dir_all(root.join("config")).unwrap();
-        fs::create_dir_all(source.join("aux-runtime")).unwrap();
-        fs::write(root.join("config/installer-source.ini"), format!("[AuxRuntime]\r\nSourceDir={}\r\n", source.display())).unwrap();
-        let installer = source.join("aux-runtime").join(format!("MiniMax-H3-{}-Runtime-Setup.exe", env!("CARGO_PKG_VERSION")));
-        fs::write(&installer, "").unwrap();
-        assert_eq!(auxiliary_installer(&root), Some(installer));
-        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

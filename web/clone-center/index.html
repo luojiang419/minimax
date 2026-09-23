@@ -274,7 +274,10 @@
         <aside id="queuePanel" class="panel queuepanel" hidden>
           <div class="panelhead">
             <strong>生成任务</strong>
-            <button id="pauseQueue" class="quiet">暂停队列</button>
+            <div class="queue-actions">
+              <button id="pauseQueue" class="quiet">暂停队列</button>
+              <button id="cleanupQueue" class="quiet cleanup-queue" type="button">清理异常</button>
+            </div>
           </div>
           <div id="queueBody">
             <p class="queuehint">每次点击创建独立任务，按顺序生成。</p>

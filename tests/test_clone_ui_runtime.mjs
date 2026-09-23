@@ -85,6 +85,24 @@ test("折叠时任务数仍随队列轮询更新", async () => {
   assert.equal(String(ui.elements.get("queueCount").textContent), "1");
 });
 
+test("清理异常从独立接口移除异常任务并显示数量", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  let cleaned = 3;
+  ui.context.fetch = async (url) => ({
+    ok: true,
+    json: async () => url.endsWith("/tasks/cleanup")
+      ? { cleaned, deferred: 0 }
+      : { items: [], paused: false },
+  });
+  await ui.elements.get("cleanupQueue").onclick();
+  assert.match(ui.elements.get("toast").textContent, /已清理 3 条异常生成任务/);
+  assert.equal(ui.elements.get("cleanupQueue").disabled, false);
+  cleaned = 0;
+  await ui.elements.get("cleanupQueue").onclick();
+  assert.equal(ui.elements.get("toast").textContent, "没有可清理的异常任务");
+});
+
 test("任务卡展示同人多视图识别与实际引用数", async () => {
   const ui = boot();
   await new Promise(setImmediate);

@@ -202,6 +202,8 @@ class CloneManager:
         self.archive = archive
         self.lock = threading.RLock()
         self.tasks = {}
+        self.in_flight = set()
+        self.pending_cleanup = set()
         self.paused = False
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="clone")
         for path in self.root.glob("*/task.json"):
@@ -308,7 +310,14 @@ class CloneManager:
                 "request": payload,
             }
         self.update(id)
-        self.executor.submit(self.run, id)
+        with self.lock:
+            self.in_flight.add(id)
+        try:
+            self.executor.submit(self.run, id)
+        except RuntimeError:
+            with self.lock:
+                self.in_flight.discard(id)
+            raise
         return self.get(id)
 
     def validate_generation(self, p):
@@ -479,6 +488,20 @@ class CloneManager:
             return callback()
 
     def run(self, id):
+        try:
+            self._run(id)
+        finally:
+            with self.lock:
+                self.in_flight.discard(id)
+                if id in self.pending_cleanup:
+                    self.pending_cleanup.discard(id)
+                    if id in self.tasks and self._cleanup_reason(self.tasks[id]):
+                        try:
+                            self._archive_task_locked(id)
+                        except OSError:
+                            LOGGER.exception("克隆任务 %s 延迟清理失败", id)
+
+    def _run(self, id):
         while self.paused and not self.canceled(id):
             time.sleep(0.3)
         if self.canceled(id):
@@ -885,12 +908,56 @@ class CloneManager:
             self.update(id, status="error", message=str(exc), error=str(exc))
 
     def cancel(self, id):
-        task = self.get(id)
-        if task["status"] not in FINAL:
-            self.update(id, status="canceled", message="任务已取消")
-            if task.get("h3_job_id"):
-                self.jobs.cancel(task["h3_job_id"])
-        return self.get(id)
+        with self.lock:
+            task = self.get(id)
+            if task["status"] not in FINAL:
+                self.update(id, status="canceled", message="任务已取消")
+                if task.get("h3_job_id"):
+                    self.jobs.cancel(task["h3_job_id"])
+            return self.get(id)
+
+    @staticmethod
+    def _cleanup_reason(task):
+        if task.get("kind") != "generate":
+            return None
+        status = task.get("status")
+        if status in {"error", "canceled"}:
+            return status
+        if status != "done":
+            return None
+        result = task.get("result")
+        video = result.get("video") if isinstance(result, dict) else None
+        if not isinstance(video, str) or not re.fullmatch(r"/outputs/[^/\\]+\.mp4", video):
+            return "missing_video"
+        path = WEB_OUTPUT_DIR / video.removeprefix("/outputs/")
+        try:
+            return None if path.is_file() and path.stat().st_size > 0 else "missing_video"
+        except OSError:
+            return "missing_video"
+
+    def _archive_task_locked(self, id):
+        record = self.folder(id) / "task.json"
+        if record.is_file():
+            archive = self.root / ".cleanup-archive"
+            archive.mkdir(exist_ok=True)
+            record.replace(archive / f"{id}-{uuid4().hex}.json")
+        del self.tasks[id]
+
+    def cleanup_abnormal(self):
+        reasons = {"error": 0, "canceled": 0, "missing_video": 0}
+        deferred = 0
+        with self.lock:
+            for id, task in list(self.tasks.items()):
+                reason = self._cleanup_reason(task)
+                if not reason:
+                    continue
+                if id in self.in_flight:
+                    self.pending_cleanup.add(id)
+                    deferred += 1
+                    continue
+                self._archive_task_locked(id)
+                reasons[reason] += 1
+        return {"cleaned": sum(reasons.values()), "deferred": deferred, "by_reason": reasons}
 
 
 def install_routes(app, jobs, archive):
@@ -1039,6 +1106,10 @@ def install_routes(app, jobs, archive):
                 ),
                 "paused": manager.paused,
             })
+
+    @router.post("/tasks/cleanup")
+    def cleanup_tasks():
+        return action(manager.cleanup_abnormal)
 
     @router.post("/tasks/{kind}")
     def create(kind: str, data: dict):

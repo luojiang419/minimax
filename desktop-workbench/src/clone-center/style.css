@@ -784,7 +784,19 @@ textarea {
 }
 .queuepanel .panelhead button {
   font-size: 10px;
-  padding: 3px;
+  padding: 4px 5px;
+}
+.queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.queuepanel .panelhead .cleanup-queue {
+  color: #e6aaa1;
+}
+.queuepanel .panelhead .cleanup-queue:hover {
+  background: #e6aaa11a;
 }
 #queueBody {
   display: flex;

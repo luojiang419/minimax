@@ -1098,6 +1098,24 @@ $("pauseQueue").onclick = async () => {
     toast(e.message);
   }
 };
+let cleaningQueue = false;
+$("cleanupQueue").onclick = async () => {
+  if (cleaningQueue) return;
+  cleaningQueue = true;
+  $("cleanupQueue").disabled = true;
+  try {
+    const result = await post("/tasks/cleanup", {});
+    await poll();
+    toast(result.deferred
+      ? `已清理 ${result.cleaned} 条异常任务；${result.deferred} 条运行中的取消任务将在停止后移除`
+      : result.cleaned ? `已清理 ${result.cleaned} 条异常生成任务` : "没有可清理的异常任务");
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    cleaningQueue = false;
+    $("cleanupQueue").disabled = false;
+  }
+};
 function openSettings() {
   $("defaultMode").value = $("depthMode").value;
   $("depthModelSetting").value = state.depthModel;

@@ -281,6 +281,60 @@ class CloneContractTests(unittest.TestCase):
         self.manager.update(t["id"], status="done", result={"video": "bad"})
         self.assertEqual(self.manager.get(t["id"])["status"], "canceled")
 
+    def test_cleanup_archives_only_abnormal_generation_records(self):
+        output = self.root / "web"
+        output.mkdir()
+        (output / "healthy.mp4").write_bytes(b"video")
+        (output / "empty.mp4").touch()
+        fixtures = {
+            "d" * 32: ("generate", "error", None),
+            "e" * 32: ("generate", "canceled", None),
+            "f" * 32: ("generate", "done", "/outputs/missing.mp4"),
+            "0" * 32: ("generate", "done", "/outputs/empty.mp4"),
+            "1" * 32: ("generate", "done", "/outputs/healthy.mp4"),
+            "2" * 32: ("generate", "queued", None),
+            "3" * 32: ("generate", "running", None),
+            "4" * 32: ("depth", "error", None),
+        }
+        for id, (kind, status, video) in fixtures.items():
+            task = {"id": id, "kind": kind, "status": status, "created_at": 1,
+                    "result": {"video": video} if video else None}
+            self.manager.tasks[id] = task
+            folder = self.manager.folder(id)
+            folder.mkdir()
+            (folder / "task.json").write_text(json.dumps(task), encoding="utf-8")
+        with patch("app.clone_center.WEB_OUTPUT_DIR", output):
+            result = self.manager.cleanup_abnormal()
+            self.assertEqual(result, {"cleaned": 4, "deferred": 0,
+                                     "by_reason": {"error": 1, "canceled": 1, "missing_video": 2}})
+            self.assertEqual(self.manager.cleanup_abnormal()["cleaned"], 0)
+        self.assertEqual(len(list((self.root / ".cleanup-archive").glob("*.json"))), 4)
+        self.assertEqual(set(self.manager.tasks) & set(fixtures),
+                         {"1" * 32, "2" * 32, "3" * 32, "4" * 32})
+        self.assertTrue((output / "healthy.mp4").is_file())
+        self.assertTrue((self.manager.folder(self.asset) / "asset.json").is_file())
+        restarted = CloneManager(Mock(), lambda x: x, root=self.root)
+        try:
+            self.assertFalse(set(restarted.tasks) & {"d" * 32, "e" * 32, "f" * 32, "0" * 32})
+            self.assertIn("1" * 32, restarted.tasks)
+        finally:
+            restarted.executor.shutdown(wait=True, cancel_futures=True)
+
+    def test_cleanup_defers_canceled_task_until_worker_exits(self):
+        id = "d" * 32
+        task = {"id": id, "kind": "generate", "status": "canceled", "created_at": 1}
+        self.manager.tasks[id] = task
+        folder = self.manager.folder(id)
+        folder.mkdir()
+        (folder / "task.json").write_text(json.dumps(task), encoding="utf-8")
+        self.manager.in_flight.add(id)
+        self.assertEqual(self.manager.cleanup_abnormal()["deferred"], 1)
+        self.assertIn(id, self.manager.tasks)
+        with patch.object(self.manager, "_run"):
+            self.manager.run(id)
+        self.assertNotIn(id, self.manager.tasks)
+        self.assertFalse((folder / "task.json").exists())
+
     def test_restart_marks_interrupted_jobs_and_keeps_snapshot(self):
         with patch.object(self.manager.executor, "submit"):
             t = self.manager.submit("generate", self.payload)

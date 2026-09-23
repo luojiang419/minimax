@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // 从正式 HTML 构造最小 DOM，完整运行脚本，捕获初始化中断与轮询未启动。
-function boot(settings = {}) {
+function boot(settings = {}, storage = new Map()) {
   const html = readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8");
   const script = readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8");
   function element() {
@@ -14,6 +14,7 @@ function boot(settings = {}) {
       append() {}, replaceChildren() {}, querySelectorAll: () => [],
       addEventListener(name, fn) { this.listeners[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
+      getAttribute(name) { return this[name] ?? null; },
       pause() {},
       showModal() { this.hidden = false; },
       close() { this.hidden = true; },
@@ -30,6 +31,7 @@ function boot(settings = {}) {
     document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener() {} },
     window: { addEventListener() {} }, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
+    localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetch: async (url, options = {}) => {
       requests.push(url);
       if (options.method === "POST") posts.push({url, body: JSON.parse(options.body)});
@@ -40,8 +42,35 @@ function boot(settings = {}) {
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, posts, created, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, overlay, timers, requests, posts, created, storage, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test("生成任务首次折叠，用户展开或收起后跨页面实例保留选择", async () => {
+  const storage = new Map();
+  const first = boot({}, storage);
+  await new Promise(setImmediate);
+  assert.equal(first.elements.get("queueBody").hidden, true);
+  assert.equal(first.elements.get("queueToggle")["aria-expanded"], "false");
+  first.elements.get("queueToggle").onclick();
+  assert.equal(first.elements.get("queueBody").hidden, false);
+  assert.equal(storage.get("clone-center.queue-panel.expanded.v1"), "true");
+  const second = boot({}, storage);
+  await new Promise(setImmediate);
+  assert.equal(second.elements.get("queueBody").hidden, false);
+  second.elements.get("queueToggle").onclick();
+  assert.equal(storage.get("clone-center.queue-panel.expanded.v1"), "false");
+  const third = boot({}, storage);
+  assert.equal(third.elements.get("queueBody").hidden, true);
+});
+
+test("折叠时任务数仍随队列轮询更新", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({kind: "generate", request: {people: [{}]}});
+  await vm.runInContext("poll()", ui.context);
+  assert.equal(ui.elements.get("queueBody").hidden, true);
+  assert.equal(String(ui.elements.get("queueCount").textContent), "1");
+});
 
 test("任务卡展示同人多视图识别与实际引用数", async () => {
   const ui = boot();

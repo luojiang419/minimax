@@ -1,4 +1,20 @@
 const $ = (id) => document.getElementById(id);
+const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
+function setQueueExpanded(expanded, persist = false) {
+  $("queueBody").hidden = !expanded;
+  $("queueToggle").setAttribute("aria-expanded", String(expanded));
+  $("queueToggle").setAttribute("aria-label", expanded ? "收起生成任务" : "展开生成任务");
+  $("queuePanel").classList.toggle("is-collapsed", !expanded);
+  if (persist) {
+    try { localStorage.setItem(QUEUE_PANEL_KEY, String(expanded)); } catch { /* 隐私模式仍可在当前页面操作 */ }
+  }
+}
+let savedQueueExpanded = false;
+try { savedQueueExpanded = localStorage.getItem(QUEUE_PANEL_KEY) === "true"; } catch { /* 默认折叠 */ }
+setQueueExpanded(savedQueueExpanded);
+$("queueToggle").onclick = () => {
+  setQueueExpanded($("queueToggle").getAttribute("aria-expanded") !== "true", true);
+};
 const video = $("video");
 const depthVideo = $("depthVideo");
 const resultVideo = $("resultVideo");

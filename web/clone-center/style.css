@@ -745,6 +745,41 @@ textarea {
   font-size: 10px;
   padding: 3px;
 }
+.queuepanel .queue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  text-align: left;
+  color: var(--text);
+}
+.queuepanel .queue-toggle:hover {
+  color: var(--green);
+}
+.queue-chevron {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+.queue-toggle[aria-expanded="true"] .queue-chevron {
+  transform: rotate(0);
+}
+#queueBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.queuepanel.is-collapsed {
+  align-self: start;
+  min-height: 0;
+}
+.queuepanel.is-collapsed .panelhead {
+  border-bottom: 0;
+}
 .queuehint {
   font-size: 10px;
   padding: 4px 13px;

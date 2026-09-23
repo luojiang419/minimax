@@ -265,23 +265,27 @@
             </div>
           </div>
         </section>
-        <aside class="panel queuepanel">
+        <aside id="queuePanel" class="panel queuepanel is-collapsed">
           <div class="panelhead">
-            <strong
-              >生成任务 <span id="queueCount" class="counter">0</span></strong
-            ><button id="pauseQueue" class="quiet">暂停队列</button>
+            <button id="queueToggle" class="queue-toggle" type="button" aria-controls="queueBody" aria-expanded="false">
+              <span class="queue-chevron" aria-hidden="true">⌄</span>
+              <strong>生成任务 <span id="queueCount" class="counter">0</span></strong>
+            </button>
+            <button id="pauseQueue" class="quiet">暂停队列</button>
           </div>
-          <p class="queuehint">每次点击创建独立任务，按顺序生成。</p>
-          <div id="queue">
-            <div class="queueempty">
-              <strong>你的下一支作品<br />从这里诞生</strong>
-              <p>可连续添加多个复刻任务<br />任务会保存当时的素材与参数</p>
+          <div id="queueBody" hidden>
+            <p class="queuehint">每次点击创建独立任务，按顺序生成。</p>
+            <div id="queue">
+              <div class="queueempty">
+                <strong>你的下一支作品<br />从这里诞生</strong>
+                <p>可连续添加多个复刻任务<br />任务会保存当时的素材与参数</p>
+              </div>
             </div>
-          </div>
-          <div class="queuefooter">
-            <span class="statusdot"></span>本地任务队列<span
-              >服务端持久保存</span
-            >
+            <div class="queuefooter">
+              <span class="statusdot"></span>本地任务队列<span
+                >服务端持久保存</span
+              >
+            </div>
           </div>
         </aside>
       </div>

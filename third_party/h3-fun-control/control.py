@@ -104,7 +104,7 @@ class ControlBlock(nn.Module):
     """
 
     def __init__(self, first=False, dtype=None, device=None,
-                 operations=comfy.ops.disable_weight_init):
+                 operations=comfy.ops.manual_cast):
         super().__init__()
         self.before_proj = (
             operations.Linear(H3["hidden"], H3["hidden"], bias=True,
@@ -119,7 +119,7 @@ class H3FunControlNet(nn.Module):
     """The 5-block control tower plus its input projection."""
 
     def __init__(self, num_blocks=5, dtype=None, device=None,
-                 operations=comfy.ops.disable_weight_init):
+                 operations=comfy.ops.manual_cast):
         super().__init__()
         self.control_proj_in = operations.Linear(CONTROL_IN, H3["hidden"], bias=True,
                                                  dtype=dtype, device=device)

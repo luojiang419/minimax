@@ -114,9 +114,9 @@ class H3FunControlApply:
     def apply(self, model, control_net, vae, control_video, strength,
               start_percent, end_percent):
         patched = model.clone()
-        # MiniMax Studio: include the control tower in Comfy's VRAM budget and
-        # unload it after sampling, including cancellation/error paths.
-        control_patcher = comfy.model_patcher.ModelPatcher(
+        # Use Comfy's active patcher (DynamicVRAM when available) so control
+        # weights stay staged in RAM and are transferred for each operation.
+        control_patcher = comfy.model_patcher.CoreModelPatcher(
             control_net,
             load_device=comfy.model_management.get_torch_device(),
             offload_device=comfy.model_management.unet_offload_device(),
@@ -128,13 +128,16 @@ class H3FunControlApply:
         if latent.ndim == 4:                       # [B,C,H,W] -> [B,C,1,H,W]
             latent = latent.unsqueeze(2)
         rows = pack_control_latent(latent)         # [control tokens, 196]
+        # The video VAE is idle throughout diffusion. Release its staged GPU
+        # weights now; Comfy will load it again for the decode node afterward.
+        comfy.model_management.unload_model_and_clones(vae.patcher)
 
         sigmas = getattr(model.model, "model_sampling", None)
         start_t = sigmas.percent_to_sigma(start_percent) if sigmas else 1.0
         end_t = sigmas.percent_to_sigma(end_percent) if sigmas else 0.0
 
         entry_layer = DEFAULT_LAYERS[0]
-        state = {"rows": rows, "stream": None, "key": None}
+        state = {"rows": rows, "stream": None}
 
         def sampling_lifetime(executor, *args, **kwargs):
             previous_reserved = comfy.model_management.EXTRA_RESERVED_VRAM
@@ -148,7 +151,6 @@ class H3FunControlApply:
                 return executor(*args, **kwargs)
             finally:
                 state["stream"] = None
-                state["key"] = None
                 try:
                     comfy.model_management.unload_model_and_clones(control_patcher)
                 finally:
@@ -165,36 +167,6 @@ class H3FunControlApply:
                 return True
             return end_t <= float(sigma[0]) <= start_t
 
-        def make_resident(net, device, dtype):
-            """Put the tower where the sampling is, once, with per-role dtypes.
-
-            The loader leaves it on the offload device so it does not hold
-            4.2 GB of VRAM while idle, but the hook runs on the compute device
-            -- loading it and never moving it produced "mat1 is on cuda:0,
-            different from other tensors on cpu" on the first sampler step.
-
-            Lazily here rather than eagerly in apply(): the tower only needs to
-            be resident while this model is actually sampling, so a graph that
-            never reaches the sampler never pays for it.
-
-            Two attempts got the dtypes wrong. Casting the whole tower to the
-            sampling dtype broke adaln (DiTBlock keeps it float32 because t_emb
-            and the curve table are float32). Moving device only left the
-            checkpoint's own mix -- its norms and control_proj_in stored F32,
-            everything else BF16 -- which still mismatched inside the matmuls.
-            So state it outright rather than inferring it from what the file
-            happened to contain: compute weights take the sampler's dtype,
-            adaln stays float32.
-            """
-            if state["key"] == (device, dtype):
-                return
-            net.to(device=device)
-            for name, module in net.named_modules():
-                if getattr(module, "weight", None) is None:
-                    continue
-                module.to(torch.float32 if "adaln" in name else dtype)
-            state["key"] = (device, dtype)
-
         def enter(net, seed, a, b):
             """Open the control stream: projected control added into the base.
 
@@ -209,7 +181,7 @@ class H3FunControlApply:
             """
             proj = net.control_proj_in
             control = proj(state["rows"].to(device=seed.device,
-                                            dtype=proj.weight.dtype))
+                                            dtype=seed.dtype))
             control = net.control_blocks[0].before_proj(control)
             if control.shape[0] != b - a:
                 raise RuntimeError(
@@ -250,7 +222,6 @@ class H3FunControlApply:
                 a, b = span
 
                 net = control_net
-                make_resident(net, img.device, img.dtype)
 
                 if seed is not None:
                     state["stream"] = enter(net, seed, a, b)

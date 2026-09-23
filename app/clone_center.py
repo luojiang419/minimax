@@ -1233,5 +1233,12 @@ def install_routes(app, jobs, archive):
             manager.folder(id) / "depth/depth-preview.mp4", media_type="video/mp4"
         )
 
+    @router.get("/tasks/{id}/source")
+    def source_media(id: str):
+        t = action(lambda: manager.get(id))
+        if t["kind"] != "depth" or t["status"] != "done":
+            raise HTTPException(404, "裁剪参考视频未生成")
+        return FileResponse(manager.folder(id) / "clip.mp4", media_type="video/mp4")
+
     app.include_router(router)
     return manager

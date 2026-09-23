@@ -12,6 +12,7 @@ logs/
 outputs/
 **/config/control-panel-settings.json
 config/clone-settings.json
+config/compshare-h3.json
 config/workbench-web-cache-version.txt
 *.sqlite3
 *.sqlite3-*

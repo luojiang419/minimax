@@ -21,6 +21,33 @@ const resultVideo = $("resultVideo");
 const API = location.hostname === "127.0.0.1" && location.port === "7860"
   ? location.origin
   : "http://127.0.0.1:7860";
+let generationEngine = 'local';
+let cloudJobs = [];
+const cloudPending = new Map();
+window.addEventListener('message', event => {
+  if (event.source !== window.parent) return;
+  const data = event.data || {};
+  if (data.type === 'cloud-h3-state') {
+    generationEngine = data.engine;
+    cloudJobs = data.jobs || [];
+    $('steps').disabled = generationEngine !== 'local';
+    $('seed').disabled = generationEngine !== 'local';
+    renderQueue(); update();
+  }
+  if (data.type === 'clone-cloud-submit-result') {
+    const pending = cloudPending.get(data.nonce);
+    if (!pending) return;
+    cloudPending.delete(data.nonce);
+    data.error ? pending.reject(new Error(data.error)) : pending.resolve({id:data.taskId});
+  }
+});
+function submitCloudClone(request) {
+  return new Promise((resolve,reject) => {
+    const nonce = crypto.randomUUID();
+    cloudPending.set(nonce,{resolve,reject});
+    window.parent.postMessage({type:'clone-cloud-submit',nonce,request},'*');
+  });
+}
 const api = async (path, options = {}) => {
   const r = await fetch(API + "/api/clone" + path, {
     cache: "no-store",
@@ -266,7 +293,7 @@ function update() {
               ? "下一步：解析视频人数"
               : "为每个人物添加参考图";
   $("readyDetail").textContent = ready
-    ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 可连续点击入队`
+    ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${generationEngine === 'local' ? '本地深度控制' : '优云智算视频参考'} · 可连续点击入队`
     : "本地处理 · 素材仅发送到本机生成服务";
   if (state.autoPrompt) {
     $("prompt").value = makePrompt();
@@ -799,7 +826,7 @@ $("depthTab").onclick = () => {
   $("resultTab").classList.remove("active");
 };
 function showResultInPreview(job) {
-  const src = API + job.result.video;
+  const src = job.cloud ? job.result.video : API + job.result.video;
   state.previewJobId = job.id;
   state.selectedJobId = job.id;
   state.generationSelectionExplicit = true;
@@ -890,7 +917,7 @@ $("generate").onclick = async () => {
   const p = payload();
   if (!state.autoPrompt) p.prompt = $("prompt").value;
   try {
-    const task = await post("/tasks/generate", p);
+    const task = generationEngine === 'local' ? await post("/tasks/generate", p) : await submitCloudClone({...p,prompt:$("prompt").value,duration:state.end-state.start});
     state.selectedJobId = task.id;
     state.generationSelectionExplicit = true;
     toast(editingJobId ? "重新生成任务已提交" : "复刻任务已提交，可继续添加任务");
@@ -927,7 +954,7 @@ function showRunningJob(job) {
   renderQueue();
 }
 function renderQueue() {
-  const jobs = state.jobs.filter((j) => j.kind === "generate");
+  const jobs = [...state.jobs.filter((j) => j.kind === "generate"), ...cloudJobs];
   $("queueCount").textContent = jobs.length;
   const signature = JSON.stringify(jobs.map((job) => [
     job.id, job.status, job.request, job.result?.video, job.supplement_plan,
@@ -992,7 +1019,7 @@ function renderQueue() {
     thumbnail.className = "job-thumbnail";
     if (completed) {
       const preview = document.createElement("video");
-      preview.src = API + job.result.video;
+      preview.src = job.cloud ? job.result.video : API + job.result.video;
       preview.muted = true;
       preview.preload = "metadata";
       preview.playsInline = true;
@@ -1010,7 +1037,7 @@ function renderQueue() {
     const source = document.createElement("p");
     source.textContent = job.request.source_name || "参考视频";
     const meta = document.createElement("small");
-    meta.textContent = `${job.request.resolution || "0.2MP"} · ${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
+    meta.textContent = `${job.cloud ? '优云智算 H3 · ' : ''}${job.request.resolution || "0.2MP"} · ${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
     if (job.request.reference_summary?.length) {
       const multi = job.request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
       const count = job.request.people.reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);
@@ -1123,9 +1150,9 @@ function openTaskMenu(job, trigger) {
   menu.setAttribute("role", "menu");
   const actions = [
     { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
-    { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = API + job.result.video; link.download = ""; link.click(); } },
+    { label: "下载视频", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = job.cloud ? job.result.video : API + job.result.video; link.download = ""; link.click(); } },
     ["queued", "running"].includes(job.status)
-      ? { label: "取消任务", danger: true, run: async () => { await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
+      ? { label: "取消任务", danger: true, run: async () => { if (job.cloud) window.parent.postMessage({type:'clone-cloud-cancel',taskId:job.id},'*'); else await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
       : { label: "重新生成", run: () => restoreGeneration(job) },
   ];
   for (const item of actions) {

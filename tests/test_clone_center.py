@@ -93,6 +93,20 @@ class CloneContractTests(unittest.TestCase):
                 validate_interval(start, end, 10)
         self.assertEqual(validate_interval(1, 3, 10), (1.0, 3.0))
 
+    def test_cloud_reference_uses_trimmed_source_clip(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        clip = self.manager.folder(self.depth) / 'clip.mp4'
+        clip.parent.mkdir(parents=True, exist_ok=True)
+        clip.write_bytes(b'video-test')
+        app = FastAPI()
+        with patch('app.clone_center.CloneManager', return_value=self.manager):
+            install_routes(app, Mock(), lambda x: x)
+        response = TestClient(app).get(f'/api/clone/tasks/{self.depth}/source')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b'video-test')
+
     def test_multiple_images_map_to_one_subject_without_number_gaps(self):
         p = [
             {"position": "left", "images": ["a", "b"], "track_id": 3},

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod cloud_h3;
 mod updater;
 mod updater_session;
 
@@ -30,7 +31,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "clone-modelscope-auto-install-0.4.63";
+const WEBVIEW_CACHE_VERSION: &str = "compshare-h3-engine-0.4.63";
 
 struct ManagedService {
     child: Option<Child>,
@@ -267,6 +268,7 @@ async fn submit_external_video(request: ExternalVideoRequest) -> Result<External
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct PanelSettings {
+    generation_engine: String,
     close_behavior: String,
     acceleration_mode: String,
     sage_attention_enabled: bool,
@@ -287,6 +289,7 @@ struct PanelSettings {
 impl Default for PanelSettings {
     fn default() -> Self {
         Self {
+            generation_engine: "local".to_string(),
             close_behavior: CLOSE_TO_TRAY.to_string(),
             acceleration_mode: "sage_attention".to_string(),
             sage_attention_enabled: true,
@@ -785,6 +788,15 @@ fn get_panel_settings(settings: tauri::State<SettingsState>) -> Result<PanelSett
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
     Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_generation_engine(engine: String, settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
+    if !matches!(engine.as_str(), "local" | "compshare_h3") { return Err("生成引擎无效".into()); }
+    if engine == "compshare_h3" && !cloud_h3::cloud_h3_configured() {
+        return Err("请先在 AI 助手中配置优云智算 H3 API Key".into());
+    }
+    update_settings(settings, |next| next.generation_engine = engine)
 }
 
 #[tauri::command]
@@ -1817,6 +1829,9 @@ fn load_settings() -> PanelSettings {
     let Ok(mut settings) = serde_json::from_value::<PanelSettings>(raw.clone()) else {
         return PanelSettings::default();
     };
+    if !matches!(settings.generation_engine.as_str(), "local" | "compshare_h3") {
+        settings.generation_engine = "local".to_string();
+    }
     if raw.get("acceleration_mode").is_none()
         || !valid_acceleration_mode(&settings.acceleration_mode)
     {
@@ -2091,6 +2106,14 @@ fn main() {
             bind_install_directory,
             copyable_addresses,
             get_panel_settings,
+            set_generation_engine,
+            cloud_h3::cloud_h3_configured,
+            cloud_h3::cloud_h3_save_key,
+            cloud_h3::cloud_h3_balance,
+            cloud_h3::cloud_h3_submit,
+            cloud_h3::cloud_h3_task,
+            cloud_h3::cloud_h3_cancel,
+            cloud_h3::cloud_h3_download,
             updater::get_update_settings,
             updater::save_update_settings,
             updater::check_workbench_update,

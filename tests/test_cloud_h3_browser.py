@@ -1,0 +1,96 @@
+"""无本地服务时的桌面云端生成浏览器验收。"""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+import threading
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
+from playwright.sync_api import sync_playwright
+
+BRIDGE = """<script>
+window.__engine = 'local'; window.__submitted = null;
+window.__TAURI__ = {core:{invoke:async (command,args={}) => {
+  if (command === 'get_panel_settings' || command === 'set_generation_engine') {
+    if (command === 'set_generation_engine') window.__engine=args.engine;
+    return {generation_engine:window.__engine,acceleration_mode:'standard',default_steps:12,preflight_enabled:true,vram_reserve_gb:2,nsfw_profile:'aftermidnight'};
+  }
+  if (command === 'cloud_h3_configured') return false;
+  if (command === 'cloud_h3_save_key') return true;
+  if (command === 'cloud_h3_balance') return {available_points:850,reserved_points:100,total_points:950};
+  if (command === 'cloud_h3_submit') { window.__submitted=args.payload; return {task_id:'cloud-123'}; }
+  if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:'queued',estimated_remaining_seconds:60}};
+  if (command === 'service_status') return {running:false,message:'本地服务未运行'};
+  if (command === 'list_local_works') return {items:[],total:0};
+  return {};
+}}};
+</script>"""
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / 'desktop-workbench/src'), **kwargs)
+
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        if self.path in ('/', '/index.html'):
+            html = (ROOT / 'desktop-workbench/src/index.html').read_text(encoding='utf-8')
+            data = html.replace('<head>', '<head>' + BRIDGE, 1).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        else:
+            super().do_GET()
+
+
+def test_cloud_without_local_service():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1280, 'height': 820})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}')
+            page.locator('.dock [data-target="settings"]').click()
+            page.locator('[data-setting="assistant"]').click()
+            page.locator('.cloud-h3-key').fill('sk-ml-test-key')
+            page.locator('.cloud-h3-save').click()
+            page.wait_for_function("document.querySelector('.cloud-h3-state').textContent.includes('850')")
+            page.locator('[data-setting="performance"]').click()
+            assert page.locator('[data-page="settings"] .cloud-points').is_hidden()
+            page.locator('.performance-engine').select_option('compshare_h3')
+            page.wait_for_function("!document.querySelector('[data-page=settings] .cloud-points').hidden && document.querySelector('[data-page=settings] .cloud-points').textContent.includes('850')")
+            assert page.locator('.steps-input').is_disabled()
+            assert page.locator('.seed-input').is_disabled()
+            assert page.locator('.resolution-select option').count() == 30
+            assert page.locator('[data-page="settings"] .cloud-points').is_visible()
+            output = ROOT / '.tmp/cloud-h3-settings.png'
+            output.parent.mkdir(exist_ok=True)
+            page.screenshot(path=str(output))
+            page.locator('.dock [data-target="workbench"]').click()
+            page.locator('.work-prompt').fill('一只猫在海边奔跑')
+            page.locator('.duration-input').fill('5')
+            page.locator('.resolution-select').select_option('768P|16:9')
+            page.locator('.generate').click()
+            page.wait_for_function('window.__submitted !== null')
+            payload = page.evaluate('window.__submitted')
+            assert payload['model'] == 'MiniMax-H3'
+            assert payload['resolution'] == '768P'
+            assert payload['duration'] == 5
+            assert payload['ratio'] == '16:9'
+            assert payload['content'] == [{'type': 'text', 'text': '一只猫在海边奔跑'}]
+            page.wait_for_function("document.querySelector('.task-list').textContent.includes('cloud-12')")
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+if __name__ == '__main__':
+    test_cloud_without_local_service()

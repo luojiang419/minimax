@@ -18,12 +18,12 @@ fn crypt_key(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-pub fn protect_assistant_key(key: String) -> Result<String,String> {
+pub(crate) fn protect_assistant_key(key: String) -> Result<String,String> {
     if key.is_empty() { return Ok(String::new()); }
     Ok(crypt_key(&mut key.into_bytes(),true)?.iter().map(|b|format!("{b:02x}")).collect())
 }
 #[tauri::command]
-pub fn unprotect_assistant_key(encrypted: String) -> Result<String,String> {
+pub(crate) fn unprotect_assistant_key(encrypted: String) -> Result<String,String> {
     if encrypted.is_empty() { return Ok(String::new()); }
     if encrypted.len() % 2 != 0 || !encrypted.is_ascii() { return Err("API Key 密文无效".into()); }
     let mut bytes: Vec<u8> = (0..encrypted.len()).step_by(2).map(|i|u8::from_str_radix(&encrypted[i..i+2],16).map_err(|_| "API Key 密文无效".to_string())).collect::<Result<_,_>>()?;

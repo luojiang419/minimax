@@ -221,17 +221,34 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
 test("本地和优云克隆任务同时显示，旧云任务缺少请求快照也不中断列表", async () => {
   const ui = boot();
   await new Promise(setImmediate);
-  ui.setTask({kind: "generate", request: {source_name: "本地源片", people: [{}]}});
+  ui.setTask({kind: "generate", created_at: 1790132952, request: {source_name: "本地源片", people: [{}]}});
   await vm.runInContext("poll()", ui.context);
   for (const listener of ui.windowListeners.message) listener({source: ui.context.parent, data: {
     type: "cloud-h3-state", engine: "local", jobs: [{
-      id: "legacy-cloud-clone", kind: "generate", cloud: true, status: "done", percent: 100,
+      id: "legacy-cloud-clone", kind: "generate", cloud: true, created_at: 1790181293,
+      status: "done", percent: 100,
       result: {video: "https://example.com/clone.mp4"},
     }],
   }});
   assert.equal(String(ui.elements.get("queueCount").textContent), "2");
   assert.equal(vm.runInContext('queueCards.has("depth-test") && queueCards.has("legacy-cloud-clone")', ui.context), true);
+  assert.equal(vm.runInContext('generationJobs()[0].id', ui.context), "legacy-cloud-clone");
   assert.equal(ui.elements.get("queuePanel").hidden, false);
+});
+
+test("旧工作台未发送云端创建时间时仍将云端复刻显示在列表前面", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({kind: "generate", created_at: 1790132952, request: {people: [{}]}});
+  await vm.runInContext("poll()", ui.context);
+  for (const listener of ui.windowListeners.message) listener({source: ui.context.parent, data: {
+    type: "cloud-h3-state", engine: "compshare_h3", jobs: [{
+      id: "01a0cf1e-bd94-7066-9d48-35943f2448ff", kind: "generate", cloud: true,
+      status: "done", request: {source_name: "案例视频2.mp4", people: [{}]},
+      result: {video: "https://example.com/clone.mp4"},
+    }],
+  }});
+  assert.equal(vm.runInContext("generationJobs()[0].id", ui.context), "01a0cf1e-bd94-7066-9d48-35943f2448ff");
 });
 
 test("完整初始化后深度进度与详细消息持续更新，完成和失败均恢复操作", async () => {

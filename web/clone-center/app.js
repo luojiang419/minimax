@@ -969,8 +969,13 @@ function showRunningJob(job) {
   processing.hidden = false;
   renderQueue();
 }
+function generationJobs() {
+  const created = (job) => Number(job.created_at) || (job.cloud ? Number.MAX_SAFE_INTEGER : 0);
+  return [...state.jobs.filter((job) => job.kind === "generate"), ...cloudJobs]
+    .sort((left, right) => created(right) - created(left));
+}
 function renderQueue() {
-  const jobs = [...state.jobs.filter((j) => j.kind === "generate"), ...cloudJobs];
+  const jobs = generationJobs();
   $("queueCount").textContent = jobs.length;
   if (jobs.length && savedQueueExpanded === null) setQueueExpanded(true);
   const signature = JSON.stringify(jobs.map((job) => [

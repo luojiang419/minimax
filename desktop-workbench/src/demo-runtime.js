@@ -2021,6 +2021,7 @@ function bindRemainingSettings() {
   bindInstallDirectorySettings();
   const auxState = qs('.aux-runtime-state');
   window.__TAURI__.event?.listen('aux-runtime-progress', event => {
+    if (event.payload.phase === 'manifest') { auxState.textContent = '正在获取下载清单'; return; }
     if (event.payload.phase === 'installing') { auxState.textContent = '正在安装'; return; }
     const {index, total, downloaded, size} = event.payload;
     auxState.textContent = `下载 ${index}/${total}：${Math.min(100, Math.floor(downloaded / size * 100))}%`;

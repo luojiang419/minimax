@@ -53,7 +53,11 @@ InfoBeforeFile=运行时包使用说明.txt
 InfoBeforeFile=使用说明.txt
 #endif
 LicenseFile=model-notices\MiniMax-H3-LICENSE.txt
+#ifdef AuxiliaryOnly
+CloseApplications=no
+#else
 CloseApplications=yes
+#endif
 RestartApplications=no
 #ifdef RuntimeOnly
 UninstallDisplayName=MiniMax H3 运行时 {#SetupVersion}

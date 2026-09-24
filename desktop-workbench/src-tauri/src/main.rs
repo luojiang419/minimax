@@ -1769,16 +1769,32 @@ fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
     let root = project_root()?;
     if auxiliary_runtime_ready(&root) { return Ok(true); }
     let installer = aux_runtime::prepare(&app)?;
+    aux_runtime::trace("下载完成，准备启动辅助运行时安装器");
     let _ = app.emit("aux-runtime-progress", serde_json::json!({"phase": "installing"}));
+    let log = installer.with_extension("install.log");
     let installer_text = installer.to_string_lossy().replace('\'', "''");
     let root_text = root.to_string_lossy().replace('\'', "''");
-    let script = format!("$p = Start-Process -FilePath '{installer_text}' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','\"/DIR={root_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
-    let status = Command::new("powershell.exe")
+    let log_text = log.to_string_lossy().replace('\'', "''");
+    // The published auxiliary installer has CloseApplications=yes. Without this
+    // override, Inno Setup may close the workbench that is awaiting its result.
+    let script = format!("$ErrorActionPreference='Stop'; $p = Start-Process -FilePath '{installer_text}' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCLOSEAPPLICATIONS','\"/DIR={root_text}\"','\"/LOG={log_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-        .status().map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
-    if !status.success() || !auxiliary_runtime_ready(&root) {
-        return Err("辅助运行时安装未完成；请检查安装日志或重新运行同版本安装包".into());
+        .output().map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        let detail = detail.trim();
+        let reason = if detail.is_empty() { String::new() } else { format!("；{detail}") };
+        let message = format!("辅助运行时安装失败（退出码 {}）{reason}；日志：{}", output.status.code().unwrap_or(-1), log.display());
+        aux_runtime::trace(&message);
+        return Err(message);
     }
+    if !auxiliary_runtime_ready(&root) {
+        let message = format!("辅助运行时安装后仍缺少必要文件；日志：{}", log.display());
+        aux_runtime::trace(&message);
+        return Err(message);
+    }
+    aux_runtime::trace("辅助运行时安装完成");
     Ok(true)
 }
 

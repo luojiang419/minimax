@@ -6,12 +6,16 @@ function setQueueExpanded(expanded, persist = false) {
   $("queueToggle").setAttribute("aria-expanded", String(expanded));
   $("queueToggle").setAttribute("aria-label", expanded ? "收起生成任务" : "展开生成任务");
   if (persist) {
+    savedQueueExpanded = expanded;
     try { localStorage.setItem(QUEUE_PANEL_KEY, String(expanded)); } catch { /* 隐私模式仍可在当前页面操作 */ }
   }
 }
-let savedQueueExpanded = false;
-try { savedQueueExpanded = localStorage.getItem(QUEUE_PANEL_KEY) === "true"; } catch { /* 默认折叠 */ }
-setQueueExpanded(savedQueueExpanded);
+let savedQueueExpanded = null;
+try {
+  const preference = localStorage.getItem(QUEUE_PANEL_KEY);
+  if (preference !== null) savedQueueExpanded = preference === "true";
+} catch { /* 无法持久化时仍按任务数量显示 */ }
+setQueueExpanded(savedQueueExpanded === true);
 $("queueToggle").onclick = () => {
   setQueueExpanded($("queueToggle").getAttribute("aria-expanded") !== "true", true);
 };
@@ -968,6 +972,7 @@ function showRunningJob(job) {
 function renderQueue() {
   const jobs = [...state.jobs.filter((j) => j.kind === "generate"), ...cloudJobs];
   $("queueCount").textContent = jobs.length;
+  if (jobs.length && savedQueueExpanded === null) setQueueExpanded(true);
   const signature = JSON.stringify(jobs.map((job) => [
     job.id, job.status, job.request, job.result?.video, job.supplement_plan,
   ]));
@@ -1047,12 +1052,13 @@ function renderQueue() {
     status.textContent = names[job.status];
     head.append(title, status);
     const source = document.createElement("p");
-    source.textContent = job.request.source_name || "参考视频";
+    const request = job.request || {};
+    source.textContent = request.source_name || "参考视频";
     const meta = document.createElement("small");
-    meta.textContent = `${job.cloud ? '优云智算 H3 · ' : ''}${job.request.resolution || "0.2MP"} · ${job.request.people.length}人 · ${job.request.upscale ? "2×超分" : "原分辨率"}`;
-    if (job.request.reference_summary?.length) {
-      const multi = job.request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
-      const count = job.request.people.reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);
+    meta.textContent = `${job.cloud ? '优云智算 H3 · ' : ''}${request.resolution || "0.2MP"} · ${(request.people || []).length}人 · ${request.upscale ? "2×超分" : "原分辨率"}`;
+    if (request.reference_summary?.length) {
+      const multi = request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
+      const count = (request.people || []).reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);
       meta.textContent += ` · ${multi ? `已识别${multi}张同人多视图` : "单人图已识别"} → ${count}张引用`;
     }
     copy.append(head, source, meta);
@@ -1068,20 +1074,20 @@ function renderQueue() {
         upscaled.type = 'button'; upscaled.textContent = '2× 超分';
         upscaled.addEventListener('click', event => { event.stopPropagation(); showResultInPreview(job, job.result.upscaled_video); });
         variants.append(upscaled);
-      } else if (job.cloud && job.request.upscale) {
+      } else if (job.cloud && request.upscale) {
         const pending = document.createElement('span'); pending.textContent = '超分准备中'; variants.append(pending);
       }
       copy.append(variants);
     }
-    if (job.request.supplement) {
+    if (request.supplement) {
       const details = document.createElement("details");
       const title = document.createElement("summary");
       const content = document.createElement("p");
-      const plan = job.supplement_plan || job.request.supplement_plan;
+      const plan = job.supplement_plan || request.supplement_plan;
       title.textContent = "本次补充需求 · " + (plan ? "已合并" : job.status === "error" ? "未完成" : "待处理");
-      const target = job.request.supplement.target;
+      const target = request.supplement.target || {};
       content.textContent = (target.kind === "subject" ? `人物 ${target.subject_index}（轨迹 ${target.track_id}）` : "按文字指定对象")
-        + "：" + job.request.supplement.text + (plan ? "\n" + plan.directives.map(d => d.instruction_en).join("\n") : "");
+        + "：" + request.supplement.text + (plan ? "\n" + plan.directives.map(d => d.instruction_en).join("\n") : "");
       details.append(title, content);
       details.addEventListener("click", event => event.stopPropagation());
       copy.append(details);
@@ -1436,3 +1442,5 @@ window.addEventListener("message", (e) => {
     depthVideo.pause();
   }
 });
+// 父页面可能在 iframe 脚本注册监听前发过状态；加载就绪后主动补取一次。
+window.parent.postMessage({ type: "clone-ready" }, "*");

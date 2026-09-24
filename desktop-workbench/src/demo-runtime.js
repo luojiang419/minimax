@@ -101,6 +101,7 @@ function showPage(name) {
   qs(".app").classList.toggle("show-overview-titlebar", name === "overview");
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && (!cloneFrame.hasAttribute('src') || !runtime.serviceStatus?.running)) connectCloneFrame().catch(notifyError);
+  else if (name === 'clone') sendCloneState();
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
     qs(".preview-media")?.pause();
@@ -186,6 +187,7 @@ async function submitCloneCloud(request) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
+  if (event.data?.type === 'clone-ready') { sendCloneState(); return; }
   if (event.data?.type === 'clone-cloud-cancel') {
     try { await invoke('cloud_h3_cancel', {taskId:event.data.taskId}); await loadTasks(); }
     catch (error) { notifyError(error); }

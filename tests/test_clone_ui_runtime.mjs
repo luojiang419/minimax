@@ -37,9 +37,10 @@ function boot(settings = {}, storage = new Map()) {
   const timers = [];
   const requests = [];
   const posts = [];
+  const parentMessages = [];
   const created = [];
   const windowListeners = {};
-  const parent = { postMessage() {} };
+  const parent = { postMessage(message) { parentMessages.push(message); } };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
     document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener() {} },
@@ -56,7 +57,7 @@ function boot(settings = {}, storage = new Map()) {
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, posts, created, storage, parent, windowListeners, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, setTask: (next) => { task = { ...task, ...next }; } };
 }
 
 test("生成任务首次折叠，用户展开或收起后跨页面实例保留选择", async () => {
@@ -79,13 +80,17 @@ test("生成任务首次折叠，用户展开或收起后跨页面实例保留�
   assert.equal(third.elements.get("queuePanel").hidden, true);
 });
 
-test("折叠时任务数仍随队列轮询更新", async () => {
+test("本地 H3 有任务时自动展开，用户主动折叠后仍保留选择", async () => {
   const ui = boot();
   await new Promise(setImmediate);
   ui.setTask({kind: "generate", request: {people: [{}]}});
   await vm.runInContext("poll()", ui.context);
-  assert.equal(ui.elements.get("queuePanel").hidden, true);
+  assert.equal(ui.elements.get("queuePanel").hidden, false);
   assert.equal(String(ui.elements.get("queueCount").textContent), "1");
+  ui.elements.get("queueToggle").onclick();
+  await vm.runInContext("poll()", ui.context);
+  assert.equal(ui.elements.get("queuePanel").hidden, true);
+  assert.equal(ui.storage.get("clone-center.queue-panel.expanded.v1"), "false");
 });
 
 test("清理异常从独立接口移除异常任务并显示数量", async () => {
@@ -199,6 +204,7 @@ test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数�
 test("优云引擎同步任务队列并锁定生成参数", async () => {
   const ui = boot();
   await new Promise(setImmediate);
+  assert.ok(ui.parentMessages.some(message => message.type === "clone-ready"));
   for (const listener of ui.windowListeners.message) listener({source: ui.context.parent, data: {
     type: "cloud-h3-state", engine: "compshare_h3", jobs: [{
       id: "cloud-clone", kind: "generate", cloud: true, status: "queued", percent: 0,
@@ -209,6 +215,23 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(ui.elements.get("generationParameters").hidden, true);
   assert.equal(vm.runInContext('cloudJobs[0].id', ui.context), "cloud-clone");
   assert.equal(String(ui.elements.get("queueCount").textContent), "1");
+  assert.equal(ui.elements.get("queuePanel").hidden, false);
+});
+
+test("本地和优云克隆任务同时显示，旧云任务缺少请求快照也不中断列表", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({kind: "generate", request: {source_name: "本地源片", people: [{}]}});
+  await vm.runInContext("poll()", ui.context);
+  for (const listener of ui.windowListeners.message) listener({source: ui.context.parent, data: {
+    type: "cloud-h3-state", engine: "local", jobs: [{
+      id: "legacy-cloud-clone", kind: "generate", cloud: true, status: "done", percent: 100,
+      result: {video: "https://example.com/clone.mp4"},
+    }],
+  }});
+  assert.equal(String(ui.elements.get("queueCount").textContent), "2");
+  assert.equal(vm.runInContext('queueCards.has("depth-test") && queueCards.has("legacy-cloud-clone")', ui.context), true);
+  assert.equal(ui.elements.get("queuePanel").hidden, false);
 });
 
 test("完整初始化后深度进度与详细消息持续更新，完成和失败均恢复操作", async () => {

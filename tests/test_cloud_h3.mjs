@@ -30,3 +30,8 @@ const frames = await buildCloudPayload({prompt:'首尾自然衔接',resolution:'
   frames:{first_frame:{file:file('first.jpg','image/jpeg')},last_frame:{file:file('last.png','image/png')}}});
 assert.deepEqual(frames.content.slice(1).map(row => row.role), ['first_frame','last_frame']);
 assert.equal(normalizeCloudTask({task:{status:'succeeded',content:{url:'https://example.com/video.mp4'}}},{id:'a',status:'running'}).status,'done');
+const cloneTask = normalizeCloudTask({task:{status:'succeeded',content:{url:'https://example.com/clone.mp4'}}},
+  {id:'clone-a',status:'running',clone:true,cloneRequest:{depth_id:'depth-a',people:[]}});
+assert.equal(cloneTask.clone,true);
+assert.equal(cloneTask.cloneRequest.depth_id,'depth-a');
+assert.equal(cloneTask.output,'https://example.com/clone.mp4');

@@ -2307,6 +2307,7 @@ fn main() {
             cloud_h3::cloud_h3_save_key,
             cloud_h3::cloud_h3_balance,
             cloud_h3::cloud_h3_submit,
+            cloud_h3::cloud_h3_transcode_video,
             cloud_h3::cloud_h3_task,
             cloud_h3::cloud_h3_cancel,
             cloud_h3::cloud_h3_download,

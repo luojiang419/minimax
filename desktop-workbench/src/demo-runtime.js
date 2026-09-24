@@ -176,8 +176,8 @@ async function submitCloneCloud(request) {
       files.push({file:new File([blob], `${id}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, {type:blob.type || 'image/png'}),video:false,audio:false});
     }
   }
-  const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source`);
-  if (!response.ok) throw new Error('无法读取裁剪参考视频，请先完成深度提取');
+  const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
+  if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频，请先完成深度提取');
   files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
   let prompt = request.prompt.trim().replaceAll('trimmed depth reference', 'trimmed source reference');
   if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;

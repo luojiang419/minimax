@@ -26,6 +26,19 @@ assert.equal(references.duration,5);
 assert.equal(references.ratio,'16:9');
 assert.equal(references.resolution,'480P');
 
+let transcoded = 0;
+globalThis.window = {__TAURI__:{core:{invoke:async (name, args) => {
+  assert.equal(name, 'cloud_h3_transcode_video');
+  assert.match(args.dataUrl, /^data:video\/mp4;base64,/);
+  transcoded++;
+  return {data_url:'data:video/mp4;base64,BBBB',size:8};
+}}}};
+const oversizedVideo = await buildCloudPayload({prompt:'动作见 <Video 1>',mode:'references',references:[
+  {file:file('large.mp4','video/mp4',51 * 1024 * 1024),video:true},
+]});
+assert.equal(transcoded,1);
+assert.equal(oversizedVideo.content[1].video_url.url,'data:video/mp4;base64,BBBB');
+
 const frames = await buildCloudPayload({prompt:'首尾自然衔接',resolution:'4K|9:16',duration:30,mode:'keyframes',
   frames:{first_frame:{file:file('first.jpg','image/jpeg')},last_frame:{file:file('last.png','image/png')}}});
 assert.deepEqual(frames.content.slice(1).map(row => row.role), ['first_frame','last_frame']);

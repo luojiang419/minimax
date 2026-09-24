@@ -1,7 +1,71 @@
+use base64::Engine;
 use serde_json::{json, Value};
-use std::{fs, io::copy, path::PathBuf, time::Duration};
+use std::{fs, io::copy, path::PathBuf, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 const BASE: &str = "https://cp.compshare.cn/minimax/v2";
+const VIDEO_MAX_BYTES: u64 = 12 * 1024 * 1024;
+
+fn ffmpeg_path(root: &std::path::Path) -> PathBuf {
+    let direct = root.join("runtime/ffmpeg/ffmpeg.exe");
+    if direct.is_file() { return direct; }
+    if let Ok(variants) = fs::read_dir(root.join("runtime/clone-depth")) {
+        for variant in variants.flatten() {
+            let bundled = variant.path().join("runtime/bin/ffmpeg.exe");
+            if bundled.is_file() { return bundled; }
+        }
+    }
+    PathBuf::from("ffmpeg")
+}
+
+#[tauri::command]
+pub async fn cloud_h3_transcode_video(data_url: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || transcode_video(data_url))
+        .await.map_err(|e| e.to_string())?
+}
+
+fn transcode_video(data_url: String) -> Result<Value, String> {
+    let (header, encoded) = data_url.split_once(',').ok_or("参考视频格式无效")?;
+    if !header.starts_with("data:video/") || !header.ends_with(";base64") {
+        return Err("参考视频需要 base64 Data URL".into());
+    }
+    if encoded.len() > 512 * 1024 * 1024 { return Err("参考视频过大，无法在工作台中转码".into()); }
+    let source = base64::engine::general_purpose::STANDARD.decode(encoded)
+        .map_err(|_| "参考视频编码无效".to_string())?;
+    let root = super::project_root()?;
+    let ffmpeg = ffmpeg_path(&root);
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_nanos();
+    let folder = std::env::temp_dir().join(format!("minimax-cloud-video-{}-{nonce}", std::process::id()));
+    fs::create_dir(&folder).map_err(|e| format!("创建转码目录失败：{e}"))?;
+    let result = (|| {
+        let input = folder.join("input.mp4");
+        let output = folder.join("output.mp4");
+        fs::write(&input, source).map_err(|e| format!("保存参考视频失败：{e}"))?;
+        for bitrate in ["4M", "2M", "1M"] {
+            let mut command = Command::new(&ffmpeg);
+            command.args(["-v", "error", "-y", "-i"]).arg(&input)
+                .args(["-map", "0:v:0", "-map", "0:a:0?",
+                    "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                    "-c:v", "libx264", "-preset", "veryfast", "-b:v", bitrate,
+                    "-maxrate", bitrate, "-bufsize", bitrate,
+                    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"])
+                .arg(&output);
+            #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
+            let process = command.output().map_err(|e| format!("启动 ffmpeg 失败：{e}"))?;
+            if !process.status.success() {
+                return Err(format!("参考视频转码失败：{}", String::from_utf8_lossy(&process.stderr).trim()));
+            }
+            if output.metadata().is_ok_and(|meta| meta.len() > 0 && meta.len() <= VIDEO_MAX_BYTES) {
+                let bytes = fs::read(&output).map_err(|e| format!("读取转码视频失败：{e}"))?;
+                let size = bytes.len();
+                return Ok(json!({"data_url":format!("data:video/mp4;base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(bytes)),"size":size}));
+            }
+        }
+        Err("参考视频转码后仍超过 12 MiB，请缩短片段".into())
+    })();
+    let _ = fs::remove_dir_all(folder);
+    result
+}
 
 fn config_path() -> Result<PathBuf, String> {
     Ok(super::project_root()?.join("config").join("compshare-h3.json"))
@@ -172,6 +236,21 @@ fn validate_payload(payload: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transcodes_reference_video_to_bounded_mp4() {
+        let root = super::super::project_root().unwrap();
+        let ffmpeg = ffmpeg_path(&root);
+        let sample = std::env::temp_dir().join(format!("minimax-cloud-test-{}.mp4", std::process::id()));
+        let status = Command::new(&ffmpeg).args(["-v", "error", "-y", "-f", "lavfi", "-i",
+            "testsrc2=size=640x360:rate=24", "-t", "1", "-c:v", "libx264"])
+            .arg(&sample).status().unwrap();
+        assert!(status.success());
+        let encoded = base64::engine::general_purpose::STANDARD.encode(fs::read(&sample).unwrap());
+        let _ = fs::remove_file(sample);
+        let result = transcode_video(format!("data:video/mp4;base64,{encoded}")).unwrap();
+        assert!(result["size"].as_u64().unwrap() <= VIDEO_MAX_BYTES);
+        assert!(result["data_url"].as_str().unwrap().starts_with("data:video/mp4;base64,"));
+    }
     #[test]
     fn validates_reference_payload() {
         let payload = json!({"model":"MiniMax-H3","duration":5,"resolution":"480P","ratio":"16:9","content":[{"type":"text","text":"hello"},{"type":"video_url","role":"reference_video","video_url":{"url":"data:video/mp4;base64,AAAA"}}]});

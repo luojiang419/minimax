@@ -106,6 +106,13 @@ class CloneContractTests(unittest.TestCase):
         response = TestClient(app).get(f'/api/clone/tasks/{self.depth}/source')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b'video-test')
+        compact = clip.with_name('cloud-reference.mp4')
+        compact.write_bytes(b'cloud-video-test')
+        with patch('app.clone_center.cloud_reference_clip', return_value=compact) as transcode:
+            cloud = TestClient(app).get(f'/api/clone/tasks/{self.depth}/source?cloud=true')
+        self.assertEqual(cloud.status_code, 200)
+        self.assertEqual(cloud.content, b'cloud-video-test')
+        transcode.assert_called_once_with(clip)
 
     def test_multiple_images_map_to_one_subject_without_number_gaps(self):
         p = [

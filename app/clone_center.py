@@ -60,6 +60,44 @@ LOW_VRAM_VERIFIED_DEPTH_PROFILES = {
 }
 LOW_VRAM_VERIFIED_MAX_FRAMES = 158
 SUPPLEMENT_MAX_LENGTH = 600
+CLOUD_REFERENCE_MAX_BYTES = 12 * 1024 * 1024
+
+
+def cloud_reference_clip(clip: Path) -> Path:
+    """Cache a bounded H.264 copy of a lossless clone clip for cloud upload."""
+    if clip.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
+        return clip
+    output = clip.with_name("cloud-reference.mp4")
+    if output.is_file() and output.stat().st_mtime_ns >= clip.stat().st_mtime_ns \
+            and output.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
+        return output
+    ffmpeg = find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg"
+    # Cloud generation is fixed at 480P. A 1280-pixel reference retains ample
+    # motion detail while keeping the base64 request below its total limit.
+    for bitrate in ("4M", "2M", "1M"):
+        temporary = clip.with_name(f"cloud-reference-{uuid4().hex}.mp4")
+        try:
+            result = subprocess.run(
+                [ffmpeg, "-v", "error", "-y", "-i", str(clip),
+                 "-map", "0:v:0", "-map", "0:a:0?",
+                 "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                 "-c:v", "libx264", "-preset", "veryfast", "-b:v", bitrate,
+                 "-maxrate", bitrate, "-bufsize", bitrate,
+                 "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+                 str(temporary)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=600, creationflags=FLAGS,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr.strip()[-500:] or "ffmpeg 转码失败")
+            if 0 < temporary.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
+                temporary.replace(output)
+                return output
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError(f"云端参考视频转码失败：{error}") from error
+        finally:
+            temporary.unlink(missing_ok=True)
+    raise RuntimeError("云端参考视频转码后仍超过 12 MiB，请缩短参考片段")
 
 
 def _preset_aspect(name):
@@ -1239,11 +1277,17 @@ def install_routes(app, jobs, archive):
         )
 
     @router.get("/tasks/{id}/source")
-    def source_media(id: str):
+    def source_media(id: str, cloud: bool = False):
         t = action(lambda: manager.get(id))
         if t["kind"] != "depth" or t["status"] != "done":
             raise HTTPException(404, "裁剪参考视频未生成")
-        return FileResponse(manager.folder(id) / "clip.mp4", media_type="video/mp4")
+        clip = manager.folder(id) / "clip.mp4"
+        if cloud:
+            try:
+                clip = cloud_reference_clip(clip)
+            except (OSError, RuntimeError) as error:
+                raise HTTPException(500, str(error)) from error
+        return FileResponse(clip, media_type="video/mp4")
 
     app.include_router(router)
     return manager

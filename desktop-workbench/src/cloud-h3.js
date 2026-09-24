@@ -32,6 +32,17 @@ export function fileDataUrl(file) {
   });
 }
 
+async function cloudVideoDataUrl(file) {
+  if (file.size > 384 * 1024 * 1024) throw new Error(`${file.name} 超过工作台可处理的 384 MiB 转码上限`);
+  const dataUrl = await fileDataUrl(file);
+  if (file.size <= 12 * 1024 * 1024) return dataUrl;
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (!invoke) throw new Error('优云参考视频转码需要桌面工作台');
+  const compact = await invoke('cloud_h3_transcode_video', {dataUrl});
+  if (compact.size > 12 * 1024 * 1024) throw new Error(`${file.name} 转码后仍超过云端上传限制`);
+  return compact.data_url;
+}
+
 export async function buildCloudPayload({prompt, resolution, duration, mode, references = [], frames = {}}) {
   if (!prompt.trim()) throw new Error('请输入提示词');
   if (Array.from(prompt).length > 7000) throw new Error('提示词超过 7000 字符');
@@ -47,9 +58,9 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
       const field = `${kind}_url`;
       const role = kind === 'image' ? 'reference_image' : `reference_${kind}`;
       const max = kind === 'image' ? 30 : kind === 'video' ? 50 : 15;
-      if (item.file.size > max * 1024 * 1024) throw new Error(`${item.file.name} 超过云端 ${max} MiB 限制`);
+      if (kind !== 'video' && item.file.size > max * 1024 * 1024) throw new Error(`${item.file.name} 超过云端 ${max} MiB 限制`);
       counts[kind]++;
-      content.push({ type: field, [field]: { url: await fileDataUrl(item.file) }, role });
+      content.push({ type: field, [field]: { url: kind === 'video' ? await cloudVideoDataUrl(item.file) : await fileDataUrl(item.file) }, role });
     }
     if (counts.image > 9 || counts.video > 3 || counts.audio > 3 || Object.values(counts).reduce((a,b) => a+b, 0) > 12) throw new Error('参考素材超过云端数量限制');
     if (counts.audio && !counts.image && !counts.video) throw new Error('参考音频需要同时提供参考图片或视频');

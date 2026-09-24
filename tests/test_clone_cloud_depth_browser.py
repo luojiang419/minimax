@@ -112,6 +112,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             assert "<Video 1>" in frame.locator("#cloudPlanBindings").inner_text()
             assert "<Video 2>" not in frame.locator("#cloudPlanBindings").inner_text()
             assert "1063 / 4096" in frame.locator("#cloudPlanContext").inner_text()
+            assert "19 / 7000" in frame.locator("#cloudPlanPromptLength").inner_text()
             preview = ROOT / ".tmp/cloud-depth-preview.png"
             preview.parent.mkdir(exist_ok=True)
             page.screenshot(path=str(preview), full_page=True)

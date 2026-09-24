@@ -81,7 +81,7 @@ def test_cloud_depth_payload_order_and_preflight():
                 "text", "image_url", "image_url", "video_url"]
             assert [item.get("role") for item in payload["content"][1:]] == [
                 "reference_image", "reference_image", "reference_video"]
-            assert payload["content"][0]["text"].startswith("Qwen scene plan")
+            assert payload["content"][0]["text"] == "Qwen scene plan"
             assert payload["use_context_ir"] is True
             page.evaluate("window.__submitted=null")
             bad = {**request, "scene_text": "变更后的说明"}

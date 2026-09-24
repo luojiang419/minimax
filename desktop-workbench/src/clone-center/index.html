@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.82" />
+    <link rel="stylesheet" href="style.css?v=0.4.83" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -389,12 +389,13 @@
       <div class="dialoghead"><h2>确认优云引用规划</h2><button id="cloudPlanCancelTop" class="quiet" type="button">关闭</button></div>
       <p>确认素材编号和最终提示词后才会提交付费生成。</p>
       <div id="cloudPlanBindings" class="cloud-plan-bindings"></div>
+      <p id="cloudPlanPromptLength" class="muted"></p>
       <p id="cloudPlanContext" class="muted" hidden></p>
       <details><summary>查看最终提示词</summary><pre id="cloudPlanPrompt"></pre></details>
       <div class="cloud-plan-actions"><button id="cloudPlanCancel" class="quiet" type="button">返回修改</button><button id="cloudPlanConfirm" class="primary" type="button">确认并提交优云</button></div>
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.82"></script>
+    <script type="module" src="app.js?v=0.4.83"></script>
   </body>
 </html>

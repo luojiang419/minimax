@@ -255,6 +255,11 @@ mod tests {
     fn validates_reference_payload() {
         let payload = json!({"model":"MiniMax-H3","duration":5,"resolution":"480P","ratio":"16:9","content":[{"type":"text","text":"hello"},{"type":"video_url","role":"reference_video","video_url":{"url":"data:video/mp4;base64,AAAA"}}]});
         assert!(validate_payload(&payload).is_ok());
+        let mut exact_limit = payload.clone();
+        exact_limit["content"][0]["text"] = json!("字".repeat(7000));
+        assert!(validate_payload(&exact_limit).is_ok());
+        exact_limit["content"][0]["text"] = json!("字".repeat(7001));
+        assert_eq!(validate_payload(&exact_limit), Err("提示词超过 7000 字符".into()));
         for (field, value) in [("resolution", json!("2K")), ("resolution", json!("768P")),
             ("resolution", json!("480p")), ("duration", json!(7)), ("ratio", json!("3:4")),
             ("size", json!("2K"))] {

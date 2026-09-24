@@ -13,6 +13,8 @@ assert.equal(mapLocalResolution('0.2MP 16:9 - 608x352'), '480P|16:9');
 assert.equal(mapLocalResolution('0.98MP 16:9 - 1344x768 (H3 原生上限)'), '480P|16:9');
 assert.deepEqual(CLOUD_SPEC, {resolution:'480P', ratio:'16:9', duration:5});
 assert.equal(cloudOptions().length, 1);
+await buildCloudPayload({prompt:'字'.repeat(7000),mode:'keyframes'});
+await assert.rejects(buildCloudPayload({prompt:'字'.repeat(7001),mode:'keyframes'}),/7000 字符/);
 const sourcePrompt = cloudSourcePrompt([{images:['first','second']}],8);
 assert.match(sourcePrompt, /<Picture 1>.*<Picture 2>/);
 assert.match(sourcePrompt, /trimmed source video/);

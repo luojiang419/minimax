@@ -206,7 +206,6 @@ async function submitCloneCloud(request) {
     if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
   }
   const duration = CLOUD_SPEC.duration;
-  if (duration !== Math.round(Number(request.duration))) prompt += `\n云端输出固定为 ${duration} 秒；参考片段长 ${Number(request.duration).toFixed(2)} 秒，请等比例调整动作节奏。`;
   const payload = await buildCloudPayload({prompt,resolution:mapLocalResolution(request.resolution),duration,mode:'references',references:files});
   payload.use_context_ir = true;
   const result = await invoke('cloud_h3_submit', {payload});

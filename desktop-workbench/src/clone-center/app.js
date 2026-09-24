@@ -1054,6 +1054,7 @@ function confirmCloudPlan(plan) {
     rows.append(row);
   }
   $('cloudPlanPrompt').textContent = plan.prompt || '';
+  $('cloudPlanPromptLength').textContent = `H3 最终提示词：${Array.from(plan.prompt || '').length} / 7000 字符`;
   const usage = plan.qwen_context || {};
   const contextLine = $('cloudPlanContext');
   contextLine.hidden = !Number.isFinite(Number(usage.total_tokens)) || !Number.isFinite(Number(usage.limit));

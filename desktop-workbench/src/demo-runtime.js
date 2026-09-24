@@ -1840,9 +1840,15 @@ async function savePerformanceSetting(control, command, args) {
   qs(".performance-settings-state").textContent = "保存中";
   try {
     renderPerformanceSettings(await invoke(command, args));
-    if (runtime.serviceStatus?.running) {
-      await loadConfig();
-      qs('.performance-settings-state').textContent = runtime.config.acceleration_mode === runtime.settings.acceleration_mode ? '已保存' : '已保存但未生效：服务配置被环境变量覆盖';
+    if (runtime.serviceStatus?.running && !isCloud()) {
+      try {
+        await loadConfig();
+        qs('.performance-settings-state').textContent = runtime.config?.acceleration_mode
+          ? (runtime.config.acceleration_mode === runtime.settings.acceleration_mode ? '已保存' : '已保存但未生效：服务配置被环境变量覆盖')
+          : '已保存，暂无法读取服务实际配置';
+      } catch {
+        qs('.performance-settings-state').textContent = '已保存，暂无法读取服务实际配置';
+      }
     }
   } catch (error) {
     await loadPerformanceSettings();

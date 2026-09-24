@@ -130,6 +130,11 @@ def test_cloud_without_local_service():
             assert clone_points.bounding_box()['x'] > clone_heading.bounding_box()['x']
             page.locator('.dock [data-target="settings"]').click()
             page.locator('[data-setting="performance"]').click()
+            assert page.evaluate("window.__serviceRunning && window.__engine === 'compshare_h3'")
+            page.locator('.performance-cloud-clone-reference').select_option('source')
+            page.wait_for_function("window.__referenceType === 'source'")
+            page.evaluate("new Promise(resolve => setTimeout(resolve, 0))")
+            assert page.locator('.performance-settings-state').inner_text() == '云端模式 · 本地推理参数已停用'
             page.locator('.performance-engine').select_option('local')
             assert clone_points.is_hidden()
             assert 'request_comfy_start' not in page.evaluate('window.__commands')

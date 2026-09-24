@@ -326,10 +326,33 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
         let name = Path::new(&source_filename).file_name().ok_or_else(|| "作品文件名无效".to_string())?;
         let path = project_root()?.join("outputs/web").join(name);
         if !path.is_file() { return Err("作品视频文件不存在".to_string()); }
-        #[cfg(windows)] { Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn().map_err(|err| format!("打开视频目录失败：{err}"))?; }
-        #[cfg(not(windows))] { open_target(&path.to_string_lossy())?; }
+        #[cfg(windows)] { reveal_work_video(&path)?; }
+        #[cfg(not(windows))] { open_target(&path.parent().unwrap().to_string_lossy())?; }
         Ok(())
     }).await.map_err(|err| format!("打开作品视频目录异常结束：{err}"))?
+}
+
+#[cfg(windows)]
+fn reveal_work_video(path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
+
+    let wide_path = path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    unsafe {
+        let initialized = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        if initialized < 0 { return Err(format!("初始化文件管理器失败：{:#010x}", initialized as u32)); }
+        let item = ILCreateFromPathW(wide_path.as_ptr());
+        if item.is_null() {
+            CoUninitialize();
+            return Err(format!("定位作品文件失败：{}", std::io::Error::last_os_error()));
+        }
+        let result = SHOpenFolderAndSelectItems(item, 0, std::ptr::null(), 0);
+        ILFree(item);
+        CoUninitialize();
+        if result < 0 { return Err(format!("打开视频目录失败：{:#010x}", result as u32)); }
+    }
+    Ok(())
 }
 
 fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Result<Value, String> {

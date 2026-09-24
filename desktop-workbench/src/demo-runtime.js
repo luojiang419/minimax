@@ -1415,7 +1415,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {
-            if (action === "open-path") await invoke('open_work_video_path', { sourceFilename: work.localPath ? work.localPath.split(/[\\/]/).pop() : decodeURIComponent(String(work.output || '').split('/').pop()) });
+            if (action === "open-path") await invoke('open_work_video_path', { sourceFilename: work.filename });
             if (action === "download") await downloadWork(work);
             if (action === 'upscale') await upscaleWork(work);
             if (action === "copy") { await navigator.clipboard.writeText(work.prompt || ""); button.textContent = "已复制"; }
@@ -1428,7 +1428,10 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
               if (runtime.selectedWork?.id === work.id) clearSelectedWork();
               await loadWorks({ force: true });
             }
-          } catch (error) { status.textContent = `操作失败：${error.message || error}`; }
+          } catch (error) {
+            status.textContent = `操作失败：${error.message || error}`;
+            if (action === "open-path") notifyError(error);
+          }
           finally { button.disabled = false; }
         });
         actions.append(button);

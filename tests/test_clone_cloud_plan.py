@@ -26,6 +26,8 @@ class CloudDepthPlanTests(unittest.TestCase):
                 "qwen_context": {"prompt_tokens": 880, "completion_tokens": 183,
                                  "total_tokens": 1063, "limit": 4096}}
         plan = compile_depth_plan(request, qwen, 8)
+        selected_plan = compile_depth_plan({**request, "output_duration": 7}, qwen, 8)
+        self.assertIn("full-color 7-second video", selected_plan["prompt"])
         self.assertEqual([item["tag"] for item in plan["bindings"]],
                          ["<Picture 1>", "<Picture 2>", "<Picture 3>", "<Picture 4>", "<Video 1>"])
         self.assertEqual(plan["schema"], "clone.cloud-depth/v2")

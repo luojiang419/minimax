@@ -92,7 +92,12 @@ def test_recent_cloud_clone_is_first():
             assert frame.locator("#queue .job").first.locator("strong").first.inner_text() == "复刻 01a0cf"
             assert "2K · 3:4 · 7秒" in frame.locator("#queue .job").first.inner_text()
             assert frame.locator("#queuePanel").is_visible()
-            assert frame.locator("#parametersToggle").is_disabled()
+            assert frame.locator("#parametersToggle").is_enabled()
+            frame.locator("#parametersToggle").click()
+            assert frame.locator("#cloudResolution").is_visible()
+            assert frame.locator("#cloudRatio").is_visible()
+            assert frame.locator("#cloudDuration").is_visible()
+            assert frame.locator("#resolution").is_hidden()
             browser.close()
     finally:
         server.shutdown()

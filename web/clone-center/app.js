@@ -45,12 +45,11 @@ function syncEngineControls() {
   const cloud = generationEngine === 'compshare_h3';
   $('cloudDepthOptions').hidden = !cloud || cloudReferenceType !== 'depth';
   const toggle = $('parametersToggle');
-  toggle.disabled = cloud;
-  toggle.title = cloud ? '优云智算 H3 使用固定生成参数' : '';
-  if (cloud) {
-    $('generationParameters').hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
-  }
+  toggle.disabled = false;
+  toggle.title = '';
+  $('generationParameters').classList.toggle('cloud-parameters', cloud);
+  document.querySelectorAll('.cloud-generation-field').forEach(item => item.hidden = !cloud);
+  document.querySelectorAll('.local-generation-field').forEach(item => item.hidden = cloud);
 }
 window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
@@ -380,7 +379,7 @@ function update() {
   $("readyDetail").textContent = ready
     ? generationEngine === 'local'
       ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 本地深度控制 · 可连续点击入队`
-      : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · 固定 480P · 16:9 · 5 秒`
+      : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · ${$('cloudResolution').value} · ${$('cloudRatio').value} · ${$('cloudDuration').value} 秒`
     : "本地处理 · 素材仅发送到本机生成服务";
   if (state.autoPrompt) {
     $("prompt").value = cloudDepthSelected()
@@ -418,7 +417,7 @@ function syncGenerationParameters(length) {
 }
 function makePrompt() {
   if (generationEngine === 'compshare_h3' && cloudReferenceType === 'source')
-    return cloudSourcePrompt(state.people, state.end - state.start);
+    return cloudSourcePrompt(state.people, state.end - state.start, Number($('cloudDuration').value));
   if (!state.people.length) return "";
   let picture = 1;
   const subjects = state.people.map((p, i) => {
@@ -993,6 +992,9 @@ function payload() {
     source_name: state.name,
   };
   if (generationEngine === 'compshare_h3') {
+    request.cloud_resolution = $('cloudResolution').value;
+    request.cloud_ratio = $('cloudRatio').value;
+    request.output_duration = Number($('cloudDuration').value);
     request.reference_type = cloudReferenceType;
     if (cloudReferenceType === 'depth') {
       request.background_image_id = state.backgroundImage?.id || null;
@@ -1078,6 +1080,7 @@ function confirmCloudPlan(plan) {
 }
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
+  if (generationEngine === 'compshare_h3' && !$('cloudDuration').reportValidity()) return;
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;
@@ -1359,6 +1362,11 @@ async function restoreGeneration(job) {
   state.desiredResolution = request.requested_resolution || request.resolution || $("resolution").value;
   if (Array.from($("resolution").options).some((option) => option.value === state.desiredResolution))
     $("resolution").value = state.desiredResolution;
+  if (job.cloud) {
+    $('cloudResolution').value = request.cloud_resolution || job.resolution || '480P';
+    $('cloudRatio').value = request.cloud_ratio || job.ratio || '16:9';
+    $('cloudDuration').value = request.output_duration || job.duration || 5;
+  }
   $("upscale").checked = Boolean(request.upscale);
   $("steps").value = request.steps ?? 12;
   $("seed").value = request.seed ?? "";
@@ -1616,6 +1624,7 @@ $("resolution").onchange = () => {
   persistGenerationSettings();
   update();
 };
+for (const id of ['cloudResolution', 'cloudRatio', 'cloudDuration']) $(id).onchange = update;
 $("parametersToggle").addEventListener("click", () => {
   const panel = $("generationParameters");
   const expanded = panel.hidden;

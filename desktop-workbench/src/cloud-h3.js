@@ -1,8 +1,6 @@
-// 优云 H3 当前在工作台中使用固定的、已确认的低积分规格。所有调用方都经由
-// buildCloudPayload 归一化，避免本地预设或 iframe 状态意外升级到 2K。
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
-export const CLOUD_RESOLUTIONS = [CLOUD_SPEC.resolution];
-export const CLOUD_RATIOS = [CLOUD_SPEC.ratio];
+export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
+export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 const TASKS_KEY = 'minimax-cloud-h3-tasks';
 function persistTasks(rows) {
   localStorage.setItem(TASKS_KEY, JSON.stringify(rows));
@@ -10,18 +8,21 @@ function persistTasks(rows) {
 }
 
 export function cloudOptions() {
-  return [{ value: `${CLOUD_SPEC.resolution}|${CLOUD_SPEC.ratio}`, label: `${CLOUD_SPEC.resolution} · ${CLOUD_SPEC.ratio} · ${CLOUD_SPEC.duration} 秒` }];
+  return CLOUD_RESOLUTIONS.flatMap(resolution => CLOUD_RATIOS.map(ratio => ({
+    value: `${resolution}|${ratio}`, label: `${resolution} · ${ratio}`
+  })));
 }
 
-export function mapLocalResolution() {
-  return `${CLOUD_SPEC.resolution}|${CLOUD_SPEC.ratio}`;
+export function mapLocalResolution(value) {
+  const ratio = String(value || '').match(/(21:9|16:9|4:3|1:1|3:4|9:16)/)?.[1] || CLOUD_SPEC.ratio;
+  return `${CLOUD_SPEC.resolution}|${ratio}`;
 }
 
 export { cloudSourcePrompt } from './clone-center/cloud-source-prompt.js';
 
 export function cloudSpec(value) {
-  const [resolution, ratio] = String(value).split('|');
-  if (!CLOUD_RESOLUTIONS.includes(resolution) || !CLOUD_RATIOS.includes(ratio)) throw new Error('请选择有效的云端分辨率和画幅');
+  const [resolution, ratio, extra] = String(value).split('|');
+  if (extra || !CLOUD_RESOLUTIONS.includes(resolution) || !CLOUD_RATIOS.includes(ratio)) throw new Error('请选择有效的云端分辨率和画幅');
   return { resolution, ratio };
 }
 
@@ -48,10 +49,9 @@ async function cloudVideoDataUrl(file) {
 export async function buildCloudPayload({prompt, resolution, duration, mode, references = [], frames = {}}) {
   if (!prompt.trim()) throw new Error('请输入提示词');
   if (Array.from(prompt).length > 7000) throw new Error('提示词超过 7000 字符');
-  // 保留参数形状以兼容旧调用方，但不得让调用方覆盖优云固定规格。
-  void resolution;
-  void duration;
-  const spec = CLOUD_SPEC;
+  const spec = cloudSpec(resolution);
+  const seconds = Number(duration);
+  if (!Number.isInteger(seconds) || seconds < 4 || seconds > 30) throw new Error('云端时长须为 4–30 秒整数');
   const content = [{ type: 'text', text: prompt.trim() }];
   if (mode === 'references') {
     const counts = { image: 0, video: 0, audio: 0 };
@@ -75,7 +75,7 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
     }
   }
   if (JSON.stringify(content).length > 72 * 1024 * 1024) throw new Error('素材请求体超过云端 72 MiB 限制，请减少或压缩素材');
-  return {model:'MiniMax-H3',content,...spec,duration:CLOUD_SPEC.duration,use_context_ir:false,aigc_watermark:false};
+  return {model:'MiniMax-H3',content,...spec,duration:seconds,use_context_ir:false,aigc_watermark:false};
 }
 
 export function savedCloudTasks() {

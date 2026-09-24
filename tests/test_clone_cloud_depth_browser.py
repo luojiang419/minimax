@@ -93,6 +93,10 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
             frame.locator("#cloudDepthOptions").wait_for(state="visible")
+            frame.locator("#parametersToggle").click()
+            frame.locator("#cloudResolution").select_option("2K")
+            frame.locator("#cloudRatio").select_option("3:4")
+            frame.locator("#cloudDuration").fill("7")
             frame.locator("#sceneText").fill("场景图A是雨夜街道")
             frame.locator("#backgroundImageUpload").wait_for()
             frame.locator("#backgroundImageFile").set_input_files({
@@ -108,6 +112,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             frame.locator("#generate").click()
             frame.locator("#cloudPlanDialog").wait_for(state="visible")
             assert plans and plans[0]["background_image_id"] == "background"
+            assert (plans[0]["cloud_resolution"], plans[0]["cloud_ratio"], plans[0]["output_duration"]) == ("2K", "3:4", 7)
             assert page.evaluate("window.submissions.length") == 0
             assert "<Video 1>" in frame.locator("#cloudPlanBindings").inner_text()
             assert "<Video 2>" not in frame.locator("#cloudPlanBindings").inner_text()
@@ -119,6 +124,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             frame.locator("#cloudPlanConfirm").click()
             page.wait_for_function("window.submissions.length===1")
             assert page.evaluate("window.submissions[0].cloud_plan.prompt") == "Qwen checked prompt"
+            assert page.evaluate("[window.submissions[0].cloud_resolution, window.submissions[0].cloud_ratio, window.submissions[0].output_duration]") == ["2K", "3:4", 7]
             assert not errors, errors
             browser.close()
     finally:

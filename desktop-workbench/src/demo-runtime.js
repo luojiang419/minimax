@@ -25,11 +25,11 @@ function renderEngineControls() {
   const options = cloud ? cloudOptions() : (runtime.config?.resolutions || localResolutionOptions.map(item => item.value)).map(value => ({value,label:localResolutionOptions.find(item => item.value === value)?.label || value}));
   select.replaceChildren(...options.map(item => new Option(item.label, item.value)));
   select.value = options.some(item => item.value === previous) ? previous : cloud ? mapLocalResolution(previous) : (runtime.config?.defaults?.resolution || localResolutionOptions[0].value);
-  select.disabled = cloud;
+  select.disabled = false;
   const duration = qs('.duration-input');
-  duration.min = cloud ? String(CLOUD_SPEC.duration) : '1'; duration.max = cloud ? String(CLOUD_SPEC.duration) : '15'; duration.step = cloud ? '1' : '0.5';
-  if (cloud) duration.value = String(CLOUD_SPEC.duration);
-  duration.disabled = cloud;
+  duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
+  if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
+  duration.disabled = false;
   qs('.steps-input').disabled = cloud || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-preflight',
@@ -37,7 +37,7 @@ function renderEngineControls() {
     qs(selector).disabled = cloud;
   }
   qs('.frames-output').textContent = cloud ? '云端自动决定' : qs('.frames-output').textContent;
-  qs('.preflight-state').textContent = cloud ? '优云 H3 固定使用 480P、16:9、5 秒；生成参数不可调整' : (runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查');
+  qs('.preflight-state').textContent = cloud ? '优云 H3 可选择分辨率、画幅和 4–30 秒时长；积分消耗随规格变化' : (runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查');
   updateSpecs();
 }
 const H3_TIPS = [
@@ -203,17 +203,18 @@ async function submitCloneCloud(request) {
     const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
     if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频，请先完成深度提取');
     files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
-    prompt = request.manual_prompt ? request.prompt.trim() : cloudSourcePrompt(request.people || [], request.duration);
+    prompt = request.manual_prompt ? request.prompt.trim() : cloudSourcePrompt(request.people || [], request.duration, request.output_duration);
     if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
   }
-  const duration = CLOUD_SPEC.duration;
-  const payload = await buildCloudPayload({prompt,resolution:mapLocalResolution(request.resolution),duration,mode:'references',references:files});
+  const duration = request.output_duration;
+  const resolution = `${request.cloud_resolution}|${request.cloud_ratio}`;
+  const payload = await buildCloudPayload({prompt,resolution,duration,mode:'references',references:files});
   payload.use_context_ir = true;
   const result = await invoke('cloud_h3_submit', {payload});
   if (!result.task_id) throw new Error('优云智算未返回任务 ID');
   request.prompt = prompt;
   saveCloudTask({id:result.task_id,cloud:true,clone:true,cloneRequest:request,mode:'references',prompt,
-    status:'queued',output:'',resolution:payload.resolution,ratio:payload.ratio,duration,created_at:Date.now()/1000});
+    status:'queued',output:'',resolution:payload.resolution,ratio:payload.ratio,duration:payload.duration,created_at:Date.now()/1000});
   sendCloneState(); refreshCloudBalance().catch(() => {});
   return result.task_id;
 }

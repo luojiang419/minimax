@@ -10,11 +10,11 @@ globalThis.FileReader = class {
 const file = (name, type, size = 4) => ({name,type,size});
 
 assert.equal(mapLocalResolution('0.2MP 16:9 - 608x352'), '480P|16:9');
-assert.equal(mapLocalResolution('0.98MP 16:9 - 1344x768 (H3 原生上限)'), '480P|16:9');
+assert.equal(mapLocalResolution('0.98MP 3:4 - 768x1024'), '480P|3:4');
 assert.deepEqual(CLOUD_SPEC, {resolution:'480P', ratio:'16:9', duration:5});
-assert.equal(cloudOptions().length, 1);
-await buildCloudPayload({prompt:'字'.repeat(7000),mode:'keyframes'});
-await assert.rejects(buildCloudPayload({prompt:'字'.repeat(7001),mode:'keyframes'}),/7000 字符/);
+assert.equal(cloudOptions().length, 30);
+await buildCloudPayload({prompt:'字'.repeat(7000),resolution:'480P|16:9',duration:5,mode:'keyframes'});
+await assert.rejects(buildCloudPayload({prompt:'字'.repeat(7001),resolution:'480P|16:9',duration:5,mode:'keyframes'}),/7000 字符/);
 const sourcePrompt = cloudSourcePrompt([{images:['first','second']}],8);
 assert.match(sourcePrompt, /<Picture 1>.*<Picture 2>/);
 assert.match(sourcePrompt, /trimmed source video/);
@@ -28,9 +28,12 @@ const references = await buildCloudPayload({prompt:'人物外观见 <Picture 1>�
   ]});
 assert.deepEqual(references.content.map(row => [row.type,row.role]), [
   ['text',undefined],['image_url','reference_image'],['video_url','reference_video'],['audio_url','reference_audio']]);
-assert.equal(references.duration,5);
-assert.equal(references.ratio,'16:9');
-assert.equal(references.resolution,'480P');
+assert.equal(references.duration,30);
+assert.equal(references.ratio,'9:16');
+assert.equal(references.resolution,'2K');
+for (const [resolution,duration] of [['4K|16:9',3],['4K|16:9',31],['4K|16:9',5.5],['4K|16:9',''],['4k|16:9',5],['2K|2:3',5]]) {
+  await assert.rejects(buildCloudPayload({prompt:'hello',resolution,duration,mode:'keyframes'}));
+}
 
 let transcoded = 0;
 globalThis.window = {__TAURI__:{core:{invoke:async (name, args) => {
@@ -39,7 +42,7 @@ globalThis.window = {__TAURI__:{core:{invoke:async (name, args) => {
   transcoded++;
   return {data_url:'data:video/mp4;base64,BBBB',size:8};
 }}}};
-const oversizedVideo = await buildCloudPayload({prompt:'动作见 <Video 1>',mode:'references',references:[
+const oversizedVideo = await buildCloudPayload({prompt:'动作见 <Video 1>',resolution:'480P|16:9',duration:5,mode:'references',references:[
   {file:file('large.mp4','video/mp4',51 * 1024 * 1024),video:true},
 ]});
 assert.equal(transcoded,1);

@@ -82,23 +82,26 @@ def test_cloud_without_local_service():
             page.wait_for_function("!document.querySelector('[data-page=settings] .cloud-points').hidden && document.querySelector('[data-page=settings] .cloud-points').textContent.includes('850')")
             assert page.locator('.steps-input').is_disabled()
             assert page.locator('.seed-input').is_disabled()
-            assert page.locator('.resolution-select option').count() == 1
-            assert page.locator('.resolution-select').is_disabled()
-            assert page.locator('.duration-input').is_disabled()
+            assert page.locator('.resolution-select option').count() == 30
+            assert page.locator('.resolution-select').is_enabled()
+            assert page.locator('.duration-input').is_enabled()
             assert page.locator('[data-page="settings"] .cloud-points').is_visible()
             output = ROOT / '.tmp/cloud-h3-settings.png'
             output.parent.mkdir(exist_ok=True)
             page.screenshot(path=str(output))
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.work-prompt').fill('一只猫在海边奔跑')
+            page.locator('.resolution-select').select_option('2K|3:4')
+            page.locator('.duration-input').fill('7')
+            prompt = 'integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A'
+            page.locator('.work-prompt').fill(prompt)
             page.locator('.generate').click()
             page.wait_for_function('window.__submitted !== null')
             payload = page.evaluate('window.__submitted')
             assert payload['model'] == 'MiniMax-H3'
-            assert payload['resolution'] == '480P'
-            assert payload['duration'] == 5
-            assert payload['ratio'] == '16:9'
-            assert payload['content'] == [{'type': 'text', 'text': '一只猫在海边奔跑'}]
+            assert payload['resolution'] == '2K'
+            assert payload['duration'] == 7
+            assert payload['ratio'] == '3:4'
+            assert payload['content'] == [{'type': 'text', 'text': prompt}]
             page.wait_for_function("document.querySelector('.task-list').textContent.includes('cloud-12')")
             page.wait_for_function("document.querySelector('.task-list').textContent.includes('生成中')")
             page.locator('.task-card').first.click()
@@ -116,6 +119,12 @@ def test_cloud_without_local_service():
             page.wait_for_function("window.__commands.includes('start_aux_service')")
             clone_points = page.frame_locator('.clone-center-frame').locator('#cloudPoints')
             clone_points.wait_for(state='visible')
+            clone_parameters = page.frame_locator('.clone-center-frame').locator('#parametersToggle')
+            assert clone_parameters.is_enabled()
+            clone_parameters.click()
+            assert page.frame_locator('.clone-center-frame').locator('#cloudResolution').is_visible()
+            assert page.frame_locator('.clone-center-frame').locator('#cloudRatio').is_visible()
+            assert page.frame_locator('.clone-center-frame').locator('#cloudDuration').is_visible()
             assert clone_points.inner_text() == '优云智算可用积分 850'
             clone_heading = page.frame_locator('.clone-center-frame').locator('.pagehead h1')
             assert clone_points.bounding_box()['x'] > clone_heading.bounding_box()['x']

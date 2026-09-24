@@ -203,9 +203,12 @@ fn validate_payload(payload: &Value) -> Result<(), String> {
         return Err("云端生成请求包含未经确认的参数，已阻止提交".into());
     }
     if payload["model"] != "MiniMax-H3" { return Err("不支持的云端模型".into()); }
-    if payload["duration"].as_u64() != Some(5) { return Err("优云智算 H3 固定使用 5 秒时长".into()); }
-    if payload["resolution"].as_str() != Some("480P") || payload["ratio"].as_str() != Some("16:9") {
-        return Err("优云智算 H3 固定使用 480P、16:9，不能提交 2K 或其他规格".into());
+    if !matches!(payload["duration"].as_u64(), Some(4..=30)) { return Err("云端时长须为 4–30 秒整数".into()); }
+    if !["480P", "768P", "1080P", "2K", "4K"].contains(&payload["resolution"].as_str().unwrap_or("")) {
+        return Err("云端分辨率无效".into());
+    }
+    if !["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"].contains(&payload["ratio"].as_str().unwrap_or("")) {
+        return Err("云端画幅比例无效".into());
     }
     let content = payload["content"].as_array().ok_or("缺少生成内容")?;
     if content.is_empty() { return Err("缺少生成内容".into()); }
@@ -255,13 +258,20 @@ mod tests {
     fn validates_reference_payload() {
         let payload = json!({"model":"MiniMax-H3","duration":5,"resolution":"480P","ratio":"16:9","content":[{"type":"text","text":"hello"},{"type":"video_url","role":"reference_video","video_url":{"url":"data:video/mp4;base64,AAAA"}}]});
         assert!(validate_payload(&payload).is_ok());
+        for (resolution, ratio, duration) in [("768P", "3:4", 7), ("1080P", "21:9", 4), ("2K", "9:16", 30), ("4K", "1:1", 15)] {
+            let mut selected = payload.clone();
+            selected["resolution"] = json!(resolution);
+            selected["ratio"] = json!(ratio);
+            selected["duration"] = json!(duration);
+            assert!(validate_payload(&selected).is_ok());
+        }
         let mut exact_limit = payload.clone();
         exact_limit["content"][0]["text"] = json!("字".repeat(7000));
         assert!(validate_payload(&exact_limit).is_ok());
         exact_limit["content"][0]["text"] = json!("字".repeat(7001));
         assert_eq!(validate_payload(&exact_limit), Err("提示词超过 7000 字符".into()));
-        for (field, value) in [("resolution", json!("2K")), ("resolution", json!("768P")),
-            ("resolution", json!("480p")), ("duration", json!(7)), ("ratio", json!("3:4")),
+        for (field, value) in [("resolution", json!("480p")), ("resolution", json!("8K")),
+            ("duration", json!(3)), ("duration", json!(31)), ("duration", json!(5.5)), ("ratio", json!("2:3")),
             ("size", json!("2K"))] {
             let mut invalid = payload.clone();
             invalid[field] = value;

@@ -5,10 +5,12 @@ from __future__ import annotations
 import re
 
 SCHEMA = "clone.cloud-depth/v2"
-CLOUD_OUTPUT_DURATION = 5
 
 
 def compile_depth_plan(request: dict, qwen: dict, duration: float) -> dict:
+    output_duration = request.get("output_duration", 5)
+    if isinstance(output_duration, bool) or not isinstance(output_duration, int) or not 4 <= output_duration <= 30:
+        raise ValueError("云端生成时长须为 4–30 秒整数")
     people = request["people"]
     picture_count = sum(len(person["images"]) for person in people)
     if not 1 <= picture_count <= 8:
@@ -36,7 +38,7 @@ def compile_depth_plan(request: dict, qwen: dict, duration: float) -> dict:
     bindings.append({"tag": "<Video 1>", "role": "深度视频：动作与空间线索", "asset_id": request["depth_id"]})
     prompt = "\n".join([
         "subject_definitions", *definitions, "", "summary",
-        f"[video editing] Render a full-color {CLOUD_OUTPUT_DURATION}-second video with exactly {len(people)} target person(s). Retiming from the {duration:.2f}-second depth reference should preserve the order of visible actions. The scene is: {scene}",
+        f"[video editing] Render a full-color {output_duration}-second video with exactly {len(people)} target person(s). Retiming from the {duration:.2f}-second depth reference should preserve the order of visible actions. The scene is: {scene}",
         "", "retention_analysis",
         "Keep target identities and garments from the assigned person pictures. Use the background references for environment appearance only.",
         "", "detailed_description",

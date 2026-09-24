@@ -331,6 +331,7 @@ main {
   background: #242625;
   box-shadow: 0 12px 28px #0008;
 }
+.generation-parameters.cloud-parameters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .generation-parameters > label,
 .generation-parameters > div {
   min-width: 0;

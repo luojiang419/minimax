@@ -183,26 +183,20 @@ async function submitCloneCloud(request) {
   let prompt;
   if (referenceType === 'depth') {
     const plan = request.cloud_plan;
-    if (plan?.schema !== 'clone.cloud-depth/v1' || plan.reference_type !== 'depth' ||
-        plan.depth_id !== request.depth_id || plan.background_video_id !== request.background_video_id ||
+    if (plan?.schema !== 'clone.cloud-depth/v2' || plan.reference_type !== 'depth' ||
+        plan.depth_id !== request.depth_id || plan.background_image_id !== request.background_image_id ||
         plan.scene_text !== request.scene_text || plan.source_prompt !== (request.manual_prompt ? request.prompt : '') ||
         JSON.stringify(plan.supplement || null) !== JSON.stringify(request.supplement || null) ||
         JSON.stringify(plan.people_image_ids) !== JSON.stringify(imageIds)) {
       throw new Error('Qwen引用规划与当前素材不一致，请重新规划');
     }
-    if (plan.scene_picture) {
-      const scene = await fetch(`${API}/api/clone/assets/${encodeURIComponent(request.background_video_id)}/scene-frame`);
-      if (!scene.ok) throw new Error('无法读取背景场景图');
-      files.push({file:new File([await scene.blob()], 'cloud-scene.jpg', {type:'image/jpeg'}),video:false,audio:false});
-    }
-    for (const [path,name] of [
-      [`/api/clone/tasks/${encodeURIComponent(request.depth_id)}/cloud-depth`, 'clone-depth.mp4'],
-      [`/api/clone/assets/${encodeURIComponent(request.background_video_id)}/cloud-video`, 'clone-background.mp4'],
-    ]) {
-      const response = await fetch(`${API}${path}`);
-      if (!response.ok) throw new Error((await response.text()) || `${name} 读取失败`);
-      files.push({file:new File([await response.blob()], name, {type:'video/mp4'}),video:true,audio:false});
-    }
+    const scene = await fetch(`${API}/api/clone/assets/${encodeURIComponent(request.background_image_id)}/media`);
+    if (!scene.ok) throw new Error('无法读取背景场景图');
+    const sceneBlob = await scene.blob();
+    files.push({file:new File([sceneBlob], 'cloud-scene.png', {type:sceneBlob.type || 'image/png'}),video:false,audio:false});
+    const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/cloud-depth`);
+    if (!response.ok) throw new Error((await response.text()) || '深度视频读取失败');
+    files.push({file:new File([await response.blob()], 'clone-depth.mp4', {type:'video/mp4'}),video:true,audio:false});
     prompt = plan.prompt;
   } else {
     const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);

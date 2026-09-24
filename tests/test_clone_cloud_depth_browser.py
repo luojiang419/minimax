@@ -70,19 +70,20 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
                 elif url.endswith("/cloud-plan"):
                     body = route.request.post_data_json
                     plans.append(body)
-                    route.fulfill(json={"schema": "clone.cloud-depth/v1", "reference_type": "depth",
-                        "depth_id": body["depth_id"], "background_video_id": body["background_video_id"],
+                    route.fulfill(json={"schema": "clone.cloud-depth/v2", "reference_type": "depth",
+                        "depth_id": body["depth_id"], "background_image_id": body["background_image_id"],
                         "scene_text": body["scene_text"], "source_prompt": "",
-                        "people_image_ids": ["person-image"], "scene_picture": True,
+                        "people_image_ids": ["person-image"],
                         "bindings": [{"tag": "<Picture 1>", "role": "人物 1：身份与服装"},
                             {"tag": "<Picture 2>", "role": "背景场景图"},
-                            {"tag": "<Video 1>", "role": "深度视频"},
-                            {"tag": "<Video 2>", "role": "背景视频"}], "prompt": "Qwen checked prompt"})
+                            {"tag": "<Video 1>", "role": "深度视频"}], "prompt": "Qwen checked prompt",
+                        "qwen_context": {"prompt_tokens": 880, "completion_tokens": 183,
+                                         "total_tokens": 1063, "limit": 4096, "attempted_limits": [4096]}})
                 elif url.endswith("/prompt"):
                     route.fulfill(json={"prompt": "Auto clone prompt"})
                 elif url.endswith("/assets") and route.request.method == "POST":
-                    route.fulfill(json={"id": "background", "name": "background.mp4",
-                                        "duration": 8, "url": "/api/clone/assets/background/media"})
+                    route.fulfill(json={"id": "background", "name": "background.png",
+                                        "url": "/api/clone/assets/background/media"})
                 elif url.endswith("/tasks"):
                     route.fulfill(json={"items": [], "paused": False})
                 else:
@@ -93,11 +94,11 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             frame = page.frame_locator("iframe")
             frame.locator("#cloudDepthOptions").wait_for(state="visible")
             frame.locator("#sceneText").fill("场景图A是雨夜街道")
-            frame.locator("#backgroundVideoUpload").wait_for()
-            frame.locator("#backgroundVideoFile").set_input_files({
-                "name": "background.mp4", "mimeType": "video/mp4", "buffer": b"mock video"})
-            frame.locator("#backgroundVideoDetails").wait_for(state="visible")
-            assert "background.mp4" in frame.locator("#backgroundVideoName").inner_text()
+            frame.locator("#backgroundImageUpload").wait_for()
+            frame.locator("#backgroundImageFile").set_input_files({
+                "name": "background.png", "mimeType": "image/png", "buffer": b"mock image"})
+            frame.locator("#backgroundImageDetails").wait_for(state="visible")
+            assert "background.png" in frame.locator("#backgroundImageName").inner_text()
             frame.locator("#generate").evaluate("""button => {
               Object.assign(window.__cloneTestState, {sourceId:'source',depthId:'depth',depth:true,
                 mode:'single',duration:8,start:0,end:8,
@@ -106,9 +107,11 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             }""")
             frame.locator("#generate").click()
             frame.locator("#cloudPlanDialog").wait_for(state="visible")
-            assert plans and plans[0]["background_video_id"] == "background"
+            assert plans and plans[0]["background_image_id"] == "background"
             assert page.evaluate("window.submissions.length") == 0
             assert "<Video 1>" in frame.locator("#cloudPlanBindings").inner_text()
+            assert "<Video 2>" not in frame.locator("#cloudPlanBindings").inner_text()
+            assert "1063 / 4096" in frame.locator("#cloudPlanContext").inner_text()
             preview = ROOT / ".tmp/cloud-depth-preview.png"
             preview.parent.mkdir(exist_ok=True)
             page.screenshot(path=str(preview), full_page=True)

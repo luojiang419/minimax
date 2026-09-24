@@ -132,7 +132,7 @@ $("dropzone").append(processing);
 processing.hidden = true;
 const state = {
   sourceId: null,
-  backgroundVideo: null,
+  backgroundImage: null,
   depthId: null,
   depthModel: "small",
   depthModels: [],
@@ -175,21 +175,20 @@ const validRange = () =>
   state.end - state.start >= 2 &&
   state.end - state.start <= 15.001;
 const cloudDepthSelected = () => generationEngine === 'compshare_h3' && cloudReferenceType === 'depth';
-const CLOUD_DRAFT_KEY = 'clone-center.cloud-depth-draft.v1';
+const CLOUD_DRAFT_KEY = 'clone-center.cloud-depth-draft.v2';
 function persistCloudDraft() {
-  try { localStorage.setItem(CLOUD_DRAFT_KEY, JSON.stringify({backgroundVideo:state.backgroundVideo,sceneText:$('sceneText').value})); }
+  try { localStorage.setItem(CLOUD_DRAFT_KEY, JSON.stringify({backgroundImage:state.backgroundImage,sceneText:$('sceneText').value})); }
   catch { /* 素材仍保留在本机任务目录 */ }
 }
 function renderCloudBackground() {
-  const item = state.backgroundVideo;
-  $('backgroundVideoDetails').hidden = !item;
-  $('backgroundVideoName').textContent = item ? `${item.name} · ${Number(item.duration).toFixed(1)}秒` : '';
+  const item = state.backgroundImage;
+  $('backgroundImageDetails').hidden = !item;
+  $('backgroundImageName').textContent = item ? item.name : '';
   if (item) {
     const src = API + (item.url || `/api/clone/assets/${item.id}/media`);
-    if ($('backgroundVideoPreview').getAttribute('src') !== src) $('backgroundVideoPreview').src = src;
+    if ($('backgroundImagePreview').getAttribute('src') !== src) $('backgroundImagePreview').src = src;
   } else {
-    $('backgroundVideoPreview').pause();
-    $('backgroundVideoPreview').src = '';
+    $('backgroundImagePreview').src = '';
   }
 }
 const escape = (s) =>
@@ -347,13 +346,15 @@ function update() {
     state.people.every(
       (p) => p.images.length && p.images.every((img) => img.id),
     );
+  const personImageCount = state.people.reduce((total, person) => total + person.images.length, 0);
   const ready =
     validRange() &&
     state.sourceId &&
     state.depth &&
     allImages &&
+    (!cloudDepthSelected() || personImageCount <= 8) &&
     (state.mode === "single" || state.analyzed) &&
-    (!cloudDepthSelected() || (state.backgroundVideo && $('sceneText').value.trim())) &&
+    (!cloudDepthSelected() || (state.backgroundImage && $('sceneText').value.trim())) &&
     !state.busy;
   $("generate").disabled = !ready;
   $("generate").textContent = state.editingJobId ? "重新生成" : "开始复刻";
@@ -369,8 +370,10 @@ function update() {
             ? "先提取选中区间的深度视频"
           : state.mode === "multi" && !state.analyzed
             ? "下一步：解析视频人数"
-            : cloudDepthSelected() && !state.backgroundVideo
-              ? "上传2–15秒背景视频"
+            : cloudDepthSelected() && !state.backgroundImage
+              ? "上传背景场景图片"
+              : cloudDepthSelected() && personImageCount > 8
+                ? "专业深度模式最多8张人物图"
               : cloudDepthSelected() && !$('sceneText').value.trim()
                 ? "填写场景与素材说明"
               : "为每个人物添加参考图";
@@ -730,30 +733,29 @@ async function importVideo(file) {
     }
   }
 }
-async function importBackgroundVideo(file) {
+async function importBackgroundImage(file) {
   if (!file) return;
-  if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
-    toast('请选择背景视频文件'); return;
+  if (!file.type.startsWith('image/') && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
+    toast('请选择背景图片文件'); return;
   }
   try {
-    const asset = await upload(file, 'video');
-    if (!(asset.duration >= 2 && asset.duration <= 15)) throw Error('背景视频须为2–15秒，请裁剪后上传');
-    state.backgroundVideo = {id:asset.id,name:asset.name,duration:asset.duration,url:asset.url};
+    const asset = await upload(file, 'image');
+    state.backgroundImage = {id:asset.id,name:asset.name,url:asset.url};
     persistCloudDraft(); renderCloudBackground(); update();
   } catch (error) { toast(error.message); }
 }
-$('backgroundVideoUpload').onclick = () => $('backgroundVideoFile').click();
-$('backgroundVideoFile').onchange = event => {
-  importBackgroundVideo(event.target.files[0]);
+$('backgroundImageUpload').onclick = () => $('backgroundImageFile').click();
+$('backgroundImageFile').onchange = event => {
+  importBackgroundImage(event.target.files[0]);
   event.target.value = '';
 };
-$('backgroundVideoRemove').onclick = () => {
-  state.backgroundVideo = null; persistCloudDraft(); renderCloudBackground(); update();
+$('backgroundImageRemove').onclick = () => {
+  state.backgroundImage = null; persistCloudDraft(); renderCloudBackground(); update();
 };
 $('sceneText').oninput = () => { persistCloudDraft(); update(); };
 try {
   const draft = JSON.parse(localStorage.getItem(CLOUD_DRAFT_KEY) || '{}');
-  if (draft.backgroundVideo?.id) state.backgroundVideo = draft.backgroundVideo;
+  if (draft.backgroundImage?.id) state.backgroundImage = draft.backgroundImage;
   if (typeof draft.sceneText === 'string') $('sceneText').value = draft.sceneText;
   renderCloudBackground();
 } catch { /* 无有效草稿时继续 */ }
@@ -993,7 +995,7 @@ function payload() {
   if (generationEngine === 'compshare_h3') {
     request.reference_type = cloudReferenceType;
     if (cloudReferenceType === 'depth') {
-      request.background_video_id = state.backgroundVideo?.id || null;
+      request.background_image_id = state.backgroundImage?.id || null;
       request.scene_text = $('sceneText').value.trim();
     }
   }
@@ -1016,7 +1018,7 @@ async function refreshPrompt() {
   )
     return;
   const p = payload();
-  delete p.reference_type; delete p.background_video_id; delete p.scene_text;
+  delete p.reference_type; delete p.background_image_id; delete p.scene_text;
   delete p.supplement;
   const key = JSON.stringify(p);
   if (key === promptSignature) {
@@ -1052,6 +1054,13 @@ function confirmCloudPlan(plan) {
     rows.append(row);
   }
   $('cloudPlanPrompt').textContent = plan.prompt || '';
+  const usage = plan.qwen_context || {};
+  const contextLine = $('cloudPlanContext');
+  contextLine.hidden = !Number.isFinite(Number(usage.total_tokens)) || !Number.isFinite(Number(usage.limit));
+  if (!contextLine.hidden) {
+    const attempts = Array.isArray(usage.attempted_limits) ? usage.attempted_limits : [usage.limit];
+    contextLine.textContent = `Qwen 上下文：使用 ${usage.total_tokens} / ${usage.limit} tokens（输入 ${usage.prompt_tokens ?? '—'}、输出 ${usage.completion_tokens ?? '—'}）${attempts.length > 1 ? ` · 自动扩容 ${attempts.join(' → ')}` : ''}`;
+  }
   return new Promise(resolve => {
     const finish = confirmed => {
       dialog.removeEventListener('close', onClose);
@@ -1322,8 +1331,8 @@ async function restoreGeneration(job) {
       return { id, name: asset.name || "人物参考图", url: API + (asset.url || `/api/clone/assets/${id}/media`) };
     })),
   })));
-  const background = request.background_video_id
-    ? await api(`/assets/${request.background_video_id}`) : null;
+  const background = request.background_image_id
+    ? await api(`/assets/${request.background_image_id}`) : null;
   if (sequence !== restoreSequence || sourceToken !== state.sourceToken) return;
   const start = Number(depth.request.start) || 0;
   const end = start + Number(depth.result.duration);
@@ -1336,7 +1345,7 @@ async function restoreGeneration(job) {
   state.mode = request.analysis_id || people.length > 1 ? "multi" : "single";
   state.people = people;
   if (background) {
-    state.backgroundVideo = {id:background.id,name:background.name,duration:background.duration,url:background.url};
+    state.backgroundImage = {id:background.id,name:background.name,url:background.url};
     $('sceneText').value = request.scene_text || '';
     renderCloudBackground();
     persistCloudDraft();

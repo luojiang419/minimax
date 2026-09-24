@@ -773,7 +773,7 @@ textarea {
 .cloud-depth-options > label { font-size: 12px; font-weight: 600; }
 .cloud-depth-options textarea { width: 100%; min-height: 88px; resize: vertical; }
 .cloud-background-title, .cloud-plan-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#backgroundVideoPreview { display: block; width: 100%; max-height: 180px; border-radius: 9px; background: #000; }
+#backgroundImagePreview { display: block; width: 100%; max-height: 180px; object-fit: contain; border-radius: 9px; background: #000; }
 .cloud-plan-dialog { width: min(680px, calc(100vw - 30px)); max-height: 85vh; overflow: auto; }
 .cloud-plan-bindings { display: grid; gap: 6px; margin: 14px 0; }
 .cloud-plan-bindings > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }

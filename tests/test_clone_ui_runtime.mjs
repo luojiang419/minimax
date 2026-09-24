@@ -265,7 +265,7 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(vm.runInContext("payload().upscale", ui.context), false);
 });
 
-test("云端默认原视频，专业深度模式要求背景视频和场景说明", async () => {
+test("云端默认原视频，专业深度模式要求背景图片和场景说明", async () => {
   const ui = boot();
   await new Promise(setImmediate);
   const send = referenceType => {
@@ -283,12 +283,12 @@ test("云端默认原视频，专业深度模式要求背景视频和场景说�
   send('depth');
   assert.equal(ui.elements.get('cloudDepthOptions').hidden,false);
   assert.equal(ui.elements.get('generate').disabled,true);
-  vm.runInContext("state.backgroundVideo={id:'d',name:'background.mp4',duration:5}; update()",ui.context);
+  vm.runInContext("state.backgroundImage={id:'d',name:'background.png'}; update()",ui.context);
   assert.equal(ui.elements.get('generate').disabled,true);
   ui.elements.get('sceneText').value='场景图A是雨夜街道';
   vm.runInContext('update()',ui.context);
   assert.equal(ui.elements.get('generate').disabled,false);
-  assert.equal(vm.runInContext('payload().background_video_id',ui.context),'d');
+  assert.equal(vm.runInContext('payload().background_image_id',ui.context),'d');
 });
 
 test("克隆中心右上角随工作台余额与引擎状态更新", async () => {

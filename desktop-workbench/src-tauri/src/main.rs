@@ -34,7 +34,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "work-video-path-0.4.73";
+const WEBVIEW_CACHE_VERSION: &str = "work-video-path-0.4.74";
 
 struct ManagedService {
     child: Option<Child>,
@@ -334,12 +334,42 @@ async fn open_work_video_path(source_filename: String) -> Result<(), String> {
 
 #[cfg(windows)]
 fn reveal_work_video(path: &Path) -> Result<(), String> {
-    // Explorer expects /select and its quoted path in one command-line argument.
-    let select_arg = format!("/select,\"{}\"", path.display());
-    Command::new("explorer.exe")
-        .arg(select_arg)
-        .spawn()
-        .map_err(|err| format!("打开视频目录失败：{err}"))?;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows_sys::Win32::UI::Shell::{
+        ILClone, ILFindLastID, ILFree, ILRemoveLastID, SHOpenFolderAndSelectItems,
+        SHParseDisplayName,
+    };
+
+    let canonical_path = fs::canonicalize(path).map_err(|err| format!("解析作品视频路径失败：{err}"))?;
+    let wide_path = canonical_path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    unsafe {
+        let initialized = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        if initialized < 0 { return Err(format!("初始化文件管理器失败：{:#010x}", initialized as u32)); }
+
+        let mut item = std::ptr::null_mut();
+        let parsed = SHParseDisplayName(
+            wide_path.as_ptr(), std::ptr::null_mut(), &mut item, 0, std::ptr::null_mut(),
+        );
+        if parsed < 0 || item.is_null() {
+            CoUninitialize();
+            return Err(format!("解析作品视频路径失败：{:#010x}", parsed as u32));
+        }
+
+        let parent = ILClone(item);
+        if parent.is_null() || ILRemoveLastID(parent) == 0 {
+            if !parent.is_null() { ILFree(parent); }
+            ILFree(item);
+            CoUninitialize();
+            return Err("解析作品视频目录失败".to_string());
+        }
+        let children = [ILFindLastID(item) as *const _];
+        let result = SHOpenFolderAndSelectItems(parent, 1, children.as_ptr(), 0);
+        ILFree(parent);
+        ILFree(item);
+        CoUninitialize();
+        if result < 0 { return Err(format!("打开视频目录失败：{:#010x}", result as u32)); }
+    }
     Ok(())
 }
 

@@ -35,7 +35,9 @@ const API = location.hostname === "127.0.0.1" && location.port === "7860"
   : "http://127.0.0.1:7860";
 let generationEngine = 'local';
 let cloudJobs = [];
+let upscaleStates = new Map();
 const cloudPending = new Map();
+const upscalePending = new Map();
 function syncEngineControls() {
   const cloud = generationEngine === 'compshare_h3';
   const toggle = $('parametersToggle');
@@ -52,6 +54,7 @@ window.addEventListener('message', event => {
   if (data.type === 'cloud-h3-state') {
     generationEngine = data.engine;
     cloudJobs = data.jobs || [];
+    upscaleStates = new Map((data.upscales || []).map(record => [record.sourceId, record]));
     $('steps').disabled = generationEngine !== 'local';
     $('seed').disabled = generationEngine !== 'local';
     syncEngineControls();
@@ -74,12 +77,26 @@ window.addEventListener('message', event => {
     cloudPending.delete(data.nonce);
     data.error ? pending.reject(new Error(data.error)) : pending.resolve({id:data.taskId});
   }
+  if (data.type === 'clone-upscale-result') {
+    const pending = upscalePending.get(data.nonce);
+    if (!pending) return;
+    upscalePending.delete(data.nonce);
+    data.error ? pending.reject(new Error(data.error)) : pending.resolve();
+  }
 });
 function submitCloudClone(request) {
   return new Promise((resolve,reject) => {
     const nonce = crypto.randomUUID();
     cloudPending.set(nonce,{resolve,reject});
     window.parent.postMessage({type:'clone-cloud-submit',nonce,request},'*');
+  });
+}
+function requestCloneUpscale(job) {
+  if (window.parent === window) return Promise.reject(new Error('请在工作台中生成超分视频'));
+  return new Promise((resolve, reject) => {
+    const nonce = crypto.randomUUID();
+    upscalePending.set(nonce, {resolve, reject});
+    window.parent.postMessage({type:'clone-upscale',nonce,taskId:job.id,cloud:Boolean(job.cloud)}, '*');
   });
 }
 const api = async (path, options = {}) => {
@@ -1006,6 +1023,12 @@ setInterval(() => {
 function generationJobs() {
   const created = (job) => Number(job.created_at) || (job.cloud ? Number.MAX_SAFE_INTEGER : 0);
   return [...state.jobs.filter((job) => job.kind === "generate"), ...cloudJobs]
+    .map(job => {
+      const upscale = upscaleStates.get(job.id);
+      const video = job.result?.upscaled_video || (upscale?.status === 'done' ? (job.cloud ? upscale.url : upscale.output) : '');
+      return {...job, upscaleStatus:upscale?.status || '', upscaleError:upscale?.error || '',
+        result:job.result && video ? {...job.result,upscaled_video:video} : job.result};
+    })
     .sort((left, right) => created(right) - created(left));
 }
 function renderQueue() {
@@ -1013,7 +1036,8 @@ function renderQueue() {
   $("queueCount").textContent = jobs.length;
   if (jobs.length && savedQueueExpanded === null) setQueueExpanded(true);
   const signature = JSON.stringify(jobs.map((job) => [
-    job.id, job.status, job.request, job.result?.video, job.supplement_plan,
+    job.id, job.status, job.request, job.result?.video, job.result?.upscaled_video,
+    job.upscaleStatus, job.upscaleError, job.supplement_plan,
   ]));
   if (signature === queueLayoutSignature) {
     for (const job of jobs) {
@@ -1096,7 +1120,7 @@ function renderQueue() {
     const meta = document.createElement("small");
     meta.textContent = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.ratio || "未知画幅"} · ${job.duration || "?"}秒 · ${(request.people || []).length}人`
-      : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人 · ${request.upscale ? "2×超分" : "原分辨率"}`;
+      : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人 · ${job.result?.upscaled_video ? "2×超分" : "原分辨率"}`;
     if (request.reference_summary?.length) {
       const multi = request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
       const count = (request.people || []).reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);
@@ -1115,8 +1139,10 @@ function renderQueue() {
         upscaled.type = 'button'; upscaled.textContent = '2× 超分';
         upscaled.addEventListener('click', event => { event.stopPropagation(); showResultInPreview(job, job.result.upscaled_video); });
         variants.append(upscaled);
-      } else if (job.cloud && request.upscale) {
-        const pending = document.createElement('span'); pending.textContent = '超分准备中'; variants.append(pending);
+      } else if (job.upscaleStatus === 'running' || (job.cloud && request.upscale && !job.upscaleStatus)) {
+        const pending = document.createElement('span'); pending.textContent = '超分生成中…'; variants.append(pending);
+      } else if (job.upscaleStatus === 'failed') {
+        const failed = document.createElement('span'); failed.textContent = '超分失败，可重试'; variants.append(failed);
       }
       copy.append(variants);
     }
@@ -1227,7 +1253,11 @@ function openTaskMenu(job, trigger) {
   const actions = [
     { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
     { label: "下载原片", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.original_video || job.result.video); link.download = ""; link.click(); } },
-    { label: "下载超分视频", disabled: !job.result?.upscaled_video, run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.upscaled_video); link.download = ""; link.click(); } },
+    job.result?.upscaled_video
+      ? { label: "下载超分视频", run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.upscaled_video); link.download = ""; link.click(); } }
+      : { label: job.upscaleStatus === 'running' ? "超分生成中…" : "生成超分视频",
+          disabled: job.status !== 'done' || !job.result?.video || job.upscaleStatus === 'running',
+          run: async () => { await requestCloneUpscale(job); toast('已提交超分处理'); } },
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { if (job.cloud) window.parent.postMessage({type:'clone-cloud-cancel',taskId:job.id},'*'); else await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
       : { label: "重新生成", run: () => restoreGeneration(job) },

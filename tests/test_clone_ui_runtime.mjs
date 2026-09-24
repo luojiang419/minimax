@@ -23,6 +23,7 @@ function boot(settings = {}, storage = new Map()) {
         contains(name) { return classes.has(name); },
       },
       append() {}, replaceChildren() {}, querySelectorAll: () => [],
+      getBoundingClientRect() { return {right: 300, bottom: 100, width: 150, height: 120}; },
       addEventListener(name, fn) { this.listeners[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
       getAttribute(name) { return this[name] ?? null; },
@@ -47,10 +48,11 @@ function boot(settings = {}, storage = new Map()) {
   const parent = { postMessage(message) { parentMessages.push(message); } };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
+    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: () => [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
     HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
-    Option: function () {}, setTimeout: (fn) => timers.push(fn), setInterval: (fn) => timers.push(fn), clearTimeout() {},
+    Option: function () {}, crypto: {randomUUID: () => 'upscale-nonce'},
+    setTimeout: (fn) => timers.push(fn), setInterval: (fn) => timers.push(fn), clearTimeout() {},
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetch: async (url, options = {}) => {
       requests.push(url);
@@ -275,6 +277,61 @@ test("克隆中心右上角随工作台余额与引擎状态更新", async () =>
   assert.equal(badge.textContent, "优云智算可用积分 600");
   send({type: "cloud-h3-balance", visible: false});
   assert.equal(badge.hidden, true);
+});
+
+test("克隆任务无超分时可补生成，处理中防重复，完成后提供下载", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({kind: "generate", status: "done", result: {video: "/outputs/local.mp4"},
+    request: {source_name: "本地原片", people: [{}]}});
+  await vm.runInContext("poll()", ui.context);
+  const menuButtons = () => {
+    vm.runInContext("openTaskMenu(generationJobs()[0], {getAttribute:()=> 'false', setAttribute(){}, getBoundingClientRect:()=>({right:300,bottom:100})})", ui.context);
+    return ui.created.filter(item => item.tagName === "button").slice(-4);
+  };
+  let buttons = menuButtons();
+  assert.equal(buttons[2].textContent, "生成超分视频");
+  assert.equal(buttons[2].disabled, false);
+  const clicked = buttons[2].listeners.click({stopPropagation() {}});
+  const message = ui.parentMessages.at(-1);
+  assert.equal(message.type, "clone-upscale");
+  assert.equal(message.taskId, "depth-test");
+  assert.equal(message.cloud, false);
+  for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {type: "clone-upscale-result", nonce: message.nonce}});
+  await clicked;
+  for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {
+    type: "cloud-h3-state", engine: "local", jobs: [], upscales: [{sourceId: "depth-test", status: "running"}],
+  }});
+  buttons = menuButtons();
+  assert.equal(buttons[2].textContent, "超分生成中…");
+  assert.equal(buttons[2].disabled, true);
+  for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {
+    type: "cloud-h3-state", engine: "local", jobs: [], upscales: [{sourceId: "depth-test", status: "done", output: "/outputs/local-2x.mp4"}],
+  }});
+  buttons = menuButtons();
+  assert.equal(buttons[2].textContent, "下载超分视频");
+  assert.equal(vm.runInContext("generationJobs()[0].result.upscaled_video", ui.context), "/outputs/local-2x.mp4");
+  const cloud = {id: "cloud-clone", kind: "generate", cloud: true, status: "done", created_at: 1790181293,
+    request: {source_name: "云端参考视频", people: [{}]}, result: {video: "https://example.com/cloud.mp4"}};
+  const sendCloud = (record) => {
+    for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {
+      type: "cloud-h3-state", engine: "compshare_h3", jobs: [cloud], upscales: record ? [record] : [],
+    }});
+  };
+  sendCloud({sourceId: "cloud-clone", status: "failed", error: "上次超分失败"});
+  buttons = menuButtons();
+  assert.equal(buttons[2].textContent, "生成超分视频");
+  assert.equal(buttons[2].disabled, false);
+  const cloudClicked = buttons[2].listeners.click({stopPropagation() {}});
+  const cloudMessage = ui.parentMessages.at(-1);
+  assert.equal(cloudMessage.taskId, "cloud-clone");
+  assert.equal(cloudMessage.cloud, true);
+  for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {type: "clone-upscale-result", nonce: cloudMessage.nonce}});
+  await cloudClicked;
+  sendCloud({sourceId: "cloud-clone", status: "done", url: "http://127.0.0.1:7860/outputs/cloud-2x.mp4"});
+  buttons = menuButtons();
+  assert.equal(buttons[2].textContent, "下载超分视频");
+  assert.equal(vm.runInContext("generationJobs()[0].result.upscaled_video", ui.context), "http://127.0.0.1:7860/outputs/cloud-2x.mp4");
 });
 
 test("云端排队任务可打开耗时进度，完成状态自动切换到结果", async () => {

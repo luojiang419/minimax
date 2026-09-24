@@ -150,8 +150,14 @@ async function connectCloneFrame() {
     runtime.cloneConnecting=false;
   }
 }
+const runningUpscales = new Set();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
+    upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
+      status:record.status === 'running' && !runningUpscales.has(record.sourceId) ? 'failed' : record.status,
+      output:record.output,
+      url:record.status === 'done' && record.path ? localWorkUrl({localPath:record.path,output:record.output}) : '',
+      error:record.status === 'running' && !runningUpscales.has(record.sourceId) ? '上次超分未完成，可重试' : record.error || ''})),
     jobs:savedCloudTasks().filter(row => row.clone).map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
       resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : row.status === 'failed' ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
@@ -196,6 +202,23 @@ window.addEventListener('message', async event => {
   if (event.data?.type === 'clone-cloud-cancel') {
     try { await invoke('cloud_h3_cancel', {taskId:event.data.taskId}); await loadTasks(); }
     catch (error) { notifyError(error); }
+    return;
+  }
+  if (event.data?.type === 'clone-upscale') {
+    const {nonce,taskId,cloud} = event.data;
+    try {
+      let job;
+      if (cloud) {
+        job = savedCloudTasks().find(row => row.id === taskId && row.clone);
+      } else {
+        job = await api(`/api/clone/tasks/${encodeURIComponent(taskId)}`);
+        if (job.kind !== 'generate' || job.status !== 'done') throw new Error('原片尚未生成，无法超分');
+        job = {id:job.id,output:job.result?.original_video || job.result?.video,cloud:false};
+      }
+      if (!job?.output || (cloud && job.status !== 'done')) throw new Error('原片尚未生成，无法超分');
+      event.source.postMessage({type:'clone-upscale-result',nonce}, '*');
+      upscaleWork(job).catch(notifyError);
+    } catch (error) { event.source.postMessage({type:'clone-upscale-result',nonce,error:String(error)}, '*'); }
     return;
   }
   if (event.data?.type !== 'clone-cloud-submit') return;
@@ -395,18 +418,18 @@ async function applyConfig() {
   renderEngineControls();
 }
 
-const runningUpscales = new Set();
 async function upscaleWork(job) {
   if (runningUpscales.has(job.id) || !job.output) return;
-  if (!(await ensureAuxRuntime())) {
-    saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
-    return;
-  }
   runningUpscales.add(job.id);
   saveUpscaleRecord({sourceId:job.id,status:'running',createdAt:Date.now()});
+  sendCloneState();
   runtime.taskSignature = '';
   loadTasks().catch(() => {});
   try {
+    if (!(await ensureAuxRuntime())) {
+      saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
+      return;
+    }
     let sourceFilename = job.cloud ? job.filename : decodeURIComponent(job.output.split('/').pop());
     if (job.cloud && job.output.startsWith('https://')) {
       const localPath = await invoke('cloud_h3_download', {taskId:job.id,url:job.output,filename:job.filename || null});
@@ -425,6 +448,7 @@ async function upscaleWork(job) {
     notifyError(error);
   } finally {
     runningUpscales.delete(job.id);
+    sendCloneState();
     runtime.taskSignature = '';
     loadTasks().catch(() => {});
   }

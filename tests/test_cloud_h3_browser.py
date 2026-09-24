@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import sync_playwright
 
 BRIDGE = """<script>
-window.__engine = 'local'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__serviceRunning=false; window.__commands=[];
+window.__engine = 'local'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__upscaleSource = null; window.__serviceRunning=false; window.__commands=[];
 window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   window.__commands.push(command);
   if (command === 'get_panel_settings' || command === 'set_generation_engine') {
@@ -23,7 +23,7 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:window.__cloudDone ? 'succeeded' : 'moderating',estimated_remaining_seconds:window.__cloudDone ? 0 : 60,content:window.__cloudDone ? {url:'https://example.com/original.mp4'} : {}}};
   if (command === 'cloud_h3_download') return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4';
   if (command === 'aux_runtime_available') return true;
-  if (command === 'upscale_video') { window.__upscaled=true; return {path:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001-2x.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001-2x.mp4',name:'优云H3-000001-LWai-20260923-220001-2x.mp4'}; }
+  if (command === 'upscale_video') { window.__upscaled=true; window.__upscaleSource=args.sourceFilename; const name=args.sourceFilename.replace(/\\.mp4$/,'-2x.mp4'); return {path:'C:/test/outputs/web/'+name,output:'/outputs/'+name,name}; }
   if (command === 'start_aux_service') {window.__serviceRunning=true; return {status:{running:true,message:'辅助 API 已启动'}};}
   if (command === 'service_status') return {running:window.__serviceRunning,message:window.__serviceRunning ? '辅助 API 已启动' : '本地服务未运行'};
   if (command === 'list_local_works') {
@@ -119,6 +119,53 @@ def test_cloud_without_local_service():
             page.locator('.performance-engine').select_option('local')
             assert clone_points.is_hidden()
             assert 'request_comfy_start' not in page.evaluate('window.__commands')
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_clone_context_menu_generates_missing_upscale():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    source_name = '本地H3-000001-LWai-20260924-120000.mp4'
+    task = {
+        'id': 'local-clone-001', 'kind': 'generate', 'status': 'done', 'created_at': 1790181293,
+        'request': {'source_name': '参考视频.mp4', 'people': [{}], 'upscale': False},
+        'result': {'video': f'/outputs/{source_name}', 'original_video': f'/outputs/{source_name}'},
+    }
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1280, 'height': 820})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+
+            def clone_api(route):
+                url = route.request.url
+                if '/config' in url:
+                    route.fulfill(json={
+                        'resolutions': ['0.2MP 16:9 - 608x352'],
+                        'settings': {'depth_mode': 'portrait', 'depth_model': 'small',
+                                     'resolution': '0.2MP 16:9 - 608x352', 'upscale': False,
+                                     'steps': 12, 'seed': ''},
+                        'models': {}, 'depth_models': [],
+                    })
+                elif '/tasks/local-clone-001' in url:
+                    route.fulfill(json=task)
+                else:
+                    route.fulfill(json={'items': [task], 'paused': False})
+
+            page.route('http://127.0.0.1:7860/api/clone/**', clone_api)
+            page.goto(f'http://127.0.0.1:{server.server_port}')
+            page.locator('.dock [data-target="clone"]').click()
+            frame = page.frame_locator('.clone-center-frame')
+            frame.locator('.job-menu-trigger').click()
+            frame.get_by_role('menuitem', name='生成超分视频').click()
+            page.wait_for_function(f"window.__upscaleSource === '{source_name}'")
+            frame.locator('.job-variants button').filter(has_text='2× 超分').wait_for()
+            frame.locator('.job-menu-trigger').click()
+            assert frame.get_by_role('menuitem', name='下载超分视频').is_visible()
             assert not errors, errors
             browser.close()
     finally:

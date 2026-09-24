@@ -63,6 +63,11 @@ window.addEventListener('message', event => {
       else { processing.hidden = true; processing.classList.remove('cloud-active'); }
     }
   }
+  if (data.type === 'cloud-h3-balance') {
+    const badge = $('cloudPoints');
+    badge.hidden = !data.visible;
+    if (typeof data.label === 'string') badge.textContent = data.label;
+  }
   if (data.type === 'clone-cloud-submit-result') {
     const pending = cloudPending.get(data.nonce);
     if (!pending) return;

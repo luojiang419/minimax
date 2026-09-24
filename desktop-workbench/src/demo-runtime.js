@@ -192,7 +192,7 @@ window.addEventListener('message', async event => {
     runtime.cloneResultPlaybackAvailable = Boolean(event.data.available);
     return;
   }
-  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false; sendCloneState(); return; }
+  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false; sendCloneState(); updateCloudPointBadges(); return; }
   if (event.data?.type === 'clone-cloud-cancel') {
     try { await invoke('cloud_h3_cancel', {taskId:event.data.taskId}); await loadTasks(); }
     catch (error) { notifyError(error); }
@@ -1859,6 +1859,8 @@ function bindRemainingSettings() {
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
 function updateCloudPointBadges(label) {
   qsa('.cloud-points').forEach(badge => { badge.hidden = !isCloud(); if (label) badge.textContent = label; });
+  qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-balance',visible:isCloud(),
+    label:qs('.cloud-points')?.textContent || '优云智算积分 --'}, '*');
 }
 async function refreshCloudBalance(force = false) {
   if (!isCloud() && !force) return;

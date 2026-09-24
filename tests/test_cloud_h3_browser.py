@@ -109,6 +109,15 @@ def test_cloud_without_local_service():
             page.wait_for_function("document.querySelectorAll('.works-grid .work-card').length === 2")
             page.locator('.dock [data-target="clone"]').click()
             page.wait_for_function("window.__commands.includes('start_aux_service')")
+            clone_points = page.frame_locator('.clone-center-frame').locator('#cloudPoints')
+            clone_points.wait_for(state='visible')
+            assert clone_points.inner_text() == '优云智算可用积分 850'
+            clone_heading = page.frame_locator('.clone-center-frame').locator('.pagehead h1')
+            assert clone_points.bounding_box()['x'] > clone_heading.bounding_box()['x']
+            page.locator('.dock [data-target="settings"]').click()
+            page.locator('[data-setting="performance"]').click()
+            page.locator('.performance-engine').select_option('local')
+            assert clone_points.is_hidden()
             assert 'request_comfy_start' not in page.evaluate('window.__commands')
             assert not errors, errors
             browser.close()

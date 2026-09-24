@@ -262,6 +262,21 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(vm.runInContext("payload().upscale", ui.context), false);
 });
 
+test("克隆中心右上角随工作台余额与引擎状态更新", async () => {
+  const ui = boot();
+  const badge = ui.elements.get("cloudPoints");
+  const send = (data) => {
+    for (const listener of ui.windowListeners.message) listener({source: ui.parent, data});
+  };
+  send({type: "cloud-h3-balance", visible: true, label: "优云智算可用积分 850"});
+  assert.equal(badge.hidden, false);
+  assert.equal(badge.textContent, "优云智算可用积分 850");
+  send({type: "cloud-h3-balance", visible: true, label: "优云智算可用积分 600"});
+  assert.equal(badge.textContent, "优云智算可用积分 600");
+  send({type: "cloud-h3-balance", visible: false});
+  assert.equal(badge.hidden, true);
+});
+
 test("云端排队任务可打开耗时进度，完成状态自动切换到结果", async () => {
   const ui = boot();
   await new Promise(setImmediate);

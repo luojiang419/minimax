@@ -1,5 +1,8 @@
-export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
-export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
+// 优云 H3 当前在工作台中使用固定的、已确认的低积分规格。所有调用方都经由
+// buildCloudPayload 归一化，避免本地预设或 iframe 状态意外升级到 2K。
+export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
+export const CLOUD_RESOLUTIONS = [CLOUD_SPEC.resolution];
+export const CLOUD_RATIOS = [CLOUD_SPEC.ratio];
 const TASKS_KEY = 'minimax-cloud-h3-tasks';
 function persistTasks(rows) {
   localStorage.setItem(TASKS_KEY, JSON.stringify(rows));
@@ -7,16 +10,11 @@ function persistTasks(rows) {
 }
 
 export function cloudOptions() {
-  return CLOUD_RESOLUTIONS.flatMap(resolution => CLOUD_RATIOS.map(ratio => ({ value: `${resolution}|${ratio}`, label: `${resolution} · ${ratio}` })));
+  return [{ value: `${CLOUD_SPEC.resolution}|${CLOUD_SPEC.ratio}`, label: `${CLOUD_SPEC.resolution} · ${CLOUD_SPEC.ratio} · ${CLOUD_SPEC.duration} 秒` }];
 }
 
-export function mapLocalResolution(value) {
-  const name = String(value || '');
-  const ratio = CLOUD_RATIOS.find(item => name.includes(` ${item} `)) || (name.startsWith('Square') ? '1:1' : '16:9');
-  const dims = name.match(/(\d+)x(\d+)/);
-  const shorter = dims ? Math.min(Number(dims[1]), Number(dims[2])) : 768;
-  const resolution = shorter <= 480 ? '480P' : shorter <= 768 ? '768P' : shorter <= 1080 ? '1080P' : shorter <= 1440 ? '2K' : '4K';
-  return `${resolution}|${ratio}`;
+export function mapLocalResolution() {
+  return `${CLOUD_SPEC.resolution}|${CLOUD_SPEC.ratio}`;
 }
 
 export function cloudSpec(value) {
@@ -35,11 +33,12 @@ export function fileDataUrl(file) {
 }
 
 export async function buildCloudPayload({prompt, resolution, duration, mode, references = [], frames = {}}) {
-  const seconds = Number(duration);
-  if (!Number.isInteger(seconds) || seconds < 4 || seconds > 30) throw new Error('优云智算时长须为 4–30 秒的整数');
   if (!prompt.trim()) throw new Error('请输入提示词');
   if (Array.from(prompt).length > 7000) throw new Error('提示词超过 7000 字符');
-  const spec = cloudSpec(resolution);
+  // 保留参数形状以兼容旧调用方，但不得让调用方覆盖优云固定规格。
+  void resolution;
+  void duration;
+  const spec = CLOUD_SPEC;
   const content = [{ type: 'text', text: prompt.trim() }];
   if (mode === 'references') {
     const counts = { image: 0, video: 0, audio: 0 };
@@ -63,7 +62,7 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
     }
   }
   if (JSON.stringify(content).length > 72 * 1024 * 1024) throw new Error('素材请求体超过云端 72 MiB 限制，请减少或压缩素材');
-  return {model:'MiniMax-H3',content,...spec,duration:seconds,use_context_ir:false,aigc_watermark:false};
+  return {model:'MiniMax-H3',content,...spec,duration:CLOUD_SPEC.duration,use_context_ir:false,aigc_watermark:false};
 }
 
 export function savedCloudTasks() {

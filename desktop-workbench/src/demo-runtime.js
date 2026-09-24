@@ -1,5 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
-import { cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask } from "./cloud-h3.js";
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { validateReferences } from "./references.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
@@ -24,9 +24,11 @@ function renderEngineControls() {
   const options = cloud ? cloudOptions() : (runtime.config?.resolutions || localResolutionOptions.map(item => item.value)).map(value => ({value,label:localResolutionOptions.find(item => item.value === value)?.label || value}));
   select.replaceChildren(...options.map(item => new Option(item.label, item.value)));
   select.value = options.some(item => item.value === previous) ? previous : cloud ? mapLocalResolution(previous) : (runtime.config?.defaults?.resolution || localResolutionOptions[0].value);
+  select.disabled = cloud;
   const duration = qs('.duration-input');
-  duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
-  if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4)) duration.value = '5';
+  duration.min = cloud ? String(CLOUD_SPEC.duration) : '1'; duration.max = cloud ? String(CLOUD_SPEC.duration) : '15'; duration.step = cloud ? '1' : '0.5';
+  if (cloud) duration.value = String(CLOUD_SPEC.duration);
+  duration.disabled = cloud;
   qs('.steps-input').disabled = cloud || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-acceleration','.performance-default-steps','.performance-preflight',
@@ -34,7 +36,7 @@ function renderEngineControls() {
     qs(selector).disabled = cloud;
   }
   qs('.frames-output').textContent = cloud ? '云端自动决定' : qs('.frames-output').textContent;
-  qs('.preflight-state').textContent = cloud ? '云端模式：采样步数与 Seed 由优云智算决定' : (runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查');
+  qs('.preflight-state').textContent = cloud ? '优云 H3 固定使用 480P、16:9、5 秒；生成参数不可调整' : (runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查');
   updateSpecs();
 }
 const H3_TIPS = [
@@ -171,8 +173,8 @@ async function submitCloneCloud(request) {
   files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
   let prompt = request.prompt.trim().replaceAll('trimmed depth reference', 'trimmed source reference');
   if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
-  const duration = Math.round(Number(request.duration));
-  if (duration !== Number(request.duration)) prompt += `\n云端输出为 ${duration} 秒；参考片段长 ${Number(request.duration).toFixed(2)} 秒，请等比例调整动作节奏。`;
+  const duration = CLOUD_SPEC.duration;
+  if (duration !== Math.round(Number(request.duration))) prompt += `\n云端输出固定为 ${duration} 秒；参考片段长 ${Number(request.duration).toFixed(2)} 秒，请等比例调整动作节奏。`;
   const payload = await buildCloudPayload({prompt,resolution:mapLocalResolution(request.resolution),duration,mode:'references',references:files});
   payload.use_context_ir = true;
   const result = await invoke('cloud_h3_submit', {payload});
@@ -509,6 +511,7 @@ async function submitGeneration() {
       const job = {id:response.task_id,cloud:true,mode:runtime.mode,prompt,status:'queued',output:'',
         resolution:payload.resolution,ratio:payload.ratio,duration:payload.duration,created_at:Date.now()/1000};
       saveCloudTask(job);
+      sendCloneState();
       runtime.currentJob = job.id;
       setPreview('任务已排队', `云端任务 ${job.id.slice(0, 8)}`, 0, {loading:true,jobId:job.id});
       refreshCloudBalance().catch(() => {});

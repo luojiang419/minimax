@@ -38,10 +38,12 @@ function boot(settings = {}, storage = new Map()) {
   const requests = [];
   const posts = [];
   const created = [];
+  const windowListeners = {};
+  const parent = { postMessage() {} };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
     document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener() {} },
-    window: { addEventListener() {} }, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
+    window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetch: async (url, options = {}) => {
@@ -54,7 +56,7 @@ function boot(settings = {}, storage = new Map()) {
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, posts, created, storage, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, overlay, timers, requests, posts, created, storage, parent, windowListeners, setTask: (next) => { task = { ...task, ...next }; } };
 }
 
 test("生成任务首次折叠，用户展开或收起后跨页面实例保留选择", async () => {
@@ -192,6 +194,21 @@ test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数�
   assert.equal(ui.elements.get("upscale").checked, true);
   assert.equal(ui.elements.get("personMask").checked, false);
   assert.equal(typeof ui.elements.get("personMask").onchange, "function");
+});
+
+test("优云引擎同步任务队列并锁定生成参数", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  for (const listener of ui.windowListeners.message) listener({source: ui.context.parent, data: {
+    type: "cloud-h3-state", engine: "compshare_h3", jobs: [{
+      id: "cloud-clone", kind: "generate", cloud: true, status: "queued", percent: 0,
+      request: {people: [{}]}, message: "预计剩余 60 秒",
+    }],
+  }});
+  assert.equal(ui.elements.get("parametersToggle").disabled, true);
+  assert.equal(ui.elements.get("generationParameters").hidden, true);
+  assert.equal(vm.runInContext('cloudJobs[0].id', ui.context), "cloud-clone");
+  assert.equal(String(ui.elements.get("queueCount").textContent), "1");
 });
 
 test("完整初始化后深度进度与详细消息持续更新，完成和失败均恢复操作", async () => {

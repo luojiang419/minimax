@@ -129,13 +129,9 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
 
 fn validate_payload(payload: &Value) -> Result<(), String> {
     if payload["model"] != "MiniMax-H3" { return Err("不支持的云端模型".into()); }
-    let duration = payload["duration"].as_u64().ok_or("云端时长必须为整数秒")?;
-    if !(4..=30).contains(&duration) { return Err("云端时长必须为 4–30 秒".into()); }
-    if !["480P", "768P", "1080P", "2K", "4K"].contains(&payload["resolution"].as_str().unwrap_or("")) {
-        return Err("云端分辨率无效".into());
-    }
-    if !["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"].contains(&payload["ratio"].as_str().unwrap_or("")) {
-        return Err("云端画幅无效".into());
+    if payload["duration"].as_u64() != Some(5) { return Err("优云智算 H3 固定使用 5 秒时长".into()); }
+    if payload["resolution"].as_str() != Some("480P") || payload["ratio"].as_str() != Some("16:9") {
+        return Err("优云智算 H3 固定使用 480P、16:9，不能提交 2K 或其他规格".into());
     }
     let content = payload["content"].as_array().ok_or("缺少生成内容")?;
     if content.is_empty() { return Err("缺少生成内容".into()); }
@@ -168,10 +164,10 @@ mod tests {
     use super::*;
     #[test]
     fn validates_reference_payload() {
-        let payload = json!({"model":"MiniMax-H3","duration":5,"resolution":"768P","ratio":"16:9","content":[{"type":"text","text":"hello"},{"type":"video_url","role":"reference_video","video_url":{"url":"data:video/mp4;base64,AAAA"}}]});
+        let payload = json!({"model":"MiniMax-H3","duration":5,"resolution":"480P","ratio":"16:9","content":[{"type":"text","text":"hello"},{"type":"video_url","role":"reference_video","video_url":{"url":"data:video/mp4;base64,AAAA"}}]});
         assert!(validate_payload(&payload).is_ok());
         let mut invalid = payload;
-        invalid["duration"] = json!(3);
+        invalid["resolution"] = json!("2K");
         assert!(validate_payload(&invalid).is_err());
     }
 }

@@ -77,20 +77,20 @@ def test_cloud_without_local_service():
             page.wait_for_function("!document.querySelector('[data-page=settings] .cloud-points').hidden && document.querySelector('[data-page=settings] .cloud-points').textContent.includes('850')")
             assert page.locator('.steps-input').is_disabled()
             assert page.locator('.seed-input').is_disabled()
-            assert page.locator('.resolution-select option').count() == 30
+            assert page.locator('.resolution-select option').count() == 1
+            assert page.locator('.resolution-select').is_disabled()
+            assert page.locator('.duration-input').is_disabled()
             assert page.locator('[data-page="settings"] .cloud-points').is_visible()
             output = ROOT / '.tmp/cloud-h3-settings.png'
             output.parent.mkdir(exist_ok=True)
             page.screenshot(path=str(output))
             page.locator('.dock [data-target="workbench"]').click()
             page.locator('.work-prompt').fill('一只猫在海边奔跑')
-            page.locator('.duration-input').fill('5')
-            page.locator('.resolution-select').select_option('768P|16:9')
             page.locator('.generate').click()
             page.wait_for_function('window.__submitted !== null')
             payload = page.evaluate('window.__submitted')
             assert payload['model'] == 'MiniMax-H3'
-            assert payload['resolution'] == '768P'
+            assert payload['resolution'] == '480P'
             assert payload['duration'] == 5
             assert payload['ratio'] == '16:9'
             assert payload['content'] == [{'type': 'text', 'text': '一只猫在海边奔跑'}]

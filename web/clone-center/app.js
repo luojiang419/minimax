@@ -24,6 +24,16 @@ const API = location.hostname === "127.0.0.1" && location.port === "7860"
 let generationEngine = 'local';
 let cloudJobs = [];
 const cloudPending = new Map();
+function syncEngineControls() {
+  const cloud = generationEngine === 'compshare_h3';
+  const toggle = $('parametersToggle');
+  toggle.disabled = cloud;
+  toggle.title = cloud ? '优云智算 H3 使用固定生成参数' : '';
+  if (cloud) {
+    $('generationParameters').hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+}
 window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
   const data = event.data || {};
@@ -32,6 +42,7 @@ window.addEventListener('message', event => {
     cloudJobs = data.jobs || [];
     $('steps').disabled = generationEngine !== 'local';
     $('seed').disabled = generationEngine !== 'local';
+    syncEngineControls();
     renderQueue(); update();
   }
   if (data.type === 'clone-cloud-submit-result') {

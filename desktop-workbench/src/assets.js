@@ -1,4 +1,4 @@
-import { referenceEntries, remapReferences, ReferenceMenu } from "./references.js";
+import { assetManifest, referenceEntries, remapReferences, ReferenceMenu } from "./references.js";
 
 export function appendAssetFiles(body, mode, references, frames) {
   const append = (field, file) => body.append(field, file, file.name.replace(/\.jfif$/i, ".jpg"));
@@ -23,7 +23,7 @@ export class AssetPicker {
     this.onMode = onMode;
     this.onChange = onChange;
     this.grid = root.querySelector(".asset-grid");
-    this.referenceMenu = new ReferenceMenu(root, () => this.mode === "references" ? referenceEntries(this.references) : Object.entries(this.frames).filter(([, item]) => item).map(([role, item]) => ({...item, label:role === "first_frame" ? "首帧" : "尾帧", tag:role === "first_frame" ? "首帧" : "尾帧"})));
+    this.referenceMenu = new ReferenceMenu(root, () => this.mode === "references" ? referenceEntries(this.references) : assetManifest("keyframes", [], this.frames).map(item => ({...item, file:{name:item.name}, label:item.role === "first_frame" ? "首帧" : "尾帧"})));
     this.input = document.createElement("input");
     this.input.type = "file";
     this.input.className = "asset-file-input";
@@ -166,7 +166,7 @@ export class AssetPicker {
     if (this.dragging) return;
     const current = referenceEntries(this.references);
     const prompt = this.root.querySelector(".work-prompt");
-    const updated = remapReferences(prompt.value, this.previousEntries, current);
+    const updated = this.mode === 'references' ? remapReferences(prompt.value, this.previousEntries, current) : prompt.value;
     this.previousEntries = current;
     if (updated !== prompt.value) {
       const start = prompt.selectionStart, end = prompt.selectionEnd;

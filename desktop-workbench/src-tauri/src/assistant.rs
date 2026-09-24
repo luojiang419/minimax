@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -36,6 +36,21 @@ pub struct AssistantImage {
     tag: String,
     name: String,
     data_url: String,
+    #[serde(default)]
+    time_seconds: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantAsset {
+    id: String,
+    tag: String,
+    kind: String,
+    name: String,
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(default)]
+    duration: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +66,16 @@ pub struct OptimizeRequest {
     assets: String,
     #[serde(default)]
     images: Vec<AssistantImage>,
+    #[serde(default)]
+    video_frames: Vec<AssistantImage>,
+    #[serde(default)]
+    manifest: Vec<AssistantAsset>,
+}
+
+#[derive(Serialize)]
+pub struct OptimizeResult {
+    prompt: String,
+    plan: Value,
 }
 
 fn extract_text(value: &Value, responses: bool) -> Result<String, String> {
@@ -103,17 +128,98 @@ fn required_sections(mode: &str) -> &'static [&'static str] {
     }
 }
 
+fn media_tags(text: &str) -> Vec<String> {
+    text.split('<').skip(1).filter_map(|part| {
+        let inside = part.split_once('>')?.0;
+        let (kind, number) = inside.split_once(' ')?;
+        if !["Picture", "Video", "Audio"].contains(&kind) || number.parse::<usize>().ok()? == 0 { return None; }
+        Some(format!("<{inside}>"))
+    }).collect()
+}
+
+fn subject_tags(text: &str) -> Vec<String> {
+    let mut tags = Vec::new();
+    for part in text.split("<Subject ").skip(1) {
+        if let Some(number) = part.split_once('>').and_then(|(number,_)| number.parse::<usize>().ok()) {
+            let tag = format!("<Subject {number}>");
+            if !tags.contains(&tag) { tags.push(tag); }
+        }
+    }
+    tags
+}
+
 fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
     let mut issues = Vec::new();
     if character_count(text) > H3_PROMPT_MAX_CHARS { issues.push(format!("长度为 {}，超过 {} 字符",character_count(text),H3_PROMPT_MAX_CHARS)); }
-    let lower = text.to_lowercase();
-    let missing_sections = required_sections(&request.mode).iter().filter(|field| !lower.contains(&field.to_lowercase())).copied().collect::<Vec<_>>();
+    let sections = required_sections(&request.mode);
+    let header_positions = sections.iter().map(|field| text.lines().enumerate().filter_map(|(index,line)| line.starts_with(field).then_some(index)).collect::<Vec<_>>()).collect::<Vec<_>>();
+    let missing_sections = sections.iter().zip(&header_positions).filter_map(|(field,positions)| positions.is_empty().then_some(*field)).collect::<Vec<_>>();
     if !missing_sections.is_empty() { issues.push(format!("缺少 H3 字段：{}",missing_sections.join("、"))); }
-    let missing_images = (1..=request.images.len()).filter(|number| !picture_mentioned(text,*number)).map(|number|format!("<Picture {number}>")).collect::<Vec<_>>();
-    if !missing_images.is_empty() { issues.push(format!("缺少图片引用：{}",missing_images.join("、"))); }
+    if header_positions.iter().any(|positions| positions.len() > 1) || header_positions.iter().all(|positions| positions.len() == 1) && header_positions.windows(2).any(|pair| pair[0][0] >= pair[1][0]) {
+        issues.push("H3 字段重复或顺序错误".into());
+    }
+    let missing_images = if request.manifest.is_empty() {
+        (1..=request.images.len()).filter(|number| !picture_mentioned(text,*number)).map(|number|format!("<Picture {number}>")).collect::<Vec<_>>()
+    } else { request.manifest.iter().filter(|asset| !text.contains(&asset.tag)).map(|asset|asset.tag.clone()).collect::<Vec<_>>() };
+    if !missing_images.is_empty() { issues.push(format!("缺少{}引用：{}",if request.manifest.is_empty() {"图片"} else {"素材"},missing_images.join("、"))); }
+    if !request.manifest.is_empty() {
+        for tag in media_tags(text) {
+            if !request.manifest.iter().any(|asset|asset.tag == tag) { issues.push(format!("引用 {tag} 没有对应素材")); }
+        }
+        if request.mode != "references" {
+            let first = request.manifest.iter().any(|asset|asset.role.as_deref() == Some("first_frame"));
+            let last = request.manifest.iter().any(|asset|asset.role.as_deref() == Some("last_frame"));
+            if first && !last && !text.trim_start().starts_with("For the target video, at 0.00 seconds into the target video, <Picture 1>") {
+                issues.push("缺少首帧对齐指令".into());
+            }
+            if last && (!text.trim_start().starts_with("How the reference pictures align with the target video") || !text.contains(&format!("{:.2}-second mark",request.duration))) {
+                issues.push("缺少正确的尾帧对齐指令".into());
+            }
+        }
+    }
+    if request.mode == "references" {
+        let definitions = text.split("summary:").next().unwrap_or("");
+        if request.manifest.iter().any(|asset|asset.kind != "Audio") && subject_tags(text).is_empty() { issues.push("多参考提示词未归纳 <Subject 1> 可见主体".into()); }
+        let summary = text.split("summary:").nth(1).unwrap_or("").split("retention_analysis:").next().unwrap_or("").trim_start();
+        if !["reference generation","keyframe completion","video editing","video continuation","audio reuse","audio reference"].iter().any(|kind|summary.starts_with(&format!("[{kind}"))) {
+            issues.push("summary 缺少 H3 任务类型".into());
+        }
+        let retention = text.split("retention_analysis:").nth(1).unwrap_or("").split("detailed_description:").next().unwrap_or("");
+        for tag in subject_tags(text) {
+            if !definitions.contains(&tag) || !retention.contains(&tag) {
+                issues.push(format!("{tag} 缺少定义或保留关系"));
+            }
+        }
+    }
+    let timeline_key = if request.mode == "references" {"detailed_description:"} else {"integrated_multimodal_description:"};
+    let timeline = text.split(timeline_key).nth(1).unwrap_or("").split("overall_soundscape:").next().unwrap_or("");
+    if !timeline.contains("[Shot 1]") { issues.push("缺少 [Shot 1] 时间线".into()); }
+    let mut previous_time = 0.0;
+    for (index, part) in timeline.split("[Shot ").skip(1).enumerate() {
+        let Some((number,description)) = part.split_once(']') else { issues.push("镜头标记不完整".into()); break; };
+        if number.parse::<usize>().ok() != Some(index+1) { issues.push("镜头编号不连续".into()); break; }
+        let description = description.trim_start();
+        if index == 0 {
+            if description.starts_with("At ") { issues.push("首镜不应添加切镜时间".into()); }
+        } else {
+            let timestamp = description.strip_prefix("At ").and_then(|value|value.get(..9));
+            let time = timestamp.and_then(|value| { let (mm,rest)=value.split_once(':')?; let (ss,ms)=rest.split_once('.')?; Some(mm.parse::<f64>().ok()? * 60.0 + ss.parse::<f64>().ok()? + ms.parse::<f64>().ok()? / 1000.0) });
+            match time {
+                Some(seconds) if seconds > previous_time && seconds < request.duration => previous_time = seconds,
+                _ => { issues.push("切镜时间无效或超出总时长".into()); break; }
+            }
+        }
+    }
     if !has_explicit_static_request(&request.prompt) && has_explicit_static_request(text) { issues.push("包含静止机位，但用户未要求固定镜头".into()); }
     if !has_explicit_static_request(&request.prompt) && !has_dynamic_direction(text) { issues.push("缺少可执行的主导运镜或连续动作节拍".into()); }
     issues
+}
+
+fn plan_prompt_issues(text: &str, plan: &Value) -> Vec<String> {
+    plan.get("subjects").and_then(Value::as_array).into_iter().flatten().filter_map(|subject| {
+        let label = subject.get("label").and_then(Value::as_str)?;
+        (!text.contains(label)).then(|| format!("引用规划中的 {label} 未出现在最终提示词"))
+    }).collect()
 }
 
 fn text_only_body(request: &OptimizeRequest, responses: bool, system: &str, input: &str) -> Value {
@@ -141,6 +247,10 @@ fn multimodal_body(request: &OptimizeRequest, responses: bool, system: &str, inp
             content.push(json!({"type":"input_text","text":format!("{}：{}。请先分析这张实际图片，再继续处理下一张。",image.tag,image.name)}));
             content.push(json!({"type":"input_image","image_url":image.data_url}));
         }
+        for frame in &request.video_frames {
+            content.push(json!({"type":"input_text","text":format!("{}：{} 在 {:.2} 秒的实际抽帧。只根据抽帧和时间顺序判断可见动作，不要声称已经听到音轨。",frame.tag,frame.name,frame.time_seconds.unwrap_or(0.0))}));
+            content.push(json!({"type":"input_image","image_url":frame.data_url}));
+        }
         json!({"model":request.model,"instructions":system,"input":[{"role":"user","content":content}]})
     } else {
         let mut content = vec![json!({"type":"text","text":input})];
@@ -148,19 +258,81 @@ fn multimodal_body(request: &OptimizeRequest, responses: bool, system: &str, inp
             content.push(json!({"type":"text","text":format!("{}：{}。请先分析这张实际图片，再继续处理下一张。",image.tag,image.name)}));
             content.push(json!({"type":"image_url","image_url":{"url":image.data_url}}));
         }
+        for frame in &request.video_frames {
+            content.push(json!({"type":"text","text":format!("{}：{} 在 {:.2} 秒的实际抽帧。只根据抽帧和时间顺序判断可见动作，不要声称已经听到音轨。",frame.tag,frame.name,frame.time_seconds.unwrap_or(0.0))}));
+            content.push(json!({"type":"image_url","image_url":{"url":frame.data_url}}));
+        }
         json!({"model":request.model,"messages":[{"role":"system","content":system},{"role":"user","content":content}]})
     }
 }
 
-fn optimize(request: OptimizeRequest) -> Result<String, String> {
+fn parse_reference_plan(raw: &str, request: &OptimizeRequest) -> Result<Value, String> {
+    let start = raw.find('{').ok_or("引用规划未返回 JSON 对象")?;
+    let end = raw.rfind('}').ok_or("引用规划 JSON 不完整")?;
+    let plan: Value = serde_json::from_str(&raw[start..=end]).map_err(|_| "引用规划 JSON 格式无效，请换用支持视觉理解的模型重试")?;
+    let roles = plan.get("asset_roles").and_then(Value::as_array).ok_or("引用规划缺少 asset_roles")?;
+    for asset in &request.manifest {
+        let matching = roles.iter().filter(|row| row.get("tag").and_then(Value::as_str) == Some(asset.tag.as_str())).collect::<Vec<_>>();
+        if matching.len() != 1 {
+            return Err(format!("引用规划未明确 {} 的唯一用途，请补充素材说明后重试", asset.tag));
+        }
+        if matching[0].get("role").and_then(Value::as_str).unwrap_or("").trim().is_empty() || matching[0].get("target_use").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+            return Err(format!("引用规划没有说明 {} 的具体用途", asset.tag));
+        }
+    }
+    if roles.len() != request.manifest.len() || roles.iter().any(|row| !request.manifest.iter().any(|asset| row.get("tag").and_then(Value::as_str) == Some(asset.tag.as_str()))) {
+        return Err("引用规划出现未上传素材，已停止自动编译".into());
+    }
+    let subjects = plan.get("subjects").and_then(Value::as_array).ok_or("引用规划缺少 subjects")?;
+    for (index, subject) in subjects.iter().enumerate() {
+        let label = format!("<Subject {}>",index+1);
+        if subject.get("label").and_then(Value::as_str) != Some(label.as_str()) || subject.get("identity").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+            return Err(format!("引用规划中的 {label} 缺少连续编号或身份描述"));
+        }
+        let sources = subject.get("sources").and_then(Value::as_array).ok_or("主体缺少来源素材")?;
+        if sources.iter().any(|tag| !request.manifest.iter().any(|asset| tag.as_str() == Some(asset.tag.as_str()))) {
+            return Err(format!("{label} 引用了未上传素材"));
+        }
+    }
+    if subjects.is_empty() && request.manifest.iter().any(|asset| asset.kind != "Audio") { return Err("引用规划未归纳可见主体".into()); }
+    let shots = plan.get("shot_plan").and_then(Value::as_array).ok_or("引用规划缺少 shot_plan")?;
+    let mut last = -1.0;
+    for shot in shots {
+        let start = shot.get("start_seconds").and_then(Value::as_f64).ok_or("镜头计划缺少时间")?;
+        if start <= last || start >= request.duration || shot.get("action").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+            return Err("镜头计划时间或动作无效".into());
+        }
+        last = start;
+    }
+    if shots.is_empty() || shots[0].get("start_seconds").and_then(Value::as_f64) != Some(0.0) { return Err("镜头计划必须从 0 秒开始".into()); }
+    Ok(plan)
+}
+
+fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     if request.model.trim().is_empty() { return Err("请选择优化模型".into()); }
-    if request.prompt.trim().is_empty() && request.images.is_empty() { return Err("智能创作至少需要一张图片".into()); }
+    if request.prompt.trim().is_empty() && request.images.is_empty() && request.video_frames.is_empty() { return Err("智能创作至少需要一张可解析的图片或视频".into()); }
     if request.images.len() > 9 || request.images.iter().any(|image|!image.data_url.starts_with("data:image/") || !image.data_url.contains(";base64,")) {
         return Err("参考图片数据无效或超过 9 张，请重新选择".into());
+    }
+    if request.video_frames.len() > 15 || request.video_frames.iter().any(|frame| !frame.tag.starts_with("<Video ") || !frame.data_url.starts_with("data:image/") || !frame.data_url.contains(";base64,")) {
+        return Err("视频抽帧数据无效，请重新选择参考视频".into());
     }
     let base = super::normalize_openai_base_url(&request.base_url)?;
     let responses = request.api_type == "OpenAI Responses API";
     let guide = if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
+    let plan = if request.manifest.is_empty() { Value::Null } else {
+        let planning_system = "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown：{\"asset_roles\":[{\"tag\":\"<Picture 1>\",\"role\":\"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途\",\"observed\":\"可见事实或未观察到\",\"target_use\":\"目标画面中如何使用\"}],\"subjects\":[{\"label\":\"<Subject 1>\",\"sources\":[\"<Picture 1>\"],\"identity\":\"可见身份特征与用途\"}],\"task_types\":[\"reference generation\"],\"story_goal\":\"用户目标\",\"shot_plan\":[{\"start_seconds\":0,\"action\":\"可执行动作与镜头\"}]}。asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。";
+        let planning_input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户原始需求：\n{}", request.mode, request.duration, request.assets, request.prompt);
+        let raw = request_completion(&base, &request, responses, multimodal_body(&request, responses, planning_system, &planning_input))?;
+        match parse_reference_plan(&raw, &request) {
+            Ok(plan) => plan,
+            Err(reason) => {
+                let repair_input = format!("以下 JSON 引用规划未通过检查：{reason}。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{}\n用户需求：{}\n原规划：\n{raw}",request.assets,request.prompt);
+                let repaired = request_completion(&base,&request,responses,multimodal_body(&request,responses,planning_system,&repair_input))?;
+                parse_reference_plan(&repaired,&request)?
+            }
+        }
+    };
     let creative = request.prompt.trim().is_empty();
     let task = if creative {
         "用户没有输入创意。按图片出现顺序逐张分析可见主体、动作状态、空间关系、光线和构图，推导自然的因果与过渡，创作一个连贯且有视觉亮点的短视频故事。不要把多张图写成互不相关的静态清单，也不要虚构图片无法支持的身份、对白或事实。"
@@ -169,24 +341,26 @@ fn optimize(request: OptimizeRequest) -> Result<String, String> {
     };
     let directing_plan = duration_directing_plan(request.duration,request.images.len());
     let director_rules = include_str!("../prompts/director-cn.txt");
-    let system = format!("你是 MiniMax H3 视频提示词导演与多模态图片分析器。{task} 图片按收到的顺序编号，每张图片都必须被实际分析并在最终结果中以对应的 <Picture N> 至少引用一次；不得遗漏、调换编号或声称看到了未提供的视频/音频内容。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际图片为准。不要增加用户未要求且图片不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}");
+    let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}");
     let prompt = if creative { "（空，由你根据图片序列智能创作）" } else { request.prompt.trim() };
     let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n以下图片是本次提交的真实视觉输入，顺序与 Picture 编号严格一致。",request.mode,request.duration,request.assets,prompt);
     let body = multimodal_body(&request,responses,&system,&input);
     let mut text = request_completion(&base,&request,responses,body)?;
-    let issues = prompt_issues(&text,&request);
+    let mut issues = prompt_issues(&text,&request);
+    issues.extend(plan_prompt_issues(&text,&plan));
     if !issues.is_empty() {
-        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实图片引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}");
+        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}");
         let repair_input = format!("目标时长：{} 秒。{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
         text = request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?;
     }
-    let final_issues = prompt_issues(&text,&request);
+    let mut final_issues = prompt_issues(&text,&request);
+    final_issues.extend(plan_prompt_issues(&text,&plan));
     if !final_issues.is_empty() { return Err(format!("自动解析/润色结果未通过导演质检：{}。系统未写入无效提示词，请重试。",final_issues.join("；"))); }
-    Ok(text)
+    Ok(OptimizeResult {prompt:text, plan})
 }
 
 #[tauri::command]
-pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<String, String> {
+pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     tauri::async_runtime::spawn_blocking(move ||optimize(request)).await.map_err(|e|format!("优化任务异常：{e}"))?
 }
 
@@ -229,12 +403,12 @@ mod tests {
             let body=r#"{"choices":[{"message":{"content":"integrated_multimodal_description: [Shot 1] A cat lowers its shoulders, then steps toward the window as the camera tracks left at a slow pace, finally holding on its alert gaze.\noverall_soundscape: Soft pawsteps and a quiet room tone.\nnon_diegetic_music: N/A"}}]}"#;
             write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         });
-        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猫走过".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new()}).unwrap();
-        assert!(output.contains("camera tracks left")); worker.join().unwrap();
+        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猫走过".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        assert!(output.prompt.contains("camera tracks left")); worker.join().unwrap();
     }
     #[test]
     fn builds_multimodal_payloads_for_both_protocols() {
-        let request=OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: one.jpg".into(),images:vec![AssistantImage {tag:"<Picture 1>".into(),name:"one.jpg".into(),data_url:"data:image/jpeg;base64,AAAA".into()}]};
+        let request=OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: one.jpg".into(),images:vec![AssistantImage {tag:"<Picture 1>".into(),name:"one.jpg".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:None}],video_frames:Vec::new(),manifest:Vec::new()};
         let chat=multimodal_body(&request,false,"system","input");
         assert_eq!(chat.pointer("/messages/1/content/2/type").and_then(Value::as_str),Some("image_url"));
         assert_eq!(chat.pointer("/messages/1/content/2/image_url/url").and_then(Value::as_str),Some("data:image/jpeg;base64,AAAA"));
@@ -244,8 +418,48 @@ mod tests {
         assert!(!picture_mentioned("uses <Picture 10>.",1));
     }
     #[test]
+    fn video_frames_and_reference_plan_keep_asset_bindings() {
+        let request=OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:"图1的人参考视频1动作".into(),mode:"references".into(),duration:5.0,assets:"<Picture 1> person; <Video 1> walk".into(),images:Vec::new(),
+            video_frames:vec![AssistantImage {tag:"<Video 1>".into(),name:"walk.mp4".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:Some(2.5)}],
+            manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:None,duration:None},
+                AssistantAsset {id:"v".into(),tag:"<Video 1>".into(),kind:"Video".into(),name:"walk.mp4".into(),role:None,duration:Some(5.0)}]};
+        let body=multimodal_body(&request,true,"system","input");
+        assert!(body.pointer("/input/0/content/1/text").and_then(Value::as_str).unwrap().contains("2.50 秒"));
+        assert_eq!(body.pointer("/input/0/content/2/type").and_then(Value::as_str),Some("input_image"));
+        let plan=r#"{"asset_roles":[{"tag":"<Picture 1>","role":"identity","target_use":"face"},{"tag":"<Video 1>","role":"motion","target_use":"walking"}],"subjects":[{"label":"<Subject 1>","identity":"the walker","sources":["<Picture 1>","<Video 1>"]}],"shot_plan":[{"start_seconds":0,"action":"walk"}]}"#;
+        assert!(parse_reference_plan(plan,&request).is_ok());
+        assert!(parse_reference_plan(r#"{"asset_roles":[{"tag":"<Picture 1>"}]}"#,&request).is_err());
+        assert!(parse_reference_plan(r#"{"asset_roles":[{"tag":"<Picture 1>"},{"tag":"<Video 2>"}]}"#,&request).is_err());
+    }
+    #[test]
+    fn reference_optimization_plans_before_writing_h3_prompt() {
+        use std::io::{Read,Write};
+        let server=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address=server.local_addr().unwrap();
+        let worker=std::thread::spawn(move || {
+            let responses=[
+                r#"{"asset_roles":[{"tag":"<Picture 1>","role":"identity","target_use":"cat appearance"}],"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"black cat"}],"shot_plan":[{"start_seconds":0,"action":"walk toward window"}]}"#,
+                "subject_definitions:\n<Subject 1> is the black cat from <Picture 1>.\nsummary:\n[reference generation] <Subject 1> walks to the window.\nretention_analysis:\n<Subject 1>: fully_preserved — keep the cat's appearance.\ndetailed_description:\n[Shot 1] The black cat shifts its weight, then walks toward the window as the camera tracks right and finally settles beside the glass.\noverall_soundscape:\nSoft pawsteps.\nnon_diegetic_music:\nN/A",
+            ];
+            for content in responses {
+                let (mut stream,_)=server.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut received=Vec::new(); let mut buf=[0u8;4096];
+                loop { let count=stream.read(&mut buf).unwrap(); received.extend_from_slice(&buf[..count]); let text=String::from_utf8_lossy(&received); if let Some(end)=text.find("\r\n\r\n") { let length:usize=text[..end].lines().find_map(|line|line.to_lowercase().strip_prefix("content-length:").map(|v|v.trim().parse().unwrap())).unwrap(); if received.len()>=end+4+length { break; } } }
+                assert!(String::from_utf8_lossy(&received).contains("data:image/jpeg;base64,AAAA"));
+                let body=json!({"choices":[{"message":{"content":content}}]}).to_string();
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+            }
+        });
+        let result=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"图1的猫走向窗边".into(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: cat.png".into(),
+            images:vec![AssistantImage {tag:"<Picture 1>".into(),name:"cat.png".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:None}],video_frames:Vec::new(),
+            manifest:vec![AssistantAsset {id:"cat".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"cat.png".into(),role:None,duration:None}]}).unwrap();
+        assert!(result.prompt.starts_with("subject_definitions:"));
+        assert_eq!(result.plan["subjects"][0]["label"],"<Subject 1>");
+        worker.join().unwrap();
+    }
+    #[test]
     fn director_quality_gate_requires_h3_structure_motion_and_limit() {
-        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new()};
+        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let valid="integrated_multimodal_description: [Shot 1] A woman shifts her weight, then turns toward the door while the camera pushes in slowly, finally settling as her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A";
         assert!(prompt_issues(valid,&request).is_empty());
         assert!(prompt_issues("integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",&request).iter().any(|issue|issue.contains("运镜")));
@@ -271,7 +485,7 @@ mod tests {
                 write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
             }
         });
-        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new()}).unwrap();
-        assert!(output.contains("camera tracks right")); worker.join().unwrap();
+        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        assert!(output.prompt.contains("camera tracks right")); worker.join().unwrap();
     }
 }

@@ -419,6 +419,7 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
         if Path::new(filename).file_name().and_then(|name| name.to_str()) != Some(filename) { continue; }
         let metadata = serde_json::json!({
             "id":id, "filename":filename, "prompt":task.get("prompt"),
+            "userBrief":task.get("userBrief"), "promptPlan":task.get("promptPlan"),
             "resolution":task.get("resolution"), "duration":task.get("duration"),
             "mode":task.get("mode"), "created_at":task.get("created_at"),
             "cloud":true, "engine":"compshare_h3"
@@ -446,7 +447,8 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
             let filename = entry.file_name().to_string_lossy().to_string();
             let metadata = metadata_by_filename.get(&filename);
             let prompt = metadata.and_then(|item| item.get("prompt")).and_then(Value::as_str).unwrap_or("");
-            if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) { continue; }
+            let brief = metadata.and_then(|item| item.get("user_brief").or_else(|| item.get("userBrief"))).and_then(Value::as_str).unwrap_or("");
+            if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) && !brief.to_lowercase().contains(&query) { continue; }
             let modified_at = path.metadata().and_then(|value| value.modified()).ok()
                 .and_then(|value| value.duration_since(UNIX_EPOCH).ok()).map(|value| value.as_secs_f64()).unwrap_or(0.0);
             files.push((path, filename, modified_at));

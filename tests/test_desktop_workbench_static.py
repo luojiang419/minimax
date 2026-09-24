@@ -98,15 +98,17 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
         self.assertIn("智能创作", html)
         self.assertIn("async function assistantImages(mode)", runtime)
+        self.assertIn("async function assistantVideoFrames(mode)", runtime)
         self.assertIn("4096 / Math.max(bitmap.width, bitmap.height)", runtime)
         self.assertIn("dataUrl:canvas.toDataURL('image/jpeg', 0.86)", runtime)
-        self.assertIn("prompt:original, mode, duration", runtime)
-        self.assertIn("assets, images", runtime)
-        self.assertIn("提示词超过 7000 字符上限", runtime)
+        self.assertIn("normalizeUserReferences(raw, manifest)", runtime)
+        self.assertIn("videoFrames:video.frames", runtime)
+        self.assertIn("compileCurrentDraft()", runtime)
+        self.assertIn("validateH3Prompt(prompt", runtime)
         self.assertIn('"type":"image_url"', assistant)
         self.assertIn('"type":"input_image"', assistant)
         self.assertIn("用户提示词是最高优先级", assistant)
-        self.assertIn("缺少图片引用", assistant)
+        self.assertIn("缺少{}引用", assistant)
         self.assertIn("H3_PROMPT_MAX_CHARS: usize = 7000", assistant)
         self.assertIn("自动导演与动作编排规则", assistant)
         self.assertIn("自动解析/润色结果未通过导演质检", assistant)
@@ -250,7 +252,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIn(label, runtime)
         self.assertIn('assetPicker.setMode("keyframes")', runtime)
-        self.assertIn('body.append("mode", runtime.mode)', runtime)
+        self.assertIn('body.append("mode", submission.mode)', runtime)
 
     def test_titlebar_exposes_update_check_and_available_glow(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

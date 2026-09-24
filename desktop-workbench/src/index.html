@@ -626,6 +626,14 @@
     #minimax-plan .prompt-editor-wrap {
       position: relative;
     }
+    #minimax-plan .h3-prompt-preview {
+      margin-top: 10px;
+      border: 1px solid var(--mm-line);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    #minimax-plan .h3-prompt-preview summary { cursor: pointer; color: var(--mm-muted); font-size: 11px; }
+    #minimax-plan .h3-prompt-preview textarea { margin-top: 8px; height: 160px; }
     #minimax-plan .mention-menu {
       position: absolute;
       left: 6px;
@@ -2642,9 +2650,9 @@
               >参考素材 · 图片 0/9 · 视频 0/3</span
             >
             <div class="asset-grid"><button class="asset add-asset" type="button">＋</button></div>
-            <span class="field-label">提示词 · 输入 @ 调用素材</span>
+            <span class="field-label">创作需求 · 可直接写“图1的人参考视频1的动作”，输入 @ 选择素材</span>
             <div class="prompt-editor-wrap">
-              <textarea class="work-prompt" aria-label="提示词" placeholder="描述画面、镜头、动作和音效。"></textarea>
+              <textarea class="work-prompt" aria-label="创作需求" placeholder="用自己的话描述想要的画面、动作和声音。"></textarea>
               <div
                 class="mention-menu"
                 role="listbox"
@@ -2654,8 +2662,12 @@
             <div class="inline" style="margin-top: 8px">
               <button class="secondary optimize-prompt" type="button">
                 智能创作</button
-              ><span class="subtitle prompt-count">0 / 7000 字</span>
+              ><span class="subtitle prompt-count">需求 0 字</span>
             </div>
+            <details class="h3-prompt-preview">
+              <summary>H3 最终提示词预览 · <span class="h3-prompt-state">尚未编译</span></summary>
+              <textarea class="compiled-prompt" aria-label="H3 最终提示词" placeholder="编译后的 H3 提示词会显示在这里，可在生成前修改。"></textarea>
+            </details>
             <div class="workbench-generate-footer">
               <button class="primary generate" type="button">开始生成</button>
               <p class="subtitle preflight-state">提交时执行资源检查</p>
@@ -3184,7 +3196,7 @@
               <div>
                 <strong>MiniMax H3 官方提示词 Skill</strong
                 ><small
-                  >已内置 H3 base/ref 规则；优化时会同步解析参考图片，空提示词可按图片顺序智能创作</small
+                  >生成前自动规范需求；解析参考图片和视频抽帧，按素材用途绑定主体与引用，音频只读取元数据</small
                 >
               </div>
               <span class="badge">已内置</span>

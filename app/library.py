@@ -33,6 +33,8 @@ class WorkItem:
     created_at: float
     completed_at: float
     elapsed_seconds: float
+    user_brief: str = ""
+    prompt_plan: dict | None = None
 
 
 class WorkLibrary:

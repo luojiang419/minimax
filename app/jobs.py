@@ -40,6 +40,8 @@ class Job:
     elapsed_seconds: float | None = None
     mode: str = "keyframes"
     prompt: str = ""
+    user_brief: str = ""
+    prompt_plan: dict = field(default_factory=dict)
     resolution: str = ""
     duration: float = 0
     steps: int = 0
@@ -110,6 +112,8 @@ class JobManager:
             id=str(uuid.uuid4()),
             mode=req.mode,
             prompt=req.prompt,
+            user_brief=str(data.get("user_brief") or "")[:10000],
+            prompt_plan=data.get("prompt_plan") if isinstance(data.get("prompt_plan"), dict) else {},
             resolution=req.resolution,
             duration=req.duration,
             steps=req.steps,
@@ -507,6 +511,8 @@ class JobManager:
                     created_at=created_at,
                     completed_at=completed_at,
                     elapsed_seconds=elapsed_seconds,
+                    user_brief=job.user_brief,
+                    prompt_plan=job.prompt_plan,
                 )
             )
             self._update(

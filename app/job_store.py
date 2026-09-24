@@ -24,6 +24,8 @@ JOB_COLUMNS = (
     "elapsed_seconds",
     "mode",
     "prompt",
+    "user_brief",
+    "prompt_plan_json",
     "resolution",
     "duration",
     "steps",
@@ -117,8 +119,8 @@ class JobStore:
         where = ["status = 'done'", "output IS NOT NULL"]
         params: list[object] = []
         if query:
-            where.append("(instr(lower(prompt), lower(?)) > 0 OR instr(lower(id), lower(?)) > 0 OR instr(lower(output), lower(?)) > 0)")
-            params.extend([query] * 3)
+            where.append("(instr(lower(prompt), lower(?)) > 0 OR instr(lower(user_brief), lower(?)) > 0 OR instr(lower(id), lower(?)) > 0 OR instr(lower(output), lower(?)) > 0)")
+            params.extend([query] * 4)
         with self._connection() as connection:
             return {row[0] for row in connection.execute(f"SELECT output FROM jobs WHERE {' AND '.join(where)}", params)}
 
@@ -228,6 +230,8 @@ class JobStore:
                     elapsed_seconds REAL,
                     mode TEXT NOT NULL,
                     prompt TEXT NOT NULL,
+                    user_brief TEXT NOT NULL DEFAULT '',
+                    prompt_plan_json TEXT NOT NULL DEFAULT '{}',
                     resolution TEXT NOT NULL,
                     duration REAL NOT NULL,
                     steps INTEGER NOT NULL,
@@ -258,6 +262,10 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN reference_audios_json TEXT NOT NULL DEFAULT '[]'")
             if "depth_control" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN depth_control INTEGER NOT NULL DEFAULT 0")
+            if "user_brief" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN user_brief TEXT NOT NULL DEFAULT ''")
+            if "prompt_plan_json" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN prompt_plan_json TEXT NOT NULL DEFAULT '{}'")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -297,6 +305,8 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_number(job.get("elapsed_seconds")),
         str(job.get("mode") or "keyframes"),
         str(job.get("prompt") or ""),
+        str(job.get("user_brief") or ""),
+        json.dumps(job.get("prompt_plan") or {}, ensure_ascii=False),
         str(job.get("resolution") or ""),
         _number(job.get("duration"), 0),
         int(job.get("steps") or 0),
@@ -328,6 +338,8 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "elapsed_seconds": row["elapsed_seconds"],
         "mode": row["mode"],
         "prompt": row["prompt"],
+        "user_brief": row["user_brief"],
+        "prompt_plan": json.loads(row["prompt_plan_json"]),
         "resolution": row["resolution"],
         "duration": row["duration"],
         "steps": row["steps"],

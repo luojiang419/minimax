@@ -57,6 +57,7 @@ def run_audit(page, fixture, reference):
     page.route('**/api/preflight', lambda route: route.fulfill(json={'ok':True, 'summary':'隔离预检通过'}))
     page.route('**/api/generate-upload', submit)
     page.locator('[data-work-mode="references"]').click()
+    page.locator('.work-prompt').fill('integrated_multimodal_description: [Shot 1] A cat walks toward the window.\noverall_soundscape: Footsteps.\nnon_diegetic_music: N/A')
     page.evaluate("document.querySelector('.generate').click(); document.querySelector('.generate').click()")
     page.wait_for_function("!document.querySelector('.generate').disabled && localStorage.getItem('minimax-current-job') === 'audit-submission'")
     assert len(submitted) == 1
@@ -131,20 +132,30 @@ def run_audit(page, fixture, reference):
     page.locator('.work-prompt').fill('')
     assert page.locator('.optimize-prompt').inner_text() == '智能创作'
     page.locator('.optimize-prompt').click()
-    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")
+    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.includes('integrated_multimodal_description:')")
     creative_request = page.evaluate("window.__lastOptimizeRequest")
     assert creative_request['prompt'] == ''
     assert creative_request['images'][0]['tag'] == '<Picture 1>'
     assert creative_request['images'][0]['dataUrl'].startswith('data:image/jpeg;base64,')
     result['smart_creation_sends_ordered_image'] = True
+    page.locator('.work-prompt').fill('图1的猫走路')
+    page.locator('.generate').click()
+    page.wait_for_function("document.querySelector('.generate').disabled")
+    page.wait_for_function("!document.querySelector('.generate').disabled")
+    assert len(submitted) == 2
+    assert b'name="prompt"\r\n\r\nFor the target video' in submitted[-1]
+    assert '图1的猫走路'.encode() in submitted[-1]
+    assert page.locator('.work-prompt').input_value() == '图1的猫走路'
+    assert page.locator('.compiled-prompt').input_value().startswith('For the target video')
+    assert page.evaluate("window.__lastOptimizeRequest.prompt") == '<Picture 1>的猫走路'
+    result['natural_brief_auto_compiles_before_submit'] = True
     page.locator('.work-prompt').fill('一只猫走过')
     page.locator('.optimize-prompt').click()
-    page.wait_for_function("document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")
+    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.includes('integrated_multimodal_description:')")
     page.locator('.optimize-prompt').click()
     page.locator('.work-prompt').fill('优化期间的新编辑')
-    page.wait_for_function("document.querySelector('.prompt-modal').classList.contains('open')")
+    page.wait_for_function("document.querySelector('.workbench-subtitle').textContent.includes('期间需求')")
     assert page.locator('.work-prompt').input_value() == '优化期间的新编辑'
-    page.locator('[aria-label="关闭提示词"]').click()
     result['optimization_and_edit_race'] = True
     page.locator('.dock [data-target="settings"]').click()
     page.locator('[data-setting="assistant"]').click()
@@ -163,9 +174,23 @@ def run_audit(page, fixture, reference):
     page.locator('.dock [data-target="workbench"]').click()
     before = page.evaluate("window.__commands.filter(x=>x==='optimize_assistant_prompt').length")
     page.locator('.optimize-prompt').click()
-    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.work-prompt').value.startsWith('integrated_multimodal_description:')")
+    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.includes('integrated_multimodal_description:')")
     assert page.evaluate("window.__commands.filter(x=>x==='optimize_assistant_prompt').length") == before+2
     result['multiple_providers_encrypted_save_and_fallback'] = True
+    page.locator('[data-work-mode="references"]').click()
+    while page.locator('.reference-asset .asset-remove').count():
+        page.locator('.reference-asset .asset-remove').first.click()
+    page.locator('.asset-file-input').set_input_files(str(fixture.root / 'sample.mp4'))
+    page.wait_for_function("document.querySelector('.asset-summary').textContent.includes('视频 1/3')")
+    page.locator('.work-prompt').fill('参考视频1的行走动作')
+    page.locator('.optimize-prompt').click()
+    page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.startsWith('subject_definitions:')")
+    video_request = page.evaluate("window.__lastOptimizeRequest")
+    assert video_request['prompt'] == '<Video 1>的行走动作'
+    assert len(video_request['videoFrames']) == 3
+    assert all(frame['tag'] == '<Video 1>' and frame['dataUrl'].startswith('data:image/jpeg;base64,') for frame in video_request['videoFrames'])
+    assert [frame['timeSeconds'] for frame in video_request['videoFrames']] == sorted(frame['timeSeconds'] for frame in video_request['videoFrames'])
+    result['reference_video_sends_timed_real_frames'] = True
     page.screenshot(path=str(fixture.root / 'audit.png'))
     page.unroute('**/api/works/page?**')
     page.unroute('**/api/reference-input/**')

@@ -7,34 +7,68 @@ export function referenceEntries(items) {
   });
 }
 
+export function assetManifest(mode, items, frames = {}) {
+  if (mode === "references") return referenceEntries(items).map(item => ({
+    id:item.id, kind:item.audio ? "Audio" : item.video ? "Video" : "Picture",
+    number:item.number, tag:item.tag, name:item.file.name,
+  }));
+  const entries = [];
+  for (const role of ["first_frame", "last_frame"]) {
+    const item = frames[role];
+    if (item) entries.push({id:item.id, kind:"Picture", number:entries.length + 1,
+      tag:`<Picture ${entries.length + 1}>`, name:item.file.name, role});
+  }
+  return entries;
+}
+
+export function normalizeUserReferences(input, manifest) {
+  const bindings = new Map();
+  const byTag = new Map(manifest.map(item => [item.tag, item]));
+  const resolve = (kind, number) => {
+    const tag = `<${kind} ${number}>`;
+    const item = byTag.get(tag);
+    if (!item) throw new Error(`${tag} 没有对应的已上传素材，请检查编号或重新选择素材。`);
+    bindings.set(item.id, {assetId:item.id, tag, kind, name:item.name});
+    return tag;
+  };
+  let text = String(input).replace(/<(Picture|Video|Audio)\s+(\d+)>/gi,
+    (_, kind, number) => resolve(kind[0].toUpperCase() + kind.slice(1).toLowerCase(), Number(number)));
+  text = text.replace(/(?:参考)?(图片|图|视频|音频)\s*([1-9]\d*)/g, (_, word, number) =>
+    resolve(word === "图片" || word === "图" ? "Picture" : word === "视频" ? "Video" : "Audio", Number(number)));
+  return {text, bindings:[...bindings.values()]};
+}
+
 export function remapReferences(text, previous, current) {
   const oldTags = new Map(previous.map(item => [item.tag, item]));
   const newIds = new Map(current.map(item => [item.id, item]));
-  // 单次替换，交换编号时不会把刚更新的引用再次替换。
-  return text.replace(/<(Picture|Video|Audio) (\d+)>/g, (tag, kind, number) => {
-    const old = oldTags.get(tag) || oldTags.get(kind === "Audio" ? `<Video ${number}>` : tag);
-    if (!old) return tag;
+  const remap = (tag, render, fallback = tag) => {
+    const old = oldTags.get(tag);
+    if (!old) return fallback;
     const next = newIds.get(old.id);
     if (!next) return `[已移除素材：${old.file.name}]`;
-    return kind === "Audio" ? `<Audio ${next.number}>` : next.tag;
-  });
+    return render(next);
+  };
+  // 两次替换都只按旧清单查 ID；交换编号时不能把已经更新的标签再次替换。
+  const markers = [];
+  const staged = text.replace(/<(Picture|Video|Audio) (\d+)>|(?:参考)?(图片|图|视频|音频)\s*([1-9]\d*)/g,
+    (matched, kind, number, word, aliasNumber) => {
+      const type = kind || (word === '图片' || word === '图' ? 'Picture' : word === '视频' ? 'Video' : 'Audio');
+      const tag = `<${type} ${kind ? number : aliasNumber}>`;
+      const replacement = remap(tag, next => kind ? next.tag : matched.replace(/\d+$/, String(next.number)), matched);
+      const marker = `\u0000REF${markers.length}\u0000`;
+      markers.push(replacement);
+      return marker;
+    });
+  return staged.replace(/\u0000REF(\d+)\u0000/g, (_, index) => markers[Number(index)]);
 }
 
 export function validateReferences(text, mode, items, frames = {}) {
   if (text.includes("[已移除素材：")) throw new Error("提示词包含已移除素材，请删除失效引用或重新选择素材。");
   const tags = [...text.matchAll(/<(Picture|Video|Audio) (\d+)>/g)];
-  if (mode !== "references") {
-    const count = Number(Boolean(frames.first_frame)) + Number(Boolean(frames.last_frame));
-    if (tags.some(([,kind,number]) => kind !== 'Picture' || Number(number) < 1 || Number(number) > count)) throw new Error("首尾帧引用没有对应图片，请调整提示词或切回多参考素材。");
-    return;
-  }
-  const entries = referenceEntries(items);
+  const entries = assetManifest(mode, items, frames);
   for (const [, kind, number] of tags) {
     const tag = `<${kind} ${number}>`;
-    const supported = kind === "Audio"
-      ? entries.some(item => item.tag === tag || item.tag === `<Video ${number}>`)
-      : entries.some(item => item.tag === tag);
-    if (!supported) throw new Error(`引用 ${tag} 没有对应素材，请重新选择。`);
+    if (!entries.some(item => item.tag === tag)) throw new Error(`${mode === "references" ? "引用" : "首尾帧引用"} ${tag} 没有对应素材，请重新选择。`);
   }
 }
 

@@ -1,7 +1,8 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
-import { validateReferences } from "./references.js";
+import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
+import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
@@ -276,8 +277,9 @@ function bindInterface() {
   });
   qsa(".theme-choice button").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeName)));
   qs(".work-prompt").addEventListener("input", () => {
-    qs(".prompt-count").textContent = `${Array.from(qs(".work-prompt").value.trim()).length} / 7000 字`;
+    qs(".prompt-count").textContent = `需求 ${Array.from(qs(".work-prompt").value.trim()).length} 字`;
     updateOptimizePromptButton();
+    updateCompiledState();
   });
   qs(".task-menu-layer")?.addEventListener("click", (event) => { if (event.target === event.currentTarget) closeTaskMenu(); });
   document.addEventListener("pointerdown", (event) => {
@@ -502,14 +504,14 @@ function updateOptimizePromptButton() {
   const button = qs('.optimize-prompt');
   if (!button || button.disabled) return;
   const creative = !qs('.work-prompt').value.trim();
-  button.textContent = creative ? '智能创作' : '优化提示词';
-  button.title = creative ? '按图片顺序解析画面并创作视频故事提示词' : '结合图片内容优化当前提示词';
+  button.textContent = creative ? '智能创作' : '规范为 H3';
+  button.title = creative ? '按参考素材创作 H3 提示词' : '解析需求与素材，生成官方 H3 结构';
 }
 
 function installAssetPicker() {
   assetPicker = new AssetPicker(root, API, mode => {
     runtime.mode = mode;
-  }, updateOptimizePromptButton);
+  }, () => { updateOptimizePromptButton(); updateCompiledState(); });
 }
 
 async function fileToAssistantImage(item, tag) {
@@ -534,11 +536,80 @@ async function assistantImages(mode) {
   return Promise.all(items.map((item, index) => fileToAssistantImage(item, `<Picture ${index + 1}>`)));
 }
 
+const compileState = {fingerprint:'', plan:null};
+function compileFingerprint() {
+  const mode = runtime.mode;
+  const assets = mode === 'references' ? assetPicker.references : [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
+  return JSON.stringify({brief:qs('.work-prompt').value, mode,
+    assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
+    duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
+    engine:runtime.settings?.generation_engine,
+    referenceModel:runtime.settings?.workbench_reference_model});
+}
+function updateCompiledState() {
+  if (!assetPicker) return;
+  const text = qs('.compiled-prompt').value.trim();
+  const length = Array.from(text).length;
+  qs('.h3-prompt-state').textContent = !text ? '尚未编译' : compileState.fingerprint !== compileFingerprint() ? '需求或素材已变更' : length > 7000 ? `超出上限 · ${length}/7000` : `可提交 · ${length}/7000`;
+}
+async function compileCurrentDraft({force = false} = {}) {
+  if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
+  const fingerprint = compileFingerprint();
+  const raw = qs('.work-prompt').value.trim();
+  const mode = runtime.mode;
+  if (!force && compileState.fingerprint === fingerprint && qs('.compiled-prompt').value.trim()) return qs('.compiled-prompt').value.trim();
+  if (!force && isH3Prompt(raw)) {
+    const prompt = validateH3Prompt(raw, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
+    qs('.compiled-prompt').value = prompt;
+    compileState.fingerprint = fingerprint; compileState.plan = null;
+    updateCompiledState(); saveDraft();
+    return prompt;
+  }
+  const manifest = assetManifest(mode, assetPicker.references, assetPicker.frames);
+  if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
+  const normalized = normalizeUserReferences(raw, manifest);
+  validateReferences(normalized.text, mode, assetPicker.references, assetPicker.frames);
+  const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
+  if (!providers.length) throw new Error('自动规范化需要先在设置中配置并启用视觉模型；已写好的 H3 提示词可直接提交');
+  const images = await assistantImages(mode);
+  const video = await assistantVideoFrames(mode);
+  const audioDurations = await assistantAudioDurations(mode);
+  const resolution = qs('.resolution-select').value;
+  const durations = {...video.durations, ...audioDurations};
+  const assets = `目标画幅与分辨率：${resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n');
+  const request = {prompt:normalized.text,mode,duration:Number(qs('.duration-input').value),assets,images,
+    videoFrames:video.frames,manifest:manifest.map(item => ({...item,duration:durations[item.id] || null}))};
+  if (compileFingerprint() !== fingerprint) throw new Error('解析素材期间需求或设置已变化，请重新编译');
+  let result;
+  let prompt;
+  const failures = [];
+  for (const provider of providers) {
+    try {
+      const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
+      const candidate = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl,apiKey,model:provider.defaultModel,apiType:provider.apiType,...request}});
+      const candidatePrompt = typeof candidate === 'string' ? candidate : candidate.prompt;
+      validateH3Prompt(candidatePrompt, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
+      result = candidate; prompt = candidatePrompt;
+      qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel} 规范为 H3 提示词`;
+      break;
+    } catch (error) {
+      if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
+      failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`);
+    }
+  }
+  if (!result) throw new Error(failures.join('\n'));
+  if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
+  qs('.compiled-prompt').value = prompt;
+  qs('.h3-prompt-preview').open = true;
+  compileState.fingerprint = fingerprint;
+  compileState.plan = typeof result === 'string' ? null : result.plan;
+  updateCompiledState(); saveDraft();
+  return prompt;
+}
+
 async function submitGeneration() {
   if (runtime.submitting) return;
-  const prompt = qs(".work-prompt").value.trim();
-  if (!prompt) return setPreview("无法提交", "请输入提示词");
-  if (Array.from(prompt).length > 7000) return setPreview("无法提交", "提示词超过 7000 字符上限，请先优化或缩短后再生成");
+  if (!qs('.work-prompt').value.trim() && !assetManifest(runtime.mode, assetPicker.references, assetPicker.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (runtime.mode === "references" && !assetPicker.references.length) {
     assetPicker.setMode("keyframes");
     saveDraft();
@@ -556,14 +627,27 @@ async function submitGeneration() {
   const label = button.textContent;
   button.textContent = '提交中…';
   try {
-    validateReferences(prompt, runtime.mode, assetPicker.references, assetPicker.frames);
-    if (isCloud()) {
+    setPreview('正在编译', '正在解析需求、素材引用并生成 H3 提示词', 0, {loading:true});
+    const prompt = await compileCurrentDraft();
+    const submission = {
+      mode:runtime.mode, references:[...assetPicker.references], frames:{...assetPicker.frames},
+      brief:qs('.work-prompt').value, plan:compileState.plan || {},
+      resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
+      steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(),
+      cloud:isCloud(), referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
+      preflight:runtime.settings?.preflight_enabled !== false,
+    };
+    if (compileState.fingerprint !== compileFingerprint() || qs('.compiled-prompt').value.trim() !== prompt) {
+      throw new Error('提交前需求或最终提示词已变化，请重新检查后再生成');
+    }
+    validateH3Prompt(prompt, submission.mode, Number(submission.duration), submission.references, submission.frames);
+    if (submission.cloud) {
       setPreview('正在提交', '正在整理云端参考素材', 0, {loading:true});
-      const payload = await buildCloudPayload({prompt, resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
-        mode:runtime.mode, references:assetPicker.references, frames:assetPicker.frames});
+      const payload = await buildCloudPayload({prompt, resolution:submission.resolution, duration:submission.duration,
+        mode:submission.mode, references:submission.references, frames:submission.frames});
       const response = await invoke('cloud_h3_submit', {payload});
       if (!response.task_id) throw new Error('优云智算未返回任务 ID');
-      const job = {id:response.task_id,cloud:true,mode:runtime.mode,prompt,status:'queued',output:'',
+      const job = {id:response.task_id,cloud:true,mode:submission.mode,prompt,userBrief:submission.brief,promptPlan:submission.plan,status:'queued',output:'',
         resolution:payload.resolution,ratio:payload.ratio,duration:payload.duration,created_at:Date.now()/1000};
       saveCloudTask(job);
       sendCloneState();
@@ -574,15 +658,17 @@ async function submitGeneration() {
       return;
     }
     const body = new FormData();
-    body.append("mode", runtime.mode);
-    body.append("reference_model", runtime.mode === "references" ? (runtime.settings?.workbench_reference_model || "fl2va") : "fl2va");
+    body.append("mode", submission.mode);
+    body.append("reference_model", submission.mode === "references" ? submission.referenceModel : "fl2va");
     body.append("prompt", prompt);
-    body.append("resolution", qs(".resolution-select").value);
-    body.append("duration", qs(".duration-input").value);
-    body.append("steps", qs(".steps-input").value);
-    body.append("seed", qs(".seed-input").value.trim());
-    appendAssetFiles(body, runtime.mode, assetPicker.references, assetPicker.frames);
-    if (runtime.settings?.preflight_enabled !== false) {
+    body.append("user_brief", submission.brief);
+    body.append("prompt_plan", JSON.stringify(submission.plan));
+    body.append("resolution", submission.resolution);
+    body.append("duration", submission.duration);
+    body.append("steps", submission.steps);
+    body.append("seed", submission.seed);
+    appendAssetFiles(body, submission.mode, submission.references, submission.frames);
+    if (submission.preflight) {
       const preflight = await api("/api/preflight");
       qs(".preflight-state").textContent = preflight.summary;
       if (!preflight.ok && !window.confirm(`${preflight.summary}\n\n仍要继续提交吗？`)) return;
@@ -837,7 +923,7 @@ const DRAFT_KEY = 'minimax-workbench-draft';
 function saveDraft() {
   if (!runtime.draftRestored) return;
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({prompt: qs('.work-prompt').value, mode: runtime.mode,
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({prompt: qs('.work-prompt').value, compiledPrompt:qs('.compiled-prompt').value, mode: runtime.mode,
       resolution: qs('.resolution-select').value, duration: qs('.duration-input').value,
       steps: qs('.steps-input').value, seed: qs('.seed-input').value}));
     qs('.input-save-state').textContent = '文本参数已保存';
@@ -852,6 +938,7 @@ function restoreDraft() {
     if (!draft) return;
     assetPicker.setMode(draft.mode);
     qs('.work-prompt').value = draft.prompt || '';
+    qs('.compiled-prompt').value = draft.compiledPrompt || '';
     for (const key of ['resolution', 'duration', 'steps', 'seed']) {
       const input = qs(key === 'resolution' ? '.resolution-select' : `.${key}-input`);
       if (draft[key] != null && !input.disabled && (key !== 'resolution' || [...input.options].some(option => option.value === draft[key]))) input.value = draft[key];
@@ -1106,22 +1193,28 @@ async function toggleActivePlayback() {
 async function editWork(work) {
   if (!work) return;
   if (work.cloud) {
-    qs('.work-prompt').value = work.prompt || '';
+    qs('.work-prompt').value = work.userBrief || work.prompt || '';
+    qs('.compiled-prompt').value = work.userBrief ? work.prompt || '' : '';
+    compileState.fingerprint = ''; compileState.plan = work.promptPlan || null;
     qs('.resolution-select').value = `${work.resolution}|${work.ratio || '16:9'}`;
     qs('.duration-input').value = work.duration || 5;
     qs('.work-prompt').dispatchEvent(new Event('input'));
+    updateCompiledState();
     showPage('workbench'); updateSpecs();
     qs('.workbench-subtitle').textContent = '云端任务参数已载入；参考素材需重新选择';
     return;
   }
   await loadConfig();
   await assetPicker.restoreWork(work);
-  qs(".work-prompt").value = work.prompt || "";
+  qs(".work-prompt").value = work.user_brief || work.prompt || "";
+  qs('.compiled-prompt').value = work.user_brief ? work.prompt || '' : '';
+  compileState.fingerprint = ''; compileState.plan = work.prompt_plan || null;
   if (runtime.config.resolutions.includes(work.resolution)) qs('.resolution-select').value = work.resolution;
   if (work.duration != null) qs(".duration-input").value = work.duration;
   if (work.steps != null && !qs('.steps-input').disabled) qs(".steps-input").value = work.steps;
   qs(".seed-input").value = work.seed ?? "";
   qs('.work-prompt').dispatchEvent(new Event('input'));
+  updateCompiledState();
   showPage("workbench");
   updateSpecs();
 }
@@ -1371,7 +1464,8 @@ function enrichUnifiedWorks(works) {
   return works.map(work => {
     const cloud = cloudByFile.get(work.filename);
     if (cloud) return {...work,id:cloud.id,cloud:true,localPath:cloud.localPath || work.localPath,
-      prompt:cloud.prompt,resolution:cloud.resolution,duration:cloud.duration,mode:cloud.mode,created_at:cloud.created_at};
+      prompt:cloud.prompt,userBrief:cloud.userBrief,promptPlan:cloud.promptPlan,
+      resolution:cloud.resolution,duration:cloud.duration,mode:cloud.mode,created_at:cloud.created_at};
     const variant = variantsByFile.get(work.filename);
     if (variant) {
       const source = savedCloudTasks().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
@@ -1381,6 +1475,75 @@ function enrichUnifiedWorks(works) {
     }
     return work;
   });
+}
+
+async function fileToAssistantVideoFrames(item, tag) {
+  const url = URL.createObjectURL(item.file);
+  const video = document.createElement('video');
+  video.preload = 'auto'; video.muted = true; video.playsInline = true;
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`视频 ${item.file.name} 解码超时`)), 12000);
+      video.onloadedmetadata = () => { clearTimeout(timeout); resolve(); };
+      video.onerror = () => { clearTimeout(timeout); reject(new Error(`无法解析视频 ${item.file.name}`)); };
+      video.src = url;
+    });
+    if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth) throw new Error(`视频 ${item.file.name} 缺少有效画面`);
+    if (video.readyState < 2) await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`视频 ${item.file.name} 读取首帧超时`)), 10000);
+      video.onloadeddata = () => { clearTimeout(timeout); resolve(); };
+      video.onerror = () => { clearTimeout(timeout); reject(new Error(`视频 ${item.file.name} 读取首帧失败`)); };
+    });
+    const fractions = video.duration > 6 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+    const times = [...new Set(fractions.map(fraction => Number(Math.min(Math.max(0, video.duration - 0.1), video.duration * fraction).toFixed(2))))];
+    const scale = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const frames = [];
+    for (const time of times) {
+      if (Math.abs(video.currentTime - time) > 0.025 || !video.readyState) {
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error(`视频 ${item.file.name} 定位画面超时`)), 10000);
+          video.onseeked = () => { clearTimeout(timeout); resolve(); };
+          video.onerror = () => { clearTimeout(timeout); reject(new Error(`视频 ${item.file.name} 定位画面失败`)); };
+          video.currentTime = time;
+        });
+      }
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      frames.push({tag, name:item.file.name, timeSeconds:time, dataUrl:canvas.toDataURL('image/jpeg', 0.8)});
+    }
+    return {frames, duration:video.duration};
+  } finally {
+    video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url);
+  }
+}
+
+async function assistantVideoFrames(mode) {
+  if (mode !== 'references') return {frames:[], durations:{}};
+  const manifest = assetManifest(mode, assetPicker.references, assetPicker.frames);
+  const videos = assetPicker.references.filter(item => item.video);
+  const results = await Promise.all(videos.map(item => fileToAssistantVideoFrames(item, manifest.find(entry => entry.id === item.id).tag)));
+  return {frames:results.flatMap(result => result.frames), durations:Object.fromEntries(videos.map((item, index) => [item.id, results[index].duration]))};
+}
+
+async function assistantAudioDurations(mode) {
+  if (mode !== 'references') return {};
+  const entries = await Promise.all(assetPicker.references.filter(item => item.audio).map(async item => {
+    const url = URL.createObjectURL(item.file);
+    const audio = document.createElement('audio');
+    try {
+      const duration = await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('音频元数据超时')), 5000);
+        audio.onloadedmetadata = () => { clearTimeout(timeout); resolve(audio.duration); };
+        audio.onerror = () => { clearTimeout(timeout); reject(new Error('音频元数据不可读')); };
+        audio.src = url;
+      });
+      return [item.id, Number.isFinite(duration) ? duration : null];
+    } catch { return [item.id, null]; }
+    finally { audio.removeAttribute('src'); audio.load(); URL.revokeObjectURL(url); }
+  }));
+  return Object.fromEntries(entries);
 }
 
 async function loadWorks({ offset = runtime.worksTargetOffset, force = false, background = false } = {}) {
@@ -1633,6 +1796,7 @@ function setToggleState(toggle, enabled) {
 
 function renderPerformanceSettings(settings) {
   runtime.settings = settings;
+  updateCompiledState();
   sendCloneState();
   qs('.performance-engine').value = settings.generation_engine;
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
@@ -2183,54 +2347,19 @@ function bindAssistantSettings() {
 }
 
 intercept(qs('.optimize-prompt'), async () => {
-  const input = qs('.work-prompt');
-  const original = input.value;
-  const creative = !original.trim();
-  const imageCount = runtime.mode === 'references'
-    ? assetPicker.references.filter(item => !item.video && !item.audio).length
-    : Object.values(assetPicker.frames).filter(Boolean).length;
-  if (creative && !imageCount) throw new Error('智能创作至少需要一张图片');
-  const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
-  if (!providers.length) {
-    showPage('settings'); qs('[data-setting="assistant"]').click();
-    assistantElements().state.textContent = '请先保存并启用优化接口与模型'; return;
-  }
-  const mode = runtime.mode;
-  const entries = mode === 'references' ? assetPicker.references.map(item => [item.id, item.file.name]) : Object.entries(assetPicker.frames).map(([role, item]) => [role, item?.id]);
-  const fingerprint = JSON.stringify(entries);
   const button = qs('.optimize-prompt');
   if (button.disabled) return;
-  button.disabled = true; button.textContent = creative ? '创作中…' : '优化中…';
+  button.disabled = true; button.textContent = '编译中…';
   try {
-    validateReferences(original, mode, assetPicker.references, assetPicker.frames);
-    let p = 0, v = 0, a = 0;
-    const assets = mode === 'references' ? assetPicker.references.map(item => `${item.audio ? `<Audio ${++a}>` : item.video ? `<Video ${++v}>` : `<Picture ${++p}>`}: ${item.file.name}`).join('\n') : Object.entries(assetPicker.frames).filter(([,item]) => item).map(([role,item], index) => `<Picture ${index + 1}> (${role}): ${item.file.name}`).join('\n');
-    const images = await assistantImages(mode);
-    let text;
-    const failures = [];
-    for (const provider of providers) {
-      try {
-        const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
-        text = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, prompt:original, mode, duration:Number(qs('.duration-input').value), assets, images}});
-        qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel}${creative ? ' 智能创作' : ' 优化'}`;
-        break;
-      } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
-    }
-    if (!text) throw new Error(failures.join('\n'));
-    const current = mode === 'references' ? assetPicker.references.map(item => [item.id,item.file.name]) : Object.entries(assetPicker.frames).map(([role,item]) => [role,item?.id]);
-    if (input.value !== original || runtime.mode !== mode || JSON.stringify(current) !== fingerprint) {
-      qs('.prompt-dialog p').textContent = text; qs('.prompt-modal').classList.add('open');
-      qs('.workbench-subtitle').textContent = '优化期间输入已改变，结果已单独展示，原输入保留';
-    } else {
-      validateReferences(text, mode, assetPicker.references, assetPicker.frames);
-      input.value = text;
-      input.dispatchEvent(new Event('input'));
-    }
+    await compileCurrentDraft({force:true});
   } finally { button.disabled = false; updateOptimizePromptButton(); }
 });
 
+qs('.compiled-prompt').addEventListener('input', () => { compileState.plan = null; updateCompiledState(); saveDraft(); });
 qs(".duration-input").addEventListener("input", updateSpecs, true);
+qs(".duration-input").addEventListener("input", updateCompiledState, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);
+qs(".resolution-select").addEventListener("change", updateCompiledState, true);
 intercept(qs(".generate"), submitGeneration);
 intercept(qs(".refresh-tasks"), loadTasks);
 intercept(qs(".clear-failed-tasks"), async () => {

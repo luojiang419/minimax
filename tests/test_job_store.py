@@ -44,13 +44,23 @@ class JobStoreTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_job_survives_store_recreation(self) -> None:
-        self.store.save(sample_job(reference_images=["h3_refs/one.png"]))
+        self.store.save(sample_job(reference_images=["h3_refs/one.png"],
+                                   user_brief="图1的人走到窗边",
+                                   prompt_plan={"asset_roles": [{"tag": "<Picture 1>", "role": "identity"}]}))
 
         restored = JobStore(self.database).get("job-1")
 
         self.assertIsNotNone(restored)
         self.assertEqual(restored["id"], "job-1")
         self.assertEqual(restored["reference_images"], ["h3_refs/one.png"])
+        self.assertEqual(restored["user_brief"], "图1的人走到窗边")
+        self.assertEqual(restored["prompt_plan"]["asset_roles"][0]["tag"], "<Picture 1>")
+
+    def test_original_brief_remains_searchable_after_prompt_compilation(self) -> None:
+        self.store.save(sample_job(status="done", output="/outputs/compiled.mp4",
+                                   prompt="[Shot 1] A woman walks to the window.",
+                                   user_brief="图1的人走到窗边"))
+        self.assertEqual(self.store.matching_outputs("走到窗边"), {"/outputs/compiled.mp4"})
 
     def test_newer_updates_win_and_older_updates_are_ignored(self) -> None:
         self.store.save(sample_job(status="running", updated_at=200.0))

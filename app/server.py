@@ -184,6 +184,8 @@ def _create_reference_thumbnail(content: bytes) -> bytes:
 @app.post("/api/generate-upload")
 async def generate_upload(
     prompt: str = Form(...),
+    user_brief: str = Form(""),
+    prompt_plan: str = Form(""),
     mode: str = Form("keyframes"),
     reference_model: str = Form("ref2va"),
     resolution: str = Form("0.2MP 16:9 - 608x352"),
@@ -200,11 +202,20 @@ async def generate_upload(
         "mode": mode,
         "reference_model": reference_model,
         "prompt": prompt,
+        "user_brief": user_brief,
         "resolution": resolution,
         "duration": duration,
         "steps": steps,
         "seed": seed,
     }
+    if prompt_plan:
+        try:
+            parsed_plan = json.loads(prompt_plan)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="提示词规划数据不是有效 JSON") from exc
+        if not isinstance(parsed_plan, dict) or len(prompt_plan) > 50000:
+            raise HTTPException(status_code=400, detail="提示词规划数据无效或过长")
+        payload["prompt_plan"] = parsed_plan
     if first_frame and first_frame.filename:
         payload["first_frame"] = await _save_reference_image(first_frame, "first")
     if last_frame and last_frame.filename:

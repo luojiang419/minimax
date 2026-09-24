@@ -34,7 +34,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "work-video-path-0.4.74";
+const WEBVIEW_CACHE_VERSION: &str = "work-video-path-0.4.75";
 
 struct ManagedService {
     child: Option<Child>,
@@ -341,7 +341,9 @@ fn reveal_work_video(path: &Path) -> Result<(), String> {
         SHParseDisplayName,
     };
 
-    let canonical_path = fs::canonicalize(path).map_err(|err| format!("解析作品视频路径失败：{err}"))?;
+    // canonicalize 返回的 \\?\ 文件系统路径不能直接交给 Shell 名称解析器。
+    let canonical_path = display_install_path(fs::canonicalize(path)
+        .map_err(|err| format!("解析作品视频路径失败：{err}"))?);
     let wide_path = canonical_path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
     unsafe {
         let initialized = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
@@ -371,6 +373,21 @@ fn reveal_work_video(path: &Path) -> Result<(), String> {
         if result < 0 { return Err(format!("打开视频目录失败：{:#010x}", result as u32)); }
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+#[ignore = "需要交互式 Windows 桌面，并打开资源管理器"]
+fn verify_real_work_reveal() {
+    let path = std::env::var_os("WORKBENCH_REVEAL_TEST_FILE").expect("指定真实验证文件");
+    reveal_work_video(Path::new(&path)).unwrap();
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn shell_paths_use_drive_and_unc_syntax() {
+    assert_eq!(display_install_path(PathBuf::from(r"\\?\G:\作品 空格\视频.mp4")), PathBuf::from(r"G:\作品 空格\视频.mp4"));
+    assert_eq!(display_install_path(PathBuf::from(r"\\?\UNC\server\share\视频.mp4")), PathBuf::from(r"\\server\share\视频.mp4"));
 }
 
 fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Result<Value, String> {

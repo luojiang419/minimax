@@ -133,19 +133,19 @@ async function connectCloneFrame() {
   const frame=qs('.clone-center-frame');
   const hint=qs('.clone-service-hint');
   const retry=qs('.clone-service-retry');
-  frame.hidden=true; hint.hidden=false; retry.hidden=true;
+  frame.hidden=false; hint.hidden=true; retry.hidden=true;
+  frame.addEventListener('load', sendCloneState, {once:true});
+  if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
   try {
     if (!runtime.serviceStatus?.running) await runServiceCommand('start_aux_service', '准备辅助功能');
     if (!runtime.serviceStatus?.running) {
       hint.querySelector('strong').textContent = '辅助功能尚未就绪';
       hint.querySelector('p').textContent = runtime.serviceCommandError || '安装可选辅助运行时后重试。';
+      hint.hidden=false;
       retry.hidden=false;
       return;
     }
-    hint.hidden=true; frame.hidden=false;
-    frame.addEventListener('load', sendCloneState, {once:true});
-    if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
-    else sendCloneState();
+    sendCloneState();
   } finally {
     runtime.cloneConnecting=false;
   }

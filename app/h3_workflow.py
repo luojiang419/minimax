@@ -88,6 +88,7 @@ class H3Request:
     reference_videos: tuple[str, ...] = ()
     reference_audios: tuple[str, ...] = ()
     depth_control: bool = False
+    reference_model: str = "ref2va"
 
 
 def duration_to_frame_length(duration: float) -> int:
@@ -141,6 +142,11 @@ def sanitize_request(data: dict) -> H3Request:
         raise ValueError("深度结构控制开关必须为布尔值")  # noqa: TRY004 - API以ValueError返回400
     if depth_control and (mode != "references" or not reference_videos):
         raise ValueError("深度结构控制需要Ref2VA及对齐后的深度视频")
+    reference_model = str(data.get("reference_model") or "ref2va").strip().lower()
+    if reference_model not in {"fl2va", "ref2va"}:
+        raise ValueError("多参考权重选项不受支持")
+    if depth_control and reference_model != "ref2va":
+        raise ValueError("深度结构控制必须使用Ref2VA权重")
     if mode == "references" and not reference_images and not reference_videos and not reference_audios:
         raise ValueError("多参考模式至少需要上传 1 个参考图片或参考视频，也可上传参考音频")
     if len(reference_images) > 9:
@@ -163,6 +169,7 @@ def sanitize_request(data: dict) -> H3Request:
         reference_videos=reference_videos,
         reference_audios=reference_audios,
         depth_control=depth_control,
+        reference_model=reference_model,
     )
 
 
@@ -264,7 +271,10 @@ def build_prompt(
         nsfw_enabled = configured_nsfw_enabled()
     if nsfw_profile is None:
         nsfw_profile = configured_nsfw_profile()
-    active_nsfw_profile = resolve_nsfw_profile(req.mode, nsfw_enabled, nsfw_profile)
+    active_nsfw_profile = (
+        None if req.mode == "references" and req.reference_model == "fl2va"
+        else resolve_nsfw_profile(req.mode, nsfw_enabled, nsfw_profile)
+    )
     use_nsfw = active_nsfw_profile is not None
     use_euler = use_turbo or use_nsfw
     use_beta = use_turbo or active_nsfw_profile == AFTERMIDNIGHT_PROFILE
@@ -280,7 +290,11 @@ def build_prompt(
         "6": {
             "class_type": "UNETLoader",
             "inputs": {
-                "unet_name": REFERENCE_DIFFUSION_MODEL if req.mode == "references" else DIFFUSION_MODEL,
+                "unet_name": (
+                    REFERENCE_DIFFUSION_MODEL
+                    if req.mode == "references" and req.reference_model == "ref2va"
+                    else DIFFUSION_MODEL
+                ),
                 "weight_dtype": "default",
             },
         },

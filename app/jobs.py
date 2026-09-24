@@ -13,7 +13,10 @@ from urllib.parse import unquote
 
 from .comfy_client import ComfyClient, ComfyError
 from .acceleration import validate_acceleration_prompt
-from .config import WEB_OUTPUT_DIR, acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile
+from .config import (
+    COMFY_DIR, REFERENCE_DIFFUSION_MODEL, ROOT_DIR, WEB_OUTPUT_DIR,
+    acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile,
+)
 from .h3_workflow import (
     H3Request, build_prompt, low_vram_depth_chunk_rows, resolve_nsfw_profile,
     sanitize_request,
@@ -47,6 +50,7 @@ class Job:
     reference_videos: tuple[str, ...] = ()
     reference_audios: tuple[str, ...] = ()
     depth_control: bool = False
+    reference_model: str = "ref2va"
     acceleration_mode: str | None = None
     nsfw_enabled: bool | None = None
     nsfw_profile: str | None = None
@@ -83,10 +87,9 @@ class JobManager:
             selected_mode = 'sage_attention' if selected_mode.endswith('sage') else 'standard'
         if low_vram_depth_chunk_rows(req):
             selected_mode = 'standard'
-        selected_nsfw_profile = resolve_nsfw_profile(
-            req.mode,
-            nsfw_enabled(),
-            configured_nsfw_profile(),
+        selected_nsfw_profile = (
+            None if req.mode == "references" and req.reference_model == "fl2va"
+            else resolve_nsfw_profile(req.mode, nsfw_enabled(), configured_nsfw_profile())
         )
         selected_nsfw = selected_nsfw_profile is not None
         if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
@@ -117,6 +120,7 @@ class JobManager:
             reference_videos=req.reference_videos,
             reference_audios=req.reference_audios,
             depth_control=req.depth_control,
+            reference_model=req.reference_model,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
@@ -423,6 +427,20 @@ class JobManager:
             started_at=time(),
         )
         try:
+            if req.mode == "references" and req.reference_model == "ref2va":
+                model_path = COMFY_DIR / "models/diffusion_models" / REFERENCE_DIFFUSION_MODEL
+                if not model_path.is_file():
+                    from .clone_aux_runtime import prepare_auxiliary
+
+                    self._update(job_id, message="正在补齐 Ref2VA 权重")
+                    prepare_auxiliary(
+                        ROOT_DIR, reference=True, comfy_dir=COMFY_DIR,
+                        emit=lambda percent, message: self._update(job_id, progress=percent, message=message),
+                        canceled=lambda: self._is_canceled(job_id),
+                    )
+                    if self._is_canceled(job_id):
+                        return
+                    self._update(job_id, progress=0, message="Ref2VA 权重已就绪，正在启动生成")
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)

@@ -553,6 +553,18 @@ class ComfyClient:
                 return response.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
+            try:
+                error_data = json.loads(detail)
+                for node in error_data.get("node_errors", {}).values():
+                    for error in node.get("errors", []):
+                        extra = error.get("extra_info", {})
+                        if error.get("type") == "value_not_in_list" and extra.get("input_name") == "unet_name":
+                            model = extra.get("received_value", "所选权重")
+                            raise ComfyError(
+                                f"当前 ComfyUI 未识别权重 {model}；请确认模型位于实际运行的 ComfyUI/models/diffusion_models 目录，并重启生成服务"
+                            ) from exc
+            except (ValueError, AttributeError, TypeError):
+                pass
             raise ComfyError(f"ComfyUI 请求失败: {detail}") from exc
 
 

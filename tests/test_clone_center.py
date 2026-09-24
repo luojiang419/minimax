@@ -42,6 +42,27 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(keyframe["6"]["inputs"]["unet_name"], DIFFUSION_MODEL)
         self.assertEqual(reference["9"]["inputs"]["scheduler"], "simple")
 
+    def test_workbench_legacy_reference_model_reuses_fl2va_without_ref2va_lora(self):
+        from app.config import DIFFUSION_MODEL, NSFW_LORA_MODEL
+        from app.h3_workflow import build_prompt, sanitize_request
+
+        request = sanitize_request({
+            "mode": "references", "reference_model": "fl2va",
+            "reference_images": ["ref.png"], "prompt": "A person moves naturally.",
+        })
+        prompt = build_prompt(request, acceleration_mode="standard", nsfw_enabled=True)
+        self.assertEqual(prompt["6"]["inputs"]["unet_name"], DIFFUSION_MODEL)
+        self.assertFalse(any(
+            node.get("inputs", {}).get("lora_name") == NSFW_LORA_MODEL
+            for node in prompt.values()
+        ))
+        with self.assertRaisesRegex(ValueError, "必须使用Ref2VA"):
+            sanitize_request({
+                "mode": "references", "reference_model": "fl2va",
+                "reference_videos": ["depth.mp4"], "depth_control": True,
+                "prompt": "A person moves naturally.",
+            })
+
     def setUp(self):
         self.aux_patch = patch("app.clone_center.prepare_auxiliary")
         self.aux_patch.start()

@@ -63,7 +63,7 @@ def _install_llama(root, manifest, emit, canceled):
     emit(100, "Qwen 运行程序已就绪")
 
 
-def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, emit=lambda *_: None, canceled=lambda: False):
+def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, comfy_dir=None, emit=lambda *_: None, canceled=lambda: False):
     """串行准备所需资源；已有文件也经过清单校验，损坏文件重新下载。"""
     root = Path(root)
     lock = InterProcessLock(root / "runtime/clone-aux-install.lock", 1)
@@ -90,7 +90,7 @@ def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, emit=
         if reference:
             spec = manifest["reference_model"]
             index = len(names)
-            target = root / "vendor/ComfyUI/models/diffusion_models" / REFERENCE_NAME
+            target = (Path(comfy_dir) if comfy_dir is not None else root / "vendor/ComfyUI") / "models/diffusion_models" / REFERENCE_NAME
             step_emit = lambda percent, message: emit(round((index + percent / 100) * 100 / total), message)
             download_verified(spec["urls"], target, spec, step_emit, canceled)
             emit(round((index + 1) * 100 / total), "Ref2VA 权重已就绪")

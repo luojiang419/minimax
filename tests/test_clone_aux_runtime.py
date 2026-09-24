@@ -88,6 +88,13 @@ class CloneAuxRuntimeTests(unittest.TestCase):
             prepare_auxiliary(self.root, qwen=True, canceled=lambda: True)
         self.assertFalse((self.root / "models/clone/qwen/mmproj.gguf").exists())
 
+    def test_reference_model_uses_configured_comfy_directory(self):
+        comfy_dir = self.root / "another-comfy"
+        with patch("app.clone_depth_runtime.urllib.request.urlopen", side_effect=self._response):
+            prepare_auxiliary(self.root, reference=True, comfy_dir=comfy_dir)
+        self.assertTrue((comfy_dir / "models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors").is_file())
+        self.assertFalse((self.root / "vendor/ComfyUI/models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

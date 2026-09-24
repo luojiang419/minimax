@@ -123,6 +123,7 @@ class ReferenceVideoApiTests(unittest.TestCase):
                 "/api/generate-upload",
                 data={
                     "mode": "references",
+                    "reference_model": "fl2va",
                     "prompt": "Follow <Video 1>'s motion.",
                     "resolution": "0.2MP 16:9 - 608x352",
                     "duration": "4",
@@ -134,6 +135,7 @@ class ReferenceVideoApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["reference_videos"], [saved_path])
         self.assertEqual(create_job.call_args.args[0]["reference_videos"], [saved_path])
+        self.assertEqual(create_job.call_args.args[0]["reference_model"], "fl2va")
 
     def test_multipart_endpoint_passes_saved_reference_audio_to_job(self) -> None:
         client = TestClient(app)

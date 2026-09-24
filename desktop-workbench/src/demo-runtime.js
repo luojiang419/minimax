@@ -31,7 +31,7 @@ function renderEngineControls() {
   duration.disabled = cloud;
   qs('.steps-input').disabled = cloud || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
-  for (const selector of ['.performance-acceleration','.performance-default-steps','.performance-preflight',
+  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-preflight',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud;
   }
@@ -551,6 +551,7 @@ async function submitGeneration() {
     }
     const body = new FormData();
     body.append("mode", runtime.mode);
+    body.append("reference_model", runtime.mode === "references" ? (runtime.settings?.workbench_reference_model || "fl2va") : "fl2va");
     body.append("prompt", prompt);
     body.append("resolution", qs(".resolution-select").value);
     body.append("duration", qs(".duration-input").value);
@@ -1610,6 +1611,7 @@ function renderPerformanceSettings(settings) {
   runtime.settings = settings;
   sendCloneState();
   qs('.performance-engine').value = settings.generation_engine;
+  qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
   qs(".performance-default-steps").value = String(settings.default_steps);
   qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
@@ -1678,6 +1680,7 @@ function bindPerformanceSettings() {
     } finally { engine.disabled = false; }
   });
   const acceleration = qs(".performance-acceleration");
+  const referenceModel = qs(".performance-reference-model");
   const steps = qs(".performance-default-steps");
   const preflight = qs(".performance-preflight");
   const vram = qs(".performance-vram-reserve");
@@ -1685,6 +1688,7 @@ function bindPerformanceSettings() {
   const nsfw = qs(".performance-nsfw");
   const profile = qs(".performance-nsfw-profile");
   acceleration.addEventListener("change", () => savePerformanceSetting(acceleration, "set_acceleration_mode", { mode: acceleration.value }));
+  referenceModel.addEventListener("change", () => savePerformanceSetting(referenceModel, "set_workbench_reference_model", { model: referenceModel.value }));
   steps.addEventListener("change", () => savePerformanceSetting(steps, "set_default_steps", { steps: Number(steps.value) }));
   preflight.addEventListener("click", () => savePerformanceSetting(preflight, "set_preflight_enabled", { enabled: preflight.classList.contains("off") }));
   vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));

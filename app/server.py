@@ -185,6 +185,7 @@ def _create_reference_thumbnail(content: bytes) -> bytes:
 async def generate_upload(
     prompt: str = Form(...),
     mode: str = Form("keyframes"),
+    reference_model: str = Form("ref2va"),
     resolution: str = Form("0.2MP 16:9 - 608x352"),
     duration: float = Form(2),
     steps: int = Form(12),
@@ -197,6 +198,7 @@ async def generate_upload(
 ) -> dict:
     payload = {
         "mode": mode,
+        "reference_model": reference_model,
         "prompt": prompt,
         "resolution": resolution,
         "duration": duration,

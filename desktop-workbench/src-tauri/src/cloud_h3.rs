@@ -41,6 +41,9 @@ pub fn cloud_h3_save_key(key: String) -> Result<bool, String> {
 }
 
 fn request(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    if method == "POST" && path == "/video_generation" {
+        validate_payload(body.as_ref().ok_or("缺少云端生成请求")?)?;
+    }
     let key = api_key()?;
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
@@ -128,6 +131,13 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
 }
 
 fn validate_payload(payload: &Value) -> Result<(), String> {
+    let fields = payload.as_object().ok_or("云端生成请求格式无效")?;
+    const ALLOWED_FIELDS: &[&str] = &[
+        "model", "content", "resolution", "ratio", "duration", "use_context_ir", "aigc_watermark",
+    ];
+    if fields.keys().any(|key| !ALLOWED_FIELDS.contains(&key.as_str())) {
+        return Err("云端生成请求包含未经确认的参数，已阻止提交".into());
+    }
     if payload["model"] != "MiniMax-H3" { return Err("不支持的云端模型".into()); }
     if payload["duration"].as_u64() != Some(5) { return Err("优云智算 H3 固定使用 5 秒时长".into()); }
     if payload["resolution"].as_str() != Some("480P") || payload["ratio"].as_str() != Some("16:9") {
@@ -166,8 +176,13 @@ mod tests {
     fn validates_reference_payload() {
         let payload = json!({"model":"MiniMax-H3","duration":5,"resolution":"480P","ratio":"16:9","content":[{"type":"text","text":"hello"},{"type":"video_url","role":"reference_video","video_url":{"url":"data:video/mp4;base64,AAAA"}}]});
         assert!(validate_payload(&payload).is_ok());
-        let mut invalid = payload;
-        invalid["resolution"] = json!("2K");
-        assert!(validate_payload(&invalid).is_err());
+        for (field, value) in [("resolution", json!("2K")), ("resolution", json!("768P")),
+            ("resolution", json!("480p")), ("duration", json!(7)), ("ratio", json!("3:4")),
+            ("size", json!("2K"))] {
+            let mut invalid = payload.clone();
+            invalid[field] = value;
+            let reason = validate_payload(&invalid).expect_err("unsafe specification must be rejected");
+            assert_eq!(request("POST", "/video_generation", Some(invalid)), Err(reason), "{field}");
+        }
     }
 }

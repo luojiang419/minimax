@@ -216,6 +216,8 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(vm.runInContext('cloudJobs[0].id', ui.context), "cloud-clone");
   assert.equal(String(ui.elements.get("queueCount").textContent), "1");
   assert.equal(ui.elements.get("queuePanel").hidden, false);
+  ui.elements.get("upscale").checked = true;
+  assert.equal(vm.runInContext("payload().upscale", ui.context), false);
 });
 
 test("本地和优云克隆任务同时显示，旧云任务缺少请求快照也不中断列表", async () => {

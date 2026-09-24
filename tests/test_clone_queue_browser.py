@@ -27,6 +27,7 @@ window.addEventListener('message', event => {
   event.source.postMessage({type:'cloud-h3-state',engine:'compshare_h3',jobs:[{
     id:'01a0cf1e-bd94-7066-9d48-35943f2448ff',kind:'generate',cloud:true,
     created_at:1790181293,status:'done',percent:100,
+    resolution:'2K',ratio:'3:4',duration:7,
     request:{source_name:'案例视频2.mp4',resolution:'2K',people:[{}],upscale:true},
     result:{video:'https://example.com/clone.mp4'}
   }]}, '*');
@@ -71,7 +72,9 @@ def test_recent_cloud_clone_is_first():
             frame.locator("#queue .job").first.wait_for()
             assert frame.locator("#queueCount").inner_text() == "22"
             assert frame.locator("#queue .job").first.locator("strong").first.inner_text() == "复刻 01a0cf"
+            assert "2K · 3:4 · 7秒" in frame.locator("#queue .job").first.inner_text()
             assert frame.locator("#queuePanel").is_visible()
+            assert frame.locator("#parametersToggle").is_disabled()
             browser.close()
     finally:
         server.shutdown()

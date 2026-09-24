@@ -308,7 +308,9 @@ function update() {
               ? "下一步：解析视频人数"
               : "为每个人物添加参考图";
   $("readyDetail").textContent = ready
-    ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${generationEngine === 'local' ? '本地深度控制' : '优云智算视频参考'} · 可连续点击入队`
+    ? generationEngine === 'local'
+      ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 本地深度控制 · 可连续点击入队`
+      : `${state.people.length} 位人物 · 优云智算 H3 固定 480P · 16:9 · 5 秒 · 可连续点击入队`
     : "本地处理 · 素材仅发送到本机生成服务";
   if (state.autoPrompt) {
     $("prompt").value = makePrompt();
@@ -880,7 +882,7 @@ function payload() {
       images: p.images.map((x) => x.id),
     })),
     resolution: $("resolution").value,
-    upscale: $("upscale").checked,
+    upscale: generationEngine === "local" && $("upscale").checked,
     steps: Number($("steps").value),
     seed: $("seed").value.trim(),
     source_name: state.name,
@@ -1060,7 +1062,9 @@ function renderQueue() {
     const request = job.request || {};
     source.textContent = request.source_name || "参考视频";
     const meta = document.createElement("small");
-    meta.textContent = `${job.cloud ? '优云智算 H3 · ' : ''}${request.resolution || "0.2MP"} · ${(request.people || []).length}人 · ${request.upscale ? "2×超分" : "原分辨率"}`;
+    meta.textContent = job.cloud
+      ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.ratio || "未知画幅"} · ${job.duration || "?"}秒 · ${(request.people || []).length}人`
+      : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人 · ${request.upscale ? "2×超分" : "原分辨率"}`;
     if (request.reference_summary?.length) {
       const multi = request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
       const count = (request.people || []).reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);

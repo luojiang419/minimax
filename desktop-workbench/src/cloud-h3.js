@@ -70,9 +70,30 @@ export function savedCloudTasks() {
   catch { return []; }
 }
 
+export function mergeCloudTasks(disk, local) {
+  const rows = new Map();
+  for (const task of [...(Array.isArray(disk) ? disk : []), ...(Array.isArray(local) ? local : [])]) {
+    if (!task?.id) continue;
+    const previous = rows.get(task.id);
+    if (!previous) { rows.set(task.id, task); continue; }
+    rows.set(task.id, {
+      ...previous, ...task,
+      clone: Boolean(previous.clone || task.clone),
+      cloneRequest: task.cloneRequest || previous.cloneRequest,
+      filename: task.filename || previous.filename,
+      localPath: task.localPath || previous.localPath,
+      output: task.output || previous.output,
+      created_at: task.created_at || previous.created_at,
+    });
+  }
+  return [...rows.values()];
+}
+
 export function saveCloudTask(task) {
-  const rows = savedCloudTasks().filter(row => row.id !== task.id);
-  rows.unshift(task);
+  const current = savedCloudTasks();
+  const previous = current.find(row => row.id === task.id);
+  const rows = current.filter(row => row.id !== task.id);
+  rows.unshift(previous ? mergeCloudTasks([previous], [task])[0] : task);
   persistTasks(rows.slice(0, 100));
 }
 

@@ -1,5 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
-import { CLOUD_SPEC, cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks } from "./cloud-h3.js";
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { validateReferences } from "./references.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
@@ -152,14 +152,15 @@ async function connectCloneFrame() {
 }
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
-    jobs:savedCloudTasks().filter(row => row.clone).map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,status:row.status === 'done' ? 'done' : row.status === 'failed' ? 'error' : row.status,
+    jobs:savedCloudTasks().filter(row => row.clone).map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
+      resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' ? 'done' : row.status === 'failed' ? 'error' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
       result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
         original_video:row.localPath ? localWorkUrl(row) : row.output,
         upscaled_video:upscaleRecord(row.id)?.status === 'done' ? localWorkUrl({localPath:upscaleRecord(row.id).path}) : ''} : null}))}, '*');
 }
 async function submitCloneCloud(request) {
-  if (request.upscale && !(await ensureAuxRuntime())) throw new Error('已取消辅助运行时安装；关闭超分后仍可直接使用云端生成');
+  request = {...request, upscale:false};
   const files = [];
   for (const person of request.people || []) {
     for (const id of person.images || []) {
@@ -2203,8 +2204,9 @@ async function restoreSavedVideoState() {
       const disk = saved[kind === 'cloud-tasks' ? 'cloudTasks' : 'upscales'] || [];
       let local = [];
       try { local = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
-      const merged = new Map([...disk, ...local].filter(item => item?.[id]).map(item => [item[id],item]));
-      const rows = [...merged.values()];
+      const rows = kind === 'cloud-tasks'
+        ? mergeCloudTasks(disk, local)
+        : [...new Map([...disk, ...local].filter(item => item?.[id]).map(item => [item[id],item])).values()];
       localStorage.setItem(key, JSON.stringify(rows));
       await invoke('persist_workbench_state', {kind,data:rows});
     }

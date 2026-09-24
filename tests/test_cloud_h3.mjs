@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, normalizeCloudTask } from '../desktop-workbench/src/cloud-h3.js';
+import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks } from '../desktop-workbench/src/cloud-h3.js';
 
 globalThis.FileReader = class {
   readAsDataURL(file) {
@@ -35,3 +35,18 @@ const cloneTask = normalizeCloudTask({task:{status:'succeeded',content:{url:'htt
 assert.equal(cloneTask.clone,true);
 assert.equal(cloneTask.cloneRequest.depth_id,'depth-a');
 assert.equal(cloneTask.output,'https://example.com/clone.mp4');
+const restored = mergeCloudTasks(
+  [{id:'clone-a',clone:true,cloneRequest:{depth_id:'depth-a'},filename:'clone.mp4',status:'done'}],
+  [{id:'clone-a',cloud:true,status:'done',output:'https://example.com/clone.mp4'}],
+);
+assert.equal(restored.length,1);
+assert.equal(restored[0].clone,true);
+assert.equal(restored[0].cloneRequest.depth_id,'depth-a');
+assert.equal(restored[0].filename,'clone.mp4');
+assert.equal(mergeCloudTasks(restored, {}).length,1);
+const storage = new Map([['minimax-cloud-h3-tasks', JSON.stringify(restored)]]);
+globalThis.localStorage = {getItem:key => storage.get(key) ?? null, setItem:(key,value) => storage.set(key,value)};
+globalThis.window = {};
+saveCloudTask({id:'clone-a',cloud:true,filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
+assert.equal(savedCloudTasks()[0].clone,true);
+assert.equal(savedCloudTasks()[0].cloneRequest.depth_id,'depth-a');

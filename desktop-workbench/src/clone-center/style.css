@@ -579,11 +579,25 @@ main {
   margin-left: auto;
 }
 .processing {
+  position: relative;
   padding: 14px;
   background: var(--field);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+.processing.cloud-active::before {
+  content: "";
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: cloud-task-spin 0.8s linear infinite;
+}
+@keyframes cloud-task-spin { to { transform: rotate(360deg); } }
 .processhead {
   display: flex;
   justify-content: space-between;

@@ -1,5 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
-import { CLOUD_SPEC, cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { validateReferences } from "./references.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
@@ -153,7 +153,7 @@ async function connectCloneFrame() {
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
     jobs:savedCloudTasks().filter(row => row.clone).map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
-      resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' ? 'done' : row.status === 'failed' ? 'error' : row.status,
+      resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : row.status === 'failed' ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
       result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
         original_video:row.localPath ? localWorkUrl(row) : row.output,
@@ -561,7 +561,7 @@ async function loadTasks() {
   let data;
   try {
     const rows = savedCloudTasks();
-    const remoteActive = rows.filter(row => ['queued','running'].includes(row.status) ||
+    const remoteActive = rows.filter(row => cloudTaskNeedsRefresh(row) ||
       (row.cloneRequest?.upscale && row.status === 'done' && !upscaleRecord(row.id)));
     await Promise.all(remoteActive.map(async row => {
       try {
@@ -577,7 +577,7 @@ async function loadTasks() {
         if (next.cloneRequest?.upscale && next.status === 'done' && next.output && !upscaleRecord(next.id)) {
           queueMicrotask(() => upscaleWork(next).catch(notifyError));
         }
-      } catch (error) { row.message = String(error); }
+      } catch (error) { saveCloudTask({...row,message:String(error)}); }
     }));
     sendCloneState();
     let localItems = null;
@@ -617,10 +617,10 @@ async function loadTasks() {
     const completed = items.some((job) => !job.cloud && job.status === "done" && runtime.activeJobIds.has(job.id));
     if (completed) invoke("free_backend_cache").catch(() => {});
   }
-  runtime.activeJobIds = new Set(items.filter((job) => ["queued", "running"].includes(job.status)).map((job) => job.id));
+  runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt, upscaleRecord(job.id)]));
-  const active = items.filter((job) => ["queued", "running"].includes(job.status)).length;
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.prompt, upscaleRecord(job.id)]));
+  const active = items.filter((job) => job.cloud ? !['done','failed','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
   qs(".task-summary span").textContent = `最近 100 条 · ${active} 个活动任务`;
@@ -630,12 +630,12 @@ async function loadTasks() {
   const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.prompt, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.prompt, upscaleRecord(job.id)]);
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
-    const selectable = outputAvailable || ["queued", "running"].includes(job.status) || (job.status === "done" && Boolean(job.output));
+    const selectable = outputAvailable || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output));
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
     card.dataset.signature = cardSignature;
@@ -774,9 +774,9 @@ function showTaskInPreview(job) {
     setPreview('视频文件已不存在', '该任务已完成，但历史输出文件已被移除，无法播放。任务参数和提示词仍会保留。');
   } else {
     const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
-    const loading = ["queued", "running"].includes(job.status);
+    const loading = job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
-      titles[job.status] || job.status,
+      job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
       job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用 ${Math.floor(job.run_seconds)} 秒` : ''}`,
       0,
       { loading, jobId: job.id }

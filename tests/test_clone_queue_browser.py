@@ -18,6 +18,24 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/parent-progress":
+            html = """<!doctype html><meta charset="utf-8">
+<iframe src="/clone-center/index.html" style="width:1280px;height:850px"></iframe>
+<script>
+window.cloudJob = {id:'cloud-progress',kind:'generate',cloud:true,
+  created_at:Math.floor(Date.now()/1000)-125,status:'queued',percent:0,
+  resolution:'480P',ratio:'16:9',duration:5,message:'预计剩余 60 秒',
+  request:{source_name:'参考视频.mp4',people:[{}]}};
+window.sendCloudJob = () => document.querySelector('iframe').contentWindow.postMessage(
+  {type:'cloud-h3-state',engine:'compshare_h3',jobs:[window.cloudJob]}, '*');
+window.addEventListener('message', event => { if (event.data?.type === 'clone-ready') sendCloudJob(); });
+</script>""".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
         if self.path == "/parent":
             html = """<!doctype html><meta charset="utf-8">
 <iframe src="/clone-center/index.html" style="width:1280px;height:850px"></iframe>
@@ -80,5 +98,30 @@ def test_recent_cloud_clone_is_first():
         server.shutdown()
 
 
+def test_cloud_progress_card_opens_elapsed_animation():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1300, "height": 900})
+            page.route("http://127.0.0.1:7860/api/clone/**", lambda route: route.fulfill(json={"items": [], "paused": False}))
+            page.goto(f"http://127.0.0.1:{server.server_port}/parent-progress")
+            frame = page.frame_locator("iframe")
+            card = frame.locator("#queue .job").first
+            card.wait_for()
+            assert "can-preview" in card.get_attribute("class")
+            card.click()
+            frame.locator(".processing.cloud-active").wait_for(state="visible")
+            assert "已用 2 分" in frame.locator("#progressDetail").inner_text()
+            page.evaluate("window.cloudJob.status='done'; window.cloudJob.result={video:'https://example.com/clone.mp4'}; window.sendCloudJob()")
+            frame.locator("#resultVideo").wait_for(state="visible")
+            assert frame.locator(".processing").is_hidden()
+            browser.close()
+    finally:
+        server.shutdown()
+
+
 if __name__ == "__main__":
     test_recent_cloud_clone_is_first()
+    test_cloud_progress_card_opens_elapsed_animation()

@@ -56,6 +56,12 @@ window.addEventListener('message', event => {
     $('seed').disabled = generationEngine !== 'local';
     syncEngineControls();
     renderQueue(); update();
+    const selected = cloudJobs.find(job => job.id === state.selectedJobId);
+    if (selected && processing.classList.contains('cloud-active')) {
+      if (selected.status === 'done' && selected.result?.video) showResultInPreview(selected);
+      else if (['queued', 'running'].includes(selected.status)) showRunningJob(selected);
+      else { processing.hidden = true; processing.classList.remove('cloud-active'); }
+    }
   }
   if (data.type === 'clone-cloud-submit-result') {
     const pending = cloudPending.get(data.nonce);
@@ -205,8 +211,10 @@ function progress(title, detail, value) {
 }
 function taskDetail(task) {
   const message = String(task.message || "").trim();
-  if (message) return message;
-  return task.status === "queued" ? "正在等待执行器启动" : "正在同步任务状态";
+  const detail = message || (task.status === "queued" ? "正在等待执行器启动" : "正在同步任务状态");
+  if (!task.cloud || !Number(task.created_at)) return detail;
+  const elapsed = Math.max(0, Math.floor(Date.now() / 1000 - Number(task.created_at)));
+  return `${detail} · 已用 ${Math.floor(elapsed / 60)} 分 ${String(elapsed % 60).padStart(2, '0')} 秒`;
 }
 function stopProcessing() {
   state.epoch++;
@@ -860,6 +868,7 @@ function showResultInPreview(job, videoPath = job.result.video) {
   state.selectedJobId = job.id;
   state.generationSelectionExplicit = true;
   processing.hidden = true;
+  processing.classList.remove('cloud-active');
   video.pause();
   depthVideo.pause();
   video.hidden = true;
@@ -981,8 +990,14 @@ function showRunningJob(job) {
     job.percent,
   );
   processing.hidden = false;
+  processing.classList.toggle('cloud-active', Boolean(job.cloud));
   renderQueue();
 }
+setInterval(() => {
+  if (processing.hidden || !processing.classList.contains('cloud-active')) return;
+  const selected = cloudJobs.find(job => job.id === state.selectedJobId);
+  if (selected && ['queued', 'running'].includes(selected.status)) $('progressDetail').textContent = taskDetail(selected);
+}, 1000);
 function generationJobs() {
   const created = (job) => Number(job.created_at) || (job.cloud ? Number.MAX_SAFE_INTEGER : 0);
   return [...state.jobs.filter((job) => job.kind === "generate"), ...cloudJobs]
@@ -1036,7 +1051,7 @@ function renderQueue() {
           showResultInPreview(job);
         }
       });
-    } else if (job.status === "running") {
+    } else if (["queued", "running"].includes(job.status)) {
       card.classList.add("can-preview");
       card.tabIndex = 0;
       card.setAttribute("role", "button");
@@ -1330,9 +1345,13 @@ async function poll() {
       update();
     } else if (!state.busy) {
       const job = state.jobs.find(
-        (j) => j.id === state.selectedJobId && j.kind === "generate" && j.status === "running",
+        (j) => j.id === state.selectedJobId && j.kind === "generate" && ["queued", "running"].includes(j.status),
       );
-      if (job) {
+      const selectedCloud = cloudJobs.find(j => j.id === state.selectedJobId && ['queued', 'running'].includes(j.status));
+      if (selectedCloud && processing.classList.contains('cloud-active')) {
+        progress(generationPhaseLabel(selectedCloud), taskDetail(selectedCloud), selectedCloud.percent);
+        processing.hidden = false;
+      } else if (job) {
         progress(
           generationPhaseLabel(job),
           taskDetail(job), job.percent,

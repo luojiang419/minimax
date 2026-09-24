@@ -50,7 +50,7 @@ function boot(settings = {}, storage = new Map()) {
     document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
     HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
-    Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
+    Option: function () {}, setTimeout: (fn) => timers.push(fn), setInterval: (fn) => timers.push(fn), clearTimeout() {},
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetch: async (url, options = {}) => {
       requests.push(url);
@@ -260,6 +260,32 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(ui.elements.get("queuePanel").hidden, false);
   ui.elements.get("upscale").checked = true;
   assert.equal(vm.runInContext("payload().upscale", ui.context), false);
+});
+
+test("云端排队任务可打开耗时进度，完成状态自动切换到结果", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  const send = (status, result) => {
+    for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {
+      type: "cloud-h3-state", engine: "compshare_h3", jobs: [{
+        id: "cloud-progress", kind: "generate", cloud: true, status,
+        created_at: Math.floor(Date.now() / 1000) - 125, percent: 0,
+        message: "预计剩余 60 秒", request: {people: [{}]}, result,
+      }],
+    }});
+  };
+  send("queued", null);
+  const card = vm.runInContext('queueCards.get("cloud-progress").card', ui.context);
+  assert.equal(card.classList.contains('can-preview'), true);
+  card.listeners.click({target: {closest: () => null}});
+  assert.equal(ui.overlay.hidden, false);
+  assert.equal(ui.overlay.classList.contains('cloud-active'), true);
+  assert.match(ui.elements.get('progressDetail').textContent, /已用 2 分/);
+  send("running", null);
+  assert.equal(ui.overlay.hidden, false);
+  send("done", {video:"https://example.com/video.mp4"});
+  assert.equal(ui.overlay.hidden, true);
+  assert.equal(ui.elements.get('resultVideo').hidden, false);
 });
 
 test("本地和优云克隆任务同时显示，旧云任务缺少请求快照也不中断列表", async () => {

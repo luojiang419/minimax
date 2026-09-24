@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks } from '../desktop-workbench/src/cloud-h3.js';
+import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
 
 globalThis.FileReader = class {
   readAsDataURL(file) {
@@ -30,6 +30,18 @@ const frames = await buildCloudPayload({prompt:'首尾自然衔接',resolution:'
   frames:{first_frame:{file:file('first.jpg','image/jpeg')},last_frame:{file:file('last.png','image/png')}}});
 assert.deepEqual(frames.content.slice(1).map(row => row.role), ['first_frame','last_frame']);
 assert.equal(normalizeCloudTask({task:{status:'succeeded',content:{url:'https://example.com/video.mp4'}}},{id:'a',status:'running'}).status,'done');
+const moderating = normalizeCloudTask({task:{status:'moderating',created_at:100,estimated_remaining_seconds:50}},
+  {id:'pending',status:'queued',cloud:true,created_at:100});
+assert.equal(moderating.status,'running');
+assert.equal(moderating.cloudStatus,'moderating');
+assert.equal(cloudTaskNeedsRefresh({id:'legacy',status:'moderating'}),true);
+assert.equal(cloudTaskNeedsRefresh(moderating),true);
+const successful = normalizeCloudTask({task:{status:'succeeded',created_at:100,updated_at:400,
+  content:{url:'https://example.com/finished.mp4'}}},moderating);
+assert.equal(successful.status,'done');
+assert.equal(successful.elapsed_seconds,300);
+assert.equal(cloudTaskNeedsRefresh(successful),true);
+assert.equal(cloudTaskNeedsRefresh({...successful,localPath:'C:/video.mp4'}),false);
 const cloneTask = normalizeCloudTask({task:{status:'succeeded',content:{url:'https://example.com/clone.mp4'}}},
   {id:'clone-a',status:'running',clone:true,cloneRequest:{depth_id:'depth-a',people:[]}});
 assert.equal(cloneTask.clone,true);

@@ -20,7 +20,7 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   if (command === 'cloud_h3_save_key') return true;
   if (command === 'cloud_h3_balance') return {available_points:850,reserved_points:100,total_points:950};
   if (command === 'cloud_h3_submit') { window.__submitted=args.payload; return {task_id:'cloud-123'}; }
-  if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:window.__cloudDone ? 'succeeded' : 'queued',estimated_remaining_seconds:window.__cloudDone ? 0 : 60,content:window.__cloudDone ? {url:'https://example.com/original.mp4'} : {}}};
+  if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:window.__cloudDone ? 'succeeded' : 'moderating',estimated_remaining_seconds:window.__cloudDone ? 0 : 60,content:window.__cloudDone ? {url:'https://example.com/original.mp4'} : {}}};
   if (command === 'cloud_h3_download') return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4';
   if (command === 'aux_runtime_available') return true;
   if (command === 'upscale_video') { window.__upscaled=true; return {path:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001-2x.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001-2x.mp4',name:'优云H3-000001-LWai-20260923-220001-2x.mp4'}; }
@@ -95,6 +95,9 @@ def test_cloud_without_local_service():
             assert payload['ratio'] == '16:9'
             assert payload['content'] == [{'type': 'text', 'text': '一只猫在海边奔跑'}]
             page.wait_for_function("document.querySelector('.task-list').textContent.includes('cloud-12')")
+            page.wait_for_function("document.querySelector('.task-list').textContent.includes('生成中')")
+            page.locator('.task-card').first.click()
+            assert page.locator('.preview').get_attribute('class').find('is-loading') >= 0
             page.evaluate('window.__cloudDone = true')
             page.locator('.refresh-tasks').click()
             page.wait_for_function("document.querySelector('.task-variants')?.textContent.includes('原片')")

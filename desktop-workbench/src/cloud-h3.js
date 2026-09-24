@@ -101,11 +101,24 @@ export function removeCloudTask(id) {
   persistTasks(savedCloudTasks().filter(row => row.id !== id));
 }
 
+export function cloudTaskNeedsRefresh(task) {
+  return !['failed', 'canceled', 'cancelled'].includes(task.status) &&
+    (task.status !== 'done' || !task.output || !task.localPath);
+}
+
 export function normalizeCloudTask(result, previous) {
   const task = result.task || result;
-  const status = {succeeded:'done',failed:'failed',cancelled:'canceled'}[task.status] || task.status || previous.status;
+  // 云端实际还会返回 moderating 等中间阶段，界面统一按生成中展示并持续轮询。
+  const status = ({succeeded:'done',failed:'failed',cancelled:'canceled',queued:'queued'})[task.status]
+    || (task.status ? 'running' : previous.status);
   const output = task.content?.url || previous.output || '';
   return {...previous, status, output, output_available:!!output, error:task.error?.message || '',
-    message:task.estimated_remaining_seconds ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : '',
-    resolution:task.resolution || previous.resolution,duration:task.duration || previous.duration};
+    cloudStatus:task.status || previous.cloudStatus,
+    message:task.estimated_remaining_seconds && status !== 'done' ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : '',
+    resolution:task.resolution || previous.resolution,ratio:task.ratio || previous.ratio,
+    duration:task.duration || previous.duration,
+    created_at:task.created_at || previous.created_at,
+    completed_at:status === 'done' ? (task.updated_at || previous.completed_at) : previous.completed_at,
+    elapsed_seconds:status === 'done' && task.updated_at && (task.created_at || previous.created_at)
+      ? Math.max(0, task.updated_at - (task.created_at || previous.created_at)) : previous.elapsed_seconds};
 }

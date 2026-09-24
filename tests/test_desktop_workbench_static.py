@@ -83,6 +83,13 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('async fn list_local_works(', rust)
         self.assertIn('fn local_work_items(', rust)
 
+    def test_windows_work_path_uses_explorer_select_argument(self) -> None:
+        rust = WORKBENCH_TAURI.read_text(encoding="utf-8")
+
+        self.assertIn('Command::new("explorer.exe")', rust)
+        self.assertIn('format!("/select,\\\"{}\\\"", path.display())', rust)
+        self.assertNotIn("ILCreateFromPathW", rust)
+
     def test_prompt_assistant_sends_ordered_images_and_supports_creative_mode(self) -> None:
         html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")

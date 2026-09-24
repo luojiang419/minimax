@@ -9,9 +9,12 @@ def test_sequence_is_shared_and_increases_under_concurrency(tmp_path):
     with ThreadPoolExecutor(max_workers=8) as pool:
         names = list(pool.map(lambda _: reserve_video_name(tmp_path, now=moment), range(12)))
     assert len(set(names)) == 12
-    assert sorted(names) == [f"{n:06d}-LWai-20260923-220001.mp4" for n in range(1, 13)]
+    assert sorted(names) == [f"本地H3-{n:06d}-LWai-20260923-220001.mp4" for n in range(1, 13)]
     (tmp_path / "000020-LWai-20260923-220001-2x.mp4").write_bytes(b"upscaled")
-    assert reserve_video_name(tmp_path, now=moment) == "000021-LWai-20260923-220001.mp4"
+    (tmp_path / "优云H3-000024-LWai-20260923-220001.mp4").write_bytes(b"cloud")
+    assert reserve_video_name(tmp_path, now=moment) == "本地H3-000025-LWai-20260923-220001.mp4"
+    (tmp_path / "本地H3-000028-LWai-20260923-220001-2x.mp4").write_bytes(b"upscaled")
+    assert reserve_video_name(tmp_path, now=moment) == "本地H3-000029-LWai-20260923-220001.mp4"
 
 
 def test_promote_replaces_temporary_generator_name(tmp_path):

@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-_NAME = re.compile(r"^(\d+)-LWai-\d{8}-\d{6}(?:-2x)?\.mp4$", re.IGNORECASE)
+_NAME = re.compile(r"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{8}-\d{6}(?:-2x)?\.mp4$", re.IGNORECASE)
 
 
 def _next_number(directory: Path) -> int:
@@ -50,7 +50,7 @@ def reserve_video_name(directory: Path, *, now: datetime | None = None) -> str:
         number = _next_number(directory)
     finally:
         lock.unlink(missing_ok=True)
-    return f"{number:06d}-LWai-{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}.mp4"
+    return f"本地H3-{number:06d}-LWai-{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}.mp4"
 
 
 def promote_generated_video(source: Path, directory: Path) -> Path:

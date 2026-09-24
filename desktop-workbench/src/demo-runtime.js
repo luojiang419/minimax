@@ -661,7 +661,7 @@ async function loadTasks() {
     const copy = document.createElement("div");
     const title = document.createElement("strong");
     const videoName = job.filename || decodeURIComponent(String(job.output || '').split('/').pop());
-    title.textContent = /^\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
+    title.textContent = /^(?:本地H3-|优云H3-)?\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
@@ -733,7 +733,7 @@ async function loadTasks() {
     const copy = document.createElement("div");
     const title = document.createElement("strong");
     const videoName = job.filename || decodeURIComponent(String(job.output || '').split('/').pop());
-    title.textContent = /^\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
+    title.textContent = /^(?:本地H3-|优云H3-)?\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("small");
     meta.textContent = `${job.resolution || "-"} · ${job.duration || "-"} 秒 · ${job.steps || "-"} steps`;
     copy.append(title, meta);

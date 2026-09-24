@@ -21,14 +21,14 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   if (command === 'cloud_h3_balance') return {available_points:850,reserved_points:100,total_points:950};
   if (command === 'cloud_h3_submit') { window.__submitted=args.payload; return {task_id:'cloud-123'}; }
   if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:window.__cloudDone ? 'succeeded' : 'queued',estimated_remaining_seconds:window.__cloudDone ? 0 : 60,content:window.__cloudDone ? {url:'https://example.com/original.mp4'} : {}}};
-  if (command === 'cloud_h3_download') return 'C:/test/outputs/web/000001-LWai-20260923-220001.mp4';
+  if (command === 'cloud_h3_download') return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4';
   if (command === 'aux_runtime_available') return true;
-  if (command === 'upscale_video') { window.__upscaled=true; return {path:'C:/test/outputs/web/000001-LWai-20260923-220001-2x.mp4',output:'/outputs/000001-LWai-20260923-220001-2x.mp4',name:'000001-LWai-20260923-220001-2x.mp4'}; }
+  if (command === 'upscale_video') { window.__upscaled=true; return {path:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001-2x.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001-2x.mp4',name:'优云H3-000001-LWai-20260923-220001-2x.mp4'}; }
   if (command === 'start_aux_service') {window.__serviceRunning=true; return {status:{running:true,message:'辅助 API 已启动'}};}
   if (command === 'service_status') return {running:window.__serviceRunning,message:window.__serviceRunning ? '辅助 API 已启动' : '本地服务未运行'};
   if (command === 'list_local_works') {
-    const items = window.__cloudDone ? [{id:'cloud-123',cloud:true,filename:'000001-LWai-20260923-220001.mp4',output:'/outputs/000001-LWai-20260923-220001.mp4',localPath:'C:/test/outputs/web/000001-LWai-20260923-220001.mp4',created_at:1},
-      ...(window.__upscaled ? [{id:'cloud-123:2x',cloud:true,isUpscaleVariant:true,sourceId:'cloud-123',filename:'000001-LWai-20260923-220001-2x.mp4',output:'/outputs/000001-LWai-20260923-220001-2x.mp4',localPath:'C:/test/outputs/web/000001-LWai-20260923-220001-2x.mp4',created_at:2}] : [])] : [];
+    const items = window.__cloudDone ? [{id:'cloud-123',cloud:true,filename:'优云H3-000001-LWai-20260923-220001.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001.mp4',localPath:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4',created_at:1},
+      ...(window.__upscaled ? [{id:'cloud-123:2x',cloud:true,isUpscaleVariant:true,sourceId:'cloud-123',filename:'优云H3-000001-LWai-20260923-220001-2x.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001-2x.mp4',localPath:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001-2x.mp4',created_at:2}] : [])] : [];
     return {items,total:items.length};
   }
   return {};
@@ -98,6 +98,8 @@ def test_cloud_without_local_service():
             page.evaluate('window.__cloudDone = true')
             page.locator('.refresh-tasks').click()
             page.wait_for_function("document.querySelector('.task-variants')?.textContent.includes('原片')")
+            page.wait_for_function("document.querySelector('.task-list').innerText.includes('优云H3-000001-LWai-20260923-220001.mp4')")
+            assert '优云H3-000001-LWai-20260923-220001.mp4' in page.locator('.task-list').inner_text()
             page.locator('.task-variants button').filter(has_text='生成 2× 超分').click()
             page.wait_for_function("window.__upscaled && document.querySelector('.task-variants')?.textContent.includes('2× 超分')")
             page.locator('.dock [data-target="works"]').click()

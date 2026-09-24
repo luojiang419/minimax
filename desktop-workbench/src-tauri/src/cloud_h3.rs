@@ -105,7 +105,7 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
         let root = super::project_root()?;
         let directory = root.join("outputs/web");
         let filename = match filename {
-            Some(name) if super::video_names::canonical_number(&name).is_some() => name,
+            Some(name) if super::video_names::reusable_cloud_name(&name) => name,
             Some(_) => super::video_names::reserve_video_name(&directory)?,
             None => super::video_names::reserve_video_name(&directory)?,
         };

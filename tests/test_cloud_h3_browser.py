@@ -9,12 +9,13 @@ sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import sync_playwright
 
 BRIDGE = """<script>
-window.__engine = 'local'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__upscaleSource = null; window.__serviceRunning=false; window.__commands=[];
+window.__engine = 'local'; window.__referenceType='source'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__upscaleSource = null; window.__serviceRunning=false; window.__commands=[];
 window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   window.__commands.push(command);
-  if (command === 'get_panel_settings' || command === 'set_generation_engine') {
+  if (command === 'get_panel_settings' || command === 'set_generation_engine' || command === 'set_cloud_clone_reference_type') {
     if (command === 'set_generation_engine') window.__engine=args.engine;
-    return {generation_engine:window.__engine,acceleration_mode:'standard',default_steps:12,preflight_enabled:true,vram_reserve_gb:2,nsfw_profile:'aftermidnight'};
+    if (command === 'set_cloud_clone_reference_type') window.__referenceType=args.referenceType;
+    return {generation_engine:window.__engine,cloud_clone_reference_type:window.__referenceType,acceleration_mode:'standard',default_steps:12,preflight_enabled:true,vram_reserve_gb:2,nsfw_profile:'aftermidnight'};
   }
   if (command === 'cloud_h3_configured') return false;
   if (command === 'cloud_h3_save_key') return true;
@@ -74,6 +75,10 @@ def test_cloud_without_local_service():
             page.locator('[data-setting="performance"]').click()
             assert page.locator('[data-page="settings"] .cloud-points').is_hidden()
             page.locator('.performance-engine').select_option('compshare_h3')
+            assert page.locator('.performance-cloud-clone-reference').is_enabled()
+            assert page.locator('.performance-cloud-clone-reference').input_value() == 'source'
+            page.locator('.performance-cloud-clone-reference').select_option('depth')
+            page.wait_for_function("window.__referenceType==='depth'")
             page.wait_for_function("!document.querySelector('[data-page=settings] .cloud-points').hidden && document.querySelector('[data-page=settings] .cloud-points').textContent.includes('850')")
             assert page.locator('.steps-input').is_disabled()
             assert page.locator('.seed-input').is_disabled()

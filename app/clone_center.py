@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -63,9 +64,9 @@ SUPPLEMENT_MAX_LENGTH = 600
 CLOUD_REFERENCE_MAX_BYTES = 12 * 1024 * 1024
 
 
-def cloud_reference_clip(clip: Path) -> Path:
+def cloud_reference_clip(clip: Path, *, force: bool = False) -> Path:
     """Cache a bounded H.264 copy of a lossless clone clip for cloud upload."""
-    if clip.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
+    if not force and clip.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
         return clip
     output = clip.with_name("cloud-reference.mp4")
     if output.is_file() and output.stat().st_mtime_ns >= clip.stat().st_mtime_ns \
@@ -1231,6 +1232,115 @@ def install_routes(app, jobs, archive):
         a = action(lambda: manager.asset(id))
         return FileResponse(manager.folder(id) / a["file"])
 
+    @router.get("/assets/{id}/scene-frame")
+    def scene_frame_media(id: str):
+        from .clone_cloud_plan import extract_scene_frames
+
+        asset = action(lambda: manager.asset(id, "video"))
+        if not 2 <= asset["duration"] <= 15:
+            raise HTTPException(400, "背景视频须为2–15秒")
+        frames = action(lambda: extract_scene_frames(
+            find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg",
+            manager.folder(id) / asset["file"], manager.folder(id), asset["duration"], FLAGS,
+        ))
+        return FileResponse(frames[1], media_type="image/jpeg")
+
+    @router.get("/assets/{id}/cloud-video")
+    def cloud_background_media(id: str):
+        asset = action(lambda: manager.asset(id, "video"))
+        if not 2 <= asset["duration"] <= 15:
+            raise HTTPException(400, "背景视频须为2–15秒")
+        try:
+            compact = cloud_reference_clip(manager.folder(id) / asset["file"], force=True)
+        except (OSError, RuntimeError) as error:
+            raise HTTPException(500, str(error)) from error
+        return FileResponse(compact, media_type="video/mp4")
+
+    @router.post("/cloud-plan")
+    def cloud_plan(request: dict):
+        from .clone_cloud_plan import compile_depth_plan, extract_scene_frames, validate_manual_picture_labels
+
+        if request.get("reference_type") != "depth":
+            raise HTTPException(400, "仅深度视频专业模式需要 Qwen 引用规划")
+        depth = action(lambda: manager.get(request.get("depth_id")))
+        if depth["kind"] != "depth" or depth["status"] != "done":
+            raise HTTPException(400, "深度视频尚未准备完成")
+        people = request.get("people")
+        if not isinstance(people, list) or not 1 <= len(people) <= 9:
+            raise HTTPException(400, "请配置1–9位人物")
+        image_ids = []
+        for person in people:
+            if not isinstance(person, dict) or not person.get("images"):
+                raise HTTPException(400, "每个人物至少需要一张参考图")
+            for asset_id in person["images"]:
+                action(lambda asset_id=asset_id: manager.asset(asset_id, "image"))
+                image_ids.append(asset_id)
+        if len(image_ids) > 9:
+            raise HTTPException(400, "人物参考图最多9张")
+        background = action(lambda: manager.asset(request.get("background_video_id"), "video"))
+        if not 2 <= background["duration"] <= 15:
+            raise HTTPException(400, "背景视频须为2–15秒")
+        scene_text = request.get("scene_text")
+        if not isinstance(scene_text, str) or not scene_text.strip() or len(scene_text) > 1200:
+            raise HTTPException(400, "请填写1200字以内的场景与素材说明")
+        if request.get("manual_prompt") and len(str(request.get("prompt", ""))) > 5000:
+            raise HTTPException(400, "专业模式手写提示词最多5000字")
+        if request.get("supplement") is not None:
+            action(lambda: validate_supplement(request["supplement"], people))
+        request["scene_text"] = scene_text.strip()
+        if len(image_ids) == 9 and re.search(r"场景图\s*A", scene_text, re.I):
+            raise HTTPException(400, "9张人物图已占满图片名额，请把“场景图A”改为“背景视频”或减少一张人物图")
+        manual_text = str(request.get("prompt", "")) if request.get("manual_prompt") else ""
+        supplement_text = request.get("supplement", {}).get("text", "") if isinstance(request.get("supplement"), dict) else ""
+        action(lambda: validate_manual_picture_labels("\n".join((scene_text, manual_text, supplement_text)), len(image_ids)))
+        needed = [ROOT_DIR / "models/clone/qwen/Qwen3-VL-4B-Q4_K_M.gguf",
+                  ROOT_DIR / "models/clone/qwen/mmproj.gguf", ROOT_DIR / "vendor/clone-llama/llama-server.exe"]
+        if not all(path.is_file() for path in needed):
+            raise HTTPException(503, "本机 Qwen 视觉模型未就绪，请先安装克隆辅助运行时")
+        frames = action(lambda: extract_scene_frames(
+            find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg",
+            manager.folder(background["id"]) / background["file"],
+            manager.folder(background["id"]), background["duration"], FLAGS,
+        ))
+        bindings = [{"label": f"人物图 {index}", "asset_id": asset_id}
+                    for index, asset_id in enumerate(image_ids, 1)]
+        if len(image_ids) < 9:
+            bindings.append({"label": "场景图A", "asset_id": background["id"]})
+        bindings.extend([{"label": "深度视频", "asset_id": request["depth_id"]},
+                         {"label": "背景视频", "asset_id": background["id"]}])
+        with tempfile.TemporaryDirectory(prefix="cloud-plan-", dir=manager.root) as temporary:
+            input_path = Path(temporary) / "request.json"
+            input_path.write_text(json.dumps({
+                "scene_text": request["scene_text"],
+                "manual_prompt": request.get("prompt", "") if request.get("manual_prompt") else "",
+                "supplement": request.get("supplement"),
+                "scene_frames": [str(path) for path in frames], "bindings": bindings,
+            }, ensure_ascii=False), encoding="utf-8")
+            try:
+                with InterProcessLock(GPU_LOCK, 600):
+                    process = subprocess.run(
+                        [sys.executable, str(ROOT_DIR / "app/clone_worker.py"), "plan-cloud-scene", str(input_path)],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace",
+                        timeout=420, creationflags=FLAGS,
+                        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+                    )
+            except (OSError, TimeoutError, subprocess.SubprocessError) as error:
+                raise HTTPException(503, f"Qwen引用规划暂不可用：{error}") from error
+        result = None
+        for line in reversed(process.stdout.splitlines()):
+            try:
+                parsed = json.loads(line)
+            except ValueError:
+                continue
+            if parsed.get("type") == "result":
+                result = parsed["result"]
+                break
+            if parsed.get("type") == "error":
+                raise HTTPException(502, "Qwen引用规划失败：" + str(parsed.get("error", "未知错误"))[:300])
+        if process.returncode or not isinstance(result, dict):
+            raise HTTPException(502, "Qwen未能返回有效的引用规划")
+        return action(lambda: compile_depth_plan(request, result, depth["result"]["duration"]))
+
     @router.get("/tasks")
     def tasks():
         with manager.lock:
@@ -1289,6 +1399,17 @@ def install_routes(app, jobs, archive):
                 clip = cloud_reference_clip(clip)
             except (OSError, RuntimeError) as error:
                 raise HTTPException(500, str(error)) from error
+        return FileResponse(clip, media_type="video/mp4")
+
+    @router.get("/tasks/{id}/cloud-depth")
+    def cloud_depth_media(id: str):
+        task = action(lambda: manager.get(id))
+        if task["kind"] != "depth" or task["status"] != "done":
+            raise HTTPException(404, "深度视频尚未生成")
+        try:
+            clip = cloud_reference_clip(manager.folder(id) / "depth/depth-preview.mp4")
+        except (OSError, RuntimeError) as error:
+            raise HTTPException(500, str(error)) from error
         return FileResponse(clip, media_type="video/mp4")
 
     app.include_router(router)

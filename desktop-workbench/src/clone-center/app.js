@@ -1,3 +1,5 @@
+import { cloudSourcePrompt } from './cloud-source-prompt.js';
+
 const $ = (id) => document.getElementById(id);
 const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
 function setQueueExpanded(expanded, persist = false) {
@@ -34,12 +36,14 @@ const API = location.hostname === "127.0.0.1" && location.port === "7860"
   ? location.origin
   : "http://127.0.0.1:7860";
 let generationEngine = 'local';
+let cloudReferenceType = 'source';
 let cloudJobs = [];
 let upscaleStates = new Map();
 const cloudPending = new Map();
 const upscalePending = new Map();
 function syncEngineControls() {
   const cloud = generationEngine === 'compshare_h3';
+  $('cloudDepthOptions').hidden = !cloud || cloudReferenceType !== 'depth';
   const toggle = $('parametersToggle');
   toggle.disabled = cloud;
   toggle.title = cloud ? '优云智算 H3 使用固定生成参数' : '';
@@ -53,6 +57,7 @@ window.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type === 'cloud-h3-state') {
     generationEngine = data.engine;
+    cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
     cloudJobs = data.jobs || [];
     upscaleStates = new Map((data.upscales || []).map(record => [record.sourceId, record]));
     $('steps').disabled = generationEngine !== 'local';
@@ -127,6 +132,7 @@ $("dropzone").append(processing);
 processing.hidden = true;
 const state = {
   sourceId: null,
+  backgroundVideo: null,
   depthId: null,
   depthModel: "small",
   depthModels: [],
@@ -168,6 +174,24 @@ const validRange = () =>
   state.duration > 0 &&
   state.end - state.start >= 2 &&
   state.end - state.start <= 15.001;
+const cloudDepthSelected = () => generationEngine === 'compshare_h3' && cloudReferenceType === 'depth';
+const CLOUD_DRAFT_KEY = 'clone-center.cloud-depth-draft.v1';
+function persistCloudDraft() {
+  try { localStorage.setItem(CLOUD_DRAFT_KEY, JSON.stringify({backgroundVideo:state.backgroundVideo,sceneText:$('sceneText').value})); }
+  catch { /* 素材仍保留在本机任务目录 */ }
+}
+function renderCloudBackground() {
+  const item = state.backgroundVideo;
+  $('backgroundVideoDetails').hidden = !item;
+  $('backgroundVideoName').textContent = item ? `${item.name} · ${Number(item.duration).toFixed(1)}秒` : '';
+  if (item) {
+    const src = API + (item.url || `/api/clone/assets/${item.id}/media`);
+    if ($('backgroundVideoPreview').getAttribute('src') !== src) $('backgroundVideoPreview').src = src;
+  } else {
+    $('backgroundVideoPreview').pause();
+    $('backgroundVideoPreview').src = '';
+  }
+}
 const escape = (s) =>
   String(s).replace(
     /[&<>"']/g,
@@ -329,6 +353,7 @@ function update() {
     state.depth &&
     allImages &&
     (state.mode === "single" || state.analyzed) &&
+    (!cloudDepthSelected() || (state.backgroundVideo && $('sceneText').value.trim())) &&
     !state.busy;
   $("generate").disabled = !ready;
   $("generate").textContent = state.editingJobId ? "重新生成" : "开始复刻";
@@ -342,17 +367,23 @@ function update() {
           ? "调整复刻区间"
           : !state.depth
             ? "先提取选中区间的深度视频"
-            : state.mode === "multi" && !state.analyzed
-              ? "下一步：解析视频人数"
+          : state.mode === "multi" && !state.analyzed
+            ? "下一步：解析视频人数"
+            : cloudDepthSelected() && !state.backgroundVideo
+              ? "上传2–15秒背景视频"
+              : cloudDepthSelected() && !$('sceneText').value.trim()
+                ? "填写场景与素材说明"
               : "为每个人物添加参考图";
   $("readyDetail").textContent = ready
     ? generationEngine === 'local'
       ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 本地深度控制 · 可连续点击入队`
-      : `${state.people.length} 位人物 · 优云智算 H3 固定 480P · 16:9 · 5 秒 · 可连续点击入队`
+      : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · 固定 480P · 16:9 · 5 秒`
     : "本地处理 · 素材仅发送到本机生成服务";
   if (state.autoPrompt) {
-    $("prompt").value = makePrompt();
-    refreshPrompt();
+    $("prompt").value = cloudDepthSelected()
+      ? '提交时由本机 Qwen 规划深度、人物和场景引用；最终提示词会在付费提交前预览。'
+      : makePrompt();
+    if (generationEngine === 'local') refreshPrompt();
   }
   $("promptState").textContent = state.autoPrompt
     ? "自动模式 · 素材与位置变化时同步更新"
@@ -383,6 +414,8 @@ function syncGenerationParameters(length) {
   $("parameterFrames").textContent = duration ? `${alignedFrames} 帧 · 自动对齐` : "-- 帧 · 自动对齐";
 }
 function makePrompt() {
+  if (generationEngine === 'compshare_h3' && cloudReferenceType === 'source')
+    return cloudSourcePrompt(state.people, state.end - state.start);
   if (!state.people.length) return "";
   let picture = 1;
   const subjects = state.people.map((p, i) => {
@@ -697,6 +730,33 @@ async function importVideo(file) {
     }
   }
 }
+async function importBackgroundVideo(file) {
+  if (!file) return;
+  if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
+    toast('请选择背景视频文件'); return;
+  }
+  try {
+    const asset = await upload(file, 'video');
+    if (!(asset.duration >= 2 && asset.duration <= 15)) throw Error('背景视频须为2–15秒，请裁剪后上传');
+    state.backgroundVideo = {id:asset.id,name:asset.name,duration:asset.duration,url:asset.url};
+    persistCloudDraft(); renderCloudBackground(); update();
+  } catch (error) { toast(error.message); }
+}
+$('backgroundVideoUpload').onclick = () => $('backgroundVideoFile').click();
+$('backgroundVideoFile').onchange = event => {
+  importBackgroundVideo(event.target.files[0]);
+  event.target.value = '';
+};
+$('backgroundVideoRemove').onclick = () => {
+  state.backgroundVideo = null; persistCloudDraft(); renderCloudBackground(); update();
+};
+$('sceneText').oninput = () => { persistCloudDraft(); update(); };
+try {
+  const draft = JSON.parse(localStorage.getItem(CLOUD_DRAFT_KEY) || '{}');
+  if (draft.backgroundVideo?.id) state.backgroundVideo = draft.backgroundVideo;
+  if (typeof draft.sceneText === 'string') $('sceneText').value = draft.sceneText;
+  renderCloudBackground();
+} catch { /* 无有效草稿时继续 */ }
 $("uploadVideo").onclick = () => $("videoFile").click();
 $("videoFile").onchange = (e) => {
   importVideo(e.target.files[0]);
@@ -930,6 +990,13 @@ function payload() {
     seed: $("seed").value.trim(),
     source_name: state.name,
   };
+  if (generationEngine === 'compshare_h3') {
+    request.reference_type = cloudReferenceType;
+    if (cloudReferenceType === 'depth') {
+      request.background_video_id = state.backgroundVideo?.id || null;
+      request.scene_text = $('sceneText').value.trim();
+    }
+  }
   const text = $("supplement").value.trim();
   if (text) {
     const [kind, subjectIndex, trackId] = $("supplementTarget").value.split(":");
@@ -949,6 +1016,7 @@ async function refreshPrompt() {
   )
     return;
   const p = payload();
+  delete p.reference_type; delete p.background_video_id; delete p.scene_text;
   delete p.supplement;
   const key = JSON.stringify(p);
   if (key === promptSignature) {
@@ -958,7 +1026,7 @@ async function refreshPrompt() {
   promptSignature = key;
   try {
     const result = await post("/prompt", p);
-    if (promptSignature === key && state.autoPrompt) {
+    if (promptSignature === key && state.autoPrompt && generationEngine === 'local') {
       plannedPrompt = result.prompt;
       $("prompt").value = result.prompt;
     }
@@ -970,6 +1038,34 @@ async function refreshPrompt() {
   }
 }
 let submittingGeneration = false;
+function confirmCloudPlan(plan) {
+  const dialog = $('cloudPlanDialog');
+  const rows = $('cloudPlanBindings');
+  rows.replaceChildren();
+  for (const binding of plan.bindings || []) {
+    const row = document.createElement('div');
+    const tag = document.createElement('strong');
+    const role = document.createElement('span');
+    tag.textContent = binding.tag;
+    role.textContent = binding.role;
+    row.append(tag, role);
+    rows.append(row);
+  }
+  $('cloudPlanPrompt').textContent = plan.prompt || '';
+  return new Promise(resolve => {
+    const finish = confirmed => {
+      dialog.removeEventListener('close', onClose);
+      if (dialog.open) dialog.close();
+      resolve(confirmed);
+    };
+    const onClose = () => finish(false);
+    $('cloudPlanConfirm').onclick = () => finish(true);
+    $('cloudPlanCancel').onclick = () => finish(false);
+    $('cloudPlanCancelTop').onclick = () => finish(false);
+    dialog.addEventListener('close', onClose);
+    dialog.showModal();
+  });
+}
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
   submittingGeneration = true;
@@ -978,7 +1074,24 @@ $("generate").onclick = async () => {
   const p = payload();
   if (!state.autoPrompt) p.prompt = $("prompt").value;
   try {
-    const task = generationEngine === 'local' ? await post("/tasks/generate", p) : await submitCloudClone({...p,prompt:$("prompt").value,duration:state.end-state.start});
+    let task;
+    if (generationEngine === 'local') task = await post('/tasks/generate', p);
+    else {
+      p.prompt = $('prompt').value;
+      p.manual_prompt = !state.autoPrompt;
+      p.auto_prompt = state.autoPrompt;
+      p.duration = state.end - state.start;
+      if (cloudDepthSelected()) {
+        $('generate').textContent = 'Qwen正在规划引用…';
+        const draftKey = JSON.stringify(payload()) + (state.autoPrompt ? '' : $('prompt').value);
+        const plan = await post('/cloud-plan', p);
+        if (!await confirmCloudPlan(plan)) return;
+        if (draftKey !== JSON.stringify(payload()) + (state.autoPrompt ? '' : $('prompt').value))
+          throw Error('素材或说明已变化，请重新规划引用');
+        p.cloud_plan = plan;
+      }
+      task = await submitCloudClone(p);
+    }
     state.selectedJobId = task.id;
     state.generationSelectionExplicit = true;
     toast(editingJobId ? "重新生成任务已提交" : "复刻任务已提交，可继续添加任务");
@@ -995,6 +1108,7 @@ $("generate").onclick = async () => {
     toast(e.message);
   } finally {
     submittingGeneration = false;
+    update();
   }
 };
 let queueLayoutSignature = "";
@@ -1208,6 +1322,8 @@ async function restoreGeneration(job) {
       return { id, name: asset.name || "人物参考图", url: API + (asset.url || `/api/clone/assets/${id}/media`) };
     })),
   })));
+  const background = request.background_video_id
+    ? await api(`/assets/${request.background_video_id}`) : null;
   if (sequence !== restoreSequence || sourceToken !== state.sourceToken) return;
   const start = Number(depth.request.start) || 0;
   const end = start + Number(depth.result.duration);
@@ -1219,6 +1335,12 @@ async function restoreGeneration(job) {
   state.analyzed = Boolean(request.analysis_id);
   state.mode = request.analysis_id || people.length > 1 ? "multi" : "single";
   state.people = people;
+  if (background) {
+    state.backgroundVideo = {id:background.id,name:background.name,duration:background.duration,url:background.url};
+    $('sceneText').value = request.scene_text || '';
+    renderCloudBackground();
+    persistCloudDraft();
+  }
   state.autoPrompt = request.auto_prompt !== false;
   state.editingJobId = job.id;
   $("depthMode").value = depth.request.depth_mode;

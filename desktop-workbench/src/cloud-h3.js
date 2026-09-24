@@ -17,6 +17,8 @@ export function mapLocalResolution() {
   return `${CLOUD_SPEC.resolution}|${CLOUD_SPEC.ratio}`;
 }
 
+export { cloudSourcePrompt } from './clone-center/cloud-source-prompt.js';
+
 export function cloudSpec(value) {
   const [resolution, ratio] = String(value).split('|');
   if (!CLOUD_RESOLUTIONS.includes(resolution) || !CLOUD_RATIOS.includes(ratio)) throw new Error('请选择有效的云端分辨率和画幅');

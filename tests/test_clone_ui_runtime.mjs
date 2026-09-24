@@ -6,7 +6,8 @@ import vm from "node:vm";
 // 从正式 HTML 构造最小 DOM，完整运行脚本，捕获初始化中断与轮询未启动。
 function boot(settings = {}, storage = new Map()) {
   const html = readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8");
-  const script = readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8");
+  const sharedPrompt = readFileSync(new URL("../web/clone-center/cloud-source-prompt.js", import.meta.url), "utf8").replace(/^export /gm, '');
+  const script = sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/m, '');
   function element() {
     const classes = new Set();
     return {
@@ -262,6 +263,32 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(ui.elements.get("queuePanel").hidden, false);
   ui.elements.get("upscale").checked = true;
   assert.equal(vm.runInContext("payload().upscale", ui.context), false);
+});
+
+test("云端默认原视频，专业深度模式要求背景视频和场景说明", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  const send = referenceType => {
+    for (const listener of ui.windowListeners.message) listener({source:ui.parent,data:{
+      type:'cloud-h3-state',engine:'compshare_h3',referenceType,jobs:[],
+    }});
+  };
+  vm.runInContext("Object.assign(state,{sourceId:'a',depthId:'b',depth:true,mode:'single',duration:8,start:0,end:8,people:[{position:'中间',images:[{id:'c'}]}]})", ui.context);
+  send('source');
+  assert.equal(ui.elements.get('cloudDepthOptions').hidden,true);
+  assert.equal(vm.runInContext('payload().reference_type',ui.context),'source');
+  assert.match(ui.elements.get('prompt').value,/trimmed source video/);
+  assert.doesNotMatch(ui.elements.get('prompt').value,/ControlNet/);
+  assert.equal(ui.elements.get('generate').disabled,false);
+  send('depth');
+  assert.equal(ui.elements.get('cloudDepthOptions').hidden,false);
+  assert.equal(ui.elements.get('generate').disabled,true);
+  vm.runInContext("state.backgroundVideo={id:'d',name:'background.mp4',duration:5}; update()",ui.context);
+  assert.equal(ui.elements.get('generate').disabled,true);
+  ui.elements.get('sceneText').value='场景图A是雨夜街道';
+  vm.runInContext('update()',ui.context);
+  assert.equal(ui.elements.get('generate').disabled,false);
+  assert.equal(vm.runInContext('payload().background_video_id',ui.context),'d');
 });
 
 test("克隆中心右上角随工作台余额与引擎状态更新", async () => {

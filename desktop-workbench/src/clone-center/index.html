@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.78" />
+    <link rel="stylesheet" href="style.css?v=0.4.81" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -240,6 +240,20 @@
                     单人：直接配置人物<br /><br />多人：解析完成后生成槽位
                   </div>
                 </div>
+                <section id="cloudDepthOptions" class="cloud-depth-options" hidden>
+                  <div class="assethead"><strong>专业模式 · 场景参考</strong><span class="muted">深度视频 + 背景视频</span></div>
+                  <p class="muted">深度视频提供动作与空间线索；背景视频提供场景颜色、材质和光线。优云将深度视频作为普通视频参考。</p>
+                  <input id="backgroundVideoFile" type="file" accept="video/*,.mp4,.mov,.webm,.m4v" hidden />
+                  <button id="backgroundVideoUpload" class="wide" type="button">上传背景视频（2–15秒）</button>
+                  <div id="backgroundVideoDetails" hidden>
+                    <div class="cloud-background-title"><strong id="backgroundVideoName"></strong><button id="backgroundVideoRemove" class="quiet" type="button">移除</button></div>
+                    <video id="backgroundVideoPreview" controls playsinline preload="metadata"></video>
+                    <p class="muted">场景图 A 将从背景视频中间帧提取；人物图占满9张时只提交背景视频。</p>
+                  </div>
+                  <label for="sceneText">场景与素材说明（必填）</label>
+                  <textarea id="sceneText" rows="4" maxlength="1200" placeholder="例如：场景图A是雨夜街道。人物图1是女主角；保留她的脸和衣服，用背景视频里的霓虹灯与湿地面。"></textarea>
+                  <small>提交前由本机 Qwen 规划引用并展示最终提示词；规划失败不会调用优云。</small>
+                </section>
                 <details id="promptDetails">
                   <summary>提示词 <span class="badge">自动规划</span></summary>
                   <p class="muted">可直接复刻，也可展开编辑。</p>
@@ -371,8 +385,15 @@
       </div>
       <pre id="taskSnapshot"></pre>
     </dialog>
+    <dialog id="cloudPlanDialog" class="cloud-plan-dialog">
+      <div class="dialoghead"><h2>确认优云引用规划</h2><button id="cloudPlanCancelTop" class="quiet" type="button">关闭</button></div>
+      <p>确认素材编号和最终提示词后才会提交付费生成。</p>
+      <div id="cloudPlanBindings" class="cloud-plan-bindings"></div>
+      <details><summary>查看最终提示词</summary><pre id="cloudPlanPrompt"></pre></details>
+      <div class="cloud-plan-actions"><button id="cloudPlanCancel" class="quiet" type="button">返回修改</button><button id="cloudPlanConfirm" class="primary" type="button">确认并提交优云</button></div>
+    </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.78"></script>
+    <script type="module" src="app.js?v=0.4.81"></script>
   </body>
 </html>

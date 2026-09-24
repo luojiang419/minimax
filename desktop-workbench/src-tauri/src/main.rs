@@ -272,6 +272,7 @@ async fn submit_external_video(request: ExternalVideoRequest) -> Result<External
 #[serde(default)]
 struct PanelSettings {
     generation_engine: String,
+    cloud_clone_reference_type: String,
     workbench_reference_model: String,
     close_behavior: String,
     acceleration_mode: String,
@@ -294,6 +295,7 @@ impl Default for PanelSettings {
     fn default() -> Self {
         Self {
             generation_engine: "local".to_string(),
+            cloud_clone_reference_type: "source".to_string(),
             workbench_reference_model: "fl2va".to_string(),
             close_behavior: CLOSE_TO_TRAY.to_string(),
             acceleration_mode: "sage_attention".to_string(),
@@ -913,6 +915,14 @@ fn set_generation_engine(engine: String, settings: tauri::State<SettingsState>) 
         return Err("请先在 AI 助手中配置优云智算 H3 API Key".into());
     }
     update_settings(settings, |next| next.generation_engine = engine)
+}
+
+#[tauri::command]
+fn set_cloud_clone_reference_type(reference_type: String, settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
+    if !matches!(reference_type.as_str(), "source" | "depth") {
+        return Err("云端克隆视频参考类型无效".into());
+    }
+    update_settings(settings, |next| next.cloud_clone_reference_type = reference_type)
 }
 
 #[tauri::command]
@@ -2037,6 +2047,9 @@ fn load_settings() -> PanelSettings {
     if !matches!(settings.generation_engine.as_str(), "local" | "compshare_h3") {
         settings.generation_engine = "local".to_string();
     }
+    if !matches!(settings.cloud_clone_reference_type.as_str(), "source" | "depth") {
+        settings.cloud_clone_reference_type = "source".to_string();
+    }
     if !matches!(settings.workbench_reference_model.as_str(), "fl2va" | "ref2va") {
         settings.workbench_reference_model = "fl2va".to_string();
     }
@@ -2316,6 +2329,7 @@ fn main() {
             copyable_addresses,
             get_panel_settings,
             set_generation_engine,
+            set_cloud_clone_reference_type,
             set_workbench_reference_model,
             cloud_h3::cloud_h3_configured,
             cloud_h3::cloud_h3_save_key,
@@ -2486,6 +2500,7 @@ mod tests {
         let mut settings = PanelSettings::default();
         settings.default_steps = 16;
         settings.workbench_reference_model = "ref2va".to_string();
+        settings.cloud_clone_reference_type = "depth".to_string();
         settings.preflight_enabled = false;
         settings.free_gpu_cache_after_task = true;
         save_settings_at(&path, &settings).unwrap();
@@ -2511,6 +2526,7 @@ mod tests {
         assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
         assert_eq!(saved.default_steps, 16);
         assert_eq!(saved.workbench_reference_model, "ref2va");
+        assert_eq!(saved.cloud_clone_reference_type, "depth");
         assert!(!saved.preflight_enabled);
         assert!(saved.free_gpu_cache_after_task);
         fs::remove_file(path).unwrap();
@@ -2526,6 +2542,7 @@ mod tests {
         assert_eq!(settings.close_behavior, CLOSE_AND_STOP);
         assert_eq!(settings.acceleration_mode, "sage_attention");
         assert_eq!(settings.workbench_reference_model, "fl2va");
+        assert_eq!(settings.cloud_clone_reference_type, "source");
         assert!(settings.sage_attention_enabled);
         assert_eq!(settings.default_steps, 12);
         assert!(settings.preflight_enabled);

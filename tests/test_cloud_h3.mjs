@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
+import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, cloudSourcePrompt, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
 
 globalThis.FileReader = class {
   readAsDataURL(file) {
@@ -13,6 +13,10 @@ assert.equal(mapLocalResolution('0.2MP 16:9 - 608x352'), '480P|16:9');
 assert.equal(mapLocalResolution('0.98MP 16:9 - 1344x768 (H3 原生上限)'), '480P|16:9');
 assert.deepEqual(CLOUD_SPEC, {resolution:'480P', ratio:'16:9', duration:5});
 assert.equal(cloudOptions().length, 1);
+const sourcePrompt = cloudSourcePrompt([{images:['first','second']}],8);
+assert.match(sourcePrompt, /<Picture 1>.*<Picture 2>/);
+assert.match(sourcePrompt, /trimmed source video/);
+assert.doesNotMatch(sourcePrompt, /ControlNet|depth source/);
 
 const references = await buildCloudPayload({prompt:'人物外观见 <Picture 1>，动作见 <Video 1>，声音见 <Audio 1>',
   resolution:'2K|9:16',duration:30,mode:'references',references:[

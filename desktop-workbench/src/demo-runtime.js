@@ -1,5 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
-import { CLOUD_SPEC, cloudOptions, mapLocalResolution, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { validateReferences } from "./references.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
@@ -153,6 +153,7 @@ async function connectCloneFrame() {
 const runningUpscales = new Set();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
+    referenceType:runtime.settings?.cloud_clone_reference_type || 'source',
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
       status:record.status === 'running' && !runningUpscales.has(record.sourceId) ? 'failed' : record.status,
       output:record.output,
@@ -167,7 +168,10 @@ function sendCloneState() {
 }
 async function submitCloneCloud(request) {
   request = {...request, upscale:false};
+  const referenceType = runtime.settings?.cloud_clone_reference_type || 'source';
+  if (request.reference_type !== referenceType) throw new Error('视频参考类型已变化，请重新规划后提交');
   const files = [];
+  const imageIds = (request.people || []).flatMap(person => person.images || []);
   for (const person of request.people || []) {
     for (const id of person.images || []) {
       const response = await fetch(`${API}/api/clone/assets/${encodeURIComponent(id)}/media`);
@@ -176,17 +180,44 @@ async function submitCloneCloud(request) {
       files.push({file:new File([blob], `${id}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, {type:blob.type || 'image/png'}),video:false,audio:false});
     }
   }
-  const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
-  if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频，请先完成深度提取');
-  files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
-  let prompt = request.prompt.trim().replaceAll('trimmed depth reference', 'trimmed source reference');
-  if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
+  let prompt;
+  if (referenceType === 'depth') {
+    const plan = request.cloud_plan;
+    if (plan?.schema !== 'clone.cloud-depth/v1' || plan.reference_type !== 'depth' ||
+        plan.depth_id !== request.depth_id || plan.background_video_id !== request.background_video_id ||
+        plan.scene_text !== request.scene_text || plan.source_prompt !== (request.manual_prompt ? request.prompt : '') ||
+        JSON.stringify(plan.supplement || null) !== JSON.stringify(request.supplement || null) ||
+        JSON.stringify(plan.people_image_ids) !== JSON.stringify(imageIds)) {
+      throw new Error('Qwen引用规划与当前素材不一致，请重新规划');
+    }
+    if (plan.scene_picture) {
+      const scene = await fetch(`${API}/api/clone/assets/${encodeURIComponent(request.background_video_id)}/scene-frame`);
+      if (!scene.ok) throw new Error('无法读取背景场景图');
+      files.push({file:new File([await scene.blob()], 'cloud-scene.jpg', {type:'image/jpeg'}),video:false,audio:false});
+    }
+    for (const [path,name] of [
+      [`/api/clone/tasks/${encodeURIComponent(request.depth_id)}/cloud-depth`, 'clone-depth.mp4'],
+      [`/api/clone/assets/${encodeURIComponent(request.background_video_id)}/cloud-video`, 'clone-background.mp4'],
+    ]) {
+      const response = await fetch(`${API}${path}`);
+      if (!response.ok) throw new Error((await response.text()) || `${name} 读取失败`);
+      files.push({file:new File([await response.blob()], name, {type:'video/mp4'}),video:true,audio:false});
+    }
+    prompt = plan.prompt;
+  } else {
+    const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
+    if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频，请先完成深度提取');
+    files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
+    prompt = request.manual_prompt ? request.prompt.trim() : cloudSourcePrompt(request.people || [], request.duration);
+    if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
+  }
   const duration = CLOUD_SPEC.duration;
   if (duration !== Math.round(Number(request.duration))) prompt += `\n云端输出固定为 ${duration} 秒；参考片段长 ${Number(request.duration).toFixed(2)} 秒，请等比例调整动作节奏。`;
   const payload = await buildCloudPayload({prompt,resolution:mapLocalResolution(request.resolution),duration,mode:'references',references:files});
   payload.use_context_ir = true;
   const result = await invoke('cloud_h3_submit', {payload});
   if (!result.task_id) throw new Error('优云智算未返回任务 ID');
+  request.prompt = prompt;
   saveCloudTask({id:result.task_id,cloud:true,clone:true,cloneRequest:request,mode:'references',prompt,
     status:'queued',output:'',resolution:payload.resolution,ratio:payload.ratio,duration,created_at:Date.now()/1000});
   sendCloneState(); refreshCloudBalance().catch(() => {});
@@ -1611,6 +1642,8 @@ function renderPerformanceSettings(settings) {
   runtime.settings = settings;
   sendCloneState();
   qs('.performance-engine').value = settings.generation_engine;
+  qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
+  qs('.performance-cloud-clone-reference').disabled = settings.generation_engine !== 'compshare_h3';
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
   qs(".performance-default-steps").value = String(settings.default_steps);
@@ -1681,6 +1714,7 @@ function bindPerformanceSettings() {
   });
   const acceleration = qs(".performance-acceleration");
   const referenceModel = qs(".performance-reference-model");
+  const cloudCloneReference = qs(".performance-cloud-clone-reference");
   const steps = qs(".performance-default-steps");
   const preflight = qs(".performance-preflight");
   const vram = qs(".performance-vram-reserve");
@@ -1689,6 +1723,7 @@ function bindPerformanceSettings() {
   const profile = qs(".performance-nsfw-profile");
   acceleration.addEventListener("change", () => savePerformanceSetting(acceleration, "set_acceleration_mode", { mode: acceleration.value }));
   referenceModel.addEventListener("change", () => savePerformanceSetting(referenceModel, "set_workbench_reference_model", { model: referenceModel.value }));
+  cloudCloneReference.addEventListener("change", () => savePerformanceSetting(cloudCloneReference, "set_cloud_clone_reference_type", { referenceType: cloudCloneReference.value }));
   steps.addEventListener("change", () => savePerformanceSetting(steps, "set_default_steps", { steps: Number(steps.value) }));
   preflight.addEventListener("click", () => savePerformanceSetting(preflight, "set_preflight_enabled", { enabled: preflight.classList.contains("off") }));
   vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));

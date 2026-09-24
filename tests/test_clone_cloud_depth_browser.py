@@ -1,0 +1,125 @@
+"""正式克隆页验证专业深度模式先规划、预览，再允许云端提交。"""
+
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+import threading
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / ".tmp/ui-test-deps"))
+from playwright.sync_api import sync_playwright
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / "web"), **kwargs)
+
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        if self.path.startswith("/clone-center/app.js"):
+            script = (ROOT / "web/clone-center/app.js").read_text(encoding="utf-8")
+            script += "\nwindow.__cloneTestState=state; window.__cloneTestUpdate=update;\n"
+            data = script.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path != "/parent":
+            return super().do_GET()
+        html = b"""<!doctype html><meta charset="utf-8">
+<iframe src="/clone-center/index.html" style="width:1280px;height:850px"></iframe>
+<script>
+window.submissions=[];
+window.addEventListener('message', event => {
+  if(event.data?.type==='clone-ready') event.source.postMessage(
+    {type:'cloud-h3-state',engine:'compshare_h3',referenceType:'depth',jobs:[]},'*');
+  if(event.data?.type==='clone-cloud-submit') {
+    window.submissions.push(event.data.request);
+    event.source.postMessage({type:'clone-cloud-submit-result',nonce:event.data.nonce,taskId:'mock-task'},'*');
+  }
+});
+</script>"""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(html)))
+        self.end_headers()
+        self.wfile.write(html)
+
+
+def test_depth_plan_requires_user_review_before_cloud_submit():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1300, "height": 900})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            plans = []
+
+            def clone_api(route):
+                url = route.request.url
+                if url.endswith("/config"):
+                    route.fulfill(json={"resolutions": ["0.2MP 16:9 - 608x352"],
+                        "settings": {"depth_mode": "portrait", "depth_model": "small", "resolution": "0.2MP 16:9 - 608x352", "upscale": False, "steps": 12, "seed": ""},
+                        "models": {}, "depth_models": []})
+                elif url.endswith("/cloud-plan"):
+                    body = route.request.post_data_json
+                    plans.append(body)
+                    route.fulfill(json={"schema": "clone.cloud-depth/v1", "reference_type": "depth",
+                        "depth_id": body["depth_id"], "background_video_id": body["background_video_id"],
+                        "scene_text": body["scene_text"], "source_prompt": "",
+                        "people_image_ids": ["person-image"], "scene_picture": True,
+                        "bindings": [{"tag": "<Picture 1>", "role": "人物 1：身份与服装"},
+                            {"tag": "<Picture 2>", "role": "背景场景图"},
+                            {"tag": "<Video 1>", "role": "深度视频"},
+                            {"tag": "<Video 2>", "role": "背景视频"}], "prompt": "Qwen checked prompt"})
+                elif url.endswith("/prompt"):
+                    route.fulfill(json={"prompt": "Auto clone prompt"})
+                elif url.endswith("/assets") and route.request.method == "POST":
+                    route.fulfill(json={"id": "background", "name": "background.mp4",
+                                        "duration": 8, "url": "/api/clone/assets/background/media"})
+                elif url.endswith("/tasks"):
+                    route.fulfill(json={"items": [], "paused": False})
+                else:
+                    route.fulfill(json={})
+
+            page.route("http://127.0.0.1:7860/api/clone/**", clone_api)
+            page.goto(f"http://127.0.0.1:{server.server_port}/parent")
+            frame = page.frame_locator("iframe")
+            frame.locator("#cloudDepthOptions").wait_for(state="visible")
+            frame.locator("#sceneText").fill("场景图A是雨夜街道")
+            frame.locator("#backgroundVideoUpload").wait_for()
+            frame.locator("#backgroundVideoFile").set_input_files({
+                "name": "background.mp4", "mimeType": "video/mp4", "buffer": b"mock video"})
+            frame.locator("#backgroundVideoDetails").wait_for(state="visible")
+            assert "background.mp4" in frame.locator("#backgroundVideoName").inner_text()
+            frame.locator("#generate").evaluate("""button => {
+              Object.assign(window.__cloneTestState, {sourceId:'source',depthId:'depth',depth:true,
+                mode:'single',duration:8,start:0,end:8,
+                people:[{position:'中间',images:[{id:'person-image'}]}]});
+              window.__cloneTestUpdate();
+            }""")
+            frame.locator("#generate").click()
+            frame.locator("#cloudPlanDialog").wait_for(state="visible")
+            assert plans and plans[0]["background_video_id"] == "background"
+            assert page.evaluate("window.submissions.length") == 0
+            assert "<Video 1>" in frame.locator("#cloudPlanBindings").inner_text()
+            preview = ROOT / ".tmp/cloud-depth-preview.png"
+            preview.parent.mkdir(exist_ok=True)
+            page.screenshot(path=str(preview), full_page=True)
+            frame.locator("#cloudPlanConfirm").click()
+            page.wait_for_function("window.submissions.length===1")
+            assert page.evaluate("window.submissions[0].cloud_plan.prompt") == "Qwen checked prompt"
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    test_depth_plan_requires_user_review_before_cloud_submit()

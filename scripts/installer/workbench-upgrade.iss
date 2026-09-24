@@ -28,7 +28,8 @@ ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 PrivilegesRequired=admin
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
@@ -42,6 +43,7 @@ Name: "{app}\logs"; Permissions: users-modify
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
 
 [Files]
+Source: "{#ProjectRoot}\scripts\installer\close-workbench.ps1"; Flags: dontcopy noencryption
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
@@ -65,25 +67,26 @@ Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工�
 var
   UpdateProgressFile: String;
 
-function WorkbenchRunning(): Boolean;
-var
-  ExitCode: Integer;
-begin
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -WindowStyle Hidden -Command "if (Get-Process -Name MiniMax-H3-Workbench -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"',
-    '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-    RaiseException('无法检查工作台是否仍在运行。');
-  Result := ExitCode = 0;
-end;
-
 function InitializeSetup(): Boolean;
 begin
   UpdateProgressFile := ExpandConstant('{param:UPDATEPROGRESS|}');
   Result := True;
-  if WorkbenchRunning() then begin
-    MsgBox('检测到旧版 MiniMax H3 工作台仍在运行。请从托盘退出工作台后重新安装，否则新版本启动时会立即切回旧实例。', mbError, MB_OK);
-    Result := False;
-  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExitCode: Integer;
+begin
+  Result := '';
+  ExtractTemporaryFile('close-workbench.ps1');
+  Log('Closing old MiniMax H3 Workbench processes before installation');
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
+    ExpandConstant('{tmp}\close-workbench.ps1') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    Result := '无法启动旧工作台关闭程序，安装已停止。'
+  else if ExitCode <> 0 then
+    Result := Format('旧工作台无法自动关闭（错误码 %d），安装已停止，避免覆盖运行中的程序。', [ExitCode]);
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);

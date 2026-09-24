@@ -40,10 +40,15 @@ function boot(settings = {}, storage = new Map()) {
   const parentMessages = [];
   const created = [];
   const windowListeners = {};
+  const documentListeners = [];
+  class HTMLElementMock {
+    matches() { return false; }
+  }
   const parent = { postMessage(message) { parentMessages.push(message); } };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener() {} },
+    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
+    HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, setTimeout: (fn) => timers.push(fn), clearTimeout() {},
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
@@ -57,8 +62,45 @@ function boot(settings = {}, storage = new Map()) {
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test("选中生成结果后空格键在页面任意非输入区域切换播放状态", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  const result = ui.elements.get("resultVideo");
+  let plays = 0;
+  let pauses = 0;
+  result.paused = true;
+  result.play = () => { plays++; result.paused = false; return Promise.resolve(); };
+  result.pause = () => { pauses++; result.paused = true; };
+  vm.runInContext('showResultInPreview({id:"generated",result:{video:"/outputs/generated.mp4"}})', ui.context);
+  assert.equal(plays, 1);
+  assert.equal(ui.parentMessages.at(-1).available, true);
+  const onSpace = ui.documentListeners.find(listener => listener.name === "keydown" && listener.capture).fn;
+  const target = new ui.HTMLElementMock();
+  const key = (target, repeat = false) => {
+    let prevented = 0;
+    let stopped = 0;
+    onSpace({code: "Space", target, repeat, preventDefault() { prevented++; }, stopImmediatePropagation() { stopped++; }});
+    return {prevented, stopped};
+  };
+  assert.deepEqual(key(target), {prevented: 1, stopped: 1});
+  assert.equal(pauses, 1);
+  assert.deepEqual(key(target), {prevented: 1, stopped: 1});
+  assert.equal(plays, 2);
+  assert.deepEqual(key(target, true), {prevented: 0, stopped: 0});
+  assert.equal(plays, 2);
+  const input = new ui.HTMLElementMock();
+  input.matches = () => true;
+  assert.deepEqual(key(input), {prevented: 0, stopped: 0});
+  assert.equal(plays, 2);
+  for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {type: "clone-toggle-result-playback"}});
+  assert.equal(pauses, 2);
+  vm.runInContext("sourceView()", ui.context);
+  assert.equal(ui.parentMessages.at(-1).available, false);
+  assert.deepEqual(key(target), {prevented: 0, stopped: 0});
+});
 
 test("生成任务首次折叠，用户展开或收起后跨页面实例保留选择", async () => {
   const storage = new Map();

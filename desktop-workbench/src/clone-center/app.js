@@ -22,6 +22,14 @@ $("queueToggle").onclick = () => {
 const video = $("video");
 const depthVideo = $("depthVideo");
 const resultVideo = $("resultVideo");
+function reportResultPlaybackAvailable(available) {
+  window.parent.postMessage({ type: "clone-result-playback-available", available }, "*");
+}
+function toggleResultPlayback() {
+  if (resultVideo.hidden || !state.previewJobId || !resultVideo.getAttribute("src")) return;
+  if (resultVideo.paused) resultVideo.play().catch(() => {});
+  else resultVideo.pause();
+}
 const API = location.hostname === "127.0.0.1" && location.port === "7860"
   ? location.origin
   : "http://127.0.0.1:7860";
@@ -454,6 +462,7 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
     editingJobId: null,
   });
   state.previewJobId = null;
+  reportResultPlaybackAvailable(false);
   $("resultTab").hidden = true;
   resultVideo.pause();
   resultVideo.removeAttribute("src");
@@ -818,6 +827,7 @@ $("seed").onchange = persistGenerationSettings;
 function sourceView() {
   resultVideo.pause();
   resultVideo.hidden = true;
+  reportResultPlaybackAvailable(false);
   depthVideo.hidden = true;
   depthVideo.pause();
   video.hidden = false;
@@ -834,6 +844,7 @@ $("depthTab").onclick = () => {
   video.pause();
   resultVideo.pause();
   resultVideo.hidden = true;
+  reportResultPlaybackAvailable(false);
   depthVideo.src = API + "/api/clone/tasks/" + state.depthId + "/media";
   depthVideo.currentTime = Math.max(0, video.currentTime - state.start);
   depthVideo.hidden = false;
@@ -862,6 +873,7 @@ function showResultInPreview(job, videoPath = job.result.video) {
   $("resultTab").classList.add("active");
   if (resultVideo.getAttribute("src") !== src) resultVideo.src = src;
   resultVideo.hidden = false;
+  reportResultPlaybackAvailable(true);
   resultVideo.play().catch(() => {});
   renderQueue();
 }
@@ -1226,6 +1238,14 @@ function openTaskMenu(job, trigger) {
 }
 $("taskMenuLayer").onclick = (event) => { if (event.target === event.currentTarget) closeTaskMenu(); };
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeTaskMenu(); });
+document.addEventListener("keydown", (event) => {
+  const target = event.target;
+  const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+  if (event.code !== "Space" || event.repeat || editing || resultVideo.hidden || !state.previewJobId) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  toggleResultPlayback();
+}, true);
 let polling = false;
 async function poll() {
   if (polling) return;
@@ -1446,10 +1466,13 @@ $("parametersToggle").addEventListener("click", () => {
 window.addEventListener("message", (e) => {
   if (e.source !== parent) return;
   if (e.data?.type === "clone-settings") openSettings();
+  if (e.data?.type === "clone-toggle-result-playback") toggleResultPlayback();
   if (e.data?.type === "clone-hidden") {
     video.pause();
     depthVideo.pause();
+    resultVideo.pause();
   }
 });
 // 父页面可能在 iframe 脚本注册监听前发过状态；加载就绪后主动补取一次。
 window.parent.postMessage({ type: "clone-ready" }, "*");
+reportResultPlaybackAvailable(false);

@@ -188,7 +188,11 @@ async function submitCloneCloud(request) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
-  if (event.data?.type === 'clone-ready') { sendCloneState(); return; }
+  if (event.data?.type === 'clone-result-playback-available') {
+    runtime.cloneResultPlaybackAvailable = Boolean(event.data.available);
+    return;
+  }
+  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false; sendCloneState(); return; }
   if (event.data?.type === 'clone-cloud-cancel') {
     try { await invoke('cloud_h3_cancel', {taskId:event.data.taskId}); await loadTasks(); }
     catch (error) { notifyError(error); }
@@ -1241,6 +1245,12 @@ function bindWorkViewer() {
     }
     const target = event.target;
     const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+    if (event.code === "Space" && !event.repeat && !editing && runtime.page === "clone" && runtime.cloneResultPlaybackAvailable) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      qs('.clone-center-frame')?.contentWindow?.postMessage({type:'clone-toggle-result-playback'}, '*');
+      return;
+    }
     if (event.code === "Space" && !event.repeat && !editing && activePlaybackVideo()) {
       event.preventDefault();
       event.stopPropagation();

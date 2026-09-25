@@ -175,7 +175,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         raise RuntimeError("生产素材目录须配置为独立私有存储路径")
     config.object_dir.mkdir(parents=True, exist_ok=True)
     factory = make_session_factory(config.database_url)
-    upstream = upstream or Upstream(config.upstream_key, config.upstream_mode, config.mock_points)
+    upstream = upstream or Upstream(config.upstream_key, config.upstream_mode, config.mock_points, config.balance_mode)
     app = FastAPI(title="MiniMax Studio Cloud", version="0.1.0")
     app.add_middleware(CORSMiddleware, allow_origins=list(config.cors_origins), allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key"])
     app.state.config, app.state.sessions, app.state.upstream = config, factory, upstream
@@ -209,7 +209,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "upstream_mode": config.upstream_mode,
+        return {"status": "ok", "upstream_mode": config.upstream_mode, "balance_mode": config.balance_mode,
                 "payment_ready": bool(config.wechat_qr and config.alipay_qr) or not config.production}
 
     @app.get("/payment-methods/{method}/qr")
@@ -457,7 +457,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.post("/admin/recharge-orders/{order_id}/confirm")
     def confirm_order(order_id: str, body: ConfirmPayment, current: User = Depends(admin), session: Session = Depends(db)):
-        balance = upstream.balance()
+        balance = upstream.balance(fresh=True)
         order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id).with_for_update())
         if not order:
             raise HTTPException(404, "订单不存在")
@@ -509,7 +509,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             if previous != body.payload:
                 raise HTTPException(409, "同一请求编号对应的生成参数不一致")
             return public_job(existing)
-        balance = upstream.balance()
+        balance = upstream.balance(fresh=True)
         require_pool_coverage(session, balance)
         wallet = session.scalar(select(Wallet).where(Wallet.user_id == current.id).with_for_update())
         if wallet.available < cost:

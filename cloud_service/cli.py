@@ -25,9 +25,9 @@ def main():
         make_session_factory(config.database_url)
         print("云服务数据库结构已迁移到版本 4。")
         return
-    password = getpass("管理员密码（至少 12 位）：")
-    if len(password) < 12:
-        parser.error("管理员密码至少 12 位")
+    password = getpass("管理员密码（至少 10 位）：")
+    if len(password) < 10:
+        parser.error("管理员密码至少 10 位")
     factory = make_session_factory(config.database_url)
     with factory() as session:
         existing = session.scalar(select(User).where(User.email == args.email.lower()))

@@ -32,12 +32,17 @@ class ProductionConfigTest(unittest.TestCase):
             with patch.dict(os.environ, environment, clear=True):
                 config = Config.from_env()
                 self.assertTrue(config.production)
+                self.assertEqual(config.balance_mode, 'real')
                 self.assertEqual(config.smtp_host, '')
                 self.assertEqual(config.smtp_port, 587)
                 os.environ['CLOUD_ADMIN_TOTP_SECRET'] = 'invalid'
                 with self.assertRaisesRegex(RuntimeError, 'Base32'):
                     Config.from_env()
                 os.environ['CLOUD_ADMIN_TOTP_SECRET'] = environment['CLOUD_ADMIN_TOTP_SECRET']
+                os.environ['CLOUD_BALANCE_MODE'] = 'mock'
+                with self.assertRaisesRegex(RuntimeError, 'CLOUD_UPSTREAM_KEY'):
+                    Config.from_env()
+                os.environ['CLOUD_BALANCE_MODE'] = 'real'
                 (root / 'wechat.png').write_bytes(b'not a QR image')
                 with self.assertRaisesRegex(RuntimeError, 'PNG'):
                     Config.from_env()

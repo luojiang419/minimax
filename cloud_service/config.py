@@ -26,6 +26,7 @@ class Config:
     smtp_from: str
     wechat_qr: Path | None = None
     alipay_qr: Path | None = None
+    balance_mode: str = "mock"
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -33,9 +34,12 @@ class Config:
         secret = os.getenv("CLOUD_JWT_SECRET") or ("" if production else secrets.token_urlsafe(48))
         key = os.getenv("CLOUD_UPSTREAM_KEY", "")
         mode = os.getenv("CLOUD_UPSTREAM_MODE", "real" if production else "mock")
+        balance_mode = os.getenv("CLOUD_BALANCE_MODE", "real" if mode == "real" else "mock")
+        if balance_mode not in {"mock", "real"} or (balance_mode == "real" and not key.startswith("sk-ml-")):
+            raise RuntimeError("真实积分池模式必须配置有效的 CLOUD_UPSTREAM_KEY")
         if not secret or len(secret) < 32:
             raise RuntimeError("生产环境必须设置至少 32 字符的 CLOUD_JWT_SECRET")
-        if production and (mode != "real" or not key.startswith("sk-ml-") or key.strip() != key):
+        if production and (mode != "real" or balance_mode != "real" or not key.startswith("sk-ml-") or key.strip() != key):
             raise RuntimeError("生产环境必须配置真实 CLOUD_UPSTREAM_KEY，禁止 mock")
         totp = os.getenv("CLOUD_ADMIN_TOTP_SECRET", "")
         if production and not totp:
@@ -71,4 +75,4 @@ class Config:
         origins = tuple(filter(None, os.getenv("CLOUD_CORS_ORIGINS", "tauri://localhost,http://tauri.localhost,https://tauri.localhost").split(",")))
         return cls(db, secret, key, mode, int(os.getenv("CLOUD_MOCK_POINTS", "10000")), object_dir, production, origins, totp,
                    smtp_host, int(os.getenv("CLOUD_SMTP_PORT") or "587"), os.getenv("CLOUD_SMTP_USER", ""),
-                   os.getenv("CLOUD_SMTP_PASSWORD", ""), smtp_from, wechat_qr, alipay_qr)
+                   os.getenv("CLOUD_SMTP_PASSWORD", ""), smtp_from, wechat_qr, alipay_qr, balance_mode)

@@ -170,6 +170,11 @@ def main():
                     if(name==='platform_load_login')return JSON.parse(sessionStorage.getItem('test-login')||'null');
                     if(name==='platform_clear_login')return sessionStorage.removeItem('test-login');
                     if(name==='operator_notify'){{window.__notifications=(window.__notifications||0)+1;return}}
+                    if(name==='operator_save_session'){{localStorage.setItem('test-operator-session',JSON.stringify({{base_url:args.baseUrl,dev_access_key:args.devAccessKey,refresh_token:args.refreshToken}}));return}}
+                    if(name==='operator_load_session')return JSON.parse(localStorage.getItem('test-operator-session')||'null');
+                    if(name==='operator_clear_session')return localStorage.removeItem('test-operator-session');
+                    if(name==='operator_get_close_behavior')return localStorage.getItem('test-operator-close')||'tray';
+                    if(name==='operator_set_close_behavior'){{localStorage.setItem('test-operator-close',args.value);return args.value}}
                   }}}}}};
                 """)
                 client = context.new_page()
@@ -194,6 +199,14 @@ def main():
                 operator.locator('input[name="password"]').fill("operator-pass-123")
                 operator.get_by_role("button", name="登录管理端").click()
                 operator.get_by_role("heading", name="运营总览").wait_for()
+                operator.reload()
+                operator.get_by_role("heading", name="运营总览").wait_for()
+                operator.locator('#dock [data-page="settings"]').click()
+                operator.locator('#operatorCloseBehavior').select_option('taskbar')
+                operator.wait_for_function("localStorage.getItem('test-operator-close')==='taskbar'")
+                operator.reload()
+                operator.locator('#dock [data-page="settings"]').click()
+                assert operator.locator('#operatorCloseBehavior').input_value() == 'taskbar'
                 operator.locator('#dock [data-page="resets"]').click()
                 operator.get_by_role("heading", name="密码找回").wait_for()
                 operator.locator('[data-reset-user]').first.click()
@@ -387,6 +400,10 @@ def main():
                 pinned_operator.get_by_role("heading", name="运营总览").wait_for()
                 pinned_operator.locator('#dock [data-page="support"]').click()
                 pinned_operator.get_by_text("固定证书通道消息").wait_for()
+                operator.locator('#dock [data-page="settings"]').click()
+                operator.locator('[data-action="logout"]').click()
+                operator.get_by_role('heading', name='运营与客服登录').wait_for()
+                assert operator.evaluate("localStorage.getItem('test-operator-session')") is None
                 assert not errors, errors
                 print(f"PASS: local API + operator + upstream HTTP simulation; settled 120 points, wallet 380/0; direct video {len(fixture)} bytes; no server video archive")
                 pinned_context.close()

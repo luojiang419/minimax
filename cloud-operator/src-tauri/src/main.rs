@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod session;
+
 use tauri::{Manager, menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
 use std::collections::HashMap;
 use serde_json::Value;
@@ -9,6 +11,7 @@ fn operator_notify(app: tauri::AppHandle, title: String, body: String) -> Result
     if title.chars().count() > 80 || body.chars().count() > 240 { return Err("通知内容过长".into()); }
     if let Some(window) = app.get_webview_window("main") {
         window.show().map_err(|e| e.to_string())?;
+        window.unminimize().map_err(|e| e.to_string())?;
         window.request_user_attention(Some(tauri::UserAttentionType::Informational)).map_err(|e| e.to_string())?;
         window.set_focus().map_err(|e| e.to_string())?;
     }
@@ -33,7 +36,16 @@ async fn operator_http(
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![operator_notify, operator_http])
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .invoke_handler(tauri::generate_handler![operator_notify, operator_http,
+            session::operator_save_session, session::operator_load_session, session::operator_clear_session,
+            session::operator_get_close_behavior, session::operator_set_close_behavior])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "打开客服端", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
@@ -44,19 +56,26 @@ fn main() {
                 .on_menu_event(|app, event| {
                     if event.id().as_ref() == "quit" { app.exit(0); }
                     if event.id().as_ref() == "show" {
-                        if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); }
+                        if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.unminimize(); let _ = window.set_focus(); }
                     }
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                        if let Some(window) = tray.app_handle().get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); }
+                        if let Some(window) = tray.app_handle().get_webview_window("main") { let _ = window.show(); let _ = window.unminimize(); let _ = window.set_focus(); }
                     }
                 })
                 .build(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event { api.prevent_close(); let _ = window.hide(); }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                match session::close_behavior(window.app_handle()).as_str() {
+                    "quit" => window.app_handle().exit(0),
+                    "taskbar" => { let _ = window.minimize(); },
+                    _ => { let _ = window.hide(); },
+                }
+            }
         })
         .run(tauri::generate_context!())
         .expect("cloud operator startup failed");

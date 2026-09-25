@@ -115,7 +115,7 @@ def main():
     logging.basicConfig(level=logging.INFO)
     config = Config.from_env()
     factory = make_session_factory(config.database_url)
-    upstream = Upstream(config.upstream_key, config.upstream_mode, config.mock_points)
+    upstream = Upstream(config.upstream_key, config.upstream_mode, config.mock_points, config.balance_mode)
     while True:
         try:
             work = run_once(factory, config.object_dir, upstream)

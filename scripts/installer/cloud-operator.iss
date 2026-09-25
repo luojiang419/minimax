@@ -1,0 +1,46 @@
+#ifndef OperatorExe
+  #define OperatorExe "..\..\cloud-operator\src-tauri\target\release\minimax-cloud-operator.exe"
+#endif
+#ifndef OutputPath
+  #define OutputPath "..\..\release\cloud-operator-setup"
+#endif
+#ifndef SetupVersion
+  #define SetupVersion "0.1.0"
+#endif
+
+[Setup]
+AppId={{2C6D5B85-B31B-49C9-9B32-C13C5315BB97}
+AppName=MiniMax Studio 运营客服端
+AppVersion={#SetupVersion}
+AppPublisher=MiniMax Studio
+DefaultDirName={localappdata}\MiniMax Studio Cloud Operator
+DefaultGroupName=MiniMax Studio 运营客服端
+OutputDir={#OutputPath}
+OutputBaseFilename=MiniMax-Studio-Cloud-Operator-Setup-{#SetupVersion}
+SetupIconFile=..\..\cloud-operator\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\minimax-cloud-operator.exe
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+PrivilegesRequired=lowest
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=force
+RestartApplications=no
+
+[Languages]
+Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
+
+[Files]
+Source: "{#OperatorExe}"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-cloud-operator.exe"
+Name: "{autodesktop}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-cloud-operator.exe"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项："
+
+[Run]
+Filename: "{app}\minimax-cloud-operator.exe"; Description: "启动运营客服端"; Flags: nowait postinstall skipifsilent

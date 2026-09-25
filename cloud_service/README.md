@@ -39,7 +39,7 @@
 
 生产启动要求同时配置：真实优云 API Key、管理员 TOTP 秘钥、可发送验证码的 SMTP、两种收款二维码、PostgreSQL、独立私有素材目录和 HTTPS。缺一项则 `CLOUD_ENV=production` 拒绝启动。用户已说明**目前没有 SMTP**，因此暂不能把密码找回标作可用的生产功能。
 
-开发栈可以先在 `/opt/minimax/deploy/cloud-platform` 用 `docker compose -p minimax-cloud-staging --env-file .env up -d --build` 启动；API 只绑定服务器本机 `127.0.0.1:8787`，远程桌面客户端尚不能直接访问。正式开通前可用 `backup.sh` 同时导出 PostgreSQL 与私有素材卷，并将备份复制到服务器外；备份和恢复演练应与自动续签一起纳入上线检查。
+开发栈可以在 `/opt/minimax/deploy/cloud-platform` 用 `docker compose -p minimax-cloud-staging --env-file .env up -d --build` 启动；API 只绑定服务器本机 `127.0.0.1:8787`，远程桌面客户端通过独立 Nginx 8443 和固定 CA 连接。每次服务端更新前用 `backup.sh` 同时导出 PostgreSQL 与私有素材卷，并将备份复制到服务器外；正式上线前仍需完成独立恢复演练。
 
 公网 8443 已验证到达这台服务器，但公网 80 被转往别处、443 未到达本机。按用户选择，服务器为 8443 另建私有 CA 及 IP SAN 服务器证书；两个 Tauri 程序内置该 CA 的公开 DER，并由 Rust HTTPS 通道验证证书与目标 IP。CA 私钥仅在服务器 `/opt/minimax/tls/ca.key`，不进入代码仓库；必须将其加密备份到服务器之外，否则服务器丢失时需要给所有客户端更新固定信任的 CA。服务器证书可用同一 CA 续签，已通过 `minimax-cloud-cert-renew.timer` 每日检查；CA 更换仍需客户端更新。普通浏览器不会信任此证书，正式用户只能通过已固定信任的桌面程序访问。开发环境另用 Nginx 私有访问口令保护 API，正式上线配置齐全后再移除。`deploy/cloud-platform/nginx-ip.conf.example` 只监听新的 8443，不改服务器现有 80/443 站点。
 

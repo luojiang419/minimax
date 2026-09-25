@@ -73,23 +73,24 @@ def test_cloud_without_local_service():
             page.locator('.cloud-h3-save').click()
             page.wait_for_function("document.querySelector('.cloud-h3-state').textContent.includes('850')")
             page.locator('[data-setting="performance"]').click()
-            assert page.locator('[data-page="settings"] .cloud-points').is_hidden()
+            assert page.locator('.cloud-points').is_hidden()
             page.locator('.performance-engine').select_option('compshare_h3')
             assert page.locator('.performance-cloud-clone-reference').is_enabled()
             assert page.locator('.performance-cloud-clone-reference').input_value() == 'source'
             page.locator('.performance-cloud-clone-reference').select_option('depth')
             page.wait_for_function("window.__referenceType==='depth'")
-            page.wait_for_function("!document.querySelector('[data-page=settings] .cloud-points').hidden && document.querySelector('[data-page=settings] .cloud-points').textContent.includes('850')")
+            page.wait_for_function("document.querySelector('.cloud-h3-state').textContent.includes('850')")
             assert page.locator('.steps-input').is_disabled()
             assert page.locator('.seed-input').is_disabled()
             assert page.locator('.resolution-select option').count() == 30
             assert page.locator('.resolution-select').is_enabled()
             assert page.locator('.duration-input').is_enabled()
-            assert page.locator('[data-page="settings"] .cloud-points').is_visible()
+            assert page.locator('.cloud-points').is_hidden()
             output = ROOT / '.tmp/cloud-h3-settings.png'
             output.parent.mkdir(exist_ok=True)
             page.screenshot(path=str(output))
             page.locator('.dock [data-target="workbench"]').click()
+            page.wait_for_function("!document.querySelector('.cloud-points').hidden && document.querySelector('.cloud-points').textContent.includes('850')")
             page.locator('.resolution-select').select_option('2K|3:4')
             page.locator('.duration-input').fill('7')
             prompt = 'integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A'
@@ -125,7 +126,7 @@ def test_cloud_without_local_service():
             assert page.frame_locator('.clone-center-frame').locator('#cloudResolution').is_visible()
             assert page.frame_locator('.clone-center-frame').locator('#cloudRatio').is_visible()
             assert page.frame_locator('.clone-center-frame').locator('#cloudDuration').is_visible()
-            assert clone_points.inner_text() == '优云智算可用积分 850'
+            assert clone_points.inner_text() == '积分 850'
             clone_heading = page.frame_locator('.clone-center-frame').locator('.pagehead h1')
             assert clone_points.bounding_box()['x'] > clone_heading.bounding_box()['x']
             page.locator('.dock [data-target="settings"]').click()

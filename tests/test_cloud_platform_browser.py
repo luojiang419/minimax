@@ -1,12 +1,14 @@
 """Run the real cloud UI and operator UI against a local cloud API."""
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import json
 import socket
 import sys
 import tempfile
 import threading
 import time
 from uuid import uuid4
+from unittest.mock import patch
 
 import httpx
 import uvicorn
@@ -60,6 +62,48 @@ class Handler(SimpleHTTPRequestHandler):
             super().do_GET()
 
 
+class UpstreamHandler(BaseHTTPRequestHandler):
+    tasks = {}
+    calls = []
+
+    def log_message(self, *_args):
+        pass
+
+    def send_json(self, value, status=200):
+        data = json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.calls.append(('GET', self.path, self.headers.get('Authorization')))
+        if self.path == '/minimax/v2/query/point_usage_summary':
+            return self.send_json({'total_points': 10000, 'available_points': 10000,
+                                   'reserved_points': 0, 'mock': True})
+        prefix = '/minimax/v2/query/video_generation/'
+        if self.path.startswith(prefix):
+            task = self.tasks.get(self.path[len(prefix):])
+            return self.send_json({'task': task} if task else {'detail': 'not found'}, 200 if task else 404)
+        self.send_json({'detail': 'not found'}, 404)
+
+    def do_POST(self):
+        self.calls.append(('POST', self.path, self.headers.get('Authorization')))
+        if self.path != '/minimax/v2/video_generation':
+            return self.send_json({'detail': 'not found'}, 404)
+        payload = json.loads(self.rfile.read(int(self.headers.get('Content-Length', '0'))))
+        task_id = str(uuid4())
+        self.tasks[task_id] = {'id': task_id, 'status': 'succeeded', 'resolution': '768P',
+                               'usage': {'total_seconds': payload['duration']},
+                               'content': {'url': 'https://example.com/direct-upstream-video.mp4'}}
+        self.send_json({'task_id': task_id})
+
+    def do_DELETE(self):
+        self.calls.append(('DELETE', self.path, self.headers.get('Authorization')))
+        self.send_json({'ok': True})
+
+
 def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -69,14 +113,20 @@ def free_port():
 def main():
     static = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=static.serve_forever, daemon=True).start()
+    UpstreamHandler.tasks, UpstreamHandler.calls = {}, []
+    upstream_server = ThreadingHTTPServer(("127.0.0.1", 0), UpstreamHandler)
+    threading.Thread(target=upstream_server.serve_forever, daemon=True).start()
+    upstream_patch = patch('cloud_service.upstream.BASE',
+                           f'http://127.0.0.1:{upstream_server.server_port}/minimax/v2')
+    upstream_patch.start()
     api_port = free_port()
     api_url = f"http://127.0.0.1:{api_port}"
     Handler.api_url = api_url
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        config = Config(f"sqlite:///{(root/'cloud.db').as_posix()}", "secret" * 8, "", "mock", 10000,
+        config = Config(f"sqlite:///{(root/'cloud.db').as_posix()}", "secret" * 8, "local-test-key", "mock", 10000,
                         root / "objects", False, (f"http://127.0.0.1:{static.server_port}",), "", "", 587, "", "", "")
-        app = create_app(config, Upstream("", "mock", 10000))
+        app = create_app(config, Upstream("local-test-key", "real", 10000))
         with app.state.sessions() as session:
             admin_id = str(uuid4())
             session.add(User(id=admin_id, name="rootadmin", email="operator@example.com", password_hash=hash_password("operator-pass-123"), role="admin"))
@@ -107,7 +157,7 @@ def main():
                   }}}}}};
                 """)
                 client = context.new_page()
-                client.on("pageerror", lambda error: errors.append(str(error)))
+                client.on("pageerror", lambda error: errors.append(f"client: {error}"))
                 static_url = f"http://127.0.0.1:{static.server_port}"
                 client.goto(static_url + "/desktop-workbench/src/cloud-mode/index.html")
                 client.get_by_role("button", name="注册账号").click()
@@ -132,7 +182,7 @@ def main():
                 client.locator('[data-action="submit-order"]').click()
                 client.get_by_role("heading", name="充值记录").wait_for()
                 operator = context.new_page()
-                operator.on("pageerror", lambda error: errors.append(str(error)))
+                operator.on("pageerror", lambda error: errors.append(f"operator: {error}"))
                 operator.goto(static_url + "/cloud-operator/src/index.html")
                 operator.locator('input[name="server"]').fill(api_url)
                 operator.locator('input[name="username"]').fill("rootadmin")
@@ -191,7 +241,7 @@ def main():
                 operator.get_by_text("已经收到").wait_for()
                 client.get_by_text("已经收到").wait_for()
                 host = context.new_page()
-                host.on("pageerror", lambda error: errors.append(str(error)))
+                host.on("pageerror", lambda error: errors.append(f"host: {error}"))
                 host.goto(static_url + "/desktop-workbench/src/index.html")
                 host.locator('[data-run-mode="cloud"]').click()
                 frame = host.frame_locator('.platform-shell')
@@ -228,9 +278,10 @@ def main():
                 host.locator('.duration-input').dispatch_event('input')
                 host.locator('.platform-cost-estimate').get_by_text('228', exact=False).wait_for()
                 host.evaluate("window.__downloadUrls = []")
-                app.state.upstream.task = lambda task_id: {"task": {"id": task_id, "status": "succeeded",
-                    "resolution": "768P", "usage": {"total_seconds": 6},
-                    "content": {"url": "https://example.com/direct-upstream-video.mp4"}}}
+                fixture = (ROOT / 'tests/fixtures/mock-upstream-video.mp4').read_bytes()
+                host.route('https://example.com/direct-upstream-video.mp4', lambda route: route.fulfill(
+                    status=200, body=fixture, content_type='video/mp4',
+                    headers={'Access-Control-Allow-Origin': '*'}))
                 direct_job = httpx.post(api_url + "/jobs", headers={"Authorization": f"Bearer {user_token}",
                     "Idempotency-Key": "browser-direct-video"}, json={"payload": {"model": "MiniMax-H3",
                     "content": [{"type": "text", "text": "直连下载验证"}], "resolution": "1080P", "ratio": "16:9", "duration": 6}})
@@ -240,9 +291,20 @@ def main():
                 result = httpx.get(api_url + f"/jobs/{direct_job.json()['id']}",
                     headers={"Authorization": f"Bearer {user_token}"})
                 assert result.json()["result_url"] == "https://example.com/direct-upstream-video.mp4"
+                assert (result.json()["status"], result.json()["resolution"], result.json()["charged_points"]) == (
+                    'succeeded', '768P', 120)
+                wallet_after = httpx.get(api_url + '/wallet', headers={"Authorization": f"Bearer {user_token}"})
+                assert wallet_after.json() == {'available': 380, 'reserved': 0}
+                assert not run_once(app.state.sessions, config.object_dir, app.state.upstream)
+                assert httpx.get(api_url + '/wallet', headers={"Authorization": f"Bearer {user_token}"}).json() == wallet_after.json()
                 assert not (config.object_dir / "videos").exists()
+                assert any(method == 'POST' and path == '/minimax/v2/video_generation' and auth == 'Bearer local-test-key'
+                           for method, path, auth in UpstreamHandler.calls)
+                assert any(method == 'GET' and path.startswith('/minimax/v2/query/video_generation/')
+                           for method, path, _ in UpstreamHandler.calls)
                 host.locator('.refresh-tasks').click()
                 host.wait_for_function("window.__downloadUrls.includes('https://example.com/direct-upstream-video.mp4')")
+                host.wait_for_function(f"window.__downloadBytes === {len(fixture)}")
                 pinned_context = browser.new_context(viewport={"width": 1365, "height": 900})
                 pinned_script = """window.__transportCalls=[];
                   window.__TAURI__={core:{invoke:async(name,args={})=>{
@@ -265,7 +327,7 @@ def main():
                   }}};""".replace("API_URL", api_url)
                 pinned_context.add_init_script(pinned_script)
                 pinned = pinned_context.new_page()
-                pinned.on("pageerror", lambda error: errors.append(str(error)))
+                pinned.on("pageerror", lambda error: errors.append(f"pinned: {error}"))
                 pinned.goto(static_url + "/desktop-workbench/src/cloud-mode/index.html")
                 pinned.get_by_role("button", name="注册账号").click()
                 pinned.locator('input[name="username"]').fill("固定证书测试")
@@ -289,7 +351,7 @@ def main():
                 pinned.locator('[data-action="send-chat"]').click()
                 pinned.wait_for_function("window.__transportCalls.some(x=>x.path.endsWith('/messages-json') && x.body.includes('image_data_url'))")
                 pinned_operator = pinned_context.new_page()
-                pinned_operator.on("pageerror", lambda error: errors.append(str(error)))
+                pinned_operator.on("pageerror", lambda error: errors.append(f"pinned_operator: {error}"))
                 pinned_operator.goto(static_url + "/cloud-operator/src/index.html")
                 pinned_operator.locator('input[name="server"]').fill('https://115.231.35.105:8443')
                 pinned_operator.locator('input[name="dev_key"]').fill('a' * 64)
@@ -300,13 +362,15 @@ def main():
                 pinned_operator.locator('#dock [data-page="support"]').click()
                 pinned_operator.get_by_text("固定证书通道消息").wait_for()
                 assert not errors, errors
-                print("PASS: real cloud UI registration/reset/login/order/review/chat/operator/workbench/pinned client and operator")
+                print(f"PASS: local API + operator + upstream HTTP simulation; settled 120 points, wallet 380/0; direct video {len(fixture)} bytes; no server video archive")
                 pinned_context.close()
                 browser.close()
         finally:
             server.should_exit = True
             thread.join(timeout=5)
             static.shutdown()
+            upstream_server.shutdown()
+            upstream_patch.stop()
             app.state.sessions.kw["bind"].dispose()
 
 

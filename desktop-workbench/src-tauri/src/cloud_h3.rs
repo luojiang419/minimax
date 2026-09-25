@@ -1,9 +1,37 @@
 use base64::Engine;
 use serde_json::{json, Value};
-use std::{fs, io::copy, path::PathBuf, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 const BASE: &str = "https://cp.compshare.cn/minimax/v2";
 const VIDEO_MAX_BYTES: u64 = 12 * 1024 * 1024;
+const RESULT_VIDEO_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+fn download_video_with_agent(agent: &ureq::Agent, url: &str, output: &Path) -> Result<(), String> {
+    let response = agent.get(url).call().map_err(|_| "下载云端视频失败".to_string())?;
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_nanos();
+    let temp = output.with_extension(format!("mp4.{nonce}.tmp"));
+    let result = (|| -> Result<(), String> {
+        let mut source = response.into_reader();
+        let mut file = fs::File::create(&temp).map_err(|e| format!("创建视频文件失败：{e}"))?;
+        let mut buffer = [0u8; 1024 * 1024];
+        let mut size = 0u64;
+        loop {
+            let count = source.read(&mut buffer).map_err(|e| format!("读取视频失败：{e}"))?;
+            if count == 0 { break; }
+            size += count as u64;
+            if size > RESULT_VIDEO_MAX_BYTES { return Err("云端视频超过下载上限".into()); }
+            file.write_all(&buffer[..count]).map_err(|e| format!("写入视频失败：{e}"))?;
+        }
+        drop(file);
+        let mut header = [0u8; 12];
+        fs::File::open(&temp).map_err(|e| e.to_string())?.read_exact(&mut header)
+            .map_err(|_| "云端视频不完整".to_string())?;
+        if &header[4..8] != b"ftyp" { return Err("云端返回内容不是 MP4 视频".into()); }
+        fs::rename(&temp, output).map_err(|e| format!("保存视频失败：{e}"))
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temp); }
+    result
+}
 
 fn ffmpeg_path(root: &std::path::Path) -> PathBuf {
     let direct = root.join("runtime/ffmpeg/ffmpeg.exe");
@@ -182,14 +210,14 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
             }
         }
         if output.metadata().is_ok_and(|meta| meta.len() > 0) {
+            let mut header = [0u8; 12];
+            fs::File::open(&output).map_err(|e| e.to_string())?.read_exact(&mut header)
+                .map_err(|_| "已保存的视频文件不完整".to_string())?;
+            if &header[4..8] != b"ftyp" { return Err("已保存的文件不是 MP4 视频".into()); }
             return Ok(output.to_string_lossy().to_string());
         }
         let agent = ureq::AgentBuilder::new().timeout_read(Duration::from_secs(120)).build();
-        let response = agent.get(&url).call().map_err(|_| "下载云端视频失败".to_string())?;
-        let temp = output.with_extension("mp4.tmp");
-        let mut file = fs::File::create(&temp).map_err(|e| format!("创建视频文件失败：{e}"))?;
-        copy(&mut response.into_reader(), &mut file).map_err(|e| format!("写入视频失败：{e}"))?;
-        fs::rename(temp, &output).map_err(|e| format!("保存视频失败：{e}"))?;
+        download_video_with_agent(&agent, &url, &output)?;
         Ok(output.to_string_lossy().to_string())
     }).await.map_err(|e| e.to_string())?
 }
@@ -239,6 +267,40 @@ fn validate_payload(payload: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{io::{Read, Write}, net::TcpListener, thread};
+
+    fn fixture_server(body: &'static [u8]) -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/result.mp4", listener.local_addr().unwrap());
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).unwrap();
+            let header = format!("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            stream.write_all(header.as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+        });
+        (url, worker)
+    }
+
+    #[test]
+    fn downloads_upstream_video_to_client_without_server_archive() {
+        let fixture = include_bytes!("../../../tests/fixtures/mock-upstream-video.mp4");
+        let (url, server) = fixture_server(fixture);
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let target = std::env::temp_dir().join(format!("minimax-direct-video-{}-{nonce}.mp4", std::process::id()));
+        let agent = ureq::AgentBuilder::new().redirects(0).build();
+        download_video_with_agent(&agent, &url, &target).unwrap();
+        server.join().unwrap();
+        assert_eq!(fs::read(&target).unwrap(), fixture);
+        fs::remove_file(&target).unwrap();
+
+        let (bad_url, bad_server) = fixture_server(b"not a video");
+        assert!(download_video_with_agent(&agent, &bad_url, &target).is_err());
+        bad_server.join().unwrap();
+        assert!(!target.exists());
+    }
+
     #[test]
     fn transcodes_reference_video_to_bounded_mp4() {
         let root = super::super::project_root().unwrap();

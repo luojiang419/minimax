@@ -112,7 +112,11 @@ async function bootstrap(){
         await invoke('operator_save_session',{baseUrl:serverUrl,devAccessKey,refreshToken:refresh});
         await reload();connectRealtime();return;
       }
-    }catch{await invoke('operator_clear_session').catch(()=>{});access='';refresh='';operator=null;rememberSession=false}
+    }catch(error){
+      if(error.status===401||String(error).includes('保存的登录状态无效'))await invoke('operator_clear_session').catch(()=>{});
+      access='';refresh='';operator=null;rememberSession=false;
+      render();toast(`自动登录未恢复：${String(error)}`);return;
+    }
   }
   render();
 }

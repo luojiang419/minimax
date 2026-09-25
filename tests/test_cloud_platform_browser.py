@@ -138,6 +138,8 @@ def main():
                 operator.locator('input[name="password"]').fill("operator-pass-123")
                 operator.get_by_role("button", name="登录管理端").click()
                 operator.get_by_role("heading", name="运营总览").wait_for()
+                assert operator.get_by_text("优云算力池总积分").is_visible()
+                assert operator.get_by_text("可用 10,000 · 预占 0 · 本地模拟").is_visible()
                 operator.screenshot(path=str(ROOT / ".tmp/operator-real.png"), full_page=True)
                 operator.locator('[data-confirm]').first.click()
                 operator.locator('#paymentReference').fill("WX-TEST-00001")

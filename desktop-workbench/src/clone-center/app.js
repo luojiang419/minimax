@@ -32,17 +32,18 @@ function toggleResultPlayback() {
   if (resultVideo.paused) resultVideo.play().catch(() => {});
   else resultVideo.pause();
 }
-const API = location.hostname === "127.0.0.1" && location.port === "7860"
+const API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost')
   ? location.origin
   : "http://127.0.0.1:7860";
 let generationEngine = 'local';
+const isCloudEngine = () => generationEngine === 'compshare_h3' || generationEngine === 'platform_h3';
 let cloudReferenceType = 'source';
 let cloudJobs = [];
 let upscaleStates = new Map();
 const cloudPending = new Map();
 const upscalePending = new Map();
 function syncEngineControls() {
-  const cloud = generationEngine === 'compshare_h3';
+  const cloud = isCloudEngine();
   $('cloudDepthOptions').hidden = !cloud || cloudReferenceType !== 'depth';
   const toggle = $('parametersToggle');
   toggle.disabled = false;
@@ -173,7 +174,7 @@ const validRange = () =>
   state.duration > 0 &&
   state.end - state.start >= 2 &&
   state.end - state.start <= 15.001;
-const cloudDepthSelected = () => generationEngine === 'compshare_h3' && cloudReferenceType === 'depth';
+const cloudDepthSelected = () => isCloudEngine() && cloudReferenceType === 'depth';
 const CLOUD_DRAFT_KEY = 'clone-center.cloud-depth-draft.v2';
 function persistCloudDraft() {
   try { localStorage.setItem(CLOUD_DRAFT_KEY, JSON.stringify({backgroundImage:state.backgroundImage,sceneText:$('sceneText').value})); }
@@ -416,7 +417,7 @@ function syncGenerationParameters(length) {
   $("parameterFrames").textContent = duration ? `${alignedFrames} 帧 · 自动对齐` : "-- 帧 · 自动对齐";
 }
 function makePrompt() {
-  if (generationEngine === 'compshare_h3' && cloudReferenceType === 'source')
+  if (isCloudEngine() && cloudReferenceType === 'source')
     return cloudSourcePrompt(state.people, state.end - state.start, Number($('cloudDuration').value));
   if (!state.people.length) return "";
   let picture = 1;
@@ -991,7 +992,7 @@ function payload() {
     seed: $("seed").value.trim(),
     source_name: state.name,
   };
-  if (generationEngine === 'compshare_h3') {
+  if (isCloudEngine()) {
     request.cloud_resolution = $('cloudResolution').value;
     request.cloud_ratio = $('cloudRatio').value;
     request.output_duration = Number($('cloudDuration').value);
@@ -1080,7 +1081,7 @@ function confirmCloudPlan(plan) {
 }
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
-  if (generationEngine === 'compshare_h3' && !$('cloudDuration').reportValidity()) return;
+  if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;

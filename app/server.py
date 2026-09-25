@@ -8,9 +8,11 @@ import mimetypes
 import re
 import shutil
 import subprocess
+from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 from dataclasses import asdict
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import unquote
 from uuid import uuid4
@@ -57,6 +59,50 @@ app.add_middleware(
     allow_headers=["*"],
 )
 jobs = JobManager()
+_upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="node-upscale")
+_upscale_tasks: dict[str, tuple[str, Future[Path]]] = {}
+_upscale_lock = Lock()
+
+
+@app.get("/api/node-info")
+def node_info() -> dict:
+    """Lightweight compatibility probe before routing the desktop UI to this API."""
+    return {"api": "minimax-compute-node", "version": 1, "capabilities": ["h3", "clone", "works", "upscale"]}
+
+
+@app.post("/api/upscale")
+def start_node_upscale(request: dict) -> dict:
+    filename = request.get("filename")
+    if (not isinstance(filename, str) or not filename or any(char in filename for char in "/\\")
+            or Path(filename).name != filename or not filename.lower().endswith(".mp4")):
+        raise HTTPException(status_code=400, detail="超分原片文件名无效")
+    if not (WEB_OUTPUT_DIR / filename).is_file():
+        raise HTTPException(status_code=404, detail="节点上不存在该原片")
+    from .upscale_task import upscale_saved_video
+
+    with _upscale_lock:
+        for task_id, (source, future) in _upscale_tasks.items():
+            if source == filename and not future.done():
+                return {"task_id": task_id, "status": "running"}
+        task_id = str(uuid4())
+        _upscale_tasks[task_id] = (filename, _upscale_executor.submit(upscale_saved_video, filename))
+    return {"task_id": task_id, "status": "running"}
+
+
+@app.get("/api/upscale/{task_id}")
+def node_upscale_status(task_id: str) -> dict:
+    with _upscale_lock:
+        task = _upscale_tasks.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="超分任务不存在")
+    future = task[1]
+    if not future.done():
+        return {"task_id": task_id, "status": "running"}
+    try:
+        path = future.result()
+    except Exception as exc:
+        return {"task_id": task_id, "status": "failed", "error": str(exc)}
+    return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
 
 app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
 app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")

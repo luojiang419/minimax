@@ -2003,11 +2003,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
 
 [[package]]
+name = "minimax-cloud-transport"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "rustls",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "minimax-h3-workbench"
-version = "0.4.89"
+version = "0.4.91"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "minimax-cloud-transport",
  "rfd",
  "serde",
  "serde_json",
@@ -2016,6 +2028,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "ureq",
+ "url",
  "windows-sys 0.61.2",
 ]
 

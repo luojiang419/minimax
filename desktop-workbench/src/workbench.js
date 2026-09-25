@@ -105,7 +105,6 @@ async function submit() {
   try {
     const preflight = await api("/api/preflight");
     $("#preflightSummary").textContent = preflight.summary;
-    if (!preflight.ok && !window.confirm(`${preflight.summary}\n\n仍要继续提交吗？`)) return;
   } catch (error) {
     return showOutput("资源检查失败", error.message);
   }

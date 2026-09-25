@@ -62,6 +62,12 @@ GET /api/jobs/{job_id}/download
 http://127.0.0.1:7860
 ```
 
+## 算力节点与轻量客户端
+
+高性能主机安装完整环境后运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_compute_node.ps1`，节点默认监听 `0.0.0.0:7890`。其他 Windows 电脑安装轻量工作台，在“设置 → AI 助手 → 算力节点”输入 `主机 IP:7890` 并点击“连接并使用”。省略端口会补 `7890`；公网穿透把节点 `7890` 映射到其他端口时，输入 `公网 IP:映射端口`。生成、深度视频、任务、作品预览/下载与 2× 超分统一使用节点。
+
+已有工作台通过原自动更新入口升级到 0.4.90，即可选择算力节点，无需单独安装客户端。新用户也可使用 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/installer/build_node_client.ps1` 构建的独立轻量安装包；它只含桌面程序，不含 Python、ComfyUI 和模型。局域网需允许节点入站端口。现有节点 API 不提供多用户鉴权，公网穿透应在外层使用 VPN 或具备 HTTPS 和身份认证的网关；不要直接公开裸端口。详细配置与验收见 `开发任务/094-算力节点接入.md`。
+
 ## 当前 16GB 显存建议
 
 首次测试建议使用：

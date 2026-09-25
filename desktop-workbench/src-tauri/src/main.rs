@@ -3,6 +3,7 @@
 mod assistant;
 mod aux_runtime;
 mod cloud_h3;
+mod platform_session;
 mod state_store;
 mod video_names;
 mod updater;
@@ -34,7 +35,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "cloud-result-0.4.76";
+const WEBVIEW_CACHE_VERSION: &str = "compute-node-0.4.91";
 
 struct ManagedService {
     child: Option<Child>,
@@ -912,7 +913,7 @@ fn delete_unified_work(filename: String) -> Result<(), String> {
 
 #[tauri::command]
 fn set_generation_engine(engine: String, settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
-    if !matches!(engine.as_str(), "local" | "compshare_h3") { return Err("生成引擎无效".into()); }
+    if !matches!(engine.as_str(), "local" | "compshare_h3" | "platform_h3") { return Err("生成引擎无效".into()); }
     if engine == "compshare_h3" && !cloud_h3::cloud_h3_configured() {
         return Err("请先在 AI 助手中配置优云智算 H3 API Key".into());
     }
@@ -1597,6 +1598,13 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 fn project_root() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
+    if let Some(directory) = exe.parent() {
+        if directory.join("MiniMax-H3-Workbench.exe").is_file()
+            && !directory.join("app/server.py").is_file() {
+            return Ok(directory.to_path_buf());
+        }
+    }
     if let Some(root) = saved_install_root() {
         return Ok(root);
     }
@@ -1607,7 +1615,6 @@ fn project_root() -> Result<PathBuf, String> {
         }
     }
 
-    let exe = std::env::current_exe().map_err(|err| format!("读取程序路径失败：{err}"))?;
     for parent in exe.ancestors() {
         if let Some(root) = find_project_root(parent) {
             return Ok(root);
@@ -1746,6 +1753,63 @@ fn auxiliary_python_candidates(root: &Path) -> [(PathBuf, PathBuf); 2] {
         (root.join("runtime/python/python.exe"), root.join("runtime/python/Lib/site-packages")),
         (root.join(".venv/Scripts/python.exe"), root.join(".venv/Lib/site-packages")),
     ]
+}
+
+fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), String> {
+    let base = url::Url::parse(base_url).map_err(|_| "算力节点地址无效".to_string())?;
+    if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none()
+        || !base.username().is_empty() || base.password().is_some()
+        || base.path() != "/" || base.query().is_some() || base.fragment().is_some() {
+        return Err("算力节点地址无效".into());
+    }
+    let filename = output.strip_prefix("/outputs/").ok_or("节点作品路径无效")?;
+    if filename.is_empty() || filename.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#')) || filename == "." || filename == ".." {
+        return Err("节点作品文件名无效".into());
+    }
+    let mut url = base.join("outputs").map_err(|_| "节点作品地址无效".to_string())?;
+    url.path_segments_mut().map_err(|_| "节点作品地址无效".to_string())?.push(filename);
+    Ok((url, filename.to_string()))
+}
+
+fn download_node_work_blocking(base_url: String, output: String, suggested_filename: String, settings: PanelSettings) -> Result<DownloadResult, String> {
+        let (url, filename) = node_work_url(&base_url, &output)?;
+        let save_name = Path::new(&suggested_filename).file_name().and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty() && *name != "." && *name != "..").unwrap_or(&filename);
+        let destination = if settings.download_mode == DOWNLOAD_QUICK {
+            if settings.download_directory.is_empty() { return Err("请先选择快速保存目录".into()); }
+            let directory = PathBuf::from(&settings.download_directory);
+            fs::create_dir_all(&directory).map_err(|e| format!("创建保存目录失败：{e}"))?;
+            available_download_path(&directory, save_name)
+        } else {
+            let Some(path) = rfd::FileDialog::new().set_title("保存节点作品").set_file_name(save_name).save_file() else {
+                return Ok(DownloadResult { saved:false, path:String::new() });
+            };
+            path
+        };
+        let agent = ureq::AgentBuilder::new().redirects(0).timeout_read(Duration::from_secs(120)).build();
+        let response = agent.get(url.as_str()).call().map_err(|e| format!("下载节点作品失败：{e}"))?;
+        let temporary = destination.with_extension(format!("{}.{}.download", destination.extension().and_then(|e| e.to_str()).unwrap_or("file"), now_ms()));
+        let result = (|| -> Result<(), String> {
+            let mut file = fs::File::create(&temporary).map_err(|e| format!("创建临时作品失败：{e}"))?;
+            std::io::copy(&mut response.into_reader(), &mut file).map_err(|e| format!("写入节点作品失败：{e}"))?;
+            fs::copy(&temporary, &destination).map_err(|e| format!("保存节点作品失败：{e}"))?;
+            Ok(())
+        })();
+        let _ = fs::remove_file(&temporary);
+        result?;
+        Ok(DownloadResult { saved:true, path:destination.to_string_lossy().to_string() })
+}
+
+#[tauri::command]
+async fn download_node_work(
+    base_url: String,
+    output: String,
+    suggested_filename: String,
+    settings: tauri::State<'_, SettingsState>,
+) -> Result<DownloadResult, String> {
+    let settings = settings.lock().map_err(|_| "设置状态锁定失败".to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || download_node_work_blocking(base_url, output, suggested_filename, settings))
+        .await.map_err(|e| format!("节点下载任务异常结束：{e}"))?
 }
 
 fn auxiliary_cuda_python(root: &Path) -> Option<PathBuf> {
@@ -1988,11 +2052,11 @@ async fn bind_install_directory(
 }
 
 fn valid_install_root(root: &Path) -> bool {
-    root.join("app/server.py").is_file()
-        && (root.join("MiniMax-H3-Workbench.exe").is_file()
-            || (root.join("scripts/start_web.ps1").is_file()
-                && (root.join("runtime/python/python.exe").is_file()
-                    || root.join(".venv/Scripts/python.exe").is_file())))
+    root.join("MiniMax-H3-Workbench.exe").is_file()
+        || (root.join("app/server.py").is_file()
+            && root.join("scripts/start_web.ps1").is_file()
+            && (root.join("runtime/python/python.exe").is_file()
+                || root.join(".venv/Scripts/python.exe").is_file()))
 }
 
 fn binding_file() -> Option<PathBuf> {
@@ -2079,7 +2143,7 @@ fn load_settings() -> PanelSettings {
     let Ok(mut settings) = serde_json::from_value::<PanelSettings>(raw.clone()) else {
         return PanelSettings::default();
     };
-    if !matches!(settings.generation_engine.as_str(), "local" | "compshare_h3") {
+    if !matches!(settings.generation_engine.as_str(), "local" | "compshare_h3" | "platform_h3") {
         settings.generation_engine = "local".to_string();
     }
     if !matches!(settings.cloud_clone_reference_type.as_str(), "source" | "depth") {
@@ -2356,6 +2420,7 @@ fn main() {
             set_download_mode,
             pick_download_directory,
             download_work,
+            download_node_work,
             inspect_install_directory,
             pick_install_directory,
             detect_install_directories,
@@ -2374,6 +2439,14 @@ fn main() {
             cloud_h3::cloud_h3_task,
             cloud_h3::cloud_h3_cancel,
             cloud_h3::cloud_h3_download,
+            platform_session::platform_service_config,
+            platform_session::platform_http,
+            platform_session::platform_save_refresh_token,
+            platform_session::platform_load_refresh_token,
+            platform_session::platform_clear_refresh_token,
+            platform_session::platform_save_login,
+            platform_session::platform_load_login,
+            platform_session::platform_clear_login,
             state_store::restore_workbench_state,
             state_store::persist_workbench_state,
             aux_runtime_available,
@@ -2464,6 +2537,49 @@ mod tests {
         assert!(valid_install_root(&root));
         assert!(!auxiliary_runtime_ready(&root));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn node_client_install_root_needs_only_desktop_executable() {
+        let root = std::env::temp_dir().join(format!("minimax-node-root-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("MiniMax-H3-Workbench.exe"), "").unwrap();
+        assert!(valid_install_root(&root));
+        assert!(!root.join("app/server.py").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn node_download_uses_external_mapped_port_and_rejects_other_paths() {
+        let (url, name) = node_work_url("http://203.0.113.8:45678", "/outputs/clip.mp4").unwrap();
+        assert_eq!(url.as_str(), "http://203.0.113.8:45678/outputs/clip.mp4");
+        assert_eq!(name, "clip.mp4");
+        assert!(node_work_url("http://203.0.113.8:45678", "/outputs/../secret.mp4").is_err());
+        assert!(node_work_url("http://user:pass@203.0.113.8:45678", "/outputs/clip.mp4").is_err());
+        assert!(node_work_url("http://203.0.113.8:45678/other", "/outputs/clip.mp4").is_err());
+    }
+
+    #[test]
+    fn node_download_saves_media_from_the_selected_port() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 1024];
+            let size = stream.read(&mut request).unwrap();
+            assert!(String::from_utf8_lossy(&request[..size]).starts_with("GET /outputs/clip.mp4 HTTP/1.1"));
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nvideo").unwrap();
+        });
+        let directory = std::env::temp_dir().join(format!("minimax-node-download-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(&directory).unwrap();
+        let mut settings = PanelSettings::default();
+        settings.download_mode = DOWNLOAD_QUICK.to_string();
+        settings.download_directory = directory.to_string_lossy().to_string();
+        let result = download_node_work_blocking(format!("http://{address}"), "/outputs/clip.mp4".into(), "clip.mp4".into(), settings).unwrap();
+        server.join().unwrap();
+        assert!(result.saved);
+        assert_eq!(fs::read(result.path).unwrap(), b"video");
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

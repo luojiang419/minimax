@@ -177,6 +177,15 @@ test("完成任务可用裁剪参考视频打开双屏及划像对比", async ()
   vm.runInContext('setCompareMode("wipe")', ui.context);
   assert.equal(ui.elements.get("videoCompareStage").classList.contains("wipe"), true);
   assert.equal(ui.elements.get("videoCompareWipe").hidden, false);
+  const exported = ui.elements.get("exportVideoCompare").listeners.click();
+  const message = ui.parentMessages.at(-1);
+  assert.equal(message.type, "clone-export-compare");
+  assert.equal(message.taskId, "compare-job");
+  for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {
+    type: "clone-export-compare-result", nonce: message.nonce, result: {saved:true,path:"C:/exports/compare.mp4"},
+  }});
+  await exported;
+  assert.equal(ui.elements.get("exportVideoCompare").textContent, "导出对比视频");
   vm.runInContext('closeVideoCompare()', ui.context);
   assert.equal(ui.elements.get("videoCompareDialog").hidden, true);
 });

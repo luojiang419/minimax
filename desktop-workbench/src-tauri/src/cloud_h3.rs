@@ -33,7 +33,7 @@ fn download_video_with_agent(agent: &ureq::Agent, url: &str, output: &Path) -> R
     result
 }
 
-fn ffmpeg_path(root: &std::path::Path) -> PathBuf {
+pub(crate) fn ffmpeg_path(root: &std::path::Path) -> PathBuf {
     let direct = root.join("runtime/ffmpeg/ffmpeg.exe");
     if direct.is_file() { return direct; }
     if let Ok(variants) = fs::read_dir(root.join("runtime/clone-depth")) {

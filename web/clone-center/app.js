@@ -42,6 +42,7 @@ let cloudJobs = [];
 let upscaleStates = new Map();
 const cloudPending = new Map();
 const upscalePending = new Map();
+const compareExportPending = new Map();
 function syncEngineControls() {
   const cloud = isCloudEngine();
   $('cloudDepthOptions').hidden = !cloud || cloudReferenceType !== 'depth';
@@ -88,6 +89,12 @@ window.addEventListener('message', event => {
     upscalePending.delete(data.nonce);
     data.error ? pending.reject(new Error(data.error)) : pending.resolve();
   }
+  if (data.type === 'clone-export-compare-result') {
+    const pending = compareExportPending.get(data.nonce);
+    if (!pending) return;
+    compareExportPending.delete(data.nonce);
+    data.error ? pending.reject(new Error(data.error)) : pending.resolve(data.result);
+  }
 });
 function submitCloudClone(request) {
   return new Promise((resolve,reject) => {
@@ -102,6 +109,14 @@ function requestCloneUpscale(job) {
     const nonce = crypto.randomUUID();
     upscalePending.set(nonce, {resolve, reject});
     window.parent.postMessage({type:'clone-upscale',nonce,taskId:job.id,cloud:Boolean(job.cloud)}, '*');
+  });
+}
+function requestCloneCompareExport(job) {
+  if (window.parent === window) return Promise.reject(new Error('请在桌面工作台中导出对比视频'));
+  return new Promise((resolve, reject) => {
+    const nonce = crypto.randomUUID();
+    compareExportPending.set(nonce, {resolve, reject});
+    window.parent.postMessage({type:'clone-export-compare', nonce, taskId:job.id, cloud:Boolean(job.cloud)}, '*');
   });
 }
 const api = async (path, options = {}) => {
@@ -976,6 +991,7 @@ const compareSource = $("videoCompareSource");
 const compareResult = $("videoCompareResult");
 const compareSeek = $("videoCompareSeek");
 let compareSeeking = false;
+let compareJob = null;
 function compareTime(seconds) {
   const value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
@@ -1009,6 +1025,7 @@ function closeVideoCompare() {
   compareSource.removeAttribute("src");
   compareResult.load();
   compareSource.load();
+  compareJob = null;
   if (compareDialog.open) compareDialog.close();
 }
 function openVideoCompare(job) {
@@ -1017,6 +1034,7 @@ function openVideoCompare(job) {
     return;
   }
   closeVideoCompare();
+  compareJob = job;
   resultVideo.pause();
   compareSource.src = `${API}/api/clone/tasks/${encodeURIComponent(job.request.depth_id)}/source`;
   compareSource.muted = true;
@@ -1045,11 +1063,22 @@ function toggleVideoCompare() {
 compareDialog.querySelectorAll("[data-compare-mode]").forEach(button => button.addEventListener("click", () => setCompareMode(button.dataset.compareMode)));
 $("videoCompareWipe").addEventListener("input", applyCompareWipe);
 $("videoComparePlay").addEventListener("click", toggleVideoCompare);
+$("exportVideoCompare").addEventListener("click", async () => {
+  if (!compareJob) return;
+  const button = $("exportVideoCompare");
+  button.disabled = true;
+  button.textContent = "正在导出…";
+  try {
+    const result = await requestCloneCompareExport(compareJob);
+    if (result?.saved) toast("对比视频已保存：" + result.path);
+  } catch (error) { toast(error.message); }
+  finally { button.disabled = false; button.textContent = "导出对比视频"; }
+});
 $("closeVideoCompare").addEventListener("click", closeVideoCompare);
 compareDialog.addEventListener("close", closeVideoCompare);
 compareDialog.addEventListener("click", event => { if (event.target === compareDialog) closeVideoCompare(); });
 compareDialog.addEventListener("keydown", event => {
-  if (event.code !== "Space" || event.repeat || event.target.matches("input, [data-compare-mode], #closeVideoCompare")) return;
+  if (event.code !== "Space" || event.repeat || event.target.matches("input, [data-compare-mode], #closeVideoCompare, #exportVideoCompare")) return;
   event.preventDefault();
   toggleVideoCompare();
 });

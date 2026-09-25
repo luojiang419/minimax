@@ -1755,6 +1755,87 @@ fn auxiliary_python_candidates(root: &Path) -> [(PathBuf, PathBuf); 2] {
     ]
 }
 
+fn valid_clone_export_id(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 128
+        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+fn clone_export_video_path(root: &Path, value: &str) -> Result<PathBuf, String> {
+    let directory = root.join("outputs/web").canonicalize()
+        .map_err(|_| "作品目录不可用".to_string())?;
+    let candidate = if let Some(name) = value.strip_prefix("/outputs/") {
+        if name.is_empty() || name.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#'))
+            || matches!(name, "." | "..") {
+            return Err("克隆视频路径无效".into());
+        }
+        directory.join(name)
+    } else {
+        PathBuf::from(value)
+    };
+    let resolved = candidate.canonicalize().map_err(|_| "克隆视频文件不存在".to_string())?;
+    if !resolved.starts_with(&directory) || !resolved.is_file() {
+        return Err("克隆视频必须位于当前工作台作品目录".into());
+    }
+    Ok(resolved)
+}
+
+fn export_clone_comparison_blocking(root: PathBuf, depth_id: String, result_video: String, destination: PathBuf) -> Result<DownloadResult, String> {
+    let source = root.join("outputs/clone").join(&depth_id).join("clip.mp4");
+    if !source.is_file() { return Err("原参考视频片段不存在，无法导出对比".into()); }
+    let generated = clone_export_video_path(&root, &result_video)?;
+    let script = root.join("app/clone_compare_export.py");
+    if !script.is_file() { return Err("对比视频导出组件缺失".into()); }
+    let python = [root.join("runtime/python/python.exe"), root.join(".venv/Scripts/python.exe")]
+        .into_iter().find(|path| path.is_file()).unwrap_or_else(|| PathBuf::from("python"));
+    let ffmpeg = cloud_h3::ffmpeg_path(&root);
+    let ffprobe = {
+        let sibling = ffmpeg.with_file_name(if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" });
+        if sibling.is_file() { sibling } else { PathBuf::from("ffprobe") }
+    };
+    let mut command = Command::new(python);
+    command.args([script.as_os_str(), source.as_os_str(), generated.as_os_str(),
+        destination.as_os_str(), ffmpeg.as_os_str(), ffprobe.as_os_str()])
+        .current_dir(&root).stdout(Stdio::null()).stderr(Stdio::piped());
+    #[cfg(windows)] set_no_window(&mut command);
+    let output = command.output().map_err(|err| format!("启动对比视频合成失败：{err}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("导出对比视频失败：{}", detail.chars().rev().take(900).collect::<String>().chars().rev().collect::<String>()));
+    }
+    if !destination.metadata().is_ok_and(|meta| meta.len() > 0) {
+        return Err("对比视频导出后文件为空".into());
+    }
+    Ok(DownloadResult { saved: true, path: destination.to_string_lossy().to_string() })
+}
+
+#[tauri::command]
+async fn export_clone_comparison(depth_id: String, task_id: String, result_video: String) -> Result<DownloadResult, String> {
+    if !valid_clone_export_id(&depth_id) || !valid_clone_export_id(&task_id) {
+        return Err("克隆任务 ID 无效".into());
+    }
+    let root = project_root()?;
+    if !root.join("outputs/clone").join(&depth_id).join("clip.mp4").is_file() {
+        return Err("原参考视频片段不存在，无法导出对比".into());
+    }
+    let suggested = format!("复刻-{}-对比.mp4", task_id.chars().take(8).collect::<String>());
+    let selected = tauri::async_runtime::spawn_blocking(move ||
+        rfd::FileDialog::new().set_title("导出对比视频").add_filter("MP4 视频", &["mp4"])
+            .set_file_name(&suggested).save_file()
+    ).await.map_err(|err| format!("保存窗口异常结束：{err}"))?;
+    let Some(destination) = selected else {
+        return Ok(DownloadResult { saved: false, path: String::new() });
+    };
+    let destination = destination.with_extension("mp4");
+    let local_video = if result_video.starts_with("https://") {
+        cloud_h3::cloud_h3_download(task_id, result_video, None).await?
+    } else {
+        result_video
+    };
+    tauri::async_runtime::spawn_blocking(move ||
+        export_clone_comparison_blocking(root, depth_id, local_video, destination)
+    ).await.map_err(|err| format!("对比视频任务异常结束：{err}"))?
+}
+
 fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), String> {
     let base = url::Url::parse(base_url).map_err(|_| "算力节点地址无效".to_string())?;
     if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none()
@@ -2441,6 +2522,7 @@ fn main() {
             set_download_mode,
             pick_download_directory,
             download_work,
+            export_clone_comparison,
             download_node_work,
             inspect_install_directory,
             pick_install_directory,
@@ -2533,6 +2615,16 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clone_comparison_export_rejects_path_traversal() {
+        assert!(valid_clone_export_id("01a0cf1e-bd94-7066-9d48-35943f2448ff"));
+        assert!(!valid_clone_export_id("../other"));
+        assert!(!valid_clone_export_id(""));
+        let root = project_root().unwrap();
+        assert!(clone_export_video_path(&root, "/outputs/../secret.mp4").is_err());
+        assert!(clone_export_video_path(&root, "/outputs/folder/clip.mp4").is_err());
+    }
 
     #[test]
     fn ownership_requires_project_path_and_service_identity() {

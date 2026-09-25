@@ -24,6 +24,11 @@ class Handler(SimpleHTTPRequestHandler):
 <iframe src="/clone-center/index.html" style="width:1280px;height:850px"></iframe>
 <script>
 window.addEventListener('message', event => {
+  if (event.data?.type === 'clone-export-compare') {
+    window.exportRequest = event.data;
+    event.source.postMessage({type:'clone-export-compare-result',nonce:event.data.nonce,result:{saved:true,path:'C:/exports/compare.mp4'}}, '*');
+    return;
+  }
   if (event.data?.type !== 'clone-ready') return;
   event.source.postMessage({type:'cloud-h3-state',engine:'compshare_h3',jobs:[{
     id:'compare-task',kind:'generate',cloud:true,created_at:1790181293,status:'done',percent:100,
@@ -190,6 +195,9 @@ def test_finished_card_opens_split_and_wipe_comparison():
             assert "wipe" in frame.locator("#videoCompareStage").get_attribute("class")
             frame.locator("#videoCompareWipe").fill("70")
             assert frame.locator("#videoCompareStage").evaluate("node => node.style.getPropertyValue('--compare-split')") == "70%"
+            dialog.get_by_role("button", name="导出对比视频").click()
+            page.wait_for_function("window.exportRequest?.taskId === 'compare-task'")
+            assert page.evaluate("window.exportRequest.cloud") is True
             dialog.get_by_role("button", name="双屏联动").click()
             assert "wipe" not in frame.locator("#videoCompareStage").get_attribute("class")
             dialog.get_by_role("button", name="关闭视频对比").click()

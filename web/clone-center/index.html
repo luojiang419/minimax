@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.92-compare" />
+    <link rel="stylesheet" href="style.css?v=0.4.92-compare-export" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -402,6 +402,7 @@
         <div class="video-compare-pane result"><video id="videoCompareResult" preload="metadata" playsinline></video><span>生成视频</span></div>
         <div id="videoCompareDivider" class="video-compare-divider" hidden aria-hidden="true"><span>‹ ›</span></div>
         <input id="videoCompareWipe" class="video-compare-wipe" type="range" min="0" max="100" value="50" aria-label="划像分割位置" hidden />
+        <button id="exportVideoCompare" class="video-compare-export" type="button">导出对比视频</button>
       </div>
       <div class="video-compare-controls">
         <button id="videoComparePlay" type="button" aria-label="播放">播放</button>
@@ -420,6 +421,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.92-compare"></script>
+    <script type="module" src="app.js?v=0.4.92-compare-export"></script>
   </body>
 </html>

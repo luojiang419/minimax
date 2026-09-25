@@ -346,6 +346,20 @@ window.addEventListener('message', async event => {
     } catch (error) { event.source.postMessage({type:'clone-upscale-result',nonce,error:String(error)}, '*'); }
     return;
   }
+  if (event.data?.type === 'clone-export-compare') {
+    const {nonce,taskId,cloud} = event.data;
+    try {
+      const job = cloud
+        ? savedCloudTasks().find(row => row.id === taskId && row.clone)
+        : await api(`/api/clone/tasks/${encodeURIComponent(taskId)}`);
+      const depthId = (cloud ? job?.cloneRequest : job?.request)?.depth_id;
+      const resultVideo = cloud ? (job?.localPath || job?.output) : (job?.result?.original_video || job?.result?.video);
+      if (!job || job.status !== 'done' || !depthId || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
+      const result = await invoke('export_clone_comparison', {depthId,taskId,resultVideo});
+      event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
+    } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }
+    return;
+  }
   if (event.data?.type !== 'clone-cloud-submit') return;
   const {nonce,request} = event.data;
   try {

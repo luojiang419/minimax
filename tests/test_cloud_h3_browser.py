@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import sync_playwright
 
 BRIDGE = """<script>
-window.__engine = 'local'; window.__referenceType='source'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__upscaleSource = null; window.__serviceRunning=false; window.__commands=[];
+window.__engine = 'local'; window.__referenceType='source'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__upscaleSource = null; window.__serviceRunning=false; window.__commands=[]; window.__downloadUrls=[];
 window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   window.__commands.push(command);
   if (command === 'get_panel_settings' || command === 'set_generation_engine' || command === 'set_cloud_clone_reference_type') {
@@ -22,7 +22,7 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   if (command === 'cloud_h3_balance') return {available_points:850,reserved_points:100,total_points:950};
   if (command === 'cloud_h3_submit') { window.__submitted=args.payload; return {task_id:'cloud-123'}; }
   if (command === 'cloud_h3_task') return {task:{id:args.taskId,status:window.__cloudDone ? 'succeeded' : 'moderating',estimated_remaining_seconds:window.__cloudDone ? 0 : 60,content:window.__cloudDone ? {url:'https://example.com/original.mp4'} : {}}};
-  if (command === 'cloud_h3_download') return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4';
+  if (command === 'cloud_h3_download') { window.__downloadUrls.push(args.url); return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4'; }
   if (command === 'aux_runtime_available') return true;
   if (command === 'upscale_video') { window.__upscaled=true; window.__upscaleSource=args.sourceFilename; const name=args.sourceFilename.replace(/\\.mp4$/,'-2x.mp4'); return {path:'C:/test/outputs/web/'+name,output:'/outputs/'+name,name}; }
   if (command === 'start_aux_service') {window.__serviceRunning=true; return {status:{running:true,message:'辅助 API 已启动'}};}

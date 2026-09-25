@@ -84,7 +84,6 @@ class CloudJob(Base):
     status = Column(String(24), nullable=False, default="queued", index=True)
     upstream_id = Column(String(128), nullable=True, unique=True)
     result_url = Column(Text, nullable=True)
-    archive_ref = Column(String(100), nullable=True)
     error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
@@ -142,8 +141,8 @@ def make_session_factory(url: str):
         tables = set(inspect(connection).get_table_names())
         if "cloud_schema_version" in tables:
             version = connection.execute(text("SELECT version FROM cloud_schema_version")).scalar_one_or_none()
-            if version is not None and version > 2:
-                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 2")
+            if version is not None and version > 3:
+                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 3")
         else:
             version = None
         if "cloud_users" not in tables:
@@ -151,14 +150,11 @@ def make_session_factory(url: str):
         else:
             if "cloud_platform_jobs" not in tables:
                 raise RuntimeError("云服务数据库结构不完整，停止启动")
-            columns = {item["name"] for item in inspect(connection).get_columns("cloud_platform_jobs")}
-            if "archive_ref" not in columns:
-                connection.execute(text("ALTER TABLE cloud_platform_jobs ADD COLUMN archive_ref VARCHAR(100)"))
         connection.execute(text("CREATE TABLE IF NOT EXISTS cloud_schema_version (version INTEGER NOT NULL)"))
         if version is None:
-            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (2)"))
-        elif version < 2:
-            connection.execute(text("UPDATE cloud_schema_version SET version = 2"))
+            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (3)"))
+        elif version < 3:
+            connection.execute(text("UPDATE cloud_schema_version SET version = 3"))
     with sessionmaker(engine)() as session:
         if session.get(PoolGuard, 1) is None:
             session.add(PoolGuard(id=1))

@@ -49,31 +49,6 @@ pub async fn platform_http(
 }
 
 #[tauri::command]
-pub async fn platform_download_video(job_id: String, token: String, filename: Option<String>) -> Result<String, String> {
-    if job_id.len() != 36 || !job_id.bytes().enumerate().all(|(i, byte)|
-        if [8, 13, 18, 23].contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() }) {
-        return Err("任务 ID 无效".into());
-    }
-    let _ = filename;
-    let base = base_url()?;
-    let root = super::project_root()?;
-    let config = root.join("config/platform-cloud.json");
-    let dev_key = if config.exists() {
-        let value: Value = serde_json::from_str(&fs::read_to_string(config).map_err(|e| e.to_string())?)
-            .map_err(|_| "云服务配置无效".to_string())?;
-        value["dev_access_key"].as_str().unwrap_or("").to_string()
-    } else { String::new() };
-    tauri::async_runtime::spawn_blocking(move || {
-        let directory = root.join("outputs/web");
-        fs::create_dir_all(&directory).map_err(|e| format!("创建输出目录失败：{e}"))?;
-        let target = directory.join(format!("cloud-platform-{job_id}.mp4"));
-        minimax_cloud_transport::download_video(&base, &dev_key, &job_id, &token, &target,
-            include_bytes!("../certs/cloud-ca.der"))?;
-        Ok(target.to_string_lossy().to_string())
-    }).await.map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
 pub fn platform_save_refresh_token(token: String) -> Result<(), String> {
     if token.len() < 32 || token.len() > 512 { return Err("登录凭据无效".into()); }
     let encrypted = super::assistant::protect_assistant_key(token)?;

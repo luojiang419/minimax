@@ -22,6 +22,7 @@ from cloud_service.config import Config
 from cloud_service.db import CloudJob, User, Wallet
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
+from cloud_service.worker import run_once
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -226,6 +227,22 @@ def main():
                 host.locator('.duration-input').fill('6')
                 host.locator('.duration-input').dispatch_event('input')
                 host.locator('.platform-cost-estimate').get_by_text('228', exact=False).wait_for()
+                host.evaluate("window.__downloadUrls = []")
+                app.state.upstream.task = lambda task_id: {"task": {"id": task_id, "status": "succeeded",
+                    "resolution": "768P", "usage": {"total_seconds": 6},
+                    "content": {"url": "https://example.com/direct-upstream-video.mp4"}}}
+                direct_job = httpx.post(api_url + "/jobs", headers={"Authorization": f"Bearer {user_token}",
+                    "Idempotency-Key": "browser-direct-video"}, json={"payload": {"model": "MiniMax-H3",
+                    "content": [{"type": "text", "text": "直连下载验证"}], "resolution": "1080P", "ratio": "16:9", "duration": 6}})
+                direct_job.raise_for_status()
+                assert run_once(app.state.sessions, config.object_dir, app.state.upstream)
+                assert run_once(app.state.sessions, config.object_dir, app.state.upstream)
+                result = httpx.get(api_url + f"/jobs/{direct_job.json()['id']}",
+                    headers={"Authorization": f"Bearer {user_token}"})
+                assert result.json()["result_url"] == "https://example.com/direct-upstream-video.mp4"
+                assert not (config.object_dir / "videos").exists()
+                host.locator('.refresh-tasks').click()
+                host.wait_for_function("window.__downloadUrls.includes('https://example.com/direct-upstream-video.mp4')")
                 pinned_context = browser.new_context(viewport={"width": 1365, "height": 900})
                 pinned_script = """window.__transportCalls=[];
                   window.__TAURI__={core:{invoke:async(name,args={})=>{

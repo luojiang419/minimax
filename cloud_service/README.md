@@ -9,7 +9,7 @@
 - 自动登录使用可撤销刷新令牌，普通用户余额和任务积分由数据库事务处理。充值申报 `pending_review` → 管理员对照实际收款流水确认 `confirmed` → 发积分；查无款项可标记 `unpaid`，用户补付后重新提交核对。
 - 算力池是平台配置的优云智算 API Key 所属账号积分：`total_points` 为有效剩余总积分（含预占），`available_points` 为当前可新建任务的积分。管理页的用户积分是平台内部账本，不代表为每个用户在优云开了独立子池。本地 mock 默认展示 10,000 模拟积分，不会查询真实 API。
 - H3 任务先预占用户积分，由独立 Worker 向优云提交并查询。失败／取消释放积分；1080P、2K、4K 如降级到 768P，按实际档位扣费并返还差额。上游提交结果不确定时保持预占并进入人工核对，不盲目重试。
-- 任务成功后 Worker 先将 MP4 流式归档到私有素材卷的 `videos/`，再结算积分；归档失败进入人工核对且保持预占。用户成片经 `GET /jobs/{id}/video` 鉴权下载，远程桌面端使用固定 CA 通道流式保存。
+- 任务成功后 Worker 保存优云任务 ID、实际规格、积分结算和结果 URL 等元数据，**不在平台服务器保存成片**。`GET /jobs/{id}` 只向任务所属用户返回结果；服务端会按优云任务 ID 查询最新结果 URL，桌面端直接从该 HTTPS 地址下载到用户电脑。服务端主 Key 不发送给用户。
 - 客服会话、文字、粘贴截图持久化在服务端，图片只通过鉴权接口读取。桌面端通过 WebSocket 增量提醒，断线后 REST 拉取。
 
 ## 本机开发
@@ -33,7 +33,7 @@
 .\.venv\Scripts\python.exe -m cloud_service.cli create-admin --email admin@example.com --name 管理员
 ```
 
-旧数据库升级前先做数据库与素材备份，然后执行 `python -m cloud_service.cli migrate`。结构版本记录在 `cloud_schema_version`；版本 2 为任务增加 `archive_ref`。API 和 Worker 启动时也会在数据库事务中检查并补齐结构，PostgreSQL 使用事务级 advisory lock 防止并发迁移。归档卷须持续备份；服务器本地归档不是异机备份。
+旧数据库升级前先做数据库与私有素材备份，然后执行 `python -m cloud_service.cli migrate`。结构版本记录在 `cloud_schema_version`；版本 3 不再使用 `archive_ref`，旧数据库中的该列保留以避免破坏已有数据，新库不创建该列。API 和 Worker 启动时也会在数据库事务中检查结构，PostgreSQL 使用事务级 advisory lock 防止并发迁移。私有素材卷仍保存客服截图与任务输入快照，不保存生成成片。
 
 正式桌面工作台默认连接 `http://127.0.0.1:8787`。部署后复制 `config/platform-cloud.json.example` 为 `config/platform-cloud.json` 并填入已通过证书验证的 `https://服务器IP:8443`。管理客服端在登录页填写同一地址。远程 HTTP 被客户端拒绝。
 

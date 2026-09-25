@@ -7,7 +7,6 @@ import time
 
 from sqlalchemy import select
 
-from .archive import archive_video
 from .app import RATES, uid, wallet_entry
 from .config import Config
 from .db import CloudJob, Wallet, make_session_factory, utcnow
@@ -27,7 +26,7 @@ def release(session, job: CloudJob, status: str):
     job.charged_points = 0
 
 
-def settle(session, job: CloudJob, task: dict, archive_ref: str | None = None):
+def settle(session, job: CloudJob, task: dict):
     if job.status in {"succeeded", "failed", "cancelled"}:
         return
     actual_resolution = task.get("resolution") or job.resolution
@@ -49,7 +48,6 @@ def settle(session, job: CloudJob, task: dict, archive_ref: str | None = None):
     wallet_entry(session, job.user_id, "settle", job.id, job.quoted_points - cost, -job.quoted_points)
     job.status, job.charged_points, job.resolution = "succeeded", cost, actual_resolution
     job.result_url = output
-    job.archive_ref = archive_ref
 
 
 def run_once(factory, object_dir, upstream: Upstream) -> bool:
@@ -102,23 +100,10 @@ def run_once(factory, object_dir, upstream: Upstream) -> bool:
     except Exception:
         log.exception("cloud task poll failed: %s", job_id)
         return True
-    archive_ref = None
-    if task.get("status") == "succeeded":
-        output = task.get("content", {}).get("url")
-        if isinstance(output, str) and output.startswith("https://"):
-            try:
-                archive_ref = archive_video(output, job_id, object_dir)
-            except Exception as error:
-                with factory() as session:
-                    job = session.get(CloudJob, job_id)
-                    job.status, job.error = "needs_review", f"成片归档失败，请核实上游链接后重新关联：{error}"
-                    session.commit()
-                log.exception("cloud video archive needs review: %s", job_id)
-                return True
     with factory() as session:
         job = session.scalar(select(CloudJob).where(CloudJob.id == job_id).with_for_update())
         if task.get("status") == "succeeded":
-            settle(session, job, task, archive_ref)
+            settle(session, job, task)
         elif task.get("status") in {"failed", "cancelled"}:
             release(session, job, "failed" if task["status"] == "failed" else "cancelled")
             job.error = task.get("error", {}).get("message") if isinstance(task.get("error"), dict) else None

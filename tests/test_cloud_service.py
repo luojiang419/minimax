@@ -88,24 +88,20 @@ class CloudServiceTest(unittest.TestCase):
                                           json={"payload": changed}).status_code, 409)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 272, "reserved": 228})
         self.assertTrue(run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream))
-        def save_mock_video(_url, job_id, directory):
-            path = directory / 'videos' / f'{job_id}.mp4'
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b'\x00\x00\x00\x18ftypisomtestvideo')
-            return f'videos/{job_id}.mp4'
-        with patch('cloud_service.worker.archive_video', side_effect=save_mock_video):
-            self.assertTrue(run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream))
+        self.assertTrue(run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream))
         settled = self.client.get(f"/jobs/{job.json()['id']}", headers=self.user).json()
         self.assertEqual((settled["status"], settled["resolution"], settled["charged_points"]), ("succeeded", "768P", 120))
-        self.assertTrue(settled['archive_ready'])
-        video = self.client.get(f"/jobs/{job.json()['id']}/video", headers=self.user)
-        self.assertEqual(video.status_code, 200)
-        self.assertIn(b'ftyp', video.content)
-        self.assertEqual(self.client.get(f"/jobs/{job.json()['id']}/video").status_code, 401)
+        self.assertEqual(settled['result_url'], 'https://example.com/video.mp4')
+        self.assertFalse((self.app.state.config.object_dir / 'videos').exists())
+        self.app.state.upstream.task = lambda task_id: {'task': {'id': task_id, 'status': 'succeeded',
+            'content': {'url': 'https://example.com/fresh-video.mp4'}}}
+        refreshed = self.client.get(f"/jobs/{job.json()['id']}", headers=self.user).json()
+        self.assertEqual(refreshed['result_url'], 'https://example.com/fresh-video.mp4')
+        self.assertEqual(self.client.get(f"/jobs/{job.json()['id']}").status_code, 401)
         other = self.client.post('/auth/register', json={'email': 'other@example.com', 'username': '其他用户', 'password': '1234'})
         self.assertEqual(other.status_code, 200)
         other_auth = self._login('其他用户', '1234')
-        self.assertEqual(self.client.get(f"/jobs/{job.json()['id']}/video", headers=other_auth).status_code, 404)
+        self.assertEqual(self.client.get(f"/jobs/{job.json()['id']}", headers=other_auth).status_code, 404)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 380, "reserved": 0})
         ticket = self.client.post("/support/tickets", headers=self.user, json={"subject": "生成故障"}).json()
         img = BytesIO()
@@ -169,37 +165,18 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(resolved.status_code, 200, resolved.text)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 500, "reserved": 0})
 
-    def test_archive_failure_keeps_points_reserved(self):
-        order = self.client.post('/recharge-orders', headers={**self.user, 'Idempotency-Key': 'recharge-archive'},
-                                 json={'amount_yuan': 10, 'method': 'wechat'}).json()
-        self.client.post(f"/admin/recharge-orders/{order['id']}/confirm", headers=self.admin,
-                         json={'payment_reference': 'WX-ARCHIVE-0001'}).raise_for_status()
-        payload = {'model': 'MiniMax-H3', 'content': [{'type': 'text', 'text': '归档测试'}],
-                   'resolution': '480P', 'ratio': '16:9', 'duration': 4}
-        job = self.client.post('/jobs', headers={**self.user, 'Idempotency-Key': 'generate-archive'},
-                               json={'payload': payload}).json()
-        run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream)
-        with patch('cloud_service.worker.archive_video', side_effect=OSError('disk full')):
-            with patch('cloud_service.worker.log.exception'):
-                run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream)
-        state = self.client.get(f"/jobs/{job['id']}", headers=self.user).json()
-        self.assertEqual(state['status'], 'needs_review')
-        self.assertFalse(state['archive_ready'])
-        self.assertEqual(self.client.get('/wallet', headers=self.user).json(), {'available': 460, 'reserved': 40})
-        self.assertEqual(self.client.get(f"/jobs/{job['id']}/video", headers=self.user).status_code, 404)
-
-    def test_existing_database_migrates_archive_column(self):
+    def test_existing_database_keeps_data_without_video_archive(self):
         url = self.app.state.config.database_url
         engine = create_engine(url)
         with engine.begin() as connection:
-            connection.execute(text('ALTER TABLE cloud_platform_jobs DROP COLUMN archive_ref'))
-            connection.execute(text('DROP TABLE cloud_schema_version'))
+            connection.execute(text('ALTER TABLE cloud_platform_jobs ADD COLUMN archive_ref VARCHAR(100)'))
+            connection.execute(text('UPDATE cloud_schema_version SET version = 2'))
         engine.dispose()
         factory = make_session_factory(url)
         engine = factory.kw['bind']
         self.assertIn('archive_ref', {column['name'] for column in inspect(engine).get_columns('cloud_platform_jobs')})
         with engine.connect() as connection:
-            self.assertEqual(connection.execute(text('SELECT version FROM cloud_schema_version')).scalar_one(), 2)
+            self.assertEqual(connection.execute(text('SELECT version FROM cloud_schema_version')).scalar_one(), 3)
             self.assertEqual(connection.execute(text('SELECT COUNT(*) FROM cloud_users')).scalar_one(), 2)
         engine.dispose()
 

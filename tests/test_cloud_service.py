@@ -69,6 +69,32 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(allowed.json()["points"], 50)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 0, "reserved": 0})
 
+    def test_recharge_packages_use_exact_cents_and_points(self):
+        object.__setattr__(self.app.state.config, "max_recharge_yuan", 3419)
+        packages = self.client.get("/pricing").json()["recharge_packages"]
+        self.assertEqual([(item["amount_cents"], item["points"]) for item in packages],
+                         [(990, 500), (1880, 1100), (7410, 4500), (18810, 12000), (37810, 25000),
+                          (151810, 105000), (341810, 238000)])
+        for index, package in enumerate(packages):
+            key = f"recharge-package-{index}"
+            response = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": key},
+                                        json={"amount_yuan": package["amount_yuan"], "method": "alipay"})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["amount_cents"], package["amount_cents"])
+            self.assertEqual(response.json()["points"], package["points"])
+            duplicate = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": key},
+                                         json={"amount_yuan": package["amount_yuan"], "method": "alipay"})
+            self.assertEqual(duplicate.json()["id"], response.json()["id"])
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 0, "reserved": 0})
+        oversized = self.client.post(f"/admin/recharge-orders/{response.json()['id']}/confirm", headers=self.admin,
+                                     json={"payment_reference": "ALIPAY-POOL-CHECK-001"})
+        self.assertEqual(oversized.status_code, 409)
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 0, "reserved": 0})
+        for amount in (18.81, 18.805, 501):
+            invalid = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": f"invalid-{amount}"},
+                                       json={"amount_yuan": amount, "method": "wechat"})
+            self.assertEqual(invalid.status_code, 422)
+
     def test_payment_job_downgrade_and_support(self):
         order = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "recharge-001"},
                                  json={"amount_yuan": 10, "method": "wechat"})

@@ -24,4 +24,15 @@ main.cloud-overview .metric strong{font-size:18px;font-weight:500}
 main.cloud-overview .metric small{margin-top:5px}
 main.cloud-overview .quick b{color:var(--text)}
 main.cloud-overview .quick:hover{border-color:var(--line);background:var(--raised)}
+.recharge-actions,.payment-actions{justify-content:flex-end}
+.payment-actions{margin-top:14px!important}
+.payment-actions .btn{white-space:nowrap}
+.payment-actions+.payment-grid{margin-top:10px}
+.recharge-section-label{margin-top:16px;color:var(--muted);font-size:11px}
+.package-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.package-grid button{min-width:0;padding:11px 6px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--text);text-align:center}
+.package-grid button.selected{border-color:var(--green);color:var(--green)}
+.package-grid strong,.package-grid small{display:block}
+.package-grid strong{font-size:14px}.package-grid small{margin-top:4px;color:var(--muted);font-size:11px}
+#rechargeQuote.invalid{color:var(--red)}
 @media(max-width:900px){.hero,.grid.two,.auth-wrap,.sidebar-layout{grid-template-columns:1fr}.grid.four{grid-template-columns:repeat(2,1fr)}.auth-art{display:none}.connection{display:none}}@media(max-width:650px){body{min-width:0}.titlebar{padding:0 12px}.version,.run-switch>span{display:none}main{padding:20px 14px}.grid.three,.form-grid{grid-template-columns:1fr}.dock{width:calc(100% - 16px);justify-content:space-between;bottom:8px}.dock button{padding:0 8px;font-size:10px}.amount-grid{grid-template-columns:repeat(2,1fr)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

@@ -33,7 +33,11 @@ def main():
                   '/wallet':{available:50,reserved:0},
                   '/recharge-orders':[], '/jobs':[], '/support/tickets':[],
                   '/health':{upstream_mode:'real',payment_ready:true},
-                  '/pricing':{max_recharge_yuan:1}
+                  '/pricing':{max_recharge_yuan:3419,points_per_yuan:50,recharge_packages:[
+                    {amount_cents:990,points:500},{amount_cents:1880,points:1100},{amount_cents:7410,points:4500},
+                    {amount_cents:18810,points:12000},{amount_cents:37810,points:25000},
+                    {amount_cents:151810,points:105000},{amount_cents:341810,points:238000}
+                  ]}
                 })[args.path]||{}};
                 return null;
               }}};
@@ -49,6 +53,32 @@ def main():
                 button.click()
                 page.wait_for_function(f'window.__opened==="{key}"')
             page.locator('[data-action="recharge"]').first.click()
+            assert page.locator('.package-grid button').count()==7
+            assert page.locator('[data-action="show-payment"]').is_visible()
+            assert page.locator('.payment-card').count()==0
+            assert page.locator('.recharge-modal .modal-head [data-close]').is_visible()
+            page.locator('[data-package-cents="990"]').click()
+            assert page.locator('#amount').input_value()=='9.90'
+            assert '500 积分' in page.locator('#rechargeQuote').inner_text()
+            page.locator('[data-package-cents="341810"]').click()
+            assert page.locator('#amount').input_value()=='3418.10'
+            assert page.locator('[data-action="show-payment"]').is_enabled()
+            page.locator('[data-package-cents="1880"]').click()
+            assert page.locator('#amount').input_value()=='18.80'
+            assert '1,100 积分' in page.locator('#rechargeQuote').inner_text()
+            page.locator('#amount').fill('18.81')
+            assert not page.locator('[data-action="show-payment"]').is_enabled()
+            page.locator('[data-amount="10"]').click()
+            assert page.locator('#amount').input_value()=='10'
+            assert page.locator('[data-action="show-payment"]').is_enabled()
+            page.locator('[data-action="show-payment"]').click()
+            assert page.locator('.payment-card').count()==2
+            assert page.locator('.payment-actions [data-action="submit-order"]').is_visible()
+            assert page.locator('.payment-actions [data-action="cancel-payment"]').is_visible()
+            page.locator('[data-action="cancel-payment"]').click()
+            assert page.locator('.payment-card').count()==0
+            assert page.locator('#amount').input_value()=='10'
+            page.locator('[data-action="show-payment"]').click()
             page.evaluate('''() => {
               document.querySelectorAll('.payment-image').forEach((frame,index) => {
                 const width=index ? 1708 : 828, height=index ? 2560 : 1124;
@@ -65,6 +95,7 @@ def main():
               return imageBox.bottom <= frameBox.bottom+1 && card.getBoundingClientRect().bottom <= notice.top+1
                 && Math.abs(imageBox.width/imageBox.height-image.naturalWidth/image.naturalHeight)<.01;
             })''')
+            page.screenshot(path=str(ROOT/'.tmp/recharge-packages-preview.png'))
             assert not errors,errors
             browser.close()
     finally:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta, timezone
+from decimal import Decimal
 import base64
 import binascii
 from io import BytesIO
@@ -28,6 +29,18 @@ from .upstream import Upstream
 
 RATES = {"480P": 10, "768P": 20, "1080P": 38, "2K": 40, "4K": 44}
 RATIOS = {"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
+# ¥9.90 体验档由平台定价；其余六档为优云 2026-09-08 文档截图套餐价乘 2。
+RECHARGE_PACKAGES = (
+    ("starter_500", 500, 990),
+    ("points_1100", 1100, 1880),
+    ("points_4500", 4500, 7410),
+    ("points_12000", 12000, 18810),
+    ("points_25000", 25000, 37810),
+    ("points_105000", 105000, 151810),
+    ("points_238000", 238000, 341810),
+)
+PACKAGE_POINTS_BY_CENTS = {amount_cents: points for _, points, amount_cents in RECHARGE_PACKAGES}
+CUSTOM_RECHARGE_MAX_YUAN = 500
 AUTH = HTTPBearer(auto_error=False)
 
 
@@ -58,7 +71,7 @@ class Refresh(BaseModel):
 
 
 class OrderCreate(BaseModel):
-    amount_yuan: int = Field(ge=1, le=10000)
+    amount_yuan: Decimal = Field(ge=1, le=10000, decimal_places=2)
     method: str
 
 
@@ -93,12 +106,21 @@ def uid() -> str:
     return str(uuid4())
 
 
+def recharge_points(amount_cents: int) -> int:
+    if amount_cents in PACKAGE_POINTS_BY_CENTS:
+        return PACKAGE_POINTS_BY_CENTS[amount_cents]
+    if amount_cents % 100 == 0 and amount_cents <= CUSTOM_RECHARGE_MAX_YUAN * 100:
+        return amount_cents // 100 * 50
+    raise HTTPException(422, "请选择页面列出的套餐，或输入 1–500 元整数金额")
+
+
 def public_user(user: User) -> dict:
     return {"id": user.id, "email": user.email, "name": user.name, "role": user.role}
 
 
 def public_order(order: RechargeOrder) -> dict:
-    return {"id": order.id, "user_id": order.user_id, "amount_yuan": order.amount_cents // 100,
+    return {"id": order.id, "user_id": order.user_id, "amount_yuan": order.amount_cents / 100,
+            "amount_cents": order.amount_cents,
             "points": order.points, "method": order.method, "status": order.status,
             "created_at": order.created_at.isoformat(), "reviewed_at": order.reviewed_at.isoformat() if order.reviewed_at else None}
 
@@ -344,7 +366,11 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.get("/pricing")
     def pricing():
-        return {"version": 1, "points_per_yuan": 50, "max_recharge_yuan": config.max_recharge_yuan,
+        packages = [{"code": code, "points": points, "amount_yuan": cents / 100, "amount_cents": cents}
+                    for code, points, cents in RECHARGE_PACKAGES if cents <= config.max_recharge_yuan * 100]
+        return {"version": 2, "points_per_yuan": 50, "max_recharge_yuan": config.max_recharge_yuan,
+                "max_custom_recharge_yuan": min(config.max_recharge_yuan, CUSTOM_RECHARGE_MAX_YUAN),
+                "recharge_packages": packages,
                 "rates_per_second": RATES, "durations": [4, 30], "ratios": sorted(RATIOS)}
 
     @app.get("/wallet")
@@ -362,22 +388,24 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     def create_order(body: OrderCreate, idempotency_key: str = Header(..., min_length=8, max_length=100), current: User = Depends(user), session: Session = Depends(db)):
         if body.method not in {"wechat", "alipay"}:
             raise HTTPException(422, "收款方式无效")
+        amount_cents = int(body.amount_yuan * 100)
         existing = session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key))
         if existing:
-            if existing.amount_cents != body.amount_yuan * 100 or existing.method != body.method:
+            if existing.amount_cents != amount_cents or existing.method != body.method:
                 raise HTTPException(409, "同一请求编号对应的充值金额或方式不一致")
             return public_order(existing)
-        if body.amount_yuan > config.max_recharge_yuan:
+        if amount_cents > config.max_recharge_yuan * 100:
             raise HTTPException(422, f"当前单笔充值上限为 {config.max_recharge_yuan} 元")
-        order = RechargeOrder(id=uid(), user_id=current.id, request_key=idempotency_key, amount_cents=body.amount_yuan * 100,
-                              points=body.amount_yuan * 50, method=body.method, status="pending_review")
+        points = recharge_points(amount_cents)
+        order = RechargeOrder(id=uid(), user_id=current.id, request_key=idempotency_key, amount_cents=amount_cents,
+                              points=points, method=body.method, status="pending_review")
         session.add(order)
         try:
             session.commit()
         except IntegrityError:
             session.rollback()
             existing = session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key))
-            if not existing or existing.amount_cents != body.amount_yuan * 100 or existing.method != body.method:
+            if not existing or existing.amount_cents != amount_cents or existing.method != body.method:
                 raise HTTPException(409, "同一请求编号对应的充值数据不一致") from None
             return public_order(existing)
         return public_order(order)

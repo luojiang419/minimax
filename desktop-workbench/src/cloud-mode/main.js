@@ -15,10 +15,29 @@ function maybeShowUnpaid(){
   modal(`<div class="modal-head"><div><span class="eyebrow">PAYMENT NOTICE</span><h2>未支付</h2></div><button class="icon-btn" data-close>×</button></div><p class="subtext section-gap">订单 ${esc(order.id)}（¥${order.amount_yuan}）暂未核对到付款。请完成原订单付款后重新提交核对；若已付款，请联系客服并提供付款时间。</p><div class="button-row section-gap"><button class="btn primary" data-recheck="${esc(order.id)}">已补付，重新核对</button><button class="btn ghost" data-action="support">联系客服</button></div>`);
 }
 function openLocal(page){parent.postMessage({type:'platform-open',page},'*')}
+function openRecentJob(jobId){parent.postMessage({type:'platform-open-task',jobId},'*')}
 async function sync(){if(!member)return;try{const [w,o,j,t]=await Promise.all([api.request('/wallet'),api.request('/recharge-orders'),api.request('/jobs'),api.request('/support/tickets')]);wallet=w;orders=o;jobs=j;tickets=t;$('#statusMessage').textContent='云端服务已连接';parent.postMessage({type:'platform-balance',available:wallet.available},'*');render();if(activeTicket&&$('.chat-body'))await renderChat(activeTicket);else maybeShowUnpaid()}catch(error){$('#statusMessage').textContent=String(error);toast(String(error))}}
 function connect(){if(socket||!member)return;api.baseUrl().then(base=>{if(base.startsWith('https://'))return;socket=new WebSocket(base.replace(/^http/,'ws')+'/realtime');socket.onopen=()=>socket.send(JSON.stringify({access_token:sessionStorage.getItem('minimax-platform-access')}));socket.onmessage=()=>sync();socket.onclose=()=>{socket=null;if(member)setTimeout(connect,5000)}}).catch(()=>{})}
 function nav(){if(!member){dock.innerHTML='';return}dock.innerHTML=[['overview','概览'],['workbench','工作台'],['clone','克隆中心'],['tasks','任务'],['orders','充值记录'],['settings','设置']].map(([key,label])=>`<button ${key==='workbench'||key==='clone'?`data-open="${key}"`:`data-page="${key}" class="${page===key?'active':''}"`}>${label}</button>`).join('')}
-function render(){nav();root.classList.toggle('cloud-overview',Boolean(member)&&page==='overview');if(parent!==window)parent.postMessage({type:'platform-page',page},'*');if(!member)return renderAuth();if(page==='overview')return renderOverview();if(page==='tasks')return renderTasks();if(page==='orders')return renderOrders();renderSettings()}
+function render(){nav();root.classList.toggle('cloud-overview',Boolean(member)&&page==='overview');if(parent!==window)parent.postMessage({type:'platform-page',page},'*');if(!member)return renderAuth();if(page==='overview'){renderOverview();return bindOverviewRecentRows()}if(page==='tasks')return renderTasks();if(page==='orders')return renderOrders();renderSettings()}
+function bindOverviewRecentRows(){
+  const panel=[...root.querySelectorAll('.panel')].find(item=>item.querySelector('h2')?.textContent==='最近任务');
+  if(!panel)return;
+  [...panel.querySelectorAll('.list-row')].forEach((row,index)=>{
+    const job=jobs[index];
+    if(!job)return;
+    row.classList.add('recent-job');
+    row.tabIndex=0;
+    row.setAttribute('role','button');
+    row.setAttribute('aria-label',`查看任务 ${job.id}${job.status==='succeeded'?' 并播放作品':' 的状态'}`);
+    row.addEventListener('click',()=>openRecentJob(job.id));
+    row.addEventListener('keydown',event=>{
+      if(!['Enter',' '].includes(event.key))return;
+      event.preventDefault();
+      openRecentJob(job.id);
+    });
+  });
+}
 function renderAuth(){
   const reset=authTab==='reset';
   root.innerHTML=`<div class="auth-wrap"><section class="auth-art"><span class="eyebrow">MINIMAX STUDIO · CLOUD</span><h1>让创作继续，<br>让算力留在云端。</h1><p>云端 H3 负责生成；深度视频预处理、剪辑和本地 2× 超分继续由你的电脑完成。</p><div class="orb">✦</div></section><section class="panel auth-card"><div class="tabs"><button data-auth="login" class="${authTab==='login'?'active':''}">登录</button><button data-auth="register" class="${authTab==='register'?'active':''}">注册账号</button>${reset?'<button class="active">重置密码</button>':''}</div>${reset?(resetPhase?`<form id="resetComplete"><p class="subtext">申请已提交，请联系管理员核验身份并取得一次性验证码；核发后 10 分钟有效。</p><label class="field"><span>管理员提供的验证码</span><input name="code" maxlength="6" inputmode="numeric" required></label><label class="field"><span>新密码（至少 4 位）</span><input type="password" name="password" minlength="4" maxlength="128" required></label><button class="btn primary section-gap" type="submit">重置密码</button></form>`:`<form id="resetStart"><label class="field"><span>账号名</span><input name="username" required></label><label class="field"><span>注册时填写的邮箱</span><input type="email" name="email" required></label><button class="btn primary section-gap" type="submit">提交找回申请</button><button class="btn ghost section-gap" type="button" data-action="have-reset-code">我已有管理员验证码</button></form>`):`<form id="authForm"><label class="field"><span>账号名</span><input name="username" required autocomplete="username" value="${authTab==='login'?esc(remembered?.username||''):''}"></label>${authTab==='register'?'<label class="field"><span>邮箱地址（找回密码使用）</span><input type="email" name="email" autocomplete="email" required></label>':''}<label class="field"><span>密码（至少 4 位）</span><input type="password" name="password" minlength="${authTab==='register'?4:1}" maxlength="128" required autocomplete="${authTab==='register'?'new-password':'current-password'}" value="${authTab==='login'?esc(remembered?.password||''):''}"></label>${authTab==='login'?'<div class="check-row"><label><input type="checkbox" name="remember" '+(remembered?'checked':'')+'> 记住密码</label><label><input type="checkbox" name="auto"> 自动登录</label></div>':'<p class="subtext section-gap">注册无需邮箱验证码。忘记密码时需提交申请并由管理员人工核验。</p>'}<button class="btn primary section-gap" type="submit">${authTab==='register'?'创建账号':'登录云端'}</button></form>`}${authTab==='login'?'<button class="btn ghost section-gap" data-auth="reset">忘记密码？</button>':''}<p class="subtext section-gap">“记住密码”使用 Windows 用户加密存储；自动登录使用可撤销令牌。</p></section></div>`;

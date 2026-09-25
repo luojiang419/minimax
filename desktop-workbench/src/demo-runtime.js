@@ -175,6 +175,9 @@ window.addEventListener('message', event => {
   if (event.source !== qs('.platform-shell')?.contentWindow) return;
   if (event.data?.type === 'platform-page') { runtime.platformPage = event.data.page; syncPlatformShell(); }
   if (event.data?.type === 'platform-open' && ['workbench','clone','works'].includes(event.data.page)) showPage(event.data.page);
+  if (event.data?.type === 'platform-open-task' && isPlatform() && typeof event.data.jobId === 'string') {
+    openPlatformRecentTask(event.data.jobId).catch(notifyError);
+  }
   if (event.data?.type === 'platform-balance' && Number.isFinite(Number(event.data.available))) updateCloudPointBadges(`积分 ${Number(event.data.available).toLocaleString()}`);
   if (event.data?.type === 'platform-logout') { updateCloudPointBadges('请登录查看积分'); runtime.taskSignature = ''; loadTasks().catch(() => {}); }
   if (event.data?.type === 'platform-theme-change' && ['night','ivory','pure'].includes(event.data.theme)) setTheme(event.data.theme);
@@ -991,6 +994,15 @@ async function loadTasks() {
   for (const job of items.slice(0, 3)) {
     const row = document.createElement("div");
     row.className = "activity-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-label", `查看任务 ${job.filename || job.id.slice(0, 8)}${job.status === 'done' ? ' 并播放作品' : ' 的状态'}`);
+    row.addEventListener("click", () => openRecentTask(job).catch(notifyError));
+    row.addEventListener("keydown", event => {
+      if (event.target !== row || !["Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      openRecentTask(job).catch(notifyError);
+    });
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
     const missingOutput = job.status === "done" && job.output && !outputAvailable;
     const status = missingOutput ? "文件缺失" : job.status === "done" ? "已完成" : job.status === "running" ? "生成中" : job.status === "queued" ? "排队中" : job.status === 'canceled' ? '已取消' : "失败";
@@ -1611,6 +1623,53 @@ function enrichUnifiedWorks(works) {
   });
 }
 
+async function openRecentTask(job) {
+  if (job.status !== 'done' || (job.output_available === false && !job.localPath) || !(job.output || job.localPath)) {
+    showPage('workbench');
+    showTaskInPreview(job);
+    return;
+  }
+  let workTask = job;
+  if (job.cloud && !job.localPath && /^https?:\/\//.test(job.output || '')) {
+    const localPath = await invoke('cloud_h3_download', {taskId:job.id,url:job.output,filename:job.filename || null});
+    workTask = {...job,localPath,filename:localPath.split(/[\\/]/).pop()};
+    saveCloudTask(workTask);
+  }
+  const filename = workTask.filename || workTask.localPath?.split(/[\\/]/).pop()
+    || decodeURIComponent(String(workTask.output || '').split('/').pop());
+  if (!filename) throw new Error('此任务没有可定位的作品文件');
+  runtime.worksQuery = filename;
+  runtime.worksTargetOffset = 0;
+  qs('.works-search').value = filename;
+  showPage('works');
+  const works = await loadWorks({offset:0,force:true});
+  if (runtime.page !== 'works' || !works) return;
+  const work = works.find(item => item.id === workTask.id && item.filename === filename)
+    || works.find(item => item.filename === filename);
+  if (!work) {
+    qs('[data-page="works"] .subtitle').textContent = `未找到任务对应的视频：${filename}`;
+    return;
+  }
+  const card = [...qsa('.work-card')].find(item => item.dataset.workId === work.id);
+  if (!card) return;
+  selectWork(work, card);
+  card.scrollIntoView({block:'nearest'});
+  openPlayer(work);
+  if (runtime.playerMedia instanceof HTMLVideoElement) {
+    await runtime.playerMedia.play().catch(() => {});
+    updatePlayerState();
+  }
+}
+
+async function openPlatformRecentTask(jobId) {
+  const previous = savedCloudTasks().find(task => task.id === jobId) || {
+    id:jobId,cloud:true,provider:'platform',ownerId:platformApi.userId(),status:'queued',output:''
+  };
+  const job = normalizeCloudTask(await platformApi.task(jobId), previous);
+  saveCloudTask(job);
+  await openRecentTask(job);
+}
+
 async function fileToAssistantVideoFrames(item, tag) {
   const url = URL.createObjectURL(item.file);
   const video = document.createElement('video');
@@ -1724,7 +1783,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
     data.items = enrichUnifiedWorks(data.items || []);
     const signature = JSON.stringify([offset, size, query, order, data.items]);
-    if (signature === runtime.worksSignature && !force) return;
+    if (signature === runtime.worksSignature && !force) return data.items;
     runtime.worksSignature = signature;
     thumbnails.release(grid);
     const fragment = document.createDocumentFragment();
@@ -1806,6 +1865,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       else clearSelectedWork();
     }
     if (changedPage) qs('[data-page="works"]').scrollTop = 0;
+    return data.items;
   } catch (error) {
     if (!request.current()) return;
     runtime.worksFailed = true;

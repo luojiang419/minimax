@@ -287,6 +287,11 @@ def main():
                 frame.locator('input[name="password"]').fill("5678")
                 frame.get_by_role("button", name="登录云端").click()
                 frame.get_by_role("heading", name="云端概览").wait_for()
+                host.evaluate("window.__recentJobMessage=null; window.addEventListener('message',event=>{if(event.data?.type==='platform-open-task')window.__recentJobMessage=event.data})")
+                frame.locator('.recent-job').first.click()
+                host.wait_for_function("window.__recentJobMessage?.jobId")
+                host.locator('[data-run-mode="cloud"]').click()
+                frame.get_by_role("heading", name="云端概览").wait_for()
                 host.wait_for_function("document.querySelector('.cloud-points').textContent.includes('500')")
                 assert host.locator('.platform-run-switch').is_visible()
                 assert host.evaluate("""() => {

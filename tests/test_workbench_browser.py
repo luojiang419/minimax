@@ -120,7 +120,7 @@ def main():
                 if source.suffix == ".html":
                     data = data.replace(b"<head>", ("<head>" + bridge).encode())
                 if source.name == "demo-runtime.js":
-                    data = data.replace(b'const API = "http://127.0.0.1:7860";', b'const API = location.origin;')
+                    data = data.replace(b'const LOCAL_API = "http://127.0.0.1:7860";', b'const LOCAL_API = location.origin;')
                 status = 200
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -184,6 +184,27 @@ def main():
             assert resolution_values[0] == '0.2MP 21:9 - 672x288'
             assert '0.98MP 16:9 - 1344x768 (H3 原生上限)' in resolution_values
             assert resolution_values[-1] == '0.4MP 9:16 - 480x864'
+            if os.environ.get('MINIMAX_RECENT_TASK_SMOKE') == '1':
+                recent = page.locator('.activity-row').filter(has_text='已完成').first
+                recent.wait_for()
+                recent.click()
+                page.locator('.player-modal.open').wait_for()
+                filename = page.locator('.works-search').input_value()
+                assert filename and page.locator('.player-title').inner_text() == filename
+                assert page.locator('.work-card.selected').count() == 1
+                assert page.locator('.page[data-page="works"].active').count() == 1
+                page.locator('.player-modal .modal-close').click()
+                page.locator('.dock [data-target="overview"]').click()
+                second = page.locator('.activity-row').filter(has_text='已完成').nth(1)
+                second.focus()
+                second.press('Enter')
+                page.locator('.player-modal.open').wait_for()
+                assert page.locator('.works-search').input_value() == 'clip_249.mp4'
+                assert page.locator('.player-title').inner_text() == 'clip_249.mp4'
+                print(json.dumps({'recent_task_opens_work': filename, 'javascript_errors': errors}, ensure_ascii=False))
+                assert not errors, errors
+                browser.close()
+                return
             page.wait_for_function("document.querySelectorAll('.activity-thumb img.is-loaded').length === 3")
             assert page.locator('.quick-icon').count() == 4
             page.screenshot(path=str(artifacts / 'overview-recent-tasks.png'))

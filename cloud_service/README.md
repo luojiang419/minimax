@@ -37,7 +37,9 @@
 
 正式桌面工作台默认连接 `http://127.0.0.1:8787`。部署后复制 `config/platform-cloud.json.example` 为 `config/platform-cloud.json` 并填入已通过证书验证的 `https://服务器IP:8443`。管理客服端在登录页填写同一地址。远程 HTTP 被客户端拒绝。
 
-本机浏览器访问管理页时，把 API 的 `CLOUD_CORS_ORIGINS` 设为 `http://127.0.0.1:8090` 并启动上述 8787 服务；另在仓库根目录运行 `python -m http.server 8090 --bind 127.0.0.1`，打开 `http://127.0.0.1:8090/cloud-operator/src/index.html`，登录页服务地址填 `http://127.0.0.1:8787`。该浏览器入口只用于本机开发；远程管理使用固定证书的 Tauri 运营端。
+本机浏览器手工访问管理页时，把 API 的 `CLOUD_CORS_ORIGINS` 设为 `http://127.0.0.1:8090` 并启动上述 8787 服务；另在仓库根目录运行 `python -m http.server 8090 --bind 127.0.0.1 --directory cloud-operator/src`，打开 `http://127.0.0.1:8090/`，登录页服务地址填 `http://127.0.0.1:8787`。静态站点根目录必须限于管理端前端文件，不能公开仓库根目录及本地凭据。该浏览器入口只用于本机开发；远程管理使用固定证书的 Tauri 运营端。
+
+需要一键启动隔离的本地演示时，在仓库根目录运行 `.\.venv\Scripts\python.exe scripts/cloud_local_demo.py`。该脚本同时运行 8787 API、8090 管理网页和 mock Worker，只监听 `127.0.0.1`；管理页地址是 `http://127.0.0.1:8090/`，静态服务只公开管理端前端目录。演示管理员账号为 `local-admin`，随机密码保存在 `.tmp/cloud-local-demo/admin-password.txt`，数据库和密钥也留在该临时目录。停止后台演示服务可运行 `powershell -NoProfile -File scripts/stop_cloud_local_demo.ps1`。此环境的积分为模拟值，不能调用真实优云生成或收款。
 
 ## 服务器部署准备
 

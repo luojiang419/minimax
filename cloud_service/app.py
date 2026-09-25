@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from datetime import timedelta, timezone
 from email.message import EmailMessage
+import base64
+import binascii
+from io import BytesIO
 import hashlib
 import json
 from pathlib import Path
@@ -65,12 +68,23 @@ class ConfirmPayment(BaseModel):
     payment_reference: str = Field(min_length=6, max_length=100)
 
 
+class ResolveJob(BaseModel):
+    action: str
+    evidence: str = Field(min_length=8, max_length=500)
+    upstream_id: str | None = None
+
+
 class JobCreate(BaseModel):
     payload: dict
 
 
 class TicketCreate(BaseModel):
     subject: str = Field(min_length=2, max_length=120)
+
+
+class SupportMessageJson(BaseModel):
+    text: str = Field(default="", max_length=2000)
+    image_data_url: str | None = None
 
 
 def uid() -> str:
@@ -328,6 +342,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             raise HTTPException(422, "收款方式无效")
         existing = session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key))
         if existing:
+            if existing.amount_cents != body.amount_yuan * 100 or existing.method != body.method:
+                raise HTTPException(409, "同一请求编号对应的充值金额或方式不一致")
             return public_order(existing)
         order = RechargeOrder(id=uid(), user_id=current.id, request_key=idempotency_key, amount_cents=body.amount_yuan * 100,
                               points=body.amount_yuan * 50, method=body.method, status="pending_review")
@@ -336,7 +352,10 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             session.commit()
         except IntegrityError:
             session.rollback()
-            return public_order(session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key)))
+            existing = session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key))
+            if not existing or existing.amount_cents != body.amount_yuan * 100 or existing.method != body.method:
+                raise HTTPException(409, "同一请求编号对应的充值数据不一致") from None
+            return public_order(existing)
         return public_order(order)
 
     @app.get("/recharge-orders")
@@ -366,6 +385,55 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     def admin_orders(_: User = Depends(admin), session: Session = Depends(db)):
         return [admin_order(session, x) for x in session.scalars(select(RechargeOrder).order_by(RechargeOrder.created_at.desc()).limit(200))]
 
+    @app.get("/admin/jobs/needs-review")
+    def review_jobs(_: User = Depends(admin), session: Session = Depends(db)):
+        rows = session.scalars(select(CloudJob).where(CloudJob.status == "needs_review").order_by(CloudJob.created_at.desc()).limit(100)).all()
+        return [{**public_job(job), "user_name": session.get(User, job.user_id).name} for job in rows]
+
+    @app.post("/admin/jobs/{job_id}/resolve")
+    def resolve_job(job_id: str, body: ResolveJob, current: User = Depends(admin), session: Session = Depends(db)):
+        if body.action not in {"link", "release"}:
+            raise HTTPException(422, "处理方式无效")
+        job = session.scalar(select(CloudJob).where(CloudJob.id == job_id).with_for_update())
+        if not job:
+            raise HTTPException(404, "任务不存在")
+        if job.status != "needs_review":
+            raise HTTPException(409, "该任务不在待核对状态")
+        if body.action == "link":
+            if not body.upstream_id or len(body.upstream_id) > 128:
+                raise HTTPException(422, "请填写上游任务 ID")
+            try:
+                task = upstream.task(body.upstream_id).get("task", {})
+            except Exception:
+                raise HTTPException(409, "无法核实该上游任务 ID") from None
+            if task.get("id") != body.upstream_id:
+                raise HTTPException(409, "上游任务 ID 不匹配")
+            job.upstream_id, job.status, job.error = body.upstream_id, "running", None
+        else:
+            if job.upstream_id:
+                try:
+                    status = upstream.task(job.upstream_id).get("task", {}).get("status")
+                except Exception:
+                    raise HTTPException(409, "当前无法确认上游任务状态，不可释放积分") from None
+                if status not in {"failed", "cancelled"}:
+                    raise HTTPException(409, "上游任务尚未确认失败或取消，不可释放积分")
+            wallet = session.scalar(select(Wallet).where(Wallet.user_id == job.user_id).with_for_update())
+            if wallet.reserved < job.quoted_points:
+                raise HTTPException(409, "钱包预占余额异常")
+            wallet.available += job.quoted_points
+            wallet.reserved -= job.quoted_points
+            wallet_entry(session, job.user_id, "release", job.id, job.quoted_points, -job.quoted_points)
+            job.status, job.charged_points = "failed", 0
+            job.error = "人工核对后释放积分"
+        session.add(Audit(id=uid(), admin_id=current.id, action=f"resolve_job_{body.action}", target_id=job.id,
+                          detail={"evidence": body.evidence, "upstream_id": body.upstream_id}))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(409, "任务已由其他操作处理") from None
+        return public_job(job)
+
     @app.post("/admin/recharge-orders/{order_id}/confirm")
     def confirm_order(order_id: str, body: ConfirmPayment, current: User = Depends(admin), session: Session = Depends(db)):
         balance = upstream.balance()
@@ -373,6 +441,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         if not order:
             raise HTTPException(404, "订单不存在")
         if order.status == "confirmed":
+            if order.payment_reference != body.payment_reference.strip():
+                raise HTTPException(409, "订单已用另一付款流水号确认")
             return public_order(order)
         if order.status != "pending_review":
             raise HTTPException(409, "订单尚未重新提交核对")
@@ -411,6 +481,12 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         cost = validate_payload(body.payload)
         existing = session.scalar(select(CloudJob).where(CloudJob.user_id == current.id, CloudJob.request_key == idempotency_key))
         if existing:
+            try:
+                previous = json.loads((config.object_dir / existing.payload_ref).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raise HTTPException(409, "既有任务素材快照无法读取") from None
+            if previous != body.payload:
+                raise HTTPException(409, "同一请求编号对应的生成参数不一致")
             return public_job(existing)
         balance = upstream.balance()
         require_pool_coverage(session, balance)
@@ -435,6 +511,12 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             path.unlink(missing_ok=True)
             existing = session.scalar(select(CloudJob).where(CloudJob.user_id == current.id, CloudJob.request_key == idempotency_key))
             if existing:
+                try:
+                    previous = json.loads((config.object_dir / existing.payload_ref).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise HTTPException(409, "既有任务素材快照无法读取") from None
+                if previous != body.payload:
+                    raise HTTPException(409, "同一请求编号对应的生成参数不一致")
                 return public_job(existing)
             raise HTTPException(409, "任务提交冲突") from None
         return public_job(job)
@@ -490,31 +572,52 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     @app.post("/support/tickets/{ticket_id}/messages")
     async def send_message(ticket_id: str, text: str = Form(""), image: UploadFile | None = File(None),
                            current: User = Depends(user), session: Session = Depends(db)):
+        data = await image.read(5 * 1024 * 1024 + 1) if image else None
+        return persist_support_message(ticket_id, text, data, image.content_type if image else None, current, session)
+
+    def persist_support_message(ticket_id: str, text: str, data: bytes | None, mime: str | None,
+                                current: User, session: Session):
         ticket = ticket_for(session, ticket_id, current)
         if ticket.status != "open":
             raise HTTPException(409, "会话已关闭")
         text = text.strip()
-        if len(text) > 2000 or (not text and not image):
+        if len(text) > 2000 or (not text and not data):
             raise HTTPException(422, "消息内容无效")
         ref = None
-        if image:
-            if image.content_type not in {"image/png", "image/jpeg", "image/webp"}:
+        if data:
+            if mime not in {"image/png", "image/jpeg", "image/webp"}:
                 raise HTTPException(415, "仅支持 PNG、JPEG、WebP")
-            data = await image.read(5 * 1024 * 1024 + 1)
             if len(data) > 5 * 1024 * 1024:
                 raise HTTPException(413, "图片超过 5 MiB")
-            from io import BytesIO
             try:
                 with Image.open(BytesIO(data)) as im:
                     im.verify()
             except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
                 raise HTTPException(422, "图片文件无效") from None
-            ref = f"support-{uid()}"
+            extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+            ref = f"support-{uid()}.{extension}"
             (config.object_dir / ref).write_bytes(data)
         msg = Message(id=uid(), ticket_id=ticket_id, sender_id=current.id, text=text, image_ref=ref)
         session.add(msg)
         session.commit()
         return {"id": msg.id, "text": msg.text, "has_image": bool(ref), "created_at": msg.created_at.isoformat()}
+
+    @app.post("/support/tickets/{ticket_id}/messages-json")
+    def send_message_json(ticket_id: str, body: SupportMessageJson, current: User = Depends(user), session: Session = Depends(db)):
+        data = None
+        mime = None
+        if body.image_data_url:
+            if len(body.image_data_url) > 7 * 1024 * 1024:
+                raise HTTPException(413, "图片超过 5 MiB")
+            header, separator, encoded = body.image_data_url.partition(",")
+            if not separator or not header.endswith(";base64") or not header.startswith("data:image/"):
+                raise HTTPException(422, "图片编码无效")
+            mime = header[5:-7]
+            try:
+                data = base64.b64decode(encoded, validate=True)
+            except binascii.Error:
+                raise HTTPException(422, "图片编码无效") from None
+        return persist_support_message(ticket_id, body.text, data, mime, current, session)
 
     @app.get("/support/messages/{message_id}/image")
     def message_image(message_id: str, current: User = Depends(user), session: Session = Depends(db)):
@@ -552,7 +655,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
                     else:
                         wallet = session.get(Wallet, current.id)
                         order_count = session.scalar(select(func.count()).select_from(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.status == "unpaid"))
-                        snapshot = f"{wallet.available}:{wallet.reserved}:{order_count}"
+                        message_count = session.scalar(select(func.count()).select_from(Message).join(Ticket, Message.ticket_id == Ticket.id).where(Ticket.user_id == current.id))
+                        snapshot = f"{wallet.available}:{wallet.reserved}:{order_count}:{message_count}"
                 if snapshot != last:
                     await ws.send_json({"kind": "sync", "snapshot": snapshot})
                     last = snapshot

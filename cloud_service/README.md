@@ -41,7 +41,9 @@
 
 开发栈可以先在 `/opt/minimax/deploy/cloud-platform` 用 `docker compose -p minimax-cloud-staging --env-file .env up -d --build` 启动；API 只绑定服务器本机 `127.0.0.1:8787`，远程桌面客户端尚不能直接访问。正式开通前可用 `backup.sh` 同时导出 PostgreSQL 与私有素材卷，并将备份复制到服务器外；备份和恢复演练应与自动续签一起纳入上线检查。
 
-无域名可使用 IP 证书：Let’s Encrypt 已支持 IP 短期证书，Certbot 5.4+ 可用 `--preferred-profile shortlived --webroot --ip-address <IP>` 申请；证书约 6 天有效，必须自动续签并在续签后重载 Nginx。[官方步骤](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)。项目内 `deploy/cloud-platform/nginx-ip.conf.example` 仅是新服务的 8443 代理示例；服务器现有 80 端口 Nginx 正承载其他应用，证书挑战路径须谨慎追加，不能覆盖现有站点。
+公网 8443 已验证到达这台服务器，但公网 80 被转往别处、443 未到达本机。按用户选择，服务器为 8443 另建私有 CA 及 IP SAN 服务器证书；两个 Tauri 程序内置该 CA 的公开 DER，并由 Rust HTTPS 通道验证证书与目标 IP。CA 私钥仅在服务器 `/opt/minimax/tls/ca.key`，不进入代码仓库；必须将其加密备份到服务器之外，否则服务器丢失时需要给所有客户端更新固定信任的 CA。服务器证书可用同一 CA 续签，已通过 `minimax-cloud-cert-renew.timer` 每日检查；CA 更换仍需客户端更新。普通浏览器不会信任此证书，正式用户只能通过已固定信任的桌面程序访问。开发环境另用 Nginx 私有访问口令保护 API，正式上线配置齐全后再移除。`deploy/cloud-platform/nginx-ip.conf.example` 只监听新的 8443，不改服务器现有 80/443 站点。
+
+远程桌面端的请求通过固定信任的 Rust 通道发送；远程客服与订单提示约每 2.5 秒通过该通道同步。服务端保留 WebSocket 给本机开发连接。任何远程明文 HTTP 都被客户端拒绝。
 
 ## 验证
 

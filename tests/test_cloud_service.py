@@ -1,8 +1,10 @@
 """Cloud platform account, payment, generation and support integration checks."""
 from io import BytesIO
+import base64
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -61,6 +63,8 @@ class CloudServiceTest(unittest.TestCase):
         duplicate = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "recharge-001"},
                                      json={"amount_yuan": 10, "method": "wechat"})
         self.assertEqual(duplicate.json()["id"], order_id)
+        self.assertEqual(self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "recharge-001"},
+                                          json={"amount_yuan": 20, "method": "wechat"}).status_code, 409)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json()["available"], 0)
         self.assertEqual(len(self.client.get("/admin/overview", headers=self.admin).json()["pending_orders"]), 1)
         confirm = self.client.post(f"/admin/recharge-orders/{order_id}/confirm", headers=self.admin,
@@ -69,6 +73,8 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(self.client.get("/wallet", headers=self.user).json()["available"], 500)
         self.assertEqual(self.client.post(f"/admin/recharge-orders/{order_id}/confirm", headers=self.admin,
                                           json={"payment_reference": "WX-REAL-0001"}).status_code, 200)
+        self.assertEqual(self.client.post(f"/admin/recharge-orders/{order_id}/confirm", headers=self.admin,
+                                          json={"payment_reference": "WX-OTHER-0001"}).status_code, 409)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json()["available"], 500)
         payload = {"model": "MiniMax-H3", "content": [{"type": "text", "text": "测试视频"}],
                    "resolution": "1080P", "ratio": "16:9", "duration": 6}
@@ -76,6 +82,9 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(quote.json()["points"], 228)
         job = self.client.post("/jobs", headers={**self.user, "Idempotency-Key": "generate-001"}, json={"payload": payload})
         self.assertEqual(job.status_code, 200, job.text)
+        changed = {**payload, "duration": 7}
+        self.assertEqual(self.client.post("/jobs", headers={**self.user, "Idempotency-Key": "generate-001"},
+                                          json={"payload": changed}).status_code, 409)
         self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 272, "reserved": 228})
         self.assertTrue(run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream))
         self.assertTrue(run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream))
@@ -89,10 +98,14 @@ class CloudServiceTest(unittest.TestCase):
                                 data={"text": "请看截图"}, files={"image": ("error.png", img.getvalue(), "image/png")})
         self.assertEqual(sent.status_code, 200, sent.text)
         self.assertTrue(sent.json()["has_image"])
+        encoded = base64.b64encode(img.getvalue()).decode()
+        json_message = self.client.post(f"/support/tickets/{ticket['id']}/messages-json", headers=self.user,
+                                        json={"text": "另一张截图", "image_data_url": f"data:image/png;base64,{encoded}"})
+        self.assertEqual(json_message.status_code, 200, json_message.text)
         reply = self.client.post(f"/support/tickets/{ticket['id']}/messages", headers=self.admin, data={"text": "已经收到"})
         self.assertEqual(reply.status_code, 200, reply.text)
         messages = self.client.get(f"/support/tickets/{ticket['id']}/messages", headers=self.user).json()
-        self.assertEqual(len(messages), 2)
+        self.assertEqual(len(messages), 3)
         image = self.client.get(f"/support/messages/{sent.json()['id']}/image", headers=self.admin)
         self.assertEqual(image.status_code, 200)
 
@@ -119,6 +132,26 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(result.status_code, 200, result.text)
         self.assertEqual(self.client.post("/auth/login", json={"username": "测试用户", "password": "1234"}).status_code, 401)
         self._login("测试用户", "5678")
+
+    def test_ambiguous_upstream_submission_requires_admin_review(self):
+        order = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "recharge-ambiguous"},
+                                 json={"amount_yuan": 10, "method": "wechat"}).json()
+        self.client.post(f"/admin/recharge-orders/{order['id']}/confirm", headers=self.admin,
+                         json={"payment_reference": "WX-AMBIGUOUS-01"}).raise_for_status()
+        payload = {"model": "MiniMax-H3", "content": [{"type": "text", "text": "测试异常提交"}],
+                   "resolution": "480P", "ratio": "16:9", "duration": 4}
+        job = self.client.post("/jobs", headers={**self.user, "Idempotency-Key": "generate-ambiguous"},
+                               json={"payload": payload}).json()
+        self.app.state.upstream.submit = lambda _: (_ for _ in ()).throw(RuntimeError("上游响应不明"))
+        with patch("cloud_service.worker.log.exception"):
+            run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream)
+        review = self.client.get("/admin/jobs/needs-review", headers=self.admin).json()
+        self.assertEqual([x["id"] for x in review], [job["id"]])
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 460, "reserved": 40})
+        resolved = self.client.post(f"/admin/jobs/{job['id']}/resolve", headers=self.admin,
+                                    json={"action": "release", "evidence": "已核对上游任务列表无对应请求"})
+        self.assertEqual(resolved.status_code, 200, resolved.text)
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 500, "reserved": 0})
 
 
 if __name__ == "__main__":

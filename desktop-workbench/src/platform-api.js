@@ -10,9 +10,28 @@ async function baseUrl() {
 }
 
 async function raw(path, options = {}) {
+  const base = await baseUrl();
   const headers = {...(options.headers || {})};
+  if (base.startsWith('https://')) {
+    let body = options.body || null;
+    if (body instanceof FormData) {
+      const image = body.get('image');
+      const dataUrl = image instanceof Blob ? await new Promise((resolve,reject) => {
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('读取截图失败'));reader.readAsDataURL(image);
+      }) : null;
+      body = JSON.stringify({text:String(body.get('text')||''),image_data_url:dataUrl});
+      path += '-json';
+    }
+    if (body) headers['Content-Type']='application/json';
+    const response = await invoke('platform_http',{path,method:options.method||'GET',body,headers,responseType:options.responseType==='blob'?'base64':'json'});
+    const data = options.responseType==='blob' && response.status<400
+      ? new Blob([Uint8Array.from(atob(response.body.base64),c=>c.charCodeAt(0))],{type:response.body.mime})
+      : response.body;
+    if(response.status>=400){const error=new Error(typeof data?.detail==='string'?data.detail:`云服务 HTTP ${response.status}`);error.status=response.status;throw error}
+    return data;
+  }
   if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const response = await fetch((await baseUrl()) + path, {...options, headers});
+  const response = await fetch(base + path, {...options, headers});
   const type = response.headers.get('content-type') || '';
   const data = options.responseType==='blob' ? await response.blob() : type.includes('json') ? await response.json() : await response.text();
   if (!response.ok) { const error=new Error(typeof data?.detail === 'string' ? data.detail : `云服务 HTTP ${response.status}`); error.status=response.status; throw error; }

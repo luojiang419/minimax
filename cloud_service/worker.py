@@ -31,6 +31,10 @@ def settle(session, job: CloudJob, task: dict):
         return
     actual_resolution = task.get("resolution") or job.resolution
     seconds = task.get("usage", {}).get("total_seconds") or job.duration
+    output = task.get("content", {}).get("url")
+    if not isinstance(output, str) or not output.startswith("https://"):
+        job.status, job.error = "needs_review", "上游已完成但缺少可下载的视频地址"
+        return
     if actual_resolution not in RATES or type(seconds) is not int or seconds < 1:
         job.status, job.error = "needs_review", "上游返回的实际规格无法计费"
         return
@@ -43,7 +47,7 @@ def settle(session, job: CloudJob, task: dict):
     wallet.reserved -= job.quoted_points
     wallet_entry(session, job.user_id, "settle", job.id, job.quoted_points - cost, -job.quoted_points)
     job.status, job.charged_points, job.resolution = "succeeded", cost, actual_resolution
-    job.result_url = task.get("content", {}).get("url")
+    job.result_url = output
 
 
 def run_once(factory, object_dir, upstream: Upstream) -> bool:

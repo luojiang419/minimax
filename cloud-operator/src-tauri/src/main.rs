@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use tauri::{Manager, menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
+use std::collections::HashMap;
+use serde_json::Value;
 
 #[tauri::command]
 fn operator_notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
@@ -13,9 +15,25 @@ fn operator_notify(app: tauri::AppHandle, title: String, body: String) -> Result
     Ok(())
 }
 
+#[tauri::command]
+async fn operator_http(
+    base_url: String,
+    dev_access_key: String,
+    path: String,
+    method: String,
+    body: Option<String>,
+    headers: HashMap<String, String>,
+    response_type: String,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        minimax_cloud_transport::request(&base_url, &dev_access_key, &method, &path,
+            body.as_deref(), &headers, &response_type, include_bytes!("../certs/cloud-ca.der"))
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![operator_notify])
+        .invoke_handler(tauri::generate_handler![operator_notify, operator_http])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "打开客服端", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;

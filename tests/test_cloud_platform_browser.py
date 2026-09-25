@@ -162,6 +162,7 @@ def main():
                 operator.locator('img[alt="故障截图"]').wait_for()
                 operator.locator('#replyText').fill("已经收到")
                 operator.locator('[data-action="reply"]').click()
+                operator.get_by_text("已经收到").wait_for()
                 client.get_by_text("已经收到").wait_for()
                 host = context.new_page()
                 host.on("pageerror", lambda error: errors.append(str(error)))
@@ -172,6 +173,27 @@ def main():
                 frame.locator('input[name="password"]').fill("5678")
                 frame.get_by_role("button", name="登录云端").click()
                 frame.get_by_role("heading", name="云端概览").wait_for()
+                host.wait_for_function("document.querySelector('.cloud-points').textContent.includes('500')")
+                assert host.locator('.platform-run-switch').is_visible()
+                assert host.evaluate("""() => {
+                  const header = document.querySelector('.titlebar').getBoundingClientRect();
+                  const points = document.querySelector('.cloud-points').getBoundingClientRect();
+                  const buttons = document.querySelector('.platform-run-options').getBoundingClientRect();
+                  return points.right < buttons.left && buttons.top >= header.top && buttons.bottom <= header.bottom;
+                }""")
+                host.set_viewport_size({"width": 560, "height": 820})
+                assert host.evaluate("""() => {
+                  const brand = document.querySelector('.titlebar .brand').getBoundingClientRect();
+                  const points = document.querySelector('.cloud-points').getBoundingClientRect();
+                  const buttons = document.querySelector('.platform-run-options').getBoundingClientRect();
+                  return brand.right <= points.left && points.right < buttons.left;
+                }""")
+                host.screenshot(path=str(ROOT / ".tmp/cloud-mode-embedded-narrow.png"))
+                host.set_viewport_size({"width": 1365, "height": 900})
+                frame.locator('#dock [data-page="settings"]').click()
+                host.locator('.platform-run-switch').wait_for(state='hidden')
+                frame.locator('#dock [data-page="overview"]').click()
+                host.locator('.platform-run-switch').wait_for(state='visible')
                 frame.get_by_role("button", name="开始视频生成").click()
                 host.locator('.platform-shell').wait_for(state='hidden')
                 assert host.locator('.resolution-select option').count() == 30
@@ -179,8 +201,65 @@ def main():
                 host.locator('.duration-input').fill('6')
                 host.locator('.duration-input').dispatch_event('input')
                 host.locator('.platform-cost-estimate').get_by_text('228', exact=False).wait_for()
+                pinned_context = browser.new_context(viewport={"width": 1365, "height": 900})
+                pinned_script = """window.__transportCalls=[];
+                  window.__TAURI__={core:{invoke:async(name,args={})=>{
+                    if(name==='platform_service_config')return {base_url:'https://115.231.35.105:8443'};
+                    if(name==='platform_load_login')return null;
+                    if(name==='platform_load_refresh_token')return sessionStorage.getItem('pinned-refresh');
+                    if(name==='platform_save_refresh_token'){sessionStorage.setItem('pinned-refresh',args.token);return}
+                    if(name==='platform_save_login'||name==='platform_clear_login'||name==='platform_clear_refresh_token')return;
+                    if(name==='operator_notify')return;
+                    if(name==='platform_http'||name==='operator_http'){
+                      window.__transportCalls.push(args);
+                      const response=await fetch('API_URL'+args.path,{method:args.method,body:args.body,headers:args.headers});
+                      if(args.responseType==='base64'&&response.ok){
+                        const bytes=new Uint8Array(await response.arrayBuffer());
+                        let text='';for(const byte of bytes)text+=String.fromCharCode(byte);
+                        return {status:response.status,body:{mime:response.headers.get('content-type'),base64:btoa(text)}};
+                      }
+                      return {status:response.status,body:await response.json()};
+                    }
+                  }}};""".replace("API_URL", api_url)
+                pinned_context.add_init_script(pinned_script)
+                pinned = pinned_context.new_page()
+                pinned.on("pageerror", lambda error: errors.append(str(error)))
+                pinned.goto(static_url + "/desktop-workbench/src/cloud-mode/index.html")
+                pinned.get_by_role("button", name="注册账号").click()
+                pinned.locator('input[name="username"]').fill("固定证书测试")
+                pinned.locator('input[name="email"]').fill("pin@example.com")
+                pinned.locator('input[name="password"]').fill("1234")
+                pinned.get_by_role("button", name="创建账号").click()
+                pinned.get_by_role("button", name="忘记密码？").wait_for()
+                pinned.locator('input[name="username"]').fill("固定证书测试")
+                pinned.locator('input[name="password"]').fill("1234")
+                pinned.get_by_role("button", name="登录云端").click()
+                pinned.get_by_role("heading", name="云端概览").wait_for()
+                pinned.locator('[data-action="support"]').click()
+                pinned.locator('#chatText').evaluate("""async el=>{
+                  const c=document.createElement('canvas');c.width=8;c.height=8;c.getContext('2d').fillRect(0,0,8,8);
+                  const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+                  const data=new DataTransfer();data.items.add(new File([blob],'pin.png',{type:'image/png'}));
+                  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true}));
+                }""")
+                pinned.locator('#pastePreview').get_by_text("已粘贴截图", exact=False).wait_for()
+                pinned.locator('#chatText').fill("固定证书通道消息")
+                pinned.locator('[data-action="send-chat"]').click()
+                pinned.wait_for_function("window.__transportCalls.some(x=>x.path.endsWith('/messages-json') && x.body.includes('image_data_url'))")
+                pinned_operator = pinned_context.new_page()
+                pinned_operator.on("pageerror", lambda error: errors.append(str(error)))
+                pinned_operator.goto(static_url + "/cloud-operator/src/index.html")
+                pinned_operator.locator('input[name="server"]').fill('https://115.231.35.105:8443')
+                pinned_operator.locator('input[name="dev_key"]').fill('a' * 64)
+                pinned_operator.locator('input[name="username"]').fill('rootadmin')
+                pinned_operator.locator('input[name="password"]').fill('operator-pass-123')
+                pinned_operator.get_by_role("button", name="登录管理端").click()
+                pinned_operator.get_by_role("heading", name="运营总览").wait_for()
+                pinned_operator.locator('#dock [data-page="support"]').click()
+                pinned_operator.get_by_text("固定证书通道消息").wait_for()
                 assert not errors, errors
-                print("PASS: real cloud UI registration/reset/login/order/review/chat/operator/workbench mode")
+                print("PASS: real cloud UI registration/reset/login/order/review/chat/operator/workbench/pinned client and operator")
+                pinned_context.close()
                 browser.close()
         finally:
             server.should_exit = True

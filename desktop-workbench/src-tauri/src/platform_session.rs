@@ -1,4 +1,5 @@
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
 
 fn base_url() -> Result<String, String> {
@@ -24,6 +25,27 @@ fn login_path() -> Result<std::path::PathBuf, String> {
 #[tauri::command]
 pub fn platform_service_config() -> Result<Value, String> {
     Ok(json!({"base_url": base_url()?}))
+}
+
+#[tauri::command]
+pub async fn platform_http(
+    path: String,
+    method: String,
+    body: Option<String>,
+    headers: HashMap<String, String>,
+    response_type: String,
+) -> Result<Value, String> {
+    let base = base_url()?;
+    let config = super::project_root()?.join("config/platform-cloud.json");
+    let dev_key = if config.exists() {
+        let value: Value = serde_json::from_str(&fs::read_to_string(config).map_err(|e| e.to_string())?)
+            .map_err(|_| "云服务配置无效".to_string())?;
+        value["dev_access_key"].as_str().unwrap_or("").to_string()
+    } else { String::new() };
+    tauri::async_runtime::spawn_blocking(move || {
+        minimax_cloud_transport::request(&base, &dev_key, &method, &path, body.as_deref(),
+            &headers, &response_type, include_bytes!("../certs/cloud-ca.der"))
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

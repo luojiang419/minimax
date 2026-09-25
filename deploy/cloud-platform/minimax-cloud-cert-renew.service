@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew MiniMax cloud IP server certificate
+
+[Service]
+Type=oneshot
+ExecStart=/opt/minimax/deploy/cloud-platform/renew-pinned-cert.sh

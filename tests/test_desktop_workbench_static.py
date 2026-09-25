@@ -265,6 +265,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         self.assertIn('classList.toggle("has-update", available)', updater)
         self.assertIn("showUpdateModal(latestInfo)", updater)
         self.assertIn("if (reveal && info.available && info.downloaded)", updater)
+        self.assertIn('if (settings.policy === "automatic") run(true, true)', updater)
 
     def test_resolution_fallback_matches_all_h3_presets(self) -> None:
         from app.h3_workflow import RESOLUTION_PRESETS

@@ -62,7 +62,7 @@ def main():
       if (command === 'start_service') { window.__serviceRunning = true; return {status:{running:true,message:'隔离验收服务'}}; }
       if (command === 'stop_service') throw new Error('测试停止失败：权限不足');
       if (command === 'get_panel_settings') return { default_steps:12, preflight_enabled:true, acceleration_mode:'sage_attention', prestart_comfyui:false };
-      if (command === 'get_update_settings') return {policy:'manual',networkMode:'automaticProxy',manualProxyUrl:'http://127.0.0.1:7890',releaseUrl:'https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest'};
+      if (command === 'get_update_settings') return {policy:new URLSearchParams(location.search).get('update-policy') || 'manual',networkMode:'automaticProxy',manualProxyUrl:'http://127.0.0.1:7890',releaseUrl:'https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest'};
       if (command === 'check_workbench_update') return {currentVersion:'0.4.4',latestVersion:'0.4.5',available:true,downloaded:true,notes:'测试更新说明',message:'更新已下载，可以安装'};
       if (command === 'install_workbench_update') return {};
       if (command === 'run_update_session') return {};
@@ -159,6 +159,14 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(f"{error}\n{getattr(error, 'stack', '')}"))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            auto_update_page = browser.new_page(viewport={"width": 1280, "height": 820})
+            auto_update_page.goto(f"http://127.0.0.1:{server.server_port}/?update-policy=automatic")
+            auto_update_page.locator('.workbench-update-modal .apply').wait_for()
+            assert auto_update_page.evaluate("window.__commands.filter(command => command === 'check_workbench_update').length") == 1
+            assert auto_update_page.locator('.title-update-check').evaluate("button => button.classList.contains('has-update')")
+            auto_update_page.locator('.workbench-update-modal .later').click()
+            auto_update_page.locator('.workbench-update-modal').wait_for(state='detached')
+            auto_update_page.close()
             update_page = browser.new_page(viewport={"width": 620, "height": 430})
             update_page.goto(f"http://127.0.0.1:{server.server_port}/updater.html")
             update_page.wait_for_function("window.__commands.includes('run_update_session')")

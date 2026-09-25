@@ -88,7 +88,7 @@ if (invoke) {
     for (const [key, field] of Object.entries(fields)) field.value = settings[key] || "";
     fields.manualProxyUrl.disabled = fields.networkMode.value !== "manualProxy";
     state.textContent = "已就绪";
-    if (settings.policy === "automatic") run(true);
+    if (settings.policy === "automatic") run(true, true);
   }).catch((error) => show(String(error)));
   for (const field of Object.values(fields)) field.addEventListener("change", save);
   check.addEventListener("click", () => run(true, true));

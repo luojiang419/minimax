@@ -1,7 +1,7 @@
 use base64::Engine;
 use rustls::pki_types::CertificateDer;
 use serde_json::{json, Value};
-use std::{collections::HashMap, io::Read, sync::Arc, time::Duration};
+use std::{collections::HashMap, fs, io::{Read, Write}, path::Path, sync::Arc, time::Duration};
 use url::Url;
 
 const PUBLIC_HOST: &str = "115.231.35.105";
@@ -84,6 +84,53 @@ pub fn request(
         serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| json!({"detail":String::from_utf8_lossy(&bytes).to_string()}))
     };
     Ok(json!({"status":status,"body":data}))
+}
+
+pub fn download_video(base_url: &str, dev_access_key: &str, job_id: &str, token: &str,
+                      destination: &Path, ca_der: &[u8]) -> Result<(), String> {
+    if job_id.len() != 36 || !job_id.bytes().enumerate().all(|(i, byte)|
+        if [8, 13, 18, 23].contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() })
+        || token.len() < 20 || token.len() > 4096 {
+        return Err("任务或登录凭据无效".into());
+    }
+    if !dev_access_key.is_empty() && (dev_access_key.len() > 128 ||
+        !dev_access_key.bytes().all(|byte| byte.is_ascii_hexdigit())) {
+        return Err("开发访问配置无效".into());
+    }
+    let target = checked_url(base_url, &format!("/jobs/{job_id}/video"))?;
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from(ca_der.to_vec())).map_err(|_| "内置云服务证书无效".to_string())?;
+    let tls = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(180)).redirects(0).tls_config(Arc::new(tls)).build();
+    let mut call = agent.get(target.as_str()).set("Authorization", &format!("Bearer {token}"));
+    if !dev_access_key.is_empty() { call = call.set("X-Minimax-Dev-Key", dev_access_key); }
+    let response = call.call().map_err(|_| "无法通过固定证书下载云端成片".to_string())?;
+    if response.status() != 200 || !response.header("Content-Type").unwrap_or("").starts_with("video/mp4") {
+        return Err("云端成片响应格式无效".into());
+    }
+    let temporary = destination.with_extension("mp4.part");
+    let result = (|| -> Result<(), String> {
+        let mut input = response.into_reader();
+        let mut output = fs::File::create(&temporary).map_err(|e| format!("创建成片文件失败：{e}"))?;
+        let mut buffer = [0u8; 1024 * 1024];
+        let mut size = 0u64;
+        loop {
+            let count = input.read(&mut buffer).map_err(|e| format!("读取成片失败：{e}"))?;
+            if count == 0 { break; }
+            size += count as u64;
+            if size > 2 * 1024 * 1024 * 1024 { return Err("成片超过下载上限".into()); }
+            output.write_all(&buffer[..count]).map_err(|e| format!("保存成片失败：{e}"))?;
+        }
+        drop(output);
+        let mut header = [0u8; 12];
+        fs::File::open(&temporary).map_err(|e| e.to_string())?.read_exact(&mut header)
+            .map_err(|_| "成片文件不完整".to_string())?;
+        if &header[4..8] != b"ftyp" { return Err("成片文件不是 MP4".into()); }
+        fs::rename(&temporary, destination).map_err(|e| format!("保存成片失败：{e}"))
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result
 }
 
 #[cfg(test)]

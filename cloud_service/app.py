@@ -109,7 +109,7 @@ def admin_order(session: Session, order: RechargeOrder) -> dict:
 def public_job(job: CloudJob) -> dict:
     return {"id": job.id, "status": job.status, "resolution": job.resolution, "ratio": job.ratio,
             "duration": job.duration, "quoted_points": job.quoted_points, "charged_points": job.charged_points,
-            "upstream_id": job.upstream_id, "result_url": job.result_url, "error": job.error,
+            "upstream_id": job.upstream_id, "result_url": job.result_url, "archive_ready": bool(job.archive_ref), "error": job.error,
             "created_at": job.created_at.isoformat(), "updated_at": job.updated_at.isoformat()}
 
 
@@ -531,6 +531,19 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         if not job or (current.role != "admin" and job.user_id != current.id):
             raise HTTPException(404, "任务不存在")
         return public_job(job)
+
+    @app.get("/jobs/{job_id}/video")
+    def download_job_video(job_id: str, current: User = Depends(user), session: Session = Depends(db)):
+        job = session.get(CloudJob, job_id)
+        if not job or (current.role != "admin" and job.user_id != current.id):
+            raise HTTPException(404, "任务不存在")
+        if job.status != "succeeded" or job.archive_ref != f"videos/{job.id}.mp4":
+            raise HTTPException(404, "成片尚未归档")
+        path = config.object_dir / job.archive_ref
+        if not path.is_file():
+            raise HTTPException(503, "成片归档暂不可用")
+        return FileResponse(path, media_type="video/mp4", filename=f"cloud-h3-{job.id}.mp4",
+                            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.post("/jobs/{job_id}/cancel")
     def cancel_job(job_id: str, current: User = Depends(user), session: Session = Depends(db)):

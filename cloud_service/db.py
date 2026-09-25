@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 Base = declarative_base()
@@ -84,6 +84,7 @@ class CloudJob(Base):
     status = Column(String(24), nullable=False, default="queued", index=True)
     upstream_id = Column(String(128), nullable=True, unique=True)
     result_url = Column(Text, nullable=True)
+    archive_ref = Column(String(100), nullable=True)
     error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
@@ -135,7 +136,29 @@ class PoolGuard(Base):
 def make_session_factory(url: str):
     options = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
     engine = create_engine(url, pool_pre_ping=True, **options)
-    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        if connection.dialect.name == "postgresql":
+            connection.execute(text("SELECT pg_advisory_xact_lock(693091)"))
+        tables = set(inspect(connection).get_table_names())
+        if "cloud_schema_version" in tables:
+            version = connection.execute(text("SELECT version FROM cloud_schema_version")).scalar_one_or_none()
+            if version is not None and version > 2:
+                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 2")
+        else:
+            version = None
+        if "cloud_users" not in tables:
+            Base.metadata.create_all(connection)
+        else:
+            if "cloud_platform_jobs" not in tables:
+                raise RuntimeError("云服务数据库结构不完整，停止启动")
+            columns = {item["name"] for item in inspect(connection).get_columns("cloud_platform_jobs")}
+            if "archive_ref" not in columns:
+                connection.execute(text("ALTER TABLE cloud_platform_jobs ADD COLUMN archive_ref VARCHAR(100)"))
+        connection.execute(text("CREATE TABLE IF NOT EXISTS cloud_schema_version (version INTEGER NOT NULL)"))
+        if version is None:
+            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (2)"))
+        elif version < 2:
+            connection.execute(text("UPDATE cloud_schema_version SET version = 2"))
     with sessionmaker(engine)() as session:
         if session.get(PoolGuard, 1) is None:
             session.add(PoolGuard(id=1))

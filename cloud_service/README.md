@@ -8,6 +8,7 @@
 - 找回密码须输入用户名和登记邮箱，再通过发往该邮箱的 6 位验证码重置；验证码 10 分钟有效，旧刷新令牌作废。没有 SMTP 时仅开发模式返回测试验证码，**生产模式拒绝缺少 SMTP 配置的启动**。
 - 自动登录使用可撤销刷新令牌，普通用户余额和任务积分由数据库事务处理。充值申报 `pending_review` → 管理员对照实际收款流水确认 `confirmed` → 发积分；查无款项可标记 `unpaid`，用户补付后重新提交核对。
 - H3 任务先预占用户积分，由独立 Worker 向优云提交并查询。失败／取消释放积分；1080P、2K、4K 如降级到 768P，按实际档位扣费并返还差额。上游提交结果不确定时保持预占并进入人工核对，不盲目重试。
+- 任务成功后 Worker 先将 MP4 流式归档到私有素材卷的 `videos/`，再结算积分；归档失败进入人工核对且保持预占。用户成片经 `GET /jobs/{id}/video` 鉴权下载，远程桌面端使用固定 CA 通道流式保存。
 - 客服会话、文字、粘贴截图持久化在服务端，图片只通过鉴权接口读取。桌面端通过 WebSocket 增量提醒，断线后 REST 拉取。
 
 ## 本机开发
@@ -30,6 +31,8 @@
 ```powershell
 .\.venv\Scripts\python.exe -m cloud_service.cli create-admin --email admin@example.com --name 管理员
 ```
+
+旧数据库升级前先做数据库与素材备份，然后执行 `python -m cloud_service.cli migrate`。结构版本记录在 `cloud_schema_version`；版本 2 为任务增加 `archive_ref`。API 和 Worker 启动时也会在数据库事务中检查并补齐结构，PostgreSQL 使用事务级 advisory lock 防止并发迁移。归档卷须持续备份；服务器本地归档不是异机备份。
 
 正式桌面工作台默认连接 `http://127.0.0.1:8787`。部署后复制 `config/platform-cloud.json.example` 为 `config/platform-cloud.json` 并填入已通过证书验证的 `https://服务器IP:8443`。管理客服端在登录页填写同一地址。远程 HTTP 被客户端拒绝。
 

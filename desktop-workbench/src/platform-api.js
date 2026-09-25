@@ -97,10 +97,17 @@ async function submit(payload) {
 async function task(taskId) {
   const job = await request(`/jobs/${encodeURIComponent(taskId)}`);
   return {task:{id:job.id,status:({succeeded:'succeeded',failed:'failed',cancelled:'cancelled',queued:'queued'})[job.status]||'running',
-    resolution:job.resolution,ratio:job.ratio,duration:job.duration,content:{url:job.result_url||''},error:{message:job.error||''}}};
+    resolution:job.resolution,ratio:job.ratio,duration:job.duration,archiveReady:job.archive_ready,
+    content:{url:job.result_url||''},error:{message:job.error||''}}};
 }
 
 async function cancel(taskId) { return request(`/jobs/${encodeURIComponent(taskId)}/cancel`,{method:'POST'}); }
 async function balance() { const wallet=await request('/wallet');return {available_points:wallet.available,reserved_points:wallet.reserved,total_points:wallet.available+wallet.reserved}; }
 
-export const platformApi={baseUrl,raw,request,login,logout,bootstrap,rememberLogin,rememberedLogin,submit,task,cancel,balance,userId:()=>sessionStorage.getItem(USER_KEY)};
+async function download(taskId, filename = null) {
+  let token = sessionStorage.getItem(ACCESS_KEY);
+  if (!token) token = await refresh();
+  return invoke('platform_download_video', {jobId:taskId,token,filename});
+}
+
+export const platformApi={baseUrl,raw,request,login,logout,bootstrap,rememberLogin,rememberedLogin,submit,task,cancel,balance,download,userId:()=>sessionStorage.getItem(USER_KEY)};

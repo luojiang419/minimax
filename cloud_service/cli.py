@@ -14,14 +14,20 @@ from .security import hash_password
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("create-admin", choices=["create-admin"])
-    parser.add_argument("--email", required=True)
-    parser.add_argument("--name", default="管理员")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("migrate")
+    admin_command = commands.add_parser("create-admin")
+    admin_command.add_argument("--email", required=True)
+    admin_command.add_argument("--name", default="管理员")
     args = parser.parse_args()
+    config = Config.from_env()
+    if args.command == "migrate":
+        make_session_factory(config.database_url)
+        print("云服务数据库结构已迁移到版本 2。")
+        return
     password = getpass("管理员密码（至少 12 位）：")
     if len(password) < 12:
         parser.error("管理员密码至少 12 位")
-    config = Config.from_env()
     factory = make_session_factory(config.database_url)
     with factory() as session:
         existing = session.scalar(select(User).where(User.email == args.email.lower()))

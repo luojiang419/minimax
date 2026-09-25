@@ -3,4 +3,4 @@ Description=Renew MiniMax cloud IP server certificate
 
 [Service]
 Type=oneshot
-ExecStart=/opt/minimax/deploy/cloud-platform/renew-pinned-cert.sh
+ExecStart=/www/APP/QWEN2.1/deploy/cloud-platform/renew-pinned-cert.sh

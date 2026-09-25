@@ -4,8 +4,8 @@
 server {
     listen 8443 ssl;
     server_name 115.231.35.105;
-    ssl_certificate /opt/minimax/tls/server.crt;
-    ssl_certificate_key /opt/minimax/tls/server.key;
+    ssl_certificate /www/APP/QWEN2.1/tls/server.crt;
+    ssl_certificate_key /www/APP/QWEN2.1/tls/server.key;
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 80m;
 

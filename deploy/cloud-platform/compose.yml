@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: minimax_cloud
       POSTGRES_PASSWORD: ${CLOUD_POSTGRES_PASSWORD:?set CLOUD_POSTGRES_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ${CLOUD_POSTGRES_DATA:-postgres_data}:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U minimax_cloud -d minimax_cloud"]
       interval: 10s
@@ -29,7 +29,7 @@ services:
       CLOUD_WECHAT_QR: /run/payment/wechat.png
       CLOUD_ALIPAY_QR: /run/payment/alipay.png
     volumes:
-      - cloud_objects:/srv/private
+      - ${CLOUD_OBJECT_DATA:-cloud_objects}:/srv/private
       - ./payment:/run/payment:ro
     ports:
       - "127.0.0.1:8787:8787"
@@ -54,7 +54,7 @@ services:
       CLOUD_WECHAT_QR: /run/payment/wechat.png
       CLOUD_ALIPAY_QR: /run/payment/alipay.png
     volumes:
-      - cloud_objects:/srv/private
+      - ${CLOUD_OBJECT_DATA:-cloud_objects}:/srv/private
       - ./payment:/run/payment:ro
     command: ["python", "-m", "cloud_service.worker"]
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-base=/opt/minimax/tls
+base=/www/APP/QWEN2.1/tls
 if openssl x509 -in "$base/server.crt" -checkend 2592000 -noout >/dev/null; then
     echo "Certificate does not need renewal yet"
     exit 0

@@ -3,7 +3,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project="${CLOUD_COMPOSE_PROJECT:-minimax-cloud-staging}"
-backup_dir="${1:-/opt/minimax/backups}"
+backup_dir="${1:-/www/APP/QWEN2.1/backups}"
 mkdir -p "$backup_dir"
 chmod 700 "$backup_dir"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"

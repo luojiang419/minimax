@@ -48,6 +48,23 @@ def main():
                 assert button.is_visible(),key
                 button.click()
                 page.wait_for_function(f'window.__opened==="{key}"')
+            page.locator('[data-action="recharge"]').first.click()
+            page.evaluate('''() => {
+              document.querySelectorAll('.payment-image').forEach((frame,index) => {
+                const width=index ? 1708 : 828, height=index ? 2560 : 1124;
+                const image=document.createElement('img');
+                image.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="white"/><rect y="${height-100}" width="100%" height="100" fill="blue"/></svg>`);
+                frame.replaceChildren(image);
+              });
+            }''')
+            page.wait_for_function("[...document.querySelectorAll('.payment-image img')].every(image=>image.complete&&image.naturalWidth)")
+            assert page.evaluate('''() => [...document.querySelectorAll('.payment-card')].every(card => {
+              const image=card.querySelector('img'), frame=card.querySelector('.payment-image');
+              const imageBox=image.getBoundingClientRect(), frameBox=frame.getBoundingClientRect();
+              const notice=document.querySelector('.recharge-modal .notice').getBoundingClientRect();
+              return imageBox.bottom <= frameBox.bottom+1 && card.getBoundingClientRect().bottom <= notice.top+1
+                && Math.abs(imageBox.width/imageBox.height-image.naturalWidth/image.naturalHeight)<.01;
+            })''')
             assert not errors,errors
             browser.close()
     finally:

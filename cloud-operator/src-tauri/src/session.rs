@@ -50,14 +50,12 @@ fn from_hex(value: &str) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-pub fn operator_save_session(app: AppHandle, base_url: String, dev_access_key: String, refresh_token: String) -> Result<(), String> {
+pub fn operator_save_session(app: AppHandle, base_url: String, refresh_token: String) -> Result<(), String> {
     if !matches!(base_url.as_str(), "https://115.231.35.105:8443" | "http://127.0.0.1:8787")
-        || refresh_token.len() < 32 || refresh_token.len() > 512
-        || dev_access_key.len() > 128 || !dev_access_key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        || refresh_token.len() < 32 || refresh_token.len() > 512 {
         return Err("登录状态格式无效".into());
     }
-    let mut plaintext = json!({"base_url": base_url, "dev_access_key": dev_access_key,
-        "refresh_token": refresh_token}).to_string().into_bytes();
+    let mut plaintext = json!({"base_url": base_url, "refresh_token": refresh_token}).to_string().into_bytes();
     let protected = to_hex(&crypt(&mut plaintext, true)?);
     let path = session_file(&app)?;
     let temporary = path.with_extension("json.tmp");
@@ -75,8 +73,7 @@ pub fn operator_load_session(app: AppHandle) -> Result<Option<Value>, String> {
     let mut bytes = from_hex(ciphertext)?;
     let plaintext = crypt(&mut bytes, false)?;
     let session: Value = serde_json::from_slice(&plaintext).map_err(|_| "保存的登录状态无效".to_string())?;
-    if !session["base_url"].is_string() || !session["refresh_token"].is_string()
-        || !session["dev_access_key"].is_string() {
+    if !session["base_url"].is_string() || !session["refresh_token"].is_string() {
         return Err("保存的登录状态无效".into());
     }
     Ok(Some(session))

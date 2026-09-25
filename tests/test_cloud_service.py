@@ -57,6 +57,18 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.text)
         return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
+    def test_recharge_cap_limits_new_orders_before_real_payment_review(self):
+        object.__setattr__(self.app.state.config, "max_recharge_yuan", 1)
+        self.assertEqual(self.client.get("/pricing").json()["max_recharge_yuan"], 1)
+        blocked = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "limited-order-2"},
+                                   json={"amount_yuan": 2, "method": "wechat"})
+        self.assertEqual(blocked.status_code, 422)
+        allowed = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "limited-order-1"},
+                                   json={"amount_yuan": 1, "method": "wechat"})
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.json()["points"], 50)
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 0, "reserved": 0})
+
     def test_payment_job_downgrade_and_support(self):
         order = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "recharge-001"},
                                  json={"amount_yuan": 10, "method": "wechat"})

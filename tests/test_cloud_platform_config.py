@@ -33,8 +33,15 @@ class ProductionConfigTest(unittest.TestCase):
                 config = Config.from_env()
                 self.assertTrue(config.production)
                 self.assertEqual(config.balance_mode, 'real')
+                self.assertEqual(config.max_recharge_yuan, 10000)
                 self.assertEqual(config.smtp_host, '')
                 self.assertEqual(config.smtp_port, 587)
+                os.environ['CLOUD_MAX_RECHARGE_YUAN'] = '1'
+                self.assertEqual(Config.from_env().max_recharge_yuan, 1)
+                os.environ['CLOUD_MAX_RECHARGE_YUAN'] = '0'
+                with self.assertRaisesRegex(RuntimeError, 'CLOUD_MAX_RECHARGE_YUAN'):
+                    Config.from_env()
+                os.environ['CLOUD_MAX_RECHARGE_YUAN'] = '1'
                 os.environ['CLOUD_ADMIN_TOTP_SECRET'] = 'invalid'
                 with self.assertRaisesRegex(RuntimeError, 'Base32'):
                     Config.from_env()

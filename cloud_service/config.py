@@ -27,6 +27,7 @@ class Config:
     wechat_qr: Path | None = None
     alipay_qr: Path | None = None
     balance_mode: str = "mock"
+    max_recharge_yuan: int = 10000
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -35,6 +36,9 @@ class Config:
         key = os.getenv("CLOUD_UPSTREAM_KEY", "")
         mode = os.getenv("CLOUD_UPSTREAM_MODE", "real" if production else "mock")
         balance_mode = os.getenv("CLOUD_BALANCE_MODE", "real" if mode == "real" else "mock")
+        max_recharge_yuan = int(os.getenv("CLOUD_MAX_RECHARGE_YUAN", "10000"))
+        if not 1 <= max_recharge_yuan <= 10000:
+            raise RuntimeError("CLOUD_MAX_RECHARGE_YUAN 必须在 1 到 10000 元之间")
         if balance_mode not in {"mock", "real"} or (balance_mode == "real" and not key.startswith("sk-ml-")):
             raise RuntimeError("真实积分池模式必须配置有效的 CLOUD_UPSTREAM_KEY")
         if not secret or len(secret) < 32:
@@ -75,4 +79,4 @@ class Config:
         origins = tuple(filter(None, os.getenv("CLOUD_CORS_ORIGINS", "tauri://localhost,http://tauri.localhost,https://tauri.localhost").split(",")))
         return cls(db, secret, key, mode, int(os.getenv("CLOUD_MOCK_POINTS", "10000")), object_dir, production, origins, totp,
                    smtp_host, int(os.getenv("CLOUD_SMTP_PORT") or "587"), os.getenv("CLOUD_SMTP_USER", ""),
-                   os.getenv("CLOUD_SMTP_PASSWORD", ""), smtp_from, wechat_qr, alipay_qr, balance_mode)
+                   os.getenv("CLOUD_SMTP_PASSWORD", ""), smtp_from, wechat_qr, alipay_qr, balance_mode, max_recharge_yuan)

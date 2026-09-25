@@ -344,7 +344,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.get("/pricing")
     def pricing():
-        return {"version": 1, "points_per_yuan": 50, "rates_per_second": RATES, "durations": [4, 30], "ratios": sorted(RATIOS)}
+        return {"version": 1, "points_per_yuan": 50, "max_recharge_yuan": config.max_recharge_yuan,
+                "rates_per_second": RATES, "durations": [4, 30], "ratios": sorted(RATIOS)}
 
     @app.get("/wallet")
     def get_wallet(current: User = Depends(user), session: Session = Depends(db)):
@@ -366,6 +367,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             if existing.amount_cents != body.amount_yuan * 100 or existing.method != body.method:
                 raise HTTPException(409, "同一请求编号对应的充值金额或方式不一致")
             return public_order(existing)
+        if body.amount_yuan > config.max_recharge_yuan:
+            raise HTTPException(422, f"当前单笔充值上限为 {config.max_recharge_yuan} 元")
         order = RechargeOrder(id=uid(), user_id=current.id, request_key=idempotency_key, amount_cents=body.amount_yuan * 100,
                               points=body.amount_yuan * 50, method=body.method, status="pending_review")
         session.add(order)

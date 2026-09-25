@@ -170,7 +170,7 @@ def main():
                     if(name==='platform_load_login')return JSON.parse(sessionStorage.getItem('test-login')||'null');
                     if(name==='platform_clear_login')return sessionStorage.removeItem('test-login');
                     if(name==='operator_notify'){{window.__notifications=(window.__notifications||0)+1;return}}
-                    if(name==='operator_save_session'){{localStorage.setItem('test-operator-session',JSON.stringify({{base_url:args.baseUrl,dev_access_key:args.devAccessKey,refresh_token:args.refreshToken}}));return}}
+                    if(name==='operator_save_session'){{localStorage.setItem('test-operator-session',JSON.stringify({{base_url:args.baseUrl,refresh_token:args.refreshToken}}));return}}
                     if(name==='operator_load_session')return JSON.parse(localStorage.getItem('test-operator-session')||'null');
                     if(name==='operator_clear_session')return localStorage.removeItem('test-operator-session');
                     if(name==='operator_get_close_behavior')return localStorage.getItem('test-operator-close')||'tray';
@@ -393,7 +393,6 @@ def main():
                 pinned_operator.on("pageerror", lambda error: errors.append(f"pinned_operator: {error}"))
                 pinned_operator.goto(static_url + "/cloud-operator/src/index.html")
                 pinned_operator.locator('input[name="server"]').fill('https://115.231.35.105:8443')
-                pinned_operator.locator('input[name="dev_key"]').fill('a' * 64)
                 pinned_operator.locator('input[name="username"]').fill('rootadmin')
                 pinned_operator.locator('input[name="password"]').fill('operator-pass-123')
                 pinned_operator.get_by_role("button", name="登录管理端").click()

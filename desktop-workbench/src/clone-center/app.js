@@ -482,7 +482,7 @@ function renderPeople() {
   $("slots").innerHTML = state.people
     .map(
       (p, i) =>
-        `<div class="slot"><div class="slotheader"><strong>人物 ${i + 1}</strong><select aria-label="人物 ${i + 1} 空间位置" data-position="${i}">${positionNames.map((x) => `<option${x === p.position ? " selected" : ""}>${x}</option>`).join("")}</select></div><p>Subject ${i + 1} · 起始位置，身份持续绑定</p><div class="slotimages">${p.images.map((img, j) => `<div class="thumb"><img src="${escape(img.url)}" alt="${escape(img.name)}"><button data-remove="${i}:${j}" aria-label="移除人物 ${i + 1} 第 ${j + 1} 张图片">×</button></div>`).join("")}</div><button data-upload="${i}">${p.images.length ? "继续添加参考图" : "添加人物资产图"}</button><small>${p.images.length ? `${p.images.length} 张图已绑定` : "支持多张 · 正面 / 侧面 / 全身"}</small></div>`,
+        `<div class="slot" data-image-slot="${i}"><div class="slotheader"><strong>人物 ${i + 1}</strong><select aria-label="人物 ${i + 1} 空间位置" data-position="${i}">${positionNames.map((x) => `<option${x === p.position ? " selected" : ""}>${x}</option>`).join("")}</select></div><p>Subject ${i + 1} · 起始位置，身份持续绑定</p><div class="slotimages">${p.images.map((img, j) => `<div class="thumb"><img src="${escape(img.url)}" alt="${escape(img.name)}"><button data-remove="${i}:${j}" aria-label="移除人物 ${i + 1} 第 ${j + 1} 张图片">×</button></div>`).join("")}</div><button data-upload="${i}">${p.images.length ? "继续添加参考图" : "添加人物资产图"}</button><small>${p.images.length ? `${p.images.length} 张图已绑定` : "支持多张 · 正面 / 侧面 / 全身 · 可拖入图片"}</small></div>`,
     )
     .join("");
   $("slots")
@@ -494,6 +494,9 @@ function renderPeople() {
           $("imageFiles").click();
         }),
     );
+  $("slots").querySelectorAll("[data-image-slot]").forEach((slot) => {
+    bindImageDrop(slot, (files) => importPersonImages(Number(slot.dataset.imageSlot), files));
+  });
   $("slots")
     .querySelectorAll("[data-position]")
     .forEach(
@@ -767,6 +770,7 @@ $('backgroundImageFile').onchange = event => {
 $('backgroundImageRemove').onclick = () => {
   state.backgroundImage = null; persistCloudDraft(); renderCloudBackground(); update();
 };
+bindImageDrop($('cloudDepthOptions'), (files) => importBackgroundImage(files[0]));
 $('sceneText').oninput = () => { persistCloudDraft(); update(); };
 try {
   const draft = JSON.parse(localStorage.getItem(CLOUD_DRAFT_KEY) || '{}');
@@ -875,13 +879,34 @@ $("personCount").onchange = () => {
   makePeople(Number($("personCount").value));
   toast("人数已修正，请检查各人物位置与参考图。");
 };
-$("imageFiles").onchange = async (e) => {
-  const p = state.people[activeSlot];
-  const files = Array.from(e.target.files).filter((f) =>
-    f.type.startsWith("image/"),
-  );
-  e.target.value = "";
+function isImageFile(file) {
+  return file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name);
+}
+function bindImageDrop(element, receive) {
+  element.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    element.classList.add('dragover');
+  });
+  element.addEventListener('dragleave', (event) => {
+    if (!element.contains(event.relatedTarget)) element.classList.remove('dragover');
+  });
+  element.addEventListener('drop', (event) => {
+    event.preventDefault();
+    element.classList.remove('dragover');
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (files.length) receive(files);
+  });
+}
+async function importPersonImages(index, droppedFiles) {
+  const p = state.people[index];
   if (!p) return;
+  const files = droppedFiles.filter(isImageFile);
+  if (files.length !== droppedFiles.length) {
+    toast("请选择图片文件");
+    return;
+  }
   if (
     state.people.reduce((n, x) => n + x.images.length, 0) + files.length >
     9
@@ -904,6 +929,11 @@ $("imageFiles").onchange = async (e) => {
     renderPeople();
     update();
   }
+}
+$("imageFiles").onchange = (e) => {
+  const files = Array.from(e.target.files);
+  e.target.value = "";
+  importPersonImages(activeSlot, files);
 };
 $("prompt").oninput = () => {
   state.autoPrompt = false;

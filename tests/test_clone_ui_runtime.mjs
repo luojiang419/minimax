@@ -37,6 +37,19 @@ function boot(settings = {}, storage = new Map()) {
     };
   }
   const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map((m) => [m[1], element()]));
+  const slots = elements.get('slots');
+  const slotNodes = new Map();
+  slots.querySelectorAll = (selector) => selector === '[data-image-slot]'
+    ? [...slots.innerHTML.matchAll(/data-image-slot="(\d+)"/g)].map((match) => {
+        if (!slotNodes.has(match[1])) {
+          const slot = element();
+          slot.dataset.imageSlot = match[1];
+          slot.contains = () => false;
+          slotNodes.set(match[1], slot);
+        }
+        return slotNodes.get(match[1]);
+      })
+    : [];
   const overlay = element();
   const timers = [];
   const requests = [];
@@ -69,6 +82,29 @@ function boot(settings = {}, storage = new Map()) {
   vm.runInContext(script, context);
   return { context, elements, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test("人物整张面板与背景区域接收拖入图片并沿用上传路径", async () => {
+  const ui = boot();
+  ui.context.URL = {createObjectURL: (file) => `blob:${file.name}`};
+  vm.runInContext('upload = async (file) => ({id: file.name, name: file.name, url: `/assets/${file.name}`})', ui.context);
+  vm.runInContext('state.people = [{position:"中间", images:[]}, {position:"左侧", images:[]}]; renderPeople()', ui.context);
+  const secondSlot = ui.elements.get('slots').querySelectorAll('[data-image-slot]')[1];
+  const drop = (target, files) => {
+    let prevented = false;
+    target.listeners.dragover({dataTransfer: {types: ['Files'], dropEffect: 'none'}, preventDefault() { prevented = true; }});
+    assert.equal(prevented, true);
+    assert.equal(target.classList.contains('dragover'), true);
+    target.listeners.drop({dataTransfer: {files}, preventDefault() { prevented = true; }});
+    assert.equal(target.classList.contains('dragover'), false);
+  };
+  drop(secondSlot, [{name: 'front.png', type: 'image/png'}, {name: 'side.jpg', type: 'image/jpeg'}]);
+  await new Promise(setImmediate);
+  assert.deepEqual([...vm.runInContext('state.people.map(p => p.images.map(i => i.id))', ui.context)].map((ids) => [...ids]), [[], ['front.png', 'side.jpg']]);
+  drop(ui.elements.get('cloudDepthOptions'), [{name: 'room.webp', type: 'image/webp'}]);
+  await new Promise(setImmediate);
+  assert.equal(vm.runInContext('state.backgroundImage.id', ui.context), 'room.webp');
+  assert.equal(ui.elements.get('backgroundImageName').textContent, 'room.webp');
+});
 
 test("选中生成结果后空格键在页面任意非输入区域切换播放状态", async () => {
   const ui = boot();

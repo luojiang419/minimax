@@ -89,7 +89,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
                 else:
                     route.fulfill(json={})
 
-            page.route("http://127.0.0.1:7860/api/clone/**", clone_api)
+            page.route("**/api/clone/**", clone_api)
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
             frame.locator("#cloudDepthOptions").wait_for(state="visible")
@@ -131,5 +131,66 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
         server.shutdown()
 
 
+def test_asset_images_drop_on_whole_person_panel_and_background_area():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1300, "height": 900})
+            errors = []
+            uploads = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+            def clone_api(route):
+                url = route.request.url
+                if url.endswith("/config"):
+                    route.fulfill(json={"resolutions": [], "settings": {}, "models": {}, "depth_models": []})
+                elif url.endswith("/assets") and route.request.method == "POST":
+                    asset_id = f"image-{len(uploads) + 1}"
+                    uploads.append(asset_id)
+                    route.fulfill(json={"id": asset_id, "name": asset_id,
+                                        "url": f"/api/clone/assets/{asset_id}/media"})
+                elif url.endswith("/tasks"):
+                    route.fulfill(json={"items": [], "paused": False})
+                else:
+                    route.fulfill(json={})
+
+            page.route("**/api/clone/**", clone_api)
+            page.goto(f"http://127.0.0.1:{server.server_port}/parent")
+            frame = page.frame_locator("iframe")
+            frame.locator("#cloudDepthOptions").wait_for(state="visible")
+            frame.locator("#personCount").evaluate("""select => {
+              select.value = '2';
+              select.dispatchEvent(new Event('change', {bubbles:true}));
+            }""")
+            assert frame.locator(".slot").count() == 2
+            frame.locator(".slot").nth(1).locator(".slotheader").evaluate("""target => {
+              const data = new DataTransfer();
+              data.items.add(new File(['front'], 'front.png', {type:'image/png'}));
+              data.items.add(new File(['side'], 'side.jpg', {type:'image/jpeg'}));
+              target.dispatchEvent(new DragEvent('dragover', {bubbles:true,cancelable:true,dataTransfer:data}));
+              target.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:data}));
+            }""")
+            page.wait_for_function("""() => document.querySelector('iframe').contentWindow
+              .__cloneTestState.people[1].images.every(image => image.id)
+              && document.querySelector('iframe').contentWindow.__cloneTestState.people[1].images.length === 2""")
+            assert frame.locator(".slot").nth(0).locator(".thumb").count() == 0
+            assert frame.locator(".slot").nth(1).locator(".thumb").count() == 2
+            frame.locator("#cloudDepthOptions > p").first.evaluate("""target => {
+              const data = new DataTransfer();
+              data.items.add(new File(['room'], 'room.webp', {type:'image/webp'}));
+              target.dispatchEvent(new DragEvent('dragover', {bubbles:true,cancelable:true,dataTransfer:data}));
+              target.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:data}));
+            }""")
+            frame.locator("#backgroundImageDetails").wait_for(state="visible")
+            assert len(uploads) == 3
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+
+
 if __name__ == "__main__":
     test_depth_plan_requires_user_review_before_cloud_submit()
+    test_asset_images_drop_on_whole_person_panel_and_background_area()

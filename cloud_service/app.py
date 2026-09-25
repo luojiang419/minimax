@@ -1,0 +1,563 @@
+from __future__ import annotations
+
+from datetime import timedelta, timezone
+from email.message import EmailMessage
+import hashlib
+import json
+from pathlib import Path
+import secrets
+import smtplib
+from uuid import uuid4
+import asyncio
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from PIL import Image, UnidentifiedImageError
+
+from .config import Config
+from .db import Audit, CloudJob, Message, PasswordReset, PoolGuard, RechargeOrder, Ticket, User, Wallet, WalletEntry, make_session_factory, utcnow
+from .security import access_token, decode_access, hash_password, issue_tokens, rotate_refresh, token_digest, verify_password, verify_totp
+from .upstream import Upstream
+
+RATES = {"480P": 10, "768P": 20, "1080P": 38, "2K": 40, "4K": 44}
+RATIOS = {"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
+AUTH = HTTPBearer(auto_error=False)
+
+
+class Registration(BaseModel):
+    email: EmailStr
+    username: str = Field(min_length=2, max_length=80)
+    password: str = Field(min_length=4, max_length=128)
+
+
+class ResetStart(BaseModel):
+    username: str = Field(min_length=2, max_length=80)
+    email: EmailStr
+
+
+class ResetComplete(ResetStart):
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=4, max_length=128)
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+    totp_code: str | None = None
+
+
+class Refresh(BaseModel):
+    refresh_token: str
+
+
+class OrderCreate(BaseModel):
+    amount_yuan: int = Field(ge=1, le=10000)
+    method: str
+
+
+class ConfirmPayment(BaseModel):
+    payment_reference: str = Field(min_length=6, max_length=100)
+
+
+class JobCreate(BaseModel):
+    payload: dict
+
+
+class TicketCreate(BaseModel):
+    subject: str = Field(min_length=2, max_length=120)
+
+
+def uid() -> str:
+    return str(uuid4())
+
+
+def public_user(user: User) -> dict:
+    return {"id": user.id, "email": user.email, "name": user.name, "role": user.role}
+
+
+def public_order(order: RechargeOrder) -> dict:
+    return {"id": order.id, "user_id": order.user_id, "amount_yuan": order.amount_cents // 100,
+            "points": order.points, "method": order.method, "status": order.status,
+            "created_at": order.created_at.isoformat(), "reviewed_at": order.reviewed_at.isoformat() if order.reviewed_at else None}
+
+
+def admin_order(session: Session, order: RechargeOrder) -> dict:
+    owner = session.get(User, order.user_id)
+    return {**public_order(order), "user_name": owner.name if owner else "未知用户", "user_email": owner.email if owner else ""}
+
+
+def public_job(job: CloudJob) -> dict:
+    return {"id": job.id, "status": job.status, "resolution": job.resolution, "ratio": job.ratio,
+            "duration": job.duration, "quoted_points": job.quoted_points, "charged_points": job.charged_points,
+            "upstream_id": job.upstream_id, "result_url": job.result_url, "error": job.error,
+            "created_at": job.created_at.isoformat(), "updated_at": job.updated_at.isoformat()}
+
+
+def validate_payload(payload: dict) -> int:
+    if set(payload) - {"model", "content", "resolution", "ratio", "duration", "use_context_ir", "aigc_watermark"}:
+        raise HTTPException(422, "包含未经允许的云端参数")
+    if payload.get("model") != "MiniMax-H3":
+        raise HTTPException(422, "模型无效")
+    resolution, ratio, duration = payload.get("resolution"), payload.get("ratio"), payload.get("duration")
+    if resolution not in RATES or ratio not in RATIOS or type(duration) is not int or not 4 <= duration <= 30:
+        raise HTTPException(422, "分辨率、画幅或时长无效")
+    content = payload.get("content")
+    if not isinstance(content, list) or not content or len(content) > 13:
+        raise HTTPException(422, "素材列表无效")
+    counts = {"reference_image": 0, "reference_video": 0, "reference_audio": 0, "first_frame": 0, "last_frame": 0}
+    text_count = 0
+    for item in content:
+        if not isinstance(item, dict):
+            raise HTTPException(422, "素材格式无效")
+        kind = item.get("type")
+        if kind == "text":
+            text_count += 1
+            if not isinstance(item.get("text"), str) or len(item["text"].strip()) < 1 or len(item["text"]) > 7000:
+                raise HTTPException(422, "提示词无效")
+            continue
+        role = item.get("role")
+        expected = {"image_url": {"reference_image", "first_frame", "last_frame"},
+                    "video_url": {"reference_video"}, "audio_url": {"reference_audio"}}
+        if role not in expected.get(kind, set()):
+            raise HTTPException(422, "素材类型或用途无效")
+        url = item.get(kind, {}).get("url") if isinstance(item.get(kind), dict) else None
+        if not isinstance(url, str) or not (url.startswith("data:") or url.startswith("https://")):
+            raise HTTPException(422, "素材 URL 无效")
+        counts[role] += 1
+    if text_count != 1 or counts["reference_image"] > 9 or counts["reference_video"] > 3 or counts["reference_audio"] > 3 or counts["first_frame"] > 1 or counts["last_frame"] > 1:
+        raise HTTPException(422, "提示词或素材数量无效")
+    if len(json.dumps(payload, ensure_ascii=False)) > 72 * 1024 * 1024:
+        raise HTTPException(413, "素材请求超过 72 MiB")
+    return RATES[resolution] * duration
+
+
+def wallet_entry(session: Session, user_id: str, kind: str, source_id: str, available: int, reserved: int):
+    session.add(WalletEntry(id=uid(), user_id=user_id, kind=kind, source_id=source_id, available_delta=available, reserved_delta=reserved))
+
+
+def wallet_sum(session: Session, field) -> int:
+    return int(session.scalar(select(func.coalesce(func.sum(field), 0))) or 0)
+
+
+def require_pool_coverage(session: Session, balance: dict, extra_user_points: int = 0):
+    session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
+    available_liability = wallet_sum(session, Wallet.available) + extra_user_points
+    total_liability = available_liability + wallet_sum(session, Wallet.reserved)
+    if int(balance.get("available_points", 0)) * 2 < available_liability or int(balance.get("total_points", 0)) * 2 < total_liability:
+        raise HTTPException(409, "上游积分池不足以覆盖用户权益")
+
+
+def create_app(config: Config | None = None, upstream: Upstream | None = None) -> FastAPI:
+    config = config or Config.from_env()
+    if config.production and config.object_dir.is_relative_to(Path(__file__).resolve().parents[1]):
+        raise RuntimeError("生产素材目录须配置为独立私有存储路径")
+    config.object_dir.mkdir(parents=True, exist_ok=True)
+    factory = make_session_factory(config.database_url)
+    upstream = upstream or Upstream(config.upstream_key, config.upstream_mode, config.mock_points)
+    app = FastAPI(title="MiniMax Studio Cloud", version="0.1.0")
+    app.add_middleware(CORSMiddleware, allow_origins=list(config.cors_origins), allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key"])
+    app.state.config, app.state.sessions, app.state.upstream = config, factory, upstream
+
+    def db():
+        with factory() as session:
+            yield session
+
+    def user(credentials: HTTPAuthorizationCredentials | None = Depends(AUTH), session: Session = Depends(db)) -> User:
+        if not credentials:
+            raise HTTPException(401, "请先登录")
+        try:
+            user_id = decode_access(credentials.credentials, config.jwt_secret)
+        except Exception:
+            raise HTTPException(401, "登录已过期") from None
+        found = session.get(User, user_id)
+        if not found or not found.active:
+            raise HTTPException(401, "账号不可用")
+        return found
+
+    def admin(current: User = Depends(user)) -> User:
+        if current.role != "admin":
+            raise HTTPException(403, "需要管理员权限")
+        return current
+
+    def ticket_for(session: Session, ticket_id: str, current: User) -> Ticket:
+        ticket = session.get(Ticket, ticket_id)
+        if not ticket or (current.role != "admin" and ticket.user_id != current.id):
+            raise HTTPException(404, "会话不存在")
+        return ticket
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "upstream_mode": config.upstream_mode,
+                "payment_ready": bool(config.wechat_qr and config.alipay_qr) or not config.production}
+
+    @app.get("/payment-methods/{method}/qr")
+    def payment_qr(method: str):
+        path = config.wechat_qr if method == "wechat" else config.alipay_qr if method == "alipay" else None
+        if not path or not path.is_file():
+            raise HTTPException(404, "收款码尚未配置")
+        return FileResponse(path, headers={"Cache-Control": "private, no-store"})
+
+    def send_reset_email(email: str, code: str):
+        if not config.smtp_host:
+            return
+        message = EmailMessage()
+        message["From"], message["To"], message["Subject"] = config.smtp_from, email, "MiniMax Studio 密码重置验证码"
+        message.set_content(f"密码重置验证码：{code}。10 分钟内有效。如果不是你本人操作，请忽略。")
+        try:
+            with smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=15) as smtp:
+                smtp.starttls()
+                if config.smtp_user:
+                    smtp.login(config.smtp_user, config.smtp_password)
+                smtp.send_message(message)
+        except Exception:
+            raise HTTPException(503, "重置邮件发送失败，请稍后重试") from None
+
+    @app.post("/auth/register")
+    def register(body: Registration, session: Session = Depends(db)):
+        username = body.username.strip()
+        if not username or session.scalar(select(User.id).where((User.name == username) | (User.email == body.email.lower()))):
+            raise HTTPException(409, "用户名或邮箱已被使用")
+        member = User(id=uid(), email=body.email.lower(), name=username,
+                      password_hash=hash_password(body.password), role="user")
+        session.add(member)
+        session.add(Wallet(user_id=member.id, available=0, reserved=0))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(409, "用户名或邮箱已被使用") from None
+        return {"user": public_user(member)}
+
+    @app.post("/auth/password-reset/start")
+    def reset_start(body: ResetStart, session: Session = Depends(db)):
+        generic = {"status": "如果用户名和邮箱匹配，重置验证码将发送至该邮箱"}
+        found = session.scalar(select(User).where(User.name == body.username.strip(), User.email == body.email.lower()))
+        if not found or not found.active:
+            return generic
+        previous = session.get(PasswordReset, found.id)
+        if previous and (utcnow() - previous.sent_at.replace(tzinfo=timezone.utc)).total_seconds() < 60:
+            return generic
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        digest = hashlib.sha256((config.jwt_secret + found.id + code).encode()).hexdigest()
+        reset = previous or PasswordReset(user_id=found.id)
+        reset.code_hash, reset.expires_at, reset.sent_at, reset.attempts = digest, utcnow() + timedelta(minutes=10), utcnow(), 0
+        session.add(reset)
+        send_reset_email(found.email, code)
+        session.commit()
+        return {**generic, **({"dev_code": code} if not config.production and not config.smtp_host else {})}
+
+    @app.post("/auth/password-reset/complete")
+    def reset_complete(body: ResetComplete, session: Session = Depends(db)):
+        found = session.scalar(select(User).where(User.name == body.username.strip(), User.email == body.email.lower()).with_for_update())
+        if not found:
+            raise HTTPException(400, "账号或验证码无效")
+        reset = session.scalar(select(PasswordReset).where(PasswordReset.user_id == found.id).with_for_update())
+        digest = hashlib.sha256((config.jwt_secret + found.id + body.code).encode()).hexdigest()
+        if not reset or reset.expires_at.replace(tzinfo=timezone.utc) < utcnow() or reset.attempts >= 5:
+            raise HTTPException(400, "验证码无效或已过期")
+        if not secrets.compare_digest(reset.code_hash, digest):
+            reset.attempts += 1
+            session.commit()
+            raise HTTPException(400, "验证码无效或已过期")
+        found.password_hash = hash_password(body.new_password)
+        from .db import SessionToken
+        for token in session.scalars(select(SessionToken).where(SessionToken.user_id == found.id, SessionToken.revoked == False)):
+            token.revoked = True
+        session.delete(reset)
+        session.commit()
+        return {"status": "password_reset"}
+
+    @app.post("/auth/login")
+    def login(body: Login, session: Session = Depends(db)):
+        found = session.scalar(select(User).where(User.name == body.username.strip()).with_for_update())
+        if not found or not found.active:
+            raise HTTPException(401, "用户名或密码错误")
+        if not verify_password(body.password, found.password_hash):
+            raise HTTPException(401, "用户名或密码错误")
+        if found.role == "admin" and config.admin_totp_secret and not verify_totp(config.admin_totp_secret, body.totp_code or ""):
+            raise HTTPException(401, "管理员动态验证码错误")
+        tokens = issue_tokens(session, found, config.jwt_secret)
+        session.commit()
+        return {**tokens, "user": public_user(found)}
+
+    @app.post("/auth/refresh")
+    def refresh(body: Refresh, session: Session = Depends(db)):
+        tokens = rotate_refresh(session, body.refresh_token, config.jwt_secret)
+        if not tokens:
+            raise HTTPException(401, "登录已过期")
+        session.commit()
+        return tokens
+
+    @app.post("/auth/logout")
+    def logout(body: Refresh, current: User = Depends(user), session: Session = Depends(db)):
+        from .db import SessionToken
+        row = session.scalar(select(SessionToken).where(SessionToken.token_hash == token_digest(body.refresh_token), SessionToken.user_id == current.id))
+        if row:
+            row.revoked = True
+            session.commit()
+        return {"ok": True}
+
+    @app.get("/me")
+    def me(current: User = Depends(user)):
+        return public_user(current)
+
+    @app.get("/pricing")
+    def pricing():
+        return {"version": 1, "points_per_yuan": 50, "rates_per_second": RATES, "durations": [4, 30], "ratios": sorted(RATIOS)}
+
+    @app.get("/wallet")
+    def get_wallet(current: User = Depends(user), session: Session = Depends(db)):
+        wallet = session.get(Wallet, current.id)
+        return {"available": wallet.available, "reserved": wallet.reserved}
+
+    @app.get("/wallet/entries")
+    def wallet_entries(current: User = Depends(user), session: Session = Depends(db)):
+        entries = session.scalars(select(WalletEntry).where(WalletEntry.user_id == current.id).order_by(WalletEntry.created_at.desc()).limit(100)).all()
+        return [{"kind": x.kind, "source_id": x.source_id, "available_delta": x.available_delta,
+                 "reserved_delta": x.reserved_delta, "created_at": x.created_at.isoformat()} for x in entries]
+
+    @app.post("/recharge-orders")
+    def create_order(body: OrderCreate, idempotency_key: str = Header(..., min_length=8, max_length=100), current: User = Depends(user), session: Session = Depends(db)):
+        if body.method not in {"wechat", "alipay"}:
+            raise HTTPException(422, "收款方式无效")
+        existing = session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key))
+        if existing:
+            return public_order(existing)
+        order = RechargeOrder(id=uid(), user_id=current.id, request_key=idempotency_key, amount_cents=body.amount_yuan * 100,
+                              points=body.amount_yuan * 50, method=body.method, status="pending_review")
+        session.add(order)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            return public_order(session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key)))
+        return public_order(order)
+
+    @app.get("/recharge-orders")
+    def list_orders(current: User = Depends(user), session: Session = Depends(db)):
+        return [public_order(x) for x in session.scalars(select(RechargeOrder).where(RechargeOrder.user_id == current.id).order_by(RechargeOrder.created_at.desc()).limit(100))]
+
+    @app.post("/recharge-orders/{order_id}/recheck")
+    def recheck_order(order_id: str, current: User = Depends(user), session: Session = Depends(db)):
+        order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id, RechargeOrder.user_id == current.id).with_for_update())
+        if not order:
+            raise HTTPException(404, "订单不存在")
+        if order.status == "unpaid":
+            order.status = "pending_review"
+            session.commit()
+        return public_order(order)
+
+    @app.get("/admin/overview")
+    def admin_overview(_: User = Depends(admin), session: Session = Depends(db)):
+        balance = upstream.balance()
+        pending = session.scalars(select(RechargeOrder).where(RechargeOrder.status == "pending_review").order_by(RechargeOrder.created_at.desc()).limit(50)).all()
+        return {"pending_orders": [admin_order(session, x) for x in pending], "upstream": balance,
+                "wallet_available": wallet_sum(session, Wallet.available), "wallet_reserved": wallet_sum(session, Wallet.reserved),
+                "open_tickets": session.scalar(select(func.count()).select_from(Ticket).where(Ticket.status == "open")),
+                "message_count": session.scalar(select(func.count()).select_from(Message))}
+
+    @app.get("/admin/recharge-orders")
+    def admin_orders(_: User = Depends(admin), session: Session = Depends(db)):
+        return [admin_order(session, x) for x in session.scalars(select(RechargeOrder).order_by(RechargeOrder.created_at.desc()).limit(200))]
+
+    @app.post("/admin/recharge-orders/{order_id}/confirm")
+    def confirm_order(order_id: str, body: ConfirmPayment, current: User = Depends(admin), session: Session = Depends(db)):
+        balance = upstream.balance()
+        order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id).with_for_update())
+        if not order:
+            raise HTTPException(404, "订单不存在")
+        if order.status == "confirmed":
+            return public_order(order)
+        if order.status != "pending_review":
+            raise HTTPException(409, "订单尚未重新提交核对")
+        require_pool_coverage(session, balance, order.points)
+        wallet = session.scalar(select(Wallet).where(Wallet.user_id == order.user_id).with_for_update())
+        order.status, order.payment_reference, order.reviewed_by, order.reviewed_at = "confirmed", body.payment_reference.strip(), current.id, utcnow()
+        wallet.available += order.points
+        wallet_entry(session, order.user_id, "recharge", order.id, order.points, 0)
+        session.add(Audit(id=uid(), admin_id=current.id, action="confirm_recharge", target_id=order.id,
+                          detail={"amount_cents": order.amount_cents, "points": order.points, "payment_reference": order.payment_reference}))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(409, "付款流水号已使用或订单已处理") from None
+        return public_order(order)
+
+    @app.post("/admin/recharge-orders/{order_id}/mark-unpaid")
+    def mark_unpaid(order_id: str, current: User = Depends(admin), session: Session = Depends(db)):
+        order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id).with_for_update())
+        if not order:
+            raise HTTPException(404, "订单不存在")
+        if order.status == "pending_review":
+            order.status, order.reviewed_by, order.reviewed_at = "unpaid", current.id, utcnow()
+            session.add(Audit(id=uid(), admin_id=current.id, action="mark_unpaid", target_id=order.id, detail={}))
+            session.commit()
+        return public_order(order)
+
+    @app.post("/jobs/quote")
+    def quote(body: JobCreate, current: User = Depends(user)):
+        cost = validate_payload(body.payload)
+        return {"pricing_version": 1, "points": cost, "rate_per_second": RATES[body.payload["resolution"]]}
+
+    @app.post("/jobs")
+    def create_job(body: JobCreate, idempotency_key: str = Header(..., min_length=8, max_length=100), current: User = Depends(user), session: Session = Depends(db)):
+        cost = validate_payload(body.payload)
+        existing = session.scalar(select(CloudJob).where(CloudJob.user_id == current.id, CloudJob.request_key == idempotency_key))
+        if existing:
+            return public_job(existing)
+        balance = upstream.balance()
+        require_pool_coverage(session, balance)
+        wallet = session.scalar(select(Wallet).where(Wallet.user_id == current.id).with_for_update())
+        if wallet.available < cost:
+            raise HTTPException(409, "积分不足")
+        job_id = uid()
+        ref = f"payload-{job_id}.json"
+        path = config.object_dir / ref
+        path.write_text(json.dumps(body.payload, ensure_ascii=False), encoding="utf-8")
+        job = CloudJob(id=job_id, user_id=current.id, request_key=idempotency_key, payload_ref=ref,
+                       resolution=body.payload["resolution"], ratio=body.payload["ratio"], duration=body.payload["duration"],
+                       quoted_points=cost, status="queued")
+        wallet.available -= cost
+        wallet.reserved += cost
+        wallet_entry(session, current.id, "reserve", job_id, -cost, cost)
+        session.add(job)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            path.unlink(missing_ok=True)
+            existing = session.scalar(select(CloudJob).where(CloudJob.user_id == current.id, CloudJob.request_key == idempotency_key))
+            if existing:
+                return public_job(existing)
+            raise HTTPException(409, "任务提交冲突") from None
+        return public_job(job)
+
+    @app.get("/jobs")
+    def list_jobs(current: User = Depends(user), session: Session = Depends(db)):
+        return [public_job(x) for x in session.scalars(select(CloudJob).where(CloudJob.user_id == current.id).order_by(CloudJob.created_at.desc()).limit(100))]
+
+    @app.get("/jobs/{job_id}")
+    def get_job(job_id: str, current: User = Depends(user), session: Session = Depends(db)):
+        job = session.get(CloudJob, job_id)
+        if not job or (current.role != "admin" and job.user_id != current.id):
+            raise HTTPException(404, "任务不存在")
+        return public_job(job)
+
+    @app.post("/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str, current: User = Depends(user), session: Session = Depends(db)):
+        job = session.scalar(select(CloudJob).where(CloudJob.id == job_id, CloudJob.user_id == current.id).with_for_update())
+        if not job:
+            raise HTTPException(404, "任务不存在")
+        if job.status == "queued":
+            wallet = session.scalar(select(Wallet).where(Wallet.user_id == current.id).with_for_update())
+            wallet.available += job.quoted_points
+            wallet.reserved -= job.quoted_points
+            wallet_entry(session, current.id, "release", job.id, job.quoted_points, -job.quoted_points)
+            job.status = "cancelled"
+            session.commit()
+        elif job.status in {"running", "submitting"}:
+            job.status = "cancel_requested"
+            session.commit()
+        return public_job(job)
+
+    @app.post("/support/tickets")
+    def create_ticket(body: TicketCreate, current: User = Depends(user), session: Session = Depends(db)):
+        ticket = Ticket(id=uid(), user_id=current.id, subject=body.subject.strip(), status="open")
+        session.add(ticket)
+        session.commit()
+        return {"id": ticket.id, "subject": ticket.subject, "status": ticket.status}
+
+    @app.get("/support/tickets")
+    def list_tickets(current: User = Depends(user), session: Session = Depends(db)):
+        query = select(Ticket) if current.role == "admin" else select(Ticket).where(Ticket.user_id == current.id)
+        rows = session.scalars(query.order_by(Ticket.created_at.desc()).limit(100)).all()
+        return [{"id": x.id, "user_id": x.user_id, "user_name": session.get(User, x.user_id).name if current.role == "admin" else current.name,
+                 "subject": x.subject, "status": x.status, "created_at": x.created_at.isoformat()} for x in rows]
+
+    @app.get("/support/tickets/{ticket_id}/messages")
+    def list_messages(ticket_id: str, current: User = Depends(user), session: Session = Depends(db)):
+        ticket_for(session, ticket_id, current)
+        return [{"id": x.id, "sender_id": x.sender_id, "text": x.text, "has_image": bool(x.image_ref),
+                 "created_at": x.created_at.isoformat()} for x in session.scalars(select(Message).where(Message.ticket_id == ticket_id).order_by(Message.created_at).limit(200))]
+
+    @app.post("/support/tickets/{ticket_id}/messages")
+    async def send_message(ticket_id: str, text: str = Form(""), image: UploadFile | None = File(None),
+                           current: User = Depends(user), session: Session = Depends(db)):
+        ticket = ticket_for(session, ticket_id, current)
+        if ticket.status != "open":
+            raise HTTPException(409, "会话已关闭")
+        text = text.strip()
+        if len(text) > 2000 or (not text and not image):
+            raise HTTPException(422, "消息内容无效")
+        ref = None
+        if image:
+            if image.content_type not in {"image/png", "image/jpeg", "image/webp"}:
+                raise HTTPException(415, "仅支持 PNG、JPEG、WebP")
+            data = await image.read(5 * 1024 * 1024 + 1)
+            if len(data) > 5 * 1024 * 1024:
+                raise HTTPException(413, "图片超过 5 MiB")
+            from io import BytesIO
+            try:
+                with Image.open(BytesIO(data)) as im:
+                    im.verify()
+            except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
+                raise HTTPException(422, "图片文件无效") from None
+            ref = f"support-{uid()}"
+            (config.object_dir / ref).write_bytes(data)
+        msg = Message(id=uid(), ticket_id=ticket_id, sender_id=current.id, text=text, image_ref=ref)
+        session.add(msg)
+        session.commit()
+        return {"id": msg.id, "text": msg.text, "has_image": bool(ref), "created_at": msg.created_at.isoformat()}
+
+    @app.get("/support/messages/{message_id}/image")
+    def message_image(message_id: str, current: User = Depends(user), session: Session = Depends(db)):
+        msg = session.get(Message, message_id)
+        if not msg or not msg.image_ref:
+            raise HTTPException(404, "图片不存在")
+        ticket_for(session, msg.ticket_id, current)
+        return FileResponse(config.object_dir / msg.image_ref, headers={"Cache-Control": "private, no-store"})
+
+    @app.post("/admin/support/tickets/{ticket_id}/close")
+    def close_ticket(ticket_id: str, current: User = Depends(admin), session: Session = Depends(db)):
+        ticket = ticket_for(session, ticket_id, current)
+        ticket.status = "closed"
+        session.add(Audit(id=uid(), admin_id=current.id, action="close_ticket", target_id=ticket_id, detail={}))
+        session.commit()
+        return {"id": ticket.id, "status": ticket.status}
+
+    @app.websocket("/realtime")
+    async def realtime(ws: WebSocket):
+        await ws.accept()
+        try:
+            first = await asyncio.wait_for(ws.receive_json(), timeout=5)
+            user_id = decode_access(str(first.get("access_token", "")), config.jwt_secret)
+            last = ""
+            while True:
+                with factory() as session:
+                    current = session.get(User, user_id)
+                    if not current or not current.active:
+                        await ws.close(code=4401)
+                        return
+                    if current.role == "admin":
+                        pending = session.scalar(select(func.count()).select_from(RechargeOrder).where(RechargeOrder.status == "pending_review"))
+                        messages = session.scalar(select(func.count()).select_from(Message))
+                        snapshot = f"{pending}:{messages}"
+                    else:
+                        wallet = session.get(Wallet, current.id)
+                        order_count = session.scalar(select(func.count()).select_from(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.status == "unpaid"))
+                        snapshot = f"{wallet.available}:{wallet.reserved}:{order_count}"
+                if snapshot != last:
+                    await ws.send_json({"kind": "sync", "snapshot": snapshot})
+                    last = snapshot
+                await asyncio.sleep(2)
+        except (WebSocketDisconnect, asyncio.TimeoutError, Exception):
+            return
+
+    return app

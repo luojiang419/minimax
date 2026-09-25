@@ -1,0 +1,193 @@
+"""Run the real cloud UI and operator UI against a local cloud API."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import threading
+import time
+from uuid import uuid4
+
+import uvicorn
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / ".tmp/ui-test-deps"))
+from playwright.sync_api import sync_playwright
+from tests.test_cloud_h3_browser import BRIDGE
+
+from cloud_service.app import create_app
+from cloud_service.config import Config
+from cloud_service.db import User, Wallet
+from cloud_service.security import hash_password
+from cloud_service.upstream import Upstream
+
+
+class Handler(SimpleHTTPRequestHandler):
+    api_url = ""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        if self.path == "/desktop-workbench/src/index.html":
+            html = (ROOT / "desktop-workbench/src/index.html").read_text(encoding="utf-8")
+            extension = """<script>
+              const originalInvoke = window.__TAURI__.core.invoke;
+              window.__TAURI__.core.invoke = async (name, args={}) => {
+                if (name === 'platform_service_config') return {base_url: 'API_URL'};
+                if (name === 'platform_save_refresh_token') { sessionStorage.setItem('test-refresh',args.token); return; }
+                if (name === 'platform_load_refresh_token') return sessionStorage.getItem('test-refresh');
+                if (name === 'platform_clear_refresh_token') return sessionStorage.removeItem('test-refresh');
+                if (name === 'platform_save_login') { sessionStorage.setItem('test-login',JSON.stringify(args)); return; }
+                if (name === 'platform_load_login') return JSON.parse(sessionStorage.getItem('test-login')||'null');
+                if (name === 'platform_clear_login') return sessionStorage.removeItem('test-login');
+                return originalInvoke(name,args);
+              };
+            </script>""".replace("API_URL", self.api_url)
+            data = html.replace("<head>", "<head>" + BRIDGE + extension, 1).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        else:
+            super().do_GET()
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def main():
+    static = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=static.serve_forever, daemon=True).start()
+    api_port = free_port()
+    api_url = f"http://127.0.0.1:{api_port}"
+    Handler.api_url = api_url
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        config = Config(f"sqlite:///{(root/'cloud.db').as_posix()}", "secret" * 8, "", "mock", 10000,
+                        root / "objects", False, (f"http://127.0.0.1:{static.server_port}",), "", "", 587, "", "", "")
+        app = create_app(config, Upstream("", "mock", 10000))
+        with app.state.sessions() as session:
+            admin_id = str(uuid4())
+            session.add(User(id=admin_id, name="rootadmin", email="operator@example.com", password_hash=hash_password("operator-pass-123"), role="admin"))
+            session.add(Wallet(user_id=admin_id, available=0, reserved=0))
+            session.commit()
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=api_port, log_level="error", lifespan="off"))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        for _ in range(50):
+            if server.started:
+                break
+            time.sleep(.1)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel="msedge", headless=True)
+                context = browser.new_context(viewport={"width": 1365, "height": 900})
+                errors = []
+                context.add_init_script(f"""
+                  window.__TAURI__={{core:{{invoke:async(name,args={{}})=>{{
+                    if(name==='platform_service_config')return {{base_url:'{api_url}'}};
+                    if(name==='platform_save_refresh_token'){{sessionStorage.setItem('test-refresh',args.token);return}}
+                    if(name==='platform_load_refresh_token')return sessionStorage.getItem('test-refresh');
+                    if(name==='platform_clear_refresh_token')return sessionStorage.removeItem('test-refresh');
+                    if(name==='platform_save_login'){{sessionStorage.setItem('test-login',JSON.stringify(args));return}}
+                    if(name==='platform_load_login')return JSON.parse(sessionStorage.getItem('test-login')||'null');
+                    if(name==='platform_clear_login')return sessionStorage.removeItem('test-login');
+                    if(name==='operator_notify'){{window.__notifications=(window.__notifications||0)+1;return}}
+                  }}}}}};
+                """)
+                client = context.new_page()
+                client.on("pageerror", lambda error: errors.append(str(error)))
+                static_url = f"http://127.0.0.1:{static.server_port}"
+                client.goto(static_url + "/desktop-workbench/src/cloud-mode/index.html")
+                client.get_by_role("button", name="注册账号").click()
+                client.locator('input[name="username"]').fill("云端测试")
+                client.locator('input[name="email"]').fill("user@example.com")
+                client.locator('input[name="password"]').fill("1234")
+                client.get_by_role("button", name="创建账号").click()
+                client.get_by_role("button", name="忘记密码？").click()
+                client.locator('input[name="username"]').fill("云端测试")
+                client.locator('input[name="email"]').fill("user@example.com")
+                client.get_by_role("button", name="发送重置验证码").click()
+                client.get_by_text("验证码已发送至", exact=False).wait_for()
+                code = client.locator('#toast').inner_text().split("：")[-1]
+                client.locator('input[name="code"]').fill(code)
+                client.locator('input[name="password"]').fill("5678")
+                client.locator('#resetComplete button[type="submit"]').click()
+                client.locator('input[name="username"]').fill("云端测试")
+                client.locator('input[name="password"]').fill("5678")
+                client.get_by_role("button", name="登录云端").click()
+                client.get_by_role("heading", name="云端概览").wait_for()
+                client.locator('[data-action="recharge"]').first.click()
+                client.locator('[data-action="submit-order"]').click()
+                client.get_by_role("heading", name="充值记录").wait_for()
+                operator = context.new_page()
+                operator.on("pageerror", lambda error: errors.append(str(error)))
+                operator.goto(static_url + "/cloud-operator/src/index.html")
+                operator.locator('input[name="server"]').fill(api_url)
+                operator.locator('input[name="username"]').fill("rootadmin")
+                operator.locator('input[name="password"]').fill("operator-pass-123")
+                operator.get_by_role("button", name="登录管理端").click()
+                operator.get_by_role("heading", name="运营总览").wait_for()
+                operator.screenshot(path=str(ROOT / ".tmp/operator-real.png"), full_page=True)
+                operator.locator('[data-confirm]').first.click()
+                operator.locator('#paymentReference').fill("WX-TEST-00001")
+                operator.locator('[data-confirm-submit]').click()
+                client.locator('[data-page="overview"]').first.click()
+                client.wait_for_function("document.querySelector('.balance-card .value')?.textContent.includes('500')")
+                client.screenshot(path=str(ROOT / ".tmp/cloud-client-real.png"), full_page=True)
+                client.locator('[data-action="support"]').click()
+                client.locator('#chatText').evaluate("""async el => {
+                  const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;
+                  canvas.getContext('2d').fillRect(0,0,8,8);
+                  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+                  const data=new DataTransfer();
+                  data.items.add(new File([blob],'error.png',{type:'image/png'}));
+                  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true}));
+                }""")
+                client.locator('#pastePreview').get_by_text("已粘贴截图", exact=False).wait_for()
+                client.locator('#chatText').fill("联调客服消息")
+                client.locator('[data-action="send-chat"]').click()
+                operator.wait_for_function("window.__notifications >= 1")
+                operator.locator('#dock [data-page="support"]').click()
+                operator.get_by_text("联调客服消息").wait_for()
+                operator.locator('img[alt="故障截图"]').wait_for()
+                operator.locator('#replyText').fill("已经收到")
+                operator.locator('[data-action="reply"]').click()
+                client.get_by_text("已经收到").wait_for()
+                host = context.new_page()
+                host.on("pageerror", lambda error: errors.append(str(error)))
+                host.goto(static_url + "/desktop-workbench/src/index.html")
+                host.locator('[data-run-mode="cloud"]').click()
+                frame = host.frame_locator('.platform-shell')
+                frame.locator('input[name="username"]').fill("云端测试")
+                frame.locator('input[name="password"]').fill("5678")
+                frame.get_by_role("button", name="登录云端").click()
+                frame.get_by_role("heading", name="云端概览").wait_for()
+                frame.get_by_role("button", name="开始视频生成").click()
+                host.locator('.platform-shell').wait_for(state='hidden')
+                assert host.locator('.resolution-select option').count() == 30
+                host.locator('.resolution-select').select_option('1080P|16:9')
+                host.locator('.duration-input').fill('6')
+                host.locator('.duration-input').dispatch_event('input')
+                host.locator('.platform-cost-estimate').get_by_text('228', exact=False).wait_for()
+                assert not errors, errors
+                print("PASS: real cloud UI registration/reset/login/order/review/chat/operator/workbench mode")
+                browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+            static.shutdown()
+            app.state.sessions.kw["bind"].dispose()
+
+
+if __name__ == "__main__":
+    main()

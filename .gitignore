@@ -13,7 +13,11 @@ outputs/
 **/config/control-panel-settings.json
 config/clone-settings.json
 config/compshare-h3.json
+config/platform-cloud.json
+config/platform-cloud-session.json
+config/platform-cloud-login.json
 config/workbench-web-cache-version.txt
+data/cloud-service-objects/
 *.sqlite3
 *.sqlite3-*
 *.db
@@ -28,11 +32,14 @@ runtime/clone-depth-downloads/
 runtime/clone-depth-install.lock
 control-panel/node_modules/
 desktop-workbench/node_modules/
+cloud-operator/node_modules/
 
 # Build outputs
 control-panel/src-tauri/target/
 desktop-workbench/src-tauri/target/
 desktop-workbench/src-tauri/gen/
+cloud-operator/src-tauri/target/
+cloud-operator/src-tauri/gen/
 android-app/.gradle/
 android-app/**/build/
 release/
@@ -48,6 +55,7 @@ backup/**/*.aab
 .env
 .env.*
 !.env.example
+/服务器.md
 *.pem
 *.p12
 *.pfx

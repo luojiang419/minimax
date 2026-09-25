@@ -1,0 +1,63 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: minimax_cloud
+      POSTGRES_USER: minimax_cloud
+      POSTGRES_PASSWORD: ${CLOUD_POSTGRES_PASSWORD:?set CLOUD_POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U minimax_cloud -d minimax_cloud"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ../../cloud_service
+      network: host
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: ${CLOUD_ENV_FILE:-.env}
+    environment:
+      CLOUD_DATABASE_URL: postgresql+psycopg://minimax_cloud:${CLOUD_POSTGRES_PASSWORD}@db:5432/minimax_cloud
+      CLOUD_OBJECT_DIR: /srv/private
+      CLOUD_WECHAT_QR: /run/payment/wechat.png
+      CLOUD_ALIPAY_QR: /run/payment/alipay.png
+    volumes:
+      - cloud_objects:/srv/private
+      - ./payment:/run/payment:ro
+    ports:
+      - "127.0.0.1:8787:8787"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: ../../cloud_service
+      network: host
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: ${CLOUD_ENV_FILE:-.env}
+    environment:
+      CLOUD_DATABASE_URL: postgresql+psycopg://minimax_cloud:${CLOUD_POSTGRES_PASSWORD}@db:5432/minimax_cloud
+      CLOUD_OBJECT_DIR: /srv/private
+      CLOUD_WECHAT_QR: /run/payment/wechat.png
+      CLOUD_ALIPAY_QR: /run/payment/alipay.png
+    volumes:
+      - cloud_objects:/srv/private
+      - ./payment:/run/payment:ro
+    command: ["python", "-m", "cloud_service.worker"]
+
+volumes:
+  postgres_data:
+  cloud_objects:

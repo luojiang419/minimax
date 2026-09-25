@@ -118,6 +118,10 @@ function syncPlatformShell() {
   });
 }
 
+qs('.platform-shell').addEventListener('load', () => {
+  qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:localStorage.getItem('minimax-theme') || 'night'}, '*');
+});
+
 async function setRunMode(mode) {
   if (mode === 'node') {
     const address = savedNodeAddress();
@@ -173,6 +177,7 @@ window.addEventListener('message', event => {
   if (event.data?.type === 'platform-open' && ['workbench','clone','works'].includes(event.data.page)) showPage(event.data.page);
   if (event.data?.type === 'platform-balance' && Number.isFinite(Number(event.data.available))) updateCloudPointBadges(`积分 ${Number(event.data.available).toLocaleString()}`);
   if (event.data?.type === 'platform-logout') { updateCloudPointBadges('请登录查看积分'); runtime.taskSignature = ''; loadTasks().catch(() => {}); }
+  if (event.data?.type === 'platform-theme-change' && ['night','ivory','pure'].includes(event.data.theme)) setTheme(event.data.theme);
 });
 
 const worksRequest = new LatestRequest();
@@ -210,6 +215,7 @@ function setTheme(name) {
   root.classList.toggle("theme-pure", name === "pure");
   qsa(".theme-choice button").forEach((button) => button.classList.toggle("active", button.dataset.themeName === name));
   localStorage.setItem("minimax-theme", name);
+  qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:name}, '*');
 }
 
 async function connectCloneFrame() {

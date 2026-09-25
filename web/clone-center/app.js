@@ -970,6 +970,105 @@ function showResultInPreview(job, videoPath = job.result.video) {
   resultVideo.play().catch(() => {});
   renderQueue();
 }
+// Adapted from SHIYIN-AI's depth-video synchronized playback and Atlas split/wipe comparison.
+const compareDialog = $("videoCompareDialog");
+const compareSource = $("videoCompareSource");
+const compareResult = $("videoCompareResult");
+const compareSeek = $("videoCompareSeek");
+let compareSeeking = false;
+function compareTime(seconds) {
+  const value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
+}
+function syncCompareFrame() {
+  const duration = Number.isFinite(compareResult.duration) ? compareResult.duration : 0;
+  if (!compareSeeking) compareSeek.value = duration ? Math.round(compareResult.currentTime / duration * 1000) : 0;
+  $("videoCompareTime").textContent = `${compareTime(compareResult.currentTime)} / ${compareTime(duration)}`;
+  if (compareSource.readyState && Math.abs(compareSource.currentTime - compareResult.currentTime) > 0.12) {
+    compareSource.currentTime = Math.min(compareResult.currentTime, compareSource.duration || compareResult.currentTime);
+  }
+}
+function setCompareMode(mode) {
+  const wipe = mode === "wipe";
+  $("videoCompareStage").classList.toggle("wipe", wipe);
+  $("videoCompareWipe").hidden = !wipe;
+  $("videoCompareDivider").hidden = !wipe;
+  compareDialog.querySelectorAll("[data-compare-mode]").forEach(button => {
+    button.classList.toggle("active", button.dataset.compareMode === mode);
+    button.setAttribute("aria-pressed", String(button.dataset.compareMode === mode));
+  });
+}
+function applyCompareWipe() {
+  const split = Number($("videoCompareWipe").value);
+  $("videoCompareStage").style.setProperty("--compare-split", `${split}%`);
+}
+function closeVideoCompare() {
+  compareResult.pause();
+  compareSource.pause();
+  compareResult.removeAttribute("src");
+  compareSource.removeAttribute("src");
+  compareResult.load();
+  compareSource.load();
+  if (compareDialog.open) compareDialog.close();
+}
+function openVideoCompare(job) {
+  if (!job.result?.video || !job.request?.depth_id) {
+    toast("原参考视频或生成视频不可用，无法对比");
+    return;
+  }
+  closeVideoCompare();
+  resultVideo.pause();
+  compareSource.src = `${API}/api/clone/tasks/${encodeURIComponent(job.request.depth_id)}/source`;
+  compareSource.muted = true;
+  compareResult.src = resultUrl(job, job.result.original_video || job.result.video);
+  $("videoCompareTitle").textContent = `复刻 ${job.id.slice(0, 6)} · ${job.request.source_name || "参考视频"}`;
+  compareSeek.value = 0;
+  $("videoCompareWipe").value = 50;
+  applyCompareWipe();
+  setCompareMode("split");
+  $("videoComparePlay").textContent = "播放";
+  $("videoComparePlay").setAttribute("aria-label", "播放");
+  syncCompareFrame();
+  compareDialog.showModal();
+  $("videoComparePlay").focus();
+}
+function toggleVideoCompare() {
+  if (compareResult.paused) {
+    compareSource.currentTime = Math.min(compareResult.currentTime, compareSource.duration || compareResult.currentTime);
+    compareResult.play().catch(() => {});
+    compareSource.play().catch(() => {});
+  } else {
+    compareResult.pause();
+    compareSource.pause();
+  }
+}
+compareDialog.querySelectorAll("[data-compare-mode]").forEach(button => button.addEventListener("click", () => setCompareMode(button.dataset.compareMode)));
+$("videoCompareWipe").addEventListener("input", applyCompareWipe);
+$("videoComparePlay").addEventListener("click", toggleVideoCompare);
+$("closeVideoCompare").addEventListener("click", closeVideoCompare);
+compareDialog.addEventListener("close", closeVideoCompare);
+compareDialog.addEventListener("click", event => { if (event.target === compareDialog) closeVideoCompare(); });
+compareDialog.addEventListener("keydown", event => {
+  if (event.code !== "Space" || event.repeat || event.target.matches("input, [data-compare-mode], #closeVideoCompare")) return;
+  event.preventDefault();
+  toggleVideoCompare();
+});
+compareSeek.addEventListener("pointerdown", () => { compareSeeking = true; });
+compareSeek.addEventListener("input", () => {
+  const duration = compareResult.duration || compareSource.duration || 0;
+  const target = duration * Number(compareSeek.value) / 1000;
+  compareResult.currentTime = target;
+  compareSource.currentTime = Math.min(target, compareSource.duration || target);
+  syncCompareFrame();
+});
+compareSeek.addEventListener("change", () => { compareSeeking = false; syncCompareFrame(); });
+compareResult.addEventListener("timeupdate", syncCompareFrame);
+compareResult.addEventListener("durationchange", syncCompareFrame);
+compareResult.addEventListener("play", () => { $("videoComparePlay").textContent = "暂停"; $("videoComparePlay").setAttribute("aria-label", "暂停"); });
+compareResult.addEventListener("pause", () => { compareSource.pause(); $("videoComparePlay").textContent = "播放"; $("videoComparePlay").setAttribute("aria-label", "播放"); });
+compareResult.addEventListener("ended", () => compareSource.pause());
+compareSource.addEventListener("error", () => toast("原参考视频无法加载，请检查任务素材"));
+compareResult.addEventListener("error", () => toast("生成视频无法加载，请检查任务文件"));
 $("resultTab").onclick = () => {
   const job = [...state.jobs, ...cloudJobs].find((item) => item.id === state.previewJobId);
   if (job?.result?.video) showResultInPreview(job);
@@ -1198,9 +1297,12 @@ function renderQueue() {
     if (completed) {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-label", `在中央区域播放复刻 ${job.id.slice(0, 6)}`);
+      card.setAttribute("aria-label", `播放复刻 ${job.id.slice(0, 6)}，双击打开视频对比`);
       card.addEventListener("click", (event) => {
         if (!event.target.closest("button")) showResultInPreview(job);
+      });
+      card.addEventListener("dblclick", (event) => {
+        if (!event.target.closest("button")) openVideoCompare(job);
       });
       card.addEventListener("keydown", (event) => {
         if (event.target === card && ["Enter", " "].includes(event.key)) {
@@ -1247,16 +1349,12 @@ function renderQueue() {
     source.textContent = request.source_name || "参考视频";
     const meta = document.createElement("small");
     meta.textContent = job.cloud
-      ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.ratio || "未知画幅"} · ${job.duration || "?"}秒 · ${(request.people || []).length}人`
-      : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人 · ${job.result?.upscaled_video ? "2×超分" : "原分辨率"}`;
-    if (request.reference_summary?.length) {
-      const multi = request.reference_summary.filter((kind) => kind === "same_person_multiview").length;
-      const count = (request.people || []).reduce((sum, person) => sum + (person.prepared_images?.length || 0), 0);
-      meta.textContent += ` · ${multi ? `已识别${multi}张同人多视图` : "单人图已识别"} → ${count}张引用`;
-    }
+      ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
+      : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
     copy.append(head, source, meta);
+    let variants = null;
     if (completed) {
-      const variants = document.createElement('div');
+      variants = document.createElement('div');
       variants.className = 'job-variants';
       const original = document.createElement('button');
       original.type = 'button'; original.textContent = '原片';
@@ -1269,23 +1367,17 @@ function renderQueue() {
         variants.append(upscaled);
       } else if (job.upscaleStatus === 'running' || (job.cloud && request.upscale && !job.upscaleStatus)) {
         const pending = document.createElement('span'); pending.textContent = '超分生成中…'; variants.append(pending);
-      } else if (job.upscaleStatus === 'failed') {
-        const failed = document.createElement('span'); failed.textContent = '超分失败，可重试'; variants.append(failed);
+      } else {
+        const create = document.createElement('button');
+        create.type = 'button'; create.textContent = job.upscaleStatus === 'failed' ? '重试 2× 超分' : '生成 2× 超分';
+        create.addEventListener('click', async event => {
+          event.stopPropagation();
+          create.disabled = true;
+          try { await requestCloneUpscale(job); toast('已提交超分处理'); }
+          catch (error) { toast(error.message); create.disabled = false; }
+        });
+        variants.append(create);
       }
-      copy.append(variants);
-    }
-    if (request.supplement) {
-      const details = document.createElement("details");
-      const title = document.createElement("summary");
-      const content = document.createElement("p");
-      const plan = job.supplement_plan || request.supplement_plan;
-      title.textContent = "本次补充需求 · " + (plan ? "已合并" : job.status === "error" ? "未完成" : "待处理");
-      const target = request.supplement.target || {};
-      content.textContent = (target.kind === "subject" ? `人物 ${target.subject_index}（轨迹 ${target.track_id}）` : "按文字指定对象")
-        + "：" + request.supplement.text + (plan ? "\n" + plan.directives.map(d => d.instruction_en).join("\n") : "");
-      details.append(title, content);
-      details.addEventListener("click", event => event.stopPropagation());
-      copy.append(details);
     }
     let progressBar = null;
     if (["queued", "running"].includes(job.status)) {
@@ -1307,6 +1399,7 @@ function renderQueue() {
       openTaskMenu(job, action);
     });
     card.append(thumbnail, copy, action);
+    if (variants) card.append(variants);
     queue.append(card);
     queueCards.set(job.id, { card, progressBar });
   }
@@ -1402,6 +1495,7 @@ function openTaskMenu(job, trigger) {
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { if (job.cloud) window.parent.postMessage({type:'clone-cloud-cancel',taskId:job.id},'*'); else await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
       : { label: "重新生成", run: () => restoreGeneration(job) },
+    { label: "对比视频", disabled: !job.result?.video || !job.request?.depth_id, run: () => openVideoCompare(job) },
   ];
   for (const item of actions) {
     const button = document.createElement("button");
@@ -1432,7 +1526,7 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape") cl
 document.addEventListener("keydown", (event) => {
   const target = event.target;
   const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
-  if (event.code !== "Space" || event.repeat || editing || resultVideo.hidden || !state.previewJobId) return;
+  if (event.code !== "Space" || event.repeat || editing || compareDialog.open || resultVideo.hidden || !state.previewJobId) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   toggleResultPlayback();

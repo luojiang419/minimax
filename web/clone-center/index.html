@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.89" />
+    <link rel="stylesheet" href="style.css?v=0.4.92-compare" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -388,6 +388,27 @@
       </div>
       <pre id="taskSnapshot"></pre>
     </dialog>
+    <dialog id="videoCompareDialog" class="video-compare-dialog" aria-label="原视频与生成视频对比">
+      <div class="video-compare-head">
+        <div><strong>视频对比</strong><small id="videoCompareTitle"></small></div>
+        <div class="video-compare-modes" role="group" aria-label="对比模式">
+          <button type="button" data-compare-mode="split" class="active">双屏联动</button>
+          <button type="button" data-compare-mode="wipe">划像对比</button>
+        </div>
+        <button id="closeVideoCompare" type="button" class="quiet" aria-label="关闭视频对比">关闭</button>
+      </div>
+      <div id="videoCompareStage" class="video-compare-stage">
+        <div class="video-compare-pane source"><video id="videoCompareSource" preload="metadata" playsinline></video><span>原视频</span></div>
+        <div class="video-compare-pane result"><video id="videoCompareResult" preload="metadata" playsinline></video><span>生成视频</span></div>
+        <div id="videoCompareDivider" class="video-compare-divider" hidden aria-hidden="true"><span>‹ ›</span></div>
+        <input id="videoCompareWipe" class="video-compare-wipe" type="range" min="0" max="100" value="50" aria-label="划像分割位置" hidden />
+      </div>
+      <div class="video-compare-controls">
+        <button id="videoComparePlay" type="button" aria-label="播放">播放</button>
+        <input id="videoCompareSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
+        <span id="videoCompareTime">0:00 / 0:00</span>
+      </div>
+    </dialog>
     <dialog id="cloudPlanDialog" class="cloud-plan-dialog">
       <div class="dialoghead"><h2>确认优云引用规划</h2><button id="cloudPlanCancelTop" class="quiet" type="button">关闭</button></div>
       <p>确认素材编号和最终提示词后才会提交付费生成。</p>
@@ -399,6 +420,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.89"></script>
+    <script type="module" src="app.js?v=0.4.92-compare"></script>
   </body>
 </html>

@@ -11,7 +11,7 @@ function boot(settings = {}, storage = new Map()) {
   function element() {
     const classes = new Set();
     return {
-      value: "", checked: false, hidden: true, style: {}, dataset: {}, listeners: {},
+      value: "", checked: false, hidden: true, style: {setProperty() {}}, dataset: {}, listeners: {},
       classList: {
         add(name) { classes.add(name); },
         remove(name) { classes.delete(name); },
@@ -27,11 +27,13 @@ function boot(settings = {}, storage = new Map()) {
       getBoundingClientRect() { return {right: 300, bottom: 100, width: 150, height: 120}; },
       addEventListener(name, fn) { this.listeners[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
+      removeAttribute(name) { delete this[name]; },
       getAttribute(name) { return this[name] ?? null; },
       pause() {},
+      load() {}, focus() {},
       play() { return Promise.resolve(); },
-      showModal() { this.hidden = false; },
-      close() { this.hidden = true; },
+      showModal() { this.hidden = false; this.open = true; },
+      close() { this.hidden = true; this.open = false; },
     };
   }
   const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map((m) => [m[1], element()]));
@@ -156,12 +158,27 @@ test("清理异常从独立接口移除异常任务并显示数量", async () =>
   assert.equal(ui.elements.get("toast").textContent, "没有可清理的异常任务");
 });
 
-test("任务卡展示同人多视图识别与实际引用数", async () => {
+test("任务卡隐藏识别摘要与补充需求，保留简洁信息", async () => {
   const ui = boot();
   await new Promise(setImmediate);
-  ui.setTask({kind: "generate", request: {people: [{prepared_images: ["front", "side", "back"]}], reference_summary: ["same_person_multiview"]}});
+  ui.setTask({kind: "generate", request: {people: [{prepared_images: ["front", "side", "back"]}], reference_summary: ["same_person_multiview"], supplement: {text: "替换人物"}}});
   await vm.runInContext("poll()", ui.context);
-  assert.ok(ui.created.some((item) => item.tagName === "small" && item.textContent.includes("已识别1张同人多视图 → 3张引用")));
+  const text = ui.created.map(item => item.textContent || "").join(" ");
+  assert.doesNotMatch(text, /已识别|本次补充需求|原分辨率/);
+});
+
+test("完成任务可用裁剪参考视频打开双屏及划像对比", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext('openVideoCompare({id:"compare-job",request:{depth_id:"depth-test",source_name:"参考片"},result:{video:"/outputs/generated.mp4"}})', ui.context);
+  assert.equal(ui.elements.get("videoCompareSource").src, "http://127.0.0.1:7860/api/clone/tasks/depth-test/source");
+  assert.equal(ui.elements.get("videoCompareResult").src, "http://127.0.0.1:7860/outputs/generated.mp4");
+  assert.equal(ui.elements.get("videoCompareDialog").hidden, false);
+  vm.runInContext('setCompareMode("wipe")', ui.context);
+  assert.equal(ui.elements.get("videoCompareStage").classList.contains("wipe"), true);
+  assert.equal(ui.elements.get("videoCompareWipe").hidden, false);
+  vm.runInContext('closeVideoCompare()', ui.context);
+  assert.equal(ui.elements.get("videoCompareDialog").hidden, true);
 });
 
 test("模型设置从服务恢复，保存后提交任务使用独立Base快照", async () => {
@@ -256,8 +273,8 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
       request: {people: [{}]}, message: "预计剩余 60 秒",
     }],
   }});
-  assert.equal(ui.elements.get("parametersToggle").disabled, true);
-  assert.equal(ui.elements.get("generationParameters").hidden, true);
+  assert.equal(ui.elements.get("steps").disabled, true);
+  assert.equal(ui.elements.get("seed").disabled, true);
   assert.equal(vm.runInContext('cloudJobs[0].id', ui.context), "cloud-clone");
   assert.equal(String(ui.elements.get("queueCount").textContent), "1");
   assert.equal(ui.elements.get("queuePanel").hidden, false);
@@ -314,7 +331,7 @@ test("克隆任务无超分时可补生成，处理中防重复，完成后提�
   await vm.runInContext("poll()", ui.context);
   const menuButtons = () => {
     vm.runInContext("openTaskMenu(generationJobs()[0], {getAttribute:()=> 'false', setAttribute(){}, getBoundingClientRect:()=>({right:300,bottom:100})})", ui.context);
-    return ui.created.filter(item => item.tagName === "button").slice(-4);
+    return ui.created.filter(item => item.tagName === "button").slice(-5);
   };
   let buttons = menuButtons();
   assert.equal(buttons[2].textContent, "生成超分视频");

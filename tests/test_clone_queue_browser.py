@@ -2,6 +2,7 @@
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import sys
 import threading
 
@@ -18,6 +19,26 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/parent-compare":
+            html = """<!doctype html><meta charset="utf-8">
+<iframe src="/clone-center/index.html" style="width:1280px;height:850px"></iframe>
+<script>
+window.addEventListener('message', event => {
+  if (event.data?.type !== 'clone-ready') return;
+  event.source.postMessage({type:'cloud-h3-state',engine:'compshare_h3',jobs:[{
+    id:'compare-task',kind:'generate',cloud:true,created_at:1790181293,status:'done',percent:100,
+    resolution:'480P',duration:5,
+    request:{source_name:'帐篷参考片.mp4',depth_id:'depth-compare',people:[{}],supplement:{text:'替换人物'},reference_summary:['same_person_multiview']},
+    result:{video:'/clone-center/assets/test-video.mp4'}
+  }]}, '*');
+});
+</script>""".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
         if self.path == "/parent-progress":
             html = """<!doctype html><meta charset="utf-8">
 <iframe src="/clone-center/index.html" style="width:1280px;height:850px"></iframe>
@@ -84,13 +105,14 @@ def test_recent_cloud_clone_is_first():
                         "request": {"source_name": f"本地源片{index}", "people": [{}]},
                     } for index in range(21)], "paused": False})
 
-            page.route("http://127.0.0.1:7860/api/clone/**", clone_api)
+            page.route("**/api/clone/**", clone_api)
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
             frame.locator("#queue .job").first.wait_for()
+            page.wait_for_function("document.querySelector('iframe')?.contentDocument?.querySelector('#queueCount')?.textContent === '22'")
             assert frame.locator("#queueCount").inner_text() == "22"
             assert frame.locator("#queue .job").first.locator("strong").first.inner_text() == "复刻 01a0cf"
-            assert "2K · 3:4 · 7秒" in frame.locator("#queue .job").first.inner_text()
+            assert "优云智算 H3 · 2K · 7秒" in frame.locator("#queue .job").first.inner_text()
             assert frame.locator("#queuePanel").is_visible()
             assert frame.locator("#parametersToggle").is_enabled()
             frame.locator("#parametersToggle").click()
@@ -110,7 +132,7 @@ def test_cloud_progress_card_opens_elapsed_animation():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel="msedge", headless=True)
             page = browser.new_page(viewport={"width": 1300, "height": 900})
-            page.route("http://127.0.0.1:7860/api/clone/**", lambda route: route.fulfill(json={"items": [], "paused": False}))
+            page.route("**/api/clone/**", lambda route: route.fulfill(json={"items": [], "paused": False}))
             page.goto(f"http://127.0.0.1:{server.server_port}/parent-progress")
             frame = page.frame_locator("iframe")
             card = frame.locator("#queue .job").first
@@ -122,6 +144,56 @@ def test_cloud_progress_card_opens_elapsed_animation():
             page.evaluate("window.cloudJob.status='done'; window.cloudJob.result={video:'https://example.com/clone.mp4'}; window.sendCloudJob()")
             frame.locator("#resultVideo").wait_for(state="visible")
             assert frame.locator(".processing").is_hidden()
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_finished_card_opens_split_and_wipe_comparison():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1300, "height": 900})
+            video = (ROOT / "tests/fixtures/mock-upstream-video.mp4").read_bytes()
+            def route_clone(request):
+                if request.request.url.endswith("/source"):
+                    request.fulfill(body=video, content_type="video/mp4")
+                elif "/config" in request.request.url:
+                    request.fulfill(json={"resolutions": ["0.2MP 16:9 - 608x352"], "settings": {"depth_mode": "portrait", "depth_model": "small", "upscale": False, "steps": 12, "seed": ""}, "models": {}, "depth_models": []})
+                else:
+                    request.fulfill(json={"items": [], "paused": False})
+            page.route("**/api/clone/**", route_clone)
+            page.route("**/clone-center/assets/test-video.mp4", lambda route: route.fulfill(body=video, content_type="video/mp4"))
+            page.goto(f"http://127.0.0.1:{server.server_port}/parent-compare")
+            frame = page.frame_locator("iframe")
+            card = frame.locator("#queue .job").first
+            card.wait_for()
+            assert "本次补充需求" not in card.inner_text()
+            assert "已识别" not in card.inner_text()
+            assert "原分辨率" not in card.inner_text()
+            assert card.get_by_role("button", name="生成 2× 超分").is_visible()
+            if os.getenv("CLONE_CARD_SCREENSHOT"):
+                page.screenshot(path=os.environ["CLONE_CARD_SCREENSHOT"])
+            card.dblclick(position={"x": 72, "y": 10})
+            dialog = frame.locator("#videoCompareDialog")
+            dialog.wait_for(state="visible")
+            if os.getenv("CLONE_COMPARE_SCREENSHOT"):
+                page.screenshot(path=os.environ["CLONE_COMPARE_SCREENSHOT"])
+            assert frame.locator("#videoCompareSource").get_attribute("src").endswith("/api/clone/tasks/depth-compare/source")
+            assert frame.locator("#videoCompareResult").get_attribute("src") == "/clone-center/assets/test-video.mp4"
+            dialog.get_by_role("button", name="播放", exact=True).click()
+            page.wait_for_function("[...document.querySelector('iframe').contentDocument.querySelectorAll('#videoCompareStage video')].every(video => video.readyState > 1 && !video.paused)")
+            dialog.get_by_role("button", name="暂停", exact=True).click()
+            dialog.get_by_role("button", name="划像对比").click()
+            assert "wipe" in frame.locator("#videoCompareStage").get_attribute("class")
+            frame.locator("#videoCompareWipe").fill("70")
+            assert frame.locator("#videoCompareStage").evaluate("node => node.style.getPropertyValue('--compare-split')") == "70%"
+            dialog.get_by_role("button", name="双屏联动").click()
+            assert "wipe" not in frame.locator("#videoCompareStage").get_attribute("class")
+            dialog.get_by_role("button", name="关闭视频对比").click()
+            assert dialog.is_hidden()
             browser.close()
     finally:
         server.shutdown()

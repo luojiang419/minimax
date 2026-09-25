@@ -130,15 +130,20 @@ def select_variant(manifest, gpus=None):
     if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"}:
         raise RuntimeError("自动运行时仅支持Windows x64，请部署当前系统的Python深度依赖")
     gpus = gpu_info() if gpus is None else gpus
+    allow_cpu = os.environ.get("MINIMAX_ALLOW_CPU_INFERENCE") == "1"
     for variant in sorted(manifest["variants"], key=lambda item: item["priority"], reverse=True):
         rule = variant["constraints"]
         if rule["accelerator"] == "cpu":
-            return variant
+            if allow_cpu:
+                return variant
+            continue
         minimum_driver = tuple(int(v) for v in rule["min_driver_version"].split("."))
         if any(rule["min_compute_capability"] <= gpu["capability"] <= rule.get("max_compute_capability", float("inf"))
                and gpu["memory"] >= rule["min_gpu_memory_bytes"] and gpu["driver"] >= minimum_driver for gpu in gpus):
             return variant
-    raise RuntimeError("没有兼容的深度运行时")
+    if gpus:
+        raise RuntimeError("检测到 NVIDIA 显卡，但显存、驱动版本或算力不满足现有 CUDA 深度运行时要求；请更新显卡驱动后重试，不会自动回退到 CPU")
+    raise RuntimeError("未检测到可用的 NVIDIA CUDA 显卡；请检查驱动和 nvidia-smi，深度推理不会自动回退到 CPU")
 
 
 def find_tool(root, name):
@@ -155,7 +160,10 @@ def source_runtime(root, needs_cuda=False):
         return None
     code = (f"import sys; sys.path.insert(0, {str(source.parent.parent)!r}); "
             "import torch,cv2,numpy; from video_depth_anything.video_depth import VideoDepthAnything; "
-            "print('CUDA_OK' if torch.cuda.is_available() and torch.ones(1,device='cuda').item()==1 else 'CPU_OK')")
+            "ok=torch.cuda.is_available(); "
+            "x=torch.ones((1,3,8,8),device='cuda') if ok else None; "
+            "y=torch.nn.Conv2d(3,3,3).cuda()(x) if ok else None; "
+            "print('CUDA_OK' if ok and y.is_cuda else 'CPU_OK')")
     try:
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, creationflags=FLAGS)
         if result.returncode or (needs_cuda and "CUDA_OK" not in result.stdout):
@@ -251,18 +259,19 @@ def prepare_depth(root, model="small", remove_background=False, emit=lambda *_: 
             emit(0, "等待另一个任务完成资源准备")
     try:
         manifest = json.loads((root / "scripts/clone-models.json").read_text(encoding="utf-8"))
+        runtime_manifest = json.loads((root / "scripts/clone-depth-runtime.json").read_text(encoding="utf-8"))
+        emit(0, "正在检查深度推理环境与 CUDA")
+        allow_cpu = os.environ.get("MINIMAX_ALLOW_CPU_INFERENCE") == "1"
+        runtime = source_runtime(root, needs_cuda=not allow_cpu)
+        variant = select_variant(runtime_manifest) if runtime is None and os.name == "nt" else None
+        if runtime is None and variant is None:
+            raise RuntimeError("当前 Python 无法执行 CUDA 深度推理，且此系统没有可用的自动运行时")
         names = [DEPTH_MODELS[model]["file"]] + ([MASK] if remove_background else [])
         for name in names:
             spec = manifest["models"]["depth/" + name]
             download_verified(spec["urls"], root / "models/clone/depth" / name, spec, emit, canceled)
-        runtime_manifest = json.loads((root / "scripts/clone-depth-runtime.json").read_text(encoding="utf-8"))
-        emit(0, "正在检查深度推理环境")
-        variant = select_variant(runtime_manifest) if os.name == "nt" else None
-        runtime = source_runtime(root, needs_cuda=bool(variant and variant["constraints"]["accelerator"] == "cuda"))
         check_canceled(canceled)
         if runtime is None:
-            if variant is None:
-                raise RuntimeError("当前Python缺少深度依赖，自动运行时仅支持Windows x64")
             installed = install_runtime(root, runtime_manifest, variant, emit, canceled)
             runtime = {"command": [sys.executable, "-I", "-S", "-X", "utf8", str(root / "tools/clone_depth/runtime_adapter.py"),
                                    str(installed / "runtime/video-depth-worker/_internal"), str(root / "tools/clone_depth/worker/main.py")],

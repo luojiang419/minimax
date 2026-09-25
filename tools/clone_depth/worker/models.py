@@ -294,7 +294,18 @@ def infer_depths(
 ) -> tuple[np.ndarray, dict[str, int]]:
     import torch
 
+    allow_cpu = os.environ.get("MINIMAX_ALLOW_CPU_INFERENCE") == "1"
+    if not torch.cuda.is_available() and not allow_cpu:
+        raise RuntimeError(
+            f"深度视频需要 NVIDIA CUDA，但当前 Python {sys.executable} 的 PyTorch {torch.__version__} "
+            f"(CUDA {torch.version.cuda or '未编译'}) 无法使用显卡；请检查驱动或重新安装魔塔深度运行时，不会自动回退到 CPU"
+        )
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda":
+        try:
+            torch.ones(1, device="cuda").sum().item()
+        except RuntimeError as error:
+            raise RuntimeError(f"深度视频 CUDA 运算预检失败：{error}") from error
     # GemDepth upstream applies stochastic pose masks even in eval mode. A fixed
     # seed keeps repeated parameter/model comparisons reproducible.
     np.random.seed(0)
@@ -330,6 +341,10 @@ def infer_depths(
         )
         emit(78, "模型推理完成，正在释放显存")
         statistics.update({
+            "device": device,
+            "torchVersion": torch.__version__,
+            "cudaVersion": torch.version.cuda or "",
+            "gpuName": torch.cuda.get_device_name(0) if device == "cuda" else "",
             "peakAllocatedBytes": int(torch.cuda.max_memory_allocated()) if device == "cuda" else 0,
             "peakReservedBytes": int(torch.cuda.max_memory_reserved()) if device == "cuda" else 0,
         })

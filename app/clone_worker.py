@@ -679,8 +679,18 @@ def upscale(task):
     import torch
     from spandrel import ModelLoader
 
+    allow_cpu = os.environ.get("MINIMAX_ALLOW_CPU_INFERENCE") == "1"
+    if not torch.cuda.is_available() and not allow_cpu:
+        raise RuntimeError(
+            f"超分需要 NVIDIA CUDA，但当前 Python {sys.executable} 的 PyTorch {torch.__version__} "
+            f"(CUDA {torch.version.cuda or '未编译'}) 无法使用显卡；请检查驱动或重新安装魔塔辅助运行时，不会自动回退到 CPU"
+        )
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
+        try:
+            torch.ones(1, device="cuda").sum().item()
+        except RuntimeError as error:
+            raise RuntimeError(f"超分 CUDA 运算预检失败：{error}") from error
         torch.cuda.reset_peak_memory_stats()
     model = (
         ModelLoader()
@@ -819,6 +829,9 @@ def upscale(task):
             "width": w * 2,
             "height": h * 2,
             "device": device,
+            "torch_version": torch.__version__,
+            "cuda_version": torch.version.cuda or "",
+            "gpu_name": torch.cuda.get_device_name(0) if device == "cuda" else "",
             "peak_allocated_bytes": torch.cuda.max_memory_allocated()
             if device == "cuda"
             else 0,

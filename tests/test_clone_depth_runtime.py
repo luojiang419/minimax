@@ -4,6 +4,7 @@ import hashlib
 import io
 import importlib.util
 import json
+import os
 import marshal
 import struct
 import tempfile
@@ -135,12 +136,17 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(InterruptedError):
                 unpack_dependencies(executable, root / "canceled", lambda: True)
 
-    def test_gpu_variants_and_cpu_fallback(self):
+    def test_gpu_variants_and_cpu_requires_explicit_opt_in(self):
         manifest = json.loads((ROOT / "scripts/clone-depth-runtime.json").read_text(encoding="utf-8"))
-        with patch.object(runtime.platform, "system", return_value="Windows"), patch.object(runtime.platform, "machine", return_value="AMD64"):
-            for capability, driver, expected in [(8.9, (580, 1), "cuda126"), (12.0, (580, 1), "cuda128"), (8.9, (550, 0), "cpu")]:
+        with patch.object(runtime.platform, "system", return_value="Windows"), patch.object(runtime.platform, "machine", return_value="AMD64"), patch.dict(os.environ, {"MINIMAX_ALLOW_CPU_INFERENCE": ""}):
+            for capability, driver, expected in [(7.5, (580, 1), "cuda126"), (8.6, (580, 1), "cuda126"), (8.9, (580, 1), "cuda126"), (12.0, (580, 1), "cuda128")]:
                 variant = runtime.select_variant(manifest, [{"capability": capability, "memory": 16 * 1024**3, "driver": driver}])
                 self.assertTrue(variant["id"].endswith(expected))
+            with self.assertRaisesRegex(RuntimeError, "驱动版本"):
+                runtime.select_variant(manifest, [{"capability": 8.9, "memory": 16 * 1024**3, "driver": (550, 0)}])
+            with self.assertRaisesRegex(RuntimeError, "未检测到"):
+                runtime.select_variant(manifest, [])
+        with patch.object(runtime.platform, "system", return_value="Windows"), patch.object(runtime.platform, "machine", return_value="AMD64"), patch.dict(os.environ, {"MINIMAX_ALLOW_CPU_INFERENCE": "1"}):
             self.assertTrue(runtime.select_variant(manifest, [])["id"].endswith("cpu"))
 
     def test_zip_traversal_is_rejected(self):

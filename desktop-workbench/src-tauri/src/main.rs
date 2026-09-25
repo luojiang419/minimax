@@ -1741,20 +1741,31 @@ async fn download_work(
     .map_err(|err| format!("下载任务异常结束：{err}"))?
 }
 
-fn auxiliary_python(root: &Path) -> Option<PathBuf> {
-    [root.join("runtime/python/python.exe"), root.join(".venv/Scripts/python.exe")]
-        .into_iter().find(|path| path.is_file())
+fn auxiliary_python_candidates(root: &Path) -> [(PathBuf, PathBuf); 2] {
+    [
+        (root.join("runtime/python/python.exe"), root.join("runtime/python/Lib/site-packages")),
+        (root.join(".venv/Scripts/python.exe"), root.join(".venv/Lib/site-packages")),
+    ]
+}
+
+fn auxiliary_cuda_python(root: &Path) -> Option<PathBuf> {
+    const PROBE: &str = "import torch; assert torch.cuda.is_available(); x=torch.ones((1,3,8,8),device='cuda'); y=torch.nn.Conv2d(3,3,3).cuda()(x); assert y.is_cuda; torch.cuda.synchronize()";
+    auxiliary_python_candidates(root)
+        .into_iter()
+        .filter(|(path, site)| path.is_file() && ["torch/__init__.py", "cv2/__init__.py", "spandrel/__init__.py"]
+            .iter().all(|name| site.join(name).is_file()))
+        .find(|(path, _)| Command::new(path).args(["-s", "-c", PROBE])
+            .current_dir(root).stdout(Stdio::null()).stderr(Stdio::null())
+            .status().is_ok_and(|status| status.success()))
+        .map(|(path, _)| path)
 }
 
 fn auxiliary_runtime_ready(root: &Path) -> bool {
-    let site_packages = if root.join("runtime/python/python.exe").is_file() {
-        root.join("runtime/python/Lib/site-packages")
-    } else {
-        root.join(".venv/Lib/site-packages")
-    };
-    auxiliary_python(root).is_some()
-        && ["torch/__init__.py", "cv2/__init__.py", "spandrel/__init__.py"]
-            .iter().all(|name| site_packages.join(name).is_file())
+    auxiliary_python_candidates(root)
+        .into_iter().any(|(python, site)| {
+            python.is_file() && ["torch/__init__.py", "cv2/__init__.py", "spandrel/__init__.py"]
+                .iter().all(|name| site.join(name).is_file())
+        })
         && root.join("scripts/clone-models.json").is_file()
         &&
         (root.join("runtime/ffmpeg/ffmpeg.exe").is_file() || Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok())
@@ -1762,12 +1773,16 @@ fn auxiliary_runtime_ready(root: &Path) -> bool {
 
 #[tauri::command]
 fn aux_runtime_available() -> bool {
-    project_root().ok().as_deref().is_some_and(auxiliary_runtime_ready)
+    project_root().ok().as_deref().is_some_and(|root| auxiliary_runtime_ready(root) && auxiliary_cuda_python(root).is_some())
 }
 
 fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
     let root = project_root()?;
-    if auxiliary_runtime_ready(&root) { return Ok(true); }
+    if auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root).is_some() { return Ok(true); }
+    if !Command::new("nvidia-smi").arg("-L").stdout(Stdio::null()).stderr(Stdio::null())
+        .status().is_ok_and(|status| status.success()) {
+        return Err("未检测到可用的 NVIDIA 显卡或驱动；辅助运行时不会使用 CPU 进行超分，请先安装显卡驱动".into());
+    }
     let installer = aux_runtime::prepare(&app)?;
     aux_runtime::trace("下载完成，准备启动辅助运行时安装器");
     let _ = app.emit("aux-runtime-progress", serde_json::json!({"phase": "installing"}));
@@ -1789,8 +1804,8 @@ fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
         aux_runtime::trace(&message);
         return Err(message);
     }
-    if !auxiliary_runtime_ready(&root) {
-        let message = format!("辅助运行时安装后仍缺少必要文件；日志：{}", log.display());
+    if !auxiliary_runtime_ready(&root) || auxiliary_cuda_python(&root).is_none() {
+        let message = format!("辅助运行时安装后 CUDA 运算预检未通过；请检查 NVIDIA 驱动和运行时版本；日志：{}", log.display());
         aux_runtime::trace(&message);
         return Err(message);
     }
@@ -1809,11 +1824,11 @@ async fn upscale_video(source_filename: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = project_root()?;
         if !auxiliary_runtime_ready(&root) { return Err("请先安装可选辅助运行时".to_string()); }
+        let python = auxiliary_cuda_python(&root).ok_or("辅助 Python 无法执行 CUDA 运算，请检查显卡驱动或重新安装魔塔辅助运行时；超分不会回退到 CPU")?;
         if Path::new(&source_filename).file_name().and_then(|name| name.to_str()) != Some(source_filename.as_str())
             || !source_filename.to_ascii_lowercase().ends_with(".mp4") {
             return Err("视频文件名无效".into());
         }
-        let python = auxiliary_python(&root).ok_or("Python 辅助运行时不可用")?;
         let mut command = Command::new(python);
         let ffmpeg = root.join("runtime/ffmpeg");
         if ffmpeg.is_dir() {

@@ -1,17 +1,36 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
+
+const DEFAULT_CLOUD_URL: &str = "https://115.231.35.105:8443";
 
 fn base_url() -> Result<String, String> {
     let path = super::project_root()?.join("config/platform-cloud.json");
+    configured_base_url(&path)
+}
+
+fn configured_base_url(path: &Path) -> Result<String, String> {
     let url = if path.exists() {
         let value: Value = serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
             .map_err(|_| "云服务配置无效".to_string())?;
         value["base_url"].as_str().unwrap_or("").trim_end_matches('/').to_string()
-    } else { "http://127.0.0.1:8787".into() };
+    } else { DEFAULT_CLOUD_URL.into() };
     if url.starts_with("https://") || url == "http://127.0.0.1:8787" {
         Ok(url)
     } else { Err("云服务地址必须使用 HTTPS，开发环境仅允许 127.0.0.1:8787".into()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{configured_base_url, DEFAULT_CLOUD_URL};
+
+    #[test]
+    fn missing_config_uses_production_cloud() {
+        let missing = std::env::temp_dir().join(format!("minimax-cloud-missing-{}.json", std::process::id()));
+        assert!(!missing.exists());
+        assert_eq!(configured_base_url(&missing).unwrap(), DEFAULT_CLOUD_URL);
+    }
 }
 
 fn token_path() -> Result<std::path::PathBuf, String> {

@@ -57,6 +57,7 @@ backup/**/*.aab
 .env.*
 !.env.example
 /服务器.md
+/DOC/KEY.txt
 *.pem
 *.p12
 *.pfx

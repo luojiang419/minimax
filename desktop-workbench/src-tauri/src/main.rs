@@ -1772,8 +1772,10 @@ fn auxiliary_runtime_ready(root: &Path) -> bool {
 }
 
 #[tauri::command]
-fn aux_runtime_available() -> bool {
-    project_root().ok().as_deref().is_some_and(|root| auxiliary_runtime_ready(root) && auxiliary_cuda_python(root).is_some())
+async fn aux_runtime_available() -> bool {
+    tauri::async_runtime::spawn_blocking(|| {
+        project_root().ok().as_deref().is_some_and(|root| auxiliary_runtime_ready(root) && auxiliary_cuda_python(root).is_some())
+    }).await.unwrap_or(false)
 }
 
 fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {

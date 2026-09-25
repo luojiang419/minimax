@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import timedelta, timezone
-from email.message import EmailMessage
 import base64
 import binascii
 from io import BytesIO
@@ -9,7 +8,6 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
-import smtplib
 from uuid import uuid4
 import asyncio
 
@@ -72,6 +70,10 @@ class ResolveJob(BaseModel):
     action: str
     evidence: str = Field(min_length=8, max_length=500)
     upstream_id: str | None = None
+
+
+class ReviewPasswordReset(BaseModel):
+    evidence: str = Field(min_length=8, max_length=500)
 
 
 class JobCreate(BaseModel):
@@ -217,21 +219,6 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             raise HTTPException(404, "收款码尚未配置")
         return FileResponse(path, headers={"Cache-Control": "private, no-store"})
 
-    def send_reset_email(email: str, code: str):
-        if not config.smtp_host:
-            return
-        message = EmailMessage()
-        message["From"], message["To"], message["Subject"] = config.smtp_from, email, "MiniMax Studio 密码重置验证码"
-        message.set_content(f"密码重置验证码：{code}。10 分钟内有效。如果不是你本人操作，请忽略。")
-        try:
-            with smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=15) as smtp:
-                smtp.starttls()
-                if config.smtp_user:
-                    smtp.login(config.smtp_user, config.smtp_password)
-                smtp.send_message(message)
-        except Exception:
-            raise HTTPException(503, "重置邮件发送失败，请稍后重试") from None
-
     @app.post("/auth/register")
     def register(body: Registration, session: Session = Depends(db)):
         username = body.username.strip()
@@ -250,21 +237,21 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.post("/auth/password-reset/start")
     def reset_start(body: ResetStart, session: Session = Depends(db)):
-        generic = {"status": "如果用户名和邮箱匹配，重置验证码将发送至该邮箱"}
+        generic = {"status": "如果用户名和邮箱匹配，找回申请已提交，请联系管理员核验身份"}
         found = session.scalar(select(User).where(User.name == body.username.strip(), User.email == body.email.lower()))
-        if not found or not found.active:
+        if not found or not found.active or found.role != "user":
             return generic
         previous = session.get(PasswordReset, found.id)
+        if previous and previous.status == "approved" and previous.expires_at.replace(tzinfo=timezone.utc) > utcnow():
+            return generic
         if previous and (utcnow() - previous.sent_at.replace(tzinfo=timezone.utc)).total_seconds() < 60:
             return generic
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        digest = hashlib.sha256((config.jwt_secret + found.id + code).encode()).hexdigest()
         reset = previous or PasswordReset(user_id=found.id)
-        reset.code_hash, reset.expires_at, reset.sent_at, reset.attempts = digest, utcnow() + timedelta(minutes=10), utcnow(), 0
+        reset.code_hash = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
+        reset.expires_at, reset.sent_at, reset.attempts, reset.status = utcnow() + timedelta(days=1), utcnow(), 0, "pending"
         session.add(reset)
-        send_reset_email(found.email, code)
         session.commit()
-        return {**generic, **({"dev_code": code} if not config.production and not config.smtp_host else {})}
+        return generic
 
     @app.post("/auth/password-reset/complete")
     def reset_complete(body: ResetComplete, session: Session = Depends(db)):
@@ -273,7 +260,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             raise HTTPException(400, "账号或验证码无效")
         reset = session.scalar(select(PasswordReset).where(PasswordReset.user_id == found.id).with_for_update())
         digest = hashlib.sha256((config.jwt_secret + found.id + body.code).encode()).hexdigest()
-        if not reset or reset.expires_at.replace(tzinfo=timezone.utc) < utcnow() or reset.attempts >= 5:
+        if not reset or reset.status != "approved" or reset.expires_at.replace(tzinfo=timezone.utc) < utcnow() or reset.attempts >= 5:
             raise HTTPException(400, "验证码无效或已过期")
         if not secrets.compare_digest(reset.code_hash, digest):
             reset.attempts += 1
@@ -286,6 +273,40 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         session.delete(reset)
         session.commit()
         return {"status": "password_reset"}
+
+    @app.get("/admin/password-resets")
+    def pending_password_resets(_: User = Depends(admin), session: Session = Depends(db)):
+        rows = session.scalars(select(PasswordReset).where(PasswordReset.status == "pending",
+            PasswordReset.expires_at > utcnow()).order_by(PasswordReset.sent_at.desc()).limit(100)).all()
+        return [{"user_id": row.user_id, "username": session.get(User, row.user_id).name,
+                 "email": session.get(User, row.user_id).email, "requested_at": row.sent_at.isoformat()}
+                for row in rows]
+
+    @app.post("/admin/password-resets/{user_id}/approve")
+    def approve_password_reset(user_id: str, body: ReviewPasswordReset,
+                               current: User = Depends(admin), session: Session = Depends(db)):
+        reset = session.scalar(select(PasswordReset).where(PasswordReset.user_id == user_id).with_for_update())
+        if not reset or reset.status != "pending" or reset.expires_at.replace(tzinfo=timezone.utc) < utcnow():
+            raise HTTPException(409, "该找回申请已处理或过期")
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        reset.code_hash = hashlib.sha256((config.jwt_secret + user_id + code).encode()).hexdigest()
+        reset.status, reset.expires_at, reset.attempts = "approved", utcnow() + timedelta(minutes=10), 0
+        session.add(Audit(id=uid(), admin_id=current.id, action="approve_password_reset", target_id=user_id,
+                          detail={"evidence": body.evidence.strip()}))
+        session.commit()
+        return {"user_id": user_id, "code": code, "expires_at": reset.expires_at.isoformat()}
+
+    @app.post("/admin/password-resets/{user_id}/reject")
+    def reject_password_reset(user_id: str, body: ReviewPasswordReset,
+                              current: User = Depends(admin), session: Session = Depends(db)):
+        reset = session.scalar(select(PasswordReset).where(PasswordReset.user_id == user_id).with_for_update())
+        if not reset or reset.status != "pending":
+            raise HTTPException(409, "该找回申请已处理")
+        session.delete(reset)
+        session.add(Audit(id=uid(), admin_id=current.id, action="reject_password_reset", target_id=user_id,
+                          detail={"evidence": body.evidence.strip()}))
+        session.commit()
+        return {"user_id": user_id, "status": "rejected"}
 
     @app.post("/auth/login")
     def login(body: Login, session: Session = Depends(db)):

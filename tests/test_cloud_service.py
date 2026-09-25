@@ -1,6 +1,7 @@
 """Cloud platform account, payment, generation and support integration checks."""
 from io import BytesIO
 import base64
+from datetime import timedelta
 from pathlib import Path
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from cloud_service.app import create_app
 from cloud_service.config import Config
-from cloud_service.db import User, Wallet, make_session_factory
+from cloud_service.db import PasswordReset, User, Wallet, make_session_factory, utcnow
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
 from cloud_service.worker import run_once
@@ -132,16 +133,31 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(self.client.post(f"/admin/recharge-orders/{order['id']}/confirm", headers=self.admin,
                                           json={"payment_reference": "ALI-REAL-0002"}).status_code, 200)
 
-    def test_password_reset_verifies_email_and_revokes_sessions(self):
+    def test_manual_password_reset_requires_admin_review_and_revokes_sessions(self):
         wrong = self.client.post("/auth/password-reset/start", json={"username": "测试用户", "email": "other@example.com"})
         self.assertEqual(wrong.status_code, 200)
-        self.assertNotIn("dev_code", wrong.json())
+        self.assertEqual(self.client.get('/admin/password-resets', headers=self.admin).json(), [])
         started = self.client.post("/auth/password-reset/start", json={"username": "测试用户", "email": "user@example.com"})
         self.assertEqual(started.status_code, 200, started.text)
-        code = started.json()["dev_code"]
+        self.assertNotIn("dev_code", started.json())
+        pending = self.client.get('/admin/password-resets', headers=self.admin).json()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(self.client.get('/admin/password-resets', headers=self.user).status_code, 403)
+        self.assertEqual(self.client.post('/auth/password-reset/complete', json={"username": "测试用户", "email": "user@example.com", "code": "000000", "new_password": "5678"}).status_code, 400)
+        self.assertEqual(self.client.post(f"/admin/password-resets/{pending[0]['user_id']}/approve", headers=self.user,
+                                          json={'evidence': '已人工核验身份'}).status_code, 403)
+        approved = self.client.post(f"/admin/password-resets/{pending[0]['user_id']}/approve", headers=self.admin,
+                                    json={'evidence': '已人工核验用户身份与订单记录'})
+        self.assertEqual(approved.status_code, 200, approved.text)
+        code = approved.json()['code']
+        self.assertEqual(self.client.get('/admin/password-resets', headers=self.admin).json(), [])
+        self.assertEqual(self.client.post(f"/admin/password-resets/{pending[0]['user_id']}/approve", headers=self.admin,
+                                          json={'evidence': '重复操作不应泄露验证码'}).status_code, 409)
+        old_refresh = self.client.post('/auth/login', json={'username': '测试用户', 'password': '1234'}).json()['refresh_token']
         self.assertEqual(self.client.post("/auth/password-reset/complete", json={"username": "测试用户", "email": "user@example.com", "code": "000000", "new_password": "5678"}).status_code, 400)
         result = self.client.post("/auth/password-reset/complete", json={"username": "测试用户", "email": "user@example.com", "code": code, "new_password": "5678"})
         self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(self.client.post('/auth/refresh', json={'refresh_token': old_refresh}).status_code, 401)
         self.assertEqual(self.client.post("/auth/login", json={"username": "测试用户", "password": "1234"}).status_code, 401)
         self._login("测试用户", "5678")
 
@@ -167,18 +183,37 @@ class CloudServiceTest(unittest.TestCase):
 
     def test_existing_database_keeps_data_without_video_archive(self):
         url = self.app.state.config.database_url
+        with self.app.state.sessions() as session:
+            user = session.query(User).filter_by(name='测试用户').one()
+            session.add(PasswordReset(user_id=user.id, code_hash='a' * 64,
+                                      expires_at=utcnow() + timedelta(minutes=10), sent_at=utcnow(),
+                                      attempts=0, status='approved'))
+            session.commit()
         engine = create_engine(url)
         with engine.begin() as connection:
             connection.execute(text('ALTER TABLE cloud_platform_jobs ADD COLUMN archive_ref VARCHAR(100)'))
-            connection.execute(text('UPDATE cloud_schema_version SET version = 2'))
+            connection.execute(text('ALTER TABLE cloud_password_resets DROP COLUMN status'))
+            connection.execute(text('UPDATE cloud_schema_version SET version = 3'))
         engine.dispose()
         factory = make_session_factory(url)
         engine = factory.kw['bind']
         self.assertIn('archive_ref', {column['name'] for column in inspect(engine).get_columns('cloud_platform_jobs')})
+        self.assertIn('status', {column['name'] for column in inspect(engine).get_columns('cloud_password_resets')})
         with engine.connect() as connection:
-            self.assertEqual(connection.execute(text('SELECT version FROM cloud_schema_version')).scalar_one(), 3)
+            self.assertEqual(connection.execute(text('SELECT version FROM cloud_schema_version')).scalar_one(), 4)
             self.assertEqual(connection.execute(text('SELECT COUNT(*) FROM cloud_users')).scalar_one(), 2)
+            self.assertEqual(connection.execute(text('SELECT status FROM cloud_password_resets')).scalar_one(), 'expired')
         engine.dispose()
+
+    def test_admin_can_reject_recovery_request(self):
+        self.client.post('/auth/password-reset/start', json={'username': '测试用户', 'email': 'user@example.com'}).raise_for_status()
+        pending = self.client.get('/admin/password-resets', headers=self.admin).json()
+        rejected = self.client.post(f"/admin/password-resets/{pending[0]['user_id']}/reject", headers=self.admin,
+                                    json={'evidence': '独立联系后身份信息无法对应'})
+        self.assertEqual(rejected.status_code, 200, rejected.text)
+        self.assertEqual(self.client.get('/admin/password-resets', headers=self.admin).json(), [])
+        self.assertEqual(self.client.post('/auth/password-reset/complete', json={
+            'username': '测试用户', 'email': 'user@example.com', 'code': '123456', 'new_password': '5678'}).status_code, 400)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ class PasswordReset(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
     sent_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     attempts = Column(Integer, nullable=False, default=0)
+    status = Column(String(16), nullable=False, default="pending")
 
 
 class Wallet(Base):
@@ -141,8 +142,8 @@ def make_session_factory(url: str):
         tables = set(inspect(connection).get_table_names())
         if "cloud_schema_version" in tables:
             version = connection.execute(text("SELECT version FROM cloud_schema_version")).scalar_one_or_none()
-            if version is not None and version > 3:
-                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 3")
+            if version is not None and version > 4:
+                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 4")
         else:
             version = None
         if "cloud_users" not in tables:
@@ -150,11 +151,16 @@ def make_session_factory(url: str):
         else:
             if "cloud_platform_jobs" not in tables:
                 raise RuntimeError("云服务数据库结构不完整，停止启动")
+            if "cloud_password_resets" not in tables:
+                raise RuntimeError("密码找回数据表缺失，停止启动")
+            columns = {column["name"] for column in inspect(connection).get_columns("cloud_password_resets")}
+            if "status" not in columns:
+                connection.execute(text("ALTER TABLE cloud_password_resets ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'expired'"))
         connection.execute(text("CREATE TABLE IF NOT EXISTS cloud_schema_version (version INTEGER NOT NULL)"))
         if version is None:
-            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (3)"))
-        elif version < 3:
-            connection.execute(text("UPDATE cloud_schema_version SET version = 3"))
+            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (4)"))
+        elif version < 4:
+            connection.execute(text("UPDATE cloud_schema_version SET version = 4"))
     with sessionmaker(engine)() as session:
         if session.get(PoolGuard, 1) is None:
             session.add(PoolGuard(id=1))

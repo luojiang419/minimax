@@ -5,7 +5,7 @@
 ## 当前功能
 
 - 用户名＋密码＋邮箱直接注册；密码至少 4 位，Argon2id 哈希存储。登录使用用户名，邮箱只用于后续找回密码。
-- 找回密码须输入用户名和登记邮箱，再通过发往该邮箱的 6 位验证码重置；验证码 10 分钟有效，旧刷新令牌作废。没有 SMTP 时仅开发模式返回测试验证码，**生产模式拒绝缺少 SMTP 配置的启动**。
+- 找回密码须输入用户名和登记邮箱提交申请；管理员通过独立渠道人工核验身份、记录依据后核发一次性 6 位验证码，10 分钟内有效，旧刷新令牌作废。系统不发送找回邮件，SMTP 可留空；仅凭用户名和邮箱不能直接重置。
 - 自动登录使用可撤销刷新令牌，普通用户余额和任务积分由数据库事务处理。充值申报 `pending_review` → 管理员对照实际收款流水确认 `confirmed` → 发积分；查无款项可标记 `unpaid`，用户补付后重新提交核对。
 - 算力池是平台配置的优云智算 API Key 所属账号积分：`total_points` 为有效剩余总积分（含预占），`available_points` 为当前可新建任务的积分。管理页的用户积分是平台内部账本，不代表为每个用户在优云开了独立子池。本地 mock 默认展示 10,000 模拟积分，不会查询真实 API。
 - H3 任务先预占用户积分，由独立 Worker 向优云提交并查询。失败／取消释放积分；1080P、2K、4K 如降级到 768P，按实际档位扣费并返还差额。上游提交结果不确定时保持预占并进入人工核对，不盲目重试。
@@ -33,7 +33,7 @@
 .\.venv\Scripts\python.exe -m cloud_service.cli create-admin --email admin@example.com --name 管理员
 ```
 
-旧数据库升级前先做数据库与私有素材备份，然后执行 `python -m cloud_service.cli migrate`。结构版本记录在 `cloud_schema_version`；版本 3 不再使用 `archive_ref`，旧数据库中的该列保留以避免破坏已有数据，新库不创建该列。API 和 Worker 启动时也会在数据库事务中检查结构，PostgreSQL 使用事务级 advisory lock 防止并发迁移。私有素材卷仍保存客服截图与任务输入快照，不保存生成成片。
+旧数据库升级前先做数据库与私有素材备份，然后执行 `python -m cloud_service.cli migrate`。结构版本记录在 `cloud_schema_version`；版本 4 为人工审核找回申请增加状态列，并使旧邮件验证码失效。旧库的 `archive_ref` 列保留以避免破坏历史数据，新库不创建该列。API 和 Worker 启动时也会在数据库事务中检查结构，PostgreSQL 使用事务级 advisory lock 防止并发迁移。私有素材卷仍保存客服截图与任务输入快照，不保存生成成片。
 
 正式桌面工作台默认连接 `http://127.0.0.1:8787`。部署后复制 `config/platform-cloud.json.example` 为 `config/platform-cloud.json` 并填入已通过证书验证的 `https://服务器IP:8443`。管理客服端在登录页填写同一地址。远程 HTTP 被客户端拒绝。
 
@@ -45,7 +45,7 @@
 
 服务器目标：`/www/APP/QWEN2.1`，Ubuntu 22.04、Docker Compose、Nginx。`deploy/cloud-platform/compose.yml` 的 `CLOUD_POSTGRES_DATA` 与 `CLOUD_OBJECT_DATA` 在服务器私有 `.env` 中设置为新盘绝对路径；未设置时仍使用项目命名卷。API 仅绑定服务器 `127.0.0.1:8787`，Worker 不对外开放。两种正式收款码保存在私有目录，不进 Git。
 
-生产启动要求同时配置：真实优云 API Key、管理员 TOTP 秘钥、可发送验证码的 SMTP、两种收款二维码、PostgreSQL、独立私有素材目录和 HTTPS。缺一项则 `CLOUD_ENV=production` 拒绝启动。用户已说明**目前没有 SMTP**，因此暂不能把密码找回标作可用的生产功能。
+生产启动要求同时配置：真实优云 API Key、管理员 TOTP 密钥、两张有效 PNG 收款二维码、PostgreSQL、独立私有素材目录和 HTTPS。缺一项则 `CLOUD_ENV=production` 拒绝启动。SMTP 已不作为找回密码的依赖；管理员应在核发验证码前通过独立渠道核实申请人身份，不得只凭用户名或邮箱判断。
 
 开发栈在 `/www/APP/QWEN2.1/deploy/cloud-platform` 用 `docker compose -p minimax-cloud-staging --env-file .env up -d --build` 启动；API 只绑定服务器本机 `127.0.0.1:8787`，远程桌面客户端通过独立 Nginx 8443 和固定 CA 连接。`/opt/minimax` 现为兼容符号链接。每次服务端更新前用 `backup.sh` 同时导出 PostgreSQL 与私有素材，并将备份复制到服务器外；正式上线前仍需按生产配置做恢复演练。
 
@@ -60,6 +60,6 @@
 .\.venv\Scripts\python.exe tests/test_cloud_platform_browser.py
 ```
 
-浏览器验收覆盖注册、邮箱重置、登录、充值申报／管理员核对、客服往返、正式工作台切换云端并进入原有生成页。真实付费 H3、正式收款与 SMTP 发信尚需对应外部凭据才能验收。
+浏览器验收覆盖注册、管理员人工核验找回密码、登录、充值申报／管理员核对、客服往返、正式工作台切换云端并进入原有生成页。真实付费 H3 和正式收款仍需对应外部凭据才能验收。
 
 本地完整模拟联调还会启动独立的优云协议模拟 HTTP 服务，经真实 API/Worker 请求查询积分、提交和轮询任务；工作台下载桥接读取测试 MP4，Rust 单测验证视频写到客户端且错误内容不落盘。模拟视频只放在 `tests/fixtures/`，服务端不归档生成成片。

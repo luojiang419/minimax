@@ -7,8 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from PIL import Image
+
 from app.clone_center import (
     CloneManager,
+    _copy_h3_reference_image,
     _closest_clone_resolution,
     _compatible_clone_resolution,
     install_routes,
@@ -21,6 +24,20 @@ from app.clone_center import (
 
 
 class CloneContractTests(unittest.TestCase):
+    def test_large_prepared_reference_is_compressed_before_h3_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "reference.png"
+            Image.effect_noise((1024, 1024), 100).convert("RGB").save(source)
+            with patch("app.clone_center.H3_REFERENCE_IMAGE_MAX_BYTES", 1024 * 1024):
+                self.assertGreater(source.stat().st_size, 1024 * 1024)
+                target = _copy_h3_reference_image(source, root / "h3-reference")
+                self.assertEqual(target.suffix, ".jpg")
+                self.assertLessEqual(target.stat().st_size, 1024 * 1024)
+                with Image.open(target) as image:
+                    image.verify()
+                self.assertTrue(source.is_file())
+
     def test_h3_reference_and_keyframe_modes_use_different_checkpoints(self):
         from app.config import DIFFUSION_MODEL, REFERENCE_DIFFUSION_MODEL
         from app.h3_workflow import build_prompt, sanitize_request

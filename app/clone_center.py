@@ -62,6 +62,29 @@ LOW_VRAM_VERIFIED_DEPTH_PROFILES = {
 LOW_VRAM_VERIFIED_MAX_FRAMES = 158
 SUPPLEMENT_MAX_LENGTH = 600
 CLOUD_REFERENCE_MAX_BYTES = 12 * 1024 * 1024
+H3_REFERENCE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _copy_h3_reference_image(source: Path, destination: Path) -> Path:
+    """Keep prepared clone pictures within the H3 reference input limit."""
+    if source.stat().st_size <= H3_REFERENCE_IMAGE_MAX_BYTES:
+        target = destination.with_suffix(source.suffix)
+        shutil.copy2(source, target)
+        return target
+
+    from PIL import Image, ImageOps
+
+    target = destination.with_suffix(".jpg")
+    with Image.open(source) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+        while True:
+            image.save(target, format="JPEG", quality=90, optimize=True)
+            if target.stat().st_size <= H3_REFERENCE_IMAGE_MAX_BYTES:
+                return target
+            if max(image.size) <= 1024:
+                target.unlink(missing_ok=True)
+                raise ValueError("人物参考图过大，无法压缩至 20MB 以内")
+            image.thumbnail((max(1024, image.width * 3 // 4), max(1024, image.height * 3 // 4)))
 
 
 def cloud_reference_clip(clip: Path) -> Path:
@@ -897,9 +920,9 @@ class CloneManager:
                 references.mkdir(parents=True, exist_ok=True)
                 for person in p["people"]:
                     for prepared in person["prepared_images"]:
-                        name = f"clone-{id}-{len(paths) + 1}.png"
-                        shutil.copy2(prepared, references / name)
-                        paths.append("h3_refs/" + name)
+                        base = references / f"clone-{id}-{len(paths) + 1}"
+                        target = _copy_h3_reference_image(Path(prepared), base)
+                        paths.append("h3_refs/" + target.name)
                 depth_name = f"clone-{id}-depth.mp4"
                 from .h3_workflow import duration_to_frame_length
 

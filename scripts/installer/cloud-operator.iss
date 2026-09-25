@@ -5,7 +5,7 @@
   #define OutputPath "..\..\release\cloud-operator-setup"
 #endif
 #ifndef SetupVersion
-  #define SetupVersion "0.1.0"
+  #define SetupVersion "0.1.1"
 #endif
 
 [Setup]

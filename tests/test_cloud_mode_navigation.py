@@ -1,0 +1,56 @@
+"""Cloud navigation exposes the existing generation and clone pages."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+import threading
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'.tmp/ui-test-deps'))
+from playwright.sync_api import sync_playwright
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,directory=str(ROOT/'desktop-workbench/src'),**kwargs)
+    def log_message(self,*_args): pass
+
+def main():
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='msedge',headless=True)
+            context=browser.new_context(viewport={'width':1220,'height':800})
+            context.add_init_script('''
+              localStorage.setItem('minimax-platform-auto-login','true');
+              window.addEventListener('message',event=>{if(event.data?.type==='platform-open')window.__opened=event.data.page});
+              window.__TAURI__={core:{invoke:async(name,args={})=>{
+                if(name==='platform_service_config')return {base_url:'https://115.231.35.105:8443'};
+                if(name==='platform_load_refresh_token')return 'saved';
+                if(name==='platform_load_login')return null;
+                if(name==='platform_http')return {status:200,body:({
+                  '/auth/refresh':{access_token:'access',refresh_token:'refresh'},
+                  '/me':{id:'user',name:'user',email:'user@example.com',role:'user'},
+                  '/wallet':{available:50,reserved:0},
+                  '/recharge-orders':[], '/jobs':[], '/support/tickets':[],
+                  '/health':{upstream_mode:'real',payment_ready:true},
+                  '/pricing':{max_recharge_yuan:1}
+                })[args.path]||{}};
+                return null;
+              }}};
+            ''')
+            page=context.new_page()
+            errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/cloud-mode/index.html?embedded=1')
+            page.get_by_role('heading',name='云端概览').wait_for()
+            for key in ('workbench','clone'):
+                button=page.locator(f'#dock [data-open="{key}"]')
+                assert button.is_visible(),key
+                button.click()
+                page.wait_for_function(f'window.__opened==="{key}"')
+            assert not errors,errors
+            browser.close()
+    finally:
+        server.shutdown()
+
+if __name__=='__main__':main()

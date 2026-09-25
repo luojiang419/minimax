@@ -1,0 +1,96 @@
+"""Check fixed operator pages and pagination with representative full lists."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import json
+import sys
+import threading
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'.tmp/ui-test-deps'))
+from playwright.sync_api import sync_playwright
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,directory=str(ROOT/'cloud-operator/src'),**kwargs)
+    def log_message(self,*_args): pass
+
+orders=[{'id':f'order-{i:03d}-1234567890','user_name':f'用户{i}','amount_yuan':1,'points':2,'method':'wechat','created_at':'2026-09-25T12:00:00Z','status':'pending_review'} for i in range(12)]
+tickets=[{'id':f'ticket-{i}','user_name':f'用户{i}','subject':'客服问题与截图','status':'open','created_at':'2026-09-25T12:00:00Z'} for i in range(12)]
+jobs=[{'id':f'job-{i}','user_name':f'用户{i}','resolution':'480P','ratio':'16:9','duration':4,'quoted_points':2,'error':'上游返回异常，请核对实际状态','upstream_id':'','updated_at':'2026-09-25T12:00:00Z'} for i in range(12)]
+resets=[{'user_id':f'user-{i}','username':f'用户{i}','email':f'user{i}@example.com','requested_at':'2026-09-25T12:00:00Z'} for i in range(12)]
+messages=[{'id':f'message-{i}','sender_id':'customer','text':f'客服消息 {i}：生成时遇到问题，请检查。','has_image':False,'created_at':'2026-09-25T12:00:00Z'} for i in range(10)]
+overview={'pending_orders':orders,'upstream':{'total_points':730,'available_points':730,'reserved_points':0,'mock':False},'wallet_available':50,'wallet_reserved':0,'message_count':0}
+responses={'/auth/refresh':{'access_token':'access','refresh_token':'refresh'},'/me':{'id':'admin','name':'jiang','role':'admin'},'/admin/overview':overview,'/admin/recharge-orders':orders,'/support/tickets':tickets,'/admin/jobs/needs-review':jobs,'/admin/password-resets':resets}
+for ticket in tickets:
+    responses[f'/support/tickets/{ticket["id"]}/messages']=messages
+
+def dimensions(page):
+    return page.evaluate('''() => {
+      const main=document.querySelector('#main');
+      const shell=document.querySelector('.app-shell');
+      const dock=document.querySelector('#dock');
+      return {body:document.body.scrollHeight-document.body.clientHeight,
+        shell:shell.scrollHeight-shell.clientHeight,
+        main:main.scrollHeight-main.clientHeight,
+        dockBottom:dock.getBoundingClientRect().bottom,
+        viewport:innerHeight};
+    }''')
+
+def main():
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='msedge',headless=True)
+            for width,height in [(1220,800),(1000,720)]:
+                login_context=browser.new_context(viewport={'width':width,'height':height})
+                login=login_context.new_page()
+                login.goto(f'http://127.0.0.1:{server.server_port}/')
+                login.get_by_role('heading',name='运营与客服登录').wait_for()
+                login_size=dimensions(login)
+                assert login_size['body']==0 and login_size['main']<=1,(width,height,'login',login_size)
+                login_context.close()
+                context=browser.new_context(viewport={'width':width,'height':height})
+                payload=json.dumps(responses,ensure_ascii=False)
+                context.add_init_script(f'''window.__TAURI__={{core:{{invoke:async(name,args={{}})=>{{
+                  if(name==='operator_get_close_behavior')return 'tray';
+                  if(name==='operator_load_session')return {{base_url:'https://115.231.35.105:8443',refresh_token:'saved'}};
+                  if(name==='operator_http')return {{status:200,body:({payload})[args.path]||{{}}}};
+                  return null;
+                }}}}}};''')
+                page=context.new_page()
+                errors=[]
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(f'http://127.0.0.1:{server.server_port}/')
+                page.get_by_role('heading',name='运营总览').wait_for()
+                for name in ['overview','orders','review','resets','support','pool','settings']:
+                    page.locator(f'#dock [data-page="{name}"]').click()
+                    if name=='support':page.locator('#chatBody .bubble').first.wait_for()
+                    result=dimensions(page)
+                    assert result['body']==0 and result['shell']==0 and result['main']<=1 and result['dockBottom']<=height,(width,height,name,result)
+                    for panel in page.locator('#main .panel').all():
+                        sizes=panel.evaluate('el => ({scroll:el.scrollHeight,client:el.clientHeight})')
+                        assert sizes['scroll']<=sizes['client']+3,(width,height,name,sizes)
+                    if name=='overview':
+                        for row in page.locator('.grid.two .list-row').all():
+                            assert row.evaluate('el => el.getBoundingClientRect().bottom <= el.closest(".panel").getBoundingClientRect().bottom'),(width,height,'clipped row')
+                    if name in ('orders','review','resets','support'):
+                        pager=page.locator(f'[data-list-page="{"tickets" if name=="support" else name}"][data-step="1"]')
+                        assert pager.count()==1,(width,height,name)
+                        pager.click()
+                        assert '第 2 /' in page.locator('.pager').first.inner_text()
+                    if name=='support':
+                        assert page.locator('#messagePager [data-list-page="messages"][data-step="-1"]').count()==1
+                        page.locator('#messagePager [data-list-page="messages"][data-step="-1"]').click()
+                        page.get_by_text('客服消息 6',exact=False).wait_for()
+                assert not errors,errors
+                if (width,height)==(1220,800):
+                    page.locator('#dock [data-page="overview"]').click()
+                    page.screenshot(path=str(ROOT/'.tmp/cloud-operator-layout.png'))
+                context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+
+if __name__=='__main__':
+    main()

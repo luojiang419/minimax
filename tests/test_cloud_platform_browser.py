@@ -301,12 +301,19 @@ def main():
                 host.wait_for_function("document.querySelector('.cloud-points').textContent.includes('500')")
                 assert host.locator('.platform-run-switch').is_visible()
                 assert host.evaluate("""() => {
+                  const header = document.querySelector('#minimax-plan .titlebar').getBoundingClientRect();
+                  const frame = document.querySelector('.platform-shell').getBoundingClientRect();
+                  return frame.top >= header.bottom - 1 && frame.height <= innerHeight - header.bottom + 1;
+                }""")
+                assert frame.get_by_role("heading", name="云端概览").bounding_box()["y"] >= host.locator('#minimax-plan .titlebar').bounding_box()["height"]
+                assert host.evaluate("""() => {
                   const header = document.querySelector('.titlebar').getBoundingClientRect();
                   const points = document.querySelector('.cloud-points').getBoundingClientRect();
                   const buttons = document.querySelector('.platform-run-options').getBoundingClientRect();
                   return points.right < buttons.left && buttons.top >= header.top && buttons.bottom <= header.bottom;
                 }""")
                 host.set_viewport_size({"width": 560, "height": 820})
+                assert host.evaluate("""() => document.querySelector('.platform-shell').getBoundingClientRect().top >= document.querySelector('#minimax-plan .titlebar').getBoundingClientRect().bottom - 1""")
                 assert host.evaluate("""() => {
                   const brand = document.querySelector('.titlebar .brand').getBoundingClientRect();
                   const points = document.querySelector('.cloud-points').getBoundingClientRect();

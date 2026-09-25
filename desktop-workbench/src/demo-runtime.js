@@ -375,7 +375,6 @@ function bindInterface() {
   qsa(".theme-choice button").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeName)));
   qs(".work-prompt").addEventListener("input", () => {
     qs(".prompt-count").textContent = `需求 ${Array.from(qs(".work-prompt").value.trim()).length} 字`;
-    updateOptimizePromptButton();
     updateCompiledState();
   });
   qs(".task-menu-layer")?.addEventListener("click", (event) => { if (event.target === event.currentTarget) closeTaskMenu(); });
@@ -627,18 +626,10 @@ function updateSpecs() {
 }
 
 let assetPicker;
-function updateOptimizePromptButton() {
-  const button = qs('.optimize-prompt');
-  if (!button || button.disabled) return;
-  const creative = !qs('.work-prompt').value.trim();
-  button.textContent = creative ? '智能创作' : '规范为 H3';
-  button.title = creative ? '按参考素材创作 H3 提示词' : '解析需求与素材，生成官方 H3 结构';
-}
-
 function installAssetPicker() {
   assetPicker = new AssetPicker(root, API, mode => {
     runtime.mode = mode;
-  }, () => { updateOptimizePromptButton(); updateCompiledState(); });
+  }, updateCompiledState);
 }
 
 async function fileToAssistantImage(item, tag) {
@@ -671,13 +662,13 @@ function compileFingerprint() {
     assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
-    referenceModel:runtime.settings?.workbench_reference_model});
+    referenceModel:runtime.settings?.workbench_reference_model,
+    assistants:savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel)
+      .map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
 function updateCompiledState() {
   if (!assetPicker) return;
-  const text = qs('.compiled-prompt').value.trim();
-  const length = Array.from(text).length;
-  qs('.h3-prompt-state').textContent = !text ? '尚未编译' : compileState.fingerprint !== compileFingerprint() ? '需求或素材已变更' : length > 7000 ? `超出上限 · ${length}/7000` : `可提交 · ${length}/7000`;
+  if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
 async function compileCurrentDraft({force = false} = {}) {
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
@@ -697,7 +688,6 @@ async function compileCurrentDraft({force = false} = {}) {
   const normalized = normalizeUserReferences(raw, manifest);
   validateReferences(normalized.text, mode, assetPicker.references, assetPicker.frames);
   const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
-  if (!providers.length) throw new Error('自动规范化需要先在设置中配置并启用视觉模型；已写好的 H3 提示词可直接提交');
   const images = await assistantImages(mode);
   const video = await assistantVideoFrames(mode);
   const audioDurations = await assistantAudioDurations(mode);
@@ -710,6 +700,14 @@ async function compileCurrentDraft({force = false} = {}) {
   let result;
   let prompt;
   const failures = [];
+  if (!providers.length) {
+    qs('.workbench-subtitle').textContent = '正在准备本地 Qwen 视觉模型并规范 H3 提示词…';
+    const candidate = await invoke('optimize_local_qwen_prompt', {request:{baseUrl:'http://127.0.0.1',apiKey:'',model:'Qwen3-VL-4B-Q4_K_M',apiType:'Chat Completions API',...request}});
+    const candidatePrompt = typeof candidate === 'string' ? candidate : candidate.prompt;
+    validateH3Prompt(candidatePrompt, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
+    result = candidate; prompt = candidatePrompt;
+    qs('.workbench-subtitle').textContent = '已自动规范 H3 提示词';
+  }
   for (const provider of providers) {
     try {
       const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
@@ -727,7 +725,6 @@ async function compileCurrentDraft({force = false} = {}) {
   if (!result) throw new Error(failures.join('\n'));
   if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
   qs('.compiled-prompt').value = prompt;
-  qs('.h3-prompt-preview').open = true;
   compileState.fingerprint = fingerprint;
   compileState.plan = typeof result === 'string' ? null : result.plan;
   updateCompiledState(); saveDraft();
@@ -2544,16 +2541,6 @@ function bindAssistantSettings() {
   });
 }
 
-intercept(qs('.optimize-prompt'), async () => {
-  const button = qs('.optimize-prompt');
-  if (button.disabled) return;
-  button.disabled = true; button.textContent = '编译中…';
-  try {
-    await compileCurrentDraft({force:true});
-  } finally { button.disabled = false; updateOptimizePromptButton(); }
-});
-
-qs('.compiled-prompt').addEventListener('input', () => { compileState.plan = null; updateCompiledState(); saveDraft(); });
 qs(".duration-input").addEventListener("input", updateSpecs, true);
 qs(".duration-input").addEventListener("input", updateCompiledState, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);

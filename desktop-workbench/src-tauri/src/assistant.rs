@@ -1,6 +1,43 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+use tauri::AppHandle;
+
+struct LocalQwen {
+    child: Child,
+}
+
+impl Drop for LocalQwen {
+    fn drop(&mut self) {
+        self.child.stdin.take();
+        if self.child.try_wait().ok().flatten().is_none() {
+            if self.child.wait().is_err() { let _ = self.child.kill(); let _ = self.child.wait(); }
+        }
+    }
+}
+
+fn start_local_qwen() -> Result<(LocalQwen, String), String> {
+    let root = super::project_root()?;
+    let python = [root.join("runtime/python/python.exe"), root.join(".venv/Scripts/python.exe")]
+        .into_iter().find(|path| path.is_file()).ok_or("本地 Qwen 需要工作台 Python 运行时，请先安装完整工作台运行环境")?;
+    let mut command = Command::new(python);
+    command.args(["-s", "-m", "app.workbench_qwen"]).current_dir(root)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .env("PYTHONNOUSERSITE", "1");
+    #[cfg(windows)] super::set_no_window(&mut command);
+    let mut child = command.spawn().map_err(|error| format!("启动本地 Qwen 失败：{error}"))?;
+    let mut line = String::new();
+    let read = BufReader::new(child.stdout.take().ok_or("无法读取 Qwen 启动结果")?).read_line(&mut line);
+    if read.is_err() || !line.starts_with("READY ") {
+        let _ = child.kill(); let _ = child.wait();
+        return Err(format!("本地 Qwen 准备失败：{}", line.trim().strip_prefix("ERROR ").unwrap_or("模型下载或加载未完成")));
+    }
+    let local = LocalQwen { child };
+    let port: u16 = line[6..].trim().parse().map_err(|_| "Qwen 返回无效端口")?;
+    Ok((local, format!("http://127.0.0.1:{port}")))
+}
 
 fn crypt_key(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN};
@@ -228,7 +265,8 @@ fn text_only_body(request: &OptimizeRequest, responses: bool, system: &str, inpu
 }
 
 fn request_completion(base: &str, request: &OptimizeRequest, responses: bool, body: Value) -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).timeout_write(Duration::from_secs(30)).build();
+    let read_timeout = if request.model == "Qwen3-VL-4B-Q4_K_M" { 300 } else { 120 };
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(read_timeout)).timeout_write(Duration::from_secs(30)).build();
     let endpoint = format!("{base}/{}",if responses {"responses"} else {"chat/completions"});
     let mut call = agent.post(&endpoint);
     if !request.api_key.trim().is_empty() { call = call.set("Authorization",&format!("Bearer {}",request.api_key.trim())); }
@@ -364,6 +402,22 @@ pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<Optim
     tauri::async_runtime::spawn_blocking(move ||optimize(request)).await.map_err(|e|format!("优化任务异常：{e}"))?
 }
 
+#[tauri::command]
+pub async fn optimize_local_qwen_prompt(app: AppHandle, mut request: OptimizeRequest) -> Result<OptimizeResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = super::project_root()?;
+        if !super::auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file()) {
+            super::install_aux_runtime_blocking(app, false)?;
+        }
+        let (_local, base) = start_local_qwen()?;
+        request.base_url = base;
+        request.api_key.clear();
+        request.model = "Qwen3-VL-4B-Q4_K_M".into();
+        request.api_type = "Chat Completions API".into();
+        optimize(request)
+    }).await.map_err(|e|format!("本地 Qwen 任务异常：{e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,6 +427,18 @@ mod tests {
         assert!(!encrypted.contains("test-only-secret"));
         assert_eq!(unprotect_assistant_key(encrypted).unwrap(),"test-only-secret");
         assert!(unprotect_assistant_key("bad".into()).is_err());
+    }
+    #[test]
+    #[ignore = "需要本机已安装 Qwen3-VL-4B 模型与运行程序"]
+    fn local_qwen_compiles_h3_and_releases_process() {
+        let (local, base) = start_local_qwen().unwrap();
+        let result = optimize(OptimizeRequest {base_url:base.clone(),api_key:String::new(),model:"Qwen3-VL-4B-Q4_K_M".into(),api_type:"Chat Completions API".into(),
+            prompt:"一只橘猫走到窗边，看向窗外的小鸟。".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),
+            images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        assert!(result.prompt.contains("integrated_multimodal_description:"));
+        drop(local);
+        let address = base.trim_start_matches("http://");
+        assert!(std::net::TcpStream::connect(address).is_err());
     }
     #[test]
     fn extracts_both_protocols_and_rejects_empty_results() {

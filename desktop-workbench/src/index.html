@@ -626,14 +626,6 @@
     #minimax-plan .prompt-editor-wrap {
       position: relative;
     }
-    #minimax-plan .h3-prompt-preview {
-      margin-top: 10px;
-      border: 1px solid var(--mm-line);
-      border-radius: 6px;
-      padding: 8px;
-    }
-    #minimax-plan .h3-prompt-preview summary { cursor: pointer; color: var(--mm-muted); font-size: 11px; }
-    #minimax-plan .h3-prompt-preview textarea { margin-top: 8px; height: 160px; }
     #minimax-plan .mention-menu {
       position: absolute;
       left: 6px;
@@ -2661,14 +2653,9 @@
               ></div>
             </div>
             <div class="inline" style="margin-top: 8px">
-              <button class="secondary optimize-prompt" type="button">
-                智能创作</button
-              ><span class="subtitle prompt-count">需求 0 字</span>
+              <span class="subtitle prompt-count">需求 0 字</span>
             </div>
-            <details class="h3-prompt-preview">
-              <summary>H3 最终提示词预览 · <span class="h3-prompt-state">尚未编译</span></summary>
-              <textarea class="compiled-prompt" aria-label="H3 最终提示词" placeholder="编译后的 H3 提示词会显示在这里，可在生成前修改。"></textarea>
-            </details>
+            <textarea class="compiled-prompt" hidden style="display:none" aria-hidden="true" tabindex="-1"></textarea>
             <div class="workbench-generate-footer">
               <button class="primary generate" type="button">开始生成</button>
               <p class="platform-cost-estimate" hidden>正在读取云端积分价格</p>

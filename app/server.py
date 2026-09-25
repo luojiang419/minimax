@@ -5,6 +5,7 @@ import base64
 import binascii
 import json
 import mimetypes
+import os
 import re
 import shutil
 import subprocess
@@ -40,6 +41,7 @@ from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
 from .thumbnails import video_thumbnail
 
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 REFERENCE_INPUT_DIR = COMFY_INPUT_DIR / "h3_refs"
 REFERENCE_INPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -886,7 +888,7 @@ def _probe_reference_video(path: Path) -> dict[str, float]:
         str(path),
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=30, check=True)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30, check=True, creationflags=NO_WINDOW)
         data = json.loads(result.stdout)
         stream = data["streams"][0]
         duration = float(data["format"]["duration"])
@@ -943,7 +945,7 @@ def _transcode_reference_video_to_24fps(path: Path) -> Path:
         str(target),
     ]
     try:
-        subprocess.run(command, capture_output=True, text=True, timeout=180, check=True)
+        subprocess.run(command, capture_output=True, text=True, timeout=180, check=True, creationflags=NO_WINDOW)
         normalized = _probe_reference_video(target)
         if not 23.9 <= normalized["fps"] <= 24.1:
             raise ValueError("参考视频转换为 24 FPS 失败")
@@ -1000,7 +1002,7 @@ def _gpu_resources() -> list[dict]:
         "--format=csv,noheader,nounits",
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
 
@@ -1157,7 +1159,7 @@ def _gpu_compute_processes() -> list[dict]:
         "--format=csv,noheader,nounits",
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
 

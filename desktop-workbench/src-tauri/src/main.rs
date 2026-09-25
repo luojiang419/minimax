@@ -1818,9 +1818,13 @@ fn auxiliary_cuda_python(root: &Path) -> Option<PathBuf> {
         .into_iter()
         .filter(|(path, site)| path.is_file() && ["torch/__init__.py", "cv2/__init__.py", "spandrel/__init__.py"]
             .iter().all(|name| site.join(name).is_file()))
-        .find(|(path, _)| Command::new(path).args(["-s", "-c", PROBE])
-            .current_dir(root).stdout(Stdio::null()).stderr(Stdio::null())
-            .status().is_ok_and(|status| status.success()))
+        .find(|(path, _)| {
+            let mut command = Command::new(path);
+            command.args(["-s", "-c", PROBE]).current_dir(root)
+                .stdout(Stdio::null()).stderr(Stdio::null());
+            #[cfg(windows)] set_no_window(&mut command);
+            command.status().is_ok_and(|status| status.success())
+        })
         .map(|(path, _)| path)
 }
 
@@ -1832,7 +1836,12 @@ fn auxiliary_runtime_ready(root: &Path) -> bool {
         })
         && root.join("scripts/clone-models.json").is_file()
         &&
-        (root.join("runtime/ffmpeg/ffmpeg.exe").is_file() || Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok())
+        (root.join("runtime/ffmpeg/ffmpeg.exe").is_file() || {
+            let mut command = Command::new("ffmpeg");
+            command.arg("-version").stdout(Stdio::null()).stderr(Stdio::null());
+            #[cfg(windows)] set_no_window(&mut command);
+            command.status().is_ok()
+        })
 }
 
 #[tauri::command]
@@ -1842,11 +1851,14 @@ async fn aux_runtime_available() -> bool {
     }).await.unwrap_or(false)
 }
 
-fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
+fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bool, String> {
     let root = project_root()?;
-    if auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root).is_some() { return Ok(true); }
-    if !Command::new("nvidia-smi").arg("-L").stdout(Stdio::null()).stderr(Stdio::null())
-        .status().is_ok_and(|status| status.success()) {
+    let python_ready = auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file());
+    if python_ready && (!require_cuda || auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root).is_some()) { return Ok(true); }
+    let mut gpu_probe = Command::new("nvidia-smi");
+    gpu_probe.arg("-L").stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)] set_no_window(&mut gpu_probe);
+    if require_cuda && !gpu_probe.status().is_ok_and(|status| status.success()) {
         return Err("未检测到可用的 NVIDIA 显卡或驱动；辅助运行时不会使用 CPU 进行超分，请先安装显卡驱动".into());
     }
     let installer = aux_runtime::prepare(&app)?;
@@ -1859,9 +1871,10 @@ fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
     // The published auxiliary installer has CloseApplications=yes. Without this
     // override, Inno Setup may close the workbench that is awaiting its result.
     let script = format!("$ErrorActionPreference='Stop'; $p = Start-Process -FilePath '{installer_text}' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCLOSEAPPLICATIONS','\"/DIR={root_text}\"','\"/LOG={log_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-        .output().map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script]);
+    #[cfg(windows)] set_no_window(&mut command);
+    let output = command.output().map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
         let detail = detail.trim();
@@ -1870,8 +1883,9 @@ fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
         aux_runtime::trace(&message);
         return Err(message);
     }
-    if !auxiliary_runtime_ready(&root) || auxiliary_cuda_python(&root).is_none() {
-        let message = format!("辅助运行时安装后 CUDA 运算预检未通过；请检查 NVIDIA 驱动和运行时版本；日志：{}", log.display());
+    let python_ready = auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file());
+    if !python_ready || require_cuda && (!auxiliary_runtime_ready(&root) || auxiliary_cuda_python(&root).is_none()) {
+        let message = format!("辅助运行时安装后 Python 或 CUDA 运算预检未通过；请检查运行时和显卡驱动；日志：{}", log.display());
         aux_runtime::trace(&message);
         return Err(message);
     }
@@ -1881,7 +1895,7 @@ fn install_aux_runtime_blocking(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 async fn install_aux_runtime(app: AppHandle) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || install_aux_runtime_blocking(app))
+    tauri::async_runtime::spawn_blocking(move || install_aux_runtime_blocking(app, true))
         .await.map_err(|e| e.to_string())?
 }
 
@@ -2082,8 +2096,10 @@ fn detect_legacy_install_root() -> Option<PathBuf> {
     let key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A6522A82-D14F-4844-B805-E61F8C423E69}_is1";
     for (hive, view) in [("LocalMachine", "Registry64"), ("LocalMachine", "Registry32"), ("CurrentUser", "Default")] {
         let script = format!("[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::{hive},[Microsoft.Win32.RegistryView]::{view}); $entry=$base.OpenSubKey('{key}'); if ($entry) {{ [Console]::Write($entry.GetValue('InstallLocation')) }}");
-        let Ok(output) = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &script]).output() else { continue };
+        let mut command = Command::new("powershell.exe");
+        command.args(["-NoProfile", "-Command", &script]);
+        set_no_window(&mut command);
+        let Ok(output) = command.output() else { continue };
         let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
         if valid_install_root(&root) {
             return Some(root);
@@ -2099,8 +2115,10 @@ fn detect_legacy_install_root() -> Option<PathBuf> { None }
 #[cfg(windows)]
 fn choose_install_root() -> Option<PathBuf> {
     let script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '选择 MiniMax H3 工作台安装目录或上级目录'; if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.SelectedPath) }";
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-STA", "-Command", script]);
+    set_no_window(&mut command);
+    let output = command.output().ok()?;
     let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     (!root.as_os_str().is_empty()).then_some(root)
 }
@@ -2108,8 +2126,10 @@ fn choose_install_root() -> Option<PathBuf> {
 #[cfg(windows)]
 fn show_invalid_install_root() {
     let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('该目录及附近未找到 MiniMax H3 工作台，请重新选择。', 'MiniMax H3 工作台')";
-    let _ = Command::new("powershell.exe")
-        .args(["-NoProfile", "-STA", "-Command", script]).status();
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-STA", "-Command", script]);
+    set_no_window(&mut command);
+    let _ = command.status();
 }
 
 fn find_project_root(start: &Path) -> Option<PathBuf> {
@@ -2338,9 +2358,10 @@ fn now_ms() -> u128 {
 fn open_target(target: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
-        Command::new("cmd")
-            .args(["/C", "start", "", target])
-            .spawn()
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", "", target]);
+        set_no_window(&mut command);
+        command.spawn()
             .map_err(|err| format!("打开失败：{err}"))?;
         return Ok(());
     }
@@ -2469,6 +2490,7 @@ fn main() {
             set_f11_fullscreen_enabled,
             set_reduce_motion,
             assistant::optimize_assistant_prompt,
+            assistant::optimize_local_qwen_prompt,
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
             open_work_video_path,

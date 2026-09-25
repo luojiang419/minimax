@@ -477,7 +477,8 @@ class ComfyClient:
             "--format=csv,noheader,nounits",
         ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
+            result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True,
+                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             free_mb = float(result.stdout.splitlines()[0].strip())
         except (OSError, subprocess.SubprocessError, ValueError, IndexError):
             return None

@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up MiniMax cloud staging database and private objects
+ConditionPathExists=/www/APP/QWEN2.1/deploy/cloud-platform/.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/www/APP/QWEN2.1
+ExecStart=/bin/bash /www/APP/QWEN2.1/deploy/cloud-platform/backup.sh
+Nice=10

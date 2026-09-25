@@ -78,9 +78,20 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
   return {model:'MiniMax-H3',content,...spec,duration:seconds,use_context_ir:false,aigc_watermark:false};
 }
 
-export function savedCloudTasks() {
+function allCloudTasks() {
   try { const rows = JSON.parse(localStorage.getItem(TASKS_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
   catch { return []; }
+}
+
+export function savedCloudTasks() {
+  const ownerId = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('minimax-platform-user-id') : null;
+  const engine = localStorage.getItem('minimax-active-generation-engine');
+  return allCloudTasks().filter(row => {
+    if (row.provider === 'platform' && (!ownerId || row.ownerId !== ownerId)) return false;
+    if (engine === 'platform_h3') return row.provider === 'platform';
+    if (engine === 'compshare_h3') return row.provider !== 'platform';
+    return true;
+  });
 }
 
 export function mergeCloudTasks(disk, local) {
@@ -103,7 +114,7 @@ export function mergeCloudTasks(disk, local) {
 }
 
 export function saveCloudTask(task) {
-  const current = savedCloudTasks();
+  const current = allCloudTasks();
   const previous = current.find(row => row.id === task.id);
   const rows = current.filter(row => row.id !== task.id);
   rows.unshift(previous ? mergeCloudTasks([previous], [task])[0] : task);
@@ -111,7 +122,7 @@ export function saveCloudTask(task) {
 }
 
 export function removeCloudTask(id) {
-  persistTasks(savedCloudTasks().filter(row => row.id !== id));
+  persistTasks(allCloudTasks().filter(row => row.id !== id));
 }
 
 export function cloudTaskNeedsRefresh(task) {

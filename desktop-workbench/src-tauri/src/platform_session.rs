@@ -1,0 +1,84 @@
+use serde_json::{json, Value};
+use std::fs;
+
+fn base_url() -> Result<String, String> {
+    let path = super::project_root()?.join("config/platform-cloud.json");
+    let url = if path.exists() {
+        let value: Value = serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
+            .map_err(|_| "云服务配置无效".to_string())?;
+        value["base_url"].as_str().unwrap_or("").trim_end_matches('/').to_string()
+    } else { "http://127.0.0.1:8787".into() };
+    if url.starts_with("https://") || url == "http://127.0.0.1:8787" {
+        Ok(url)
+    } else { Err("云服务地址必须使用 HTTPS，开发环境仅允许 127.0.0.1:8787".into()) }
+}
+
+fn token_path() -> Result<std::path::PathBuf, String> {
+    Ok(super::project_root()?.join("config/platform-cloud-session.json"))
+}
+
+fn login_path() -> Result<std::path::PathBuf, String> {
+    Ok(super::project_root()?.join("config/platform-cloud-login.json"))
+}
+
+#[tauri::command]
+pub fn platform_service_config() -> Result<Value, String> {
+    Ok(json!({"base_url": base_url()?}))
+}
+
+#[tauri::command]
+pub fn platform_save_refresh_token(token: String) -> Result<(), String> {
+    if token.len() < 32 || token.len() > 512 { return Err("登录凭据无效".into()); }
+    let encrypted = super::assistant::protect_assistant_key(token)?;
+    let path = token_path()?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, json!({"encrypted_token":encrypted}).to_string()).map_err(|e| e.to_string())?;
+    fs::rename(temp, path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn platform_load_refresh_token() -> Result<Option<String>, String> {
+    let path = token_path()?;
+    if !path.exists() { return Ok(None); }
+    let value: Value = serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
+        .map_err(|_| "保存的登录凭据无效".to_string())?;
+    let encrypted = value["encrypted_token"].as_str().ok_or("保存的登录凭据无效")?;
+    Ok(Some(super::assistant::unprotect_assistant_key(encrypted.to_string())?))
+}
+
+#[tauri::command]
+pub fn platform_clear_refresh_token() -> Result<(), String> {
+    let path = token_path()?;
+    if path.exists() { fs::remove_file(path).map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn platform_save_login(username: String, password: String) -> Result<(), String> {
+    if username.len() > 80 || password.len() > 128 || password.is_empty() { return Err("账号或密码无效".into()); }
+    let path = login_path()?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    let encrypted = super::assistant::protect_assistant_key(password)?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, json!({"username":username,"encrypted_password":encrypted}).to_string()).map_err(|e| e.to_string())?;
+    fs::rename(temp, path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn platform_load_login() -> Result<Option<Value>, String> {
+    let path = login_path()?;
+    if !path.exists() { return Ok(None); }
+    let value: Value = serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
+        .map_err(|_| "记住的账号无效".to_string())?;
+    let encrypted = value["encrypted_password"].as_str().ok_or("记住的账号无效")?;
+    let password = super::assistant::unprotect_assistant_key(encrypted.to_string())?;
+    Ok(Some(json!({"username":value["username"],"password":password})))
+}
+
+#[tauri::command]
+pub fn platform_clear_login() -> Result<(), String> {
+    let path = login_path()?;
+    if path.exists() { fs::remove_file(path).map_err(|e| e.to_string())?; }
+    Ok(())
+}

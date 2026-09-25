@@ -223,6 +223,12 @@ def main():
                 client.get_by_role("button", name="登录云端").click()
                 client.get_by_role("heading", name="云端概览").wait_for()
                 client.locator('[data-action="recharge"]').first.click()
+                assert client.locator('.payment-card').count() == 2
+                assert client.locator('.payment-card .payment-image').count() == 2
+                client.locator('[data-pay="alipay"]').click()
+                assert client.locator('[data-pay="alipay"]').get_attribute('aria-pressed') == 'true'
+                client.locator('[data-pay="wechat"]').click()
+                assert client.locator('.payment-grid').evaluate('grid => grid.getBoundingClientRect().bottom') <= client.locator('.recharge-modal .notice').evaluate('notice => notice.getBoundingClientRect().top')
                 client.locator('[data-action="submit-order"]').click()
                 client.get_by_role("heading", name="充值记录").wait_for()
                 operator.locator('#dock [data-page="overview"]').click()

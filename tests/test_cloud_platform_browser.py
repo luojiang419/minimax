@@ -8,6 +8,7 @@ import threading
 import time
 from uuid import uuid4
 
+import httpx
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ from tests.test_cloud_h3_browser import BRIDGE
 
 from cloud_service.app import create_app
 from cloud_service.config import Config
-from cloud_service.db import User, Wallet
+from cloud_service.db import CloudJob, User, Wallet
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
 
@@ -144,6 +145,28 @@ def main():
                 client.locator('[data-page="overview"]').first.click()
                 client.wait_for_function("document.querySelector('.balance-card .value')?.textContent.includes('500')")
                 client.screenshot(path=str(ROOT / ".tmp/cloud-client-real.png"), full_page=True)
+                user_token = httpx.post(api_url + "/auth/login", json={"username": "云端测试", "password": "5678"}).json()["access_token"]
+                job = httpx.post(api_url + "/jobs", headers={"Authorization": f"Bearer {user_token}",
+                                                          "Idempotency-Key": "browser-review-task"},
+                                 json={"payload": {"model": "MiniMax-H3", "content": [{"type": "text", "text": "异常任务界面联调"}],
+                                                   "resolution": "480P", "ratio": "16:9", "duration": 4}})
+                job.raise_for_status()
+                job_id = job.json()["id"]
+                with app.state.sessions() as session:
+                    record = session.get(CloudJob, job_id)
+                    record.status, record.error = "needs_review", "上游提交结果不确定，等待人工核对"
+                    session.commit()
+                operator.locator('#dock [data-page="review"] .count').get_by_text("1").wait_for()
+                operator.locator('#dock [data-page="review"]').click()
+                operator.get_by_role("heading", name="异常任务").wait_for()
+                operator.locator(f'[data-review="{job_id}"]').click()
+                operator.locator('#reviewEvidence').fill("已核对模拟上游任务列表，无对应请求")
+                operator.once("dialog", lambda dialog: dialog.accept())
+                operator.locator('[data-review-action="release"]').click()
+                operator.get_by_text("暂无异常任务").wait_for()
+                wallet = httpx.get(api_url + "/wallet", headers={"Authorization": f"Bearer {user_token}"})
+                self_wallet = wallet.json()
+                assert self_wallet == {"available": 500, "reserved": 0}, self_wallet
                 client.locator('[data-action="support"]').click()
                 client.locator('#chatText').evaluate("""async el => {
                   const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;

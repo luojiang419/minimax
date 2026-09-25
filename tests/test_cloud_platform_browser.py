@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, Thread
 from pathlib import Path
 import json
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -24,7 +25,6 @@ from cloud_service.config import Config
 from cloud_service.db import CloudJob, User, Wallet
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
-from cloud_service.worker import run_once
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -108,6 +108,22 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+def run_worker_once(config, upstream_url):
+    code = """import sys
+from pathlib import Path
+import cloud_service.upstream as source
+source.BASE = sys.argv[1]
+from cloud_service.db import make_session_factory
+from cloud_service.worker import run_once
+print(run_once(make_session_factory(sys.argv[2]), Path(sys.argv[3]),
+               source.Upstream('local-test-key', 'real', 10000)))
+"""
+    result = subprocess.run([sys.executable, '-c', code, upstream_url,
+                             config.database_url, str(config.object_dir)],
+                            cwd=ROOT, capture_output=True, text=True, check=True, timeout=30)
+    return result.stdout.strip() == 'True'
 
 
 def main():
@@ -286,8 +302,9 @@ def main():
                     "Idempotency-Key": "browser-direct-video"}, json={"payload": {"model": "MiniMax-H3",
                     "content": [{"type": "text", "text": "直连下载验证"}], "resolution": "1080P", "ratio": "16:9", "duration": 6}})
                 direct_job.raise_for_status()
-                assert run_once(app.state.sessions, config.object_dir, app.state.upstream)
-                assert run_once(app.state.sessions, config.object_dir, app.state.upstream)
+                upstream_url = f'http://127.0.0.1:{upstream_server.server_port}/minimax/v2'
+                assert run_worker_once(config, upstream_url)
+                assert run_worker_once(config, upstream_url)
                 result = httpx.get(api_url + f"/jobs/{direct_job.json()['id']}",
                     headers={"Authorization": f"Bearer {user_token}"})
                 assert result.json()["result_url"] == "https://example.com/direct-upstream-video.mp4"
@@ -295,7 +312,7 @@ def main():
                     'succeeded', '768P', 120)
                 wallet_after = httpx.get(api_url + '/wallet', headers={"Authorization": f"Bearer {user_token}"})
                 assert wallet_after.json() == {'available': 380, 'reserved': 0}
-                assert not run_once(app.state.sessions, config.object_dir, app.state.upstream)
+                assert not run_worker_once(config, upstream_url)
                 assert httpx.get(api_url + '/wallet', headers={"Authorization": f"Bearer {user_token}"}).json() == wallet_after.json()
                 assert not (config.object_dir / "videos").exists()
                 assert any(method == 'POST' and path == '/minimax/v2/video_generation' and auth == 'Bearer local-test-key'

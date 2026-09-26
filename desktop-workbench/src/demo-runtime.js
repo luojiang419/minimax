@@ -106,6 +106,7 @@ const runtime = {
 function syncPlatformShell() {
   const frame = qs('.platform-shell');
   const active = isPlatform() && ['overview','settings'].includes(runtime.page);
+  root.classList.toggle('platform-shell-active', active);
   if (active && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
   frame.hidden = !active;
   const switcher = qs('.platform-run-switch');

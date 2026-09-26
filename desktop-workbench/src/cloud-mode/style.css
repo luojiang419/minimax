@@ -35,4 +35,13 @@ main.cloud-overview .quick:hover{border-color:var(--line);background:var(--raise
 .package-grid strong,.package-grid small{display:block}
 .package-grid strong{font-size:14px}.package-grid small{margin-top:4px;color:var(--muted);font-size:11px}
 #rechargeQuote.invalid{color:var(--red)}
+body .dock{align-items:center;gap:3px;padding:4px;border-radius:10px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:none}
+body .dock button{display:grid;place-items:center;gap:2px;width:56px;height:44px;min-height:0;padding:0;border:0;font-size:10px}
+body .dock button svg{width:16px;height:16px}
+body .dock button.active{border:1px solid color-mix(in srgb,var(--text) 16%,transparent);background:var(--accent);color:var(--accent-text);box-shadow:0 14px 30px var(--shadow),inset 0 1px 0 color-mix(in srgb,var(--text) 8%,transparent);transform:translateY(-1px)}
+.dock .dock-divider{width:1px;height:22px;margin:0 1px;background:var(--line)}
+.dock .mini-status{display:grid;place-items:center;width:24px;color:var(--green);font-size:12px}
+.list-modal .list{max-height:min(58vh,570px);overflow:auto}
+.list-modal .list-row{min-width:0}
+@media(max-width:650px){body .dock{width:auto;max-width:calc(100% - 16px);bottom:8px}body .dock button{width:clamp(45px,13vw,56px);height:46px;padding:0;font-size:9px}.dock .mini-status{width:17px}.list-modal .list-row{align-items:flex-start;flex-wrap:wrap}.list-modal .list-row .button-row{width:100%;justify-content:flex-end}}
 @media(max-width:900px){.hero,.grid.two,.auth-wrap,.sidebar-layout{grid-template-columns:1fr}.grid.four{grid-template-columns:repeat(2,1fr)}.auth-art{display:none}.connection{display:none}}@media(max-width:650px){body{min-width:0}.titlebar{padding:0 12px}.version,.run-switch>span{display:none}main{padding:20px 14px}.grid.three,.form-grid{grid-template-columns:1fr}.dock{width:calc(100% - 16px);justify-content:space-between;bottom:8px}.dock button{padding:0 8px;font-size:10px}.amount-grid{grid-template-columns:repeat(2,1fr)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

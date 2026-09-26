@@ -47,11 +47,20 @@ def main():
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cloud-mode/index.html?embedded=1')
             page.get_by_role('heading',name='云端概览').wait_for()
-            for key in ('workbench','clone'):
+            assert page.locator('#dock button').count()==5
+            for key in ('workbench','clone','works'):
                 button=page.locator(f'#dock [data-open="{key}"]')
                 assert button.is_visible(),key
                 button.click()
                 page.wait_for_function(f'window.__opened==="{key}"')
+            page.locator('[data-page="tasks"]').first.click()
+            assert page.get_by_role('dialog').get_by_role('heading',name='云端任务').is_visible()
+            assert page.get_by_role('heading',name='云端概览').is_visible()
+            page.locator('.list-modal [data-close]').click()
+            page.locator('[data-page="orders"]').first.click()
+            assert page.get_by_role('dialog').get_by_role('heading',name='充值中心').is_visible()
+            assert page.get_by_role('heading',name='云端概览').is_visible()
+            page.locator('.list-modal [data-close]').click()
             page.locator('[data-action="recharge"]').first.click()
             assert page.locator('.package-grid button').count()==7
             assert page.locator('[data-action="show-payment"]').is_visible()

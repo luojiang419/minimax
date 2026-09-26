@@ -116,8 +116,15 @@ def test_recent_cloud_clone_is_first():
             frame.locator("#queue .job").first.wait_for()
             page.wait_for_function("document.querySelector('iframe')?.contentDocument?.querySelector('#queueCount')?.textContent === '22'")
             assert frame.locator("#queueCount").inner_text() == "22"
-            assert frame.locator("#queue .job").first.locator("strong").first.inner_text() == "复刻 01a0cf"
-            assert "优云智算 H3 · 2K · 7秒" in frame.locator("#queue .job").first.inner_text()
+            first_card = frame.locator("#queue .job").first
+            assert first_card.locator(".job-title").inner_text() == "复刻 01a0cf"
+            assert first_card.locator(".job-meta").inner_text().startswith("完成 · 优云智算 H3 · 2K · 7秒")
+            assert first_card.locator(".job-thumbnail").bounding_box()["width"] == 46
+            assert first_card.locator(".job-thumbnail").bounding_box()["height"] == 46
+            assert first_card.locator(".job-menu-trigger").evaluate(
+                "button => getComputedStyle(button).borderTopWidth"
+            ) == "1px"
+            assert first_card.locator(".job-variants").is_visible()
             assert frame.locator("#queuePanel").is_visible()
             assert frame.locator("#parametersToggle").is_enabled()
             frame.locator("#parametersToggle").click()

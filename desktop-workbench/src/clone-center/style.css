@@ -896,22 +896,24 @@ textarea {
   border: 1px solid var(--line);
   background: var(--field);
   border-radius: 6px;
-  padding: 9px;
+  padding: 11px;
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) 28px;
+  grid-template-columns: 46px minmax(0, 1fr) 28px;
   gap: 9px;
-  align-items: start;
+  align-items: center;
 }
 .job.can-preview { cursor: pointer; }
-.job.selected { border-color: #79c99e88; background: #1d2821; }
-.job-thumbnail { width: 64px; height: 48px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--raised); color: var(--muted); font-size: 9px; }
+.job.selected { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.job-thumbnail { width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); color: var(--muted); font-size: 10px; }
 .job-thumbnail video { width: 100%; height: 100%; object-fit: cover; }
 .jobcopy { min-width: 0; }
-.job-variants { grid-column:1/-1; display:flex; gap:6px; align-items:center; margin-top:2px; flex-wrap:wrap; }
-.job-variants button { border:1px solid var(--line); border-radius:4px; padding:3px 6px; background:var(--raised); color:var(--text); font-size:10px; cursor:pointer; }
+.job-title { display:block; overflow:hidden; color:var(--text); font-size:11px; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
+.job-meta { margin-top:5px; color:var(--muted); font-size:9px; line-height:1.4; overflow-wrap:anywhere; }
+.job-variants { grid-column:1/-1; display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
+.job-variants button { border:1px solid var(--line); border-radius:4px; padding:3px 6px; background:var(--surface); color:var(--text); font-size:10px; cursor:pointer; }
 .job-variants button:hover { border-color:var(--green); }
 .job-variants button:disabled { opacity:.55; cursor:wait; }
-.job-variants span { color:var(--muted); font-size:10px; }
+.job-variants span { color:var(--green); font-size:10px; }
 .video-compare-dialog { width:min(1200px,96vw); height:min(760px,92vh); max-width:none; max-height:none; padding:0; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); box-shadow:0 28px 70px #000a; overflow:hidden; }
 .video-compare-dialog::backdrop { background:#000b; }
 .video-compare-dialog[open] { display:flex; flex-direction:column; }
@@ -947,31 +949,12 @@ textarea {
 .video-compare-controls input { flex:1; min-width:0; accent-color:var(--green); }
 .video-compare-controls span { min-width:88px; text-align:right; font-variant-numeric:tabular-nums; font-size:11px; }
 @media(max-width:700px) { .video-compare-head { flex-wrap:wrap; } .video-compare-head>div:first-child { flex-basis:100%; } .video-compare-dialog { height:90vh; } }
-.jobhead {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.jobhead strong {
-  font-size: 11px;
-  font-weight: 500;
-}
-.jobhead span {
-  font-size: 9px;
-  color: var(--green);
-}
-.job p {
-  font-size: 10px;
-  margin: 5px 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.job small {
-  font-size: 9px;
-}
-.job progress { margin: 7px 0 0; }
-.job-menu-trigger { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); font-weight: bold; letter-spacing: 1px; }
+.job progress { width:100%; height:3px; margin:9px 0 0; border:0; border-radius:0; appearance:none; background:var(--line); }
+.job progress::-webkit-progress-bar { background:var(--line); }
+.job progress::-webkit-progress-value { background:var(--green); }
+.job progress::-moz-progress-bar { background:var(--green); }
+.job-menu-trigger { align-self:center; width:28px; height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--line); border-radius:5px; background:transparent; color:var(--muted); font-size:16px; line-height:1; }
+.job-menu-trigger:hover,.job-menu-trigger:focus-visible,.job-menu-trigger[aria-expanded="true"] { border-color:var(--green); color:var(--text); background:var(--raised); }
 .task-menu-layer { position: fixed; inset: 0; z-index: 20; }
 .task-menu { position: fixed; min-width: 118px; padding: 4px; border: 1px solid #ffffff26; border-radius: 6px; background: #292928; box-shadow: 0 10px 28px #0008; }
 .task-menu button { display: block; width: 100%; border: 0; border-radius: 4px; padding: 8px 10px; text-align: left; background: transparent; font-size: 10px; }

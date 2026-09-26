@@ -1442,19 +1442,17 @@ function renderQueue() {
     } else thumbnail.textContent = names[job.status] || "任务";
     const copy = document.createElement("div");
     copy.className = "jobcopy";
-    const head = document.createElement("div");
-    head.className = "jobhead";
     const title = document.createElement("strong");
+    title.className = "job-title";
     title.textContent = `复刻 ${job.id.slice(0, 6)}`;
-    const status = document.createElement("span");
-    status.textContent = names[job.status];
-    head.append(title, status);
     const request = job.request || {};
-    const meta = document.createElement("small");
-    meta.textContent = job.cloud
+    const meta = document.createElement("div");
+    meta.className = "job-meta";
+    const details = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
       : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
-    copy.append(head, meta);
+    meta.textContent = `${names[job.status] || "任务"} · ${details}`;
+    copy.append(title, meta);
     let variants = null;
     if (completed) {
       variants = document.createElement('div');
@@ -1492,7 +1490,7 @@ function renderQueue() {
     const action = document.createElement("button");
     action.className = "job-menu-trigger";
     action.type = "button";
-    action.textContent = "...";
+    action.textContent = "⋯";
     action.title = "任务菜单";
     action.setAttribute("aria-label", `打开复刻 ${job.id.slice(0, 6)} 的菜单`);
     action.setAttribute("aria-haspopup", "menu");

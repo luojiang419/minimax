@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MiniMax Studio · 设置页整理演示</title>
+  <style>
+    :root{color-scheme:dark;--bg:#171918;--panel:#202321;--raised:#292e2a;--line:#3a403b;--text:#f1f3ed;--muted:#a7afa7;--faint:#79847b;--green:#9cdbb4;--green-bg:#213b2d;--amber:#f0c985;--radius:12px;font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font-size:14px}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+    .shell{min-height:100vh;display:grid;grid-template-columns:258px minmax(0,1fr)}.sidebar{position:sticky;top:0;height:100vh;padding:26px 16px 20px;background:#1c1f1d;border-right:1px solid var(--line);display:flex;flex-direction:column}.brand{display:flex;gap:11px;align-items:center;padding:0 10px 27px;border-bottom:1px solid var(--line)}.brand-mark{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--green-bg);color:var(--green);font-size:15px;font-weight:800;letter-spacing:-1px}.brand strong{font-size:15px;display:block}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:2px}.nav-label{color:var(--faint);font-size:11px;font-weight:700;letter-spacing:.1em;margin:27px 12px 9px}.nav{display:grid;gap:4px}.nav button{width:100%;border:0;background:transparent;color:var(--muted);border-radius:8px;text-align:left;padding:12px 14px;display:flex;align-items:center;justify-content:space-between}.nav button:hover{background:var(--raised);color:var(--text)}.nav button.active{background:var(--green-bg);color:var(--green);font-weight:700}.nav small{font-size:11px;color:var(--faint)}.nav button.active small{color:var(--green)}.side-foot{margin-top:auto;border-top:1px solid var(--line);padding:17px 11px 0;color:var(--faint);font-size:11px;line-height:1.6}
+    .workspace{min-width:0}.topbar{position:sticky;top:0;z-index:5;background:rgba(23,25,24,.95);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:15px max(28px,calc((100vw - 1340px)/2));display:flex;gap:18px;align-items:center;justify-content:space-between}.crumb{font-size:12px;color:var(--muted);white-space:nowrap}.crumb b{color:var(--text)}.top-actions{display:flex;gap:9px;align-items:center}.search{width:260px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--text);height:37px;padding:0 12px}.outline{border:1px solid var(--line);background:transparent;color:var(--text);padding:9px 13px;border-radius:8px;white-space:nowrap}.outline:hover{border-color:var(--green);color:var(--green)}.main{max-width:1130px;margin:0 auto;padding:38px 42px 80px}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:26px}.eyebrow{font-size:11px;color:var(--green);font-weight:800;letter-spacing:.14em;text-transform:uppercase}.hero h1{font-size:29px;line-height:1.2;letter-spacing:-.03em;margin:8px 0}.hero p{color:var(--muted);margin:0;line-height:1.6}.demo-note{max-width:260px;border:1px solid #576647;background:#282e22;border-radius:9px;color:#d4dfb7;padding:11px 13px;font-size:12px;line-height:1.5}
+    .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:0 0 26px}.summary-card{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:16px 18px;min-width:0}.summary-card span{display:block;color:var(--muted);font-size:11px;margin-bottom:8px}.summary-card strong{font-size:14px;font-weight:650}.summary-card small{display:block;color:var(--faint);margin-top:5px;line-height:1.4}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px;vertical-align:2px}.pane{display:none}.pane.active{display:block}.pane-head{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin:8px 0 24px}.pane-head h2{font-size:22px;margin:0 0 7px}.pane-head p{color:var(--muted);line-height:1.6;margin:0}.pill{background:var(--raised);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:6px 10px;font-size:11px;white-space:nowrap}.group{margin-bottom:24px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.group-title{padding:17px 21px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;align-items:baseline}.group-title h3{font-size:14px;margin:0}.group-title small{color:var(--faint);font-size:11px}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,290px);gap:28px;align-items:center;min-height:72px;padding:16px 21px;border-top:1px solid #323833}.group-title+.row{border-top:0}.row-title{font-weight:650;display:block;line-height:1.4}.row small{display:block;margin-top:5px;color:var(--muted);line-height:1.5;font-size:11px}.control{text-align:right;min-width:0}.control select,.control input[type=text],.control input[type=password],.control input[type=url]{width:100%;max-width:290px;height:37px;background:#171b18;color:var(--text);border:1px solid #4a544b;border-radius:7px;padding:0 10px}.control select:disabled,.control input:disabled{opacity:.55}.button{border:1px solid #526457;background:#2a3d30;color:#d4efdb;border-radius:7px;padding:9px 12px;min-height:36px}.button:hover{background:#355441}.button.secondary{background:var(--raised);border-color:var(--line);color:var(--text)}.button.secondary:hover{border-color:var(--green)}.button + .button{margin-left:5px}.control-note{display:block;color:var(--faint);font-size:11px;margin-top:7px}.toggle{position:relative;width:40px;height:23px;border:0;border-radius:20px;background:#555e57;vertical-align:middle}.toggle:after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .18s}.toggle[aria-pressed=true]{background:#6ac792}.toggle[aria-pressed=true]:after{transform:translateX(17px)}.mode-only[hidden],.row[hidden],.group[hidden]{display:none!important}.inline-callout{border:1px solid #4e674f;background:#223426;border-radius:10px;padding:15px 18px;color:#c6e4ce;font-size:12px;line-height:1.6;margin-bottom:22px}.inline-callout b{color:#e8f6e8}.advanced{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin:0 0 24px;overflow:hidden}.advanced summary{padding:16px 21px;cursor:pointer;color:var(--text);font-weight:650}.advanced summary span{display:block;color:var(--faint);font-size:11px;font-weight:400;margin-top:4px}.advanced .row{border-top:1px solid var(--line)}.option-stack{display:grid;gap:8px}.option-stack label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;cursor:pointer}.option-stack input{accent-color:var(--green)}.theme-choice{display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap}.theme-choice button{border:1px solid var(--line);background:var(--raised);color:var(--text);border-radius:7px;padding:9px 11px}.theme-choice button[aria-pressed=true]{border-color:var(--green);color:var(--green)}.status{color:var(--green);font-size:12px}.status.amber{color:var(--amber)}.danger-zone{border-color:#614e48}.danger-zone .group-title{background:#312723}.danger-zone .button{background:#3a2c28;border-color:#70544a;color:#f0c6bb}.diagram{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.diagram th,.diagram td{text-align:left;padding:14px 16px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.5}.diagram th{color:var(--faint);font-size:11px;background:#272c28}.diagram td{font-size:12px}.diagram tr:last-child td{border-bottom:0}.diagram td:nth-child(2){color:var(--green);font-weight:650}.rationale{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-bottom:25px}.reason{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:18px}.reason b{font-size:13px}.reason p{font-size:11px;line-height:1.6;color:var(--muted);margin:8px 0 0}.search-results{position:absolute;right:max(28px,calc((100vw - 1340px)/2));top:58px;width:350px;max-height:400px;overflow:auto;background:#252a26;border:1px solid var(--line);box-shadow:0 20px 45px #0008;border-radius:10px;padding:6px;z-index:10}.search-results[hidden]{display:none}.search-results button{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:6px;background:transparent;color:var(--text)}.search-results button:hover{background:var(--green-bg)}.search-results small{display:block;color:var(--faint);margin-top:2px}.empty{padding:14px;color:var(--faint);font-size:12px}.toast{position:fixed;bottom:24px;right:24px;border:1px solid #5d705c;background:#273d2c;color:#e4f4df;padding:11px 15px;border-radius:8px;font-size:12px;box-shadow:0 10px 30px #0007;z-index:15}.toast[hidden]{display:none}
+    @media(max-width:1050px){.shell{grid-template-columns:210px minmax(0,1fr)}.sidebar{padding:20px 11px}.main{padding:30px 25px 65px}.topbar{padding:13px 25px}.search-results{right:25px}.summary{grid-template-columns:1fr 1fr 1fr}.row{grid-template-columns:minmax(0,1fr) 240px;gap:15px}}
+    @media(max-width:760px){.shell{display:block}.sidebar{position:relative;width:auto;height:auto;padding:13px 16px}.brand{padding:0 0 11px}.nav-label,.side-foot{display:none}.nav{display:flex;overflow:auto;padding-top:11px}.nav button{flex:0 0 auto;width:auto;padding:9px 12px;white-space:nowrap}.nav small{display:none}.topbar{top:0;padding:10px 16px}.crumb{display:none}.search{width:min(46vw,260px)}.main{padding:25px 16px 55px}.hero{display:block}.demo-note{max-width:none;margin-top:15px}.summary{grid-template-columns:1fr}.summary-card{padding:13px 15px}.row{display:block;padding:15px 16px}.control{text-align:left;margin-top:13px}.group-title{padding:15px 16px}.pane-head{display:block}.pane-head .pill{display:inline-block;margin-top:12px}.rationale{grid-template-columns:1fr}.diagram{display:block;overflow:auto;white-space:nowrap}.search-results{right:16px;top:50px;width:min(350px,calc(100vw - 32px))}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.toggle:after{transition:none}}
+  </style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark" aria-hidden="true">H3</div><div><strong>MiniMax Studio</strong><small>设置结构演示</small></div></div>
+    <div class="nav-label">设置</div>
+    <nav class="nav" aria-label="设置分类">
+      <button class="active" data-nav="generation" aria-current="page">生成设置 <small>最常用</small></button>
+      <button data-nav="connection">连接与服务</button>
+      <button data-nav="assistant">AI 助手</button>
+      <button data-nav="files">文件与缓存</button>
+      <button data-nav="app">应用偏好</button>
+      <button data-nav="diagnostics">关于与诊断</button>
+    </nav>
+    <div class="side-foot">原页面 10 个并列菜单<br>此方案整理为 6 个任务分组</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="crumb">工作台 / <b>设置</b></div><div class="top-actions"><input id="search" class="search" type="search" placeholder="搜索设置项" aria-label="搜索设置项" autocomplete="off"><button class="outline" id="mapButton" type="button">整理说明</button></div><div class="search-results" id="searchResults" hidden></div></header>
+    <main class="main">
+      <div class="hero"><div><div class="eyebrow">Settings concept</div><h1>设置</h1><p>先选要完成的事，再看相关选项。仅显示当前生成方式适用的配置。</p></div><div class="demo-note">交互演示：切换与按钮仅改变页面示例状态，不读取或保存真实配置。</div></div>
+      <div class="summary" id="summary"><div class="summary-card"><span>当前生成方式</span><strong id="summaryEngine">本地生成</strong><small>相关设置会随方式切换</small></div><div class="summary-card"><span>本地服务</span><strong><i class="dot"></i>运行中</strong><small>服务状态集中到“连接与服务”</small></div><div class="summary-card"><span>版本</span><strong>MiniMax Studio 0.4.98</strong><small>更新入口位于“应用偏好”</small></div></div>
+
+      <div class="pane active" data-pane="generation">
+        <div class="pane-head"><div><h2>生成设置</h2><p>选择生成位置；只调整与当前方式有关的质量和性能选项。</p></div><span class="pill">合并原「生成引擎」「生成性能」</span></div>
+        <section class="group"><div class="group-title"><h3>生成方式</h3><small>优先决定任务在哪运行</small></div>
+          <div class="row" data-search="生成方式 引擎 本地 平台云端 优云 API 算力节点"><div><span class="row-title">视频生成方式</span><small>切换后，下方只展示对应设置；已排队任务不受影响。</small></div><div class="control"><select id="engineSelect" aria-label="视频生成方式"><option value="local">本地生成</option><option value="platform">平台云端 · 账号积分</option><option value="personal">个人优云 API Key</option><option value="node">算力节点</option></select></div></div>
+          <div class="row mode-only" data-modes="platform" hidden data-search="平台云端 积分 账户"><div><span class="row-title">平台账号</span><small>通过云端账号积分提交任务；余额与充值在云端账户查看。</small></div><div class="control"><span class="status">演示：已连接</span></div></div>
+          <div class="row mode-only" data-modes="personal" hidden data-search="优云 API Key 查询积分 模型密钥"><div><span class="row-title">个人优云 API Key</span><small>密钥仅保存在当前 Windows 用户的加密配置中。</small></div><div class="control"><input type="password" placeholder="sk-ml-…" aria-label="个人优云 API Key"><span class="control-note">留空保存会清除已配置密钥</span><button class="button secondary demo-action" type="button">保存并查询积分</button></div></div>
+          <div class="row mode-only" data-modes="node" hidden data-search="算力节点 地址 检测连接"><div><span class="row-title">算力节点地址</span><small>IP、IP:端口或 HTTPS 地址；省略端口时补 7890。</small></div><div class="control"><input type="text" placeholder="192.168.1.20:7890" aria-label="算力节点地址"><span class="control-note"><button class="button secondary demo-action" type="button">检测连接</button> <button class="button demo-action" type="button">连接并使用</button></span></div></div>
+        </section>
+        <div class="inline-callout mode-only" data-modes="local"><b>当前为本地生成。</b> 下方的加速、显存和模型设置仅影响本地任务；云端方式会隐藏它们。</div>
+        <section class="group mode-only" data-modes="local"><div class="group-title"><h3>本地生成</h3><small>影响新提交任务</small></div>
+          <div class="row" data-search="加速方案 Turbo SageAttention 标准"><div><span class="row-title">加速方案</span><small>已排队任务继续使用提交时的方案。</small></div><div class="control"><select aria-label="加速方案"><option>Turbo 8-step + SageAttention</option><option>Turbo 8-step LoRA</option><option>SageAttention</option><option>标准 Attention</option></select></div></div>
+          <div class="row" data-search="默认采样步数 Steps"><div><span class="row-title">默认采样步数</span><small>Turbo 固定 8 步；其他方案使用此默认值。</small></div><div class="control"><select aria-label="默认采样步数"><option>12 Steps</option><option>8 Steps</option><option>16 Steps</option></select></div></div>
+          <div class="row" data-search="生成前资源检查 显存 内存"><div><span class="row-title">生成前资源检查</span><small>提交前检查显存与系统内存，减少已知失败。</small></div><div class="control"><button class="toggle" type="button" aria-label="生成前资源检查" aria-pressed="true"></button></div></div>
+          <div class="row" data-search="办公显存预留 GPU"><div><span class="row-title">办公显存预留</span><small>为桌面和其他 GPU 软件保留空间。</small></div><div class="control"><select aria-label="办公显存预留"><option>2 GB · 办公推荐</option><option>0 GB · 完全放开</option><option>1 GB · 性能优先</option><option>3 GB · 多任务优先</option><option>4 GB · 流畅优先</option></select></div></div>
+          <div class="row" data-search="任务完成后释放 GPU 缓存"><div><span class="row-title">任务完成后释放 GPU 缓存</span><small>降低空闲显存占用，下次启动模型会更慢。</small></div><div class="control"><button class="toggle" type="button" aria-label="任务完成后释放 GPU 缓存" aria-pressed="false"></button></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>深度视频</h3><small>专属配置留在对应功能中</small></div><div class="row" data-search="深度视频 默认模式 人像 专业 Qwen 超分"><div><span class="row-title">深度视频专属设置</span><small>人像/专业模式、Qwen 人物解析和生成后超分继续在深度视频页面管理。</small></div><div class="control"><button class="button secondary demo-action" type="button">打开深度视频设置</button></div></div></section>
+        <details class="advanced mode-only" data-modes="local platform personal"><summary>高级模型与参考设置<span>按需调整；避免与日常生成参数混在一起</span></summary>
+          <div class="row mode-only" data-modes="platform personal" hidden data-search="优云克隆 视频参考类型 原视频 深度视频"><div><span class="row-title">优云克隆视频参考类型</span><small>仅影响新的优云克隆任务；深度视频为专业参考。</small></div><div class="control"><select aria-label="优云克隆视频参考类型"><option>原视频 · 默认</option><option>深度视频 · 专业</option></select></div></div>
+          <div class="row mode-only" data-modes="local" data-search="工作台多参考权重 FL2VA Ref2VA"><div><span class="row-title">工作台多参考权重</span><small>轻量复用 FL2VA；原始 Ref2VA 权重约 21 GB。</small></div><div class="control"><select aria-label="工作台多参考权重"><option>轻量 · 复用已安装权重</option><option>原始 · Ref2VA 专用权重</option></select></div></div>
+          <div class="row mode-only" data-modes="local" data-search="NSFW 内容模型 启用"><div><span class="row-title">启用 NSFW 模型</span><small>开启后仅在匹配任务中按需加载。</small></div><div class="control"><button class="toggle" type="button" aria-label="启用 NSFW 模型" aria-pressed="false"></button></div></div>
+          <div class="row mode-only" data-modes="local" data-search="NSFW 模型方案 AfterMidnight NaughtyTimes Heretic"><div><span class="row-title">内容模型方案</span><small>仅在启用 NSFW 模型后使用。</small></div><div class="control"><select aria-label="内容模型方案"><option>AfterMidnight v1.2 · Ref2VA</option><option>NaughtyTimes v3 · 标准编码器</option><option>NaughtyTimes + Heretic · 实验</option></select></div></div>
+        </details>
+      </div>
+
+      <div class="pane" data-pane="connection"><div class="pane-head"><div><h2>连接与服务</h2><p>查看本地运行状态，管理本地服务和辅助运行环境。</p></div><span class="pill">从生成参数中独立出来</span></div>
+        <section class="group"><div class="group-title"><h3>本地运行</h3><small>当前状态与操作放在一起</small></div>
+          <div class="row" data-search="生成服务 手动启动"><div><span class="row-title">生成服务</span><small>打开软件时保持停止；需要本地生成时手动启动。</small></div><div class="control"><span class="status">手动启动 · 演示运行中</span></div></div>
+          <div class="row" data-search="本地服务地址 127.0.0.1 7860"><div><span class="row-title">本地服务地址</span><small>桌面端内嵌工作台和 API 使用此地址。</small></div><div class="control"><span>http://127.0.0.1:7860</span> <button class="button secondary demo-action" type="button">复制</button></div></div>
+          <div class="row" data-search="提前启动 ComfyUI"><div><span class="row-title">提前启动 ComfyUI</span><small>减少首次提交等待，但会提前占用内存与显存。</small></div><div class="control"><button class="toggle" type="button" aria-label="提前启动 ComfyUI" aria-pressed="false"></button></div></div>
+          <div class="row" data-search="辅助运行时 安装 魔塔"><div><span class="row-title">可选辅助运行时</span><small>深度、Qwen 与 2× 超分首次使用时下载；云端生成不需要。</small></div><div class="control"><button class="button secondary demo-action" type="button">检查或安装</button></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>服务入口</h3><small>集中打开和诊断</small></div>
+          <div class="row" data-search="ComfyUI 画布 工作流"><div><span class="row-title">ComfyUI 画布</span><small>打开当前加速方案对应的可视化工作流。</small></div><div class="control"><button class="button secondary demo-action" type="button">打开画布</button></div></div>
+          <div class="row" data-search="局域网地址 防火墙"><div><span class="row-title">局域网地址</span><small>显示可用地址及防火墙状态。</small></div><div class="control"><button class="button secondary demo-action" type="button">查看地址</button></div></div>
+          <div class="row" data-search="状态诊断 服务日志"><div><span class="row-title">服务状态诊断</span><small>把服务检查与日志入口放在同一处。</small></div><div class="control"><button class="button demo-action" type="button">运行诊断</button></div></div>
+        </section>
+        <section class="group danger-zone"><div class="group-title"><h3>服务控制</h3><small>可能中断正在进行的任务</small></div><div class="row" data-search="停止 重启 服务"><div><span class="row-title">停止或重启本地服务</span><small>重启等待当前请求结束；强制停止在正式产品中需二次确认。</small></div><div class="control"><button class="button demo-action" type="button">停止</button> <button class="button demo-action" type="button">重启</button></div></div></section>
+      </div>
+
+      <div class="pane" data-pane="assistant"><div class="pane-head"><div><h2>AI 助手</h2><p>管理提示词优化接口。连接、模型和优先顺序按一个配置流程展示。</p></div><span class="pill">保留独立入口</span></div>
+        <div class="inline-callout"><b>接口按顺序尝试。</b> 当前接口不可用时自动切换到下一个已启用配置。</div>
+        <section class="group"><div class="group-title"><h3>接口配置</h3><small>示例配置，不发送请求</small></div>
+          <div class="row" data-search="AI 助手 接口配置 添加 API 启用 顺序"><div><span class="row-title">已保存接口</span><small>查看启用状态、排序与连接结果。</small></div><div class="control"><button class="button demo-action" type="button">添加 API</button></div></div>
+          <div class="row" data-search="配置名称 接口类型 OpenAI DeepSeek 通义"><div><span class="row-title">配置名称与接口类型</span><small>支持 OpenAI 兼容接口以及当前工作台已有服务类型。</small></div><div class="control"><input type="text" placeholder="例如：主要优化接口" aria-label="AI 接口配置名称"><span class="control-note"><select aria-label="AI 接口类型"><option>OpenAI Responses API</option><option>OpenAI Chat Completions API</option><option>DeepSeek · OpenAI 兼容</option><option>通义千问 DashScope 兼容</option><option>其他 OpenAI 兼容接口</option></select></span></div></div>
+          <div class="row" data-search="服务地址 API Key"><div><span class="row-title">服务地址与 API Key</span><small>保存前先测试连接；密钥输入不在演示中存储。</small></div><div class="control"><input type="text" placeholder="https://api.example.com" aria-label="AI 服务地址"><span class="control-note"><input type="password" placeholder="API Key" aria-label="AI API Key"></span><span class="control-note"><button class="button secondary demo-action" type="button">测试连接</button> <button class="button demo-action" type="button">保存配置</button></span></div></div>
+          <div class="row" data-search="自动获取模型 手动模型 ID 默认优化模型"><div><span class="row-title">模型选择</span><small>优先获取模型列表；接口不支持时可手动填模型 ID，并选默认优化模型。</small></div><div class="control"><label class="option-stack"><span><input type="checkbox" checked> 自动获取模型</span></label><span class="control-note"><button class="button secondary demo-action" type="button">获取模型</button></span><span class="control-note"><input type="text" placeholder="手动模型 ID" aria-label="手动模型 ID"></span><span class="control-note"><select aria-label="默认优化模型"><option>未选择默认优化模型</option><option>演示模型</option></select></span></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>提示词能力</h3></div><div class="row" data-search="MiniMax H3 官方提示词 Skill"><div><span class="row-title">MiniMax H3 官方提示词 Skill</span><small>显示当前提示词优化规则的来源和状态。</small></div><div class="control"><span class="status">已启用 · 演示状态</span></div></div></section>
+      </div>
+
+      <div class="pane" data-pane="files"><div class="pane-head"><div><h2>文件与缓存</h2><p>区分作品保存位置、安装数据和可再生缓存。</p></div><span class="pill">原「存储与缓存」细分层级</span></div>
+        <section class="group"><div class="group-title"><h3>作品文件</h3></div>
+          <div class="row" data-search="作品输出目录 视频文件 作品索引"><div><span class="row-title">作品输出目录</span><small>视频文件与作品索引的默认保存位置。</small></div><div class="control"><span class="status">演示路径：D:\Videos\MiniMax</span><span class="control-note"><button class="button secondary demo-action" type="button">打开</button></span></div></div>
+          <div class="row" data-search="作品下载方式 手动保存 快速保存"><div><span class="row-title">作品下载方式</span><small>手动保存每次选路径；快速保存写入固定目录。</small></div><div class="control"><select id="downloadMode" aria-label="作品下载方式"><option value="manual">手动保存</option><option value="quick">快速保存</option></select></div></div>
+          <div class="row" id="quickPathRow" hidden data-search="快速保存目录"><div><span class="row-title">快速保存目录</span><small>仅在选择快速保存时需要。</small></div><div class="control"><button class="button secondary demo-action" type="button">选择目录</button></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>安装与数据</h3><small>低频路径管理</small></div>
+          <div class="row" data-search="MiniMax 安装目录 自动识别"><div><span class="row-title">MiniMax 安装目录</span><small>自动识别优先；只有识别错误时手动指定。</small></div><div class="control"><input type="text" placeholder="自动识别中" aria-label="MiniMax 安装目录"><span class="control-note"><button class="button secondary demo-action" type="button">自动识别</button> <button class="button secondary demo-action" type="button">选择目录</button></span></div></div>
+          <div class="row" data-search="任务数据库 SQLite"><div><span class="row-title">任务数据库</span><small>查看 SQLite 任务数据库的位置与状态。</small></div><div class="control"><button class="button secondary demo-action" type="button">打开位置</button></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>可清理缓存</h3><small>与作品文件明确分开</small></div>
+          <div class="row" data-search="未引用参考图 扫描 清理"><div><span class="row-title">未引用参考图</span><small>先扫描，再清理未被任务引用的副本。</small></div><div class="control"><button class="button secondary demo-action" type="button">扫描并清理</button></div></div>
+          <div class="row" data-search="后端模型缓存 内存 显存 释放"><div><span class="row-title">后端模型缓存</span><small>释放内存与显存驻留，不删除模型文件。</small></div><div class="control"><button class="button secondary demo-action" type="button">立即释放</button></div></div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="app"><div class="pane-head"><div><h2>应用偏好</h2><p>控制工作台如何显示、关闭和更新。</p></div><span class="pill">合并原「窗口」「外观」「软件更新」</span></div>
+        <section class="group"><div class="group-title"><h3>显示</h3></div>
+          <div class="row" data-search="颜色模式 主题 象牙白 星夜黑 醇享白"><div><span class="row-title">颜色模式</span><small>三套现有主题。</small></div><div class="control theme-choice"><button type="button" aria-pressed="false">象牙白</button><button type="button" aria-pressed="true">星夜黑</button><button type="button" aria-pressed="false">醇享白</button></div></div>
+          <div class="row" data-search="减少动态效果 动画"><div><span class="row-title">减少动态效果</span><small>关闭页面切换和状态反馈中的非必要动画。</small></div><div class="control"><button class="toggle" type="button" aria-label="减少动态效果" aria-pressed="false"></button></div></div>
+          <div class="row" data-search="F11 全屏"><div><span class="row-title">F11 全屏</span><small>在工作台和作品预览中切换全屏。</small></div><div class="control"><button class="toggle" type="button" aria-label="启用 F11 全屏" aria-pressed="true"></button></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>关闭与后台</h3></div><div class="row" data-search="关闭按钮行为 托盘 退出"><div><span class="row-title">关闭按钮行为</span><small>生成时推荐最小化到托盘，避免任务中断。</small></div><div class="control"><select aria-label="关闭按钮行为"><option>最小化到系统托盘</option><option>停止托管服务并退出</option></select></div></div></section>
+        <section class="group"><div class="group-title"><h3>软件更新</h3><small>版本与更新策略放在同一处</small></div>
+          <div class="row" data-search="当前版本 检查更新 立即更新"><div><span class="row-title">当前版本 0.4.98</span><small>上次检查：演示状态。</small></div><div class="control"><button class="button secondary demo-action" type="button">检查更新</button></div></div>
+          <div class="row" data-search="检查方式 自动 手动 关闭更新"><div><span class="row-title">检查方式</span></div><div class="control"><select aria-label="更新检查方式"><option>自动检查并下载</option><option>仅手动检查</option><option>关闭更新</option></select></div></div>
+          <div class="row" data-search="下载网络 直连 手动代理"><div><span class="row-title">下载网络</span></div><div class="control"><select id="networkMode" aria-label="更新下载网络"><option value="direct">直连</option><option value="proxy">手动代理</option></select></div></div>
+          <div class="row" id="proxyRow" hidden data-search="手动代理地址"><div><span class="row-title">手动代理地址</span><small>仅在选择手动代理时显示。</small></div><div class="control"><input type="url" placeholder="http://127.0.0.1:7890" aria-label="手动代理地址"></div></div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="diagnostics"><div class="pane-head"><div><h2>关于与诊断</h2><p>版本信息、组件状态和故障排查入口集中展示。</p></div><span class="pill">合并原「关于」中的诊断信息</span></div>
+        <section class="group"><div class="group-title"><h3>MiniMax Studio</h3><small>桌面端 0.4.98 · Windows x64</small></div>
+          <div class="row" data-search="桌面框架 Tauri WebView2"><div><span class="row-title">桌面框架</span><small>Tauri 2 · WebView2</small></div><div class="control"><span class="status">正常 · 演示状态</span></div></div>
+          <div class="row" data-search="生成服务 Python API"><div><span class="row-title">生成服务</span><small>Python API · http://127.0.0.1:7860</small></div><div class="control"><span class="status">正常 · 演示状态</span></div></div>
+          <div class="row" data-search="ComfyUI H3 节点"><div><span class="row-title">ComfyUI 与 H3 节点</span><small>显示当前工作流依赖检查结果。</small></div><div class="control"><span class="status">正常 · 演示状态</span></div></div>
+        </section>
+        <section class="group"><div class="group-title"><h3>问题排查</h3></div>
+          <div class="row" data-search="状态诊断"><div><span class="row-title">状态诊断</span><small>从运行状态出发检查服务与依赖。</small></div><div class="control"><button class="button demo-action" type="button">运行诊断</button></div></div>
+          <div class="row" data-search="服务日志"><div><span class="row-title">服务日志</span><small>打开本次运行日志以定位启动和生成问题。</small></div><div class="control"><button class="button secondary demo-action" type="button">打开日志</button></div></div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="mapping"><div class="pane-head"><div><h2>整理说明</h2><p>旧菜单和设置项如何迁移，以及为什么这样分组。</p></div><span class="pill">评审用，不进入正式导航</span></div>
+        <div class="rationale"><div class="reason"><b>先按任务分组</b><p>用户先决定生成位置，再调整与该位置有关的性能项；连接与运行另放一处。</p></div><div class="reason"><b>只在需要时显示</b><p>个人 Key、节点地址、快速保存目录和代理地址由前置选择决定是否出现。</p></div><div class="reason"><b>低频选项下沉</b><p>专用权重、NSFW 模型与视频参考类型放到“高级模型与参考设置”。</p></div></div>
+        <table class="diagram"><thead><tr><th>当前菜单</th><th>建议去向</th><th>处理方式</th></tr></thead><tbody>
+          <tr><td>运行与服务</td><td>连接与服务</td><td>启动、服务地址、ComfyUI、局域网及控制集中展示</td></tr>
+          <tr><td>生成引擎</td><td>生成设置</td><td>以生成方式为第一项；个人 Key、节点地址随选择显示</td></tr>
+          <tr><td>生成性能</td><td>生成设置</td><td>本地性能独立分组；专用模型设置默认折叠</td></tr>
+          <tr><td>深度视频</td><td>生成设置 → 深度视频</td><td>保留功能页入口，移除只有一个跳转按钮的独立菜单</td></tr>
+          <tr><td>AI 助手</td><td>AI 助手</td><td>保留独立菜单，按配置、测试、模型顺序组织</td></tr>
+          <tr><td>存储与缓存</td><td>文件与缓存</td><td>作品、安装数据和可清理缓存分组</td></tr>
+          <tr><td>窗口与托盘、外观、软件更新</td><td>应用偏好</td><td>同属应用行为；更新策略与版本放在一起</td></tr>
+          <tr><td>关于</td><td>关于与诊断</td><td>集中组件状态、故障诊断和服务日志</td></tr>
+        </tbody></table>
+        <div class="inline-callout" style="margin-top:21px"><b>正式实现前需要核对：</b>“生成服务手动启动”目前是固定状态而不是可切换设置；“优云克隆视频参考类型”仍在旧性能菜单，但它仅作用于优云克隆；AI 助手部分演示简化了实际服务类型与排序控件。演示不更改这些功能语义。</div>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+  const navButtons=[...document.querySelectorAll('[data-nav]')];
+  const panes=[...document.querySelectorAll('[data-pane]')];
+  const search=document.getElementById('search');
+  const results=document.getElementById('searchResults');
+  let toastTimer;
+  function showPane(name){
+    panes.forEach(p=>p.classList.toggle('active',p.dataset.pane===name));
+    navButtons.forEach(b=>{const on=b.dataset.nav===name;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function toast(message){const el=document.getElementById('toast');el.textContent=message;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,2800)}
+  navButtons.forEach(b=>b.addEventListener('click',()=>showPane(b.dataset.nav)));
+  document.getElementById('mapButton').addEventListener('click',()=>showPane('mapping'));
+  document.querySelectorAll('.toggle').forEach(b=>b.addEventListener('click',()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))));
+  document.querySelectorAll('.theme-choice button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.theme-choice button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));toast('已切换演示选中状态：'+b.textContent.trim())}));
+  document.querySelectorAll('.demo-action').forEach(b=>b.addEventListener('click',()=>toast('演示操作：'+b.textContent.trim()+'；未连接真实服务')));
+  document.getElementById('downloadMode').addEventListener('change',e=>document.getElementById('quickPathRow').hidden=e.target.value!=='quick');
+  document.getElementById('networkMode').addEventListener('change',e=>document.getElementById('proxyRow').hidden=e.target.value!=='proxy');
+  const engineNames={local:'本地生成',platform:'平台云端 · 账号积分',personal:'个人优云 API Key',node:'算力节点'};
+  document.getElementById('engineSelect').addEventListener('change',e=>{const mode=e.target.value;document.getElementById('summaryEngine').textContent=engineNames[mode];document.querySelectorAll('.mode-only').forEach(el=>el.hidden=!el.dataset.modes.split(' ').includes(mode))});
+  const searchable=[...document.querySelectorAll('[data-search]')];
+  function updateSearch(){const q=search.value.trim().toLocaleLowerCase();results.replaceChildren();if(!q){results.hidden=true;return}const matches=searchable.filter(el=>(el.dataset.search+' '+el.textContent).toLocaleLowerCase().includes(q)).slice(0,12);if(!matches.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='没有找到设置项';results.append(empty)}else matches.forEach(el=>{const pane=el.closest('[data-pane]');const button=document.createElement('button');button.type='button';const title=document.createElement('span');title.textContent=el.querySelector('.row-title')?.textContent||el.dataset.search;const subtitle=document.createElement('small');subtitle.textContent=pane?.querySelector('.pane-head h2')?.textContent||'';button.append(title,subtitle);button.addEventListener('click',()=>{const modeOnly=el.closest('.mode-only');if(modeOnly?.hidden){const mode=modeOnly.dataset.modes.split(' ')[0];const selector=document.getElementById('engineSelect');selector.value=mode;selector.dispatchEvent(new Event('change'))}if(el.closest('details'))el.closest('details').open=true;showPane(pane.dataset.pane);search.value='';results.hidden=true;setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),80)});results.append(button)});results.hidden=false}
+  search.addEventListener('input',updateSearch);
+  search.addEventListener('keydown',e=>{if(e.key==='Escape'){search.value='';results.hidden=true}});
+  document.addEventListener('click',e=>{if(!results.contains(e.target)&&e.target!==search)results.hidden=true});
+</script>
+</body>
+</html>

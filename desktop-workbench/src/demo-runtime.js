@@ -125,7 +125,6 @@ function renderEngineControls() {
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud || isNode();
   }
-  qs('.frames-output').textContent = cloud ? '云端自动决定' : qs('.frames-output').textContent;
   qs('.preflight-state').hidden = !cloud && runtime.settings?.preflight_enabled === false;
   qs('.preflight-state').textContent = cloud ? '优云 H3 可选择分辨率、画幅和 4–30 秒时长；积分消耗随规格变化' : '提交时执行资源检查';
   updateSpecs();
@@ -520,11 +519,6 @@ function notifyError(error) {
   window.alert(`操作失败：${error.message || error}`);
 }
 
-function frameLength(duration) {
-  const base = Math.max(5, Math.round(Number(duration) * 24));
-  return base + ((5 - (base % 17) + 17) % 17);
-}
-
 function currentH3Tip(seed = "") {
   const textSeed = [...String(seed)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const index = (Math.floor(Date.now() / 5200) + textSeed) % H3_TIPS.length;
@@ -728,11 +722,10 @@ async function ensureAuxRuntime() {
 
 function updateSpecs() {
   const duration = Number(qs(".duration-input").value) || 1;
-  qs(".frames-output").textContent = isCloud() ? '云端自动决定' : `${frameLength(duration)} 帧 · 自动对齐`;
   qs(".preview-time").textContent = `00:${String(Math.round(duration)).padStart(2, "0")}`;
   const resolution = qs(".resolution-select").value;
   const dimensions = resolution.match(/(\d+)x(\d+)/);
-  qs(".preview-spec").textContent = isCloud() ? `优云智算 H3 · ${resolution.replace('|', ' · ')} · ${duration} 秒` : dimensions ? `预览输出 · ${dimensions[1]} × ${dimensions[2]} · ${frameLength(duration)} 帧` : `${resolution} · ${frameLength(duration)} 帧`;
+  qs(".preview-spec").textContent = isCloud() ? `优云智算 H3 · ${resolution.replace('|', ' · ')} · ${duration} 秒` : dimensions ? `预览输出 · ${dimensions[1]} × ${dimensions[2]}` : resolution;
   const estimate = qs('.platform-cost-estimate');
   estimate.hidden = !isPlatform();
   if (isPlatform()) {
@@ -929,6 +922,16 @@ async function submitGeneration() {
   }
 }
 
+function taskVideoName(job) {
+  const candidates = [job.filename, job.localPath?.split(/[\\/]/).pop(), String(job.output || '').split('/').pop(), job.id];
+  for (const candidate of candidates) {
+    let name = String(candidate || '').replace(/^file:/, '').split(/[?#]/)[0];
+    try { name = decodeURIComponent(name); } catch { /* 保留原文件名 */ }
+    if (/\.(?:mp4|mov|webm|mkv)$/i.test(name)) return name;
+  }
+  return '';
+}
+
 async function loadTasks() {
   if (runtime.tasksLoading) return;
   runtime.tasksLoading = true;
@@ -1050,8 +1053,8 @@ async function loadTasks() {
     }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    const videoName = job.filename || decodeURIComponent(String(job.output || '').split('/').pop());
-    title.textContent = /^(?:本地H3-|优云H3-)?\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
+    const videoName = taskVideoName(job);
+    title.textContent = videoName || `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
@@ -1110,7 +1113,7 @@ async function loadTasks() {
     row.className = "activity-row";
     row.tabIndex = 0;
     row.setAttribute("role", "button");
-    row.setAttribute("aria-label", `查看任务 ${job.filename || job.id.slice(0, 8)}${job.status === 'done' ? ' 并播放作品' : ' 的状态'}`);
+    row.setAttribute("aria-label", `查看任务 ${taskVideoName(job) || job.id.slice(0, 8)}${job.status === 'done' ? ' 并播放作品' : ' 的状态'}`);
     row.addEventListener("click", () => openRecentTask(job).catch(notifyError));
     row.addEventListener("keydown", event => {
       if (event.target !== row || !["Enter", " "].includes(event.key)) return;
@@ -1131,8 +1134,8 @@ async function loadTasks() {
     }
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    const videoName = job.filename || decodeURIComponent(String(job.output || '').split('/').pop());
-    title.textContent = /^(?:本地H3-|优云H3-)?\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
+    const videoName = taskVideoName(job);
+    title.textContent = videoName || `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("small");
     meta.textContent = `${job.resolution || "-"} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;
     copy.append(title, meta);
@@ -1766,8 +1769,7 @@ async function openRecentTask(job) {
     workTask = {...job,localPath,filename:localPath.split(/[\\/]/).pop()};
     saveCloudTask(workTask);
   }
-  const filename = workTask.filename || workTask.localPath?.split(/[\\/]/).pop()
-    || decodeURIComponent(String(workTask.output || '').split('/').pop());
+  const filename = taskVideoName(workTask);
   if (!filename) throw new Error('此任务没有可定位的作品文件');
   runtime.worksQuery = filename;
   runtime.worksTargetOffset = 0;

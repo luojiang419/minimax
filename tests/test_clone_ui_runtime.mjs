@@ -37,6 +37,7 @@ function boot(settings = {}, storage = new Map()) {
     };
   }
   const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map((m) => [m[1], element()]));
+  for (const id of ['videoCompareSource', 'videoCompareResult']) elements.get(id).parentElement = element();
   const slots = elements.get('slots');
   const slotNodes = new Map();
   slots.querySelectorAll = (selector) => selector === '[data-image-slot]'

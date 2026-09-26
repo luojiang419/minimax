@@ -757,7 +757,7 @@
       flex: 1 1 auto;
       min-width: 0;
       display: grid;
-      grid-template-columns: minmax(136px, 1.55fr) minmax(48px, 0.52fr) minmax(92px, 0.92fr) minmax(58px, 0.58fr) minmax(68px, 0.7fr);
+      grid-template-columns: minmax(136px, 1.55fr) minmax(48px, 0.52fr) minmax(58px, 0.58fr) minmax(68px, 0.7fr);
       gap: 6px;
       align-items: end;
     }
@@ -2774,10 +2774,6 @@
                 <span>时长</span>
                 <input class="duration-input" type="number" min="1" max="15" step="0.5" value="6" aria-label="生成时长" />
               </label>
-              <div class="canvas-parameter frames-parameter">
-                <span>输出帧数</span>
-                <output class="frames-output">-- 帧 · 自动对齐</output>
-              </div>
               <label class="canvas-parameter compact-parameter">
                 <span>采样步数</span>
                 <input class="steps-input" type="number" min="4" step="1" value="8" aria-label="采样步数" />

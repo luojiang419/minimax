@@ -416,10 +416,7 @@ function renderSupplementTargets() {
 }
 function syncGenerationParameters(length) {
   const duration = Math.max(0, length);
-  const frames = Math.max(5, Math.round(duration * 24));
-  const alignedFrames = frames + ((5 - (frames % 17) + 17) % 17);
   $("parameterDuration").textContent = duration ? `${duration.toFixed(1)} 秒` : "-- 秒";
-  $("parameterFrames").textContent = duration ? `${alignedFrames} 帧 · 自动对齐` : "-- 帧 · 自动对齐";
 }
 function makePeople(count) {
   let nextTrack = Math.max(0, ...state.people.map((p) => p.trackId || p.id)) + 1;
@@ -1045,8 +1042,23 @@ const compareDialog = $("videoCompareDialog");
 const compareSource = $("videoCompareSource");
 const compareResult = $("videoCompareResult");
 const compareSeek = $("videoCompareSeek");
+const compareStage = $("videoCompareStage");
 let compareSeeking = false;
 let compareJob = null;
+const compareView = {scale:1, x:0, y:0};
+let compareDrag = null;
+function applyCompareView() {
+  for (const video of [compareSource, compareResult]) {
+    const bounds = video.parentElement.getBoundingClientRect();
+    video.style.transform = `translate(${compareView.x * bounds.width}px, ${compareView.y * bounds.height}px) scale(${compareView.scale})`;
+  }
+  compareStage.classList.toggle('is-zoomed', compareView.scale > 1);
+}
+function resetCompareView() {
+  Object.assign(compareView, {scale:1, x:0, y:0});
+  compareStage.classList.remove('is-panning');
+  applyCompareView();
+}
 function compareTime(seconds) {
   const value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
@@ -1068,12 +1080,15 @@ function setCompareMode(mode) {
     button.classList.toggle("active", button.dataset.compareMode === mode);
     button.setAttribute("aria-pressed", String(button.dataset.compareMode === mode));
   });
+  applyCompareView();
 }
 function applyCompareWipe() {
   const split = Number($("videoCompareWipe").value);
   $("videoCompareStage").style.setProperty("--compare-split", `${split}%`);
 }
 function closeVideoCompare() {
+  compareDrag = null;
+  resetCompareView();
   compareResult.pause();
   compareSource.pause();
   compareResult.removeAttribute("src");
@@ -1103,6 +1118,7 @@ function openVideoCompare(job) {
   $("videoComparePlay").setAttribute("aria-label", "播放");
   syncCompareFrame();
   compareDialog.showModal();
+  resetCompareView();
   $("videoComparePlay").focus();
 }
 function toggleVideoCompare() {
@@ -1117,6 +1133,46 @@ function toggleVideoCompare() {
 }
 compareDialog.querySelectorAll("[data-compare-mode]").forEach(button => button.addEventListener("click", () => setCompareMode(button.dataset.compareMode)));
 $("videoCompareWipe").addEventListener("input", applyCompareWipe);
+compareStage.addEventListener('wheel', event => {
+  if (event.target.closest('button')) return;
+  event.preventDefault();
+  const pane = event.target.closest('.video-compare-pane') || compareStage.querySelector('.video-compare-pane.source');
+  const bounds = pane.getBoundingClientRect();
+  const px = (event.clientX - bounds.left - bounds.width / 2) / bounds.width;
+  const py = (event.clientY - bounds.top - bounds.height / 2) / bounds.height;
+  const nextScale = Math.max(1, Math.min(5, compareView.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  compareView.x = px - (px - compareView.x) * nextScale / compareView.scale;
+  compareView.y = py - (py - compareView.y) * nextScale / compareView.scale;
+  compareView.scale = nextScale;
+  if (nextScale === 1) compareView.x = compareView.y = 0;
+  applyCompareView();
+}, {passive:false});
+compareStage.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || event.target.closest('button')) return;
+  const bounds = compareStage.getBoundingClientRect();
+  const splitX = bounds.left + bounds.width * Number($("videoCompareWipe").value) / 100;
+  const wipe = compareStage.classList.contains('wipe') && Math.abs(event.clientX - splitX) < 24;
+  event.preventDefault();
+  compareDrag = {kind:wipe ? 'wipe' : 'pan', startX:event.clientX, startY:event.clientY, x:compareView.x, y:compareView.y, width:bounds.width, height:bounds.height};
+  compareStage.setPointerCapture(event.pointerId);
+  if (!wipe) compareStage.classList.add('is-panning');
+});
+compareStage.addEventListener('pointermove', event => {
+  if (!compareDrag) return;
+  if (compareDrag.kind === 'wipe') {
+    const bounds = compareStage.getBoundingClientRect();
+    $("videoCompareWipe").value = Math.max(0, Math.min(100, Math.round((event.clientX - bounds.left) / bounds.width * 100)));
+    applyCompareWipe();
+  } else {
+    const paneWidth = compareStage.classList.contains('wipe') ? compareDrag.width : compareDrag.width / 2;
+    compareView.x = compareDrag.x + (event.clientX - compareDrag.startX) / paneWidth;
+    compareView.y = compareDrag.y + (event.clientY - compareDrag.startY) / compareDrag.height;
+    applyCompareView();
+  }
+});
+function stopCompareDrag() { compareDrag = null; compareStage.classList.remove('is-panning'); }
+compareStage.addEventListener('pointerup', stopCompareDrag);
+compareStage.addEventListener('pointercancel', stopCompareDrag);
 $("videoComparePlay").addEventListener("click", toggleVideoCompare);
 $("exportVideoCompare").addEventListener("click", async () => {
   if (!compareJob) return;
@@ -1133,10 +1189,11 @@ $("closeVideoCompare").addEventListener("click", closeVideoCompare);
 compareDialog.addEventListener("close", closeVideoCompare);
 compareDialog.addEventListener("click", event => { if (event.target === compareDialog) closeVideoCompare(); });
 compareDialog.addEventListener("keydown", event => {
-  if (event.code !== "Space" || event.repeat || event.target.matches("input, [data-compare-mode], #closeVideoCompare, #exportVideoCompare")) return;
+  if (event.code !== "Space" || event.repeat || event.target.matches("input[type=text], textarea, select") || event.target.isContentEditable) return;
   event.preventDefault();
+  event.stopPropagation();
   toggleVideoCompare();
-});
+}, true);
 compareSeek.addEventListener("pointerdown", () => { compareSeeking = true; });
 compareSeek.addEventListener("input", () => {
   const duration = compareResult.duration || compareSource.duration || 0;

@@ -131,7 +131,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
         self.assertIn("@media (min-width: 1600px) and (min-height: 900px)", html)
         self.assertIn("grid-template-columns: 360px minmax(720px, 1fr) 370px;", html)
-        self.assertIn("max-width: 1440px;", html)
+        self.assertIn("max-width: 1100px;", html)
         self.assertIn("font-size: 30px;", html)
 
     def test_work_viewer_binds_real_media_controls(self) -> None:

@@ -1316,9 +1316,28 @@
       align-items: start;
     }
     #minimax-plan .works-results { min-width: 0; }
+    #minimax-plan [data-page="works"] { --works-top-padding: 22px; }
+    #minimax-plan .works-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      margin-top: calc(-1 * var(--works-top-padding));
+      padding-top: var(--works-top-padding);
+      background: var(--mm-bg);
+      border-bottom: 1px solid var(--mm-line);
+    }
+    #minimax-plan .works-toolbar::before {
+      content: "";
+      position: absolute;
+      top: calc(-1 * var(--works-top-padding));
+      left: 0;
+      right: 0;
+      height: var(--works-top-padding);
+      background: var(--mm-bg);
+    }
     #minimax-plan [data-page="works"] .page-head { flex-wrap:wrap; }
     #minimax-plan [data-page="works"] .filters { flex-wrap:wrap; }
-    #minimax-plan .works-pagination { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; margin-bottom:10px; background:var(--mm-bg); }
+    #minimax-plan .works-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; margin-bottom:10px; width:calc(100% - 314px); }
     #minimax-plan .works-pagination .subtitle { margin:0; margin-right:auto; }
     #minimax-plan button:disabled { cursor:default; opacity:0.45; }
     #minimax-plan .work-card:focus-visible { outline:2px solid var(--mm-green); outline-offset:2px; }
@@ -2290,6 +2309,7 @@
       #minimax-plan .page {
         padding: 32px 38px 100px;
       }
+      #minimax-plan [data-page="works"] { --works-top-padding: 32px; }
       #minimax-plan .page-head {
         margin-bottom: 26px;
       }
@@ -2471,6 +2491,7 @@
     }
     /* 中等宽度窗口优先保留中央预览画布，避免三列同时显示时状态文案被压成逐字换行。 */
     @media (max-width: 1180px) {
+      #minimax-plan .works-pagination { width: 100%; }
       #minimax-plan .overview-grid,
       #minimax-plan .lower-grid,
       #minimax-plan .works-layout {
@@ -2494,6 +2515,7 @@
       #minimax-plan .page {
         padding: 16px 12px 76px;
       }
+      #minimax-plan [data-page="works"] { --works-top-padding: 16px; }
       #minimax-plan .page-head {
         align-items: flex-start;
         flex-direction: column;
@@ -2815,32 +2837,34 @@
       <iframe class="clone-center-frame" title="克隆中心" style="width:100%;height:100%;border:0;display:block" data-src="clone-center/index.html"></iframe>
     </section>
     <section class="page" data-page="works">
-      <div class="page-head">
-        <div class="filters">
-          <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
-          <select class="filter-select works-order" aria-label="作品排序">
-            <option value="desc">最新优先</option><option value="asc">最早优先</option>
-          </select>
-          <label class="subtitle">每页 <select class="filter-select works-page-size" aria-label="每页作品数量">
-            <option value="12">12</option><option value="24" selected>24</option><option value="48">48</option><option value="100">100</option>
-          </select></label>
-          <button class="secondary refresh-works" type="button">刷新</button>
+      <div class="works-toolbar">
+        <div class="page-head">
+          <div class="filters">
+            <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
+            <select class="filter-select works-order" aria-label="作品排序">
+              <option value="desc">最新优先</option><option value="asc">最早优先</option>
+            </select>
+            <label class="subtitle">每页 <select class="filter-select works-page-size" aria-label="每页作品数量">
+              <option value="12">12</option><option value="24" selected>24</option><option value="48">48</option><option value="100">100</option>
+            </select></label>
+            <button class="secondary refresh-works" type="button">刷新</button>
+          </div>
         </div>
+        <p class="subtitle works-status" role="status" aria-live="polite">正在读取作品</p>
+        <nav class="works-pagination" aria-label="作品分页">
+          <span class="subtitle works-page-info" role="status" aria-live="polite">第 1 / 1 页</span>
+          <button class="secondary" data-works-page="first" disabled>首页</button>
+          <button class="secondary" data-works-page="previous" disabled>上一页</button>
+          <button class="secondary" data-works-page="next" disabled>下一页</button>
+          <button class="secondary" data-works-page="last" disabled>末页</button>
+        </nav>
       </div>
       <div class="works-layout">
         <div class="works-results">
-          <p class="subtitle works-status" role="status" aria-live="polite">正在读取作品</p>
           <div class="works-error-actions" hidden>
             <button class="primary works-start-service" type="button" hidden>启动服务</button>
             <button class="secondary works-service-overview" type="button">查看服务状态</button>
           </div>
-          <nav class="works-pagination" aria-label="作品分页">
-            <span class="subtitle works-page-info" role="status" aria-live="polite">第 1 / 1 页</span>
-            <button class="secondary" data-works-page="first" disabled>首页</button>
-            <button class="secondary" data-works-page="previous" disabled>上一页</button>
-            <button class="secondary" data-works-page="next" disabled>下一页</button>
-            <button class="secondary" data-works-page="last" disabled>末页</button>
-          </nav>
           <div class="works-grid" aria-busy="false"><p class="subtitle works-empty">进入此页后读取作品</p></div>
         </div>
         <aside class="panel inspector">

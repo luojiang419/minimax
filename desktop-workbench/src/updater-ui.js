@@ -6,6 +6,12 @@ const result = pick(".update-result");
 const install = pick(".update-install");
 const check = pick(".update-check");
 const titleCheck = pick(".title-update-check");
+const proxySetting = pick(".settings-proxy-setting");
+function renderProxySetting() {
+  const manual = fields.networkMode.value === "manualProxy";
+  fields.manualProxyUrl.disabled = !manual;
+  proxySetting.hidden = !manual;
+}
 
 function show(message) { state.textContent = message; result.textContent = message; }
 function values() { return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.trim()])); }
@@ -45,7 +51,7 @@ function showUpdateModal(info) {
 async function save() {
   try {
     await invoke("save_update_settings", { settings: values() });
-    fields.manualProxyUrl.disabled = fields.networkMode.value !== "manualProxy";
+    renderProxySetting();
     show("已保存");
   } catch (error) { show(String(error)); }
 }
@@ -86,11 +92,12 @@ async function run(download, reveal = false) {
 if (invoke) {
   invoke("get_update_settings").then((settings) => {
     for (const [key, field] of Object.entries(fields)) field.value = settings[key] || "";
-    fields.manualProxyUrl.disabled = fields.networkMode.value !== "manualProxy";
+    renderProxySetting();
     state.textContent = "已就绪";
     if (settings.policy === "automatic") run(true, true);
   }).catch((error) => show(String(error)));
   for (const field of Object.values(fields)) field.addEventListener("change", save);
+  fields.networkMode.addEventListener("change", renderProxySetting);
   check.addEventListener("click", () => run(true, true));
   titleCheck.addEventListener("click", () => {
     if (latestInfo?.available && latestInfo.downloaded) showUpdateModal(latestInfo);

@@ -17,10 +17,90 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 }).catch(error => console.error(error));
 const LOCAL_API = "http://127.0.0.1:7860";
 let nodeEnabled = localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
+let nodeSelectionPending = false;
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
 const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
+const SETTINGS_GROUP_PANES = {
+  generation: ['engine', 'performance', 'clone'],
+  connection: ['service'],
+  assistant: ['assistant'],
+  files: ['storage'],
+  app: ['window', 'appearance', 'update'],
+  diagnostics: ['about'],
+};
+function showSettingsGroup(group, target) {
+  const panes = SETTINGS_GROUP_PANES[group];
+  if (!panes) return;
+  qsa('[data-setting]').forEach(button => {
+    const active = button.dataset.setting === group;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
+  if (group === 'files') loadStorageSettings();
+  const page = qs('[data-page="settings"]');
+  if (target) {
+    target.closest('details')?.setAttribute('open', '');
+    requestAnimationFrame(() => target.scrollIntoView({block:'center'}));
+  } else page.scrollTop = 0;
+}
+function renderSettingsMode() {
+  const mode = nodeSelectionPending || isNode() ? 'node' : runtime.settings?.generation_engine || 'local';
+  qsa('.settings-mode-only').forEach(element => {
+    element.hidden = !element.dataset.settingsModes.split(' ').includes(mode);
+  });
+  if (nodeSelectionPending) qs('.engine-settings-state').textContent = '待连接节点';
+}
+function bindSettingsSearch() {
+  const input = qs('.settings-search');
+  const results = qs('.settings-search-results');
+  const rows = qsa('.settings-content .setting, .settings-content .provider-field');
+  const update = () => {
+    const query = input.value.trim().toLocaleLowerCase();
+    results.replaceChildren();
+    if (!query) { results.hidden = true; return; }
+    const matches = rows.filter(row => {
+      if (row.hidden || row.closest('.settings-mode-only[hidden]')) return false;
+      return row.textContent.toLocaleLowerCase().includes(query);
+    }).slice(0, 12);
+    if (!matches.length) {
+      const empty = document.createElement('div');
+      empty.className = 'settings-search-empty';
+      empty.textContent = '没有找到设置项';
+      results.append(empty);
+    }
+    for (const row of matches) {
+      const pane = row.closest('[data-setting-pane]');
+      const group = Object.keys(SETTINGS_GROUP_PANES).find(key => SETTINGS_GROUP_PANES[key].includes(pane?.dataset.settingPane));
+      if (!group) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      const title = document.createElement('span');
+      title.textContent = row.querySelector('strong, span')?.textContent || row.textContent.trim().slice(0, 32);
+      const context = document.createElement('small');
+      context.textContent = pane.querySelector('.settings-pane-head h2')?.textContent || '';
+      button.append(title, context);
+      button.addEventListener('click', () => {
+        showSettingsGroup(group, row);
+        input.value = '';
+        results.hidden = true;
+      });
+      results.append(button);
+    }
+    results.hidden = false;
+  };
+  input.addEventListener('input', update);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { input.value = ''; results.hidden = true; }
+    if (event.key === 'Enter') results.querySelector('button')?.click();
+  });
+  document.addEventListener('click', event => {
+    if (event.target !== input && !results.contains(event.target)) results.hidden = true;
+  });
+}
 const submitCloud = payload => isPlatform() ? platformApi.submit(payload) : invoke('cloud_h3_submit',{payload});
 const queryCloud = row => row.provider === 'platform' ? platformApi.task(row.id) : invoke('cloud_h3_task',{taskId:row.id});
 const cancelCloud = row => row.provider === 'platform' ? platformApi.cancel(row.id) : invoke('cloud_h3_cancel',{taskId:row.id});
@@ -124,13 +204,17 @@ qs('.platform-shell').addEventListener('load', () => {
 });
 
 async function setRunMode(mode) {
+  const previousMode = {nodeEnabled, api: API, pending: nodeSelectionPending};
   if (mode === 'node') {
     const address = savedNodeAddress();
     if (!address) {
+      nodeSelectionPending = true;
       showPage('settings');
-      qs('[data-setting="engine"]').click();
+      showSettingsGroup('generation');
+      qs('.performance-engine').value = 'node';
+      renderSettingsMode();
       qs('.compute-node-address').focus();
-      throw new Error('请先在生成引擎中填写并保存算力节点地址');
+      throw new Error('请先在生成设置中填写并保存算力节点地址');
     }
     await probeNode(address);
     nodeEnabled = true;
@@ -141,12 +225,22 @@ async function setRunMode(mode) {
     API = LOCAL_API;
     localStorage.setItem(NODE_MODE_KEY, 'false');
   }
-  const engine = mode === 'cloud' ? 'platform_h3' : 'local';
-  if (runtime.settings?.generation_engine !== engine) {
-    renderPerformanceSettings(await invoke('set_generation_engine', {engine}));
-    runtime.taskSignature = ''; runtime.worksSignature = '';
+  nodeSelectionPending = false;
+  const engine = mode === 'cloud' ? 'platform_h3' : mode === 'personal' ? 'compshare_h3' : 'local';
+  try {
+    if (runtime.settings?.generation_engine !== engine) {
+      renderPerformanceSettings(await invoke('set_generation_engine', {engine}));
+      runtime.taskSignature = ''; runtime.worksSignature = '';
+    }
+    else if (runtime.settings) renderPerformanceSettings(runtime.settings);
+  } catch (error) {
+    nodeEnabled = previousMode.nodeEnabled;
+    API = previousMode.api;
+    nodeSelectionPending = previousMode.pending;
+    localStorage.setItem(NODE_MODE_KEY, String(nodeEnabled));
+    if (runtime.settings) renderPerformanceSettings(runtime.settings);
+    throw error;
   }
-  else if (runtime.settings) renderPerformanceSettings(runtime.settings);
   if (isPlatform()) await loadPlatformPricing();
   runtime.overviewGeneration += 1;
   worksRequest.cancel();
@@ -380,11 +474,8 @@ function bindInterface() {
   qsa(".goto-workbench").forEach((button) => button.addEventListener("click", () => showPage("workbench")));
   qsa(".goto-works").forEach((button) => button.addEventListener("click", () => showPage("works")));
   qsa(".goto-settings").forEach((button) => button.addEventListener("click", () => showPage("settings")));
-  qsa("[data-setting]").forEach((button) => button.addEventListener("click", () => {
-    qsa("[data-setting]").forEach((item) => item.classList.toggle("active", item === button));
-    qsa("[data-setting-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.settingPane === button.dataset.setting));
-    if (button.dataset.setting === "storage") loadStorageSettings();
-  }));
+  qsa('[data-setting]').forEach(button => button.addEventListener('click', () => showSettingsGroup(button.dataset.setting)));
+  bindSettingsSearch();
   const themes = ["night", "ivory", "pure"];
   qs(".theme-switch")?.addEventListener("click", () => {
     const current = localStorage.getItem("minimax-theme") || "night";
@@ -1919,6 +2010,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs('[data-page="overview"] .page-head .subtitle').textContent = isNode() ? '算力节点生成服务、任务和资源状态' : '本机生成服务、任务和资源状态';
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
+    qs('.settings-service-address').textContent = API;
     qs(".service-panel .badge").textContent = auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
     qs(".settings-service-state").textContent = auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
@@ -2025,7 +2117,7 @@ function renderPerformanceSettings(settings) {
   localStorage.setItem('minimax-active-generation-engine', settings.generation_engine);
   updateCompiledState();
   sendCloneState();
-  qs('.performance-engine').value = settings.generation_engine;
+  qs('.performance-engine').value = nodeSelectionPending || isNode() ? 'node' : settings.generation_engine;
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
@@ -2035,13 +2127,15 @@ function renderPerformanceSettings(settings) {
   setToggleState(qs(".performance-preflight"), settings.preflight_enabled);
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
+  qs('.performance-nsfw-profile').closest('.setting').hidden = !settings.nsfw_enabled;
   const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
   qs(".steps-input").disabled = turbo;
   if (turbo || !runtime.config) qs(".steps-input").value = turbo ? 8 : settings.default_steps;
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
+  renderSettingsMode();
   renderEngineControls();
-  for (const selector of ['.performance-engine','.performance-reference-model','.performance-acceleration','.performance-default-steps',
+  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
     '.performance-vram-reserve','.performance-nsfw-profile','.performance-preflight','.performance-free-cache','.performance-nsfw']) {
     qs(selector).disabled = isNode();
   }
@@ -2069,22 +2163,25 @@ async function loadPerformanceSettings() {
 
 async function savePerformanceSetting(control, command, args) {
   control.disabled = true;
-  qs(".performance-settings-state").textContent = "保存中";
+  const state = control.classList.contains('performance-cloud-clone-reference')
+    ? qs('.engine-settings-state') : qs('.performance-settings-state');
+  state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (control.classList.contains('performance-cloud-clone-reference')) state.textContent = '已保存';
     if (runtime.serviceStatus?.running && !isCloud()) {
       try {
         await loadConfig();
-        qs('.performance-settings-state').textContent = runtime.config?.acceleration_mode
+        state.textContent = runtime.config?.acceleration_mode
           ? (runtime.config.acceleration_mode === runtime.settings.acceleration_mode ? '已保存' : '已保存但未生效：服务配置被环境变量覆盖')
           : '已保存，暂无法读取服务实际配置';
       } catch {
-        qs('.performance-settings-state').textContent = '已保存，暂无法读取服务实际配置';
+        state.textContent = '已保存，暂无法读取服务实际配置';
       }
     }
   } catch (error) {
     await loadPerformanceSettings();
-    qs(".performance-settings-state").textContent = `保存失败：${error.message || error}`;
+    state.textContent = `保存失败：${error.message || error}`;
   } finally {
     control.disabled = false;
   }
@@ -2093,10 +2190,23 @@ async function savePerformanceSetting(control, command, args) {
 function bindPerformanceSettings() {
   const engine = qs('.performance-engine');
   engine.addEventListener('change', async () => {
-    const previous = runtime.settings?.generation_engine;
+    const selected = engine.value;
+    const previous = nodeEnabled && runtime.settings?.generation_engine === 'local' ? 'node' : runtime.settings?.generation_engine;
+    if (selected === 'node') {
+      nodeSelectionPending = true;
+      renderSettingsMode();
+      qs('.compute-node-address').focus();
+      return;
+    }
+    nodeSelectionPending = false;
+    renderSettingsMode();
     engine.disabled = true;
     try {
-      renderPerformanceSettings(await invoke('set_generation_engine', {engine:engine.value}));
+      if (nodeEnabled) {
+        await setRunMode(selected === 'platform_h3' ? 'cloud' : selected === 'compshare_h3' ? 'personal' : 'local');
+        return;
+      }
+      renderPerformanceSettings(await invoke('set_generation_engine', {engine:selected}));
       sendCloneState();
       runtime.taskSignature = ''; runtime.worksSignature = ''; runtime.tasksLoadedAt = 0;
       if (isCloud()) await refreshCloudBalance();
@@ -2105,6 +2215,7 @@ function bindPerformanceSettings() {
       if (runtime.page === 'works') await loadWorks({force:true});
     } catch (error) {
       engine.value = previous;
+      renderSettingsMode();
       qs('.engine-settings-state').textContent = String(error);
       qs('.performance-settings-state').textContent = String(error);
     } finally { engine.disabled = false; }
@@ -2691,7 +2802,7 @@ pollers.forEach((poller) => poller.wake());
 
 qsa('[data-quick-mode]').forEach(button => button.addEventListener('click', () => assetPicker.setMode(button.dataset.quickMode)));
 intercept(qs('.quick-open-output'), () => isNode() ? showPage('works') : invoke('open_generated_directory'));
-intercept(qs('.quick-performance'), () => { showPage('settings'); qs('[data-setting="performance"]').click(); });
+intercept(qs('.quick-performance'), () => { showPage('settings'); showSettingsGroup('generation', qs('[data-setting-pane="performance"]')); });
 for (const selector of ['.work-prompt', '.duration-input', '.steps-input', '.seed-input', '.resolution-select']) {
   qs(selector).addEventListener('input', saveDraft);
   qs(selector).addEventListener('change', saveDraft);

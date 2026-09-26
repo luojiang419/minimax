@@ -934,7 +934,8 @@ async function loadTasks() {
         saveCloudTask({id:job.id,cloud:true,provider:'platform',ownerId:platformApi.userId(),
           status:({succeeded:'done',failed:'failed',cancelled:'canceled',queued:'queued'})[job.status]||'running',
           output:job.result_url||'',resolution:job.resolution,ratio:job.ratio,duration:job.duration,
-          created_at:Date.parse(job.created_at)/1000});
+          created_at:Date.parse(job.created_at)/1000,
+          running_at:['queued','succeeded','failed','cancelled'].includes(job.status) ? null : Date.now()/1000});
       }
     }
     const rows = savedCloudTasks();
@@ -1143,11 +1144,28 @@ async function loadTodayCompleted() {
   qsa(".metric strong")[2].textContent = String(data.completed);
 }
 
+let currentTaskTimer = null;
+function renderCurrentTaskTimer() {
+  if (!currentTaskTimer) return;
+  const seconds = Math.max(0, Math.floor(currentTaskTimer.seconds + (Date.now() - currentTaskTimer.sampledAt) / 1000));
+  const hours = String(Math.floor(seconds / 3600)).padStart(2, '0');
+  const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, '0');
+  const remainder = String(seconds % 60).padStart(2, '0');
+  qs('.queue-main strong').textContent = `运行中 · ${hours}:${minutes}:${remainder}`;
+}
 function updateCurrentTask(items) {
   const active = items.find(job => job.status === 'running') || items.find(job => job.status === 'queued');
-  const detail = active ? `${active.message || ''}${active.run_seconds != null ? ` · 已用 ${Math.floor(active.run_seconds)} 秒` : ` · 前方 ${active.jobs_ahead ?? 0} 个任务`}` : '暂无活动任务';
+  currentTaskTimer = active?.status === 'running' ? {
+    id: active.id,
+    seconds: active.run_seconds != null ? Number(active.run_seconds) : active.running_at
+      ? Math.max(0, Date.now() / 1000 - Number(active.running_at))
+      : currentTaskTimer?.id === active.id ? currentTaskTimer.seconds + (Date.now() - currentTaskTimer.sampledAt) / 1000 : 0,
+    sampledAt: Date.now(),
+  } : null;
+  const detail = active ? `${active.message || ''}${active.status === 'queued' ? ` · 前方 ${active.jobs_ahead ?? 0} 个任务` : ''}` : '暂无活动任务';
   qs('.queue-main div span').textContent = detail;
   qs('.queue-main > span').textContent = `队列 ${items.filter(job => job.status === 'queued').length}`;
+  renderCurrentTaskTimer();
   const job = items.find(job => job.id === runtime.previewJobId);
   if (!job || runtime.page !== 'workbench' || runtime.submitting) return;
   if (job.output && job.output_available !== false && !qs('.preview-media').hidden) return;
@@ -2017,7 +2035,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".about-backend-state").textContent = ready ? "正常" : apiStatus?.h3_nodes?.ok === false && apiStatus?.ready ? '节点缺失' : onDemand ? '尚未启动' : running ? "未就绪" : "未连接";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
-    qs(".hero-status strong").textContent = isNode() ? (running ? ready ? '节点 H3 已就绪' : '节点已连接，模型按需启动' : '算力节点未连接') : auxiliaryReady ? '深度与辅助功能已就绪' : ready ? "MiniMax H3 已就绪" : onDemand ? 'Web 已就绪，生成时启动模型' : running ? "MiniMax H3 未就绪" : "MiniMax H3 已停止";
+    qs(".hero-status strong").textContent = isNode() ? (running ? ready ? '节点 H3 已就绪' : '节点已连接，模型按需启动' : '算力节点未连接') : auxiliaryReady || ready ? 'minimaxH3服务已就绪' : onDemand ? 'Web 已就绪，生成时启动模型' : running ? "MiniMax H3 未就绪" : "MiniMax H3 已停止";
     qs(".hero-status p").textContent = runtime.serviceCommandError || service?.message || "服务未运行";
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
@@ -2028,6 +2046,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const queued = Number(apiStatus?.queue?.queued_count || 0) + savedCloudTasks().filter(job => job.status === 'queued').length;
     qs(".queue .badge").textContent = runningJobs ? "生成中" : queued ? "排队中" : "空闲";
     qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
+    if (runningJobs) renderCurrentTaskTimer();
     qs(".queue-main > span").textContent = `队列 ${queued}`;
     if (running && !wasRunning) {
       runtime.tasksLoadedAt = 0;
@@ -2815,6 +2834,7 @@ setInterval(() => {
   tip.hidden = false;
   tip.textContent = currentH3Tip(qs(".preview-title").textContent);
 }, 5200);
+setInterval(() => { if (!document.hidden && runtime.page === 'overview') renderCurrentTaskTimer(); }, 1000);
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
 async function downloadWork(work) {
   if (work.cloud) {

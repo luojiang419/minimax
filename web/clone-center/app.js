@@ -1403,14 +1403,12 @@ function renderQueue() {
     const status = document.createElement("span");
     status.textContent = names[job.status];
     head.append(title, status);
-    const source = document.createElement("p");
     const request = job.request || {};
-    source.textContent = request.source_name || "参考视频";
     const meta = document.createElement("small");
     meta.textContent = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
       : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
-    copy.append(head, source, meta);
+    copy.append(head, meta);
     let variants = null;
     if (completed) {
       variants = document.createElement('div');

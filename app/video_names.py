@@ -50,7 +50,7 @@ def reserve_video_name(directory: Path, *, now: datetime | None = None) -> str:
         number = _next_number(directory)
     finally:
         lock.unlink(missing_ok=True)
-    return f"本地H3-{number:06d}-LWai-{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}.mp4"
+    return f"本地H3-{number:03d}-LWai-{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}.mp4"
 
 
 def promote_generated_video(source: Path, directory: Path) -> Path:

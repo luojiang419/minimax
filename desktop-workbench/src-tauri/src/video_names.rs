@@ -55,7 +55,7 @@ pub fn reserve_video_name(directory: &Path) -> Result<String, String> {
     let temporary = directory.join(format!(".lwai-sequence.{}.tmp", std::process::id()));
     fs::write(&temporary, number.to_string()).map_err(|e| format!("写入视频序号失败：{e}"))?;
     fs::rename(temporary, counter).map_err(|e| format!("保存视频序号失败：{e}"))?;
-    Ok(format!("优云H3-{number:06}-LWai-{}.mp4", Local::now().format("%Y%m%d-%H%M%S")))
+    Ok(format!("优云H3-{number:03}-LWai-{}.mp4", Local::now().format("%Y%m%d-%H%M%S")))
 }
 
 #[cfg(test)]
@@ -69,7 +69,7 @@ mod tests {
         fs::write(dir.join("000020-LWai-20260923-220001-2x.mp4"), "video").unwrap();
         fs::write(dir.join("本地H3-000025-LWai-20260923-220001.mp4"), "video").unwrap();
         let name = reserve_video_name(&dir).unwrap();
-        assert!(name.starts_with("优云H3-000026-LWai-"));
+        assert!(name.starts_with("优云H3-026-LWai-"));
         assert_eq!(canonical_number(&name), Some(26));
         assert_eq!(canonical_number("000020-LWai-20260923-220001-2x.mp4"), Some(20));
         assert_eq!(canonical_number("本地H3-000025-LWai-20260923-220001.mp4"), Some(25));
@@ -79,6 +79,8 @@ mod tests {
         assert!(!reusable_cloud_name("本地H3-000025-LWai-20260923-220001.mp4"));
         assert!(!reusable_cloud_name("优云H3-000026-LWai-20260923-220001-2x.mp4"));
         assert_eq!(canonical_number("cloud-h3-123.mp4"), None);
+        fs::write(dir.join(".lwai-sequence"), "999").unwrap();
+        assert!(reserve_video_name(&dir).unwrap().starts_with("优云H3-1000-LWai-"));
         fs::remove_dir_all(dir).unwrap();
     }
 }

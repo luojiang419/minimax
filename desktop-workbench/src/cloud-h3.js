@@ -137,6 +137,7 @@ export function normalizeCloudTask(result, previous) {
     || (task.status ? 'running' : previous.status);
   const output = task.content?.url || previous.output || '';
   return {...previous, status, output, output_available:!!output, error:task.error?.message || '',
+    running_at:status === 'running' ? (previous.running_at || Date.now() / 1000) : previous.running_at,
     cloudStatus:task.status || previous.cloudStatus,
     message:task.estimated_remaining_seconds && status !== 'done' ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : '',
     resolution:task.resolution || previous.resolution,ratio:task.ratio || previous.ratio,

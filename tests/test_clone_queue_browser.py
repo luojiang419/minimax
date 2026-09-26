@@ -178,6 +178,7 @@ def test_finished_card_opens_split_and_wipe_comparison():
             assert "本次补充需求" not in card.inner_text()
             assert "已识别" not in card.inner_text()
             assert "原分辨率" not in card.inner_text()
+            assert "帐篷参考片.mp4" not in card.inner_text()
             assert card.get_by_role("button", name="生成 2× 超分").is_visible()
             if os.getenv("CLONE_CARD_SCREENSHOT"):
                 page.screenshot(path=os.environ["CLONE_CARD_SCREENSHOT"])

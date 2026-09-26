@@ -253,6 +253,9 @@
       color: var(--mm-muted);
       font-size: 12px;
     }
+    #minimax-plan .workbench-subtitle:empty { display: none; }
+    #minimax-plan .workbench-subtitle:not(:empty) { margin: 0 0 10px; }
+    #minimax-plan .works-status { margin: 0 0 10px; }
     #minimax-plan .primary,
     #minimax-plan .secondary {
       height: 36px;
@@ -2591,10 +2594,6 @@
 
     <section class="page active" data-page="overview">
       <div class="page-head">
-        <div>
-          <h1>概览</h1>
-          <p class="subtitle">本机生成服务、任务和资源状态</p>
-        </div>
         <button class="primary goto-workbench" type="button">新建生成</button>
       </div>
       <div class="overview-grid">
@@ -2675,14 +2674,7 @@
     </section>
 
     <section class="page" data-page="workbench">
-      <div class="page-head">
-        <div>
-          <h1>工作台</h1>
-          <p class="subtitle workbench-subtitle">
-            上传参考素材、编写提示词并实时查看生成
-          </p>
-        </div>
-      </div>
+      <p class="subtitle workbench-subtitle" role="status" aria-live="polite"></p>
       <div class="workbench">
         <aside class="rail">
           <div class="rail-head">
@@ -2824,10 +2816,6 @@
     </section>
     <section class="page" data-page="works">
       <div class="page-head">
-        <div>
-          <h1>作品管理</h1>
-          <p class="subtitle">正在读取作品</p>
-        </div>
         <div class="filters">
           <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
           <select class="filter-select works-order" aria-label="作品排序">
@@ -2841,6 +2829,7 @@
       </div>
       <div class="works-layout">
         <div class="works-results">
+          <p class="subtitle works-status" role="status" aria-live="polite">正在读取作品</p>
           <div class="works-error-actions" hidden>
             <button class="primary works-start-service" type="button" hidden>启动服务</button>
             <button class="secondary works-service-overview" type="button">查看服务状态</button>
@@ -2892,10 +2881,6 @@
 
     <section class="page" data-page="settings">
       <div class="page-head">
-        <div>
-          <h1>设置</h1>
-          <p class="subtitle">按生成、连接、文件和应用行为查找设置</p>
-        </div>
         <span class="badge">设置按项保存</span>
       </div>
       <div class="settings-layout">

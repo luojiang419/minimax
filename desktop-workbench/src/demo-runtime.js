@@ -1780,7 +1780,7 @@ async function openRecentTask(job) {
   const work = works.find(item => item.id === workTask.id && item.filename === filename)
     || works.find(item => item.filename === filename);
   if (!work) {
-    qs('[data-page="works"] .subtitle').textContent = `未找到任务对应的视频：${filename}`;
+    qs('.works-status').textContent = `未找到任务对应的视频：${filename}`;
     return;
   }
   const card = [...qsa('.work-card')].find(item => item.dataset.workId === work.id);
@@ -1876,7 +1876,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   if (background && (runtime.worksLoading || runtime.page !== "works")) return;
   const request = worksRequest.begin();
   const grid = qs(".works-grid");
-  const status = qs('[data-page="works"] .subtitle');
+  const status = qs('.works-status');
   runtime.worksLoading = true;
   runtime.worksTargetOffset = offset;
   runtime.worksFailed = false;
@@ -2034,7 +2034,6 @@ function renderOverview(service, apiStatus = null, resources = null) {
     for (const button of qsa('.service-actions button')) {
       if (!button.textContent.includes('缓存')) button.disabled = isNode();
     }
-    qs('[data-page="overview"] .page-head .subtitle').textContent = isNode() ? '算力节点生成服务、任务和资源状态' : '本机生成服务、任务和资源状态';
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
     qs('.settings-service-address').textContent = API;
@@ -2114,7 +2113,7 @@ async function runServiceCommand(command, pendingLabel) {
   } catch (error) {
     runtime.serviceCommandError = String(error);
     qs(".hero-status p").textContent = String(error);
-    if (runtime.page === "works") qs('[data-page="works"] .subtitle').textContent = `服务操作失败：${error}`;
+    if (runtime.page === "works") qs('.works-status').textContent = `服务操作失败：${error}`;
   } finally {
     runtime.serviceCommandRunning = false;
     worksStart.disabled = false;

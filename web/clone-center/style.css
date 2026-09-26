@@ -1485,15 +1485,14 @@ pre {
 main {
   padding: 16px 14px 14px;
 }
-.pagehead {
-  margin-bottom: 14px;
-}
 .layout {
-  height: calc(100dvh - 100px);
+  height: calc(100dvh - 64px);
   min-height: 400px;
 }
-.pagehead h1 {
-  font-size: 22px;
+#cloudPoints:not([hidden]) {
+  display: block;
+  width: max-content;
+  margin-bottom: 10px;
 }
 .queuepanel a {
   color: var(--green);

@@ -2027,7 +2027,6 @@ function renderPerformanceSettings(settings) {
   sendCloneState();
   qs('.performance-engine').value = settings.generation_engine;
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
-  qs('.performance-cloud-clone-reference').disabled = !isCloud();
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
   qs(".performance-default-steps").value = String(settings.default_steps);

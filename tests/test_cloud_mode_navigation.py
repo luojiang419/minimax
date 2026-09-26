@@ -45,7 +45,7 @@ def main():
             page=context.new_page()
             errors=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
-            page.goto(f'http://127.0.0.1:{server.server_port}/cloud-mode/index.html?embedded=1')
+            page.goto(f'http://127.0.0.1:{server.server_port}/cloud-mode/index.html')
             page.get_by_role('heading',name='云端概览').wait_for()
             assert page.locator('#dock button').count()==5
             for key in ('workbench','clone','works'):

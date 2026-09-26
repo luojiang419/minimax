@@ -1,6 +1,7 @@
 import {platformApi as api} from '../platform-api.js';
 
 const root=document.querySelector('#main'),dock=document.querySelector('#dock'),modalRoot=document.querySelector('#modalRoot');
+const embedded=document.documentElement.classList.contains('embedded');
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('zh-CN'),money=cents=>(Number(cents)/100).toFixed(2),when=x=>x?new Date(x).toLocaleString('zh-CN'):'—';
 let page='overview',listModal=null,member=null,wallet={available:0,reserved:0},orders=[],jobs=[],tickets=[],authTab='login',resetPhase=false,resetUsername='',resetEmail='',remembered=null,amount=1,rechargeLimit=10000,customRechargeLimit=500,rechargePackages=[],pointsPerYuan=50,rechargeStep='amount',payMethod='wechat',activeTicket=null,pasteFile=null,socket=null,development=false,paymentReady=false,serviceBase='';
@@ -20,7 +21,7 @@ function openRecentJob(jobId){parent.postMessage({type:'platform-open-task',jobI
 async function sync(){if(!member)return;try{const [w,o,j,t]=await Promise.all([api.request('/wallet'),api.request('/recharge-orders'),api.request('/jobs'),api.request('/support/tickets')]);wallet=w;orders=o;jobs=j;tickets=t;$('#statusMessage').textContent='云端服务已连接';parent.postMessage({type:'platform-balance',available:wallet.available},'*');render();if(listModal==='tasks')renderTasks();else if(listModal==='orders')renderOrders();if(activeTicket&&$('.chat-body'))await renderChat(activeTicket);else maybeShowUnpaid()}catch(error){$('#statusMessage').textContent=String(error);toast(String(error))}}
 function connect(){if(socket||!member)return;api.baseUrl().then(base=>{if(base.startsWith('https://'))return;socket=new WebSocket(base.replace(/^http/,'ws')+'/realtime');socket.onopen=()=>socket.send(JSON.stringify({access_token:sessionStorage.getItem('minimax-platform-access')}));socket.onmessage=()=>sync();socket.onclose=()=>{socket=null;if(member)setTimeout(connect,5000)}}).catch(()=>{})}
 function nav(){
-  if(!member){dock.innerHTML='';return}
+  if(embedded||!member){dock.innerHTML='';return}
   const items=[
     ['overview','概览','<path d="M4 13h6V4H4v9Zm10 7h6V11h-6v9ZM4 20h6v-3H4v3Zm10-13h6V4h-6v3Z"/>'],
     ['workbench','工作台','<path d="M4 5h16v14H4zM8 9h8M8 13h5"/>'],
@@ -131,6 +132,14 @@ document.addEventListener('submit',async event=>{
 document.addEventListener('input',event=>{if(event.target.id==='amount')updateRechargeSelection()});
 document.addEventListener('change',event=>{if(event.target.id==='autoLogin')localStorage.setItem('minimax-platform-auto-login',event.target.checked?'true':'false')});
 document.addEventListener('paste',event=>{if(event.target.id!=='chatText')return;const item=[...(event.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!item)return;const file=item.getAsFile();if(!file)return;if(file.size>5*1024*1024)return toast('截图超过 5 MiB');pasteFile=new File([file],'fault-image.png',{type:file.type});$('#pastePreview').innerHTML='<span class="badge success">已粘贴截图，发送消息时一并上传</span>'});
-window.addEventListener('message',event=>{if(event.source!==parent)return;if(event.data?.type==='platform-sync')sync();if(event.data?.type==='platform-theme')document.documentElement.dataset.theme=event.data.theme});
+window.addEventListener('message',event=>{
+  if(event.source!==parent)return;
+  if(event.data?.type==='platform-sync')sync();
+  if(event.data?.type==='platform-theme')document.documentElement.dataset.theme=event.data.theme;
+  if(event.data?.type==='platform-navigate'&&['overview','settings'].includes(event.data.page)&&page!==event.data.page){
+    page=event.data.page;
+    render();
+  }
+});
 async function init(){document.documentElement.dataset.theme=['night','ivory','pure'].includes(localStorage.getItem('minimax-theme'))?localStorage.getItem('minimax-theme'):'night';try{serviceBase=await api.baseUrl();remembered=await api.rememberedLogin()}catch{}try{member=await api.bootstrap()}catch{}try{const health=await api.raw('/health');const pricing=await api.raw('/pricing');rechargeLimit=Number(pricing.max_recharge_yuan)||10000;customRechargeLimit=Number(pricing.max_custom_recharge_yuan)||Math.min(rechargeLimit,500);pointsPerYuan=Number(pricing.points_per_yuan)||50;rechargePackages=Array.isArray(pricing.recharge_packages)?pricing.recharge_packages:[];development=health.upstream_mode==='mock';paymentReady=health.payment_ready;$('#statusMessage').textContent='云端服务已连接'}catch{$('#statusMessage').textContent='云服务未连接'}if(member){await sync();connect()}else render()}
 init();setInterval(()=>{if(member&&!document.hidden&&(serviceBase.startsWith('https://')||!socket))sync()},2500);

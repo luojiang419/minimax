@@ -201,6 +201,9 @@ function syncPlatformShell() {
 
 qs('.platform-shell').addEventListener('load', () => {
   qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:localStorage.getItem('minimax-theme') || 'night'}, '*');
+  if (isPlatform() && ['overview','settings'].includes(runtime.page)) {
+    qs('.platform-shell').contentWindow?.postMessage({type:'platform-navigate',page:runtime.page}, '*');
+  }
 });
 
 async function setRunMode(mode) {
@@ -306,6 +309,9 @@ function showPage(name) {
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
   if (name === "workbench") requestAnimationFrame(fitCenterPreview);
   syncPlatformShell();
+  if (isPlatform() && ['overview','settings'].includes(name)) {
+    qs('.platform-shell').contentWindow?.postMessage({type:'platform-navigate',page:name}, '*');
+  }
 }
 
 function setTheme(name) {

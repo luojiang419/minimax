@@ -760,13 +760,6 @@ textarea {
     10px/1.6 Consolas,
     monospace;
 }
-#restorePrompt {
-  font-size: 10px;
-  padding-left: 0;
-}
-#promptState {
-  font-size: 9px;
-}
 .supplement-field { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .cloud-depth-options { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 10px; }
 .cloud-depth-options[hidden] { display: none; }
@@ -1516,4 +1509,25 @@ main {
   .layout {
     height: auto;
   }
+}
+.guide { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.guide > .panelhead, .guide > .settingslink { flex: none; }
+.guide-scroll { min-height: 0; flex: 1; overflow-y: auto; }
+.depth-actions { display: flex; gap: 7px; }
+.depth-actions .wide { flex: 1; min-width: 0; padding-inline: 5px; }
+.depth-adjust-dialog { width: min(760px, calc(100vw - 28px)); max-height: 90vh; overflow-y: auto; }
+.depth-adjust-dialog > p { margin: 12px 0; }
+#depthAdjustPreview { display: block; width: 100%; max-height: min(300px, 26vh); background: #050505; border-radius: 8px; }
+.depth-adjust-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; margin: 18px 0; }
+.depth-adjust-controls label { display: grid; gap: 6px; font-size: 12px; }
+.depth-adjust-controls output { color: var(--green); }
+.depth-adjust-controls input[type="range"] { width: 100%; }
+.depth-adjust-controls .depth-invert { display: flex; align-items: center; }
+.depth-adjust-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; padding: 10px 0; background: var(--surface); }
+@media (max-width: 1100px) {
+  .guide { display: grid; overflow: visible; }
+  .guide-scroll { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+}
+@media (max-width: 620px) {
+  .guide-scroll, .depth-adjust-controls { grid-template-columns: 1fr; }
 }

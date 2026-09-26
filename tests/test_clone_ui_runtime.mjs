@@ -51,6 +51,13 @@ function boot(settings = {}, storage = new Map()) {
       })
     : [];
   const overlay = element();
+  const depthControls = ['far_point','near_point','midtone','contrast','brightness','smooth'].map(name => {
+    const input = element();
+    input.dataset.depthControl = name;
+    const output = element();
+    input.closest = () => ({querySelector: () => output});
+    return input;
+  });
   const timers = [];
   const requests = [];
   const posts = [];
@@ -64,7 +71,7 @@ function boot(settings = {}, storage = new Map()) {
   const parent = { postMessage(message) { parentMessages.push(message); } };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: () => [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
+    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: selector => selector === '[data-depth-control]' ? depthControls : [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
     HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, crypto: {randomUUID: () => 'upscale-nonce'},
@@ -75,13 +82,35 @@ function boot(settings = {}, storage = new Map()) {
       if (options.method === "POST") posts.push({url, body: JSON.parse(options.body)});
       const data = url.includes("/config")
         ? { resolutions: ["0.2MP 16:9 - 608x352"], settings: { depth_mode: "portrait", depth_model: "small", upscale: true, steps: 20, seed: "", ...settings }, models: {}, depth_models: [{id:"base",installed:false}] }
-        : url.includes("/tasks/depth-test") || options.method === "POST" ? task : { items: [task], paused: false };
+        : /\/tasks\/[^?]+/.test(url) || options.method === "POST" ? task : { items: [task], paused: false };
       return { ok: true, json: async () => data };
     },
   });
   vm.runInContext(script, context);
-  return { context, elements, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
+  return { context, elements, depthControls, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test('深度调参生成新深度任务，后续提交引用新结果并保留生成需求', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',depthId:'depth-test',depth:true,mode:'single',duration:8,start:0,end:8,people:[{position:'中间',images:[{id:'image'}]}]}); state.jobs=[{id:'depth-test',kind:'depth',status:'done',request:{controls:{contrast:120}}}]; update()", ui.context);
+  ui.elements.get('supplement').value = '保留红色外套';
+  ui.elements.get('depthAdjustOpen').onclick();
+  assert.equal(ui.elements.get('depthAdjustDialog').open, true);
+  const contrast = ui.depthControls.find(input => input.dataset.depthControl === 'contrast');
+  assert.equal(contrast.value, '120');
+  contrast.value = '135';
+  contrast.listeners.input();
+  assert.match(ui.elements.get('depthAdjustPreview').style.filter, /contrast\(1\.35\)/);
+  ui.setTask({id:'adjusted-depth',status:'queued',request:{adjusted_from:'depth-test'}});
+  await ui.elements.get('depthAdjustApply').onclick();
+  assert.equal(ui.posts.at(-1).body.adjusted_from, 'depth-test');
+  assert.equal(ui.posts.at(-1).body.controls.contrast, 135);
+  ui.setTask({status:'done',result:{duration:8}});
+  await vm.runInContext('poll()', ui.context);
+  assert.equal(vm.runInContext('payload().depth_id', ui.context), 'adjusted-depth');
+  assert.equal(vm.runInContext('payload().supplement.text', ui.context), '保留红色外套');
+});
 
 test("人物整张面板与背景区域接收拖入图片并沿用上传路径", async () => {
   const ui = boot();
@@ -339,8 +368,8 @@ test("云端默认原视频，专业深度模式要求背景图片和场景说�
   send('source');
   assert.equal(ui.elements.get('cloudDepthOptions').hidden,true);
   assert.equal(vm.runInContext('payload().reference_type',ui.context),'source');
-  assert.match(ui.elements.get('prompt').value,/trimmed source video/);
-  assert.doesNotMatch(ui.elements.get('prompt').value,/ControlNet/);
+  assert.equal(ui.elements.has('prompt'), false);
+  assert.match(readFileSync(new URL('../web/clone-center/index.html', import.meta.url), 'utf8'), /aria-label="生成需求"/);
   assert.equal(ui.elements.get('generate').disabled,false);
   send('depth');
   assert.equal(ui.elements.get('cloudDepthOptions').hidden,false);

@@ -18,6 +18,7 @@ from app.clone_center import (
     probe,
     prompt_for,
     validate_interval,
+    validate_depth_controls,
     validate_supplement,
     validate_supplement_plan,
 )
@@ -130,6 +131,62 @@ class CloneContractTests(unittest.TestCase):
             with self.subTest(start=start, end=end), self.assertRaises(ValueError):
                 validate_interval(start, end, 10)
         self.assertEqual(validate_interval(1, 3, 10), (1.0, 3.0))
+
+    def test_depth_adjust_creates_new_result_from_original_raw_data(self):
+        source = "d" * 32
+        folder = self.manager.folder(source)
+        folder.mkdir()
+        (folder / "source.mp4").write_bytes(b"source")
+        (folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 8,
+        }))
+        original = self.manager.folder(self.depth)
+        (original / "depth").mkdir(parents=True)
+        (original / "clip.mp4").write_bytes(b"trimmed")
+        (original / "depth/depth-relative-normalized.npz").write_bytes(b"raw")
+        self.manager.tasks[self.depth]["request"] = {
+            "source_id": source, "start": 1, "end": 4, "depth_mode": "portrait",
+            "depth_model": "small", "remove_background": False,
+        }
+        with patch.object(self.manager.executor, "submit"):
+            adjusted = self.manager.submit("depth", {
+                "adjusted_from": self.depth, "controls": {"contrast": 125},
+            })
+        self.assertNotEqual(adjusted["id"], self.depth)
+        self.assertEqual(adjusted["request"]["raw_depth_id"], self.depth)
+        self.assertEqual(adjusted["request"]["controls"]["contrast"], 125)
+        self.assertEqual(self.manager.get(self.depth)["request"].get("controls"), None)
+        def run_command(task_id, command, _env):
+            self.assertEqual(command[1], "postprocess")
+            self.assertEqual(Path(command[command.index("--raw") + 1]), original / "depth/depth-relative-normalized.npz")
+            Path(command[command.index("--output") + 1]).write_bytes(b"adjusted-video")
+            return {"parameters": adjusted["request"]["controls"]}
+        with patch("app.clone_center.prepare_depth", return_value={"env": {}, "command": ["worker"]}), \
+                patch.object(self.manager, "run_command", side_effect=run_command):
+            self.manager._run(adjusted["id"])
+        result = self.manager.get(adjusted["id"])
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["result"]["video"], f'/api/clone/tasks/{adjusted["id"]}/media')
+        self.assertEqual((self.manager.folder(adjusted["id"]) / "clip.mp4").read_bytes(), b"trimmed")
+        self.assertEqual((self.manager.folder(adjusted["id"]) / "depth/depth-preview.mp4").read_bytes(), b"adjusted-video")
+        request = {**self.payload, "depth_id": adjusted["id"], "analysis_id": self.analysis}
+        self.manager.validate_generation(request)
+        self.assertEqual(request["depth_id"], adjusted["id"])
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        app = FastAPI()
+        with patch("app.clone_center.CloneManager", return_value=self.manager):
+            install_routes(app, Mock(), lambda x: x)
+        adjusted_path = self.manager.folder(adjusted["id"]) / "depth/depth-preview.mp4"
+        with patch("app.clone_center.cloud_reference_clip", return_value=adjusted_path) as transcode:
+            response = TestClient(app).get(f'/api/clone/tasks/{adjusted["id"]}/cloud-depth')
+        self.assertEqual(response.content, b"adjusted-video")
+        transcode.assert_called_once_with(adjusted_path)
+
+    def test_depth_adjust_rejects_invalid_controls(self):
+        for controls in ({"near_point": 0}, {"contrast": float("nan")}, {"invert": "yes"}, {"unknown": 1}):
+            with self.subTest(controls=controls), self.assertRaises(ValueError):
+                validate_depth_controls(controls)
 
     def test_cloud_reference_uses_trimmed_source_clip(self):
         from fastapi import FastAPI

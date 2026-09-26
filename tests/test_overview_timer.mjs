@@ -26,3 +26,12 @@ test('首页运行计时逐秒更新，并在任务结束后停止', () => {
   context.renderCurrentTaskTimer();
   assert.equal(qs('.queue-main strong').textContent, '空闲');
 });
+
+test('任务卡时长截取到一位小数', () => {
+  const source = readFileSync(new URL('../desktop-workbench/src/demo-runtime.js', import.meta.url), 'utf8');
+  const code = source.slice(source.indexOf('function displayVideoDuration('), source.indexOf('async function upscaleWork('));
+  const format = vm.runInNewContext(`${code}\ndisplayVideoDuration`);
+  assert.equal(format(9.1111111), '9.1');
+  assert.equal(format(9), '9');
+  assert.equal(format(9.99), '9.9');
+});

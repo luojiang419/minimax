@@ -1,5 +1,3 @@
-import { cloudSourcePrompt } from './cloud-source-prompt.js';
-
 const $ = (id) => document.getElementById(id);
 const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
 function setQueueExpanded(expanded, persist = false) {
@@ -173,7 +171,6 @@ const state = {
   selectedJobId: null,
   generationSelectionExplicit: false,
   paused: false,
-  autoPrompt: true,
   sample: false,
   nextId: 1,
   pollFailures: 0,
@@ -349,7 +346,9 @@ function update() {
   }
   $("extract").disabled =
     !validRange() || !state.mode || !state.sourceId || state.busy;
-  $("extract").textContent = state.depth ? "重新提取深度视频" : "提取深度视频";
+  $("extract").textContent = state.depth ? "重新提取" : "提取深度视频";
+  $("depthAdjustOpen").hidden = !state.depth;
+  $("depthAdjustOpen").disabled = state.busy;
   $("personMask").disabled = state.busy || $("depthMode").value !== "portrait";
   $("analyze").hidden = state.mode !== "multi";
   $("analyze").disabled = !state.depth || state.busy;
@@ -397,20 +396,11 @@ function update() {
       ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 本地深度控制 · 可连续点击入队`
       : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · ${$('cloudResolution').value} · ${$('cloudRatio').value} · ${$('cloudDuration').value} 秒`
     : "本地处理 · 素材仅发送到本机生成服务";
-  if (state.autoPrompt) {
-    $("prompt").value = cloudDepthSelected()
-      ? '提交时由本机 Qwen 规划深度、人物和场景引用；最终提示词会在付费提交前预览。'
-      : makePrompt();
-    if (generationEngine === 'local') refreshPrompt();
-  }
-  $("promptState").textContent = state.autoPrompt
-    ? "自动模式 · 素材与位置变化时同步更新"
-    : "手动模式 · 素材变化后请核对引用，或恢复自动模板";
   renderSupplementTargets();
   const supplement = $("supplement").value.trim();
   $("supplementState").textContent = supplement
-    ? `将仅作用于本次提交（${supplement.length}/600），由本机 Qwen 转译并合并。`
-    : "提交时由本机 Qwen 转译并合并，不会带入下一条视频。";
+    ? `将仅作用于本次提交（${supplement.length}/600），提交后结合素材自动规划。`
+    : "提交后结合素材自动规划，不会带入下一条视频。";
 }
 function renderSupplementTargets() {
   const select = $("supplementTarget");
@@ -430,22 +420,6 @@ function syncGenerationParameters(length) {
   const alignedFrames = frames + ((5 - (frames % 17) + 17) % 17);
   $("parameterDuration").textContent = duration ? `${duration.toFixed(1)} 秒` : "-- 秒";
   $("parameterFrames").textContent = duration ? `${alignedFrames} 帧 · 自动对齐` : "-- 帧 · 自动对齐";
-}
-function makePrompt() {
-  if (isCloudEngine() && cloudReferenceType === 'source')
-    return cloudSourcePrompt(state.people, state.end - state.start, Number($('cloudDuration').value));
-  if (!state.people.length) return "";
-  let picture = 1;
-  const subjects = state.people.map((p, i) => {
-    const refs = p.images.map(() => `<Picture ${picture++}>`);
-    return {
-      id: i + 1,
-      position: positionEn[p.position],
-      refs: refs.length ? refs.join(", ") : "[reference images pending]",
-    };
-  });
-  const length = (state.end - state.start).toFixed(2);
-  return `subject_definitions\n${subjects.map((p) => `<Subject ${p.id}> is the character whose identity, clothing and appearance come from ${p.refs}; their initial screen position is ${p.position}.`).join("\n")}\n<Video 1> is the trimmed depth reference, rebased to 0.00 seconds, providing motion and temporal structure for the ${length}-second target.\n\nsummary\n[reference generation] Recreate the reference movement with ${subjects.length} mapped character${subjects.length > 1 ? "s" : ""} over ${length} seconds.\n\nretention_analysis\n${subjects.map((p) => `<Subject ${p.id}>: fully_preserved — preserve identity and clothing from the assigned reference images throughout the shot.`).join("\n")}\n<Video 1>: attribute_transfer — transfer pose, movement timing, interactions and camera structure${$("depthMode").value === "professional" ? ", including scene geometry" : "; use depth only for character motion"}.\n\ndetailed_description\n[Shot 1] At 00:00.000, establish ${subjects.map((p) => `<Subject ${p.id}> at the ${p.position} of the frame`).join(" and ")}. Match each subject to the corresponding reference track at the beginning of <Video 1>. From 0.00 to ${length} seconds, reproduce the visible action timing, body orientation, limb movement and physical interactions from that track. Keep the assigned identity consistent when subjects move across the frame, overlap or exchange positions; initial left/right placement is not a rule for swapping identities. Preserve natural body proportions and coherent contacts. ${$("depthMode").value === "professional" ? "Preserve the spatial layout and camera movement represented in the depth reference; infer plausible surface appearance without treating depth values as colors." : "Use the reference for character movement; render a coherent background without copying source-person appearance."} End at the corresponding final pose of the selected interval.\n\noverall_soundscape\nNatural ambient sound and subtle physical movement sounds appropriate to the visible action. No added dialogue.\n\nnon_diegetic_music\nN/A`;
 }
 function makePeople(count) {
   let nextTrack = Math.max(0, ...state.people.map((p) => p.trackId || p.id)) + 1;
@@ -542,7 +516,6 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
     people: [],
     depth: false,
     analyzed: false,
-    autoPrompt: true,
     editingJobId: null,
   });
   state.previewJobId = null;
@@ -874,6 +847,66 @@ async function startProcess(kind) {
   }
 }
 $("extract").onclick = () => startProcess("depth");
+const DEPTH_DEFAULTS = {far_point:0,near_point:100,midtone:0,contrast:100,brightness:0,smooth:0,invert:false};
+function depthControlsFromDialog() {
+  const controls = {};
+  document.querySelectorAll('[data-depth-control]').forEach(input => { controls[input.dataset.depthControl] = Number(input.value); });
+  controls.invert = $('depthInvert').checked;
+  return controls;
+}
+function previewDepthControls() {
+  const controls = depthControlsFromDialog();
+  const range = Math.max(1, controls.near_point - controls.far_point);
+  const contrast = Math.min(3, (100 / range) * controls.contrast / 100);
+  const brightness = Math.max(0.1, 1 + (controls.brightness - controls.far_point / 2 + controls.midtone / 4) / 100);
+  $('depthAdjustPreview').style.filter = `contrast(${contrast}) brightness(${brightness}) blur(${controls.smooth / 12}px) invert(${controls.invert ? 1 : 0})`;
+}
+function setDepthControls(controls) {
+  document.querySelectorAll('[data-depth-control]').forEach(input => {
+    input.value = String(controls[input.dataset.depthControl] ?? DEPTH_DEFAULTS[input.dataset.depthControl]);
+    input.closest('label').querySelector('output').textContent = input.value;
+  });
+  $('depthInvert').checked = Boolean(controls.invert);
+  previewDepthControls();
+}
+document.querySelectorAll('[data-depth-control]').forEach(input => {
+  input.addEventListener('input', () => { input.closest('label').querySelector('output').textContent = input.value; previewDepthControls(); });
+});
+$('depthInvert').addEventListener('change', previewDepthControls);
+$("depthAdjustOpen").onclick = () => {
+  if (!state.depthId || state.busy) return;
+  const task = state.jobs.find(item => item.id === state.depthId);
+  setDepthControls(task?.request?.controls || DEPTH_DEFAULTS);
+  const preview = $('depthAdjustPreview');
+  preview.src = `${API}/api/clone/tasks/${task?.request?.raw_depth_id || state.depthId}/media?v=${Date.now()}`;
+  $('depthAdjustDialog').showModal();
+};
+$("depthAdjustClose").onclick = () => $('depthAdjustDialog').close();
+$("depthAdjustDialog").addEventListener('close', () => {
+  $('depthAdjustPreview').pause();
+  $('depthAdjustPreview').removeAttribute('src');
+  $('depthAdjustPreview').load();
+});
+$("depthAdjustReset").onclick = () => setDepthControls(DEPTH_DEFAULTS);
+$("depthAdjustApply").onclick = async () => {
+  if (state.busy || !state.depthId) return;
+  const controls = depthControlsFromDialog();
+  if (controls.near_point <= controls.far_point) { toast('近景白点必须大于远景黑点'); return; }
+  const epoch = state.epoch;
+  const originalId = state.depthId;
+  state.busy = true;
+  update();
+  try {
+    const task = await post('/tasks/depth', {adjusted_from:originalId,controls});
+    if (epoch !== state.epoch) { await api('/tasks/' + task.id, {method:'DELETE'}); return; }
+    state.pending = {id:task.id,kind:'depth'};
+    $('depthAdjustDialog').close();
+    progress('深度视频调参', task.message, task.percent);
+    processing.hidden = false;
+  } catch (error) {
+    if (epoch === state.epoch) { state.busy = false; update(); toast(error.message); }
+  }
+};
 $("analyze").onclick = () => startProcess("analyze");
 $("personCount").onchange = () => {
   makePeople(Number($("personCount").value));
@@ -935,15 +968,7 @@ $("imageFiles").onchange = (e) => {
   e.target.value = "";
   importPersonImages(activeSlot, files);
 };
-$("prompt").oninput = () => {
-  state.autoPrompt = false;
-  update();
-};
 $("supplement").oninput = update;
-$("restorePrompt").onclick = () => {
-  state.autoPrompt = true;
-  update();
-};
 async function persistGenerationSettings() {
   try {
     await post("/settings", {
@@ -1132,8 +1157,6 @@ $("resultTab").onclick = () => {
   const job = [...state.jobs, ...cloudJobs].find((item) => item.id === state.previewJobId);
   if (job?.result?.video) showResultInPreview(job);
 };
-let promptSignature = "";
-let plannedPrompt = "";
 let pollStarted = false;
 function payload() {
   const request = {
@@ -1170,36 +1193,6 @@ function payload() {
   }
   return request;
 }
-async function refreshPrompt() {
-  if (
-    !state.depthId ||
-    !state.people.length ||
-    state.people.some((p) => !p.images.length || p.images.some((x) => !x.id)) ||
-    (state.mode === "multi" && !state.analysisId)
-  )
-    return;
-  const p = payload();
-  delete p.reference_type; delete p.background_image_id; delete p.scene_text;
-  delete p.supplement;
-  const key = JSON.stringify(p);
-  if (key === promptSignature) {
-    if (plannedPrompt && state.autoPrompt) $("prompt").value = plannedPrompt;
-    return;
-  }
-  promptSignature = key;
-  try {
-    const result = await post("/prompt", p);
-    if (promptSignature === key && state.autoPrompt && generationEngine === 'local') {
-      plannedPrompt = result.prompt;
-      $("prompt").value = result.prompt;
-    }
-  } catch (e) {
-    if (promptSignature === key) {
-      promptSignature = "";
-      $("promptState").textContent = e.message;
-    }
-  }
-}
 let submittingGeneration = false;
 function confirmCloudPlan(plan) {
   const dialog = $('cloudPlanDialog');
@@ -1214,8 +1207,6 @@ function confirmCloudPlan(plan) {
     row.append(tag, role);
     rows.append(row);
   }
-  $('cloudPlanPrompt').textContent = plan.prompt || '';
-  $('cloudPlanPromptLength').textContent = `H3 最终提示词：${Array.from(plan.prompt || '').length} / 7000 字符`;
   const usage = plan.qwen_context || {};
   const contextLine = $('cloudPlanContext');
   contextLine.hidden = !Number.isFinite(Number(usage.total_tokens)) || !Number.isFinite(Number(usage.limit));
@@ -1244,21 +1235,19 @@ $("generate").onclick = async () => {
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;
   const p = payload();
-  if (!state.autoPrompt) p.prompt = $("prompt").value;
   try {
     let task;
     if (generationEngine === 'local') task = await post('/tasks/generate', p);
     else {
-      p.prompt = $('prompt').value;
-      p.manual_prompt = !state.autoPrompt;
-      p.auto_prompt = state.autoPrompt;
+      p.manual_prompt = false;
+      p.auto_prompt = true;
       p.duration = state.end - state.start;
       if (cloudDepthSelected()) {
         $('generate').textContent = 'Qwen正在规划引用…';
-        const draftKey = JSON.stringify(payload()) + (state.autoPrompt ? '' : $('prompt').value);
+        const draftKey = JSON.stringify(payload());
         const plan = await post('/cloud-plan', p);
         if (!await confirmCloudPlan(plan)) return;
-        if (draftKey !== JSON.stringify(payload()) + (state.autoPrompt ? '' : $('prompt').value))
+        if (draftKey !== JSON.stringify(payload()))
           throw Error('素材或说明已变化，请重新规划引用');
         p.cloud_plan = plan;
       }
@@ -1505,7 +1494,6 @@ async function restoreGeneration(job) {
     renderCloudBackground();
     persistCloudDraft();
   }
-  state.autoPrompt = request.auto_prompt !== false;
   state.editingJobId = job.id;
   $("depthMode").value = depth.request.depth_mode;
   state.depthModel = depth.request.depth_model || "small";
@@ -1521,7 +1509,6 @@ async function restoreGeneration(job) {
   $("upscale").checked = Boolean(request.upscale);
   $("steps").value = request.steps ?? 12;
   $("seed").value = request.seed ?? "";
-  $("prompt").value = request.base_prompt || request.prompt || "";
   $("supplement").value = request.supplement?.text || "";
   $("depthHint").textContent = "已复用原任务深度视频；修改区间或深度模式需重新提取";
   $("pipeDepth").classList.add("done");
@@ -1532,7 +1519,7 @@ async function restoreGeneration(job) {
     const target = request.supplement.target;
     $("supplementTarget").value = `subject:${target.subject_index}:${target.track_id}`;
   }
-  toast("原任务已回填；调整参数、补充需求或参考图后点击「重新生成」");
+  toast("原任务已回填；调整参数、生成需求或参考图后点击「重新生成」");
 }
 function openTaskMenu(job, trigger) {
   const wasOpen = trigger.getAttribute("aria-expanded") === "true";
@@ -1641,8 +1628,11 @@ async function poll() {
             state.depthId = task.id;
             state.depth = true;
             state.end = state.start + task.result.duration;
-            $("depthHint").textContent = "深度视频已生成，可切换到深度视频预览";
+            $("depthHint").textContent = task.request?.adjusted_from
+              ? "调参后深度视频已应用，后续生成将使用此版本"
+              : "深度视频已生成，可切换到深度视频预览";
             $("pipeDepth").classList.add("done");
+            if ($("depthTab").classList.contains("active")) $("depthTab").click();
           } else {
             state.analysisId = task.id;
             state.analyzed = true;

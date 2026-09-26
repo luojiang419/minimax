@@ -2,6 +2,7 @@
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import sys
 import threading
 
@@ -73,6 +74,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
                     route.fulfill(json={"schema": "clone.cloud-depth/v2", "reference_type": "depth",
                         "depth_id": body["depth_id"], "background_image_id": body["background_image_id"],
                         "scene_text": body["scene_text"], "source_prompt": "",
+                        "supplement": body.get("supplement"),
                         "people_image_ids": ["person-image"],
                         "bindings": [{"tag": "<Picture 1>", "role": "人物 1：身份与服装"},
                             {"tag": "<Picture 2>", "role": "背景场景图"},
@@ -98,6 +100,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             frame.locator("#cloudRatio").select_option("3:4")
             frame.locator("#cloudDuration").fill("7")
             frame.locator("#sceneText").fill("场景图A是雨夜街道")
+            frame.locator("#supplement").fill("女主角穿红色外套")
             frame.locator("#backgroundImageUpload").wait_for()
             frame.locator("#backgroundImageFile").set_input_files({
                 "name": "background.png", "mimeType": "image/png", "buffer": b"mock image"})
@@ -112,12 +115,14 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             frame.locator("#generate").click()
             frame.locator("#cloudPlanDialog").wait_for(state="visible")
             assert plans and plans[0]["background_image_id"] == "background"
+            assert plans[0]["supplement"]["text"] == "女主角穿红色外套"
             assert (plans[0]["cloud_resolution"], plans[0]["cloud_ratio"], plans[0]["output_duration"]) == ("2K", "3:4", 7)
             assert page.evaluate("window.submissions.length") == 0
             assert "<Video 1>" in frame.locator("#cloudPlanBindings").inner_text()
             assert "<Video 2>" not in frame.locator("#cloudPlanBindings").inner_text()
             assert "1063 / 4096" in frame.locator("#cloudPlanContext").inner_text()
-            assert "19 / 7000" in frame.locator("#cloudPlanPromptLength").inner_text()
+            assert frame.locator("#cloudPlanPrompt").count() == 0
+            assert plans[0].get("manual_prompt") is False
             preview = ROOT / ".tmp/cloud-depth-preview.png"
             preview.parent.mkdir(exist_ok=True)
             page.screenshot(path=str(preview), full_page=True)
@@ -186,6 +191,46 @@ def test_asset_images_drop_on_whole_person_panel_and_background_area():
             frame.locator("#backgroundImageDetails").wait_for(state="visible")
             assert len(uploads) == 3
             assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_depth_adjust_dialog_and_fixed_settings_button():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1300, "height": 620})
+            page.route("**/api/clone/**", lambda route: route.fulfill(json={
+                "items": [], "paused": False, "resolutions": [], "settings": {},
+                "models": {}, "depth_models": [],
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/parent")
+            page.locator("iframe").evaluate("frame => frame.style.height = '500px'")
+            frame = page.frame_locator("iframe")
+            frame.locator("#extract").evaluate("""button => {
+              Object.assign(window.__cloneTestState, {sourceId:'source',depthId:'depth',depth:true,
+                mode:'single',duration:8,start:0,end:8,
+                jobs:[{id:'depth',kind:'depth',status:'done',request:{controls:{contrast:135}}}],
+                people:[{position:'中间',images:[{id:'person-image'}]}]});
+              window.__cloneTestUpdate();
+            }""")
+            assert frame.locator("#extract").inner_text() == "重新提取"
+            assert frame.locator("#depthAdjustOpen").is_visible()
+            before = frame.locator("#settingsOpen").bounding_box()["y"]
+            scrolled = frame.locator(".guide-scroll").evaluate("panel => { panel.scrollTop = 160; return panel.scrollTop; }")
+            assert scrolled > 0
+            assert abs(frame.locator("#settingsOpen").bounding_box()["y"] - before) < 1
+            frame.locator("#depthAdjustOpen").click()
+            assert frame.locator("#depthAdjustDialog").is_visible()
+            assert frame.locator('[data-depth-control="contrast"]').input_value() == "135"
+            apply_box = frame.locator("#depthAdjustApply").bounding_box()
+            iframe_box = page.locator("iframe").bounding_box()
+            assert apply_box["y"] + apply_box["height"] <= iframe_box["y"] + iframe_box["height"]
+            if os.getenv("CLONE_DEPTH_ADJUST_SCREENSHOT"):
+                page.screenshot(path=os.environ["CLONE_DEPTH_ADJUST_SCREENSHOT"])
             browser.close()
     finally:
         server.shutdown()

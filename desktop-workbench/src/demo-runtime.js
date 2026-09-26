@@ -126,7 +126,8 @@ function renderEngineControls() {
     qs(selector).disabled = cloud || isNode();
   }
   qs('.frames-output').textContent = cloud ? '云端自动决定' : qs('.frames-output').textContent;
-  qs('.preflight-state').textContent = cloud ? '优云 H3 可选择分辨率、画幅和 4–30 秒时长；积分消耗随规格变化' : (runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查');
+  qs('.preflight-state').hidden = !cloud && runtime.settings?.preflight_enabled === false;
+  qs('.preflight-state').textContent = cloud ? '优云 H3 可选择分辨率、画幅和 4–30 秒时长；积分消耗随规格变化' : '提交时执行资源检查';
   updateSpecs();
 }
 const H3_TIPS = [
@@ -644,9 +645,17 @@ async function applyConfig() {
   qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
-  qs('.preflight-state').textContent = runtime.settings?.preflight_enabled === false ? '资源检查已关闭' : '提交时执行资源检查';
+  qs('.preflight-state').hidden = runtime.settings?.preflight_enabled === false;
+  qs('.preflight-state').textContent = '提交时执行资源检查';
   updateSpecs();
   renderEngineControls();
+}
+function displayVideoDuration(value) {
+  if (value == null || value === '') return '-';
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds >= 0
+    ? String(Math.trunc((seconds + Number.EPSILON) * 10) / 10)
+    : (value || '-');
 }
 
 async function upscaleWork(job) {
@@ -904,8 +913,6 @@ async function submitGeneration() {
     if (submission.preflight) {
       const preflight = await api("/api/preflight");
       qs(".preflight-state").textContent = preflight.summary;
-    } else {
-      qs(".preflight-state").textContent = "资源检查已关闭";
     }
     setPreview("正在提交", "正在上传素材并创建任务", 0, { loading: true });
     const job = await api("/api/generate-upload", { method: "POST", body });
@@ -1048,7 +1055,7 @@ async function loadTasks() {
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
-    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${job.duration}秒${job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${job.duration || "-"}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
+    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps · Seed ${job.seed ?? "随机"}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
     copy.append(title, meta);
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
@@ -1127,7 +1134,7 @@ async function loadTasks() {
     const videoName = job.filename || decodeURIComponent(String(job.output || '').split('/').pop());
     title.textContent = /^(?:本地H3-|优云H3-)?\d+-LWai-\d{8}-\d{6}\.mp4$/.test(videoName) ? videoName : `任务 ${job.id.slice(0, 8)}`;
     const meta = document.createElement("small");
-    meta.textContent = `${job.resolution || "-"} · ${job.duration || "-"} 秒 · ${job.steps || "-"} steps`;
+    meta.textContent = `${job.resolution || "-"} · ${displayVideoDuration(job.duration)} 秒 · ${job.steps || "-"} steps`;
     copy.append(title, meta);
     const badge = document.createElement("span");
     badge.className = `badge${missingOutput ? " is-missing" : ""}`;

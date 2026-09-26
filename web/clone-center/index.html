@@ -27,6 +27,7 @@
           <div class="panelhead">
             <strong>创作流程</strong><span class="muted">01 — 04</span>
           </div>
+          <div class="guide-scroll">
           <section class="step">
             <div class="stephead">
               <span class="num">1</span><strong>添加参考视频</strong>
@@ -60,7 +61,7 @@
                 <option value="portrait">人像 · 优先复刻人物动作</option>
                 <option value="professional">专业 · 同时保留空间结构</option>
               </select></label
-            ><button id="extract" class="wide" disabled>提取深度视频</button
+            ><div class="depth-actions"><button id="extract" class="wide" disabled>提取深度视频</button><button id="depthAdjustOpen" class="wide" type="button" hidden>深度调参</button></div
             ><button id="analyze" class="wide" hidden disabled>
               解析视频人数
             </button>
@@ -74,6 +75,7 @@
             </div>
             <p>为右侧人物添加参考图；提示词与素材引用会自动规划。</p>
           </section>
+          </div>
           <button id="settingsOpen" class="wide settingslink">
             深度视频与模型设置
           </button>
@@ -256,26 +258,14 @@
                   </div>
                   <label for="sceneText">场景与素材说明（必填）</label>
                   <textarea id="sceneText" rows="4" maxlength="1200" placeholder="例如：场景图A是雨夜街道。人物图1是女主角；保留她的脸和衣服，用场景图里的霓虹灯与湿地面。"></textarea>
-                  <small>提交前由本机 Qwen 规划引用并展示最终提示词；规划失败不会调用优云。</small>
+                  <small>提交时由本机 Qwen 结合生成需求规划引用；规划失败不会调用优云。</small>
                 </section>
-                <details id="promptDetails">
-                  <summary>提示词 <span class="badge">自动规划</span></summary>
-                  <p class="muted">可直接复刻，也可展开编辑。</p>
-                  <textarea
-                    id="prompt"
-                    aria-label="H3 提示词"
-                    spellcheck="false"
-                    placeholder="人物与素材准备后自动规划 H3 全参考提示词"
-                  ></textarea
-                  ><button id="restorePrompt" class="quiet">恢复自动模板</button
-                  ><small id="promptState">无需手写提示词</small>
-                </details>
                   <div class="supplement-field">
-                    <label for="supplementTarget">补充需求（仅本次）</label>
-                    <select id="supplementTarget" aria-label="补充需求作用对象"><option value="all">按文字指定对象</option></select>
-                    <textarea id="supplement" rows="4" maxlength="600" aria-label="补充需求" placeholder="例如：将所选人物的外套改为黑色长袖夹克，保留参考图中的脸和发型。"></textarea>
+                    <label for="supplementTarget">生成需求（仅本次）</label>
+                    <select id="supplementTarget" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
+                    <textarea id="supplement" rows="4" maxlength="600" aria-label="生成需求" placeholder="例如：将所选人物的外套改为黑色长袖夹克，保留参考图中的脸和发型。"></textarea>
                     <small>可指定人物及服装、发型等外观；不支持改变动作、镜头或保证其他区域像素不变。</small>
-                    <small id="supplementState">提交时由本机 Qwen 转译并合并，不会带入下一条视频。</small>
+                    <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
                   </div>
               </div>
               <div class="workspacefoot">
@@ -389,6 +379,22 @@
       </div>
       <pre id="taskSnapshot"></pre>
     </dialog>
+    <dialog id="depthAdjustDialog" class="depth-adjust-dialog" aria-label="深度视频调参">
+      <div class="dialoghead"><h2>深度视频调参</h2><button id="depthAdjustClose" class="quiet" type="button">关闭</button></div>
+      <p>基于已提取的原始深度重新编码。应用后，后续生成使用新深度视频。</p>
+      <video id="depthAdjustPreview" controls muted playsinline preload="metadata"></video>
+      <small>滑块提供近似预览；点击“应用参数”后由本机精确重算深度视频。</small>
+      <div class="depth-adjust-controls">
+        <label>远景黑点 <output></output><input data-depth-control="far_point" type="range" min="0" max="99" value="0" /></label>
+        <label>近景白点 <output></output><input data-depth-control="near_point" type="range" min="1" max="100" value="100" /></label>
+        <label>中间调 <output></output><input data-depth-control="midtone" type="range" min="-100" max="100" value="0" /></label>
+        <label>对比度 <output></output><input data-depth-control="contrast" type="range" min="0" max="300" value="100" /></label>
+        <label>亮度 <output></output><input data-depth-control="brightness" type="range" min="-100" max="100" value="0" /></label>
+        <label>平滑 <output></output><input data-depth-control="smooth" type="range" min="0" max="50" value="0" /></label>
+        <label class="depth-invert"><input id="depthInvert" type="checkbox" />黑白反相</label>
+      </div>
+      <div class="depth-adjust-actions"><button id="depthAdjustReset" type="button">恢复默认</button><button id="depthAdjustApply" class="primary" type="button">应用参数</button></div>
+    </dialog>
     <dialog id="videoCompareDialog" class="video-compare-dialog" aria-label="原视频与生成视频对比">
       <div class="video-compare-head">
         <div><strong>视频对比</strong><small id="videoCompareTitle"></small></div>
@@ -413,11 +419,9 @@
     </dialog>
     <dialog id="cloudPlanDialog" class="cloud-plan-dialog">
       <div class="dialoghead"><h2>确认优云引用规划</h2><button id="cloudPlanCancelTop" class="quiet" type="button">关闭</button></div>
-      <p>确认素材编号和最终提示词后才会提交付费生成。</p>
+      <p>确认素材编号后提交生成；提示词由本机结合生成需求规划。</p>
       <div id="cloudPlanBindings" class="cloud-plan-bindings"></div>
-      <p id="cloudPlanPromptLength" class="muted"></p>
       <p id="cloudPlanContext" class="muted" hidden></p>
-      <details><summary>查看最终提示词</summary><pre id="cloudPlanPrompt"></pre></details>
       <div class="cloud-plan-actions"><button id="cloudPlanCancel" class="quiet" type="button">返回修改</button><button id="cloudPlanConfirm" class="primary" type="button">确认并提交优云</button></div>
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>

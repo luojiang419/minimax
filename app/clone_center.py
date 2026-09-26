@@ -63,6 +63,33 @@ LOW_VRAM_VERIFIED_MAX_FRAMES = 158
 SUPPLEMENT_MAX_LENGTH = 600
 CLOUD_REFERENCE_MAX_BYTES = 12 * 1024 * 1024
 H3_REFERENCE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
+DEPTH_CONTROL_RANGES = {
+    "far_point": (0, 99), "near_point": (1, 100), "midtone": (-100, 100),
+    "contrast": (0, 300), "brightness": (-100, 100), "smooth": (0, 50),
+}
+
+
+def validate_depth_controls(value):
+    if not isinstance(value, dict) or set(value) - (set(DEPTH_CONTROL_RANGES) | {"invert"}):
+        raise ValueError("深度调参格式无效")
+    controls = {}
+    defaults = {"far_point": 0, "near_point": 100, "midtone": 0,
+                "contrast": 100, "brightness": 0, "smooth": 0}
+    for name, (minimum, maximum) in DEPTH_CONTROL_RANGES.items():
+        raw = value.get(name, defaults[name])
+        try:
+            number = float(raw) if not isinstance(raw, bool) and isinstance(raw, (int, float)) else float("nan")
+        except (OverflowError, ValueError):
+            number = float("nan")
+        if not math.isfinite(number) or not minimum <= number <= maximum:
+            raise ValueError(f"{name} 必须位于 {minimum}–{maximum}")
+        controls[name] = number
+    if controls["near_point"] <= controls["far_point"]:
+        raise ValueError("近景白点必须大于远景黑点")
+    if not isinstance(value.get("invert", False), bool):
+        raise ValueError("反相参数必须为布尔值")
+    controls["invert"] = value.get("invert", False)
+    return controls
 
 
 def _copy_h3_reference_image(source: Path, destination: Path) -> Path:
@@ -383,6 +410,16 @@ class CloneManager:
         payload.pop("compiled_snapshot", None)
         payload.pop("base_prompt", None)
         if kind == "depth":
+            if payload.get("adjusted_from"):
+                original = self.get(payload["adjusted_from"])
+                if original["kind"] != "depth" or original["status"] != "done":
+                    raise ValueError("请先完成深度视频提取")
+                controls = validate_depth_controls(payload.get("controls"))
+                raw_id = original["request"].get("raw_depth_id", original["id"])
+                if not (self.folder(raw_id) / "depth/depth-relative-normalized.npz").is_file():
+                    raise ValueError("原始深度数据已不存在，请重新提取")
+                payload = {**original["request"], "adjusted_from": original["id"],
+                           "raw_depth_id": raw_id, "controls": controls}
             a = self.asset(payload.get("source_id"), "video")
             validate_interval(payload.get("start"), payload.get("end"), a["duration"])
             if payload.get("depth_mode") not in ("portrait", "professional"):
@@ -458,10 +495,21 @@ class CloneManager:
         observations = []
         if p.get("analysis_id"):
             analysis = self.get(p["analysis_id"])
+            analyzed_depth_id = analysis["request"].get("depth_id") if analysis["kind"] == "analyze" else None
+            same_clip = analyzed_depth_id == p["depth_id"]
+            if analyzed_depth_id and not same_clip:
+                try:
+                    analyzed_depth = self.get(analyzed_depth_id)
+                except ValueError:
+                    analyzed_depth = None
+                same_clip = analyzed_depth is not None and d["request"].get("source_id") is not None and all(
+                    analyzed_depth["request"].get(key) == d["request"].get(key)
+                    for key in ("source_id", "start", "end")
+                )
             if (
                 analysis["status"] != "done"
                 or analysis["kind"] != "analyze"
-                or analysis["request"]["depth_id"] != p["depth_id"]
+                or not same_clip
             ):
                 raise ValueError("人物解析与当前区间不匹配，请重新解析")
             observations = analysis["result"]["frames"]
@@ -666,56 +714,29 @@ class CloneManager:
                 start, end = validate_interval(p["start"], p["end"], a["duration"])
                 count = math.floor((end - start) * 24 + 1e-6)
                 clip = directory / "clip.mp4"
-                self.update(
-                    id,
-                    phase="depth",
-                    percent=1,
-                    message="正在原分辨率无损裁切并对齐24 FPS",
-                )
-                self.run_command(
-                    id,
-                    [
-                        runtime["ffmpeg"],
-                        "-v",
-                        "error",
-                        "-y",
-                        "-ss",
-                        str(start),
-                        "-i",
-                        str(source),
-                        "-vf",
-                        "fps=24",
-                        "-frames:v",
-                        str(count),
-                        "-an",
-                        "-c:v",
-                        "libx264",
-                        "-crf",
-                        "0",
-                        str(clip),
-                    ],
-                    env,
-                )
-                command = [
-                    *runtime["command"],
-                    "infer",
-                    "--model",
-                    DEPTH_MODELS[model]["key"],
-                    "--input",
-                    str(clip),
-                    "--output-dir",
-                    str(directory / "depth"),
-                    "--input-size",
-                    "322",
-                    "--max-resolution",
-                    "-1",
-                    "--extraction-mode",
-                    "person"
-                    if p["depth_mode"] == "portrait"
-                    and p.get("remove_background", False)
-                    else "professional",
-                ]
-                metadata = self.gpu_work(id, lambda: self.run_command(id, command, env))
+                if p.get("adjusted_from"):
+                    original = self.get(p["adjusted_from"])
+                    shutil.copy2(self.folder(original["id"]) / "clip.mp4", clip)
+                    raw = self.folder(p["raw_depth_id"]) / "depth/depth-relative-normalized.npz"
+                    output = directory / "depth/depth-preview.mp4"
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    self.update(id, phase="depth", percent=1, message="正在应用深度调参")
+                    metadata = self.run_command(id, [*runtime["command"], "postprocess",
+                        "--raw", str(raw), "--output", str(output),
+                        "--params-json", json.dumps(p["controls"])], env)
+                else:
+                    self.update(id, phase="depth", percent=1,
+                                message="正在原分辨率无损裁切并对齐24 FPS")
+                    self.run_command(id, [runtime["ffmpeg"], "-v", "error", "-y", "-ss",
+                        str(start), "-i", str(source), "-vf", "fps=24", "-frames:v",
+                        str(count), "-an", "-c:v", "libx264", "-crf", "0", str(clip)], env)
+                    command = [*runtime["command"], "infer", "--model",
+                        DEPTH_MODELS[model]["key"], "--input", str(clip),
+                        "--output-dir", str(directory / "depth"), "--input-size", "322",
+                        "--max-resolution", "-1", "--extraction-mode",
+                        "person" if p["depth_mode"] == "portrait" and p.get("remove_background", False)
+                        else "professional"]
+                    metadata = self.gpu_work(id, lambda: self.run_command(id, command, env))
                 output = directory / "depth/depth-preview.mp4"
                 if not output.is_file():
                     raise RuntimeError("深度模型未输出视频")

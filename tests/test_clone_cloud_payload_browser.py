@@ -70,7 +70,8 @@ def test_cloud_depth_payload_order_and_preflight():
             request = {"depth_id": "depth", "background_image_id": "background",
                        "reference_type": "depth", "scene_text": "场景图A是雨夜街道",
                        "people": [{"images": ["person"]}], "prompt": "auto", "manual_prompt": False,
-                       "duration": 8, "cloud_plan": {"schema": "clone.cloud-depth/v2",
+                       "duration": 8, "cloud_resolution": "768P", "cloud_ratio": "16:9", "output_duration": 8,
+                       "cloud_plan": {"schema": "clone.cloud-depth/v2",
                            "reference_type": "depth", "depth_id": "depth", "background_image_id": "background",
                            "people_image_ids": ["person"], "scene_text": "场景图A是雨夜街道",
                            "source_prompt": "", "prompt": "Qwen scene plan"}}
@@ -91,7 +92,7 @@ def test_cloud_depth_payload_order_and_preflight():
             page.evaluate("window.__cloneRuntime.settings.cloud_clone_reference_type='source'")
             source_request = {"depth_id": "depth", "reference_type": "source",
                               "people": [{"images": ["person"]}], "prompt": "Original source prompt",
-                              "duration": 8}
+                              "duration": 8, "cloud_resolution": "768P", "cloud_ratio": "16:9", "output_duration": 8}
             page.evaluate("request => window.__cloneSubmit(request)", source_request)
             source_payload = page.evaluate("window.__submitted")
             assert [item["type"] for item in source_payload["content"]] == ["text", "image_url", "video_url"]

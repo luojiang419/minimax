@@ -128,9 +128,9 @@ async function setRunMode(mode) {
     const address = savedNodeAddress();
     if (!address) {
       showPage('settings');
-      qs('[data-setting="assistant"]').click();
+      qs('[data-setting="engine"]').click();
       qs('.compute-node-address').focus();
-      throw new Error('请先在 AI 助手中填写并保存算力节点地址');
+      throw new Error('请先在生成引擎中填写并保存算力节点地址');
     }
     await probeNode(address);
     nodeEnabled = true;
@@ -2040,6 +2040,7 @@ function renderPerformanceSettings(settings) {
   qs(".steps-input").disabled = turbo;
   if (turbo || !runtime.config) qs(".steps-input").value = turbo ? 8 : settings.default_steps;
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
+  qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderEngineControls();
   for (const selector of ['.performance-engine','.performance-reference-model','.performance-acceleration','.performance-default-steps',
     '.performance-vram-reserve','.performance-nsfw-profile','.performance-preflight','.performance-free-cache','.performance-nsfw']) {
@@ -2105,6 +2106,7 @@ function bindPerformanceSettings() {
       if (runtime.page === 'works') await loadWorks({force:true});
     } catch (error) {
       engine.value = previous;
+      qs('.engine-settings-state').textContent = String(error);
       qs('.performance-settings-state').textContent = String(error);
     } finally { engine.disabled = false; }
   });
@@ -2374,7 +2376,7 @@ function bindCloudSettings() {
     try {
       const configured = await invoke('cloud_h3_save_key', {key:input.value});
       input.value = '';
-      status.textContent = configured ? '已保存，可在生成性能中选择优云智算 H3' : '密钥已清除';
+      status.textContent = configured ? '已保存，可在生成引擎中选择优云智算 H3' : '密钥已清除';
       if (!configured && runtime.settings?.generation_engine === 'compshare_h3') renderPerformanceSettings(await invoke('set_generation_engine', {engine:'local'}));
       if (configured) await refreshCloudBalance(true);
     } catch (error) { status.textContent = String(error); }

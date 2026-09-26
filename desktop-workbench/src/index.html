@@ -2845,7 +2845,7 @@
       <div class="page-head">
         <div>
           <h1>设置</h1>
-          <p class="subtitle">服务、性能、存储、窗口与外观</p>
+          <p class="subtitle">服务、生成引擎、性能、存储、窗口与外观</p>
         </div>
         <span class="badge">正在读取设置</span>
       </div>
@@ -2853,6 +2853,7 @@
         <nav class="settings-nav" aria-label="设置分类">
           <button class="active" type="button" data-setting="service">
             运行与服务</button
+          ><button type="button" data-setting="engine">生成引擎</button
           ><button type="button" data-setting="performance">生成性能</button
           ><button type="button" data-setting="clone">深度视频</button><button type="button" data-setting="assistant">AI 助手</button
           ><button type="button" data-setting="storage">存储与缓存</button
@@ -2938,6 +2939,32 @@
             </section>
           </div>
 
+          <div class="settings-pane" data-setting-pane="engine">
+            <div class="settings-pane-head">
+              <div><h2>生成引擎</h2><p>选择生成方式并管理远端连接</p></div>
+              <span class="badge engine-settings-state">正在读取</span>
+            </div>
+            <section class="settings-section">
+              <h2>推理</h2>
+              <div class="setting">
+                <div><strong>生成引擎</strong><small>本地使用本机服务；优云智算 H3 直接调用云端视频接口</small></div>
+                <select class="performance-engine" aria-label="生成引擎"><option value="local">本地</option><option value="platform_h3">平台云端 · 账号积分</option><option value="compshare_h3">个人优云 API Key</option></select>
+              </div>
+            </section>
+            <section class="settings-section compute-node-settings">
+              <h2>算力节点</h2>
+              <p class="subtitle">连接局域网或公网穿透后的 MiniMax H3 服务。输入 IP、IP:端口或 HTTPS 地址；省略端口自动补 7890，公网映射时填写映射后的端口。生成、深度视频、任务和作品都在节点上运行。</p>
+              <div class="setting"><div><strong>节点地址</strong><small>示例：192.168.1.20:7890</small></div><input class="compute-node-address" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:7890" aria-label="算力节点地址" /></div>
+              <div class="inline"><button class="secondary compute-node-connect" type="button">连接并使用</button><button class="secondary compute-node-test" type="button">检测连接</button><span class="subtitle compute-node-state">尚未配置</span></div>
+            </section>
+            <section class="settings-section cloud-h3-settings">
+              <h2>优云智算 H3 · 视频生成 API</h2>
+              <p class="subtitle">API Key 仅保存在当前 Windows 用户的加密配置中，用于视频生成与积分查询。</p>
+              <div class="setting"><div><strong>模型 API Key</strong><small>以 sk-ml- 开头；留空保存会清除已配置密钥</small></div><input class="cloud-h3-key" type="password" autocomplete="off" placeholder="sk-ml-…" aria-label="优云智算 H3 API Key" /></div>
+              <div class="inline"><button class="secondary cloud-h3-save" type="button">保存 API Key</button><button class="secondary cloud-h3-refresh" type="button">查询积分</button><span class="subtitle cloud-h3-state">读取中</span></div>
+            </section>
+          </div>
+
           <div class="settings-pane" data-setting-pane="performance">
             <div class="settings-pane-head">
               <div>
@@ -2948,10 +2975,6 @@
             </div>
             <section class="settings-section">
               <h2>推理</h2>
-              <div class="setting">
-                <div><strong>生成引擎</strong><small>本地使用本机服务；优云智算 H3 直接调用云端视频接口</small></div>
-                <select class="performance-engine" aria-label="生成引擎"><option value="local">本地</option><option value="platform_h3">平台云端 · 账号积分</option><option value="compshare_h3">个人优云 API Key</option></select>
-              </div>
               <div class="setting">
                 <div><strong>提交视频参考类型</strong><small>仅影响优云克隆新任务；深度视频是专业参考，不等同本地逐帧深度控制</small></div>
                 <select class="performance-cloud-clone-reference" aria-label="优云克隆提交视频参考类型">
@@ -3066,18 +3089,6 @@
               </div>
               <span class="badge assistant-global-state">未配置</span>
             </div>
-            <section class="settings-section compute-node-settings">
-              <h2>算力节点</h2>
-              <p class="subtitle">连接局域网或公网穿透后的 MiniMax H3 服务。输入 IP、IP:端口或 HTTPS 地址；省略端口自动补 7890，公网映射时填写映射后的端口。生成、深度视频、任务和作品都在节点上运行。</p>
-              <div class="setting"><div><strong>节点地址</strong><small>示例：192.168.1.20:7890</small></div><input class="compute-node-address" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:7890" aria-label="算力节点地址" /></div>
-              <div class="inline"><button class="secondary compute-node-connect" type="button">连接并使用</button><button class="secondary compute-node-test" type="button">检测连接</button><span class="subtitle compute-node-state">尚未配置</span></div>
-            </section>
-            <section class="settings-section cloud-h3-settings">
-              <h2>优云智算 H3 · 视频生成 API</h2>
-              <p class="subtitle">API Key 仅保存在当前 Windows 用户的加密配置中，用于视频生成与积分查询。</p>
-              <div class="setting"><div><strong>模型 API Key</strong><small>以 sk-ml- 开头；留空保存会清除已配置密钥</small></div><input class="cloud-h3-key" type="password" autocomplete="off" placeholder="sk-ml-…" aria-label="优云智算 H3 API Key" /></div>
-              <div class="inline"><button class="secondary cloud-h3-save" type="button">保存 API Key</button><button class="secondary cloud-h3-refresh" type="button">查询积分</button><span class="subtitle cloud-h3-state">读取中</span></div>
-            </section>
             <div class="provider-toolbar">
               <div>
                 <h3>API 配置</h3>

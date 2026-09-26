@@ -85,7 +85,7 @@ def test_node_mode_browser():
                 page.route(f'http://127.0.0.1:{port}/api/**', allow_test_origin)
                 page.goto(f'http://127.0.0.1:{desktop.server_port}')
                 page.locator('.dock [data-target="settings"]').click()
-                page.locator('[data-setting="assistant"]').click()
+                page.locator('[data-setting="engine"]').click()
                 page.locator('.compute-node-address').fill(f'127.0.0.1:{port}')
                 page.locator('.compute-node-connect').click()
                 page.wait_for_function("document.querySelector('.compute-node-state').textContent.includes('使用中')")

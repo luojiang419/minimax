@@ -1006,17 +1006,29 @@ $("depthTab").onclick = () => {
     toast("请先提取深度视频");
     return;
   }
+  const src = API + "/api/clone/tasks/" + state.depthId + "/media";
+  const previousSrc = depthVideo.getAttribute("src");
+  const changed = previousSrc !== src;
+  const resume = changed && previousSrc && !depthVideo.hidden && !depthVideo.paused && !depthVideo.ended;
+  const position = previousSrc && !depthVideo.hidden
+    ? depthVideo.currentTime : Math.max(0, video.currentTime - state.start);
   video.pause();
   resultVideo.pause();
   resultVideo.hidden = true;
   reportResultPlaybackAvailable(false);
-  depthVideo.src = API + "/api/clone/tasks/" + state.depthId + "/media";
-  depthVideo.currentTime = Math.max(0, video.currentTime - state.start);
+  if (changed) {
+    depthVideo.pause();
+    depthVideo.src = src;
+    const duration = state.end - state.start;
+    depthVideo.currentTime = position >= duration - 0.1 ? 0 : Math.max(0, position);
+  }
   depthVideo.hidden = false;
   video.hidden = true;
   $("sourceTab").classList.remove("active");
   $("depthTab").classList.add("active");
   $("resultTab").classList.remove("active");
+  if (resume) depthVideo.play().catch((error) => { $("play").textContent = "播放"; toast(error.message); });
+  else if (depthVideo.paused) $("play").textContent = "播放";
 };
 function resultUrl(job, videoPath) { return job.cloud ? videoPath : API + videoPath; }
 function showResultInPreview(job, videoPath = job.result.video) {

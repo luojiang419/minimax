@@ -107,10 +107,25 @@ test('深度调参生成新深度任务，后续提交引用新结果并保留�
   await ui.elements.get('depthAdjustApply').onclick();
   assert.equal(ui.posts.at(-1).body.adjusted_from, 'depth-test');
   assert.equal(ui.posts.at(-1).body.controls.contrast, 135);
+  const depthVideo = ui.elements.get('depthVideo');
+  depthVideo.src = 'http://127.0.0.1:7860/api/clone/tasks/depth-test/media';
+  depthVideo.hidden = false;
+  depthVideo.paused = false;
+  depthVideo.currentTime = 2;
+  depthVideo.pause = () => { depthVideo.paused = true; };
+  let resumed = 0;
+  depthVideo.play = () => { depthVideo.paused = false; resumed++; return Promise.resolve(); };
+  const depthTab = ui.elements.get('depthTab');
+  depthTab.classList.add('active');
+  depthTab.click = () => depthTab.onclick();
   ui.setTask({status:'done',result:{duration:8}});
   await vm.runInContext('poll()', ui.context);
   assert.equal(vm.runInContext('payload().depth_id', ui.context), 'adjusted-depth');
   assert.equal(vm.runInContext('payload().supplement.text', ui.context), '保留红色外套');
+  assert.equal(depthVideo.src, 'http://127.0.0.1:7860/api/clone/tasks/adjusted-depth/media');
+  assert.equal(depthVideo.currentTime, 2);
+  assert.equal(depthVideo.paused, false);
+  assert.equal(resumed, 1);
 });
 
 test("人物整张面板与背景区域接收拖入图片并沿用上传路径", async () => {

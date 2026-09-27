@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import os
 import platform
@@ -30,6 +29,7 @@ QUALITY_MASK_FILES = (
     "person-mask/quality-birefnet/config.json",
     "person-mask/quality-birefnet/model.safetensors",
 )
+QUALITY_DEPENDENCY_ARCHIVE = "clone-quality-python-1.0.0-win-py312.zip"
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
@@ -202,6 +202,40 @@ def safe_extract(archive, destination, emit, canceled):
                 emit(round(index * 100 / max(1, len(members))), f"正在安装运行时 · {index + 1}/{len(members)}")
 
 
+def prepare_quality_dependencies(root, manifest, emit, canceled):
+    """从魔塔补齐质量分割依赖，在当前任务中立即用于 worker。"""
+    if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"} or sys.version_info[:2] != (3, 12):
+        raise RuntimeError("quality 人物分割依赖包需要 Windows x64 Python 3.12")
+    spec = manifest["quality_python_dependencies"]
+    target = root / "outputs/runtime/clone-quality-pydeps" / spec["version"]
+    ready_path = target / "ready.json"
+    try:
+        ready = json.loads(ready_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ready = {}
+    required = ("timm/__init__.py", "transformers/__init__.py", "safetensors/__init__.py",
+                "tokenizers/__init__.py", "quality-deps.json")
+    if ready.get("sha256") == spec["sha256"] and all((target / path).is_file() for path in required):
+        return target
+    cache = root / "outputs/runtime/clone-quality-downloads" / QUALITY_DEPENDENCY_ARCHIVE
+    archive = download_verified(spec["urls"], cache, spec, emit, canceled)
+    emit(0, "正在安装 quality 人物分割 Python 依赖")
+    safe_extract(archive, target, emit, canceled)
+    package_info = json.loads((target / "quality-deps.json").read_text(encoding="utf-8"))
+    if package_info.get("schema") != 1 or package_info.get("python") != "3.12" or package_info.get("platform") != "win_amd64":
+        raise RuntimeError("quality 依赖包与当前 Python 环境不匹配")
+    environment = {**os.environ, "PYTHONPATH": str(target) + os.pathsep + os.environ.get("PYTHONPATH", "")}
+    result = subprocess.run([sys.executable, "-c", "import timm, transformers, safetensors, tokenizers; from transformers import AutoModelForImageSegmentation"],
+                            env=environment, capture_output=True, text=True, timeout=120, creationflags=FLAGS)
+    if result.returncode:
+        raise RuntimeError("quality 人物分割依赖加载失败：" + result.stderr[-900:])
+    temporary = ready_path.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"version": spec["version"], "sha256": spec["sha256"]}), encoding="utf-8")
+    temporary.replace(ready_path)
+    emit(100, "quality 人物分割依赖已就绪")
+    return target
+
+
 def install_runtime(root, manifest, variant, emit, canceled):
     target = root / "runtime/clone-depth" / variant["id"]
     try:
@@ -278,11 +312,7 @@ def prepare_depth(root, model="small", remove_background=False, emit=lambda *_: 
             raise RuntimeError("当前 Python 无法执行 CUDA 深度推理，且此系统没有可用的自动运行时")
         if remove_background and person_mask_model == "quality" and (runtime is None or runtime["mode"] != "python"):
             raise RuntimeError("quality 人物分割需要包含 transformers、timm 的完整 Python 运行时")
-        if remove_background and person_mask_model == "quality":
-            missing = [name for name in ("transformers", "timm", "torchvision", "safetensors", "PIL")
-                       if importlib.util.find_spec(name) is None]
-            if missing:
-                raise RuntimeError("quality 人物分割缺少 Python 依赖：" + "、".join(missing))
+        quality_deps = prepare_quality_dependencies(root, manifest, emit, canceled) if remove_background and person_mask_model == "quality" else None
         names = [DEPTH_MODELS[model]["file"]]
         if remove_background:
             names.extend(QUALITY_MASK_FILES if person_mask_model == "quality" else (MASK,))
@@ -297,6 +327,8 @@ def prepare_depth(root, model="small", remove_background=False, emit=lambda *_: 
                        "sources": installed / "runtime/sources", "bin": installed / "runtime/bin", "mode": variant["id"]}
         check_canceled(canceled)
         env = {**os.environ, "PYTHONUTF8": "1", "SHIYIN_VIDEO_DEPTH_MODEL_ROOT": str(root / "models/clone/depth"), "SHIYIN_VIDEO_DEPTH_SOURCE_ROOT": str(runtime["sources"])}
+        if quality_deps is not None:
+            env["PYTHONPATH"] = str(quality_deps) + os.pathsep + env.get("PYTHONPATH", "")
         env["PATH"] = str(runtime["bin"]) + os.pathsep + env.get("PATH", "")
         runtime["env"] = env
         runtime["ffmpeg"] = str(runtime["bin"] / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))

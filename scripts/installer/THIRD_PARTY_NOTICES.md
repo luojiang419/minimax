@@ -25,4 +25,6 @@
 
 克隆中心新增来源：Video Depth Anything Small（Apache-2.0，源码与许可证位于third_party/video-depth-anything）、OpenCV Zoo PPHumanSeg、Qwen3-VL-4B-Instruct Q4（https://modelscope.cn/models/Qwen/Qwen3-VL-4B-Instruct-GGUF）、llama.cpp b11100（上游 https://github.com/ggml-org/llama.cpp ）、Real-ESRGAN x2plus（上游 https://github.com/xinntao/Real-ESRGAN ）。llama.cpp Windows 包和 Real-ESRGAN 权重经 SHA-256 核对后镜像于 https://modelscope.cn/models/jiangjiang419/minimaxh3/tree/master/clone-deps ；H3 Ref2VA 与结构控制权重使用 https://modelscope.cn/models/Comfy-Org/MiniMax-H3 。清单和校验值位于 scripts/clone-models.json 及 app/clone_control_runtime.py。
 
-克隆中心人物遮罩 quality 档使用 [BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet)（MIT）。首次使用时从固定修订下载模型权重及必需的模型定义文件，逐项按 scripts/clone-models.json 的 SHA-256 校验；这些文件不进入源码仓库。人物分割档位独立于 Video Depth Anything 的 Small/Base 深度档位。
+克隆中心人物遮罩 quality 档使用 [BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet)（MIT）。首次使用时优先从魔塔下载模型权重及必需的模型定义文件，逐项按 scripts/clone-models.json 的 SHA-256 校验；这些文件不进入源码仓库。人物分割档位独立于 Video Depth Anything 的 Small/Base 深度档位。
+
+quality 分割所需 Python 依赖由魔塔的版本化压缩包按需补齐，包内保留各发行版的许可证文件及元数据。压缩包的 SHA-256 和版本见 scripts/clone-models.json；安装目录位于用户可写的 outputs/runtime/clone-quality-pydeps。

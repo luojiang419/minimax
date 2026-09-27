@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.104" />
+    <link rel="stylesheet" href="style.css?v=0.4.105" />
   </head>
   <body>
     <header class="titlebar" hidden>
@@ -60,7 +60,7 @@
               解析视频人数
             </button>
             <label class="person-mask-option"><input id="personMask" type="checkbox" />黑底人物遮罩（实验）</label>
-            <small>勾选后使用 quality · BiRefNet 人物分割；深度模型保持原设置。首次使用将下载高质量分割模型。</small>
+            <small>勾选后使用 quality · BiRefNet 人物分割；深度模型保持原设置。首次使用从魔塔自动补齐模型与依赖，并用于本次提取。</small>
             <p id="depthHint">Small · 完整场景深度</p>
           </section>
           <section class="step">
@@ -419,6 +419,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.104"></script>
+    <script type="module" src="app.js?v=0.4.105"></script>
   </body>
 </html>

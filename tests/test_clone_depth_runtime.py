@@ -193,11 +193,31 @@ class RuntimeTests(unittest.TestCase):
 
             source = {"command": ["python", "worker.py"], "sources": root, "bin": root, "mode": "python"}
             with patch.object(runtime, "download_verified", side_effect=download), \
-                    patch.object(runtime, "source_runtime", return_value=source):
-                runtime.prepare_depth(root, "small", True, person_mask_model="quality")
+                    patch.object(runtime, "source_runtime", return_value=source), \
+                    patch.object(runtime, "prepare_quality_dependencies", return_value=root / "deps"):
+                prepared = runtime.prepare_depth(root, "small", True, person_mask_model="quality")
             self.assertEqual(downloaded, ["video_depth_anything_vits.pth", "BiRefNet_config.py",
                                           "birefnet.py", "config.json", "model.safetensors"])
             self.assertNotIn("human_segmentation_pphumanseg_2023mar.onnx", downloaded)
+            self.assertTrue(prepared["env"]["PYTHONPATH"].startswith(str(root / "deps")))
+
+    def test_quality_dependencies_are_installed_once_and_used_immediately(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "deps.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("quality-deps.json", json.dumps({"schema": 1, "python": "3.12", "platform": "win_amd64"}))
+                for name in ("timm", "transformers", "safetensors", "tokenizers"):
+                    bundle.writestr(f"{name}/__init__.py", "")
+            info = {"version": "fixture", "urls": ["https://modelscope.cn/fixture"], **spec(archive.read_bytes())}
+            manifest = {"quality_python_dependencies": info}
+            with patch.object(runtime, "download_verified", return_value=archive) as download, \
+                    patch.object(runtime.subprocess, "run", return_value=Mock(returncode=0, stderr="")) as preflight:
+                installed = runtime.prepare_quality_dependencies(root, manifest, lambda *_: None, lambda: False)
+                self.assertTrue((installed / "ready.json").is_file())
+                self.assertEqual(runtime.prepare_quality_dependencies(root, manifest, lambda *_: None, lambda: False), installed)
+                download.assert_called_once()
+                preflight.assert_called_once()
 
     def test_quality_person_mask_never_falls_back_to_lite_runtime(self):
         with tempfile.TemporaryDirectory() as temp:

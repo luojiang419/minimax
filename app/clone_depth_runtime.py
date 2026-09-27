@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -23,6 +24,12 @@ DEPTH_MODELS = {
     "base": {"key": "vda_base_fp16_relative", "label": "Base · 高质量", "file": "video-depth-anything-base/video_depth_anything_vitb.pth", "license": "CC-BY-NC-4.0，仅限非商业用途"},
 }
 MASK = "person-mask/human_segmentation_pphumanseg_2023mar.onnx"
+QUALITY_MASK_FILES = (
+    "person-mask/quality-birefnet/BiRefNet_config.py",
+    "person-mask/quality-birefnet/birefnet.py",
+    "person-mask/quality-birefnet/config.json",
+    "person-mask/quality-birefnet/model.safetensors",
+)
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
@@ -245,10 +252,13 @@ def install_runtime(root, manifest, variant, emit, canceled):
     return target
 
 
-def prepare_depth(root, model="small", remove_background=False, emit=lambda *_: None, canceled=lambda: False):
+def prepare_depth(root, model="small", remove_background=False, emit=lambda *_: None, canceled=lambda: False,
+                  person_mask_model="lite"):
     root = Path(root)
     if model not in DEPTH_MODELS:
         raise ValueError("深度模型无效")
+    if person_mask_model not in {"lite", "quality"}:
+        raise ValueError("人物分割档位无效")
     lock = InterProcessLock(root / "runtime/clone-depth-install.lock", 1)
     while True:
         check_canceled(canceled)
@@ -266,7 +276,16 @@ def prepare_depth(root, model="small", remove_background=False, emit=lambda *_: 
         variant = select_variant(runtime_manifest) if runtime is None and os.name == "nt" else None
         if runtime is None and variant is None:
             raise RuntimeError("当前 Python 无法执行 CUDA 深度推理，且此系统没有可用的自动运行时")
-        names = [DEPTH_MODELS[model]["file"]] + ([MASK] if remove_background else [])
+        if remove_background and person_mask_model == "quality" and (runtime is None or runtime["mode"] != "python"):
+            raise RuntimeError("quality 人物分割需要包含 transformers、timm 的完整 Python 运行时")
+        if remove_background and person_mask_model == "quality":
+            missing = [name for name in ("transformers", "timm", "torchvision", "safetensors", "PIL")
+                       if importlib.util.find_spec(name) is None]
+            if missing:
+                raise RuntimeError("quality 人物分割缺少 Python 依赖：" + "、".join(missing))
+        names = [DEPTH_MODELS[model]["file"]]
+        if remove_background:
+            names.extend(QUALITY_MASK_FILES if person_mask_model == "quality" else (MASK,))
         for name in names:
             spec = manifest["models"]["depth/" + name]
             download_verified(spec["urls"], root / "models/clone/depth" / name, spec, emit, canceled)

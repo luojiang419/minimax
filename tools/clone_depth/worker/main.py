@@ -282,10 +282,20 @@ def run_infer(args: argparse.Namespace) -> dict[str, Any]:
     extraction_mode = str(getattr(args, "extraction_mode", "professional"))
     if extraction_mode not in {"person", "professional"}:
         raise ValueError("提取模式必须是 person 或 professional")
+    person_mask_model = str(getattr(args, "person_mask_model", "lite"))
+    if person_mask_model not in {"lite", "quality"}:
+        raise ValueError("人物分割档位必须是 lite 或 quality")
     masks = None
     if extraction_mode == "person":
-        progress(82, "正在自动分割人物")
-        masks = extract_person_masks(frames)
+        progress(82, f"正在使用 {person_mask_model} 档分割人物")
+        if person_mask_model == "quality":
+            if __package__ in (None, ""):
+                from worker.quality_person_mask import extract_quality_masks
+            else:
+                from .quality_person_mask import extract_quality_masks
+            masks = extract_quality_masks(frames, progress)
+        else:
+            masks = extract_person_masks(frames)
     progress(88 if masks is not None else 82, "正在归一化 Relative Depth")
     normalized, normalization = normalize_relative_depth(depths, masks > 127 if masks is not None else None)
     raw_path = output_dir / "depth-relative-normalized.npz"
@@ -323,7 +333,8 @@ def run_infer(args: argparse.Namespace) -> dict[str, Any]:
         "extractionMode": extraction_mode,
         "personSegmentation": {
             "enabled": masks is not None,
-            "model": PERSON_MASK_NAME if masks is not None else None,
+            "tier": person_mask_model if masks is not None else None,
+            "model": ("BiRefNet" if person_mask_model == "quality" else PERSON_MASK_NAME) if masks is not None else None,
             "detectedFrames": int(np.count_nonzero(np.any(masks > 127, axis=(1, 2)))) if masks is not None else None,
         },
         "normalization": normalization,
@@ -383,6 +394,7 @@ def run_batch(args: argparse.Namespace) -> dict[str, Any]:
             target_fps=float(item.get("targetFps", -1)), max_frames=int(item.get("maxFrames", -1)),
             max_resolution=int(item.get("maxResolution", -1)),
             extraction_mode=str(item.get("extractionMode") or getattr(args, "extraction_mode", "professional")),
+            person_mask_model=str(item.get("personMaskModel") or getattr(args, "person_mask_model", "lite")),
             params_json=json.dumps(item.get("parameters") or {}, ensure_ascii=False),
         )
         try:
@@ -440,6 +452,7 @@ def run_stdio() -> int:
                 max_frames=int(request.get("max_frames", -1)),
                 max_resolution=int(request.get("max_resolution", -1)),
                 extraction_mode=str(request.get("extraction_mode") or "professional"),
+                person_mask_model=str(request.get("person_mask_model") or "lite"),
                 params_json=json.dumps(request.get("params") or {}, ensure_ascii=False),
             )
             emit("result", result=run_infer(args))
@@ -467,6 +480,7 @@ def build_parser() -> argparse.ArgumentParser:
     infer.add_argument("--max-frames", type=int, default=-1)
     infer.add_argument("--max-resolution", type=int, default=-1)
     infer.add_argument("--extraction-mode", choices=["person", "professional"], default="professional")
+    infer.add_argument("--person-mask-model", choices=["lite", "quality"], default="lite")
     infer.add_argument("--params-json", default="{}")
 
     post = subparsers.add_parser("postprocess")
@@ -478,6 +492,7 @@ def build_parser() -> argparse.ArgumentParser:
     batch.add_argument("--output-root", required=True)
     batch.add_argument("--model", choices=sorted(MODEL_PROFILES), default="vda_small_fp16_relative")
     batch.add_argument("--extraction-mode", choices=["person", "professional"], default="professional")
+    batch.add_argument("--person-mask-model", choices=["lite", "quality"], default="lite")
     serve = subparsers.add_parser("serve")
     # Keep infer-shaped arguments for older launch wrappers that inspect the command.
     serve.add_argument("--model")

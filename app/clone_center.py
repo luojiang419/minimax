@@ -433,6 +433,13 @@ class CloneManager:
             payload["remove_background"] = payload[
                 "depth_mode"
             ] == "portrait" and payload.get("remove_background", False)
+            if payload["remove_background"]:
+                # 调参复用已保存的掩码；旧任务没有档位字段时，它实际使用 lite。
+                payload["person_mask_model"] = (
+                    payload.get("person_mask_model", "lite") if payload.get("adjusted_from") else "quality"
+                )
+            else:
+                payload.pop("person_mask_model", None)
         elif kind == "analyze":
             d = self.get(payload.get("depth_id"))
             if d["kind"] != "depth" or d["status"] != "done":
@@ -702,7 +709,8 @@ class CloneManager:
                 runtime = prepare_depth(
                     ROOT_DIR,
                     model,
-                    p.get("remove_background", False),
+                    p.get("remove_background", False) and not p.get("adjusted_from"),
+                    person_mask_model=p.get("person_mask_model", "lite"),
                     emit=lambda percent, message: self.update(
                         id, percent=percent, message=message
                     ),
@@ -735,7 +743,7 @@ class CloneManager:
                         "--output-dir", str(directory / "depth"), "--input-size", "322",
                         "--max-resolution", "-1", "--extraction-mode",
                         "person" if p["depth_mode"] == "portrait" and p.get("remove_background", False)
-                        else "professional"]
+                        else "professional", "--person-mask-model", p.get("person_mask_model", "lite")]
                     metadata = self.gpu_work(id, lambda: self.run_command(id, command, env))
                 output = directory / "depth/depth-preview.mp4"
                 if not output.is_file():

@@ -821,6 +821,7 @@ async function startProcess(kind) {
             depth_mode: $("depthMode").value,
             depth_model: state.depthModel,
             remove_background: $("depthMode").value === "portrait" && $("personMask").checked,
+            person_mask_model: $("depthMode").value === "portrait" && $("personMask").checked ? "quality" : undefined,
           }
         : { depth_id: state.depthId },
     );

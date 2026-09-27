@@ -179,6 +179,37 @@ class RuntimeTests(unittest.TestCase):
             self.assertIn("-S", prepared["command"])
             install.assert_called_once()
 
+    def test_quality_person_mask_downloads_birefnet_without_switching_depth_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            for name in ("clone-models.json", "clone-depth-runtime.json"):
+                (root / "scripts" / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+            downloaded = []
+
+            def download(_urls, target, *_args):
+                downloaded.append(target.name)
+                return target
+
+            source = {"command": ["python", "worker.py"], "sources": root, "bin": root, "mode": "python"}
+            with patch.object(runtime, "download_verified", side_effect=download), \
+                    patch.object(runtime, "source_runtime", return_value=source):
+                runtime.prepare_depth(root, "small", True, person_mask_model="quality")
+            self.assertEqual(downloaded, ["video_depth_anything_vits.pth", "BiRefNet_config.py",
+                                          "birefnet.py", "config.json", "model.safetensors"])
+            self.assertNotIn("human_segmentation_pphumanseg_2023mar.onnx", downloaded)
+
+    def test_quality_person_mask_never_falls_back_to_lite_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            for name in ("clone-models.json", "clone-depth-runtime.json"):
+                (root / "scripts" / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+            with patch.object(runtime, "source_runtime", return_value=None), \
+                    patch.object(runtime, "select_variant", return_value={"id": "cuda"}):
+                with self.assertRaisesRegex(RuntimeError, "quality 人物分割需要"):
+                    runtime.prepare_depth(root, "small", True, person_mask_model="quality")
+
     def test_chunk_install_is_checked_before_ready_and_reused(self):
         data = io.BytesIO()
         files = ["runtime/video-depth-worker/video-depth-worker.exe", "runtime/sources/video-depth-anything/video_depth_anything/video_depth.py", "runtime/bin/ffmpeg.exe", "runtime/bin/ffprobe.exe"]

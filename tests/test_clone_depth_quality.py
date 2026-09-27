@@ -46,6 +46,9 @@ class CloneDepthQualityTests(unittest.TestCase):
                     self.assertEqual(infer[infer.index("--max-resolution") + 1], "-1")
                     self.assertEqual(infer[infer.index("--extraction-mode") + 1], expected)
                     self.assertEqual(infer[infer.index("--model") + 1], "vda_small_fp16_relative")
+                    self.assertEqual(manager.get(task["id"])["request"]["depth_model"], "small")
+                    self.assertEqual(infer[infer.index("--person-mask-model") + 1], "quality" if mode == "portrait" and mask else "lite")
+                    self.assertEqual(manager.get(task["id"])["request"].get("person_mask_model"), "quality" if mode == "portrait" and mask else None)
                 finally:
                     manager.executor.shutdown(wait=True)
 
@@ -60,6 +63,38 @@ class CloneDepthQualityTests(unittest.TestCase):
             finally:
                 manager.executor.shutdown(wait=True)
 
+    def test_quality_person_mask_keeps_selected_base_depth_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = CloneManager(Mock(), lambda value: value, root=Path(temp))
+            try:
+                with patch.object(manager, "asset", return_value={"duration": 2}), \
+                        patch.object(manager.executor, "submit"):
+                    task = manager.submit("depth", {"source_id": "a" * 32, "start": 0, "end": 2,
+                                                    "depth_mode": "portrait", "depth_model": "base",
+                                                    "remove_background": True})
+                self.assertEqual(task["request"]["depth_model"], "base")
+                self.assertEqual(task["request"]["person_mask_model"], "quality")
+            finally:
+                manager.executor.shutdown(wait=True)
+
+    def test_adjusting_old_masked_depth_preserves_its_lite_mask_tier(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = CloneManager(Mock(), lambda value: value, root=Path(temp))
+            original_id = "b" * 32
+            raw = manager.folder(original_id) / "depth/depth-relative-normalized.npz"
+            raw.parent.mkdir(parents=True)
+            raw.touch()
+            manager.tasks[original_id] = {"id": original_id, "kind": "depth", "status": "done",
+                                          "request": {"source_id": "a" * 32, "start": 0, "end": 2,
+                                                      "depth_mode": "portrait", "depth_model": "small",
+                                                      "remove_background": True}}
+            try:
+                with patch.object(manager, "asset", return_value={"duration": 2}), \
+                        patch.object(manager.executor, "submit"):
+                    adjusted = manager.submit("depth", {"adjusted_from": original_id, "controls": {}})
+                self.assertEqual(adjusted["request"]["person_mask_model"], "lite")
+            finally:
+                manager.executor.shutdown(wait=True)
 
 if __name__ == "__main__":
     unittest.main()

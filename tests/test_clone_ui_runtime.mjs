@@ -272,6 +272,29 @@ test("模型设置从服务恢复，保存后提交任务使用独立Base快照"
   assert.equal(request.body.depth_model, "base");
 });
 
+test("勾选人物遮罩使用quality分割且保持深度模型设置", async () => {
+  const ui = boot({depth_model:"small"});
+  await new Promise(setImmediate);
+  vm.runInContext('state.sourceId="source-test";state.duration=2;state.end=2;', ui.context);
+  const mask = ui.elements.get("personMask");
+  mask.checked = true;
+  mask.onchange();
+  assert.match(ui.elements.get("depthHint").textContent, /Small/);
+  await ui.elements.get("extract").onclick();
+  const masked = ui.posts.find((p) => p.url.endsWith("/tasks/depth"));
+  assert.equal(masked.body.depth_model, "small");
+  assert.equal(masked.body.remove_background, true);
+  assert.equal(masked.body.person_mask_model, "quality");
+  mask.checked = false;
+  mask.onchange();
+  assert.match(ui.elements.get("depthHint").textContent, /Small/);
+  await ui.elements.get("extract").onclick();
+  const unmasked = ui.posts.filter((p) => p.url.endsWith("/tasks/depth")).at(-1);
+  assert.equal(unmasked.body.depth_model, "small");
+  assert.equal(unmasked.body.remove_background, false);
+  assert.equal(unmasked.body.person_mask_model, undefined);
+});
+
 test("生成超分98%后done、error、canceled均关闭进度浮层", async () => {
   for (const status of ["done", "error", "canceled"]) {
     const ui = boot();

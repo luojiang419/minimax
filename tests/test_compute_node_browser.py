@@ -63,6 +63,7 @@ def test_node_mode_browser():
                 errors = []
                 dialogs = []
                 submissions = []
+                clone_settings = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 def dismiss_dialog(dialog):
                     dialogs.append(dialog.message)
@@ -79,13 +80,22 @@ def test_node_mode_browser():
                     elif route.request.url.endswith('/api/generate-upload'):
                         submissions.append(route.request.url)
                         route.fulfill(json={'id': 'node-job-001', 'status': 'queued'}, headers=headers)
+                    elif route.request.url.endswith('/api/clone/config'):
+                        response = route.fetch()
+                        config = response.json()
+                        config['settings']['depth_mode'] = 'professional'
+                        route.fulfill(json=config, headers={**response.headers, **headers})
+                    elif route.request.url.endswith('/api/clone/settings') and route.request.method == 'POST':
+                        clone_settings.append(route.request.post_data_json)
+                        route.fulfill(json={'ok': True}, headers=headers)
                     else:
                         response = route.fetch()
                         route.fulfill(response=response, headers={**response.headers, **headers})
                 page.route(f'http://127.0.0.1:{port}/api/**', allow_test_origin)
                 page.goto(f'http://127.0.0.1:{desktop.server_port}')
                 page.locator('.dock [data-target="settings"]').click()
-                page.locator('[data-setting="engine"]').click()
+                page.locator('[data-setting="generation"]').click()
+                page.locator('.performance-engine').select_option('node')
                 page.locator('.compute-node-address').fill(f'127.0.0.1:{port}')
                 page.locator('.compute-node-connect').click()
                 page.wait_for_function("document.querySelector('.compute-node-state').textContent.includes('使用中')")
@@ -120,6 +130,13 @@ def test_node_mode_browser():
                 assert page.locator('.titlebar').is_visible()
                 page.wait_for_function(f"document.querySelector('.clone-center-frame').src.startsWith('http://127.0.0.1:{port}/clone-center/')")
                 page.frame_locator('.clone-center-frame').locator('#queueToggle').wait_for()
+                clone = page.frame_locator('.clone-center-frame')
+                assert clone.locator('#depthMode').input_value() == 'professional'
+                assert clone.locator('#personMask').is_enabled()
+                with page.expect_response(lambda response: response.url.endswith('/api/clone/settings') and response.request.method == 'POST'):
+                    clone.locator('#personMask').check()
+                assert clone.locator('#depthMode').input_value() == 'portrait'
+                assert clone_settings and clone_settings[-1]['depth_mode'] == 'portrait'
                 page.screenshot(path=str(ROOT / '.tmp/compute-node-clone.png'))
                 page.locator('.dock [data-target="works"]').click()
                 assert page.locator('.platform-run-switch').is_hidden()

@@ -349,7 +349,8 @@ function update() {
   $("extract").textContent = state.depth ? "重新提取" : "提取深度视频";
   $("depthAdjustOpen").hidden = !state.depth;
   $("depthAdjustOpen").disabled = state.busy;
-  $("personMask").disabled = state.busy || $("depthMode").value !== "portrait";
+  if ($("depthMode").value !== "portrait") $("personMask").checked = false;
+  $("personMask").disabled = state.busy;
   $("analyze").hidden = state.mode !== "multi";
   $("analyze").disabled = !state.depth || state.busy;
   $("analyze").textContent = state.analyzed
@@ -795,6 +796,10 @@ $("depthMode").onchange = () => {
   update();
 };
 $("personMask").onchange = () => {
+  if ($("personMask").checked && $("depthMode").value !== "portrait") {
+    $("depthMode").value = "portrait";
+    persistGenerationSettings();
+  }
   if (state.duration) invalidate();
   update();
 };

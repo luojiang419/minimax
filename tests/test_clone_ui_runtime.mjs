@@ -295,6 +295,30 @@ test("勾选人物遮罩使用quality分割且保持深度模型设置", async (
   assert.equal(unmasked.body.person_mask_model, undefined);
 });
 
+test("节点保存专业模式时仍能勾选人物遮罩并切换人像提取", async () => {
+  const ui = boot({depth_mode: "professional", depth_model: "base"});
+  await new Promise(setImmediate);
+  const mode = ui.elements.get("depthMode");
+  const mask = ui.elements.get("personMask");
+  assert.equal(mode.value, "professional");
+  assert.equal(mask.disabled, false);
+  vm.runInContext('state.sourceId="source-test";state.duration=2;state.end=2;', ui.context);
+  mask.checked = true;
+  mask.onchange();
+  assert.equal(mode.value, "portrait");
+  await new Promise(setImmediate);
+  assert.equal(ui.posts.find((p) => p.url.endsWith("/settings")).body.depth_mode, "portrait");
+  await ui.elements.get("extract").onclick();
+  const request = ui.posts.find((p) => p.url.endsWith("/tasks/depth"));
+  assert.equal(request.body.depth_mode, "portrait");
+  assert.equal(request.body.depth_model, "base");
+  assert.equal(request.body.remove_background, true);
+  assert.equal(request.body.person_mask_model, "quality");
+  mode.value = "professional";
+  mode.onchange();
+  assert.equal(mask.checked, false);
+});
+
 test("生成超分98%后done、error、canceled均关闭进度浮层", async () => {
   for (const status of ["done", "error", "canceled"]) {
     const ui = boot();

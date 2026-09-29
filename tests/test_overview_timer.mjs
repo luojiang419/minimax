@@ -35,3 +35,12 @@ test('任务卡时长截取到一位小数', () => {
   assert.equal(format(9), '9');
   assert.equal(format(9.99), '9.9');
 });
+
+test('生成预览将已用时间显示为分钟和秒', () => {
+  const source = readFileSync(new URL('../desktop-workbench/src/demo-runtime.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function formatUsedSeconds(');
+  const end = source.indexOf('\nfunction setPreview(', start);
+  const format = vm.runInNewContext(`${source.slice(start, end)}\nformatUsedSeconds`);
+  assert.equal(format(755), '12分35秒');
+  assert.equal(format(5.9), '0分05秒');
+});

@@ -540,6 +540,13 @@ function formatElapsedSeconds(seconds) {
   return minutes > 0 ? `${minutes} 分 ${String(rest).padStart(2, "0")} 秒` : `${rest} 秒`;
 }
 
+function formatUsedSeconds(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  const rest = String(total % 60).padStart(2, "0");
+  return `${minutes}分${rest}秒`;
+}
+
 function setPreview(title, message, progress = 0, options = {}) {
   const media = qs(".preview-media");
   resetMediaView(qs(".preview"));
@@ -1198,7 +1205,7 @@ function showTaskInPreview(job) {
     const loading = job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
       job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
-      job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用 ${Math.floor(job.run_seconds)} 秒` : ''}`,
+      job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
       0,
       { loading, jobId: job.id }
     );

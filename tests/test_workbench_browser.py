@@ -194,12 +194,20 @@ def main():
                 assert page.locator('.work-card.selected').count() == 1
                 assert page.locator('.page[data-page="works"].active').count() == 1
                 page.locator('.player-modal .modal-close').click()
+                clear_search = page.locator('.works-search-clear')
+                assert clear_search.is_visible()
+                clear_search.click()
+                page.wait_for_function("document.querySelectorAll('.work-card').length === 24")
+                assert page.locator('.works-search').input_value() == ''
+                assert clear_search.is_hidden()
+                assert page.locator('.works-search').evaluate("element => element === document.activeElement")
                 page.locator('.dock [data-target="overview"]').click()
                 second = page.locator('.activity-row').filter(has_text='已完成').nth(1)
                 second.focus()
                 second.press('Enter')
                 page.locator('.player-modal.open').wait_for()
                 assert page.locator('.works-search').input_value() == 'clip_249.mp4'
+                assert page.locator('.works-search-clear').is_visible()
                 assert page.locator('.player-title').inner_text() == 'clip_249.mp4'
                 print(json.dumps({'recent_task_opens_work': filename, 'javascript_errors': errors}, ensure_ascii=False))
                 assert not errors, errors

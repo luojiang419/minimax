@@ -1720,6 +1720,10 @@ function renderPagination() {
   qs(".works-grid").setAttribute("aria-busy", String(runtime.worksLoading));
 }
 
+function updateWorksSearchClearVisibility() {
+  qs(".works-search-clear").hidden = !qs(".works-search").value;
+}
+
 function bindWorksPagination() {
   qs(".works-start-service").addEventListener("click", async () => {
     await runServiceCommand("start_service", "启动中");
@@ -1737,13 +1741,26 @@ function bindWorksPagination() {
     loadWorks({ offset: 0 }).catch(() => {});
   });
   let searchTimer;
-  qs(".works-search").addEventListener("input", (event) => {
+  const searchInput = qs(".works-search");
+  searchInput.addEventListener("input", (event) => {
+    updateWorksSearchClearVisibility();
     clearTimeout(searchTimer);
     worksRequest.cancel();
     runtime.worksLoading = false;
     runtime.worksQuery = event.target.value.trim();
     searchTimer = setTimeout(() => loadWorks({ offset: 0 }).catch(() => {}), 250);
   });
+  qs(".works-search-clear").addEventListener("click", () => {
+    clearTimeout(searchTimer);
+    worksRequest.cancel();
+    runtime.worksLoading = false;
+    searchInput.value = "";
+    runtime.worksQuery = "";
+    updateWorksSearchClearVisibility();
+    searchInput.focus();
+    loadWorks({ offset: 0 }).catch(() => {});
+  });
+  updateWorksSearchClearVisibility();
   qs(".refresh-works").addEventListener("click", () => loadWorks({ force: true }).catch(() => {}));
   for (const button of qsa("[data-works-page]")) button.addEventListener("click", () => {
     const offsets = { first: 0, previous: Math.max(0, runtime.worksOffset - runtime.worksSize), next: runtime.worksOffset + runtime.worksSize, last: lastOffset(runtime.worksTotal, runtime.worksSize) };
@@ -1787,6 +1804,7 @@ async function openRecentTask(job) {
   runtime.worksQuery = filename;
   runtime.worksTargetOffset = 0;
   qs('.works-search').value = filename;
+  updateWorksSearchClearVisibility();
   showPage('works');
   const works = await loadWorks({offset:0,force:true});
   if (runtime.page !== 'works' || !works) return;

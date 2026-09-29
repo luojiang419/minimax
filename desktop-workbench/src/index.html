@@ -1308,6 +1308,40 @@
     #minimax-plan .filter-input {
       width: 190px;
     }
+    #minimax-plan .works-search-field {
+      position: relative;
+      width: 190px;
+      flex: 0 0 auto;
+    }
+    #minimax-plan .works-search-field .filter-input {
+      width: 100%;
+      padding-right: 34px;
+    }
+    #minimax-plan .works-search-clear {
+      position: absolute;
+      top: 50%;
+      right: 5px;
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      transform: translateY(-50%);
+      border: 0;
+      border-radius: 4px;
+      color: var(--mm-muted);
+      background: transparent;
+      font-size: 18px;
+      line-height: 1;
+    }
+    #minimax-plan .works-search-clear:hover,
+    #minimax-plan .works-search-clear:focus-visible {
+      color: var(--mm-text);
+      background: var(--mm-raised);
+    }
+    #minimax-plan .works-search-clear[hidden] {
+      display: none;
+    }
     #minimax-plan .works-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2530,6 +2564,9 @@
       #minimax-plan .filter-input {
         width: 100%;
       }
+      #minimax-plan .works-search-field {
+        width: 100%;
+      }
       #minimax-plan .works-grid {
         grid-template-columns: 1fr 1fr;
       }
@@ -2840,7 +2877,10 @@
       <div class="works-toolbar">
         <div class="page-head">
           <div class="filters">
-            <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
+            <div class="works-search-field">
+              <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
+              <button class="works-search-clear" type="button" aria-label="清空作品搜索" title="清空搜索" hidden>×</button>
+            </div>
             <select class="filter-select works-order" aria-label="作品排序">
               <option value="desc">最新优先</option><option value="asc">最早优先</option>
             </select>

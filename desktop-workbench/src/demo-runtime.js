@@ -1015,10 +1015,6 @@ async function loadTasks() {
     catch (error) { if (error.status === 404) { runtime.currentJob = ''; localStorage.removeItem('minimax-current-job'); } }
   }
   updateCurrentTask(items);
-  if (runtime.taskStateInitialized && runtime.settings?.free_gpu_cache_after_task) {
-    const completed = items.some((job) => !job.cloud && job.status === "done" && runtime.activeJobIds.has(job.id));
-    if (completed) (isNode() ? api('/api/comfy/free',{method:'POST'}) : invoke("free_backend_cache")).catch(() => {});
-  }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
   const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.prompt, upscaleRecord(job.id)]));

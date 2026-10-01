@@ -16,6 +16,7 @@ from .acceleration import validate_acceleration_prompt
 from .config import (
     COMFY_DIR, REFERENCE_DIFFUSION_MODEL, ROOT_DIR, WEB_OUTPUT_DIR,
     acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile,
+    free_gpu_cache_after_task,
 )
 from .h3_workflow import (
     H3Request, build_prompt, low_vram_depth_chunk_rows, resolve_nsfw_profile,
@@ -538,6 +539,12 @@ class JobManager:
                 elapsed_seconds=max(0, completed_at - started_at) if started_at else None,
             )
         finally:
+            # 仍持有跨进程 GPU 锁和单线程执行器，清理完成后下一条才会进入。
+            if job_id in self._prompt_ids and free_gpu_cache_after_task():
+                try:
+                    self._comfy.release_cache_between_jobs()
+                except Exception:
+                    logging.exception("H3 cache cleanup failed for job %s", job_id)
             with self._lock:
                 self._prompt_ids.pop(job_id, None)
 

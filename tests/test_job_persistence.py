@@ -44,6 +44,9 @@ class FakeLibrary:
 
 class JobPersistenceTests(unittest.TestCase):
     def setUp(self) -> None:
+        cache_setting = patch("app.jobs.free_gpu_cache_after_task", return_value=False)
+        cache_setting.start()
+        self.addCleanup(cache_setting.stop)
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database = Path(self.temp_dir.name) / "jobs.sqlite3"
         self.managers: list[JobManager] = []
@@ -167,7 +170,9 @@ class JobPersistenceTests(unittest.TestCase):
             return output
 
         args = submit.call_args.args
-        with patch.object(manager._comfy, "run_prompt", side_effect=run_prompt), patch("app.jobs.WEB_OUTPUT_DIR", Path(self.temp_dir.name)):
+        with patch.object(manager._comfy, "run_prompt", side_effect=run_prompt), \
+                patch("app.jobs.WEB_OUTPUT_DIR", Path(self.temp_dir.name)), \
+                patch("app.process_lock.InterProcessLock"):
             args[0](*args[1:])
 
         stored = JobStore(self.database).get(job.id)

@@ -152,6 +152,7 @@ class ComfyClient:
         if not (COMFY_DIR / "main.py").exists():
             raise ComfyError("未找到 vendor/ComfyUI/main.py，请先运行 scripts/prepare_env.ps1")
 
+        _install_h3_diagnostics()
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         COMFY_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         log_file = open(LOG_DIR / "comfyui.log", "a", encoding="utf-8")
@@ -395,10 +396,23 @@ class ComfyClient:
             # executor，后续任务只能排队且 GPU 保持空闲。允许短暂的队列
             # 刷新窗口，随后明确失败并释放执行器。
             last_prompt_seen_at = time.time()
+            last_backend_response = time.monotonic()
             prompt_missing_timeout = min(90, max(30, timeout_seconds // 20))
             while time.time() < deadline:
+                stage = observer.stalled_stage(
+                    conditioning_seconds=_stall_limit("MINIMAX_H3_CONDITIONING_TIMEOUT_SECONDS", 600),
+                    other_seconds=max(1800, timeout_seconds // 4),
+                ) if observer is not None else None
+                if stage or time.monotonic() - last_backend_response >= 120:
+                    reason = stage or "ComfyUI 连续 120 秒没有响应"
+                    self._abort_stalled_prompt(prompt_id)
+                    final = self._get_json(f"/history/{prompt_id}").get(prompt_id, {})
+                    if final.get("status", {}).get("status_str") == "success":
+                        return self._copy_latest_video(prompt_id, started_at)
+                    raise ComfyError(f"H3 执行停滞：{reason}；已中断异常任务，后续队列可继续")
                 try:
                     history = self._get_json(f"/history/{prompt_id}")
+                    last_backend_response = time.monotonic()
                 except (TimeoutError, socket.timeout, urllib.error.URLError, OSError):
                     time.sleep(5)
                     continue
@@ -426,10 +440,85 @@ class ComfyClient:
                 except (TimeoutError, socket.timeout, urllib.error.URLError, OSError, ValueError):
                     pass
                 time.sleep(5)
+            self._abort_stalled_prompt(prompt_id)
             raise ComfyError("H3 生成超时")
         finally:
             if observer is not None:
                 observer.close()
+
+    def _abort_stalled_prompt(self, prompt_id: str) -> None:
+        """精确中断；CUDA 不响应时只结束本项目独占的本机后端。"""
+        try:
+            self.cancel_prompt(prompt_id)
+        except Exception:
+            logging.exception("Could not interrupt stalled H3 prompt %s", prompt_id)
+        deadline = time.monotonic() + 30
+        queue = None
+        while time.monotonic() < deadline:
+            try:
+                queue = self._get_json("/queue", timeout=5)
+                ids = {item[1] for key in ("queue_running", "queue_pending")
+                       for item in queue.get(key, [])}
+                if prompt_id not in ids:
+                    return
+            except (OSError, urllib.error.URLError, ValueError):
+                pass
+            time.sleep(1)
+        if queue and any(item[1] != prompt_id for key in ("queue_running", "queue_pending")
+                         for item in queue.get(key, [])):
+            raise ComfyError("异常任务未响应取消；ComfyUI 有其他任务，未自动重启，请停止后端后恢复")
+        logging.warning("H3 prompt %s did not exit after targeted cancellation; recovering local backend", prompt_id)
+        self._stop_exclusive_local_backend()
+        self.ensure_running()
+
+    def _stop_exclusive_local_backend(self) -> None:
+        if COMFY_HOST not in {"127.0.0.1", "localhost", "::1"}:
+            raise ComfyError("远端 ComfyUI 未响应取消，请在算力节点重启生成服务")
+        expected = str((COMFY_DIR / "main.py").resolve()).lower()
+        owners = {c.pid for c in psutil.net_connections(kind="tcp")
+                  if c.status == psutil.CONN_LISTEN and c.laddr.port == COMFY_PORT and c.pid}
+        if not owners:
+            raise ComfyError("无法确认异常 ComfyUI 的进程身份，请停止生成服务后重试")
+        processes = [psutil.Process(pid) for pid in owners]
+        if any(expected not in [str(Path(arg).resolve()).lower() for arg in p.cmdline()]
+               for p in processes):
+            raise ComfyError("生成端口由其他程序占用，未自动结束，请检查节点服务")
+        for process in processes:
+            children = process.children(recursive=True)
+            for child in children:
+                child.terminate()
+            process.terminate()
+            _, alive = psutil.wait_procs([process, *children], timeout=5)
+            for item in alive:
+                item.kill()
+            psutil.wait_procs(alive, timeout=5)
+        self._process = None
+        self._node_info_cache = None
+        logging.info("Stopped project local ComfyUI on port %s", COMFY_PORT)
+
+    def release_cache_between_jobs(self) -> dict:
+        """等待清理图真正执行完成，避免 /free 标记与下一条任务的竞态。"""
+        queue = self._get_json("/queue", timeout=5)
+        if queue.get("queue_running") or queue.get("queue_pending"):
+            raise ComfyError("ComfyUI 尚有任务，不能执行任务间缓存清理")
+        nonce = str(uuid.uuid4())
+        payload = json.dumps({"prompt": {"h3_cache_release": {
+            "class_type": "H3ReleaseBackendCache", "inputs": {"nonce": nonce},
+        }}}).encode("utf-8")
+        response = self._post_json("/prompt", payload)
+        prompt_id = response.get("prompt_id")
+        if not prompt_id:
+            raise ComfyError("缓存清理未返回任务编号")
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            record = self._get_json(f"/history/{prompt_id}", timeout=5).get(prompt_id)
+            if record:
+                if record.get("status", {}).get("status_str") != "success":
+                    raise ComfyError("后端缓存清理执行失败")
+                return {"ok": True, "message": "后端任务间缓存清理已完成"}
+            time.sleep(0.2)
+        self._abort_stalled_prompt(prompt_id)
+        raise ComfyError("后端缓存清理超时，已恢复异常后端")
 
     def cancel_prompt(self, prompt_id: str) -> bool:
         """Cancel one running or pending ComfyUI prompt without affecting others."""
@@ -535,7 +624,7 @@ class ComfyClient:
             return False
 
     def _get_json(self, path: str, timeout: int = 20) -> dict:
-        with urllib.request.urlopen(self.base_url + path, timeout=timeout) as response:
+        with _backend_opener().open(self.base_url + path, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def _post_json(self, path: str, payload: bytes, timeout: int = 60) -> dict:
@@ -550,7 +639,7 @@ class ComfyClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _backend_opener().open(request, timeout=timeout) as response:
                 return response.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
@@ -569,6 +658,28 @@ class ComfyClient:
             raise ComfyError(f"ComfyUI 请求失败: {detail}") from exc
 
 
+def _backend_opener():
+    # 本机生成服务不经过系统 HTTP 代理，避免代理断开被误判为后端故障。
+    if COMFY_HOST in {"127.0.0.1", "localhost", "::1"}:
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener()
+
+
+def _stall_limit(name: str, default: int) -> int:
+    try:
+        return max(60, int(os.environ.get(name, default)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _install_h3_diagnostics() -> None:
+    source = Path(__file__).resolve().parents[1] / "comfy_extensions/h3_generation_diagnostics/__init__.py"
+    target = COMFY_DIR / "custom_nodes/h3_generation_diagnostics/__init__.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists() or target.read_bytes() != source.read_bytes():
+        shutil.copy2(source, target)
+
+
 def _clean_network_env() -> dict[str, str]:
     env = os.environ.copy()
     for key in [
@@ -582,6 +693,8 @@ def _clean_network_env() -> dict[str, str]:
         env.pop(key, None)
     env["HF_ENDPOINT"] = HF_ENDPOINT
     env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     return env
 
 

@@ -52,7 +52,8 @@ class H3OOMRetryTests(unittest.TestCase):
             Path("video.mp4"),
         ]
 
-        manager._run_locked("retry", prompt, request)
+        with patch("app.jobs.promote_generated_video", return_value=Path("video.mp4")):
+            manager._run_locked("retry", prompt, request)
 
         self.assertEqual(manager._jobs["retry"].status, "done")
         self.assertEqual(manager._comfy.run_prompt.call_count, 2)

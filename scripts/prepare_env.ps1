@@ -14,6 +14,8 @@ $CanvasLoaderSource = Join-Path $Root "comfy_extensions\minimax_canvas_loader"
 $CanvasLoaderDir = Join-Path $ComfyDir "custom_nodes\minimax_canvas_loader"
 $UnboundedSchedulerSource = Join-Path $Root "comfy_extensions\minimax_unbounded_scheduler"
 $UnboundedSchedulerDir = Join-Path $ComfyDir "custom_nodes\minimax_unbounded_scheduler"
+$H3DiagnosticsSource = Join-Path $Root "comfy_extensions\h3_generation_diagnostics"
+$H3DiagnosticsDir = Join-Path $ComfyDir "custom_nodes\h3_generation_diagnostics"
 $KJNodesCommit = "092ddd7353ecd6ceb31430a79118567f7b97f494"
 $KJNodesArchive = "https://codeload.github.com/kijai/ComfyUI-KJNodes/zip/$KJNodesCommit"
 $TritonWheelName = "triton_windows-3.6.0.post26-cp312-cp312-win_amd64.whl"
@@ -126,6 +128,8 @@ Copy-Item -Path (Join-Path $CanvasLoaderSource "*") -Destination $CanvasLoaderDi
 Write-Host "[prepare] 安装无采样步数上限的 MiniMax Scheduler"
 New-Item -ItemType Directory -Force -Path $UnboundedSchedulerDir | Out-Null
 Copy-Item -Path (Join-Path $UnboundedSchedulerSource "*") -Destination $UnboundedSchedulerDir -Recurse -Force
+New-Item -ItemType Directory -Force -Path $H3DiagnosticsDir | Out-Null
+Copy-Item -Path (Join-Path $H3DiagnosticsSource "*") -Destination $H3DiagnosticsDir -Recurse -Force
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "workflows") | Out-Null
 $Workflow = Join-Path $Root "workflows\video_minimax_h3_t2v_official.json"

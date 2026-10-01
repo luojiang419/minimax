@@ -115,6 +115,11 @@ def comfy_vram_headroom_gb(settings_file: Path | None = None) -> float:
     return comfy_vram_reserve_gb(settings_file)
 
 
+def free_gpu_cache_after_task() -> bool:
+    data = _read_settings(CONTROL_PANEL_SETTINGS_FILE) or {}
+    return data.get("free_gpu_cache_after_task", False) is True
+
+
 def comfy_vram_reserve_gb(settings_file: Path | None = None) -> float:
     """Return the VRAM budget reserved for the OS and other applications.
 

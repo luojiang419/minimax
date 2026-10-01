@@ -121,6 +121,7 @@ class ComfySingleInstanceTests(unittest.TestCase):
             patch("app.comfy_client.InterProcessLock"),
             patch("app.comfy_client.open", MagicMock()),
             patch("app.comfy_client.subprocess.Popen", side_effect=spawn),
+            patch("app.comfy_client._install_h3_diagnostics"),
         ):
             comfy_dir.__truediv__.return_value.exists.return_value = True
             threads = [threading.Thread(target=client.ensure_running) for _ in range(8)]

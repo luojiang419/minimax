@@ -48,6 +48,44 @@ def _subject_tags(text: str) -> list[str]:
     return list(dict.fromkeys(f"<Subject {number}>" for number in re.findall(r"<Subject (\d+)>", text)))
 
 
+def _normalize_h3_sections(text: str, mode: str) -> str:
+    """Normalize common small-model variants such as bare or Markdown section names."""
+    text = re.sub(r"^\s*```(?:text|markdown)?\s*|\s*```\s*$", "", text.strip(), flags=re.IGNORECASE)
+    expected = _required_sections(mode)
+    names = "|".join(map(re.escape, expected))
+    pattern = re.compile(
+        rf"(?im)^[ \t]*(?:#{{1,6}}[ \t]*)?(?:\*\*|__)?({names})(?:\*\*|__)?[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*"
+    )
+    matches = list(pattern.finditer(text))
+    counts = {name: sum(match.group(1).lower() == name for match in matches) for name in expected}
+    if matches and all(counts[name] == 1 for name in expected):
+        sections: dict[str, str] = {}
+        for index, match in enumerate(matches):
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+            sections[match.group(1).lower()] = text[match.end():end].strip()
+        prefix = text[:matches[0].start()].strip()
+        normalized = "\n".join(f"{name}:\n{sections[name]}" for name in expected)
+        if mode != "references" and prefix.startswith(("For the target video,", "How the reference pictures align with the target video")):
+            return f"{prefix}\n\n{normalized}".strip()
+        return normalized.strip()
+    return pattern.sub(lambda match: f"{match.group(1).lower()}:\n", text).strip()
+
+
+def _replace_unknown_media_tags(text: str, request: dict) -> str:
+    available = {str(asset["tag"]) for asset in request["manifest"]}
+    replacements = {
+        "Picture": "the described visual reference",
+        "Video": "the described motion",
+        "Audio": "the described sound",
+    }
+
+    def replace(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        return tag if tag in available else replacements[match.group(1)]
+
+    return re.sub(r"<(Picture|Video|Audio) \d+>", replace, text)
+
+
 def _remove_phantom_references(text: str, request: dict) -> str:
     """Qwen occasionally applies the guide's first-frame example to text-only jobs."""
     if request["manifest"]:
@@ -58,6 +96,15 @@ def _remove_phantom_references(text: str, request: dict) -> str:
     text = re.sub(r"<(?:Picture|Video|Audio|Subject) \d+>", "the described scene", text)
     text = re.sub(r"\bas (?:established|shown|defined) by the reference\b", "as described by the user", text, flags=re.IGNORECASE)
     return text.strip()
+
+
+def _normalize_model_prompt(text: str, request: dict) -> str:
+    text = _normalize_h3_sections(text, request["mode"])
+    text = _remove_phantom_references(text, request)
+    text = _replace_unknown_media_tags(text, request)
+    if request["mode"] == "references" and not any(asset["kind"] == "Video" for asset in request["manifest"]):
+        text = re.sub(r"\[(?:video editing|video continuation)\b", "[reference generation", text, flags=re.IGNORECASE)
+    return _normalize_h3_sections(text, request["mode"])
 
 
 def _has_static_request(text: str) -> bool:
@@ -146,7 +193,7 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
     if len(text) > H3_PROMPT_MAX_CHARS:
         issues.append(f"长度为 {len(text)}，超过 {H3_PROMPT_MAX_CHARS} 字符")
     expected = _required_sections(mode)
-    headers = re.findall(r"^([a-z_]+):", text, re.MULTILINE)
+    headers = [name for name in re.findall(r"^([a-z_]+):", text, re.MULTILINE) if name in expected]
     if headers != expected:
         issues.append(f"H3 字段应按顺序且各出现一次：{' → '.join(expected)}")
     for index, name in enumerate(expected):
@@ -211,44 +258,159 @@ def _parse_reference_plan(raw: str, request: dict) -> dict:
         plan = json.loads(raw[start:end + 1])
     except json.JSONDecodeError as exc:
         raise ValueError("引用规划 JSON 格式无效，请重试") from exc
-    roles = plan.get("asset_roles")
-    subjects = plan.get("subjects")
-    shots = plan.get("shot_plan")
-    if not isinstance(roles, list) or not isinstance(subjects, list) or not isinstance(shots, list):
-        raise ValueError("引用规划缺少 asset_roles、subjects 或 shot_plan")
     manifest = request["manifest"]
     manifest_tags = {asset["tag"] for asset in manifest}
-    if len(roles) != len(manifest):
-        raise ValueError("引用规划没有逐一覆盖全部素材")
+    roles = plan.get("asset_roles")
+    if not isinstance(roles, list):
+        raise ValueError("引用规划缺少 asset_roles")
+    normalized_roles: list[dict] = []
     for asset in manifest:
         matches = [row for row in roles if isinstance(row, dict) and row.get("tag") == asset["tag"]]
-        if len(matches) != 1 or not str(matches[0].get("role", "")).strip() or not str(matches[0].get("target_use", "")).strip():
+        if len(matches) != 1:
             raise ValueError(f"引用规划未明确 {asset['tag']} 的唯一用途")
+        row = dict(matches[0])
+        default_role = asset.get("role") or {
+            "Picture": "visual_reference", "Video": "motion_reference", "Audio": "audio_reference",
+        }[asset["kind"]]
+        row["role"] = str(row.get("role") or default_role).strip()
+        row["observed"] = str(row.get("observed") or "以实际上传素材为准").strip()
+        row["target_use"] = str(row.get("target_use") or {
+            "Picture": "保留可见外观、构图或场景信息",
+            "Video": "仅使用带时间戳抽帧可证实的动作与节奏",
+            "Audio": "仅作为已上传音频素材使用，不臆造未听取内容",
+        }[asset["kind"]]).strip()
+        normalized_roles.append(row)
     if any(row.get("tag") not in manifest_tags for row in roles if isinstance(row, dict)):
         raise ValueError("引用规划出现未上传素材")
-    for index, subject in enumerate(subjects, 1):
-        label = f"<Subject {index}>"
+    plan["asset_roles"] = normalized_roles
+
+    raw_subjects = plan.get("subjects") if isinstance(plan.get("subjects"), list) else []
+    subjects: list[dict] = []
+    for subject in raw_subjects:
         if not isinstance(subject, dict):
-            raise ValueError(f"引用规划中的 {label} 不是有效对象")
-        sources = subject.get("sources")
-        if subject.get("label") != label or not str(subject.get("identity", "")).strip() or not isinstance(sources, list):
-            raise ValueError(f"引用规划中的 {label} 缺少连续编号、来源或身份描述")
-        if any(source not in manifest_tags for source in sources):
-            raise ValueError(f"{label} 引用了未上传素材")
-    if not subjects and any(asset["kind"] != "Audio" for asset in manifest):
-        raise ValueError("引用规划未归纳可见主体")
+            continue
+        sources = [source for source in subject.get("sources", []) if source in manifest_tags] if isinstance(subject.get("sources"), list) else []
+        if not sources:
+            continue
+        subjects.append({**subject, "label": f"<Subject {len(subjects) + 1}>", "sources": sources,
+                         "identity": str(subject.get("identity") or f"可见主体或场景，来源为 {', '.join(sources)}").strip()})
+    if not subjects:
+        subjects = [
+            {"label": f"<Subject {index}>", "sources": [asset["tag"]],
+             "identity": f"以 {asset['tag']} 中实际可见的主体、物体或场景为准"}
+            for index, asset in enumerate((item for item in manifest if item["kind"] != "Audio"), 1)
+        ]
+    plan["subjects"] = subjects
+
+    raw_shots = plan.get("shot_plan") if isinstance(plan.get("shot_plan"), list) else []
+    shots: list[dict] = []
     last = -1.0
-    for shot in shots:
+    for shot in raw_shots:
         try:
             start_seconds = float(shot.get("start_seconds"))
-        except (AttributeError, TypeError, ValueError) as exc:
-            raise ValueError("镜头计划缺少有效时间") from exc
+        except (AttributeError, TypeError, ValueError):
+            continue
         if start_seconds <= last or start_seconds >= request["duration"] or not str(shot.get("action", "")).strip():
-            raise ValueError("镜头计划时间或动作无效")
+            continue
+        shots.append({**shot, "start_seconds": start_seconds, "action": str(shot["action"]).strip()})
         last = start_seconds
-    if not shots or float(shots[0].get("start_seconds", -1)) != 0:
-        raise ValueError("镜头计划必须从 0 秒开始")
+    if not shots or shots[0]["start_seconds"] != 0:
+        shots = [{"start_seconds": 0.0, "action": request["prompt"].strip() or "依据实际素材创作连续动作与镜头"}]
+    plan["shot_plan"] = shots
+    plan["task_types"] = plan.get("task_types") if isinstance(plan.get("task_types"), list) and plan["task_types"] else ["reference generation"]
+    plan["story_goal"] = str(plan.get("story_goal") or request["prompt"] or "依据素材智能创作").strip()
     return plan
+
+
+def _fallback_reference_plan(request: dict) -> dict:
+    roles = []
+    for asset in request["manifest"]:
+        roles.append({
+            "tag": asset["tag"],
+            "role": asset.get("role") or {"Picture": "visual_reference", "Video": "motion_reference", "Audio": "audio_reference"}[asset["kind"]],
+            "observed": "以实际上传素材为准",
+            "target_use": {"Picture": "保留可见外观、构图或场景信息", "Video": "仅使用抽帧可证实的动作与节奏", "Audio": "使用上传的音频参考"}[asset["kind"]],
+        })
+    subjects = [
+        {"label": f"<Subject {index}>", "sources": [asset["tag"]],
+         "identity": f"以 {asset['tag']} 中实际可见的主体、物体或场景为准"}
+        for index, asset in enumerate((item for item in request["manifest"] if item["kind"] != "Audio"), 1)
+    ]
+    goal = request["prompt"].strip() or "依据实际素材智能创作"
+    return {
+        "asset_roles": roles,
+        "subjects": subjects,
+        "task_types": ["reference generation"],
+        "story_goal": goal,
+        "shot_plan": [{"start_seconds": 0.0, "action": goal}],
+        "planning_fallback": True,
+    }
+
+
+def _fallback_h3_prompt(request: dict, plan: dict) -> str:
+    brief = _replace_unknown_media_tags(request["prompt"].strip(), request)
+    if len(brief) > 3000:
+        brief = brief[:3000].rstrip() + "…"
+    if not brief:
+        brief = "Create a coherent short video from the uploaded visual references."
+    manifest = request["manifest"]
+    asset_tags = [asset["tag"] for asset in manifest]
+    asset_text = ", ".join(asset_tags) if asset_tags else "the user-described scene"
+    static = _has_static_request(request["prompt"])
+    camera = "The camera remains fixed exactly as requested." if static else (
+        "The camera begins in a clear establishing composition, then tracks the main action with one motivated smooth movement, "
+        "and finally settles on the completed result."
+    )
+    timeline = (
+        f"[Shot 1] Follow the user's direction exactly: {brief} Use {asset_text} only for their assigned visible roles. "
+        f"Begin with a readable start state, then execute the main action with physically coherent contact and environmental response. "
+        f"{camera} Finally hold the resolved end state within the {request['duration']:g}-second duration."
+    )
+    sound = "Use only sounds explicitly requested by the user or directly supported by the uploaded audio/video assets; otherwise keep natural quiet ambience."
+
+    if request["mode"] != "references":
+        prefix = ""
+        first = any(asset.get("role") == "first_frame" for asset in manifest)
+        last = any(asset.get("role") == "last_frame" for asset in manifest)
+        if last:
+            alignments = ["How the reference pictures align with the target video:"]
+            if first:
+                alignments.append("At 0.00 seconds into the target video, <Picture 1> is fully referenced as the first frame.")
+            last_tag = next(asset["tag"] for asset in manifest if asset.get("role") == "last_frame")
+            alignments.append(f"At the {request['duration']:.2f}-second mark, {last_tag} is fully referenced as the last frame.")
+            prefix = "\n".join(alignments) + "\n\n"
+        elif first:
+            prefix = "For the target video, at 0.00 seconds into the target video, <Picture 1> is fully referenced.\n\n"
+        return (
+            f"{prefix}integrated_multimodal_description:\n{timeline}\n"
+            f"overall_soundscape:\n{sound}\n"
+            "non_diegetic_music:\nN/A"
+        )
+
+    subjects = plan.get("subjects") if isinstance(plan.get("subjects"), list) else []
+    definitions = []
+    retention = []
+    for subject in subjects:
+        label = subject.get("label")
+        sources = [source for source in subject.get("sources", []) if source in asset_tags]
+        if not label or not sources:
+            continue
+        definitions.append(f"{label} is the visible subject, object, or environment defined only by {', '.join(sources)}; preserve observable facts without inventing identity.")
+        retention.append(f"{label}: fully_preserved — preserve its observable appearance and assigned role from {', '.join(sources)}.")
+    for asset in manifest:
+        marker = "fully_preserved" if asset["kind"] != "Video" else "attribute_transfer"
+        retention.append(f"{asset['tag']}: {marker} — use only the uploaded {asset['kind'].lower()} content for its assigned role.")
+    if not definitions:
+        definitions.append("The scene contains no independently defined visible subject; use only the supplied audio reference and user direction.")
+    subject_text = ", ".join(subject.get("label", "") for subject in subjects if subject.get("label")) or asset_text
+    return (
+        "subject_definitions:\n" + "\n".join(definitions) + "\n"
+        f"summary:\n[reference generation] Follow the user direction with {subject_text}, using only uploaded assets.\n"
+        "retention_analysis:\n" + "\n".join(retention) + "\n"
+        f"detailed_description:\n{timeline}\n"
+        f"overall_soundscape:\n{sound}\n"
+        "non_diegetic_music:\nN/A"
+    )
 
 
 def _multimodal_body(request: dict, system: str, input_text: str) -> dict:
@@ -300,7 +462,10 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         except ValueError as error:
             repair_input = f"以下 JSON 引用规划未通过检查：{error}。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
             repaired = complete("planning-repair", _multimodal_body(request, planning_system, repair_input), True)
-            plan = _parse_reference_plan(repaired, request)
+            try:
+                plan = _parse_reference_plan(repaired, request)
+            except ValueError:
+                plan = _fallback_reference_plan(request)
 
     creative = not request["prompt"].strip()
     task = (
@@ -327,7 +492,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         "本次没有上传任何视觉或音频素材；不得假设存在 Picture、Video、Audio 或 Subject。"
     )
     input_text = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户提示词：\n{prompt}\n\n{visual_note}"
-    text = _remove_phantom_references(complete("generate", _multimodal_body(request, system, input_text), True).strip(), request)
+    text = _normalize_model_prompt(complete("generate", _multimodal_body(request, system, input_text), True).strip(), request)
     issues = _prompt_issues(text, request)
     for subject in plan.get("subjects", []):
         label = subject.get("label")
@@ -336,10 +501,14 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     if issues:
         repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} 每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}"
         repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
-        text = _remove_phantom_references(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
+        text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
     final_issues = _prompt_issues(text, request)
     if final_issues:
-        raise ValueError(f"自动解析/润色结果未通过导演质检：{'；'.join(final_issues)}。系统未写入无效提示词，请重试。")
+        text = _fallback_h3_prompt(request, plan)
+        fallback_issues = _prompt_issues(text, request)
+        if fallback_issues:
+            raise ValueError(f"自动解析/润色与本地保守编译均未通过导演质检：{'；'.join(fallback_issues)}。系统未写入无效提示词，请重试。")
+        plan = {**plan, "prompt_fallback": True, "model_prompt_issues": final_issues}
     return {"prompt": text, "plan": plan}
 
 

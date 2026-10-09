@@ -291,7 +291,8 @@ function validateCompiledPrompt(text, mode, duration, manifest) {
   const expected = mode === "references"
     ? ["subject_definitions", "summary", "retention_analysis", "detailed_description", "overall_soundscape", "non_diegetic_music"]
     : ["integrated_multimodal_description", "overall_soundscape", "non_diegetic_music"];
-  const headers = [...prompt.matchAll(/^([a-z_]+):/gm)].map((match) => match[1]);
+  const expectedSet = new Set(expected);
+  const headers = [...prompt.matchAll(/^([a-z_]+):/gm)].map((match) => match[1]).filter((name) => expectedSet.has(name));
   if (JSON.stringify(headers) !== JSON.stringify(expected)) throw new Error(`H3 字段应按顺序且各出现一次：${expected.join(" → ")}`);
   expected.forEach((name, index) => {
     const start = prompt.search(new RegExp(`^${name}:`, "m")) + name.length + 1;

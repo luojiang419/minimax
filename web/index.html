@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20261009-generation-progress" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20261010-clone-mobile" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -14,7 +14,13 @@
             <h1>MiniMax H3</h1>
             <p id="statusText">正在检测本地后端...</p>
           </div>
-          <button id="refreshStatus" title="刷新状态">刷新</button>
+          <div class="title-actions">
+            <a class="clone-center-link" href="/clone-center/" aria-label="打开克隆中心">
+              <span class="dock-icon dock-clone" aria-hidden="true"></span>
+              <span>克隆中心</span>
+            </a>
+            <button id="refreshStatus" title="刷新状态">刷新</button>
+          </div>
         </div>
 
         <div class="controls-content">
@@ -196,6 +202,10 @@
         <span class="dock-icon dock-works" aria-hidden="true"></span>
         <span>作品</span>
       </button>
+      <a class="mobile-dock-button mobile-dock-link" href="/clone-center/" aria-label="打开克隆中心">
+        <span class="dock-icon dock-clone" aria-hidden="true"></span>
+        <span>克隆</span>
+      </a>
     </nav>
 
     <div id="workMenuLayer" class="work-menu-layer" hidden></div>
@@ -220,6 +230,6 @@
       </div>
     </section>
 
-    <script src="/assets/app.js?v=20261009-generation-progress"></script>
+    <script src="/assets/app.js?v=20261010-clone-mobile"></script>
   </body>
 </html>

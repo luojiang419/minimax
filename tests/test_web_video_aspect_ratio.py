@@ -25,7 +25,7 @@ class WebVideoAspectRatioTests(unittest.TestCase):
         self.assertIn('aspect-ratio: var(--video-aspect-ratio, 16 / 9);', self.styles)
 
     def test_static_asset_version_includes_latest_web_bundle(self) -> None:
-        self.assertEqual(self.html.count('v=20261009-generation-progress'), 2)
+        self.assertEqual(self.html.count('v=20261010-clone-mobile'), 2)
 
 
 if __name__ == "__main__":

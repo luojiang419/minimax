@@ -1,4 +1,31 @@
 const $ = (id) => document.getElementById(id);
+const cloneMobileViewButtons = document.querySelectorAll("[data-clone-mobile-target]");
+const isEmbedded = window.self !== window.top;
+document.documentElement?.classList.toggle("is-embedded", isEmbedded);
+
+function isCloneMobileLayout() {
+  return window.matchMedia?.("(max-width: 700px)").matches ?? false;
+}
+
+function setCloneMobileView(view, scroll = true) {
+  if (!new Set(["flow", "workspace", "queue"]).has(view)) return;
+  document.body.dataset.cloneMobileView = view;
+  cloneMobileViewButtons.forEach((button) => {
+    const active = button.dataset.cloneMobileTarget === view;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  if (scroll && isCloneMobileLayout()) window.scrollTo?.({ top: 0, behavior: "smooth" });
+}
+
+cloneMobileViewButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    const view = button.dataset.cloneMobileTarget;
+    if (view === "queue") setQueueExpanded(true, true);
+    setCloneMobileView(view);
+  });
+});
+
 const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
 function setQueueExpanded(expanded, persist = false) {
   $("queuePanel").hidden = !expanded;
@@ -9,6 +36,7 @@ function setQueueExpanded(expanded, persist = false) {
     savedQueueExpanded = expanded;
     try { localStorage.setItem(QUEUE_PANEL_KEY, String(expanded)); } catch { /* 隐私模式仍可在当前页面操作 */ }
   }
+  if (expanded && isCloneMobileLayout()) setCloneMobileView("queue");
 }
 let savedQueueExpanded = null;
 try {
@@ -17,7 +45,9 @@ try {
 } catch { /* 无法持久化时仍按任务数量显示 */ }
 setQueueExpanded(savedQueueExpanded === true);
 $("queueToggle").onclick = () => {
-  setQueueExpanded($("queueToggle").getAttribute("aria-expanded") !== "true", true);
+  const expanded = $("queueToggle").getAttribute("aria-expanded") !== "true";
+  setQueueExpanded(expanded, true);
+  if (!expanded && isCloneMobileLayout()) setCloneMobileView("workspace");
 };
 const video = $("video");
 const depthVideo = $("depthVideo");
@@ -1384,6 +1414,7 @@ function generationJobs() {
 function renderQueue() {
   const jobs = generationJobs();
   $("queueCount").textContent = jobs.length;
+  $("mobileQueueCount").textContent = jobs.length;
   if (jobs.length && savedQueueExpanded === null) setQueueExpanded(true);
   const signature = JSON.stringify(jobs.map((job) => [
     job.id, job.status, job.request, job.result?.video, job.result?.upscaled_video,

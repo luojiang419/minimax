@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20261009-prompt-optimizer-v3" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20261009-generation-progress" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -117,8 +117,27 @@
           <div id="waitingState" class="waiting-state" hidden aria-live="polite">
             <span class="wait-spinner wait-spinner-large" aria-hidden="true"></span>
             <strong id="stageStatus">等待生成中</strong>
+            <section class="generation-progress" aria-label="视频生成进度">
+              <div class="generation-progress-head">
+                <span id="generationPhaseText">步骤 1 / 6</span>
+                <span id="generationPhaseTime">等待开始</span>
+              </div>
+              <div id="generationProgressTrack" class="generation-progress-track is-indeterminate" role="progressbar" aria-label="当前阶段进度">
+                <i id="generationProgressBar"></i>
+              </div>
+              <span id="generationProgressLabel" class="generation-progress-label">等待 H3 接手任务</span>
+              <ol id="generationSteps" class="generation-steps">
+                <li data-progress-step="queue"><i></i><span><strong>进入队列</strong><small>安全等待执行资源</small></span></li>
+                <li data-progress-step="prepare"><i></i><span><strong>准备模型</strong><small>检查权重与生成参数</small></span></li>
+                <li data-progress-step="encode"><i></i><span><strong>理解素材</strong><small>编码画面、音频与提示词</small></span></li>
+                <li data-progress-step="sample"><i></i><span><strong>生成视频</strong><small>扩散采样并推进帧序列</small></span></li>
+                <li data-progress-step="decode"><i></i><span><strong>解码音画</strong><small>还原视频帧与音频</small></span></li>
+                <li data-progress-step="save"><i></i><span><strong>合成保存</strong><small>封装最终视频文件</small></span></li>
+              </ol>
+              <p id="generationDetail" class="generation-detail">正在等待生成任务进入执行队列。</p>
+              <p id="generationNext" class="generation-next">下一步：准备模型与素材</p>
+            </section>
             <span id="waitTipText">正在等待 H3 接手任务，页面保持打开即可。</span>
-            <span class="waiting-placeholder" aria-hidden="true"></span>
           </div>
         </div>
         <a id="download" class="download" hidden>下载视频</a>
@@ -201,6 +220,6 @@
       </div>
     </section>
 
-    <script src="/assets/app.js?v=20261009-prompt-optimizer-v3"></script>
+    <script src="/assets/app.js?v=20261009-generation-progress"></script>
   </body>
 </html>

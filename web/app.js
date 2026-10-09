@@ -41,6 +41,14 @@ const emptyState = document.querySelector("#emptyState");
 const waitingState = document.querySelector("#waitingState");
 const stageStatus = document.querySelector("#stageStatus");
 const waitTipText = document.querySelector("#waitTipText");
+const generationPhaseText = document.querySelector("#generationPhaseText");
+const generationPhaseTime = document.querySelector("#generationPhaseTime");
+const generationProgressTrack = document.querySelector("#generationProgressTrack");
+const generationProgressBar = document.querySelector("#generationProgressBar");
+const generationProgressLabel = document.querySelector("#generationProgressLabel");
+const generationSteps = document.querySelector("#generationSteps");
+const generationDetail = document.querySelector("#generationDetail");
+const generationNext = document.querySelector("#generationNext");
 const download = document.querySelector("#download");
 const timerText = document.querySelector("#timerText");
 const comfortText = document.querySelector("#comfortText");
@@ -96,8 +104,17 @@ const promptFileIds = new WeakMap();
 const referenceSlots = [];
 const referenceVideoSlots = [];
 const referenceAudioSlots = [];
+const generationStageMemory = new Map();
 const RESOURCE_REFRESH_MS = 1000;
 const ALL_VIDEOS_PAGE_SIZE = 100;
+const GENERATION_STAGES = [
+  { id: "queue", title: "进入队列", next: "准备模型与生成参数" },
+  { id: "prepare", title: "准备模型", next: "理解参考素材与提示词" },
+  { id: "encode", title: "理解素材", next: "开始扩散采样生成视频" },
+  { id: "sample", title: "生成视频", next: "解码生成的画面与音频" },
+  { id: "decode", title: "解码音画", next: "合成并保存最终视频" },
+  { id: "save", title: "合成保存", next: "完成后自动显示视频" },
+];
 const WAIT_HINTS = [
   "正在等待 H3 接手任务，页面保持打开即可。",
   "低显存模式会分段加载模型，任务开始后会显示生成耗时。",
@@ -525,6 +542,7 @@ async function pollJob(jobId) {
 
     if (data.status === "done") {
       pollingJobIds.delete(jobId);
+      generationStageMemory.delete(jobId);
       if (isFollowed && !preserveWorkPlayback) {
         const src = `${data.output}?t=${Date.now()}`;
         video.src = src;
@@ -544,6 +562,7 @@ async function pollJob(jobId) {
 
     if (data.status === "error") {
       pollingJobIds.delete(jobId);
+      generationStageMemory.delete(jobId);
       if (isFollowed && !preserveWorkPlayback) {
         showOutputMessage(data.error || "生成失败，请查看 logs/comfyui.log", "任务失败了，日志里会保留原因。");
         stopTimer(false);
@@ -554,7 +573,7 @@ async function pollJob(jobId) {
 
     if (isFollowed && !preserveWorkPlayback) showWaitingState(data);
     loadWorks();
-    setTimeout(() => pollJob(jobId), 5000);
+    setTimeout(() => pollJob(jobId), 2000);
   } catch (err) {
     pollingJobIds.delete(jobId);
     if (jobId === followedJobId) {
@@ -588,13 +607,96 @@ function formatJobStatus(data) {
   return `${statusLabel(data.status)} - ${data.message}`;
 }
 
+function generationNodeInfo(node) {
+  const number = Number(node);
+  if ([101, 102].includes(number) || (number >= 201 && number <= 209) || (number >= 301 && number <= 313) || (number >= 401 && number <= 403)) {
+    return { index: 2, detail: "正在读取并整理参考图片、视频或音频" };
+  }
+  if (number === 104) return { index: 2, detail: "正在理解参考素材并编码提示词关系" };
+  if (number === 14) return { index: 3, detail: "扩散采样器正在逐步生成视频帧" };
+  if ([10, 23].includes(number)) return { index: 4, detail: number === 10 ? "正在解码生成的视频画面" : "正在解码并对齐生成音频" };
+  if ([91, 92].includes(number)) return { index: 5, detail: number === 91 ? "正在合成音画视频流" : "正在写入最终视频文件" };
+  if ([6, 7, 8, 9, 11, 13, 15, 16, 17, 24, 501, 502, 503, 504].includes(number)) {
+    return { index: 1, detail: "正在加载生成模型、VAE 与采样参数" };
+  }
+  return { index: 1, detail: `H3 正在处理后端节点 ${node}` };
+}
+
+function classifyGenerationStage(data) {
+  if (data.status === "queued") {
+    const ahead = Number(data.jobs_ahead) || 0;
+    return { index: 0, detail: ahead > 0 ? `任务已安全排队，前方还有 ${ahead} 个任务` : "任务已进入队列，等待 GPU 执行资源" };
+  }
+  if (data.status === "done") return { index: 5, detail: "视频已合成并保存完成" };
+
+  const message = String(data.message || "");
+  let result = { index: 1, detail: message || "正在准备 H3 生成任务" };
+  const node = message.match(/节点\s*(\d+)/)?.[1];
+  if (node) result = generationNodeInfo(node);
+  if (/补齐|下载|权重|准备|启动/.test(message)) result = { index: 1, detail: message };
+  if (/参考画面编码|参考音频编码|文本与多模态编码|理解素材/.test(message)) result = { index: 2, detail: message };
+  if (/当前阶段|采样/.test(message) && !/补齐|下载|权重/.test(message)) result = { index: 3, detail: message };
+  if (/解码/.test(message)) result = { index: 4, detail: message };
+  if (/合成|封装|写入|保存/.test(message)) result = { index: 5, detail: message };
+
+  const key = data.id || followedJobId || "pending-submission";
+  const previous = generationStageMemory.get(key) ?? 0;
+  result.index = Math.max(previous, result.index);
+  generationStageMemory.set(key, result.index);
+  return result;
+}
+
+function actualGenerationProgress(data, stageIndex) {
+  const value = Number(data.progress);
+  const message = String(data.message || "");
+  const appliesToStage = stageIndex === 3 || stageIndex === 1 && /补齐|下载|权重/.test(message);
+  return appliesToStage && Number.isFinite(value) && value > 0 ? Math.max(0, Math.min(100, value)) : 0;
+}
+
+function renderGenerationProgress(data) {
+  const state = classifyGenerationStage(data);
+  const stage = GENERATION_STAGES[state.index];
+  const runText = formatSeconds(data.run_seconds);
+  const jobsAhead = Number(data.jobs_ahead) || 0;
+  generationPhaseText.textContent = `步骤 ${state.index + 1} / ${GENERATION_STAGES.length} · ${stage.title}`;
+  generationPhaseTime.textContent = data.status === "queued"
+    ? jobsAhead > 0 ? `前方 ${jobsAhead} 个` : "即将开始"
+    : runText ? `已运行 ${runText}` : "刚刚开始";
+
+  generationSteps.querySelectorAll("[data-progress-step]").forEach((element, index) => {
+    element.classList.toggle("is-done", index < state.index);
+    element.classList.toggle("is-active", index === state.index);
+  });
+
+  const progress = actualGenerationProgress(data, state.index);
+  const hasActualProgress = progress > 0;
+  generationProgressTrack.classList.toggle("is-indeterminate", !hasActualProgress);
+  if (hasActualProgress) {
+    generationProgressBar.style.width = `${progress}%`;
+    generationProgressTrack.setAttribute("aria-valuemin", "0");
+    generationProgressTrack.setAttribute("aria-valuemax", "100");
+    generationProgressTrack.setAttribute("aria-valuenow", String(progress));
+    generationProgressLabel.textContent = `${state.index === 3 ? "当前采样" : "当前阶段"} ${progress}% · 后端真实进度`;
+  } else {
+    generationProgressBar.style.removeProperty("width");
+    generationProgressTrack.removeAttribute("aria-valuenow");
+    generationProgressLabel.textContent = data.status === "queued"
+      ? "等待执行资源，不显示虚假预计百分比"
+      : "当前阶段持续处理中，不估算虚假百分比";
+  }
+  generationDetail.textContent = state.detail;
+  generationNext.textContent = `下一步：${stage.next}`;
+  return state;
+}
+
 function showWaitingState(data) {
   video.hidden = true;
   download.hidden = true;
   emptyState.hidden = true;
   waitingState.hidden = false;
   waitingState.dataset.status = data.status || "queued";
-  stageStatus.textContent = getStageStatus(data);
+  const generationState = renderGenerationProgress(data);
+  stageStatus.textContent = getStageStatus(data, generationState);
   comfortText.textContent = getComfortMessage(data);
   renderWaitHint();
   startWaitHints();
@@ -614,10 +716,12 @@ function showOutputMessage(message, comfort) {
   comfortText.textContent = comfort;
 }
 
-function getStageStatus(data) {
+function getStageStatus(data, generationState = classifyGenerationStage(data)) {
   const runText = formatSeconds(data.run_seconds);
   if (data.warning?.message) return data.warning.message;
-  if (data.status === "running") return runText ? `H3 正在生成视频 · 已运行 ${runText}` : "H3 正在生成视频";
+  if (data.status === "running") return runText
+    ? `${GENERATION_STAGES[generationState.index].title} · 已运行 ${runText}`
+    : GENERATION_STAGES[generationState.index].title;
   if (Number(data.jobs_ahead) > 0) {
     return `等待生成中，前方还有 ${Number(data.jobs_ahead)} 个任务`;
   }
@@ -628,7 +732,17 @@ function getComfortMessage(data) {
   if (data.warning?.kind === "long_running") {
     return "这类长任务可能仍会完成。若 GPU 占用长时间为 0，优先查看 ComfyUI 日志后再决定是否重启服务。";
   }
-  if (data.status === "running") return "已经开始生成，模型加载和采样期间页面可能看起来很安静。";
+  if (data.status === "running") {
+    const index = classifyGenerationStage(data).index;
+    return [
+      "任务已进入执行流程，正在等待第一项准备工作。",
+      "低显存模式会分段加载模型，这一步可能较安静，但任务仍在继续。",
+      "正在分析并编码参考素材；素材越多，这一步通常越久。",
+      "视频采样通常是最耗时的一步，后端有真实采样进度时会显示百分比。",
+      "采样已经完成，正在把潜空间结果解码为可播放的音画。",
+      "已经进入最后收尾，正在合成并写入视频文件。",
+    ][index];
+  }
   if (Number(data.jobs_ahead) > 0) return "任务已进入队列，前面的任务完成后会自动开始。";
   return "任务已进入队列，低显存模式下模型会分段换入，请保持页面打开。";
 }
@@ -1750,6 +1864,9 @@ function renderActiveJobCard(item) {
   const warningMarkup = item.warning?.message
     ? `<div class="work-meta" data-active-warning>${escapeHtml(item.warning.message)}</div>`
     : "";
+  const progressState = classifyGenerationStage(item);
+  const stage = GENERATION_STAGES[progressState.index];
+  const progressValue = actualGenerationProgress(item, progressState.index);
   return `
     <article class="work-card work-card-active" data-active-job-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}" aria-label="正在生成的任务">
       <div class="work-thumb work-thumb-waiting">
@@ -1758,6 +1875,9 @@ function renderActiveJobCard(item) {
       </div>
       <div class="work-body">
         <div class="work-meta" data-active-queue-text>${escapeHtml(queueText)}</div>
+        <div class="work-stage-row"><strong data-active-stage>${escapeHtml(`步骤 ${progressState.index + 1}/6 · ${stage.title}`)}</strong><span data-active-progress>${progressValue ? `${progressValue}%` : "处理中"}</span></div>
+        <div class="work-stage-track"><i data-active-progress-bar style="width:${progressValue}%"></i></div>
+        <div class="work-meta" data-active-detail>${escapeHtml(progressState.detail)}</div>
         ${warningMarkup}
         <div class="work-meta">${escapeHtml(modeLabel)} · ${escapeHtml(item.resolution)} · ${escapeHtml(String(item.steps))} steps</div>
         <div class="work-prompt">${escapeHtml(item.user_brief || item.prompt)}</div>
@@ -1774,6 +1894,16 @@ function updateActiveJobCards(activeItems) {
     if (queueText) queueText.textContent = formatActiveJobQueueText(item);
     const warning = card?.querySelector("[data-active-warning]");
     if (warning && item.warning?.message) warning.textContent = item.warning.message;
+    const state = classifyGenerationStage(item);
+    const progressValue = actualGenerationProgress(item, state.index);
+    const stage = card?.querySelector("[data-active-stage]");
+    if (stage) stage.textContent = `步骤 ${state.index + 1}/6 · ${GENERATION_STAGES[state.index].title}`;
+    const progressText = card?.querySelector("[data-active-progress]");
+    if (progressText) progressText.textContent = progressValue ? `${progressValue}%` : "处理中";
+    const progressBar = card?.querySelector("[data-active-progress-bar]");
+    if (progressBar) progressBar.style.width = `${progressValue}%`;
+    const detail = card?.querySelector("[data-active-detail]");
+    if (detail) detail.textContent = state.detail;
   });
 }
 

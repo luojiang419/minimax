@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20260913-square-assets" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20261009-prompt-optimizer" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -93,6 +93,8 @@
           <span>提示词</span>
           <textarea id="prompt" rows="13" placeholder="描述画面、镜头、动作和音效。"></textarea>
         </label>
+        <p id="promptOptimizeState" class="prompt-optimize-state" aria-live="polite">开始生成时会自动解析素材并优化为 H3 提示词</p>
+        <textarea id="compiledPrompt" hidden aria-hidden="true" tabindex="-1"></textarea>
 
         </div>
 
@@ -199,6 +201,6 @@
       </div>
     </section>
 
-    <script src="/assets/app.js?v=20260913-server-thumbnails"></script>
+    <script src="/assets/app.js?v=20261009-prompt-optimizer"></script>
   </body>
 </html>

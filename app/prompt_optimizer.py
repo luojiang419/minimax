@@ -1,0 +1,420 @@
+"""工作台与 Web 一致的 MiniMax H3 提示词自动编译服务。"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from pathlib import Path
+from threading import Lock
+from typing import Callable, Iterator
+
+from .clone_aux_runtime import cleanup_llama_archives, prepare_auxiliary
+
+ROOT = Path(__file__).resolve().parents[1]
+PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+H3_PROMPT_MAX_CHARS = 7000
+_LOCAL_QWEN_LOCK = Lock()
+
+Completion = Callable[[str, dict, bool], str]
+
+
+def is_h3_prompt(text: str) -> bool:
+    return bool(re.match(
+        r"^(?:subject_definitions:|integrated_multimodal_description:|For the target video,|How the reference pictures align with the target video)",
+        str(text).lstrip(),
+    ))
+
+
+def _required_sections(mode: str) -> list[str]:
+    if mode == "references":
+        return ["subject_definitions", "summary", "retention_analysis", "detailed_description", "overall_soundscape", "non_diegetic_music"]
+    return ["integrated_multimodal_description", "overall_soundscape", "non_diegetic_music"]
+
+
+def _media_tags(text: str) -> list[str]:
+    return [f"<{kind} {number}>" for kind, number in re.findall(r"<(Picture|Video|Audio) (\d+)>", text)]
+
+
+def _subject_tags(text: str) -> list[str]:
+    return list(dict.fromkeys(f"<Subject {number}>" for number in re.findall(r"<Subject (\d+)>", text)))
+
+
+def _remove_phantom_references(text: str, request: dict) -> str:
+    """Qwen occasionally applies the guide's first-frame example to text-only jobs."""
+    if request["manifest"]:
+        return text
+    header = "integrated_multimodal_description:"
+    if header in text:
+        text = text[text.index(header):]
+    text = re.sub(r"<(?:Picture|Video|Audio|Subject) \d+>", "the described scene", text)
+    text = re.sub(r"\bas (?:established|shown|defined) by the reference\b", "as described by the user", text, flags=re.IGNORECASE)
+    return text.strip()
+
+
+def _has_static_request(text: str) -> bool:
+    lower = text.casefold()
+    return any(term in lower for term in (
+        "static shot", "static camera", "locked camera", "fixed camera", "no camera movement",
+        "静止机位", "固定机位", "镜头不动",
+    ))
+
+
+def _has_dynamic_direction(text: str) -> bool:
+    lower = text.casefold()
+    camera = any(term in lower for term in (
+        "camera", "push", "pull", "pan", "tilt", "track", "dolly", "truck", "arc", "orbit",
+        "handheld", "镜头", "运镜", "前推", "后拉", "横移", "环绕", "跟随",
+    ))
+    progression = any(term in lower for term in (
+        "then", "followed", "finally", "before", "after", "随后", "紧接着", "最后", "先", "同时",
+    ))
+    return camera and progression
+
+
+def _duration_directing_plan(duration: float, image_count: int) -> str:
+    if duration <= 3.5:
+        shots = "一个连续镜头，禁止无依据切镜"
+    elif duration <= 7.5:
+        shots = "一到两个镜头，默认优先一个连续镜头"
+    elif duration <= 11.5:
+        shots = "两到三个镜头，按动作转折或空间揭示切换"
+    else:
+        shots = "最多三个镜头，保留开场、发展和收束"
+    image_rule = (
+        "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。"
+        if image_count == 1 else
+        "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。"
+    )
+    return f"目标时长为 {duration:g} 秒：{shots}。{image_rule} 所有 H3 时间点、首尾帧对齐和切镜必须落在该总时长内。"
+
+
+def _validate_request(request: dict) -> None:
+    mode = request.get("mode")
+    if mode not in {"references", "keyframes"}:
+        raise ValueError("提示词优化模式无效")
+    try:
+        duration = float(request.get("duration"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("提示词优化时长无效") from exc
+    if not math.isfinite(duration) or not 1 <= duration <= 30:
+        raise ValueError("提示词优化时长必须在 1 到 30 秒之间")
+    request["duration"] = duration
+    prompt = request.get("prompt", "")
+    assets = request.get("assets", "")
+    images = request.get("images", [])
+    video_frames = request.get("videoFrames", [])
+    manifest = request.get("manifest", [])
+    if not isinstance(prompt, str) or len(prompt) > 10000:
+        raise ValueError("原始提示词无效或过长")
+    if not isinstance(assets, str) or len(assets) > 30000:
+        raise ValueError("素材清单无效或过长")
+    if not isinstance(images, list) or len(images) > 9:
+        raise ValueError("参考图片数据无效或超过 9 张")
+    if not isinstance(video_frames, list) or len(video_frames) > 15:
+        raise ValueError("视频抽帧数据无效或超过 15 张")
+    if not isinstance(manifest, list) or len(manifest) > 15:
+        raise ValueError("素材清单数量无效")
+    for image in images:
+        if not isinstance(image, dict) or not str(image.get("dataUrl", "")).startswith("data:image/") or ";base64," not in image["dataUrl"]:
+            raise ValueError("参考图片数据无效，请重新选择")
+    for frame in video_frames:
+        if (not isinstance(frame, dict) or not str(frame.get("tag", "")).startswith("<Video ")
+                or not str(frame.get("dataUrl", "")).startswith("data:image/") or ";base64," not in frame["dataUrl"]):
+            raise ValueError("视频抽帧数据无效，请重新选择参考视频")
+    for asset in manifest:
+        if (not isinstance(asset, dict) or asset.get("kind") not in {"Picture", "Video", "Audio"}
+                or not re.fullmatch(r"<(?:Picture|Video|Audio) [1-9]\d*>", str(asset.get("tag", "")))):
+            raise ValueError("素材清单包含无效引用")
+    if not prompt.strip() and not images and not video_frames:
+        raise ValueError("智能创作至少需要一张可解析的图片或视频")
+
+
+def _prompt_issues(text: str, request: dict) -> list[str]:
+    issues: list[str] = []
+    mode = request["mode"]
+    duration = request["duration"]
+    manifest = request["manifest"]
+    if len(text) > H3_PROMPT_MAX_CHARS:
+        issues.append(f"长度为 {len(text)}，超过 {H3_PROMPT_MAX_CHARS} 字符")
+    expected = _required_sections(mode)
+    headers = re.findall(r"^([a-z_]+):", text, re.MULTILINE)
+    if headers != expected:
+        issues.append(f"H3 字段应按顺序且各出现一次：{' → '.join(expected)}")
+    for index, name in enumerate(expected):
+        match = re.search(rf"^{re.escape(name)}:", text, re.MULTILINE)
+        if not match:
+            continue
+        end_match = re.search(rf"^{re.escape(expected[index + 1])}:", text[match.end():], re.MULTILINE) if index + 1 < len(expected) else None
+        end = match.end() + end_match.start() if end_match else len(text)
+        if not text[match.end():end].strip():
+            issues.append(f"{name} 内容为空")
+    available = {str(asset["tag"]) for asset in manifest}
+    missing = [tag for tag in available if tag not in text]
+    if missing:
+        issues.append(f"缺少素材引用：{'、'.join(sorted(missing))}")
+    for tag in _media_tags(text):
+        if tag not in available:
+            issues.append(f"引用 {tag} 没有对应素材")
+    if mode != "references":
+        first = any(asset.get("role") == "first_frame" for asset in manifest)
+        last = any(asset.get("role") == "last_frame" for asset in manifest)
+        if first and not last and not text.lstrip().startswith("For the target video, at 0.00 seconds into the target video, <Picture 1>"):
+            issues.append("缺少首帧对齐指令")
+        if last and (not text.lstrip().startswith("How the reference pictures align with the target video") or f"{duration:.2f}-second mark" not in text):
+            issues.append("缺少正确的尾帧对齐指令")
+    if mode == "references":
+        definitions = text.split("summary:", 1)[0]
+        subjects = _subject_tags(text)
+        if any(asset["kind"] != "Audio" for asset in manifest) and not subjects:
+            issues.append("多参考提示词未归纳 <Subject 1> 可见主体")
+        summary = text.split("summary:", 1)[-1].split("retention_analysis:", 1)[0].lstrip()
+        if not re.match(r"\[(?:reference generation|keyframe completion|video editing|video continuation|audio reuse|audio reference)", summary):
+            issues.append("summary 缺少 H3 任务类型")
+        retention = text.split("retention_analysis:", 1)[-1].split("detailed_description:", 1)[0]
+        for tag in subjects:
+            if tag not in definitions or tag not in retention:
+                issues.append(f"{tag} 缺少定义或保留关系")
+    timeline_key = "detailed_description:" if mode == "references" else "integrated_multimodal_description:"
+    timeline = text.split(timeline_key, 1)[-1].split("overall_soundscape:", 1)[0]
+    shots = list(re.finditer(r"\[Shot (\d+)\](?: At (\d{2}):(\d{2})\.(\d{3}))?", timeline))
+    if not shots or shots[0].group(1) != "1" or shots[0].group(2):
+        issues.append("首镜须为不带切换时间的 [Shot 1]")
+    previous = 0.0
+    for index, shot in enumerate(shots[1:], 2):
+        groups = shot.groups()
+        seconds = (int(groups[1]) * 60 + int(groups[2]) + int(groups[3]) / 1000) if groups[1] else math.nan
+        if int(groups[0]) != index or not math.isfinite(seconds) or seconds <= previous or seconds >= duration:
+            issues.append(f"镜头 {index} 的编号或切换时间无效")
+            break
+        previous = seconds
+    if not _has_static_request(request["prompt"]) and _has_static_request(text):
+        issues.append("包含静止机位，但用户未要求固定镜头")
+    if not _has_static_request(request["prompt"]) and not _has_dynamic_direction(text):
+        issues.append("缺少可执行的主导运镜或连续动作节拍")
+    return list(dict.fromkeys(issues))
+
+
+def _parse_reference_plan(raw: str, request: dict) -> dict:
+    start, end = raw.find("{"), raw.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("引用规划未返回完整 JSON 对象")
+    try:
+        plan = json.loads(raw[start:end + 1])
+    except json.JSONDecodeError as exc:
+        raise ValueError("引用规划 JSON 格式无效，请重试") from exc
+    roles = plan.get("asset_roles")
+    subjects = plan.get("subjects")
+    shots = plan.get("shot_plan")
+    if not isinstance(roles, list) or not isinstance(subjects, list) or not isinstance(shots, list):
+        raise ValueError("引用规划缺少 asset_roles、subjects 或 shot_plan")
+    manifest = request["manifest"]
+    manifest_tags = {asset["tag"] for asset in manifest}
+    if len(roles) != len(manifest):
+        raise ValueError("引用规划没有逐一覆盖全部素材")
+    for asset in manifest:
+        matches = [row for row in roles if isinstance(row, dict) and row.get("tag") == asset["tag"]]
+        if len(matches) != 1 or not str(matches[0].get("role", "")).strip() or not str(matches[0].get("target_use", "")).strip():
+            raise ValueError(f"引用规划未明确 {asset['tag']} 的唯一用途")
+    if any(row.get("tag") not in manifest_tags for row in roles if isinstance(row, dict)):
+        raise ValueError("引用规划出现未上传素材")
+    for index, subject in enumerate(subjects, 1):
+        label = f"<Subject {index}>"
+        if not isinstance(subject, dict):
+            raise ValueError(f"引用规划中的 {label} 不是有效对象")
+        sources = subject.get("sources")
+        if subject.get("label") != label or not str(subject.get("identity", "")).strip() or not isinstance(sources, list):
+            raise ValueError(f"引用规划中的 {label} 缺少连续编号、来源或身份描述")
+        if any(source not in manifest_tags for source in sources):
+            raise ValueError(f"{label} 引用了未上传素材")
+    if not subjects and any(asset["kind"] != "Audio" for asset in manifest):
+        raise ValueError("引用规划未归纳可见主体")
+    last = -1.0
+    for shot in shots:
+        try:
+            start_seconds = float(shot.get("start_seconds"))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("镜头计划缺少有效时间") from exc
+        if start_seconds <= last or start_seconds >= request["duration"] or not str(shot.get("action", "")).strip():
+            raise ValueError("镜头计划时间或动作无效")
+        last = start_seconds
+    if not shots or float(shots[0].get("start_seconds", -1)) != 0:
+        raise ValueError("镜头计划必须从 0 秒开始")
+    return plan
+
+
+def _multimodal_body(request: dict, system: str, input_text: str) -> dict:
+    content: list[dict] = [{"type": "text", "text": input_text}]
+    for image in request["images"]:
+        content.extend([
+            {"type": "text", "text": f"{image['tag']}：{image.get('name', '')}。请先分析这张实际图片，再继续处理下一张。"},
+            {"type": "image_url", "image_url": {"url": image["dataUrl"]}},
+        ])
+    for frame in request["videoFrames"]:
+        content.extend([
+            {"type": "text", "text": f"{frame['tag']}：{frame.get('name', '')} 在 {float(frame.get('timeSeconds') or 0):.2f} 秒的实际抽帧。只根据抽帧和时间顺序判断可见动作，不要声称已经听到音轨。"},
+            {"type": "image_url", "image_url": {"url": frame["dataUrl"]}},
+        ])
+    return {"model": "Qwen3-VL-4B-Q4_K_M", "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
+
+
+def _text_body(system: str, input_text: str) -> dict:
+    return {"model": "Qwen3-VL-4B-Q4_K_M", "messages": [{"role": "system", "content": system}, {"role": "user", "content": input_text}]}
+
+
+def optimize_prompt(request: dict, complete: Completion) -> dict:
+    request = dict(request)
+    request.setdefault("prompt", "")
+    request.setdefault("assets", "")
+    request.setdefault("images", [])
+    request.setdefault("videoFrames", [])
+    request.setdefault("manifest", [])
+    _validate_request(request)
+    guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"
+    try:
+        guide = (PROMPT_DIR / guide_name).read_text(encoding="utf-8")
+        director_rules = (PROMPT_DIR / "director-cn.txt").read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RuntimeError("工作台 H3 提示词规范文件缺失，无法执行自动优化") from exc
+
+    plan: dict = {}
+    if request["manifest"]:
+        planning_system = (
+            "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown："
+            '{"asset_roles":[{"tag":"<Picture 1>","role":"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途","observed":"可见事实或未观察到","target_use":"目标画面中如何使用"}],'
+            '"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"可见身份特征与用途"}],"task_types":["reference generation"],"story_goal":"用户目标","shot_plan":[{"start_seconds":0,"action":"可执行动作与镜头"}]}。'
+            "asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。"
+        )
+        planning_input = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户原始需求：\n{request['prompt']}"
+        raw = complete("planning", _multimodal_body(request, planning_system, planning_input), True)
+        try:
+            plan = _parse_reference_plan(raw, request)
+        except ValueError as error:
+            repair_input = f"以下 JSON 引用规划未通过检查：{error}。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
+            repaired = complete("planning-repair", _multimodal_body(request, planning_system, repair_input), True)
+            plan = _parse_reference_plan(repaired, request)
+
+    creative = not request["prompt"].strip()
+    task = (
+        "用户没有输入创意。按图片出现顺序逐张分析可见主体、动作状态、空间关系、光线和构图，推导自然的因果与过渡，创作一个连贯且有视觉亮点的短视频故事。不要把多张图写成互不相关的静态清单，也不要虚构图片无法支持的身份、对白或事实。"
+        if creative else
+        "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
+    )
+    directing_plan = _duration_directing_plan(request["duration"], len(request["images"]))
+    asset_rule = (
+        "本次没有上传任何参考素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始。"
+        if not request["manifest"] else
+        "仅可使用素材清单中真实存在的 Picture、Video、Audio 标签，禁止新增素材编号。"
+    )
+    plan_json = json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
+    system = (
+        f"你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。"
+        f"视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{asset_rule} {directing_plan}\n\n"
+        f"已核对的结构化引用规划：\n{plan_json}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}"
+    )
+    prompt = "（空，由你根据图片序列智能创作）" if creative else request["prompt"].strip()
+    visual_note = (
+        "以下图片是本次提交的真实视觉输入，顺序与 Picture/Video 编号严格一致。"
+        if request["images"] or request["videoFrames"] else
+        "本次没有上传任何视觉或音频素材；不得假设存在 Picture、Video、Audio 或 Subject。"
+    )
+    input_text = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户提示词：\n{prompt}\n\n{visual_note}"
+    text = _remove_phantom_references(complete("generate", _multimodal_body(request, system, input_text), True).strip(), request)
+    issues = _prompt_issues(text, request)
+    for subject in plan.get("subjects", []):
+        label = subject.get("label")
+        if label and label not in text:
+            issues.append(f"引用规划中的 {label} 未出现在最终提示词")
+    if issues:
+        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} 每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}"
+        repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
+        text = _remove_phantom_references(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
+    final_issues = _prompt_issues(text, request)
+    if final_issues:
+        raise ValueError(f"自动解析/润色结果未通过导演质检：{'；'.join(final_issues)}。系统未写入无效提示词，请重试。")
+    return {"prompt": text, "plan": plan}
+
+
+@contextmanager
+def _local_qwen_server() -> Iterator[str]:
+    prepare_auxiliary(ROOT, qwen=True)
+    model = ROOT / "models" / "clone" / "qwen" / "Qwen3-VL-4B-Q4_K_M.gguf"
+    projector = ROOT / "models" / "clone" / "qwen" / "mmproj.gguf"
+    executable = ROOT / "vendor" / "clone-llama" / "llama-server.exe"
+    for path, label in ((model, "Qwen 模型"), (projector, "Qwen 视觉投影模型"), (executable, "Qwen 推理程序")):
+        if not path.is_file():
+            raise RuntimeError(f"{label}缺失，请先在工作台完成本地智能创作模型安装")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    command = [str(executable), "-m", str(model), "--mmproj", str(projector), "--host", "127.0.0.1", "--port", str(port), "-c", "24576", "-ngl", "99", "--parallel", "1", "--threads", "8", "--no-warmup"]
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    try:
+        base = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            if process.poll() is not None:
+                raise RuntimeError("Qwen 推理进程启动失败")
+            try:
+                with urllib.request.urlopen(f"{base}/health", timeout=2) as response:
+                    if response.status == 200:
+                        break
+            except (urllib.error.URLError, TimeoutError, OSError):
+                time.sleep(1)
+        else:
+            raise TimeoutError("Qwen 模型加载超时")
+        cleanup_llama_archives(ROOT)
+        yield base
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+def _local_completion(base: str) -> Completion:
+    def complete(_stage: str, body: dict, _multimodal: bool) -> str:
+        request = urllib.request.Request(
+            f"{base}/v1/chat/completions",
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                value = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"优化接口返回 HTTP {exc.code}，请检查本地 Qwen 模型") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError("优化接口连接失败或超时，原提示词已保留") from exc
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("优化接口返回了无效 JSON") from exc
+        text = value.get("choices", [{}])[0].get("message", {}).get("content", "")
+        if not isinstance(text, str) or not text.strip():
+            raise RuntimeError("接口没有返回可用文本，原提示词已保留")
+        return text.strip()
+    return complete
+
+
+def optimize_local_prompt(request: dict) -> dict:
+    """串行运行本地 Qwen；避免多个 4B 视觉模型实例同时占用显存。"""
+    prepared = dict(request)
+    prepared.setdefault("prompt", "")
+    prepared.setdefault("assets", "")
+    prepared.setdefault("images", [])
+    prepared.setdefault("videoFrames", [])
+    prepared.setdefault("manifest", [])
+    _validate_request(prepared)
+    with _LOCAL_QWEN_LOCK:
+        with _local_qwen_server() as base:
+            return optimize_prompt(prepared, _local_completion(base))

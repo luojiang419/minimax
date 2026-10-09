@@ -136,6 +136,17 @@ textarea {
   line-height: 1.45;
 }
 
+.prompt-optimize-state {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.prompt-optimize-state[data-state="working"] { color: #a9c7ff; }
+.prompt-optimize-state[data-state="success"] { color: #83d8b0; }
+.prompt-optimize-state[data-state="error"] { color: #ffaaa5; }
+
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

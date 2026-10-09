@@ -1,6 +1,8 @@
 const statusText = document.querySelector("#statusText");
 const jobText = document.querySelector("#jobText");
 const promptInput = document.querySelector("#prompt");
+const promptOptimizeState = document.querySelector("#promptOptimizeState");
+const compiledPromptInput = document.querySelector("#compiledPrompt");
 const resolutionInput = document.querySelector("#resolution");
 const durationInput = document.querySelector("#duration");
 const stepsInput = document.querySelector("#steps");
@@ -87,6 +89,10 @@ let outputVideoWidth = 0;
 let outputVideoHeight = 0;
 let referenceHoverTimer = null;
 let draggedReferenceSlot = null;
+let submitInFlight = false;
+let compiledPromptCache = { fingerprint: "", prompt: "", plan: {} };
+let nextPromptFileId = 1;
+const promptFileIds = new WeakMap();
 const referenceSlots = [];
 const referenceVideoSlots = [];
 const referenceAudioSlots = [];
@@ -130,29 +136,50 @@ async function refreshStatus() {
 }
 
 async function startGenerate() {
+  if (submitInFlight) return;
+  if (activeMode === "references" && !selectedReferenceAssets().length) {
+    setMode("keyframes");
+    setPromptOptimizeState("未检测到多参考素材，已切换为首尾帧模式", "working");
+  }
   const submitToken = ++latestSubmitToken;
   const validationError = validateBeforeSubmit();
   if (validationError) {
     jobText.textContent = validationError;
+    setPromptOptimizeState(validationError, "error");
     showOutputMessage(validationError, "请补齐必填内容后再提交。");
     stopTimer();
     return;
   }
-  const canSubmit = await confirmPreflightRisk(submitToken);
-  if (!canSubmit) return;
-
-  activeWorkOutput = "";
-  updateActiveWorkCard();
-  setMobileSection("output");
-  jobText.textContent = "正在提交新任务...";
-  showWaitingState({ status: "queued", message: "正在提交新任务，已有任务时会等待生成" });
-  stopTimer(false);
-  timerText.textContent = "等待生成中";
-
+  submitInFlight = true;
+  generateButton.disabled = true;
+  const originalButtonText = generateButton.textContent;
   try {
+    generateButton.textContent = "正在优化提示词…";
+    setPromptOptimizeState("正在解析需求、参考素材和镜头节奏…", "working");
+    const compiled = await compileCurrentPrompt();
+    if (submitToken !== latestSubmitToken) return;
+    setPromptOptimizeState(compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : "已自动优化并通过 H3 导演质检", "success");
+
+    const canSubmit = await confirmPreflightRisk(submitToken);
+    if (!canSubmit) return;
+    if (compiled.fingerprint !== promptCompileFingerprint()) {
+      throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
+    }
+
+    activeWorkOutput = "";
+    updateActiveWorkCard();
+    setMobileSection("output");
+    generateButton.textContent = "正在提交…";
+    jobText.textContent = "正在提交新任务...";
+    showWaitingState({ status: "queued", message: "提示词已优化，正在提交生成任务" });
+    stopTimer(false);
+    timerText.textContent = "等待生成中";
+
     const body = new FormData();
     body.append("mode", activeMode);
-    body.append("prompt", promptInput.value);
+    body.append("prompt", compiled.prompt);
+    body.append("user_brief", promptInput.value);
+    body.append("prompt_plan", JSON.stringify(compiled.plan || {}));
     body.append("resolution", resolutionInput.value);
     body.append("duration", durationInput.value);
     body.append("steps", stepsInput.value);
@@ -177,6 +204,7 @@ async function startGenerate() {
     if (!res.ok) throw new Error(data.detail || "提交失败");
     if (submitToken === latestSubmitToken) {
       followedJobId = data.id;
+      setPromptOptimizeState("H3 提示词已优化，任务已进入生成队列", "success");
       updateJobTimer(data);
       showWaitingState(data);
     }
@@ -185,10 +213,225 @@ async function startGenerate() {
   } catch (err) {
     if (submitToken === latestSubmitToken) {
       jobText.textContent = err.message;
-      showOutputMessage(`任务提交失败：${err.message}`, "提交没有进入生成队列，请按提示修正后重试。");
+      setPromptOptimizeState(`自动优化/提交失败：${err.message}`, "error");
+      showOutputMessage(`任务未提交：${err.message}`, "原始提示词和素材均已保留，请按提示修正后重试。");
       stopTimer();
     }
+  } finally {
+    submitInFlight = false;
+    generateButton.disabled = false;
+    generateButton.textContent = originalButtonText;
   }
+}
+
+function setPromptOptimizeState(message, state = "") {
+  promptOptimizeState.textContent = message;
+  if (state) promptOptimizeState.dataset.state = state;
+  else promptOptimizeState.removeAttribute("data-state");
+}
+
+function selectedReferenceAssets() {
+  return [
+    ...referenceSlots.filter((slot) => slot.file).map((slot) => ({ kind: "Picture", file: slot.file })),
+    ...referenceVideoSlots.filter((slot) => slot.file).map((slot) => ({ kind: "Video", file: slot.file })),
+    ...referenceAudioSlots.filter((slot) => slot.file).map((slot) => ({ kind: "Audio", file: slot.file })),
+  ];
+}
+
+function promptAssetManifest() {
+  if (activeMode === "references") {
+    const counters = { Picture: 0, Video: 0, Audio: 0 };
+    return selectedReferenceAssets().map((asset) => {
+      const number = ++counters[asset.kind];
+      return { ...asset, id: `${asset.kind.toLowerCase()}-${number}`, number, tag: `<${asset.kind} ${number}>`, name: asset.file.name };
+    });
+  }
+  const frames = [
+    { role: "first_frame", file: firstFrameInput.files[0] },
+    { role: "last_frame", file: lastFrameInput.files[0] },
+  ].filter((item) => item.file);
+  return frames.map((item, index) => ({ ...item, kind: "Picture", id: item.role, number: index + 1, tag: `<Picture ${index + 1}>`, name: item.file.name }));
+}
+
+function promptCompileFingerprint() {
+  const files = promptAssetManifest().map((asset) => {
+    if (!promptFileIds.has(asset.file)) promptFileIds.set(asset.file, nextPromptFileId++);
+    return [asset.id, promptFileIds.get(asset.file), asset.file.name, asset.file.size, asset.file.lastModified];
+  });
+  return JSON.stringify({ prompt: promptInput.value, mode: activeMode, duration: durationInput.value, resolution: resolutionInput.value, files });
+}
+
+function isH3Prompt(text) {
+  return /^(?:subject_definitions:|integrated_multimodal_description:|For the target video,|How the reference pictures align with the target video)/.test(String(text).trimStart());
+}
+
+function normalizePromptReferences(input, manifest) {
+  const available = new Set(manifest.map((asset) => asset.tag));
+  const resolve = (kind, number) => {
+    const tag = `<${kind} ${Number(number)}>`;
+    if (!available.has(tag)) throw new Error(`${tag} 没有对应的已上传素材，请检查编号或重新选择素材`);
+    return tag;
+  };
+  return String(input)
+    .replace(/<(Picture|Video|Audio)\s+(\d+)>/gi, (_, kind, number) => resolve(kind[0].toUpperCase() + kind.slice(1).toLowerCase(), number))
+    .replace(/(?:参考)?(图片|图|视频|音频)\s*([1-9]\d*)/g, (_, word, number) => resolve(word === "图片" || word === "图" ? "Picture" : word === "视频" ? "Video" : "Audio", number));
+}
+
+function validateCompiledPrompt(text, mode, duration, manifest) {
+  const prompt = String(text).trim();
+  if (!prompt) throw new Error("H3 提示词不能为空");
+  if (Array.from(prompt).length > 7000) throw new Error("H3 提示词超过 7000 字符");
+  const available = new Set(manifest.map((asset) => asset.tag));
+  for (const match of prompt.matchAll(/<(Picture|Video|Audio) (\d+)>/g)) {
+    if (!available.has(match[0])) throw new Error(`${match[0]} 没有对应素材，请重新选择`);
+  }
+  for (const asset of manifest) {
+    if (!prompt.includes(asset.tag)) throw new Error(`最终 H3 提示词缺少 ${asset.tag} 引用`);
+  }
+  const expected = mode === "references"
+    ? ["subject_definitions", "summary", "retention_analysis", "detailed_description", "overall_soundscape", "non_diegetic_music"]
+    : ["integrated_multimodal_description", "overall_soundscape", "non_diegetic_music"];
+  const headers = [...prompt.matchAll(/^([a-z_]+):/gm)].map((match) => match[1]);
+  if (JSON.stringify(headers) !== JSON.stringify(expected)) throw new Error(`H3 字段应按顺序且各出现一次：${expected.join(" → ")}`);
+  expected.forEach((name, index) => {
+    const start = prompt.search(new RegExp(`^${name}:`, "m")) + name.length + 1;
+    const end = index + 1 < expected.length ? prompt.search(new RegExp(`^${expected[index + 1]}:`, "m")) : prompt.length;
+    if (!prompt.slice(start, end).trim()) throw new Error(`${name} 内容不能为空`);
+  });
+  if (mode !== "references") {
+    const first = manifest.some((asset) => asset.role === "first_frame");
+    const last = manifest.some((asset) => asset.role === "last_frame");
+    if (first && !last && !prompt.startsWith("For the target video, at 0.00 seconds into the target video, <Picture 1>")) throw new Error("仅首帧模式缺少 H3 首帧对齐指令");
+    if (last && (!prompt.startsWith("How the reference pictures align with the target video") || !prompt.includes(`${Number(duration).toFixed(2)}-second mark`))) throw new Error("尾帧模式缺少正确的 H3 对齐指令");
+  }
+  const timelineField = mode === "references" ? "detailed_description" : "integrated_multimodal_description";
+  const timeline = prompt.split(new RegExp(`^${timelineField}:`, "m"))[1]?.split(/^overall_soundscape:/m)[0] || "";
+  const shots = [...timeline.matchAll(/\[Shot (\d+)\](?: At (\d{2}):(\d{2})\.(\d{3}))?/g)];
+  if (!shots.length || shots[0][1] !== "1" || shots[0][2]) throw new Error("首镜须为不带切换时间的 [Shot 1]");
+  let previous = 0;
+  for (let index = 1; index < shots.length; index += 1) {
+    const shot = shots[index];
+    const time = Number(shot[2]) * 60 + Number(shot[3]) + Number(shot[4]) / 1000;
+    if (Number(shot[1]) !== index + 1 || !shot[2] || !Number.isFinite(time) || time <= previous || time >= Number(duration)) throw new Error(`镜头 ${index + 1} 的编号或切换时间无效`);
+    previous = time;
+  }
+  if (mode === "references" && manifest.some((asset) => asset.kind !== "Audio") && !/<Subject \d+>/.test(prompt)) throw new Error("多参考 H3 提示词未归纳可见主体");
+  return prompt;
+}
+
+async function fileToPromptImage(file, tag) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return { tag, name: file.name, dataUrl: canvas.toDataURL("image/jpeg", 0.86) };
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function fileToPromptVideoFrames(file, tag) {
+  const url = URL.createObjectURL(file);
+  const source = document.createElement("video");
+  source.preload = "auto";
+  source.muted = true;
+  source.playsInline = true;
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`视频 ${file.name} 解码超时`)), 12000);
+      source.onloadedmetadata = () => { clearTimeout(timeout); resolve(); };
+      source.onerror = () => { clearTimeout(timeout); reject(new Error(`无法解析视频 ${file.name}`)); };
+      source.src = url;
+    });
+    if (!Number.isFinite(source.duration) || source.duration <= 0 || !source.videoWidth) throw new Error(`视频 ${file.name} 缺少有效画面`);
+    if (source.readyState < 2) await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`视频 ${file.name} 读取首帧超时`)), 10000);
+      source.onloadeddata = () => { clearTimeout(timeout); resolve(); };
+      source.onerror = () => { clearTimeout(timeout); reject(new Error(`视频 ${file.name} 读取首帧失败`)); };
+    });
+    const fractions = source.duration > 6 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+    const times = [...new Set(fractions.map((fraction) => Number(Math.min(Math.max(0, source.duration - 0.1), source.duration * fraction).toFixed(2))))];
+    const scale = Math.min(1, 1024 / Math.max(source.videoWidth, source.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(source.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(source.videoHeight * scale));
+    const frames = [];
+    for (const time of times) {
+      if (Math.abs(source.currentTime - time) > 0.025 || !source.readyState) await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error(`视频 ${file.name} 定位画面超时`)), 10000);
+        source.onseeked = () => { clearTimeout(timeout); resolve(); };
+        source.onerror = () => { clearTimeout(timeout); reject(new Error(`视频 ${file.name} 定位画面失败`)); };
+        source.currentTime = time;
+      });
+      canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+      frames.push({ tag, name: file.name, timeSeconds: time, dataUrl: canvas.toDataURL("image/jpeg", 0.8) });
+    }
+    return { frames, duration: source.duration };
+  } finally {
+    source.removeAttribute("src");
+    source.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function mediaDuration(file, tag) {
+  const url = URL.createObjectURL(file);
+  const media = document.createElement(tag);
+  try {
+    return await new Promise((resolve) => {
+      const timeout = setTimeout(() => resolve(null), 5000);
+      media.onloadedmetadata = () => { clearTimeout(timeout); resolve(Number.isFinite(media.duration) ? media.duration : null); };
+      media.onerror = () => { clearTimeout(timeout); resolve(null); };
+      media.src = url;
+    });
+  } finally {
+    media.removeAttribute("src");
+    media.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function compileCurrentPrompt() {
+  const fingerprint = promptCompileFingerprint();
+  if (compiledPromptCache.fingerprint === fingerprint && compiledPromptCache.prompt) return { ...compiledPromptCache, reused: false };
+  const raw = promptInput.value.trim();
+  const manifest = promptAssetManifest();
+  if (isH3Prompt(raw)) {
+    const prompt = validateCompiledPrompt(raw, activeMode, Number(durationInput.value), manifest);
+    compiledPromptCache = { fingerprint, prompt, plan: {} };
+    compiledPromptInput.value = prompt;
+    return { ...compiledPromptCache, reused: true };
+  }
+  if (!raw && !manifest.some((asset) => asset.kind === "Picture" || asset.kind === "Video")) throw new Error("智能创作至少需要一张图片或视频");
+  const normalizedPrompt = normalizePromptReferences(raw, manifest);
+  const images = await Promise.all(manifest.filter((asset) => asset.kind === "Picture").map((asset) => fileToPromptImage(asset.file, asset.tag)));
+  const videoAssets = manifest.filter((asset) => asset.kind === "Video");
+  const videoResults = await Promise.all(videoAssets.map((asset) => fileToPromptVideoFrames(asset.file, asset.tag)));
+  const durations = Object.fromEntries(videoAssets.map((asset, index) => [asset.id, videoResults[index].duration]));
+  const audioAssets = manifest.filter((asset) => asset.kind === "Audio");
+  const audioDurations = await Promise.all(audioAssets.map((asset) => mediaDuration(asset.file, "audio")));
+  audioAssets.forEach((asset, index) => { durations[asset.id] = audioDurations[index]; });
+  if (fingerprint !== promptCompileFingerprint()) throw new Error("解析素材期间需求或设置已变化，请重新点击开始生成");
+  const payload = {
+    prompt: normalizedPrompt,
+    mode: activeMode,
+    duration: Number(durationInput.value),
+    assets: `目标画幅与分辨率：${resolutionInput.value}\n${manifest.map((asset) => `${asset.tag} (${asset.role || asset.kind})：${asset.name}${durations[asset.id] ? `，${durations[asset.id].toFixed(2)} 秒` : ""}`).join("\n")}`,
+    images,
+    videoFrames: videoResults.flatMap((result) => result.frames),
+    manifest: manifest.map(({ file, ...asset }) => ({ ...asset, duration: durations[asset.id] || null })),
+  };
+  const response = await fetch("/api/optimize-prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || "自动优化提示词失败");
+  if (fingerprint !== promptCompileFingerprint()) throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
+  const prompt = validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
+  compiledPromptCache = { fingerprint, prompt, plan: result.plan && typeof result.plan === "object" ? result.plan : {} };
+  compiledPromptInput.value = prompt;
+  return { ...compiledPromptCache, reused: false };
 }
 
 async function confirmPreflightRisk(submitToken) {
@@ -235,7 +478,10 @@ async function freeBackendCacheFromWorkbench() {
 }
 
 function validateBeforeSubmit() {
-  if (!promptInput.value.trim()) return "提示词不能为空";
+  const hasVisualAsset = activeMode === "references"
+    ? referenceSlots.some((slot) => slot.file) || referenceVideoSlots.some((slot) => slot.file)
+    : Boolean(firstFrameInput.files[0] || lastFrameInput.files[0]);
+  if (!promptInput.value.trim() && !hasVisualAsset) return "请输入创作需求，或至少上传一张图片/一个视频进行智能创作";
   if (activeMode === "references") {
     const selectedImageCount = referenceSlots.filter((slot) => slot.file).length;
     const selectedVideoCount = referenceVideoSlots.filter((slot) => slot.file).length;
@@ -1232,7 +1478,7 @@ function renderWorks(items, activeItems = []) {
         <div class="work-body">
           <div class="work-meta">${escapeHtml(when)} · 耗时 ${escapeHtml(elapsed)}</div>
           <div class="work-meta">${escapeHtml(modeLabel)} · ${escapeHtml(item.resolution)} · ${escapeHtml(String(item.steps))} steps</div>
-          <div class="work-prompt">${escapeHtml(item.prompt)}</div>
+          <div class="work-prompt">${escapeHtml(item.user_brief || item.prompt)}</div>
         </div>
       </article>
     `;
@@ -1277,7 +1523,7 @@ function renderAllVideoItem(item) {
     const details = [modeLabel, item.resolution];
     if (Number.isFinite(Number(item.steps))) details.push(`${item.steps} steps`);
     detailText = details.filter(Boolean).join(" · ");
-    promptText = item.prompt || item.filename;
+    promptText = item.user_brief || item.prompt || item.filename;
   } else {
     detailText = `历史视频文件 · ${item.filename}`;
     promptText = "该视频早于当前作品索引，仅保留视频文件与生成时间。";
@@ -1505,7 +1751,7 @@ function renderActiveJobCard(item) {
         <div class="work-meta" data-active-queue-text>${escapeHtml(queueText)}</div>
         ${warningMarkup}
         <div class="work-meta">${escapeHtml(modeLabel)} · ${escapeHtml(item.resolution)} · ${escapeHtml(String(item.steps))} steps</div>
-        <div class="work-prompt">${escapeHtml(item.prompt)}</div>
+        <div class="work-prompt">${escapeHtml(item.user_brief || item.prompt)}</div>
         <div class="work-meta">提交于 ${escapeHtml(when)}</div>
       </div>
     </article>
@@ -1708,7 +1954,9 @@ async function reeditWork(id) {
 
   closeWorkMenus();
   setMobileSection("create");
-  promptInput.value = item.prompt || "";
+  promptInput.value = item.user_brief || item.prompt || "";
+  compiledPromptCache = { fingerprint: "", prompt: "", plan: {} };
+  compiledPromptInput.value = item.user_brief ? item.prompt || "" : "";
   if (item.resolution) resolutionInput.value = item.resolution;
   if (Number.isFinite(Number(item.duration))) durationInput.value = item.duration;
   if (Number.isFinite(Number(item.steps))) stepsInput.value = item.steps;
@@ -1734,7 +1982,7 @@ async function reeditWork(id) {
       await restoreKeyframeImage(item.last_frame, lastFrameInput, lastPreview, lastRemove, "last_frame.png", failedAssets);
     }
 
-    const okText = "已回填历史作品，可以继续编辑后重新生成。";
+    const okText = item.user_brief ? "已恢复原始创作需求，可以继续编辑后重新生成。" : "已回填历史作品，可以继续编辑后重新生成。";
     showUploadMessage(failedAssets.length ? `${okText} ${failedAssets.length} 个参考素材未能回填。` : okText);
   } catch (err) {
     showUploadMessage(`已回填提示词，但参考素材回填失败：${err.message}`);

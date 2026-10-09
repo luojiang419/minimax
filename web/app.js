@@ -90,7 +90,7 @@ let outputVideoHeight = 0;
 let referenceHoverTimer = null;
 let draggedReferenceSlot = null;
 let submitInFlight = false;
-let compiledPromptCache = { fingerprint: "", prompt: "", plan: {} };
+let compiledPromptCache = { fingerprint: "", prompt: "", plan: {}, optimizer: null };
 let nextPromptFileId = 1;
 const promptFileIds = new WeakMap();
 const referenceSlots = [];
@@ -158,7 +158,10 @@ async function startGenerate() {
     setPromptOptimizeState("正在解析需求、参考素材和镜头节奏…", "working");
     const compiled = await compileCurrentPrompt();
     if (submitToken !== latestSubmitToken) return;
-    setPromptOptimizeState(compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : "已自动优化并通过 H3 导演质检", "success");
+    const optimizerLabel = compiled.optimizer?.source === "assistant"
+      ? `AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}`
+      : compiled.optimizer?.source === "local_qwen" ? "本地 Qwen" : "现有 H3 提示词";
+    setPromptOptimizeState(compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
 
     const canSubmit = await confirmPreflightRisk(submitToken);
     if (!canSubmit) return;
@@ -402,7 +405,7 @@ async function compileCurrentPrompt() {
   const manifest = promptAssetManifest();
   if (isH3Prompt(raw)) {
     const prompt = validateCompiledPrompt(raw, activeMode, Number(durationInput.value), manifest);
-    compiledPromptCache = { fingerprint, prompt, plan: {} };
+    compiledPromptCache = { fingerprint, prompt, plan: {}, optimizer: { source: "direct", name: "现有 H3 提示词" } };
     compiledPromptInput.value = prompt;
     return { ...compiledPromptCache, reused: true };
   }
@@ -430,7 +433,12 @@ async function compileCurrentPrompt() {
   if (!response.ok) throw new Error(result.detail || "自动优化提示词失败");
   if (fingerprint !== promptCompileFingerprint()) throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
   const prompt = validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
-  compiledPromptCache = { fingerprint, prompt, plan: result.plan && typeof result.plan === "object" ? result.plan : {} };
+  compiledPromptCache = {
+    fingerprint,
+    prompt,
+    plan: result.plan && typeof result.plan === "object" ? result.plan : {},
+    optimizer: result.optimizer && typeof result.optimizer === "object" ? result.optimizer : null,
+  };
   compiledPromptInput.value = prompt;
   return { ...compiledPromptCache, reused: false };
 }
@@ -1956,7 +1964,7 @@ async function reeditWork(id) {
   closeWorkMenus();
   setMobileSection("create");
   promptInput.value = item.user_brief || item.prompt || "";
-  compiledPromptCache = { fingerprint: "", prompt: "", plan: {} };
+  compiledPromptCache = { fingerprint: "", prompt: "", plan: {}, optimizer: null };
   compiledPromptInput.value = item.user_brief ? item.prompt || "" : "";
   if (item.resolution) resolutionInput.value = item.resolution;
   if (Number.isFinite(Number(item.duration))) durationInput.value = item.duration;

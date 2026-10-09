@@ -2557,6 +2557,25 @@ function savedProviders() {
     return legacy ? [{...legacy,id:legacy.id || 'legacy'}] : [];
   } catch { return []; }
 }
+async function persistAssistantProviders(providers = savedProviders()) {
+  let migrated = false;
+  const safe = [];
+  for (const provider of providers) {
+    let encryptedKey = provider.encryptedKey || '';
+    if (!encryptedKey && provider.apiKey) {
+      encryptedKey = await invoke('protect_assistant_key', {key:provider.apiKey});
+      migrated = true;
+    }
+    const {apiKey, ...rest} = provider;
+    safe.push({...rest, encryptedKey});
+  }
+  if (migrated) {
+    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(safe));
+    if (safe[0]) localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(safe[0]));
+  }
+  await invoke('save_assistant_providers', {providers:safe});
+  return safe;
+}
 function assistantElements() {
   const card = qs(".provider-card");
   return {
@@ -2718,6 +2737,7 @@ function bindAssistantSettings() {
   updateChoices();
   };
   displayProvider(savedProviders()[0]);
+  persistAssistantProviders().catch(error => { els.state.textContent = `共享 AI 助手配置失败：${error}`; });
   const updatePreview = () => {
     const value = normalizedAssistantUrl(els.baseUrl.value);
     els.preview.textContent = value ? `${value}/models` : "请输入服务地址";
@@ -2760,6 +2780,7 @@ function bindAssistantSettings() {
     if (index < 0) list.push(savedProvider); else list[index] = savedProvider;
     localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
     localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
+    await persistAssistantProviders(list);
     updateChoices();
     els.name.value = savedProvider.name;
     els.baseUrl.value = savedProvider.baseUrl;
@@ -2772,6 +2793,7 @@ function bindAssistantSettings() {
     const list = savedProviders().filter(item => item.id !== activeId);
     localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
     localStorage.removeItem(ASSISTANT_STORAGE_KEY);
+    await persistAssistantProviders(list);
     els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
     renderAssistantModels([]); updatePreview();
     els.state.textContent = "请填写并保存 API 配置";

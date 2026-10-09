@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::fs::{self, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
 use std::time::Duration;
-use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use tauri::AppHandle;
 
@@ -65,6 +66,60 @@ pub(crate) fn unprotect_assistant_key(encrypted: String) -> Result<String,String
     if encrypted.len() % 2 != 0 || !encrypted.is_ascii() { return Err("API Key 密文无效".into()); }
     let mut bytes: Vec<u8> = (0..encrypted.len()).step_by(2).map(|i|u8::from_str_radix(&encrypted[i..i+2],16).map_err(|_| "API Key 密文无效".to_string())).collect::<Result<_,_>>()?;
     String::from_utf8(crypt_key(&mut bytes,false)?).map_err(|_| "API Key 密文无效".into())
+}
+
+#[tauri::command]
+pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String> {
+    let list = providers.as_array().ok_or("AI 助手配置必须是数组")?;
+    if list.len() > 20 { return Err("AI 助手配置不能超过 20 个".into()); }
+    let mut sanitized = Vec::with_capacity(list.len());
+    for item in list {
+        let object = item.as_object().ok_or("AI 助手配置项无效")?;
+        if object.contains_key("apiKey") { return Err("AI 助手配置不能保存明文 API Key".into()); }
+        let text = |key: &str, max: usize| -> Result<String, String> {
+            let value = object.get(key).and_then(Value::as_str).unwrap_or("").trim();
+            if value.len() > max { return Err(format!("AI 助手配置字段 {key} 过长")); }
+            Ok(value.to_string())
+        };
+        let id = text("id", 100)?;
+        let name = text("name", 100)?;
+        let base_url = text("baseUrl", 2048)?;
+        let api_type = text("apiType", 100)?;
+        let default_model = text("defaultModel", 300)?;
+        let encrypted_key = text("encryptedKey", 8192)?;
+        if id.is_empty() || base_url.is_empty() || default_model.is_empty() { return Err("AI 助手配置缺少 ID、服务地址或默认模型".into()); }
+        if !encrypted_key.is_empty() && (encrypted_key.len() % 2 != 0 || !encrypted_key.bytes().all(|byte| byte.is_ascii_hexdigit())) {
+            return Err("AI 助手 API Key 密文无效".into());
+        }
+        let models = object.get("models").and_then(Value::as_array).into_iter().flatten()
+            .filter_map(Value::as_str).filter(|model| !model.trim().is_empty() && model.len() <= 300)
+            .map(str::to_string).take(100).collect::<Vec<_>>();
+        sanitized.push(json!({
+            "id":id,"name":name,"baseUrl":base_url,"apiType":api_type,
+            "enabled":object.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+            "models":models,"defaultModel":default_model,"encryptedKey":encrypted_key
+        }));
+    }
+    let root = super::project_root()?;
+    let path = root.join("config").join("assistant-providers.json");
+    fs::create_dir_all(path.parent().unwrap()).map_err(|error| format!("创建 AI 助手配置目录失败：{error}"))?;
+    let temporary = path.with_extension(format!("{}.tmp",std::process::id()));
+    let text = serde_json::to_string_pretty(&sanitized).map_err(|error| format!("序列化 AI 助手配置失败：{error}"))?;
+    let result = (|| -> std::io::Result<()> {
+        let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&temporary)?;
+        file.write_all(text.as_bytes())?; file.sync_all()?; drop(file);
+        for attempt in 0..5 {
+            match fs::rename(&temporary,&path) {
+                Ok(()) => return Ok(()),
+                Err(error) if attempt < 4 && error.kind() == std::io::ErrorKind::PermissionDenied => std::thread::sleep(Duration::from_millis(10)),
+                Err(error) => return Err(error),
+            }
+        }
+        unreachable!()
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result.map_err(|error| format!("保存 AI 助手共享配置失败：{error}"))?;
+    Ok(sanitized.len())
 }
 
 #[derive(Deserialize)]

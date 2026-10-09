@@ -39,7 +39,7 @@ from .config import (
 )
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
-from .prompt_optimizer import optimize_local_prompt
+from .prompt_optimizer import optimize_preferred_prompt
 from .thumbnails import video_thumbnail
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -160,9 +160,9 @@ def status() -> dict:
 
 @app.post("/api/optimize-prompt")
 async def optimize_prompt(request: dict) -> dict:
-    """在进入生成队列前，使用工作台同款本地 Qwen 编译 H3 提示词。"""
+    """优先使用工作台 AI 助手，未配置时才使用本地 Qwen 编译 H3 提示词。"""
     try:
-        return await asyncio.to_thread(optimize_local_prompt, request)
+        return await asyncio.to_thread(optimize_preferred_prompt, request)
     except (ValueError, RuntimeError, TimeoutError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

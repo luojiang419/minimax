@@ -2575,6 +2575,7 @@ fn main() {
             assistant::optimize_local_qwen_prompt,
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
+            assistant::save_assistant_providers,
             open_work_video_path,
             list_local_works,
             delete_unified_work,

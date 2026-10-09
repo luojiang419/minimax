@@ -11,12 +11,15 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+import ctypes
 from contextlib import contextmanager
+from ctypes import wintypes
 from pathlib import Path
 from threading import Lock
 from typing import Callable, Iterator
 
 from .clone_aux_runtime import cleanup_llama_archives, prepare_auxiliary
+from .config import ASSISTANT_PROVIDERS_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
@@ -25,6 +28,137 @@ H3_PROMPT_MAX_CHARS = 7000
 _LOCAL_QWEN_LOCK = Lock()
 
 Completion = Callable[[str, dict, bool], str]
+
+
+class _DataBlob(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+
+
+def _decrypt_assistant_key(encrypted: str) -> str:
+    if not encrypted:
+        return ""
+    if os.name != "nt":
+        raise RuntimeError("AI 助手 API Key 只能由保存它的 Windows 账户解密")
+    try:
+        source = bytes.fromhex(encrypted)
+    except ValueError as exc:
+        raise ValueError("AI 助手 API Key 密文无效") from exc
+    buffer = (ctypes.c_ubyte * len(source)).from_buffer_copy(source)
+    input_blob = _DataBlob(len(source), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_ubyte)))
+    output_blob = _DataBlob()
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    ok = crypt32.CryptUnprotectData(ctypes.byref(input_blob), None, None, None, None, 1, ctypes.byref(output_blob))
+    if not ok:
+        raise RuntimeError("无法使用当前 Windows 账户读取 AI 助手 API Key，请在工作台重新保存配置")
+    try:
+        return ctypes.string_at(output_blob.pbData, output_blob.cbData).decode("utf-8")
+    finally:
+        kernel32.LocalFree(output_blob.pbData)
+
+
+def load_assistant_providers(path: Path = ASSISTANT_PROVIDERS_FILE) -> list[dict]:
+    for attempt in range(3):
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return []
+        except (OSError, json.JSONDecodeError) as exc:
+            if attempt == 2:
+                raise ValueError("AI 助手共享配置读取失败，请在工作台重新保存") from exc
+            time.sleep(0.05)
+    if not isinstance(value, list) or len(value) > 20:
+        raise ValueError("AI 助手共享配置无效")
+    providers = []
+    for item in value:
+        if not isinstance(item, dict) or "apiKey" in item:
+            raise ValueError("AI 助手共享配置包含无效或明文密钥字段")
+        base_url = item.get("baseUrl")
+        model = item.get("defaultModel")
+        if item.get("enabled", True) is False:
+            continue
+        if not isinstance(base_url, str) or not base_url.strip() or not isinstance(model, str) or not model.strip():
+            continue
+        providers.append({
+            "id": str(item.get("id") or "")[:100],
+            "name": str(item.get("name") or model)[:100],
+            "baseUrl": base_url.strip(),
+            "apiType": str(item.get("apiType") or "OpenAI Chat Completions API")[:100],
+            "defaultModel": model.strip()[:300],
+            "encryptedKey": str(item.get("encryptedKey") or "")[:8192],
+        })
+    return providers
+
+
+def _normalize_provider_base_url(raw: str) -> str:
+    value = raw.strip().rstrip("/")
+    if not value:
+        raise ValueError("AI 助手服务地址为空")
+    if not value.lower().startswith(("http://", "https://")):
+        value = f"http://{value}"
+    for suffix in ("/responses", "/chat/completions", "/models"):
+        if value.lower().endswith(suffix):
+            value = value[:-len(suffix)]
+            break
+    if not value.lower().endswith("/v1"):
+        value += "/v1"
+    return value
+
+
+def _responses_body(chat_body: dict, model: str) -> dict:
+    messages = chat_body.get("messages", [])
+    system = next((message.get("content", "") for message in messages if message.get("role") == "system"), "")
+    user = next((message.get("content", "") for message in messages if message.get("role") == "user"), "")
+    if isinstance(user, str):
+        input_value: object = user
+    else:
+        content = []
+        for item in user if isinstance(user, list) else []:
+            if item.get("type") == "text":
+                content.append({"type": "input_text", "text": item.get("text", "")})
+            elif item.get("type") == "image_url":
+                content.append({"type": "input_image", "image_url": item.get("image_url", {}).get("url", "")})
+        input_value = [{"role": "user", "content": content}]
+    return {"model": model, "instructions": system, "input": input_value}
+
+
+def _provider_completion(provider: dict, api_key: str) -> Completion:
+    responses = provider["apiType"] == "OpenAI Responses API"
+    endpoint = f"{_normalize_provider_base_url(provider['baseUrl'])}/{'responses' if responses else 'chat/completions'}"
+
+    def complete(_stage: str, body: dict, _multimodal: bool) -> str:
+        request_body = _responses_body(body, provider["defaultModel"]) if responses else {**body, "model": provider["defaultModel"]}
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if api_key.strip():
+            headers["Authorization"] = f"Bearer {api_key.strip()}"
+        request = urllib.request.Request(endpoint, data=json.dumps(request_body, ensure_ascii=False).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                value = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = json.loads(exc.read().decode("utf-8")).get("error", {}).get("message")
+            except Exception:
+                detail = None
+            raise RuntimeError(f"AI 助手接口返回 HTTP {exc.code}{f'：{detail}' if detail else ''}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError("AI 助手接口连接失败或超时") from exc
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("AI 助手接口返回了无效 JSON") from exc
+        if responses:
+            text = "\n".join(
+                content.get("text", "")
+                for output in value.get("output", []) if isinstance(output, dict)
+                for content in output.get("content", []) if isinstance(content, dict) and content.get("type") == "output_text"
+            )
+        else:
+            content = value.get("choices", [{}])[0].get("message", {}).get("content", "")
+            text = content if isinstance(content, str) else "\n".join(item.get("text", "") for item in content if isinstance(item, dict))
+        if not text.strip():
+            raise RuntimeError("AI 助手接口没有返回可用文本")
+        return text.strip()
+    return complete
 
 
 def is_h3_prompt(text: str) -> bool:
@@ -587,3 +721,29 @@ def optimize_local_prompt(request: dict) -> dict:
     with _LOCAL_QWEN_LOCK:
         with _local_qwen_server() as base:
             return optimize_prompt(prepared, _local_completion(base))
+
+
+def optimize_preferred_prompt(request: dict) -> dict:
+    prepared = dict(request)
+    prepared.setdefault("prompt", "")
+    prepared.setdefault("assets", "")
+    prepared.setdefault("images", [])
+    prepared.setdefault("videoFrames", [])
+    prepared.setdefault("manifest", [])
+    _validate_request(prepared)
+    providers = load_assistant_providers()
+    if not providers:
+        result = optimize_local_prompt(prepared)
+        return {**result, "optimizer": {"source": "local_qwen", "name": "本地 Qwen", "model": "Qwen3-VL-4B-Q4_K_M"}}
+
+    failures = []
+    for provider in providers:
+        try:
+            api_key = _decrypt_assistant_key(provider["encryptedKey"])
+            result = optimize_prompt(prepared, _provider_completion(provider, api_key))
+            return {**result, "optimizer": {
+                "source": "assistant", "id": provider["id"], "name": provider["name"], "model": provider["defaultModel"],
+            }}
+        except Exception as exc:
+            failures.append(f"{provider['name']}：{exc}")
+    raise RuntimeError("已配置 AI 助手，但所有启用接口均优化失败；按设置未回退本地 Qwen。" + "；".join(failures))

@@ -48,6 +48,7 @@ LOG_DIR = ROOT_DIR / "logs"
 RUNTIME_DIR = OUTPUT_DIR / "runtime"
 COMFY_INPUT_DIR = _path_env("MINIMAX_COMFY_INPUT_DIR", COMFY_DIR / "input")
 CONTROL_PANEL_SETTINGS_FILE = ROOT_DIR / "config" / "control-panel-settings.json"
+ASSISTANT_PROVIDERS_FILE = ROOT_DIR / "config" / "assistant-providers.json"
 
 COMFY_HOST = _string_env("MINIMAX_COMFY_HOST", "127.0.0.1")
 COMFY_PORT = _port_env("MINIMAX_COMFY_PORT", 8188)

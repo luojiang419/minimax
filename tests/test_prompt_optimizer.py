@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import unittest
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.prompt_optimizer import optimize_local_prompt, optimize_prompt
+from app.prompt_optimizer import load_assistant_providers, optimize_local_prompt, optimize_preferred_prompt, optimize_prompt
 from app.server import app
 
 
@@ -213,7 +215,7 @@ class PromptOptimizerApiTests(unittest.TestCase):
     def test_endpoint_returns_compiled_result(self) -> None:
         client = TestClient(app)
         expected = {"prompt": KEYFRAME_PROMPT, "plan": {}}
-        with patch("app.server.optimize_local_prompt", return_value=expected) as optimize:
+        with patch("app.server.optimize_preferred_prompt", return_value=expected) as optimize:
             response = client.post("/api/optimize-prompt", json={"prompt": "猫走路"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), expected)
@@ -221,10 +223,73 @@ class PromptOptimizerApiTests(unittest.TestCase):
 
     def test_endpoint_keeps_model_error_readable(self) -> None:
         client = TestClient(app)
-        with patch("app.server.optimize_local_prompt", side_effect=ValueError("质检未通过")):
+        with patch("app.server.optimize_preferred_prompt", side_effect=ValueError("质检未通过")):
             response = client.post("/api/optimize-prompt", json={"prompt": "猫走路"})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"], "质检未通过")
+
+
+class AssistantPriorityTests(unittest.TestCase):
+    request = {
+        "prompt": "猫走路", "mode": "keyframes", "duration": 5, "assets": "",
+        "images": [], "videoFrames": [], "manifest": [],
+    }
+    provider = {
+        "id": "assistant-1", "name": "主要 API", "baseUrl": "https://api.example.com/v1",
+        "apiType": "OpenAI Responses API", "defaultModel": "vision-model", "encryptedKey": "00",
+    }
+
+    def test_configured_assistant_is_used_before_local_qwen(self) -> None:
+        with patch("app.prompt_optimizer.load_assistant_providers", return_value=[self.provider]), patch(
+            "app.prompt_optimizer._decrypt_assistant_key", return_value="secret"
+        ), patch("app.prompt_optimizer._provider_completion", return_value=object()) as provider_completion, patch(
+            "app.prompt_optimizer.optimize_prompt", return_value={"prompt": KEYFRAME_PROMPT, "plan": {}}
+        ) as optimize, patch("app.prompt_optimizer.optimize_local_prompt") as local:
+            result = optimize_preferred_prompt(self.request)
+        provider_completion.assert_called_once_with(self.provider, "secret")
+        optimize.assert_called_once()
+        local.assert_not_called()
+        self.assertEqual(result["optimizer"]["source"], "assistant")
+        self.assertEqual(result["optimizer"]["model"], "vision-model")
+
+    def test_configured_assistant_failure_does_not_fall_back_to_qwen(self) -> None:
+        with patch("app.prompt_optimizer.load_assistant_providers", return_value=[self.provider]), patch(
+            "app.prompt_optimizer._decrypt_assistant_key", return_value="secret"
+        ), patch("app.prompt_optimizer._provider_completion", return_value=object()), patch(
+            "app.prompt_optimizer.optimize_prompt", side_effect=RuntimeError("接口失败")
+        ), patch("app.prompt_optimizer.optimize_local_prompt") as local:
+            with self.assertRaisesRegex(RuntimeError, "未回退本地 Qwen"):
+                optimize_preferred_prompt(self.request)
+        local.assert_not_called()
+
+    def test_multiple_assistants_follow_saved_order(self) -> None:
+        backup = {**self.provider, "id": "assistant-2", "name": "备用 API", "defaultModel": "backup-model"}
+        with patch("app.prompt_optimizer.load_assistant_providers", return_value=[self.provider, backup]), patch(
+            "app.prompt_optimizer._decrypt_assistant_key", return_value="secret"
+        ), patch("app.prompt_optimizer._provider_completion", side_effect=["first", "second"]), patch(
+            "app.prompt_optimizer.optimize_prompt",
+            side_effect=[RuntimeError("主要接口失败"), {"prompt": KEYFRAME_PROMPT, "plan": {}}],
+        ) as optimize, patch("app.prompt_optimizer.optimize_local_prompt") as local:
+            result = optimize_preferred_prompt(self.request)
+        self.assertEqual(optimize.call_count, 2)
+        local.assert_not_called()
+        self.assertEqual(result["optimizer"]["name"], "备用 API")
+        self.assertEqual(result["optimizer"]["model"], "backup-model")
+
+    def test_no_enabled_assistant_uses_local_qwen(self) -> None:
+        with patch("app.prompt_optimizer.load_assistant_providers", return_value=[]), patch(
+            "app.prompt_optimizer.optimize_local_prompt", return_value={"prompt": KEYFRAME_PROMPT, "plan": {}}
+        ) as local:
+            result = optimize_preferred_prompt(self.request)
+        local.assert_called_once()
+        self.assertEqual(result["optimizer"]["source"], "local_qwen")
+
+    def test_shared_provider_file_rejects_plaintext_key(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "providers.json"
+            path.write_text('[{"baseUrl":"https://api.example.com","defaultModel":"m","apiKey":"secret"}]', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "明文密钥"):
+                load_assistant_providers(path)
 
 
 class WebPromptOptimizerStaticTests(unittest.TestCase):
@@ -240,6 +305,8 @@ class WebPromptOptimizerStaticTests(unittest.TestCase):
         self.assertIn("if (submitInFlight) return", script)
         self.assertIn("compiled.fingerprint !== promptCompileFingerprint()", script)
         self.assertIn("item.user_brief || item.prompt", script)
+        self.assertIn('compiled.optimizer?.source === "assistant"', script)
+        self.assertIn("AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}", script)
         self.assertIn('id="promptOptimizeState"', html)
         self.assertIn('id="compiledPrompt" hidden', html)
 

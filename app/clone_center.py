@@ -231,7 +231,7 @@ def _gpu_memory_total_gb():
 
 
 def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
-    """Keep long depth-controlled clips inside the validated 16GB temporal budget."""
+    """Keep long clone clips as close as possible to the validated 16GB temporal budget."""
     if gpu_memory_gb is None or gpu_memory_gb > LOW_VRAM_GPU_LIMIT_GB:
         return resolution
     if (resolution in LOW_VRAM_VERIFIED_DEPTH_PROFILES
@@ -242,14 +242,21 @@ def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
     if temporal_pixels <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS:
         return resolution
 
-    candidates = [
+    same_aspect = [
         (name, candidate_width * candidate_height)
         for name, (candidate_width, candidate_height) in RESOLUTION_PRESETS.items()
         if _preset_aspect(name)[0] == _preset_aspect(resolution)[0]
-        and candidate_width * candidate_height * duration_to_frame_length(duration)
-        <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS
     ]
-    return max(candidates, key=lambda item: item[1])[0] if candidates else resolution
+    candidates = [
+        item for item in same_aspect
+        if item[1] * duration_to_frame_length(duration) <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS
+    ]
+    if candidates:
+        return max(candidates, key=lambda item: item[1])[0]
+    # Clips close to the 15-second upper bound can exceed the empirical budget
+    # even at the smallest supported preset. Returning the original large preset
+    # guarantees another OOM; use the smallest matching aspect as the safest retry.
+    return min(same_aspect, key=lambda item: item[1])[0] if same_aspect else resolution
 
 
 def probe(path):
@@ -665,9 +672,11 @@ class CloneManager:
             matched_resolution, matched_aspect = _closest_clone_resolution(
                 source.get("width", 0), source.get("height", 0), request.resolution
             )
-        compatible_resolution = (
-            _compatible_clone_resolution(matched_resolution, request.duration, _gpu_memory_total_gb())
-            if context["mode"] != "source_video" else matched_resolution
+        # Ref2VA source-video references still scale temporal attention memory with
+        # resolution and clip length. Keep every clone mode inside the same
+        # verified 16 GB budget, even when ControlNet itself is disabled.
+        compatible_resolution = _compatible_clone_resolution(
+            matched_resolution, request.duration, _gpu_memory_total_gb()
         )
         p["resolution"] = compatible_resolution
         if compatible_resolution != request.resolution:
@@ -679,7 +688,7 @@ class CloneManager:
                 )
             if compatible_resolution != matched_resolution:
                 adjustments.append(
-                    f"检测到 {request.duration:.1f} 秒深度复刻在 16GB 显存上的采样峰值风险，"
+                    f"检测到 {request.duration:.1f} 秒复刻在 16GB 显存上的采样峰值风险，"
                     f"已调整为 {compatible_resolution}，保留原始时长"
                 )
             p["resolution_adjustment"] = "；".join(adjustments)

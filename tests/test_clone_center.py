@@ -526,6 +526,25 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(p["resolution"], "0.2MP 3:4 - 384x512")
         self.assertIn("保留原始时长", p["resolution_adjustment"])
 
+    def test_long_direct_source_clone_uses_low_vram_resolution(self):
+        source_id = "d" * 32
+        self.manager.folder(source_id).mkdir()
+        (self.manager.folder(source_id) / "asset.json").write_text(json.dumps({
+            "id": source_id, "kind": "video", "file": "source.mp4", "duration": 20,
+            "width": 1024, "height": 768, "rotation": 0,
+        }))
+        request = {
+            **copy.deepcopy(self.payload), "reference_mode": "source_video",
+            "source_id": source_id, "start": 0, "end": 13.6666666667,
+            "depth_mode": "portrait", "resolution": "0.4MP 4:3 - 768x576",
+        }
+        request.pop("depth_id")
+        with patch("app.clone_center._gpu_memory_total_gb", return_value=16.0):
+            self.manager.validate_generation(request)
+        self.assertEqual(request["requested_resolution"], "0.4MP 4:3 - 768x576")
+        self.assertEqual(request["resolution"], "0.2MP 4:3 - 512x384")
+        self.assertIn("13.7 秒复刻", request["resolution_adjustment"])
+
     def test_source_aspect_matches_named_h3_ratio_without_exact_pixel_match(self):
         cases = [
             (1920, 1080, "0.2MP 16:9 - 608x352"),

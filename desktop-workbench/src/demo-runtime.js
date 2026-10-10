@@ -369,8 +369,7 @@ function sendCloneState() {
 }
 async function submitCloneCloud(request) {
   request = {...request, upscale:false};
-  const referenceType = runtime.settings?.cloud_clone_reference_type || 'source';
-  if (request.reference_type !== referenceType) throw new Error('视频参考类型已变化，请重新规划后提交');
+  const referenceType = request.reference_type || (runtime.settings?.cloud_clone_reference_type || 'source');
   const files = [];
   const imageIds = (request.people || []).flatMap(person => person.images || []);
   for (const person of request.people || []) {
@@ -385,7 +384,9 @@ async function submitCloneCloud(request) {
   if (referenceType === 'depth') {
     const plan = request.cloud_plan;
     if (plan?.schema !== 'clone.cloud-depth/v2' || plan.reference_type !== 'depth' ||
-        plan.depth_id !== request.depth_id || plan.background_image_id !== request.background_image_id ||
+        plan.depth_id !== (request.depth_id || null) || (plan.reference_mode || 'extracted_depth') !== (request.reference_mode || 'extracted_depth') ||
+        (plan.source_id ?? null) !== (request.source_id ?? null) || (plan.start ?? null) !== (request.start ?? null) || (plan.end ?? null) !== (request.end ?? null) ||
+        plan.background_image_id !== request.background_image_id ||
         plan.scene_text !== request.scene_text || plan.source_prompt !== (request.manual_prompt ? request.prompt : '') ||
         JSON.stringify(plan.supplement || null) !== JSON.stringify(request.supplement || null) ||
         JSON.stringify(plan.people_image_ids) !== JSON.stringify(imageIds)) {
@@ -395,13 +396,17 @@ async function submitCloneCloud(request) {
     if (!scene.ok) throw new Error('无法读取背景场景图');
     const sceneBlob = await scene.blob();
     files.push({file:new File([sceneBlob], 'cloud-scene.png', {type:sceneBlob.type || 'image/png'}),video:false,audio:false});
-    const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/cloud-depth`);
+    const response = request.reference_mode === 'depth_video'
+      ? await fetch(`${API}/api/clone/assets/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}&cloud=true`)
+      : await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/cloud-depth`);
     if (!response.ok) throw new Error((await response.text()) || '深度视频读取失败');
     files.push({file:new File([await response.blob()], 'clone-depth.mp4', {type:'video/mp4'}),video:true,audio:false});
     prompt = plan.prompt;
   } else {
-    const response = await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
-    if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频，请先完成深度提取');
+    const response = request.reference_mode === 'source_video'
+      ? await fetch(`${API}/api/clone/assets/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}&cloud=true`)
+      : await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
+    if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频');
     files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
     prompt = request.manual_prompt ? request.prompt.trim() : cloudSourcePrompt(request.people || [], request.duration, request.output_duration);
     if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;

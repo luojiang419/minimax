@@ -35,7 +35,8 @@ def compile_depth_plan(request: dict, qwen: dict, duration: float) -> dict:
     definitions.append(
         "<Video 1> is a grayscale depth visualization of the selected action. Use its visible motion, composition and spatial cues as a video reference; do not render gray depth shading as the final colors. This cloud reference is not a ControlNet depth input."
     )
-    bindings.append({"tag": "<Video 1>", "role": "深度视频：动作与空间线索", "asset_id": request["depth_id"]})
+    reference_id = request.get("depth_id") or request.get("source_id")
+    bindings.append({"tag": "<Video 1>", "role": "深度视频：动作与空间线索", "asset_id": reference_id})
     prompt = "\n".join([
         "subject_definitions", *definitions, "", "summary",
         f"[video editing] Render a full-color {output_duration}-second video with exactly {len(people)} target person(s). Retiming from the {duration:.2f}-second depth reference should preserve the order of visible actions. The scene is: {scene}",
@@ -50,7 +51,9 @@ def compile_depth_plan(request: dict, qwen: dict, duration: float) -> dict:
     if len(prompt) > 7000:
         raise ValueError("规划后的提示词超过云端7000字符限制")
     return {
-        "schema": SCHEMA, "reference_type": "depth", "depth_id": request["depth_id"],
+        "schema": SCHEMA, "reference_type": "depth", "depth_id": request.get("depth_id"),
+        "reference_mode": request.get("reference_mode", "extracted_depth"),
+        "source_id": request.get("source_id"), "start": request.get("start"), "end": request.get("end"),
         "background_image_id": request["background_image_id"],
         "people_image_ids": [item["asset_id"] for item in bindings if item["role"].startswith("人物")],
         "scene_text": request["scene_text"],

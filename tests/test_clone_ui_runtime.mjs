@@ -445,6 +445,24 @@ test("云端默认原视频，专业深度模式要求背景图片和场景说�
   assert.equal(vm.runInContext('payload().background_image_id',ui.context),'d');
 });
 
+test("已有深度视频与原视频直传均可跳过深度提取直接生成", async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'a',depthId:null,depth:false,mode:'single',duration:8,start:1,end:7,people:[{position:'中间',images:[{id:'c'}]}]})", ui.context);
+  const select = ui.elements.get('referenceMode');
+  select.value = 'source_video';
+  select.onchange();
+  assert.equal(ui.elements.get('depthExtractionOptions').hidden, true);
+  assert.equal(ui.elements.get('depthTab').hidden, true);
+  assert.equal(ui.elements.get('generate').disabled, false);
+  assert.equal(vm.runInContext('JSON.stringify({reference_mode:payload().reference_mode,source_id:payload().source_id,start:payload().start,end:payload().end})', ui.context),
+    '{"reference_mode":"source_video","source_id":"a","start":1,"end":7}');
+  select.value = 'depth_video';
+  select.onchange();
+  assert.equal(ui.elements.get('generate').disabled, false);
+  assert.match(ui.elements.get('referenceModeHint').textContent, /直接作为深度控制输入/);
+});
+
 test("克隆中心右上角随工作台余额与引擎状态更新", async () => {
   const ui = boot();
   const badge = ui.elements.get("cloudPoints");

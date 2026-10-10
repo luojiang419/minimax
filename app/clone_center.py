@@ -45,6 +45,7 @@ FINAL = {"done", "error", "canceled"}
 LOGGER = logging.getLogger(__name__)
 CLONE_RESOLUTIONS = tuple(RESOLUTION_PRESETS)
 DEFAULT_CLONE_SETTINGS = {
+    "reference_mode": "extracted_depth",
     "depth_mode": "portrait",
     "depth_model": "small",
     "resolution": "0.2MP 16:9 - 608x352",
@@ -67,6 +68,7 @@ DEPTH_CONTROL_RANGES = {
     "far_point": (0, 99), "near_point": (1, 100), "midtone": (-100, 100),
     "contrast": (0, 300), "brightness": (-100, 100), "smooth": (0, 50),
 }
+REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video"}
 
 
 def validate_depth_controls(value):
@@ -118,7 +120,7 @@ def cloud_reference_clip(clip: Path) -> Path:
     """Cache a bounded H.264 copy of a lossless clone clip for cloud upload."""
     if clip.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
         return clip
-    output = clip.with_name("cloud-reference.mp4")
+    output = clip.with_name(f"{clip.stem}-cloud-reference.mp4")
     if output.is_file() and output.stat().st_mtime_ns >= clip.stat().st_mtime_ns \
             and output.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
         return output
@@ -149,6 +151,33 @@ def cloud_reference_clip(clip: Path) -> Path:
         finally:
             temporary.unlink(missing_ok=True)
     raise RuntimeError("云端参考视频转码后仍超过 12 MiB，请缩短参考片段")
+
+
+def asset_reference_clip(manager, asset_id, start, end, cloud=False):
+    """Create a reusable 24 FPS clip for cloud/direct-reference submission."""
+    asset = manager.asset(asset_id, "video")
+    start, end = validate_interval(start, end, asset["duration"])
+    key = f"reference-{round(start * 1000)}-{round(end * 1000)}.mp4"
+    output = manager.folder(asset_id) / key
+    source = manager.folder(asset_id) / asset["file"]
+    if not output.is_file() or output.stat().st_mtime_ns < source.stat().st_mtime_ns:
+        temporary = output.with_suffix(f".{uuid4().hex}.partial.mp4")
+        ffmpeg = find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg"
+        count = math.floor((end - start) * 24 + 1e-6)
+        try:
+            result = subprocess.run(
+                [ffmpeg, "-v", "error", "-y", "-ss", str(start), "-i", str(source),
+                 "-vf", "fps=24", "-frames:v", str(count), "-an", "-c:v", "libx264",
+                 "-crf", "0", str(temporary)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=600, creationflags=FLAGS,
+            )
+            if result.returncode != 0 or not temporary.is_file():
+                raise RuntimeError(result.stderr.strip()[-500:] or "参考视频裁切失败")
+            temporary.replace(output)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return cloud_reference_clip(output) if cloud else output
 
 
 def _preset_aspect(name):
@@ -314,12 +343,13 @@ def validate_supplement_plan(raw, supplement, people):
 
 def prompt_for(
     people, duration, depth_mode, observations=None,
-    scene_description="", motion_observations=None,
+    scene_description="", motion_observations=None, reference_mode="extracted_depth",
 ):
     from .clone_prompt_compiler import compile_prompt
 
     return compile_prompt(
         people, duration, depth_mode, observations, scene_description, motion_observations,
+        reference_mode=reference_mode,
     )["prompt"]
 
 
@@ -391,6 +421,64 @@ class CloneManager:
             )
             temp.replace(target)
 
+    def resolve_reference(self, payload):
+        """校验并规范化复刻视频来源，同时兼容未带模式的历史任务。"""
+        mode = payload.get("reference_mode", "extracted_depth")
+        if mode not in REFERENCE_MODES:
+            raise ValueError("视频参考方式无效")
+        payload["reference_mode"] = mode
+        if mode == "extracted_depth":
+            depth = self.get(payload.get("depth_id"))
+            if depth["kind"] != "depth" or depth["status"] != "done":
+                raise ValueError("深度视频尚未准备完成")
+            depth_request = depth.get("request", {})
+            return {
+                "mode": mode,
+                "depth": depth,
+                "duration": float(depth["result"]["duration"]),
+                "depth_mode": depth_request.get("depth_mode", "professional"),
+                "source_id": depth_request.get("source_id"),
+                "start": depth_request.get("start"),
+                "end": depth_request.get("end"),
+            }
+
+        asset = self.asset(payload.get("source_id"), "video")
+        start, end = validate_interval(
+            payload.get("start"), payload.get("end"), asset["duration"]
+        )
+        depth_mode = payload.get("depth_mode", "professional")
+        if depth_mode not in ("portrait", "professional"):
+            raise ValueError("深度模式无效")
+        payload.update(start=start, end=end, depth_mode=depth_mode)
+        payload.pop("depth_id", None)
+        return {
+            "mode": mode,
+            "depth": None,
+            "duration": end - start,
+            "depth_mode": depth_mode,
+            "source_id": asset["id"],
+            "start": start,
+            "end": end,
+        }
+
+    def trim_reference_clip(self, task_id, payload, destination, env=None):
+        context = self.resolve_reference(payload)
+        if context["mode"] == "extracted_depth":
+            source = self.folder(payload["depth_id"]) / "clip.mp4"
+            if source.resolve() != destination.resolve():
+                shutil.copy2(source, destination)
+            return context
+        asset = self.asset(context["source_id"], "video")
+        source = self.folder(asset["id"]) / asset["file"]
+        count = math.floor(context["duration"] * 24 + 1e-6)
+        ffmpeg = find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg"
+        self.run_command(task_id, [
+            ffmpeg, "-v", "error", "-y", "-ss", str(context["start"]),
+            "-i", str(source), "-vf", "fps=24", "-frames:v", str(count),
+            "-an", "-c:v", "libx264", "-crf", "0", str(destination),
+        ], env)
+        return context
+
     def canceled(self, id):
         return self.get(id)["status"] == "canceled"
 
@@ -441,9 +529,7 @@ class CloneManager:
             else:
                 payload.pop("person_mask_model", None)
         elif kind == "analyze":
-            d = self.get(payload.get("depth_id"))
-            if d["kind"] != "depth" or d["status"] != "done":
-                raise ValueError("请先完成深度视频提取")
+            self.resolve_reference(payload)
         elif kind == "generate":
             self.validate_generation(payload)
             if snapshot:
@@ -476,9 +562,8 @@ class CloneManager:
         return self.get(id)
 
     def validate_generation(self, p):
-        d = self.get(p.get("depth_id"))
-        if d["kind"] != "depth" or d["status"] != "done":
-            raise ValueError("深度视频尚未准备完成")
+        context = self.resolve_reference(p)
+        d = context["depth"]
         p.pop("requested_resolution", None)
         p.pop("resolution_adjustment", None)
         people = p.get("people")
@@ -502,15 +587,24 @@ class CloneManager:
         observations = []
         if p.get("analysis_id"):
             analysis = self.get(p["analysis_id"])
-            analyzed_depth_id = analysis["request"].get("depth_id") if analysis["kind"] == "analyze" else None
-            same_clip = analyzed_depth_id == p["depth_id"]
-            if analyzed_depth_id and not same_clip:
-                try:
-                    analyzed_depth = self.get(analyzed_depth_id)
-                except ValueError:
-                    analyzed_depth = None
-                same_clip = analyzed_depth is not None and d["request"].get("source_id") is not None and all(
-                    analyzed_depth["request"].get(key) == d["request"].get(key)
+            analyzed_request = analysis["request"] if analysis["kind"] == "analyze" else {}
+            analyzed_mode = analyzed_request.get("reference_mode", "extracted_depth")
+            same_clip = analyzed_mode == context["mode"]
+            if same_clip and context["mode"] == "extracted_depth":
+                analyzed_depth_id = analyzed_request.get("depth_id")
+                same_clip = analyzed_depth_id == p.get("depth_id")
+                if analyzed_depth_id and not same_clip:
+                    try:
+                        analyzed_depth = self.get(analyzed_depth_id)
+                    except ValueError:
+                        analyzed_depth = None
+                    same_clip = analyzed_depth is not None and d["request"].get("source_id") is not None and all(
+                        analyzed_depth["request"].get(key) == d["request"].get(key)
+                        for key in ("source_id", "start", "end")
+                    )
+            elif same_clip:
+                same_clip = all(
+                    analyzed_request.get(key) == p.get(key)
                     for key in ("source_id", "start", "end")
                 )
             if (
@@ -533,9 +627,10 @@ class CloneManager:
             p.get("prompt")
             or prompt_for(
                 people,
-                d["result"]["duration"],
-                d["request"]["depth_mode"],
+                context["duration"],
+                context["depth_mode"],
                 observations,
+                reference_mode=context["mode"],
             )
         ).strip()
         if supplement and not p["auto_prompt"]:
@@ -549,7 +644,7 @@ class CloneManager:
             {
                 "mode": "references",
                 "prompt": p["prompt"],
-                "duration": d["result"]["duration"],
+                "duration": context["duration"],
                 "resolution": p.get("resolution"),
                 "steps": p.get("steps", 12),
                 "seed": p.get("seed"),
@@ -558,8 +653,8 @@ class CloneManager:
         )
         matched_resolution = request.resolution
         matched_aspect = None
-        if d["request"].get("source_id"):
-            source = self.asset(d["request"]["source_id"], "video")
+        if context["source_id"]:
+            source = self.asset(context["source_id"], "video")
             if "rotation" not in source:
                 source_path = self.folder(source["id"]) / source["file"]
                 if source_path.is_file():
@@ -570,8 +665,9 @@ class CloneManager:
             matched_resolution, matched_aspect = _closest_clone_resolution(
                 source.get("width", 0), source.get("height", 0), request.resolution
             )
-        compatible_resolution = _compatible_clone_resolution(
-            matched_resolution, request.duration, _gpu_memory_total_gb()
+        compatible_resolution = (
+            _compatible_clone_resolution(matched_resolution, request.duration, _gpu_memory_total_gb())
+            if context["mode"] != "source_video" else matched_resolution
         )
         p["resolution"] = compatible_resolution
         if compatible_resolution != request.resolution:
@@ -760,7 +856,8 @@ class CloneManager:
                     emit=lambda percent, message: self.update(id, percent=percent, message=message),
                     canceled=lambda: self.canceled(id),
                 )
-                source = self.folder(p["depth_id"]) / "clip.mp4"
+                source = directory / "clip.mp4"
+                self.trim_reference_clip(id, p, source, env)
                 args = directory / "request.json"
                 args.write_text(
                     json.dumps(
@@ -786,7 +883,18 @@ class CloneManager:
                     ),
                 )
             else:
-                d = self.get(p["depth_id"])
+                context = self.resolve_reference(p)
+                d = context["depth"]
+                duration = context["duration"]
+                uses_depth = context["mode"] != "source_video"
+                reference_clip = (
+                    self.folder(p["depth_id"]) / "clip.mp4"
+                    if context["mode"] == "extracted_depth"
+                    else directory / "clip.mp4"
+                )
+                if context["mode"] != "extracted_depth":
+                    self.update(id, phase="prepare", message="正在裁切并对齐参考视频")
+                    self.trim_reference_clip(id, p, reference_clip, env)
                 paths = []
                 needs_qwen = (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
                 self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
@@ -799,18 +907,19 @@ class CloneManager:
                 if self.canceled(id):
                     return
                 self.update(id, diffusion_model=REFERENCE_DIFFUSION_MODEL)
-                from .clone_control_runtime import prepare_control
+                if uses_depth:
+                    from .clone_control_runtime import prepare_control
 
-                self.update(id, phase="prepare", message="正在核验深度结构控制模型")
-                prepare_control(ROOT_DIR)
-                self.jobs._comfy.ensure_running()
-                node_info = self.jobs._comfy._get_json(
-                    "/object_info/MiniMaxCloneDepthControlApply"
-                )
-                if "MiniMaxCloneDepthControlApply" not in node_info:
-                    raise RuntimeError(
-                        "深度结构控制节点已部署，请重启本机生成服务后重试"
+                    self.update(id, phase="prepare", message="正在核验深度结构控制模型")
+                    prepare_control(ROOT_DIR)
+                    self.jobs._comfy.ensure_running()
+                    node_info = self.jobs._comfy._get_json(
+                        "/object_info/MiniMaxCloneDepthControlApply"
                     )
+                    if "MiniMaxCloneDepthControlApply" not in node_info:
+                        raise RuntimeError(
+                            "深度结构控制节点已部署，请重启本机生成服务后重试"
+                        )
 
                 for person in p["people"]:
                     if p.get("_reuse_prompt"):
@@ -848,13 +957,11 @@ class CloneManager:
                             {
                                 "reference_images": images,
                                 "reference_groups": reference_groups,
-                                "motion_source": str(
-                                    self.folder(p["depth_id"]) / "clip.mp4"
-                                ),
+                                "motion_source": str(reference_clip),
                                 "scene_source": str(
-                                    self.folder(p["depth_id"]) / "clip.mp4"
+                                    reference_clip
                                 )
-                                if d["request"]["depth_mode"] == "professional"
+                                if context["depth_mode"] == "professional" and context["mode"] != "depth_video"
                                 else None,
                                 "directory": str(directory),
                                 "gpu_layers": 99,
@@ -903,11 +1010,12 @@ class CloneManager:
 
                     compiled = compile_prompt(
                         p["people"],
-                        d["result"]["duration"],
-                        d["request"]["depth_mode"],
+                        duration,
+                        context["depth_mode"],
                         observations,
                         appearance.get("scene_description", ""),
                         appearance.get("motion_observations", []),
+                        reference_mode=context["mode"],
                     )
                     p["prompt"] = compiled["prompt"]
                     (directory / "prompt-plan.json").write_text(
@@ -934,7 +1042,7 @@ class CloneManager:
                     plan = validate_supplement_plan(raw_plan, p["supplement"], p["people"])
                     (directory / "supplement-plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
                     if p.get("auto_prompt"):
-                        compiled = compile_prompt(p["people"], d["result"]["duration"], d["request"]["depth_mode"], observations, appearance.get("scene_description", ""), appearance.get("motion_observations", []), plan)
+                        compiled = compile_prompt(p["people"], duration, context["depth_mode"], observations, appearance.get("scene_description", ""), appearance.get("motion_observations", []), plan, reference_mode=context["mode"])
                         p["prompt"] = compiled["prompt"]
                         (directory / "prompt-plan.json").write_text(json.dumps(compiled, ensure_ascii=False, indent=2), encoding="utf-8")
                         self.update(id, prompt_schema=compiled["schema"])
@@ -952,13 +1060,13 @@ class CloneManager:
                         base = references / f"clone-{id}-{len(paths) + 1}"
                         target = _copy_h3_reference_image(Path(prepared), base)
                         paths.append("h3_refs/" + target.name)
-                depth_name = f"clone-{id}-depth.mp4"
+                reference_name = f"clone-{id}-{'depth' if uses_depth else 'source'}.mp4"
                 from .h3_workflow import duration_to_frame_length
 
                 width, height = RESOLUTION_PRESETS[
                     p.get("resolution", "0.2MP 16:9 - 608x352")
                 ]
-                depth_filter = (
+                reference_filter = (
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
                     "tpad=stop_mode=clone:stop_duration=1"
@@ -971,30 +1079,33 @@ class CloneManager:
                         "error",
                         "-y",
                         "-i",
-                        str(self.folder(p["depth_id"]) / "depth/depth-preview.mp4"),
+                        str(
+                            self.folder(p["depth_id"]) / "depth/depth-preview.mp4"
+                            if context["mode"] == "extracted_depth" else reference_clip
+                        ),
                         "-vf",
-                        depth_filter,
+                        reference_filter,
                         "-frames:v",
-                        str(duration_to_frame_length(d["result"]["duration"])),
+                        str(duration_to_frame_length(duration)),
                         "-an",
                         "-crf",
                         "0",
-                        str(references / depth_name),
+                        str(references / reference_name),
                     ],
                 )
-                videos = ["h3_refs/" + depth_name]
+                videos = ["h3_refs/" + reference_name]
                 data = self.archive(
                     {
                         "mode": "references",
                         "reference_model": "ref2va",
                         "prompt": p["prompt"],
-                        "duration": d["result"]["duration"],
+                        "duration": duration,
                         "resolution": p.get("resolution", "0.2MP 16:9 - 608x352"),
                         "steps": p.get("steps", 12),
                         "seed": p.get("seed"),
                         "reference_images": paths,
                         "reference_videos": videos,
-                        "depth_control": True,
+                        "depth_control": uses_depth,
                     }
                 )
                 if self.canceled(id):
@@ -1034,7 +1145,7 @@ class CloneManager:
                         "-i",
                         str(raw),
                         "-t",
-                        str(d["result"]["duration"]),
+                        str(duration),
                         "-map",
                         "0:v",
                         "-map",
@@ -1183,6 +1294,8 @@ def install_routes(app, jobs, archive):
                 pass
         if settings["depth_model"] not in DEPTH_MODELS:
             settings["depth_model"] = "small"
+        if settings["reference_mode"] not in REFERENCE_MODES:
+            settings["reference_mode"] = "extracted_depth"
         files["depth"] = ROOT_DIR / "models/clone/depth" / DEPTH_MODELS[settings["depth_model"]]["file"]
         return {
             "models": {k: p.is_file() for k, p in files.items()},
@@ -1201,7 +1314,8 @@ def install_routes(app, jobs, archive):
     @router.post("/settings")
     def settings(data: dict):
         if (
-            data.get("depth_mode") not in ("portrait", "professional")
+            data.get("reference_mode", "extracted_depth") not in REFERENCE_MODES
+            or data.get("depth_mode") not in ("portrait", "professional")
             or data.get("depth_model", "small") not in DEPTH_MODELS
             or data.get("resolution") not in CLONE_RESOLUTIONS
             or not isinstance(data.get("upscale"), bool)
@@ -1215,6 +1329,7 @@ def install_routes(app, jobs, archive):
         manager.settings_path.write_text(
             json.dumps(
                 {
+                    "reference_mode": data.get("reference_mode", "extracted_depth"),
                     "depth_mode": data["depth_mode"],
                     "depth_model": data.get("depth_model", "small"),
                     "resolution": data["resolution"],
@@ -1284,15 +1399,23 @@ def install_routes(app, jobs, archive):
         a = action(lambda: manager.asset(id))
         return FileResponse(manager.folder(id) / a["file"])
 
+    @router.get("/assets/{id}/clip")
+    def asset_clip(id: str, start: float, end: float, cloud: bool = False):
+        try:
+            clip = asset_reference_clip(manager, id, start, end, cloud)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise HTTPException(400, str(error)) from error
+        return FileResponse(clip, media_type="video/mp4")
+
     @router.post("/cloud-plan")
     def cloud_plan(request: dict):
         from .clone_cloud_plan import compile_depth_plan, validate_manual_picture_labels
 
         if request.get("reference_type") != "depth":
             raise HTTPException(400, "仅深度视频专业模式需要 Qwen 引用规划")
-        depth = action(lambda: manager.get(request.get("depth_id")))
-        if depth["kind"] != "depth" or depth["status"] != "done":
-            raise HTTPException(400, "深度视频尚未准备完成")
+        context = action(lambda: manager.resolve_reference(request))
+        if context["mode"] == "source_video":
+            raise HTTPException(400, "原视频直传模式不需要深度场景规划")
         people = request.get("people")
         if not isinstance(people, list) or not 1 <= len(people) <= 9:
             raise HTTPException(400, "请配置1–9位人物")
@@ -1324,7 +1447,7 @@ def install_routes(app, jobs, archive):
         bindings = [{"label": f"人物图 {index}", "asset_id": asset_id}
                     for index, asset_id in enumerate(image_ids, 1)]
         bindings.extend([{"label": "场景图A", "asset_id": background["id"]},
-                         {"label": "深度视频", "asset_id": request["depth_id"]}])
+                         {"label": "深度视频", "asset_id": request.get("depth_id") or request.get("source_id")}])
         with tempfile.TemporaryDirectory(prefix="cloud-plan-", dir=manager.root) as temporary:
             input_path = Path(temporary) / "request.json"
             input_path.write_text(json.dumps({
@@ -1357,7 +1480,7 @@ def install_routes(app, jobs, archive):
                 raise HTTPException(502, "Qwen引用规划失败：" + str(parsed.get("error", "未知错误"))[:300])
         if process.returncode or not isinstance(result, dict):
             raise HTTPException(502, "Qwen未能返回有效的引用规划")
-        return action(lambda: compile_depth_plan(request, result, depth["result"]["duration"]))
+        return action(lambda: compile_depth_plan(request, result, context["duration"]))
 
     @router.get("/tasks")
     def tasks():
@@ -1409,9 +1532,16 @@ def install_routes(app, jobs, archive):
     @router.get("/tasks/{id}/source")
     def source_media(id: str, cloud: bool = False):
         t = action(lambda: manager.get(id))
-        if t["kind"] != "depth" or t["status"] != "done":
+        if t["kind"] not in {"depth", "generate"} or t["status"] != "done":
             raise HTTPException(404, "裁剪参考视频未生成")
-        clip = manager.folder(id) / "clip.mp4"
+        if t["kind"] == "depth":
+            clip = manager.folder(id) / "clip.mp4"
+        elif (manager.folder(id) / "clip.mp4").is_file():
+            clip = manager.folder(id) / "clip.mp4"
+        elif t["request"].get("depth_id"):
+            clip = manager.folder(t["request"]["depth_id"]) / "clip.mp4"
+        else:
+            raise HTTPException(404, "裁剪参考视频已不存在")
         if cloud:
             try:
                 clip = cloud_reference_clip(clip)

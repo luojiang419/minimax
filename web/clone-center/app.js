@@ -64,6 +64,7 @@ const API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('
   ? location.origin
   : "http://127.0.0.1:7860";
 let generationEngine = 'local';
+let referenceModeExplicit = false;
 const isCloudEngine = () => generationEngine === 'compshare_h3' || generationEngine === 'platform_h3';
 let cloudReferenceType = 'source';
 let cloudJobs = [];
@@ -73,7 +74,8 @@ const upscalePending = new Map();
 const compareExportPending = new Map();
 function syncEngineControls() {
   const cloud = isCloudEngine();
-  $('cloudDepthOptions').hidden = !cloud || cloudReferenceType !== 'depth';
+  const usesDepth = $('referenceMode')?.value !== 'source_video';
+  $('cloudDepthOptions').hidden = !cloud || !usesDepth;
   const toggle = $('parametersToggle');
   toggle.disabled = false;
   toggle.title = '';
@@ -87,6 +89,8 @@ window.addEventListener('message', event => {
   if (data.type === 'cloud-h3-state') {
     generationEngine = data.engine;
     cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
+    if (isCloudEngine() && !referenceModeExplicit)
+      $('referenceMode').value = cloudReferenceType === 'depth' ? 'extracted_depth' : 'source_video';
     cloudJobs = data.jobs || [];
     upscaleStates = new Map((data.upscales || []).map(record => [record.sourceId, record]));
     $('steps').disabled = generationEngine !== 'local';
@@ -216,7 +220,18 @@ const validRange = () =>
   state.duration > 0 &&
   state.end - state.start >= 2 &&
   state.end - state.start <= 15.001;
-const cloudDepthSelected = () => isCloudEngine() && cloudReferenceType === 'depth';
+const referenceMode = () => $('referenceMode').value;
+const usesDepthReference = () => referenceMode() !== 'source_video';
+const referenceReady = () => referenceMode() !== 'extracted_depth' || state.depth;
+const cloudDepthSelected = () => isCloudEngine() && usesDepthReference();
+function referenceFields() {
+  return referenceMode() === 'extracted_depth'
+    ? { reference_mode: 'extracted_depth', depth_id: state.depthId }
+    : {
+        reference_mode: referenceMode(), source_id: state.sourceId,
+        start: state.start, end: state.end, depth_mode: $('depthMode').value,
+      };
+}
 const CLOUD_DRAFT_KEY = 'clone-center.cloud-depth-draft.v2';
 function persistCloudDraft() {
   try { localStorage.setItem(CLOUD_DRAFT_KEY, JSON.stringify({backgroundImage:state.backgroundImage,sceneText:$('sceneText').value})); }
@@ -327,12 +342,25 @@ function invalidate() {
   renderPeople();
   progress(
     "区间配置已更新",
-    "请重新提取当前区间的深度视频，已入队任务不受影响。",
+    referenceMode() === 'extracted_depth'
+      ? "请重新提取当前区间的深度视频，已入队任务不受影响。"
+      : "当前参考区间已更新，可直接配置人物并生成。",
     0,
   );
 }
 function update() {
   const length = state.end - state.start;
+  const directReference = referenceMode() !== 'extracted_depth';
+  $('depthExtractionOptions').hidden = directReference;
+  $('depthTab').hidden = directReference;
+  $('referenceModeHint').textContent = referenceMode() === 'depth_video'
+    ? '当前视频会直接作为深度控制输入，不下载或运行深度提取模型。'
+    : referenceMode() === 'source_video'
+      ? '当前视频会作为 Ref2VA 动作参考，不启用深度结构控制。'
+      : '从当前视频提取深度，动作与空间结构控制最强。';
+  $('pipeDepth').textContent = referenceMode() === 'source_video'
+    ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
+  $('pipeDepth').classList.toggle('done', directReference || state.depth);
   syncGenerationParameters(length);
   $("filename").textContent = state.name || "尚未添加视频";
   $("peopleMode").disabled = !state.duration;
@@ -382,7 +410,7 @@ function update() {
   if ($("depthMode").value !== "portrait") $("personMask").checked = false;
   $("personMask").disabled = state.busy;
   $("analyze").hidden = state.mode !== "multi";
-  $("analyze").disabled = !state.depth || state.busy;
+  $("analyze").disabled = !validRange() || !state.sourceId || !referenceReady() || state.busy;
   $("analyze").textContent = state.analyzed
     ? "重新解析视频人数"
     : "解析视频人数";
@@ -395,7 +423,7 @@ function update() {
   const ready =
     validRange() &&
     state.sourceId &&
-    state.depth &&
+    referenceReady() &&
     allImages &&
     (!cloudDepthSelected() || personImageCount <= 8) &&
     (state.mode === "single" || state.analyzed) &&
@@ -411,7 +439,7 @@ function update() {
         ? "选择单人或多人复刻"
         : !validRange()
           ? "调整复刻区间"
-          : !state.depth
+        : !referenceReady()
             ? "先提取选中区间的深度视频"
           : state.mode === "multi" && !state.analyzed
             ? "下一步：解析视频人数"
@@ -424,7 +452,7 @@ function update() {
               : "为每个人物添加参考图";
   $("readyDetail").textContent = ready
     ? generationEngine === 'local'
-      ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · 本地深度控制 · 可连续点击入队`
+      ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${usesDepthReference() ? '深度结构控制' : '原视频参考'} · 可连续点击入队`
       : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · ${$('cloudResolution').value} · ${$('cloudRatio').value} · ${$('cloudDuration').value} 秒`
     : "本地处理 · 素材仅发送到本机生成服务";
   renderSupplementTargets();
@@ -815,11 +843,31 @@ function chooseMode(mode) {
   if (mode === "single") makePeople(1);
   else renderPeople();
   $("modeDialog").close();
-  progress("人物模式已更新", state.depth ? "可沿用深度视频，继续配置人物参考图。" : "拖动 I / O 手柄后，点击「提取深度视频」。", 0);
+  progress("人物模式已更新", referenceReady()
+    ? "视频参考已就绪，继续配置人物参考图。"
+    : "拖动 I / O 手柄后，点击「提取深度视频」。", 0);
   update();
 }
 $("single").onclick = () => chooseMode("single");
 $("multi").onclick = () => chooseMode("multi");
+$("referenceMode").onchange = () => {
+  referenceModeExplicit = true;
+  stopProcessing();
+  state.analysisId = null;
+  state.analyzed = false;
+  if (state.mode === 'multi') state.people = [];
+  if (referenceMode() !== 'extracted_depth' && $('depthTab').classList.contains('active')) sourceView();
+  $('pipeVlm').classList.remove('done');
+  renderPeople();
+  syncEngineControls();
+  progress('视频参考方式已更新', referenceMode() === 'extracted_depth'
+    ? '请提取当前区间的深度视频。'
+    : referenceMode() === 'depth_video'
+      ? '将直接使用当前深度视频，无需提取。'
+      : '将跳过深度提取，直接使用原视频生成。', 0);
+  persistGenerationSettings();
+  update();
+};
 $("depthMode").onchange = () => {
   if (state.duration) invalidate();
   persistGenerationSettings();
@@ -858,7 +906,7 @@ async function startProcess(kind) {
             remove_background: $("depthMode").value === "portrait" && $("personMask").checked,
             person_mask_model: $("depthMode").value === "portrait" && $("personMask").checked ? "quality" : undefined,
           }
-        : { depth_id: state.depthId },
+        : referenceFields(),
     );
     if (epoch !== state.epoch) {
       await api("/tasks/" + task.id, { method: "DELETE" });
@@ -1005,6 +1053,7 @@ $("supplement").oninput = update;
 async function persistGenerationSettings() {
   try {
     await post("/settings", {
+      reference_mode: referenceMode(),
       depth_mode: $("depthMode").value,
       depth_model: state.depthModel,
       resolution: $("resolution").value,
@@ -1147,14 +1196,22 @@ function closeVideoCompare() {
   if (compareDialog.open) compareDialog.close();
 }
 function openVideoCompare(job) {
-  if (!job.result?.video || !job.request?.depth_id) {
+  const request = job.request || {};
+  const mode = request.reference_mode || 'extracted_depth';
+  if (!job.result?.video || (mode === 'extracted_depth' ? !request.depth_id : !request.source_id)) {
     toast("原参考视频或生成视频不可用，无法对比");
     return;
   }
   closeVideoCompare();
   compareJob = job;
   resultVideo.pause();
-  compareSource.src = `${API}/api/clone/tasks/${encodeURIComponent(job.request.depth_id)}/source`;
+  compareSource.src = !request.reference_mode
+    ? `${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source`
+    : job.cloud
+    ? mode === 'extracted_depth'
+      ? `${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source`
+      : `${API}/api/clone/assets/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}`
+    : `${API}/api/clone/tasks/${encodeURIComponent(job.id)}/source`;
   compareSource.muted = true;
   compareResult.src = resultUrl(job, job.result.original_video || job.result.video);
   $("videoCompareTitle").textContent = `复刻 ${job.id.slice(0, 6)} · ${job.request.source_name || "参考视频"}`;
@@ -1265,7 +1322,7 @@ $("resultTab").onclick = () => {
 let pollStarted = false;
 function payload() {
   const request = {
-    depth_id: state.depthId,
+    ...referenceFields(),
     analysis_id: state.analysisId,
     people: state.people.map((p, i) => ({
       track_id: p.trackId || i + 1,
@@ -1282,8 +1339,8 @@ function payload() {
     request.cloud_resolution = $('cloudResolution').value;
     request.cloud_ratio = $('cloudRatio').value;
     request.output_duration = Number($('cloudDuration').value);
-    request.reference_type = cloudReferenceType;
-    if (cloudReferenceType === 'depth') {
+    request.reference_type = usesDepthReference() ? 'depth' : 'source';
+    if (request.reference_type === 'depth') {
       request.background_image_id = state.backgroundImage?.id || null;
       request.scene_text = $('sceneText').value.trim();
     }
@@ -1566,10 +1623,13 @@ async function restoreGeneration(job) {
   const sequence = ++restoreSequence;
   const sourceToken = state.sourceToken;
   const request = job.request || {};
-  const depth = await api(`/tasks/${request.depth_id}`);
-  if (depth.kind !== "depth" || depth.status !== "done" || !depth.request?.source_id || !depth.result?.duration)
+  const mode = request.reference_mode || 'extracted_depth';
+  const depth = mode === 'extracted_depth' ? await api(`/tasks/${request.depth_id}`) : null;
+  if (depth && (depth.kind !== "depth" || depth.status !== "done" || !depth.request?.source_id || !depth.result?.duration))
     throw Error("原任务的深度视频不可用，无法回填");
-  const source = await api(`/assets/${depth.request.source_id}`);
+  const sourceId = depth?.request?.source_id || request.source_id;
+  if (!sourceId) throw Error("原任务的参考视频不可用，无法回填");
+  const source = await api(`/assets/${sourceId}`);
   const people = await Promise.all((request.people || []).map(async (person, index) => ({
     id: index + 1,
     trackId: person.track_id || index + 1,
@@ -1582,13 +1642,13 @@ async function restoreGeneration(job) {
   const background = request.background_image_id
     ? await api(`/assets/${request.background_image_id}`) : null;
   if (sequence !== restoreSequence || sourceToken !== state.sourceToken) return;
-  const start = Number(depth.request.start) || 0;
-  const end = start + Number(depth.result.duration);
+  const start = Number(depth?.request?.start ?? request.start) || 0;
+  const end = depth ? start + Number(depth.result.duration) : Number(request.end);
   loadVideo(API + (source.url || `/api/clone/assets/${source.id}/media`), source.name || request.source_name || "参考视频", false, { start, end });
   state.sourceId = source.id;
-  state.depthId = depth.id;
+  state.depthId = depth?.id || null;
   state.analysisId = request.analysis_id || null;
-  state.depth = true;
+  state.depth = Boolean(depth);
   state.analyzed = Boolean(request.analysis_id);
   state.mode = request.analysis_id || people.length > 1 ? "multi" : "single";
   state.people = people;
@@ -1599,9 +1659,10 @@ async function restoreGeneration(job) {
     persistCloudDraft();
   }
   state.editingJobId = job.id;
-  $("depthMode").value = depth.request.depth_mode;
-  state.depthModel = depth.request.depth_model || "small";
-  $("personMask").checked = Boolean(depth.request.remove_background);
+  $('referenceMode').value = mode;
+  $("depthMode").value = depth?.request?.depth_mode || request.depth_mode || 'professional';
+  state.depthModel = depth?.request?.depth_model || "small";
+  $("personMask").checked = Boolean(depth?.request?.remove_background);
   state.desiredResolution = request.requested_resolution || request.resolution || $("resolution").value;
   if (Array.from($("resolution").options).some((option) => option.value === state.desiredResolution))
     $("resolution").value = state.desiredResolution;
@@ -1614,7 +1675,9 @@ async function restoreGeneration(job) {
   $("steps").value = request.steps ?? 12;
   $("seed").value = request.seed ?? "";
   $("supplement").value = request.supplement?.text || "";
-  $("depthHint").textContent = "已复用原任务深度视频；修改区间或深度模式需重新提取";
+  $("depthHint").textContent = mode === 'extracted_depth'
+    ? "已复用原任务深度视频；修改区间或深度模式需重新提取"
+    : mode === 'depth_video' ? '已复用原任务的深度视频直用模式' : '已复用原任务的原视频参考模式';
   $("pipeDepth").classList.add("done");
   $("pipeVlm").classList.toggle("done", state.analyzed);
   renderPeople();
@@ -1643,7 +1706,7 @@ function openTaskMenu(job, trigger) {
     ["queued", "running"].includes(job.status)
       ? { label: "取消任务", danger: true, run: async () => { if (job.cloud) window.parent.postMessage({type:'clone-cloud-cancel',taskId:job.id},'*'); else await api("/tasks/" + job.id, { method: "DELETE" }); await poll(); } }
       : { label: "重新生成", run: () => restoreGeneration(job) },
-    { label: "对比视频", disabled: !job.result?.video || !job.request?.depth_id, run: () => openVideoCompare(job) },
+    { label: "对比视频", disabled: !job.result?.video || (!(job.request?.depth_id || job.request?.source_id)), run: () => openVideoCompare(job) },
   ];
   for (const item of actions) {
     const button = document.createElement("button");
@@ -1701,7 +1764,10 @@ async function poll() {
           ["depth", "analyze"].includes(job.kind) &&
           ["queued", "running"].includes(job.status) &&
           ((job.kind === "depth" && !state.depth && job.request?.source_id === state.sourceId) ||
-            (job.kind === "analyze" && !state.analyzed && job.request?.depth_id === state.depthId)),
+            (job.kind === "analyze" && !state.analyzed && (
+              job.request?.depth_id === state.depthId ||
+              (job.request?.source_id === state.sourceId && job.request?.reference_mode === referenceMode())
+            ))),
       );
       if (activeTask) {
         pending = { id: activeTask.id, kind: activeTask.kind };
@@ -1842,6 +1908,7 @@ $("settingsOpen").onclick = openSettings;
 $("saveSettings").onclick = async () => {
   try {
     const data = {
+      reference_mode: referenceMode(),
       depth_mode: $("defaultMode").value,
       depth_model: $("depthModelSetting").value,
       resolution: $("resolution").value,
@@ -1885,6 +1952,7 @@ $("parametersToggle").addEventListener("click", () => {
       ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
     );
     $("depthMode").value = config.settings.depth_mode;
+    $('referenceMode').value = config.settings.reference_mode || 'extracted_depth';
     state.depthModel = config.settings.depth_model || "small";
     state.depthModels = config.depth_models || [];
     $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;

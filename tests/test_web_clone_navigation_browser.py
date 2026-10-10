@@ -39,7 +39,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/clone/config":
             self._json({
                 "resolutions": ["0.2MP 16:9 - 608x352"],
-                "settings": {"depth_mode": "portrait", "depth_model": "small", "upscale": True, "steps": 12, "seed": ""},
+                "settings": {"reference_mode": "extracted_depth", "depth_mode": "portrait", "depth_model": "small", "upscale": True, "steps": 12, "seed": ""},
                 "models": {},
                 "depth_models": [],
             })
@@ -79,6 +79,18 @@ def main():
             desktop.goto(base + "/")
             assert desktop.get_by_role("link", name="打开克隆中心").is_visible()
             assert desktop.locator(".mobile-dock").is_hidden()
+
+            clone = browser.new_page(viewport={"width": 1280, "height": 800})
+            clone.goto(base + "/clone-center/")
+            mode = clone.locator("#referenceMode")
+            assert mode.is_visible()
+            assert mode.locator("option").count() == 3
+            mode.select_option("depth_video")
+            assert clone.locator("#depthExtractionOptions").is_hidden()
+            assert "直接作为深度控制输入" in clone.locator("#referenceModeHint").inner_text()
+            mode.select_option("source_video")
+            assert "Ref2VA" in clone.locator("#referenceModeHint").inner_text()
+            assert no_horizontal_overflow(clone)
 
             mobile = browser.new_page(viewport={"width": 390, "height": 844})
             errors = []

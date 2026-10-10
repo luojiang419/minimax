@@ -251,6 +251,93 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(stored["request"]["people"][0]["position"], "left")
         self.assertEqual(stored["request"]["people"][0]["images"], [self.asset])
 
+    def test_direct_source_and_uploaded_depth_modes_validate_without_depth_task(self):
+        source = "d" * 32
+        folder = self.manager.folder(source)
+        folder.mkdir()
+        (folder / "source.mp4").write_bytes(b"video")
+        (folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 10,
+            "width": 1920, "height": 1080, "rotation": 0,
+        }))
+        for mode in ("source_video", "depth_video"):
+            with self.subTest(mode=mode):
+                request = {
+                    **copy.deepcopy(self.payload), "reference_mode": mode,
+                    "source_id": source, "start": 1, "end": 5,
+                    "depth_mode": "professional",
+                }
+                request.pop("depth_id")
+                self.manager.validate_generation(request)
+                self.assertEqual(request["reference_mode"], mode)
+                self.assertEqual(request["end"] - request["start"], 4)
+                if mode == "source_video":
+                    self.assertIn("source video's visible action", request["prompt"])
+                    self.assertNotIn("aligned depth-control sequence", request["prompt"])
+                else:
+                    self.assertIn("aligned depth-control sequence", request["prompt"])
+
+    def test_direct_source_generation_skips_depth_control_model(self):
+        source = "d" * 32
+        folder = self.manager.folder(source)
+        folder.mkdir()
+        (folder / "source.mp4").write_bytes(b"video")
+        (folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 10,
+            "width": 1920, "height": 1080, "rotation": 0,
+        }))
+        (self.manager.folder(self.asset) / "image.png").write_bytes(b"image")
+        request = {
+            **copy.deepcopy(self.payload), "reference_mode": "source_video",
+            "source_id": source, "start": 1, "end": 5,
+            "depth_mode": "professional", "auto_prompt": False,
+        }
+        request.pop("depth_id")
+        self.manager.jobs.create.side_effect = RuntimeError("test submission boundary")
+
+        def fake_command(_task_id, command, _env=None):
+            output = Path(command[-1])
+            if output.suffix == ".mp4":
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(b"video")
+            return {}
+
+        with patch.object(self.manager.executor, "submit"), \
+             patch.object(self.manager, "run_command", side_effect=fake_command), \
+             patch("app.clone_center.COMFY_INPUT_DIR", self.root / "input"), \
+             patch("app.clone_center.LOGGER.exception"), \
+             patch("app.clone_control_runtime.prepare_control") as prepare_control:
+            task = self.manager.submit("generate", request)
+            self.manager.run(task["id"])
+        prepare_control.assert_not_called()
+        submitted = self.manager.jobs.create.call_args.args[0]
+        self.assertFalse(submitted["depth_control"])
+        self.assertEqual(submitted["duration"], 4)
+        self.assertIn("-source.mp4", submitted["reference_videos"][0])
+
+    def test_direct_analysis_must_match_the_selected_source_interval(self):
+        source = "d" * 32
+        folder = self.manager.folder(source)
+        folder.mkdir()
+        (folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 10,
+        }))
+        self.manager.tasks[self.analysis]["request"] = {
+            "reference_mode": "source_video", "source_id": source, "start": 1.0, "end": 5.0,
+        }
+        request = {
+            "reference_mode": "source_video", "source_id": source, "start": 1, "end": 5,
+            "depth_mode": "professional", "analysis_id": self.analysis,
+            "people": [
+                {"track_id": 1, "position": "left", "images": [self.asset]},
+                {"track_id": 2, "position": "right", "images": [self.asset]},
+            ],
+        }
+        self.manager.validate_generation(request)
+        request["end"] = 6
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            self.manager.validate_generation(request)
+
     def test_missing_auxiliary_models_are_prepared_inside_tasks(self):
         with patch.object(self.manager.executor, "submit"), \
              patch("app.clone_center.prepare_auxiliary") as prepare, \

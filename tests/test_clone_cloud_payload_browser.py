@@ -98,6 +98,22 @@ def test_cloud_depth_payload_order_and_preflight():
             assert [item["type"] for item in source_payload["content"]] == ["text", "image_url", "video_url"]
             assert "trimmed source video" in source_payload["content"][0]["text"]
             assert "ControlNet" not in source_payload["content"][0]["text"]
+            direct_source = {**source_request, "reference_mode": "source_video",
+                             "source_id": "source", "start": 1, "end": 7}
+            direct_source.pop("depth_id")
+            page.evaluate("request => window.__cloneSubmit(request)", direct_source)
+            assert [item["type"] for item in page.evaluate("window.__submitted")["content"]] == [
+                "text", "image_url", "video_url"]
+            direct_depth = {**request, "reference_mode": "depth_video",
+                            "source_id": "uploaded-depth", "start": 1, "end": 7}
+            direct_depth.pop("depth_id")
+            direct_depth["cloud_plan"] = {
+                **request["cloud_plan"], "depth_id": None, "reference_mode": "depth_video",
+                "source_id": "uploaded-depth", "start": 1, "end": 7,
+            }
+            page.evaluate("request => window.__cloneSubmit(request)", direct_depth)
+            assert [item["type"] for item in page.evaluate("window.__submitted")["content"]] == [
+                "text", "image_url", "image_url", "video_url"]
             assert not errors, errors
             browser.close()
     finally:

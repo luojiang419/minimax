@@ -348,6 +348,16 @@ def validate_supplement_plan(raw, supplement, people):
     return validate_plan(raw, supplement, people)
 
 
+def validate_picture_references(prompt, image_count):
+    """Reject compiled prompts whose picture tags cannot map to submitted images."""
+    numbers = {int(value) for value in re.findall(r"<Picture\s+(\d+)>", str(prompt or ""), re.I)}
+    invalid = sorted(number for number in numbers if number < 1 or number > image_count)
+    if invalid:
+        raise ValueError(
+            f"提示词引用了未提交的 <Picture {invalid[0]}>；当前仅有 {image_count} 张人物参考图"
+        )
+
+
 def prompt_for(
     people, duration, depth_mode, observations=None,
     scene_description="", motion_observations=None, reference_mode="extracted_depth",
@@ -493,10 +503,16 @@ class CloneManager:
         payload = copy.deepcopy(payload)
         snapshot = None
         if kind == "generate" and payload.get("retry_of"):
+            retry = payload
             original = self.get(payload["retry_of"])
             if original["kind"] != "generate" or original["status"] in {"queued", "running"}:
                 raise ValueError("仅已结束的复刻任务可以再次入队")
             payload = copy.deepcopy(original["request"])
+            # Retry the immutable prompt/material snapshot, but allow generation-only
+            # controls to be lowered after OOM without rebuilding Qwen references.
+            for key in ("resolution", "steps", "seed", "upscale"):
+                if key in retry:
+                    payload[key] = retry[key]
             if payload.get("compiled_snapshot"):
                 snapshot = copy.deepcopy(payload)
             elif payload.get("base_prompt"):
@@ -1069,6 +1085,7 @@ class CloneManager:
                         base = references / f"clone-{id}-{len(paths) + 1}"
                         target = _copy_h3_reference_image(Path(prepared), base)
                         paths.append("h3_refs/" + target.name)
+                validate_picture_references(p["prompt"], len(paths))
                 reference_name = f"clone-{id}-{'depth' if uses_depth else 'source'}.mp4"
                 from .h3_workflow import duration_to_frame_length
 

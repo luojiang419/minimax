@@ -19,6 +19,7 @@ from app.clone_center import (
     prompt_for,
     validate_interval,
     validate_depth_controls,
+    validate_picture_references,
     validate_supplement,
     validate_supplement_plan,
 )
@@ -386,10 +387,15 @@ class CloneContractTests(unittest.TestCase):
             saved["compiled_snapshot"] = True
             saved["prompt"] = "immutable compiled prompt"
             saved["supplement_plan"] = {"source_text": "immutable plan"}
-            retry = self.manager.submit("generate", {"retry_of": original["id"], "prompt": "tampered"})
+            retry = self.manager.submit("generate", {
+                "retry_of": original["id"], "prompt": "tampered",
+                "resolution": "0.2MP 4:3 - 512x384", "steps": 8,
+            })
             self.assertEqual(retry["request"]["prompt"], "immutable compiled prompt")
             self.assertEqual(retry["request"]["supplement_plan"], saved["supplement_plan"])
             self.assertTrue(retry["request"]["_reuse_prompt"])
+            self.assertEqual(retry["request"]["resolution"], "0.2MP 4:3 - 512x384")
+            self.assertEqual(retry["request"]["steps"], 8)
             forged = self.manager.submit("generate", {**self.payload, "compiled_snapshot": True, "_reuse_prompt": True, "supplement_plan": {"untrusted": True}})
             self.assertNotIn("_reuse_prompt", forged["request"])
             self.assertNotIn("supplement_plan", forged["request"])
@@ -507,6 +513,11 @@ class CloneContractTests(unittest.TestCase):
         p["people"][0]["images"] = [self.asset] * 10
         with self.assertRaisesRegex(ValueError, "9张"):
             self.manager.submit("generate", p)
+
+    def test_prompt_cannot_reference_a_picture_that_was_not_submitted(self):
+        validate_picture_references("Use <Picture 1> for identity.", 1)
+        with self.assertRaisesRegex(ValueError, "Picture 2.*仅有 1 张"):
+            validate_picture_references("Use <Picture 1>, <Picture 2> and <Picture 3>.", 1)
 
     def test_invalid_seed_is_rejected_before_queueing(self):
         p = copy.deepcopy(self.payload)

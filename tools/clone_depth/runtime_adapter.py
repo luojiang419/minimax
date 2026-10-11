@@ -46,7 +46,11 @@ def unpack_dependencies(executable, destination, canceled=lambda: False):
     for name, (kind, offset, length) in table.items():
         if canceled():
             raise InterruptedError("资源准备已取消")
-        if not re.fullmatch(r"[\w]+(?:\.[\w]+)*", name):
+        # PyInstaller can archive importlib-loaded data modules whose final
+        # component contains hyphens (for example rich unicode10-0-0).
+        # Hyphens are safe path characters; separators and traversal remain
+        # rejected by requiring every dotted component to be non-empty.
+        if not re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", name):
             raise ValueError("运行时模块路径无效")
         path = destination.joinpath(*name.split("."))
         if kind == 3:

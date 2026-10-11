@@ -121,7 +121,10 @@ class RuntimeTests(unittest.TestCase):
         from tools.clone_depth.runtime_adapter import unpack_dependencies
 
         code = zlib.compress(marshal.dumps(compile("answer = 42", "fixture.py", "exec")))
-        table = marshal.dumps({"fixture": (0, 12, len(code))})
+        table = marshal.dumps({
+            "fixture": (0, 12, len(code)),
+            "rich._unicode_data.unicode10-0-0": (0, 12, len(code)),
+        })
         pyz = b"PYZ\0" + importlib.util.MAGIC_NUMBER + struct.pack("!I", 12 + len(code)) + code + table
         toc = struct.pack("!IIIIBc", 26, 0, len(pyz), len(pyz), 0, b"z") + b"PYZ.pyz\0"
         with tempfile.TemporaryDirectory() as temp:
@@ -133,6 +136,7 @@ class RuntimeTests(unittest.TestCase):
             namespace = {}
             exec(marshal.loads((root / "deps/fixture.pyc").read_bytes()[16:]), namespace)
             self.assertEqual(namespace["answer"], 42)
+            self.assertTrue((root / "deps/rich/_unicode_data/unicode10-0-0.pyc").is_file())
             with self.assertRaises(InterruptedError):
                 unpack_dependencies(executable, root / "canceled", lambda: True)
 

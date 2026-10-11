@@ -70,7 +70,7 @@ def compile_prompt(
     if reference_mode not in {"extracted_depth", "depth_video", "source_video"}:
         raise ValueError("提示词计划的视频参考方式无效")
     uses_depth = reference_mode != "source_video"
-    has_source_video = reference_mode in {"extracted_depth", "source_video"}
+    has_source_video = reference_mode == "source_video"
     environment_override = any(
         item["scope"] == "environment" and item["operation"] == "replace_or_modify"
         for item in (supplement_plan or {}).get("directives", [])
@@ -142,10 +142,7 @@ def compile_prompt(
             retention[-1] = f"<Subject {index}>: partially_preserved — preserve reference identity and all attributes except the explicitly overridden {', '.join(sorted(changed))}. Keep the resulting appearance continuous across shots."
     if reference_mode == "extracted_depth":
         definitions.append(
-            f"<Video 1> is the original source video for the target edit from 0.00–{duration:.3f} seconds. Its visible scene, action order, contacts, camera trajectory and cut timing are the semantic source. A separate aligned depth-control sequence derived from this exact clip independently locks framing, body motion, depth ordering and occlusion."
-        )
-        retention.append(
-            "<Video 1>: fully_preserved — preserve its shot order, framing, action timing, camera motion, contacts and environment while replacing only the assigned people with the target identities and garments."
+            f"An aligned depth-control sequence derived from the selected source clip covers 0.00–{duration:.3f} seconds. It is control data only, not a visible reference asset: follow its framing, body motion, depth ordering, occlusion, camera trajectory and cut timing. The source RGB pixels and source-person identity are deliberately not provided to the generator."
         )
     elif reference_mode == "depth_video":
         definitions.append(
@@ -158,7 +155,7 @@ def compile_prompt(
         retention.append(
             "<Video 1>: fully_preserved — preserve its visible shot order, action timing, composition, contacts and camera motion; replace only the source people with the assigned target identities and clothing."
         )
-    if depth_mode == "professional" and scene_description:
+    if scene_description and (depth_mode == "professional" or reference_mode == "extracted_depth"):
         definitions.append(
             f"<Subject {len(people) + 1}> is the environment, with depth-defined geometry and appearance: {clean(scene_description, 900)}."
         )
@@ -227,7 +224,7 @@ def compile_prompt(
         shots.append({"shot": index + 1, "start": start, "end": end, "events": unique})
     if reference_mode == "extracted_depth":
         video_constraint = (
-            "follow <Video 1> for the visible edit and the separate aligned depth-control sequence for exact geometry; text must not override their framing or timing. Render a full-color photorealistic edit, never grayscale depth shading or the reference-photo studio."
+            "follow the aligned depth-control sequence for exact geometry; text must not override its framing or timing. Render a new full-color photorealistic scene with only the assigned target identity, never the source person's identity, grayscale depth shading or the reference-photo studio."
         )
     elif reference_mode == "depth_video":
         video_constraint = (
@@ -272,10 +269,10 @@ def compile_prompt(
         for event in shot["events"]:
             detail.append(f"At {event['time']:.3f} seconds, {event['description']}")
     detail.append(
-        f"End at the {'source' if has_source_video else 'depth-control'} pose at {duration:.3f} seconds. Environment details may be reconstructed, but must respect {'the source video and aligned depth geometry' if reference_mode == 'extracted_depth' else 'depth geometry' if uses_depth else 'the source video layout and contacts'}. No invented dialogue, extra cuts or extra people."
+        f"End at the {'source' if has_source_video else 'depth-control'} pose at {duration:.3f} seconds. Environment details may be reconstructed, but must respect {'the analyzed scene description and aligned depth geometry' if reference_mode == 'extracted_depth' else 'depth geometry' if uses_depth else 'the source video layout and contacts'}. No invented dialogue, extra cuts or extra people."
     )
     if reference_mode == "extracted_depth":
-        summary = f"[video editing] The target video is an edited version of <Video 1>. Replace its people with the {len(people)} assigned target characters and render a {duration:.3f}-second natural-color video. Visible scene semantics come from <Video 1>; exact geometry and timing come from the separately aligned depth control; identity and clothing come from the assigned pictures."
+        summary = f"[reference generation] Render a {duration:.3f}-second natural-color video with exactly the {len(people)} assigned target characters. Exact geometry and timing come from the aligned depth control; scene appearance comes from the analyzed textual description; identity and clothing come exclusively from the assigned pictures. Never preserve or reconstruct the source person's identity."
     elif reference_mode == "depth_video":
         summary = f"[reference generation] Render a {duration:.3f}-second natural-color video with the {len(people)} assigned target characters. Exact geometry and timing come from the aligned depth control; identity and clothing come from the assigned pictures. The depth control is not a visible source and must never be rendered as grayscale."
     else:
@@ -303,8 +300,7 @@ def compile_prompt(
         "references": references,
         "shots": shots,
         "priority": [
-            "source_video_plus_depth_geometry_and_timing" if reference_mode == "extracted_depth"
-            else "depth_geometry_and_timing" if uses_depth
+            "depth_geometry_and_timing" if uses_depth
             else "source_video_motion_and_timing",
             "user_requested_semantic_overrides",
             "target_identity_and_garments",

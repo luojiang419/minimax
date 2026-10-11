@@ -174,5 +174,5 @@ class ReferenceTests(unittest.TestCase):
         )
         self.assertIn("<Picture 1>, <Picture 2>, <Picture 3>", prompt)
         self.assertIn("Show exactly 1 person(s)", prompt)
-        self.assertIn("Preserve every source cut", prompt)
+        self.assertIn("Preserve the depth-control cut timing", prompt)
         self.assertNotIn("one continuous camera view", prompt)

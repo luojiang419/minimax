@@ -1129,7 +1129,7 @@ class CloneManager:
                 semantic_video = None
                 control_video = None
                 media_inputs = []
-                if context["mode"] in {"extracted_depth", "source_video"}:
+                if context["mode"] == "source_video":
                     semantic_video = f"clone-{id}-source.mp4"
                     media_inputs.append((reference_clip, semantic_video))
                 if uses_depth:

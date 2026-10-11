@@ -349,10 +349,8 @@ class CloneContractTests(unittest.TestCase):
 
         submitted = self.manager.jobs.create.call_args.args[0]
         self.assertTrue(submitted["depth_control"])
-        self.assertEqual(len(submitted["reference_videos"]), 1)
-        self.assertIn("-source.mp4", submitted["reference_videos"][0])
+        self.assertEqual(submitted["reference_videos"], [])
         self.assertIn("-control-depth.mp4", submitted["control_video"])
-        self.assertNotEqual(submitted["reference_videos"][0], submitted["control_video"])
 
         source = "d" * 32
         source_folder = self.manager.folder(source)

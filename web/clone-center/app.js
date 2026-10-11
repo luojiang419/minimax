@@ -357,7 +357,7 @@ function update() {
     ? '当前视频只进入逐帧深度控制，不会被当作灰度画面参考。请确认上传的确实是深度视频。'
     : referenceMode() === 'source_video'
       ? '快速模式仅用 Ref2VA 理解原片，动作和切镜只能近似；要求动作一致请改用自动深度复刻。'
-      : '原片负责场景与动作语义，自动提取的深度只负责逐帧结构控制，动作保真度最高。';
+      : '原片用于解析场景与动作；生成器只接收人物图和独立深度控制，避免源人物身份泄漏。';
   $('pipeDepth').textContent = referenceMode() === 'source_video'
     ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
   $('pipeDepth').classList.toggle('done', directReference || state.depth);

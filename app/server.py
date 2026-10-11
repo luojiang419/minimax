@@ -521,6 +521,10 @@ def _archive_api_reference_payload(payload: dict) -> dict:
                 )
                 if audio
             ]
+    if "control_video" in archived:
+        archived["control_video"] = _archive_api_reference_video_value(
+            archived.get("control_video"), "control"
+        )
     return archived
 
 

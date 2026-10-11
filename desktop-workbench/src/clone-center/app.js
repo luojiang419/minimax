@@ -354,10 +354,10 @@ function update() {
   $('depthExtractionOptions').hidden = directReference;
   $('depthTab').hidden = directReference;
   $('referenceModeHint').textContent = referenceMode() === 'depth_video'
-    ? '当前视频会直接作为深度控制输入，不下载或运行深度提取模型。'
+    ? '当前视频只进入逐帧深度控制，不会被当作灰度画面参考。请确认上传的确实是深度视频。'
     : referenceMode() === 'source_video'
-      ? '当前视频会作为 Ref2VA 动作参考，不启用深度结构控制。'
-      : '从当前视频提取深度，动作与空间结构控制最强。';
+      ? '快速模式仅用 Ref2VA 理解原片，动作和切镜只能近似；要求动作一致请改用自动深度复刻。'
+      : '原片负责场景与动作语义，自动提取的深度只负责逐帧结构控制，动作保真度最高。';
   $('pipeDepth').textContent = referenceMode() === 'source_video'
     ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
   $('pipeDepth').classList.toggle('done', directReference || state.depth);
@@ -864,7 +864,7 @@ $("referenceMode").onchange = () => {
     ? '请提取当前区间的深度视频。'
     : referenceMode() === 'depth_video'
       ? '将直接使用当前深度视频，无需提取。'
-      : '将跳过深度提取，直接使用原视频生成。', 0);
+      : '将跳过逐帧结构控制，仅近似参考原视频动作；严格复刻请使用自动深度。', 0);
   persistGenerationSettings();
   update();
 };

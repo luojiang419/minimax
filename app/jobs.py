@@ -53,6 +53,7 @@ class Job:
     reference_videos: tuple[str, ...] = ()
     reference_audios: tuple[str, ...] = ()
     depth_control: bool = False
+    control_video: str | None = None
     reference_model: str = "ref2va"
     acceleration_mode: str | None = None
     nsfw_enabled: bool | None = None
@@ -125,6 +126,7 @@ class JobManager:
             reference_videos=req.reference_videos,
             reference_audios=req.reference_audios,
             depth_control=req.depth_control,
+            control_video=req.control_video,
             reference_model=req.reference_model,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,

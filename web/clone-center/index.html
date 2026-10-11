@@ -19,7 +19,7 @@
         <div>
           <a class="web-back-link" href="/" aria-label="返回 MiniMax H3 生成页">MiniMax H3</a>
           <h1>克隆中心</h1>
-          <p>可提取深度、直接使用已有深度视频，或跳过深度提取生成复刻视频。</p>
+          <p>人物图锁定身份；深度结构锁定动作。需要贴合原片时优先使用自动深度复刻。</p>
         </div>
         <span id="cloudPoints" class="badge" hidden title="优云智算 H3 当前可用积分">优云智算积分 --</span>
       </div>
@@ -58,9 +58,9 @@
               <span class="num">3</span><strong>选择参考方式</strong>
             </div>
             <label class="field">视频参考方式<select id="referenceMode">
-                <option value="extracted_depth">提取深度视频（结构控制）</option>
-                <option value="depth_video">已有深度视频（直接使用）</option>
-                <option value="source_video">原视频参考（跳过深度）</option>
+                <option value="extracted_depth">自动深度复刻（推荐 · 动作最稳）</option>
+                <option value="depth_video">已有深度控制（动作锁定）</option>
+                <option value="source_video">仅原视频参考（动作近似）</option>
               </select></label>
             <small id="referenceModeHint">从当前视频提取深度，动作与空间结构控制最强。</small>
             <div id="depthExtractionOptions">
@@ -111,7 +111,7 @@
             <label class="cloud-generation-field" hidden><span>视频比例</span><select id="cloudRatio"><option>16:9</option><option>21:9</option><option>4:3</option><option>1:1</option><option>3:4</option><option>9:16</option></select></label>
             <label class="cloud-generation-field" hidden><span>生成时长（秒）</span><input id="cloudDuration" type="number" min="4" max="30" step="1" value="5" /></label>
             <div class="local-generation-field"><span>时长</span><output id="parameterDuration">-- 秒</output></div>
-            <label class="local-generation-field"><span>采样步数</span><input id="steps" type="number" min="4" max="50" step="1" value="12" /></label>
+            <label class="local-generation-field"><span>采样步数</span><input id="steps" type="number" min="20" max="50" step="1" value="20" /><small>克隆模式至少 20 步，避免人物和动作失真</small></label>
             <label class="local-generation-field"><span>Seed</span><input id="seed" inputmode="numeric" placeholder="留空随机" /></label>
             <label class="local-generation-field"><span>画质提升</span><input id="upscale" type="checkbox" checked />生成后 2× 超分</label>
           </section>

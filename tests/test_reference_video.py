@@ -171,6 +171,20 @@ class ReferenceVideoApiTests(unittest.TestCase):
         self.assertEqual(payload["reference_videos"], ["h3_refs/video_json.mp4"])
         save.assert_called_once_with(b"video-bytes", "reference.mp4", "video")
 
+    def test_control_video_is_archived_independently(self) -> None:
+        with patch(
+            "app.server._archive_api_reference_video_value",
+            return_value="h3_refs/control_depth.mp4",
+        ) as archive:
+            payload = _archive_api_reference_payload({
+                "reference_videos": [],
+                "control_video": "h3_refs/raw_depth.mp4",
+            })
+
+        self.assertEqual(payload["reference_videos"], [])
+        self.assertEqual(payload["control_video"], "h3_refs/control_depth.mp4")
+        archive.assert_called_once_with("h3_refs/raw_depth.mp4", "control")
+
 
 if __name__ == "__main__":
     unittest.main()

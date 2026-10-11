@@ -50,7 +50,7 @@ DEFAULT_CLONE_SETTINGS = {
     "depth_model": "small",
     "resolution": "0.2MP 16:9 - 608x352",
     "upscale": True,
-    "steps": 12,
+    "steps": 20,
     "seed": "",
 }
 LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS = 45_000_000
@@ -69,6 +69,8 @@ DEPTH_CONTROL_RANGES = {
     "contrast": (0, 300), "brightness": (-100, 100), "smooth": (0, 50),
 }
 REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video"}
+CLONE_MIN_QUALITY_STEPS = 20
+CLONE_PIPELINE_VERSION = 2
 
 
 def validate_depth_controls(value):
@@ -355,6 +357,17 @@ def validate_picture_references(prompt, image_count):
     if invalid:
         raise ValueError(
             f"提示词引用了未提交的 <Picture {invalid[0]}>；当前仅有 {image_count} 张人物参考图"
+        )
+
+
+def validate_video_references(prompt, video_count):
+    """Reject prompts whose semantic video tags would point at control-only media."""
+    numbers = {int(value) for value in re.findall(r"<Video\s+(\d+)>", str(prompt or ""), re.I)}
+    invalid = sorted(number for number in numbers if number < 1 or number > video_count)
+    if invalid:
+        raise ValueError(
+            f"提示词引用了未提交的 <Video {invalid[0]}>；当前模式有 {video_count} 个语义参考视频，"
+            "深度控制视频不能作为 <Video N> 引用"
         )
 
 
@@ -663,6 +676,24 @@ class CloneManager:
             raise ValueError("提示词过长")
         from .h3_workflow import sanitize_request
 
+        raw_steps = p.get("steps", CLONE_MIN_QUALITY_STEPS)
+        if isinstance(raw_steps, bool):
+            raise ValueError("采样步数无效")
+        try:
+            requested_steps = int(raw_steps)
+        except (TypeError, ValueError) as error:
+            raise ValueError("采样步数无效") from error
+        if requested_steps < CLONE_MIN_QUALITY_STEPS:
+            p["requested_steps"] = requested_steps
+            p["steps"] = CLONE_MIN_QUALITY_STEPS
+            p["quality_adjustment"] = (
+                f"克隆任务需要至少 {CLONE_MIN_QUALITY_STEPS} 步，"
+                f"已从 {requested_steps} 步提升以避免身份与动作失真"
+            )
+        else:
+            p["steps"] = requested_steps
+            p.pop("requested_steps", None)
+            p.pop("quality_adjustment", None)
         request = sanitize_request(
             {
                 "mode": "references",
@@ -909,7 +940,6 @@ class CloneManager:
                 )
             else:
                 context = self.resolve_reference(p)
-                d = context["depth"]
                 duration = context["duration"]
                 uses_depth = context["mode"] != "source_video"
                 reference_clip = (
@@ -1086,7 +1116,6 @@ class CloneManager:
                         target = _copy_h3_reference_image(Path(prepared), base)
                         paths.append("h3_refs/" + target.name)
                 validate_picture_references(p["prompt"], len(paths))
-                reference_name = f"clone-{id}-{'depth' if uses_depth else 'source'}.mp4"
                 from .h3_workflow import duration_to_frame_length
 
                 width, height = RESOLUTION_PRESETS[
@@ -1097,29 +1126,31 @@ class CloneManager:
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
                     "tpad=stop_mode=clone:stop_duration=1"
                 )
-                self.run_command(
-                    id,
-                    [
-                        "ffmpeg",
-                        "-v",
-                        "error",
-                        "-y",
-                        "-i",
-                        str(
-                            self.folder(p["depth_id"]) / "depth/depth-preview.mp4"
-                            if context["mode"] == "extracted_depth" else reference_clip
-                        ),
-                        "-vf",
-                        reference_filter,
-                        "-frames:v",
-                        str(duration_to_frame_length(duration)),
-                        "-an",
-                        "-crf",
-                        "0",
-                        str(references / reference_name),
-                    ],
-                )
-                videos = ["h3_refs/" + reference_name]
+                semantic_video = None
+                control_video = None
+                media_inputs = []
+                if context["mode"] in {"extracted_depth", "source_video"}:
+                    semantic_video = f"clone-{id}-source.mp4"
+                    media_inputs.append((reference_clip, semantic_video))
+                if uses_depth:
+                    control_video = f"clone-{id}-control-depth.mp4"
+                    control_source = (
+                        self.folder(p["depth_id"]) / "depth/depth-preview.mp4"
+                        if context["mode"] == "extracted_depth" else reference_clip
+                    )
+                    media_inputs.append((control_source, control_video))
+                for media_source, media_name in media_inputs:
+                    self.run_command(
+                        id,
+                        [
+                            "ffmpeg", "-v", "error", "-y", "-i", str(media_source),
+                            "-vf", reference_filter,
+                            "-frames:v", str(duration_to_frame_length(duration)),
+                            "-an", "-crf", "0", str(references / media_name),
+                        ],
+                    )
+                videos = ["h3_refs/" + semantic_video] if semantic_video else []
+                validate_video_references(p["prompt"], len(videos))
                 data = self.archive(
                     {
                         "mode": "references",
@@ -1132,6 +1163,7 @@ class CloneManager:
                         "reference_images": paths,
                         "reference_videos": videos,
                         "depth_control": uses_depth,
+                        "control_video": "h3_refs/" + control_video if control_video else None,
                     }
                 )
                 if self.canceled(id):
@@ -1311,6 +1343,7 @@ def install_routes(app, jobs, archive):
             "upscale": ROOT_DIR / "models/clone/upscale/RealESRGAN_x2plus.pth",
         }
         settings = DEFAULT_CLONE_SETTINGS.copy()
+        stored = {}
         if manager.settings_path.exists():
             try:
                 stored = json.loads(manager.settings_path.read_text(encoding="utf-8"))
@@ -1322,6 +1355,13 @@ def install_routes(app, jobs, archive):
             settings["depth_model"] = "small"
         if settings["reference_mode"] not in REFERENCE_MODES:
             settings["reference_mode"] = "extracted_depth"
+        pipeline_version = stored.get("pipeline_version") if isinstance(stored, dict) else None
+        if not isinstance(pipeline_version, int) or pipeline_version < CLONE_PIPELINE_VERSION:
+            # 旧版“原视频参考”曾暗示动作可直接复刻，但实际没有逐帧控制。
+            # 首次升级回到推荐的混合深度链路；用户之后仍可明确选择快速模式。
+            settings["reference_mode"] = "extracted_depth"
+        if not isinstance(settings["steps"], int) or settings["steps"] < CLONE_MIN_QUALITY_STEPS:
+            settings["steps"] = CLONE_MIN_QUALITY_STEPS
         files["depth"] = ROOT_DIR / "models/clone/depth" / DEPTH_MODELS[settings["depth_model"]]["file"]
         return {
             "models": {k: p.is_file() for k, p in files.items()},
@@ -1346,7 +1386,7 @@ def install_routes(app, jobs, archive):
             or data.get("resolution") not in CLONE_RESOLUTIONS
             or not isinstance(data.get("upscale"), bool)
             or not isinstance(data.get("steps"), int)
-            or not 4 <= data["steps"] <= 50
+            or not CLONE_MIN_QUALITY_STEPS <= data["steps"] <= 50
             or not isinstance(data.get("seed"), str)
             or (data["seed"] and (not data["seed"].isdigit() or int(data["seed"]) < 0))
         ):
@@ -1362,6 +1402,7 @@ def install_routes(app, jobs, archive):
                     "upscale": data["upscale"],
                     "steps": data["steps"],
                     "seed": data["seed"],
+                    "pipeline_version": CLONE_PIPELINE_VERSION,
                 },
                 ensure_ascii=False,
             ),

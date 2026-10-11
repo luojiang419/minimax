@@ -45,10 +45,16 @@ class ReferenceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "jobs.sqlite3"
-            JobStore(path).save({"id": "control", "depth_control": True})
-            self.assertTrue(JobStore(path).get("control")["depth_control"])
+            JobStore(path).save({
+                "id": "control", "depth_control": True,
+                "control_video": "h3_refs/depth.mp4",
+            })
+            restored = JobStore(path).get("control")
+            self.assertTrue(restored["depth_control"])
+            self.assertEqual(restored["control_video"], "h3_refs/depth.mp4")
             JobStore(path).save({"id": "legacy"})
             self.assertFalse(JobStore(path).get("legacy")["depth_control"])
+            self.assertIsNone(JobStore(path).get("legacy")["control_video"])
 
     def test_depth_control_reaches_sampler_and_is_opt_in(self):
         from app.h3_workflow import build_prompt, sanitize_request
@@ -57,7 +63,7 @@ class ReferenceTests(unittest.TestCase):
             "mode": "references",
             "prompt": "One person",
             "reference_images": ["one.png"],
-            "reference_videos": ["depth.mp4"],
+            "reference_videos": ["source.mp4"],
             "seed": 123,
         }
         baseline = build_prompt(
@@ -65,17 +71,19 @@ class ReferenceTests(unittest.TestCase):
         )
         self.assertNotIn("502", baseline)
         graph = build_prompt(
-            sanitize_request({**data, "depth_control": True}),
+            sanitize_request({**data, "depth_control": True, "control_video": "depth.mp4"}),
             acceleration_mode="sage_attention",
             nsfw_enabled=False,
         )
         self.assertEqual(graph["16"]["inputs"]["model"], ["502", 0])
-        self.assertEqual(graph["502"]["inputs"]["control_video"], ["311", 0])
+        self.assertEqual(graph["502"]["inputs"]["control_video"], ["361", 0])
+        self.assertEqual(graph["104"]["inputs"]["ref_videos.ref_video_0"], ["311", 0])
+        self.assertEqual(graph["351"]["inputs"]["file"], "depth.mp4")
         self.assertEqual(graph["502"]["inputs"]["strength"], 1)
         self.assertEqual(graph["15"]["inputs"]["noise_seed"], 123)
         for invalid in (
             {**data, "depth_control": "true"},
-            {**data, "depth_control": True, "reference_videos": []},
+            {**data, "depth_control": True},
         ):
             with self.assertRaises(ValueError):
                 sanitize_request(invalid)
@@ -87,7 +95,7 @@ class ReferenceTests(unittest.TestCase):
             "mode": "references", "prompt": "One person",
             "resolution": "0.6MP 16:9 - 1056x608", "duration": 6.04,
             "steps": 20, "seed": 123, "reference_images": ["one.png"],
-            "reference_videos": ["depth.mp4"], "depth_control": True,
+            "control_video": "depth.mp4", "depth_control": True,
         })
         graph = build_prompt(request, acceleration_mode="standard", nsfw_enabled=False)
         self.assertEqual(graph["16"]["inputs"]["model"], ["502", 0])
@@ -100,7 +108,7 @@ class ReferenceTests(unittest.TestCase):
             "mode": "references", "prompt": "One person",
             "resolution": "0.8MP 16:9 - 1216x672", "duration": 6.04,
             "steps": 20, "seed": 123, "reference_images": ["one.png"],
-            "reference_videos": ["depth.mp4"], "depth_control": True,
+            "control_video": "depth.mp4", "depth_control": True,
         })
         higher_graph = build_prompt(higher, acceleration_mode="standard", nsfw_enabled=False)
         self.assertEqual(higher_graph["503"]["inputs"]["chunk_rows"], 1024)

@@ -88,6 +88,7 @@ class H3Request:
     reference_videos: tuple[str, ...] = ()
     reference_audios: tuple[str, ...] = ()
     depth_control: bool = False
+    control_video: str | None = None
     reference_model: str = "ref2va"
 
 
@@ -138,10 +139,13 @@ def sanitize_request(data: dict) -> H3Request:
     reference_videos = _optional_video_names(data.get("reference_videos"))
     reference_audios = _optional_audio_names(data.get("reference_audios"))
     depth_control = data.get("depth_control", False)
+    control_video = _optional_video_name(data.get("control_video"))
     if not isinstance(depth_control, bool):
         raise ValueError("深度结构控制开关必须为布尔值")  # noqa: TRY004 - API以ValueError返回400
-    if depth_control and (mode != "references" or not reference_videos):
-        raise ValueError("深度结构控制需要Ref2VA及对齐后的深度视频")
+    if depth_control and (mode != "references" or not control_video):
+        raise ValueError("深度结构控制需要Ref2VA及独立的对齐控制视频")
+    if control_video and not depth_control:
+        raise ValueError("控制视频只能在深度结构控制开启时使用")
     reference_model = str(data.get("reference_model") or "ref2va").strip().lower()
     if reference_model not in {"fl2va", "ref2va"}:
         raise ValueError("多参考权重选项不受支持")
@@ -169,6 +173,7 @@ def sanitize_request(data: dict) -> H3Request:
         reference_videos=reference_videos,
         reference_audios=reference_audios,
         depth_control=depth_control,
+        control_video=control_video,
         reference_model=reference_model,
     )
 
@@ -495,6 +500,14 @@ def build_prompt(
             }
             prompt["104"]["inputs"][f"ref_audios.ref_audio_{index}"] = [node_id, 0]
         if req.depth_control:
+            prompt["351"] = {
+                "class_type": "LoadVideo",
+                "inputs": {"file": req.control_video},
+            }
+            prompt["361"] = {
+                "class_type": "GetVideoComponents",
+                "inputs": {"video": ["351", 0]},
+            }
             prompt["501"] = {
                 "class_type": "MiniMaxCloneDepthControlLoader",
                 "inputs": {"control_net_name": "minimax_h3_fun_controlnet_union_pruned_bf16.safetensors"},
@@ -504,7 +517,7 @@ def build_prompt(
                 "inputs": {
                     "model": prompt["16"]["inputs"]["model"],
                     "control_net": ["501", 0], "vae": ["11", 0],
-                    "control_video": ["311", 0], "strength": 1.0,
+                    "control_video": ["361", 0], "strength": 1.0,
                     "start_percent": 0.0, "end_percent": 1.0,
                     **({"low_vram": True, "low_vram_chunk_rows": low_vram_chunk_rows}
                        if low_vram_chunk_rows else {}),

@@ -261,6 +261,30 @@ class RuntimeTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
+    def test_legacy_low_quality_source_mode_migrates_once_to_recommended_pipeline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = CloneManager(Mock(), lambda value: value, root=Path(temp))
+            manager.settings_path.write_text(json.dumps({
+                "reference_mode": "source_video", "depth_mode": "portrait",
+                "depth_model": "small", "resolution": "0.2MP 16:9 - 608x352",
+                "upscale": True, "steps": 8, "seed": "",
+            }), encoding="utf-8")
+            app = FastAPI()
+            with patch("app.clone_center.CloneManager", return_value=manager):
+                install_routes(app, Mock(), Mock())
+            try:
+                client = TestClient(app)
+                settings = client.get("/api/clone/config").json()["settings"]
+                self.assertEqual(settings["reference_mode"], "extracted_depth")
+                self.assertEqual(settings["steps"], 20)
+                settings["reference_mode"] = "source_video"
+                self.assertEqual(client.post("/api/clone/settings", json=settings).status_code, 200)
+                stored = json.loads(manager.settings_path.read_text(encoding="utf-8"))
+                self.assertEqual(stored["pipeline_version"], 2)
+                self.assertEqual(client.get("/api/clone/config").json()["settings"]["reference_mode"], "source_video")
+            finally:
+                manager.executor.shutdown(wait=True)
+
     def test_settings_persist_and_tasks_capture_model(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = CloneManager(Mock(), lambda value: value, root=Path(temp))

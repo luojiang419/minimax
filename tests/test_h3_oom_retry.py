@@ -24,7 +24,7 @@ class H3OOMRetryTests(unittest.TestCase):
                 "mode": "references", "prompt": "One person",
                 "resolution": "0.8MP 16:9 - 1216x672", "duration": 6.04,
                 "steps": 20, "seed": 42, "reference_images": ["one.png"],
-                "reference_videos": ["depth.mp4"], "depth_control": True,
+                "control_video": "depth.mp4", "depth_control": True,
             })
         graph = manager._executor.submit.call_args.args[2]
         self.assertEqual(job.acceleration_mode, "standard")
@@ -37,7 +37,7 @@ class H3OOMRetryTests(unittest.TestCase):
             "mode": "references", "prompt": "One person",
             "resolution": "0.6MP 16:9 - 1056x608", "duration": 6.04,
             "steps": 20, "seed": 42, "reference_images": ["one.png"],
-            "reference_videos": ["depth.mp4"], "depth_control": True,
+            "control_video": "depth.mp4", "depth_control": True,
         })
         prompt = build_prompt(request, acceleration_mode="standard", nsfw_enabled=False)
         manager = JobManager.__new__(JobManager)

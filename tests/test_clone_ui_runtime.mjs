@@ -455,12 +455,13 @@ test("已有深度视频与原视频直传均可跳过深度提取直接生成",
   assert.equal(ui.elements.get('depthExtractionOptions').hidden, true);
   assert.equal(ui.elements.get('depthTab').hidden, true);
   assert.equal(ui.elements.get('generate').disabled, false);
+  assert.match(ui.elements.get('referenceModeHint').textContent, /动作和切镜只能近似/);
   assert.equal(vm.runInContext('JSON.stringify({reference_mode:payload().reference_mode,source_id:payload().source_id,start:payload().start,end:payload().end})', ui.context),
     '{"reference_mode":"source_video","source_id":"a","start":1,"end":7}');
   select.value = 'depth_video';
   select.onchange();
   assert.equal(ui.elements.get('generate').disabled, false);
-  assert.match(ui.elements.get('referenceModeHint').textContent, /直接作为深度控制输入/);
+  assert.match(ui.elements.get('referenceModeHint').textContent, /只进入逐帧深度控制/);
 });
 
 test("克隆中心右上角随工作台余额与引擎状态更新", async () => {

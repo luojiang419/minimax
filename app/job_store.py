@@ -40,6 +40,7 @@ JOB_COLUMNS = (
     "nsfw_enabled",
     "nsfw_profile",
     "depth_control",
+    "control_video",
 )
 
 
@@ -262,6 +263,8 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN reference_audios_json TEXT NOT NULL DEFAULT '[]'")
             if "depth_control" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN depth_control INTEGER NOT NULL DEFAULT 0")
+            if "control_video" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN control_video TEXT")
             if "user_brief" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN user_brief TEXT NOT NULL DEFAULT ''")
             if "prompt_plan_json" not in columns:
@@ -321,6 +324,7 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_bool_int(job.get("nsfw_enabled")),
         _optional_text(job.get("nsfw_profile")),
         int(bool(job.get("depth_control", False))),
+        _optional_text(job.get("control_video")),
     )
 
 
@@ -353,6 +357,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "nsfw_enabled": None if row["nsfw_enabled"] is None else bool(row["nsfw_enabled"]),
         "nsfw_profile": row["nsfw_profile"],
         "depth_control": bool(row["depth_control"]),
+        "control_video": row["control_video"],
     }
 
 

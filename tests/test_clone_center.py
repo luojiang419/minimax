@@ -20,6 +20,7 @@ from app.clone_center import (
     validate_interval,
     validate_depth_controls,
     validate_picture_references,
+    validate_video_references,
     validate_supplement,
     validate_supplement_plan,
 )
@@ -78,7 +79,8 @@ class CloneContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "必须使用Ref2VA"):
             sanitize_request({
                 "mode": "references", "reference_model": "fl2va",
-                "reference_videos": ["depth.mp4"], "depth_control": True,
+                "reference_videos": ["source.mp4"], "control_video": "depth.mp4",
+                "depth_control": True,
                 "prompt": "A person moves naturally.",
             })
 
@@ -273,10 +275,11 @@ class CloneContractTests(unittest.TestCase):
                 self.assertEqual(request["reference_mode"], mode)
                 self.assertEqual(request["end"] - request["start"], 4)
                 if mode == "source_video":
-                    self.assertIn("source video's visible action", request["prompt"])
+                    self.assertIn("follow <Video 1>'s visible action", request["prompt"])
                     self.assertNotIn("aligned depth-control sequence", request["prompt"])
                 else:
                     self.assertIn("aligned depth-control sequence", request["prompt"])
+                    self.assertNotIn("<Video 1>", request["prompt"])
 
     def test_direct_source_generation_skips_depth_control_model(self):
         source = "d" * 32
@@ -315,6 +318,68 @@ class CloneContractTests(unittest.TestCase):
         self.assertFalse(submitted["depth_control"])
         self.assertEqual(submitted["duration"], 4)
         self.assertIn("-source.mp4", submitted["reference_videos"][0])
+
+    def test_depth_modes_keep_control_video_out_of_semantic_references(self):
+        (self.manager.folder(self.asset) / "image.png").write_bytes(b"image")
+        depth_folder = self.manager.folder(self.depth)
+        (depth_folder / "depth").mkdir(parents=True)
+        (depth_folder / "clip.mp4").write_bytes(b"source-video")
+        (depth_folder / "depth/depth-preview.mp4").write_bytes(b"depth-video")
+
+        def fake_command(_task_id, command, _env=None):
+            output = Path(command[-1])
+            if output.suffix == ".mp4":
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(b"prepared-video")
+            return {}
+
+        self.manager.jobs.create.side_effect = RuntimeError("test submission boundary")
+        self.manager.jobs._comfy._get_json.return_value = {
+            "MiniMaxCloneDepthControlApply": {}
+        }
+        with patch.object(self.manager.executor, "submit"), \
+             patch.object(self.manager, "run_command", side_effect=fake_command), \
+             patch("app.clone_center.COMFY_INPUT_DIR", self.root / "input"), \
+             patch("app.clone_center.LOGGER.exception"), \
+             patch("app.clone_control_runtime.prepare_control"):
+            extracted = self.manager.submit("generate", {
+                **copy.deepcopy(self.payload), "auto_prompt": False,
+            })
+            self.manager.run(extracted["id"])
+
+        submitted = self.manager.jobs.create.call_args.args[0]
+        self.assertTrue(submitted["depth_control"])
+        self.assertEqual(len(submitted["reference_videos"]), 1)
+        self.assertIn("-source.mp4", submitted["reference_videos"][0])
+        self.assertIn("-control-depth.mp4", submitted["control_video"])
+        self.assertNotEqual(submitted["reference_videos"][0], submitted["control_video"])
+
+        source = "d" * 32
+        source_folder = self.manager.folder(source)
+        source_folder.mkdir()
+        (source_folder / "source.mp4").write_bytes(b"depth-video")
+        (source_folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 10,
+            "width": 1920, "height": 1080, "rotation": 0,
+        }))
+        self.manager.jobs.create.reset_mock()
+        self.manager.jobs.create.side_effect = RuntimeError("test submission boundary")
+        with patch.object(self.manager.executor, "submit"), \
+             patch.object(self.manager, "run_command", side_effect=fake_command), \
+             patch("app.clone_center.COMFY_INPUT_DIR", self.root / "input"), \
+             patch("app.clone_center.LOGGER.exception"), \
+             patch("app.clone_control_runtime.prepare_control"):
+            direct_depth = self.manager.submit("generate", {
+                **copy.deepcopy(self.payload), "reference_mode": "depth_video",
+                "source_id": source, "start": 1, "end": 5,
+                "depth_mode": "professional", "auto_prompt": False,
+            })
+            self.manager.run(direct_depth["id"])
+
+        submitted = self.manager.jobs.create.call_args.args[0]
+        self.assertTrue(submitted["depth_control"])
+        self.assertEqual(submitted["reference_videos"], [])
+        self.assertIn("-control-depth.mp4", submitted["control_video"])
 
     def test_direct_analysis_must_match_the_selected_source_interval(self):
         source = "d" * 32
@@ -395,7 +460,8 @@ class CloneContractTests(unittest.TestCase):
             self.assertEqual(retry["request"]["supplement_plan"], saved["supplement_plan"])
             self.assertTrue(retry["request"]["_reuse_prompt"])
             self.assertEqual(retry["request"]["resolution"], "0.2MP 4:3 - 512x384")
-            self.assertEqual(retry["request"]["steps"], 8)
+            self.assertEqual(retry["request"]["steps"], 20)
+            self.assertEqual(retry["request"]["requested_steps"], 8)
             forged = self.manager.submit("generate", {**self.payload, "compiled_snapshot": True, "_reuse_prompt": True, "supplement_plan": {"untrusted": True}})
             self.assertNotIn("_reuse_prompt", forged["request"])
             self.assertNotIn("supplement_plan", forged["request"])
@@ -417,7 +483,8 @@ class CloneContractTests(unittest.TestCase):
             })
         self.assertEqual(edited["request"]["depth_id"], self.depth)
         self.assertEqual(edited["request"]["people"][0]["images"], [second_image])
-        self.assertEqual(edited["request"]["steps"], 16)
+        self.assertEqual(edited["request"]["steps"], 20)
+        self.assertEqual(edited["request"]["requested_steps"], 16)
         self.assertEqual(edited["request"]["supplement"]["text"], "换成红色外套")
         self.assertEqual(self.manager.get(original["id"])["request"]["people"][0]["images"], [self.asset])
         self.assertEqual(sum(task["kind"] == "depth" for task in self.manager.tasks.values()), 1)
@@ -518,6 +585,11 @@ class CloneContractTests(unittest.TestCase):
         validate_picture_references("Use <Picture 1> for identity.", 1)
         with self.assertRaisesRegex(ValueError, "Picture 2.*仅有 1 张"):
             validate_picture_references("Use <Picture 1>, <Picture 2> and <Picture 3>.", 1)
+
+    def test_control_only_mode_cannot_expose_depth_as_semantic_video(self):
+        validate_video_references("Use <Video 1> for motion.", 1)
+        with self.assertRaisesRegex(ValueError, "Video 1.*0 个语义参考视频"):
+            validate_video_references("Use <Video 1> for motion.", 0)
 
     def test_invalid_seed_is_rejected_before_queueing(self):
         p = copy.deepcopy(self.payload)

@@ -122,6 +122,57 @@ test('迟到的本地配置不覆盖用户目标；引擎切换只更新真实�
   assert.match(ui.elements.get('readyDetail').textContent, /当前云端生成服务/);
 });
 
+test('演员区域必须准备且确认；修改区间使旧预览失效，云端不允许提交', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',mode:'single',duration:2,start:0,end:2,people:[{position:'中间',images:[{id:'person'}]}]})",ui.context);
+  ui.elements.get('referenceMode').value = 'region_video';
+  ui.elements.get('supplement').value = '保留之前输入的草稿';
+  ui.elements.get('referenceMode').onchange();
+  assert.equal(ui.elements.get('generate').disabled,true);
+  vm.runInContext("state.regionId='region';state.regions=[{start:0,end:1,box:[.2,.2,.5,.7],fill:'auto'}];state.regionStats={missing_frames:0};update()",ui.context);
+  assert.equal(ui.elements.get('generate').disabled,true);
+  ui.elements.get('regionConfirm').checked=true;
+  ui.elements.get('regionConfirm').onchange();
+  assert.equal(ui.elements.get('generate').disabled,false);
+  assert.equal(vm.runInContext('payload().region_id',ui.context),'region');
+  assert.equal(vm.runInContext('payload().supplement',ui.context),undefined);
+  assert.equal(ui.elements.get('supplement').value,'保留之前输入的草稿');
+  for (const listener of ui.windowListeners.message) listener({source:ui.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',jobs:[]}});
+  assert.equal(ui.elements.get('generate').disabled,true);
+  vm.runInContext('generationEngine="local";invalidate();update()',ui.context);
+  assert.equal(ui.elements.get('regionConfirm').checked,false);
+  assert.equal(vm.runInContext('state.regionId',ui.context),null);
+  assert.equal(vm.runInContext('state.regions.length',ui.context),0);
+});
+
+test('演员遮罩完成后显示预览，漏检不能确认或生成', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  ui.setTask({id:'region',kind:'region',status:'done',request:{source_id:'source'},result:{duration:2,missing_frames:2}});
+  vm.runInContext("Object.assign(state,{sourceId:'source',duration:2,start:0,end:2,mode:'single',people:[{position:'中间',images:[{id:'person'}]}],pending:{id:'region',kind:'region'}});$('referenceMode').value='region_video'",ui.context);
+  await vm.runInContext('poll()',ui.context);
+  assert.equal(ui.elements.get('regionPreview').hidden,false);
+  assert.equal(ui.elements.get('regionConfirm').disabled,true);
+  assert.match(ui.elements.get('regionReviewHint').textContent,/2 帧漏检/);
+  assert.equal(ui.elements.get('generate').disabled,true);
+});
+
+test('未添加的新画框不能沿用旧遮罩，取消草稿后仍需重新确认预览', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',regionId:'old-region',regionStats:{missing_frames:0},regions:[{start:0,end:1,box:[.2,.2,.5,.5]}],duration:2,start:0,end:2,mode:'single',people:[{position:'中间',images:[{id:'person'}]}]});$('referenceMode').value='region_video';$('regionConfirm').checked=true;update()",ui.context);
+  const values = {regionLeft:'30',regionTop:'20',regionRight:'60',regionBottom:'80'};
+  for (const [id,value] of Object.entries(values)) ui.elements.get(id).value=value;
+  ui.elements.get('regionLeft').oninput();
+  assert.equal(ui.elements.get('generate').disabled,true);
+  assert.equal(ui.elements.get('regionPrepare').disabled,true);
+  assert.equal(ui.elements.get('regionCancelDraft').hidden,false);
+  ui.elements.get('regionCancelDraft').onclick();
+  assert.equal(ui.elements.get('regionPrepare').disabled,false);
+  assert.equal(ui.elements.get('generate').disabled,true);
+});
+
 test('深度调参生成新深度任务，后续提交引用新结果并保留生成需求', async () => {
   const ui = boot();
   await new Promise(setImmediate);

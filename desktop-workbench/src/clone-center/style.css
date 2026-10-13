@@ -18,6 +18,20 @@
 .clone-contract.warning { border-color: #e8bd7260; background: #e8bd7209; }
 .clone-contract.warning strong { color: var(--amber); }
 .clone-contract button { margin-top: 8px; width: 100%; }
+.region-times { display: flex; gap: 6px; }
+.region-times label { width: 50%; }
+.region-times input { width: 100%; margin-top: 4px; }
+.region-coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.region-coordinates input { width: 100%; }
+.region-list { display: grid; gap: 6px; margin: 8px 0; }
+.region-list button { text-align: left; white-space: normal; }
+.region-row { padding: 7px; border: 1px solid var(--line); border-radius: 5px; }
+.region-row span { display: block; margin-bottom: 5px; line-height: 1.5; }
+.region-row button { margin-right: 5px; padding: 5px 9px; }
+#regionOptions p, #regionOptions small { line-height: 1.6; }
+#regionPreview { width: 100%; margin-top: 10px; }
+.region-selection { position: absolute; inset: 0; z-index: 5; cursor: crosshair; touch-action: none; background: #ffffff04; }
+#regionSelectionBox { position: absolute; border: 2px solid var(--green); background: #79c99e20; pointer-events: none; }
 * {
   box-sizing: border-box;
 }

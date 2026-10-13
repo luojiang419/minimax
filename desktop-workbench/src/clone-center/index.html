@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-identity-20261013-v2" />
+    <link rel="stylesheet" href="style.css?v=clone-region-20261013-v4" />
   </head>
   <body data-clone-mobile-view="flow">
     <header class="titlebar" hidden>
@@ -68,8 +68,33 @@
                 <option value="extracted_depth">自动深度复刻（推荐 · 替换人物）</option>
                 <option value="depth_video">已有深度视频（结构参考）</option>
                 <option value="source_video">自由原片参考（人物 / 动作可能变化）</option>
+                <option value="region_video">指定演员区域替换（本地 · 实验）</option>
               </select></label>
             <small id="referenceModeHint">从当前视频提取深度，动作与空间结构控制最强。</small>
+            <section id="regionOptions" hidden>
+              <p>仅替换一个演员。每段以选中区间起点为0秒，按镜头填写；观众等未选镜头保留原片。</p>
+              <div class="region-times">
+                <label>开始秒<input id="regionStart" type="number" min="0" step="0.041667" value="0" /></label>
+                <label>结束秒<input id="regionEnd" type="number" min="0" step="0.041667" value="2" /></label>
+              </div>
+              <button id="regionDraw" type="button" class="wide">在源视频画框选演员</button>
+              <small id="regionBoxHint">暂停到该镜头，再画覆盖整段动作的范围。</small>
+              <details><summary>用坐标修正范围（百分比）</summary><div class="region-coordinates">
+                <label>左<input id="regionLeft" type="number" min="0" max="100" value="30" /></label>
+                <label>上<input id="regionTop" type="number" min="0" max="100" value="10" /></label>
+                <label>右<input id="regionRight" type="number" min="0" max="100" value="70" /></label>
+                <label>下<input id="regionBottom" type="number" min="0" max="100" value="95" /></label>
+              </div></details>
+              <label class="field">遮罩方式<select id="regionFill"><option value="auto">自动人物轮廓</option><option value="crop">局部精细轮廓（远景优先）</option><option value="box">整框补全（可能损失动作）</option></select></label>
+              <small>远景漏检时先用局部精细轮廓并检查身体形状。整框会覆盖背景且丢失姿态线索，只作最后备选。</small>
+              <button id="regionAdd" type="button" class="wide">添加这段演员范围</button>
+              <button id="regionCancelDraft" type="button" class="wide" hidden>取消当前画框草稿</button>
+              <div id="regionList" class="region-list"></div>
+              <button id="regionPrepare" type="button" class="wide">准备遮罩预览</button>
+              <video id="regionPreview" controls playsinline preload="metadata" hidden></video>
+              <p id="regionReviewHint">确认范围后会生成绿色遮罩预览。</p>
+              <label><input id="regionConfirm" type="checkbox" disabled />我已检查完整预览，遮罩覆盖演员且没有误选他人</label>
+            </section>
             <div id="depthExtractionOptions">
             <label class="field"
               >深度视频模式<select id="depthMode">
@@ -127,6 +152,7 @@
             <div class="videoarea">
               <div class="viewport" id="dropzone">
                 <video id="video" playsinline preload="metadata"></video>
+                <div id="regionSelection" class="region-selection" hidden aria-label="在源视频拖动画框"><div id="regionSelectionBox"></div></div>
                 <video
                   id="resultVideo"
                   hidden
@@ -466,6 +492,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-identity-20261013-v2"></script>
+    <script type="module" src="app.js?v=clone-region-20261013-v4"></script>
   </body>
 </html>

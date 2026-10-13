@@ -103,6 +103,10 @@ def test_cloud_depth_payload_order_and_preflight():
             reason = page.evaluate("request => window.__cloneSubmit(request).then(()=>'',error=>String(error))", incompatible)
             assert "人物替换请使用深度参考" in reason
             assert page.evaluate("window.__submitted") is None
+            region = {**source_request, "reference_mode": "region_video", "generation_goal": "replace"}
+            reason = page.evaluate("request => window.__cloneSubmit(request).then(()=>'',error=>String(error))", region)
+            assert "仅支持本地" in reason
+            assert page.evaluate("window.__submitted") is None
             direct_source = {**source_request, "reference_mode": "source_video",
                              "source_id": "source", "start": 1, "end": 7}
             direct_source.pop("depth_id")

@@ -74,9 +74,10 @@ const upscalePending = new Map();
 const compareExportPending = new Map();
 function syncEngineControls() {
   const cloud = isCloudEngine();
-  const usesDepth = $('referenceMode')?.value !== 'source_video';
+  const usesDepth = ['extracted_depth','depth_video'].includes($('referenceMode')?.value);
   $('cloudDepthOptions').hidden = !cloud || !usesDepth;
   $('controlStrength').disabled = cloud || !usesDepth;
+  if ($('referenceMode').value === 'region_video') $('controlStrength').disabled = true;
   const toggle = $('parametersToggle');
   toggle.disabled = false;
   toggle.title = '';
@@ -181,6 +182,12 @@ const state = {
   sourceId: null,
   backgroundImage: null,
   depthId: null,
+  regionId: null,
+  regions: [],
+  regionBox: null,
+  regionStats: null,
+  regionDraftDirty: false,
+  regionEditingIndex: null,
   depthModel: "small",
   depthModels: [],
   analysisId: null,
@@ -221,10 +228,14 @@ const validRange = () =>
   state.end - state.start >= 2 &&
   state.end - state.start <= 15.001;
 const referenceMode = () => $('referenceMode').value;
-const usesDepthReference = () => referenceMode() !== 'source_video';
-const referenceReady = () => referenceMode() !== 'extracted_depth' || state.depth;
+const usesDepthReference = () => ['extracted_depth', 'depth_video'].includes(referenceMode());
+const referenceReady = () => referenceMode() === 'region_video'
+  ? Boolean(state.regionId && $('regionConfirm').checked && !state.regionStats?.missing_frames && !isCloudEngine())
+  : referenceMode() !== 'extracted_depth' || state.depth;
 const cloudDepthSelected = () => isCloudEngine() && usesDepthReference();
 function referenceFields() {
+  if (referenceMode() === 'region_video') return {reference_mode:'region_video',region_id:state.regionId,
+    region_confirmed:$('regionConfirm').checked,source_id:state.sourceId,start:state.start,end:state.end};
   return referenceMode() === 'extracted_depth'
     ? { reference_mode: 'extracted_depth', depth_id: state.depthId }
     : {
@@ -331,6 +342,7 @@ function invalidate() {
   $("supplementTarget").value = "all";
   stopProcessing();
   state.depthId = null;
+  invalidateRegion(true);
   state.analysisId = null;
   state.depth = false;
   state.analyzed = false;
@@ -351,10 +363,20 @@ function invalidate() {
 function update() {
   const length = state.end - state.start;
   const sourceReference = referenceMode() === 'source_video';
+  const region = referenceMode() === 'region_video';
+  $('regionOptions').hidden = !region;
+  $('regionPrepare').disabled = !validRange() || !state.sourceId || !state.regions.length || state.regionDraftDirty || state.busy || isCloudEngine();
+  $('regionCancelDraft').hidden = !state.regionDraftDirty;
+  $('regionAdd').textContent = state.regionEditingIndex === null ? '添加这段演员范围' : '应用这段范围修改';
+  $('regionDraw').disabled = !state.duration || state.busy || isCloudEngine();
+  $('regionAdd').disabled = !state.regionBox || state.busy || isCloudEngine();
+  for (const id of ['regionStart','regionEnd','regionFill','regionLeft','regionTop','regionRight','regionBottom']) $(id).disabled = state.busy;
+  $('supplement').disabled = region;
   $('generationGoal').value = sourceReference ? 'reference' : 'replace';
   $('goalHint').textContent = sourceReference
     ? '允许重新演绎；原演员可能残留，动作与镜头也可能变化。'
     : '目标人物来自参考图；通过深度结构尽量贴合原片动作与镜头。';
+  if (region) $('goalHint').textContent = '人物图提供目标外观；所选时间段与范围决定替换哪个演员。';
   const cloud = isCloudEngine();
   $('cloneContract').classList.toggle('warning', sourceReference || cloud);
   $('contractTitle').textContent = sourceReference ? '自由参考 · 不保证人物替换'
@@ -366,6 +388,11 @@ function update() {
       : referenceMode() === 'depth_video'
         ? '人物图 → 新身份与服装；已上传深度 → 结构控制。请使用真正的深度视频；场景外观需要重新构建，仍需检查脸部与切镜处。'
         : '人物图 → 新身份与服装；原片 → 场景与动作分析；深度 → 结构控制。源人物彩色画面不进入生成。仍需检查遮挡、脸部与切镜处。';
+  if (region) {
+    $('contractTitle').textContent = '指定演员区域替换 · 本地实验';
+    $('contractDetail').textContent = cloud ? '当前云端不支持演员区域处理，请切回本地引擎。'
+      : '选中镜头替换演员，背景仍可能变化；未选镜头保留原片。先检查绿色遮罩，远景漏检优先用局部精细轮廓。生成后校正时间，动作与身份仍需检查。';
+  }
   $('useRecommended').hidden = !sourceReference;
   const directReference = referenceMode() !== 'extracted_depth';
   $('depthExtractionOptions').hidden = directReference;
@@ -377,8 +404,10 @@ function update() {
       ? '自由参考会同时看到原演员与目标图，可能保留原演员；人物替换请用自动深度。'
       : cloud ? '提取当前区间的深度作为云端结构参考；云端无本地逐帧控制，动作仍可能变化。'
         : '原片用于解析场景与动作；生成器只接收人物图和独立深度控制，避免源人物身份泄漏。';
+  if (region) $('referenceModeHint').textContent = '先选演员出现的镜头和范围；不替换未选镜头中的观众。当前只支持一个目标演员。';
   $('pipeDepth').textContent = referenceMode() === 'source_video'
     ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
+  if (region) $('pipeDepth').textContent = '演员区域';
   $('pipeDepth').classList.toggle('done', directReference || state.depth);
   syncGenerationParameters(length);
   $("filename").textContent = state.name || "尚未添加视频";
@@ -429,6 +458,7 @@ function update() {
   if ($("depthMode").value !== "portrait") $("personMask").checked = false;
   $("personMask").disabled = state.busy;
   $("analyze").hidden = state.mode !== "multi";
+  if (region) $("analyze").hidden = true;
   $("analyze").disabled = !validRange() || !state.sourceId || !referenceReady() || state.busy;
   $("analyze").textContent = state.analyzed
     ? "重新解析视频人数"
@@ -444,6 +474,7 @@ function update() {
     state.sourceId &&
     referenceReady() &&
     allImages &&
+    (!region || (state.mode === 'single' && state.people.length === 1 && !cloud)) &&
     (!cloudDepthSelected() || personImageCount <= 8) &&
     (state.mode === "single" || state.analyzed) &&
     (!cloudDepthSelected() || (state.backgroundImage && $('sceneText').value.trim())) &&
@@ -459,7 +490,7 @@ function update() {
         : !validRange()
           ? "调整复刻区间"
         : !referenceReady()
-            ? "先提取选中区间的深度视频"
+            ? region ? '先准备并确认演员遮罩' : "先提取选中区间的深度视频"
           : state.mode === "multi" && !state.analyzed
             ? "下一步：解析视频人数"
             : cloudDepthSelected() && !state.backgroundImage
@@ -471,7 +502,7 @@ function update() {
               : "为每个人物添加参考图";
   $("readyDetail").textContent = ready
     ? generationEngine === 'local'
-      ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${usesDepthReference() ? '深度结构控制' : '原视频参考'} · 可连续点击入队`
+      ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${region ? '演员区域与时间校正' : usesDepthReference() ? '深度结构控制' : '原视频参考'} · 可连续点击入队`
       : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · ${$('cloudResolution').value} · ${$('cloudRatio').value} · ${$('cloudDuration').value} 秒`
     : cloud ? '素材将发送至当前云端生成服务' : "本地处理 · 素材仅发送到本机生成服务";
   renderSupplementTargets();
@@ -479,6 +510,7 @@ function update() {
   $("supplementState").textContent = supplement
     ? `将仅作用于本次提交（${supplement.length}/600），提交后结合素材自动规划。`
     : "提交后结合素材自动规划，不会带入下一条视频。";
+  if (region) $("supplementState").textContent = '当前区域模式通过人物参考图配置外观，已输入的补充草稿暂不提交。';
 }
 function renderSupplementTargets() {
   const select = $("supplementTarget");
@@ -568,6 +600,7 @@ function renderPeople() {
     );
 }
 function loadVideo(url, name, sample = false, restoreRange = null) {
+  invalidateRegion(true);
   const preferredResolution = $("resolution").value || state.desiredResolution;
   state.sourceId = null;
   state.depthId = null;
@@ -871,6 +904,7 @@ $("single").onclick = () => chooseMode("single");
 $("multi").onclick = () => chooseMode("multi");
 $("referenceMode").onchange = () => {
   referenceModeExplicit = true;
+  $('regionSelection').hidden = true;
   stopProcessing();
   state.analysisId = null;
   state.analyzed = false;
@@ -881,11 +915,141 @@ $("referenceMode").onchange = () => {
   syncEngineControls();
   progress('视频参考方式已更新', referenceMode() === 'extracted_depth'
     ? '请提取当前区间的深度视频。'
+    : referenceMode() === 'region_video' ? '添加演员出现的时间段与范围，准备并检查遮罩预览。'
     : referenceMode() === 'depth_video'
       ? '将直接使用当前深度视频，无需提取。'
       : '将跳过逐帧结构控制，仅近似参考原视频动作；严格复刻请使用自动深度。', 0);
   persistGenerationSettings();
   update();
+};
+
+function invalidateRegion(clear = false) {
+  state.regionId = null;
+  state.regionStats = null;
+  $('regionConfirm').checked = false;
+  $('regionConfirm').disabled = true;
+  $('regionPreview').pause();
+  $('regionPreview').hidden = true;
+  $('regionSelection').hidden = true;
+  if (clear) {
+    state.regions = [];
+    state.regionBox = null;
+    state.regionDraftDirty = false;
+    state.regionEditingIndex = null;
+    $('regionList').replaceChildren();
+  }
+  $('regionReviewHint').textContent = '范围已变化，请准备并检查完整遮罩预览。';
+}
+function renderRegions() {
+  $('regionList').replaceChildren();
+  state.regions.forEach((r, index) => {
+    const row = document.createElement('div'); row.className='region-row';
+    const label = document.createElement('span');
+    label.textContent = `${r.start.toFixed(3)}–${r.end.toFixed(3)}s · ${r.fill === 'box' ? '整框补全' : r.fill === 'crop' ? '局部精细轮廓' : '自动轮廓'}`;
+    const edit = document.createElement('button'); edit.type='button';edit.textContent='编辑';edit.setAttribute('aria-label',`编辑演员区域 ${index+1}`);
+    edit.onclick = () => {
+      if(state.busy)return;
+      invalidateRegion(); state.regionEditingIndex=index;state.regionBox=[...r.box];state.regionDraftDirty=true;
+      $('regionStart').value=r.start.toFixed(6);$('regionEnd').value=r.end.toFixed(6);$('regionFill').value=r.fill;
+      ['regionLeft','regionTop','regionRight','regionBottom'].forEach((id,i)=>$(id).value=(r.box[i]*100).toFixed(2));
+      $('regionBoxHint').textContent=`正在编辑第 ${index+1} 段；修改时间、坐标或画框后应用。`;
+      update();
+    };
+    const remove = document.createElement('button');remove.type='button';remove.textContent='删除';remove.setAttribute('aria-label',`删除演员区域 ${index+1}`);
+    remove.onclick = () => {
+      if(state.busy)return;
+      state.regions.splice(index,1);state.regionEditingIndex=null;state.regionDraftDirty=false;state.regionBox=null;
+      invalidateRegion();renderRegions();update();
+    };
+    row.append(label,edit,remove);$('regionList').append(row);
+  });
+}
+$('regionDraw').onclick = () => {
+  invalidateRegion();
+  state.regionDraftDirty = true;
+  sourceView(); video.pause();
+  video.currentTime = state.start + Number($('regionStart').value || 0);
+  $('regionSelection').hidden = false;
+  $('regionSelectionBox').style.width = '0';
+  $('regionSelectionBox').style.height = '0';
+  $('regionBoxHint').textContent = '在视频内拖动画框，完成后点击「添加这段演员范围」。';
+  setCloneMobileView('workspace');
+  update();
+};
+let regionDrag = null;
+function regionPoint(event) {
+  const outer = $('regionSelection').getBoundingClientRect();
+  const ratio = video.videoWidth / video.videoHeight || state.sourceDimensions?.width / state.sourceDimensions?.height || 4 / 3;
+  const width = Math.min(outer.width, outer.height * ratio), height = width / ratio;
+  const left = outer.left + (outer.width - width) / 2, top = outer.top + (outer.height - height) / 2;
+  return {x:Math.max(0,Math.min(1,(event.clientX-left)/width)),y:Math.max(0,Math.min(1,(event.clientY-top)/height)),
+    left:left-outer.left,top:top-outer.top,width,height};
+}
+$('regionSelection').onpointerdown = event => {
+  invalidateRegion();
+  $('regionSelection').hidden = false;
+  state.regionDraftDirty = true;
+  regionDrag = regionPoint(event);
+  $('regionSelection').setPointerCapture(event.pointerId);
+};
+$('regionSelection').onpointermove = event => {
+  if (!regionDrag) return;
+  const p = regionPoint(event), a = regionDrag;
+  state.regionBox = [Math.min(a.x,p.x), Math.min(a.y,p.y), Math.max(a.x,p.x), Math.max(a.y,p.y)];
+  const [left,top,right,bottom] = state.regionBox;
+  Object.assign($('regionSelectionBox').style,{left:`${p.left+left*p.width}px`,top:`${p.top+top*p.height}px`,
+    width:`${(right-left)*p.width}px`,height:`${(bottom-top)*p.height}px`});
+};
+$('regionSelection').onpointerup = () => {
+  regionDrag = null;
+  $('regionSelection').hidden = true;
+  $('regionBoxHint').textContent = state.regionBox ? '演员范围已选取；回到流程区添加时间段。' : '请拖动画框选取演员。';
+  if (state.regionBox) ['regionLeft','regionTop','regionRight','regionBottom'].forEach((id,i)=>$(id).value=(state.regionBox[i]*100).toFixed(1));
+  if (isCloneMobileLayout()) setCloneMobileView('flow');
+  update();
+};
+$('regionSelection').onpointercancel = () => {regionDrag=null;$('regionSelection').hidden=true;};
+for (const id of ['regionLeft','regionTop','regionRight','regionBottom']) $(id).oninput = () => {
+  invalidateRegion(); state.regionDraftDirty=true;
+  const box = ['regionLeft','regionTop','regionRight','regionBottom'].map(id=>Number($(id).value)/100);
+  state.regionBox = box.every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&box[2]>box[0]&&box[3]>box[1] ? box : null;
+  update();
+};
+$('regionCancelDraft').onclick = () => {state.regionDraftDirty=false;state.regionEditingIndex=null;state.regionBox=null;$('regionSelection').hidden=true;update();};
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('regionSelection').hidden) {
+    event.preventDefault(); regionDrag=null; $('regionCancelDraft').onclick();
+  }
+});
+$('regionAdd').onclick = () => {
+  const start = Math.round(Number($('regionStart').value)*24)/24, end = Math.round(Number($('regionEnd').value)*24)/24;
+  if (!state.regionBox || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > state.end-state.start+.001) {
+    toast('请填写选中区间内的有效相对时间并选取演员范围'); return;
+  }
+  if ((state.regionBox[2]-state.regionBox[0])*(state.regionBox[3]-state.regionBox[1])>.8) {toast('范围过大，请保留背景用于镜头校正');return;}
+  if (state.regions.length>=24 && state.regionEditingIndex===null) {toast('最多24段演员范围，请缩短复刻区间');return;}
+  if (state.regions.some((r,i) => i!==state.regionEditingIndex && r.start < end && start < r.end)) {toast('时间段不可重叠，请编辑对应原段');return;}
+  const region = {start,end,box:[...state.regionBox],fill:$('regionFill').value};
+  if (state.regionEditingIndex !== null) state.regions[state.regionEditingIndex]=region;
+  else state.regions.push(region);
+  state.regionEditingIndex = null;
+  state.regionDraftDirty = false;
+  state.regions.sort((a,b)=>a.start-b.start);
+  invalidateRegion(); renderRegions(); update();
+};
+$('regionConfirm').onchange = update;
+$('regionPrepare').onclick = async () => {
+  if ($('regionPrepare').disabled) return;
+  invalidateRegion();
+  const epoch = state.epoch;
+  state.busy = true; update();
+  try {
+    const task = await post('/tasks/region',{source_id:state.sourceId,start:state.start,end:state.end,regions:state.regions});
+    if (epoch !== state.epoch) {await api('/tasks/'+task.id,{method:'DELETE'});return;}
+    state.pending = {id:task.id,kind:'region'};
+    processing.hidden = false;
+    progress('演员遮罩准备', task.message, task.percent);
+  } catch(error) {if (epoch === state.epoch) {state.busy=false;update();toast(error.message);}}
 };
 $('generationGoal').onchange = () => {
   $('referenceMode').value = $('generationGoal').value === 'reference' ? 'source_video' : 'extracted_depth';
@@ -1374,7 +1538,7 @@ function payload() {
       request.scene_text = $('sceneText').value.trim();
     }
   }
-  const text = $("supplement").value.trim();
+  const text = referenceMode() === 'region_video' ? '' : $("supplement").value.trim();
   if (text) {
     const [kind, subjectIndex, trackId] = $("supplementTarget").value.split(":");
     request.supplement = {
@@ -1467,7 +1631,7 @@ $("generate").onclick = async () => {
 let queueLayoutSignature = "";
 const queueCards = new Map();
 function generationPhaseLabel(job) {
-  return job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成";
+  return job.phase === 'alignment' ? '镜头时间校正' : job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成";
 }
 function showRunningJob(job) {
   state.selectedJobId = job.id;
@@ -1587,7 +1751,8 @@ function renderQueue() {
     const details = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
       : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
-    const capability = request.reference_mode === 'source_video' ? '自由参考 · 人物可能残留'
+    const capability = request.reference_mode === 'region_video' ? '演员区域替换'
+      : request.reference_mode === 'source_video' ? '自由参考 · 人物可能残留'
       : job.cloud ? '云端结构参考' : '深度人物替换';
     meta.textContent = `${names[job.status] || "任务"} · ${details} · ${capability}`;
     copy.append(title, meta);
@@ -1657,6 +1822,8 @@ async function restoreGeneration(job) {
   const request = job.request || {};
   const mode = request.reference_mode || 'extracted_depth';
   const depth = mode === 'extracted_depth' ? await api(`/tasks/${request.depth_id}`) : null;
+  const region = mode === 'region_video' ? await api(`/tasks/${request.region_id}`) : null;
+  if (region && (region.kind !== 'region' || region.status !== 'done')) throw Error('原任务演员遮罩不可用，请重新准备');
   if (depth && (depth.kind !== "depth" || depth.status !== "done" || !depth.request?.source_id || !depth.result?.duration))
     throw Error("原任务的深度视频不可用，无法回填");
   const sourceId = depth?.request?.source_id || request.source_id;
@@ -1684,6 +1851,19 @@ async function restoreGeneration(job) {
   state.analyzed = Boolean(request.analysis_id);
   state.mode = request.analysis_id || people.length > 1 ? "multi" : "single";
   state.people = people;
+  if (region) {
+    state.regionId = region.id;
+    state.regions = region.request.regions;
+    state.regionStats = region.result;
+    $('regionConfirm').checked = request.region_confirmed === true;
+    $('regionConfirm').disabled = Boolean(region.result.missing_frames);
+    $('regionPreview').src = API + `/api/clone/tasks/${region.id}/region-preview`;
+    $('regionPreview').hidden = false;
+    $('regionReviewHint').textContent = region.result.missing_frames
+      ? `原遮罩有 ${region.result.missing_frames} 帧漏检，请修正后重新准备。`
+      : '已复用原任务确认的遮罩；修改区域或视频区间需重新准备。';
+    renderRegions();
+  }
   if (background) {
     state.backgroundImage = {id:background.id,name:background.name,url:background.url};
     $('sceneText').value = request.scene_text || '';
@@ -1819,7 +1999,7 @@ async function poll() {
     }
     if (task) {
       progress(
-        task.kind === "depth" ? "深度视频提取" : "Qwen 人物解析",
+        task.kind === "depth" ? "深度视频提取" : task.kind === 'region' ? '演员遮罩准备' : "Qwen 人物解析",
         taskDetail(task),
         task.percent,
       );
@@ -1828,7 +2008,17 @@ async function poll() {
         state.pending = null;
         state.busy = false;
         if (task.status === "done") {
-          if (task.kind === "depth") {
+          if (task.kind === 'region') {
+            state.regionId = task.id;
+            state.regionStats = task.result;
+            $('regionPreview').src = API + `/api/clone/tasks/${task.id}/region-preview`;
+            $('regionPreview').hidden = false;
+            $('regionConfirm').disabled = Boolean(task.result.missing_frames);
+            const missingTimes = (task.result.stats || []).flatMap(stat=>stat.missing_times||[]).slice(0,8).map(t=>`${t.toFixed(3)}s`).join('、');
+            $('regionReviewHint').textContent = task.result.missing_frames
+              ? `有 ${task.result.missing_frames} 帧漏检${missingTimes ? `（${missingTimes}）` : ''}，当前不能生成。检查演员是否被完全遮挡；调整时间段或选区，或使用局部精细轮廓。`
+              : '遮罩已准备；绿色表示演员范围。请播放完整预览检查身体、遮挡与旁人，确认后才能生成。';
+          } else if (task.kind === "depth") {
             state.depthId = task.id;
             state.depth = true;
             state.end = state.start + task.result.duration;

@@ -135,6 +135,32 @@ class CloneContractTests(unittest.TestCase):
                 validate_interval(start, end, 10)
         self.assertEqual(validate_interval(1, 3, 10), (1.0, 3.0))
 
+    def test_region_requires_review_and_matching_source_snapshot(self):
+        source = "d" * 32
+        self.manager.folder(source).mkdir()
+        (self.manager.folder(source) / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 3, "width": 512, "height": 384, "rotation": 0,
+        }))
+        region_id = "e" * 32
+        self.manager.tasks[region_id] = {"id": region_id, "kind": "region", "status": "done",
+            "request": {"source_id": source, "start": 0, "end": 2, "regions": [{"start": 0, "end": 1, "box": [.2, .2, .5, .5], "fill": "auto"}]},
+            "result": {"duration": 2, "missing_frames": 0}}
+        request = {**copy.deepcopy(self.payload), "reference_mode": "region_video", "region_id": region_id}
+        request.pop("depth_id")
+        with self.assertRaisesRegex(ValueError, "确认"):
+            self.manager.validate_generation(request)
+        request["region_confirmed"] = True
+        self.manager.validate_generation(request)
+        self.assertEqual(request["input_contract"]["motion"], "region_source_reference")
+        self.assertEqual(request["source_id"], source)
+        request["end"] = 3
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            self.manager.validate_generation(request)
+        request["end"] = 2
+        self.manager.tasks[region_id]["result"]["missing_frames"] = 1
+        with self.assertRaisesRegex(ValueError, "缺失帧"):
+            self.manager.validate_generation(request)
+
     def test_depth_adjust_creates_new_result_from_original_raw_data(self):
         source = "d" * 32
         folder = self.manager.folder(source)

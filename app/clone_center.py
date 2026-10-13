@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
@@ -68,7 +68,7 @@ DEPTH_CONTROL_RANGES = {
     "far_point": (0, 99), "near_point": (1, 100), "midtone": (-100, 100),
     "contrast": (0, 300), "brightness": (-100, 100), "smooth": (0, 50),
 }
-REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video"}
+REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video", "region_video"}
 CLONE_MIN_QUALITY_STEPS = 20
 CLONE_PIPELINE_VERSION = 2
 
@@ -457,6 +457,22 @@ class CloneManager:
         if mode not in REFERENCE_MODES:
             raise ValueError("视频参考方式无效")
         payload["reference_mode"] = mode
+        if mode == "region_video":
+            region = self.get(payload.get("region_id"))
+            if region["kind"] != "region" or region["status"] != "done":
+                raise ValueError("演员遮罩尚未准备完成")
+            if payload.get("region_confirmed") is not True:
+                raise ValueError("请预览并确认当前演员遮罩")
+            if region["result"].get("missing_frames", 0):
+                raise ValueError("演员遮罩有缺失帧，请修正范围或使用范围补全后重新准备")
+            request = region["request"]
+            for key in ("source_id", "start", "end"):
+                if key in payload and payload[key] != request[key]:
+                    raise ValueError("演员遮罩与当前视频区间不匹配，请重新准备")
+                payload[key] = request[key]
+            return {"mode": mode, "depth": None, "region": region,
+                    "duration": region["result"]["duration"], "depth_mode": "portrait",
+                    **{key: request[key] for key in ("source_id", "start", "end")}}
         if mode == "extracted_depth":
             depth = self.get(payload.get("depth_id"))
             if depth["kind"] != "depth" or depth["status"] != "done":
@@ -533,7 +549,13 @@ class CloneManager:
         payload.pop("_reuse_prompt", None)
         payload.pop("compiled_snapshot", None)
         payload.pop("base_prompt", None)
-        if kind == "depth":
+        if kind == "region":
+            from .clone_region import validate_regions
+
+            source = self.asset(payload.get("source_id"), "video")
+            start, end = validate_interval(payload.get("start"), payload.get("end"), source["duration"])
+            payload.update(start=start, end=end, regions=validate_regions(payload.get("regions"), end - start))
+        elif kind == "depth":
             if payload.get("adjusted_from"):
                 original = self.get(payload["adjusted_from"])
                 if original["kind"] != "depth" or original["status"] != "done":
@@ -612,6 +634,13 @@ class CloneManager:
             "source_rgb_to_generator": context["mode"] == "source_video",
             "fidelity": "approximate" if context["mode"] == "source_video" else "structure_guided",
         }
+        if context["mode"] == "region_video":
+            p["input_contract"].update(motion="region_source_reference", source_rgb_to_generator=True,
+                                       fidelity="region_guided", unselected_shots="original_frames")
+            if len(p.get("people", [])) != 1:
+                raise ValueError("演员区域替换当前仅支持一个目标人物")
+            if p.get("supplement"):
+                raise ValueError("演员区域替换请通过人物参考图配置外观，暂不支持补充改衣需求")
         d = context["depth"]
         p.pop("requested_resolution", None)
         p.pop("resolution_adjustment", None)
@@ -679,7 +708,7 @@ class CloneManager:
                 context["duration"],
                 context["depth_mode"],
                 observations,
-                reference_mode=context["mode"],
+                reference_mode="source_video" if context["mode"] == "region_video" else context["mode"],
             )
         ).strip()
         if supplement and not p["auto_prompt"]:
@@ -867,7 +896,31 @@ class CloneManager:
                 "SHIYIN_VIDEO_DEPTH_MODEL_ROOT": str(ROOT_DIR / "models/clone/depth"),
                 "SHIYIN_VIDEO_DEPTH_SOURCE_ROOT": str(ROOT_DIR / "third_party"),
             }
-            if t["kind"] == "depth":
+            if t["kind"] == "region":
+                from .clone_region import validate_regions
+
+                directory.mkdir(parents=True, exist_ok=True)
+                self.update(id, phase="region", message="正在准备演员区域参考")
+                # 使用普通源片裁切；确认后的区域任务是不可变的素材快照。
+                self.trim_reference_clip(id, {**p, "reference_mode": "source_video"}, directory / "clip.mp4", env)
+                uses_auto = any(r["fill"] in {"auto", "crop"} for r in p["regions"])
+                if uses_auto:
+                    self.update(id, phase="preparing", percent=0)
+                    runtime = prepare_depth(ROOT_DIR, "small", True, person_mask_model="quality",
+                                            emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                                            canceled=lambda: self.canceled(id))
+                    env = runtime["env"]
+                asset = self.asset(p["source_id"], "video")
+                width, height = asset.get("width", 512), asset.get("height", 384)
+                scale = min(1, 768 / max(width, height))
+                size = [max(2, round(width * scale / 2) * 2), max(2, round(height * scale / 2) * 2)]
+                args = directory / "region-request.json"
+                args.write_text(json.dumps({"source": str((directory / "clip.mp4").resolve()), "directory": str(directory.resolve()),
+                                            "regions": validate_regions(p["regions"], p["end"] - p["start"]), "size": size}), encoding="utf-8")
+                self.update(id, phase="region", percent=0, message="正在分割所选演员并生成遮罩预览")
+                result = self.gpu_work(id, lambda: self.run_command(id, [sys.executable, str(ROOT_DIR / "app/clone_region_worker.py"), str(args)], env))
+                result.update(video=f"/api/clone/tasks/{id}/region-preview", reference=f"/api/clone/tasks/{id}/region-reference")
+            elif t["kind"] == "depth":
                 model = p.get("depth_model", "small")
                 self.update(
                     id, phase="preparing", percent=0, message="正在准备深度模型与运行时"
@@ -955,7 +1008,7 @@ class CloneManager:
             else:
                 context = self.resolve_reference(p)
                 duration = context["duration"]
-                uses_depth = context["mode"] != "source_video"
+                uses_depth = context["mode"] in {"extracted_depth", "depth_video"}
                 reference_clip = (
                     self.folder(p["depth_id"]) / "clip.mp4"
                     if context["mode"] == "extracted_depth"
@@ -1084,7 +1137,7 @@ class CloneManager:
                         observations,
                         appearance.get("scene_description", ""),
                         appearance.get("motion_observations", []),
-                        reference_mode=context["mode"],
+                        reference_mode="source_video" if context["mode"] == "region_video" else context["mode"],
                     )
                     p["prompt"] = compiled["prompt"]
                     (directory / "prompt-plan.json").write_text(
@@ -1120,6 +1173,12 @@ class CloneManager:
                         p["prompt"] = merge_prompt(p["prompt"], plan)
                     p["supplement_plan"] = plan
                     self.update(id, request=p, supplement_plan=plan, message="补充需求已合并到本次提示词")
+                if context["mode"] == "region_video" and not p.get("_reuse_prompt"):
+                    from .clone_region import region_prompt
+
+                    p["prompt"] = region_prompt(p["people"][0], duration, context["region"]["request"]["regions"])
+                    self.update(id, prompt_schema="clone.region-prompt/v1")
+                    (directory / "region-prompt.txt").write_text(p["prompt"], encoding="utf-8")
                 p["compiled_snapshot"] = True
                 self.update(id, request=p)
                 references = COMFY_INPUT_DIR / "h3_refs"
@@ -1143,9 +1202,10 @@ class CloneManager:
                 semantic_video = None
                 control_video = None
                 media_inputs = []
-                if context["mode"] == "source_video":
+                if context["mode"] in {"source_video", "region_video"}:
                     semantic_video = f"clone-{id}-source.mp4"
-                    media_inputs.append((reference_clip, semantic_video))
+                    semantic_source = self.folder(p["region_id"]) / "region.mp4" if context["mode"] == "region_video" else reference_clip
+                    media_inputs.append((semantic_source, semantic_video))
                 if uses_depth:
                     control_video = f"clone-{id}-control-depth.mp4"
                     control_source = (
@@ -1235,12 +1295,30 @@ class CloneManager:
                     ],
                 )
                 temporary_trimmed.replace(trimmed)
+                alignment = None
+                if context["mode"] == "region_video":
+                    self.update(id, phase="alignment", message="正在校正镜头边界并恢复未选镜头")
+                    aligned = trimmed.with_name(trimmed.stem + "-region.mp4")
+                    args = directory / "alignment-request.json"
+                    args.write_text(json.dumps({"operation": "align", "source": str(reference_clip.resolve()),
+                                                "generated": str(trimmed.resolve()), "output": str(aligned.resolve()),
+                                                "directory": str(directory.resolve()), "size": [width, height],
+                                                "source_audio": str((self.folder(context["source_id"]) / self.asset(context["source_id"], "video")["file"]).resolve()),
+                                                "audio_start": context["start"],
+                                                "regions": context["region"]["request"]["regions"]}), encoding="utf-8")
+                    alignment = self.run_command(id, [sys.executable, str(ROOT_DIR / "app/clone_region_worker.py"), str(args)], env)
+                    # 保留未对齐成片供审计与恢复。
+                    unaligned = trimmed
+                    trimmed = aligned
                 result = {
                     "video": f"/outputs/{trimmed.name}",
                     "h3_job_id": job.id,
                     "original_video": f"/outputs/{trimmed.name}",
                     "raw_h3_video": h3.output,
                 }
+                if alignment:
+                    result["region_alignment"] = alignment
+                    result["unaligned_video"] = f"/outputs/{unaligned.name}"
                 if p.get("upscale"):
                     self.update(
                         id, phase="upscale", percent=0, message="准备进行2×超分"
@@ -1328,8 +1406,8 @@ class CloneManager:
         return {"cleaned": sum(reasons.values()), "deferred": deferred, "by_reason": reasons}
 
 
-def install_routes(app, jobs, archive):
-    manager = CloneManager(jobs, archive)
+def install_routes(app, jobs, archive, *, manager=None):
+    manager = manager or CloneManager(jobs, archive)
     router = APIRouter(prefix="/api/clone")
 
     def action(fn):
@@ -1493,6 +1571,8 @@ def install_routes(app, jobs, archive):
     def cloud_plan(request: dict):
         from .clone_cloud_plan import compile_depth_plan, validate_manual_picture_labels
 
+        if request.get("reference_mode") == "region_video":
+            raise HTTPException(400, "演员区域替换当前仅支持本地引擎")
         if request.get("reference_type") != "depth":
             raise HTTPException(400, "仅深度视频专业模式需要 Qwen 引用规划")
         context = action(lambda: manager.resolve_reference(request))
@@ -1610,6 +1690,15 @@ def install_routes(app, jobs, archive):
         return FileResponse(
             manager.folder(id) / "depth/depth-preview.mp4", media_type="video/mp4"
         )
+
+    @router.get("/tasks/{id}/region-preview")
+    @router.get("/tasks/{id}/region-reference")
+    def region_media(id: str, request: Request):
+        t = action(lambda: manager.get(id))
+        if t["kind"] != "region" or t["status"] != "done":
+            raise HTTPException(404, "演员遮罩尚未准备完成")
+        name = "preview.mp4" if request.url.path.endswith("region-preview") else "region.mp4"
+        return FileResponse(manager.folder(id) / name, media_type="video/mp4")
 
     @router.get("/tasks/{id}/source")
     def source_media(id: str, cloud: bool = False):

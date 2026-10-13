@@ -33,8 +33,9 @@ def inspect_result(out, previous=None):
     labels = ["参考原片", "旧结果：原片语义参考", evidence.get("comparison_label") or ("本轮：原片语义参考" if evidence.get("reference_mode") == "source_video" else "新结果：深度人物替换")]
     if previous:
         prior = json.loads((previous / "evidence.json").read_text(encoding="utf-8"))
-        paths.insert(2, ROOT / "outputs/web" / Path(prior["result"]["video"]).name)
-        labels.insert(2, "上轮：原片参考" if prior.get("reference_mode") == "source_video" else "上轮：深度参考")
+        paths.insert(2, Path(prior["result_path"]) if prior.get("result_path") else ROOT / "outputs/web" / Path(prior["result"]["video"]).name)
+        labels.insert(2, "上轮：演员区域参考" if prior.get("reference_mode") in {"region_neutralized", "region_video"}
+                      else "上轮：原片参考" if prior.get("reference_mode") == "source_video" else "上轮：深度参考")
     times = [.2, .65, 1.05, 1.6, 2.6, 3.6, 5, 7]
     duration = float(evidence["tested_duration"])
     if duration < 7.1:

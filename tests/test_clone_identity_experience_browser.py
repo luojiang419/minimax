@@ -58,11 +58,19 @@ def test_upload_goal_and_submission_contract():
                     task = {"id": "depth-ready", "kind": "depth", "status": "done", "percent": 100, "request": body, "result": {"duration": body["end"] - body["start"]}}
                     tasks.append(task)
                     route.fulfill(json=task)
+                elif url.endswith('/tasks/region') and route.request.method == 'POST':
+                    body = route.request.post_data_json
+                    task = {'id':'region-ready','kind':'region','status':'done','percent':100,'request':body,
+                            'result':{'duration':body['end']-body['start'],'missing_frames':0}}
+                    tasks.append(task)
+                    route.fulfill(json=task)
                 elif url.endswith("/tasks/generate"):
                     submissions.append(route.request.post_data_json)
                     route.fulfill(json={"id": "submitted", "kind": "generate", "status": "queued"})
                 elif url.endswith("/tasks/depth-ready"):
-                    route.fulfill(json=tasks[-1])
+                    route.fulfill(json=next(t for t in tasks if t['id']=='depth-ready'))
+                elif url.endswith('/tasks/region-ready'):
+                    route.fulfill(json=next(t for t in tasks if t['id']=='region-ready'))
                 elif url.endswith("/tasks"):
                     route.fulfill(json={"items": tasks, "paused": False})
                 else:
@@ -99,6 +107,39 @@ def test_upload_goal_and_submission_contract():
             assert submissions[-1]["depth_id"] == "depth-ready"
             assert submissions[-1]["control_strength"] == 1.5
             assert "source_id" not in submissions[-1]
+            page.locator('#referenceMode').select_option('region_video')
+            expect(page.locator('#regionOptions')).to_be_visible()
+            page.locator('#outTime').fill('2')
+            page.locator('#outTime').press('Tab')
+            page.locator('#regionStart').fill('0')
+            page.locator('#regionEnd').fill('0.833333')
+            page.locator('#regionOptions summary').click()
+            page.locator('#regionLeft').fill('20')
+            page.locator('#regionTop').fill('10')
+            page.locator('#regionRight').fill('75')
+            page.locator('#regionBottom').fill('95')
+            page.locator('#regionFill').select_option('box')
+            page.locator('#regionAdd').click()
+            expect(page.locator('#regionList .region-row')).to_have_count(1)
+            page.get_by_role('button',name='编辑演员区域 1',exact=True).click()
+            page.locator('#regionEnd').fill('0.75')
+            page.locator('#regionAdd').click()
+            expect(page.locator('#regionList .region-row')).to_have_count(1)
+            expect(page.locator('#regionList .region-row span')).to_contain_text('0.750')
+            expect(page.locator('#generate')).to_be_disabled()
+            page.locator('#regionPrepare').click()
+            expect(page.locator('#regionConfirm')).to_be_enabled(timeout=15000)
+            expect(page.locator('#generate')).to_be_disabled()
+            page.locator('#regionConfirm').check()
+            expect(page.locator('#generate')).to_be_enabled()
+            page.locator('#generate').click()
+            page.wait_for_function("document.querySelector('#generate').textContent === '开始替换人物'")
+            assert len(submissions)==3
+            assert submissions[-1]['reference_mode']=='region_video'
+            assert submissions[-1]['region_id']=='region-ready'
+            assert submissions[-1]['region_confirmed'] is True
+            assert tasks[-1]['request']['regions'][0]['box']==[.2,.1,.75,.95]
+            assert tasks[-1]['request']['regions'][0]['fill']=='box'
             assert not errors, errors
             for width in (1280, 390):
                 page.set_viewport_size({"width": width, "height": 844})

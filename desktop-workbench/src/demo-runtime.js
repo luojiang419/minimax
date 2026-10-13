@@ -368,6 +368,7 @@ function sendCloneState() {
         upscaled_video:upscaleRecord(row.id)?.status === 'done' ? localWorkUrl({localPath:upscaleRecord(row.id).path}) : ''} : null}))}, '*');
 }
 async function submitCloneCloud(request) {
+  if (request.reference_mode === 'region_video') throw new Error('演员区域替换当前仅支持本地引擎');
   request = {...request, upscale:false};
   const referenceType = request.reference_type || (runtime.settings?.cloud_clone_reference_type || 'source');
   if (request.generation_goal === 'replace' && referenceType !== 'depth')

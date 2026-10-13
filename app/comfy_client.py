@@ -47,6 +47,7 @@ from .config import (
 )
 from .acceleration import validate_acceleration_prompt
 from .process_lock import InterProcessLock
+from .comfy_safety import install_input_safety
 
 
 class ComfyError(RuntimeError):
@@ -673,6 +674,7 @@ def _stall_limit(name: str, default: int) -> int:
 
 
 def _install_h3_diagnostics() -> None:
+    install_input_safety(COMFY_DIR)
     source = Path(__file__).resolve().parents[1] / "comfy_extensions/h3_generation_diagnostics/__init__.py"
     target = COMFY_DIR / "custom_nodes/h3_generation_diagnostics/__init__.py"
     target.parent.mkdir(parents=True, exist_ok=True)

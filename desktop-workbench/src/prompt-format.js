@@ -21,10 +21,12 @@ export function validateH3Prompt(text, mode, duration, items, frames) {
   const expected = mode === 'references' ? REF : BASE;
   const headers = [...prompt.matchAll(/^([a-z_]+):/gm)].map(match => match[1]);
   if (JSON.stringify(headers) !== JSON.stringify(expected)) throw new Error(`H3 字段应按顺序且各出现一次：${expected.join(' → ')}`);
+  const sections = {};
   for (let index = 0; index < expected.length; index++) {
     const start = prompt.search(new RegExp(`^${expected[index]}:`, 'm')) + expected[index].length + 1;
     const end = index + 1 < expected.length ? prompt.search(new RegExp(`^${expected[index + 1]}:`, 'm')) : prompt.length;
-    if (!prompt.slice(start, end).trim()) throw new Error(`${expected[index]} 内容不能为空`);
+    sections[expected[index]] = prompt.slice(start, end).trim();
+    if (!sections[expected[index]]) throw new Error(`${expected[index]} 内容不能为空`);
   }
   if (mode !== 'references') {
     const first = Boolean(frames?.first_frame), last = Boolean(frames?.last_frame);
@@ -33,7 +35,7 @@ export function validateH3Prompt(text, mode, duration, items, frames) {
     if (last && !prompt.includes(`${Number(duration).toFixed(2)}-second mark`)) throw new Error('尾帧对齐时间与生成时长不一致');
   }
   const timelineField = mode === 'references' ? 'detailed_description' : 'integrated_multimodal_description';
-  const timeline = prompt.split(new RegExp(`^${timelineField}:`, 'm'))[1]?.split(/^overall_soundscape:/m)[0] || '';
+  const timeline = sections[timelineField];
   if (!timeline.includes('[Shot 1]')) throw new Error('H3 提示词缺少 [Shot 1]');
   const shots = [...timeline.matchAll(/\[Shot (\d+)\](?: At (\d{2}):(\d{2})\.(\d{3}))?/g)];
   if (shots[0]?.[1] !== '1' || shots[0]?.[2]) throw new Error('首镜须为不带切换时间的 [Shot 1]');
@@ -47,8 +49,9 @@ export function validateH3Prompt(text, mode, duration, items, frames) {
     previous = time;
   }
   if (mode === 'references') {
-    const defs = prompt.split(/^summary:/m)[0];
-    const retention = prompt.split(/^retention_analysis:/m)[1]?.split(/^detailed_description:/m)[0] || '';
+    // 字段冒号后可直接写首项内容；先提取正文再检查行首标签。
+    const defs = sections.subject_definitions;
+    const retention = sections.retention_analysis;
     const subjects = [...new Set([...prompt.matchAll(/<Subject (\d+)>/g)].map(match => Number(match[1])))];
     if (assetManifest(mode, items, frames).some(asset => asset.kind !== 'Audio') && !subjects.length) throw new Error('多参考 H3 提示词未归纳 <Subject 1> 可见主体');
     for (const number of subjects) {

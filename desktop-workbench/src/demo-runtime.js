@@ -1503,7 +1503,8 @@ async function editWork(work) {
   qs(".work-prompt").value = work.user_brief || work.prompt || "";
   qs('.compiled-prompt').value = work.user_brief ? work.prompt || '' : '';
   compileState.fingerprint = ''; compileState.plan = work.prompt_plan || null;
-  if (runtime.config.resolutions.includes(work.resolution)) qs('.resolution-select').value = work.resolution;
+  if (isCloud()) qs('.resolution-select').value = mapLocalResolution(work.resolution);
+  else if (runtime.config?.resolutions.includes(work.resolution)) qs('.resolution-select').value = work.resolution;
   if (work.duration != null) qs(".duration-input").value = work.duration;
   if (work.steps != null && !qs('.steps-input').disabled) qs(".steps-input").value = work.steps;
   qs(".seed-input").value = work.seed ?? "";

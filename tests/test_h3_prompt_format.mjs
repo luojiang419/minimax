@@ -43,6 +43,26 @@ test('三段模式拒绝六段结构和不存在的图片', () => {
   assert.throws(() => validateH3Prompt(prompt,'keyframes',5,[],{}), /没有对应/);
 });
 
+test('本地历史提示词字段同行首项与换行首项均可复用，仍拒绝实际缺失关系', () => {
+  const prompt = `subject_definitions: <Subject 1> is the person from <Picture 1>.
+<Subject 2> is the environment from <Picture 2>.
+summary: [reference generation] <Subject 1> walks in <Subject 2>.
+retention_analysis: <Subject 1> (appears in [Shot 1]): fully_preserved - keep appearance.
+<Subject 2> (appears in [Shot 1]): fully_preserved - keep the environment.
+detailed_description: [Shot 1] The person walks as the camera tracks right.
+overall_soundscape: Footsteps.
+non_diegetic_music: N/A`;
+  const images = [image, {...image, id:'i2', file:{name:'scene.png'}}];
+  for (const text of [prompt, prompt.replace(/: /g, ':\n'), prompt.replace(/\n/g, '\r\n')]) {
+    assert.equal(validateH3Prompt(text, 'references', 6, images, {}), text);
+  }
+  assert.throws(() => validateH3Prompt(prompt.replace('<Subject 1> is the person from <Picture 1>.', '<Picture 1> shows the person.'), 'references', 6, images, {}), /Subject 1.*缺少定义/);
+  assert.throws(() => validateH3Prompt(prompt.replace('<Subject 1> (appears in [Shot 1]): fully_preserved - keep appearance.', 'Preserve the appearance.'), 'references', 6, images, {}), /Subject 1.*保留关系/);
+  assert.throws(() => validateH3Prompt(prompt.replace('fully_preserved - keep appearance.', 'unknown - keep appearance.'), 'references', 6, images, {}), /Subject 1.*保留关系/);
+  assert.throws(() => validateH3Prompt(prompt.replace('<Subject 1> is the person from <Picture 1>.', '<Picture 1> is the person reference.\n<Subject 1> is the person.'), 'references', 6, images, {}), /Picture 1.*保留关系/);
+  assert.throws(() => validateH3Prompt(prompt, 'references', 6, [image], {}), /Picture 2.*没有对应/);
+});
+
 test('仅尾帧与首尾帧必须对齐真实终点时间和图片编号', () => {
   const body = 'integrated_multimodal_description: [Shot 1] The subject moves toward <Picture 1>.\noverall_soundscape: Footsteps.\nnon_diegetic_music: N/A';
   const lastOnly = `How the reference pictures align with the target video — <Picture 1> (from [Shot 1]) aligns with the 5.00-second mark.\n\n${body}`;

@@ -30,7 +30,7 @@ def validate_regions(value, duration):
         if (right - left) * (bottom - top) > .8:
             raise ValueError("演员范围过大，请保留足够背景用于校正镜头")
         fill = item.get("fill", "auto")
-        if fill not in {"auto", "crop", "box"}:
+        if fill not in {"track", "auto", "crop", "box"}:
             raise ValueError("遮罩修正方式无效")
         result.append({"start": start / 24, "end": end / 24, "box": box, "fill": fill})
     result.sort(key=lambda item: item["start"])
@@ -92,20 +92,67 @@ def neutralize(frames, masks, regions):
         for index in range(first, last):
             if region["fill"] == "box":
                 selected[index, top:bottom, left:right] = 255
+            elif region["fill"] == "track":
+                selected[index] = (masks[index] > 0) * 255
             else:
                 selected[index, top:bottom, left:right] = (masks[index, top:bottom, left:right] > 60) * 255
                 selected[index] = cv2.dilate(selected[index], np.ones((3, 3), np.uint8))
             counts.append(int(np.count_nonzero(selected[index])))
             output[index][selected[index] > 0] = (128, 128, 128)
         missing = sum(count < 16 for count in counts)
+        nonzero = [count for count in counts if count >= 16]
+        jumps = [max(a, b) / max(1, min(a, b)) for a, b in pairwise(nonzero)]
+        frame_area = height * width
         stats.append({"start": region["start"], "end": region["end"], "fill": region["fill"],
                       "frames": last - first, "missing_frames": missing,
                       "missing_times": [(first + offset) / 24 for offset, count in enumerate(counts) if count < 16],
-                      "min_coverage": min(counts) / max(1, (right - left) * (bottom - top))})
+                      "min_coverage": min(counts) / max(1, (right - left) * (bottom - top)),
+                      "max_area_jump": max(jumps, default=1),
+                      "max_frame_coverage": max(counts, default=0) / max(1, frame_area)})
     return output, selected, stats
 
 
-def align_region_result(source, generated, regions):
+def _tracked_composite(source, generated, mapping, active, source_masks, generated_masks,
+                       generated_masks_mapped=False):
+    """只回贴跟踪人物区域；区域外逐像素继承源帧。"""
+    import cv2
+    import numpy as np
+
+    if source_masks.shape != source.shape[:3]:
+        raise ValueError("源演员遮罩尺寸与视频不匹配，请重新准备")
+    expected_generated_mask_shape = source.shape[:3] if generated_masks_mapped else generated.shape[:3]
+    if generated_masks.shape != expected_generated_mask_shape:
+        raise ValueError("生成人物遮罩尺寸与视频不匹配")
+    output = source.copy()
+    effective = np.zeros(source.shape[:3], np.uint8)
+    kernel = np.ones((5, 5), np.uint8)
+    edited_pixels = 0
+    for index in np.flatnonzero(active):
+        generated_index = mapping[index]
+        generated_mask = generated_masks[index] if generated_masks_mapped else generated_masks[generated_index]
+        mask = np.maximum(source_masks[index], generated_mask).astype(np.uint8)
+        if np.count_nonzero(mask) < 16:
+            raise ValueError(f"{index / 24:.3f}秒未跟踪到替换人物，请重新框选该镜头")
+        mask = cv2.dilate((mask > 0).astype(np.uint8) * 255, kernel, iterations=1)
+        alpha = cv2.GaussianBlur(mask, (7, 7), 0).astype(np.float32) / 255
+        effective[index] = (alpha > 0).astype(np.uint8) * 255
+        edited_pixels += int(np.count_nonzero(effective[index]))
+        alpha = alpha[:, :, None]
+        output[index] = np.rint(
+            generated[generated_index].astype(np.float32) * alpha
+            + source[index].astype(np.float32) * (1 - alpha)
+        ).astype(np.uint8)
+    outside = effective == 0
+    outside_error = int(np.max(np.abs(output.astype(np.int16) - source.astype(np.int16))[outside])) if np.any(outside) else 0
+    return output, effective, {
+        "edited_pixels": edited_pixels,
+        "edited_fraction": edited_pixels / max(1, int(np.count_nonzero(active)) * source.shape[1] * source.shape[2]),
+        "outside_mask_source_max_error": outside_error,
+    }
+
+
+def align_region_result(source, generated, regions, source_masks=None, generated_masks=None,
+                        generated_masks_mapped=False):
     """按背景匹配单调帧序列；未选镜头直接用原帧，拒绝明显错场景。"""
     import cv2
     import numpy as np
@@ -152,7 +199,6 @@ def align_region_result(source, generated, regions):
     mapping = [min(options, key=lambda k: costs[index, k]) if options else 0 for index, options in enumerate(matches)]
     if any(b < a for a, b in pairwise(mapping)):
         raise ValueError("生成镜头顺序与原片不一致，无法校正")
-    output = source.copy()
     distances = []
     for index in range(count):
         if active[index]:
@@ -160,10 +206,28 @@ def align_region_result(source, generated, regions):
             distances.append(distance)
             if distance > .24:
                 raise ValueError(f"{index / 24:.3f}秒生成画面与源镜头不匹配，请调整演员范围或重新生成")
+    composite = None
+    if source_masks is not None or generated_masks is not None:
+        if source_masks is None or generated_masks is None:
+            raise ValueError("跟踪式合成需要同时提供源人物与生成人物遮罩")
+        output, effective, composite = _tracked_composite(
+            source, generated, mapping, active, source_masks, generated_masks,
+            generated_masks_mapped=generated_masks_mapped,
+        )
+    else:
+        output = source.copy()
+        for index in np.flatnonzero(active):
             output[index] = generated[mapping[index]]
-    return output, {"schema": "clone.region-alignment/v1", "source_frames": count, "mapping": mapping,
-                    "preserved_frames": int(np.count_nonzero(~active)), "max_background_error": max(distances, default=0),
-                    "method": "monotonic_background_match", "motion_pixel_exact": False}
+        effective = None
+    plan = {"schema": "clone.region-alignment/v2" if composite else "clone.region-alignment/v1",
+            "source_frames": count, "mapping": mapping,
+            "preserved_frames": int(np.count_nonzero(~active)), "max_background_error": max(distances, default=0),
+            "method": "monotonic_tracked_mask_composite" if composite else "monotonic_background_match",
+            "background_source_preserved": bool(composite), "motion_pixel_exact": False}
+    if composite:
+        plan["composite"] = composite
+        plan["effective_masks"] = effective
+    return output, plan
 
 
 def region_prompt(person, duration, regions):

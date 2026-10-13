@@ -2,6 +2,7 @@
 
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,10 +18,93 @@ from app.clone_region import (
 )
 
 
+def extract_tracking_masks(frames, regions, directory, model_path, progress=lambda *_: None):
+    """从每段首帧框提示传播指定演员轮廓，段间不共享身份状态。"""
+    import cv2
+    import numpy as np
+    import torch
+
+    try:
+        from sam2.build_sam import build_sam2_video_predictor
+    except ImportError as error:
+        raise RuntimeError("缺少 SAM 2 视频跟踪运行时，请重新执行环境准备") from error
+    model_path = Path(model_path)
+    if not model_path.is_file():
+        raise RuntimeError("SAM 2 视频跟踪模型尚未准备完成")
+    if not torch.cuda.is_available():
+        raise RuntimeError("视频跟踪轮廓需要 CUDA 显卡")
+
+    predictor = build_sam2_video_predictor(
+        "configs/sam2.1/sam2.1_hiera_t.yaml",
+        str(model_path),
+        device="cuda",
+        apply_postprocessing=False,
+    )
+    masks = np.zeros(frames.shape[:3], np.uint8)
+    total = sum(round((region["end"] - region["start"]) * 24) for region in regions if region["fill"] == "track")
+    completed = 0
+    try:
+        for region_index, region in enumerate(regions, 1):
+            if region["fill"] != "track":
+                continue
+            first, last = round(region["start"] * 24), round(region["end"] * 24)
+            segment = frames[first:last]
+            with tempfile.TemporaryDirectory(prefix="clone-track-", dir=directory) as temporary:
+                frame_dir = Path(temporary)
+                for index, frame in enumerate(segment):
+                    cv2.imwrite(str(frame_dir / f"{index:05d}.jpg"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
+                                [cv2.IMWRITE_JPEG_QUALITY, 96])
+                state = predictor.init_state(video_path=str(frame_dir), offload_video_to_cpu=True,
+                                             offload_state_to_cpu=True)
+                height, width = frames.shape[1:3]
+                left, top, right, bottom = region["box"]
+                box = np.array([left * width, top * height, right * width - 1, bottom * height - 1], np.float32)
+                predictor.add_new_points_or_box(inference_state=state, frame_idx=0, obj_id=1, box=box)
+                seen = set()
+                for relative, object_ids, logits in predictor.propagate_in_video(state):
+                    if 1 not in object_ids:
+                        continue
+                    slot = list(object_ids).index(1)
+                    mask = (logits[slot, 0] > 0).cpu().numpy().astype(np.uint8) * 255
+                    if mask.shape != (height, width):
+                        mask = cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
+                    masks[first + relative] = mask
+                    seen.add(relative)
+                    progress(10 + round(75 * (completed + len(seen)) / max(1, total)),
+                             f"正在跟踪第 {region_index} 段指定演员")
+                predictor.reset_state(state)
+                if len(seen) != len(segment):
+                    missing = sorted(set(range(len(segment))) - seen)
+                    raise RuntimeError(f"第 {region_index} 段有 {len(missing)} 帧跟踪中断，请缩短到单一镜头后重新框选")
+            completed += len(segment)
+    finally:
+        del predictor
+        torch.cuda.empty_cache()
+    return masks
+
+
+def tracking_quality_warnings(stats):
+    warnings = []
+    for index, item in enumerate(stats, 1):
+        if item["fill"] == "track" and item["max_area_jump"] > 8:
+            warnings.append(f"第 {index} 段人物轮廓面积突变 {item['max_area_jump']:.1f} 倍，请重点复核")
+    return warnings
+
+
+def validate_tracking_stats(stats, *, strict_area=True):
+    for index, item in enumerate(stats, 1):
+        if item["fill"] != "track":
+            continue
+        if item["missing_frames"]:
+            raise RuntimeError(f"第 {index} 段有 {item['missing_frames']} 帧未跟踪到演员，请重新框选")
+        if strict_area and item["max_area_jump"] > 8:
+            raise RuntimeError(f"第 {index} 段演员轮廓突变，可能跟错人物；请按单一镜头拆段")
+        if item["max_frame_coverage"] > .8:
+            raise RuntimeError(f"第 {index} 段跟踪范围覆盖画面过大，可能误选背景；请缩小首帧框")
+
+
 def main():
     import numpy as np
-
-    from tools.clone_depth.worker.quality_person_mask import extract_quality_masks
 
     task = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     directory = Path(task["directory"])
@@ -28,7 +112,32 @@ def main():
     regions = validate_regions(task["regions"], len(frames) / 24)
     if task.get("operation") == "align":
         generated = read_video(task["generated"], tuple(task["size"]))
-        aligned, plan = align_region_result(frames, generated, regions)
+        source_masks = generated_masks = None
+        if task.get("source_masks"):
+            source_masks = np.load(task["source_masks"])["masks"]
+            generated_masks = np.zeros(frames.shape[:3], np.uint8)
+            if any(region["fill"] == "track" for region in regions):
+                _, initial_plan = align_region_result(frames, generated, regions)
+                mapped_generated = generated[np.asarray(initial_plan["mapping"])]
+                generated_masks = extract_tracking_masks(
+                    mapped_generated, regions, directory, task["tracking_model"],
+                    lambda percent, message: print(json.dumps(
+                        {"type": "progress", "percent": percent, "message": message}, ensure_ascii=False
+                    ), flush=True),
+                )
+                _, _, generated_stats = neutralize(mapped_generated, generated_masks, regions)
+                validate_tracking_stats(generated_stats, strict_area=False)
+        aligned, plan = align_region_result(
+            frames, generated, regions, source_masks, generated_masks,
+            generated_masks_mapped=source_masks is not None,
+        )
+        effective_masks = plan.pop("effective_masks", None)
+        if source_masks is not None and any(region["fill"] == "track" for region in regions):
+            plan["generated_tracking"] = generated_stats
+            plan["tracking_warnings"] = tracking_quality_warnings(generated_stats)
+        if effective_masks is not None:
+            np.savez_compressed(directory / "composite-masks.npz", masks=effective_masks,
+                                source_masks=source_masks, generated_masks=generated_masks)
         (directory / "alignment.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
         encode_video(aligned, task["output"], find_tool(ROOT, "ffmpeg"))
         if task.get("source_audio"):
@@ -45,6 +154,14 @@ def main():
         print(json.dumps({"type": "result", "result": plan}, ensure_ascii=False), flush=True)
         return
     masks = np.zeros(frames.shape[:3], dtype=np.uint8)
+    tracking_regions = [region for region in regions if region["fill"] == "track"]
+    if tracking_regions:
+        masks = np.maximum(masks, extract_tracking_masks(
+            frames, tracking_regions, directory, task["tracking_model"],
+            lambda percent, message: print(json.dumps(
+                {"type": "progress", "percent": percent, "message": message}, ensure_ascii=False
+            ), flush=True),
+        ))
     indexes = [i for i in range(len(frames)) if any(r["fill"] == "auto" and r["start"] <= i / 24 < r["end"] for r in regions)]
     total_mask_frames = len(indexes) + sum(round((r["end"] - r["start"]) * 24) for r in regions if r["fill"] == "crop")
     completed_mask_frames = 0
@@ -54,6 +171,8 @@ def main():
         value = 10 + round(80 * (completed_mask_frames + count * fraction) / max(1, total_mask_frames))
         print(json.dumps({"type": "progress", "percent": value, "message": message}, ensure_ascii=False), flush=True)
 
+    if indexes or any(region["fill"] == "crop" for region in regions):
+        from tools.clone_depth.worker.quality_person_mask import extract_quality_masks
     if indexes:
         masks[indexes] = extract_quality_masks(frames[indexes], lambda percent, message: report(percent, message, len(indexes)))
         completed_mask_frames += len(indexes)
@@ -75,6 +194,7 @@ def main():
             masks[index, top:bottom, left:right] = cv2.resize(crop_mask, (right-left, bottom-top))
         completed_mask_frames += last-first
     edited, masks, stats = neutralize(frames, masks, regions)
+    validate_tracking_stats(stats)
     np.savez_compressed(directory / "masks.npz", masks=masks)
     ffmpeg = find_tool(ROOT, "ffmpeg")
     encode_video(edited, directory / "region.mp4", ffmpeg)

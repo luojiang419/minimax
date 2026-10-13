@@ -23,8 +23,8 @@ from uuid import uuid4
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
+from .clone_aux_runtime import TRACKING_MODEL_NAME, prepare_auxiliary
 from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
-from .clone_aux_runtime import prepare_auxiliary
 from .config import (
     COMFY_DIR,
     COMFY_INPUT_DIR,
@@ -35,8 +35,8 @@ from .config import (
 )
 from .h3_workflow import RESOLUTION_PRESETS, duration_to_frame_length
 from .process_lock import InterProcessLock
-from .worker_lifetime import WorkerLifetime
 from .video_names import reserve_video_name
+from .worker_lifetime import WorkerLifetime
 
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 GPU_LOCK = OUTPUT_DIR / "runtime/clone-gpu.lock"
@@ -903,21 +903,37 @@ class CloneManager:
                 self.update(id, phase="region", message="正在准备演员区域参考")
                 # 使用普通源片裁切；确认后的区域任务是不可变的素材快照。
                 self.trim_reference_clip(id, {**p, "reference_mode": "source_video"}, directory / "clip.mp4", env)
-                uses_auto = any(r["fill"] in {"auto", "crop"} for r in p["regions"])
-                if uses_auto:
+                uses_quality_mask = any(r["fill"] in {"auto", "crop"} for r in p["regions"])
+                uses_tracking = any(r["fill"] == "track" for r in p["regions"])
+                if uses_quality_mask:
                     self.update(id, phase="preparing", percent=0)
                     runtime = prepare_depth(ROOT_DIR, "small", True, person_mask_model="quality",
                                             emit=lambda percent, message: self.update(id, percent=percent, message=message),
                                             canceled=lambda: self.canceled(id))
                     env = runtime["env"]
+                if uses_tracking:
+                    self.update(id, phase="preparing", percent=0, message="正在准备指定演员视频跟踪")
+                    tracking_runtime = prepare_auxiliary(
+                        ROOT_DIR,
+                        tracking=True,
+                        emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                        canceled=lambda: self.canceled(id),
+                    )
+                    env = {
+                        **env,
+                        "PYTHONPATH": tracking_runtime["tracking_python"]
+                        + os.pathsep
+                        + env.get("PYTHONPATH", ""),
+                    }
                 asset = self.asset(p["source_id"], "video")
                 width, height = asset.get("width", 512), asset.get("height", 384)
                 scale = min(1, 768 / max(width, height))
                 size = [max(2, round(width * scale / 2) * 2), max(2, round(height * scale / 2) * 2)]
                 args = directory / "region-request.json"
                 args.write_text(json.dumps({"source": str((directory / "clip.mp4").resolve()), "directory": str(directory.resolve()),
-                                            "regions": validate_regions(p["regions"], p["end"] - p["start"]), "size": size}), encoding="utf-8")
-                self.update(id, phase="region", percent=0, message="正在分割所选演员并生成遮罩预览")
+                                            "regions": validate_regions(p["regions"], p["end"] - p["start"]), "size": size,
+                                            "tracking_model": str((ROOT_DIR / "models/clone" / TRACKING_MODEL_NAME).resolve())}), encoding="utf-8")
+                self.update(id, phase="region", percent=0, message="正在跟踪所选演员并生成遮罩预览")
                 result = self.gpu_work(id, lambda: self.run_command(id, [sys.executable, str(ROOT_DIR / "app/clone_region_worker.py"), str(args)], env))
                 result.update(video=f"/api/clone/tasks/{id}/region-preview", reference=f"/api/clone/tasks/{id}/region-reference")
             elif t["kind"] == "depth":
@@ -1297,15 +1313,33 @@ class CloneManager:
                 temporary_trimmed.replace(trimmed)
                 alignment = None
                 if context["mode"] == "region_video":
-                    self.update(id, phase="alignment", message="正在校正镜头边界并恢复未选镜头")
+                    region_request = context["region"]["request"]
+                    uses_tracking = any(region["fill"] == "track" for region in region_request["regions"])
+                    if uses_tracking:
+                        self.update(id, phase="preparing", message="正在校验指定演员跟踪模型")
+                        tracking_runtime = prepare_auxiliary(
+                            ROOT_DIR,
+                            tracking=True,
+                            emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                            canceled=lambda: self.canceled(id),
+                        )
+                        env = {
+                            **env,
+                            "PYTHONPATH": tracking_runtime["tracking_python"]
+                            + os.pathsep
+                            + env.get("PYTHONPATH", ""),
+                        }
+                    self.update(id, phase="alignment", message="正在跟踪生成人物并执行局部合成")
                     aligned = trimmed.with_name(trimmed.stem + "-region.mp4")
                     args = directory / "alignment-request.json"
                     args.write_text(json.dumps({"operation": "align", "source": str(reference_clip.resolve()),
                                                 "generated": str(trimmed.resolve()), "output": str(aligned.resolve()),
                                                 "directory": str(directory.resolve()), "size": [width, height],
+                                                "source_masks": str((self.folder(p["region_id"]) / "masks.npz").resolve()),
+                                                "tracking_model": str((ROOT_DIR / "models/clone" / TRACKING_MODEL_NAME).resolve()),
                                                 "source_audio": str((self.folder(context["source_id"]) / self.asset(context["source_id"], "video")["file"]).resolve()),
                                                 "audio_start": context["start"],
-                                                "regions": context["region"]["request"]["regions"]}), encoding="utf-8")
+                                                "regions": region_request["regions"]}), encoding="utf-8")
                     alignment = self.run_command(id, [sys.executable, str(ROOT_DIR / "app/clone_region_worker.py"), str(args)], env)
                     # 保留未对齐成片供审计与恢复。
                     unaligned = trimmed
@@ -1346,9 +1380,9 @@ class CloneManager:
                     result["video"] = f"/outputs/{out.name}"
                     result["upscaled_video"] = f"/outputs/{out.name}"
                     result["upscale_info"] = upscale_info
-            self.update(
-                id, status="done", percent=100, message="处理完成", result=result
-            )
+            warnings = result.get("region_alignment", {}).get("tracking_warnings", [])
+            message = "处理完成 · 请重点复核轮廓突变镜头" if warnings else "处理完成"
+            self.update(id, status="done", percent=100, message=message, result=result)
         except Exception as exc:
             LOGGER.exception("克隆任务 %s 失败", id)
             self.update(id, status="error", message=str(exc), error=str(exc))

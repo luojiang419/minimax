@@ -28,3 +28,5 @@
 克隆中心人物遮罩 quality 档使用 [BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet)（MIT）。首次使用时优先从魔塔下载模型权重及必需的模型定义文件，逐项按 scripts/clone-models.json 的 SHA-256 校验；这些文件不进入源码仓库。人物分割档位独立于 Video Depth Anything 的 Small/Base 深度档位。
 
 quality 分割所需 Python 依赖由魔塔的版本化压缩包按需补齐，包内保留各发行版的许可证文件及元数据。压缩包的 SHA-256 和版本见 scripts/clone-models.json；安装目录位于用户可写的 outputs/runtime/clone-quality-pydeps。
+
+指定演员视频跟踪使用 [Meta SAM 2](https://github.com/facebookresearch/sam2) 的 SAM 2.1 Tiny 官方源码与检查点，源码、模型和检查点采用 Apache-2.0。首次使用时从固定官方提交与 Meta 官方权重地址下载并按 scripts/clone-models.json 的大小和 SHA-256 校验；只提取运行所需的 `sam2/` 模块，安装目录位于用户可写的 outputs/runtime/clone-tracking-python。Apache-2.0 全文见 model-notices/Apache-2.0.txt。

@@ -391,7 +391,7 @@ function update() {
   if (region) {
     $('contractTitle').textContent = '指定演员区域替换 · 本地实验';
     $('contractDetail').textContent = cloud ? '当前云端不支持演员区域处理，请切回本地引擎。'
-      : '选中镜头替换演员，背景仍可能变化；未选镜头保留原片。先检查绿色遮罩，远景漏检优先用局部精细轮廓。生成后校正时间，动作与身份仍需检查。';
+      : '从每段首帧跟踪指定演员，H3 生成人物后只回贴跟踪区域；区域外使用原片，原音频保留。先检查完整绿色预览，跟踪断裂会阻止生成。';
   }
   $('useRecommended').hidden = !sourceReference;
   const directReference = referenceMode() !== 'extracted_depth';
@@ -404,7 +404,7 @@ function update() {
       ? '自由参考会同时看到原演员与目标图，可能保留原演员；人物替换请用自动深度。'
       : cloud ? '提取当前区间的深度作为云端结构参考；云端无本地逐帧控制，动作仍可能变化。'
         : '原片用于解析场景与动作；生成器只接收人物图和独立深度控制，避免源人物身份泄漏。';
-  if (region) $('referenceModeHint').textContent = '先选演员出现的镜头和范围；不替换未选镜头中的观众。当前只支持一个目标演员。';
+  if (region) $('referenceModeHint').textContent = '按切镜拆段，在每段首帧紧贴目标演员画框；不替换未选镜头中的观众。当前只支持一个目标演员。';
   $('pipeDepth').textContent = referenceMode() === 'source_video'
     ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
   if (region) $('pipeDepth').textContent = '演员区域';
@@ -945,7 +945,7 @@ function renderRegions() {
   state.regions.forEach((r, index) => {
     const row = document.createElement('div'); row.className='region-row';
     const label = document.createElement('span');
-    label.textContent = `${r.start.toFixed(3)}–${r.end.toFixed(3)}s · ${r.fill === 'box' ? '整框补全' : r.fill === 'crop' ? '局部精细轮廓' : '自动轮廓'}`;
+    label.textContent = `${r.start.toFixed(3)}–${r.end.toFixed(3)}s · ${r.fill === 'track' ? '视频跟踪轮廓' : r.fill === 'box' ? '整框补全' : r.fill === 'crop' ? '局部精细轮廓' : '自动轮廓'}`;
     const edit = document.createElement('button'); edit.type='button';edit.textContent='编辑';edit.setAttribute('aria-label',`编辑演员区域 ${index+1}`);
     edit.onclick = () => {
       if(state.busy)return;
@@ -972,7 +972,7 @@ $('regionDraw').onclick = () => {
   $('regionSelection').hidden = false;
   $('regionSelectionBox').style.width = '0';
   $('regionSelectionBox').style.height = '0';
-  $('regionBoxHint').textContent = '在视频内拖动画框，完成后点击「添加这段演员范围」。';
+  $('regionBoxHint').textContent = '在该段首帧紧贴目标演员画框，完成后点击「添加这段演员范围」。';
   setCloneMobileView('workspace');
   update();
 };

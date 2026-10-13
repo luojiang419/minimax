@@ -10,12 +10,14 @@ from app.clone_region import (
     region_prompt,
     validate_regions,
 )
+from app.clone_region_worker import tracking_quality_warnings, validate_tracking_stats
 
 
 class RegionTests(unittest.TestCase):
     def test_regions_round_to_frames_and_reject_overlap_or_unsafe_values(self):
         region = {"start": .01, "end": 1, "box": [.2, .2, .5, .8]}
         self.assertEqual(validate_regions([region], 2)[0]["start"], 0)
+        self.assertEqual(validate_regions([{**region, "fill": "track"}], 2)[0]["fill"], "track")
         for bad in ([region, region], [{**region, "end": 3}], [{**region, "start": True}],
                     [{**region, "box": [0, 0, float("nan"), 1]}], [{**region, "fill": "guess"}],
                     [{**region, "box": [0, 0, 1, 1]}]):
@@ -55,6 +57,35 @@ class RegionTests(unittest.TestCase):
         generated = np.full_like(source, 255)
         with self.assertRaisesRegex(ValueError, "不匹配"):
             align_region_result(source, generated, [{"start": 0, "end": 2, "box": [.2, .2, .5, .5]}])
+
+    def test_tracked_alignment_only_composites_person_mask(self):
+        source = np.full((48, 48, 64, 3), 40, np.uint8)
+        generated = source.copy()
+        generated[:, :, :] = [45, 45, 45]
+        generated[:, 14:34, 24:40] = [230, 20, 10]
+        source_masks = np.zeros(source.shape[:3], np.uint8)
+        generated_masks = np.zeros(generated.shape[:3], np.uint8)
+        source_masks[:24, 16:34, 22:38] = 255
+        generated_masks[:24, 14:34, 24:40] = 255
+        regions = validate_regions([{"start": 0, "end": 1, "box": [.3, .2, .7, .8], "fill": "track"}], 2)
+        aligned, plan = align_region_result(source, generated, regions, source_masks, generated_masks)
+        self.assertEqual(plan["schema"], "clone.region-alignment/v2")
+        self.assertTrue(plan["background_source_preserved"])
+        self.assertEqual(plan["composite"]["outside_mask_source_max_error"], 0)
+        np.testing.assert_array_equal(aligned[:, 0:8], source[:, 0:8])
+        np.testing.assert_array_equal(aligned[24:], source[24:])
+        self.assertGreater(int(aligned[10, 24, 30, 0]), 40)
+
+    def test_tracking_quality_rejects_empty_jump_or_background_capture(self):
+        good = {"fill": "track", "missing_frames": 0, "max_area_jump": 1.2, "max_frame_coverage": .2}
+        validate_tracking_stats([good])
+        self.assertEqual(tracking_quality_warnings([{**good, "max_area_jump": 9}]),
+                         ["第 1 段人物轮廓面积突变 9.0 倍，请重点复核"])
+        validate_tracking_stats([{**good, "max_area_jump": 9}], strict_area=False)
+        for bad in ({**good, "missing_frames": 1}, {**good, "max_area_jump": 9},
+                    {**good, "max_frame_coverage": .9}):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                validate_tracking_stats([bad])
 
     def test_prompt_preserves_unselected_people(self):
         prompt = region_prompt({"images": ["front", "back"], "description": "red jacket"}, 2,

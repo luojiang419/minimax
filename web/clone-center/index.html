@@ -72,27 +72,27 @@
               </select></label>
             <small id="referenceModeHint">从当前视频提取深度，动作与空间结构控制最强。</small>
             <section id="regionOptions" hidden>
-              <p>仅替换一个演员。每段以选中区间起点为0秒，按镜头填写；观众等未选镜头保留原片。</p>
+              <p>仅替换一个演员。每段以选中区间起点为0秒，按镜头填写；每次切镜单独添加一段，观众等未选镜头保留原片。</p>
               <div class="region-times">
                 <label>开始秒<input id="regionStart" type="number" min="0" step="0.041667" value="0" /></label>
                 <label>结束秒<input id="regionEnd" type="number" min="0" step="0.041667" value="2" /></label>
               </div>
               <button id="regionDraw" type="button" class="wide">在源视频画框选演员</button>
-              <small id="regionBoxHint">暂停到该镜头，再画覆盖整段动作的范围。</small>
+              <small id="regionBoxHint">暂停到该段首帧，紧贴目标演员画框；系统会逐帧跟踪。</small>
               <details><summary>用坐标修正范围（百分比）</summary><div class="region-coordinates">
                 <label>左<input id="regionLeft" type="number" min="0" max="100" value="30" /></label>
                 <label>上<input id="regionTop" type="number" min="0" max="100" value="10" /></label>
                 <label>右<input id="regionRight" type="number" min="0" max="100" value="70" /></label>
                 <label>下<input id="regionBottom" type="number" min="0" max="100" value="95" /></label>
               </div></details>
-              <label class="field">遮罩方式<select id="regionFill"><option value="auto">自动人物轮廓</option><option value="crop">局部精细轮廓（远景优先）</option><option value="box">整框补全（可能损失动作）</option></select></label>
-              <small>远景漏检时先用局部精细轮廓并检查身体形状。整框会覆盖背景且丢失姿态线索，只作最后备选。</small>
+              <label class="field">遮罩方式<select id="regionFill"><option value="track">视频跟踪轮廓（推荐）</option><option value="auto">逐帧自动轮廓（兼容）</option><option value="crop">局部精细轮廓（远景兼容）</option><option value="box">整框补全（可能损失动作）</option></select></label>
+              <small>视频跟踪会从该段首帧锁定指定演员，并在生成后只回贴人物区域。跟踪断裂会停止输出；旧轮廓方式仅用于兼容和故障恢复。</small>
               <button id="regionAdd" type="button" class="wide">添加这段演员范围</button>
               <button id="regionCancelDraft" type="button" class="wide" hidden>取消当前画框草稿</button>
               <div id="regionList" class="region-list"></div>
               <button id="regionPrepare" type="button" class="wide">准备遮罩预览</button>
               <video id="regionPreview" controls playsinline preload="metadata" hidden></video>
-              <p id="regionReviewHint">确认范围后会生成绿色遮罩预览。</p>
+              <p id="regionReviewHint">确认范围后会生成完整绿色跟踪预览。</p>
               <label><input id="regionConfirm" type="checkbox" disabled />我已检查完整预览，遮罩覆盖演员且没有误选他人</label>
             </section>
             <div id="depthExtractionOptions">

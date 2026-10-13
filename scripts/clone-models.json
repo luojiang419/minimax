@@ -7,6 +7,13 @@
     "size": 24055077,
     "sha256": "e73ecdcac9c13e386dbef4b44c786390b6b7cd7d806a18d963f2abda5a0cee79"
   },
+  "tracking_python_source": {
+    "version": "sam2-2b90b9f5-minimal1",
+    "root": "sam2-2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "urls": ["https://github.com/facebookresearch/sam2/archive/2b90b9f5ceec907a1c18123530e92e794ad901a4.zip"],
+    "size": 55952852,
+    "sha256": "fe93082a71a885a427894b1eab76341768781b6b58a298a0717e03862097d137"
+  },
   "models": {
     "qwen/mmproj.gguf": {
       "urls": ["https://modelscope.cn/models/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/master/mmproj-Qwen3-VL-4B-Instruct-F16.gguf", "https://hf-mirror.com/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/9eaf9988fe9b5e33541dc614622c36d5e90dd509/mmproj-Qwen3-VL-4B-Instruct-F16.gguf", "https://huggingface.co/lmstudio-community/Qwen3-VL-4B-Instruct-GGUF/resolve/9eaf9988fe9b5e33541dc614622c36d5e90dd509/mmproj-Qwen3-VL-4B-Instruct-F16.gguf"],
@@ -22,6 +29,11 @@
       "urls": ["https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/clone-deps/RealESRGAN_x2plus.pth"],
       "size": 67061725,
       "sha256": "49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb"
+    },
+    "tracking/sam2.1_hiera_tiny.pt": {
+      "urls": ["https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt"],
+      "size": 156008466,
+      "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
     },
     "depth/person-mask/human_segmentation_pphumanseg_2023mar.onnx": {
       "urls": ["https://modelscope.cn/models/jiangjiang419/shiyin-depth-lite-models/resolve/3b6ff0e8986bef30ce82c1d46e326a4e8b305e46/image-depth/human_segmentation_pphumanseg_2023mar.onnx"],

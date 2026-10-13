@@ -129,8 +129,11 @@ test('演员区域必须准备且确认；修改区间使旧预览失效，云�
   ui.elements.get('referenceMode').value = 'region_video';
   ui.elements.get('supplement').value = '保留之前输入的草稿';
   ui.elements.get('referenceMode').onchange();
+  assert.match(readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8"),
+    /id="regionFill"><option value="track">/);
+  assert.match(ui.elements.get('contractDetail').textContent,/只回贴跟踪区域/);
   assert.equal(ui.elements.get('generate').disabled,true);
-  vm.runInContext("state.regionId='region';state.regions=[{start:0,end:1,box:[.2,.2,.5,.7],fill:'auto'}];state.regionStats={missing_frames:0};update()",ui.context);
+  vm.runInContext("state.regionId='region';state.regions=[{start:0,end:1,box:[.2,.2,.5,.7],fill:'track'}];state.regionStats={missing_frames:0};update()",ui.context);
   assert.equal(ui.elements.get('generate').disabled,true);
   ui.elements.get('regionConfirm').checked=true;
   ui.elements.get('regionConfirm').onchange();

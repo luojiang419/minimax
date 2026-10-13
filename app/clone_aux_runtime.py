@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
-from .clone_depth_runtime import check_canceled, download_verified
+from .clone_depth_runtime import FLAGS, check_canceled, download_verified
 from .process_lock import InterProcessLock
 
 LLAMA_REQUIRED = ("llama-server.exe", "llama-server-impl.dll", "ggml-cuda.dll", "cudart64_12.dll")
 REFERENCE_NAME = "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+TRACKING_MODEL_NAME = "tracking/sam2.1_hiera_tiny.pt"
 
 
 def _manifest(root):
@@ -63,7 +67,72 @@ def _install_llama(root, manifest, emit, canceled):
     emit(100, "Qwen 运行程序已就绪")
 
 
-def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, comfy_dir=None, emit=lambda *_: None, canceled=lambda: False):
+def _prepare_tracking_source(root, manifest, emit, canceled):
+    spec = manifest["tracking_python_source"]
+    target = root / "outputs/runtime/clone-tracking-python" / spec["version"]
+    source = target / spec["root"]
+    ready_path = target / "ready.json"
+    required = ("sam2/__init__.py", "sam2/build_sam.py", "sam2/configs/sam2.1/sam2.1_hiera_t.yaml")
+    try:
+        ready = json.loads(ready_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ready = {}
+    if ready.get("sha256") != spec["sha256"] or not all((source / path).is_file() for path in required):
+        archive = download_verified(
+            spec["urls"],
+            root / "outputs/runtime/clone-tracking-downloads" / "sam2-source.zip",
+            spec,
+            lambda percent, message: emit(round(percent * .6), message),
+            canceled,
+        )
+        emit(60, "正在安装 SAM 2 视频跟踪运行时")
+        prefix = spec["root"] + "/sam2/"
+        target_root = target.resolve()
+        with zipfile.ZipFile(archive) as bundle:
+            members = [item for item in bundle.infolist() if item.filename.startswith(prefix)]
+            for index, item in enumerate(members):
+                check_canceled(canceled)
+                relative = item.filename.replace("\\", "/")
+                path = (target / relative).resolve()
+                mode = (item.external_attr >> 16) & 0o170000
+                if not path.is_relative_to(target_root) or ":" in relative:
+                    raise ValueError("SAM 2 源码包包含非法路径")
+                if mode == 0o120000:
+                    continue
+                if item.is_dir():
+                    path.mkdir(parents=True, exist_ok=True)
+                    continue
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.open(item) as input_file, path.open("wb") as output_file:
+                    while block := input_file.read(4 * 1024 * 1024):
+                        check_canceled(canceled)
+                        output_file.write(block)
+                if index % 25 == 0:
+                    emit(60 + round(index * 35 / max(1, len(members))),
+                         f"正在安装 SAM 2 · {index + 1}/{len(members)}")
+        if not all((source / path).is_file() for path in required):
+            raise RuntimeError("SAM 2 官方源码包缺少必需文件")
+        temporary = ready_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"version": spec["version"], "sha256": spec["sha256"]}), encoding="utf-8")
+        temporary.replace(ready_path)
+    environment = {**os.environ, "PYTHONPATH": str(source) + os.pathsep + os.environ.get("PYTHONPATH", "")}
+    result = subprocess.run(
+        [sys.executable, "-c", "from sam2.build_sam import build_sam2_video_predictor"],
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        creationflags=FLAGS,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError("SAM 2 视频跟踪运行时加载失败：" + result.stderr[-900:])
+    emit(100, "SAM 2 视频跟踪运行时已就绪")
+    return source
+
+
+def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, tracking=False,
+                      comfy_dir=None, emit=lambda *_: None, canceled=lambda: False):
     """串行准备所需资源；已有文件也经过清单校验，损坏文件重新下载。"""
     root = Path(root)
     lock = InterProcessLock(root / "runtime/clone-aux-install.lock", 1)
@@ -76,12 +145,15 @@ def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, comfy
             emit(0, "等待其他任务完成模型准备")
     try:
         manifest = _manifest(root)
+        tracking_source = None
         names = []
         if qwen:
             names.extend(("qwen/mmproj.gguf", "qwen/Qwen3-VL-4B-Q4_K_M.gguf"))
         if upscale:
             names.append("upscale/RealESRGAN_x2plus.pth")
-        total = len(names) + int(qwen) + int(reference)
+        if tracking:
+            names.append(TRACKING_MODEL_NAME)
+        total = len(names) + int(qwen) + int(reference) + int(tracking)
         for index, name in enumerate(names):
             spec = manifest["models"][name]
             step_emit = lambda percent, message, index=index: emit(round((index + percent / 100) * 100 / total), message)
@@ -104,8 +176,17 @@ def prepare_auxiliary(root, *, qwen=False, upscale=False, reference=False, comfy
         if qwen:
             completed = len(names) + int(reference)
             _install_llama(root, manifest, lambda percent, message: emit(round((completed + percent / 100) * 100 / total), message), canceled)
-            emit(100, "复刻所需模型已就绪")
+            emit(round((completed + 1) * 100 / total), "复刻所需模型已就绪")
+        if tracking:
+            completed = len(names) + int(reference) + int(qwen)
+            tracking_source = _prepare_tracking_source(
+                root,
+                manifest,
+                lambda percent, message: emit(round((completed + percent / 100) * 100 / total), message),
+                canceled,
+            )
         check_canceled(canceled)
+        return {"tracking_python": str(tracking_source) if tracking_source else None}
     finally:
         lock.__exit__(None, None, None)
 

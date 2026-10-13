@@ -905,7 +905,7 @@ class CloneManager:
                 self.trim_reference_clip(id, {**p, "reference_mode": "source_video"}, directory / "clip.mp4", env)
                 uses_quality_mask = any(r["fill"] in {"auto", "crop"} for r in p["regions"])
                 uses_tracking = any(r["fill"] == "track" for r in p["regions"])
-                if uses_quality_mask:
+                if uses_quality_mask or uses_tracking:
                     self.update(id, phase="preparing", percent=0)
                     runtime = prepare_depth(ROOT_DIR, "small", True, person_mask_model="quality",
                                             emit=lambda percent, message: self.update(id, percent=percent, message=message),
@@ -1317,6 +1317,15 @@ class CloneManager:
                     uses_tracking = any(region["fill"] == "track" for region in region_request["regions"])
                     if uses_tracking:
                         self.update(id, phase="preparing", message="正在校验指定演员跟踪模型")
+                        quality_runtime = prepare_depth(
+                            ROOT_DIR,
+                            "small",
+                            True,
+                            person_mask_model="quality",
+                            emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                            canceled=lambda: self.canceled(id),
+                        )
+                        env = quality_runtime["env"]
                         tracking_runtime = prepare_auxiliary(
                             ROOT_DIR,
                             tracking=True,

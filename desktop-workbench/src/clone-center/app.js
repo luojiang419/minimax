@@ -391,7 +391,7 @@ function update() {
   if (region) {
     $('contractTitle').textContent = '指定演员区域替换 · 本地实验';
     $('contractDetail').textContent = cloud ? '当前云端不支持演员区域处理，请切回本地引擎。'
-      : '从每段首帧跟踪指定演员，H3 生成人物后只回贴跟踪区域；区域外使用原片，原音频保留。先检查完整绿色预览，跟踪断裂会阻止生成。';
+      : 'SAM 2 锁定指定演员，quality 分割补全全身边界；H3 生成人物后只回贴跟踪区域，区域外使用原片并保留原音频。先检查完整绿色预览。';
   }
   $('useRecommended').hidden = !sourceReference;
   const directReference = referenceMode() !== 'extracted_depth';

@@ -10,7 +10,12 @@ from app.clone_region import (
     region_prompt,
     validate_regions,
 )
-from app.clone_region_worker import tracking_quality_warnings, validate_tracking_stats
+from app.clone_region_worker import (
+    fuse_tracking_masks,
+    resize_masks,
+    tracking_quality_warnings,
+    validate_tracking_stats,
+)
 
 
 class RegionTests(unittest.TestCase):
@@ -86,6 +91,23 @@ class RegionTests(unittest.TestCase):
                     {**good, "max_frame_coverage": .9}):
             with self.subTest(bad=bad), self.assertRaises(RuntimeError):
                 validate_tracking_stats([bad])
+
+    def test_tracking_identity_accepts_only_overlapping_quality_components(self):
+        tracking = np.zeros((1, 32, 32), np.uint8)
+        tracking[0, 8:16, 8:16] = 255
+        quality = np.zeros_like(tracking)
+        quality[0, 6:24, 7:17] = 255  # 同一人物的完整身体，与轨迹相交。
+        quality[0, 3:9, 25:31] = 255  # 另一个不相交的人物/物体。
+        fused = fuse_tracking_masks(tracking, quality)
+        self.assertTrue(np.all(fused[0, 16:24, 8:16] == 255))
+        self.assertFalse(np.any(fused[0, 3:9, 25:31]))
+
+    def test_saved_tracking_masks_resize_to_final_generation_resolution(self):
+        masks = np.zeros((2, 8, 12), np.uint8)
+        masks[:, 2:6, 3:9] = 255
+        resized = resize_masks(masks, (4, 6))
+        self.assertEqual(resized.shape, (2, 4, 6))
+        self.assertEqual(set(np.unique(resized)), {0, 255})
 
     def test_prompt_preserves_unselected_people(self):
         prompt = region_prompt({"images": ["front", "back"], "description": "red jacket"}, 2,

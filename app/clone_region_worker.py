@@ -80,7 +80,52 @@ def extract_tracking_masks(frames, regions, directory, model_path, progress=lamb
     finally:
         del predictor
         torch.cuda.empty_cache()
+    active = [index for index in range(len(frames)) if any(
+        region["fill"] == "track" and region["start"] <= index / 24 < region["end"] for region in regions
+    )]
+    if active:
+        from tools.clone_depth.worker.quality_person_mask import extract_quality_masks
+
+        quality = extract_quality_masks(
+            frames[active],
+            lambda percent, message: progress(85 + round(max(0, percent - 82) * 13 / 6),
+                                              "正在细化跟踪人物全身轮廓 · " + message),
+        )
+        masks[active] = fuse_tracking_masks(masks[active], quality)
     return masks
+
+
+def fuse_tracking_masks(tracking_masks, quality_masks):
+    """用跟踪确定身份，只接纳与轨迹相交的 quality 人物连通区。"""
+    import cv2
+    import numpy as np
+
+    result = tracking_masks.copy()
+    kernel = np.ones((15, 15), np.uint8)
+    for index, (tracking, quality) in enumerate(zip(tracking_masks, quality_masks, strict=True)):
+        tracking = (tracking > 0).astype(np.uint8)
+        nearby = cv2.dilate(tracking, kernel, iterations=1) > 0
+        count, labels = cv2.connectedComponents((quality > 60).astype(np.uint8), connectivity=8)
+        accepted = tracking > 0
+        for label in range(1, count):
+            component = labels == label
+            overlap = int(np.count_nonzero(component & nearby))
+            if overlap >= max(4, round(np.count_nonzero(component) * .01)):
+                accepted |= component
+        result[index] = accepted.astype(np.uint8) * 255
+    return result
+
+
+def resize_masks(masks, shape):
+    import cv2
+    import numpy as np
+
+    if masks.shape[1:] == tuple(shape):
+        return masks
+    height, width = shape
+    return np.stack([
+        cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST) for mask in masks
+    ]).astype(np.uint8)
 
 
 def tracking_quality_warnings(stats):
@@ -114,7 +159,7 @@ def main():
         generated = read_video(task["generated"], tuple(task["size"]))
         source_masks = generated_masks = None
         if task.get("source_masks"):
-            source_masks = np.load(task["source_masks"])["masks"]
+            source_masks = resize_masks(np.load(task["source_masks"])["masks"], frames.shape[1:3])
             generated_masks = np.zeros(frames.shape[:3], np.uint8)
             if any(region["fill"] == "track" for region in regions):
                 _, initial_plan = align_region_result(frames, generated, regions)

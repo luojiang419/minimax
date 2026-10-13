@@ -86,7 +86,7 @@
                 <label>下<input id="regionBottom" type="number" min="0" max="100" value="95" /></label>
               </div></details>
               <label class="field">遮罩方式<select id="regionFill"><option value="track">视频跟踪轮廓（推荐）</option><option value="auto">逐帧自动轮廓（兼容）</option><option value="crop">局部精细轮廓（远景兼容）</option><option value="box">整框补全（可能损失动作）</option></select></label>
-              <small>视频跟踪会从该段首帧锁定指定演员，并在生成后只回贴人物区域。跟踪断裂会停止输出；旧轮廓方式仅用于兼容和故障恢复。</small>
+              <small>视频跟踪会用 SAM 2 从该段首帧锁定指定演员，再用 quality 人物分割补全头发、四肢和服装边界；生成后只回贴人物区域。跟踪断裂会停止输出。</small>
               <button id="regionAdd" type="button" class="wide">添加这段演员范围</button>
               <button id="regionCancelDraft" type="button" class="wide" hidden>取消当前画框草稿</button>
               <div id="regionList" class="region-list"></div>

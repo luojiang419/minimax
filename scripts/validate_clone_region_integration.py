@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--generate", action="store_true")
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--crop", action="store_true")
+    parser.add_argument("--track", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     global OUT
@@ -83,12 +84,21 @@ def main():
                 "region_id": region["id"], "reference_mode": "region_video", "comparison_label": "本轮：区域替换与时间校正",
                 "result": task["result"], "request": task["request"]}, ensure_ascii=False, indent=2), encoding="utf-8")
         else:
-            wait(manager.submit("region", {"source_id": SOURCE, "start": 0, "end": 2, "regions": [
-                {"start": 2 / 24 if args.crop else 0, "end": 11 / 24, "box": [.38, .22, .66, .98] if args.crop else [205 / 512, 140 / 384, 330 / 512, 375 / 384], "fill": "crop" if args.crop else "box"},
-                {"start": 11 / 24, "end": 20 / 24, "box": [200 / 512, 0, 430 / 512, 1], "fill": "auto"},
-                {"start": 33 / 24, "end": 46 / 24, "box": [.43, .42, .63, .84] if args.crop else [225 / 512, 225 / 384, 300 / 512, 340 / 384], "fill": "crop" if args.crop else "box"},
-                {"start": 46 / 24, "end": 2, "box": [165 / 512, 70 / 384, 370 / 512, 1], "fill": "auto"},
-            ]}))
+            if args.track:
+                regions = [
+                    {"start": 2 / 24, "end": 11 / 24, "box": [.49, .57, .64, .99], "fill": "track"},
+                    {"start": 11 / 24, "end": 20 / 24, "box": [.46, .05, .66, .98], "fill": "track"},
+                    {"start": 33 / 24, "end": 46 / 24, "box": [.47, .54, .55, .75], "fill": "track"},
+                    {"start": 46 / 24, "end": 2, "box": [.39, .08, .59, .98], "fill": "track"},
+                ]
+            else:
+                regions = [
+                    {"start": 2 / 24 if args.crop else 0, "end": 11 / 24, "box": [.38, .22, .66, .98] if args.crop else [205 / 512, 140 / 384, 330 / 512, 375 / 384], "fill": "crop" if args.crop else "box"},
+                    {"start": 11 / 24, "end": 20 / 24, "box": [200 / 512, 0, 430 / 512, 1], "fill": "auto"},
+                    {"start": 33 / 24, "end": 46 / 24, "box": [.43, .42, .63, .84] if args.crop else [225 / 512, 225 / 384, 300 / 512, 340 / 384], "fill": "crop" if args.crop else "box"},
+                    {"start": 46 / 24, "end": 2, "box": [165 / 512, 70 / 384, 370 / 512, 1], "fill": "auto"},
+                ]
+            wait(manager.submit("region", {"source_id": SOURCE, "start": 0, "end": 2, "regions": regions}))
     finally:
         manager.executor.shutdown(wait=True)
         jobs._executor.shutdown(wait=True)

@@ -1,9 +1,9 @@
 # [CODEX_LONG_TASK_CONTINUE_V3] ComfyUI 异常动态库加载修复
 
-- 当前状态：修复、异常文件隔离、ComfyUI 重启和真实节点验证完成；按用户授权关闭 8188 外网穿透。
-- 下一步：正常使用工作台；不要重新启用未经保护的 8188 穿透。
-- TODO：无本次修复待办。
-- 最近验证：27 项单测通过；真实 API 执行 4 项通过；H3 节点全部可用；两条 Frpc 连接均 reload success，运行状态中无 cfy 映射。
+- 当前状态：全部完成；工作台 0.4.113 已发布魔塔自动更新通道，公开安装包和清单均核验通过。
+- 下一步：工作台检查更新并安装；其他电脑安装后重启本地服务以加载防护。本机上一阶段已重启且防护生效。
+- TODO：无本次修复或发布待办。
+- 最近验证：27 项修复单测和 4 个真实节点图通过；25 项发布静态/资源检查通过；Release/Inno 构建成功；安装包匿名完整回下载及 Range 校验通过；普通和防缓存清单均为 0.4.113 且全部字段一致。
 - branch/commit：`fix/comfy-unsafe-inputs` / 本任务提交见 Git HEAD；当天同步记录已存在，本次不推送。
 - 阻塞：无；未开展完整系统入侵调查，无法据此断言不存在其他影响。
 
@@ -22,3 +22,17 @@
 - `python -m unittest tests.test_comfy_input_safety tests.test_comfy_single_instance tests.test_h3_stall_recovery -v`：27 项通过。
 - `.tmp/validate_comfy_input_safety.py` 真实提交 4 个无需生成视频的节点图：普通文本格式化成功；属性遍历被 ValueError 拦截；基础 CUDA 内存快照生成 HTML 成功；包含无害 print 调用的测试 pickle 在调用前被 UnpicklingError 拦截。结果保存在事件目录 `validation/`。未运行完整视频生成。
 - `.so` 的此次 Windows 加载失败已由 WinError 193 及 ELF 文件头证实；异常内容明确包含外部脚本下载执行指令，但没有据此宣称系统已被成功入侵或完整排除风险。8188 曾被外网映射，具体请求来源未从日志确定。
+
+## 0.4.113 魔塔发布（2026-10-13）
+
+用户明确追加授权“现在发布到魔塔”。沿用 `jiangjiang419/minimaxh3`，发布前公开清单为 0.4.112，新版本化包地址返回 404。保持同一任务文档；版本与缓存同步更新至 0.4.113，新增升级包的 `comfy_extensions/` 分发声明，排除 Python 缓存，确保 `input_safety.py` 和现有诊断扩展随更新交付。未打包本机异常文件、隔离证据、配置凭据或模型。
+
+- 25 项桌面静态/资源测试通过；7 处版本文件核对通过，克隆中心 Web 与桌面内嵌资源字节一致；升级包扩展声明及源文件核对通过。Release 编译和 Inno 构建成功，未执行安装器或重新安装本机。
+- 主程序：`.tmp/workbench-release-target/release/minimax-h3-workbench.exe`，7,432,704 字节，FileVersion/ProductVersion 均为 0.4.113。
+- 安装包：`release/workbench-upgrade-0.4.113/MiniMax-H3-Workbench-Setup-0.4.113.exe`，4,732,298 字节，ProductVersion 去除 Inno 资源填充空格后为 0.4.113。
+- 本地及匿名完整回下载的 SHA-256：`ff2e07efb60701ee8a420f7e4c4d3831372fcbd300449563a2ca3fa3714ee1be`；完整下载 HTTP 200；1024 字节 Range 请求 HTTP 206。
+- 顺序：版本化包上传成功 → 匿名完整下载及哈希验证成功 → 上传 `updates/latest.json` → 普通地址与防缓存地址回读均 HTTP 200、版本 0.4.113，中文说明及所有资产字段与本地清单一致。
+- 安装包：[魔塔 0.4.113](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.113/MiniMax-H3-Workbench-Setup-0.4.113.exe)。
+- 自动更新清单：[latest.json](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json)。
+- 公开说明包含本次输入限制，以及此前已在当前代码中验证通过的服务归属和克隆对比导出修复；明确提醒更新后重启本地服务。升级包不会改动其他电脑的 Frpc 配置或自动清理其输入文件。
+- 旧公开清单、回下载安装包和验证记录位于忽略目录 `.tmp/modelscope-verify-0.4.113/`；没有解包运行安装器，未做完整视频生成。按既有规则仅本地 Git 提交，不推送 GitHub。

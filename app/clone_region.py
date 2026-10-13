@@ -189,23 +189,29 @@ def match_region_appearance(source_frame, generated_frame, mask, previous=None):
     }
 
 
-def _decontaminate_region_edge(frame, mask, alpha):
-    """从半透明前景边缘反解生成背景颜色，避免亮背景形成白色描边。"""
+def _replace_region_edge_background(frame, mask, alpha, target_background):
+    """按成像合成方程把软边中的生成背景连续替换成目标背景。"""
     import cv2
     import numpy as np
 
     binary = (mask > 0).astype(np.uint8)
     fringe = (alpha > 0) & (alpha < .999)
-    if not np.any(fringe):
-        return frame, 0
     generated_background = cv2.inpaint(frame, binary * 255, 3, cv2.INPAINT_TELEA).astype(np.float32)
     observed = frame.astype(np.float32)
-    matte = np.maximum(alpha, .2)[:, :, None]
-    recovered = (observed - (1 - matte) * generated_background) / matte
-    # 反解只用于两像素软边；内部纹理和颜色保持不变。
-    cleaned = observed.copy()
-    cleaned[fringe] = np.clip(recovered[fringe], 0, 255)
-    return cleaned.astype(np.uint8), int(np.count_nonzero(fringe))
+    matte = alpha[:, :, None]
+    # I=αF+(1-α)B。无需先求解并裁切 F，直接把 B_generated 换成
+    # B_source，可避免强反混色造成的黑边、锯齿和剪纸感。
+    replaced = observed + (1 - matte) * (
+        target_background.astype(np.float32) - generated_background
+    )
+    # 距离场只近似真实 alpha；限制结果始终位于原前景与目标背景之间，
+    # 防止深色头发等高反差边缘反解过冲成黑线。
+    target = target_background.astype(np.float32)
+    replaced = np.minimum(np.maximum(replaced, np.minimum(observed, target)), np.maximum(observed, target))
+    output = target_background.copy()
+    foreground = binary > 0
+    output[foreground] = np.clip(replaced[foreground], 0, 255).astype(np.uint8)
+    return output, int(np.count_nonzero(fringe))
 
 
 def _tracked_composite(source, generated, mapping, active, source_masks, generated_masks,
@@ -236,17 +242,15 @@ def _tracked_composite(source, generated, mapping, active, source_masks, generat
         if np.count_nonzero(generated_binary) < 16:
             raise ValueError(f"{index / 24:.3f}秒未跟踪到替换人物，请重新框选该镜头")
         # 旧演员外轮廓先从源帧生成背景板，避免不同发型/手势尺寸留下白边。
-        # 仅使用生成轮廓的可信内侧，丢弃最外一像素的生成背景污染，再在内部
-        # 两像素内平滑过渡到背景板；轮廓外不再引入任何生成画面像素。
+        # 生成轮廓不再侵蚀，而是依据内部距离构建连续 alpha；这样既能替换
+        # 生成背景的颜色污染，又保留发梢、手指等细节，避免剪纸感。
         source_cover = cv2.dilate(source_binary, kernel, iterations=2)
         background_plate = cv2.inpaint(
             source[index], source_cover * 255, 3, cv2.INPAINT_TELEA,
         )
-        safe_generated = cv2.erode(generated_binary, kernel, iterations=1)
-        if np.count_nonzero(safe_generated) < 16:
-            safe_generated = generated_binary
-        distance = cv2.distanceTransform(safe_generated, cv2.DIST_L2, 5)
-        alpha = np.clip(distance / 2.25, 0, 1)
+        distance = cv2.distanceTransform(generated_binary, cv2.DIST_L2, 5)
+        feather = max(3.0, min(5.0, min(generated_binary.shape) * .01))
+        alpha = np.clip(distance / feather, 0, 1)
         alpha = alpha * alpha * (3 - 2 * alpha)
         region_index = next(i for i, region in enumerate(regions) if region["start"] <= index / 24 < region["end"])
         if region_index != previous_region:
@@ -254,26 +258,24 @@ def _tracked_composite(source, generated, mapping, active, source_masks, generat
         matched, appearance_state, appearance = match_region_appearance(
             source[index], generated[generated_index], generated_binary * 255, appearance_state,
         )
-        matched, cleaned_count = _decontaminate_region_edge(matched, generated_binary, alpha)
+        composited, cleaned_count = _replace_region_edge_background(
+            matched, generated_binary, alpha, background_plate,
+        )
         appearance_stats.append(appearance)
         previous_region = region_index
-        effective_binary = np.maximum(source_cover, safe_generated)
+        effective_binary = np.maximum(source_cover, generated_binary)
         effective[index] = effective_binary * 255
         edited_pixels += int(np.count_nonzero(effective[index]))
-        cleanup_pixels += int(np.count_nonzero(source_cover & ~safe_generated))
+        cleanup_pixels += int(np.count_nonzero(source_cover & ~generated_binary))
         decontaminated_pixels += cleaned_count
-        alpha = alpha[:, :, None]
-        output[index] = np.rint(
-            matched.astype(np.float32) * alpha
-            + background_plate.astype(np.float32) * (1 - alpha)
-        ).astype(np.uint8)
+        output[index] = composited
     outside = effective == 0
     outside_error = int(np.max(np.abs(output.astype(np.int16) - source.astype(np.int16))[outside])) if np.any(outside) else 0
     applied = [item for item in appearance_stats if item["applied"]]
     return output, effective, {
         "edited_pixels": edited_pixels,
         "edited_fraction": edited_pixels / max(1, int(np.count_nonzero(active)) * source.shape[1] * source.shape[2]),
-        "edge_method": "source_plate_with_inward_feather",
+        "edge_method": "background_replacement_distance_matte",
         "source_outline_cleanup_pixels": cleanup_pixels,
         "decontaminated_edge_pixels": decontaminated_pixels,
         "outside_mask_source_max_error": outside_error,

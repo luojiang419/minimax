@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from app.clone_region import (
-    _decontaminate_region_edge,
+    _replace_region_edge_background,
     align_region_result,
     match_region_appearance,
     neutralize,
@@ -21,24 +21,25 @@ from app.clone_region_worker import (
 
 
 class RegionTests(unittest.TestCase):
-    def test_edge_decontamination_removes_bright_generated_background_spill(self):
+    def test_edge_background_replacement_preserves_soft_matte_without_bright_spill(self):
         frame = np.full((32, 32, 3), 245, np.uint8)
         mask = np.zeros((32, 32), np.uint8)
         mask[6:26, 6:26] = 255
         frame[8:24, 8:24] = [45, 25, 20]
         frame[7, 7:25] = 180
-        safe = np.zeros_like(mask)
-        safe[7:25, 7:25] = 1
         import cv2
 
-        distance = cv2.distanceTransform(safe, cv2.DIST_L2, 5)
-        alpha = np.clip(distance / 2.25, 0, 1)
+        distance = cv2.distanceTransform((mask > 0).astype(np.uint8), cv2.DIST_L2, 5)
+        alpha = np.clip(distance / 4, 0, 1)
         alpha = alpha * alpha * (3 - 2 * alpha)
+        target = np.full_like(frame, 20)
 
-        cleaned, count = _decontaminate_region_edge(frame, mask, alpha)
+        cleaned, count = _replace_region_edge_background(frame, mask, alpha, target)
 
         self.assertGreater(count, 0)
         self.assertLess(int(cleaned[7, 12].mean()), int(frame[7, 12].mean()))
+        self.assertGreaterEqual(int(cleaned[8, 12].mean()), int(target[8, 12].mean()))
+        self.assertLess(int(cleaned[8, 12].mean()), int(frame[8, 12].mean()))
 
     def test_regions_round_to_frames_and_reject_overlap_or_unsafe_values(self):
         region = {"start": .01, "end": 1, "box": [.2, .2, .5, .8]}
@@ -145,7 +146,7 @@ class RegionTests(unittest.TestCase):
             source, generated, regions, source_masks, generated_masks,
         )
 
-        self.assertEqual(plan["composite"]["edge_method"], "source_plate_with_inward_feather")
+        self.assertEqual(plan["composite"]["edge_method"], "background_replacement_distance_matte")
         self.assertGreater(plan["composite"]["source_outline_cleanup_pixels"], 0)
         self.assertLess(int(aligned[10, 24, 16, 0]), 80)
         self.assertGreater(int(aligned[10, 24, 32, 0]), 150)

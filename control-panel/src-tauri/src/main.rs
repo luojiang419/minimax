@@ -646,7 +646,36 @@ fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
 
 fn process_belongs_to_project(pid: u32, root: &Path) -> Result<bool, String> {
     let command_line = process_command_line(pid)?;
-    Ok(command_matches_project(&command_line, root))
+    if command_matches_project(&command_line, root) {
+        return Ok(true);
+    }
+    process_working_directory_matches_project(pid, root)
+}
+
+fn process_working_directory_matches_project(pid: u32, root: &Path) -> Result<bool, String> {
+    let bundled_python = root.join("runtime/python/python.exe");
+    let python = if bundled_python.is_file() {
+        bundled_python
+    } else {
+        root.join(".venv/Scripts/python.exe")
+    };
+    let helper = root.join("app/service_process.py");
+    if !python.is_file() || !helper.is_file() {
+        return Ok(false);
+    }
+    let mut command = Command::new(python);
+    command.arg("-I").arg(helper).arg(pid.to_string()).arg(root)
+        .current_dir(root).env_remove("PYTHONHOME").env_remove("PYTHONPATH")
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    set_no_window(&mut command);
+    let output = command.output().map_err(|err| format!("核验服务工作目录失败：{err}"))?;
+    if !output.status.success() {
+        return Err("无法核验服务工作目录，未停止未确认归属的进程".to_string());
+    }
+    let snapshot: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|err| format!("服务进程核验结果无效：{err}"))?;
+    Ok(snapshot.get("pid").and_then(|value| value.as_u64()) == Some(pid as u64)
+        && snapshot.get("matches").and_then(|value| value.as_bool()) == Some(true))
 }
 
 fn command_matches_project(command_line: &str, root: &Path) -> bool {
@@ -1379,6 +1408,23 @@ mod tests {
         assert!(!command_matches_project(r"G:\other\python.exe -m app.server", root));
         assert!(!command_matches_project(r"G:\app\minimax-other\python.exe -m app.server", root));
         assert!(!command_matches_project(r"G:\app\minimax\python.exe unrelated.py", root));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn working_directory_probe_rejects_non_service_process() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        assert!(!process_working_directory_matches_project(std::process::id(), root).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "需要指定当前本项目服务 PID，仅做只读核验"]
+    fn working_directory_probe_identifies_live_service() {
+        let pid: u32 = std::env::var("MINIMAX_READ_ONLY_TEST_SERVICE_PID").unwrap().parse().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        assert!(process_working_directory_matches_project(pid, root).unwrap());
+        assert!(process_belongs_to_project(pid, root).unwrap());
     }
 
     #[cfg(windows)]

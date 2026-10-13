@@ -27,15 +27,18 @@ def inspect_result(out, previous=None):
 
     evidence = json.loads((out / "evidence.json").read_text(encoding="utf-8"))
     baseline = json.loads((ROOT / "outputs/clone" / evidence["baseline_id"] / "task.json").read_text(encoding="utf-8"))
-    clip = out / "tasks" / (evidence.get("depth_id") or evidence["task_id"]) / "clip.mp4"
+    clip = Path(evidence["source_clip"]) if evidence.get("source_clip") else out / "tasks" / (evidence.get("depth_id") or evidence["task_id"]) / "clip.mp4"
     paths = [clip, ROOT / "outputs/web" / Path(baseline["result"]["original_video"]).name,
-             ROOT / "outputs/web" / Path(evidence["result"]["video"]).name]
-    labels = ["参考原片", "旧结果：原片语义参考", "本轮：原片语义参考" if evidence.get("reference_mode") == "source_video" else "新结果：深度人物替换"]
+             Path(evidence["result_path"]) if evidence.get("result_path") else ROOT / "outputs/web" / Path(evidence["result"]["video"]).name]
+    labels = ["参考原片", "旧结果：原片语义参考", evidence.get("comparison_label") or ("本轮：原片语义参考" if evidence.get("reference_mode") == "source_video" else "新结果：深度人物替换")]
     if previous:
         prior = json.loads((previous / "evidence.json").read_text(encoding="utf-8"))
         paths.insert(2, ROOT / "outputs/web" / Path(prior["result"]["video"]).name)
-        labels.insert(2, "上轮：深度参考")
+        labels.insert(2, "上轮：原片参考" if prior.get("reference_mode") == "source_video" else "上轮：深度参考")
     times = [.2, .65, 1.05, 1.6, 2.6, 3.6, 5, 7]
+    duration = float(evidence["tested_duration"])
+    if duration < 7.1:
+        times = [duration * fraction for fraction in (.065, .125, .23, .325, .4, .55, .775, .95)]
     font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 18)
     media = []
     sheets = [Image.new("RGB", (512 * len(paths), 4 * 290), (24, 24, 24)) for _ in range(2)]
@@ -44,6 +47,7 @@ def inspect_result(out, previous=None):
         fps, frames = cap.get(cv2.CAP_PROP_FPS), int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         cuts = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-vf", "select='gt(scene,0.18)',showinfo", "-an", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
         media.append({"label": labels[column], "path": str(path), "fps": fps, "frames": frames,
+                      "sample_times": times,
                       "duration": frames / fps, "candidate_cut_times": [float(s) for s in re.findall(r"pts_time:([\d.]+)", cuts.stderr)]})
         for row, timestamp in enumerate(times):
             cap.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000)

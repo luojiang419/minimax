@@ -32,7 +32,11 @@ def validate_regions(value, duration):
         fill = item.get("fill", "auto")
         if fill not in {"track", "auto", "crop", "box"}:
             raise ValueError("遮罩修正方式无效")
-        result.append({"start": start / 24, "end": end / 24, "box": box, "fill": fill})
+        prompt_cut = item.get("prompt_cut", True)
+        if not isinstance(prompt_cut, bool):
+            raise TypeError("提示词切镜标记必须为布尔值")
+        result.append({"start": start / 24, "end": end / 24, "box": box, "fill": fill,
+                       "prompt_cut": prompt_cut})
     result.sort(key=lambda item: item["start"])
     if any(a["end"] > b["start"] for a, b in pairwise(result)):
         raise ValueError("演员区域时间不可重叠；同一镜头请用一个覆盖运动范围的选区")
@@ -344,21 +348,16 @@ def align_region_result(source, generated, regions, source_masks=None, generated
         if active[index]:
             distance = float(costs[index, mapping[index]])
             distances.append(distance)
-            active_region = next(
-                region for region in regions if region["start"] <= index / 24 < region["end"]
-            )
-            box = active_region["box"]
-            box_area = (box[2] - box[0]) * (box[3] - box[1])
-            # 大近景时演员会覆盖大部分画面，可用于判定镜头的背景像素很少。跟踪式
-            # 合成最终会逐像素恢复源背景，因此允许更高的生成背景偏差，但仍保留
-            # 上限以拦截完全错误的镜头；非跟踪模式继续使用严格门禁。
+            # 跟踪式合成最终会逐像素恢复源背景；H3 的硬切允许出现少量提前/延后，
+            # 因此初始映射与最终跟踪合成统一采用较宽阈值。仍保留上限以拦截完全
+            # 错误的镜头；非跟踪模式继续使用严格门禁。
             tracked_closeup = source_masks is not None or allow_tracked_closeup
-            allowed_distance = .38 if tracked_closeup and box_area >= .55 else .24
+            allowed_distance = .55 if tracked_closeup else .24
             if distance > allowed_distance:
                 raise ValueError(f"{index / 24:.3f}秒生成画面与源镜头不匹配，请调整演员范围或重新生成")
             if distance > .24:
                 warning = (
-                    f"{index / 24:.3f}秒大近景生成背景差异较高（{distance:.3f}），"
+                    f"{index / 24:.3f}秒跟踪镜头生成背景差异较高（{distance:.3f}），"
                     "已由跟踪式合成恢复源背景"
                 )
                 alignment_warnings.append(warning)
@@ -396,7 +395,16 @@ def region_prompt(person, duration, regions, source_shots=None):
     detail_note = (f" <Picture {detail_index}> is the verified face and upper-body detail of this same person; use it for close-ups, never as a new cast member."
                    if detail_index else "")
     attributes = "; ".join(f"{k}: {v}" for k, v in normalize_attributes(person.get("appearance_attributes")).items())
-    starts = sorted({0.0, *(r["start"] for r in regions), *(r["end"] for r in regions if r["end"] < duration)})
+    starts = {0.0}
+    for index, region in enumerate(regions):
+        if index == 0 or region["start"] > regions[index - 1]["end"] or region.get("prompt_cut", True):
+            starts.add(region["start"])
+        next_region = regions[index + 1] if index + 1 < len(regions) else None
+        continues = (next_region is not None and next_region["start"] == region["end"]
+                     and not next_region.get("prompt_cut", True))
+        if region["end"] < duration and not continues:
+            starts.add(region["end"])
+    starts = sorted(starts)
     shots = []
     for index, start in enumerate(starts):
         active = next((r for r in regions if r["start"] <= start < r["end"]), None)
@@ -411,10 +419,7 @@ def region_prompt(person, duration, regions, source_shots=None):
             evidence = ""
             if source_shots:
                 candidates = sorted(source_shots, key=lambda shot: abs(float(shot.get("start", 0)) - start))
-                source_shot = candidates[0] if candidates and abs(float(candidates[0].get("start", 0)) - start) <= .1 else next(
-                    (shot for shot in source_shots if float(shot.get("start", 0)) <= start < float(shot.get("end", duration))),
-                    None,
-                )
+                source_shot = candidates[0] if candidates and abs(float(candidates[0].get("start", 0)) - start) <= .25 else None
                 descriptions = [clean(event.get("description")) for event in (source_shot or {}).get("events", [])]
                 descriptions = [description for description in descriptions if description]
                 if descriptions:

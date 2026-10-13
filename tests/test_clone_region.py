@@ -231,6 +231,17 @@ class RegionTests(unittest.TestCase):
         self.assertIn("hands lift dark sunglasses", prompt)
         self.assertIn("a prop absent from the identity pictures must not be removed", prompt)
 
+    def test_prompt_does_not_invent_cuts_for_tracking_reinitialization(self):
+        regions = validate_regions([
+            {"start": 0, "end": 1, "box": [.3, 0, .7, 1], "fill": "track"},
+            {"start": 1, "end": 1.5, "box": [.3, 0, .7, 1], "fill": "track", "prompt_cut": False},
+            {"start": 1.5, "end": 2, "box": [.3, 0, .7, 1], "fill": "track", "prompt_cut": False},
+        ], 2)
+        prompt = region_prompt({"images": ["front"]}, 2, regions)
+        self.assertNotIn("At 00:01.000", prompt)
+        self.assertNotIn("At 00:01.500", prompt)
+        self.assertFalse(regions[1]["prompt_cut"])
+
     def test_progress_does_not_restart_for_each_crop(self):
         import io
         import json

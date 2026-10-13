@@ -3,6 +3,7 @@
 mod assistant;
 mod aux_runtime;
 mod cloud_h3;
+mod clone_comparison;
 mod platform_session;
 mod state_store;
 mod video_names;
@@ -35,7 +36,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.112-clone-lightweight";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.112-clone-comparison";
 
 struct ManagedService {
     child: Option<Child>,
@@ -1785,8 +1786,7 @@ fn auxiliary_python_candidates(root: &Path) -> [(PathBuf, PathBuf); 2] {
 }
 
 fn valid_clone_export_id(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 128
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    clone_comparison::valid_id(value)
 }
 
 fn clone_export_video_path(root: &Path, value: &str) -> Result<PathBuf, String> {
@@ -1808,9 +1808,8 @@ fn clone_export_video_path(root: &Path, value: &str) -> Result<PathBuf, String> 
     Ok(resolved)
 }
 
-fn export_clone_comparison_blocking(root: PathBuf, depth_id: String, result_video: String, destination: PathBuf) -> Result<DownloadResult, String> {
-    let source = root.join("outputs/clone").join(&depth_id).join("clip.mp4");
-    if !source.is_file() { return Err("原参考视频片段不存在，无法导出对比".into()); }
+fn export_clone_comparison_blocking(root: PathBuf, source: clone_comparison::ComparisonSource, result_video: String, destination: PathBuf) -> Result<DownloadResult, String> {
+    let source = source.resolve(&root, WEB_URL)?;
     let generated = clone_export_video_path(&root, &result_video)?;
     let script = root.join("app/clone_compare_export.py");
     if !script.is_file() { return Err("对比视频导出组件缺失".into()); }
@@ -1822,7 +1821,7 @@ fn export_clone_comparison_blocking(root: PathBuf, depth_id: String, result_vide
         if sibling.is_file() { sibling } else { PathBuf::from("ffprobe") }
     };
     let mut command = Command::new(python);
-    command.args([script.as_os_str(), source.as_os_str(), generated.as_os_str(),
+    command.args([script.as_os_str(), source.path.as_os_str(), generated.as_os_str(),
         destination.as_os_str(), ffmpeg.as_os_str(), ffprobe.as_os_str()])
         .current_dir(&root).stdout(Stdio::null()).stderr(Stdio::piped());
     #[cfg(windows)] set_no_window(&mut command);
@@ -1838,14 +1837,12 @@ fn export_clone_comparison_blocking(root: PathBuf, depth_id: String, result_vide
 }
 
 #[tauri::command]
-async fn export_clone_comparison(depth_id: String, task_id: String, result_video: String) -> Result<DownloadResult, String> {
-    if !valid_clone_export_id(&depth_id) || !valid_clone_export_id(&task_id) {
+async fn export_clone_comparison(depth_id: Option<String>, source_id: Option<String>, start: Option<f64>, end: Option<f64>, task_id: String, result_video: String) -> Result<DownloadResult, String> {
+    if !valid_clone_export_id(&task_id) {
         return Err("克隆任务 ID 无效".into());
     }
     let root = project_root()?;
-    if !root.join("outputs/clone").join(&depth_id).join("clip.mp4").is_file() {
-        return Err("原参考视频片段不存在，无法导出对比".into());
-    }
+    let source = clone_comparison::ComparisonSource::new(depth_id, source_id, start, end)?;
     let suggested = format!("复刻-{}-对比.mp4", task_id.chars().take(8).collect::<String>());
     let selected = tauri::async_runtime::spawn_blocking(move ||
         rfd::FileDialog::new().set_title("导出对比视频").add_filter("MP4 视频", &["mp4"])
@@ -1861,7 +1858,7 @@ async fn export_clone_comparison(depth_id: String, task_id: String, result_video
         result_video
     };
     tauri::async_runtime::spawn_blocking(move ||
-        export_clone_comparison_blocking(root, depth_id, local_video, destination)
+        export_clone_comparison_blocking(root, source, local_video, destination)
     ).await.map_err(|err| format!("对比视频任务异常结束：{err}"))?
 }
 

@@ -473,10 +473,14 @@ window.addEventListener('message', async event => {
       const job = cloud
         ? savedCloudTasks().find(row => row.id === taskId && row.clone)
         : await api(`/api/clone/tasks/${encodeURIComponent(taskId)}`);
-      const depthId = (cloud ? job?.cloneRequest : job?.request)?.depth_id;
+      const request = (cloud ? job?.cloneRequest : job?.request) || {};
+      const extractedDepth = (request.reference_mode || 'extracted_depth') === 'extracted_depth';
+      const depthId = extractedDepth ? request.depth_id : null;
+      const sourceId = extractedDepth ? null : request.source_id;
       const resultVideo = cloud ? (job?.localPath || job?.output) : (job?.result?.original_video || job?.result?.video);
-      if (!job || job.status !== 'done' || !depthId || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
-      const result = await invoke('export_clone_comparison', {depthId,taskId,resultVideo});
+      if (!job || job.status !== 'done' || !(depthId || sourceId) || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
+      const result = await invoke('export_clone_comparison', {depthId,sourceId,
+        start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});
       event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
     } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }
     return;

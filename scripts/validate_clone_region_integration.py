@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--crop", action="store_true")
     parser.add_argument("--track", action="store_true")
+    parser.add_argument("--duration", type=float, choices=(2, 6), default=2)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     global OUT
@@ -75,11 +76,11 @@ def main():
             region = json.loads((OUT / "region-result.json").read_text(encoding="utf-8"))
             task = wait(manager.submit("generate", {
                 "reference_mode": "region_video", "generation_goal": "replace", "region_id": region["id"], "region_confirmed": True,
-                "source_id": SOURCE, "start": 0, "end": 2, "people": [{"images": [PICTURE], "position": "center", "track_id": 1}],
+                "source_id": SOURCE, "start": 0, "end": args.duration, "people": [{"images": [PICTURE], "position": "center", "track_id": 1}],
                 "steps": 20, "seed": "20261013", "resolution": "0.2MP 4:3 - 512x384", "upscale": False, "auto_prompt": True,
                 "source_name": "区域任务集成验证",
             }))
-            (OUT / "evidence.json").write_text(json.dumps({"baseline_id": "c85a131d65d34c8facf137d1c64e964f", "tested_duration": 2,
+            (OUT / "evidence.json").write_text(json.dumps({"baseline_id": "c85a131d65d34c8facf137d1c64e964f", "tested_duration": args.duration,
                 "task_id": task["id"], "source_clip": str(manager.folder(region["id"]) / "clip.mp4"),
                 "region_id": region["id"], "reference_mode": "region_video", "comparison_label": "本轮：区域替换与时间校正",
                 "result": task["result"], "request": task["request"]}, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -89,8 +90,13 @@ def main():
                     {"start": 2 / 24, "end": 11 / 24, "box": [.49, .57, .64, .99], "fill": "track"},
                     {"start": 11 / 24, "end": 20 / 24, "box": [.46, .05, .66, .98], "fill": "track"},
                     {"start": 33 / 24, "end": 46 / 24, "box": [.47, .54, .55, .75], "fill": "track"},
-                    {"start": 46 / 24, "end": 2, "box": [.39, .08, .59, .98], "fill": "track"},
+                    {"start": 46 / 24, "end": 2 if args.duration == 2 else 60 / 24, "box": [.39, .08, .59, .98], "fill": "track"},
                 ]
+                if args.duration == 6:
+                    regions.extend([
+                        {"start": 60 / 24, "end": 105 / 24, "box": [.28, 0, .72, .99], "fill": "track"},
+                        {"start": 105 / 24, "end": 6, "box": [.12, 0, .88, .99], "fill": "track"},
+                    ])
             else:
                 regions = [
                     {"start": 2 / 24 if args.crop else 0, "end": 11 / 24, "box": [.38, .22, .66, .98] if args.crop else [205 / 512, 140 / 384, 330 / 512, 375 / 384], "fill": "crop" if args.crop else "box"},
@@ -98,7 +104,7 @@ def main():
                     {"start": 33 / 24, "end": 46 / 24, "box": [.43, .42, .63, .84] if args.crop else [225 / 512, 225 / 384, 300 / 512, 340 / 384], "fill": "crop" if args.crop else "box"},
                     {"start": 46 / 24, "end": 2, "box": [165 / 512, 70 / 384, 370 / 512, 1], "fill": "auto"},
                 ]
-            wait(manager.submit("region", {"source_id": SOURCE, "start": 0, "end": 2, "regions": regions}))
+            wait(manager.submit("region", {"source_id": SOURCE, "start": 0, "end": args.duration, "regions": regions}))
     finally:
         manager.executor.shutdown(wait=True)
         jobs._executor.shutdown(wait=True)

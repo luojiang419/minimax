@@ -18,8 +18,9 @@ from app.clone_region import (
 )
 
 
-def extract_tracking_masks(frames, regions, directory, model_path, progress=lambda *_: None):
-    """从每段首帧框提示传播指定演员轮廓，段间不共享身份状态。"""
+def extract_tracking_masks(frames, regions, directory, model_path, progress=lambda *_: None,
+                           recover_cuts=False):
+    """从每段首帧框提示传播指定演员轮廓；生成片切点轻微漂移时可重新初始化。"""
     import cv2
     import numpy as np
     import torch
@@ -49,33 +50,46 @@ def extract_tracking_masks(frames, regions, directory, model_path, progress=lamb
                 continue
             first, last = round(region["start"] * 24), round(region["end"] * 24)
             segment = frames[first:last]
-            with tempfile.TemporaryDirectory(prefix="clone-track-", dir=directory) as temporary:
-                frame_dir = Path(temporary)
-                for index, frame in enumerate(segment):
-                    cv2.imwrite(str(frame_dir / f"{index:05d}.jpg"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
-                                [cv2.IMWRITE_JPEG_QUALITY, 96])
-                state = predictor.init_state(video_path=str(frame_dir), offload_video_to_cpu=True,
-                                             offload_state_to_cpu=True)
-                height, width = frames.shape[1:3]
-                left, top, right, bottom = region["box"]
-                box = np.array([left * width, top * height, right * width - 1, bottom * height - 1], np.float32)
-                predictor.add_new_points_or_box(inference_state=state, frame_idx=0, obj_id=1, box=box)
-                seen = set()
-                for relative, object_ids, logits in predictor.propagate_in_video(state):
-                    if 1 not in object_ids:
-                        continue
-                    slot = list(object_ids).index(1)
-                    mask = (logits[slot, 0] > 0).cpu().numpy().astype(np.uint8) * 255
-                    if mask.shape != (height, width):
-                        mask = cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
-                    masks[first + relative] = mask
-                    seen.add(relative)
-                    progress(10 + round(75 * (completed + len(seen)) / max(1, total)),
-                             f"正在跟踪第 {region_index} 段指定演员")
-                predictor.reset_state(state)
-                if len(seen) != len(segment):
-                    missing = sorted(set(range(len(segment))) - seen)
-                    raise RuntimeError(f"第 {region_index} 段有 {len(missing)} 帧跟踪中断，请缩短到单一镜头后重新框选")
+            cursor = 0
+            restarts = 0
+            while cursor < len(segment):
+                with tempfile.TemporaryDirectory(prefix="clone-track-", dir=directory) as temporary:
+                    frame_dir = Path(temporary)
+                    for index, frame in enumerate(segment[cursor:]):
+                        cv2.imwrite(str(frame_dir / f"{index:05d}.jpg"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
+                                    [cv2.IMWRITE_JPEG_QUALITY, 96])
+                    state = predictor.init_state(video_path=str(frame_dir), offload_video_to_cpu=True,
+                                                 offload_state_to_cpu=True)
+                    height, width = frames.shape[1:3]
+                    left, top, right, bottom = region["box"]
+                    box = np.array([left * width, top * height, right * width - 1, bottom * height - 1], np.float32)
+                    predictor.add_new_points_or_box(inference_state=state, frame_idx=0, obj_id=1, box=box)
+                    seen = set()
+                    for relative, object_ids, logits in predictor.propagate_in_video(state):
+                        if 1 not in object_ids:
+                            continue
+                        slot = list(object_ids).index(1)
+                        mask = (logits[slot, 0] > 0).cpu().numpy().astype(np.uint8) * 255
+                        if mask.shape != (height, width):
+                            mask = cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
+                        masks[first + cursor + relative] = mask
+                        seen.add(relative)
+                        progress(10 + round(75 * (completed + cursor + len(seen)) / max(1, total)),
+                                 f"正在跟踪第 {region_index} 段指定演员")
+                    predictor.reset_state(state)
+                missing = [relative for relative in range(len(segment) - cursor)
+                           if relative not in seen or np.count_nonzero(masks[first + cursor + relative]) < 16]
+                if not missing:
+                    cursor = len(segment)
+                    continue
+                first_missing = missing[0]
+                if recover_cuts and first_missing > 0 and restarts < 4:
+                    cursor += first_missing
+                    restarts += 1
+                    progress(10 + round(75 * (completed + cursor) / max(1, total)),
+                             f"检测到生成镜头切换，正在第 {region_index} 段重新锁定演员")
+                    continue
+                raise RuntimeError(f"第 {region_index} 段有 {len(missing)} 帧跟踪中断，请缩短到单一镜头后重新框选")
             completed += len(segment)
     finally:
         del predictor
@@ -162,13 +176,16 @@ def main():
             source_masks = resize_masks(np.load(task["source_masks"])["masks"], frames.shape[1:3])
             generated_masks = np.zeros(frames.shape[:3], np.uint8)
             if any(region["fill"] == "track" for region in regions):
-                _, initial_plan = align_region_result(frames, generated, regions)
+                _, initial_plan = align_region_result(
+                    frames, generated, regions, allow_tracked_closeup=True,
+                )
                 mapped_generated = generated[np.asarray(initial_plan["mapping"])]
                 generated_masks = extract_tracking_masks(
                     mapped_generated, regions, directory, task["tracking_model"],
                     lambda percent, message: print(json.dumps(
                         {"type": "progress", "percent": percent, "message": message}, ensure_ascii=False
                     ), flush=True),
+                    recover_cuts=True,
                 )
                 _, _, generated_stats = neutralize(mapped_generated, generated_masks, regions)
                 validate_tracking_stats(generated_stats, strict_area=False)

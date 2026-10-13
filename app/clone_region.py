@@ -112,8 +112,85 @@ def neutralize(frames, masks, regions):
     return output, selected, stats
 
 
+def match_region_appearance(source_frame, generated_frame, mask, previous=None):
+    """用人物邻近背景匹配局部色彩、亮度与高频细节，并返回可跨帧平滑的参数。"""
+    import cv2
+    import numpy as np
+
+    binary = (mask > 0).astype(np.uint8)
+    radius = max(9, min(31, round(min(mask.shape) * .04)))
+    if radius % 2 == 0:
+        radius += 1
+    outer = cv2.dilate(binary, np.ones((radius, radius), np.uint8), iterations=1) > 0
+    inner = cv2.dilate(binary, np.ones((5, 5), np.uint8), iterations=1) > 0
+    ring = outer & ~inner
+    if np.count_nonzero(ring) < 64:
+        return generated_frame, previous, {
+            "applied": False,
+            "ring_pixels": int(np.count_nonzero(ring)),
+        }
+
+    source_lab = cv2.cvtColor(source_frame, cv2.COLOR_RGB2LAB).astype(np.float32)
+    generated_lab = cv2.cvtColor(generated_frame, cv2.COLOR_RGB2LAB).astype(np.float32)
+
+    def robust_stats(values):
+        median = np.median(values, axis=0)
+        low, high = np.percentile(values, [25, 75], axis=0)
+        return median, np.maximum((high - low) / 1.349, 2)
+
+    source_median, source_scale = robust_stats(source_lab[ring])
+    generated_median, generated_scale = robust_stats(generated_lab[ring])
+    gain = np.clip(source_scale / generated_scale, .88, 1.14)
+    offset = np.clip(source_median - generated_median, [-18, -10, -10], [18, 10, 10])
+
+    source_gray = cv2.cvtColor(source_frame, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    generated_gray = cv2.cvtColor(generated_frame, cv2.COLOR_RGB2GRAY).astype(np.float32)
+
+    def detail_level(gray):
+        residual = np.abs(gray - cv2.GaussianBlur(gray, (0, 0), .8))[ring]
+        return float(np.percentile(residual, 75))
+
+    source_detail = detail_level(source_gray)
+    generated_detail = detail_level(generated_gray)
+    current = {"gain": gain, "offset": offset}
+    if previous is not None:
+        # 镜头内指数平滑，防止逐帧颜色统计带来闪烁；切镜时由调用方重置。
+        current = {
+            "gain": previous["gain"] * .72 + gain * .28,
+            "offset": previous["offset"] * .72 + offset * .28,
+        }
+
+    corrected_lab = (
+        (generated_lab - generated_median) * current["gain"]
+        + generated_median
+        + current["offset"]
+    )
+    corrected = cv2.cvtColor(np.clip(corrected_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
+    detail = float(np.clip(source_detail / max(generated_detail, .5), .75, 1.5))
+    if previous is not None:
+        detail = previous["detail"] * .72 + detail * .28
+    current["detail"] = detail
+    # 颜色只作用于低频基底；沿用原生成帧的高频残差，避免 Lab 往返把皮肤与布料磨平。
+    generated_float = generated_frame.astype(np.float32)
+    original_detail = generated_float - cv2.GaussianBlur(generated_float, (0, 0), .8)
+    corrected_base = cv2.GaussianBlur(corrected, (0, 0), .8)
+    corrected = np.clip(corrected_base + original_detail * detail, 0, 255).astype(np.uint8)
+    corrected_lab_final = cv2.cvtColor(corrected, cv2.COLOR_RGB2LAB).astype(np.float32)
+    corrected_median = np.median(corrected_lab_final[ring], axis=0)
+    corrected_gray = cv2.cvtColor(corrected, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    corrected_detail = detail_level(corrected_gray)
+    return corrected, current, {
+        "applied": True,
+        "ring_pixels": int(np.count_nonzero(ring)),
+        "lab_delta_before": float(np.mean(np.abs(source_median - generated_median))),
+        "lab_delta_after": float(np.mean(np.abs(source_median - corrected_median))),
+        "detail_ratio_before": generated_detail / max(source_detail, .5),
+        "detail_ratio_after": corrected_detail / max(source_detail, .5),
+    }
+
+
 def _tracked_composite(source, generated, mapping, active, source_masks, generated_masks,
-                       generated_masks_mapped=False):
+                       regions, generated_masks_mapped=False):
     """只回贴跟踪人物区域；区域外逐像素继承源帧。"""
     import cv2
     import numpy as np
@@ -127,6 +204,9 @@ def _tracked_composite(source, generated, mapping, active, source_masks, generat
     effective = np.zeros(source.shape[:3], np.uint8)
     kernel = np.ones((5, 5), np.uint8)
     edited_pixels = 0
+    appearance_stats = []
+    appearance_state = None
+    previous_region = None
     for index in np.flatnonzero(active):
         generated_index = mapping[index]
         generated_mask = generated_masks[index] if generated_masks_mapped else generated_masks[generated_index]
@@ -134,25 +214,42 @@ def _tracked_composite(source, generated, mapping, active, source_masks, generat
         if np.count_nonzero(mask) < 16:
             raise ValueError(f"{index / 24:.3f}秒未跟踪到替换人物，请重新框选该镜头")
         mask = cv2.dilate((mask > 0).astype(np.uint8) * 255, kernel, iterations=1)
+        region_index = next(i for i, region in enumerate(regions) if region["start"] <= index / 24 < region["end"])
+        if region_index != previous_region:
+            appearance_state = None
+        matched, appearance_state, appearance = match_region_appearance(
+            source[index], generated[generated_index], mask, appearance_state,
+        )
+        appearance_stats.append(appearance)
+        previous_region = region_index
         alpha = cv2.GaussianBlur(mask, (7, 7), 0).astype(np.float32) / 255
         effective[index] = (alpha > 0).astype(np.uint8) * 255
         edited_pixels += int(np.count_nonzero(effective[index]))
         alpha = alpha[:, :, None]
         output[index] = np.rint(
-            generated[generated_index].astype(np.float32) * alpha
+            matched.astype(np.float32) * alpha
             + source[index].astype(np.float32) * (1 - alpha)
         ).astype(np.uint8)
     outside = effective == 0
     outside_error = int(np.max(np.abs(output.astype(np.int16) - source.astype(np.int16))[outside])) if np.any(outside) else 0
+    applied = [item for item in appearance_stats if item["applied"]]
     return output, effective, {
         "edited_pixels": edited_pixels,
         "edited_fraction": edited_pixels / max(1, int(np.count_nonzero(active)) * source.shape[1] * source.shape[2]),
         "outside_mask_source_max_error": outside_error,
+        "appearance_match": {
+            "method": "local_robust_lab_and_detail_temporal",
+            "frames": len(applied),
+            "mean_ring_lab_delta_before": float(np.mean([x["lab_delta_before"] for x in applied])) if applied else 0,
+            "mean_ring_lab_delta_after": float(np.mean([x["lab_delta_after"] for x in applied])) if applied else 0,
+            "mean_detail_ratio_before": float(np.mean([x["detail_ratio_before"] for x in applied])) if applied else 1,
+            "mean_detail_ratio_after": float(np.mean([x["detail_ratio_after"] for x in applied])) if applied else 1,
+        },
     }
 
 
 def align_region_result(source, generated, regions, source_masks=None, generated_masks=None,
-                        generated_masks_mapped=False):
+                        generated_masks_mapped=False, allow_tracked_closeup=False):
     """按背景匹配单调帧序列；未选镜头直接用原帧，拒绝明显错场景。"""
     import cv2
     import numpy as np
@@ -200,18 +297,35 @@ def align_region_result(source, generated, regions, source_masks=None, generated
     if any(b < a for a, b in pairwise(mapping)):
         raise ValueError("生成镜头顺序与原片不一致，无法校正")
     distances = []
+    alignment_warnings = []
     for index in range(count):
         if active[index]:
             distance = float(costs[index, mapping[index]])
             distances.append(distance)
-            if distance > .24:
+            active_region = next(
+                region for region in regions if region["start"] <= index / 24 < region["end"]
+            )
+            box = active_region["box"]
+            box_area = (box[2] - box[0]) * (box[3] - box[1])
+            # 大近景时演员会覆盖大部分画面，可用于判定镜头的背景像素很少。跟踪式
+            # 合成最终会逐像素恢复源背景，因此允许更高的生成背景偏差，但仍保留
+            # 上限以拦截完全错误的镜头；非跟踪模式继续使用严格门禁。
+            tracked_closeup = source_masks is not None or allow_tracked_closeup
+            allowed_distance = .38 if tracked_closeup and box_area >= .55 else .24
+            if distance > allowed_distance:
                 raise ValueError(f"{index / 24:.3f}秒生成画面与源镜头不匹配，请调整演员范围或重新生成")
+            if distance > .24:
+                warning = (
+                    f"{index / 24:.3f}秒大近景生成背景差异较高（{distance:.3f}），"
+                    "已由跟踪式合成恢复源背景"
+                )
+                alignment_warnings.append(warning)
     composite = None
     if source_masks is not None or generated_masks is not None:
         if source_masks is None or generated_masks is None:
             raise ValueError("跟踪式合成需要同时提供源人物与生成人物遮罩")
         output, effective, composite = _tracked_composite(
-            source, generated, mapping, active, source_masks, generated_masks,
+            source, generated, mapping, active, source_masks, generated_masks, regions,
             generated_masks_mapped=generated_masks_mapped,
         )
     else:
@@ -223,28 +337,53 @@ def align_region_result(source, generated, regions, source_masks=None, generated
             "source_frames": count, "mapping": mapping,
             "preserved_frames": int(np.count_nonzero(~active)), "max_background_error": max(distances, default=0),
             "method": "monotonic_tracked_mask_composite" if composite else "monotonic_background_match",
-            "background_source_preserved": bool(composite), "motion_pixel_exact": False}
+            "background_source_preserved": bool(composite), "motion_pixel_exact": False,
+            "alignment_warnings": alignment_warnings}
     if composite:
         plan["composite"] = composite
         plan["effective_masks"] = effective
     return output, plan
 
 
-def region_prompt(person, duration, regions):
+def region_prompt(person, duration, regions, source_shots=None):
     from .clone_prompt_compiler import clean, normalize_attributes, timestamp
 
     images = person.get("prepared_images") or person["images"]
     tags = ", ".join(f"<Picture {i + 1}>" for i in range(len(images)))
+    detail_index = person.get("detail_reference_index")
+    detail_note = (f" <Picture {detail_index}> is the verified face and upper-body detail of this same person; use it for close-ups, never as a new cast member."
+                   if detail_index else "")
     attributes = "; ".join(f"{k}: {v}" for k, v in normalize_attributes(person.get("appearance_attributes")).items())
     starts = sorted({0.0, *(r["start"] for r in regions), *(r["end"] for r in regions if r["end"] < duration)})
     shots = []
     for index, start in enumerate(starts):
         active = next((r for r in regions if r["start"] <= start < r["end"]), None)
-        action = ("Replace ONLY the moving neutral-gray performer with <Subject 1>, keeping the source trajectory, airborne poses, body scale, camera distance, occlusion and background. The reference-photo pose and background do not transfer."
-                  if active else "Retain this unmasked source shot and all its people unchanged. They are not the target performer.")
+        if active:
+            region_index = regions.index(active)
+            area = (active["box"][2] - active["box"][0]) * (active["box"][3] - active["box"][1])
+            cut = ("Preserve the hard source cut at this exact timestamp; do not continue the preceding shot. "
+                   if region_index else "")
+            framing = ("Match the source extreme close-up exactly: the target face, hair and hands fill the frame at the same scale, with the lower body outside the frame. Never convert this close-up into a full-body or medium shot. "
+                       if area >= .55 else
+                       "Match the source subject scale and framing exactly; do not zoom out or replace it with the reference-photo standing pose. ")
+            evidence = ""
+            if source_shots:
+                candidates = sorted(source_shots, key=lambda shot: abs(float(shot.get("start", 0)) - start))
+                source_shot = candidates[0] if candidates and abs(float(candidates[0].get("start", 0)) - start) <= .1 else next(
+                    (shot for shot in source_shots if float(shot.get("start", 0)) <= start < float(shot.get("end", duration))),
+                    None,
+                )
+                descriptions = [clean(event.get("description")) for event in (source_shot or {}).get("events", [])]
+                descriptions = [description for description in descriptions if description]
+                if descriptions:
+                    evidence = " Source-visible evidence to preserve: " + " ".join(descriptions)[:700] + "."
+            action = (cut + framing +
+                      "Replace ONLY the moving neutral-gray performer with <Subject 1>, keeping the source trajectory, airborne poses, body scale, camera distance, occlusion and background. The reference-photo pose and background do not transfer." + evidence)
+        else:
+            action = "Retain this unmasked source shot and all its people unchanged. They are not the target performer."
         shots.append(("[Shot 1] " if index == 0 else f"[Shot {index + 1}] At {timestamp(start)}, ") + action)
     return f"""subject_definitions
-<Subject 1> is ONE target performer defined by {tags}, showing different views of the same person. Identity and clothing: {clean(person.get('description')) or 'as shown in the assigned pictures'}. {attributes}
+<Subject 1> is ONE target performer defined by {tags}, showing complementary views or details of the same person. Never treat them as separate people.{detail_note} Identity and clothing: {clean(person.get('description')) or 'as shown in the assigned pictures'}. {attributes}
 <Video 1> is the source performance with ONLY the selected actor's appearance removed to a neutral-gray edit placeholder. Its background, other people, motion and camera provide the source scene.
 
 summary
@@ -256,7 +395,7 @@ retention_analysis
 
 detailed_description
 {chr(10).join(shots)}
-Preserve the source trajectory, screen size and corresponding pose at each time. Keep both feet airborne when the source is airborne; do not interpret bent airborne legs as sitting. No extra people, invented cuts or speech.
+Preserve the source trajectory, screen size and corresponding pose at each time. Preserve every source-worn or hand-held action prop, including sunglasses, hats, microphones or tools, with the same visibility, trajectory, occlusion and hand contact; a prop absent from the identity pictures must not be removed. Match the source shot's illumination, white balance, contrast, lens softness, grain and compression texture while retaining <Subject 1>'s true garment colors. Keep both feet airborne when the source is airborne; do not interpret bent airborne legs as sitting. No extra people, invented cuts or speech.
 
 overall_soundscape
 Natural scene ambience and movement, no invented speech.

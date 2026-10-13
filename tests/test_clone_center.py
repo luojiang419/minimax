@@ -11,18 +11,19 @@ from PIL import Image
 
 from app.clone_center import (
     CloneManager,
-    _copy_h3_reference_image,
     _closest_clone_resolution,
     _compatible_clone_resolution,
+    _copy_h3_reference_image,
+    _prepare_closeup_reference,
     install_routes,
     probe,
     prompt_for,
-    validate_interval,
     validate_depth_controls,
+    validate_interval,
     validate_picture_references,
-    validate_video_references,
     validate_supplement,
     validate_supplement_plan,
+    validate_video_references,
 )
 
 
@@ -40,6 +41,22 @@ class CloneContractTests(unittest.TestCase):
                 with Image.open(target) as image:
                     image.verify()
                 self.assertTrue(source.is_file())
+
+    def test_closeup_reference_crops_verified_front_view(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "front.png"
+            image = Image.new("RGB", (400, 1000), "white")
+            image.paste((210, 30, 20), (80, 0, 320, 400))
+            image.paste((20, 30, 210), (80, 400, 320, 1000))
+            image.save(source)
+
+            target = _prepare_closeup_reference(source, root / "detail.png")
+
+            with Image.open(target) as detail:
+                self.assertEqual(detail.size, (768, 768))
+                red, _, blue = detail.resize((1, 1)).getpixel((0, 0))
+                self.assertGreater(red, blue)
 
     def test_h3_reference_and_keyframe_modes_use_different_checkpoints(self):
         from app.config import DIFFUSION_MODEL, REFERENCE_DIFFUSION_MODEL

@@ -6,6 +6,7 @@ import numpy as np
 
 from app.clone_region import (
     align_region_result,
+    match_region_appearance,
     neutralize,
     region_prompt,
     validate_regions,
@@ -62,6 +63,32 @@ class RegionTests(unittest.TestCase):
         generated = np.full_like(source, 255)
         with self.assertRaisesRegex(ValueError, "不匹配"):
             align_region_result(source, generated, [{"start": 0, "end": 2, "box": [.2, .2, .5, .5]}])
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            align_region_result(
+                source, generated,
+                [{"start": 0, "end": 2, "box": [.1, 0, .9, .98], "fill": "track"}],
+                allow_tracked_closeup=True,
+            )
+
+    def test_tracked_closeup_recovers_source_background_despite_generation_shift(self):
+        source = np.full((24, 48, 64, 3), 40, np.uint8)
+        generated = np.full_like(source, 120)
+        generated[:, 4:46, 10:54] = [210, 35, 25]
+        source_masks = np.zeros(source.shape[:3], np.uint8)
+        generated_masks = np.zeros(generated.shape[:3], np.uint8)
+        source_masks[:, 5:46, 11:53] = 255
+        generated_masks[:, 4:46, 10:54] = 255
+        regions = validate_regions([
+            {"start": 0, "end": 1, "box": [.1, 0, .9, .98], "fill": "track"},
+        ], 1)
+
+        aligned, plan = align_region_result(
+            source, generated, regions, source_masks, generated_masks,
+        )
+
+        self.assertTrue(plan["alignment_warnings"])
+        self.assertEqual(plan["composite"]["outside_mask_source_max_error"], 0)
+        np.testing.assert_array_equal(aligned[:, :, :5], source[:, :, :5])
 
     def test_tracked_alignment_only_composites_person_mask(self):
         source = np.full((48, 48, 64, 3), 40, np.uint8)
@@ -80,6 +107,29 @@ class RegionTests(unittest.TestCase):
         np.testing.assert_array_equal(aligned[:, 0:8], source[:, 0:8])
         np.testing.assert_array_equal(aligned[24:], source[24:])
         self.assertGreater(int(aligned[10, 24, 30, 0]), 40)
+
+    def test_local_appearance_match_reduces_color_and_detail_gap(self):
+        import cv2
+
+        rng = np.random.default_rng(20261013)
+        source = np.clip(
+            np.full((96, 128, 3), [85, 105, 125], np.int16)
+            + rng.integers(-18, 19, (96, 128, 1)),
+            0, 255,
+        ).astype(np.uint8)
+        generated = cv2.GaussianBlur(source, (0, 0), 1.4).astype(np.int16)
+        generated = np.clip(generated + np.array([18, -9, -14]), 0, 255).astype(np.uint8)
+        generated[30:70, 48:80] = [210, 35, 25]
+        mask = np.zeros((96, 128), np.uint8)
+        mask[30:70, 48:80] = 255
+
+        matched, state, stats = match_region_appearance(source, generated, mask)
+
+        self.assertIsNotNone(state)
+        self.assertTrue(stats["applied"])
+        self.assertLess(stats["lab_delta_after"], stats["lab_delta_before"])
+        self.assertLess(abs(stats["detail_ratio_after"] - 1), abs(stats["detail_ratio_before"] - 1))
+        self.assertGreater(int(matched[50, 60, 0]), int(matched[50, 60, 1]) * 2)
 
     def test_tracking_quality_rejects_empty_jump_or_background_capture(self):
         good = {"fill": "track", "missing_frames": 0, "max_area_jump": 1.2, "max_frame_coverage": .2}
@@ -117,6 +167,25 @@ class RegionTests(unittest.TestCase):
         self.assertIn("[Shot 2] At 00:00.500", prompt)
         self.assertIn("Retain this unmasked source shot and all its people unchanged", prompt)
         self.assertIn("partially_preserved", prompt)
+        self.assertIn("white balance", prompt)
+
+    def test_prompt_locks_closeup_cut_and_face_detail(self):
+        prompt = region_prompt(
+            {"prepared_images": ["front", "side", "detail"], "detail_reference_index": 3},
+            6,
+            [
+                {"start": 0, "end": 4, "box": [.3, 0, .7, 1]},
+                {"start": 4, "end": 6, "box": [.1, 0, .9, .98]},
+            ],
+            source_shots=[
+                {"start": 4.04, "end": 6, "events": [{"description": "hands lift dark sunglasses onto the face"}]},
+            ],
+        )
+        self.assertIn("<Picture 3> is the verified face", prompt)
+        self.assertIn("Preserve the hard source cut", prompt)
+        self.assertIn("Never convert this close-up into a full-body", prompt)
+        self.assertIn("hands lift dark sunglasses", prompt)
+        self.assertIn("a prop absent from the identity pictures must not be removed", prompt)
 
     def test_progress_does_not_restart_for_each_crop(self):
         import io

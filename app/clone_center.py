@@ -118,6 +118,20 @@ def _copy_h3_reference_image(source: Path, destination: Path) -> Path:
             image.thumbnail((max(1024, image.width * 3 // 4), max(1024, image.height * 3 // 4)))
 
 
+def _prepare_closeup_reference(source: Path, destination: Path) -> Path:
+    """从已核验的正面全身参考生成头肩细节图，供源片大近景保持身份。"""
+    from PIL import Image, ImageOps
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+        crop = image.crop((0, 0, image.width, max(2, round(image.height * .4))))
+        detail = ImageOps.pad(crop, (768, 768), method=Image.Resampling.LANCZOS,
+                              color=(245, 245, 245), centering=(.5, .5))
+        detail.save(destination, format="PNG", optimize=True)
+    return destination
+
+
 def cloud_reference_clip(clip: Path) -> Path:
     """Cache a bounded H.264 copy of a lossless clone clip for cloud upload."""
     if clip.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
@@ -1073,6 +1087,7 @@ class CloneManager:
                     raise ValueError(
                         "实际引用超过9张参考图，请减少每个人物的重复参考图"
                     )
+                compiled = None
                 if p.get("auto_prompt") and not p.get("_reuse_prompt"):
                     self.update(
                         id,
@@ -1192,7 +1207,24 @@ class CloneManager:
                 if context["mode"] == "region_video" and not p.get("_reuse_prompt"):
                     from .clone_region import region_prompt
 
-                    p["prompt"] = region_prompt(p["people"][0], duration, context["region"]["request"]["regions"])
+                    region_rows = context["region"]["request"]["regions"]
+                    person = p["people"][0]
+                    if (
+                        any((r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1]) >= .55 for r in region_rows)
+                        and len(person["prepared_images"]) < 9
+                    ):
+                        detail = _prepare_closeup_reference(
+                            Path(person["prepared_images"][0]),
+                            directory / "references" / "person-1-closeup-detail.png",
+                        )
+                        person["prepared_images"].append(str(detail))
+                        person["detail_reference_index"] = len(person["prepared_images"])
+                    p["prompt"] = region_prompt(
+                        person,
+                        duration,
+                        region_rows,
+                        source_shots=compiled.get("shots", []) if compiled else None,
+                    )
                     self.update(id, prompt_schema="clone.region-prompt/v1")
                     (directory / "region-prompt.txt").write_text(p["prompt"], encoding="utf-8")
                 p["compiled_snapshot"] = True

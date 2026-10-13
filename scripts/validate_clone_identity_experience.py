@@ -1,4 +1,4 @@
-"""用最近克隆任务的同一视频/多视图进行隔离的真实深度人物替换验收。"""
+"""用同一视频/多视图隔离实测深度或原片参考链路，并导出同时间对照。"""
 
 import argparse
 import copy
@@ -17,7 +17,7 @@ from app.jobs import JobManager
 from app.library import WorkLibrary
 
 
-def inspect_result(out):
+def inspect_result(out, previous=None):
     """同时间抽帧、候选切镜和三屏视频用于人工验收；不伪造身份识别分数。"""
     import re
     import subprocess
@@ -27,14 +27,18 @@ def inspect_result(out):
 
     evidence = json.loads((out / "evidence.json").read_text(encoding="utf-8"))
     baseline = json.loads((ROOT / "outputs/clone" / evidence["baseline_id"] / "task.json").read_text(encoding="utf-8"))
-    depth = out / "tasks" / evidence["depth_id"]
-    paths = [depth / "clip.mp4", ROOT / "outputs/web" / Path(baseline["result"]["original_video"]).name,
+    clip = out / "tasks" / (evidence.get("depth_id") or evidence["task_id"]) / "clip.mp4"
+    paths = [clip, ROOT / "outputs/web" / Path(baseline["result"]["original_video"]).name,
              ROOT / "outputs/web" / Path(evidence["result"]["video"]).name]
-    labels = ["参考原片", "旧结果：原片语义参考", "新结果：深度人物替换"]
+    labels = ["参考原片", "旧结果：原片语义参考", "本轮：原片语义参考" if evidence.get("reference_mode") == "source_video" else "新结果：深度人物替换"]
+    if previous:
+        prior = json.loads((previous / "evidence.json").read_text(encoding="utf-8"))
+        paths.insert(2, ROOT / "outputs/web" / Path(prior["result"]["video"]).name)
+        labels.insert(2, "上轮：深度参考")
     times = [.2, .65, 1.05, 1.6, 2.6, 3.6, 5, 7]
     font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 18)
     media = []
-    sheets = [Image.new("RGB", (1536, 4 * 290), (24, 24, 24)) for _ in range(2)]
+    sheets = [Image.new("RGB", (512 * len(paths), 4 * 290), (24, 24, 24)) for _ in range(2)]
     for column, path in enumerate(paths):
         cap = cv2.VideoCapture(str(path))
         fps, frames = cap.get(cv2.CAP_PROP_FPS), int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -54,16 +58,18 @@ def inspect_result(out):
     for index, sheet in enumerate(sheets, 1):
         sheet.save(out / f"comparison-{index}.jpg", quality=95)
     (out / "media-measurements.json").write_text(json.dumps(media, ensure_ascii=False, indent=2), encoding="utf-8")
-    header = Image.new("RGB", (1536, 48), (24, 24, 24))
+    header = Image.new("RGB", (512 * len(paths), 48), (24, 24, 24))
     for index, label in enumerate(labels):
         ImageDraw.Draw(header).text((index * 512 + 14, 12), label, font=font, fill="white")
     header.save(out / "comparison-header.png")
     command = ["ffmpeg", "-v", "error", "-y"]
     for path in paths:
         command += ["-i", str(path)]
-    command += ["-loop", "1", "-i", str(out / "comparison-header.png"), "-filter_complex",
-                "[0:v]fps=24,scale=512:384,setsar=1[a];[1:v]fps=24,scale=512:384,setsar=1[b];[2:v]fps=24,scale=512:384,setsar=1[c];[a][b][c]hstack=inputs=3,pad=iw:ih+48:0:48[main];[main][3:v]overlay=0:0:shortest=1[v]",
-                "-map", "[v]", "-an", "-t", str(media[2]["duration"]), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out / "comparison.mp4")]
+    graph = "".join(f"[{index}:v]fps=24,scale=512:384,setsar=1[v{index}];" for index in range(len(paths)))
+    graph += "".join(f"[v{index}]" for index in range(len(paths)))
+    graph += f"hstack=inputs={len(paths)},pad=iw:ih+48:0:48[main];[main][{len(paths)}:v]overlay=0:0:shortest=1[v]"
+    command += ["-loop", "1", "-i", str(out / "comparison-header.png"), "-filter_complex", graph,
+                "-map", "[v]", "-an", "-t", str(media[-1]["duration"]), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out / "comparison.mp4")]
     subprocess.run(command, check=True)
 
 
@@ -72,13 +78,15 @@ def main():
     parser.add_argument("--baseline", default="c85a131d65d34c8facf137d1c64e964f")
     parser.add_argument("--duration", type=float, default=4)
     parser.add_argument("--inspect-only", action="store_true")
+    parser.add_argument("--compare-with", type=Path)
     parser.add_argument("--control-strength", type=float, default=1.0)
+    parser.add_argument("--reference-mode", choices=("extracted_depth", "source_video"), default="extracted_depth")
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/clone-identity-experience")
     args = parser.parse_args()
     out = args.output
     out.mkdir(parents=True, exist_ok=True)
     if args.inspect_only:
-        inspect_result(out)
+        inspect_result(out, args.compare_with)
         return
     baseline = json.loads((ROOT / "outputs/clone" / args.baseline / "task.json").read_text(encoding="utf-8"))
     original = baseline["request"]
@@ -110,22 +118,29 @@ def main():
 
     try:
         end = min(original["end"], original["start"] + args.duration)
-        depth = wait(manager.submit("depth", {
-            "source_id": original["source_id"], "start": original["start"], "end": end,
-            "depth_mode": "portrait", "depth_model": "base", "remove_background": False,
-        }))
+        depth = None
+        if args.reference_mode == "extracted_depth":
+            depth = wait(manager.submit("depth", {
+                "source_id": original["source_id"], "start": original["start"], "end": end,
+                "depth_mode": "portrait", "depth_model": "base", "remove_background": False,
+            }))
+        reference = {"generation_goal": "replace", "reference_mode": "extracted_depth", "depth_id": depth["id"]} if depth else {
+            "generation_goal": "reference", "reference_mode": "source_video", "source_id": original["source_id"],
+            "start": original["start"], "end": end, "depth_mode": "portrait",
+        }
         people = [{k: copy.deepcopy(p[k]) for k in ("track_id", "position", "images")} for p in original["people"]]
         result = wait(manager.submit("generate", {
-            "generation_goal": "replace", "reference_mode": "extracted_depth", "depth_id": depth["id"],
+            **reference,
             "people": people, "resolution": original["resolution"], "steps": 20,
             "upscale": False, "auto_prompt": True, "seed": "20261013", "source_name": "人物替换体验验收",
             "control_strength": args.control_strength,
         }))
         job = jobs.get(result["h3_job_id"])
         (out / "evidence.json").write_text(json.dumps({
-            "baseline_id": args.baseline, "tested_duration": depth["result"]["duration"],
+            "baseline_id": args.baseline, "tested_duration": depth["result"]["duration"] if depth else end - original["start"],
             "requested_duration": end - original["start"],
-            "original_duration": original["end"] - original["start"], "depth_id": depth["id"],
+            "original_duration": original["end"] - original["start"], "depth_id": depth["id"] if depth else None,
+            "reference_mode": args.reference_mode,
             "task_id": result["id"], "reference_images": list(job.reference_images),
             "reference_videos": list(job.reference_videos), "control_video": job.control_video,
             "depth_control": job.depth_control, "steps": job.steps, "result": result["result"],

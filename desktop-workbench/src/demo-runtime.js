@@ -370,6 +370,13 @@ function sendCloneState() {
 async function submitCloneCloud(request) {
   request = {...request, upscale:false};
   const referenceType = request.reference_type || (runtime.settings?.cloud_clone_reference_type || 'source');
+  if (request.generation_goal === 'replace' && referenceType !== 'depth')
+    throw new Error('人物替换请使用深度参考；原片语义参考可能保留源人物');
+  // 云端仅提供语义参考；不能沿用本地 ControlNet 的能力声明。
+  request.input_contract = {
+    identity:'assigned_pictures', motion:'semantic_reference',
+    source_rgb_to_generator:referenceType === 'source', fidelity:'approximate',
+  };
   const files = [];
   const imageIds = (request.people || []).flatMap(person => person.images || []);
   for (const person of request.people || []) {

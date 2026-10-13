@@ -76,6 +76,7 @@ function syncEngineControls() {
   const cloud = isCloudEngine();
   const usesDepth = $('referenceMode')?.value !== 'source_video';
   $('cloudDepthOptions').hidden = !cloud || !usesDepth;
+  $('controlStrength').disabled = cloud || !usesDepth;
   const toggle = $('parametersToggle');
   toggle.disabled = false;
   toggle.title = '';
@@ -89,8 +90,7 @@ window.addEventListener('message', event => {
   if (data.type === 'cloud-h3-state') {
     generationEngine = data.engine;
     cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
-    if (isCloudEngine() && !referenceModeExplicit)
-      $('referenceMode').value = cloudReferenceType === 'depth' ? 'extracted_depth' : 'source_video';
+    // 引擎状态不改变当前创作目标，避免异步消息把人物替换切成原片参考。
     cloudJobs = data.jobs || [];
     upscaleStates = new Map((data.upscales || []).map(record => [record.sourceId, record]));
     $('steps').disabled = generationEngine !== 'local';
@@ -350,14 +350,33 @@ function invalidate() {
 }
 function update() {
   const length = state.end - state.start;
+  const sourceReference = referenceMode() === 'source_video';
+  $('generationGoal').value = sourceReference ? 'reference' : 'replace';
+  $('goalHint').textContent = sourceReference
+    ? '允许重新演绎；原演员可能残留，动作与镜头也可能变化。'
+    : '目标人物来自参考图；通过深度结构尽量贴合原片动作与镜头。';
+  const cloud = isCloudEngine();
+  $('cloneContract').classList.toggle('warning', sourceReference || cloud);
+  $('contractTitle').textContent = sourceReference ? '自由参考 · 不保证人物替换'
+    : cloud ? '人物替换 · 云端语义参考' : '人物替换 · 本地深度控制';
+  $('contractDetail').textContent = sourceReference
+    ? '原片演员与目标人物图会同时参与生成，可能保留原演员。需要替换人物并贴合动作，请改用深度方式。'
+    : cloud
+      ? '人物图提供身份，深度视频提供结构，背景图提供场景。云端按语义理解参考，无法逐帧锁定动作；要求更贴合原片可切换本地引擎。'
+      : referenceMode() === 'depth_video'
+        ? '人物图 → 新身份与服装；已上传深度 → 结构控制。请使用真正的深度视频；场景外观需要重新构建，仍需检查脸部与切镜处。'
+        : '人物图 → 新身份与服装；原片 → 场景与动作分析；深度 → 结构控制。源人物彩色画面不进入生成。仍需检查遮挡、脸部与切镜处。';
+  $('useRecommended').hidden = !sourceReference;
   const directReference = referenceMode() !== 'extracted_depth';
   $('depthExtractionOptions').hidden = directReference;
   $('depthTab').hidden = directReference;
   $('referenceModeHint').textContent = referenceMode() === 'depth_video'
-    ? '当前视频只进入逐帧深度控制，不会被当作灰度画面参考。请确认上传的确实是深度视频。'
+    ? cloud ? '当前深度视频只提供云端结构语义参考，无法逐帧控制；请确认上传的确实是深度视频。'
+      : '当前视频只进入逐帧深度控制，不会被当作灰度画面参考。请确认上传的确实是深度视频。'
     : referenceMode() === 'source_video'
-      ? '快速模式仅用 Ref2VA 理解原片，动作和切镜只能近似；要求动作一致请改用自动深度复刻。'
-      : '原片用于解析场景与动作；生成器只接收人物图和独立深度控制，避免源人物身份泄漏。';
+      ? '自由参考会同时看到原演员与目标图，可能保留原演员；人物替换请用自动深度。'
+      : cloud ? '提取当前区间的深度作为云端结构参考；云端无本地逐帧控制，动作仍可能变化。'
+        : '原片用于解析场景与动作；生成器只接收人物图和独立深度控制，避免源人物身份泄漏。';
   $('pipeDepth').textContent = referenceMode() === 'source_video'
     ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
   $('pipeDepth').classList.toggle('done', directReference || state.depth);
@@ -430,7 +449,7 @@ function update() {
     (!cloudDepthSelected() || (state.backgroundImage && $('sceneText').value.trim())) &&
     !state.busy;
   $("generate").disabled = !ready;
-  $("generate").textContent = state.editingJobId ? "重新生成" : "开始复刻";
+  $("generate").textContent = state.editingJobId ? "重新生成" : sourceReference ? "生成自由参考视频" : "开始替换人物";
   $("readyTitle").textContent = ready
     ? "一切就绪，开始复刻"
     : !state.name
@@ -454,7 +473,7 @@ function update() {
     ? generationEngine === 'local'
       ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${usesDepthReference() ? '深度结构控制' : '原视频参考'} · 可连续点击入队`
       : `${state.people.length} 位人物 · 优云智算 H3 · ${cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · ${$('cloudResolution').value} · ${$('cloudRatio').value} · ${$('cloudDuration').value} 秒`
-    : "本地处理 · 素材仅发送到本机生成服务";
+    : cloud ? '素材将发送至当前云端生成服务' : "本地处理 · 素材仅发送到本机生成服务";
   renderSupplementTargets();
   const supplement = $("supplement").value.trim();
   $("supplementState").textContent = supplement
@@ -867,6 +886,14 @@ $("referenceMode").onchange = () => {
       : '将跳过逐帧结构控制，仅近似参考原视频动作；严格复刻请使用自动深度。', 0);
   persistGenerationSettings();
   update();
+};
+$('generationGoal').onchange = () => {
+  $('referenceMode').value = $('generationGoal').value === 'reference' ? 'source_video' : 'extracted_depth';
+  $('referenceMode').onchange();
+};
+$('useRecommended').onclick = () => {
+  $('generationGoal').value = 'replace';
+  $('generationGoal').onchange();
 };
 $("depthMode").onchange = () => {
   if (state.duration) invalidate();
@@ -1323,6 +1350,8 @@ let pollStarted = false;
 function payload() {
   const request = {
     ...referenceFields(),
+    generation_goal: referenceMode() === 'source_video' ? 'reference' : 'replace',
+    control_strength: Number($('controlStrength').value || 1),
     analysis_id: state.analysisId,
     people: state.people.map((p, i) => ({
       track_id: p.trackId || i + 1,
@@ -1393,6 +1422,7 @@ function confirmCloudPlan(plan) {
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
   if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
+  if (!isCloudEngine() && usesDepthReference() && !$('controlStrength').reportValidity()) return;
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;
@@ -1557,7 +1587,9 @@ function renderQueue() {
     const details = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
       : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
-    meta.textContent = `${names[job.status] || "任务"} · ${details}`;
+    const capability = request.reference_mode === 'source_video' ? '自由参考 · 人物可能残留'
+      : job.cloud ? '云端结构参考' : '深度人物替换';
+    meta.textContent = `${names[job.status] || "任务"} · ${details} · ${capability}`;
     copy.append(title, meta);
     let variants = null;
     if (completed) {
@@ -1660,6 +1692,7 @@ async function restoreGeneration(job) {
   }
   state.editingJobId = job.id;
   $('referenceMode').value = mode;
+  referenceModeExplicit = true;
   $("depthMode").value = depth?.request?.depth_mode || request.depth_mode || 'professional';
   state.depthModel = depth?.request?.depth_model || "small";
   $("personMask").checked = Boolean(depth?.request?.remove_background);
@@ -1673,6 +1706,7 @@ async function restoreGeneration(job) {
   }
   $("upscale").checked = Boolean(request.upscale);
   $("steps").value = request.steps ?? 12;
+  $('controlStrength').value = request.control_strength ?? 1;
   $("seed").value = request.seed ?? "";
   $("supplement").value = request.supplement?.text || "";
   $("depthHint").textContent = mode === 'extracted_depth'
@@ -1952,7 +1986,8 @@ $("parametersToggle").addEventListener("click", () => {
       ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
     );
     $("depthMode").value = config.settings.depth_mode;
-    $('referenceMode').value = config.settings.reference_mode || 'extracted_depth';
+    // 新草稿始终从人物替换开始；只在编辑历史任务或本页明确选择后沿用模式。
+    if (!referenceModeExplicit) $('referenceMode').value = 'extracted_depth';
     state.depthModel = config.settings.depth_model || "small";
     state.depthModels = config.depth_models || [];
     $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;

@@ -30,6 +30,7 @@ function boot(settings = {}, storage = new Map()) {
       removeAttribute(name) { delete this[name]; },
       getAttribute(name) { return this[name] ?? null; },
       pause() {},
+      reportValidity() { return true; },
       load() {}, focus() {},
       play() { return Promise.resolve(); },
       showModal() { this.hidden = false; this.open = true; },
@@ -90,6 +91,36 @@ function boot(settings = {}, storage = new Map()) {
   vm.runInContext(script, context);
   return { context, elements, depthControls, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
 }
+
+test('新草稿不继承旧原片参考设置；自由参考显式选择后可一键回到人物替换', async () => {
+  const ui = boot({reference_mode:'source_video'});
+  await new Promise(setImmediate);
+  assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
+  const goal = ui.elements.get('generationGoal');
+  goal.value = 'reference'; goal.onchange();
+  assert.equal(ui.elements.get('referenceMode').value, 'source_video');
+  assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'reference');
+  assert.match(ui.elements.get('contractTitle').textContent, /不保证人物替换/);
+  assert.equal(ui.elements.get('useRecommended').hidden, false);
+  ui.elements.get('useRecommended').onclick();
+  assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
+  assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'replace');
+  assert.equal(ui.elements.get('useRecommended').hidden, true);
+});
+
+test('迟到的本地配置不覆盖用户目标；引擎切换只更新真实能力说明', async () => {
+  const ui = boot({reference_mode:'extracted_depth'});
+  ui.elements.get('generationGoal').value = 'reference';
+  ui.elements.get('generationGoal').onchange();
+  await new Promise(setImmediate);
+  assert.equal(ui.elements.get('referenceMode').value, 'source_video');
+  ui.elements.get('useRecommended').onclick();
+  for (const listener of ui.windowListeners.message)
+    listener({source:ui.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',referenceType:'source',jobs:[]}});
+  assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
+  assert.match(ui.elements.get('contractDetail').textContent, /无法逐帧锁定动作/);
+  assert.match(ui.elements.get('readyDetail').textContent, /当前云端生成服务/);
+});
 
 test('深度调参生成新深度任务，后续提交引用新结果并保留生成需求', async () => {
   const ui = boot();
@@ -419,7 +450,7 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
   assert.equal(vm.runInContext("payload().upscale", ui.context), false);
 });
 
-test("云端默认原视频，专业深度模式要求背景图片和场景说明", async () => {
+test("云端同步不静默更改目标，深度模式要求背景图片和场景说明", async () => {
   const ui = boot();
   await new Promise(setImmediate);
   const send = referenceType => {
@@ -429,11 +460,11 @@ test("云端默认原视频，专业深度模式要求背景图片和场景说�
   };
   vm.runInContext("Object.assign(state,{sourceId:'a',depthId:'b',depth:true,mode:'single',duration:8,start:0,end:8,people:[{position:'中间',images:[{id:'c'}]}]})", ui.context);
   send('source');
-  assert.equal(ui.elements.get('cloudDepthOptions').hidden,true);
-  assert.equal(vm.runInContext('payload().reference_type',ui.context),'source');
+  assert.equal(ui.elements.get('cloudDepthOptions').hidden,false);
+  assert.equal(vm.runInContext('payload().reference_type',ui.context),'depth');
   assert.equal(ui.elements.has('prompt'), false);
   assert.match(readFileSync(new URL('../web/clone-center/index.html', import.meta.url), 'utf8'), /aria-label="生成需求"/);
-  assert.equal(ui.elements.get('generate').disabled,false);
+  assert.equal(ui.elements.get('generate').disabled,true);
   send('depth');
   assert.equal(ui.elements.get('cloudDepthOptions').hidden,false);
   assert.equal(ui.elements.get('generate').disabled,true);
@@ -455,7 +486,7 @@ test("已有深度视频与原视频直传均可跳过深度提取直接生成",
   assert.equal(ui.elements.get('depthExtractionOptions').hidden, true);
   assert.equal(ui.elements.get('depthTab').hidden, true);
   assert.equal(ui.elements.get('generate').disabled, false);
-  assert.match(ui.elements.get('referenceModeHint').textContent, /动作和切镜只能近似/);
+  assert.match(ui.elements.get('referenceModeHint').textContent, /可能保留原演员/);
   assert.equal(vm.runInContext('JSON.stringify({reference_mode:payload().reference_mode,source_id:payload().source_id,start:payload().start,end:payload().end})', ui.context),
     '{"reference_mode":"source_video","source_id":"a","start":1,"end":7}');
   select.value = 'depth_video';

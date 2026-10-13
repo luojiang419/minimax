@@ -211,7 +211,7 @@ def frames(source, folder):
             "-pix_fmt",
             "yuvj420p",
             "-frames:v",
-            "6",
+            "24",
             "-y",
             str(folder / "scene-%02d.jpg"),
         ],
@@ -227,6 +227,8 @@ def frames(source, folder):
 
     times = [float(x) for x in re.findall(r"pts_time:([\d.]+)", proc.stderr)]
     samples = [(t, p) for t, p in zip(times, sorted(folder.glob("scene-*.jpg")))]
+    if len(samples) >= 24:
+        raise ValueError("选中区间镜头变化过密，请缩短区间，避免截掉末段镜头")
     for i in range(6):
         t = max(0, min(duration - 1 / fps, duration * i / 5))
         cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)

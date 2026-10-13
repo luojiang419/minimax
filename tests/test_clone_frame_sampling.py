@@ -9,6 +9,24 @@ from app.clone_worker import frames
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
 class CloneFrameSamplingTests(unittest.TestCase):
+    def test_scene_sampling_keeps_cuts_after_the_first_six(self):
+        import cv2
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "cuts.mp4"
+            writer = cv2.VideoWriter(str(source), cv2.VideoWriter_fourcc(*"mp4v"), 24, (128, 96))
+            for index in range(10):
+                frame = np.full((96, 128, 3), 255 if index % 2 else 0, dtype=np.uint8)
+                for _ in range(12):
+                    writer.write(frame)
+            writer.release()
+            samples = frames(source, root / "frames")
+            cuts = [time for time, path in samples if path.name.startswith("scene-")]
+            self.assertEqual(len(cuts), 9)
+            self.assertAlmostEqual(cuts[-1], 4.5, places=3)
+
     def test_static_yuv_video_without_scene_changes_keeps_uniform_samples(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

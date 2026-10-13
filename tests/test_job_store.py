@@ -46,6 +46,7 @@ class JobStoreTests(unittest.TestCase):
     def test_job_survives_store_recreation(self) -> None:
         self.store.save(sample_job(reference_images=["h3_refs/one.png"],
                                    user_brief="图1的人走到窗边",
+                                   control_strength=1.5,
                                    prompt_plan={"asset_roles": [{"tag": "<Picture 1>", "role": "identity"}]}))
 
         restored = JobStore(self.database).get("job-1")
@@ -54,6 +55,7 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(restored["id"], "job-1")
         self.assertEqual(restored["reference_images"], ["h3_refs/one.png"])
         self.assertEqual(restored["user_brief"], "图1的人走到窗边")
+        self.assertEqual(restored["control_strength"], 1.5)
         self.assertEqual(restored["prompt_plan"]["asset_roles"][0]["tag"], "<Picture 1>")
 
     def test_original_brief_remains_searchable_after_prompt_compilation(self) -> None:

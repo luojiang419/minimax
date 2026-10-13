@@ -599,6 +599,19 @@ class CloneManager:
 
     def validate_generation(self, p):
         context = self.resolve_reference(p)
+        goal = p.get("generation_goal", "reference" if context["mode"] == "source_video" else "replace")
+        if goal not in {"replace", "reference"}:
+            raise ValueError("克隆目标无效")
+        if goal == "replace" and context["mode"] == "source_video":
+            raise ValueError("人物替换需要深度结构控制，请选择自动深度复刻；原视频模式仅适合自由参考")
+        p["generation_goal"] = goal
+        # 实际输入决定能力快照，忽略客户端伪造的能力说明。
+        p["input_contract"] = {
+            "identity": "assigned_pictures",
+            "motion": "semantic_reference" if context["mode"] == "source_video" else "depth_control",
+            "source_rgb_to_generator": context["mode"] == "source_video",
+            "fidelity": "approximate" if context["mode"] == "source_video" else "structure_guided",
+        }
         d = context["depth"]
         p.pop("requested_resolution", None)
         p.pop("resolution_adjustment", None)
@@ -703,6 +716,7 @@ class CloneManager:
                 "steps": p.get("steps", 12),
                 "seed": p.get("seed"),
                 "reference_images": ["validation.png"],
+                "control_strength": p.get("control_strength", 1.0),
             }
         )
         matched_resolution = request.resolution
@@ -1164,6 +1178,7 @@ class CloneManager:
                         "reference_videos": videos,
                         "depth_control": uses_depth,
                         "control_video": "h3_refs/" + control_video if control_video else None,
+                        "control_strength": p.get("control_strength", 1.0),
                     }
                 )
                 if self.canceled(id):

@@ -98,6 +98,11 @@ def test_cloud_depth_payload_order_and_preflight():
             assert [item["type"] for item in source_payload["content"]] == ["text", "image_url", "video_url"]
             assert "trimmed source video" in source_payload["content"][0]["text"]
             assert "ControlNet" not in source_payload["content"][0]["text"]
+            page.evaluate("window.__submitted=null")
+            incompatible = {**source_request, "generation_goal": "replace"}
+            reason = page.evaluate("request => window.__cloneSubmit(request).then(()=>'',error=>String(error))", incompatible)
+            assert "人物替换请使用深度参考" in reason
+            assert page.evaluate("window.__submitted") is None
             direct_source = {**source_request, "reference_mode": "source_video",
                              "source_id": "source", "start": 1, "end": 7}
             direct_source.pop("depth_id")

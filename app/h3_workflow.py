@@ -89,6 +89,7 @@ class H3Request:
     reference_audios: tuple[str, ...] = ()
     depth_control: bool = False
     control_video: str | None = None
+    control_strength: float = 1.0
     reference_model: str = "ref2va"
 
 
@@ -108,6 +109,9 @@ def low_vram_depth_chunk_rows(req: H3Request) -> int | None:
 
 
 def sanitize_request(data: dict) -> H3Request:
+    raw_control_strength = data.get("control_strength", 1.0)
+    if isinstance(raw_control_strength, bool) or not isinstance(raw_control_strength, (int, float)) or not 0.5 <= raw_control_strength <= 2.0:
+        raise ValueError("深度结构控制力度必须在0.5–2.0之间")
     mode = str(data.get("mode") or "keyframes").strip()
     if mode not in {"keyframes", "references"}:
         raise ValueError("生成模式不受支持")
@@ -174,6 +178,7 @@ def sanitize_request(data: dict) -> H3Request:
         reference_audios=reference_audios,
         depth_control=depth_control,
         control_video=control_video,
+        control_strength=float(raw_control_strength),
         reference_model=reference_model,
     )
 
@@ -517,7 +522,7 @@ def build_prompt(
                 "inputs": {
                     "model": prompt["16"]["inputs"]["model"],
                     "control_net": ["501", 0], "vae": ["11", 0],
-                    "control_video": ["361", 0], "strength": 1.0,
+                    "control_video": ["361", 0], "strength": req.control_strength,
                     "start_percent": 0.0, "end_percent": 1.0,
                     **({"low_vram": True, "low_vram_chunk_rows": low_vram_chunk_rows}
                        if low_vram_chunk_rows else {}),

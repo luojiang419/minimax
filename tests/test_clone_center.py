@@ -273,6 +273,9 @@ class CloneContractTests(unittest.TestCase):
                 request.pop("depth_id")
                 self.manager.validate_generation(request)
                 self.assertEqual(request["reference_mode"], mode)
+                self.assertEqual(request["generation_goal"], "reference" if mode == "source_video" else "replace")
+                self.assertEqual(request["input_contract"]["source_rgb_to_generator"], mode == "source_video")
+                self.assertEqual(request["input_contract"]["motion"], "semantic_reference" if mode == "source_video" else "depth_control")
                 self.assertEqual(request["end"] - request["start"], 4)
                 if mode == "source_video":
                     self.assertIn("follow <Video 1>'s visible action", request["prompt"])
@@ -280,6 +283,31 @@ class CloneContractTests(unittest.TestCase):
                 else:
                     self.assertIn("aligned depth-control sequence", request["prompt"])
                     self.assertNotIn("<Video 1>", request["prompt"])
+                if mode == "source_video":
+                    request["generation_goal"] = "replace"
+                    with self.assertRaisesRegex(ValueError, "人物替换需要深度结构控制"):
+                        self.manager.validate_generation(request)
+
+    def test_generation_contract_is_derived_from_inputs_and_invalid_goal_rejected(self):
+        request = {**copy.deepcopy(self.payload), "input_contract": {"source_rgb_to_generator": True}}
+        self.manager.validate_generation(request)
+        self.assertFalse(request["input_contract"]["source_rgb_to_generator"])
+        self.assertEqual(request["generation_goal"], "replace")
+        request["generation_goal"] = "invented"
+        with self.assertRaisesRegex(ValueError, "克隆目标无效"):
+            self.manager.validate_generation(request)
+
+    def test_depth_strength_is_validated_and_reaches_workflow(self):
+        from app.h3_workflow import build_prompt, sanitize_request
+
+        request = sanitize_request({"mode": "references", "prompt": "Follow the depth motion.",
+                                    "reference_images": ["person.png"], "depth_control": True,
+                                    "control_video": "control.mp4", "control_strength": 1.5})
+        graph = build_prompt(request, acceleration_mode="standard", nsfw_enabled=False)
+        self.assertEqual(graph["502"]["inputs"]["strength"], 1.5)
+        for invalid in (True, -1, 0, 2.1, float("nan"), "1.5"):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "控制力度"):
+                self.manager.validate_generation({**copy.deepcopy(self.payload), "control_strength": invalid})
 
     def test_direct_source_generation_skips_depth_control_model(self):
         source = "d" * 32

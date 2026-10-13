@@ -1,5 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
-import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
@@ -370,14 +370,19 @@ function sendCloneState() {
 async function submitCloneCloud(request) {
   if (request.reference_mode === 'region_video') throw new Error('演员区域替换当前仅支持本地引擎');
   request = {...request, upscale:false};
-  const referenceType = request.reference_type || (runtime.settings?.cloud_clone_reference_type || 'source');
-  if (request.generation_goal === 'replace' && referenceType !== 'depth')
+  const lightweight = request.reference_mode === 'prompt_video';
+  const referenceType = lightweight ? 'source' : request.reference_type || (runtime.settings?.cloud_clone_reference_type || 'source');
+  request.reference_type = referenceType;
+  if (!lightweight && request.generation_goal === 'replace' && referenceType !== 'depth')
     throw new Error('人物替换请使用深度参考；原片语义参考可能保留源人物');
   // 云端仅提供语义参考；不能沿用本地 ControlNet 的能力声明。
   request.input_contract = {
     identity:'assigned_pictures', motion:'semantic_reference',
     source_rgb_to_generator:referenceType === 'source', fidelity:'approximate',
   };
+  if (lightweight) Object.assign(request.input_contract, {
+    motion:'prompt_video_reference', auxiliary_models:false, unselected_shots:'semantic_preservation',
+  });
   const files = [];
   const imageIds = (request.people || []).flatMap(person => person.images || []);
   for (const person of request.people || []) {
@@ -411,13 +416,15 @@ async function submitCloneCloud(request) {
     files.push({file:new File([await response.blob()], 'clone-depth.mp4', {type:'video/mp4'}),video:true,audio:false});
     prompt = plan.prompt;
   } else {
-    const response = request.reference_mode === 'source_video'
+    const response = ['source_video','prompt_video'].includes(request.reference_mode)
       ? await fetch(`${API}/api/clone/assets/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}&cloud=true`)
       : await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
     if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频');
     files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
-    prompt = request.manual_prompt ? request.prompt.trim() : cloudSourcePrompt(request.people || [], request.duration, request.output_duration);
-    if (request.supplement?.text) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
+    prompt = request.manual_prompt ? request.prompt.trim() : lightweight
+      ? lightweightSourcePrompt(request.people || [], request.duration, request.output_duration, request.supplement)
+      : cloudSourcePrompt(request.people || [], request.duration, request.output_duration);
+    if (request.supplement?.text && (!lightweight || request.manual_prompt)) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
   }
   const duration = request.output_duration;
   const resolution = `${request.cloud_resolution}|${request.cloud_ratio}`;

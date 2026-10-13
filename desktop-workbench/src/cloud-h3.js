@@ -18,7 +18,7 @@ export function mapLocalResolution(value) {
   return `${CLOUD_SPEC.resolution}|${ratio}`;
 }
 
-export { cloudSourcePrompt } from './clone-center/cloud-source-prompt.js';
+export { cloudSourcePrompt, lightweightSourcePrompt } from './clone-center/cloud-source-prompt.js';
 
 export function cloudSpec(value) {
   const [resolution, ratio, extra] = String(value).split('|');

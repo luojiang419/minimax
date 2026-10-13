@@ -68,7 +68,7 @@ DEPTH_CONTROL_RANGES = {
     "far_point": (0, 99), "near_point": (1, 100), "midtone": (-100, 100),
     "contrast": (0, 300), "brightness": (-100, 100), "smooth": (0, 50),
 }
-REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video", "region_video"}
+REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video", "region_video", "prompt_video"}
 CLONE_MIN_QUALITY_STEPS = 20
 CLONE_PIPELINE_VERSION = 2
 
@@ -601,7 +601,8 @@ class CloneManager:
             else:
                 payload.pop("person_mask_model", None)
         elif kind == "analyze":
-            self.resolve_reference(payload)
+            if self.resolve_reference(payload)["mode"] == "prompt_video":
+                raise ValueError("纯提示词轻量克隆无需人数解析，请手工配置人物槽位与起始位置")
         elif kind == "generate":
             self.validate_generation(payload)
             if snapshot:
@@ -635,6 +636,11 @@ class CloneManager:
 
     def validate_generation(self, p):
         context = self.resolve_reference(p)
+        lightweight = context["mode"] == "prompt_video"
+        if lightweight:
+            p.pop("analysis_id", None)
+            p.pop("region_id", None)
+            p["upscale"] = False
         goal = p.get("generation_goal", "reference" if context["mode"] == "source_video" else "replace")
         if goal not in {"replace", "reference"}:
             raise ValueError("克隆目标无效")
@@ -655,6 +661,12 @@ class CloneManager:
                 raise ValueError("演员区域替换当前仅支持一个目标人物")
             if p.get("supplement"):
                 raise ValueError("演员区域替换请通过人物参考图配置外观，暂不支持补充改衣需求")
+        if lightweight:
+            p["input_contract"].update(
+                motion="prompt_video_reference", source_rgb_to_generator=True,
+                fidelity="approximate", auxiliary_models=False,
+                unselected_shots="semantic_preservation",
+            )
         d = context["depth"]
         p.pop("requested_resolution", None)
         p.pop("resolution_adjustment", None)
@@ -706,7 +718,7 @@ class CloneManager:
             ):
                 raise ValueError("人物解析与当前区间不匹配，请重新解析")
             observations = analysis["result"]["frames"]
-        elif len(people) > 1:
+        elif len(people) > 1 and not lightweight:
             raise ValueError("多人复刻请先解析视频人数")
         p.pop("supplement_plan", None)
         p["auto_prompt"] = p.get("auto_prompt", not bool(p.get("prompt")))
@@ -1048,7 +1060,8 @@ class CloneManager:
                     self.update(id, phase="prepare", message="正在裁切并对齐参考视频")
                     self.trim_reference_clip(id, p, reference_clip, env)
                 paths = []
-                needs_qwen = (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
+                lightweight = context["mode"] == "prompt_video"
+                needs_qwen = not lightweight and (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
                 self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
                 prepare_auxiliary(
                     ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")), reference=True,
@@ -1088,7 +1101,18 @@ class CloneManager:
                         "实际引用超过9张参考图，请减少每个人物的重复参考图"
                     )
                 compiled = None
-                if p.get("auto_prompt") and not p.get("_reuse_prompt"):
+                if lightweight and not p.get("_reuse_prompt"):
+                    from .clone_prompt_compiler import append_lightweight_instruction, compile_lightweight_prompt
+
+                    compiled = compile_lightweight_prompt(p["people"], duration, p.get("supplement"))
+                    if p.get("auto_prompt"):
+                        p["prompt"] = compiled["prompt"]
+                    elif p.get("supplement"):
+                        p["prompt"] = append_lightweight_instruction(p["prompt"], p["supplement"])
+                    compiled["prompt"] = p["prompt"]
+                    (directory / "prompt-plan.json").write_text(json.dumps(compiled, ensure_ascii=False, indent=2), encoding="utf-8")
+                    self.update(id, request=p, prompt_schema=compiled["schema"], message="纯提示词已就绪，直接提交原片与人物图")
+                if not lightweight and p.get("auto_prompt") and not p.get("_reuse_prompt"):
                     self.update(
                         id,
                         phase="appearance",
@@ -1181,7 +1205,7 @@ class CloneManager:
                         id, request=p, reference_plan=appearance["reference_plan"],
                         prompt_schema=compiled["schema"],
                     )
-                if p.get("supplement") and not p.get("_reuse_prompt"):
+                if not lightweight and p.get("supplement") and not p.get("_reuse_prompt"):
                     p["base_prompt"] = p["prompt"]
                     self.update(id, phase="supplement", message="正在转译本次补充需求")
                     supplement_path = directory / "supplement-request.json"
@@ -1250,7 +1274,7 @@ class CloneManager:
                 semantic_video = None
                 control_video = None
                 media_inputs = []
-                if context["mode"] in {"source_video", "region_video"}:
+                if context["mode"] in {"source_video", "region_video", "prompt_video"}:
                     semantic_video = f"clone-{id}-source.mp4"
                     semantic_source = self.folder(p["region_id"]) / "region.mp4" if context["mode"] == "region_video" else reference_clip
                     media_inputs.append((semantic_source, semantic_video))
@@ -1651,7 +1675,7 @@ def install_routes(app, jobs, archive, *, manager=None):
         if request.get("reference_type") != "depth":
             raise HTTPException(400, "仅深度视频专业模式需要 Qwen 引用规划")
         context = action(lambda: manager.resolve_reference(request))
-        if context["mode"] == "source_video":
+        if context["mode"] in {"source_video", "prompt_video"}:
             raise HTTPException(400, "原视频直传模式不需要深度场景规划")
         people = request.get("people")
         if not isinstance(people, list) or not 1 <= len(people) <= 9:

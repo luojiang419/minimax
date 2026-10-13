@@ -108,6 +108,38 @@ test('新草稿不继承旧原片参考设置；自由参考显式选择后可�
   assert.equal(ui.elements.get('useRecommended').hidden, true);
 });
 
+test('轻量克隆无需深度或人数解析，支持多人、预览、云端且关闭超分', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',name:'source.mp4',mode:'single',duration:6,start:1,end:5,people:[{position:'中间',images:[{id:'person'}]}]})", ui.context);
+  ui.elements.get('referenceMode').value = 'prompt_video';
+  ui.elements.get('referenceMode').onchange();
+  assert.equal(ui.elements.get('generate').disabled, false);
+  assert.equal(ui.elements.get('generate').textContent, '开始轻量克隆');
+  assert.equal(ui.elements.get('depthExtractionOptions').hidden, true);
+  assert.equal(ui.elements.get('regionOptions').hidden, true);
+  assert.equal(ui.elements.get('upscale').checked, false);
+  assert.equal(ui.elements.get('upscale').disabled, true);
+  assert.equal(ui.elements.get('controlStrength').disabled, true);
+  assert.match(ui.elements.get('contractDetail').textContent, /不加载辅助模型/);
+  assert.match(ui.elements.get('lightweightPromptText').value, /retention_analysis/);
+  assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'replace');
+  vm.runInContext("chooseMode('multi'); state.people.forEach(p=>p.images=[{id:'person'}]); update()", ui.context);
+  assert.equal(vm.runInContext('state.people.length', ui.context), 2);
+  assert.equal(ui.elements.get('analyze').hidden, true);
+  assert.equal(ui.elements.get('generate').disabled, false);
+  ui.elements.get('supplement').value = '保留墨镜';
+  ui.elements.get('supplement').oninput();
+  assert.match(ui.elements.get('lightweightPromptText').value, /保留墨镜/);
+  for (const listener of ui.windowListeners.message)
+    listener({source:ui.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',referenceType:'depth',jobs:[]}});
+  assert.equal(ui.elements.get('referenceMode').value, 'prompt_video');
+  assert.equal(ui.elements.get('cloudDepthOptions').hidden, true);
+  assert.equal(ui.elements.get('generate').disabled, false);
+  assert.equal(vm.runInContext('payload().reference_type', ui.context), 'source');
+  assert.equal(vm.runInContext('payload().analysis_id', ui.context), null);
+});
+
 test('迟到的本地配置不覆盖用户目标；引擎切换只更新真实能力说明', async () => {
   const ui = boot({reference_mode:'extracted_depth'});
   ui.elements.get('generationGoal').value = 'reference';

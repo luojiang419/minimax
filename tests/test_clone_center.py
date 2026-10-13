@@ -390,6 +390,92 @@ class CloneContractTests(unittest.TestCase):
         self.assertEqual(submitted["duration"], 4)
         self.assertIn("-source.mp4", submitted["reference_videos"][0])
 
+    def test_lightweight_skips_all_auxiliary_inference_and_retries_exact_prompt(self):
+        from app.clone_supplement import split_prompt
+
+        source = "d" * 32
+        folder = self.manager.folder(source)
+        folder.mkdir()
+        (folder / "source.mp4").write_bytes(b"video")
+        (folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 10,
+            "width": 1920, "height": 1080, "rotation": 0,
+        }))
+        (self.manager.folder(self.asset) / "image.png").write_bytes(b"image")
+        request = {
+            "reference_mode": "prompt_video", "source_id": source, "start": 1, "end": 5,
+            "generation_goal": "replace", "auto_prompt": True, "upscale": True,
+            "analysis_id": "nonexistent", "depth_id": "nonexistent", "region_id": "nonexistent",
+            "people": [
+                {"track_id": 1, "position": "left", "images": [self.asset, self.asset]},
+                {"track_id": 2, "position": "right", "images": [self.asset]},
+            ],
+            "supplement": {"text": "保留墨镜，外套改为蓝色", "target": {"kind": "subject", "subject_index": 2, "track_id": 2}},
+        }
+
+        def fake_command(_task_id, command, _env=None):
+            self.assertNotIn("clone_worker.py", " ".join(command))
+            self.assertNotIn("clone_region_worker.py", " ".join(command))
+            output = Path(command[-1])
+            if output.suffix == ".mp4":
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(b"video")
+            return {}
+
+        self.manager.jobs.create.side_effect = RuntimeError("test submission boundary")
+        with patch.object(self.manager.executor, "submit"), \
+             patch.object(self.manager, "run_command", side_effect=fake_command), \
+             patch("app.clone_center.COMFY_INPUT_DIR", self.root / "input"), \
+             patch("app.clone_center.LOGGER.exception"), \
+             patch("app.clone_center.prepare_auxiliary") as prepare, \
+             patch("app.clone_control_runtime.prepare_control") as prepare_control:
+            task = self.manager.submit("generate", request)
+            self.manager.run(task["id"])
+            prepare_control.assert_not_called()
+            self.assertFalse(prepare.call_args.kwargs["qwen"])
+            self.assertFalse(prepare.call_args.kwargs["upscale"])
+            self.assertTrue(prepare.call_args.kwargs["reference"])
+            submitted = self.manager.jobs.create.call_args.args[0]
+            self.assertFalse(submitted["depth_control"])
+            self.assertIsNone(submitted["control_video"])
+            self.assertEqual(len(submitted["reference_videos"]), 1)
+            self.assertEqual(len(submitted["reference_images"]), 3)
+            self.assertEqual(len(split_prompt(submitted["prompt"])), 6)
+            self.assertEqual(submitted["prompt"].count("保留墨镜，外套改为蓝色"), 1)
+            self.assertIn("User instruction for <Subject 2>", submitted["prompt"])
+            self.assertNotIn("Show exactly 2 person(s) per frame", submitted["prompt"])
+            snapshot = self.manager.get(task["id"])["request"]
+            self.assertFalse(snapshot["upscale"])
+            self.assertFalse(snapshot["input_contract"]["auxiliary_models"])
+            self.assertTrue(snapshot["input_contract"]["source_rgb_to_generator"])
+            self.assertNotIn("analysis_id", snapshot)
+            self.assertNotIn("region_id", snapshot)
+            plan = json.loads((self.manager.folder(task["id"]) / "prompt-plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(plan["schema"], "clone.lightweight-prompt/v1")
+            self.assertEqual(plan["prompt"], submitted["prompt"])
+            retry = self.manager.submit("generate", {"retry_of": task["id"], "upscale": True})
+            self.manager.run(retry["id"])
+            self.assertEqual(self.manager.jobs.create.call_args.args[0]["prompt"], submitted["prompt"])
+            self.assertFalse(self.manager.get(retry["id"])["request"]["upscale"])
+            with self.assertRaisesRegex(ValueError, "无需人数解析"):
+                self.manager.submit("analyze", request)
+
+    def test_lightweight_manual_prompt_keeps_six_sections_and_instruction_target(self):
+        from app.clone_prompt_compiler import append_lightweight_instruction, compile_lightweight_prompt
+        from app.clone_supplement import split_prompt
+
+        plan = compile_lightweight_prompt(self.payload["people"], 2)
+        prompt = append_lightweight_instruction(plan["prompt"], {"text": "蓝色外套", "target": {"kind": "all"}})
+        sections = split_prompt(prompt)
+        self.assertEqual(len(sections), 6)
+        self.assertIn("蓝色外套", sections["detailed_description"])
+        self.assertIn("<Video 1>: partially_preserved", sections["retention_analysis"])
+        self.assertNotIn("depth-control", prompt)
+        validate_picture_references(prompt, 1)
+        validate_video_references(prompt, 1)
+        with self.assertRaisesRegex(ValueError, "六段结构"):
+            append_lightweight_instruction("invalid manual prompt", {"text": "蓝色外套"})
+
     def test_depth_modes_keep_control_video_out_of_semantic_references(self):
         (self.manager.folder(self.asset) / "image.png").write_bytes(b"image")
         depth_folder = self.manager.folder(self.depth)

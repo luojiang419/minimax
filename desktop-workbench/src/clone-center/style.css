@@ -1763,3 +1763,10 @@ html:not(.is-embedded) .layout {
     font-size: 9px;
   }
 }
+#lightweightPromptText {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 8px;
+  resize: vertical;
+  font: 12px/1.5 monospace;
+}

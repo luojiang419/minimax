@@ -140,6 +140,27 @@ def test_upload_goal_and_submission_contract():
             assert submissions[-1]['region_confirmed'] is True
             assert tasks[-1]['request']['regions'][0]['box']==[.2,.1,.75,.95]
             assert tasks[-1]['request']['regions'][0]['fill']=='box'
+            page.locator('#referenceMode').select_option('prompt_video')
+            expect(page.locator('#generate')).to_be_enabled()
+            expect(page.locator('#generate')).to_have_text('开始轻量克隆')
+            expect(page.locator('#depthExtractionOptions')).to_be_hidden()
+            expect(page.locator('#regionOptions')).to_be_hidden()
+            expect(page.locator('#contractDetail')).to_contain_text('不加载辅助模型')
+            page.locator('#supplement').fill('保留墨镜和原片背景')
+            page.locator('#lightweightPromptPreview summary').click()
+            expect(page.locator('#lightweightPromptText')).to_be_visible()
+            assert '保留墨镜和原片背景' in page.locator('#lightweightPromptText').input_value()
+            page.locator('#generate').click()
+            page.wait_for_function("document.querySelector('#generate').textContent === '开始轻量克隆'")
+            assert len(submissions) == 4
+            assert submissions[-1]['reference_mode'] == 'prompt_video'
+            assert submissions[-1]['source_id'] == 'source'
+            assert submissions[-1]['generation_goal'] == 'replace'
+            assert submissions[-1]['upscale'] is False
+            assert submissions[-1]['analysis_id'] is None
+            if page.locator('#parametersToggle').get_attribute('aria-expanded') == 'true':
+                page.locator('#parametersToggle').click()
+            expect(page.locator('#toast')).to_be_hidden(timeout=5000)
             assert not errors, errors
             for width in (1280, 390):
                 page.set_viewport_size({"width": width, "height": 844})
@@ -147,6 +168,9 @@ def test_upload_goal_and_submission_contract():
                     page.locator('[data-clone-mobile-target="workspace"]').click()
                 expect(page.locator("#generate")).to_be_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                screenshot_dir = ROOT / 'outputs/clone-lightweight-validation'
+                screenshot_dir.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(screenshot_dir / f'page-{width}.png'), full_page=True)
             out = ROOT / "outputs/clone-identity-experience"
             out.mkdir(parents=True, exist_ok=True)
             (out / "browser-evidence.json").write_text(json.dumps(submissions, ensure_ascii=False, indent=2), encoding="utf-8")

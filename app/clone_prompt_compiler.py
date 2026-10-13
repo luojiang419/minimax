@@ -67,6 +67,8 @@ def compile_prompt(
         or not 1 <= len(people) <= 9
     ):
         raise ValueError("提示词计划的人数或时长无效")
+    if reference_mode == "prompt_video":
+        return compile_lightweight_prompt(people, duration)
     if reference_mode not in {"extracted_depth", "depth_video", "source_video"}:
         raise ValueError("提示词计划的视频参考方式无效")
     uses_depth = reference_mode != "source_video"
@@ -308,3 +310,81 @@ def compile_prompt(
         ],
         "prompt": prompt,
     }
+
+
+def append_lightweight_instruction(prompt, supplement):
+    from .clone_supplement import split_prompt
+
+    if not supplement:
+        return prompt
+    sections = split_prompt(prompt)
+    target = supplement.get("target", {"kind": "all"})
+    label = f"<Subject {target['subject_index']}>" if target["kind"] == "subject" else "the assigned target actors and scene"
+    sections["detailed_description"] += (
+        f"\nUser instruction for {label} (apply only to this edit; explicitly "
+        "requested appearance changes override the corresponding garment "
+        f"constraints above): {supplement['text']}"
+    )
+    return "\n\n".join(f"{key}\n{value}" for key, value in sections.items())
+
+
+def compile_lightweight_prompt(people, duration, supplement=None):
+    """只绑定已有素材与用户文字，不推断镜头、身份或外观属性。"""
+    from .clone_supplement import split_prompt
+
+    base = compile_prompt(people, duration, "portrait", reference_mode="source_video")
+    sections = split_prompt(base["prompt"])
+    sections["subject_definitions"] += (
+        "\nBind each target to the source actor at its stated initial screen position; "
+        "follow that same actor through movement, occlusion and cuts, rather than "
+        "switching targets when actors cross. Source bystanders outside these "
+        "bindings remain as shown in the source video."
+    )
+    sections["subject_definitions"] = sections["subject_definitions"].replace(
+        "while replacing the people with the assigned target identities",
+        "while replacing only the position-bound actors with the assigned target identities",
+    )
+    # 编辑关系是部分保留；不能将全片人数等同于用户配置的替换目标数。
+    sections["summary"] = (
+        f"[video editing] The target video is an edited version of <Video 1>. "
+        f"Produce a {float(duration):.3f}-second natural-color video. Replace only "
+        f"the {len(people)} position-bound source actor(s) with the assigned target "
+        "identities and garments. Preserve unassigned people and the source scene."
+    )
+    sections["retention_analysis"] = sections["retention_analysis"].replace(
+        "<Video 1>: fully_preserved", "<Video 1>: partially_preserved"
+    ).replace(
+        "replace only the source people", "replace only the position-bound actors"
+    )
+    sections["detailed_description"] = (
+        "[Shot 1] Start with the source video's opening composition, framing, "
+        "body orientation and visible action. Apply the position bindings from "
+        "subject_definitions to select each actor once. Keep the source actor's "
+        "motion, gaze, expression, body scale and physical contacts while using "
+        "the assigned pictures for the new face, hair and clothing. Multiple views "
+        "or a multiview sheet describe one individual, never several actors.\n"
+        "Continue through the source shots in their original order. Preserve every "
+        "visible cut and its relative timing, shot size, camera angle, camera "
+        "movement and speed. Do not turn close-ups into full-body shots or insert "
+        "new cuts. Keep the target upright in the source orientation and maintain "
+        "the same identity and garment construction across cuts.\n"
+        "Keep source action props such as sunglasses, hats, microphones or tools "
+        "even when absent from the identity pictures. Preserve hand-to-prop contact, "
+        "grips, footsteps and the order of gestures. Follow source occlusions "
+        "without revealing a hidden body part or changing the occluding object.\n"
+        "Preserve the source background, other people, lighting, colors, textures "
+        "and effects. Match the new actor's illumination and contrast to each source "
+        "shot. Keep natural hair and clothing edges without halos or hard outlines. "
+        "Do not copy the reference-photo background, standing pose or collage layout.\n"
+        "End at the source video's final visible pose. Do not add people, dialogue "
+        "or events. These are semantic editing instructions interpreted by the "
+        "generator; no mask or frame-level structural control is supplied."
+    )
+    base.update(
+        schema="clone.lightweight-prompt/v1", shots=[],
+        priority=["explicit_user_edit", "position_bound_target_identity", "source_video_action_and_scene"],
+        prompt=append_lightweight_instruction(
+            "\n\n".join(f"{key}\n{value}" for key, value in sections.items()), supplement
+        ),
+    )
+    return base

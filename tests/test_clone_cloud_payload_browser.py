@@ -123,6 +123,23 @@ def test_cloud_depth_payload_order_and_preflight():
             page.evaluate("request => window.__cloneSubmit(request)", direct_depth)
             assert [item["type"] for item in page.evaluate("window.__submitted")["content"]] == [
                 "text", "image_url", "image_url", "video_url"]
+            lightweight = {**direct_source, "reference_mode": "prompt_video", "generation_goal": "replace",
+                           "reference_type": "depth", "supplement": {"text": "保留墨镜", "target": {"kind": "all"}}}
+            lightweight["people"] = [{"position": "left", "images": ["front", "side"]},
+                                     {"position": "right", "images": ["second"]}]
+            media_requests = []
+            page.on("request", lambda request: media_requests.append(request.url))
+            page.evaluate("request => window.__cloneSubmit(request)", lightweight)
+            payload = page.evaluate("window.__submitted")
+            assert [item["type"] for item in payload["content"]] == [
+                "text", "image_url", "image_url", "image_url", "video_url"]
+            text = payload["content"][0]["text"]
+            assert "retention_analysis" in text
+            assert "screen left" in text and "screen right" in text
+            assert "<Picture 3>" in text and "<Picture 4>" not in text
+            assert text.count("保留墨镜") == 1
+            assert any("/assets/source/clip?start=1&end=7" in url for url in media_requests)
+            assert not any("/cloud-plan" in url or "/cloud-depth" in url for url in media_requests)
             assert not errors, errors
             browser.close()
     finally:

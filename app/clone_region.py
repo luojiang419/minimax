@@ -189,9 +189,28 @@ def match_region_appearance(source_frame, generated_frame, mask, previous=None):
     }
 
 
+def _decontaminate_region_edge(frame, mask, alpha):
+    """从半透明前景边缘反解生成背景颜色，避免亮背景形成白色描边。"""
+    import cv2
+    import numpy as np
+
+    binary = (mask > 0).astype(np.uint8)
+    fringe = (alpha > 0) & (alpha < .999)
+    if not np.any(fringe):
+        return frame, 0
+    generated_background = cv2.inpaint(frame, binary * 255, 3, cv2.INPAINT_TELEA).astype(np.float32)
+    observed = frame.astype(np.float32)
+    matte = np.maximum(alpha, .2)[:, :, None]
+    recovered = (observed - (1 - matte) * generated_background) / matte
+    # 反解只用于两像素软边；内部纹理和颜色保持不变。
+    cleaned = observed.copy()
+    cleaned[fringe] = np.clip(recovered[fringe], 0, 255)
+    return cleaned.astype(np.uint8), int(np.count_nonzero(fringe))
+
+
 def _tracked_composite(source, generated, mapping, active, source_masks, generated_masks,
                        regions, generated_masks_mapped=False):
-    """只回贴跟踪人物区域；区域外逐像素继承源帧。"""
+    """以内侧羽化回贴生成人物，并用源背景板清除旧人物轮廓。"""
     import cv2
     import numpy as np
 
@@ -202,33 +221,51 @@ def _tracked_composite(source, generated, mapping, active, source_masks, generat
         raise ValueError("生成人物遮罩尺寸与视频不匹配")
     output = source.copy()
     effective = np.zeros(source.shape[:3], np.uint8)
-    kernel = np.ones((5, 5), np.uint8)
+    kernel = np.ones((3, 3), np.uint8)
     edited_pixels = 0
+    cleanup_pixels = 0
+    decontaminated_pixels = 0
     appearance_stats = []
     appearance_state = None
     previous_region = None
     for index in np.flatnonzero(active):
         generated_index = mapping[index]
         generated_mask = generated_masks[index] if generated_masks_mapped else generated_masks[generated_index]
-        mask = np.maximum(source_masks[index], generated_mask).astype(np.uint8)
-        if np.count_nonzero(mask) < 16:
+        source_binary = (source_masks[index] > 0).astype(np.uint8)
+        generated_binary = (generated_mask > 0).astype(np.uint8)
+        if np.count_nonzero(generated_binary) < 16:
             raise ValueError(f"{index / 24:.3f}秒未跟踪到替换人物，请重新框选该镜头")
-        mask = cv2.dilate((mask > 0).astype(np.uint8) * 255, kernel, iterations=1)
+        # 旧演员外轮廓先从源帧生成背景板，避免不同发型/手势尺寸留下白边。
+        # 仅使用生成轮廓的可信内侧，丢弃最外一像素的生成背景污染，再在内部
+        # 两像素内平滑过渡到背景板；轮廓外不再引入任何生成画面像素。
+        source_cover = cv2.dilate(source_binary, kernel, iterations=2)
+        background_plate = cv2.inpaint(
+            source[index], source_cover * 255, 3, cv2.INPAINT_TELEA,
+        )
+        safe_generated = cv2.erode(generated_binary, kernel, iterations=1)
+        if np.count_nonzero(safe_generated) < 16:
+            safe_generated = generated_binary
+        distance = cv2.distanceTransform(safe_generated, cv2.DIST_L2, 5)
+        alpha = np.clip(distance / 2.25, 0, 1)
+        alpha = alpha * alpha * (3 - 2 * alpha)
         region_index = next(i for i, region in enumerate(regions) if region["start"] <= index / 24 < region["end"])
         if region_index != previous_region:
             appearance_state = None
         matched, appearance_state, appearance = match_region_appearance(
-            source[index], generated[generated_index], mask, appearance_state,
+            source[index], generated[generated_index], generated_binary * 255, appearance_state,
         )
+        matched, cleaned_count = _decontaminate_region_edge(matched, generated_binary, alpha)
         appearance_stats.append(appearance)
         previous_region = region_index
-        alpha = cv2.GaussianBlur(mask, (7, 7), 0).astype(np.float32) / 255
-        effective[index] = (alpha > 0).astype(np.uint8) * 255
+        effective_binary = np.maximum(source_cover, safe_generated)
+        effective[index] = effective_binary * 255
         edited_pixels += int(np.count_nonzero(effective[index]))
+        cleanup_pixels += int(np.count_nonzero(source_cover & ~safe_generated))
+        decontaminated_pixels += cleaned_count
         alpha = alpha[:, :, None]
         output[index] = np.rint(
             matched.astype(np.float32) * alpha
-            + source[index].astype(np.float32) * (1 - alpha)
+            + background_plate.astype(np.float32) * (1 - alpha)
         ).astype(np.uint8)
     outside = effective == 0
     outside_error = int(np.max(np.abs(output.astype(np.int16) - source.astype(np.int16))[outside])) if np.any(outside) else 0
@@ -236,6 +273,9 @@ def _tracked_composite(source, generated, mapping, active, source_masks, generat
     return output, effective, {
         "edited_pixels": edited_pixels,
         "edited_fraction": edited_pixels / max(1, int(np.count_nonzero(active)) * source.shape[1] * source.shape[2]),
+        "edge_method": "source_plate_with_inward_feather",
+        "source_outline_cleanup_pixels": cleanup_pixels,
+        "decontaminated_edge_pixels": decontaminated_pixels,
         "outside_mask_source_max_error": outside_error,
         "appearance_match": {
             "method": "local_robust_lab_and_detail_temporal",

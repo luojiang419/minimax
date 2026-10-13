@@ -5,6 +5,7 @@ import unittest
 import numpy as np
 
 from app.clone_region import (
+    _decontaminate_region_edge,
     align_region_result,
     match_region_appearance,
     neutralize,
@@ -20,6 +21,25 @@ from app.clone_region_worker import (
 
 
 class RegionTests(unittest.TestCase):
+    def test_edge_decontamination_removes_bright_generated_background_spill(self):
+        frame = np.full((32, 32, 3), 245, np.uint8)
+        mask = np.zeros((32, 32), np.uint8)
+        mask[6:26, 6:26] = 255
+        frame[8:24, 8:24] = [45, 25, 20]
+        frame[7, 7:25] = 180
+        safe = np.zeros_like(mask)
+        safe[7:25, 7:25] = 1
+        import cv2
+
+        distance = cv2.distanceTransform(safe, cv2.DIST_L2, 5)
+        alpha = np.clip(distance / 2.25, 0, 1)
+        alpha = alpha * alpha * (3 - 2 * alpha)
+
+        cleaned, count = _decontaminate_region_edge(frame, mask, alpha)
+
+        self.assertGreater(count, 0)
+        self.assertLess(int(cleaned[7, 12].mean()), int(frame[7, 12].mean()))
+
     def test_regions_round_to_frames_and_reject_overlap_or_unsafe_values(self):
         region = {"start": .01, "end": 1, "box": [.2, .2, .5, .8]}
         self.assertEqual(validate_regions([region], 2)[0]["start"], 0)
@@ -107,6 +127,29 @@ class RegionTests(unittest.TestCase):
         np.testing.assert_array_equal(aligned[:, 0:8], source[:, 0:8])
         np.testing.assert_array_equal(aligned[24:], source[24:])
         self.assertGreater(int(aligned[10, 24, 30, 0]), 40)
+
+    def test_tracked_composite_removes_source_outline_and_generated_background_halo(self):
+        source = np.full((24, 48, 64, 3), 20, np.uint8)
+        source[:, 8:40, 16:48] = 245  # 旧演员及其高亮轮廓。
+        generated = np.full_like(source, 70)  # 生成背景更亮，足以暴露外扩蒙版带来的光边。
+        generated[:, 12:36, 20:44] = [210, 35, 25]
+        source_masks = np.zeros(source.shape[:3], np.uint8)
+        generated_masks = np.zeros(generated.shape[:3], np.uint8)
+        source_masks[:, 8:40, 16:48] = 255
+        generated_masks[:, 12:36, 20:44] = 255
+        regions = validate_regions([
+            {"start": 0, "end": 1, "box": [.2, .1, .8, .9], "fill": "track"},
+        ], 1)
+
+        aligned, plan = align_region_result(
+            source, generated, regions, source_masks, generated_masks,
+        )
+
+        self.assertEqual(plan["composite"]["edge_method"], "source_plate_with_inward_feather")
+        self.assertGreater(plan["composite"]["source_outline_cleanup_pixels"], 0)
+        self.assertLess(int(aligned[10, 24, 16, 0]), 80)
+        self.assertGreater(int(aligned[10, 24, 32, 0]), 150)
+        np.testing.assert_array_equal(aligned[:, :4, :4], source[:, :4, :4])
 
     def test_local_appearance_match_reduces_color_and_detail_gap(self):
         import cv2

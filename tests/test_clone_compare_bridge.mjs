@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../desktop-workbench/src/demo-runtime.js', import.meta.url), 'utf8');
 const listener = source.slice(source.indexOf("window.addEventListener('message', async event =>"), source.indexOf('function bindInterface()'));
 
-async function exportJob(request, cloud = false, overrides = {}) {
+async function exportJob(request, cloud = false, overrides = {}, variant, upscale) {
   let handler;
   const messages = [], calls = [];
   const job = {id:'task-1',status:'done',clone:true,request,cloneRequest:request,
@@ -18,9 +18,10 @@ async function exportJob(request, cloud = false, overrides = {}) {
     qs: () => ({contentWindow:frame}),
     api: async () => job,
     savedCloudTasks: () => [job],
+    upscaleRecord: () => upscale,
     invoke: async (command, args) => {calls.push({command,args}); return {saved:true,path:'comparison.mp4'};},
   });
-  await handler({source:frame,data:{type:'clone-export-compare',nonce:'n-1',taskId:job.id,cloud}});
+  await handler({source:frame,data:{type:'clone-export-compare',nonce:'n-1',taskId:job.id,cloud,variant}});
   return {messages,calls};
 }
 
@@ -57,4 +58,34 @@ test('缺失原片或结果以及未完成任务不调用导出', async () => {
 test('云端优先使用已下载结果', async () => {
   const {calls} = await exportJob({depth_id:'depth-1'}, true, {localPath:'G:/outputs/web/local.mp4'});
   assert.equal(calls[0].args.resultVideo, 'G:/outputs/web/local.mp4');
+});
+
+test('本地自动超分默认导出超分，显式未超分使用原片', async () => {
+  const result = {video:'/outputs/upscaled.mp4',original_video:'/outputs/original.mp4',upscaled_video:'/outputs/upscaled.mp4'};
+  for (const variant of [undefined, 'upscaled', 'original']) {
+    const {calls} = await exportJob({depth_id:'depth-1'}, false, {result}, variant);
+    assert.equal(calls[0].args.resultVideo, variant === 'original' ? result.original_video : result.upscaled_video);
+  }
+});
+
+for (const cloud of [false, true]) {
+  test(`${cloud ? '云端' : '本地'} 补生成超分默认导出，切换未超分后保持原片`, async () => {
+    const upscale = {status:'done',path:'G:/outputs/web/supplemental-2x.mp4',output:'/outputs/supplemental-2x.mp4'};
+    for (const variant of [undefined, 'upscaled', 'original']) {
+      const {calls} = await exportJob({depth_id:'depth-1'}, cloud, {}, variant, upscale);
+      assert.equal(calls[0].args.resultVideo, variant === 'original'
+        ? (cloud ? 'https://example.com/generated.mp4' : '/outputs/original.mp4') : upscale.path);
+    }
+  });
+  test(`${cloud ? '云端' : '本地'} 未完成超分不用于导出`, async () => {
+    for (const status of ['running', 'failed', 'deferred']) {
+      const {calls} = await exportJob({depth_id:'depth-1'}, cloud, {}, undefined, {status,path:'partial.mp4'});
+      assert.equal(calls[0].args.resultVideo, cloud ? 'https://example.com/generated.mp4' : '/outputs/original.mp4');
+    }
+  });
+}
+
+test('仅有超分输出相对路径的补生成记录可导出', async () => {
+  const {calls} = await exportJob({depth_id:'depth-1'}, false, {}, 'upscaled', {status:'done',output:'/outputs/result-2x.mp4'});
+  assert.equal(calls[0].args.resultVideo, '/outputs/result-2x.mp4');
 });

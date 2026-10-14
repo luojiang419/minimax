@@ -472,7 +472,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type === 'clone-export-compare') {
-    const {nonce,taskId,cloud} = event.data;
+    const {nonce,taskId,cloud,variant} = event.data;
     try {
       const job = cloud
         ? savedCloudTasks().find(row => row.id === taskId && row.clone)
@@ -481,7 +481,11 @@ window.addEventListener('message', async event => {
       const extractedDepth = (request.reference_mode || 'extracted_depth') === 'extracted_depth';
       const depthId = extractedDepth ? request.depth_id : null;
       const sourceId = extractedDepth ? null : request.source_id;
-      const resultVideo = cloud ? (job?.localPath || job?.output) : (job?.result?.original_video || job?.result?.video);
+      const upscale = upscaleRecord(taskId);
+      const savedUpscale = upscale?.status === 'done' ? (upscale.path || upscale.output) : '';
+      const upscaledVideo = cloud ? savedUpscale : (job?.result?.upscaled_video || savedUpscale);
+      const originalVideo = cloud ? (job?.localPath || job?.output) : (job?.result?.original_video || job?.result?.video);
+      const resultVideo = variant === 'original' ? originalVideo : (upscaledVideo || originalVideo);
       if (!job || job.status !== 'done' || !(depthId || sourceId) || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
       const result = await invoke('export_clone_comparison', {depthId,sourceId,
         start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});

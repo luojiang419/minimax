@@ -937,6 +937,8 @@ textarea {
 .video-compare-head strong,.video-compare-head small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .video-compare-head small { color:var(--muted); margin-top:3px; }
 .video-compare-modes { display:flex; gap:5px; }
+.video-compare-variants[hidden] { display:none; }
+.video-compare-variants { flex-shrink:0; }
 .video-compare-modes button,.video-compare-controls button { border:1px solid var(--line); border-radius:5px; background:var(--raised); color:var(--text); padding:6px 10px; cursor:pointer; }
 .video-compare-modes button.active { border-color:var(--green); color:var(--green); }
 .video-compare-stage { --compare-split:50%; flex:1; min-height:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); position:relative; background:#080b0b; overflow:hidden; }

@@ -392,6 +392,8 @@ test("完成任务可用裁剪参考视频打开双屏及划像对比", async ()
   const message = ui.parentMessages.at(-1);
   assert.equal(message.type, "clone-export-compare");
   assert.equal(message.taskId, "compare-job");
+  assert.equal(message.variant, "original");
+  assert.equal(ui.elements.get('videoCompareVariants').hidden, true);
   for (const listener of ui.windowListeners.message) listener({source: ui.parent, data: {
     type: "clone-export-compare-result", nonce: message.nonce, result: {saved:true,path:"C:/exports/compare.mp4"},
   }});
@@ -399,6 +401,52 @@ test("完成任务可用裁剪参考视频打开双屏及划像对比", async ()
   assert.equal(ui.elements.get("exportVideoCompare").textContent, "导出对比视频");
   vm.runInContext('closeVideoCompare()', ui.context);
   assert.equal(ui.elements.get("videoCompareDialog").hidden, true);
+});
+
+test('对比默认超分，切换保留时间与播放状态并将所选版本交给导出', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext(`openVideoCompare({id:'compare-upscaled',request:{depth_id:'depth-test'},
+    result:{video:'/outputs/upscaled.mp4',original_video:'/outputs/original.mp4',upscaled_video:'/outputs/upscaled.mp4'}})`, ui.context);
+  const result = ui.elements.get('videoCompareResult');
+  assert.equal(result.src, 'http://127.0.0.1:7860/outputs/upscaled.mp4');
+  assert.equal(ui.elements.get('videoCompareVariants').hidden, false);
+  assert.equal(ui.elements.get('videoCompareUpscaled')['aria-pressed'], 'true');
+  result.currentTime = 2; result.duration = 6; result.paused = false;
+  let played = 0;
+  result.play = () => { played++; return Promise.resolve(); };
+  ui.elements.get('videoCompareOriginal').listeners.click();
+  assert.equal(result.src, 'http://127.0.0.1:7860/outputs/original.mp4');
+  assert.equal(ui.elements.get('videoCompareOriginal')['aria-pressed'], 'true');
+  result.onloadedmetadata();
+  assert.equal(result.currentTime, 2);
+  assert.equal(ui.elements.get('videoCompareSource').currentTime, 2);
+  assert.equal(played, 1);
+  for (const variant of ['original', 'upscaled']) {
+    if (variant === 'upscaled') ui.elements.get('videoCompareUpscaled').listeners.click();
+    const pending = ui.elements.get('exportVideoCompare').listeners.click();
+    const message = ui.parentMessages.at(-1);
+    assert.equal(message.variant, variant);
+    for (const listener of ui.windowListeners.message) listener({source:ui.parent,
+      data:{type:'clone-export-compare-result',nonce:message.nonce,result:{saved:true,path:'comparison.mp4'}}});
+    await pending;
+  }
+  vm.runInContext('closeVideoCompare()', ui.context);
+  assert.equal(result.onloadedmetadata, null);
+});
+
+test('云端补生成超分对比使用超分URL，重新打开恢复默认超分', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext(`cloudJobs=[{id:'cloud-compare',kind:'generate',cloud:true,request:{depth_id:'depth-test'},
+    result:{video:'https://example.com/original.mp4',original_video:'https://example.com/original.mp4'}}];
+    upscaleStates.set('cloud-compare',{status:'done',url:'asset://localhost/upscaled.mp4'});
+    openVideoCompare(generationJobs()[0]);`, ui.context);
+  assert.equal(ui.elements.get('videoCompareResult').src, 'asset://localhost/upscaled.mp4');
+  ui.elements.get('videoCompareOriginal').listeners.click();
+  assert.equal(ui.elements.get('videoCompareResult').src, 'https://example.com/original.mp4');
+  vm.runInContext('openVideoCompare(generationJobs()[0])', ui.context);
+  assert.equal(ui.elements.get('videoCompareResult').src, 'asset://localhost/upscaled.mp4');
 });
 
 test("模型设置从服务恢复，保存后提交任务使用独立Base快照", async () => {

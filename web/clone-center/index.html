@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-sidebar-fit-20261014-v1" />
+    <link rel="stylesheet" href="style.css?v=clone-compare-upscale-20261014-v1" />
   </head>
   <body data-clone-mobile-view="flow">
     <header class="titlebar" hidden>
@@ -453,11 +453,15 @@
           <button type="button" data-compare-mode="split" class="active">双屏联动</button>
           <button type="button" data-compare-mode="wipe">划像对比</button>
         </div>
+        <div id="videoCompareVariants" class="video-compare-modes video-compare-variants" role="group" aria-label="对比视频版本" hidden>
+          <button id="videoCompareOriginal" type="button" aria-pressed="false">未超分</button>
+          <button id="videoCompareUpscaled" type="button" aria-pressed="true">超分</button>
+        </div>
         <button id="closeVideoCompare" type="button" class="quiet" aria-label="关闭视频对比">关闭</button>
       </div>
       <div id="videoCompareStage" class="video-compare-stage">
         <div class="video-compare-pane source"><video id="videoCompareSource" preload="metadata" playsinline></video><span>原视频</span></div>
-        <div class="video-compare-pane result"><video id="videoCompareResult" preload="metadata" playsinline></video><span>生成视频</span></div>
+        <div class="video-compare-pane result"><video id="videoCompareResult" preload="metadata" playsinline></video><span id="videoCompareResultLabel">生成视频</span></div>
         <div id="videoCompareDivider" class="video-compare-divider" hidden aria-hidden="true"><span>‹ ›</span></div>
         <input id="videoCompareWipe" class="video-compare-wipe" type="range" min="0" max="100" value="50" aria-label="划像分割位置" hidden />
         <button id="exportVideoCompare" class="video-compare-export" type="button">导出对比视频</button>
@@ -499,6 +503,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-auto-upscale-20261014-v1"></script>
+    <script type="module" src="app.js?v=clone-compare-upscale-20261014-v1"></script>
   </body>
 </html>

@@ -385,8 +385,7 @@ function update() {
   if (region) $('goalHint').textContent = '人物图提供目标外观；所选时间段与范围决定替换哪个演员。';
   if (lightweight) $('goalHint').textContent = '原视频 + 人物图 + 提示词直接生成；无需深度、跟踪或视觉解析。';
   const cloud = isCloudEngine();
-  $('upscale').disabled = lightweight;
-  if (lightweight) $('upscale').checked = false;
+  $('upscale').disabled = cloud;
   $('lightweightPromptPreview').hidden = !lightweight;
   $('pipeVlm').textContent = lightweight ? '提示词绑定' : '人物解析';
   $('useRecommended').hidden = !sourceReference;
@@ -401,7 +400,7 @@ function update() {
       : cloud ? '提取当前区间的深度作为云端结构参考；云端无本地逐帧控制，动作仍可能变化。'
         : '原片用于解析场景与动作；生成器只接收人物图和独立深度控制，避免源人物身份泄漏。';
   if (region) $('referenceModeHint').textContent = '按切镜拆段，在每段首帧紧贴目标演员画框；不替换未选镜头中的观众。当前只支持一个目标演员。';
-  if (lightweight) $('referenceModeHint').textContent = '跳过辅助模型与超分；多人时手工配置人数及起始位置。正面、侧面、背面或多视图放在同一人物槽位。';
+  if (lightweight) $('referenceModeHint').textContent = '跳过深度、跟踪与人物解析；本地生成后可选 2× 超分。多人时手工配置人数及起始位置，正面、侧面、背面或多视图放在同一人物槽位。';
   $('pipeDepth').textContent = referenceMode() === 'source_video'
     ? '原视频参考' : referenceMode() === 'depth_video' ? '深度直用' : '深度提取';
   if (region) $('pipeDepth').textContent = '演员区域';

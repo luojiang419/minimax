@@ -404,7 +404,7 @@ class CloneContractTests(unittest.TestCase):
         (self.manager.folder(self.asset) / "image.png").write_bytes(b"image")
         request = {
             "reference_mode": "prompt_video", "source_id": source, "start": 1, "end": 5,
-            "generation_goal": "replace", "auto_prompt": True, "upscale": True,
+            "generation_goal": "replace", "auto_prompt": True, "upscale": False,
             "analysis_id": "nonexistent", "depth_id": "nonexistent", "region_id": "nonexistent",
             "people": [
                 {"track_id": 1, "position": "left", "images": [self.asset, self.asset]},
@@ -456,9 +456,71 @@ class CloneContractTests(unittest.TestCase):
             retry = self.manager.submit("generate", {"retry_of": task["id"], "upscale": True})
             self.manager.run(retry["id"])
             self.assertEqual(self.manager.jobs.create.call_args.args[0]["prompt"], submitted["prompt"])
-            self.assertFalse(self.manager.get(retry["id"])["request"]["upscale"])
+            self.assertTrue(self.manager.get(retry["id"])["request"]["upscale"])
+            self.assertFalse(prepare.call_args.kwargs["qwen"])
+            self.assertTrue(prepare.call_args.kwargs["upscale"])
             with self.assertRaisesRegex(ValueError, "无需人数解析"):
                 self.manager.submit("analyze", request)
+
+    def test_lightweight_upscale_runs_only_after_h3_completion(self):
+        source = "d" * 32
+        folder = self.manager.folder(source)
+        folder.mkdir()
+        (folder / "source.mp4").write_bytes(b"video")
+        (folder / "asset.json").write_text(json.dumps({
+            "id": source, "kind": "video", "file": "source.mp4", "duration": 4,
+            "width": 512, "height": 384, "rotation": 0,
+        }))
+        (self.manager.folder(self.asset) / "image.png").write_bytes(b"image")
+        output_dir = self.root / "outputs"
+        output_dir.mkdir()
+        self.manager.jobs.create.return_value = Mock(id="h3-completed")
+        self.manager.jobs.get.return_value = Mock(
+            status="done", message="done", progress=100, output="/outputs/raw.mp4",
+        )
+        worker_commands = []
+
+        def fake_command(_task_id, command, _env=None):
+            if "clone_worker.py" in " ".join(command):
+                self.assertEqual(command[-2], "upscale")
+                self.manager.jobs.get.assert_called_with("h3-completed")
+                args = json.loads(Path(command[-1]).read_text())
+                self.assertTrue(Path(args["source"]).is_file())
+                Path(args["output"]).write_bytes(b"upscaled")
+                worker_commands.append(command)
+                return {"device": "cuda"}
+            self.assertNotIn("clone_region_worker.py", " ".join(command))
+            output = Path(command[-1])
+            if output.suffix == ".mp4":
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(b"video")
+            return {}
+
+        with patch.object(self.manager.executor, "submit"), \
+             patch.object(self.manager, "run_command", side_effect=fake_command), \
+             patch.object(self.manager, "gpu_work", side_effect=lambda _, fn: fn()), \
+             patch("app.clone_center.COMFY_INPUT_DIR", self.root / "input"), \
+             patch("app.clone_center.WEB_OUTPUT_DIR", output_dir), \
+             patch("app.clone_center.prepare_auxiliary") as prepare, \
+             patch("app.clone_control_runtime.prepare_control") as prepare_control:
+            for enabled in (False, True):
+                with self.subTest(upscale=enabled):
+                    task = self.manager.submit("generate", {
+                        "reference_mode": "prompt_video", "source_id": source,
+                        "start": 0, "end": 4, "people": self.payload["people"],
+                        "upscale": enabled,
+                    })
+                    self.manager.run(task["id"])
+                    completed = self.manager.get(task["id"])
+                    self.assertEqual(completed["status"], "done", completed.get("message"))
+                    self.assertEqual(prepare.call_args.kwargs["upscale"], enabled)
+                    self.assertFalse(prepare.call_args.kwargs["qwen"])
+                    self.assertEqual("upscaled_video" in completed["result"], enabled)
+                    if enabled:
+                        self.assertEqual(completed["result"]["upscale_info"], {"device": "cuda"})
+                        self.assertNotEqual(completed["result"]["original_video"], completed["result"]["video"])
+            prepare_control.assert_not_called()
+        self.assertEqual(len(worker_commands), 1)
 
     def test_lightweight_manual_prompt_keeps_six_sections_and_instruction_target(self):
         from app.clone_prompt_compiler import append_lightweight_instruction, compile_lightweight_prompt

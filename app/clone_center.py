@@ -640,7 +640,6 @@ class CloneManager:
         if lightweight:
             p.pop("analysis_id", None)
             p.pop("region_id", None)
-            p["upscale"] = False
         goal = p.get("generation_goal", "reference" if context["mode"] == "source_video" else "replace")
         if goal not in {"replace", "reference"}:
             raise ValueError("克隆目标无效")

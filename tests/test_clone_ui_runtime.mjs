@@ -92,20 +92,20 @@ function boot(settings = {}, storage = new Map()) {
   return { context, elements, depthControls, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
 }
 
-test('新草稿不继承旧原片参考设置；自由参考显式选择后可一键回到人物替换', async () => {
+test('新草稿默认纯提示词；自由参考显式选择后可一键回到人物替换', async () => {
   const ui = boot({reference_mode:'source_video'});
   await new Promise(setImmediate);
   for (const id of ['readyTitle', 'readyDetail', 'cloneContract', 'contractTitle', 'contractDetail']) {
     assert.equal(ui.elements.has(id), false);
   }
-  assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
+  assert.equal(ui.elements.get('referenceMode').value, 'prompt_video');
   const goal = ui.elements.get('generationGoal');
   goal.value = 'reference'; goal.onchange();
   assert.equal(ui.elements.get('referenceMode').value, 'source_video');
   assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'reference');
   assert.equal(ui.elements.get('useRecommended').hidden, false);
   ui.elements.get('useRecommended').onclick();
-  assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
+  assert.equal(ui.elements.get('referenceMode').value, 'prompt_video');
   assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'replace');
   assert.equal(ui.elements.get('useRecommended').hidden, true);
 });
@@ -150,7 +150,7 @@ test('迟到的本地配置不覆盖用户目标；引擎切换保留用户目�
   ui.elements.get('useRecommended').onclick();
   for (const listener of ui.windowListeners.message)
     listener({source:ui.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',referenceType:'source',jobs:[]}});
-  assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
+  assert.equal(ui.elements.get('referenceMode').value, 'prompt_video');
 });
 
 test('演员区域必须准备且确认；修改区间使旧预览失效，云端不允许提交', async () => {
@@ -209,6 +209,8 @@ test('未添加的新画框不能沿用旧遮罩，取消草稿后仍需重新�
 test('深度调参生成新深度任务，后续提交引用新结果并保留生成需求', async () => {
   const ui = boot();
   await new Promise(setImmediate);
+  ui.elements.get('referenceMode').value = 'extracted_depth';
+  ui.elements.get('referenceMode').onchange();
   vm.runInContext("Object.assign(state,{sourceId:'source',depthId:'depth-test',depth:true,mode:'single',duration:8,start:0,end:8,people:[{position:'中间',images:[{id:'image'}]}]}); state.jobs=[{id:'depth-test',kind:'depth',status:'done',request:{controls:{contrast:120}}}]; update()", ui.context);
   ui.elements.get('supplement').value = '保留红色外套';
   ui.elements.get('depthAdjustOpen').onclick();
@@ -510,7 +512,7 @@ test("正式页面全部 ID 依赖存在，启动完成并启动轮询，参数�
   assert.equal(button["aria-expanded"], "true");
   button.listeners.click();
   assert.equal(ui.elements.get("generationParameters").hidden, true);
-  assert.equal(ui.elements.get("upscale").checked, true);
+  assert.equal(ui.elements.get("upscale").checked, false);
   assert.equal(ui.elements.get("personMask").checked, false);
   assert.equal(typeof ui.elements.get("personMask").onchange, "function");
 });
@@ -537,6 +539,8 @@ test("优云引擎同步任务队列并锁定生成参数", async () => {
 test("云端同步不静默更改目标，深度模式要求背景图片和场景说明", async () => {
   const ui = boot();
   await new Promise(setImmediate);
+  ui.elements.get('referenceMode').value = 'extracted_depth';
+  ui.elements.get('referenceMode').onchange();
   const send = referenceType => {
     for (const listener of ui.windowListeners.message) listener({source:ui.parent,data:{
       type:'cloud-h3-state',engine:'compshare_h3',referenceType,jobs:[],

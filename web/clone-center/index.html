@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-lightweight-20261013-v1" />
+    <link rel="stylesheet" href="style.css?v=clone-layout-20261014-v1" />
   </head>
   <body data-clone-mobile-view="flow">
     <header class="titlebar" hidden>
@@ -65,13 +65,13 @@
               <span class="num">3</span><strong>选择参考方式</strong>
             </div>
             <label class="field">视频参考方式<select id="referenceMode">
-                <option value="extracted_depth">自动深度复刻（推荐 · 替换人物）</option>
-                <option value="prompt_video">纯提示词轻量克隆</option>
+                <option value="prompt_video" selected>纯提示词轻量克隆（默认）</option>
+                <option value="extracted_depth">自动深度复刻（替换人物）</option>
                 <option value="depth_video">已有深度视频（结构参考）</option>
                 <option value="source_video">自由原片参考（人物 / 动作可能变化）</option>
                 <option value="region_video">指定演员区域替换（本地 · 实验）</option>
               </select></label>
-            <small id="referenceModeHint">从当前视频提取深度，动作与空间结构控制最强。</small>
+            <small id="referenceModeHint">原视频、人物图与提示词直接生成，无需提取深度。</small>
             <section id="regionOptions" hidden>
               <p>仅替换一个演员。每段以选中区间起点为0秒，按镜头填写；每次切镜单独添加一段，观众等未选镜头保留原片。</p>
               <div class="region-times">
@@ -490,6 +490,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-lightweight-20261013-v1"></script>
+    <script type="module" src="app.js?v=clone-layout-20261014-v1"></script>
   </body>
 </html>

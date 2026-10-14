@@ -79,11 +79,11 @@ def test_upload_goal_and_submission_contract():
             page.route("**/api/clone/**", api)
             page.goto(f"http://127.0.0.1:{server.server_port}/clone-center/")
             expect(page.locator("#generationGoal")).to_have_value("replace")
-            expect(page.locator("#referenceMode")).to_have_value("extracted_depth")
+            expect(page.locator("#referenceMode")).to_have_value("prompt_video")
             page.locator("#videoFile").set_input_files(str(video))
             page.locator("#single").click()
             page.locator("#imageFiles").set_input_files(str(multiview))
-            expect(page.locator("#generate")).to_be_disabled()
+            expect(page.locator("#generate")).to_be_enabled()
             expect(page.locator("[data-image-slot]")).to_have_count(1)
             page.locator("#generationGoal").select_option("reference")
             expect(page.locator("#useRecommended")).to_be_visible()
@@ -94,6 +94,9 @@ def test_upload_goal_and_submission_contract():
             assert submissions[-1]["reference_mode"] == "source_video"
             assert submissions[-1]["people"][0]["images"] == ["multiview"]
             page.locator("#useRecommended").click()
+            expect(page.locator("#referenceMode")).to_have_value("prompt_video")
+            expect(page.locator("#generate")).to_be_enabled()
+            page.locator("#referenceMode").select_option("extracted_depth")
             expect(page.locator("#referenceMode")).to_have_value("extracted_depth")
             expect(page.locator("#generate")).to_be_disabled()
             page.locator("#extract").click()

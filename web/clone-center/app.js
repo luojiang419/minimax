@@ -1035,7 +1035,7 @@ $('regionPrepare').onclick = async () => {
   } catch(error) {if (epoch === state.epoch) {state.busy=false;update();toast(error.message);}}
 };
 $('generationGoal').onchange = () => {
-  $('referenceMode').value = $('generationGoal').value === 'reference' ? 'source_video' : 'extracted_depth';
+  $('referenceMode').value = $('generationGoal').value === 'reference' ? 'source_video' : 'prompt_video';
   $('referenceMode').onchange();
 };
 $('useRecommended').onclick = () => {
@@ -2161,8 +2161,8 @@ $("parametersToggle").addEventListener("click", () => {
       ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
     );
     $("depthMode").value = config.settings.depth_mode;
-    // 新草稿始终从人物替换开始；只在编辑历史任务或本页明确选择后沿用模式。
-    if (!referenceModeExplicit) $('referenceMode').value = 'extracted_depth';
+    // 新草稿默认纯提示词轻量克隆；编辑历史任务或本页明确选择后沿用原模式。
+    if (!referenceModeExplicit) $('referenceMode').value = 'prompt_video';
     state.depthModel = config.settings.depth_model || "small";
     state.depthModels = config.depth_models || [];
     $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;

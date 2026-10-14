@@ -94,6 +94,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             page.route("**/api/clone/**", clone_api)
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
+            frame.locator("#referenceMode").select_option("extracted_depth")
             frame.locator("#cloudDepthOptions").wait_for(state="visible")
             frame.locator("#parametersToggle").click()
             frame.locator("#cloudResolution").select_option("2K")
@@ -164,6 +165,7 @@ def test_asset_images_drop_on_whole_person_panel_and_background_area():
             page.route("**/api/clone/**", clone_api)
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
+            frame.locator("#referenceMode").select_option("extracted_depth")
             frame.locator("#cloudDepthOptions").wait_for(state="visible")
             frame.locator("#personCount").evaluate("""select => {
               select.value = '2';
@@ -210,6 +212,7 @@ def test_depth_adjust_dialog_and_fixed_settings_button():
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             page.locator("iframe").evaluate("frame => frame.style.height = '500px'")
             frame = page.frame_locator("iframe")
+            frame.locator("#referenceMode").select_option("extracted_depth")
             frame.locator("#extract").evaluate("""button => {
               Object.assign(window.__cloneTestState, {sourceId:'source',depthId:'depth',depth:true,
                 mode:'single',duration:8,start:0,end:8,

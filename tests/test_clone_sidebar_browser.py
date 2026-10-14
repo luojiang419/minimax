@@ -98,6 +98,15 @@ def test_sidebar_fits_without_scrolling():
                     expect(frame.locator('#lightweightPromptDialog')).to_be_visible()
                     frame.locator('#lightweightPromptClose').click()
                     expect(frame.locator('#lightweightPromptDialog')).not_to_be_visible()
+                    if width > 700:
+                        frame.locator('#queueToggle').click()
+                        queue_case = frame.evaluate('''()=>{
+                          const panel=document.querySelector('.assetsarea'),content=document.querySelector('.assetscontent'),r=panel.getBoundingClientRect();
+                          return {scroll:content.scrollHeight>content.clientHeight+1,top:r.top,bottom:r.bottom,height:innerHeight};
+                        }''')
+                        assert not queue_case['scroll'] and queue_case['top']>=0 and queue_case['bottom']<=queue_case['height']+1, (width,height,embedded,queue_case)
+                        evidence.append({'embedded':embedded,'width':width,'height':height,'queueExpanded':True,**queue_case})
+                        frame.locator('#queueToggle').click()
             # 专业场景独立弹窗仍保留背景图片、说明字段和生成校验。
             frame.locator('#referenceMode').select_option('extracted_depth')
             frame.evaluate("window.dispatchEvent(new MessageEvent('message',{source:window.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',referenceType:'depth',jobs:[]}}))")

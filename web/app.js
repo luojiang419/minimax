@@ -641,12 +641,17 @@ function classifyGenerationStage(data) {
 
   const key = data.id || followedJobId || "pending-submission";
   const previous = generationStageMemory.get(key) ?? 0;
-  result.index = Math.max(previous, result.index);
+  const measuredStage = {sample: 3, decode: 4, save: 5}[data.sampling_timing?.stage];
+  result.index = measuredStage ?? Math.max(previous, result.index);
   generationStageMemory.set(key, result.index);
   return result;
 }
 
 function actualGenerationProgress(data, stageIndex) {
+  const timing = data.sampling_timing;
+  if (stageIndex === 3 && timing?.stage === 'sample' && timing.total_steps > 0) {
+    return Math.round(100 * timing.completed_steps / timing.total_steps);
+  }
   const value = Number(data.progress);
   const message = String(data.message || "");
   const appliesToStage = stageIndex === 3 || stageIndex === 1 && /补齐|下载|权重/.test(message);
@@ -654,6 +659,8 @@ function actualGenerationProgress(data, stageIndex) {
 }
 
 function renderGenerationProgress(data) {
+  generationEtaJob = data;
+  globalThis.GenerationEta.render(document.querySelector('#generationEta'), data);
   const state = classifyGenerationStage(data);
   const stage = GENERATION_STAGES[state.index];
   const runText = formatSeconds(data.run_seconds);
@@ -703,6 +710,7 @@ function showWaitingState(data) {
 }
 
 function hideWaitingState() {
+  generationEtaJob = null;
   waitingState.hidden = true;
   stopWaitHints();
 }
@@ -780,12 +788,14 @@ function updateJobTimer(data) {
   timerText.textContent = "等待生成中";
 }
 
+let generationEtaJob = null;
 function startTimer(startedAt) {
   if (activeTimer) clearInterval(activeTimer);
   const start = Number(startedAt) * 1000;
   const render = () => {
     const elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000));
     timerText.textContent = `生成耗时 ${formatDuration(elapsed)}`;
+    globalThis.GenerationEta.render(document.querySelector('#generationEta'), generationEtaJob);
   };
   render();
   activeTimer = setInterval(render, 1000);

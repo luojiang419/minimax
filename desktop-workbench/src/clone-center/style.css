@@ -657,8 +657,9 @@ progress::-webkit-progress-value {
   font-size: 9px;
 }
 .pipeline .done {
-  color: var(--green);
+  color: color-mix(in srgb,var(--green) 60%,var(--muted));
 }
+.pipeline .is-active { color:var(--green); font-weight:500; }
 .assetsarea {
   border-left: 1px solid var(--line);
   background: #1c1d1d;
@@ -1402,6 +1403,18 @@ pre {
   pointer-events: none;
   text-align: center;
 }
+.generation-eta { display:flex; justify-content:center; align-items:baseline; gap:8px; flex-wrap:wrap; margin:9px 0 0; }
+.generation-eta[hidden] { display:none; }
+.generation-eta strong { font-size:13px; font-weight:500; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.generation-eta span { color:var(--muted); font-size:10px; line-height:1.5; }
+.generation-eta [data-eta-clock]::before { content:'·'; margin-right:8px; }
+.generation-eta-meta { display:none; color:var(--muted); font-size:10px; font-variant-numeric:tabular-nums; }
+.processing.has-generation-eta #progressTitle,
+.processing.has-generation-eta #progressDetail { display:none; }
+.processing.has-generation-eta .pipeline { margin-top:10px; }
+.processing.has-generation-eta .generation-eta-meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.processing.has-generation-eta .processhead { gap:0; }
+@media(max-width:450px) { .generation-eta strong { font-size:12px; } }
 .viewport .processhead {
   flex-direction: column-reverse;
   align-items: center;

@@ -304,6 +304,8 @@ class ComfyClient:
         expected_nsfw_profile: str | None = None,
         on_submitted: Callable[[str], None] | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_timing: Callable[[dict], None] | None = None,
+        tail_seconds: float | None = None,
     ) -> Path:
         if expected_nsfw_enabled and expected_nsfw_profile is None:
             expected_nsfw_profile = AFTERMIDNIGHT_PROFILE
@@ -370,9 +372,12 @@ class ComfyClient:
         started_at = time.time()
         client_id = str(uuid.uuid4())
         observer = None
-        if on_progress is not None:
+        if on_progress is not None or on_timing is not None:
             from .comfy_progress import ProgressObserver
-            observer = ProgressObserver(self.base_url.replace("http", "ws", 1) + "/ws?clientId=" + client_id, on_progress)
+            observer = ProgressObserver(
+                self.base_url.replace("http", "ws", 1) + "/ws?clientId=" + client_id,
+                on_progress or (lambda *_: None), on_timing=on_timing, tail_seconds=tail_seconds,
+            )
         try:
             payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
             response = self._post_json("/prompt", payload)

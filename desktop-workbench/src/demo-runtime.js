@@ -1,4 +1,5 @@
 import { AssetPicker, appendAssetFiles } from "./assets.js";
+import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
@@ -589,6 +590,10 @@ function setPreview(title, message, progress = 0, options = {}) {
   qs(".preview-copy").hidden = false;
   const preview = qs(".preview");
   const loading = Boolean(options.loading);
+  runtime.previewEtaJob = loading ? options.job || null : null;
+  globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);
+  qs('.preview-copy').classList.toggle('has-generation-eta', !qs('.generation-eta').hidden);
+  globalThis.GenerationEta.renderPipeline(qs('.preview-generation-stages'), options.job);
   preview.classList.toggle("is-loading", loading);
   preview.classList.remove("is-welcome");
   qs(".preview-copy").classList.toggle("is-loading", loading);
@@ -602,6 +607,13 @@ function setPreview(title, message, progress = 0, options = {}) {
   tip.hidden = !loading;
   tip.textContent = loading ? options.tip || currentH3Tip(`${title}${message || ""}`) : "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
+  const timing = runtime.previewEtaJob?.sampling_timing;
+  qs('.preview-sampling-label').textContent = timing?.stage === 'sample'
+    ? `${Math.round(progress)}%`
+    : timing?.stage === 'decode' || timing?.stage === 'save' ? '处理中' : '';
+  if (timing && loading) {
+    qs('.preview-title').textContent = timing.stage === 'decode' ? '正在解码音画' : timing.stage === 'save' ? '正在合成保存' : '视频生成';
+  }
 }
 
 function fitCenterPreview() {
@@ -1235,8 +1247,8 @@ function showTaskInPreview(job) {
     setPreview(
       job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
       job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
-      0,
-      { loading, jobId: job.id }
+      job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
+      { loading, jobId: job.id, job }
     );
   }
 }
@@ -2926,6 +2938,11 @@ setInterval(() => {
   tip.textContent = currentH3Tip(qs(".preview-title").textContent);
 }, 5200);
 setInterval(() => { if (!document.hidden && runtime.page === 'overview') renderCurrentTaskTimer(); }, 1000);
+setInterval(() => {
+  if (!document.hidden && runtime.page === 'workbench' && !qs('.preview-copy').hidden) {
+    globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);
+  }
+}, 1000);
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
 async function downloadWork(work) {
   if (work.cloud) {

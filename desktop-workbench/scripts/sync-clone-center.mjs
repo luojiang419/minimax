@@ -8,3 +8,4 @@ const target = resolve(here, "../src/clone-center");
 
 mkdirSync(target, { recursive: true });
 cpSync(source, target, { recursive: true, force: true });
+cpSync(resolve(here, '../../web/generation-eta.js'), resolve(here, '../src/generation-eta.js'));

@@ -1,4 +1,5 @@
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
+import '../generation-eta.js';
 
 const $ = (id) => document.getElementById(id);
 const cloneMobileViewButtons = document.querySelectorAll("[data-clone-mobile-target]");
@@ -30,6 +31,7 @@ cloneMobileViewButtons.forEach((button) => {
 
 const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
 function setQueueExpanded(expanded, persist = false) {
+  const wasExpanded = !$("queuePanel").hidden;
   $("queuePanel").hidden = !expanded;
   $("cloneLayout").classList.toggle("queue-collapsed", !expanded);
   $("queueToggle").setAttribute("aria-expanded", String(expanded));
@@ -38,7 +40,7 @@ function setQueueExpanded(expanded, persist = false) {
     savedQueueExpanded = expanded;
     try { localStorage.setItem(QUEUE_PANEL_KEY, String(expanded)); } catch { /* 隐私模式仍可在当前页面操作 */ }
   }
-  if (expanded && isCloneMobileLayout()) setCloneMobileView("queue");
+  if (expanded && !wasExpanded && isCloneMobileLayout()) setCloneMobileView("queue");
 }
 let savedQueueExpanded = null;
 try {
@@ -318,7 +320,8 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("toast").hidden = true), 3600);
 }
-function progress(title, detail, value) {
+let progressEtaJob = null;
+function progress(title, detail, value, job = null) {
   const percent = Number.isFinite(Number(value))
     ? Math.max(0, Math.min(100, Number(value)))
     : 0;
@@ -326,6 +329,18 @@ function progress(title, detail, value) {
   $("progressDetail").textContent = detail;
   $("percent").textContent = `${Math.round(percent)}%`;
   $("progress").value = percent;
+  const timing = job?.sampling_timing;
+  if (timing?.stage === 'sample' && timing.total_steps > 0) {
+    $('percent').textContent = `${Math.round(100 * timing.completed_steps / timing.total_steps)}%`;
+    $('progress').value = 100 * timing.completed_steps / timing.total_steps;
+  } else if (timing && ['decode', 'save'].includes(timing.stage)) {
+    $('percent').textContent = '处理中';
+    $('progress').value = 100;
+  }
+  progressEtaJob = job;
+  globalThis.GenerationEta.render($('generationEta'), job);
+  globalThis.GenerationEta.renderPipeline(document.querySelector('.pipeline'), job);
+  processing.classList.toggle('has-generation-eta', !$('generationEta').hidden);
 }
 function taskDetail(task) {
   const message = String(task.message || "").trim();
@@ -1668,7 +1683,9 @@ $("generate").onclick = async () => {
 let queueLayoutSignature = "";
 const queueCards = new Map();
 function generationPhaseLabel(job) {
-  return job.phase === 'alignment' ? '镜头时间校正' : job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "H3 视频生成";
+  if (job.phase === 'h3' && job.sampling_timing?.stage === 'decode') return '正在解码音画';
+  if (job.phase === 'h3' && job.sampling_timing?.stage === 'save') return '正在合成保存';
+  return job.phase === 'alignment' ? '镜头时间校正' : job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "视频生成";
 }
 function showRunningJob(job) {
   state.selectedJobId = job.id;
@@ -1678,12 +1695,14 @@ function showRunningJob(job) {
     generationPhaseLabel(job),
     taskDetail(job),
     job.percent,
+    job,
   );
   processing.hidden = false;
   processing.classList.toggle('cloud-active', Boolean(job.cloud));
   renderQueue();
 }
 setInterval(() => {
+  if (!processing.hidden) globalThis.GenerationEta.render($('generationEta'), progressEtaJob);
   if (processing.hidden || !processing.classList.contains('cloud-active')) return;
   const selected = cloudJobs.find(job => job.id === state.selectedJobId);
   if (selected && ['queued', 'running'].includes(selected.status)) $('progressDetail').textContent = taskDetail(selected);
@@ -2040,6 +2059,7 @@ async function poll() {
         task.kind === "depth" ? "深度视频提取" : task.kind === 'region' ? '演员遮罩准备' : "Qwen 人物解析",
         taskDetail(task),
         task.percent,
+        task,
       );
       processing.hidden = false;
       if (["done", "error", "canceled"].includes(task.status)) {
@@ -2098,12 +2118,13 @@ async function poll() {
       );
       const selectedCloud = cloudJobs.find(j => j.id === state.selectedJobId && ['queued', 'running'].includes(j.status));
       if (selectedCloud && processing.classList.contains('cloud-active')) {
-        progress(generationPhaseLabel(selectedCloud), taskDetail(selectedCloud), selectedCloud.percent);
+        progress(generationPhaseLabel(selectedCloud), taskDetail(selectedCloud), selectedCloud.percent, selectedCloud);
         processing.hidden = false;
       } else if (job) {
         progress(
           generationPhaseLabel(job),
           taskDetail(job), job.percent,
+          job,
         );
         processing.hidden = false;
       } else {

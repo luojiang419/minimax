@@ -1269,6 +1269,27 @@
       overflow: hidden;
       background: var(--mm-field);
     }
+    #minimax-plan .generation-eta[hidden] { display:none; }
+    #minimax-plan .generation-eta { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap; width:100%; padding:5px 0 0; }
+    #minimax-plan .generation-eta [data-eta-remaining] { color:var(--mm-text); font-size:13px; font-weight:500; line-height:1.4; font-variant-numeric:tabular-nums; }
+    #minimax-plan .generation-eta [data-eta-clock],
+    #minimax-plan .generation-eta [data-eta-evidence] { color:var(--mm-muted); font-size:10px; line-height:1.5; overflow-wrap:anywhere; }
+    #minimax-plan .generation-eta [data-eta-clock]::before { content:'·'; margin-right:8px; }
+    #minimax-plan .generation-eta-meta { display:none; color:var(--mm-muted); font-size:10px; font-variant-numeric:tabular-nums; }
+    #minimax-plan .preview-generation-stages { display:none; color:var(--mm-faint); font-size:9px; }
+    #minimax-plan .preview-copy.is-loading .preview-generation-stages { display:flex; grid-column:2; justify-content:space-between; gap:5px; width:100%; order:5; margin-top:8px; }
+    #minimax-plan .preview-generation-stages .done { color:color-mix(in srgb,var(--mm-green) 60%,var(--mm-muted)); }
+    #minimax-plan .preview-generation-stages .is-active { color:var(--mm-green); font-weight:500; }
+    #minimax-plan .preview-sampling-label { display:none; color:var(--mm-green); font-size:26px; font-variant-numeric:tabular-nums; line-height:1.1; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:min(360px,90%); padding:14px 16px; text-align:center; background:color-mix(in srgb,var(--mm-surface) 94%,transparent); border:1px solid var(--mm-line); border-radius:6px; box-shadow:0 8px 28px #0005; backdrop-filter:blur(8px); }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-spinner { display:none; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-progress { display:block; width:100%; order:3; margin:7px 0; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-sampling-label { display:block; order:0; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-title { display:none; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .generation-eta { order:2; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-message { display:none; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .generation-eta-meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; order:4; }
+    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-tip { display:none; }
     #minimax-plan .preview-progress i {
       display: block;
       width: 0;
@@ -2798,8 +2819,16 @@
               <span class="play">▶</span><span class="preview-spinner" aria-hidden="true"></span
               ><strong class="preview-title">Minimax H3 导演工作台</strong
               ><span class="preview-message">开始创造你的想法</span>
+              <div class="generation-eta" hidden>
+                <strong data-eta-remaining aria-live="polite" aria-atomic="true"></strong>
+                <span data-eta-clock></span>
+                <small data-eta-evidence hidden></small>
+              </div>
+              <span class="preview-sampling-label"></span>
               <span class="preview-tip" hidden></span>
               <div class="preview-progress"><i></i></div>
+              <div class="generation-eta-meta"><span data-eta-stage></span><span data-eta-elapsed></span></div>
+              <div class="preview-generation-stages" aria-label="生成阶段"><span data-pipeline-step="0">模型准备</span><span data-pipeline-step="1">素材理解</span><span data-pipeline-step="2">视频生成</span><span data-pipeline-step="3">解码保存</span></div>
             </div>
               <div class="canvas-status">
               <span class="preview-spec">输出规格读取中</span
@@ -3669,7 +3698,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=0.4.116-compare-upscale"></script>
+  <script type="module" src="./demo-runtime.js?v=20261014-sampling-eta"></script>
   <script type="module" src="./updater-ui.js?v=0.4.116"></script>
 </div>
 </body></html>

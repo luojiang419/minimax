@@ -3,11 +3,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+test('手机查看生成窗口时自动轮询不跳回已展开的任务页', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("window.matchMedia = () => ({matches:true}); state.jobs = [{id:'running',kind:'generate',status:'running',percent:50,request:{}}]; renderQueue(); setCloneMobileView('workspace',false); renderQueue();", ui.context);
+  assert.equal(vm.runInContext('document.body.dataset.cloneMobileView', ui.context), 'workspace');
+});
+
 // 从正式 HTML 构造最小 DOM，完整运行脚本，捕获初始化中断与轮询未启动。
 function boot(settings = {}, storage = new Map()) {
   const html = readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8");
   const sharedPrompt = readFileSync(new URL("../web/clone-center/cloud-source-prompt.js", import.meta.url), "utf8").replace(/^export /gm, '');
-  const script = sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/m, '');
+  const eta = readFileSync(new URL('../web/generation-eta.js', import.meta.url), 'utf8');
+  const script = eta + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
   function element() {
     const classes = new Set();
     return {
@@ -23,7 +31,7 @@ function boot(settings = {}, storage = new Map()) {
         },
         contains(name) { return classes.has(name); },
       },
-      append() {}, replaceChildren() {}, querySelectorAll: () => [],
+      append() {}, replaceChildren() {}, querySelectorAll: () => [], querySelector: () => null,
       getBoundingClientRect() { return {right: 300, bottom: 100, width: 150, height: 120}; },
       addEventListener(name, fn) { this.listeners[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
@@ -53,6 +61,7 @@ function boot(settings = {}, storage = new Map()) {
       })
     : [];
   const overlay = element();
+  overlay.dataset.pipelineKind = 'clone';
   const depthControls = ['far_point','near_point','midtone','contrast','brightness','smooth'].map(name => {
     const input = element();
     input.dataset.depthControl = name;

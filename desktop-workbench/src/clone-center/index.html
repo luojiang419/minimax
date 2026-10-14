@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-compare-upscale-20261014-v1" />
+    <link rel="stylesheet" href="style.css?v=20261014-sampling-eta" />
   </head>
   <body data-clone-mobile-view="flow">
     <header class="titlebar" hidden>
@@ -251,13 +251,19 @@
                   <strong id="progressTitle">等待参考视频</strong
                   ><strong id="percent">0%</strong>
                 </div>
+                <div id="generationEta" class="generation-eta" hidden>
+                  <strong data-eta-remaining></strong>
+                  <span data-eta-clock></span>
+                  <small data-eta-evidence hidden></small>
+                </div>
                 <progress id="progress" max="100" value="0"></progress>
+                <div class="generation-eta-meta"><span data-eta-stage></span><span data-eta-elapsed></span></div>
                 <p id="progressDetail">先选择视频，再决定单人或多人复刻。</p>
-                <div class="pipeline">
-                  <span id="pipeDepth">深度提取</span
-                  ><span id="pipeVlm">人物解析</span
-                  ><span id="pipeH3">H3 生成</span
-                  ><span id="pipeSr">画质提升</span>
+                <div class="pipeline" data-pipeline-kind="clone" aria-label="处理阶段">
+                  <span id="pipeDepth" data-pipeline-step="0">深度提取</span
+                  ><span id="pipeVlm" data-pipeline-step="1">人物解析</span
+                  ><span id="pipeH3" data-pipeline-step="2">视频生成</span
+                  ><span id="pipeSr" data-pipeline-step="3">画质提升</span>
                 </div>
               </div>
             </div>
@@ -503,6 +509,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-compare-upscale-20261014-v1"></script>
+    <script type="module" src="app.js?v=20261014-sampling-eta"></script>
   </body>
 </html>

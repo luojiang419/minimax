@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20261010-clone-mobile" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20261014-sampling-eta" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -124,6 +124,11 @@
             <span class="wait-spinner wait-spinner-large" aria-hidden="true"></span>
             <strong id="stageStatus">等待生成中</strong>
             <section class="generation-progress" aria-label="视频生成进度">
+              <div id="generationEta" class="generation-eta" hidden>
+                <strong data-eta-remaining></strong>
+                <span data-eta-clock></span>
+                <small data-eta-evidence hidden></small>
+              </div>
               <div class="generation-progress-head">
                 <span id="generationPhaseText">步骤 1 / 6</span>
                 <span id="generationPhaseTime">等待开始</span>
@@ -230,6 +235,7 @@
       </div>
     </section>
 
-    <script src="/assets/app.js?v=20261010-clone-mobile"></script>
+    <script src="/assets/generation-eta.js?v=20261014-sampling-eta"></script>
+    <script src="/assets/app.js?v=20261014-sampling-eta"></script>
   </body>
 </html>

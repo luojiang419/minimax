@@ -1328,6 +1328,7 @@ class CloneManager:
                         message=h3.message,
                         percent=getattr(h3, "progress", 0),
                         phase="h3",
+                        sampling_timing=getattr(h3, "sampling_timing", None),
                     )
                     if h3.status == "done":
                         break
@@ -1340,7 +1341,7 @@ class CloneManager:
                 raw = WEB_OUTPUT_DIR / Path(unquote(h3.output)).name
                 trimmed = WEB_OUTPUT_DIR / reserve_video_name(WEB_OUTPUT_DIR)
                 temporary_trimmed = directory / "trimmed.partial.mp4"
-                self.update(id, percent=0, message="正在对齐选定时长")
+                self.update(id, percent=0, sampling_timing=None, message="正在对齐选定时长")
                 self.run_command(
                     id,
                     [

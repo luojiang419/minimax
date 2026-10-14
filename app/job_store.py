@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import math
+import statistics
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -42,6 +44,7 @@ JOB_COLUMNS = (
     "depth_control",
     "control_video",
     "control_strength",
+    "sampling_timing_json",
 )
 
 
@@ -73,6 +76,31 @@ class JobStore:
                 (job_id,),
             ).fetchone()
         return _row_to_job(row) if row else None
+
+    def generation_tail_seconds(self, job: dict) -> float | None:
+        """仅复用同规格、同模型和加速模式的最近成功任务解码保存耗时。"""
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT sampling_timing_json, completed_at FROM jobs
+                   WHERE status='done' AND resolution=? AND duration=? AND steps=? AND mode=?
+                     AND acceleration_mode IS ? AND nsfw_profile IS ? AND depth_control=?
+                   ORDER BY completed_at DESC LIMIT 20""",
+                (job.get("resolution"), job.get("duration"), job.get("steps"), job.get("mode"),
+                 job.get("acceleration_mode"), job.get("nsfw_profile"), int(bool(job.get("depth_control")))),
+            ).fetchall()
+        samples = []
+        for row in rows:
+            timing = json.loads(row["sampling_timing_json"] or "null")
+            if not isinstance(timing, dict) or timing.get("reference_model") != job.get("reference_model", "ref2va"):
+                continue
+            finished = timing.get("sampling_finished_at") if isinstance(timing, dict) else None
+            if isinstance(finished, (int, float)) and row["completed_at"] is not None:
+                duration = row["completed_at"] - finished
+                if math.isfinite(duration) and 0 < duration < 7200:
+                    samples.append(duration)
+                    if len(samples) >= 5:
+                        break
+        return max(15, statistics.median(samples) * 1.15) if len(samples) >= 3 else None
 
     def list(
         self,
@@ -272,6 +300,8 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN user_brief TEXT NOT NULL DEFAULT ''")
             if "prompt_plan_json" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN prompt_plan_json TEXT NOT NULL DEFAULT '{}'")
+            if "sampling_timing_json" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN sampling_timing_json TEXT")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -329,6 +359,7 @@ def _job_values(job: dict, source: str) -> tuple:
         int(bool(job.get("depth_control", False))),
         _optional_text(job.get("control_video")),
         _number(job.get("control_strength"), 1.0),
+        json.dumps(job.get("sampling_timing"), ensure_ascii=False, allow_nan=False),
     )
 
 
@@ -363,6 +394,7 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "depth_control": bool(row["depth_control"]),
         "control_video": row["control_video"],
         "control_strength": row["control_strength"],
+        "sampling_timing": json.loads(row["sampling_timing_json"] or "null"),
     }
 
 

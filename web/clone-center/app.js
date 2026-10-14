@@ -383,25 +383,6 @@ function update() {
   if (region) $('goalHint').textContent = '人物图提供目标外观；所选时间段与范围决定替换哪个演员。';
   if (lightweight) $('goalHint').textContent = '原视频 + 人物图 + 提示词直接生成；无需深度、跟踪或视觉解析。';
   const cloud = isCloudEngine();
-  $('cloneContract').classList.toggle('warning', sourceReference || lightweight || cloud);
-  $('contractTitle').textContent = sourceReference ? '自由参考 · 不保证人物替换'
-    : cloud ? '人物替换 · 云端语义参考' : '人物替换 · 本地深度控制';
-  $('contractDetail').textContent = sourceReference
-    ? '原片演员与目标人物图会同时参与生成，可能保留原演员。需要替换人物并贴合动作，请改用深度方式。'
-    : cloud
-      ? '人物图提供身份，深度视频提供结构，背景图提供场景。云端按语义理解参考，无法逐帧锁定动作；要求更贴合原片可切换本地引擎。'
-      : referenceMode() === 'depth_video'
-        ? '人物图 → 新身份与服装；已上传深度 → 结构控制。请使用真正的深度视频；场景外观需要重新构建，仍需检查脸部与切镜处。'
-        : '人物图 → 新身份与服装；原片 → 场景与动作分析；深度 → 结构控制。源人物彩色画面不进入生成。仍需检查遮挡、脸部与切镜处。';
-  if (region) {
-    $('contractTitle').textContent = '指定演员区域替换 · 本地实验';
-    $('contractDetail').textContent = cloud ? '当前云端不支持演员区域处理，请切回本地引擎。'
-      : 'SAM 2 锁定指定演员，quality 分割补全全身边界；H3 生成人物后只回贴跟踪区域，区域外使用原片并保留原音频。先检查完整绿色预览。';
-  }
-  if (lightweight) {
-    $('contractTitle').textContent = '纯提示词轻量克隆 · 语义替换';
-    $('contractDetail').textContent = '按起始位置绑定目标演员，人物图提供身份与服装；原片与提示词提供动作、切镜、道具和场景。不加载辅助模型，不自动拆多视图。动作、身份与背景可能变化，不保证区域外像素或原音轨不变。';
-  }
   $('upscale').disabled = lightweight;
   if (lightweight) $('upscale').checked = false;
   $('lightweightPromptPreview').hidden = !lightweight;
@@ -496,30 +477,6 @@ function update() {
     !state.busy;
   $("generate").disabled = !ready;
   $("generate").textContent = state.editingJobId ? "重新生成" : lightweight ? "开始轻量克隆" : sourceReference ? "生成自由参考视频" : "开始替换人物";
-  $("readyTitle").textContent = ready
-    ? "一切就绪，开始复刻"
-    : !state.name
-      ? "准备开始你的第一次复刻"
-      : !state.mode
-        ? "选择单人或多人复刻"
-        : !validRange()
-          ? "调整复刻区间"
-        : !referenceReady()
-            ? region ? '先准备并确认演员遮罩' : "先提取选中区间的深度视频"
-          : state.mode === "multi" && !state.analyzed && !lightweight
-            ? "下一步：解析视频人数"
-            : cloudDepthSelected() && !state.backgroundImage
-              ? "上传背景场景图片"
-              : cloudDepthSelected() && personImageCount > 8
-                ? "专业深度模式最多8张人物图"
-              : cloudDepthSelected() && !$('sceneText').value.trim()
-                ? "填写场景与素材说明"
-              : "为每个人物添加参考图";
-  $("readyDetail").textContent = ready
-    ? generationEngine === 'local'
-      ? `${state.people.length} 位人物 · ${length.toFixed(1)} 秒 · ${$("upscale").checked ? "2× 超分" : "原始分辨率"} · ${lightweight ? '纯提示词轻量克隆' : region ? '演员区域与时间校正' : usesDepthReference() ? '深度结构控制' : '原视频参考'} · 可连续点击入队`
-      : `${state.people.length} 位人物 · 优云智算 H3 · ${lightweight ? '纯提示词轻量克隆' : cloudDepthSelected() ? '深度视频专业参考' : '原视频参考'} · ${$('cloudResolution').value} · ${$('cloudRatio').value} · ${$('cloudDuration').value} 秒`
-    : cloud ? '素材将发送至当前云端生成服务' : "本地处理 · 素材仅发送到本机生成服务";
   renderSupplementTargets();
   const supplement = $("supplement").value.trim();
   $("supplementState").textContent = supplement

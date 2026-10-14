@@ -95,12 +95,14 @@ function boot(settings = {}, storage = new Map()) {
 test('新草稿不继承旧原片参考设置；自由参考显式选择后可一键回到人物替换', async () => {
   const ui = boot({reference_mode:'source_video'});
   await new Promise(setImmediate);
+  for (const id of ['readyTitle', 'readyDetail', 'cloneContract', 'contractTitle', 'contractDetail']) {
+    assert.equal(ui.elements.has(id), false);
+  }
   assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
   const goal = ui.elements.get('generationGoal');
   goal.value = 'reference'; goal.onchange();
   assert.equal(ui.elements.get('referenceMode').value, 'source_video');
   assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'reference');
-  assert.match(ui.elements.get('contractTitle').textContent, /不保证人物替换/);
   assert.equal(ui.elements.get('useRecommended').hidden, false);
   ui.elements.get('useRecommended').onclick();
   assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
@@ -121,7 +123,6 @@ test('轻量克隆无需深度或人数解析，支持多人、预览、云端�
   assert.equal(ui.elements.get('upscale').checked, false);
   assert.equal(ui.elements.get('upscale').disabled, true);
   assert.equal(ui.elements.get('controlStrength').disabled, true);
-  assert.match(ui.elements.get('contractDetail').textContent, /不加载辅助模型/);
   assert.match(ui.elements.get('lightweightPromptText').value, /retention_analysis/);
   assert.equal(vm.runInContext('payload().generation_goal', ui.context), 'replace');
   vm.runInContext("chooseMode('multi'); state.people.forEach(p=>p.images=[{id:'person'}]); update()", ui.context);
@@ -140,7 +141,7 @@ test('轻量克隆无需深度或人数解析，支持多人、预览、云端�
   assert.equal(vm.runInContext('payload().analysis_id', ui.context), null);
 });
 
-test('迟到的本地配置不覆盖用户目标；引擎切换只更新真实能力说明', async () => {
+test('迟到的本地配置不覆盖用户目标；引擎切换保留用户目标', async () => {
   const ui = boot({reference_mode:'extracted_depth'});
   ui.elements.get('generationGoal').value = 'reference';
   ui.elements.get('generationGoal').onchange();
@@ -150,8 +151,6 @@ test('迟到的本地配置不覆盖用户目标；引擎切换只更新真实�
   for (const listener of ui.windowListeners.message)
     listener({source:ui.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',referenceType:'source',jobs:[]}});
   assert.equal(ui.elements.get('referenceMode').value, 'extracted_depth');
-  assert.match(ui.elements.get('contractDetail').textContent, /无法逐帧锁定动作/);
-  assert.match(ui.elements.get('readyDetail').textContent, /当前云端生成服务/);
 });
 
 test('演员区域必须准备且确认；修改区间使旧预览失效，云端不允许提交', async () => {
@@ -163,7 +162,6 @@ test('演员区域必须准备且确认；修改区间使旧预览失效，云�
   ui.elements.get('referenceMode').onchange();
   assert.match(readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8"),
     /id="regionFill"><option value="track">/);
-  assert.match(ui.elements.get('contractDetail').textContent,/只回贴跟踪区域/);
   assert.equal(ui.elements.get('generate').disabled,true);
   vm.runInContext("state.regionId='region';state.regions=[{start:0,end:1,box:[.2,.2,.5,.7],fill:'track'}];state.regionStats={missing_frames:0};update()",ui.context);
   assert.equal(ui.elements.get('generate').disabled,true);

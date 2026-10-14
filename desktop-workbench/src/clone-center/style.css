@@ -12,12 +12,6 @@
   --amber: #e8bd72;
 }
 .goal-step { background: #79c99e09; }
-.clone-contract { border: 1px solid #79c99e35; border-radius: 6px; padding: 10px; margin: 10px 0; line-height: 1.6; }
-.clone-contract strong { color: var(--green); }
-.clone-contract p { margin: 5px 0 0; color: var(--muted); }
-.clone-contract.warning { border-color: #e8bd7260; background: #e8bd7209; }
-.clone-contract.warning strong { color: var(--amber); }
-.clone-contract button { margin-top: 8px; width: 100%; }
 .region-times { display: flex; gap: 6px; }
 .region-times label { width: 50%; }
 .region-times input { width: 100%; margin-top: 4px; }

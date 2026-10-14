@@ -34,6 +34,7 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
     return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4';
   }
   if (command === 'aux_runtime_available') return true;
+  if (command === 'get_upscale_settings') return {settings:{engine:'realesrgan',topaz_path:'',topaz_model:'prob-4'},topaz:{ready:false,error:'未安装'},models:[],starlight:{message:'未检测到星光 2.6'}};
   if (command === 'upscale_video') { window.__upscaled=true; window.__upscaleSource=args.sourceFilename; const name=args.sourceFilename.replace(/\\.mp4$/,'-2x.mp4'); return {path:'C:/test/outputs/web/'+name,output:'/outputs/'+name,name}; }
   if (command === 'start_aux_service') {window.__serviceRunning=true; return {status:{running:true,message:'辅助 API 已启动'}};}
   if (command === 'service_status') return {running:window.__serviceRunning,message:window.__serviceRunning ? '辅助 API 已启动' : '本地服务未运行'};

@@ -503,8 +503,10 @@ class CloneContractTests(unittest.TestCase):
              patch("app.clone_center.WEB_OUTPUT_DIR", output_dir), \
              patch("app.clone_center.prepare_auxiliary") as prepare, \
              patch("app.clone_control_runtime.prepare_control") as prepare_control:
-            for enabled in (False, True):
-                with self.subTest(upscale=enabled):
+            for enabled, engine in ((False, 'realesrgan'), (True, 'realesrgan'), (True, 'topaz')):
+                with self.subTest(upscale=enabled, engine=engine), patch('app.clone_center.load_upscale_settings', return_value={
+                    'engine': engine, 'topaz_path': 'D:/Topaz', 'topaz_model': 'prob-4',
+                }):
                     task = self.manager.submit("generate", {
                         "reference_mode": "prompt_video", "source_id": source,
                         "start": 0, "end": 4, "people": self.payload["people"],
@@ -513,14 +515,18 @@ class CloneContractTests(unittest.TestCase):
                     self.manager.run(task["id"])
                     completed = self.manager.get(task["id"])
                     self.assertEqual(completed["status"], "done", completed.get("message"))
-                    self.assertEqual(prepare.call_args.kwargs["upscale"], enabled)
+                    self.assertEqual(prepare.call_args.kwargs["upscale"], enabled and engine == 'realesrgan')
                     self.assertFalse(prepare.call_args.kwargs["qwen"])
                     self.assertEqual("upscaled_video" in completed["result"], enabled)
                     if enabled:
                         self.assertEqual(completed["result"]["upscale_info"], {"device": "cuda"})
                         self.assertNotEqual(completed["result"]["original_video"], completed["result"]["video"])
+                        worker_args = json.loads(Path(worker_commands[-1][-1]).read_text())
+                        self.assertEqual(worker_args['upscale_settings']['engine'], engine)
+                        if engine == 'topaz':
+                            self.assertIn('-topaz-prob-4-2x.mp4', completed['result']['upscaled_video'])
             prepare_control.assert_not_called()
-        self.assertEqual(len(worker_commands), 1)
+        self.assertEqual(len(worker_commands), 2)
 
     def test_lightweight_manual_prompt_keeps_six_sections_and_instruction_target(self):
         from app.clone_prompt_compiler import append_lightweight_instruction, compile_lightweight_prompt

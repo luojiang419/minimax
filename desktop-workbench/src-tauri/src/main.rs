@@ -440,6 +440,23 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
         variant.insert("filename".into(), Value::String(variant_name.clone()));
         metadata_by_filename.entry(variant_name).or_insert(Value::Object(variant));
     }
+    let upscale_records = fs::read_to_string(root.join("config/workbench-upscales.json"))
+        .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.as_array().cloned()).unwrap_or_default();
+    for record in upscale_records {
+        if record["status"] != "done" { continue; }
+        let Some(name) = record["name"].as_str() else { continue };
+        if Path::new(name).file_name().and_then(|part| part.to_str()) != Some(name) { continue; }
+        let Some(source_id) = record["sourceId"].as_str() else { continue };
+        let source = metadata_by_filename.values().find(|value| value["id"].as_str() == Some(source_id));
+        let Some(source) = source else { continue };
+        let mut variant = source.as_object().cloned().unwrap_or_default();
+        variant.insert("id".into(), Value::String(format!("{source_id}:2x")));
+        variant.insert("sourceId".into(), Value::String(source_id.to_string()));
+        variant.insert("isUpscaleVariant".into(), Value::Bool(true));
+        variant.insert("filename".into(), Value::String(name.to_string()));
+        metadata_by_filename.insert(name.to_string(), Value::Object(variant));
+    }
     let query = query.trim().to_lowercase();
     let mut files = Vec::new();
     if let Ok(entries) = fs::read_dir(&output_dir) {
@@ -2007,35 +2024,74 @@ async fn install_aux_runtime(app: AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn get_upscale_settings(path: Option<String>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = project_root()?;
+        let mut args = vec!["--inspect".to_string()];
+        if let Some(path) = path { args.extend(["--path".into(), path]); }
+        run_upscale_command(&root, &args, false)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_upscale_settings(settings: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = project_root()?;
+        run_upscale_command(&root, &["--save-settings".into(), settings.to_string()], false)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn pick_topaz_directory() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok(rfd::FileDialog::new().set_title("选择 Topaz Video 安装目录（包含 ffmpeg.exe）")
+            .pick_folder().map(|path| path.to_string_lossy().into_owned()))
+    }).await.map_err(|e| e.to_string())?
+}
+
+fn run_upscale_command(root: &Path, args: &[String], require_cuda: bool) -> Result<Value, String> {
+    let python = if require_cuda {
+        if !auxiliary_runtime_ready(root) { return Err("请先安装可选辅助运行时".into()); }
+        auxiliary_cuda_python(root).ok_or("辅助 Python 无法执行 CUDA 运算，请检查显卡驱动或重新安装辅助运行时")?
+    } else {
+        auxiliary_python_candidates(root).into_iter().map(|(path, _)| path)
+            .find(|path| path.is_file()).unwrap_or_else(|| PathBuf::from("python"))
+    };
+    let mut command = Command::new(python);
+    let ffmpeg = root.join("runtime/ffmpeg");
+    if ffmpeg.is_dir() {
+        let mut paths = vec![ffmpeg];
+        paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+        command.env("PATH", std::env::join_paths(paths).map_err(|e| e.to_string())?);
+    }
+    command.args(["-m", "app.upscale_task"]).args(args).current_dir(root)
+        .env("PYTHONNOUSERSITE", "1").env("PYTHONUTF8", "1")
+        .stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)] set_no_window(&mut command);
+    let output = command.output().map_err(|e| format!("启动超分组件失败：{e}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("超分组件失败：{}", detail.lines().last().unwrap_or("未知错误")));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    serde_json::from_str(stdout.lines().last().unwrap_or(""))
+        .map_err(|e| format!("超分组件返回数据无效：{e}"))
+}
+
+#[tauri::command]
 async fn upscale_video(source_filename: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = project_root()?;
-        if !auxiliary_runtime_ready(&root) { return Err("请先安装可选辅助运行时".to_string()); }
-        let python = auxiliary_cuda_python(&root).ok_or("辅助 Python 无法执行 CUDA 运算，请检查显卡驱动或重新安装魔塔辅助运行时；超分不会回退到 CPU")?;
         if Path::new(&source_filename).file_name().and_then(|name| name.to_str()) != Some(source_filename.as_str())
             || !source_filename.to_ascii_lowercase().ends_with(".mp4") {
             return Err("视频文件名无效".into());
         }
-        let mut command = Command::new(python);
-        let ffmpeg = root.join("runtime/ffmpeg");
-        if ffmpeg.is_dir() {
-            let mut paths = vec![ffmpeg];
-            paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
-            command.env("PATH", std::env::join_paths(paths).map_err(|e| e.to_string())?);
-        }
-        command.args(["-m", "app.upscale_task", &source_filename]).current_dir(&root)
-            .env("PYTHONNOUSERSITE", "1").stdout(Stdio::piped()).stderr(Stdio::piped());
-        #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
-        let output = command.output().map_err(|e| format!("启动超分任务失败：{e}"))?;
-        if !output.status.success() {
-            let detail = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("超分失败：{}", detail.lines().last().unwrap_or("未知错误")));
-        }
-        let stem = Path::new(&source_filename).file_stem().and_then(|value| value.to_str()).ok_or("视频文件名无效")?;
-        let name = format!("{stem}-2x.mp4");
-        let path = root.join("outputs/web").join(&name);
-        if !path.is_file() { return Err("超分任务未生成视频".into()); }
-        Ok(serde_json::json!({"name":name,"path":path.to_string_lossy(),"output":format!("/outputs/{name}")}))
+        let settings_path = root.join("config/upscale-settings.json");
+        let settings: Value = if settings_path.is_file() {
+            serde_json::from_str(&fs::read_to_string(settings_path).map_err(|e| e.to_string())?)
+                .map_err(|e| format!("超分配置无效：{e}"))?
+        } else { serde_json::json!({"engine":"realesrgan"}) };
+        run_upscale_command(&root, &[source_filename], settings["engine"] != "topaz")
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -2581,6 +2637,9 @@ fn main() {
             aux_runtime_available,
             install_aux_runtime,
             upscale_video,
+            get_upscale_settings,
+            save_upscale_settings,
+            pick_topaz_directory,
             updater::get_update_settings,
             updater::save_update_settings,
             updater::check_workbench_update,

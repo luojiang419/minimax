@@ -35,6 +35,7 @@ from .config import (
 )
 from .h3_workflow import RESOLUTION_PRESETS, duration_to_frame_length
 from .process_lock import InterProcessLock
+from .upscale_settings import load_upscale_settings, upscale_output_suffix
 from .video_names import reserve_video_name
 from .worker_lifetime import WorkerLifetime
 
@@ -1061,9 +1062,10 @@ class CloneManager:
                 paths = []
                 lightweight = context["mode"] == "prompt_video"
                 needs_qwen = not lightweight and (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
+                upscale_settings = load_upscale_settings(ROOT_DIR) if p.get("upscale") else {"engine": "realesrgan"}
                 self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
                 prepare_auxiliary(
-                    ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")), reference=True,
+                    ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")) and upscale_settings["engine"] == "realesrgan", reference=True,
                     comfy_dir=COMFY_DIR,
                     emit=lambda percent, message: self.update(id, percent=percent, message=message),
                     canceled=lambda: self.canceled(id),
@@ -1422,10 +1424,10 @@ class CloneManager:
                         id, phase="upscale", percent=0, message="准备进行2×超分"
                     )
                     src = trimmed
-                    out = trimmed.with_name(f"{trimmed.stem}-2x.mp4")
+                    out = trimmed.with_name(f"{trimmed.stem}{upscale_output_suffix(upscale_settings)}.mp4")
                     args = directory / "upscale.json"
                     args.write_text(
-                        json.dumps({"source": str(src), "output": str(out)}),
+                        json.dumps({"source": str(src), "output": str(out), "upscale_settings": upscale_settings}),
                         encoding="utf-8",
                     )
                     upscale_info = self.gpu_work(

@@ -15,6 +15,8 @@ def test_sequence_is_shared_and_increases_under_concurrency(tmp_path):
     assert reserve_video_name(tmp_path, now=moment) == "本地H3-025-LWai-20260923-220001.mp4"
     (tmp_path / "本地H3-000028-LWai-20260923-220001-2x.mp4").write_bytes(b"upscaled")
     assert reserve_video_name(tmp_path, now=moment) == "本地H3-029-LWai-20260923-220001.mp4"
+    (tmp_path / "本地H3-000035-LWai-20260923-220001-topaz-prob-4-2x.mp4").write_bytes(b"topaz")
+    assert reserve_video_name(tmp_path, now=moment) == "本地H3-036-LWai-20260923-220001.mp4"
 
 
 def test_sequence_expands_after_three_digits(tmp_path):

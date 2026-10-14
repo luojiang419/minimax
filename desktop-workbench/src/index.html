@@ -1748,6 +1748,26 @@
     #minimax-plan .setting:first-of-type {
       border-top: 0;
     }
+    #minimax-plan .setting.topaz-path-row,
+    #minimax-plan .setting.topaz-status-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    #minimax-plan .topaz-controls, #minimax-plan .upscale-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+    #minimax-plan .topaz-controls .topaz-path { flex: 1 1 260px; min-width: 0; height: 34px; padding: 0 9px; border: 1px solid var(--mm-line); border-radius: 5px; color: var(--mm-text); background: var(--mm-field); font-size: 11px; }
+    #minimax-plan .topaz-controls button, #minimax-plan .upscale-actions button { flex: 0 0 auto; white-space: nowrap; }
+    #minimax-plan .upscale-actions small { color: var(--mm-muted); }
+    #minimax-plan [data-setting-pane="upscale"] select { min-width: 0; width: 100%; max-width: 100%; }
+    #minimax-plan [data-setting-pane="upscale"] .settings-pane-head { flex-wrap: wrap; }
+    #minimax-plan [data-setting-pane="upscale"] .settings-pane-head > div { min-width: 0; }
+    #minimax-plan [data-setting-pane="upscale"] small,
+    #minimax-plan [data-setting-pane="upscale"] p,
+    #minimax-plan .upscale-settings-state { overflow-wrap: anywhere; }
+    #minimax-plan .upscale-settings-state { max-width: 100%; white-space: normal; }
+    #minimax-plan [data-page="settings"] { padding-bottom: 120px; scroll-padding-bottom: 120px; }
+    #minimax-plan [data-setting-pane="upscale"] input,
+    #minimax-plan [data-setting-pane="upscale"] select,
+    #minimax-plan [data-setting-pane="upscale"] button { scroll-margin: 16px 0 120px; }
+    @media (max-width: 900px) {
+      #minimax-plan [data-setting-pane="upscale"] .setting { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    }
     #minimax-plan .setting strong {
       display: block;
       font-size: 12px;
@@ -3188,6 +3208,16 @@
             </details>
           </div>
 
+          <div class="settings-pane active" data-setting-pane="upscale">
+            <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机作品超分及本地克隆生成后 2× 超分；算力节点使用节点自身配置</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
+            <section class="settings-section">
+              <div class="setting"><div><strong>超分引擎</strong><small>Real-ESRGAN 使用辅助运行时；Topaz 使用本机安装</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option></select></div>
+              <div class="setting topaz-path-row"><div><strong>Topaz 安装路径</strong><small>选择包含 ffmpeg.exe 的安装目录，或留空自动识别</small></div><div class="topaz-controls"><input class="topaz-path" aria-label="Topaz 安装路径" type="text" placeholder="自动识别本机 Topaz" /><button type="button" class="secondary topaz-pick">选择目录</button><button type="button" class="secondary topaz-detect">检测路径</button><button type="button" class="secondary topaz-auto">自动识别</button></div></div>
+              <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
+              <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
+              <div class="upscale-actions"><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
+            </section>
+          </div>
           <div class="settings-pane active" data-setting-pane="clone"><div class="settings-pane-head"><div><h2>深度视频</h2><p>默认模式、Qwen 人物解析与生成后超分继续在深度视频功能页管理</p></div></div><button type="button" class="open-clone-settings">打开深度视频设置</button></div>
           <div class="settings-pane" data-setting-pane="assistant">
             <div class="settings-pane-head">

@@ -2,6 +2,7 @@ import { AssetPicker, appendAssetFiles } from "./assets.js";
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
+import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
 import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
@@ -10,6 +11,7 @@ const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const invoke = window.__TAURI__.core.invoke;
+const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
   qs('.hero-status p').textContent = runtime.serviceCommandError;
@@ -23,7 +25,7 @@ const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'loc
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
 const SETTINGS_GROUP_PANES = {
-  generation: ['engine', 'performance', 'clone'],
+  generation: ['engine', 'performance', 'upscale', 'clone'],
   connection: ['service'],
   assistant: ['assistant'],
   files: ['storage'],
@@ -41,6 +43,7 @@ function showSettingsGroup(group, target) {
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
+  if (group === 'generation') upscaleSettingsUI.load();
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -305,6 +308,7 @@ function showPage(name) {
     button.setAttribute("aria-pressed", String(active));
   });
   localStorage.setItem("minimax-page", name);
+  if (name === 'settings') upscaleSettingsUI.load();
   if (name === "works" && (Date.now() - runtime.worksLoadedAt > 15000 || !runtime.worksSignature || runtime.worksQuery !== runtime.worksViewQuery || runtime.worksOrder !== runtime.worksViewOrder || runtime.worksSize !== runtime.worksViewSize || runtime.worksTargetOffset !== runtime.worksOffset)) loadWorks().catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
   if (name === "workbench") requestAnimationFrame(fitCenterPreview);
@@ -719,7 +723,8 @@ async function upscaleWork(job) {
       sendCloneState();
       return;
     }
-    if (!(await ensureAuxRuntime())) {
+    const upscaleSettings = await invoke('get_upscale_settings', {path:null});
+    if (upscaleSettings.settings.engine !== 'topaz' && !(await ensureAuxRuntime())) {
       saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
       return;
     }

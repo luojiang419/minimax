@@ -12,6 +12,7 @@ logs/
 outputs/
 **/config/control-panel-settings.json
 config/clone-settings.json
+config/upscale-settings.json
 config/compshare-h3.json
 config/platform-cloud.json
 config/platform-cloud-session.json

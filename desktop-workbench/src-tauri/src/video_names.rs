@@ -33,6 +33,10 @@ pub fn canonical_number(name: &str) -> Option<u64> {
     let (prefix, rest) = name.split_once("-LWai-")?;
     if prefix.is_empty() || !prefix.bytes().all(|ch| ch.is_ascii_digit()) { return None; }
     let rest = rest.strip_suffix("-2x.mp4").or_else(|| rest.strip_suffix(".mp4"))?;
+    let rest = if let Some((timestamp, model)) = rest.split_once("-topaz-") {
+        if !name.ends_with("-2x.mp4") || model.is_empty() || !model.bytes().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-') { return None; }
+        timestamp
+    } else { rest };
     let bytes = rest.as_bytes();
     if bytes.len() != 15 || bytes[8] != b'-' || !bytes[..8].iter().chain(bytes[9..].iter()).all(u8::is_ascii_digit) { return None; }
     prefix.parse().ok()
@@ -74,6 +78,7 @@ mod tests {
         assert_eq!(canonical_number("000020-LWai-20260923-220001-2x.mp4"), Some(20));
         assert_eq!(canonical_number("本地H3-000025-LWai-20260923-220001.mp4"), Some(25));
         assert_eq!(canonical_number("优云H3-000026-LWai-20260923-220001-2x.mp4"), Some(26));
+        assert_eq!(canonical_number("优云H3-000027-LWai-20260923-220001-topaz-prob-4-2x.mp4"), Some(27));
         assert!(reusable_cloud_name("优云H3-000026-LWai-20260923-220001.mp4"));
         assert!(reusable_cloud_name("000020-LWai-20260923-220001.mp4"));
         assert!(!reusable_cloud_name("本地H3-000025-LWai-20260923-220001.mp4"));

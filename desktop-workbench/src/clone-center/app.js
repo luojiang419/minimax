@@ -78,6 +78,7 @@ function syncEngineControls() {
   const cloud = isCloudEngine();
   const usesDepth = ['extracted_depth','depth_video'].includes($('referenceMode')?.value);
   $('cloudDepthOptions').hidden = !cloud || !usesDepth;
+  $('cloudSceneOpen').hidden = !cloud || !usesDepth;
   $('controlStrength').disabled = cloud || !usesDepth;
   if ($('referenceMode').value === 'region_video') $('controlStrength').disabled = true;
   const toggle = $('parametersToggle');
@@ -221,6 +222,7 @@ const state = {
 const positionNames = ["左侧", "中间", "右侧"];
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
 let activeSlot = 0,
+  visiblePerson = 0,
   toastTimer,
   processTimer;
 const fmt = (n) =>
@@ -530,18 +532,23 @@ function makePeople(count) {
 }
 function renderPeople() {
   $("assetCount").textContent = `${state.people.length} 位人物`;
-  $("peopleTools").hidden = !state.people.length;
+  $("peopleTools").hidden = !state.people.length || state.mode === 'single';
   $("personCount").disabled = state.mode === "single";
   $("personCount").value = String(state.people.length || 2);
+  visiblePerson = Math.min(visiblePerson, Math.max(0, state.people.length - 1));
+  $('personPicker').hidden = state.people.length < 2;
+  $('activePerson').replaceChildren(...state.people.map((person, index) =>
+    new Option(`人物 ${index + 1} · ${person.images.length} 张图`, String(index))));
+  $('activePerson').value = String(visiblePerson);
   if (!state.people.length) {
     $("slots").innerHTML =
-      '<div class="slotempty">单人：直接配置人物<br><br>多人：解析完成后生成槽位<br><br>位置以区间起始画面为准</div>';
+      '<div class="slotempty"><strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span></div>';
     return;
   }
   $("slots").innerHTML = state.people
     .map(
       (p, i) =>
-        `<div class="slot" data-image-slot="${i}"><div class="slotheader"><strong>人物 ${i + 1}</strong><select aria-label="人物 ${i + 1} 空间位置" data-position="${i}">${positionNames.map((x) => `<option${x === p.position ? " selected" : ""}>${x}</option>`).join("")}</select></div><p>Subject ${i + 1} · 起始位置，身份持续绑定</p><div class="slotimages">${p.images.map((img, j) => `<div class="thumb"><img src="${escape(img.url)}" alt="${escape(img.name)}"><button data-remove="${i}:${j}" aria-label="移除人物 ${i + 1} 第 ${j + 1} 张图片">×</button></div>`).join("")}</div><button data-upload="${i}">${p.images.length ? "继续添加参考图" : "添加人物资产图"}</button><small>${p.images.length ? `${p.images.length} 张图已绑定` : "支持多张 · 正面 / 侧面 / 全身 · 可拖入图片"}</small></div>`,
+        `<div class="slot" data-image-slot="${i}"${i !== visiblePerson ? " hidden" : ""} style="--image-columns:${Math.min(3, Math.max(1, p.images.length))};--image-rows:${Math.max(1, Math.ceil(p.images.length / 3))}"><div class="slotheader"><strong>人物 ${i + 1}</strong><select aria-label="人物 ${i + 1} 空间位置" data-position="${i}">${positionNames.map((x) => `<option${x === p.position ? " selected" : ""}>${x}</option>`).join("")}</select></div><p>Subject ${i + 1} · 起始位置，身份持续绑定</p><div class="slotimages">${p.images.map((img, j) => `<div class="thumb"><img src="${escape(img.url)}" alt="${escape(img.name)}"><button data-remove="${i}:${j}" aria-label="移除人物 ${i + 1} 第 ${j + 1} 张图片">×</button></div>`).join("")}</div><button data-upload="${i}">添加图片</button><small>${p.images.length ? `${p.images.length} 张图已绑定` : "支持多张 · 正面 / 侧面 / 全身 · 可拖入图片"}</small></div>`,
     )
     .join("");
   $("slots")
@@ -577,6 +584,19 @@ function renderPeople() {
         }),
     );
 }
+$('activePerson').onchange = () => {
+  visiblePerson = Number($('activePerson').value);
+  renderPeople();
+};
+function setAssetView(assets) {
+  document.body.dataset.cloneAssetView = assets ? 'assets' : 'video';
+  $('assetsToggle').setAttribute('aria-expanded', String(assets));
+}
+$('assetsToggle').onclick = () => setAssetView($('assetsToggle').getAttribute('aria-expanded') !== 'true');
+$('lightweightPromptOpen').onclick = () => $('lightweightPromptDialog').showModal();
+$('lightweightPromptClose').onclick = () => $('lightweightPromptDialog').close();
+$('cloudSceneOpen').onclick = () => $('cloudSceneDialog').showModal();
+$('cloudSceneClose').onclick = () => $('cloudSceneDialog').close();
 function loadVideo(url, name, sample = false, restoreRange = null) {
   invalidateRegion(true);
   const preferredResolution = $("resolution").value || state.desiredResolution;
@@ -1243,6 +1263,7 @@ $("upscale").onchange = () => { persistGenerationSettings(); update(); };
 $("steps").onchange = persistGenerationSettings;
 $("seed").onchange = persistGenerationSettings;
 function sourceView() {
+  setAssetView(false);
   resultVideo.pause();
   resultVideo.hidden = true;
   reportResultPlaybackAvailable(false);

@@ -1433,21 +1433,22 @@ pre {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: 16px 13px;
 }
 .assetscontent > :not(#slots) {
   flex-shrink: 0;
 }
 .assetscontent > #slots {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 12px;
   margin-top: 14px;
 }
 .assetscontent .slotempty {
-  min-height: 220px;
+  min-height: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -1459,20 +1460,22 @@ pre {
   flex-direction: column;
   width: auto;
   min-width: 0;
+  min-height: 0;
   margin: 0;
 }
 .assetscontent .slotimages {
   flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 64px), 1fr));
+  grid-template-columns: repeat(var(--image-columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--image-rows), minmax(0, 1fr));
   gap: 8px;
 }
 .assetscontent .slotimages:empty {
   display: none;
 }
 .assetscontent .thumb {
-  min-height: 96px;
-  aspect-ratio: 3 / 4;
+  min-height: 0;
   overflow: hidden;
   border-radius: 4px;
   background: var(--field);
@@ -1486,7 +1489,7 @@ pre {
 }
 .assetscontent .slot:has(.slotimages:empty) > button {
   flex: 1;
-  min-height: 160px;
+  min-height: 0;
 }
 .assetscontent > p {
   font-size: 10px;
@@ -1817,4 +1820,168 @@ html:not(.is-embedded) .layout {
   margin-top: 8px;
   resize: vertical;
   font: 12px/1.5 monospace;
+}
+
+/* 参考图侧栏按可用高度排布，完整保留输入与生成操作。 */
+html:not(.is-embedded) main,
+.is-embedded main {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.pagehead { flex-shrink: 0; }
+.layout,
+html:not(.is-embedded) .layout,
+.is-embedded .layout {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  align-items: stretch;
+}
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace > .panelhead { flex-shrink: 0; }
+.editor {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 23vw, 320px);
+}
+.assetscontent .slot { min-height: 0; }
+.assetscontent .slot[hidden] { display: none; }
+.assetscontent #slots { grid-template-columns: minmax(0, 1fr); }
+.assetscontent .peopletools { margin: 6px 0; }
+.assettools { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.assettools:has(#peopleTools[hidden]):has(#personPicker[hidden]) { display: none; }
+.assettools .peopletools { flex: none; margin: 0; }
+.assettools .peopletools label { white-space: nowrap; }
+#personCount { width: 36px; }
+#personPicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 10px;
+}
+#activePerson { min-width: 0; max-width: 130px; padding: 4px; font-size: 10px; }
+.assetscontent .supplement-field { margin-top: 10px; padding-top: 10px; }
+.assetscontent #supplement { height: clamp(40px, 8dvh, 80px); resize: none; }
+#lightweightPromptPreview { margin-top: 6px; }
+#lightweightPromptOpen { width: 100%; min-height: 0; padding: 5px; font-size: 10px; line-height: 1.4; }
+#cloudSceneOpen { margin-top: 8px; min-height: 28px; font-size: 10px; }
+#assetsToggle { display: none; }
+#lightweightPromptDialog { width: min(720px, calc(100vw - 24px)); }
+#lightweightPromptText { height: min(55dvh, 400px); resize: none; }
+
+@media (max-height: 980px) {
+  .assetscontent { padding: 8px 10px; }
+  .assetscontent > p,
+  .assetscontent .slot > p,
+  .assetscontent .slot > small,
+  .assetscontent .supplement-field > small { display: none; }
+  .assetscontent #slots { margin-top: 6px; gap: 6px; }
+  .assetscontent .slot { padding: 6px; }
+  .assetscontent .slotheader select { height: 26px; padding: 3px; line-height: 1.4; }
+  .assetscontent .slot > button { min-height: 28px; padding: 4px; margin-top: 5px; }
+  .assetscontent .slotimages { margin-top: 6px; gap: 4px; }
+  .assetscontent .slotempty { padding: 8px; line-height: 1.4; }
+  .assetscontent .supplement-field { margin-top: 6px; padding-top: 6px; }
+  .assetsarea > .workspacefoot { padding: 8px 10px; gap: 4px; }
+  .assetsarea > .workspacefoot .primary { padding: 8px 12px; }
+}
+@media (max-width: 1100px) {
+  #assetsToggle { display: inline-flex; }
+  .workspace-meta { width: auto; }
+  #sourceMeta { display: none; }
+  #queueToggle { font-size: 0; padding: 5px; }
+  #queueToggle .queue-chevron,
+  #queueToggle .counter { font-size: 10px; }
+  .tabs { flex-wrap: wrap; gap: 4px; }
+  .tabs button { padding: 5px 7px; }
+  .editor { display: flex; }
+  .videoarea,
+  .editor > .assetsarea { flex: 1; min-height: 0; }
+  .editor > .assetsarea { display: none; border: 0; }
+  body[data-clone-asset-view="assets"] .editor > .assetsarea { display: flex; }
+  body[data-clone-asset-view="assets"] .editor > .videoarea { display: none; }
+  .assetscontent { overflow: hidden; }
+  .assetsarea > .workspacefoot { position: static; }
+  .layout > .workspace { overflow: hidden; }
+  .guide { min-height: 0; overflow: auto; }
+}
+@media (max-height: 500px) {
+  .pagehead { display: none; }
+  main { padding-top: 6px !important; }
+  .workspace > .panelhead { min-height: 34px; padding: 4px 8px; }
+  .workspace-meta { display: none; }
+  .assetscontent .assethead { display: none; }
+  .assetscontent .slotheader { min-height: 22px; }
+  .assetscontent .slotheader select { padding: 2px; }
+  .assetscontent .peopletools { margin: 0; }
+  .assetscontent .slotimages { margin-top: 3px; }
+  .assetscontent .slot > button { min-height: 22px; }
+  .assetscontent .slotempty { padding: 0; }
+  .assetscontent .slotempty strong { display: none; }
+  .assetscontent .supplement-field { padding-top: 4px; margin-top: 4px; }
+  .assetscontent .supplement-field > label { margin-bottom: 3px; }
+  .assetscontent .supplement-field > label { display: none; }
+  .assetscontent #supplementTarget { padding: 3px; margin-bottom: 3px; }
+  .assetscontent #supplement { height: 40px; }
+  .assetscontent .supplement-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 6px;
+  }
+  .assetscontent #supplementTarget { grid-column: 1; grid-row: 1; margin: 0; }
+  .assetscontent #supplement { grid-column: 1 / -1; grid-row: 2; }
+  #lightweightPromptPreview { grid-column: 2; grid-row: 1; align-self: center; }
+  #lightweightPromptOpen { font-size: 0; }
+  #lightweightPromptOpen::after { content: "提示词预览"; font-size: 10px; }
+  .assetsarea > .workspacefoot { padding: 4px 8px; }
+  #lightweightPromptOpen { padding: 2px; }
+  #lightweightPromptPreview { margin-top: 3px; }
+  .clone-mobile-dock { height: 42px; bottom: 4px; padding: 3px; }
+  .clone-mobile-dock-item { height: 34px; gap: 1px; font-size: 9px; }
+  .clone-mobile-icon { width: 16px; height: 16px; }
+  :root { --clone-mobile-dock-space: calc(52px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 700px) {
+  .assetscontent .slot { position: relative; }
+  .assetscontent .slot:not(:has(.slotimages:empty)) > button {
+    position: absolute;
+    top: 6px;
+    right: 78px;
+    width: 72px;
+    margin: 0;
+    min-height: 22px;
+  }
+}
+@media (max-height: 380px) {
+  .assetscontent { padding: 4px 8px; }
+  .assetscontent #supplement { height: 24px; }
+  .assetscontent .slot { padding: 4px; position: relative; }
+  .assetscontent .slot:not(:has(.slotimages:empty)) > button {
+    position: absolute;
+    top: 4px;
+    right: 76px;
+    width: 72px;
+    margin: 0;
+  }
+  .thumb button { width: 12px; height: 12px; padding: 0; line-height: 1; }
+  .assetsarea > .workspacefoot { padding: 3px 8px; }
+  .assetsarea > .workspacefoot .primary { padding: 5px 10px; }
+}
+@media (max-width: 700px) {
+  .is-embedded main { padding-bottom: var(--clone-mobile-dock-space); }
+  .is-embedded .clone-mobile-dock { display: grid; }
 }

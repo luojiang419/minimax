@@ -95,18 +95,21 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
             frame.locator("#referenceMode").select_option("extracted_depth")
-            frame.locator("#cloudDepthOptions").wait_for(state="visible")
             frame.locator("#parametersToggle").click()
             frame.locator("#cloudResolution").select_option("2K")
             frame.locator("#cloudRatio").select_option("3:4")
             frame.locator("#cloudDuration").fill("7")
+            frame.locator("#parametersToggle").click()
+            frame.locator("#cloudSceneOpen").click()
+            frame.locator("#cloudDepthOptions").wait_for(state="visible")
             frame.locator("#sceneText").fill("场景图A是雨夜街道")
-            frame.locator("#supplement").fill("女主角穿红色外套")
             frame.locator("#backgroundImageUpload").wait_for()
             frame.locator("#backgroundImageFile").set_input_files({
                 "name": "background.png", "mimeType": "image/png", "buffer": b"mock image"})
             frame.locator("#backgroundImageDetails").wait_for(state="visible")
             assert "background.png" in frame.locator("#backgroundImageName").inner_text()
+            frame.locator("#cloudSceneClose").click()
+            frame.locator("#supplement").fill("女主角穿红色外套")
             frame.locator("#generate").evaluate("""button => {
               Object.assign(window.__cloneTestState, {sourceId:'source',depthId:'depth',depth:true,
                 mode:'single',duration:8,start:0,end:8,
@@ -166,12 +169,12 @@ def test_asset_images_drop_on_whole_person_panel_and_background_area():
             page.goto(f"http://127.0.0.1:{server.server_port}/parent")
             frame = page.frame_locator("iframe")
             frame.locator("#referenceMode").select_option("extracted_depth")
-            frame.locator("#cloudDepthOptions").wait_for(state="visible")
             frame.locator("#personCount").evaluate("""select => {
               select.value = '2';
               select.dispatchEvent(new Event('change', {bubbles:true}));
             }""")
             assert frame.locator(".slot").count() == 2
+            frame.locator("#activePerson").select_option("1")
             frame.locator(".slot").nth(1).locator(".slotheader").evaluate("""target => {
               const data = new DataTransfer();
               data.items.add(new File(['front'], 'front.png', {type:'image/png'}));
@@ -184,6 +187,7 @@ def test_asset_images_drop_on_whole_person_panel_and_background_area():
               && document.querySelector('iframe').contentWindow.__cloneTestState.people[1].images.length === 2""")
             assert frame.locator(".slot").nth(0).locator(".thumb").count() == 0
             assert frame.locator(".slot").nth(1).locator(".thumb").count() == 2
+            frame.locator("#cloudSceneOpen").click()
             frame.locator("#cloudDepthOptions > p").first.evaluate("""target => {
               const data = new DataTransfer();
               data.items.add(new File(['room'], 'room.webp', {type:'image/webp'}));

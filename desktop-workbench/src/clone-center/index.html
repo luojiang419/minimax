@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=clone-layout-20261014-v1" />
+    <link rel="stylesheet" href="style.css?v=clone-sidebar-fit-20261014-v1" />
   </head>
   <body data-clone-mobile-view="flow">
     <header class="titlebar" hidden>
@@ -128,6 +128,7 @@
               <button id="sourceTab" class="active">源视频</button
               ><button id="depthTab">深度视频</button
               ><button id="resultTab" hidden>生成结果</button
+              ><button id="assetsToggle" type="button" aria-expanded="false" aria-controls="assetsPanel">人物参考图</button
               ><button id="parametersToggle" class="parameters-toggle" type="button" aria-expanded="false" aria-controls="generationParameters">生成参数</button>
             </div>
             <div class="workspace-meta">
@@ -260,13 +261,14 @@
                 </div>
               </div>
             </div>
-            <div class="assetsarea">
+            <div id="assetsPanel" class="assetsarea">
               <div class="assetscontent">
                 <div class="assethead">
                   <strong>人物参考图</strong
                   ><span id="assetCount" class="muted">0 位人物</span>
                 </div>
                 <p class="muted">一人可用多张图，上传顺序自动映射。</p>
+                <div class="assettools">
                 <div id="peopleTools" class="peopletools" hidden>
                   <label
                     >修正人数
@@ -283,37 +285,22 @@
                     </select></label
                   >
                 </div>
+                <label id="personPicker" hidden>当前人物<select id="activePerson" aria-label="当前配置人物"></select></label>
+                </div>
                 <div id="slots">
                   <div class="slotempty">
-                    单人：直接配置人物<br /><br />多人：解析完成后生成槽位
+                    <strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span>
                   </div>
                 </div>
-                <section id="cloudDepthOptions" class="cloud-depth-options" hidden>
-                  <div class="assethead"><strong>专业模式 · 场景参考</strong><span class="muted">深度视频 + 背景图片</span></div>
-                  <p class="muted">云端只提交深度视频作为动作参考；你上传的背景图片提供场景颜色、材质和光线。不会自动上传原视频。</p>
-                  <input id="backgroundImageFile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden />
-                  <button id="backgroundImageUpload" class="wide" type="button">上传背景场景图片</button>
-                  <small>可将图片拖入此场景参考区域</small>
-                  <div id="backgroundImageDetails" hidden>
-                    <div class="cloud-background-title"><strong id="backgroundImageName"></strong><button id="backgroundImageRemove" class="quiet" type="button">移除</button></div>
-                    <img id="backgroundImagePreview" alt="背景场景图预览" />
-                    <p class="muted">背景图片作为最后一张场景图提交；此模式最多使用8张人物图。</p>
-                  </div>
-                  <label for="sceneText">场景与素材说明（必填）</label>
-                  <textarea id="sceneText" rows="4" maxlength="1200" placeholder="例如：场景图A是雨夜街道。人物图1是女主角；保留她的脸和衣服，用场景图里的霓虹灯与湿地面。"></textarea>
-                  <small>提交时由本机 Qwen 结合生成需求规划引用；规划失败不会调用优云。</small>
-                </section>
+                <button id="cloudSceneOpen" class="wide" type="button" hidden>配置背景场景</button>
+
                   <div class="supplement-field">
                     <label for="supplementTarget">生成需求（仅本次）</label>
                     <select id="supplementTarget" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
                     <textarea id="supplement" rows="4" maxlength="600" aria-label="生成需求" placeholder="例如：将所选人物的外套改为黑色长袖夹克，保留参考图中的脸和发型。"></textarea>
                     <small>可指定人物及服装、发型等外观；不支持改变动作、镜头或保证其他区域像素不变。</small>
                     <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
-                    <details id="lightweightPromptPreview" hidden>
-                      <summary>查看轻量克隆提示词模板</summary>
-                      <small>按当前人物与补充要求预览替换指令。</small>
-                      <textarea id="lightweightPromptText" rows="12" readonly aria-label="轻量克隆提示词预览"></textarea>
-                    </details>
+                    <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">查看轻量克隆提示词模板</button></div>
                   </div>
               </div>
               <div class="workspacefoot">
@@ -481,6 +468,28 @@
         <span id="videoCompareTime">0:00 / 0:00</span>
       </div>
     </dialog>
+    <dialog id="lightweightPromptDialog" class="cloud-plan-dialog">
+      <div class="dialoghead"><h2>轻量克隆提示词</h2><button id="lightweightPromptClose" class="quiet" type="button">关闭</button></div>
+      <textarea id="lightweightPromptText" rows="12" readonly aria-label="轻量克隆提示词预览"></textarea>
+    </dialog>
+    <dialog id="cloudSceneDialog" class="cloud-plan-dialog">
+      <div class="dialoghead"><h2>背景场景配置</h2><button id="cloudSceneClose" class="quiet" type="button">完成</button></div>
+                <section id="cloudDepthOptions" class="cloud-depth-options" hidden>
+                  <div class="assethead"><strong>专业模式 · 场景参考</strong><span class="muted">深度视频 + 背景图片</span></div>
+                  <p class="muted">云端只提交深度视频作为动作参考；你上传的背景图片提供场景颜色、材质和光线。不会自动上传原视频。</p>
+                  <input id="backgroundImageFile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden />
+                  <button id="backgroundImageUpload" class="wide" type="button">上传背景场景图片</button>
+                  <small>可将图片拖入此场景参考区域</small>
+                  <div id="backgroundImageDetails" hidden>
+                    <div class="cloud-background-title"><strong id="backgroundImageName"></strong><button id="backgroundImageRemove" class="quiet" type="button">移除</button></div>
+                    <img id="backgroundImagePreview" alt="背景场景图预览" />
+                    <p class="muted">背景图片作为最后一张场景图提交；此模式最多使用8张人物图。</p>
+                  </div>
+                  <label for="sceneText">场景与素材说明（必填）</label>
+                  <textarea id="sceneText" rows="4" maxlength="1200" placeholder="例如：场景图A是雨夜街道。人物图1是女主角；保留她的脸和衣服，用场景图里的霓虹灯与湿地面。"></textarea>
+                  <small>提交时由本机 Qwen 结合生成需求规划引用；规划失败不会调用优云。</small>
+                </section>
+    </dialog>
     <dialog id="cloudPlanDialog" class="cloud-plan-dialog">
       <div class="dialoghead"><h2>确认优云引用规划</h2><button id="cloudPlanCancelTop" class="quiet" type="button">关闭</button></div>
       <p>确认素材编号后提交生成；提示词由本机结合生成需求规划。</p>
@@ -490,6 +499,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=clone-layout-20261014-v1"></script>
+    <script type="module" src="app.js?v=clone-sidebar-fit-20261014-v1"></script>
   </body>
 </html>

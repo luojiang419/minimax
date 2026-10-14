@@ -73,7 +73,7 @@ function boot(settings = {}, storage = new Map()) {
   const parent = { postMessage(message) { parentMessages.push(message); } };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
   const context = vm.createContext({
-    document: { getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: selector => selector === '[data-depth-control]' ? depthControls : [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
+    document: { body: element(), getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: selector => selector === '[data-depth-control]' ? depthControls : [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
     HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
     Option: function () {}, crypto: {randomUUID: () => 'upscale-nonce'},

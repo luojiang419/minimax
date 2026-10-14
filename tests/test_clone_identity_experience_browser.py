@@ -150,9 +150,10 @@ def test_upload_goal_and_submission_contract():
             expect(page.locator('#regionOptions')).to_be_hidden()
             expect(page.locator('#cloneContract, #readyTitle, #readyDetail')).to_have_count(0)
             page.locator('#supplement').fill('保留墨镜和原片背景')
-            page.locator('#lightweightPromptPreview summary').click()
+            page.locator('#lightweightPromptOpen').click()
             expect(page.locator('#lightweightPromptText')).to_be_visible()
             assert '保留墨镜和原片背景' in page.locator('#lightweightPromptText').input_value()
+            page.locator('#lightweightPromptClose').click()
             page.locator('#generate').click()
             page.wait_for_function("document.querySelector('#generate').textContent === '开始轻量克隆'")
             assert len(submissions) == 4
@@ -169,6 +170,7 @@ def test_upload_goal_and_submission_contract():
                 page.set_viewport_size({"width": width, "height": 844})
                 if width == 390:
                     page.locator('[data-clone-mobile-target="workspace"]').click()
+                    page.locator('#assetsToggle').click()
                 expect(page.locator("#generate")).to_be_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 screenshot_dir = ROOT / 'outputs/clone-lightweight-validation'

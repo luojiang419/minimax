@@ -20,6 +20,7 @@ from typing import Callable, Iterator
 
 from .clone_aux_runtime import cleanup_llama_archives, prepare_auxiliary
 from .config import ASSISTANT_PROVIDERS_FILE
+from .assistant_settings import load_assistant_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
@@ -724,6 +725,11 @@ def optimize_local_prompt(request: dict) -> dict:
 
 
 def optimize_preferred_prompt(request: dict) -> dict:
+    if not load_assistant_settings()["enabled"]:
+        prompt = request.get("prompt", "")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("AI 助手已关闭，请填写生成提示词")
+        return {"prompt": prompt, "plan": {}, "optimizer": {"source": "disabled", "name": "AI 助手已关闭"}}
     prepared = dict(request)
     prepared.setdefault("prompt", "")
     prepared.setdefault("assets", "")

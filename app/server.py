@@ -40,6 +40,7 @@ from .config import (
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
 from .prompt_optimizer import optimize_preferred_prompt
+from .assistant_settings import load_assistant_settings
 from .thumbnails import video_thumbnail
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -167,6 +168,14 @@ async def optimize_prompt(request: dict) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"自动优化提示词失败：{exc}") from exc
+
+
+@app.get("/api/assistant-settings")
+def assistant_settings() -> dict:
+    try:
+        return load_assistant_settings()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/resources")

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app.assistant_settings import load_assistant_settings
 from app.prompt_optimizer import load_assistant_providers, optimize_local_prompt, optimize_preferred_prompt, optimize_prompt
 from app.server import app
 
@@ -228,6 +229,29 @@ class PromptOptimizerApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"], "质检未通过")
 
+    def test_assistant_settings_endpoint_returns_shared_switch(self) -> None:
+        client = TestClient(app)
+        with patch("app.server.load_assistant_settings", return_value={"enabled": False}):
+            response = client.get("/api/assistant-settings")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"enabled": False})
+
+
+class AssistantSettingsTests(unittest.TestCase):
+    def test_missing_settings_default_to_enabled_and_saved_false_is_restored(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "assistant-settings.json"
+            self.assertEqual(load_assistant_settings(path), {"enabled": True})
+            path.write_text('{"enabled": false}', encoding="utf-8")
+            self.assertEqual(load_assistant_settings(path), {"enabled": False})
+
+    def test_invalid_settings_are_not_silently_reset(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "assistant-settings.json"
+            path.write_text('{"enabled": "false"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "开关配置无效"):
+                load_assistant_settings(path)
+
 
 class AssistantPriorityTests(unittest.TestCase):
     request = {
@@ -238,6 +262,32 @@ class AssistantPriorityTests(unittest.TestCase):
         "id": "assistant-1", "name": "主要 API", "baseUrl": "https://api.example.com/v1",
         "apiType": "OpenAI Responses API", "defaultModel": "vision-model", "encryptedKey": "00",
     }
+
+    def setUp(self) -> None:
+        settings = patch("app.prompt_optimizer.load_assistant_settings", return_value={"enabled": True})
+        settings.start()
+        self.addCleanup(settings.stop)
+
+    def test_disabled_assistant_returns_exact_prompt_without_calling_any_model(self) -> None:
+        prompt = "  Codex 已经编写好的提示词  \n"
+        with patch("app.prompt_optimizer.load_assistant_settings", return_value={"enabled": False}), patch(
+            "app.prompt_optimizer.load_assistant_providers"
+        ) as providers, patch("app.prompt_optimizer.optimize_local_prompt") as local:
+            result = optimize_preferred_prompt({**self.request, "prompt": prompt})
+        providers.assert_not_called()
+        local.assert_not_called()
+        self.assertEqual(result["prompt"], prompt)
+        self.assertEqual(result["plan"], {})
+        self.assertEqual(result["optimizer"]["source"], "disabled")
+
+    def test_disabled_assistant_requires_a_nonempty_prompt(self) -> None:
+        with patch("app.prompt_optimizer.load_assistant_settings", return_value={"enabled": False}), patch(
+            "app.prompt_optimizer.load_assistant_providers"
+        ) as providers, patch("app.prompt_optimizer.optimize_local_prompt") as local:
+            with self.assertRaisesRegex(ValueError, "请填写生成提示词"):
+                optimize_preferred_prompt({**self.request, "prompt": "   "})
+        providers.assert_not_called()
+        local.assert_not_called()
 
     def test_configured_assistant_is_used_before_local_qwen(self) -> None:
         with patch("app.prompt_optimizer.load_assistant_providers", return_value=[self.provider]), patch(
@@ -306,6 +356,9 @@ class WebPromptOptimizerStaticTests(unittest.TestCase):
         self.assertIn("compiled.fingerprint !== promptCompileFingerprint()", script)
         self.assertIn("item.user_brief || item.prompt", script)
         self.assertIn('compiled.optimizer?.source === "assistant"', script)
+        self.assertIn("fetch('/api/assistant-settings'", script)
+        self.assertIn("optimizer:{source:'disabled'}", script)
+        self.assertIn("result.optimizer?.source === 'disabled' ? result.prompt", script)
         self.assertIn("AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}", script)
         self.assertIn('id="promptOptimizeState"', html)
         self.assertIn('id="compiledPrompt" hidden', html)

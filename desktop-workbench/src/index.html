@@ -3256,6 +3256,10 @@
               </div>
               <span class="badge assistant-global-state">未配置</span>
             </div>
+            <div class="setting">
+              <div><strong>启用 AI 助手与提示词优化</strong><small>关闭后直接使用你填写的提示词，不调用 AI 助手或本地 Qwen；适用于使用 Codex 等工具自行编写提示词。</small><small class="assistant-toggle-state" role="status">正在读取开关状态…</small></div>
+              <button class="toggle assistant-master-toggle" type="button" role="switch" aria-label="启用 AI 助手与提示词优化" aria-checked="true" disabled></button>
+            </div>
             <div class="provider-toolbar">
               <div>
                 <h3>API 配置</h3>
@@ -3698,7 +3702,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261014-sampling-eta"></script>
+  <script type="module" src="./demo-runtime.js?v=20261015-assistant-toggle"></script>
   <script type="module" src="./updater-ui.js?v=0.4.117"></script>
 </div>
 </body></html>

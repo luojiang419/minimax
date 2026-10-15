@@ -47,6 +47,7 @@ def main():
     window.__serviceRunning = true;
     window.__installPath = 'C:/install/minimax';
     window.__rejectBind = false;
+    window.__assistantEnabled = JSON.parse(localStorage.getItem('__testAssistantEnabled') || 'true');
     window.__commands = [];
     window.__TAURI__ = { core: { invoke: async (command, args) => {
       window.__commands.push(command);
@@ -55,6 +56,8 @@ def main():
       if (command === 'fetch_assistant_models') return {normalizedBaseUrl:args.request.baseUrl,models:['test-model'],message:'已连接'};
       if (command === 'protect_assistant_key') return 'encrypted-test-only';
       if (command === 'unprotect_assistant_key') return 'test-only';
+      if (command === 'get_assistant_settings') return {enabled:window.__assistantEnabled};
+      if (command === 'set_assistant_enabled') { window.__assistantEnabled = args.enabled; localStorage.setItem('__testAssistantEnabled', JSON.stringify(args.enabled)); return {enabled:window.__assistantEnabled}; }
       if (command === 'service_status') return { running:window.__serviceRunning, message:'隔离验收服务' };
       if (command === 'list_local_works') return window.__serviceRunning
         ? fetch('/test/local-works?' + new URLSearchParams({offset:args.offset,limit:args.limit,order:args.order,query:args.query})).then(r=>r.json())
@@ -159,6 +162,47 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(f"{error}\n{getattr(error, 'stack', '')}"))
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            if '--assistant-toggle-only' in sys.argv:
+                page.locator('.dock [data-target="settings"]').click()
+                page.locator('.settings-nav [data-setting="assistant"]').click()
+                page.wait_for_function("!document.querySelector('.assistant-master-toggle').disabled")
+                assert page.locator('.assistant-master-toggle').get_attribute('aria-checked') == 'true'
+                page.locator('.assistant-master-toggle').click()
+                page.wait_for_function("document.querySelector('.assistant-master-toggle').getAttribute('aria-checked') === 'false' && !document.querySelector('.assistant-master-toggle').disabled")
+                assert 'off' in (page.locator('.assistant-master-toggle').get_attribute('class') or '').split()
+                page.screenshot(path=str(artifacts / 'assistant-toggle-disabled.png'))
+                before = page.evaluate("window.__commands.filter(x=>x==='optimize_assistant_prompt' || x==='optimize_local_qwen_prompt').length")
+                page.locator('.dock [data-target="workbench"]').click()
+                page.locator('.work-prompt').fill('Codex 已编写的原始提示词')
+                toggle_submissions = []
+                def submit_without_generation(route):
+                    toggle_submissions.append(route.request.post_data_buffer or b'')
+                    route.fulfill(status=200, content_type="application/json", body='{"id":"assistant-toggle-test"}')
+                page.route("**/api/preflight", lambda route: route.fulfill(status=200, content_type="application/json", body='{"summary":"测试预检通过"}'))
+                page.route("**/api/generate-upload", submit_without_generation)
+                page.locator('.generate').click()
+                page.wait_for_function("!document.querySelector('.generate').disabled && document.querySelector('.compiled-prompt').value === 'Codex 已编写的原始提示词'")
+                after = page.evaluate("window.__commands.filter(x=>x==='optimize_assistant_prompt' || x==='optimize_local_qwen_prompt').length")
+                assert after == before
+                assert len(toggle_submissions) == 1
+                assert 'Codex 已编写的原始提示词'.encode() in toggle_submissions[0]
+                page.reload()
+                page.locator('.dock [data-target="settings"]').click()
+                page.locator('.settings-nav [data-setting="assistant"]').click()
+                page.wait_for_function("!document.querySelector('.assistant-master-toggle').disabled")
+                assert page.locator('.assistant-master-toggle').get_attribute('aria-checked') == 'false'
+                page.locator('.assistant-master-toggle').click()
+                page.wait_for_function("document.querySelector('.assistant-master-toggle').getAttribute('aria-checked') === 'true' && !document.querySelector('.assistant-master-toggle').disabled")
+                page.reload()
+                page.locator('.dock [data-target="settings"]').click()
+                page.locator('.settings-nav [data-setting="assistant"]').click()
+                page.wait_for_function("!document.querySelector('.assistant-master-toggle').disabled")
+                assert page.locator('.assistant-master-toggle').get_attribute('aria-checked') == 'true'
+                page.screenshot(path=str(artifacts / 'assistant-toggle-enabled.png'))
+                assert not errors, errors
+                print(json.dumps({'default_enabled': True, 'disabled_prompt_submitted': True, 'model_calls': after - before, 'reload_restored_disabled': True, 'reenabled_and_restored': True}, ensure_ascii=False))
+                browser.close()
+                return
             auto_update_page = browser.new_page(viewport={"width": 1280, "height": 820})
             auto_update_page.goto(f"http://127.0.0.1:{server.server_port}/?update-policy=automatic")
             auto_update_page.locator('.workbench-update-modal .apply').wait_for()

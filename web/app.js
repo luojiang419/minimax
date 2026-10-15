@@ -171,14 +171,14 @@ async function startGenerate() {
   generateButton.disabled = true;
   const originalButtonText = generateButton.textContent;
   try {
-    generateButton.textContent = "正在优化提示词…";
-    setPromptOptimizeState("正在解析需求、参考素材和镜头节奏…", "working");
+    generateButton.textContent = "正在准备生成…";
+    setPromptOptimizeState("正在读取 AI 助手与提示词优化设置…", "working");
     const compiled = await compileCurrentPrompt();
     if (submitToken !== latestSubmitToken) return;
     const optimizerLabel = compiled.optimizer?.source === "assistant"
       ? `AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}`
       : compiled.optimizer?.source === "local_qwen" ? "本地 Qwen" : "现有 H3 提示词";
-    setPromptOptimizeState(compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
+    setPromptOptimizeState(compiled.optimizer?.source === "disabled" ? "AI 助手已关闭，直接使用填写的提示词" : compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
 
     const canSubmit = await confirmPreflightRisk(submitToken);
     if (!canSubmit) return;
@@ -191,7 +191,7 @@ async function startGenerate() {
     setMobileSection("output");
     generateButton.textContent = "正在提交…";
     jobText.textContent = "正在提交新任务...";
-    showWaitingState({ status: "queued", message: "提示词已优化，正在提交生成任务" });
+    showWaitingState({ status: "queued", message: compiled.optimizer?.source === "disabled" ? "正在提交生成任务" : "提示词已优化，正在提交生成任务" });
     stopTimer(false);
     timerText.textContent = "等待生成中";
 
@@ -416,8 +416,18 @@ async function mediaDuration(file, tag) {
 }
 
 async function compileCurrentPrompt() {
+  // 每次提交读取共享设置，避免桌面关闭后 Web 继续复用旧优化结果。
+  const settingsResponse = await fetch('/api/assistant-settings', {cache:'no-store'});
+  const settings = await settingsResponse.json();
+  if (!settingsResponse.ok || typeof settings.enabled !== 'boolean') throw new Error(settings.detail || '读取 AI 助手开关失败');
   const fingerprint = promptCompileFingerprint();
-  if (compiledPromptCache.fingerprint === fingerprint && compiledPromptCache.prompt) return { ...compiledPromptCache, reused: false };
+  if (!settings.enabled) {
+    if (!promptInput.value.trim()) throw new Error('AI 助手已关闭，请填写生成提示词');
+    compiledPromptCache = {fingerprint, prompt:promptInput.value, plan:{}, optimizer:{source:'disabled'}};
+    compiledPromptInput.value = promptInput.value;
+    return {...compiledPromptCache, reused:false};
+  }
+  if (compiledPromptCache.optimizer?.source !== 'disabled' && compiledPromptCache.fingerprint === fingerprint && compiledPromptCache.prompt) return { ...compiledPromptCache, reused: false };
   const raw = promptInput.value.trim();
   const manifest = promptAssetManifest();
   if (isH3Prompt(raw)) {
@@ -449,7 +459,7 @@ async function compileCurrentPrompt() {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.detail || "自动优化提示词失败");
   if (fingerprint !== promptCompileFingerprint()) throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
-  const prompt = validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
+  const prompt = result.optimizer?.source === 'disabled' ? result.prompt : validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
   compiledPromptCache = {
     fingerprint,
     prompt,

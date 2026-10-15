@@ -19,6 +19,7 @@ config/platform-cloud-session.json
 config/platform-cloud-login.json
 config/workbench-web-cache-version.txt
 config/assistant-providers.json
+config/assistant-settings.json
 data/cloud-service-objects/
 *.sqlite3
 *.sqlite3-*

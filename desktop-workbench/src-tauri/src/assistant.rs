@@ -6,6 +6,43 @@ use std::time::Duration;
 use std::process::{Child, Command, Stdio};
 use tauri::AppHandle;
 
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct AssistantSettings {
+    enabled: bool,
+}
+
+impl Default for AssistantSettings {
+    fn default() -> Self { Self { enabled: true } }
+}
+
+fn load_assistant_settings_at(path: &std::path::Path) -> Result<AssistantSettings, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|error| format!("读取 AI 助手开关失败：{error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(AssistantSettings::default()),
+        Err(error) => Err(format!("读取 AI 助手开关失败：{error}")),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn get_assistant_settings() -> Result<AssistantSettings, String> {
+    load_assistant_settings_at(&super::project_root()?.join("config/assistant-settings.json"))
+}
+
+#[tauri::command]
+pub(crate) fn set_assistant_enabled(enabled: bool) -> Result<AssistantSettings, String> {
+    let settings = AssistantSettings { enabled };
+    let path = super::project_root()?.join("config/assistant-settings.json");
+    write_assistant_config(&path, &json!({"enabled":enabled}))?;
+    Ok(settings)
+}
+
+fn bypass_optimization(prompt: &str) -> Result<Option<OptimizeResult>, String> {
+    if get_assistant_settings()?.enabled { return Ok(None); }
+    if prompt.trim().is_empty() { return Err("AI 助手已关闭，请填写生成提示词".into()); }
+    Ok(Some(OptimizeResult { prompt: prompt.to_string(), plan: json!({}) }))
+}
+
 struct LocalQwen {
     child: Child,
 }
@@ -102,9 +139,14 @@ pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String
     }
     let root = super::project_root()?;
     let path = root.join("config").join("assistant-providers.json");
+    write_assistant_config(&path, &json!(sanitized))?;
+    Ok(sanitized.len())
+}
+
+fn write_assistant_config(path: &std::path::Path, value: &Value) -> Result<(), String> {
     fs::create_dir_all(path.parent().unwrap()).map_err(|error| format!("创建 AI 助手配置目录失败：{error}"))?;
     let temporary = path.with_extension(format!("{}.tmp",std::process::id()));
-    let text = serde_json::to_string_pretty(&sanitized).map_err(|error| format!("序列化 AI 助手配置失败：{error}"))?;
+    let text = serde_json::to_string_pretty(value).map_err(|error| format!("序列化 AI 助手配置失败：{error}"))?;
     let result = (|| -> std::io::Result<()> {
         let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&temporary)?;
         file.write_all(text.as_bytes())?; file.sync_all()?; drop(file);
@@ -119,7 +161,7 @@ pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String
     })();
     if result.is_err() { let _ = fs::remove_file(&temporary); }
     result.map_err(|error| format!("保存 AI 助手共享配置失败：{error}"))?;
-    Ok(sanitized.len())
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -240,6 +282,23 @@ fn subject_tags(text: &str) -> Vec<String> {
     tags
 }
 
+fn has_reference_assets(request: &OptimizeRequest) -> bool {
+    !request.manifest.is_empty() || !request.images.is_empty() || !request.video_frames.is_empty()
+}
+
+const TEXT_ONLY_RULE: &str = "本次没有上传任何图片、视频或音频素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始，按三段 H3 格式描述用户要求的场景。指南中的带素材示例不代表本次存在素材。";
+
+fn normalize_text_only_prompt(text: &str, request: &OptimizeRequest) -> String {
+    // 只处理助手输出；有真实素材（含兼容旧请求的 images）时原样保留引用。
+    if has_reference_assets(request) || request.mode == "references" { return text.trim().to_string(); }
+    let body = text.find("integrated_multimodal_description:").map(|start| &text[start..]).unwrap_or(text);
+    let mut normalized = body.to_string();
+    for tag in media_tags(body).into_iter().chain(subject_tags(body)) {
+        normalized = normalized.replace(&tag, "the described scene");
+    }
+    normalized.trim().to_string()
+}
+
 fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
     let mut issues = Vec::new();
     if character_count(text) > H3_PROMPT_MAX_CHARS { issues.push(format!("长度为 {}，超过 {} 字符",character_count(text),H3_PROMPT_MAX_CHARS)); }
@@ -254,10 +313,19 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
         (1..=request.images.len()).filter(|number| !picture_mentioned(text,*number)).map(|number|format!("<Picture {number}>")).collect::<Vec<_>>()
     } else { request.manifest.iter().filter(|asset| !text.contains(&asset.tag)).map(|asset|asset.tag.clone()).collect::<Vec<_>>() };
     if !missing_images.is_empty() { issues.push(format!("缺少{}引用：{}",if request.manifest.is_empty() {"图片"} else {"素材"},missing_images.join("、"))); }
-    if !request.manifest.is_empty() {
-        for tag in media_tags(text) {
-            if !request.manifest.iter().any(|asset|asset.tag == tag) { issues.push(format!("引用 {tag} 没有对应素材")); }
+    let no_assets = !has_reference_assets(request);
+    for tag in media_tags(text) {
+        if no_assets || !request.manifest.is_empty() && !request.manifest.iter().any(|asset|asset.tag == tag) {
+            issues.push(format!("引用 {tag} 没有对应素材"));
         }
+    }
+    if no_assets {
+        for tag in subject_tags(text) { issues.push(format!("纯文本提示词不得引用 {tag}")); }
+        if text.trim_start().starts_with("For the target video,") || text.trim_start().starts_with("How the reference pictures align with the target video") {
+            issues.push("纯文本提示词不得包含首尾帧对齐前言".into());
+        }
+    }
+    if !request.manifest.is_empty() {
         if request.mode != "references" {
             let first = request.manifest.iter().any(|asset|asset.role.as_deref() == Some("first_frame"));
             let last = request.manifest.iter().any(|asset|asset.role.as_deref() == Some("last_frame"));
@@ -434,17 +502,19 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     };
     let directing_plan = duration_directing_plan(request.duration,request.images.len());
     let director_rules = include_str!("../prompts/director-cn.txt");
-    let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}");
+    let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
+    let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}\n\n本次素材约束：{asset_rule}");
     let prompt = if creative { "（空，由你根据图片序列智能创作）" } else { request.prompt.trim() };
-    let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n以下图片是本次提交的真实视觉输入，顺序与 Picture 编号严格一致。",request.mode,request.duration,request.assets,prompt);
+    let visual_note = if has_reference_assets(&request) { "素材仅以本次清单及实际视觉输入为准，顺序与 Picture/Video 编号严格一致。" } else { TEXT_ONLY_RULE };
+    let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n{visual_note}",request.mode,request.duration,request.assets,prompt);
     let body = multimodal_body(&request,responses,&system,&input);
-    let mut text = request_completion(&base,&request,responses,body)?;
+    let mut text = normalize_text_only_prompt(&request_completion(&base,&request,responses,body)?,&request);
     let mut issues = prompt_issues(&text,&request);
     issues.extend(plan_prompt_issues(&text,&plan));
     if !issues.is_empty() {
-        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}");
+        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}\n\n本次素材约束：{asset_rule}");
         let repair_input = format!("目标时长：{} 秒。{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
-        text = request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?;
+        text = normalize_text_only_prompt(&request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?,&request);
     }
     let mut final_issues = prompt_issues(&text,&request);
     final_issues.extend(plan_prompt_issues(&text,&plan));
@@ -454,11 +524,13 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
 
 #[tauri::command]
 pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<OptimizeResult, String> {
+    if let Some(result) = bypass_optimization(&request.prompt)? { return Ok(result); }
     tauri::async_runtime::spawn_blocking(move ||optimize(request)).await.map_err(|e|format!("优化任务异常：{e}"))?
 }
 
 #[tauri::command]
 pub async fn optimize_local_qwen_prompt(app: AppHandle, mut request: OptimizeRequest) -> Result<OptimizeResult, String> {
+    if let Some(result) = bypass_optimization(&request.prompt)? { return Ok(result); }
     tauri::async_runtime::spawn_blocking(move || {
         let root = super::project_root()?;
         if !super::auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file()) {
@@ -476,6 +548,21 @@ pub async fn optimize_local_qwen_prompt(app: AppHandle, mut request: OptimizeReq
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn assistant_switch_defaults_on_and_persists_both_states() {
+        let directory = std::env::temp_dir().join(format!(
+            "minimax-assistant-settings-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let path = directory.join("assistant-settings.json");
+        assert!(load_assistant_settings_at(&path).unwrap().enabled);
+        write_assistant_config(&path, &json!({"enabled":false})).unwrap();
+        assert!(!load_assistant_settings_at(&path).unwrap().enabled);
+        write_assistant_config(&path, &json!({"enabled":true})).unwrap();
+        assert!(load_assistant_settings_at(&path).unwrap().enabled);
+        fs::remove_dir_all(directory).unwrap();
+    }
     #[test]
     fn key_encryption_roundtrips_without_plaintext_storage() {
         let encrypted = protect_assistant_key("test-only-secret".into()).unwrap();
@@ -577,6 +664,16 @@ mod tests {
         assert!(result.prompt.starts_with("subject_definitions:"));
         assert_eq!(result.plan["subjects"][0]["label"],"<Subject 1>");
         worker.join().unwrap();
+    }
+    #[test]
+    fn text_only_quality_gate_rejects_phantom_assets() {
+        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let valid="integrated_multimodal_description: [Shot 1] A monkey peels a banana, then takes a bite as the camera pushes in, finally holding on its chewing face.\noverall_soundscape: Rustling peel.\nnon_diegetic_music: N/A";
+        assert!(prompt_issues(valid,&request).is_empty());
+        for tag in ["<Picture 1>", "<Video 1>", "<Audio 1>", "<Subject 1>"] {
+            let phantom = valid.replace("A monkey", &format!("A monkey from {tag}"));
+            assert!(!prompt_issues(&phantom,&request).is_empty(), "漏检虚构引用：{tag}");
+        }
     }
     #[test]
     fn director_quality_gate_requires_h3_structure_motion_and_limit() {

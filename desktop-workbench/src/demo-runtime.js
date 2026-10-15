@@ -12,6 +12,7 @@ const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const invoke = window.__TAURI__.core.invoke;
+const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
@@ -832,6 +833,7 @@ function compileFingerprint() {
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
+    assistantEnabled:assistantSettings.enabled,
     assistants:savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel)
       .map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
@@ -840,10 +842,20 @@ function updateCompiledState() {
   if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
 async function compileCurrentDraft({force = false} = {}) {
+  await assistantSettings.ready;
+  if (assistantSettings.error) throw new Error(assistantSettings.error);
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   const fingerprint = compileFingerprint();
   const raw = qs('.work-prompt').value.trim();
   const mode = runtime.mode;
+  if (!assistantSettings.enabled) {
+    if (!raw) throw new Error('AI 助手已关闭，请填写生成提示词');
+    const prompt = qs('.work-prompt').value;
+    qs('.compiled-prompt').value = prompt;
+    compileState.fingerprint = fingerprint; compileState.plan = null;
+    updateCompiledState(); saveDraft();
+    return prompt;
+  }
   if (!force && compileState.fingerprint === fingerprint && qs('.compiled-prompt').value.trim()) return qs('.compiled-prompt').value.trim();
   if (!force && isH3Prompt(raw)) {
     const prompt = validateH3Prompt(raw, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
@@ -920,7 +932,8 @@ async function submitGeneration() {
   const label = button.textContent;
   button.textContent = '提交中…';
   try {
-    setPreview('正在编译', '正在解析需求、素材引用并生成 H3 提示词', 0, {loading:true});
+    await assistantSettings.ready;
+    setPreview(assistantSettings.enabled ? '正在编译' : '正在准备', assistantSettings.enabled ? '正在解析需求、素材引用并生成 H3 提示词' : 'AI 助手已关闭，直接使用填写的提示词', 0, {loading:true});
     const prompt = await compileCurrentDraft();
     const submission = {
       mode:runtime.mode, references:[...assetPicker.references], frames:{...assetPicker.frames},
@@ -930,10 +943,10 @@ async function submitGeneration() {
       cloud:isCloud(), referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
       preflight:runtime.settings?.preflight_enabled !== false,
     };
-    if (compileState.fingerprint !== compileFingerprint() || qs('.compiled-prompt').value.trim() !== prompt) {
+    if (compileState.fingerprint !== compileFingerprint() || qs('.compiled-prompt').value !== prompt) {
       throw new Error('提交前需求或最终提示词已变化，请重新检查后再生成');
     }
-    validateH3Prompt(prompt, submission.mode, Number(submission.duration), submission.references, submission.frames);
+    if (assistantSettings.enabled) validateH3Prompt(prompt, submission.mode, Number(submission.duration), submission.references, submission.frames);
     if (submission.cloud) {
       setPreview('正在提交', '正在整理云端参考素材', 0, {loading:true});
       const payload = await buildCloudPayload({prompt, resolution:submission.resolution, duration:submission.duration,
@@ -2708,6 +2721,36 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
+  const masterToggle = qs('.assistant-master-toggle');
+  const toggleState = qs('.assistant-toggle-state');
+  const renderMasterToggle = () => {
+    masterToggle.classList.toggle('off', !assistantSettings.enabled);
+    masterToggle.setAttribute('aria-checked', String(assistantSettings.enabled));
+    toggleState.textContent = assistantSettings.enabled ? '已开启 · 设置自动保存' : '已关闭 · 直接使用填写的提示词，设置自动保存';
+  };
+  assistantSettings.ready = invoke('get_assistant_settings').then(settings => {
+    if (typeof settings.enabled !== 'boolean') throw new Error('AI 助手开关状态无效');
+    assistantSettings.enabled = settings.enabled;
+    renderMasterToggle(); updateCompiledState();
+  }).catch(error => {
+    assistantSettings.error = `读取 AI 助手开关失败：${error}`;
+    toggleState.textContent = assistantSettings.error;
+  }).finally(() => { masterToggle.disabled = false; });
+  masterToggle.addEventListener('click', () => {
+    const enabled = !assistantSettings.enabled;
+    masterToggle.disabled = true;
+    toggleState.textContent = '保存中…';
+    assistantSettings.ready = invoke('set_assistant_enabled', {enabled}).then(settings => {
+      if (settings.enabled !== enabled) throw new Error('返回的 AI 助手开关状态不一致');
+      assistantSettings.enabled = enabled; assistantSettings.error = null;
+      compileState.fingerprint = ''; compileState.plan = null;
+      qs('.compiled-prompt').value = '';
+      renderMasterToggle(); updateCompiledState(); saveDraft();
+    }).catch(error => {
+      renderMasterToggle();
+      toggleState.textContent = `保存失败，开关未更改：${error}`;
+    }).finally(() => { masterToggle.disabled = false; });
+  });
   let activeId = '';
   const picker = qs('.provider-picker');
   const updateChoices = () => {

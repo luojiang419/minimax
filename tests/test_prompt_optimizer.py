@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+import json
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -187,11 +188,12 @@ N/A"""
                 "videoFrames": [], "manifest": [],
             }, lambda *_: KEYFRAME_PROMPT)
 
-    def test_invalid_request_does_not_start_local_model(self) -> None:
-        with patch("app.prompt_optimizer._local_qwen_server") as local_server:
-            with self.assertRaisesRegex(ValueError, "模式无效"):
-                optimize_local_prompt({"prompt": "猫走路"})
-        local_server.assert_not_called()
+    def test_legacy_local_optimizer_returns_original_without_model(self) -> None:
+        with patch("app.prompt_optimizer.optimize_prompt") as optimize:
+            result = optimize_local_prompt({"prompt": "  一只猴子在吃香蕉\n"})
+        self.assertEqual(result["prompt"], "  一只猴子在吃香蕉\n")
+        self.assertEqual(result["plan"], {})
+        optimize.assert_not_called()
 
     def test_text_only_job_removes_qwen_phantom_picture_reference(self) -> None:
         phantom = """For the target video, at 0.00 seconds into the target video, <Picture 1> is fully referenced.
@@ -212,6 +214,22 @@ N/A"""
 
 
 class PromptOptimizerApiTests(unittest.TestCase):
+    def test_status_reports_only_enabled_assistants(self) -> None:
+        client = TestClient(app)
+        for providers in ([], [{"id": "test"}]):
+            with patch("app.server.load_assistant_providers", return_value=providers):
+                response = client.get("/api/prompt-optimizer/status")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"enabled": bool(providers)})
+
+    def test_no_assistant_endpoint_passes_through_without_local_model(self) -> None:
+        with patch("app.prompt_optimizer.load_assistant_providers", return_value=[]), patch("app.prompt_optimizer.optimize_prompt") as optimize:
+            response = TestClient(app).post("/api/optimize-prompt", json={"prompt": "一只猴子在吃香蕉"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["prompt"], "一只猴子在吃香蕉")
+        self.assertEqual(response.json()["optimizer"]["source"], "passthrough")
+        optimize.assert_not_called()
+
     def test_endpoint_returns_compiled_result(self) -> None:
         client = TestClient(app)
         expected = {"prompt": KEYFRAME_PROMPT, "plan": {}}
@@ -276,13 +294,31 @@ class AssistantPriorityTests(unittest.TestCase):
         self.assertEqual(result["optimizer"]["name"], "备用 API")
         self.assertEqual(result["optimizer"]["model"], "backup-model")
 
-    def test_no_enabled_assistant_uses_local_qwen(self) -> None:
+    def test_no_enabled_assistant_preserves_original_and_skips_models(self) -> None:
         with patch("app.prompt_optimizer.load_assistant_providers", return_value=[]), patch(
-            "app.prompt_optimizer.optimize_local_prompt", return_value={"prompt": KEYFRAME_PROMPT, "plan": {}}
-        ) as local:
-            result = optimize_preferred_prompt(self.request)
-        local.assert_called_once()
-        self.assertEqual(result["optimizer"]["source"], "local_qwen")
+            "app.prompt_optimizer.optimize_local_prompt"
+        ) as local, patch("app.prompt_optimizer.optimize_prompt") as optimize:
+            result = optimize_preferred_prompt({**self.request, "prompt": "  一只猴子在吃香蕉\n", "plan": {"old": True}})
+        local.assert_not_called()
+        optimize.assert_not_called()
+        self.assertEqual(result["prompt"], "  一只猴子在吃香蕉\n")
+        self.assertEqual(result["plan"], {})
+        self.assertEqual(result["optimizer"]["source"], "passthrough")
+
+    def test_no_assistant_requires_user_prompt_for_creative_mode(self) -> None:
+        with patch("app.prompt_optimizer.load_assistant_providers", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "请填写生成提示词"):
+                optimize_preferred_prompt({**self.request, "prompt": " "})
+
+    def test_disabled_and_incomplete_providers_do_not_enable_optimization(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "providers.json"
+            path.write_text(json.dumps([
+                {**self.provider, "enabled": False},
+                {**self.provider, "baseUrl": " "},
+                {**self.provider, "defaultModel": " "},
+            ]), encoding="utf-8")
+            self.assertEqual(load_assistant_providers(path), [])
 
     def test_shared_provider_file_rejects_plaintext_key(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

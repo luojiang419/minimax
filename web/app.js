@@ -171,14 +171,14 @@ async function startGenerate() {
   generateButton.disabled = true;
   const originalButtonText = generateButton.textContent;
   try {
-    generateButton.textContent = "正在优化提示词…";
-    setPromptOptimizeState("正在解析需求、参考素材和镜头节奏…", "working");
+    generateButton.textContent = "正在准备提示词…";
+    setPromptOptimizeState("正在整理提示词和素材…", "working");
     const compiled = await compileCurrentPrompt();
     if (submitToken !== latestSubmitToken) return;
     const optimizerLabel = compiled.optimizer?.source === "assistant"
       ? `AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}`
-      : compiled.optimizer?.source === "local_qwen" ? "本地 Qwen" : "现有 H3 提示词";
-    setPromptOptimizeState(compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
+      : "现有 H3 提示词";
+    setPromptOptimizeState(compiled.optimizer?.source === "passthrough" ? "未启用 AI 助手，直接使用原始提示词" : compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
 
     const canSubmit = await confirmPreflightRisk(submitToken);
     if (!canSubmit) return;
@@ -417,9 +417,21 @@ async function mediaDuration(file, tag) {
 
 async function compileCurrentPrompt() {
   const fingerprint = promptCompileFingerprint();
-  if (compiledPromptCache.fingerprint === fingerprint && compiledPromptCache.prompt) return { ...compiledPromptCache, reused: false };
+  const statusResponse = await fetch("/api/prompt-optimizer/status", { cache: "no-store" });
+  const status = await statusResponse.json();
+  if (!statusResponse.ok) throw new Error(status.detail || "读取 AI 助手配置失败");
+  if (fingerprint !== promptCompileFingerprint()) throw new Error("读取配置期间需求或素材已变化，请重新点击开始生成");
   const raw = promptInput.value.trim();
   const manifest = promptAssetManifest();
+  if (!status.enabled) {
+    if (!raw) throw new Error("未配置 AI 助手，请填写生成提示词");
+    if (Array.from(promptInput.value).length > 7000) throw new Error("提示词超过 7000 字符");
+    normalizePromptReferences(raw, manifest);
+    compiledPromptCache = { fingerprint, prompt: promptInput.value, plan: {}, optimizer: { source: "passthrough", name: "原始提示词" } };
+    compiledPromptInput.value = promptInput.value;
+    return { ...compiledPromptCache, reused: false };
+  }
+  if (compiledPromptCache.optimizer?.source !== "passthrough" && compiledPromptCache.fingerprint === fingerprint && compiledPromptCache.prompt) return { ...compiledPromptCache, reused: false };
   if (isH3Prompt(raw)) {
     const prompt = validateCompiledPrompt(raw, activeMode, Number(durationInput.value), manifest);
     compiledPromptCache = { fingerprint, prompt, plan: {}, optimizer: { source: "direct", name: "现有 H3 提示词" } };
@@ -449,7 +461,7 @@ async function compileCurrentPrompt() {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.detail || "自动优化提示词失败");
   if (fingerprint !== promptCompileFingerprint()) throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
-  const prompt = validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
+  const prompt = result.optimizer?.source === "passthrough" ? result.prompt : validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
   compiledPromptCache = {
     fingerprint,
     prompt,

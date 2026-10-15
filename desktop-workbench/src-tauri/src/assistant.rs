@@ -1,44 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::time::Duration;
-use std::process::{Child, Command, Stdio};
-use tauri::AppHandle;
-
-struct LocalQwen {
-    child: Child,
-}
-
-impl Drop for LocalQwen {
-    fn drop(&mut self) {
-        self.child.stdin.take();
-        if self.child.try_wait().ok().flatten().is_none() {
-            if self.child.wait().is_err() { let _ = self.child.kill(); let _ = self.child.wait(); }
-        }
-    }
-}
-
-fn start_local_qwen() -> Result<(LocalQwen, String), String> {
-    let root = super::project_root()?;
-    let python = [root.join("runtime/python/python.exe"), root.join(".venv/Scripts/python.exe")]
-        .into_iter().find(|path| path.is_file()).ok_or("本地 Qwen 需要工作台 Python 运行时，请先安装完整工作台运行环境")?;
-    let mut command = Command::new(python);
-    command.args(["-s", "-m", "app.workbench_qwen"]).current_dir(root)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-        .env("PYTHONNOUSERSITE", "1");
-    #[cfg(windows)] super::set_no_window(&mut command);
-    let mut child = command.spawn().map_err(|error| format!("启动本地 Qwen 失败：{error}"))?;
-    let mut line = String::new();
-    let read = BufReader::new(child.stdout.take().ok_or("无法读取 Qwen 启动结果")?).read_line(&mut line);
-    if read.is_err() || !line.starts_with("READY ") {
-        let _ = child.kill(); let _ = child.wait();
-        return Err(format!("本地 Qwen 准备失败：{}", line.trim().strip_prefix("ERROR ").unwrap_or("模型下载或加载未完成")));
-    }
-    let local = LocalQwen { child };
-    let port: u16 = line[6..].trim().parse().map_err(|_| "Qwen 返回无效端口")?;
-    Ok((local, format!("http://127.0.0.1:{port}")))
-}
 
 fn crypt_key(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN};
@@ -240,6 +204,23 @@ fn subject_tags(text: &str) -> Vec<String> {
     tags
 }
 
+fn has_reference_assets(request: &OptimizeRequest) -> bool {
+    !request.manifest.is_empty() || !request.images.is_empty() || !request.video_frames.is_empty()
+}
+
+const TEXT_ONLY_RULE: &str = "本次没有上传任何图片、视频或音频素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始，按三段 H3 格式描述用户要求的场景。指南中的带素材示例不代表本次存在素材。";
+
+fn normalize_text_only_prompt(text: &str, request: &OptimizeRequest) -> String {
+    // 仅清理助手输出；兼容未传 manifest、但实际含 images 的旧请求。
+    if has_reference_assets(request) || request.mode == "references" { return text.trim().to_string(); }
+    let body = text.find("integrated_multimodal_description:").map(|start| &text[start..]).unwrap_or(text);
+    let mut normalized = body.to_string();
+    for tag in media_tags(body).into_iter().chain(subject_tags(body)) {
+        normalized = normalized.replace(&tag, "the described scene");
+    }
+    normalized.trim().to_string()
+}
+
 fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
     let mut issues = Vec::new();
     if character_count(text) > H3_PROMPT_MAX_CHARS { issues.push(format!("长度为 {}，超过 {} 字符",character_count(text),H3_PROMPT_MAX_CHARS)); }
@@ -254,10 +235,19 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
         (1..=request.images.len()).filter(|number| !picture_mentioned(text,*number)).map(|number|format!("<Picture {number}>")).collect::<Vec<_>>()
     } else { request.manifest.iter().filter(|asset| !text.contains(&asset.tag)).map(|asset|asset.tag.clone()).collect::<Vec<_>>() };
     if !missing_images.is_empty() { issues.push(format!("缺少{}引用：{}",if request.manifest.is_empty() {"图片"} else {"素材"},missing_images.join("、"))); }
-    if !request.manifest.is_empty() {
-        for tag in media_tags(text) {
-            if !request.manifest.iter().any(|asset|asset.tag == tag) { issues.push(format!("引用 {tag} 没有对应素材")); }
+    let no_assets = !has_reference_assets(request);
+    for tag in media_tags(text) {
+        if no_assets || !request.manifest.is_empty() && !request.manifest.iter().any(|asset|asset.tag == tag) {
+            issues.push(format!("引用 {tag} 没有对应素材"));
         }
+    }
+    if no_assets {
+        for tag in subject_tags(text) { issues.push(format!("纯文本提示词不得引用 {tag}")); }
+        if text.trim_start().starts_with("For the target video,") || text.trim_start().starts_with("How the reference pictures align with the target video") {
+            issues.push("纯文本提示词不得包含首尾帧对齐前言".into());
+        }
+    }
+    if !request.manifest.is_empty() {
         if request.mode != "references" {
             let first = request.manifest.iter().any(|asset|asset.role.as_deref() == Some("first_frame"));
             let last = request.manifest.iter().any(|asset|asset.role.as_deref() == Some("last_frame"));
@@ -434,17 +424,19 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     };
     let directing_plan = duration_directing_plan(request.duration,request.images.len());
     let director_rules = include_str!("../prompts/director-cn.txt");
-    let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}");
+    let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
+    let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}\n\n本次素材约束：{asset_rule}");
     let prompt = if creative { "（空，由你根据图片序列智能创作）" } else { request.prompt.trim() };
-    let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n以下图片是本次提交的真实视觉输入，顺序与 Picture 编号严格一致。",request.mode,request.duration,request.assets,prompt);
+    let visual_note = if has_reference_assets(&request) { "素材仅以本次清单及实际视觉输入为准，顺序与 Picture/Video 编号严格一致。" } else { TEXT_ONLY_RULE };
+    let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n{visual_note}",request.mode,request.duration,request.assets,prompt);
     let body = multimodal_body(&request,responses,&system,&input);
-    let mut text = request_completion(&base,&request,responses,body)?;
+    let mut text = normalize_text_only_prompt(&request_completion(&base,&request,responses,body)?,&request);
     let mut issues = prompt_issues(&text,&request);
     issues.extend(plan_prompt_issues(&text,&plan));
     if !issues.is_empty() {
-        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}");
+        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}\n\n本次素材约束：{asset_rule}");
         let repair_input = format!("目标时长：{} 秒。{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
-        text = request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?;
+        text = normalize_text_only_prompt(&request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?,&request);
     }
     let mut final_issues = prompt_issues(&text,&request);
     final_issues.extend(plan_prompt_issues(&text,&plan));
@@ -458,19 +450,11 @@ pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<Optim
 }
 
 #[tauri::command]
-pub async fn optimize_local_qwen_prompt(app: AppHandle, mut request: OptimizeRequest) -> Result<OptimizeResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = super::project_root()?;
-        if !super::auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file()) {
-            super::install_aux_runtime_blocking(app, false)?;
-        }
-        let (_local, base) = start_local_qwen()?;
-        request.base_url = base;
-        request.api_key.clear();
-        request.model = "Qwen3-VL-4B-Q4_K_M".into();
-        request.api_type = "Chat Completions API".into();
-        optimize(request)
-    }).await.map_err(|e|format!("本地 Qwen 任务异常：{e}"))?
+pub async fn optimize_local_qwen_prompt(request: OptimizeRequest) -> Result<OptimizeResult, String> {
+    // 兼容旧命令；不再安装或启动本地 Qwen 做提示词优化。
+    if request.prompt.trim().is_empty() { return Err("未配置 AI 助手，请填写生成提示词".into()); }
+    if character_count(&request.prompt) > H3_PROMPT_MAX_CHARS { return Err("提示词超过 7000 字符".into()); }
+    Ok(OptimizeResult { prompt:request.prompt, plan:json!({}) })
 }
 
 #[cfg(test)]
@@ -482,18 +466,6 @@ mod tests {
         assert!(!encrypted.contains("test-only-secret"));
         assert_eq!(unprotect_assistant_key(encrypted).unwrap(),"test-only-secret");
         assert!(unprotect_assistant_key("bad".into()).is_err());
-    }
-    #[test]
-    #[ignore = "需要本机已安装 Qwen3-VL-4B 模型与运行程序"]
-    fn local_qwen_compiles_h3_and_releases_process() {
-        let (local, base) = start_local_qwen().unwrap();
-        let result = optimize(OptimizeRequest {base_url:base.clone(),api_key:String::new(),model:"Qwen3-VL-4B-Q4_K_M".into(),api_type:"Chat Completions API".into(),
-            prompt:"一只橘猫走到窗边，看向窗外的小鸟。".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),
-            images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
-        assert!(result.prompt.contains("integrated_multimodal_description:"));
-        drop(local);
-        let address = base.trim_start_matches("http://");
-        assert!(std::net::TcpStream::connect(address).is_err());
     }
     #[test]
     fn extracts_both_protocols_and_rejects_empty_results() {
@@ -521,10 +493,14 @@ mod tests {
             let text=String::from_utf8_lossy(&received);
             assert!(text.starts_with("POST /v1/chat/completions"));
             assert!(text.contains("integrated_multimodal_description"));
-            let body=r#"{"choices":[{"message":{"content":"integrated_multimodal_description: [Shot 1] A cat lowers its shoulders, then steps toward the window as the camera tracks left at a slow pace, finally holding on its alert gaze.\noverall_soundscape: Soft pawsteps and a quiet room tone.\nnon_diegetic_music: N/A"}}]}"#;
+            assert!(text.contains(TEXT_ONLY_RULE));
+            let body=r#"{"choices":[{"message":{"content":"For the target video, at 0.00 seconds into the target video, <Picture 1> is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] A cat from <Subject 1> lowers its shoulders, then steps toward the window as the camera tracks left at a slow pace, finally holding on its alert gaze.\noverall_soundscape: Soft pawsteps and a quiet room tone.\nnon_diegetic_music: N/A"}}]}"#;
             write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         });
         let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猫走过".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        assert!(output.prompt.starts_with("integrated_multimodal_description:"));
+        assert!(media_tags(&output.prompt).is_empty());
+        assert!(subject_tags(&output.prompt).is_empty());
         assert!(output.prompt.contains("camera tracks left")); worker.join().unwrap();
     }
     #[test]
@@ -579,6 +555,38 @@ mod tests {
         worker.join().unwrap();
     }
     #[test]
+    fn text_only_phantoms_are_normalized_but_real_assets_are_preserved() {
+        let mut request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let valid="integrated_multimodal_description: [Shot 1] A monkey peels a banana, then takes a bite as the camera pushes in, finally holding on its chewing face.\noverall_soundscape: Rustling peel.\nnon_diegetic_music: N/A";
+        assert!(prompt_issues(valid,&request).is_empty());
+        for tag in ["<Picture 1>", "<Video 1>", "<Audio 1>", "<Subject 1>"] {
+            let phantom = valid.replace("A monkey", &format!("A monkey from {tag}"));
+            assert!(!prompt_issues(&phantom,&request).is_empty(), "漏检虚构引用：{tag}");
+            assert!(prompt_issues(&normalize_text_only_prompt(&phantom,&request),&request).is_empty());
+        }
+        let phantom = format!("For the target video, at 0.00 seconds into the target video, <Picture 1> is fully referenced.\n\n{valid}");
+        assert_eq!(normalize_text_only_prompt(&phantom,&request),valid);
+        // 首帧、尾帧和多参考模式均不清理实际素材，缺失编号仍报错。
+        for role in ["first_frame", "last_frame"] {
+            request.manifest = vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some(role.into()),duration:None}];
+            assert_eq!(normalize_text_only_prompt(&phantom,&request),phantom);
+            assert!(prompt_issues(&phantom.replace("<Picture 1>","<Picture 2>"),&request).iter().any(|issue|issue.contains("没有对应素材")));
+        }
+        request.mode = "references".into();
+        assert_eq!(normalize_text_only_prompt(&phantom,&request),phantom);
+        request.manifest.clear();
+        request.images.push(AssistantImage {tag:"<Picture 1>".into(),name:"p.png".into(),data_url:"data:image/png;base64,AAAA".into(),time_seconds:None});
+        request.mode = "keyframes".into();
+        assert_eq!(normalize_text_only_prompt(&phantom,&request),phantom);
+    }
+    #[test]
+    fn legacy_qwen_command_returns_raw_prompt_without_runtime() {
+        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:String::new(),api_type:String::new(),prompt:"  一只猴子在吃香蕉\n".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let output=tauri::async_runtime::block_on(optimize_local_qwen_prompt(request)).unwrap();
+        assert_eq!(output.prompt,"  一只猴子在吃香蕉\n");
+        assert_eq!(output.plan,json!({}));
+    }
+    #[test]
     fn director_quality_gate_requires_h3_structure_motion_and_limit() {
         let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let valid="integrated_multimodal_description: [Shot 1] A woman shifts her weight, then turns toward the door while the camera pushes in slowly, finally settling as her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A";
@@ -597,7 +605,7 @@ mod tests {
         let worker=std::thread::spawn(move || {
             for content in [
                 "integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",
-                "integrated_multimodal_description: [Shot 1] A woman shifts her weight, then walks to the door as the camera tracks right, finally pausing when her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A",
+                "How the reference pictures align with the target video — <Picture 1> aligns with the 5.00-second mark.\n\nintegrated_multimodal_description: [Shot 1] A woman from <Picture 1> shifts her weight, then walks to the door as the camera tracks right, finally pausing when her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A",
             ] {
                 let (mut stream,_)=server.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let mut received=Vec::new(); let mut buf=[0u8;4096];
@@ -607,6 +615,8 @@ mod tests {
             }
         });
         let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        assert!(output.prompt.starts_with("integrated_multimodal_description:"));
+        assert!(media_tags(&output.prompt).is_empty());
         assert!(output.prompt.contains("camera tracks right")); worker.join().unwrap();
     }
 }

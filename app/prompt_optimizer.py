@@ -6,26 +6,19 @@ import json
 import math
 import os
 import re
-import socket
-import subprocess
 import time
 import urllib.error
 import urllib.request
 import ctypes
-from contextlib import contextmanager
 from ctypes import wintypes
 from pathlib import Path
-from threading import Lock
-from typing import Callable, Iterator
+from typing import Callable
 
-from .clone_aux_runtime import cleanup_llama_archives, prepare_auxiliary
 from .config import ASSISTANT_PROVIDERS_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
-NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 H3_PROMPT_MAX_CHARS = 7000
-_LOCAL_QWEN_LOCK = Lock()
 
 Completion = Callable[[str, dict, bool], str]
 
@@ -646,84 +639,24 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     return {"prompt": text, "plan": plan}
 
 
-@contextmanager
-def _local_qwen_server() -> Iterator[str]:
-    prepare_auxiliary(ROOT, qwen=True)
-    model = ROOT / "models" / "clone" / "qwen" / "Qwen3-VL-4B-Q4_K_M.gguf"
-    projector = ROOT / "models" / "clone" / "qwen" / "mmproj.gguf"
-    executable = ROOT / "vendor" / "clone-llama" / "llama-server.exe"
-    for path, label in ((model, "Qwen 模型"), (projector, "Qwen 视觉投影模型"), (executable, "Qwen 推理程序")):
-        if not path.is_file():
-            raise RuntimeError(f"{label}缺失，请先在工作台完成本地智能创作模型安装")
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    command = [str(executable), "-m", str(model), "--mmproj", str(projector), "--host", "127.0.0.1", "--port", str(port), "-c", "24576", "-ngl", "99", "--parallel", "1", "--threads", "8", "--no-warmup"]
-    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
-    try:
-        base = f"http://127.0.0.1:{port}"
-        for _ in range(240):
-            if process.poll() is not None:
-                raise RuntimeError("Qwen 推理进程启动失败")
-            try:
-                with urllib.request.urlopen(f"{base}/health", timeout=2) as response:
-                    if response.status == 200:
-                        break
-            except (urllib.error.URLError, TimeoutError, OSError):
-                time.sleep(1)
-        else:
-            raise TimeoutError("Qwen 模型加载超时")
-        cleanup_llama_archives(ROOT)
-        yield base
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-
-
-def _local_completion(base: str) -> Completion:
-    def complete(_stage: str, body: dict, _multimodal: bool) -> str:
-        request = urllib.request.Request(
-            f"{base}/v1/chat/completions",
-            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=300) as response:
-                value = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"优化接口返回 HTTP {exc.code}，请检查本地 Qwen 模型") from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise RuntimeError("优化接口连接失败或超时，原提示词已保留") from exc
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError("优化接口返回了无效 JSON") from exc
-        text = value.get("choices", [{}])[0].get("message", {}).get("content", "")
-        if not isinstance(text, str) or not text.strip():
-            raise RuntimeError("接口没有返回可用文本，原提示词已保留")
-        return text.strip()
-    return complete
-
-
 def optimize_local_prompt(request: dict) -> dict:
-    """串行运行本地 Qwen；避免多个 4B 视觉模型实例同时占用显存。"""
-    prepared = dict(request)
-    prepared.setdefault("prompt", "")
-    prepared.setdefault("assets", "")
-    prepared.setdefault("images", [])
-    prepared.setdefault("videoFrames", [])
-    prepared.setdefault("manifest", [])
-    _validate_request(prepared)
-    with _LOCAL_QWEN_LOCK:
-        with _local_qwen_server() as base:
-            return optimize_prompt(prepared, _local_completion(base))
+    """兼容旧调用；本地提示词优化已停用，保留原始文本。"""
+    return passthrough_prompt(request)
+
+
+def passthrough_prompt(request: dict) -> dict:
+    prompt = request.get("prompt", "")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("未配置 AI 助手，请填写生成提示词")
+    if len(prompt) > H3_PROMPT_MAX_CHARS:
+        raise ValueError("提示词超过 7000 字符")
+    return {"prompt": prompt, "plan": {}, "optimizer": {"source": "passthrough", "name": "原始提示词"}}
 
 
 def optimize_preferred_prompt(request: dict) -> dict:
+    providers = load_assistant_providers()
+    if not providers:
+        return passthrough_prompt(request)
     prepared = dict(request)
     prepared.setdefault("prompt", "")
     prepared.setdefault("assets", "")
@@ -731,10 +664,6 @@ def optimize_preferred_prompt(request: dict) -> dict:
     prepared.setdefault("videoFrames", [])
     prepared.setdefault("manifest", [])
     _validate_request(prepared)
-    providers = load_assistant_providers()
-    if not providers:
-        result = optimize_local_prompt(prepared)
-        return {**result, "optimizer": {"source": "local_qwen", "name": "本地 Qwen", "model": "Qwen3-VL-4B-Q4_K_M"}}
 
     failures = []
     for provider in providers:

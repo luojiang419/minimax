@@ -39,7 +39,7 @@ from .config import (
 )
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
-from .prompt_optimizer import optimize_preferred_prompt
+from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .thumbnails import video_thumbnail
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -158,9 +158,17 @@ def status() -> dict:
     return jobs.status_summary()
 
 
+@app.get("/api/prompt-optimizer/status")
+def prompt_optimizer_status() -> dict:
+    try:
+        return {"enabled": bool(load_assistant_providers())}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/optimize-prompt")
 async def optimize_prompt(request: dict) -> dict:
-    """优先使用工作台 AI 助手，未配置时才使用本地 Qwen 编译 H3 提示词。"""
+    """仅使用已启用的 AI 助手优化；未配置时原样返回提示词。"""
     try:
         return await asyncio.to_thread(optimize_preferred_prompt, request)
     except (ValueError, RuntimeError, TimeoutError) as exc:

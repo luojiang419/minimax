@@ -823,7 +823,10 @@ async function assistantImages(mode) {
   return Promise.all(items.map((item, index) => fileToAssistantImage(item, `<Picture ${index + 1}>`)));
 }
 
-const compileState = {fingerprint:'', plan:null};
+const compileState = {fingerprint:'', plan:null, optimized:false};
+function enabledPromptProviders() {
+  return savedProviders().filter(provider => provider.enabled !== false && provider.baseUrl?.trim() && provider.defaultModel?.trim());
+}
 function compileFingerprint() {
   const mode = runtime.mode;
   const assets = mode === 'references' ? assetPicker.references : [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
@@ -832,7 +835,7 @@ function compileFingerprint() {
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
-    assistants:savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel)
+    assistants:enabledPromptProviders()
       .map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
 function updateCompiledState() {
@@ -844,11 +847,23 @@ async function compileCurrentDraft({force = false} = {}) {
   const fingerprint = compileFingerprint();
   const raw = qs('.work-prompt').value.trim();
   const mode = runtime.mode;
+  const providers = enabledPromptProviders();
+  if (!providers.length) {
+    if (!raw) throw new Error('未配置 AI 助手，请填写生成提示词');
+    if (Array.from(qs('.work-prompt').value).length > 7000) throw new Error('提示词超过 7000 字符');
+    validateReferences(raw, mode, assetPicker.references, assetPicker.frames);
+    const prompt = qs('.work-prompt').value;
+    qs('.compiled-prompt').value = prompt;
+    compileState.fingerprint = fingerprint; compileState.plan = null; compileState.optimized = false;
+    qs('.workbench-subtitle').textContent = '未启用 AI 助手，直接使用原始提示词';
+    updateCompiledState(); saveDraft();
+    return prompt;
+  }
   if (!force && compileState.fingerprint === fingerprint && qs('.compiled-prompt').value.trim()) return qs('.compiled-prompt').value.trim();
   if (!force && isH3Prompt(raw)) {
     const prompt = validateH3Prompt(raw, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
     qs('.compiled-prompt').value = prompt;
-    compileState.fingerprint = fingerprint; compileState.plan = null;
+    compileState.fingerprint = fingerprint; compileState.plan = null; compileState.optimized = true;
     updateCompiledState(); saveDraft();
     return prompt;
   }
@@ -856,7 +871,6 @@ async function compileCurrentDraft({force = false} = {}) {
   if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
   const normalized = normalizeUserReferences(raw, manifest);
   validateReferences(normalized.text, mode, assetPicker.references, assetPicker.frames);
-  const providers = savedProviders().filter(provider => provider.enabled !== false && provider.defaultModel);
   const images = await assistantImages(mode);
   const video = await assistantVideoFrames(mode);
   const audioDurations = await assistantAudioDurations(mode);
@@ -869,14 +883,6 @@ async function compileCurrentDraft({force = false} = {}) {
   let result;
   let prompt;
   const failures = [];
-  if (!providers.length) {
-    qs('.workbench-subtitle').textContent = '正在准备本地 Qwen 视觉模型并规范 H3 提示词…';
-    const candidate = await invoke('optimize_local_qwen_prompt', {request:{baseUrl:'http://127.0.0.1',apiKey:'',model:'Qwen3-VL-4B-Q4_K_M',apiType:'Chat Completions API',...request}});
-    const candidatePrompt = typeof candidate === 'string' ? candidate : candidate.prompt;
-    validateH3Prompt(candidatePrompt, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
-    result = candidate; prompt = candidatePrompt;
-    qs('.workbench-subtitle').textContent = '已自动规范 H3 提示词';
-  }
   for (const provider of providers) {
     try {
       const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
@@ -896,6 +902,7 @@ async function compileCurrentDraft({force = false} = {}) {
   qs('.compiled-prompt').value = prompt;
   compileState.fingerprint = fingerprint;
   compileState.plan = typeof result === 'string' ? null : result.plan;
+  compileState.optimized = true;
   updateCompiledState(); saveDraft();
   return prompt;
 }
@@ -920,7 +927,7 @@ async function submitGeneration() {
   const label = button.textContent;
   button.textContent = '提交中…';
   try {
-    setPreview('正在编译', '正在解析需求、素材引用并生成 H3 提示词', 0, {loading:true});
+    setPreview('正在准备', '正在整理生成提示词和素材', 0, {loading:true});
     const prompt = await compileCurrentDraft();
     const submission = {
       mode:runtime.mode, references:[...assetPicker.references], frames:{...assetPicker.frames},
@@ -930,10 +937,10 @@ async function submitGeneration() {
       cloud:isCloud(), referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
       preflight:runtime.settings?.preflight_enabled !== false,
     };
-    if (compileState.fingerprint !== compileFingerprint() || qs('.compiled-prompt').value.trim() !== prompt) {
+    if (compileState.fingerprint !== compileFingerprint() || qs('.compiled-prompt').value !== prompt) {
       throw new Error('提交前需求或最终提示词已变化，请重新检查后再生成');
     }
-    validateH3Prompt(prompt, submission.mode, Number(submission.duration), submission.references, submission.frames);
+    if (compileState.optimized) validateH3Prompt(prompt, submission.mode, Number(submission.duration), submission.references, submission.frames);
     if (submission.cloud) {
       setPreview('正在提交', '正在整理云端参考素材', 0, {loading:true});
       const payload = await buildCloudPayload({prompt, resolution:submission.resolution, duration:submission.duration,

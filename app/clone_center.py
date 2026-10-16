@@ -33,7 +33,8 @@ from .config import (
     ROOT_DIR,
     WEB_OUTPUT_DIR,
 )
-from .h3_workflow import RESOLUTION_PRESETS, duration_to_frame_length
+from .h3_memory import compatible_resolution, gpu_memory_total_gb
+from .h3_workflow import RESOLUTION_PRESETS
 from .process_lock import InterProcessLock
 from .upscale_settings import load_upscale_settings, upscale_output_suffix
 from .video_names import reserve_video_name
@@ -54,14 +55,6 @@ DEFAULT_CLONE_SETTINGS = {
     "steps": 20,
     "seed": "",
 }
-LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS = 45_000_000
-LOW_VRAM_GPU_LIMIT_GB = 16.5
-LOW_VRAM_VERIFIED_DEPTH_PROFILES = {
-    "0.4MP 16:9 - 864x480",
-    "0.6MP 16:9 - 1056x608",
-    "0.8MP 16:9 - 1216x672",
-}
-LOW_VRAM_VERIFIED_MAX_FRAMES = 158
 SUPPLEMENT_MAX_LENGTH = 600
 CLOUD_REFERENCE_MAX_BYTES = 12 * 1024 * 1024
 H3_REFERENCE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
@@ -228,52 +221,11 @@ def _closest_clone_resolution(width, height, preferred):
 
 
 def _gpu_memory_total_gb():
-    """Return the primary GPU capacity when NVIDIA tooling is available."""
-    try:
-        result = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-gpu=memory.total",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=2,
-            check=True,
-            creationflags=FLAGS,
-        )
-        return float(result.stdout.splitlines()[0].strip()) / 1024
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        return None
+    return gpu_memory_total_gb()
 
 
 def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
-    """Keep long clone clips as close as possible to the validated 16GB temporal budget."""
-    if gpu_memory_gb is None or gpu_memory_gb > LOW_VRAM_GPU_LIMIT_GB:
-        return resolution
-    if (resolution in LOW_VRAM_VERIFIED_DEPTH_PROFILES
-            and duration_to_frame_length(duration) <= LOW_VRAM_VERIFIED_MAX_FRAMES):
-        return resolution
-    width, height = RESOLUTION_PRESETS[resolution]
-    temporal_pixels = width * height * duration_to_frame_length(duration)
-    if temporal_pixels <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS:
-        return resolution
-
-    same_aspect = [
-        (name, candidate_width * candidate_height)
-        for name, (candidate_width, candidate_height) in RESOLUTION_PRESETS.items()
-        if _preset_aspect(name)[0] == _preset_aspect(resolution)[0]
-    ]
-    candidates = [
-        item for item in same_aspect
-        if item[1] * duration_to_frame_length(duration) <= LOW_VRAM_CLONE_MAX_TEMPORAL_PIXELS
-    ]
-    if candidates:
-        return max(candidates, key=lambda item: item[1])[0]
-    # Clips close to the 15-second upper bound can exceed the empirical budget
-    # even at the smallest supported preset. Returning the original large preset
-    # guarantees another OOM; use the smallest matching aspect as the safest retry.
-    return min(same_aspect, key=lambda item: item[1])[0] if same_aspect else resolution
+    return compatible_resolution(resolution, duration, gpu_memory_gb, verified_depth=True)
 
 
 def probe(path):
@@ -1134,7 +1086,10 @@ class CloneManager:
                     )
                 compiled = None
                 if lightweight and not material_input and not p.get("_reuse_prompt"):
-                    from .clone_prompt_compiler import append_lightweight_instruction, compile_lightweight_prompt
+                    from .clone_prompt_compiler import (
+                        append_lightweight_instruction,
+                        compile_lightweight_prompt,
+                    )
 
                     compiled = compile_lightweight_prompt(p["people"], duration, p.get("supplement"))
                     if p.get("auto_prompt"):

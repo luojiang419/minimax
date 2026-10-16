@@ -9,7 +9,6 @@ from .config import (
     AFTERMIDNIGHT_PROFILE,
     AUDIO_VAE_MODEL,
     DIFFUSION_MODEL,
-    REFERENCE_DIFFUSION_MODEL,
     HERETIC_TEXT_ENCODER_MODEL,
     NAUGHTYTIMES_LORA_MODEL,
     NAUGHTYTIMES_LORA_STRENGTH,
@@ -17,17 +16,23 @@ from .config import (
     NAUGHTYTIMES_PROFILES,
     NSFW_LORA_MODEL,
     NSFW_PROFILES,
+    REFERENCE_DIFFUSION_MODEL,
     SAGE_ATTENTION_NODE_CLASS,
     TEXT_ENCODER_MODEL,
     TURBO_LORA_MODEL,
     TURBO_LORA_NODE_CLASS,
     UNBOUNDED_SCHEDULER_NODE_CLASS,
     VIDEO_VAE_MODEL,
+)
+from .config import (
     acceleration_mode as configured_acceleration_mode,
+)
+from .config import (
     nsfw_enabled as configured_nsfw_enabled,
+)
+from .config import (
     nsfw_profile as configured_nsfw_profile,
 )
-
 
 HIGH_MEMORY_16_9_PRESETS: dict[str, tuple[int, int]] = {
     "0.7MP 16:9 - 1152x640": (1152, 640),
@@ -91,6 +96,7 @@ class H3Request:
     control_video: str | None = None
     control_strength: float = 1.0
     reference_model: str = "ref2va"
+    memory_chunk_rows: int | None = None
 
 
 def duration_to_frame_length(duration: float) -> int:
@@ -106,6 +112,10 @@ def low_vram_depth_chunk_rows(req: H3Request) -> int | None:
     if area < 864 * 480:
         return None
     return 1024 if area >= 1216 * 672 else 2048
+
+
+def memory_chunk_rows(req: H3Request) -> int | None:
+    return req.memory_chunk_rows or low_vram_depth_chunk_rows(req)
 
 
 def sanitize_request(data: dict) -> H3Request:
@@ -263,7 +273,7 @@ def build_prompt(
 ) -> dict:
     width, height = RESOLUTION_PRESETS[req.resolution]
     length = duration_to_frame_length(req.duration)
-    low_vram_chunk_rows = low_vram_depth_chunk_rows(req)
+    low_vram_chunk_rows = memory_chunk_rows(req)
     if acceleration_mode is None:
         if use_sage_attention is not None:
             acceleration_mode = "sage_attention" if use_sage_attention else "standard"
@@ -273,7 +283,7 @@ def build_prompt(
         raise ValueError(f"不支持的生成加速方案: {acceleration_mode}")
     use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
     if low_vram_chunk_rows and use_sage_attention:
-        raise ValueError("高分辨率深度复刻需要标准注意力模式以启用分块 QKV")
+        raise ValueError("低显存分块需要标准注意力模式（关闭 SageAttention），以启用分块 QKV")
     use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
     if req.mode == "references" and use_turbo:
         raise ValueError("多参考Ref2VA不能使用首尾帧FL2VA的Turbo适配器，请使用标准或SageAttention模式")
@@ -513,6 +523,14 @@ def build_prompt(
                 "class_type": "GetVideoComponents",
                 "inputs": {"video": ["351", 0]},
             }
+            # OOM 降档后控制视频也必须匹配新尺寸，避免控制流 token 数不一致。
+            prompt["362"] = {
+                "class_type": "ImageScale",
+                "inputs": {
+                    "image": ["361", 0], "upscale_method": "bilinear",
+                    "width": width, "height": height, "crop": "disabled",
+                },
+            }
             prompt["501"] = {
                 "class_type": "MiniMaxCloneDepthControlLoader",
                 "inputs": {"control_net_name": "minimax_h3_fun_controlnet_union_pruned_bf16.safetensors"},
@@ -522,7 +540,7 @@ def build_prompt(
                 "inputs": {
                     "model": prompt["16"]["inputs"]["model"],
                     "control_net": ["501", 0], "vae": ["11", 0],
-                    "control_video": ["361", 0], "strength": req.control_strength,
+                    "control_video": ["362", 0], "strength": req.control_strength,
                     "start_percent": 0.0, "end_percent": 1.0,
                     **({"low_vram": True, "low_vram_chunk_rows": low_vram_chunk_rows}
                        if low_vram_chunk_rows else {}),

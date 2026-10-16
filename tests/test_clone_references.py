@@ -76,7 +76,10 @@ class ReferenceTests(unittest.TestCase):
             nsfw_enabled=False,
         )
         self.assertEqual(graph["16"]["inputs"]["model"], ["502", 0])
-        self.assertEqual(graph["502"]["inputs"]["control_video"], ["361", 0])
+        self.assertEqual(graph["502"]["inputs"]["control_video"], ["362", 0])
+        self.assertEqual(graph["362"]["inputs"]["image"], ["361", 0])
+        self.assertEqual(graph["362"]["inputs"]["width"], 608)
+        self.assertEqual(graph["362"]["inputs"]["height"], 352)
         self.assertEqual(graph["104"]["inputs"]["ref_videos.ref_video_0"], ["311", 0])
         self.assertEqual(graph["351"]["inputs"]["file"], "depth.mp4")
         self.assertEqual(graph["502"]["inputs"]["strength"], 1)

@@ -1093,7 +1093,7 @@ async function loadTasks() {
   updateCurrentTask(items);
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.prompt, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -1104,7 +1104,7 @@ async function loadTasks() {
   const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.prompt, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]);
     const old = previous.get(job.id);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
     const card = document.createElement("article");
@@ -1143,7 +1143,8 @@ async function loadTasks() {
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
-    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
+    meta.title = job.resolution_adjustment || "";
+    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
     copy.append(title, meta);
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');

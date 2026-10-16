@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import json
 import math
-import statistics
 import sqlite3
+import statistics
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterable, Iterator
 
 from .config import JOB_DATABASE_FILE
-
 
 JOB_STATUSES = {"queued", "running", "done", "error", "canceled"}
 JOB_COLUMNS = (
@@ -45,6 +44,8 @@ JOB_COLUMNS = (
     "control_video",
     "control_strength",
     "sampling_timing_json",
+    "requested_resolution",
+    "resolution_adjustment",
 )
 
 
@@ -302,6 +303,9 @@ class JobStore:
                 connection.execute("ALTER TABLE jobs ADD COLUMN prompt_plan_json TEXT NOT NULL DEFAULT '{}'")
             if "sampling_timing_json" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN sampling_timing_json TEXT")
+            for column in ("requested_resolution", "resolution_adjustment"):
+                if column not in columns:
+                    connection.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -360,6 +364,8 @@ def _job_values(job: dict, source: str) -> tuple:
         _optional_text(job.get("control_video")),
         _number(job.get("control_strength"), 1.0),
         json.dumps(job.get("sampling_timing"), ensure_ascii=False, allow_nan=False),
+        str(job.get("requested_resolution") or ""),
+        str(job.get("resolution_adjustment") or ""),
     )
 
 
@@ -395,6 +401,8 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "control_video": row["control_video"],
         "control_strength": row["control_strength"],
         "sampling_timing": json.loads(row["sampling_timing_json"] or "null"),
+        "requested_resolution": row["requested_resolution"],
+        "resolution_adjustment": row["resolution_adjustment"],
     }
 
 

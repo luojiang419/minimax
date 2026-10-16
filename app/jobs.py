@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import traceback
 import uuid
-from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -11,15 +10,32 @@ from threading import Lock
 from time import time
 from urllib.parse import unquote
 
-from .comfy_client import ComfyClient, ComfyError
 from .acceleration import validate_acceleration_prompt
+from .comfy_client import ComfyClient, ComfyError
 from .config import (
-    COMFY_DIR, REFERENCE_DIFFUSION_MODEL, ROOT_DIR, WEB_OUTPUT_DIR,
-    acceleration_mode, nsfw_enabled, nsfw_profile as configured_nsfw_profile,
+    COMFY_DIR,
+    REFERENCE_DIFFUSION_MODEL,
+    ROOT_DIR,
+    WEB_OUTPUT_DIR,
+    acceleration_mode,
     free_gpu_cache_after_task,
+    nsfw_enabled,
+)
+from .config import (
+    nsfw_profile as configured_nsfw_profile,
+)
+from .h3_memory import (
+    LOW_VRAM_GPU_LIMIT_GB,
+    compatible_resolution,
+    gpu_memory_total_gb,
+    smaller_resolution,
 )
 from .h3_workflow import (
-    H3Request, build_prompt, low_vram_depth_chunk_rows, resolve_nsfw_profile,
+    H3Request,
+    build_prompt,
+    low_vram_depth_chunk_rows,
+    memory_chunk_rows,
+    resolve_nsfw_profile,
     sanitize_request,
 )
 from .job_store import JobStore
@@ -44,6 +60,8 @@ class Job:
     user_brief: str = ""
     prompt_plan: dict = field(default_factory=dict)
     resolution: str = ""
+    requested_resolution: str = ""
+    resolution_adjustment: str = ""
     duration: float = 0
     steps: int = 0
     seed: int | None = None
@@ -88,11 +106,23 @@ class JobManager:
 
     def create(self, data: dict) -> Job:
         req = sanitize_request(data)
+        requested_resolution = req.resolution
+        capacity = gpu_memory_total_gb()
+        safe_resolution = compatible_resolution(
+            req.resolution, req.duration, capacity, verified_depth=req.depth_control,
+        )
+        req = replace(req, resolution=safe_resolution)
+        if capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB:
+            req = replace(req, memory_chunk_rows=low_vram_depth_chunk_rows(req) or 2048)
+        adjustment = (
+            f"显存保护：已从 {requested_resolution} 调整为 {req.resolution}，保留时长"
+            if req.resolution != requested_resolution else ""
+        )
         selected_mode = acceleration_mode()
         if req.mode == 'references' and selected_mode in {'turbo_8step','turbo_8step_sage'}:
             selected_mode = 'sage_attention' if selected_mode.endswith('sage') else 'standard'
-        if low_vram_depth_chunk_rows(req):
-            selected_mode = 'standard'
+        if memory_chunk_rows(req):
+            selected_mode = 'turbo_8step' if selected_mode.startswith('turbo_8step') else 'standard'
         selected_nsfw_profile = (
             None if req.mode == "references" and req.reference_model == "fl2va"
             else resolve_nsfw_profile(req.mode, nsfw_enabled(), configured_nsfw_profile())
@@ -119,6 +149,9 @@ class JobManager:
             user_brief=str(data.get("user_brief") or "")[:10000],
             prompt_plan=data.get("prompt_plan") if isinstance(data.get("prompt_plan"), dict) else {},
             resolution=req.resolution,
+            requested_resolution=requested_resolution,
+            resolution_adjustment=adjustment,
+            message=adjustment or "等待开始",
             duration=req.duration,
             steps=req.steps,
             seed=req.seed,
@@ -418,10 +451,10 @@ class JobManager:
             offset = page["next_offset"]
 
     def _run(self, job_id: str, prompt: dict, req: H3Request) -> None:
-        from .process_lock import InterProcessLock
         from .config import OUTPUT_DIR
+        from .process_lock import InterProcessLock
         try:
-            lock_wait = 6 * 3600 if low_vram_depth_chunk_rows(req) else 7200
+            lock_wait = 6 * 3600 if memory_chunk_rows(req) else 7200
             with InterProcessLock(OUTPUT_DIR / 'runtime/clone-gpu.lock', lock_wait):
                 self._run_locked(job_id, prompt, req)
         except Exception as exc:
@@ -456,43 +489,63 @@ class JobManager:
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
                 selected_nsfw_profile = self._jobs[job_id].nsfw_profile
             trial_prompt = prompt
+            if memory_chunk_rows(req) and self._comfy.probe().get("ready") is True:
+                self._comfy.free_memory()
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
             while True:
                 try:
                     output = self._comfy.run_prompt(
                         trial_prompt,
-                        timeout_seconds=6 * 3600 if low_vram_depth_chunk_rows(req) else 7200,
+                        timeout_seconds=6 * 3600 if memory_chunk_rows(req) else 7200,
                         expected_acceleration_mode=selected_mode,
                         expected_nsfw_enabled=selected_nsfw,
                         expected_nsfw_profile=selected_nsfw_profile,
                         on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
                         on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
-                        on_timing=lambda timing: self._update(
-                            job_id, sampling_timing={**timing, "reference_model": req.reference_model},
+                        on_timing=lambda timing, reference_model=req.reference_model: self._update(
+                            job_id, sampling_timing={**timing, "reference_model": reference_model},
                         ),
                         tail_seconds=tail_seconds,
                     )
                     break
                 except ComfyError as exc:
-                    if self._is_canceled(job_id) or not low_vram_depth_chunk_rows(req):
+                    if self._is_canceled(job_id):
                         raise
-                    if "out of memory" not in str(exc).lower():
+                    if not any(marker in str(exc).lower() for marker in ("out of memory", "outofmemoryerror")):
                         raise
-                    current_rows = trial_prompt["503"]["inputs"]["chunk_rows"]
-                    if current_rows <= 256:
-                        raise
-                    next_rows = current_rows // 2
-                    trial_prompt = deepcopy(trial_prompt)
-                    trial_prompt["503"]["inputs"]["chunk_rows"] = next_rows
-                    trial_prompt["502"]["inputs"]["low_vram_chunk_rows"] = next_rows
+                    current_rows = trial_prompt.get("503", {}).get("inputs", {}).get("chunk_rows")
+                    if current_rows is None:
+                        # 大显存机器遇到竞争或峰值时，也能切入保守路径。
+                        req = replace(req, memory_chunk_rows=1024)
+                        selected_mode = 'turbo_8step' if selected_mode.startswith('turbo_8step') else 'standard'
+                    elif current_rows > 256:
+                        req = replace(req, memory_chunk_rows=current_rows // 2)
+                    else:
+                        lower = smaller_resolution(req.resolution)
+                        if lower is None:
+                            raise ComfyError("显存保护已达到最小同画幅分辨率与分块；请缩短视频或释放其他程序的显存后重试") from exc
+                        req = replace(req, resolution=lower, memory_chunk_rows=256)
+                    trial_prompt = build_prompt(
+                        req, acceleration_mode=selected_mode,
+                        nsfw_enabled=selected_nsfw, nsfw_profile=selected_nsfw_profile,
+                    )
+                    with self._lock:
+                        original_resolution = self._jobs[job_id].requested_resolution or self._jobs[job_id].resolution or req.resolution
+                    adjustment = (f"显存保护：已从 {original_resolution} 调整为 {req.resolution}，保留时长"
+                                  if original_resolution != req.resolution else "")
                     self._update(
                         job_id, progress=0, sampling_timing=None,
-                        message=f"显存不足，释放缓存后以 {next_rows} 行分块重试原分辨率和步数",
+                        resolution=req.resolution, acceleration_mode=selected_mode,
+                        requested_resolution=original_resolution, resolution_adjustment=adjustment,
+                        message=f"显存不足，释放缓存后以 {req.memory_chunk_rows} 行分块重试；{req.resolution}",
                     )
+                    tail_seconds = None
                     try:
                         self._comfy.free_memory()
                     except ComfyError:
                         logging.exception("Could not free ComfyUI memory before OOM retry")
+                    if self._is_canceled(job_id):
+                        return
             if self._is_canceled(job_id):
                 return
             output = promote_generated_video(Path(output), WEB_OUTPUT_DIR)
@@ -529,7 +582,7 @@ class JobManager:
             self._update(
                 job_id,
                 status="done",
-                message="生成完成",
+                message="生成完成" + (f"；{job.resolution_adjustment}" if job.resolution_adjustment else ""),
                 output=output_url,
                 completed_at=completed_at,
                 elapsed_seconds=elapsed_seconds,

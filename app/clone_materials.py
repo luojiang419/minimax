@@ -1,9 +1,11 @@
-"""克隆统一素材请求与工作台共享的可选助手优化，不推断人物或物体分类。"""
+"""克隆素材编译：助手优先，未配置时才使用通用编辑模板。"""
 
 from __future__ import annotations
 
 import base64
 import io
+import json
+import math
 import re
 import subprocess
 
@@ -18,6 +20,10 @@ def validate_material_request(manager, request: dict) -> list[dict]:
     if request.get("reference_mode") != "prompt_video":
         raise ValueError("统一素材克隆需要原视频提示词参考模式")
     context = manager.resolve_reference(request)
+    if "output_duration" in request:
+        duration = request["output_duration"]
+        if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or not 4 <= duration <= 30:
+            raise ValueError("云端生成时长应为 4–30 秒")
     ids = request.get("reference_images", [])
     if not isinstance(ids, list) or len(ids) > 9 or any(not isinstance(aid, str) for aid in ids):
         raise ValueError("参考图片应为列表，最多 9 张")
@@ -35,8 +41,9 @@ def validate_material_request(manager, request: dict) -> list[dict]:
         text = request.get(key, request.get("prompt", ""))
         if not isinstance(text, str) or not text.strip():
             raise ValueError("请输入提示词，可使用 @ 引用素材并描述需求")
-        if len(text) > 7000:
-            raise ValueError("提示词超过 7000 字符")
+        limit = 7000 if key == "user_prompt" else 18000
+        if len(text) > limit:
+            raise ValueError(f"{key} 超过 {limit} 字符")
         validate_material_references(text, manifest)
     return manifest
 
@@ -84,6 +91,53 @@ def _assistant_visuals(manager, request: dict, manifest: list[dict]) -> dict:
     return {"images": images, "videoFrames": frames}
 
 
+def compile_material_template(request: dict, manifest: list[dict]) -> dict:
+    """无助手时只拼接已知素材和需求，不猜测主体数量、外观或镜头。"""
+    duration = request.get("output_duration", request["end"] - request["start"])
+    definitions = ["<Video 1> is the source video to edit, supplying the original shots, framing, actions and scene."]
+    retention = [("<Video 1>: partially_preserved — modify only the subjects or attributes explicitly requested by the user; "
+                  "retain other subjects, background, subtitles, stickers, props, shot order and camera movement.")]
+    for item in manifest:
+        if item["kind"] != "Picture":
+            continue
+        subject = f"<Subject {item['number']}>"
+        definitions.append(f"{subject} is the reference appearance or visual attribute from {item['tag']} selected by the user. "
+                           "Apply it only to the source content named in the edit request; this definition does not add a cast member "
+                           "or imply that each picture depicts a different subject.")
+        retention.append(f"{subject}: attribute_transfer — transfer only the requested reference features to the indicated source content; "
+                         "do not copy the picture background or use it as an opening or ending frame.")
+    sections = {
+        "subject_definitions": "\n".join(definitions),
+        "summary": f"[video editing] The target video is an edited version of <Video 1>. Produce a {duration:.3f}-second video "
+                   "with only the user-requested changes. Explicit edits override only the corresponding source attributes.",
+        "retention_analysis": "\n".join(retention),
+        "detailed_description": "[Shot 1] Begin with the source opening composition and the source action already in progress. "
+            "Apply the reference features according to the user's bindings, retaining the source subject count and screen positions "
+            "unless explicitly changed. A reference picture may supply multiple targets or an attribute rather than a new subject. "
+            "Keep the edited appearance consistent through movement, interaction and occlusion.\n"
+            f"Map the {request['end']-request['start']:.3f}-second source interval uniformly to {duration:.3f} seconds, "
+            "following the source shots in their original order and at their original relative cut times. Preserve each shot's camera "
+            "angle, framing, camera movement or stationary camera, action timing, pose and physical contacts unless the request changes them. "
+            "Do not add a camera move, shot, accessory, scene or event.\n"
+            "Change only the requested appearance or rendering style. Preserve the style of unchanged content. Keep original subtitles "
+            "and visible text in their original language, wording, position, size, styling and timing; retain stickers and other overlays. "
+            "Match scene lighting, perspective and contact shadows, integrating the edited subject naturally into the scene. "
+            "End on the source final action and composition, never on a reference photograph.\n"
+            "User edit request (quoted verbatim; use its material tags to resolve all bindings): "
+            + json.dumps(request["prompt"], ensure_ascii=False),
+        "overall_soundscape": "Follow the source scene's ambience, movement sounds and dialogue timing unless the user requests audio changes. "
+                              "Do not invent dialogue or extra sound events.",
+        "non_diegetic_music": "Retain the source music if present and unchanged by the request; otherwise N/A. Do not add an unrelated score.",
+    }
+    prompt = "\n\n".join(f"{key}\n{value}" for key, value in sections.items())
+    limit = 7000 if "output_duration" in request else 18000
+    if len(prompt) > limit:
+        raise ValueError(f"默认模板拼接后超过 {limit} 字符，请缩短需求或减少素材；未截断提示词")
+    return {"prompt": prompt,
+            "plan": {"schema": "clone.material-template/v1", "duration": duration},
+            "optimizer": {"source": "template", "name": "默认克隆模板"}, "manifest": manifest}
+
+
 def compile_material_prompt(manager, request: dict) -> dict:
     manifest = validate_material_request(manager, request)
     prepared = {"prompt": request["prompt"], "mode": "references",
@@ -94,19 +148,18 @@ def compile_material_prompt(manager, request: dict) -> dict:
     try:
         enabled = bool(prompt_optimizer.load_assistant_providers())
     except ValueError as exc:
-        result = prompt_optimizer.passthrough_prompt(prepared)
-        result['optimizer']['warning'] = f'AI 助手配置不可用，已使用原始提示词：{exc}'
-        return {**result, 'manifest': manifest}
+        raise ValueError(f"AI 助手配置不可用，请修复配置后重试；未使用默认模板：{exc}") from exc
     if not enabled:
-        return {**prompt_optimizer.passthrough_prompt(prepared), "manifest": manifest}
+        return compile_material_template(request, manifest)
     try:
         prepared.update(_assistant_visuals(manager, request, manifest))
         result = prompt_optimizer.optimize_preferred_prompt(prepared)
         if result.get("plan", {}).get("prompt_fallback"):
-            result = prompt_optimizer.passthrough_prompt(prepared)
-            result["optimizer"]["warning"] = "AI 助手提示词未通过质检，已使用原始提示词"
+            raise ValueError("AI 助手提示词未通过质检")
+        if result.get("optimizer", {}).get("source") != "assistant":
+            reason = result.get("optimizer", {}).get("warning") or "AI 助手未返回优化结果"
+            raise ValueError(reason.replace("，已使用原始提示词", ""))
         validate_material_references(result["prompt"], manifest)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        result = prompt_optimizer.passthrough_prompt(prepared)
-        result["optimizer"]["warning"] = f"AI 助手暂不可用，已使用原始提示词：{exc}"
+        raise ValueError(f"克隆提示词优化失败，请检查 AI 助手或重试；未使用默认模板：{exc}") from exc
     return {**result, "manifest": manifest}

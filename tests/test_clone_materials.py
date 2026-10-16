@@ -17,6 +17,7 @@ from app.clone_materials import (
     compile_material_prompt,
     validate_material_request,
 )
+from app.clone_supplement import split_prompt
 
 
 @pytest.fixture
@@ -43,15 +44,23 @@ def material_case(tmp_path):
         manager.executor.shutdown(wait=True, cancel_futures=True)
 
 
-def test_no_assistant_preserves_prompt_without_decoding_or_local_models(material_case):
+def test_only_unconfigured_assistant_uses_neutral_template_without_decoding(material_case):
     manager, request = material_case
     request['prompt'] = '  使用 <Picture 2> 修改 <Video 1> 的杯子。\n保留构图。  '
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[]), \
          patch('app.clone_materials._assistant_visuals') as visuals, \
          patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt') as optimize:
         result = compile_material_prompt(manager, request)
-    assert result['prompt'] == request['prompt']
-    assert result['optimizer']['source'] == 'passthrough'
+    sections = split_prompt(result['prompt'])
+    assert len(sections) == 6
+    assert sections['summary'].startswith('[video editing] The target video is an edited version of <Video 1>.')
+    assert '4.000-second' in sections['summary']
+    assert json.dumps(request['prompt'],ensure_ascii=False) in sections['detailed_description']
+    assert 'subtitles' in sections['retention_analysis']
+    assert 'stickers' in sections['detailed_description']
+    assert 'each picture depicts a different subject' in sections['subject_definitions']
+    assert result['optimizer']['source'] == 'template'
+    assert 'garment' not in result['prompt']
     assert [item['tag'] for item in result['manifest']] == ['<Video 1>', '<Picture 1>', '<Picture 2>']
     visuals.assert_not_called()
     optimize.assert_not_called()
@@ -78,12 +87,9 @@ def test_generic_optimizer_fallback_cannot_replace_clone_edit_intent(material_ca
          patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
          patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
              'prompt': 'generic reference generation with invented tracking camera',
-             'plan': {'prompt_fallback': True}, 'optimizer': {'source': 'assistant'}}):
-        result = compile_material_prompt(manager, request)
-    assert result['prompt'] == request['prompt']
-    assert result['optimizer']['source'] == 'passthrough'
-    assert '未通过质检' in result['optimizer']['warning']
-    assert result['manifest'][0]['role'] == 'edit_source'
+             'plan': {'prompt_fallback': True}, 'optimizer': {'source': 'assistant'}}), \
+         pytest.raises(ValueError,match='未通过质检'):
+        compile_material_prompt(manager, request)
 
 
 @pytest.mark.parametrize('assisted', [False, True])
@@ -97,7 +103,7 @@ def test_normalized_duck_edit_is_used_while_original_aliases_are_preserved(mater
          patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
              'prompt': normalized, 'optimizer': {'source': 'assistant'}}) as optimize:
         result = compile_material_prompt(manager, request)
-    assert result['prompt'] == normalized
+    assert normalized in result['prompt']
     assert request['user_prompt'] == original
     if assisted:
         assert optimize.call_args.args[0]['prompt'] == normalized
@@ -105,13 +111,28 @@ def test_normalized_duck_edit_is_used_while_original_aliases_are_preserved(mater
         optimize.assert_not_called()
 
 
-def test_bad_assistant_or_media_falls_back_without_overwriting_user_text(material_case):
+def test_bad_assistant_or_media_stops_without_template_or_overwriting_user_text(material_case):
     manager, request = material_case
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
-         patch('app.clone_materials._assistant_visuals', side_effect=ValueError('视频暂不可解码')):
-        result = compile_material_prompt(manager, request)
-    assert result['prompt'] == request['prompt']
-    assert '视频暂不可解码' in result['optimizer']['warning']
+         patch('app.clone_materials._assistant_visuals', side_effect=ValueError('视频暂不可解码')), \
+         patch('app.clone_materials.compile_material_template') as template:
+        with pytest.raises(ValueError,match='视频暂不可解码'):
+            compile_material_prompt(manager, request)
+        template.assert_not_called()
+
+
+@pytest.mark.parametrize('failure', ['bad_config', 'provider_failure', 'provider_disappeared'])
+def test_configured_provider_failure_cannot_silently_fall_back(material_case, failure):
+    manager, request = material_case
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers',
+               side_effect=ValueError('配置损坏') if failure=='bad_config' else None, return_value=[{'id':'test'}]), \
+         patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
+         patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt',return_value={
+             'prompt':request['prompt'],'optimizer':{'source':'passthrough',**({'warning':'连接失败'} if failure=='provider_failure' else {})}}), \
+         patch('app.clone_materials.compile_material_template') as template:
+        with pytest.raises(ValueError,match='未使用默认模板'):
+            compile_material_prompt(manager, request)
+        template.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', ['<Picture 3>', '<Video 2>', '<Audio 1>', '[已移除素材：杯子.png]'])
@@ -134,16 +155,36 @@ def test_video_only_request_requires_no_people_or_images(material_case):
     assert request['auto_prompt'] is False
 
 
+@pytest.mark.parametrize('cloud', [False, True])
+def test_template_checks_final_cloud_limit_without_truncating_user_request(material_case, cloud):
+    manager, request = material_case
+    request['prompt'] = request['user_prompt'] = '保留原片动作。' * 650
+    if cloud:
+        request['output_duration'] = 4
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[]):
+        if cloud:
+            with pytest.raises(ValueError, match='未截断'):
+                compile_material_prompt(manager,request)
+        else:
+            result = compile_material_prompt(manager,request)
+            assert len(result['prompt']) > 7000
+            manager.validate_generation({**request,'prompt':result['prompt']})
+
+
 @pytest.mark.parametrize('image_count', [0, 2])
 def test_material_pipeline_submits_exact_prompt_and_order_and_retries_snapshot(material_case, tmp_path, image_count):
     manager, request = material_case
     if not image_count:
         request.update(reference_images=[], prompt='保持 <Video 1> 的动作，改为水彩风格。')
+    request['user_prompt'] = request['prompt']
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers',return_value=[]):
+        request['prompt'] = compile_material_prompt(manager, request)['prompt']
     original = copy.deepcopy(request)
 
     def command(_task, args, _env=None):
         assert 'clone_worker.py' not in ' '.join(args)
         assert 'clone_region_worker.py' not in ' '.join(args)
+        assert 'clone_preservation_worker.py' not in ' '.join(args)
         target = Path(args[-1])
         if target.suffix == '.mp4':
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +209,7 @@ def test_material_pipeline_submits_exact_prompt_and_order_and_retries_snapshot(m
         assert prepare.call_args.kwargs['qwen'] is False
         template.assert_not_called()
         saved = manager.get(task['id'])['request']
-        assert saved['user_prompt'] == original['prompt']
+        assert saved['user_prompt'] == original['user_prompt']
         assert 'people' not in saved
         retry = manager.submit('generate', {'retry_of': task['id']})
         manager.run(retry['id'])
@@ -184,7 +225,32 @@ def test_compile_endpoint_reuses_shared_optional_assistant(material_case):
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[]):
         response = TestClient(app).post('/api/clone/compile-prompt', json=request)
     assert response.status_code == 200
-    assert response.json()['prompt'] == request['prompt']
+    assert response.json()['optimizer']['source'] == 'template'
+    assert len(split_prompt(response.json()['prompt'])) == 6
+
+
+@pytest.mark.parametrize('field', ['preservation','preservation_settings'])
+def test_masked_request_and_retry_are_rejected_but_history_is_kept(material_case, field):
+    manager, request = material_case
+    request[field] = {'targets':[{'box':[0,0,1,1]}]}
+    old = {'id':'d'*32,'kind':'generate','status':'done','request':copy.deepcopy(request),'result':{'video':'/outputs/old.mp4'}}
+    manager.tasks[old['id']] = old
+    with patch.object(manager.executor,'submit') as submit:
+        with pytest.raises(ValueError,match='蒙板'):
+            manager.submit('generate',request)
+        with pytest.raises(ValueError,match='蒙板'):
+            manager.submit('generate',{'retry_of':old['id']})
+        with pytest.raises(ValueError,match='已停用'):
+            manager.submit('preserve',{'task_id':old['id']})
+        assert manager.get(old['id']) == old
+        submit.assert_not_called()
+    resumed = {**copy.deepcopy(old),'id':'e'*32,'status':'queued'}
+    manager.tasks[resumed['id']] = resumed
+    manager.folder(resumed['id']).mkdir()
+    with patch('app.clone_center.LOGGER.exception'):
+        manager.run(resumed['id'])
+    assert manager.get(resumed['id'])['status'] == 'error'
+    manager.jobs.create.assert_not_called()
 
 
 def test_assistant_decodes_actual_images_and_only_selected_video_interval(material_case):

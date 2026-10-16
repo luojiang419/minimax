@@ -1545,6 +1545,7 @@ body[data-input-workflow="materials"] #completePerson { display: none !important
 .mention-copy { min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
 .mention-copy small { display: block; color: var(--muted); }
 #materialOptimizerState { font-size: 10px; line-height: 1.5; margin: 5px 0; }
+.clone-generation-notice { font-size: 10px; line-height: 1.5; margin: 5px 0; }
 body[data-input-workflow="materials"] .assetscontent #supplement { height: clamp(120px, 23dvh, 240px); resize: vertical; }
 @media (min-width: 1101px) {
   .videoarea {
@@ -2036,26 +2037,4 @@ html:not(.is-embedded) .layout,
     flex-direction: column;
   }
   .queuepanel #queue { flex: 1; min-height: 0; overflow: auto; }
-}
-.preserve-dialog { width: min(1000px, 95vw); max-height: 94vh; overflow: auto; }
-.preserve-config-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.preserve-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 18px; }
-.preserve-stage { display: inline-block; position: relative; max-width: 100%; line-height: 0; }
-.preserve-stage video { display: block; width: auto; height: auto; max-width: 100%; max-height: 58vh; }
-#preserveSelection { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
-.preserve-box { position: absolute; border: 2px solid #79c99e; background: #79c99e16; box-sizing: border-box; }
-.preserve-box.protected { border-color: #f2c66d; background: #f2c66d16; }
-.preserve-box span { position: absolute; top: 0; left: 0; color: #fff; background: #171717c0; font-size: 12px; line-height: 20px; }
-.preserve-play { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.preserve-play input { flex: 1; min-width: 0; }
-.preserve-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.preserve-editor label { display: grid; gap: 6px; }
-.preserve-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.preserve-times input { min-width: 0; width: 100%; box-sizing: border-box; }
-#preserveRegions { display: grid; gap: 8px; max-height: 24vh; overflow: auto; }
-.preserve-region-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px; background: var(--field); }
-#preserveHint { color: var(--muted); font-size: 13px; }
-@media (max-width: 700px) {
-  .preserve-layout { grid-template-columns: 1fr; }
-  .preserve-stage video { max-height: 42vh; }
 }

@@ -19,7 +19,7 @@
         <div>
           <a class="web-back-link" href="/" aria-label="返回 MiniMax H3 生成页">MiniMax H3</a>
           <h1>克隆中心</h1>
-          <p>添加参考视频和素材，在提示词中输入 @ 调用素材并描述需求；配置 AI 助手后自动优化提示词。</p>
+          <p>添加参考视频和素材，在提示词中输入 @ 调用素材并描述需求；配置 AI 助手后自动优化；未配置时使用默认克隆模板。</p>
         </div>
         <span id="cloudPoints" class="badge" hidden title="优云智算 H3 当前可用积分">优云智算积分 --</span>
       </div>
@@ -116,7 +116,7 @@
               <span class="num">3</span><strong>素材与需求</strong>
             </div>
             <p>参考图统一添加到素材列表。在提示词中输入 @ 选择视频或图片，直接说明使用方式与生成需求。</p>
-            <small>配置 AI 助手时自动优化；未配置时使用原始提示词。</small>
+            <small>配置 AI 助手时自动优化；未配置时使用默认克隆模板；助手失败时提示错误。</small>
           </section>
           </div>
           <button id="settingsOpen" class="wide settingslink legacy-clone-control">
@@ -311,8 +311,7 @@
                     <small>输入 @ 选择素材，再描述它们的用途和生成需求。</small>
                     <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
                     <p id="materialOptimizerState" class="muted" role="status"></p>
-                    <div class="preserve-config-actions"><button id="configurePreservation" class="quiet" type="button">指定替换 / 保护范围</button><button id="clearPreservation" class="quiet" type="button" hidden>清除范围</button></div>
-                    <small id="preservationStatus" class="muted">可指定只替换对象，保留原字幕、背景和原声。</small>
+                    <p class="muted clone-generation-notice">整幅生成，不使用对象蒙板或局部拼接；字幕与背景仍可能被模型改动。</p>
                     <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">预览最终提示词</button></div>
                   </div>
               </div>
@@ -515,22 +514,6 @@
       <div id="cloudPlanBindings" class="cloud-plan-bindings"></div>
       <p id="cloudPlanContext" class="muted" hidden></p>
       <div class="cloud-plan-actions"><button id="cloudPlanCancel" class="quiet" type="button">返回修改</button><button id="cloudPlanConfirm" class="primary" type="button">确认并提交优云</button></div>
-    </dialog>
-    <dialog id="preserveDialog" class="preserve-dialog">
-      <div class="dialoghead"><h2>只替换指定对象</h2><button id="preserveClose" class="quiet" type="button">关闭</button></div>
-      <p>在原片上框选要替换的对象起始位置，随后自动逐帧跟踪。字幕等覆盖在对象上的内容，请另加保护区域；其余区域与音轨从原片保留。</p>
-      <div class="preserve-layout">
-        <div><div class="preserve-stage"><video id="preserveVideo" muted playsinline></video><div id="preserveSelection"></div></div>
-          <div class="preserve-play"><button id="preservePlay" type="button">播放 / 暂停</button><input id="preserveSeek" aria-label="选择原片时间" type="range" min="0" max="15" value="0" step="0.01" /></div>
-        </div>
-        <div class="preserve-editor">
-          <label>框选用途<select id="preserveKind"><option value="targets">替换对象</option><option value="protected">保护内容（字幕等）</option></select></label>
-          <div class="preserve-times"><label>开始（秒）<input id="preserveStart" type="number" min="0" step="0.01" value="0" /></label><label>结束（秒）<input id="preserveEnd" type="number" min="0" step="0.01" value="4" /></label></div>
-          <small>在本区域开始时间的画面上框选。字幕位置随时间改变时可分段保护。</small>
-          <div id="preserveRegions"></div><p id="preserveHint" role="status"></p>
-          <button id="preserveSubmit" class="primary" type="button" disabled>保留原片并合成对象</button>
-        </div>
-      </div>
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>

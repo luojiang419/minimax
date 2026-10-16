@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import expect, sync_playwright
 
+from app.clone_materials import compile_material_template
+
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -26,6 +28,7 @@ def test_legacy_duck_task_regenerates_through_material_request():
         'reference_mode': 'prompt_video', 'source_id': 'source', 'start': 0, 'end': 4,
         'auto_prompt': True, 'compiled_snapshot': True, 'steps': 20, 'upscale': False,
         'prompt': 'old compiled human garment template',
+        'preservation': {'targets':[{'box':[0,0,1,1]}]},
         'people': [{'position': 'left', 'track_id': 1, 'images': ['duck-left']},
                    {'position': 'right', 'track_id': 2, 'images': ['duck-right']}],
         'supplement': {'text': instruction, 'target': {'kind': 'subject', 'subject_index': 2, 'track_id': 2}}}}
@@ -56,7 +59,9 @@ def test_legacy_duck_task_regenerates_through_material_request():
                 elif path.endswith('/compile-prompt'):
                     body = route.request.post_data_json
                     compiled.append(body)
-                    route.fulfill(json={'prompt': body['prompt'], 'manifest': [], 'optimizer': {'source': 'passthrough'}})
+                    manifest = [{'kind':'Video','tag':'<Video 1>','number':1},
+                                *[{'kind':'Picture','tag':f'<Picture {i}>','number':i} for i in range(1,3)]]
+                    route.fulfill(json=compile_material_template(body,manifest))
                 elif path.endswith('/tasks/generate'):
                     submissions.append(route.request.post_data_json)
                     route.fulfill(json={'id': 'regenerated', 'kind': 'generate', 'status': 'queued'})
@@ -71,6 +76,8 @@ def test_legacy_duck_task_regenerates_through_material_request():
             expect(page.locator('#supplement')).to_have_value(instruction)
             expect(page.locator('.material-card')).to_have_count(3)
             expect(page.locator('#supplementTarget')).to_be_hidden()
+            expect(page.locator('#configurePreservation')).to_have_count(0)
+            expect(page.locator('#preserveDialog')).to_have_count(0)
             expect(page.locator('#generate')).to_be_enabled()
             # 同时覆盖中文素材别名的规范化；原文必须单独保存。
             original = '将视频1里的两只小鸡换成图片1和图片2里的白鸭，保持沙发场景。'
@@ -85,7 +92,9 @@ def test_legacy_duck_task_regenerates_through_material_request():
             assert '<Video 1>' in request['prompt']
             assert '<Picture 1>' in request['prompt'] and '<Picture 2>' in request['prompt']
             assert 'people' not in request and 'supplement' not in request
-            assert 'Subject' not in request['prompt'] and 'garment' not in request['prompt']
+            assert request['optimizer']['source'] == 'template'
+            assert 'garment' not in request['prompt']
+            assert 'preservation' not in request and 'preservation_settings' not in request
             assert 'retry_of' not in request and 'compiled_snapshot' not in request
             assert not errors, errors
             out = ROOT / 'outputs/clone-intent-validation'

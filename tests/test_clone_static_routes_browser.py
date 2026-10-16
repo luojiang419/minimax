@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 
 from playwright.sync_api import expect, sync_playwright
 
+from app.clone_materials import compile_material_template
 from app.server import app
 
 
@@ -40,6 +41,7 @@ def test_clone_initialization_through_production_routes():
             for surface in ('standalone', 'embedded', 'assets'):
                 page = browser.new_page(viewport={'width': 1440, 'height': 900})
                 errors, failed_scripts, uploads, polls, submissions = [], [], [], [], []
+                prompts, compilation_error = [], []
                 page.on('pageerror', lambda error, errors=errors: errors.append(str(error)))
                 page.on('response', lambda response, failed_scripts=failed_scripts: failed_scripts.append(response.url)
                         if response.status >= 400 and '.js' in response.url else None)
@@ -47,7 +49,8 @@ def test_clone_initialization_through_production_routes():
                         'percent': 25, 'message': '路由回归测试', 'phase': 'h3',
                         'request': {'source_name': '历史参考视频.mp4', 'reference_mode': 'prompt_video'}}
 
-                def api(route, *, task=task, polls=polls, uploads=uploads, submissions=submissions, surface=surface):
+                def api(route, *, task=task, polls=polls, uploads=uploads, submissions=submissions, surface=surface,
+                        prompts=prompts, compilation_error=compilation_error):
                     path = route.request.url.split('?')[0]
                     if path.endswith('/config'):
                         route.fulfill(json={'resolutions': ['0.2MP 16:9 - 608x352'],
@@ -60,10 +63,16 @@ def test_clone_initialization_through_production_routes():
                         route.fulfill(json={'id': f'test-{kind}-{len(uploads)}', 'name': f'reference.{"mp4" if kind == "video" else "png"}',
                                             'url': '/test-reference.png'})
                     elif path.endswith('/compile-prompt'):
+                        if compilation_error:
+                            route.fulfill(status=400,json={'detail':'AI 助手暂不可用，未使用默认模板'})
+                            return
                         body = route.request.post_data_json
                         assisted = surface == 'assets'
-                        route.fulfill(json={'prompt': body['user_prompt'] + ('\nPreserve the source camera.' if assisted else ''),
-                                            'manifest': [], 'optimizer': {'source': 'assistant' if assisted else 'passthrough', 'name': '测试助手'}})
+                        result = {'prompt':body['prompt']+'\nPreserve the source camera.',
+                                  'manifest':[],'optimizer':{'source':'assistant','name':'测试助手'}} if assisted else compile_material_template(body,[
+                                      {'kind':'Video','tag':'<Video 1>','number':1}, {'kind':'Picture','tag':'<Picture 1>','number':1}])
+                        prompts.append(result['prompt'])
+                        route.fulfill(json=result)
                     elif path.endswith('/tasks/generate'):
                         submissions.append(route.request.post_data_json)
                         if len(submissions) == 1:
@@ -117,7 +126,8 @@ def test_clone_initialization_through_production_routes():
                 expect(frame.locator('#supplement')).to_have_value(original)
                 expect(frame.locator('#generate')).to_be_enabled()
                 frame.locator('#lightweightPromptOpen').click()
-                final_prompt = original + ('\nPreserve the source camera.' if surface == 'assets' else '')
+                expect(frame.locator('#materialOptimizerState')).to_contain_text('测试助手' if surface == 'assets' else '默认克隆模板')
+                final_prompt = prompts[-1]
                 expect(frame.locator('#lightweightPromptText')).to_have_value(final_prompt)
                 frame.locator('#lightweightPromptClose').click()
                 expect(frame.locator('#materialOptimizerState')).to_contain_text('测试助手' if surface == 'assets' else '未配置 AI 助手')
@@ -148,11 +158,19 @@ def test_clone_initialization_through_production_routes():
                 assert submissions[1]['user_prompt'] == original
                 assert 'people' not in submissions[1]
                 assert 'supplement' not in submissions[1]
+                assert 'preservation' not in submissions[1] and 'preservation_settings' not in submissions[1]
+                expect(frame.locator('#preserveDialog')).to_have_count(0)
                 frame.locator('[data-material-remove]').click()
                 assert '[已移除素材：' in frame.locator('#supplement').input_value()
                 expect(frame.locator('#generate')).to_be_disabled()
                 frame.locator('#supplement').fill('保持 <Video 1> 的动作和构图，改为水彩风格。')
                 expect(frame.locator('#generate')).to_be_enabled()
+                if surface == 'assets':
+                    compilation_error.append(True)
+                    frame.locator('#generate').click()
+                    expect(frame.locator('#toast')).to_contain_text('AI 助手暂不可用')
+                    expect(frame.locator('#materialOptimizerState')).to_contain_text('编译失败')
+                    assert len(submissions) == 2
                 task.update(percent=68, message='任务进度已更新')
                 expect(frame.locator('#queue .job progress')).to_have_attribute('value', '68', timeout=10000)
                 assert len(polls) >= 2

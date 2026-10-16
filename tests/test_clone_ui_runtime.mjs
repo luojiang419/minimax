@@ -955,41 +955,6 @@ test('统一素材重排按 ID 改写引用，删除已引用图片阻止生成'
   assert.equal(ui.elements.get('generate').disabled, true);
 });
 
-test('指定替换范围随材料提交，保留区间边界且关闭整帧超分', async () => {
-  const ui = boot({},new Map(),true);
-  await new Promise(setImmediate);
-  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:4});",ui.context);
-  ui.elements.get('supplement').value='仅替换两只鸭子，字幕不动';
-  ui.elements.get('configurePreservation').onclick();
-  vm.runInContext("preservationDraft.targets=[{box:[.1,.2,.4,.8],start:0,end:4}];preservationDraft.protected=[{box:[0,.8,1,1],start:0,end:4}];renderPreservation()",ui.context);
-  await ui.elements.get('preserveSubmit').onclick();
-  const request=JSON.parse(vm.runInContext('JSON.stringify(materialRequest())',ui.context));
-  assert.equal(request.preservation_settings.targets.length,1);
-  assert.equal(request.preservation_settings.protected.length,1);
-  assert.equal(request.upscale,false);
-  assert.equal(ui.elements.get('upscale').disabled,true);
-  vm.runInContext('state.end=3;update()',ui.context);
-  assert.equal(ui.elements.get('generate').disabled,true);
-  assert.match(ui.elements.get('generateHint').textContent,/区间已变化/);
-  assert.throws(()=>vm.runInContext('materialRequest()',ui.context),/重新指定/);
-});
-
-test('历史候选可提交仅对象合成，重复点击不产生第二个任务', async () => {
-  const ui=boot();await new Promise(setImmediate);
-  vm.runInContext("openPreservation({id:'old',status:'done',request:{start:0,end:4},result:{video:'/outputs/old.mp4'}});preservationDraft.targets=[{box:[.1,.2,.6,.8],start:0,end:4}];renderPreservation()",ui.context);
-  let finish;const requests=[];
-  ui.context.fetch=(url,options={})=>{
-    if(options.method==='POST'){requests.push({url,body:JSON.parse(options.body)});return new Promise(resolve=>{finish=resolve;});}
-    return Promise.resolve({ok:true,json:async()=>({items:[],paused:false})});
-  };
-  const pending=ui.elements.get('preserveSubmit').onclick();
-  await ui.elements.get('preserveSubmit').onclick();
-  assert.equal(requests.length,1);
-  assert.match(requests[0].url,/tasks\/preserve$/);
-  assert.equal(requests[0].body.task_id,'old');
-  finish({ok:true,json:async()=>({id:'composite'})});await pending;
-});
-
 test('统一素材自动编译后提交最终提示词，原文持续留在编辑器', async () => {
   const ui = boot({}, new Map(), true);
   await new Promise(setImmediate);
@@ -1011,6 +976,59 @@ test('统一素材自动编译后提交最终提示词，原文持续留在编�
   assert.equal(ui.elements.get('supplement').value, '保留 <Video 1> 动作');
   assert.match(ui.elements.get('materialOptimizerState').textContent, /测试助手/);
 });
+
+for (const engine of ['local','compshare_h3']) {
+  for (const source of ['template','assistant']) test(`${source}提示词进入${engine}生成且不携带对象蒙板`, async () => {
+    const ui = boot({},new Map(),true);
+    await new Promise(setImmediate);
+    vm.runInContext(`Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6});generationEngine='${engine}';materialCloudProtocol=true`,ui.context);
+    ui.elements.get('supplement').value = '把鸭子换成真实鸭，原字幕不动';
+    ui.elements.get('supplement').oninput();
+    const requests=[];
+    ui.context.fetch=async (url,options={})=> {
+      const body=options.body?JSON.parse(options.body):null;
+      if(body) requests.push({url,body});
+      const value=url.endsWith('/compile-prompt')?{prompt:'default template <Video 1>',optimizer:{source,name:source==='assistant'?'测试助手':'默认克隆模板'},manifest:[]}
+        :url.endsWith('/tasks/generate')?{id:'submitted'}:{items:[],paused:false};
+      return {ok:true,json:async()=>value};
+    };
+    const pending=ui.elements.get('generate').onclick();
+    await new Promise(setImmediate);
+    let request;
+    if(engine==='local') request=requests.find(item=>item.url.endsWith('/tasks/generate')).body;
+    else {
+      const sent=ui.parentMessages.findLast(item=>item.type==='clone-cloud-submit');
+      assert.ok(sent);
+      request=sent.request;
+      for(const listener of ui.windowListeners.message) listener({source:ui.parent,data:{type:'clone-cloud-submit-result',nonce:sent.nonce,taskId:'cloud-created'}});
+    }
+    await pending;
+    assert.equal(request.prompt,'default template <Video 1>');
+    assert.equal(request.user_prompt,'把鸭子换成真实鸭，原字幕不动');
+    assert.equal(request.optimizer.source,source);
+    assert.equal(request.preservation,undefined);
+    assert.equal(request.preservation_settings,undefined);
+    assert.equal(ui.elements.has('configurePreservation'),false);
+    assert.equal(ui.elements.has('preserveDialog'),false);
+    assert.match(ui.elements.get('materialOptimizerState').textContent,source==='assistant'?/测试助手/:/默认克隆模板/);
+  });
+
+  test(`助手错误停止${engine}提交并保留原需求`,async()=> {
+    const ui=boot({},new Map(),true);
+    await new Promise(setImmediate);
+    vm.runInContext(`Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6});generationEngine='${engine}'`,ui.context);
+    ui.elements.get('supplement').value='原需求';
+    ui.elements.get('supplement').oninput();
+    let calls=0;
+    ui.context.fetch=async()=>{calls++;return {ok:false,json:async()=>({detail:'AI 助手暂不可用，未使用默认模板'})};};
+    await ui.elements.get('generate').onclick();
+    assert.equal(calls,1);
+    assert.equal(ui.elements.get('supplement').value,'原需求');
+    assert.match(ui.elements.get('materialOptimizerState').textContent,/编译失败/);
+    assert.match(ui.elements.get('toast').textContent,/未使用默认模板/);
+    assert.equal(ui.parentMessages.some(item=>item.type==='clone-cloud-submit'),false);
+  });
+}
 
 test('优化期间编辑需求拒绝旧结果，不提交或覆盖当前草稿', async () => {
   const ui = boot({}, new Map(), true);

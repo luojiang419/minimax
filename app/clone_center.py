@@ -545,15 +545,15 @@ class CloneManager:
 
     def submit(self, kind, payload):
         payload = copy.deepcopy(payload)
+        if kind == "preserve":
+            raise ValueError("对象蒙板合成已停用，请从历史任务选择「重新生成」使用无蒙板流程")
         snapshot = None
-        trusted_preservation = False
         if kind == "generate" and payload.get("retry_of"):
             retry = payload
             original = self.get(payload["retry_of"])
             if original["kind"] != "generate" or original["status"] in {"queued", "running"}:
                 raise ValueError("仅已结束的复刻任务可以再次入队")
             payload = copy.deepcopy(original["request"])
-            trusted_preservation = bool(payload.get("preservation"))
             # Retry the immutable prompt/material snapshot, but allow generation-only
             # controls to be lowered after OOM without rebuilding Qwen references.
             for key in ("resolution", "steps", "seed", "upscale"):
@@ -566,10 +566,7 @@ class CloneManager:
         payload.pop("_reuse_prompt", None)
         payload.pop("compiled_snapshot", None)
         payload.pop("base_prompt", None)
-        if kind == "preserve":
-            payload = self.preservation_request(payload)
-            kind = "generate"
-        elif kind == "region":
+        if kind == "region":
             from .clone_region import validate_regions
 
             source = self.asset(payload.get("source_id"), "video")
@@ -610,12 +607,9 @@ class CloneManager:
             if self.resolve_reference(payload)["mode"] == "prompt_video":
                 raise ValueError("纯提示词轻量克隆无需人数解析，请手工配置人物槽位与起始位置")
         elif kind == "generate":
-            if payload.get("preservation") and not trusted_preservation:
-                raise ValueError("请通过原片区域保留入口提交，不能指定文件路径")
-            if not trusted_preservation:
-                self.validate_generation(payload)
-            else:
-                payload["upscale"] = False
+            if payload.get("preservation") or payload.get("preservation_settings"):
+                raise ValueError("旧任务包含蒙板合成设置，请选择「重新生成」重新编译无蒙板提示词")
+            self.validate_generation(payload)
             if snapshot:
                 payload["supplement_plan"] = snapshot.get("supplement_plan")
                 payload["_reuse_prompt"] = True
@@ -645,70 +639,6 @@ class CloneManager:
             raise
         return self.get(id)
 
-    def preservation_video(self, task):
-        from urllib.parse import unquote
-
-        value = unquote(str(task.get("result", {}).get("original_video") or task.get("result", {}).get("video") or ""))
-        if not re.fullmatch(r"/outputs/[^/\\]+\.mp4", value):
-            raise ValueError("原生成视频不可用，请先下载本地原片")
-        path = (WEB_OUTPUT_DIR / value.removeprefix("/outputs/")).resolve()
-        if path.parent != WEB_OUTPUT_DIR.resolve() or not path.is_file():
-            raise ValueError("原生成视频文件已不存在")
-        return path
-
-    def preservation_request(self, payload):
-        from .clone_preservation import validate_preservation
-
-        original = self.get(payload.get("task_id"))
-        if original["kind"] != "generate" or original["status"] != "done":
-            raise ValueError("请先选择已完成的本地克隆结果")
-        self.preservation_video(original)
-        request = copy.deepcopy(original["request"])
-        context = self.resolve_reference(request)
-        settings = validate_preservation(payload, context["duration"])
-        request.update(reference_mode="prompt_video", source_id=context["source_id"],
-                       start=context["start"], end=context["end"], upscale=False,
-                       preservation={"source_task_id": original["id"], **settings})
-        request["input_contract"] = {"fidelity": "masked_composite", "unselected_content": "original_frames",
-                                     "protected_regions": "original_frames", "audio": "source_track"}
-        return request
-
-    def run_preservation(self, id, request, directory, env):
-        settings = request["preservation"]
-        original = self.get(settings["source_task_id"])
-        generated = self.preservation_video(original)
-        result = self.preserve_media(id, request, directory, env, generated, settings)
-        if self.canceled(id):
-            return {}
-        preview = self.folder(original["id"]) / "clip.mp4"
-        if preview.is_file():
-            shutil.copyfile(preview, directory / "clip.mp4")
-        else:
-            self.trim_reference_clip(id, request, directory / "clip.mp4", env)
-        return {**result, "source_task_id": original["id"]}
-
-    def preserve_media(self, id, request, directory, env, generated, settings):
-        source = self.asset(request["source_id"], "video")
-        source_path = self.folder(source["id"]) / source["file"]
-        runtime = prepare_auxiliary(ROOT_DIR, tracking=True,
-            emit=lambda percent, message: self.update(id, percent=percent, message=message), canceled=lambda: self.canceled(id))
-        env = {**env, "PYTHONPATH": runtime["tracking_python"] + os.pathsep + env.get("PYTHONPATH", "")}
-        output = WEB_OUTPUT_DIR / reserve_video_name(WEB_OUTPUT_DIR)
-        config = directory / "preservation-request.json"
-        config.write_text(json.dumps({"directory": str(directory), "source": str(source_path.resolve()),
-            "generated": str(generated), "start": request["start"], "end": request["end"], "settings": settings,
-            "tracking_model": str((ROOT_DIR / "models/clone" / TRACKING_MODEL_NAME).resolve()), "output": str(output.resolve())},
-            ensure_ascii=False, indent=2), encoding="utf-8")
-        self.update(id, phase="preservation", message="正在保留原字幕、背景与原声，仅合成指定对象")
-        metrics = self.gpu_work(id, lambda: self.run_command(id, [sys.executable, str(ROOT_DIR / "app/clone_preservation_worker.py"), str(config)], env))
-        if self.canceled(id):
-            return {}
-        if not output.is_file() or not output.with_suffix(".mkv").is_file():
-            raise RuntimeError("区域保留输出文件缺失")
-        return {"video": f"/outputs/{output.name}", "original_video": f"/outputs/{output.name}",
-                "generated_video": f"/outputs/{generated.name}",
-                "master_video": f"/outputs/{output.with_suffix('.mkv').name}", "preservation": metrics}
-
     def validate_generation(self, p):
         if p.get("input_mode") == "materials":
             from .clone_materials import validate_material_request
@@ -722,12 +652,6 @@ class CloneManager:
             p["material_manifest"] = manifest
             p["input_contract"] = {"identity": "user_assigned_references", "motion": "prompt_video_reference",
                                    "source_rgb_to_generator": True, "fidelity": "approximate", "auxiliary_models": False}
-            if p.get("preservation_settings") is not None:
-                from .clone_preservation import validate_preservation
-
-                p["preservation_settings"] = validate_preservation(p["preservation_settings"], context["duration"])
-                p["upscale"] = False
-                p["input_contract"].update(fidelity="masked_composite", unselected_content="original_frames", audio="source_track")
             self._validate_generation_settings(p, context)
             return
         self._validate_legacy_generation(p)
@@ -1016,6 +940,8 @@ class CloneManager:
         try:
             t = self.get(id)
             p = t["request"]
+            if p.get("preservation") or p.get("preservation_settings"):
+                raise ValueError("旧蒙板任务已停用，请选择「重新生成」重新编译无蒙板提示词")
             directory = self.folder(id)
             env = {
                 **os.environ,
@@ -1023,11 +949,7 @@ class CloneManager:
                 "SHIYIN_VIDEO_DEPTH_MODEL_ROOT": str(ROOT_DIR / "models/clone/depth"),
                 "SHIYIN_VIDEO_DEPTH_SOURCE_ROOT": str(ROOT_DIR / "third_party"),
             }
-            if p.get("preservation"):
-                result = self.run_preservation(id, p, directory, env)
-                if self.canceled(id):
-                    return
-            elif t["kind"] == "region":
+            if t["kind"] == "region":
                 from .clone_region import validate_regions
 
                 directory.mkdir(parents=True, exist_ok=True)
@@ -1526,12 +1448,6 @@ class CloneManager:
                     "original_video": f"/outputs/{trimmed.name}",
                     "raw_h3_video": h3.output,
                 }
-                if material_input and p.get("preservation_settings"):
-                    preservation = self.preserve_media(id, p, directory, env, trimmed, p["preservation_settings"])
-                    if self.canceled(id):
-                        return
-                    result.update(preservation)
-                    trimmed = WEB_OUTPUT_DIR / Path(preservation["original_video"]).name
                 if alignment:
                     result["region_alignment"] = alignment
                     result["unaligned_video"] = f"/outputs/{unaligned.name}"

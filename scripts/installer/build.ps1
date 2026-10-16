@@ -41,6 +41,8 @@ if (-not $ReuseStage) {
     if ($LASTEXITCODE -ne 0) { throw "运行时整理失败" }
 }
 if (-not (Test-Path (Join-Path $Stage "runtime\python\python.exe"))) { throw "缺少独立运行时" }
+& python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root --stage $Stage
+if ($LASTEXITCODE -ne 0) { throw '运行时暂存缺少当前完整自动补齐机制，请重新暂存' }
 Remove-Item -LiteralPath (Join-Path $Stage "MiniMax-H3-Control.exe") -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath $WorkbenchExe -Destination (Join-Path $Stage "MiniMax-H3-Workbench.exe") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "model-notices") -Destination $Stage -Recurse -Force

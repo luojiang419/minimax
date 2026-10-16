@@ -48,7 +48,8 @@ Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "Sour
 Source: "{#ProjectRoot}\scripts\installer\close-workbench.ps1"; Flags: dontcopy noencryption
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\scripts\start_compute_node.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
-Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+#include "h3-bootstrap-files.iss"
+Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Excludes: "h3_dependencies.py,clone_depth_runtime.py,process_lock.py"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\desktop-workbench\src-tauri\prompts\*.txt"; DestDir: "{app}\desktop-workbench\src-tauri\prompts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\comfy_extensions\*"; DestDir: "{app}\comfy_extensions"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
@@ -61,7 +62,6 @@ Source: "{#ProjectRoot}\scripts\clone_model_download.py"; DestDir: "{app}\script
 Source: "{#ProjectRoot}\scripts\download_clone_reference_model.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone-depth-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
-Source: "{#ProjectRoot}\scripts\h3-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-clone.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\installer\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 [Icons]

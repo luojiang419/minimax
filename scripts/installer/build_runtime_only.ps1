@@ -11,6 +11,8 @@ if (-not $OutputPath) { $OutputPath = Join-Path $Root "release\customer-runtime-
 $StagePath = [System.IO.Path]::GetFullPath($StagePath)
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath)
 $WorkbenchExe = Join-Path $Root ".tmp\workbench-release-target\release\minimax-h3-workbench.exe"
+& python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root --stage $StagePath
+if ($LASTEXITCODE -ne 0) { throw '运行时暂存的自动补齐文件缺失或过期，请重新暂存' }
 
 $RequiredFiles = @(
     (Join-Path $StagePath "runtime\python\python.exe"),

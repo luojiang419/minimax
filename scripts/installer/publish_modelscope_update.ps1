@@ -11,12 +11,23 @@ if (-not (Test-Path -LiteralPath $ManifestPath)) { throw "Manifest missing: $Man
 $Manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $Installer = Join-Path $OutputPath $Manifest.asset.name
 if (-not (Test-Path -LiteralPath $Installer)) { throw "Installer missing: $Installer" }
+$Python = Join-Path $Root '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+$Receipt = Join-Path $OutputPath 'h3-build-receipt.json'
+if (-not (Test-Path -LiteralPath $Receipt)) { throw '缺少自动补齐构建凭据，请使用 build_workbench.ps1 重新构建，禁止发布旧包' }
+& $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root --receipt $Receipt --installer $Installer
+if ($LASTEXITCODE -ne 0) { throw '安装包或依赖清单与构建凭据不一致，已停止发布' }
+$Build = Get-Content -LiteralPath $Receipt -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($Build.app_version -ne $Manifest.version) { throw '更新清单版本与构建版本不一致，已停止发布' }
 
 $ActualSize = (Get-Item -LiteralPath $Installer).Length
 $ActualHash = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha256) {
     throw "Installer does not match latest.json"
 }
+
+# 跨版本完整依赖必须先公开可用；已发布且内容相同的依赖只校验、不重传。
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -VerificationPath (Join-Path $OutputPath 'h3-dependencies-verification.json')
 
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn

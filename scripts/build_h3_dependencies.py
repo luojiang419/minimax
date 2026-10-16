@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import platform
+import re
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -26,7 +27,7 @@ def tree(source: Path, prefix: str) -> dict[str, Path]:
             and p.suffix not in {".pyc", ".pyo", ".log"}}
 
 
-def make_archive(output: Path, name: str, files: dict[str, Path]) -> dict:
+def make_archive(output: Path, name: str, files: dict[str, Path], version: str = VERSION, repo: str = "jiangjiang419/minimaxh3") -> dict:
     target = output / name
     if target.exists():
         raise FileExistsError(target)
@@ -36,13 +37,15 @@ def make_archive(output: Path, name: str, files: dict[str, Path]) -> dict:
             data = path.read_bytes()
             hashes[relative] = hashlib.sha256(data).hexdigest()
             archive.writestr(relative, data)
-    result = {"urls": [f"https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/{VERSION}/{name}"],
+    result = {"urls": [f"https://modelscope.cn/models/{repo}/resolve/master/h3-deps/{version}/{name}"],
               "size": target.stat().st_size, "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "files": hashes}
     print(f"{name}: {len(files)} files, {result['size']} bytes, {result['sha256']}", flush=True)
     return result
 
 
-def main(output: Path, manifest: Path) -> None:
+def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jiangjiang419/minimaxh3") -> None:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise ValueError("依赖版本或魔塔仓库名称非法")
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12) or platform.machine().lower() not in {"amd64", "x86_64"}:
         raise RuntimeError("必须使用已验证的 Windows x64 Python 3.12 环境")
     comfy = ROOT / "vendor/ComfyUI"
@@ -62,19 +65,19 @@ def main(output: Path, manifest: Path) -> None:
         if p.is_file() and (p.suffix in {".py", ".toml"} or p.name in {"LICENSE", "README.md", "requirements.txt"}):
             backend[f"comfy/{p.name}"] = p
     site = ROOT / ".venv/Lib/site-packages"
-    for name, version in PACKAGES.items():
+    for name, package_version in PACKAGES.items():
         dist = metadata.distribution(name)
-        if dist.version != version:
-            raise RuntimeError(f"{name} 需要 {version}，实际为 {dist.version}")
+        if dist.version != package_version:
+            raise RuntimeError(f"{name} 需要 {package_version}，实际为 {dist.version}")
         for item in dist.files or ():
             source = Path(dist.locate_file(item)).resolve()
             if source.is_file() and source.is_relative_to(site) and "__pycache__" not in source.parts and source.suffix not in {".pyc", ".pyo"}:
                 backend[f"python/{source.relative_to(site).as_posix()}"] = source
     output.mkdir(parents=True, exist_ok=True)
-    spec = {"schema": 1, "version": VERSION, "comfy_version": COMFY_VERSION,
+    spec = {"schema": 1, "version": version, "comfy_version": COMFY_VERSION,
             "h3_commit": H3_COMMIT, "python": "3.12", "platform": "win_amd64", "packages": PACKAGES,
-            "nodes": make_archive(output, "h3-nodes.zip", nodes),
-            "backend": make_archive(output, "h3-backend-win-py312.zip", backend)}
+            "nodes": make_archive(output, "h3-nodes.zip", nodes, version, repo),
+            "backend": make_archive(output, "h3-backend-win-py312.zip", backend, version, repo)}
     manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -82,5 +85,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, default=ROOT / "scripts/h3-dependencies.json")
+    parser.add_argument("--version", default=VERSION, help="依赖内容变化时必须使用新的不可覆盖版本")
+    parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
     args = parser.parse_args()
-    main(args.output.resolve(), args.manifest.resolve())
+    main(args.output.resolve(), args.manifest.resolve(), args.version, args.repo)

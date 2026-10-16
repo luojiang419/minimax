@@ -61,6 +61,17 @@ class H3DependencyTests(unittest.TestCase):
         self.assertEqual(model.read_bytes(), b"keep")
         self.assertEqual((self.comfy / "main.py").read_text(), "original")
 
+    def test_direct_upgrade_from_old_workbench_needs_no_intermediate_version(self):
+        config = self.root / 'config'
+        config.mkdir()
+        settings = config / 'control-panel-settings.json'
+        settings.write_text('{"version":"0.4.1","user_setting":"keep"}', encoding='utf-8')
+        # 只有最新版升级包带来的完整清单，没有上一版本补丁或安装凭据。
+        self.assertTrue(self.prepare())
+        for relative, data in self.node_files.items():
+            self.assertEqual((self.comfy / relative).read_bytes(), data)
+        self.assertEqual(json.loads(settings.read_text())['user_setting'], 'keep')
+
     def test_corrupt_plugin_is_repaired_from_verified_cache(self):
         self.prepare()
         target = self.comfy / next(iter(self.node_files))
@@ -167,7 +178,9 @@ class H3NodeCheckTests(unittest.TestCase):
     def test_installer_carries_manifest_and_allows_local_dependency_install(self):
         root = Path(__file__).resolve().parents[1]
         installer = (root / "scripts/installer/workbench-upgrade.iss").read_text(encoding="utf-8")
-        self.assertIn('scripts\\h3-dependencies.json', installer)
+        bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
+        self.assertIn('#include "h3-bootstrap-files.iss"', installer)
+        self.assertIn('scripts\\h3-dependencies.json', bootstrap)
         self.assertIn('third_party\\h3-fun-control', installer)
         self.assertIn('Name: "{app}\\vendor\\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy', installer)
 

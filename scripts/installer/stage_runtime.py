@@ -9,6 +9,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from .check_h3_release import validate_source
+else:
+    from check_h3_release import validate_source
+
 ROOT = Path(__file__).resolve().parents[2]
 EXCLUDED = {".git", ".github", "__pycache__", ".pytest_cache", ".cache", ".env",
             "direct_url.json", "node_modules"}
@@ -29,6 +34,7 @@ def main() -> None:
     parser.add_argument("--omit-control-model", action="store_true", help="运行时包不预置 H3 结构控制权重")
     parser.add_argument("--omit-aux-models", action="store_true", help="辅助运行时不预置深度/Qwen/超分权重，首次使用时按需补齐")
     args = parser.parse_args()
+    validate_source(ROOT)
     stage = args.stage.resolve()
     if stage.exists():
         raise SystemExit(f"Use a new staging directory to avoid stale payloads: {stage}")
@@ -110,6 +116,7 @@ def main() -> None:
         revisions[name] = {"base_commit": result.stdout.strip(), "working_tree_modified": dirty,
                            "note": "Installed source files are the exact bundled snapshot."}
     (stage / "runtime/source-revisions.json").write_text(json.dumps(revisions, indent=2), encoding="utf-8")
+    validate_source(ROOT, stage)
     total = sum(p.stat().st_size for p in stage.rglob("*") if p.is_file())
     print(json.dumps({"stage": str(stage), "bytes": total, "packages": len(packages)}), flush=True)
 

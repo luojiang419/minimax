@@ -1,0 +1,171 @@
+"""防止后续版本丢失自动补齐、发布增量清单或漏传魔塔依赖。"""
+import copy
+import hashlib
+import io
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from scripts.installer import check_h3_release as release
+from scripts import build_h3_dependencies as builder
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class H3ReleaseContractTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for relative in release.BOOTSTRAP_FILES + (
+                'scripts/installer/workbench-upgrade.iss', 'scripts/installer/h3-bootstrap-files.iss',
+                'desktop-workbench/src-tauri/tauri.conf.json'):
+            target = self.root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / relative, target)
+        self.manifest = json.loads(release.manifest_path(self.root).read_text(encoding='utf-8'))
+
+    def save_manifest(self):
+        release.manifest_path(self.root).write_text(json.dumps(self.manifest), encoding='utf-8')
+
+    def test_current_source_preserves_complete_cross_version_contract(self):
+        result = release.validate_source(self.root)
+        self.assertTrue(result['complete_snapshot'])
+        self.assertEqual(set(result['bootstrap_sha256']), set(release.BOOTSTRAP_FILES))
+
+    def test_delta_snapshot_is_rejected(self):
+        del self.manifest['nodes']['files']['custom_nodes/H3-Optimizations/h3_optimizations/aimdo_limiter.py']
+        with self.assertRaisesRegex(ValueError, '不是完整快照'):
+            release.validate_manifest(self.manifest)
+
+    def test_mutable_or_previous_installer_url_is_rejected(self):
+        self.manifest['nodes']['urls'] = ['https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json']
+        with self.assertRaisesRegex(ValueError, '固定版本'):
+            release.validate_manifest(self.manifest)
+
+    def test_removing_bootstrap_file_fails_build(self):
+        (self.root / 'app/h3_dependencies.py').unlink()
+        with self.assertRaisesRegex(ValueError, '缺少跨版本'):
+            release.validate_source(self.root)
+
+    def test_removing_startup_hook_fails_build(self):
+        path = self.root / 'app/server.py'
+        path.write_text(path.read_text(encoding='utf-8').replace('jobs._comfy.request_dependency_prepare()', 'pass'), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'Web 启动入口'):
+            release.validate_source(self.root)
+
+    def test_removing_installer_bootstrap_include_fails_build(self):
+        path = self.root / 'scripts/installer/workbench-upgrade.iss'
+        path.write_text(path.read_text(encoding='utf-8').replace('#include "h3-bootstrap-files.iss"', ''), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '固定引导文件'):
+            release.validate_source(self.root)
+
+    def test_bundling_large_dependencies_fails_lightweight_build(self):
+        path = self.root / 'scripts/installer/h3-bootstrap-files.iss'
+        with path.open('a', encoding='utf-8') as stream:
+            stream.write('\nSource: "{#ProjectRoot}\\release\\h3-nodes.zip"; DestDir: "{app}"\n')
+        with self.assertRaisesRegex(ValueError, '不得包含大型依赖'):
+            release.validate_source(self.root)
+
+    def test_old_reused_runtime_stage_cannot_omit_bootstrap(self):
+        stage = self.root / 'stage'
+        with self.assertRaisesRegex(ValueError, '暂存目录'):
+            release.validate_source(self.root, stage)
+
+    def receipt(self):
+        installer = self.root / 'setup.exe'
+        installer.write_bytes(b'installer')
+        result = release.validate_source(self.root)
+        result['installer'] = {'name': installer.name, 'size': installer.stat().st_size, 'sha256': release.sha256(installer)}
+        receipt = self.root / 'receipt.json'
+        receipt.write_text(json.dumps(result), encoding='utf-8')
+        return receipt, installer
+
+    def test_receipt_binds_installer_and_exact_dependency_snapshot(self):
+        receipt, installer = self.receipt()
+        release.check_receipt(self.root, receipt, installer)
+        self.manifest['packages']['comfy-kitchen'] = 'new-version'
+        self.save_manifest()
+        with self.assertRaisesRegex(ValueError, '构建后'):
+            release.check_receipt(self.root, receipt, installer)
+
+    def test_installer_cannot_be_swapped_after_receipt(self):
+        receipt, installer = self.receipt()
+        installer.write_bytes(b'different installer')
+        with self.assertRaisesRegex(ValueError, '安装包与'):
+            release.check_receipt(self.root, receipt, installer)
+
+    def test_published_dependencies_are_reused_without_upload(self):
+        with patch.object(release, '_remote_manifest', return_value=self.manifest), \
+                patch.object(release, 'verify_remote', return_value={'verified': True}) as verify, \
+                patch.object(release.subprocess, 'run') as upload:
+            result = release.publish_dependencies(self.root, self.root / 'no-local-bundles', 'jiangjiang419/minimaxh3')
+        verify.assert_called_once_with(self.manifest)
+        upload.assert_not_called()
+        self.assertTrue(result['verified'])
+
+    def test_published_version_cannot_be_overwritten(self):
+        changed = copy.deepcopy(self.manifest)
+        changed['nodes']['sha256'] = '0' * 64
+        with patch.object(release, '_remote_manifest', return_value=changed), patch.object(release.subprocess, 'run') as upload:
+            with self.assertRaisesRegex(ValueError, '禁止覆盖'):
+                release.publish_dependencies(self.root, self.root, 'jiangjiang419/minimaxh3')
+        upload.assert_not_called()
+
+    def test_missing_local_archive_never_uploads_half_a_release(self):
+        with patch.object(release, '_remote_manifest', return_value=None), patch.object(release.subprocess, 'run') as upload:
+            with self.assertRaisesRegex(ValueError, '待上传依赖缺失'):
+                release.publish_dependencies(self.root, self.root, 'jiangjiang419/minimaxh3')
+        upload.assert_not_called()
+
+    def test_partial_upload_resumes_and_manifest_is_published_last(self):
+        for key in ('nodes', 'backend'):
+            spec = self.manifest[key]
+            filename = spec['urls'][0].rsplit('/', 1)[1]
+            data = key.encode()
+            (self.root / filename).write_bytes(data)
+            spec.update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        self.save_manifest()
+        with patch.object(release, '_remote_manifest', return_value=None), \
+                patch.object(release, 'verify_remote_asset', side_effect=[False, True]), \
+                patch.object(release, 'verify_remote', return_value={'verified': True}), \
+                patch.object(release.subprocess, 'run') as upload:
+            release.publish_dependencies(self.root, self.root, 'jiangjiang419/minimaxh3')
+        self.assertEqual(upload.call_count, 2)
+        self.assertTrue(upload.call_args_list[0].args[0][4].endswith('/h3-nodes.zip'))
+        self.assertTrue(upload.call_args_list[1].args[0][4].endswith('/manifest.json'))
+
+    def test_bad_public_archive_is_detected(self):
+        with patch.object(release, '_request', return_value=io.BytesIO(b'wrong bytes')):
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                release.verify_remote_asset({'urls': ['https://example.invalid'], 'size': 11, 'sha256': '0' * 64})
+
+    def test_publish_entry_checks_dependencies_before_any_application_upload(self):
+        script = (ROOT / 'scripts/installer/publish_modelscope_update.ps1').read_text(encoding='utf-8')
+        self.assertLess(script.index('--receipt'), script.index('publish_h3_dependencies.ps1'))
+        self.assertLess(script.index('publish_h3_dependencies.ps1'), script.index('& modelscope upload'))
+        build = (ROOT / 'scripts/installer/build_workbench.ps1').read_text(encoding='utf-8')
+        self.assertLess(build.index('check_h3_release.py'), build.index('npm.cmd run build'))
+        self.assertIn('h3-build-receipt.json', build)
+
+    def test_dependency_builder_keeps_dependency_version_separate_from_package_versions(self):
+        comfy = self.root / 'vendor/ComfyUI'
+        plugin = comfy / 'custom_nodes/H3-Optimizations'
+        plugin.mkdir(parents=True)
+        (plugin / '.minimax-commit').write_text(builder.H3_COMMIT)
+        (comfy / 'comfyui_version.py').write_text(f'__version__ = "{builder.COMFY_VERSION}"')
+        output = self.root / 'new-bundles'
+        manifest = self.root / 'new-manifest.json'
+        with patch.object(builder, 'ROOT', self.root), \
+                patch.object(builder.sys, 'platform', 'win32'), \
+                patch.object(builder.sys, 'version_info', (3, 12, 0)), \
+                patch.object(builder.platform, 'machine', return_value='AMD64'), \
+                patch.object(builder.metadata, 'distribution', side_effect=lambda name: SimpleNamespace(version=builder.PACKAGES[name], files=[])), \
+                patch.object(builder, 'make_archive', return_value={'files': {}}) as archive:
+            builder.main(output, manifest, 'future-2', 'owner/repo')
+        self.assertEqual(json.loads(manifest.read_text())['version'], 'future-2')
+        self.assertTrue(all(call.args[3:] == ('future-2', 'owner/repo') for call in archive.call_args_list))

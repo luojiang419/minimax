@@ -5,6 +5,10 @@
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$Python = Join-Path $Root '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+& $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root
+if ($LASTEXITCODE -ne 0) { throw '跨版本自动补齐约束检查失败，已停止构建' }
 $SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
 if (-not $ReleaseNotes) { $ReleaseNotes = "MiniMax H3 Workbench $SetupVersion 更新" }
 $env:CARGO_TARGET_DIR = Join-Path $Root ".tmp\workbench-release-target"
@@ -22,6 +26,8 @@ New-Item -ItemType Directory -Force $OutputPath | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Workbench installer build failed" }
 $Installer = Join-Path $OutputPath "MiniMax-H3-Workbench-Setup-$SetupVersion.exe"
 if (-not (Test-Path -LiteralPath $Installer)) { throw "Workbench installer missing: $Installer" }
+& $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root --installer $Installer --output (Join-Path $OutputPath 'h3-build-receipt.json')
+if ($LASTEXITCODE -ne 0) { throw '无法生成自动补齐构建凭据，禁止发布此安装包' }
 $Hash = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToLowerInvariant()
 $Size = (Get-Item -LiteralPath $Installer).Length
 $DownloadUrl = "https://modelscope.cn/models/$ModelScopeRepo/resolve/master/updates/releases/$SetupVersion/$(Split-Path -Leaf $Installer)"

@@ -1,0 +1,232 @@
+"""固定跨版本依赖补齐约束；检查构建、独立发布依赖、阻止缺依赖的应用发布。"""
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import re
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BOOTSTRAP_FILES = (
+    "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
+    "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
+)
+NODE_REQUIRED = {
+    "custom_nodes/H3-Optimizations/__init__.py",
+    "custom_nodes/H3-Optimizations/h3_optimizations/memory_migration_node.py",
+    "custom_nodes/H3-Optimizations/h3_optimizations/aimdo_limiter.py",
+    "custom_nodes/minimax_clone_depth_control/__init__.py",
+    "custom_nodes/minimax_clone_depth_control/nodes.py",
+    "custom_nodes/minimax_clone_depth_control/control.py",
+    "custom_nodes/minimax_unbounded_scheduler/__init__.py",
+    "custom_nodes/h3_generation_diagnostics/__init__.py",
+}
+BACKEND_REQUIRED = {"comfy/main.py", "comfy/comfyui_version.py", "comfy/nodes.py",
+                    "python/comfy_kitchen/__init__.py", "python/comfy_aimdo/control.py"}
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def manifest_path(root: Path) -> Path:
+    return root / "scripts/h3-dependencies.json"
+
+
+def validate_manifest(manifest: dict) -> None:
+    if manifest.get("schema") != 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", manifest.get("version", "")):
+        raise ValueError("H3 依赖清单格式或版本非法")
+    if not manifest.get("comfy_version") or not manifest.get("packages"):
+        raise ValueError("依赖清单必须包含完整后端兼容要求")
+    for key, required, prefix in (("nodes", NODE_REQUIRED, "custom_nodes/"),
+                                   ("backend", BACKEND_REQUIRED, "")):
+        spec = manifest.get(key, {})
+        if not isinstance(spec.get("size"), int) or spec["size"] <= 0 or not re.fullmatch(r"[0-9a-f]{64}", spec.get("sha256", "")):
+            raise ValueError(f"{key} 缺少有效的大小或 SHA-256")
+        files = spec.get("files", {})
+        missing = required - files.keys()
+        if missing:
+            raise ValueError(f"{key} 不是完整快照，缺少：{', '.join(sorted(missing))}；禁止依赖中间版本")
+        for name, digest in files.items():
+            parts = name.replace("\\", "/").split("/")
+            if name.startswith("/") or ":" in name or ".." in parts or not name.startswith(prefix) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError(f"依赖文件路径或哈希非法：{name}")
+            if key == "backend" and not name.startswith(("comfy/", "python/")):
+                raise ValueError(f"后端依赖路径不受支持：{name}")
+        urls = spec.get("urls", [])
+        if not urls:
+            raise ValueError(f"{key} 缺少魔塔下载地址")
+        for url in urls:
+            parsed = urllib.parse.urlsplit(url)
+            if parsed.scheme != "https" or parsed.hostname != "modelscope.cn" or parsed.query or parsed.fragment or not re.fullmatch(
+                    r"/models/[^/]+/[^/]+/resolve/master/h3-deps/" + re.escape(manifest["version"]) + r"/[^/]+\.zip", parsed.path):
+                raise ValueError("依赖必须使用魔塔固定版本 ZIP 地址，禁止依赖 latest 或中间安装包")
+
+
+def _has_call(path: Path, function: str, call: str) -> bool:
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+    return any(isinstance(node, ast.Call) and ast.unparse(node.func) == call
+               for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name == function
+               for node in ast.walk(fn))
+
+
+def validate_source(root: Path, stage: Path | None = None) -> dict:
+    manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
+    validate_manifest(manifest)
+    sources = {}
+    for name in BOOTSTRAP_FILES:
+        path = root / name
+        if not path.is_file():
+            raise ValueError(f"缺少跨版本自动补齐文件：{name}")
+        sources[name] = sha256(path)
+        if stage and (not (stage / name).is_file() or sha256(stage / name) != sources[name]):
+            raise ValueError(f"暂存目录的自动补齐文件缺失或过期：{name}；请重新暂存当前版本")
+    if not _has_call(root / "app/server.py", "main", "jobs._comfy.request_dependency_prepare"):
+        raise ValueError("Web 启动入口未保留自动补齐检查")
+    if not _has_call(root / "app/comfy_client.py", "ensure_running", "self._prepare_dependencies"):
+        raise ValueError("生成后端启动前未保留依赖检查")
+    installer = (root / "scripts/installer/workbench-upgrade.iss").read_text(encoding="utf-8")
+    bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
+    if '#include "h3-bootstrap-files.iss"' not in installer:
+        raise ValueError("升级安装器没有包含固定引导文件清单")
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json",):
+        if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
+            raise ValueError(f"升级包遗漏自动补齐文件：{name}")
+    for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
+        normalized = source.replace("\\", "/").lower()
+        if any(part in normalized for part in ("/vendor/comfyui", "/.venv/", "/runtime/python")) or normalized.endswith((".zip", ".whl", ".safetensors", ".bin")):
+            raise ValueError(f"轻量升级包不得包含大型依赖或模型：{source}")
+    return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
+            "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
+            "bootstrap_sha256": sources, "complete_snapshot": True}
+
+
+def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
+    built = json.loads(receipt.read_text(encoding="utf-8"))
+    current = validate_source(root)
+    for name, value in current.items():
+        if built.get(name) != value:
+            raise ValueError(f"构建后 {name} 已变化，请重新构建，禁止发布与安装包不同的依赖清单")
+    if built.get("installer") != {"name": installer.name, "size": installer.stat().st_size, "sha256": sha256(installer)}:
+        raise ValueError("安装包与自动补齐构建凭据不匹配")
+    return built
+
+
+def public_manifest_url(manifest: dict) -> str:
+    return manifest["nodes"]["urls"][0].rsplit("/", 1)[0] + "/manifest.json"
+
+
+def _request(url: str):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "MiniMax-H3-dependency-release/1.0", "Cache-Control": "no-cache"}), timeout=60)
+
+
+def _remote_manifest(manifest: dict) -> dict | None:
+    try:
+        with _request(public_manifest_url(manifest)) as response:
+            return json.loads(response.read(4 * 1024 * 1024))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+
+
+def verify_remote_asset(spec: dict, allow_missing: bool = False) -> bool:
+    digest, size = hashlib.sha256(), 0
+    try:
+        with _request(spec["urls"][0]) as response:
+            while block := response.read(4 * 1024 * 1024):
+                size += len(block)
+                if size > spec["size"]:
+                    raise ValueError("魔塔依赖包超过清单大小")
+                digest.update(block)
+    except urllib.error.HTTPError as exc:
+        if allow_missing and exc.code == 404:
+            return False
+        raise
+    if size != spec["size"] or digest.hexdigest() != spec["sha256"]:
+        raise ValueError("魔塔依赖包的大小或 SHA-256 不符；已有版本不得覆盖，请使用新依赖版本")
+    return True
+
+
+def verify_remote(manifest: dict) -> dict:
+    if _remote_manifest(manifest) != manifest:
+        raise ValueError("魔塔依赖清单尚未发布或与本次构建不一致，禁止发布应用更新")
+    for key in ("nodes", "backend"):
+        print(f"正在公开下载并校验 {key} 依赖包", flush=True)
+        verify_remote_asset(manifest[key])
+    return {"dependency_version": manifest["version"], "public_manifest_matches": True,
+            "nodes_verified": True, "backend_verified": True}
+
+
+def publish_dependencies(root: Path, directory: Path, repo: str) -> dict:
+    manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
+    validate_manifest(manifest)
+    base = f"https://modelscope.cn/models/{repo}/resolve/master/"
+    if any(not manifest[key]["urls"][0].startswith(base) for key in ("nodes", "backend")):
+        raise ValueError("上传仓库与依赖清单地址不一致")
+    remote = _remote_manifest(manifest)
+    if remote is not None and remote != manifest:
+        raise ValueError("魔塔已存在不同内容的同版本依赖清单，禁止覆盖，请使用新的依赖版本")
+    if remote is not None:
+        print("复用已发布的依赖版本，不重复上传", flush=True)
+        return verify_remote(manifest)
+    local_assets = []
+    for key in ("nodes", "backend"):
+        spec = manifest[key]
+        filename = urllib.parse.urlsplit(spec["urls"][0]).path.rsplit("/", 1)[1]
+        asset = directory / filename
+        if not asset.is_file() or asset.stat().st_size != spec["size"] or sha256(asset) != spec["sha256"]:
+            raise ValueError(f"待上传依赖缺失或校验不符：{asset}")
+        local_assets.append((spec, asset))
+    # 先校验全部本地文件，再恢复可能中断的版本上传；绝不覆盖不同内容。
+    for spec, asset in local_assets:
+        if not verify_remote_asset(spec, allow_missing=True):
+            path = spec["urls"][0][len(base):]
+            subprocess.run(["modelscope", "upload", repo, str(asset), path, "--repo-type", "model", "--commit-message",
+                            f"release: publish H3 dependencies {manifest['version']}", "--endpoint", "https://modelscope.cn"], check=True)
+    path = public_manifest_url(manifest)[len(base):]
+    subprocess.run(["modelscope", "upload", repo, str(manifest_path(root)), path, "--repo-type", "model", "--commit-message",
+                    f"release: record H3 dependencies {manifest['version']}", "--endpoint", "https://modelscope.cn"], check=True)
+    return verify_remote(manifest)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--stage", type=Path)
+    parser.add_argument("--installer", type=Path)
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--verify-remote", action="store_true")
+    parser.add_argument("--publish-dependencies", action="store_true")
+    parser.add_argument("--bundle-dir", type=Path)
+    parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
+    if args.installer and not args.receipt:
+        result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
+    manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
+    if args.publish_dependencies:
+        directory = args.bundle_dir or root / "release/h3-deps" / manifest["version"]
+        result["remote"] = publish_dependencies(root, directory, args.repo)
+    elif args.verify_remote:
+        result["remote"] = verify_remote(manifest)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"H3 跨版本依赖约束检查通过：应用 {result['app_version']}，完整依赖 {result['dependency_version']}")
+
+
+if __name__ == "__main__":
+    main()

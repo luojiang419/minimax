@@ -289,9 +289,10 @@ const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
-  if (!["overview", "workbench", "clone", "works", "settings"].includes(name)) name = "overview";
+  if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
   const changed = runtime.page !== name;
   runtime.page = name;
+  if (name === 'image') connectImageStudio().catch(notifyError);
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
   if (name === 'clone' && cloneFrame && (!cloneFrame.hasAttribute('src') || !runtime.serviceStatus?.running)) connectCloneFrame().catch(notifyError);
@@ -325,7 +326,41 @@ function setTheme(name) {
   qsa(".theme-choice button").forEach((button) => button.classList.toggle("active", button.dataset.themeName === name));
   localStorage.setItem("minimax-theme", name);
   qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:name}, '*');
+  sendImageStudioTheme();
 }
+
+function sendImageStudioTheme() {
+  const frame = qs('.image-studio-frame');
+  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night'}, new URL(frame.src).origin);
+}
+async function connectImageStudio() {
+  if (!isNode() && !runtime.serviceStatus?.running) await runServiceCommand('start_aux_service', '准备图片创作');
+  if (!isNode() && !runtime.serviceStatus?.running) throw new Error('图片创作需要先启动本地服务');
+  const frame = qs('.image-studio-frame');
+  const url = `${API}/image-studio/?embedded=1`;
+  if (frame.getAttribute('src') !== url) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
+  else sendImageStudioTheme();
+}
+window.addEventListener('message', async event => {
+  const frame = qs('.image-studio-frame');
+  if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
+  if (event.data?.type === 'image-studio-ready') { sendImageStudioTheme(); return; }
+  if (event.data?.type !== 'image-studio-video') return;
+  try {
+    if (event.data.imageId) {
+      if (!/^[a-f0-9]{32}$/.test(event.data.imageId)) throw new Error('来源图片 ID 无效');
+      if (assetPicker.frames.first_frame && !window.confirm('将用图片创作的结果替换当前视频首帧，其他视频描述与素材会保留。是否替换？')) return;
+      const response = await fetch(`${API}/api/image-studio/images/${event.data.imageId}/file`);
+      if (!response.ok) throw new Error('来源图片不可用');
+      const file = new File([await response.blob()], `qwen-${event.data.imageId}.png`, {type:'image/png'});
+      assetPicker.setMode('keyframes');
+      assetPicker.addFiles([file],{mode:'keyframes',role:'first_frame'});
+      updateCompiledState(); saveDraft();
+      qs('.workbench-subtitle').textContent = '已带入图片创作首帧，请描述动态后点击生成视频';
+    }
+    showPage('workbench');
+  } catch (error) { notifyError(error); }
+});
 
 async function connectCloneFrame() {
   if (runtime.cloneConnecting) return;

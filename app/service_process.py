@@ -33,7 +33,7 @@ def _entrypoint(arguments):
     return None
 
 
-def matches_service(executable, arguments, cwd, root):
+def matches_service(executable, arguments, cwd, root, comfy_dir=None):
     if not re.fullmatch(r"pythonw?(?:\d+(?:\.\d+)*)?(?:\.exe)?", Path(executable).name, re.IGNORECASE):
         return False
     entrypoint = _entrypoint(arguments)
@@ -46,15 +46,15 @@ def matches_service(executable, arguments, cwd, root):
     script = Path(target)
     if not script.is_absolute():
         script = Path(cwd) / script
-    comfy_main = root / "vendor/ComfyUI/main.py"
+    comfy_main = (Path(comfy_dir).resolve() if comfy_dir is not None else root / "vendor/ComfyUI") / "main.py"
     return comfy_main.is_file() and _normalized(script) == _normalized(comfy_main)
 
 
-def inspect_service(pid, root):
+def inspect_service(pid, root, comfy_dir=None):
     try:
         process = psutil.Process(pid)
         with process.oneshot():
-            return matches_service(process.exe(), process.cmdline(), process.cwd(), root)
+            return matches_service(process.exe(), process.cmdline(), process.cwd(), root, comfy_dir)
     except (psutil.Error, OSError, ValueError):
         # 无法读取或进程已退出时不认领，不能按端口推测归属。
         return False

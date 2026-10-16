@@ -71,7 +71,7 @@ _upscale_lock = Lock()
 @app.get("/api/node-info")
 def node_info() -> dict:
     """Lightweight compatibility probe before routing the desktop UI to this API."""
-    return {"api": "minimax-compute-node", "version": 1, "capabilities": ["h3", "clone", "works", "upscale"]}
+    return {"api": "minimax-compute-node", "version": 1, "capabilities": ["h3", "clone", "works", "upscale", "image-studio"]}
 
 
 @app.post("/api/upscale")
@@ -1259,6 +1259,8 @@ def main() -> None:
 
 
 from .clone_center import install_routes as install_clone_routes
+from .image_studio import install_routes as install_image_routes
+image_studio = install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
 

@@ -2434,6 +2434,20 @@ if ("ResizeObserver" in window) {
 
 setMobileSection("create");
 setMode(activeMode);
-loadConfig().then(refreshStatus);
+async function restoreImageStudioFrame() {
+  const imageId = new URLSearchParams(location.search).get('image_id');
+  if (!imageId) return;
+  try {
+    const response = await fetch(`/api/image-studio/images/${encodeURIComponent(imageId)}/file`);
+    if (!response.ok) throw new Error('来源图片不存在或已丢失');
+    const file = new File([await response.blob()], `qwen-${imageId}.png`, {type:'image/png'});
+    setMode('keyframes');
+    setFileInput(firstFrameInput, file);
+    setMobileSection('create');
+    showUploadMessage('已从图片创作带入首帧，请填写视频动态描述后点击生成。');
+    const url = new URL(location.href); url.searchParams.delete('image_id'); history.replaceState(null, '', url);
+  } catch (error) { showUploadMessage(`图片首帧带入失败：${error.message}`); }
+}
+loadConfig().then(async () => { await restoreImageStudioFrame(); return refreshStatus(); });
 startWorksPolling();
 startResourcePolling();

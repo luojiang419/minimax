@@ -44,6 +44,15 @@ class ServiceProcessTests(unittest.TestCase):
         with patch("app.service_process.psutil.Process", side_effect=psutil.AccessDenied(123)):
             self.assertFalse(inspect_service(123, self.root))
 
+    def test_explicit_comfy_directory_requires_its_exact_entrypoint(self):
+        configured = self.root / ".tmp/image-studio-demo/ComfyUI"
+        configured.mkdir(parents=True)
+        (configured / "main.py").write_text("", encoding="utf-8")
+        arguments = [self.python, str(configured / "main.py"), "--port", "8190"]
+        self.assertTrue(matches_service(self.python, arguments, self.root, self.root, configured))
+        self.assertFalse(matches_service(self.python, arguments, self.root, self.root))
+        self.assertFalse(matches_service(self.python, [self.python, "other.py"], configured, self.root, configured))
+
 
 if __name__ == "__main__":
     unittest.main()

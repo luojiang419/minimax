@@ -28,7 +28,8 @@ def owned_listener(root: Path, port: int, kind: str) -> bool:
         for connection in psutil.net_connections(kind="tcp"):
             if connection.status != psutil.CONN_LISTEN or connection.laddr.port != port or not connection.pid:
                 continue
-            if not inspect_service(connection.pid, root):
+            configured_comfy = os.environ.get("MINIMAX_COMFY_DIR") if kind == "comfy" else None
+            if not inspect_service(connection.pid, root, configured_comfy):
                 continue
             args = psutil.Process(connection.pid).cmdline()
             if ("app.server" in args) == (kind == "web"):

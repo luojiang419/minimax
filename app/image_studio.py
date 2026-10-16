@@ -1,0 +1,561 @@
+"""共用 H3 ComfyUI、GPU 锁和首帧素材的图片创作节点。"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import copy
+import io
+import json
+import logging
+import os
+import secrets
+import sqlite3
+import time
+import urllib.parse
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from PIL import Image
+from pydantic import BaseModel, Field
+from websockets.exceptions import ConnectionClosed, WebSocketException
+
+from .comfy_client import ComfyError
+from .config import OUTPUT_DIR, WEB_DIR
+from .process_lock import InterProcessLock
+from .qwen_workflow import (
+    CLIP,
+    MODEL,
+    VAE,
+    comfy_prompt,
+    decode_reference,
+    generation_size,
+    parse_size,
+    png_bytes,
+    prepare_native_references,
+    steps_for_quality,
+    validate_model,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class ImageRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=12000)
+    model: str = MODEL
+    size: str = "1024x1024"
+    quality: str = "auto"
+    steps: int | None = Field(default=None, ge=1, le=80)
+    seed: int | None = Field(default=None, ge=0, lt=2**63 - 8)
+    n: int = Field(default=1, ge=1, le=8)
+    image: list[str] | str | None = None
+    response_format: str = "url"
+    transparent: bool = False
+    extra_body: dict = Field(default_factory=dict)
+
+
+class ImageStudio:
+    def __init__(self, comfy, directory: Path | None = None):
+        self.comfy = comfy
+        self.directory = directory or Path(
+            os.environ.get("MINIMAX_IMAGE_STUDIO_DIR", OUTPUT_DIR / "image-studio")
+        )
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.db_path = self.directory / "jobs.sqlite3"
+        self.executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="image-studio"
+        )
+        with closing(self.db()) as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, data TEXT NOT NULL)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY, data TEXT NOT NULL)"
+            )
+            for row in db.execute("SELECT id, data FROM jobs").fetchall():
+                job = json.loads(row[1])
+                if job["status"] in {"queued", "running"}:
+                    job.update(
+                        status="failed",
+                        error="服务已重启，未完成任务已停止，请重新提交",
+                        finished_at=time.time(),
+                    )
+                    db.execute(
+                        "UPDATE jobs SET data=? WHERE id=?",
+                        (json.dumps(job, ensure_ascii=False), row[0]),
+                    )
+            db.commit()
+
+    def db(self):
+        return sqlite3.connect(self.db_path, timeout=30)
+
+    def save(self, table, item):
+        assert table in {"jobs", "images"}
+        with closing(self.db()) as db:
+            db.execute(
+                f"INSERT OR REPLACE INTO {table}(id,data) VALUES(?,?)",
+                (item["id"], json.dumps(item, ensure_ascii=False)),
+            )
+            db.commit()
+
+    def get(self, table, item_id):
+        assert table in {"jobs", "images"}
+        with closing(self.db()) as db:
+            row = db.execute(
+                f"SELECT data FROM {table} WHERE id=?", (item_id,)
+            ).fetchone()
+        if not row:
+            raise HTTPException(404, "图片或任务不存在")
+        return json.loads(row[0])
+
+    def list(self, table, limit=100):
+        assert table in {"jobs", "images"}
+        with closing(self.db()) as db:
+            return [
+                json.loads(row[0])
+                for row in db.execute(
+                    f"SELECT data FROM {table} ORDER BY rowid DESC LIMIT ?", (limit,)
+                )
+            ]
+
+    def image_path(self, image_id):
+        self.get("images", image_id)
+        # ID 由本服务生成，不能使用客户端或 ComfyUI 返回的路径读取本机文件。
+        if len(image_id) != 32 or any(
+            char not in "0123456789abcdef" for char in image_id
+        ):
+            raise HTTPException(404, "图片不存在")
+        path = self.directory / f"{image_id}.png"
+        if not path.is_file():
+            raise HTTPException(404, "图片文件已丢失")
+        return path
+
+    def status(self):
+        required = {
+            node["class_type"]
+            for node in comfy_prompt("probe", 512, 512, 1, 1, []).values()
+        }
+        try:
+            info = self.comfy._get_json("/object_info", timeout=5)
+        except (OSError, ValueError, ComfyError):
+            return {
+                "ready": False,
+                "backend_url": self.comfy.base_url,
+                "message": "生成后端尚未启动，请启动共用的 Qwen / H3 演示后端",
+            }
+        missing = sorted(required - info.keys())
+        for node, field, name in [
+            ("UnetLoaderGGUF", "unet_name", MODEL),
+            ("CLIPLoader", "clip_name", CLIP),
+            ("VAELoader", "vae_name", VAE),
+        ]:
+            available = (
+                info.get(node, {})
+                .get("input", {})
+                .get("required", {})
+                .get(field, [[]])[0]
+            )
+            if name not in available:
+                missing.append(name)
+        return {
+            "ready": not missing,
+            "backend_url": self.comfy.base_url,
+            "model": MODEL,
+            "missing": missing,
+            "message": "图片与视频共用 ComfyUI"
+            if not missing
+            else "缺少图片依赖：" + "、".join(missing),
+        }
+
+    def create(self, request: ImageRequest):
+        validate_model(request.model)
+        if request.transparent or request.extra_body.get("transparent"):
+            raise HTTPException(422, "当前演示尚未接入透明背景分割，请使用普通 PNG 输出")
+        prompt = request.prompt.strip()
+        if not prompt:
+            raise HTTPException(422, "请输入图片创作需求")
+        width, height = parse_size(request.size)
+        steps = steps_for_quality(request.quality, request.steps)
+        values = request.image or request.extra_body.get("image") or []
+        values = [values] if isinstance(values, str) else values
+        if (
+            not isinstance(values, list)
+            or len(values) > 16
+            or not all(isinstance(item, str) for item in values)
+        ):
+            raise HTTPException(422, "演示支持最多 16 张 data URL 参考图")
+        references = [decode_reference(value) for value in values]
+        job_id = uuid.uuid4().hex
+        job = {
+            "id": job_id,
+            "status": "queued",
+            "phase": "queued",
+            "message": "等待共用 GPU 队列",
+            "prompt": prompt,
+            "size": f"{width}x{height}",
+            "steps": steps,
+            "seed": request.seed,
+            "total": request.n,
+            "completed": 0,
+            "images": [],
+            "created_at": time.time(),
+            "reference_count": len(references),
+        }
+        self.save("jobs", job)
+        self.executor.submit(self.run, copy.deepcopy(job), references)
+        return job
+
+    def run(self, job, references):
+        try:
+            with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 6 * 3600):
+                self.comfy.ensure_running()
+                state = self.status()
+                if not state["ready"]:
+                    raise RuntimeError(state["message"])
+                job.update(
+                    status="running",
+                    phase="preparing",
+                    message="正在准备图片模型与参考图",
+                    started_at=time.time(),
+                )
+                self.save("jobs", job)
+                width, height = parse_size(job["size"])
+                sample_w, sample_h = generation_size(width, height)
+                prepared, aligned = prepare_native_references(
+                    references, sample_w, sample_h
+                )
+                prompt = job["prompt"]
+                if aligned:
+                    prompt = (
+                        "在完整目标画布内编辑，首参考四周延展仅用于画幅对齐；用连续场景铺满，不保留空白边框。\n"
+                        + prompt
+                    )
+                names = [self.upload(raw) for raw in prepared]
+                seed = (
+                    job["seed"] if job["seed"] is not None else secrets.randbelow(2**53)
+                )
+                for index in range(job["total"]):
+                    graph = comfy_prompt(
+                        prompt, sample_w, sample_h, job["steps"], seed + index, names
+                    )
+                    raw = self.execute(graph, job)
+                    image_id = uuid.uuid4().hex
+                    with Image.open(io.BytesIO(raw)) as source:
+                        image = source.copy()
+                    if image.size != (width, height):
+                        image = image.resize((width, height), Image.Resampling.LANCZOS)
+                    image.save(self.directory / f"{image_id}.png")
+                    item = {
+                        "id": image_id,
+                        "job_id": job["id"],
+                        "prompt": job["prompt"],
+                        "width": width,
+                        "height": height,
+                        "steps": job["steps"],
+                        "seed": seed + index,
+                        "created_at": time.time(),
+                        "sampling_size": f"{sample_w}x{sample_h}",
+                        "native_resolution": (width, height) == (sample_w, sample_h),
+                        "url": f"/api/image-studio/images/{image_id}/file",
+                        "prompt_id": job.get("prompt_id"),
+                        "backend_url": self.comfy.base_url,
+                    }
+                    self.save("images", item)
+                    job["images"].append(item)
+                    job["completed"] += 1
+                    self.save("jobs", job)
+                job.update(
+                    status="completed",
+                    phase="completed",
+                    message="图片已完成，可用作视频首帧",
+                    finished_at=time.time(),
+                )
+                self.save("jobs", job)
+        except Exception as exc:
+            logger.exception("图片创作任务失败: %s", job["id"])
+            job.update(
+                status="failed",
+                phase="failed",
+                error=str(getattr(exc, "detail", exc)),
+                message="图片生成失败",
+                finished_at=time.time(),
+            )
+            self.save("jobs", job)
+
+    def upload(self, raw):
+        boundary = uuid.uuid4().hex
+        body = (
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="h3_image_{uuid.uuid4().hex}.png"\r\nContent-Type: image/png\r\n\r\n'
+            ).encode()
+            + raw
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        req = urllib.request.Request(
+            self.comfy.base_url + "/upload/image",
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+            req, timeout=90
+        ) as response:
+            item = json.load(response)
+        return "/".join(filter(None, [item.get("subfolder"), item["name"]]))
+
+    def execute(self, graph, job):
+        from websockets.sync.client import connect
+
+        client_id = uuid.uuid4().hex
+        ws = None
+        prompt_id = None
+        try:
+            try:
+                ws = connect(
+                    self.comfy.base_url.replace("http", "ws", 1)
+                    + "/ws?clientId="
+                    + client_id,
+                    open_timeout=5,
+                    proxy=None,
+                    max_size=16 * 1024 * 1024,
+                )
+            except (OSError, WebSocketException, TimeoutError):
+                logger.info("图片事件连接不可用，仅报告队列确认的生成状态")
+            result = self.comfy._post_json(
+                "/prompt",
+                json.dumps({"prompt": graph, "client_id": client_id}).encode(),
+            )
+            prompt_id = result.get("prompt_id")
+            if not prompt_id:
+                raise RuntimeError("ComfyUI 未返回图片任务 ID：" + str(result)[:600])
+            job.update(
+                prompt_id=prompt_id,
+                phase="running",
+                message="ComfyUI 正在生成图片",
+                sample_step=None,
+                sample_total=None,
+            )
+            self.save("jobs", job)
+            deadline, next_poll, missing_since = time.monotonic() + 2400, 0, None
+            while time.monotonic() < deadline:
+                if ws:
+                    try:
+                        raw = ws.recv(timeout=0.3)
+                        event = json.loads(raw) if isinstance(raw, str) else {}
+                        data = event.get("data", {})
+                        if data.get("prompt_id") == prompt_id:
+                            if (
+                                event.get("type") == "progress"
+                                and data.get("max", 0) > 0
+                            ):
+                                job.update(
+                                    phase="sampling",
+                                    sample_step=data["value"],
+                                    sample_total=data["max"],
+                                    message=f"图片采样 {data['value']}/{data['max']}",
+                                )
+                                self.save("jobs", job)
+                            elif event.get("type") == "executing" and data.get("node"):
+                                node = str(data["node"])
+                                phase, message = {
+                                    "4": ("encoding", "正在理解提示词与参考画面"),
+                                    "6": ("sampling", "正在采样图片"),
+                                    "7": ("decoding", "正在解码图片"),
+                                    "8": ("saving", "正在保存图片"),
+                                }.get(node, ("preparing", "正在加载图片模型"))
+                                job.update(
+                                    phase=phase,
+                                    message=message,
+                                    sample_step=None,
+                                    sample_total=None,
+                                )
+                                self.save("jobs", job)
+                    except TimeoutError:
+                        pass
+                    except (ConnectionClosed, OSError, ValueError, KeyError, TypeError):
+                        ws.close()
+                        ws = None
+                        job.update(sample_step=None, sample_total=None)
+                        self.save("jobs", job)
+                else:
+                    time.sleep(0.5)
+                if time.monotonic() < next_poll:
+                    continue
+                next_poll = time.monotonic() + 2
+                history = self.comfy._get_json(f"/history/{prompt_id}", timeout=20).get(
+                    prompt_id
+                )
+                if history:
+                    status = history.get("status", {})
+                    if status.get("status_str") != "success":
+                        errors = [
+                            value.get("exception_message", str(value))
+                            for kind, value in status.get("messages", [])
+                            if kind == "execution_error"
+                        ]
+                        raise RuntimeError(
+                            "ComfyUI 图片生成失败：" + str(errors or status)[:1200]
+                        )
+                    images = history.get("outputs", {}).get("8", {}).get("images", [])
+                    if not images:
+                        raise RuntimeError("ComfyUI 任务完成但没有图片输出")
+                    params = urllib.parse.urlencode(
+                        {
+                            "filename": images[0]["filename"],
+                            "subfolder": images[0].get("subfolder", ""),
+                            "type": "output",
+                        }
+                    )
+                    with urllib.request.build_opener(
+                        urllib.request.ProxyHandler({})
+                    ).open(
+                        self.comfy.base_url + "/view?" + params, timeout=90
+                    ) as response:
+                        return response.read()
+                queue = self.comfy._get_json("/queue", timeout=10)
+                present = any(
+                    row[1] == prompt_id
+                    for key in ("queue_running", "queue_pending")
+                    for row in queue.get(key, [])
+                )
+                missing_since = None if present else missing_since or time.monotonic()
+                if missing_since and time.monotonic() - missing_since > 30:
+                    raise RuntimeError("图片任务已从 ComfyUI 队列消失，请重新提交")
+            raise TimeoutError("图片生成超过 40 分钟，已请求停止该任务")
+        except Exception:
+            if prompt_id:
+                # 仅取消本任务，不打断其他软件或 H3 的任务。
+                try:
+                    self.comfy.cancel_prompt(prompt_id)
+                except Exception:
+                    logger.exception("无法取消图片任务 %s", prompt_id)
+            raise
+        finally:
+            if ws:
+                ws.close()
+
+
+def install_routes(app, jobs):
+    studio = ImageStudio(jobs._comfy)
+    router = APIRouter()
+
+    @router.get("/image-studio/")
+    def page():
+        return FileResponse(WEB_DIR / "image-studio/index.html")
+
+    @router.get("/api/image-studio/status")
+    def status():
+        return studio.status()
+
+    @router.post("/api/image-studio/jobs", status_code=202)
+    def create(request: ImageRequest):
+        return studio.create(request)
+
+    @router.get("/api/image-studio/jobs")
+    def list_jobs():
+        return {"jobs": studio.list("jobs")}
+
+    @router.get("/api/image-studio/jobs/{job_id}")
+    def get_job(job_id: str):
+        return studio.get("jobs", job_id)
+
+    @router.get("/api/image-studio/images")
+    def images():
+        return {"images": studio.list("images")}
+
+    @router.get("/api/image-studio/images/{image_id}")
+    def image(image_id: str):
+        return studio.get("images", image_id)
+
+    @router.get("/api/image-studio/images/{image_id}/file")
+    def file(image_id: str):
+        return FileResponse(studio.image_path(image_id), media_type="image/png")
+
+    @router.get("/v1/models")
+    def models():
+        return {
+            "object": "list",
+            "data": [
+                {
+                    "id": MODEL,
+                    "object": "model",
+                    "owned_by": "local",
+                    "native_max_pixels": 2048 * 2048,
+                }
+            ],
+        }
+
+    async def openai_result(payload, request):
+        response_format = payload.extra_body.get(
+            "response_format", payload.response_format
+        )
+        if response_format not in {"url", "b64_json"}:
+            raise HTTPException(422, "response_format 仅支持 url 或 b64_json")
+        job = studio.create(payload)
+        while job["status"] in {"queued", "running"}:
+            await asyncio.sleep(0.5)
+            job = studio.get("jobs", job["id"])
+        if job["status"] != "completed":
+            raise HTTPException(502, job.get("error", "图片生成失败"))
+        data = []
+        for item in job["images"]:
+            result = (
+                {
+                    "b64_json": base64.b64encode(
+                        studio.image_path(item["id"]).read_bytes()
+                    ).decode()
+                }
+                if response_format == "b64_json"
+                else {"url": str(request.base_url).rstrip("/") + item["url"]}
+            )
+            result.update(
+                sampling_size=item["sampling_size"],
+                native_resolution=item["native_resolution"],
+            )
+            data.append(result)
+        return {"created": int(job["finished_at"]), "data": data, "job_id": job["id"]}
+
+    @router.post("/v1/images/generations")
+    async def generate(payload: ImageRequest, request: Request):
+        return await openai_result(payload, request)
+
+    @router.post("/v1/images/edits")
+    async def edit(
+        request: Request,
+        image: Annotated[list[UploadFile], File()],
+        prompt: Annotated[str, Form(min_length=1, max_length=12000)],
+        model: str = Form(MODEL),
+        size: str = Form("1024x1024"),
+        quality: str = Form("auto"),
+        n: int = Form(1, ge=1, le=8),
+        response_format: str = Form("url"),
+        mask: Annotated[UploadFile | None, File()] = None,
+    ):
+        if mask:
+            raise HTTPException(422, "当前图片创作演示支持参考图编辑，暂未接入蒙版合成")
+        if len(image) > 16:
+            raise HTTPException(422, "参考图最多 16 张")
+        references = []
+        for upload in image:
+            raw = await upload.read(20 * 1024 * 1024 + 1)
+            references.append(
+                "data:image/png;base64," + base64.b64encode(png_bytes(raw)).decode()
+            )
+        payload = ImageRequest(
+            prompt=prompt,
+            model=model,
+            size=size,
+            quality=quality,
+            n=n,
+            response_format=response_format,
+            image=references,
+        )
+        return await openai_result(payload, request)
+
+    app.include_router(router)
+    return studio

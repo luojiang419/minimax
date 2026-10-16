@@ -2,14 +2,41 @@
 
 # Qwen 图片创作与 H3 视频全链路演示
 
-状态：演示及追加的原 H3 后端加载验证均完成。原 H3 0.33.4 无法直接加载 Qwen 2.1 主模型和 VAE；隔离的 0.37.0 共用后端已完成图片与视频实测。
-下一步：正式集成应采用兼容 Qwen 2.1 的公共后端，完成其他 H3 模式回归，再按项目依赖发布流程打包；不能只增加模型路径或 GGUF 节点。
-TODO：本次演示和加载验证无未完成项；正式升级发布仍不属于本次范围。
-最近验证：26 个 Python 用例、6 个 Node 素材/引用回归通过；Ruff 及 JS 语法通过。真实文生图、参考图编辑、图片转 H3 视频均完成，首帧像素一致，视频为 H.264/AAC、512×512、24 FPS、56 帧（2.333 秒）。
+状态：2026-10-17 正式集成、本机更新与魔塔资源补齐均已完成。在 H3 原 0.33.4 核心定向补入 Qwen 2.1，没有整套升级到 0.37.0。
+下一步：可直接使用正常工作台的“图片创作”及原视频页面；对外应用更新发布不在本轮范围。
+TODO：本轮无未完成项。主模型全部 11 卷、编码器、VAE、节点/后端包与清单均已公开核验。
+最近验证：107 个 Python 用例、6 个子测试及 6 个 Node 用例通过；Ruff、diff 检查通过；Tauri 本机构建成功。正式 7860 API/8188 后端真实生图、图转视频、视频后 OpenAI 参考图编辑全部通过。
 追加验证：2026-10-16 原 vendor/ComfyUI 0.33.4 + H3 Python（PyTorch 2.11.0+cu128）的实际 API 提交与逐组件 CPU 加载测试完成，结果见文末。
-Branch/Commit：`feat/qwen-image-creation`，功能提交 `86df8a6`；本文件完成状态由后续文档提交记录。
-GitHub：2026-10-16 同步标记已存在，本次仅本地提交，不推送。
-阻塞：无；当前是本机演示，不构建或发布正式升级包。
+Branch/Commit：`feat/qwen-image-creation` / `HEAD`（本阶段实现与完成验收文档同一提交）；前阶段功能 `86df8a6`、原后端诊断 `0880616`。
+GitHub：2026-10-17 已检查；当前 feature branch 未配置上游，本阶段仅本地交付，不推送或发布应用。
+阻塞：无。轻量升级包继续排除模型和大型依赖，魔塔资源已具备；未构建/发布应用安装包，也未更新应用 `latest.json`。
+
+## 正式集成进度（2026-10-17）
+
+- 三份 Qwen 权重已复制至 `vendor/ComfyUI/models`，大小和 SHA-256 与原项目完全一致，总计 15,902,864,624 bytes；原 Qwen 项目未修改。
+- 公共后端基于原 H3 0.33.4，PyTorch 2.11.0+cu128、comfy-kitchen 0.2.31、comfy-aimdo 0.4.13 保持不变，仅新增 gguf 0.19.0。
+- 六个核心文件的补丁均为插入，没有删除或改写任何原代码；新增 Qwen 架构、潜空间、VAE 及专用编码器分支。H3 模型/采样器/内存管理保持原实现。
+- `scripts/qwen21-backport` 保存新增实现、严格的输入/输出哈希补丁和 GPL 许可；`scripts/apply_qwen21_backport.py` 可重复安装，未知源文件拒绝覆盖。
+- 隔离验证 `.tmp/h3-qwen21-backport/ComfyUI` 已真实完成文生图、参考图编辑、H3 首尾帧标准视频、Ref2VA + Sage、首帧 Turbo + Sage、切回生图。所有任务来自同一个 8191 后端；验证实例随后停止。
+- 原 `scripts/h3-dependencies.json`（20261016-1）保留，未使用图片的用户继续按 H3 稳定清单启动。图片功能使用 `scripts/qwen21-dependencies.json` 的独立完整快照（20261017-1）；首次图片任务在同一 GPU 锁内安装兼容代码，再激活该快照并启动同一后端。
+- 模型由 `scripts/qwen21-models.json` 描述，首次图片任务自动补齐，下载不占 GPU 锁；图片模型缺失或下载失败不会阻止尚未启用图片功能的 H3 视频任务。
+- 魔塔公开核查：Comfy-Org 的编码器和 VAE 已存在，固定到 5dc8a8352312860d67e07cc9bee310dc7ed3e55c，元数据大小/SHA 与匿名 Range 下载均通过；UC-Q6_K 原模型不存在于已查魔塔仓库，已补齐本项目新目录的 512MB 分卷。11 卷及合并清单全部上传成功，每卷元数据大小/SHA 与匿名 Range 均通过；客户端合并后再次校验原主模型整文件 SHA。
+- 实际上游模型许可为 Qwen RESEARCH LICENSE（非商用研究评估），不是 Apache-2.0。已保存 `third_party/qwen-image21/LICENSE`、`NOTICE`，随模型与安装器附带，图片页注明实际使用范围。
+- 仅发布独立资源到魔塔，不更新应用 `updates/latest.json`，不向 GitHub 推送。
+- 模型公开清单：`https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/image-models/qwen21-uc-q6k-1/manifest.json`。`scripts/installer/check_h3_release.py --verify-remote` 最终检查通过：稳定 H3、Qwen 完整快照两组清单与 ZIP 均匹配、所有模型资源公开可用。证据 `.tmp/h3-qwen21-backport/final-release-contract.json`、`modelscope-model-verification.json`。
+
+## 正式本机验收与恢复证据
+
+- Qwen 完整兼容快照 `20261017-1` 已通过既定脚本发布；节点包 21,115,382 bytes（SHA `373d1c3a6acdf0d69ebaf029f599d153a7c3806af71f14a0004a635efe41e733`），后端包 55,267,099 bytes（SHA `9c60b1125f5f761ebace3e754a3a101bdea0fcd5379a21b2adc5765213a7216e`）。两包均已匿名完整下载并校验。
+- `scripts/validate_qwen21_dependencies.py` 从全新同版本空目录完成公开下载恢复，损坏源码可从已验证缓存离线修复；第二次启动不联网；原稳定 H3 清单仍可离线使用，测试用户模型保持原样；实际启动恢复的 CPU 后端确认 Qwen、H3、内存优化和深度控制节点均已注册。证据 `.tmp/qwen21-dependency-recovery-20261017/verification.json`。
+- 本机正常 `7860` API 首次图片任务真实自动下载/安装兼容快照，激活 `outputs/runtime/qwen-compat-active.json`，启动原 `vendor/ComfyUI/main.py` 的 `8188`。不使用额外模型路径、不引用 Qwen 项目 Python；实际 `/system_stats` 确认核心 0.33.4、PyTorch 2.11.0+cu128，保留原 DynamicVRAM 启动方式。
+- 正式图片任务 `e59bb768b2c04c619a3d00241d306c26`，prompt `2d72dade-a9c5-45e6-ab47-e3954e0ddb70`，512×512、8 步、seed 443；结果 `703a9883598943da8baf95a653d65482`。首次总耗时约 65 秒，包含自动安装，开始生成后约 24 秒完成。
+- 工作台实际点击“用作视频首帧”后提交视频任务 `85c1aea0-fc34-49d5-98d4-1dc1a1706c65`，Comfy prompt `3b4f6be6-a5b4-4d3b-982d-97256d661960`，约 102 秒完成；成片 `outputs/web/本地H3-286-LWai-20261017-004542.mp4`，H.264/AAC、512×512、24 FPS、39 帧、1.625 秒（请求 1 秒，按 H3 帧网格取整）。完整 FFmpeg 解码通过，归档首帧与源 PNG 的 RGB 尺寸/像素完全一致。
+- 视频完成后通过正常 `/v1/images/generations` API 进行真实参考图编辑；任务 `25965f0e56fe43ed91ffe248279c1fe7`，prompt `cca6b29f-ca1d-4111-b0b8-be9b5992f3fb`，结果 `b0f92402b04a4e35bbad68706aef0849`：同一只猫和茶壶从日光改为蓝色雨夜，后端约 31 秒；API 回传真实图片 URL。
+- 重新启动 API 后，图片任务、图库与视频历史仍可回读；正式兼容依赖二次核查在禁止下载的情况下通过。汇总 `.tmp/h3-qwen21-backport/formal-verification.json`。
+- 桌面 EXE 已本机构建并更新至根目录；Computer Use 实际控件树确认内嵌页连接 7860、读取 8188 结果。原生窗口截图/坐标工具不可用，因此按钮交接与最终视觉验证使用同一桌面前端的 7872 浏览器预览，它代理到正式 7860 API，不创建第二个任务服务。截图 `formal-image-ui.png`、`formal-video-ui.png`。
+- 验收中发现 Windows `nvidia-smi` 本地编码诊断使 UTF-8 读线程失败，导致资源预检 500。两个 GPU 查询改为容错解码、兼容空输出；实际非 UTF-8 子进程回归通过，正式 `/api/preflight` 已返回 200。详见 `避坑指南/Qwen21接入H3与资源补齐.md`。
+- 必要本机恢复备份：`backup/v051-qwen21-backport/original-core.zip` 和 `MiniMax-H3-Workbench-before.exe`；模型及用户作品未删除。轻量安装器不夹带这些本机备份或模型。
 
 ## 目标与边界
 
@@ -80,9 +107,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_image_studio_d
 - `verification.json`、`video-verification.json`、`video-frames.png` 和运行日志保存在 `.tmp/image-studio-demo/`。
 - 浏览器实际验证独立页、工作台内嵌页、首帧交接、参考图继续编辑、真实进度和结果；内嵌布局在当前 1280×720 视口下可直接看到视频交接按钮。
 
-## 正式集成边界
+## 前阶段演示的接入边界（历史记录）
 
-现有 H3 正式 ComfyUI 0.33.4 缺 Qwen 2.1 支持。演示验证了以 Qwen 0.37.0 为底座加载 H3 插件的首帧生成路径，不表示所有 Ref2VA、克隆、Turbo/Sage/NSFW 组合均完成新后端回归。0.37.0 下 H3 插件的实验 embedding-memory 优化会主动降级为后端默认生命周期；本次首帧任务实际成功。
+以下为定向回迁之前的演示结论，正式实现以文档前部的 2026-10-17 记录为准：原始 H3 ComfyUI 0.33.4 缺 Qwen 2.1 支持。演示验证了以 Qwen 0.37.0 为底座加载 H3 插件的首帧生成路径，不表示所有 Ref2VA、克隆、Turbo/Sage/NSFW 组合均完成新后端回归。0.37.0 下 H3 插件的实验 embedding-memory 优化会主动降级为后端默认生命周期；演示首帧任务实际成功。
 
 正式发布前必须把选定的公共后端、GGUF 节点与兼容依赖纳入新的完整依赖版本，上传魔塔并通过既定构建/发布校验；不能以本机相邻项目路径或本次演示暂存目录作为升级包依赖。当前 `scripts/h3-dependencies.json` 及自动补齐入口保持不变，本次不递增 0.4.126，不发布魔塔安装包。
 

@@ -44,12 +44,13 @@ def main() -> None:
     copy_tree(ROOT / 'tools/clone_depth', stage / 'tools/clone_depth')
     copy_tree(ROOT / 'third_party/video-depth-anything', stage / 'third_party/video-depth-anything')
     copy_tree(ROOT / 'third_party/h3-fun-control', stage / 'third_party/h3-fun-control')
+    copy_tree(ROOT / 'third_party/qwen-image21', stage / 'third_party/qwen-image21')
     if not args.omit_aux_models:
         for name in ('models/clone', 'vendor/clone-llama'):
             if (ROOT / name).is_dir():
                 copy_tree(ROOT / name, stage / name)
     (stage / "scripts").mkdir()
-    for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json', 'h3-dependencies.json'):
+    for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json', 'h3-dependencies.json', 'qwen21-models.json', 'qwen21-dependencies.json'):
         shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
     shutil.copy2(ROOT / 'requirements-clone.txt', stage / 'requirements-clone.txt')
     shutil.copy2(ROOT / "scripts/start_web.ps1", stage / "scripts/start_web.ps1")

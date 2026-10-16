@@ -147,7 +147,7 @@ class ImageStudio:
             return {
                 "ready": False,
                 "backend_url": self.comfy.base_url,
-                "message": "生成后端尚未启动，请启动共用的 Qwen / H3 演示后端",
+                "message": "生成后端尚未启动，提交任务时将自动准备共用后端与图片模型",
             }
         missing = sorted(required - info.keys())
         for node, field, name in [
@@ -170,13 +170,13 @@ class ImageStudio:
             "missing": missing,
             "message": "图片与视频共用 ComfyUI"
             if not missing
-            else "缺少图片依赖：" + "、".join(missing),
+            else "首次图片任务将自动补齐本机依赖；当前缺少：" + "、".join(missing),
         }
 
     def create(self, request: ImageRequest):
         validate_model(request.model)
         if request.transparent or request.extra_body.get("transparent"):
-            raise HTTPException(422, "当前演示尚未接入透明背景分割，请使用普通 PNG 输出")
+            raise HTTPException(422, "当前尚未接入透明背景分割，请使用普通 PNG 输出")
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
@@ -189,7 +189,7 @@ class ImageStudio:
             or len(values) > 16
             or not all(isinstance(item, str) for item in values)
         ):
-            raise HTTPException(422, "演示支持最多 16 张 data URL 参考图")
+            raise HTTPException(422, "支持最多 16 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
         job_id = uuid.uuid4().hex
         job = {
@@ -213,7 +213,17 @@ class ImageStudio:
 
     def run(self, job, references):
         try:
+            # 模型下载不持有 GPU 锁，H3 视频仍可运行；只在正式托管的本机后端补齐。
+            def emit(percent, message):
+                job.update(phase="dependencies", message=message, dependency_progress=percent)
+                self.save("jobs", job)
+            prepare = getattr(self.comfy, "prepare_image_models", None)
+            if prepare:
+                prepare(emit)
             with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 6 * 3600):
+                prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
+                if prepare_backend:
+                    prepare_backend(emit)
                 self.comfy.ensure_running()
                 state = self.status()
                 if not state["ready"]:
@@ -537,7 +547,7 @@ def install_routes(app, jobs):
         mask: Annotated[UploadFile | None, File()] = None,
     ):
         if mask:
-            raise HTTPException(422, "当前图片创作演示支持参考图编辑，暂未接入蒙版合成")
+            raise HTTPException(422, "当前支持参考图编辑，暂未接入蒙版合成")
         if len(image) > 16:
             raise HTTPException(422, "参考图最多 16 张")
         references = []

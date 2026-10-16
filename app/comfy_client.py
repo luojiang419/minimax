@@ -182,6 +182,38 @@ class ComfyClient:
             except TimeoutError as exc:
                 raise ComfyError("等待其他进程启动 ComfyUI 超时，请查看后端状态") from exc
 
+    def prepare_image_models(self, emit=lambda *_: None) -> None:
+        if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+            return
+        from .qwen_dependencies import prepare_qwen_models
+        prepare_qwen_models(ROOT_DIR, COMFY_DIR, emit)
+        with self._node_info_lock:
+            self._node_info_cache = None
+
+    def prepare_image_backend(self, emit=lambda *_: None) -> None:
+        """首次图片任务安装定向兼容包；此前视频仍使用原来的 H3 稳定依赖。"""
+        if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or COMFY_DIR != ROOT_DIR / "vendor/ComfyUI":
+            return
+        from .h3_dependencies import load_manifest, prepare_h3_dependencies
+        manifest_name = "scripts/qwen21-dependencies.json"
+        with self._lock, self._dependency_lock:
+            def before_install():
+                if not _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
+                    return
+                queue = self._get_json("/queue", timeout=5)
+                if queue.get("queue_running") or queue.get("queue_pending"):
+                    raise ComfyError("图片兼容依赖已准备；后端仍有任务，请完成后重试")
+                self._stop_exclusive_local_backend()
+            prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install, manifest_name)
+            marker = RUNTIME_DIR / "qwen-compat-active.json"
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            temporary = marker.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"version": load_manifest(ROOT_DIR, manifest_name)["version"]}), encoding="utf-8")
+            temporary.replace(marker)
+            self._dependencies_prepared = True
+            with self._node_info_lock:
+                self._node_info_cache = None
+
     def _ensure_running_locked(self) -> None:
         global COMFY_PORT
         if self._is_ready():

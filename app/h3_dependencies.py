@@ -15,12 +15,24 @@ from .clone_depth_runtime import download_verified, safe_extract
 from .process_lock import InterProcessLock
 
 
-def load_manifest(root: Path) -> dict:
-    return json.loads((root / "scripts/h3-dependencies.json").read_text(encoding="utf-8"))
+def load_manifest(root: Path, manifest_name: str | None = None) -> dict:
+    if manifest_name is None:
+        manifest_name = "scripts/h3-dependencies.json"
+        marker = root / "outputs/runtime/qwen-compat-active.json"
+        candidate = root / "scripts/qwen21-dependencies.json"
+        if marker.is_file() and candidate.is_file():
+            try:
+                active = json.loads(marker.read_text(encoding="utf-8"))
+                feature = json.loads(candidate.read_text(encoding="utf-8"))
+                if active.get("version") == feature.get("version"):
+                    return feature
+            except (OSError, ValueError):
+                pass
+    return json.loads((root / manifest_name).read_text(encoding="utf-8"))
 
 
-def backend_python_path(root: Path) -> Path | None:
-    manifest = load_manifest(root)
+def backend_python_path(root: Path, manifest: dict | None = None) -> Path | None:
+    manifest = manifest or load_manifest(root)
     target = root / "outputs/runtime/h3-python" / manifest["version"]
     marker = target / "ready.json"
     try:
@@ -72,12 +84,13 @@ def _copy_verified(source: Path, target: Path, entries) -> None:
         temporary.replace(dst)
 
 
-def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, before_install=lambda: None) -> bool:
+def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, before_install=lambda: None,
+                            manifest_name: str | None = None) -> bool:
     """校验、下载、安装按顺序执行；调用方在修改运行中的后端前确认归属及空闲。"""
     root, comfy_dir = root.resolve(), comfy_dir.resolve()
     if comfy_dir != root / "vendor/ComfyUI" or not (comfy_dir / "main.py").is_file():
         return False
-    manifest = load_manifest(root)
+    manifest = load_manifest(root, manifest_name)
     if manifest.get("schema") != 1:
         raise RuntimeError("H3 依赖清单版本不受支持")
     runtime = root / "outputs/runtime"
@@ -85,9 +98,16 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
     with InterProcessLock(runtime / "h3-dependencies.lock", timeout_seconds=1200):
         emit(0, "第一步：正在检查本地 H3 生成依赖")
         nodes_needed = not _valid_tree(comfy_dir, manifest["nodes"])
-        core_needed = _version(comfy_dir / "comfyui_version.py") < tuple(map(int, manifest["comfy_version"].split(".")))
+        current_version = _version(comfy_dir / "comfyui_version.py")
+        required_version = tuple(map(int, manifest["comfy_version"].split(".")))
+        core_needed = current_version < required_version
+        if manifest.get("backend_revision"):
+            if current_version > required_version:
+                raise RuntimeError("本地 ComfyUI 高于已验证的 H3 核心版本，已停止自动覆盖；请使用匹配的本地运行时")
+            # 同一个上游版本也可能需要定向兼容补丁，不能只比较版本号。
+            core_needed = not _valid_tree(comfy_dir, manifest["backend"], "comfy/")
         python_target = runtime / "h3-python" / manifest["version"]
-        overlay = backend_python_path(root)
+        overlay = backend_python_path(root, manifest)
         python_needed = not (overlay and _valid_tree(overlay, manifest["backend"], "python/"))
         if python_needed and overlay is None:
             try:

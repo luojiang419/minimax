@@ -8,7 +8,7 @@
 <body>
   <main class="studio">
     <header class="page-head">
-      <div><span class="eyebrow">MINIMAX STUDIO / IMAGE LAB</span><h1>图片创作<span class="beta">演示</span></h1><p>把想象变成画面，再让画面开始讲故事。</p></div>
+      <div><span class="eyebrow">MINIMAX STUDIO / IMAGE LAB</span><h1>图片创作</h1><p>把想象变成画面，再让画面开始讲故事。</p></div>
       <nav class="flow" aria-label="创作流程"><span class="current">01 图片创作</span><i>→</i><a href="/" id="openVideo">02 视频生成 ↗</a></nav>
     </header>
     <div class="backend-bar"><span class="status-dot" id="backendDot"></span><span id="backendStatus">正在检查图片模型…</span><button id="refresh" type="button">刷新</button><span class="backend-address" id="backendAddress"></span></div>
@@ -24,7 +24,7 @@
         <select id="size" aria-label="图片尺寸"><option value="512x512">512 × 512 · 快速验证</option><option value="1024x1024" selected>1024 × 1024 · 正方形</option><option value="1344x768">1344 × 768 · 横屏</option><option value="768x1344">768 × 1344 · 竖屏</option><option value="1216x832">1216 × 832 · 摄影</option><option value="2048x2048">2048 × 2048 · 原生 2K</option><option value="4096x4096">4096 × 4096 · 2K 采样后放大</option></select>
         <div class="field-grid"><label>采样步数<input id="steps" type="number" min="1" max="80" value="20" required></label><label>图片数量<select id="count"><option>1</option><option>2</option><option>4</option><option>8</option></select></label></div>
         <label for="seed">Seed <small>留空为随机</small></label><input id="seed" type="text" inputmode="numeric" placeholder="随机探索不同画面">
-        <div class="composer-bottom"><button class="primary generate" id="generate" type="submit">✦ 生成图片</button><p>图片与视频串行使用同一个 GPU。<br>生成图片后，自主选择进入视频创作。</p></div>
+        <div class="composer-bottom"><button class="primary generate" id="generate" type="submit">✦ 生成图片</button><p>图片与视频共用 GPU，首次使用自动补齐模型。<br>Qwen 模型许可仅限研究评估，商用需另行授权。</p></div>
       </form>
       <section class="panel preview-panel">
         <div class="panel-title"><h2>画面预览</h2><span id="previewTag">等待灵感</span></div>

@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -16,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BOOTSTRAP_FILES = (
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
+    "app/qwen_dependencies.py", "scripts/qwen21-models.json",
+    "third_party/qwen-image21/LICENSE", "third_party/qwen-image21/NOTICE",
+    "scripts/qwen21-dependencies.json",
 )
 NODE_REQUIRED = {
     "custom_nodes/H3-Optimizations/__init__.py",
@@ -55,6 +59,15 @@ def validate_manifest(manifest: dict) -> None:
             raise ValueError(f"{key} 缺少有效的大小或 SHA-256")
         files = spec.get("files", {})
         missing = required - files.keys()
+        if "qwen-image-2.1" in manifest.get("features", []):
+            qwen_required = ({"custom_nodes/ComfyUI-GGUF/__init__.py"} if key == "nodes" else {
+                "comfy/comfy/ldm/qwen_image21/model.py", "comfy/comfy/ldm/qwen_image21/cache.py",
+                "comfy/comfy/text_encoders/qwen_image21.py", "comfy/comfy/ldm/wan/qwen21_vae.py",
+                "python/gguf/__init__.py",
+            })
+            missing |= qwen_required - files.keys()
+            if not manifest.get("backend_revision") or manifest["packages"].get("gguf") != "0.19.0":
+                raise ValueError("Qwen 定向兼容快照缺少核心补丁标记或 GGUF Python 包")
         if missing:
             raise ValueError(f"{key} 不是完整快照，缺少：{', '.join(sorted(missing))}；禁止依赖中间版本")
         for name, digest in files.items():
@@ -83,6 +96,12 @@ def _has_call(path: Path, function: str, call: str) -> bool:
 def validate_source(root: Path, stage: Path | None = None) -> dict:
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
+    feature = root / "scripts/qwen21-dependencies.json"
+    if feature.is_file():
+        image_manifest = json.loads(feature.read_text(encoding="utf-8"))
+        validate_manifest(image_manifest)
+        if image_manifest["comfy_version"] != manifest["comfy_version"]:
+            raise ValueError("图片兼容包必须基于现有 H3 核心，禁止静默替换到另一上游版本")
     sources = {}
     for name in BOOTSTRAP_FILES:
         path = root / name
@@ -99,7 +118,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
     if '#include "h3-bootstrap-files.iss"' not in installer:
         raise ValueError("升级安装器没有包含固定引导文件清单")
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json",):
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json"):
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -168,8 +187,9 @@ def verify_remote(manifest: dict) -> dict:
             "nodes_verified": True, "backend_verified": True}
 
 
-def publish_dependencies(root: Path, directory: Path, repo: str) -> dict:
-    manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
+def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
+    manifest_file = manifest_file or manifest_path(root)
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     validate_manifest(manifest)
     base = f"https://modelscope.cn/models/{repo}/resolve/master/"
     if any(not manifest[key]["urls"][0].startswith(base) for key in ("nodes", "backend")):
@@ -195,7 +215,7 @@ def publish_dependencies(root: Path, directory: Path, repo: str) -> dict:
             subprocess.run(["modelscope", "upload", repo, str(asset), path, "--repo-type", "model", "--commit-message",
                             f"release: publish H3 dependencies {manifest['version']}", "--endpoint", "https://modelscope.cn"], check=True)
     path = public_manifest_url(manifest)[len(base):]
-    subprocess.run(["modelscope", "upload", repo, str(manifest_path(root)), path, "--repo-type", "model", "--commit-message",
+    subprocess.run(["modelscope", "upload", repo, str(manifest_file), path, "--repo-type", "model", "--commit-message",
                     f"release: record H3 dependencies {manifest['version']}", "--endpoint", "https://modelscope.cn"], check=True)
     return verify_remote(manifest)
 
@@ -211,21 +231,27 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
+    parser.add_argument("--feature", choices=["qwen"], help="单独发布/核验按需图片兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
     if args.installer and not args.receipt:
         result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
-    manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
+    selected_manifest = root / "scripts/qwen21-dependencies.json" if args.feature else manifest_path(root)
+    manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.publish_dependencies:
         directory = args.bundle_dir or root / "release/h3-deps" / manifest["version"]
-        result["remote"] = publish_dependencies(root, directory, args.repo)
+        result["remote"] = publish_dependencies(root, directory, args.repo, selected_manifest)
     elif args.verify_remote:
         result["remote"] = verify_remote(manifest)
+        if not args.feature:
+            result["image_remote"] = verify_remote(json.loads((root / "scripts/qwen21-dependencies.json").read_text(encoding="utf-8")))
+            subprocess.run([sys.executable, str(root / "scripts/publish_qwen21_models.py"),
+                            "--output", str(root / ".tmp/qwen21-models-verified.json")], check=True)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"H3 跨版本依赖约束检查通过：应用 {result['app_version']}，完整依赖 {result['dependency_version']}")
+    print(f"H3 跨版本依赖约束检查通过：应用 {result['app_version']}，本次检查完整依赖 {manifest['version']}")
 
 
 if __name__ == "__main__":

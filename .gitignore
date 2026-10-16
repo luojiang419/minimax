@@ -52,6 +52,7 @@ release/
 backup/**/*.exe
 backup/**/*.apk
 backup/**/*.aab
+/backup/v051-qwen21-backport/
 *.whl
 
 # Local secrets and signing material

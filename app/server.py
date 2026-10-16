@@ -1033,12 +1033,12 @@ def _gpu_resources() -> list[dict]:
         "--format=csv,noheader,nounits",
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True, creationflags=NO_WINDOW)
+        result = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=2, check=True, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
 
     devices = []
-    for line in result.stdout.splitlines():
+    for line in (result.stdout or "").splitlines():
         parts = [part.strip() for part in line.split(",")]
         if len(parts) != 5:
             continue
@@ -1190,12 +1190,12 @@ def _gpu_compute_processes() -> list[dict]:
         "--format=csv,noheader,nounits",
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True, creationflags=NO_WINDOW)
+        result = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=2, check=True, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
 
     processes = []
-    for line in result.stdout.splitlines():
+    for line in (result.stdout or "").splitlines():
         parts = [part.strip() for part in line.split(",")]
         if len(parts) != 3:
             continue

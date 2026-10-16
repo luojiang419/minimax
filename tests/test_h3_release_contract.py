@@ -158,6 +158,9 @@ class H3ReleaseContractTests(unittest.TestCase):
         comfy = self.root / 'vendor/ComfyUI'
         plugin = comfy / 'custom_nodes/H3-Optimizations'
         plugin.mkdir(parents=True)
+        gguf = comfy / 'custom_nodes/ComfyUI-GGUF'
+        gguf.mkdir(parents=True)
+        (gguf / '__init__.py').write_text('# verified GGUF node')
         (plugin / '.minimax-commit').write_text(builder.H3_COMMIT)
         (comfy / 'comfyui_version.py').write_text(f'__version__ = "{builder.COMFY_VERSION}"')
         output = self.root / 'new-bundles'
@@ -166,7 +169,9 @@ class H3ReleaseContractTests(unittest.TestCase):
                 patch.object(builder.sys, 'platform', 'win32'), \
                 patch.object(builder.sys, 'version_info', (3, 12, 0)), \
                 patch.object(builder.platform, 'machine', return_value='AMD64'), \
-                patch.object(builder.metadata, 'distribution', side_effect=lambda name: SimpleNamespace(version=builder.PACKAGES[name], files=[])), \
+                patch.object(builder.metadata, 'distributions', return_value=[
+                    SimpleNamespace(metadata={'Name': name}, version=version, files=[])
+                    for name, version in builder.PACKAGES.items()]), \
                 patch.object(builder, 'make_archive', return_value={'files': {}}) as archive:
             builder.main(output, manifest, 'future-2', 'owner/repo')
         self.assertEqual(json.loads(manifest.read_text())['version'], 'future-2')

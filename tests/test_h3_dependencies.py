@@ -127,6 +127,24 @@ class H3DependencyTests(unittest.TestCase):
         self.assertFalse(prepare_h3_dependencies(self.root, self.root / "other"))
         self.download.assert_not_called()
 
+    def test_same_version_backport_and_missing_source_are_repaired_offline(self):
+        self.manifest["backend_revision"] = "h3-0.33.4-qwen21.1"
+        self.write_manifest()
+        self.assertTrue(self.prepare())
+        self.assertEqual((self.comfy / "main.py").read_text(), "new core")
+        self.assertFalse(self.prepare())
+        (self.comfy / "main.py").write_text("damaged")
+        self.assertTrue(self.prepare())
+        self.assertEqual((self.comfy / "main.py").read_text(), "new core")
+
+    def test_newer_unknown_backend_is_not_silently_downgraded(self):
+        self.manifest["backend_revision"] = "h3-0.33.4-qwen21.1"
+        self.write_manifest()
+        (self.comfy / "comfyui_version.py").write_text('__version__ = "0.37.0"')
+        with self.assertRaisesRegex(RuntimeError, "停止自动覆盖"):
+            self.prepare()
+        self.download.assert_not_called()
+
     def test_bad_manifest_path_is_rejected(self):
         self.manifest["nodes"]["files"] = {"../outside.py": digest(b"bad")}
         self.write_manifest()

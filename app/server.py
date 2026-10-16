@@ -133,6 +133,12 @@ def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
 
 
+@app.get("/generation-eta.js", include_in_schema=False)
+def generation_eta_script() -> FileResponse:
+    # 克隆页的 ../generation-eta.js 导入解析到根路径，桌面嵌入也使用此入口。
+    return FileResponse(WEB_DIR / "generation-eta.js", media_type="text/javascript")
+
+
 @app.get("/api/config")
 def config() -> dict:
     try:

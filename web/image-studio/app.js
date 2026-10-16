@@ -11,10 +11,10 @@ async function api(path, options={}) {
   if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
   return data;
 }
-function mode(value) { state.mode=value; document.querySelectorAll('[data-mode]').forEach(button=>button.classList.toggle('active',button.dataset.mode===value)); $('referenceArea').hidden=value!=='edit'; }
+function mode(value) { state.mode=value; document.querySelectorAll('[data-mode]').forEach(button=>{const active=button.dataset.mode===value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}); $('referenceArea').hidden=value!=='edit'; }
 function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,mode:state.mode,currentJob:state.currentJob}));}catch{} }
 try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; mode(draft.mode==='edit'?'edit':'text'); state.currentJob=draft.currentJob||''; }catch{}
-function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; document.querySelectorAll('[data-size]').forEach(button=>button.classList.toggle('active',button.dataset.size===$('size').value)); saveDraft(); }
+function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; document.querySelectorAll('[data-size]').forEach(button=>{const active=button.dataset.size===$('size').value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}); saveDraft(); }
 document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{mode(button.dataset.mode);saveDraft();}));
 document.querySelectorAll('[data-size]').forEach(button=>button.addEventListener('click',()=>{$('size').value=button.dataset.size;updateFields();}));
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
@@ -30,6 +30,7 @@ $('referenceArea').addEventListener('drop',event=>{event.preventDefault();addFil
 function selectImage(image) {
   state.selected=image;$('preview').src=image.url;$('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;
   $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · Seed ${image.seed} · ${image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}`;
+  $('imageMeta').title=$('imageMeta').textContent;
   $('useVideo').disabled=false;$('useReference').disabled=false;$('download').href=image.url;$('download').download=`qwen-${image.id}.png`;$('download').removeAttribute('aria-disabled');
   document.querySelectorAll('[data-image-id]').forEach(button=>button.classList.toggle('selected',button.dataset.imageId===image.id));
 }
@@ -39,6 +40,7 @@ function renderGallery() {
 }
 const labels={queued:'等待 GPU',running:'生成中',completed:'已完成',failed:'失败'};
 function renderJobs() {
+  $('jobCount').textContent=state.jobs.length;
   $('jobs').replaceChildren(...state.jobs.slice(0,5).map(job=>{const item=document.createElement('button');item.type='button';item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||job.message;item.append(title,text);item.onclick=()=>{state.currentJob=job.id;saveDraft();if(job.images.length)selectImage(job.images.at(-1));renderProgress(job);};return item;}));
   const current=state.jobs.find(job=>job.id===state.currentJob);if(current)renderProgress(current);
 }
@@ -58,7 +60,7 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;}
 }
-async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.message;$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';}catch(error){$('backendStatus').textContent=error.message;} }
+async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent='连接异常';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
@@ -74,6 +76,7 @@ $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null)
 function zoom(){if(state.selected){$('largeImage').src=state.selected.url;$('imageDialog').showModal();}}
 $('preview').onclick=zoom;$('zoom').onclick=zoom;$('closeDialog').onclick=()=>$('imageDialog').close();$('imageDialog').addEventListener('click',event=>{if(event.target===$('imageDialog'))$('imageDialog').close();});
 window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;});
+document.addEventListener('click',event=>{const history=$('taskHistory');if(history.open&&!history.contains(event.target))history.open=false;});
 if(embedded)parent.postMessage({type:'image-studio-ready'},'*');
 await Promise.all([checkBackend(),refresh().catch(error=>notice(error.message))]);
-setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent=`连接中断：${error.message}`;});},2500);
+setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent='连接中断';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');});},2500);

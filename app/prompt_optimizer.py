@@ -73,6 +73,10 @@ def load_assistant_providers(path: Path = ASSISTANT_PROVIDERS_FILE) -> list[dict
             continue
         if not isinstance(base_url, str) or not base_url.strip() or not isinstance(model, str) or not model.strip():
             continue
+        if not str(item.get("encryptedKey") or "").strip():
+            from urllib.parse import urlparse
+            if urlparse(base_url).hostname not in {"localhost", "127.0.0.1", "::1"}:
+                continue
         providers.append({
             "id": str(item.get("id") or "")[:100],
             "name": str(item.get("name") or model)[:100],
@@ -587,7 +591,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         try:
             plan = _parse_reference_plan(raw, request)
         except ValueError as error:
-            repair_input = f"以下 JSON 引用规划未通过检查：{error}。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
+            repair_input = f"以下 JSON 引用规划未通过检查：{error}。目标总时长为 {request['duration']:g} 秒；shot_plan 是镜头起点，首项必须为 0，后续时间严格递增且小于总时长，每项必须含非空 action。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
             repaired = complete("planning-repair", _multimodal_body(request, planning_system, repair_input), True)
             try:
                 plan = _parse_reference_plan(repaired, request)
@@ -654,7 +658,12 @@ def passthrough_prompt(request: dict) -> dict:
 
 
 def optimize_preferred_prompt(request: dict) -> dict:
-    providers = load_assistant_providers()
+    try:
+        providers = load_assistant_providers()
+    except ValueError as exc:
+        result = passthrough_prompt(request)
+        result["optimizer"]["warning"] = f"AI 助手配置不可用，已使用原始提示词：{exc}"
+        return result
     if not providers:
         return passthrough_prompt(request)
     prepared = dict(request)
@@ -675,4 +684,6 @@ def optimize_preferred_prompt(request: dict) -> dict:
             }}
         except Exception as exc:
             failures.append(f"{provider['name']}：{exc}")
-    raise RuntimeError("已配置 AI 助手，但所有启用接口均优化失败；按设置未回退本地 Qwen。" + "；".join(failures))
+    result = passthrough_prompt(prepared)
+    result["optimizer"]["warning"] = "AI 助手暂不可用，已使用原始提示词：" + "；".join(failures)
+    return result

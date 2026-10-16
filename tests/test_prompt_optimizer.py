@@ -276,8 +276,11 @@ class AssistantPriorityTests(unittest.TestCase):
         ), patch("app.prompt_optimizer._provider_completion", return_value=object()), patch(
             "app.prompt_optimizer.optimize_prompt", side_effect=RuntimeError("接口失败")
         ), patch("app.prompt_optimizer.optimize_local_prompt") as local:
-            with self.assertRaisesRegex(RuntimeError, "未回退本地 Qwen"):
-                optimize_preferred_prompt(self.request)
+            result = optimize_preferred_prompt(self.request)
+            self.assertEqual(result["prompt"], self.request["prompt"])
+            self.assertEqual(result["plan"], {})
+            self.assertEqual(result["optimizer"]["source"], "passthrough")
+            self.assertIn("接口失败", result["optimizer"]["warning"])
         local.assert_not_called()
 
     def test_multiple_assistants_follow_saved_order(self) -> None:

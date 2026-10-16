@@ -178,7 +178,7 @@ async function startGenerate() {
     const optimizerLabel = compiled.optimizer?.source === "assistant"
       ? `AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}`
       : "现有 H3 提示词";
-    setPromptOptimizeState(compiled.optimizer?.source === "passthrough" ? "未启用 AI 助手，直接使用原始提示词" : compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
+    setPromptOptimizeState(compiled.optimizer?.source === "passthrough" ? (compiled.optimizer.warning || "未启用 AI 助手，直接使用原始提示词") : compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
 
     const canSubmit = await confirmPreflightRisk(submitToken);
     if (!canSubmit) return;

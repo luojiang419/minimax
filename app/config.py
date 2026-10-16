@@ -6,6 +6,8 @@ import os
 import time
 from pathlib import Path
 
+from .service_endpoints import select_comfy_port
+
 
 def _string_env(name: str, default: str) -> str:
     value = os.environ.get(name)
@@ -52,6 +54,7 @@ ASSISTANT_PROVIDERS_FILE = ROOT_DIR / "config" / "assistant-providers.json"
 
 COMFY_HOST = _string_env("MINIMAX_COMFY_HOST", "127.0.0.1")
 COMFY_PORT = _port_env("MINIMAX_COMFY_PORT", 8188)
+COMFY_PORT = select_comfy_port(ROOT_DIR, COMFY_HOST, COMFY_PORT)
 WEB_HOST = _string_env("MINIMAX_WEB_HOST", "127.0.0.1")
 WEB_PORT = _port_env("MINIMAX_WEB_PORT", 7860)
 

@@ -34,6 +34,7 @@ from .config import (
     NAUGHTYTIMES_STANDARD_PROFILE,
     NSFW_LORA_MODEL,
     NSFW_PROFILES,
+    ROOT_DIR,
     RUNTIME_DIR,
     SAGE_ATTENTION_NODE_CLASS,
     TURBO_LORA_MODEL,
@@ -139,6 +140,7 @@ class ComfyClient:
                 raise ComfyError("等待其他进程启动 ComfyUI 超时，请查看后端状态") from exc
 
     def _ensure_running_locked(self) -> None:
+        global COMFY_PORT
         if self._is_ready():
             return
 
@@ -147,8 +149,20 @@ class ComfyClient:
             return
 
         if _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
-            self._wait_until_ready()
-            return
+            from .service_endpoints import (
+                owned_listener,
+                read_endpoints,
+                save_endpoints,
+                select_comfy_port,
+            )
+            if COMFY_HOST not in {"localhost", "127.0.0.1", "0.0.0.0"} or owned_listener(ROOT_DIR, COMFY_PORT, "comfy"):
+                self._wait_until_ready()
+                return
+            COMFY_PORT = select_comfy_port(ROOT_DIR, COMFY_HOST, COMFY_PORT)
+            self.base_url = f"http://{COMFY_HOST}:{COMFY_PORT}"
+            endpoints = read_endpoints(ROOT_DIR)
+            if endpoints.get("web_port"):
+                save_endpoints(ROOT_DIR, endpoints["web_port"], COMFY_PORT)
 
         if not (COMFY_DIR / "main.py").exists():
             raise ComfyError("未找到 vendor/ComfyUI/main.py，请先运行 scripts/prepare_env.ps1")

@@ -13,7 +13,7 @@ from tests.test_cloud_h3_browser import BRIDGE, Handler, sync_playwright
 
 PROMPT = "  一只猴子在吃香蕉\n"
 H3 = "integrated_multimodal_description: [Shot 1] A monkey peels a banana, then eats as the camera pushes in.\noverall_soundscape: Rustling.\nnon_diegetic_music: N/A"
-PROVIDER = {"id": "test", "name": "测试助手", "baseUrl": "https://example.test/v1", "defaultModel": "test", "enabled": True}
+PROVIDER = {"id": "test", "name": "测试助手", "baseUrl": "https://example.test/v1", "defaultModel": "test", "enabled": True, "encryptedKey": "fixture-cipher"}
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmCEAAAAASUVORK5CYII=")
 
 
@@ -32,6 +32,7 @@ class PolicyHandler(Handler):
             bridge += """<script>
               const originalInvoke = window.__TAURI__.core.invoke;
               window.__TAURI__.core.invoke = async (command,args) => {
+                if(command==='unprotect_assistant_key') return 'fixture-key';
                 if(command==='optimize_assistant_prompt') {
                   window.__commands.push(command);
                   if(window.__policyFail) throw new Error('测试助手不可用');
@@ -58,7 +59,7 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel="msedge", headless=True)
-            for label, providers in (("无配置", []), ("全部禁用", [{**PROVIDER, "enabled": False}]), ("配置不完整", [{**PROVIDER, "baseUrl": " "}]), ("已配置", [PROVIDER]), ("助手失败", [PROVIDER])):
+            for label, providers in (("无配置", []), ("全部禁用", [{**PROVIDER, "enabled": False}]), ("配置不完整", [{**PROVIDER, "baseUrl": " "}]), ("缺少密钥", [{**PROVIDER, "encryptedKey": ""}]), ("已配置", [PROVIDER]), ("助手失败", [PROVIDER])):
                 page = browser.new_page(viewport={"width": 1280, "height": 820})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
@@ -75,13 +76,14 @@ def main():
                 page.locator('.work-prompt').fill(PROMPT)
                 page.locator('.duration-input').fill('5')
                 page.locator('.generate').click()
-                page.wait_for_function("!document.querySelector('.generate').disabled")
+                page.wait_for_function("window.__submitted && !document.querySelector('.generate').disabled")
                 commands = page.evaluate("window.__commands")
                 assert "optimize_local_qwen_prompt" not in commands
                 submitted = page.evaluate("window.__submitted")
                 if label == "助手失败":
-                    assert submitted is None
-                    assert "测试助手不可用" in page.locator('.preview-message').inner_text()
+                    assert submitted["content"][0]["text"] == PROMPT.strip()
+                    assert "测试助手不可用" in page.locator('.workbench-subtitle').inner_text()
+                    assert page.evaluate("JSON.parse(localStorage.getItem('minimax-cloud-h3-tasks'))[0].promptPlan") == {}
                 else:
                     assert submitted, label + ": " + page.locator('.preview-message').inner_text()
                     expected = H3 if label == "已配置" else PROMPT.strip()
@@ -105,7 +107,7 @@ def main():
                             }""", {"bytes": list(PNG), "role": role})
                         page.evaluate("window.__submitted=null")
                         page.locator('.generate').click()
-                        page.wait_for_function("!document.querySelector('.generate').disabled")
+                        page.wait_for_function("window.__submitted && !document.querySelector('.generate').disabled")
                         payload = page.evaluate("window.__submitted")
                         assert payload, page.locator('.preview-message').inner_text()
                         assert len(payload["content"]) == len(roles) + 1

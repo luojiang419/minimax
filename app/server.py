@@ -28,6 +28,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from .config import (
     COMFY_INPUT_DIR,
     OUTPUT_DIR,
+    ROOT_DIR,
     WEB_DIR,
     WEB_HOST,
     WEB_OUTPUT_DIR,
@@ -169,7 +170,7 @@ def prompt_optimizer_status() -> dict:
     try:
         return {"enabled": bool(load_assistant_providers())}
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"enabled": False, "warning": str(exc)}
 
 
 @app.post("/api/optimize-prompt")
@@ -1241,7 +1242,15 @@ def _competition_label(text: str) -> str | None:
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("app.server:app", host=WEB_HOST, port=WEB_PORT, reload=False)
+    from .config import COMFY_PORT
+    from .service_endpoints import bind_available, save_endpoints
+
+    with bind_available(WEB_HOST, WEB_PORT) as listener:
+        port = listener.getsockname()[1]
+        save_endpoints(ROOT_DIR, port, COMFY_PORT)
+        print(f"MiniMax H3 Web: http://127.0.0.1:{port}; ComfyUI: {COMFY_PORT}", flush=True)
+        server = uvicorn.Server(uvicorn.Config(app, host=WEB_HOST, port=port, reload=False))
+        server.run(sockets=[listener])
 
 
 from .clone_center import install_routes as install_clone_routes

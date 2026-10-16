@@ -70,6 +70,7 @@ class ComfySingleInstanceTests(unittest.TestCase):
         with (
             patch.object(client, "_is_ready", return_value=False),
             patch("app.comfy_client._is_tcp_port_in_use", return_value=True),
+            patch("app.service_endpoints.owned_listener", return_value=True),
             patch.object(client, "_wait_until_ready", side_effect=ComfyError("busy")) as wait,
             patch("app.comfy_client.subprocess.Popen") as popen,
         ):
@@ -93,6 +94,27 @@ class ComfySingleInstanceTests(unittest.TestCase):
 
         wait.assert_called_once_with(process)
         popen.assert_not_called()
+
+    def test_foreign_listener_after_selection_uses_new_port_for_child(self) -> None:
+        client = ComfyClient()
+        with (
+            patch("app.comfy_client.COMFY_PORT", 51001),
+            patch.object(client, "_is_ready", return_value=False),
+            patch("app.comfy_client._is_tcp_port_in_use", return_value=True),
+            patch("app.service_endpoints.owned_listener", return_value=False),
+            patch("app.service_endpoints.select_comfy_port", return_value=51002),
+            patch("app.service_endpoints.read_endpoints", return_value={"web_port": 51003}),
+            patch("app.service_endpoints.save_endpoints") as save,
+            patch("app.comfy_client._install_h3_diagnostics"),
+            patch("app.comfy_client.open", MagicMock()),
+            patch("app.comfy_client.subprocess.Popen") as popen,
+            patch.object(client, "_wait_until_ready"),
+        ):
+            client._ensure_running_locked()
+            command = popen.call_args.args[0]
+            self.assertEqual(command[command.index("--port") + 1], "51002")
+            self.assertTrue(client.base_url.endswith(":51002"))
+            self.assertEqual(save.call_args.args[1:], (51003, 51002))
 
     def test_concurrent_calls_in_one_process_spawn_once(self) -> None:
         client = ComfyClient()

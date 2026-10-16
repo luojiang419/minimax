@@ -391,6 +391,22 @@ fn parse_reference_plan(raw: &str, request: &OptimizeRequest) -> Result<Value, S
     Ok(plan)
 }
 
+fn fallback_reference_plan(request: &OptimizeRequest, reason: &str) -> Value {
+    // 规划格式偶发不合规时保留真实素材绑定；仍由已响应的助手完成正文优化。
+    let roles = request.manifest.iter().map(|asset| json!({
+        "tag":asset.tag,"role":asset.role.as_deref().unwrap_or("reference"),
+        "observed":"以实际上传素材为准，不虚构未观察信息",
+        "target_use":"遵循用户要求，仅使用该素材实际支持的外观、动作或声音参考"
+    })).collect::<Vec<_>>();
+    let subjects = request.manifest.iter().filter(|asset| asset.kind != "Audio").enumerate().map(|(index,asset)|json!({
+        "label":format!("<Subject {}>",index+1),"sources":[asset.tag],
+        "identity":format!("以 {} 中实际可见的主体、物体或场景为准",asset.tag)
+    })).collect::<Vec<_>>();
+    json!({"asset_roles":roles,"subjects":subjects,"task_types":["reference generation"],
+        "story_goal":request.prompt,"shot_plan":[{"start_seconds":0,"action":if request.prompt.trim().is_empty() {"依据真实素材创作连续动作"} else {&request.prompt}}],
+        "planning_fallback":true,"planning_issues":reason})
+}
+
 fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     if request.model.trim().is_empty() { return Err("请选择优化模型".into()); }
     if request.prompt.trim().is_empty() && request.images.is_empty() && request.video_frames.is_empty() { return Err("智能创作至少需要一张可解析的图片或视频".into()); }
@@ -410,9 +426,9 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
         match parse_reference_plan(&raw, &request) {
             Ok(plan) => plan,
             Err(reason) => {
-                let repair_input = format!("以下 JSON 引用规划未通过检查：{reason}。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{}\n用户需求：{}\n原规划：\n{raw}",request.assets,request.prompt);
+                let repair_input = format!("以下 JSON 引用规划未通过检查：{reason}。目标总时长为 {} 秒，shot_plan 是镜头起点，不是动作结束点：首项必须为 0，后续时间严格递增且小于总时长；每项必须含非空 action。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{}\n用户需求：{}\n原规划：\n{raw}",request.duration,request.assets,request.prompt);
                 let repaired = request_completion(&base,&request,responses,multimodal_body(&request,responses,planning_system,&repair_input))?;
-                parse_reference_plan(&repaired,&request)?
+                parse_reference_plan(&repaired,&request).unwrap_or_else(|reason| fallback_reference_plan(&request,&reason))
             }
         }
     };
@@ -460,6 +476,20 @@ pub async fn optimize_local_qwen_prompt(request: OptimizeRequest) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "使用本机真实助手，需要显式执行"]
+    fn live_configured_assistant() {
+        let root = super::super::project_root().unwrap();
+        let providers: Value = serde_json::from_slice(&fs::read(root.join("config/assistant-providers.json")).unwrap()).unwrap();
+        let provider = &providers.as_array().unwrap()[0];
+        let mut request: Value = serde_json::from_slice(&fs::read(root.join(".tmp/assistant-live-request.json")).unwrap()).unwrap();
+        for key in ["baseUrl", "apiType"] { request[key] = provider[key].clone(); }
+        request["model"] = provider["defaultModel"].clone();
+        request["apiKey"] = json!(unprotect_assistant_key(provider["encryptedKey"].as_str().unwrap().into()).unwrap());
+        let result = optimize(serde_json::from_value(request).unwrap()).unwrap();
+        fs::write(root.join(".tmp/assistant-live-result.json"), serde_json::to_vec_pretty(&result).unwrap()).unwrap();
+        println!("真实助手优化成功，{} 字符", result.prompt.chars().count());
+    }
     #[test]
     fn key_encryption_roundtrips_without_plaintext_storage() {
         let encrypted = protect_assistant_key("test-only-secret".into()).unwrap();
@@ -531,13 +561,19 @@ mod tests {
     #[test]
     fn reference_optimization_plans_before_writing_h3_prompt() {
         use std::io::{Read,Write};
+        for invalid_plan in [false, true] {
         let server=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address=server.local_addr().unwrap();
         let worker=std::thread::spawn(move || {
-            let responses=[
+            let mut responses=vec![
                 r#"{"asset_roles":[{"tag":"<Picture 1>","role":"identity","target_use":"cat appearance"}],"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"black cat"}],"shot_plan":[{"start_seconds":0,"action":"walk toward window"}]}"#,
                 "subject_definitions:\n<Subject 1> is the black cat from <Picture 1>.\nsummary:\n[reference generation] <Subject 1> walks to the window.\nretention_analysis:\n<Subject 1>: fully_preserved — keep the cat's appearance.\ndetailed_description:\n[Shot 1] The black cat shifts its weight, then walks toward the window as the camera tracks right and finally settles beside the glass.\noverall_soundscape:\nSoft pawsteps.\nnon_diegetic_music:\nN/A",
             ];
+            if invalid_plan {
+                let invalid = r#"{"asset_roles":[{"tag":"<Picture 1>","role":"identity","target_use":"cat appearance"}],"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"black cat"}],"shot_plan":[{"start_seconds":0,"action":"start"},{"start_seconds":5,"action":"finish"}]}"#;
+                responses[0] = invalid;
+                responses.insert(1, invalid);
+            }
             for content in responses {
                 let (mut stream,_)=server.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let mut received=Vec::new(); let mut buf=[0u8;4096];
@@ -552,7 +588,9 @@ mod tests {
             manifest:vec![AssistantAsset {id:"cat".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"cat.png".into(),role:None,duration:None}]}).unwrap();
         assert!(result.prompt.starts_with("subject_definitions:"));
         assert_eq!(result.plan["subjects"][0]["label"],"<Subject 1>");
+        assert_eq!(result.plan["planning_fallback"].as_bool().unwrap_or(false), invalid_plan);
         worker.join().unwrap();
+        }
     }
     #[test]
     fn text_only_phantoms_are_normalized_but_real_assets_are_preserved() {

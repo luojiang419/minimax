@@ -64,7 +64,7 @@ function toggleResultPlayback() {
   if (resultVideo.paused) resultVideo.play().catch(() => {});
   else resultVideo.pause();
 }
-const API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost')
+let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost')
   ? location.origin
   : "http://127.0.0.1:7860";
 let generationEngine = 'local';
@@ -94,6 +94,7 @@ window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
   const data = event.data || {};
   if (data.type === 'cloud-h3-state') {
+    if (typeof data.apiBase === 'string' && /^https?:\/\//.test(data.apiBase)) API = data.apiBase;
     generationEngine = data.engine;
     cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
     // 引擎状态不改变当前创作目标，避免异步消息把人物替换切成原片参考。

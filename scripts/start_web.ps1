@@ -22,5 +22,5 @@ if (-not (Test-Path $Python)) {
 }
 
 Set-Location $Root
-Write-Host "MiniMax H3 Web: http://0.0.0.0:7860 (local: http://127.0.0.1:7860)"
+Write-Host "MiniMax H3 Web: starting (actual address will be printed by the server)"
 & $Python -m app.server

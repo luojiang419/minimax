@@ -27,16 +27,22 @@ use tauri::{
 };
 
 const WEB_HOST: &str = "127.0.0.1";
-const WEB_PORT: u16 = 7860;
-const COMFY_PORT: u16 = 8188;
-const WEB_URL: &str = "http://127.0.0.1:7860";
-const COMFY_URL: &str = "http://127.0.0.1:8188";
+fn runtime_port(key: &str, default: u16) -> u16 {
+    project_root().ok().and_then(|root| fs::read(root.join("outputs/runtime/service-endpoints.json")).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| value.get(key).and_then(serde_json::Value::as_u64))
+        .and_then(|port| u16::try_from(port).ok()).filter(|port| *port > 0).unwrap_or(default)
+}
+fn web_port() -> u16 { runtime_port("web_port", 7860) }
+fn comfy_port() -> u16 { runtime_port("comfy_port", 8188) }
+fn web_url() -> String { format!("http://127.0.0.1:{}", web_port()) }
+fn comfy_url() -> String { format!("http://127.0.0.1:{}", comfy_port()) }
 const CLOSE_TO_TRAY: &str = "minimize_to_tray";
 const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.119-clone-routes";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.119-ports-assistant";
 
 struct ManagedService {
     child: Option<Child>,
@@ -526,7 +532,8 @@ fn load_live_clone_center(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let url = format!("{WEB_URL}/clone-center/index.html?workbench={}", now_ms());
+    let web_url = web_url();
+    let url = format!("{web_url}/clone-center/index.html?workbench={}", now_ms());
     let Ok(url) = serde_json::to_string(&url) else {
         return;
     };
@@ -781,7 +788,7 @@ fn clear_reference_image_cache_blocking() -> Result<CacheClearResult, String> {
 
 #[tauri::command]
 async fn open_workbench() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| open_target(WEB_URL))
+    tauri::async_runtime::spawn_blocking(|| open_target(&web_url()))
         .await
         .map_err(|err| format!("打开 Web 工作台异常结束：{err}"))?
 }
@@ -809,7 +816,7 @@ fn canvas_url(acceleration_mode: &str) -> String {
         "sage_attention" => "sage",
         _ => "standard",
     };
-    format!("{COMFY_URL}/?minimax_workflow={workflow}")
+    format!("{}/?minimax_workflow={workflow}", comfy_url())
 }
 
 #[tauri::command]
@@ -876,7 +883,8 @@ async fn copyable_addresses() -> Result<Vec<String>, String> {
 }
 
 fn copyable_addresses_blocking() -> Result<Vec<String>, String> {
-    let mut addresses = vec![WEB_URL.to_string()];
+    let web_port = web_port();
+    let mut addresses = vec![web_url()];
     let mut command = Command::new("ipconfig");
     set_no_window(&mut command);
     if let Ok(output) = command.output() {
@@ -888,7 +896,7 @@ fn copyable_addresses_blocking() -> Result<Vec<String>, String> {
             if let Some((_, value)) = line.split_once(':') {
                 let ip = value.trim();
                 if !ip.starts_with("127.") && !ip.starts_with("169.254.") && !ip.is_empty() {
-                    addresses.push(format!("http://{ip}:{WEB_PORT}"));
+                    addresses.push(format!("http://{ip}:{web_port}"));
                 }
             }
         }
@@ -1145,11 +1153,11 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
 
     ServiceStatus {
         running,
-        backend_running: port_ready(COMFY_PORT),
+        backend_running: project_port_ready(comfy_port(), &root),
         managed,
         pid,
         started_at_ms: service.started_at_ms,
-        web_url: WEB_URL.to_string(),
+        web_url: web_url(),
         log_path: service_log_path(&root).to_string_lossy().to_string(),
         message,
         api_status: None,
@@ -1162,9 +1170,11 @@ fn stop_all_services(service: &mut ManagedService) -> Result<Vec<u32>, String> {
     stopped.extend(stop_project_port_processes(&root)?);
     stopped.sort_unstable();
     stopped.dedup();
-    wait_for_ports_down(&[WEB_PORT, COMFY_PORT]);
-    let remaining: Vec<String> = [WEB_PORT, COMFY_PORT].into_iter()
-        .filter(|port| port_ready(*port)).map(|port| port.to_string()).collect();
+    wait_for_ports_down(&[web_port(), comfy_port()]);
+    let remaining: Vec<String> = [web_port(), comfy_port()].into_iter()
+        .filter(|port| pids_listening_on_port(*port).unwrap_or_default().into_iter()
+            .any(|pid| process_belongs_to_project(pid, &root).unwrap_or(false)))
+        .map(|port| port.to_string()).collect();
     if !remaining.is_empty() {
         return Err(format!("端口 {} 仍在运行：进程可能不属于本项目或当前权限不足，未能完成停止，请查看服务日志", remaining.join("、")));
     }
@@ -1187,8 +1197,8 @@ fn stop_managed_service(service: &mut ManagedService) -> Vec<u32> {
 
 fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
     let mut stopped = Vec::new();
-    let mut pids = pids_listening_on_port(WEB_PORT)?;
-    pids.extend(pids_listening_on_port(COMFY_PORT)?);
+    let mut pids = pids_listening_on_port(web_port())?;
+    pids.extend(pids_listening_on_port(comfy_port())?);
     pids.sort_unstable();
     pids.dedup();
 
@@ -1252,12 +1262,17 @@ fn wait_for_ports_down(ports: &[u16]) {
 }
 
 fn wait_for_web_ready(timeout: Duration) -> Result<(), String> {
-    if wait_for_port_ready(WEB_PORT, timeout) {
-        return Ok(());
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if tcp_ready() && get_json("/api/node-info", Duration::from_secs(1))
+            .and_then(|v| v.get("api").and_then(serde_json::Value::as_str).map(str::to_owned))
+            .as_deref() == Some("minimax-compute-node") { return Ok(()); }
+        std::thread::sleep(Duration::from_millis(250));
     }
     Err("MiniMax H3 Web 服务启动超时，请查看工作台服务日志".to_string())
 }
 
+#[cfg(test)]
 fn wait_for_port_ready(port: u16, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -1281,7 +1296,14 @@ fn reap_finished_child(service: &mut ManagedService) {
 }
 
 fn tcp_ready() -> bool {
-    port_ready(WEB_PORT)
+    let Ok(root) = project_root() else { return false; };
+    project_port_ready(web_port(), &root)
+}
+
+fn project_port_ready(port: u16, root: &Path) -> bool {
+    if !port_ready(port) { return false; }
+    pids_listening_on_port(port).unwrap_or_default().into_iter()
+        .any(|pid| process_belongs_to_project(pid, root).unwrap_or(false))
 }
 
 fn port_ready(port: u16) -> bool {
@@ -1379,13 +1401,14 @@ fn set_no_window(command: &mut Command) {
 }
 
 fn get_json(path: &str, timeout: Duration) -> Option<Value> {
-    let mut stream = TcpStream::connect((WEB_HOST, WEB_PORT)).ok()?;
+    let web_port = web_port();
+    let mut stream = TcpStream::connect((WEB_HOST, web_port)).ok()?;
     stream.set_read_timeout(Some(timeout)).ok()?;
     stream
         .set_write_timeout(Some(Duration::from_secs(2)))
         .ok()?;
     let request =
-        format!("GET {path} HTTP/1.1\r\nHost: {WEB_HOST}:{WEB_PORT}\r\nConnection: close\r\n\r\n");
+        format!("GET {path} HTTP/1.1\r\nHost: {WEB_HOST}:{web_port}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).ok()?;
     let mut response = String::new();
     stream.read_to_string(&mut response).ok()?;
@@ -1394,7 +1417,8 @@ fn get_json(path: &str, timeout: Duration) -> Option<Value> {
 }
 
 fn post_json(path: &str, body: &str) -> Result<Value, String> {
-    let mut stream = TcpStream::connect((WEB_HOST, WEB_PORT))
+    let web_port = web_port();
+    let mut stream = TcpStream::connect((WEB_HOST, web_port))
         .map_err(|_| "Web 服务未运行，无法连接后端".to_string())?;
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
@@ -1403,7 +1427,7 @@ fn post_json(path: &str, body: &str) -> Result<Value, String> {
         .set_write_timeout(Some(Duration::from_secs(5)))
         .map_err(|err| format!("设置写入超时失败：{err}"))?;
     let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: {WEB_HOST}:{WEB_PORT}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.1\r\nHost: {WEB_HOST}:{web_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.as_bytes().len()
     );
     stream
@@ -1826,7 +1850,7 @@ fn clone_export_video_path(root: &Path, value: &str) -> Result<PathBuf, String> 
 }
 
 fn export_clone_comparison_blocking(root: PathBuf, source: clone_comparison::ComparisonSource, result_video: String, destination: PathBuf) -> Result<DownloadResult, String> {
-    let source = source.resolve(&root, WEB_URL)?;
+    let source = source.resolve(&root, &web_url())?;
     let generated = clone_export_video_path(&root, &result_video)?;
     let script = root.join("app/clone_compare_export.py");
     if !script.is_file() { return Err("对比视频导出组件缺失".into()); }
@@ -2220,7 +2244,7 @@ async fn bind_install_directory(
     };
     let managed = service.lock().map_err(|_| "服务状态锁定失败".to_string())?.child.is_some();
     if !project_root().ok().as_ref().is_some_and(|current| same_install_root(current, root))
-        && (managed || tcp_ready() || port_ready(COMFY_PORT)) {
+        && (managed || tcp_ready() || port_ready(comfy_port())) {
         return Err("请先停止当前服务，再切换 MiniMax 安装目录".to_string());
     }
     save_install_root(root)?;
@@ -2448,7 +2472,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main_window(app),
             "open_workbench" => {
-                let _ = open_target(WEB_URL);
+                let _ = open_target(&web_url());
             }
             "stop_service" => stop_from_shell(app.clone(), false),
             "quit" => stop_from_shell(app.clone(), true),
@@ -2702,6 +2726,11 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn unrelated_listener_is_not_a_project_service() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        assert!(!project_port_ready(listener.local_addr().unwrap().port(), &project_root().unwrap()));
+    }
     #[test]
     fn clone_comparison_export_rejects_path_traversal() {
         assert!(valid_clone_export_id("01a0cf1e-bd94-7066-9d48-35943f2448ff"));
@@ -2969,15 +2998,15 @@ mod tests {
     fn canvas_url_tracks_acceleration_setting() {
         assert_eq!(
             canvas_url("sage_attention"),
-            "http://127.0.0.1:8188/?minimax_workflow=sage"
+            format!("{}/?minimax_workflow=sage", comfy_url())
         );
         assert_eq!(
             canvas_url("standard"),
-            "http://127.0.0.1:8188/?minimax_workflow=standard"
+            format!("{}/?minimax_workflow=standard", comfy_url())
         );
         assert_eq!(
             canvas_url("turbo_8step"),
-            "http://127.0.0.1:8188/?minimax_workflow=turbo"
+            format!("{}/?minimax_workflow=turbo", comfy_url())
         );
     }
 

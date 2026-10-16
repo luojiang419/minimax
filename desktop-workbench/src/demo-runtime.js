@@ -18,7 +18,7 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
   qs('.hero-status p').textContent = runtime.serviceCommandError;
   notifyError(event.payload);
 }).catch(error => console.error(error));
-const LOCAL_API = "http://127.0.0.1:7860";
+let LOCAL_API = "http://127.0.0.1:7860";
 let nodeEnabled = localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let nodeSelectionPending = false;
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
@@ -256,7 +256,7 @@ async function setRunMode(mode) {
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
   const frame = qs('.clone-center-frame');
   frame?.removeAttribute('src');
-  if (frame) frame.dataset.src = isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  if (frame) frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
@@ -335,7 +335,7 @@ async function connectCloneFrame() {
   const retry=qs('.clone-service-retry');
   frame.hidden=false; hint.hidden=true; retry.hidden=true;
   frame.addEventListener('load', sendCloneState, {once:true});
-  frame.dataset.src = isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
   if (frame.getAttribute('src') !== frame.dataset.src) frame.src=frame.dataset.src;
   try {
     if (isNode()) {
@@ -359,7 +359,7 @@ async function connectCloneFrame() {
 const runningUpscales = new Set();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
-    referenceType:runtime.settings?.cloud_clone_reference_type || 'source',
+    referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
       status:record.status === 'running' && !runningUpscales.has(record.sourceId) ? 'failed' : record.status,
       output:record.output,
@@ -534,7 +534,12 @@ function bindInterface() {
   setTheme(localStorage.getItem("minimax-theme") || "night");
 }
 
+let initialLocalEndpoint = null;
 async function api(path, options = {}) {
+  if (!isNode()) {
+    initialLocalEndpoint ||= invoke('service_status').then(syncLocalEndpoint).catch(() => {});
+    await initialLocalEndpoint;
+  }
   const response = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(options.method === "POST" ? 120000 : 15000), ...options });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -825,7 +830,12 @@ async function assistantImages(mode) {
 
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
-  return savedProviders().filter(provider => provider.enabled !== false && provider.baseUrl?.trim() && provider.defaultModel?.trim());
+  return savedProviders().filter(provider => {
+    if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
+    if ((typeof provider.encryptedKey === 'string' && provider.encryptedKey.trim()) || (typeof provider.apiKey === 'string' && provider.apiKey.trim())) return true;
+    try { return ['localhost','127.0.0.1','[::1]'].includes(new URL(provider.baseUrl).hostname); }
+    catch { return false; }
+  });
 }
 function compileFingerprint() {
   const mode = runtime.mode;
@@ -842,69 +852,77 @@ function updateCompiledState() {
   if (!assetPicker) return;
   if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
+function useOriginalPrompt(fingerprint, reason = '') {
+  const mode = runtime.mode;
+  const raw = qs('.work-prompt').value.trim();
+  if (!raw) throw new Error('未配置 AI 助手，请填写生成提示词');
+  if (Array.from(qs('.work-prompt').value).length > 7000) throw new Error('提示词超过 7000 字符');
+  validateReferences(raw, mode, assetPicker.references, assetPicker.frames);
+  const prompt = qs('.work-prompt').value;
+  qs('.compiled-prompt').value = prompt;
+  compileState.fingerprint = fingerprint; compileState.plan = null; compileState.optimized = false;
+  qs('.workbench-subtitle').textContent = reason || '未启用 AI 助手，直接使用原始提示词';
+  updateCompiledState(); saveDraft();
+  return prompt;
+}
 async function compileCurrentDraft({force = false} = {}) {
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   const fingerprint = compileFingerprint();
   const raw = qs('.work-prompt').value.trim();
   const mode = runtime.mode;
   const providers = enabledPromptProviders();
-  if (!providers.length) {
-    if (!raw) throw new Error('未配置 AI 助手，请填写生成提示词');
-    if (Array.from(qs('.work-prompt').value).length > 7000) throw new Error('提示词超过 7000 字符');
-    validateReferences(raw, mode, assetPicker.references, assetPicker.frames);
-    const prompt = qs('.work-prompt').value;
-    qs('.compiled-prompt').value = prompt;
-    compileState.fingerprint = fingerprint; compileState.plan = null; compileState.optimized = false;
-    qs('.workbench-subtitle').textContent = '未启用 AI 助手，直接使用原始提示词';
-    updateCompiledState(); saveDraft();
-    return prompt;
-  }
-  if (!force && compileState.fingerprint === fingerprint && qs('.compiled-prompt').value.trim()) return qs('.compiled-prompt').value.trim();
-  if (!force && isH3Prompt(raw)) {
-    const prompt = validateH3Prompt(raw, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
-    qs('.compiled-prompt').value = prompt;
-    compileState.fingerprint = fingerprint; compileState.plan = null; compileState.optimized = true;
-    updateCompiledState(); saveDraft();
-    return prompt;
-  }
-  const manifest = assetManifest(mode, assetPicker.references, assetPicker.frames);
-  if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
-  const normalized = normalizeUserReferences(raw, manifest);
-  validateReferences(normalized.text, mode, assetPicker.references, assetPicker.frames);
-  const images = await assistantImages(mode);
-  const video = await assistantVideoFrames(mode);
-  const audioDurations = await assistantAudioDurations(mode);
-  const resolution = qs('.resolution-select').value;
-  const durations = {...video.durations, ...audioDurations};
-  const assets = `目标画幅与分辨率：${resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n');
-  const request = {prompt:normalized.text,mode,duration:Number(qs('.duration-input').value),assets,images,
-    videoFrames:video.frames,manifest:manifest.map(item => ({...item,duration:durations[item.id] || null}))};
-  if (compileFingerprint() !== fingerprint) throw new Error('解析素材期间需求或设置已变化，请重新编译');
-  let result;
-  let prompt;
-  const failures = [];
-  for (const provider of providers) {
-    try {
-      const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
-      const candidate = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl,apiKey,model:provider.defaultModel,apiType:provider.apiType,...request}});
-      const candidatePrompt = typeof candidate === 'string' ? candidate : candidate.prompt;
-      validateH3Prompt(candidatePrompt, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
-      result = candidate; prompt = candidatePrompt;
-      qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel} 规范为 H3 提示词`;
-      break;
-    } catch (error) {
-      if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
-      failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`);
+  if (!providers.length) return useOriginalPrompt(fingerprint);
+  try {
+    if (!force && compileState.optimized && compileState.fingerprint === fingerprint && qs('.compiled-prompt').value.trim()) return qs('.compiled-prompt').value.trim();
+    if (!force && isH3Prompt(raw)) {
+      const prompt = validateH3Prompt(raw, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
+      qs('.compiled-prompt').value = prompt;
+      compileState.fingerprint = fingerprint; compileState.plan = null; compileState.optimized = true;
+      updateCompiledState(); saveDraft();
+      return prompt;
     }
+    const manifest = assetManifest(mode, assetPicker.references, assetPicker.frames);
+    if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
+    const normalized = normalizeUserReferences(raw, manifest);
+    validateReferences(normalized.text, mode, assetPicker.references, assetPicker.frames);
+    const images = await assistantImages(mode);
+    const video = await assistantVideoFrames(mode);
+    const audioDurations = await assistantAudioDurations(mode);
+    const resolution = qs('.resolution-select').value;
+    const durations = {...video.durations, ...audioDurations};
+    const assets = `目标画幅与分辨率：${resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n');
+    const request = {prompt:normalized.text,mode,duration:Number(qs('.duration-input').value),assets,images,
+      videoFrames:video.frames,manifest:manifest.map(item => ({...item,duration:durations[item.id] || null}))};
+    if (compileFingerprint() !== fingerprint) throw new Error('解析素材期间需求或设置已变化，请重新编译');
+    let result;
+    let prompt;
+    const failures = [];
+    for (const provider of providers) {
+      try {
+        const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
+        const candidate = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl,apiKey,model:provider.defaultModel,apiType:provider.apiType,...request}});
+        const candidatePrompt = typeof candidate === 'string' ? candidate : candidate.prompt;
+        validateH3Prompt(candidatePrompt, mode, Number(qs('.duration-input').value), assetPicker.references, assetPicker.frames);
+        result = candidate; prompt = candidatePrompt;
+        qs('.workbench-subtitle').textContent = `已通过 ${provider.name || provider.defaultModel} 规范为 H3 提示词`;
+        break;
+      } catch (error) {
+        if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
+        failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`);
+      }
+    }
+    if (!result) throw new Error(failures.join('\n'));
+    if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
+    qs('.compiled-prompt').value = prompt;
+    compileState.fingerprint = fingerprint;
+    compileState.plan = typeof result === 'string' ? null : result.plan;
+    compileState.optimized = true;
+    updateCompiledState(); saveDraft();
+    return prompt;
+  } catch (error) {
+    if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
+    return useOriginalPrompt(fingerprint, `AI 助手暂不可用，已使用原始提示词：${error.message || error}`);
   }
-  if (!result) throw new Error(failures.join('\n'));
-  if (compileFingerprint() !== fingerprint) throw new Error('编译期间需求、素材或生成设置已变化，请重新编译');
-  qs('.compiled-prompt').value = prompt;
-  compileState.fingerprint = fingerprint;
-  compileState.plan = typeof result === 'string' ? null : result.plan;
-  compileState.optimized = true;
-  updateCompiledState(); saveDraft();
-  return prompt;
 }
 
 async function submitGeneration() {
@@ -979,7 +997,7 @@ async function submitGeneration() {
     setPreview("任务已排队", `任务 ${job.id.slice(0, 8)}`, 0, { loading: true, jobId: job.id });
     await loadTasks();
   } catch (error) {
-    setPreview("提交失败", error.message, 0);
+    setPreview("提交失败", error.message || String(error), 0);
   } finally {
     runtime.submitting = false;
     button.disabled = false;
@@ -2095,7 +2113,13 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   }
 }
 
+function syncLocalEndpoint(service) {
+  if (isNode() || !service?.web_url) return;
+  LOCAL_API = service.web_url;
+  API = LOCAL_API;
+}
 function renderOverview(service, apiStatus = null, resources = null) {
+    syncLocalEndpoint(service);
     const wasRunning = Boolean(runtime.serviceStatus?.running);
     runtime.serviceStatus = service;
     runtime.apiStatus = apiStatus;
@@ -2150,6 +2174,7 @@ async function refreshOverview() {
     const service = isNode()
       ? await probeNode(API).then(() => ({running:true,web_url:API,message:`已连接算力节点 ${API}`,managed:false})).catch(error => ({running:false,web_url:API,message:String(error),managed:false}))
       : await invoke("service_status");
+    syncLocalEndpoint(service);
     let apiStatus = null;
     let resources = runtime.resources;
     if (service.running) {

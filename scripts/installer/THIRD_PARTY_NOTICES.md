@@ -1,5 +1,7 @@
 # 第三方组件与模型来源
 
+H3 显存优化插件来自 https://github.com/Zironic/H3-Optimizations ，固定提交 `2c5b1a1176d9ad0e39f5112b7246b7c5ba2254b0`。插件、原生内核源码及其许可和来源随魔塔 `h3-deps/20261016-1/` 节点包提供。需要兼容旧后端时，按清单安装 ComfyUI 0.33.4 源码（GPL-3.0）及 comfy-kitchen、comfy-aimdo、blake3、simpleeval 的独立 Python 依赖；保留发行版许可证与元数据，不含模型、用户数据或 PyTorch。版本和逐文件 SHA-256 见 `scripts/h3-dependencies.json`。
+
 克隆结构控制节点：ComfyUI-H3-FunControl，https://github.com/wyzborrero/ComfyUI-H3-FunControl ，Apache-2.0；固定源码与本地修改说明位于 third_party/h3-fun-control。控制权重来源：https://huggingface.co/Kijai/MiniMax-H3-experimental ，原始模型：https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union ，适用 MiniMax-H3 Community License。权重校验值见 app/clone_control_runtime.py。
 
 本离线包保留 ComfyUI、custom_nodes、Python、FFmpeg 及各 Python 包自带的许可文件和源码。依赖版本见 runtime/requirements-lock.txt；源码版本见 runtime/source-revisions.json。

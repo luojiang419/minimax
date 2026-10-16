@@ -13,6 +13,12 @@ from app.process_lock import InterProcessLock
 
 
 class ComfySingleInstanceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # 本组只验证进程归属和启动锁；依赖安装在独立恢复测试覆盖。
+        self.dependencies = patch.object(ComfyClient, "_prepare_dependencies")
+        self.dependencies.start()
+        self.addCleanup(self.dependencies.stop)
+
     def test_background_start_is_idempotent_while_running(self) -> None:
         client = ComfyClient()
         release = threading.Event()

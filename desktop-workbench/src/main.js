@@ -71,7 +71,7 @@ function setBusy(busy) {
 function syncServiceButtons() {
   const running = Boolean(latestStatus?.running);
   const backendState = latestApiStatus?.backend_start?.state;
-  const backendStarting = backendState === "starting" || backendState === "checking_nodes";
+  const backendStarting = ["starting", "checking_nodes", "preparing_dependencies"].includes(backendState);
   const backendReady = Boolean(latestApiStatus?.ready);
   const backendFailed = backendState === "failed";
   const backendNeedsStart = running && !backendReady && !backendStarting;
@@ -162,7 +162,7 @@ function renderStatus(status) {
   const worksCount = Number(apiStatus?.works_count);
   const backendStart = apiStatus?.backend_start;
   const backendState = backendStart?.state;
-  const backendStarting = backendState === "starting" || backendState === "checking_nodes";
+  const backendStarting = ["starting", "checking_nodes", "preparing_dependencies"].includes(backendState);
   const backendFailed = backendState === "failed";
 
   els.statusPill.textContent = !status.running
@@ -452,7 +452,7 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForBackendReady(timeoutMs = 190000) {
+async function waitForBackendReady(timeoutMs = 1200000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const status = await invoke("api_status");

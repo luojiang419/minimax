@@ -1,0 +1,86 @@
+"""从本机已验证环境制作版本化 H3 节点与后端兼容包，不包含模型及用户数据。"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import platform
+import sys
+from importlib import metadata
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = "20261016-1"
+COMFY_VERSION = "0.33.4"
+H3_COMMIT = "2c5b1a1176d9ad0e39f5112b7246b7c5ba2254b0"
+PACKAGES = {"comfy-kitchen": "0.2.31", "comfy-aimdo": "0.4.13", "blake3": "1.0.9", "simpleeval": "1.0.7"}
+EXCLUDED = {".git", ".github", "__pycache__", ".pytest_cache", "tests", "tests-unit", "benchmarks"}
+CORE_DIRS = {"comfy", "comfy_api", "comfy_api_nodes", "comfy_execution", "comfy_extras", "comfy_config",
+             "app", "api_server", "alembic_db", "blueprints", "middleware", "utils"}
+
+
+def tree(source: Path, prefix: str) -> dict[str, Path]:
+    return {f"{prefix}/{p.relative_to(source).as_posix()}": p for p in source.rglob("*")
+            if p.is_file() and not EXCLUDED.intersection(p.relative_to(source).parts)
+            and p.suffix not in {".pyc", ".pyo", ".log"}}
+
+
+def make_archive(output: Path, name: str, files: dict[str, Path]) -> dict:
+    target = output / name
+    if target.exists():
+        raise FileExistsError(target)
+    hashes = {}
+    with ZipFile(target, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
+        for relative, path in sorted(files.items()):
+            data = path.read_bytes()
+            hashes[relative] = hashlib.sha256(data).hexdigest()
+            archive.writestr(relative, data)
+    result = {"urls": [f"https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/{VERSION}/{name}"],
+              "size": target.stat().st_size, "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "files": hashes}
+    print(f"{name}: {len(files)} files, {result['size']} bytes, {result['sha256']}", flush=True)
+    return result
+
+
+def main(output: Path, manifest: Path) -> None:
+    if sys.platform != "win32" or sys.version_info[:2] != (3, 12) or platform.machine().lower() not in {"amd64", "x86_64"}:
+        raise RuntimeError("必须使用已验证的 Windows x64 Python 3.12 环境")
+    comfy = ROOT / "vendor/ComfyUI"
+    plugin = comfy / "custom_nodes/H3-Optimizations"
+    if (plugin / ".minimax-commit").read_text(encoding="utf-8-sig").strip() != H3_COMMIT:
+        raise RuntimeError("H3 插件版本与固定提交不一致")
+    if f'"{COMFY_VERSION}"' not in (comfy / "comfyui_version.py").read_text(encoding="utf-8"):
+        raise RuntimeError("ComfyUI 版本与已验证版本不一致")
+    nodes = tree(plugin, "custom_nodes/H3-Optimizations")
+    nodes.update(tree(ROOT / "third_party/h3-fun-control", "custom_nodes/minimax_clone_depth_control"))
+    for name in ("minimax_unbounded_scheduler", "minimax_canvas_loader", "h3_generation_diagnostics"):
+        nodes.update(tree(ROOT / "comfy_extensions" / name, f"custom_nodes/{name}"))
+    backend = {}
+    for directory in CORE_DIRS:
+        backend.update(tree(comfy / directory, f"comfy/{directory}"))
+    for p in comfy.iterdir():
+        if p.is_file() and (p.suffix in {".py", ".toml"} or p.name in {"LICENSE", "README.md", "requirements.txt"}):
+            backend[f"comfy/{p.name}"] = p
+    site = ROOT / ".venv/Lib/site-packages"
+    for name, version in PACKAGES.items():
+        dist = metadata.distribution(name)
+        if dist.version != version:
+            raise RuntimeError(f"{name} 需要 {version}，实际为 {dist.version}")
+        for item in dist.files or ():
+            source = Path(dist.locate_file(item)).resolve()
+            if source.is_file() and source.is_relative_to(site) and "__pycache__" not in source.parts and source.suffix not in {".pyc", ".pyo"}:
+                backend[f"python/{source.relative_to(site).as_posix()}"] = source
+    output.mkdir(parents=True, exist_ok=True)
+    spec = {"schema": 1, "version": VERSION, "comfy_version": COMFY_VERSION,
+            "h3_commit": H3_COMMIT, "python": "3.12", "platform": "win_amd64", "packages": PACKAGES,
+            "nodes": make_archive(output, "h3-nodes.zip", nodes),
+            "backend": make_archive(output, "h3-backend-win-py312.zip", backend)}
+    manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, default=ROOT / "scripts/h3-dependencies.json")
+    args = parser.parse_args()
+    main(args.output.resolve(), args.manifest.resolve())

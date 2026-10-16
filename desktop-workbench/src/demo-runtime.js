@@ -2132,6 +2132,8 @@ function renderOverview(service, apiStatus = null, resources = null) {
     runtime.apiStatus = apiStatus;
     runtime.resources = resources;
     const running = Boolean(service?.running);
+    const dependencyPreparing = apiStatus?.backend_start?.state === 'preparing_dependencies';
+    const dependencyFailed = apiStatus?.backend_start?.state === 'failed';
     const ready = Boolean(running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
     const auxiliaryReady = running && isCloud();
     const onDemand = running && !apiStatus?.ready && runtime.settings?.prestart_comfyui === false;
@@ -2148,14 +2150,17 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
     qs('.settings-service-address').textContent = API;
-    qs(".service-panel .badge").textContent = auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
-    qs(".settings-service-state").textContent = auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
+    qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
+    qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
     qs(".about-backend-state").textContent = ready ? "正常" : apiStatus?.h3_nodes?.ok === false && apiStatus?.ready ? '节点缺失' : onDemand ? '尚未启动' : running ? "未就绪" : "未连接";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
     qs(".hero-status strong").textContent = isNode() ? (running ? ready ? '节点 H3 已就绪' : '节点已连接，模型按需启动' : '算力节点未连接') : auxiliaryReady || ready ? 'minimaxH3服务已就绪' : onDemand ? 'Web 已就绪，生成时启动模型' : running ? "MiniMax H3 未就绪" : "MiniMax H3 已停止";
-    qs(".hero-status p").textContent = runtime.serviceCommandError || service?.message || "服务未运行";
+    if (dependencyPreparing) qs('.hero-status strong').textContent = '第一步：补齐本地生成依赖';
+    qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
+      ? apiStatus.backend_start.error || apiStatus.backend_start.message
+      : service?.message) || "服务未运行";
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
     metrics[0].textContent = gpu ? `${gpu.memory_used_gb} / ${gpu.memory_total_gb} GB` : "-";

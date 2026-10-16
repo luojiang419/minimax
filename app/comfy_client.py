@@ -64,6 +64,9 @@ class ComfyClient:
         self._node_info_lock = Lock()
         self._node_info_cache = None
         self._node_info_loaded_at = 0.0
+        self._dependency_lock = Lock()
+        self._dependencies_prepared = False
+        self._dependency_future: Future | None = None
         self._startup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="comfy-start")
         self._startup_future: Future | None = None
         self._startup_attempt = 0
@@ -107,7 +110,7 @@ class ComfyClient:
                 state="checking_nodes",
                 message=f"ComfyUI 已连接，正在检查 H3 与{_acceleration_label(selected_mode)}节点",
             )
-            node_check = self.check_h3_nodes()
+            node_check = self.check_h3_nodes(require_memory_optimization=True)
             if not node_check["ok"]:
                 raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
             self._update_startup_state(
@@ -128,7 +131,47 @@ class ComfyClient:
         with self._startup_lock:
             self._startup_state.update(changes)
 
+    def request_dependency_prepare(self) -> None:
+        """Web 服务启动后立即补齐，关闭模型预启动时也执行，但不加载模型。"""
+        with self._startup_lock:
+            if self._dependency_future is None:
+                self._dependency_future = self._startup_executor.submit(self._prepare_only_in_background)
+
+    def _prepare_only_in_background(self) -> None:
+        try:
+            self._prepare_dependencies()
+            with self._startup_lock:
+                if self._startup_future is None:
+                    self._startup_state.update(state="stopped", message="本地 H3 依赖已就绪，等待启动生成后端")
+        except Exception as exc:
+            self._update_startup_state(state="failed", message="H3 依赖补齐失败，可点击重试后端", error=str(exc))
+
+    def _prepare_dependencies(self) -> None:
+        if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+            return
+        with self._dependency_lock:
+            if self._dependencies_prepared:
+                return
+            from .h3_dependencies import prepare_h3_dependencies
+
+            def emit(percent, message):
+                self._update_startup_state(state="preparing_dependencies", message=message,
+                                          dependency_progress=percent)
+
+            def before_install():
+                if not _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
+                    return
+                queue = self._get_json("/queue", timeout=5)
+                if queue.get("queue_running") or queue.get("queue_pending"):
+                    raise ComfyError("依赖已下载；生成后端仍有任务，请等待完成后重试补齐")
+                self._stop_exclusive_local_backend()
+
+            prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
+            self._dependencies_prepared = True
+            self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
+
     def ensure_running(self) -> None:
+        self._prepare_dependencies()
         if self._is_ready():
             return
 
@@ -222,6 +265,8 @@ class ComfyClient:
         nsfw_profile: str | None = None,
         max_age: float = 0,
         require_low_vram_depth: bool = False,
+        require_memory_optimization: bool = False,
+        require_depth_control: bool = False,
     ) -> dict:
         # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
         if max_age <= 0:
@@ -287,12 +332,13 @@ class ComfyClient:
                 missing.append(f"Heretic 文本编码器: {HERETIC_TEXT_ENCODER_MODEL}")
         if require_sage_attention:
             required.append(SAGE_ATTENTION_NODE_CLASS)
-        if require_low_vram_depth:
+        if require_low_vram_depth or require_memory_optimization:
             required.extend([
                 "H3MemoryOptimization",
                 "H3AIMDOResidencyLimiter",
-                "MiniMaxCloneDepthControlApply",
             ])
+        if require_low_vram_depth or require_depth_control:
+            required.append("MiniMaxCloneDepthControlApply")
         missing.extend(name for name in required if name not in info)
         return {
             "ok": not missing,
@@ -375,8 +421,12 @@ class ComfyClient:
             acceleration_mode=selected_mode,
             nsfw_enabled=bool(expected_nsfw_profile or prompt_nsfw_profile),
             nsfw_profile=expected_nsfw_profile or prompt_nsfw_profile,
-            require_low_vram_depth=any(
+            require_memory_optimization=any(
                 node.get("class_type") == "H3MemoryOptimization"
+                for node in prompt.values()
+            ),
+            require_depth_control=any(
+                node.get("class_type") == "MiniMaxCloneDepthControlApply"
                 for node in prompt.values()
             ),
         )
@@ -716,6 +766,10 @@ def _clean_network_env() -> dict[str, str]:
     env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    from .h3_dependencies import backend_python_path
+    overlay = backend_python_path(ROOT_DIR)
+    if overlay:
+        env["PYTHONPATH"] = str(overlay)
     return env
 
 

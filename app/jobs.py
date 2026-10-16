@@ -267,6 +267,9 @@ class JobManager:
     def status_summary(self) -> dict:
         backend = self._comfy.probe()
         ready = backend["ready"]
+        startup = self._comfy.startup_status()
+        if startup.get("state") in {"preparing_dependencies", "failed"}:
+            ready = False
         try:
             selected_mode = acceleration_mode()
             selected_nsfw = nsfw_enabled()
@@ -296,7 +299,7 @@ class JobManager:
         return {
             "ready": ready,
             "backend": backend,
-            "backend_start": self._comfy.startup_status(),
+            "backend_start": startup,
             "h3_nodes": node_check,
             "acceleration_mode": selected_mode,
             "acceleration_error": acceleration_error,

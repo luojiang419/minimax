@@ -1245,6 +1245,11 @@ def main() -> None:
     from .config import COMFY_PORT
     from .service_endpoints import bind_available, save_endpoints
 
+    # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
+    from .config import COMFY_DIR
+    if (COMFY_DIR / "main.py").is_file():
+        jobs._comfy.request_dependency_prepare()
+
     with bind_available(WEB_HOST, WEB_PORT) as listener:
         port = listener.getsockname()[1]
         save_endpoints(ROOT_DIR, port, COMFY_PORT)

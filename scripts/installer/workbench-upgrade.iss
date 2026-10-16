@@ -38,6 +38,8 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 Name: "{app}\config"; Permissions: users-modify
 Name: "{app}\outputs"; Permissions: users-modify
 Name: "{app}\logs"; Permissions: users-modify
+; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
+Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy
 
 [INI]
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
@@ -52,11 +54,14 @@ Source: "{#ProjectRoot}\comfy_extensions\*"; DestDir: "{app}\comfy_extensions"; 
 Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\tools\clone_depth\*"; DestDir: "{app}\tools\clone_depth"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\third_party\video-depth-anything\*"; DestDir: "{app}\third_party\video-depth-anything"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\h3-fun-control\*"; DestDir: "{app}\third_party\h3-fun-control"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\setup_clone_control.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\setup_clone_runtime.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone_model_download.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\download_clone_reference_model.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\clone-depth-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\h3-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-clone.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\installer\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 [Icons]
@@ -69,6 +74,11 @@ Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工�
 [Code]
 var
   UpdateProgressFile: String;
+
+function HasLocalComfy(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\vendor\ComfyUI\main.py'));
+end;
 
 function InitializeSetup(): Boolean;
 begin

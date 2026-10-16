@@ -43,7 +43,7 @@ def main() -> None:
             if (ROOT / name).is_dir():
                 copy_tree(ROOT / name, stage / name)
     (stage / "scripts").mkdir()
-    for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json'):
+    for name in ('clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json', 'h3-dependencies.json'):
         shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
     shutil.copy2(ROOT / 'requirements-clone.txt', stage / 'requirements-clone.txt')
     shutil.copy2(ROOT / "scripts/start_web.ps1", stage / "scripts/start_web.ps1")

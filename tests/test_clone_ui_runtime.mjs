@@ -955,6 +955,41 @@ test('统一素材重排按 ID 改写引用，删除已引用图片阻止生成'
   assert.equal(ui.elements.get('generate').disabled, true);
 });
 
+test('指定替换范围随材料提交，保留区间边界且关闭整帧超分', async () => {
+  const ui = boot({},new Map(),true);
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:4});",ui.context);
+  ui.elements.get('supplement').value='仅替换两只鸭子，字幕不动';
+  ui.elements.get('configurePreservation').onclick();
+  vm.runInContext("preservationDraft.targets=[{box:[.1,.2,.4,.8],start:0,end:4}];preservationDraft.protected=[{box:[0,.8,1,1],start:0,end:4}];renderPreservation()",ui.context);
+  await ui.elements.get('preserveSubmit').onclick();
+  const request=JSON.parse(vm.runInContext('JSON.stringify(materialRequest())',ui.context));
+  assert.equal(request.preservation_settings.targets.length,1);
+  assert.equal(request.preservation_settings.protected.length,1);
+  assert.equal(request.upscale,false);
+  assert.equal(ui.elements.get('upscale').disabled,true);
+  vm.runInContext('state.end=3;update()',ui.context);
+  assert.equal(ui.elements.get('generate').disabled,true);
+  assert.match(ui.elements.get('generateHint').textContent,/区间已变化/);
+  assert.throws(()=>vm.runInContext('materialRequest()',ui.context),/重新指定/);
+});
+
+test('历史候选可提交仅对象合成，重复点击不产生第二个任务', async () => {
+  const ui=boot();await new Promise(setImmediate);
+  vm.runInContext("openPreservation({id:'old',status:'done',request:{start:0,end:4},result:{video:'/outputs/old.mp4'}});preservationDraft.targets=[{box:[.1,.2,.6,.8],start:0,end:4}];renderPreservation()",ui.context);
+  let finish;const requests=[];
+  ui.context.fetch=(url,options={})=>{
+    if(options.method==='POST'){requests.push({url,body:JSON.parse(options.body)});return new Promise(resolve=>{finish=resolve;});}
+    return Promise.resolve({ok:true,json:async()=>({items:[],paused:false})});
+  };
+  const pending=ui.elements.get('preserveSubmit').onclick();
+  await ui.elements.get('preserveSubmit').onclick();
+  assert.equal(requests.length,1);
+  assert.match(requests[0].url,/tasks\/preserve$/);
+  assert.equal(requests[0].body.task_id,'old');
+  finish({ok:true,json:async()=>({id:'composite'})});await pending;
+});
+
 test('统一素材自动编译后提交最终提示词，原文持续留在编辑器', async () => {
   const ui = boot({}, new Map(), true);
   await new Promise(setImmediate);

@@ -19,7 +19,7 @@ from app.clone_region import (
 
 
 def extract_tracking_masks(frames, regions, directory, model_path, progress=lambda *_: None,
-                           recover_cuts=False):
+                           recover_cuts=False, *, fps=24, refine_people=True):
     """从每段首帧框提示传播指定演员轮廓；生成片切点轻微漂移时可重新初始化。"""
     import cv2
     import numpy as np
@@ -42,13 +42,13 @@ def extract_tracking_masks(frames, regions, directory, model_path, progress=lamb
         apply_postprocessing=False,
     )
     masks = np.zeros(frames.shape[:3], np.uint8)
-    total = sum(round((region["end"] - region["start"]) * 24) for region in regions if region["fill"] == "track")
+    total = sum(round((region["end"] - region["start"]) * fps) for region in regions if region["fill"] == "track")
     completed = 0
     try:
         for region_index, region in enumerate(regions, 1):
             if region["fill"] != "track":
                 continue
-            first, last = round(region["start"] * 24), round(region["end"] * 24)
+            first, last = round(region["start"] * fps), round(region["end"] * fps)
             segment = frames[first:last]
             cursor = 0
             restarts = 0
@@ -95,9 +95,9 @@ def extract_tracking_masks(frames, regions, directory, model_path, progress=lamb
         del predictor
         torch.cuda.empty_cache()
     active = [index for index in range(len(frames)) if any(
-        region["fill"] == "track" and region["start"] <= index / 24 < region["end"] for region in regions
+        region["fill"] == "track" and region["start"] <= index / fps < region["end"] for region in regions
     )]
-    if active:
+    if active and refine_people:
         from tools.clone_depth.worker.quality_person_mask import extract_quality_masks
 
         quality = extract_quality_masks(

@@ -557,6 +557,12 @@ function materialRequest() {
     user_prompt:original,prompt:normalized.text,auto_prompt:false,manual_prompt:true,source_name:state.name,
     resolution:$('resolution').value,upscale:generationEngine === 'local' && $('upscale').checked,
     steps:Number($('steps').value),seed:$('seed').value.trim()};
+  if (state.preservationSettings) {
+    if (state.preservationSettings.fingerprint !== preservationFingerprint()) throw Error('原片区间已变化，请重新指定替换范围或清除旧范围');
+    if (isCloudEngine()) throw Error('原片区域保留需要本地引擎');
+    request.preservation_settings = JSON.parse(JSON.stringify(state.preservationSettings.settings));
+    request.upscale = false;
+  }
   if (isCloudEngine()) Object.assign(request,{reference_type:'source',cloud_resolution:$('cloudResolution').value,
     cloud_ratio:$('cloudRatio').value,output_duration:Number($('cloudDuration').value)});
   return request;
@@ -586,6 +592,13 @@ function updateMaterialControls() {
   $('supplementState').textContent = '配置 AI 助手时自动优化，未配置时直接使用原始提示词。';
   $('depthTab').hidden = true;
   $('pipeVlm').textContent = '素材引用';
+  $('configurePreservation').disabled = !state.sourceId || !validRange() || submittingGeneration || state.compilingMaterialPrompt;
+  $('clearPreservation').hidden = !state.preservationSettings;
+  $('preservationStatus').textContent = state.preservationSettings
+    ? state.preservationSettings.fingerprint !== preservationFingerprint() ? '区间已变化，请重新指定范围；不会自动退回整幅生成。'
+      : `已指定 ${state.preservationSettings.settings.targets.length} 个对象、${state.preservationSettings.settings.protected.length} 个保护区；保留原片分辨率和原声。`
+    : '可指定只替换对象，保留原字幕、背景和原声。';
+  if (state.preservationSettings) { $('upscale').disabled = true; $('upscale').checked = false; }
 }
 function renderMaterials() {
   const entries = materialEntries();
@@ -785,6 +798,7 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
     $("supplementTarget").value = "all";
   }
   state.compiledMaterialDraft = null;
+  state.preservationSettings = null;
   stopProcessing();
   video.pause();
   Object.assign(state, {
@@ -2089,6 +2103,11 @@ async function restoreGeneration(job) {
   const end = depth ? start + Number(depth.result.duration) : Number(request.end);
   loadVideo(API + (source.url || `/api/clone/assets/${source.id}/media`), source.name || request.source_name || "参考视频", false, { start, end });
   state.sourceId = source.id;
+  const savedPreservation = request.preservation_settings || request.preservation;
+  if (state.materialWorkflow && savedPreservation?.targets?.length) {
+    state.preservationSettings = {fingerprint:JSON.stringify([source.id,start,end]),
+      settings:JSON.parse(JSON.stringify({targets:savedPreservation.targets,protected:savedPreservation.protected || []}))};
+  }
   state.depthId = depth?.id || null;
   state.analysisId = request.analysis_id || null;
   state.depth = Boolean(depth);
@@ -2147,6 +2166,130 @@ async function restoreGeneration(job) {
   }
   toast("原任务已回填；调整参数、生成需求或参考图后点击「重新生成」");
 }
+let preservationDraft = null;
+let preservationDrag = null;
+function preservationFingerprint() { return JSON.stringify([state.sourceId,state.start,state.end]); }
+$('configurePreservation').onclick = () => {
+  openPreservation({request:{start:state.start,end:state.end}}, true);
+};
+$('clearPreservation').onclick = () => {
+  state.preservationSettings = null;
+  $('upscale').disabled = isCloudEngine();
+  $('upscale').checked = Boolean(state.preservationPreviousUpscale);
+  state.compiledMaterialDraft = null; update();
+};
+function preservationPayload(draft = preservationDraft) {
+  if (!draft?.targets.length) throw Error('请在原片上框选至少一个要替换的对象');
+  for (const region of [...draft.targets, ...draft.protected]) {
+    if (!Number.isFinite(region.start) || !Number.isFinite(region.end) || region.start < 0 || region.end <= region.start || region.end > draft.duration)
+      throw Error('区域时间必须位于当前原片区间内');
+  }
+  return {task_id:draft.job.id, targets:draft.targets, protected:draft.protected};
+}
+function renderPreservation() {
+  const draft = preservationDraft;
+  if (!draft) return;
+  const boxes = [], rows = [];
+  for (const kind of ['targets','protected']) draft[kind].forEach((region, index) => {
+    const [left,top,right,bottom] = region.box;
+    const name = `${kind === 'targets' ? '对象' : '保护'} ${index + 1}`;
+    boxes.push(`<div class="preserve-box ${kind}" style="left:${left*100}%;top:${top*100}%;width:${(right-left)*100}%;height:${(bottom-top)*100}%"><span>${name}</span></div>`);
+    rows.push(`<div class="preserve-region-row"><span>${name} · ${region.start.toFixed(2)}–${region.end.toFixed(2)} 秒</span><button type="button" data-preserve-remove="${kind}:${index}">移除</button></div>`);
+  });
+  if (preservationDrag?.box) {
+    const [left,top,right,bottom] = preservationDrag.box;
+    boxes.push(`<div class="preserve-box ${$('preserveKind').value}" style="left:${left*100}%;top:${top*100}%;width:${(right-left)*100}%;height:${(bottom-top)*100}%"></div>`);
+  }
+  $('preserveSelection').innerHTML = boxes.join('');
+  $('preserveRegions').innerHTML = rows.join('') || '<small>绿色选框指定替换对象，黄色选框保护字幕或其他内容。</small>';
+  $('preserveRegions').querySelectorAll('[data-preserve-remove]').forEach(button => button.onclick = () => {
+    if (draft.busy) return;
+    const [kind,index] = button.dataset.preserveRemove.split(':');
+    draft[kind].splice(Number(index),1); renderPreservation();
+  });
+  let reason = '';
+  try { preservationPayload(draft); } catch (error) { reason = error.message; }
+  $('preserveHint').textContent = draft.busy ? '正在提交区域保留任务…' : reason || '仅对象及合成边缘使用生成画面；字幕保护区与其他区域使用原片，原声保持。';
+  $('preserveSubmit').disabled = Boolean(reason) || draft.busy;
+  $('preserveSubmit').textContent = draft.busy ? '提交中…' : draft.configure ? '使用这些范围' : '保留原片并合成对象';
+}
+function openPreservation(job, configure = false) {
+  if (!configure && (job.cloud || job.status !== 'done' || !job.result?.video)) throw Error('请先选择已完成的本地克隆结果');
+  const duration = Number(job.request?.end) - Number(job.request?.start);
+  if (!Number.isFinite(duration) || duration <= 0) throw Error('原片区间不可用');
+  const saved = configure && state.preservationSettings?.fingerprint === preservationFingerprint() ? state.preservationSettings.settings : null;
+  preservationDraft = {job,duration,targets:JSON.parse(JSON.stringify(saved?.targets || [])),
+    protected:JSON.parse(JSON.stringify(saved?.protected || [])),busy:false,configure,fingerprint:preservationFingerprint()};
+  preservationDrag = null;
+  $('preserveVideo').src = configure ? API + `/api/clone/assets/${state.sourceId}/clip?start=${state.start}&end=${state.end}`
+    : API + `/api/clone/tasks/${job.id}/source`;
+  $('preserveVideo').load();
+  $('preserveSeek').max = duration; $('preserveSeek').value = 0;
+  $('preserveStart').value = 0; $('preserveEnd').value = duration;
+  $('preserveStart').max = duration; $('preserveEnd').max = duration;
+  renderPreservation(); $('preserveDialog').showModal();
+}
+$('preserveClose').onclick = () => { $('preserveVideo').pause(); $('preserveDialog').close(); };
+$('preserveDialog').addEventListener('close', () => $('preserveVideo').pause());
+$('preservePlay').onclick = () => $('preserveVideo').paused ? $('preserveVideo').play().catch(error => toast(error.message)) : $('preserveVideo').pause();
+$('preserveSeek').oninput = event => {
+  $('preserveVideo').pause(); $('preserveVideo').currentTime = Number(event.target.value);
+  $('preserveStart').value = Number(event.target.value).toFixed(2);
+};
+$('preserveStart').onchange = () => {
+  const seconds = Number($('preserveStart').value);
+  if (Number.isFinite(seconds) && seconds >= 0 && seconds < (preservationDraft?.duration || 0)) $('preserveVideo').currentTime = seconds;
+};
+$('preserveVideo').addEventListener('timeupdate', () => { $('preserveSeek').value = $('preserveVideo').currentTime; });
+$('preserveVideo').addEventListener('error', () => { $('preserveHint').textContent = '原片预览不可用，请先恢复原素材'; $('preserveSubmit').disabled = true; });
+function preservationPoint(event) {
+  const rect = $('preserveSelection').getBoundingClientRect();
+  return [Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))];
+}
+$('preserveSelection').onpointerdown = event => {
+  if (!preservationDraft || preservationDraft.busy || event.button !== 0) return;
+  if (!$('preserveVideo').videoWidth) { toast('请等待原片画面加载'); return; }
+  event.preventDefault(); $('preserveVideo').pause();
+  $('preserveSelection').setPointerCapture?.(event.pointerId);
+  preservationDrag = {point:preservationPoint(event)};
+};
+$('preserveSelection').onpointermove = event => {
+  if (!preservationDrag) return;
+  const [x,y] = preservationPoint(event), [left,top] = preservationDrag.point;
+  preservationDrag.box = [Math.min(x,left),Math.min(y,top),Math.max(x,left),Math.max(y,top)];
+  renderPreservation();
+};
+$('preserveSelection').onpointerup = () => {
+  if (!preservationDrag) return;
+  const box = preservationDrag.box; preservationDrag = null;
+  if (box && box[2]-box[0] >= .01 && box[3]-box[1] >= .01) {
+    const kind = $('preserveKind').value === 'protected' ? 'protected' : 'targets';
+    if (preservationDraft[kind].length >= (kind === 'targets' ? 9 : 24)) toast('已达到区域数量上限');
+    else preservationDraft[kind].push({box,start:Number($('preserveStart').value),end:Number($('preserveEnd').value)});
+  }
+  renderPreservation();
+};
+$('preserveSelection').onpointercancel = () => { preservationDrag = null; renderPreservation(); };
+$('preserveSubmit').onclick = async () => {
+  const draft = preservationDraft;
+  if (!draft || draft.busy) return;
+  try {
+    const payload = preservationPayload(draft);
+    if (draft.configure) {
+      if (draft.fingerprint !== preservationFingerprint()) throw Error('原片或区间已变化，请重新框选');
+      if (!state.preservationSettings) state.preservationPreviousUpscale = $('upscale').checked;
+      state.preservationSettings = {fingerprint:draft.fingerprint,settings:JSON.parse(JSON.stringify({targets:payload.targets,protected:payload.protected}))};
+      state.compiledMaterialDraft = null;
+      $('preserveVideo').pause(); $('preserveDialog').close(); update();
+      toast('已指定范围；生成后仅合成对象，保留原片其他内容'); return;
+    }
+    draft.busy = true; renderPreservation();
+    const task = await post('/tasks/preserve',payload);
+    if (draft === preservationDraft) { $('preserveVideo').pause(); $('preserveDialog').close(); state.selectedJobId=task.id; state.generationSelectionExplicit=true; }
+    setQueueExpanded(true,true); await poll(); toast('区域保留任务已入队；原片和原生成结果均保留');
+  } catch (error) { toast(error.message); }
+  finally { draft.busy=false; if (draft === preservationDraft) renderPreservation(); }
+};
 function openTaskMenu(job, trigger) {
   const wasOpen = trigger.getAttribute("aria-expanded") === "true";
   closeTaskMenu();
@@ -2156,6 +2299,7 @@ function openTaskMenu(job, trigger) {
   menu.setAttribute("role", "menu");
   const actions = [
     { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
+    { label: "保留原片，仅替换对象", disabled: job.cloud || job.status !== 'done' || !job.result?.video, run: () => openPreservation(job) },
     { label: "下载原片", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.original_video || job.result.video); link.download = ""; link.click(); } },
     job.result?.upscaled_video
       ? { label: "下载超分视频", run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.upscaled_video); link.download = ""; link.click(); } }

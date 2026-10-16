@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>图片创作 · MiniMax Studio</title>
-  <link rel="stylesheet" href="/assets/image-studio/styles.css?v=20261017-layout">
+  <link rel="stylesheet" href="/assets/image-studio/styles.css?v=20261017-references">
 </head>
 <body>
   <main class="studio">
@@ -15,11 +15,10 @@
       <form class="panel composer" id="form">
         <div class="composer-head"><h2>创作设置</h2><span class="model-badge">Qwen Image 2.1</span></div>
         <div class="composer-scroll">
-        <div class="tabs" role="group" aria-label="图片生成方式"><button class="active" type="button" data-mode="text">文生图</button><button type="button" data-mode="edit">参考图编辑</button></div>
         <label class="prompt-label" for="prompt">画面描述 <span id="promptCount">0 / 12000</span></label>
         <textarea id="prompt" maxlength="12000" required placeholder="描述主体、场景、光线与风格…"></textarea>
         <div class="example-row"><span>灵感</span><button type="button" class="example" data-prompt="一只橘猫坐在雨后的咖啡馆窗边，望向窗外的霓虹灯，暖色室内光与蓝色夜景交织，电影感摄影，画面细腻自然，无文字。">电影感橘猫</button><button type="button" class="example" data-prompt="一间漂浮在云海上的玻璃花房，清晨阳光穿过植物，白色与浅绿色，建筑摄影，广角全景，安静通透，无文字。">云上花房</button></div>
-        <section id="referenceArea" hidden><div class="label-row"><label for="references">参考图片 <small>按添加顺序引用，最多 16 张</small></label><button id="clearRefs" type="button">清空</button></div><label class="upload-box" for="references"><b>＋</b> 添加参考图 / 拖入图片<input id="references" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><div class="references" id="referenceList"></div></section>
+        <section id="referenceArea" aria-label="参考图片上传区"><div class="label-row"><label for="references">参考图片 <small id="referenceCount">0 / 16</small></label><button id="clearRefs" type="button" disabled>清空</button></div><input id="references" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><div class="references" id="referenceList" aria-label="参考图片列表"></div><p class="reference-hint" id="referenceHint">可选 · 点击格子添加，或拖入图片</p><div class="drop-hint" aria-hidden="true">松开添加参考图片</div></section>
         <label for="size">画幅与尺寸</label><div class="ratio-row"><button type="button" data-size="1024x1024">1:1</button><button type="button" data-size="1344x768">16:9</button><button type="button" data-size="768x1344">9:16</button><button type="button" data-size="1216x832">3:2</button></div>
         <select id="size" aria-label="图片尺寸"><option value="512x512">512 × 512 · 快速预览</option><option value="1024x1024" selected>1024 × 1024 · 正方形</option><option value="1344x768">1344 × 768 · 横屏</option><option value="768x1344">768 × 1344 · 竖屏</option><option value="1216x832">1216 × 832 · 摄影</option><option value="2048x2048">2048 × 2048 · 原生 2K</option><option value="4096x4096">4096 × 4096 · 2K 采样后放大</option></select>
         <div class="field-grid"><label>采样步数<input id="steps" type="number" min="1" max="80" value="20" required></label><label>图片数量<select id="count"><option>1</option><option>2</option><option>4</option><option>8</option></select></label></div>
@@ -31,7 +30,7 @@
         <section class="panel preview-panel" aria-label="图片预览与操作">
           <div class="panel-title"><div><h2>画面预览</h2><span class="preview-subtitle">选择满意的画面，继续视频创作</span></div><span id="previewTag">等待创作</span></div>
           <div class="preview-stage" id="previewStage"><div class="empty" id="empty"><div class="empty-art" aria-hidden="true">▧</div><h3>从一个画面开始</h3><p>写下你的想法，或用参考图延续灵感。<br>生成的图片可以直接用作视频首帧。</p></div><img id="preview" alt="生成的图片" hidden><button type="button" id="zoom" class="zoom" aria-label="放大查看图片" hidden>⛶</button></div>
-          <div class="preview-footer"><div class="image-meta" id="imageMeta">文生图 / 参考图编辑</div><div class="preview-actions"><button id="useReference" type="button" disabled>继续编辑</button><a id="download" class="button" aria-disabled="true">下载原图</a><button id="useVideo" class="handoff-button" type="button" disabled>用作视频首帧 <span aria-hidden="true">→</span></button></div></div>
+          <div class="preview-footer"><div class="image-meta" id="imageMeta">描述画面，也可以添加参考图片</div><div class="preview-actions"><button id="useReference" type="button" disabled>继续编辑</button><a id="download" class="button" aria-disabled="true">下载原图</a><button id="useVideo" class="handoff-button" type="button" disabled>用作视频首帧 <span aria-hidden="true">→</span></button></div></div>
           <div class="progress" id="progress" hidden><span id="progressText" role="status"></span><progress id="sampleProgress"></progress></div>
         </section>
         <section class="panel history-panel" aria-label="最近创作">
@@ -43,6 +42,6 @@
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
   <dialog id="imageDialog"><button id="closeDialog" type="button" aria-label="关闭图片预览">×</button><img id="largeImage" alt="生成图片原图"></dialog>
-  <script type="module" src="/assets/image-studio/app.js?v=20261017-layout"></script>
+  <script type="module" src="/assets/image-studio/app.js?v=20261017-references"></script>
 </body>
 </html>

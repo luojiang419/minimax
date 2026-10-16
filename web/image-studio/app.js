@@ -1,7 +1,9 @@
+import {installReferenceDrop} from './reference-drop.mjs';
+
 const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
-const state = {mode:'text', references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false};
+const state = {references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false};
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
@@ -11,22 +13,62 @@ async function api(path, options={}) {
   if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
   return data;
 }
-function mode(value) { state.mode=value; document.querySelectorAll('[data-mode]').forEach(button=>{const active=button.dataset.mode===value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}); $('referenceArea').hidden=value!=='edit'; }
-function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,mode:state.mode,currentJob:state.currentJob}));}catch{} }
-try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; mode(draft.mode==='edit'?'edit':'text'); state.currentJob=draft.currentJob||''; }catch{}
+function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
+try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; }catch{}
 function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; document.querySelectorAll('[data-size]').forEach(button=>{const active=button.dataset.size===$('size').value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}); saveDraft(); }
-document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{mode(button.dataset.mode);saveDraft();}));
 document.querySelectorAll('[data-size]').forEach(button=>button.addEventListener('click',()=>{$('size').value=button.dataset.size;updateFields();}));
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
 for(const key of ['prompt','size','steps','count','seed']) $(key).addEventListener('input',updateFields);
 updateFields();
 const dataUrl = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('参考图读取失败'));reader.readAsDataURL(file);});
-function renderReferences() { $('referenceList').replaceChildren(...state.references.map((ref,index)=>{const item=document.createElement('div');item.className='ref';const img=document.createElement('img');img.src=ref.url;img.alt=`参考图 ${index+1}`;const label=document.createElement('span');label.textContent=index+1;const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label',`移除参考图 ${index+1}`);remove.onclick=()=>{state.references.splice(index,1);renderReferences();};item.append(img,label,remove);return item;})); }
-async function addFiles(files) { for(const file of files) { if(state.references.length>=16){notice('最多添加 16 张参考图');break;}if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>20*1024*1024){notice('请添加 20MB 内的 PNG、JPEG 或 WebP 图片');continue;}state.references.push({name:file.name,url:await dataUrl(file)}); } mode('edit');renderReferences();saveDraft(); }
-$('references').addEventListener('change',()=>{addFiles($('references').files).catch(error=>notice(error.message));$('references').value='';});
-$('clearRefs').onclick=()=>{state.references=[];renderReferences();};
-$('referenceArea').addEventListener('dragover',event=>event.preventDefault());
-$('referenceArea').addEventListener('drop',event=>{event.preventDefault();addFiles(event.dataTransfer.files).catch(error=>notice(error.message));});
+let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
+function updateReferenceLoading(delta) {
+  referencesLoading+=delta;
+  $('generate').disabled=state.submitting||referencesLoading>0;
+  $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'可选 · 点击格子添加，或拖入图片';
+}
+function renderReferences() {
+  const items=state.references.map((ref,index)=>{
+    const item=document.createElement('div');item.className='ref';item.title=ref.name;
+    const img=document.createElement('img');img.src=ref.url;img.alt=`参考图 ${index+1}`;
+    const label=document.createElement('span');label.textContent=index+1;
+    const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label',`移除参考图 ${index+1}`);
+    remove.onclick=()=>{state.references.splice(index,1);renderReferences();};
+    item.append(img,label,remove);return item;
+  });
+  if(items.length<16) {
+    const add=document.createElement('button');add.type='button';add.className='ref-add';add.setAttribute('aria-label','添加参考图片');
+    const icon=document.createElement('b');icon.textContent='＋';icon.setAttribute('aria-hidden','true');
+    const label=document.createElement('small');label.textContent='添加图片';add.append(icon,label);
+    add.onclick=()=>$('references').click();items.push(add);
+    while(items.length<3){const empty=document.createElement('button');empty.type='button';empty.className='ref-placeholder';empty.setAttribute('aria-label',`添加参考图片 ${items.length+1}`);empty.onclick=()=>$('references').click();items.push(empty);}
+  }
+  $('referenceList').replaceChildren(...items);
+  $('referenceCount').textContent=`${state.references.length} / 16`;
+  $('clearRefs').disabled=state.references.length===0&&referencesLoading===0;
+}
+function appendReference(reference, epoch) {
+  if(epoch!==referenceEpoch)return false;
+  if(state.references.length>=16){notice('最多添加 16 张参考图');return false;}
+  state.references.push(reference);renderReferences();return true;
+}
+function addFiles(files) {
+  const selected=Array.from(files), epoch=referenceEpoch;
+  updateReferenceLoading(1);renderReferences();
+  referenceQueue=referenceQueue.then(async()=>{
+    for(const file of selected) {
+      if(epoch!==referenceEpoch)break;
+      if(state.references.length>=16){notice('最多添加 16 张参考图');break;}
+      if((!/^image\/(png|jpeg|webp)$/i.test(file.type)&&!(file.type===''&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>20*1024*1024){notice('请添加 20MB 内的 PNG、JPEG 或 WebP 图片');continue;}
+      if(!appendReference({name:file.name,url:await dataUrl(file)},epoch))break;
+    }
+  }).catch(error=>notice(error.message)).finally(()=>{updateReferenceLoading(-1);renderReferences();});
+  return referenceQueue;
+}
+$('references').addEventListener('change',()=>{addFiles($('references').files);$('references').value='';});
+$('clearRefs').onclick=()=>{referenceEpoch++;state.references=[];renderReferences();};
+installReferenceDrop($('referenceArea'),addFiles);
+renderReferences();
 function selectImage(image) {
   state.selected=image;$('preview').src=image.url;$('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;
   $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · Seed ${image.seed} · ${image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}`;
@@ -64,12 +106,12 @@ async function checkBackend() { try{const status=await api('/api/image-studio/st
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
-  if(state.mode==='edit'&&!state.references.length){notice('请先添加参考图片');return;}
+  if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
   state.submitting=true;$('generate').disabled=true;
-  try {const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.mode==='edit'?state.references.map(ref=>ref.url):[]};const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列');await refresh();}catch(error){notice(error.message,true);}finally{state.submitting=false;$('generate').disabled=false;}
+  try {const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列');await refresh();}catch(error){notice(error.message,true);}finally{state.submitting=false;updateReferenceLoading(0);}
 });
-$('useReference').onclick=async()=>{if(!state.selected)return;if(state.references.length>=16){notice('参考图已满，请先移除部分参考图');return;}try{const response=await fetch(state.selected.url);if(!response.ok)throw new Error('图片读取失败');state.references.push({name:`qwen-${state.selected.id}.png`,url:await dataUrl(await response.blob())});mode('edit');renderReferences();notice('已加入参考图，修改画面描述后可继续编辑');}catch(error){notice(error.message);}};
+$('useReference').onclick=async()=>{if(!state.selected)return;if(state.references.length>=16){notice('参考图已满，请先移除部分参考图');return;}const image=state.selected,epoch=referenceEpoch;updateReferenceLoading(1);renderReferences();try{const response=await fetch(image.url);if(!response.ok)throw new Error('图片读取失败');if(appendReference({name:`qwen-${image.id}.png`,url:await dataUrl(await response.blob())},epoch)){$('referenceArea').scrollIntoView({block:'nearest'});notice('已加入参考图，修改画面描述后可继续编辑');}}catch(error){notice(error.message);}finally{updateReferenceLoading(-1);renderReferences();}};
 function goVideo(image) {if(embedded){parent.postMessage({type:'image-studio-video',imageId:image?.id||null},'*');}else{location.href=image?`/?image_id=${encodeURIComponent(image.id)}`:'/';}}
 $('useVideo').onclick=()=>state.selected&&goVideo(state.selected);
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};

@@ -2015,7 +2015,7 @@ dependencies = [
 
 [[package]]
 name = "minimax-h3-workbench"
-version = "0.4.118"
+version = "0.4.119"
 dependencies = [
  "base64 0.22.1",
  "chrono",

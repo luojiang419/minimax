@@ -420,17 +420,11 @@ function update() {
       : state.mode === "multi"
         ? "多人复刻 · 切换"
         : "选择单人 / 多人";
-  $("length").textContent = `${length.toFixed(1)} s`;
   $("durationBadge").textContent = `${length.toFixed(1)} s / 15 s`;
   $("durationBadge").classList.toggle(
     "error",
     state.duration > 0 && !validRange(),
   );
-  $("rangeHint").textContent =
-    state.duration && !validRange()
-      ? "请选择 2–15 秒区间，当前无法生成"
-      : "H3参考视频要求 2–15 秒";
-  $("rangeHint").classList.toggle("error", state.duration > 0 && !validRange());
   if (document.activeElement !== $("inTime"))
     $("inTime").value = state.start.toFixed(1);
   if (document.activeElement !== $("outTime"))
@@ -565,8 +559,15 @@ function updateMaterialControls() {
 }
 function renderMaterials() {
   const entries = materialEntries();
-  $('materialSlots').innerHTML = entries.map(item => `<div class="material-card" data-material-id="${escape(item.id)}">${item.video ? '<span class="material-video">视频</span>' : `<img src="${escape(item.url)}" alt="${escape(item.file.name)}">`}<button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入素材引用">${item.label} · ${escape(item.file.name)}</button>${item.video ? '' : `<div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div>`}</div>`).join('') || '<p class="muted">添加参考视频和图片后，可在提示词中输入 @ 调用。</p>';
-  $('materialSlots').querySelectorAll('[data-material-reference]').forEach(button => button.onclick = () => {
+  const pictures = entries.filter(item => !item.video);
+  const source = entries.find(item => item.video);
+  $('sourceReference').innerHTML = source ? `<div class="material-card"><button class="material-reference" type="button" data-material-reference="${escape(source.id)}" title="插入 ${escape(source.tag)} · ${escape(source.file.name)}">${source.label}</button></div>` : '';
+  const columns = pictures.length > 4 ? 3 : pictures.length > 1 ? 2 : 1;
+  $('assetsPanel').dataset.denseMaterials = String(pictures.length > 4);
+  $('materialSlots').style.setProperty('--material-columns', columns);
+  $('materialSlots').style.setProperty('--material-rows', Math.max(1, Math.ceil(pictures.length / columns)));
+  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('') || '<p class="muted material-empty">可添加或拖入最多 9 张参考图片</p>';
+  [$('sourceReference'), $('materialSlots')].flatMap(container => [...container.querySelectorAll('[data-material-reference]')]).forEach(button => button.onclick = () => {
     const item = materialEntries().find(entry => entry.id === button.dataset.materialReference);
     const input = $('supplement');
     input.setRangeText(`${item.tag} `, input.selectionStart, input.selectionEnd, 'end');

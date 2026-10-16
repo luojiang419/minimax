@@ -1,4 +1,4 @@
-"""真实页面验证三列布局、多图素材滚动及手机分区。"""
+"""真实页面验证三列布局、左栏完整无滚动及手机分区。"""
 import base64
 import json
 import sys
@@ -39,8 +39,8 @@ def test_three_column_layout():
     OUT.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    sizes = [(320,320),(320,480),(360,640),(390,844),(700,600),(768,1024),
-             (800,360),(1024,600),(1100,768),(1152,500),(1280,720),
+    sizes = [(320,480),(360,640),(390,844),(700,600),(768,1024),
+             (800,520),(1024,600),(1100,768),(1152,500),(1280,720),
              (1366,768),(1440,900),(1920,1080),(2560,1440)]
     evidence = []
     try:
@@ -57,6 +57,7 @@ def test_three_column_layout():
                     route.fulfill(json={'items':[], 'paused':False})
 
             page.route('**/api/clone/**', api)
+            page.route('**/layout-video.mp4', lambda route: route.fulfill(path=str(ROOT / 'prototypes/clone-center/assets/sample.mp4'), content_type='video/mp4'))
             page.add_init_script("localStorage.setItem('clone-center.queue-panel.expanded.v1','false')")
             for embedded in (False, True):
                 for width, height in sizes:
@@ -64,15 +65,27 @@ def test_three_column_layout():
                     page.goto(f'http://127.0.0.1:{server.server_port}/' + ('parent' if embedded else 'clone-center/'))
                     frame = page.frames[1] if embedded else page.main_frame
                     frame.wait_for_function('window.__sidebar && document.querySelector("#generate").textContent==="开始生成"')
-                    for count in (0,1,9):
+                    for count in (0,1,4,9):
                         frame.evaluate('''({count,url})=>{
                           const {state,renderMaterials,update}=window.__sidebar;
+                          Object.assign(state,{url:count?'/layout-video.mp4':'',sourceId:count?'source-test':null,name:count?'sample.mp4':'',duration:count?15:0,start:0,end:count?2:0});
+                          const preview=document.querySelector('#uploadPreview');
+                          preview.hidden=!count;
+                          if(count) preview.src='/layout-video.mp4';
+                          document.querySelector('#uploadPlaceholder').hidden=!!count;
+                          document.querySelector('#uploadVideo').classList.toggle('has-video',!!count);
                           state.materials=Array.from({length:count},(_,i)=>({id:`image-${i}`,key:`key-${i}`,name:`reference-${i}.png`,url}));
                           renderMaterials();update();
                         }''', {'count':count,'url':IMAGE})
                         result = frame.evaluate('''()=>{
                           const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
-                          return {left:rect('.guide'),preview:rect('.workspace'),queue:rect('#queuePanel'),
+                          const bounds=rect('.guide');
+                          const clipped=[...document.querySelectorAll('.guide #uploadVideo,.guide #filename,.guide #addMaterials,.guide #sourceReference button,.guide #materialSlots .material-card,.guide #materialSlots img,.guide #materialSlots button,.guide #supplement,.guide #generate,.guide #lightweightPromptOpen')].filter(el=>el.getClientRects().length).filter(el=>{
+                            const r=el.getBoundingClientRect(), parent=el.closest('.material-card')||el.closest('.guide-scroll,.promptarea'), p=parent.getBoundingClientRect();
+                            return r.width<1||r.height<12||r.left<bounds.x-1||r.right>bounds.right+1||r.top<bounds.y-1||r.bottom>bounds.bottom+1||r.left<p.left-1||r.right>p.right+1||r.top<p.top-1||r.bottom>p.bottom+1;
+                          }).map(el=>({id:el.id||el.className||el.tagName,height:el.getBoundingClientRect().height}));
+                          const scroll=[...document.querySelectorAll('.guide,.guide-scroll,.reference-assets,.assetscontent,#materialSlots,.promptarea,#materialEditor')].filter(el=>el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1).map(el=>({id:el.id||el.className,h:el.clientHeight,sh:el.scrollHeight,w:el.clientWidth,sw:el.scrollWidth}));
+                          return {clipped,scroll,left:rect('.guide'),preview:rect('.workspace'),queue:rect('#queuePanel'),
                             prompt:rect('#supplement'),button:rect('#generate'),
                             reference:rect('.guide-scroll'),editor:rect('.promptarea'),
                             pageOverflow:document.documentElement.scrollWidth>innerWidth,
@@ -82,6 +95,11 @@ def test_three_column_layout():
                         case={'embedded':embedded,'width':width,'height':height,'images':count,**result}
                         evidence.append(case)
                         assert not result['pageOverflow'] and not result['folded'] and not result['toggle'], case
+                        assert not result['clipped'] and not result['scroll'], case
+                        assert frame.locator('#length').count()==0
+                        assert frame.locator('#rangeHint').count()==0
+                        assert frame.locator('#materialSlots .material-card').count()==count
+                        assert frame.locator('.guide-scroll').evaluate('el=>{el.scrollTop=100;return el.scrollTop}')==0
                         for name in ('prompt','button'):
                             box=result[name]
                             assert box['height']>=20 and box['y']>=0 and box['bottom']<=height+1, case
@@ -91,14 +109,8 @@ def test_three_column_layout():
                             expect(frame.locator('#queuePanel')).to_be_visible()
                             assert result['left']['right']<result['preview']['x']<result['preview']['right']<result['queue']['x'], case
                             assert abs(result['left']['bottom']-result['queue']['bottom'])<=1, case
-                        if count==9:
-                            frame.locator('#addMaterials').scroll_into_view_if_needed()
-                            expect(frame.locator('#addMaterials')).to_be_in_viewport()
-                            frame.locator('[data-material-reference="key-8"]').scroll_into_view_if_needed()
-                            expect(frame.locator('[data-material-reference="key-8"]')).to_be_in_viewport()
-                            expect(frame.locator('#generate')).to_be_in_viewport()
-                        if count==1 and width in (390,1280,1920):
-                            page.screenshot(path=str(OUT / f'three-column-{width}-{height}-{embedded}.png'))
+                        if count in (1,9) and width in (390,1280,1440,1920):
+                            page.screenshot(path=str(OUT / f'full-sidebar-{width}-{height}-{embedded}-{count}.png'))
                     if width<=700:
                         frame.locator('[data-clone-mobile-target="workspace"]').click()
                         expect(frame.locator('.workspace')).to_be_visible()
@@ -122,7 +134,7 @@ def test_three_column_layout():
             assert not errors, errors
             browser.close()
         (OUT / 'layout-validation.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2),encoding='utf-8')
-        print(f'{len(evidence)} 组独立/嵌入页面尺寸和图片组合通过；三列、素材滚动与手机导航通过')
+        print(f'{len(evidence)} 组独立/嵌入页面尺寸和图片组合通过；三列、左栏无滚动/无裁切与手机导航通过')
     finally:
         server.shutdown()
 

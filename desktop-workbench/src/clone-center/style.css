@@ -2008,34 +2008,58 @@ html:not(.is-embedded) .layout,
   border-left: 1px solid var(--line);
 }
 .guide > .guide-scroll {
-  display: block;
-  flex: 1 1 50%;
+  display: flex;
+  flex-direction: column;
+  flex: 1.4 1 0;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: clip;
 }
-.guide .step { padding: 12px 14px; }
-.guide .stephead { margin-bottom: 8px; }
-.guide .range-step { padding-block: 8px; }
-.range-step .stephead,
-.range-step > p { display: none; }
-.range-step .selection { margin: 0 0 3px; }
-.range-step .selection strong { font-size: 14px; }
-.reference-assets .assetscontent { padding: 12px 14px; overflow: visible; }
+.guide .step { padding: 10px 12px; }
+.guide .video-reference {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 clamp(90px, 18dvh, 156px);
+  min-height: 72px;
+}
+.video-reference .stephead { flex: none; min-height: 20px; margin-bottom: 6px; justify-content: space-between; }
+.video-reference .upload { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.video-reference .upload video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.video-reference .filename { flex: none; margin: 5px 0 0; line-height: 16px; }
+.guide[data-dense-materials="true"] .video-reference { flex-basis: clamp(72px, 12dvh, 112px); }
+#sourceReference .material-card { border: 0; background: transparent; }
+#sourceReference .material-reference { padding: 2px 8px; width: auto; color: var(--green); }
+.reference-assets { display: flex; flex: 1; min-height: 0; }
+.reference-assets .assetscontent { flex: 1; padding: 10px 12px; overflow: clip; }
+.reference-assets .assetscontent > p { display: none; }
+.reference-assets .assethead { flex: none; min-height: 18px; }
+.reference-assets #addMaterials { flex: none; margin-top: 6px; padding: 6px; }
 .reference-assets .material-slots {
-  flex: none;
+  flex: 1;
   min-height: 0;
   max-height: none;
-  overflow: visible;
+  grid-template-columns: repeat(var(--material-columns, 1), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--material-rows, 1), minmax(0, 1fr));
+  align-content: stretch;
+  gap: 6px;
+  margin: 6px 0 0;
+  overflow: clip;
 }
-.reference-assets .material-slots:empty { margin: 0; }
-.reference-assets .material-card img { height: 76px; }
-.reference-assets #addMaterials { flex: none; }
+.reference-assets .material-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) 22px;
+  min-height: 0;
+}
+.reference-assets .material-card img { grid-column: 1 / -1; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
+.reference-assets .material-reference { padding: 2px 3px; text-align: left; }
+.reference-assets .material-actions { padding: 2px; align-items: center; gap: 2px; }
+.reference-assets .material-actions button { width: 18px; height: 18px; padding: 0; line-height: 16px; }
+.material-empty { align-self: center; grid-column: 1 / -1; text-align: center; font-size: 10px; }
 .guide > .promptarea {
   display: flex;
   flex-direction: column;
-  flex: 0 1 48%;
-  min-height: 220px;
+  flex: 1 1 0;
+  min-height: 0;
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -2045,13 +2069,14 @@ html:not(.is-embedded) .layout,
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 12px 14px 0;
+  padding: 10px 12px 0;
   border: 0;
 }
-.promptarea .material-prompt-wrap { flex: 1; min-height: 64px; }
+.promptarea .material-prompt-wrap { flex: 1; min-height: 32px; }
 .promptarea #supplement { width: 100%; height: 100%; resize: none; }
 .promptarea .supplement-field > :not(.material-prompt-wrap) { flex-shrink: 0; }
-.promptarea #supplementState { display: none; }
+.promptarea #supplementState,
+.promptarea p:empty { display: none; }
 .promptarea .clone-generation-notice { margin-bottom: 0; }
 .promptarea > .workspacefoot {
   flex: none;
@@ -2059,10 +2084,10 @@ html:not(.is-embedded) .layout,
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  padding: 10px 14px 12px;
+  padding: 8px 12px 10px;
   border: 0;
 }
-.promptarea #generate { width: 100%; padding: 11px 14px; }
+.promptarea #generate { width: 100%; padding: 10px 12px; }
 .workspace .editor { display: flex; }
 .workspace .videoarea { flex: 1; min-width: 0; }
 .workspace .generation-parameters { left: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: calc(100% - 64px); overflow: auto; }
@@ -2096,19 +2121,31 @@ html:not(.is-embedded) .layout,
 @media (max-width: 700px) {
   .layout > .guide { display: none; }
   .workspace #assetsToggle { display: inline-flex; }
-  .guide > .guide-scroll { flex-basis: 48%; }
-  .guide > .promptarea { flex-basis: 52%; }
 }
-@media (max-height: 600px) {
-  .guide > .promptarea { min-height: 180px; flex-basis: 55%; }
-  .promptarea > .supplement-field { padding: 8px 10px 0; }
+@media (max-height: 650px) {
+  .guide > .panelhead { min-height: 34px; padding: 7px 10px; }
+  .guide > .guide-scroll { flex-grow: 1.7; }
+  .guide .video-reference { flex-basis: 64px; min-height: 64px; padding: 6px 10px; }
+  .guide[data-dense-materials="true"] .video-reference { flex-basis: 64px; }
+  .video-reference .stephead { min-height: 16px; margin-bottom: 3px; }
+  .video-reference .filename { line-height: 12px; margin-top: 3px; }
+  .video-reference .upload { padding: 2px; }
+  .video-reference .upload b { margin: 0; }
+  .video-reference .upload small { display: none; }
+  .reference-assets .assetscontent { padding: 4px 10px; }
+  .reference-assets .assethead { min-height: 14px; }
+  .reference-assets #addMaterials { padding: 3px; margin-top: 3px; }
+  .reference-assets .material-slots { gap: 3px; margin-top: 3px; }
+  .reference-assets .material-card { grid-template-rows: minmax(0, 1fr) 18px; }
+  .reference-assets .material-actions { gap: 1px; padding: 1px; }
+  .reference-assets .material-actions button { width: 16px; height: 16px; line-height: 14px; }
+  .promptarea > .supplement-field { padding: 6px 10px 0; }
   .promptarea .supplement-field > small,
   .promptarea .clone-generation-notice { display: none; }
-  .promptarea .material-prompt-wrap { min-height: 40px; }
-  .promptarea > .workspacefoot { padding: 6px 10px 8px; }
-  .promptarea #generate { padding: 8px 12px; }
-}
-@media (max-height: 380px) {
-  .guide > .promptarea { min-height: 140px; }
-  .guide > .panelhead { min-height: 32px; padding: 6px 10px; }
+  .promptarea .supplement-field > label { margin-bottom: 4px; }
+  .promptarea .material-prompt-wrap { min-height: 28px; }
+  .promptarea #lightweightPromptPreview { margin-top: 2px; }
+  .promptarea #lightweightPromptOpen { padding: 2px; line-height: 1.2; }
+  .promptarea > .workspacefoot { padding: 5px 10px 7px; gap: 3px; }
+  .promptarea #generate { padding: 6px 10px; }
 }

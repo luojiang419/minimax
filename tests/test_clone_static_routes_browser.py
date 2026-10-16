@@ -114,7 +114,13 @@ def test_clone_initialization_through_production_routes():
                     frame.locator('#addMaterials').click()
                 chooser.value.set_files(str(ROOT / 'prototypes/clone-center/assets/reference-example.jpg'))
                 expect(frame.locator('.material-card')).to_have_count(2)
+                expect(frame.locator('#materialSlots .material-card')).to_have_count(1)
+                expect(frame.locator('#sourceReference .material-reference')).to_be_in_viewport(ratio=1)
+                for control in frame.locator('#materialSlots img, #materialSlots button').all():
+                    expect(control).to_be_in_viewport(ratio=1)
                 expect(frame.locator('#generate')).to_be_disabled()
+                frame.locator('#sourceReference .material-reference').click()
+                expect(frame.locator('#supplement')).to_have_value('<Video 1> ')
                 frame.locator('#supplement').fill('@')
                 expect(frame.locator('.mention-menu.open [role="option"]')).to_have_count(2)
                 frame.locator('.mention-menu [role="option"]').filter(has_text='P1').click()

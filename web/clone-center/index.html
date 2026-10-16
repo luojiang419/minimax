@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.124-clone-three-column" />
+    <link rel="stylesheet" href="style.css?v=0.4.124-clone-full-sidebar" />
   </head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -36,9 +36,9 @@
             </select></label>
             <small id="goalHint">原视频提供动作，人物图提供新身份与服装。</small>
           </section>
-          <section class="step">
+          <section class="step video-reference">
             <div class="stephead">
-              <span class="num">1</span><strong>添加参考视频</strong>
+              <strong>参考视频</strong><div id="sourceReference"></div>
             </div>
             <button class="upload" id="uploadVideo">
               <span id="uploadPlaceholder"><b>选择本地视频</b><small>或拖入 MP4 / WebM 视频</small></span>
@@ -49,16 +49,6 @@
             <button id="peopleMode" class="wide legacy-clone-control" disabled>
               选择单人 / 多人
             </button>
-          </section>
-          <section class="step range-step">
-            <div class="stephead">
-              <span class="num">2</span><strong>选取复刻区间</strong>
-            </div>
-            <p>拖动视频下方 I / O 手柄，保留想要的动作。</p>
-            <div class="selection">
-              <span>选中时长</span><strong id="length">0.0 s</strong>
-            </div>
-            <small id="rangeHint">H3参考视频要求 2–15 秒</small>
           </section>
           <section class="step legacy-clone-control">
             <div class="stephead">
@@ -117,7 +107,6 @@
                   <strong>参考图片</strong
                   ><span id="assetCount" class="muted">0 位人物</span>
                 </div>
-                <p class="muted">统一添加素材，用 @ 指定用途，无需分类。</p>
                 <button id="addMaterials" type="button" class="wide">添加参考图片</button>
                 <div id="materialSlots" class="material-slots"></div>
                 <input id="materialFiles" type="file" accept="image/*" multiple hidden />
@@ -508,6 +497,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.124-clone-three-column"></script>
+    <script type="module" src="app.js?v=0.4.124-clone-full-sidebar"></script>
   </body>
 </html>

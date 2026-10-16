@@ -8,9 +8,25 @@ import time
 import urllib.request
 from pathlib import Path
 
+import psutil
+
 from app.service_endpoints import bind_available, owned_listener, select_comfy_port
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def stop_test_server(process):
+    # Windows venv 启动器可能创建实际 Python 子进程，清理本次启动的完整进程树。
+    if process.poll() is None:
+        children = psutil.Process(process.pid).children(recursive=True)
+        for child in reversed(children):
+            try:
+                child.terminate()
+            except psutil.NoSuchProcess:
+                pass
+        psutil.wait_procs(children, timeout=10)
+        process.terminate()
+    process.wait(timeout=10)
 
 
 def test_conflicting_listener_is_preserved_and_new_socket_is_reserved():
@@ -37,7 +53,7 @@ def test_comfy_skips_foreign_listener_and_leaves_remote_port_unchanged():
         assert select_comfy_port(ROOT, "192.0.2.1", port) == port
 
 
-def test_real_web_starts_with_both_preferred_ports_occupied(tmp_path):
+def test_real_web_avoids_conflicts_and_restores_preferred_ports_after_restart(tmp_path):
     with bind_available("0.0.0.0", 0) as web, bind_available("0.0.0.0", 0) as comfy:
         web_port, comfy_port = web.getsockname()[1], comfy.getsockname()[1]
         endpoint_path = tmp_path / "endpoints.json"
@@ -74,5 +90,30 @@ def test_real_web_starts_with_both_preferred_ports_occupied(tmp_path):
                     with urllib.request.urlopen(f"http://127.0.0.1:{endpoints['web_port']}{path}", timeout=5) as response:
                         assert response.status == 200
             finally:
-                process.terminate()
-                process.wait(timeout=10)
+                stop_test_server(process)
+
+    # 释放占用并完整重启；保留第一次生成的运行地址文件，证明临时端口不会成为固定配置。
+    log_path = tmp_path / "restarted.log"
+    with log_path.open("w", encoding="utf-8") as log:
+        process = subprocess.Popen([sys.executable, "-m", "app.server"], cwd=ROOT, env=env,
+                                   stdout=log, stderr=subprocess.STDOUT,
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                assert process.poll() is None, log_path.read_text(encoding="utf-8")
+                endpoints = json.loads(endpoint_path.read_text(encoding="utf-8"))
+                if endpoints.get("pid") in [process.pid, *[child.pid for child in psutil.Process(process.pid).children(recursive=True)]]:
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{endpoints['web_port']}/api/node-info", timeout=1) as response:
+                            assert json.load(response)["api"] == "minimax-compute-node"
+                        break
+                    except OSError:
+                        pass
+                time.sleep(0.1)
+            else:
+                raise AssertionError(log_path.read_text(encoding="utf-8"))
+            assert endpoints["web_port"] == web_port
+            assert endpoints["comfy_port"] == comfy_port
+        finally:
+            stop_test_server(process)

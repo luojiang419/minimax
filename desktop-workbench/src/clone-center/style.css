@@ -1524,6 +1524,8 @@ pre {
 .assetsarea > .workspacefoot .primary {
   width: 100%;
 }
+#generateHint { margin: 0; line-height: 1.5; }
+#completePerson { padding: 5px; font-size: 11px; }
 @media (min-width: 1101px) {
   .videoarea {
     display: flex;

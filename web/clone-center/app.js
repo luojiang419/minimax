@@ -359,8 +359,7 @@ function stopProcessing() {
 }
 function invalidate() {
   state.editingJobId = null;
-  $("supplement").value = "";
-  $("supplementTarget").value = "all";
+  // 同一视频调整区间或处理参数时保留需求草稿；换视频由 loadVideo 清空。
   stopProcessing();
   state.depthId = null;
   invalidateRegion(true);
@@ -494,6 +493,27 @@ function update() {
     !state.busy;
   $("generate").disabled = !ready;
   $("generate").textContent = state.editingJobId ? "重新生成" : lightweight ? "开始轻量克隆" : sourceReference ? "生成自由参考视频" : "开始替换人物";
+  const missingPerson = state.people.findIndex(person => !person.images.length);
+  let reason = '';
+  if (!ready) {
+    if (!state.duration || !state.sourceId) reason = '请先导入参考视频并等待上传完成。';
+    else if (!validRange()) reason = '请选择 2–15 秒的视频区间。';
+    else if (state.busy) reason = '正在处理参考素材，请稍候。';
+    else if (!state.mode) reason = '请选择单人或多人。';
+    else if (missingPerson >= 0) reason = `人物 ${missingPerson + 1} 尚未添加参考图；只替换一位时可将人数改为 1。`;
+    else if (!allImages) reason = state.people.length ? '人物参考图正在上传，请稍候。' : '请先解析视频人数并添加人物参考图。';
+    else if (region && cloud) reason = '演员区域替换需要使用本地引擎。';
+    else if (region && (state.mode !== 'single' || state.people.length !== 1)) reason = '演员区域替换请选择单人模式。';
+    else if (!referenceReady()) reason = region ? '请准备演员遮罩，并检查确认预览。' : '请先提取当前区间的深度视频。';
+    else if (state.mode !== 'single' && !state.analyzed && !lightweight) reason = '请先解析视频人数。';
+    else if (cloudDepthSelected() && personImageCount > 8) reason = '云端深度参考最多支持 8 张人物图。';
+    else if (cloudDepthSelected()) reason = '请配置背景图片与场景说明。';
+  }
+  $('generateHint').textContent = reason;
+  $('generateHint').hidden = !reason;
+  $('generate').title = reason;
+  $('completePerson').hidden = ready || missingPerson < 0;
+  $('completePerson').textContent = `配置人物 ${missingPerson + 1} 参考图`;
   renderSupplementTargets();
   const supplement = $("supplement").value.trim();
   $("supplementState").textContent = supplement
@@ -553,7 +573,7 @@ function renderPeople() {
   visiblePerson = Math.min(visiblePerson, Math.max(0, state.people.length - 1));
   $('personPicker').hidden = state.people.length < 2;
   $('activePerson').replaceChildren(...state.people.map((person, index) =>
-    new Option(`人物 ${index + 1} · ${person.images.length} 张图`, String(index))));
+    new Option(`人物 ${index + 1} · ${person.images.length ? `${person.images.length} 张图` : '缺少参考图'}`, String(index))));
   $('activePerson').value = String(visiblePerson);
   if (!state.people.length) {
     $("slots").innerHTML =
@@ -602,6 +622,14 @@ function renderPeople() {
 $('activePerson').onchange = () => {
   visiblePerson = Number($('activePerson').value);
   renderPeople();
+};
+$('completePerson').onclick = () => {
+  const index = state.people.findIndex(person => !person.images.length);
+  if (index < 0) return;
+  visiblePerson = index;
+  setAssetView(true);
+  renderPeople();
+  $('slots').querySelector(`[data-upload="${index}"]`)?.focus();
 };
 function setAssetView(assets) {
   document.body.dataset.cloneAssetView = assets ? 'assets' : 'video';
@@ -1644,6 +1672,7 @@ $("generate").onclick = async () => {
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;
   const p = payload();
+  const submittedDraft = JSON.stringify(p);
   try {
     let task;
     if (generationEngine === 'local') task = await post('/tasks/generate', p);
@@ -1667,8 +1696,8 @@ $("generate").onclick = async () => {
     toast(editingJobId ? "重新生成任务已提交" : "复刻任务已提交，可继续添加任务");
     if (sourceToken === state.sourceToken && editingJobId === state.editingJobId)
       state.editingJobId = null;
-    // 等待请求期间新输入的草稿属于下一次，不能被旧响应清空。
-    if (sourceToken === state.sourceToken && JSON.stringify(payload().supplement) === JSON.stringify(p.supplement)) {
+    // 等待期间修改了文字、区间或素材的草稿属于下一次，不能被旧响应清空。
+    if (sourceToken === state.sourceToken && JSON.stringify(payload()) === submittedDraft) {
       $("supplement").value = "";
       $("supplementTarget").value = "all";
     }

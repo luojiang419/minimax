@@ -843,7 +843,7 @@ test("提交防重、成功清空及失败保留补充草稿", async () => {
   assert.equal(ui.elements.get("supplement").value, "失败时保留");
 });
 
-test("旧请求完成不清除新草稿，切换区间清空旧需求", async () => {
+test("旧请求完成不清除新草稿，同视频参数失效保留需求，换视频清空", async () => {
   const ui = boot();
   await new Promise(setImmediate);
   ui.elements.get("supplement").value = "旧需求";
@@ -858,5 +858,48 @@ test("旧请求完成不清除新草稿，切换区间清空旧需求", async ()
   await pending;
   assert.equal(ui.elements.get("supplement").value, "新的草稿");
   vm.runInContext("invalidate()", ui.context);
+  assert.equal(ui.elements.get("supplement").value, "新的草稿");
+  vm.runInContext("loadVideo('next.mp4', '下一条视频')", ui.context);
   assert.equal(ui.elements.get("supplement").value, "");
+});
+
+test('轻量多人缺图可直接定位，补齐或修正为一人后可提交且保留区间草稿', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',mode:'multi',duration:6,start:0,end:6,people:[{position:'左侧',images:[{id:'first'}]},{position:'右侧',images:[]}]});renderPeople();update()", ui.context);
+  assert.equal(ui.elements.get('generate').disabled, true);
+  assert.match(ui.elements.get('generateHint').textContent, /人物 2 尚未添加参考图/);
+  assert.equal(ui.elements.get('completePerson').hidden, false);
+  ui.elements.get('completePerson').onclick();
+  assert.equal(ui.elements.get('activePerson').value, '1');
+  ui.elements.get('supplement').value = '保留原片背景';
+  ui.elements.get('supplementTarget').value = 'subject:1:1';
+  vm.runInContext("setRange('out', 5)", ui.context);
+  assert.equal(ui.elements.get('supplement').value, '保留原片背景');
+  assert.equal(ui.elements.get('supplementTarget').value, 'subject:1:1');
+  assert.equal(vm.runInContext('state.people.length', ui.context), 2);
+  vm.runInContext("state.people[1].images=[{id:'second'}];renderPeople();update()", ui.context);
+  assert.equal(ui.elements.get('generate').disabled, false);
+  assert.equal(ui.elements.get('generateHint').hidden, true);
+  assert.equal(ui.elements.get('completePerson').hidden, true);
+  vm.runInContext("state.people[1].images=[];update()", ui.context);
+  ui.elements.get('personCount').value = '1';
+  ui.elements.get('personCount').onchange();
+  assert.equal(ui.elements.get('generate').disabled, false);
+  assert.equal(vm.runInContext('payload().supplement.text', ui.context), '保留原片背景');
+});
+
+test('提交等待期间调整视频区间，旧响应不能清空保留的提示词', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',mode:'single',duration:6,start:0,end:6,people:[{position:'中间',images:[{id:'person'}]}]});update()", ui.context);
+  ui.elements.get('supplement').value = '保留背景';
+  let resolveRequest;
+  ui.context.fetch = () => new Promise(resolve => { resolveRequest = resolve; });
+  const pending = ui.elements.get('generate').onclick();
+  vm.runInContext("setRange('out', 5)", ui.context);
+  ui.context.fetch = async () => ({ok:true,json:async () => ({items:[],paused:false})});
+  resolveRequest({ok:true,json:async () => ({id:'old-submission'})});
+  await pending;
+  assert.equal(ui.elements.get('supplement').value, '保留背景');
 });

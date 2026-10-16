@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=20261014-sampling-eta" />
+    <link rel="stylesheet" href="style.css?v=20261016-prompt-draft" />
   </head>
   <body data-clone-mobile-view="flow">
     <header class="titlebar" hidden>
@@ -311,6 +311,8 @@
               </div>
               <div class="workspacefoot">
                 <button id="useRecommended" class="quiet" type="button" hidden>改用人物替换</button>
+                <p id="generateHint" class="error" role="status" hidden></p>
+                <button id="completePerson" class="quiet" type="button" hidden>配置缺图人物</button>
                 <button id="generate" class="primary" disabled>开始替换人物</button>
               </div>
             </div>
@@ -509,6 +511,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=20261014-sampling-eta"></script>
+    <script type="module" src="app.js?v=20261016-prompt-draft"></script>
   </body>
 </html>

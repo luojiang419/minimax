@@ -644,6 +644,8 @@ async function compileMaterialDraft() {
     const result = await post('/compile-prompt', request);
     if (fingerprint !== JSON.stringify(materialRequest())) throw Error('需求、素材或区间已变化，请重新提交');
     if (result.optimizer?.warning) throw Error(result.optimizer.warning);
+    if (!['assistant','template'].includes(result.optimizer?.source))
+      throw Error('提示词服务版本不兼容，请更新服务后重试；未提交原始提示词');
     validateReferences(result.prompt, 'references', materialEntries());
     state.compiledMaterialDraft = result.optimizer?.warning ? null : {fingerprint,result};
     $('lightweightPromptText').value = result.prompt;

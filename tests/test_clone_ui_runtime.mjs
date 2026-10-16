@@ -1049,6 +1049,20 @@ test('优化期间编辑需求拒绝旧结果，不提交或覆盖当前草稿',
   assert.match(ui.elements.get('toast').textContent, /已变化/);
 });
 
+test('旧服务原文直通不能冒充新模板或助手优化结果提交',async()=> {
+  const ui=boot({},new Map(),true);
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6})",ui.context);
+  ui.elements.get('supplement').value='原需求';
+  ui.elements.get('supplement').oninput();
+  let calls=0;
+  ui.context.fetch=async()=>{calls++;return {ok:true,json:async()=>({prompt:'原需求',optimizer:{source:'passthrough'}})};};
+  await ui.elements.get('generate').onclick();
+  assert.equal(calls,1);
+  assert.match(ui.elements.get('toast').textContent,/版本不兼容/);
+  assert.equal(ui.elements.get('supplement').value,'原需求');
+});
+
 test('新协议无人物字段，旧安装版桥接保持统一素材顺序与手动提示词', async () => {
   const ui = boot({}, new Map(), true);
   await new Promise(setImmediate);

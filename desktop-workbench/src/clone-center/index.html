@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.124-workbench-vram-guard" />
+    <link rel="stylesheet" href="style.css?v=0.4.124-clone-three-column" />
   </head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -23,10 +23,10 @@
         </div>
         <span id="cloudPoints" class="badge" hidden title="优云智算 H3 当前可用积分">优云智算积分 --</span>
       </div>
-      <div id="cloneLayout" class="layout queue-collapsed">
-        <aside class="panel guide">
+      <div id="cloneLayout" class="layout">
+        <aside id="assetsPanel" class="panel guide assetsarea" aria-label="参考素材与提示词">
           <div class="panelhead">
-            <strong>创作流程</strong><span class="muted">01 — 03</span>
+            <strong>参考素材</strong><span class="muted">视频 / 图片</span>
           </div>
           <div class="guide-scroll">
           <section class="step goal-step legacy-clone-control">
@@ -50,7 +50,7 @@
               选择单人 / 多人
             </button>
           </section>
-          <section class="step">
+          <section class="step range-step">
             <div class="stephead">
               <span class="num">2</span><strong>选取复刻区间</strong>
             </div>
@@ -111,14 +111,63 @@
               解析视频人数
             </button>
           </section>
-          <section class="step">
-            <div class="stephead">
-              <span class="num">3</span><strong>素材与需求</strong>
-            </div>
-            <p>参考图统一添加到素材列表。在提示词中输入 @ 选择视频或图片，直接说明使用方式与生成需求。</p>
-            <small>配置 AI 助手时自动优化；未配置时使用默认克隆模板；助手失败时提示错误。</small>
-          </section>
+            <section class="reference-assets" aria-label="参考图片">
+              <div class="assetscontent">
+                <div class="assethead">
+                  <strong>参考图片</strong
+                  ><span id="assetCount" class="muted">0 位人物</span>
+                </div>
+                <p class="muted">统一添加素材，用 @ 指定用途，无需分类。</p>
+                <button id="addMaterials" type="button" class="wide">添加参考图片</button>
+                <div id="materialSlots" class="material-slots"></div>
+                <input id="materialFiles" type="file" accept="image/*" multiple hidden />
+                <div class="assettools legacy-clone-control">
+                <div id="peopleTools" class="peopletools" hidden>
+                  <label
+                    >修正人数
+                    <select id="personCount">
+                      <option>1</option>
+                      <option selected>2</option>
+                      <option>3</option>
+                      <option>4</option>
+                      <option>5</option>
+                      <option>6</option>
+                      <option>7</option>
+                      <option>8</option>
+                      <option>9</option>
+                    </select></label
+                  >
+                </div>
+                <label id="personPicker" hidden>当前人物<select id="activePerson" aria-label="当前配置人物"></select></label>
+                </div>
+                <div id="slots" class="legacy-clone-control">
+                  <div class="slotempty">
+                    <strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span>
+                  </div>
+                </div>
+                <button id="cloudSceneOpen" class="wide" type="button" hidden>配置背景场景</button>
+
+              </div>
+            </section>
           </div>
+          <section class="promptarea" aria-label="提示词与生成">
+                  <div id="materialEditor" class="supplement-field">
+                    <label for="supplement">提示词</label>
+                    <select id="supplementTarget" class="legacy-clone-control" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
+                    <div class="material-prompt-wrap"><textarea id="supplement" class="work-prompt" rows="6" maxlength="7000" aria-label="生成需求" placeholder="输入 @ 选择素材，例如：将 <Video 1> 中的鸭子替换为 <Picture 1> 的外观，保持原片动作和镜头。"></textarea><div id="materialMentionMenu" class="mention-menu" role="listbox" aria-label="引用素材"></div></div>
+                    <small>输入 @ 选择素材，再描述它们的用途和生成需求。</small>
+                    <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
+                    <p id="materialOptimizerState" class="muted" role="status"></p>
+                    <p class="muted clone-generation-notice">整幅生成，不使用对象蒙板或局部拼接；字幕与背景仍可能被模型改动。</p>
+                    <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">预览最终提示词</button></div>
+                  </div>
+              <div class="workspacefoot">
+                <button id="useRecommended" class="quiet" type="button" hidden>改用人物替换</button>
+                <p id="generateHint" class="error" role="status" hidden></p>
+                <button id="completePerson" class="quiet" type="button" hidden>配置缺图人物</button>
+                <button id="generate" class="primary" disabled>开始替换人物</button>
+              </div>
+          </section>
           <button id="settingsOpen" class="wide settingslink legacy-clone-control">
             深度视频与模型设置
           </button>
@@ -134,10 +183,6 @@
             </div>
             <div class="workspace-meta">
               <span id="sourceMeta" class="muted">等待素材</span>
-              <button id="queueToggle" class="queue-toggle" type="button" aria-controls="queuePanel" aria-expanded="false" aria-label="展开生成任务">
-                <span class="queue-chevron" aria-hidden="true">❮</span>
-                <span>生成任务 <span id="queueCount" class="counter">0</span></span>
-              </button>
             </div>
           </div>
           <section id="generationParameters" class="generation-parameters" hidden aria-label="生成参数配置">
@@ -268,65 +313,11 @@
                 </div>
               </div>
             </div>
-            <div id="assetsPanel" class="assetsarea">
-              <div class="assetscontent">
-                <div class="assethead">
-                  <strong>参考素材</strong
-                  ><span id="assetCount" class="muted">0 位人物</span>
-                </div>
-                <p class="muted">统一添加素材，用 @ 指定用途，无需分类。</p>
-                <div id="materialSlots" class="material-slots"></div>
-                <button id="addMaterials" type="button" class="wide">添加参考图片</button>
-                <input id="materialFiles" type="file" accept="image/*" multiple hidden />
-                <div class="assettools legacy-clone-control">
-                <div id="peopleTools" class="peopletools" hidden>
-                  <label
-                    >修正人数
-                    <select id="personCount">
-                      <option>1</option>
-                      <option selected>2</option>
-                      <option>3</option>
-                      <option>4</option>
-                      <option>5</option>
-                      <option>6</option>
-                      <option>7</option>
-                      <option>8</option>
-                      <option>9</option>
-                    </select></label
-                  >
-                </div>
-                <label id="personPicker" hidden>当前人物<select id="activePerson" aria-label="当前配置人物"></select></label>
-                </div>
-                <div id="slots" class="legacy-clone-control">
-                  <div class="slotempty">
-                    <strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span>
-                  </div>
-                </div>
-                <button id="cloudSceneOpen" class="wide" type="button" hidden>配置背景场景</button>
-
-                  <div id="materialEditor" class="supplement-field">
-                    <label for="supplement">提示词</label>
-                    <select id="supplementTarget" class="legacy-clone-control" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
-                    <div class="material-prompt-wrap"><textarea id="supplement" class="work-prompt" rows="6" maxlength="7000" aria-label="生成需求" placeholder="输入 @ 选择素材，例如：将 <Video 1> 中的鸭子替换为 <Picture 1> 的外观，保持原片动作和镜头。"></textarea><div id="materialMentionMenu" class="mention-menu" role="listbox" aria-label="引用素材"></div></div>
-                    <small>输入 @ 选择素材，再描述它们的用途和生成需求。</small>
-                    <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
-                    <p id="materialOptimizerState" class="muted" role="status"></p>
-                    <p class="muted clone-generation-notice">整幅生成，不使用对象蒙板或局部拼接；字幕与背景仍可能被模型改动。</p>
-                    <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">预览最终提示词</button></div>
-                  </div>
-              </div>
-              <div class="workspacefoot">
-                <button id="useRecommended" class="quiet" type="button" hidden>改用人物替换</button>
-                <p id="generateHint" class="error" role="status" hidden></p>
-                <button id="completePerson" class="quiet" type="button" hidden>配置缺图人物</button>
-                <button id="generate" class="primary" disabled>开始替换人物</button>
-              </div>
-            </div>
           </div>
         </section>
-        <aside id="queuePanel" class="panel queuepanel" hidden>
+        <aside id="queuePanel" class="panel queuepanel" aria-label="生成任务">
           <div class="panelhead">
-            <strong>生成任务</strong>
+            <strong>生成任务 <span id="queueCount" class="counter">0</span></strong>
             <div class="queue-actions">
               <button id="pauseQueue" class="quiet">暂停队列</button>
               <button id="cleanupQueue" class="quiet cleanup-queue" type="button">清理异常</button>
@@ -357,11 +348,11 @@
       </a>
       <button class="clone-mobile-dock-item active" type="button" data-clone-mobile-target="flow" aria-pressed="true">
         <span class="clone-mobile-icon clone-mobile-flow" aria-hidden="true"></span>
-        <span>流程</span>
+        <span>素材</span>
       </button>
       <button class="clone-mobile-dock-item" type="button" data-clone-mobile-target="workspace" aria-pressed="false">
         <span class="clone-mobile-icon clone-mobile-workspace" aria-hidden="true"></span>
-        <span>编辑</span>
+        <span>预览</span>
       </button>
       <button class="clone-mobile-dock-item" type="button" data-clone-mobile-target="queue" aria-pressed="false">
         <span class="clone-mobile-icon clone-mobile-queue" aria-hidden="true"></span>
@@ -517,6 +508,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.124-workbench-vram-guard"></script>
+    <script type="module" src="app.js?v=0.4.124-clone-three-column"></script>
   </body>
 </html>

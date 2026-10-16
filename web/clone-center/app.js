@@ -14,6 +14,7 @@ function isCloneMobileLayout() {
 function setCloneMobileView(view, scroll = true) {
   if (!new Set(["flow", "workspace", "queue"]).has(view)) return;
   document.body.dataset.cloneMobileView = view;
+  $('assetsToggle').setAttribute('aria-expanded', String(view === 'flow'));
   cloneMobileViewButtons.forEach((button) => {
     const active = button.dataset.cloneMobileTarget === view;
     button.classList.toggle("active", active);
@@ -25,35 +26,10 @@ function setCloneMobileView(view, scroll = true) {
 cloneMobileViewButtons.forEach((button) => {
   button.addEventListener("click", () => {
     const view = button.dataset.cloneMobileTarget;
-    if (view === "queue") setQueueExpanded(true, true);
     setCloneMobileView(view);
   });
 });
 
-const QUEUE_PANEL_KEY = "clone-center.queue-panel.expanded.v1";
-function setQueueExpanded(expanded, persist = false) {
-  const wasExpanded = !$("queuePanel").hidden;
-  $("queuePanel").hidden = !expanded;
-  $("cloneLayout").classList.toggle("queue-collapsed", !expanded);
-  $("queueToggle").setAttribute("aria-expanded", String(expanded));
-  $("queueToggle").setAttribute("aria-label", expanded ? "收起生成任务" : "展开生成任务");
-  if (persist) {
-    savedQueueExpanded = expanded;
-    try { localStorage.setItem(QUEUE_PANEL_KEY, String(expanded)); } catch { /* 隐私模式仍可在当前页面操作 */ }
-  }
-  if (expanded && !wasExpanded && isCloneMobileLayout()) setCloneMobileView("queue");
-}
-let savedQueueExpanded = null;
-try {
-  const preference = localStorage.getItem(QUEUE_PANEL_KEY);
-  if (preference !== null) savedQueueExpanded = preference === "true";
-} catch { /* 无法持久化时仍按任务数量显示 */ }
-setQueueExpanded(savedQueueExpanded === true);
-$("queueToggle").onclick = () => {
-  const expanded = $("queueToggle").getAttribute("aria-expanded") !== "true";
-  setQueueExpanded(expanded, true);
-  if (!expanded && isCloneMobileLayout()) setCloneMobileView("workspace");
-};
 const video = $("video");
 const depthVideo = $("depthVideo");
 const resultVideo = $("resultVideo");
@@ -767,10 +743,9 @@ $('completePerson').onclick = () => {
   $('slots').querySelector(`[data-upload="${index}"]`)?.focus();
 };
 function setAssetView(assets) {
-  document.body.dataset.cloneAssetView = assets ? 'assets' : 'video';
-  $('assetsToggle').setAttribute('aria-expanded', String(assets));
+  if (isCloneMobileLayout()) setCloneMobileView(assets ? 'flow' : 'workspace');
 }
-$('assetsToggle').onclick = () => setAssetView($('assetsToggle').getAttribute('aria-expanded') !== 'true');
+$('assetsToggle').onclick = () => setAssetView(true);
 $('lightweightPromptOpen').onclick = async () => {
   try {
     if (state.materialWorkflow) await compileMaterialDraft();
@@ -1910,7 +1885,6 @@ function renderQueue() {
   const jobs = generationJobs();
   $("queueCount").textContent = jobs.length;
   $("mobileQueueCount").textContent = jobs.length;
-  if (jobs.length && savedQueueExpanded === null) setQueueExpanded(true);
   const signature = JSON.stringify(jobs.map((job) => [
     job.id, job.status, job.request, job.result?.video, job.result?.upscaled_video,
     job.upscaleStatus, job.upscaleError, job.supplement_plan,

@@ -129,7 +129,7 @@ def test_node_mode_browser():
                 assert page.locator('.platform-run-switch').is_visible()
                 assert page.locator('.titlebar').is_visible()
                 page.wait_for_function(f"document.querySelector('.clone-center-frame').src.startsWith('http://127.0.0.1:{port}/clone-center/')")
-                page.frame_locator('.clone-center-frame').locator('#queueToggle').wait_for()
+                page.frame_locator('.clone-center-frame').locator('#queuePanel').wait_for()
                 clone = page.frame_locator('.clone-center-frame')
                 assert clone.locator('#depthMode').input_value() == 'professional'
                 assert clone.locator('#personMask').is_enabled()

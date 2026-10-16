@@ -48,6 +48,7 @@ function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
   }
   const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map((m) => [m[1], element()]));
   for (const id of ['videoCompareSource', 'videoCompareResult']) elements.get(id).parentElement = element();
+  elements.get('queuePanel').hidden = false;
   const slots = elements.get('slots');
   const slotNodes = new Map();
   slots.querySelectorAll = (selector) => selector === '[data-image-slot]'
@@ -330,37 +331,29 @@ test("选中生成结果后空格键在页面任意非输入区域切换播放�
   assert.deepEqual(key(target), {prevented: 0, stopped: 0});
 });
 
-test("生成任务首次折叠，用户展开或收起后跨页面实例保留选择", async () => {
-  const storage = new Map();
-  const first = boot({}, storage);
-  await new Promise(setImmediate);
-  assert.equal(first.elements.get("queuePanel").hidden, true);
-  assert.equal(first.elements.get("cloneLayout").classList.contains("queue-collapsed"), true);
-  assert.equal(first.elements.get("queueToggle")["aria-expanded"], "false");
-  first.elements.get("queueToggle").onclick();
-  assert.equal(first.elements.get("queuePanel").hidden, false);
-  assert.equal(first.elements.get("cloneLayout").classList.contains("queue-collapsed"), false);
-  assert.equal(storage.get("clone-center.queue-panel.expanded.v1"), "true");
-  const second = boot({}, storage);
-  await new Promise(setImmediate);
-  assert.equal(second.elements.get("queuePanel").hidden, false);
-  second.elements.get("queueToggle").onclick();
-  assert.equal(storage.get("clone-center.queue-panel.expanded.v1"), "false");
-  const third = boot({}, storage);
-  assert.equal(third.elements.get("queuePanel").hidden, true);
+test("生成任务始终可用，忽略旧版折叠偏好", async () => {
+  for (const preference of [null, 'false', 'true']) {
+    const storage = new Map(preference === null ? [] : [['clone-center.queue-panel.expanded.v1', preference]]);
+    const ui = boot({}, storage);
+    await new Promise(setImmediate);
+    assert.equal(ui.elements.has('queueToggle'), false);
+    assert.equal(ui.elements.get('queuePanel').hidden, false);
+    ui.setTask({kind: 'generate', request: {people: [{}]}});
+    await vm.runInContext('poll()', ui.context);
+    assert.equal(ui.elements.get('queuePanel').hidden, false);
+    assert.equal(String(ui.elements.get('queueCount').textContent), '1');
+    assert.equal(storage.get('clone-center.queue-panel.expanded.v1') ?? null, preference);
+  }
 });
 
-test("本地 H3 有任务时自动展开，用户主动折叠后仍保留选择", async () => {
+test('手机从预览进入素材，任务轮询不改变当前分区', async () => {
   const ui = boot();
   await new Promise(setImmediate);
-  ui.setTask({kind: "generate", request: {people: [{}]}});
-  await vm.runInContext("poll()", ui.context);
-  assert.equal(ui.elements.get("queuePanel").hidden, false);
-  assert.equal(String(ui.elements.get("queueCount").textContent), "1");
-  ui.elements.get("queueToggle").onclick();
-  await vm.runInContext("poll()", ui.context);
-  assert.equal(ui.elements.get("queuePanel").hidden, true);
-  assert.equal(ui.storage.get("clone-center.queue-panel.expanded.v1"), "false");
+  vm.runInContext("window.matchMedia = () => ({matches:true}); setCloneMobileView('workspace', false);", ui.context);
+  ui.elements.get('assetsToggle').onclick();
+  assert.equal(vm.runInContext('document.body.dataset.cloneMobileView', ui.context), 'flow');
+  await vm.runInContext('poll()', ui.context);
+  assert.equal(vm.runInContext('document.body.dataset.cloneMobileView', ui.context), 'flow');
 });
 
 test("清理异常从独立接口移除异常任务并显示数量", async () => {

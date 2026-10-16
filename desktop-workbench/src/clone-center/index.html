@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.125-clone-full-sidebar" />
+    <link rel="stylesheet" href="style.css?v=0.4.125-clone-prompt-editor" />
   </head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -144,10 +144,8 @@
                     <label for="supplement">提示词</label>
                     <select id="supplementTarget" class="legacy-clone-control" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
                     <div class="material-prompt-wrap"><textarea id="supplement" class="work-prompt" rows="6" maxlength="7000" aria-label="生成需求" placeholder="输入 @ 选择素材，例如：将 <Video 1> 中的鸭子替换为 <Picture 1> 的外观，保持原片动作和镜头。"></textarea><div id="materialMentionMenu" class="mention-menu" role="listbox" aria-label="引用素材"></div></div>
-                    <small>输入 @ 选择素材，再描述它们的用途和生成需求。</small>
                     <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
                     <p id="materialOptimizerState" class="muted" role="status"></p>
-                    <p class="muted clone-generation-notice">整幅生成，不使用对象蒙板或局部拼接；字幕与背景仍可能被模型改动。</p>
                     <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">预览最终提示词</button></div>
                   </div>
               <div class="workspacefoot">

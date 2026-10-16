@@ -1522,7 +1522,6 @@ body[data-input-workflow="materials"] #completePerson { display: none !important
 .mention-copy { min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
 .mention-copy small { display: block; color: var(--muted); }
 #materialOptimizerState { font-size: 10px; line-height: 1.5; margin: 5px 0; }
-.clone-generation-notice { font-size: 10px; line-height: 1.5; margin: 5px 0; }
 body[data-input-workflow="materials"] .assetscontent #supplement { height: clamp(120px, 23dvh, 240px); resize: vertical; }
 @media (min-width: 1101px) {
   .videoarea {
@@ -2072,12 +2071,11 @@ html:not(.is-embedded) .layout,
   padding: 10px 12px 0;
   border: 0;
 }
-.promptarea .material-prompt-wrap { flex: 1; min-height: 32px; }
-.promptarea #supplement { width: 100%; height: 100%; resize: none; }
+.promptarea .material-prompt-wrap { display: flex; flex: 1; min-height: 32px; }
+.promptarea #supplement { flex: 1; width: 100%; min-height: 0; height: auto; resize: none; }
 .promptarea .supplement-field > :not(.material-prompt-wrap) { flex-shrink: 0; }
 .promptarea #supplementState,
 .promptarea p:empty { display: none; }
-.promptarea .clone-generation-notice { margin-bottom: 0; }
 .promptarea > .workspacefoot {
   flex: none;
   display: flex;
@@ -2140,8 +2138,7 @@ html:not(.is-embedded) .layout,
   .reference-assets .material-actions { gap: 1px; padding: 1px; }
   .reference-assets .material-actions button { width: 16px; height: 16px; line-height: 14px; }
   .promptarea > .supplement-field { padding: 6px 10px 0; }
-  .promptarea .supplement-field > small,
-  .promptarea .clone-generation-notice { display: none; }
+  .promptarea .supplement-field > small { display: none; }
   .promptarea .supplement-field > label { margin-bottom: 4px; }
   .promptarea .material-prompt-wrap { min-height: 28px; }
   .promptarea #lightweightPromptPreview { margin-top: 2px; }

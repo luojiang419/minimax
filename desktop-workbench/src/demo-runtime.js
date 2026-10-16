@@ -349,14 +349,14 @@ window.addEventListener('message', async event => {
   try {
     if (event.data.imageId) {
       if (!/^[a-f0-9]{32}$/.test(event.data.imageId)) throw new Error('来源图片 ID 无效');
-      if (assetPicker.frames.first_frame && !window.confirm('将用图片创作的结果替换当前视频首帧，其他视频描述与素材会保留。是否替换？')) return;
       const response = await fetch(`${API}/api/image-studio/images/${event.data.imageId}/file`);
       if (!response.ok) throw new Error('来源图片不可用');
       const file = new File([await response.blob()], `qwen-${event.data.imageId}.png`, {type:'image/png'});
-      assetPicker.setMode('keyframes');
-      assetPicker.addFiles([file],{mode:'keyframes',role:'first_frame'});
+      if (assetPicker.references.filter(item => !item.video && !item.audio).length >= 9) throw new Error('视频参考图片已满 9 张，请先移除部分参考图');
+      assetPicker.addFiles([file],{mode:'references'});
+      assetPicker.setMode('references');
       updateCompiledState(); saveDraft();
-      qs('.workbench-subtitle').textContent = '已带入图片创作首帧，请描述动态后点击生成视频';
+      qs('.workbench-subtitle').textContent = '已添加图片创作参考图，可继续添加素材并描述视频内容';
     }
     showPage('workbench');
   } catch (error) { notifyError(error); }

@@ -27,8 +27,8 @@
       <div class="output-column">
         <section class="panel preview-panel" aria-label="图片预览与操作">
           <div class="panel-title"><div><h2>画面预览</h2><span class="preview-subtitle">选择满意的画面，继续视频创作</span></div><span id="previewTag">等待创作</span></div>
-          <div class="preview-stage" id="previewStage"><div class="empty" id="empty"><div class="empty-art" aria-hidden="true">▧</div><h3>从一个画面开始</h3><p>写下你的想法，或用参考图延续灵感。<br>生成的图片可以直接用作视频首帧。</p></div><img id="preview" alt="生成的图片" hidden><button type="button" id="zoom" class="zoom" aria-label="放大查看图片" hidden>⛶</button></div>
-          <div class="preview-footer"><div class="image-meta" id="imageMeta">描述画面，也可以添加参考图片</div><div class="preview-actions"><button id="useReference" type="button" disabled>继续编辑</button><a id="download" class="button" aria-disabled="true">下载原图</a><button id="useVideo" class="handoff-button" type="button" disabled>用作视频首帧 <span aria-hidden="true">→</span></button></div></div>
+          <div class="preview-stage" id="previewStage"><div class="empty" id="empty"><div class="empty-art" aria-hidden="true">▧</div><h3>从一个画面开始</h3><p>写下你的想法，或用参考图延续灵感。<br>生成的图片可以直接用作视频参考图。</p></div><img id="preview" alt="生成的图片" hidden><button type="button" id="zoom" class="zoom" aria-label="放大查看图片" hidden>⛶</button></div>
+          <div class="preview-footer"><div class="image-meta" id="imageMeta">描述画面，也可以添加参考图片</div><div class="preview-actions"><button id="useReference" type="button" disabled>继续编辑</button><a id="download" class="button" aria-disabled="true">下载原图</a><button id="useVideo" class="handoff-button" type="button" disabled>用作视频参考图 <span aria-hidden="true">→</span></button></div></div>
           <div class="progress" id="progress" hidden><span id="progressText" role="status"></span><progress id="sampleProgress"></progress></div>
         </section>
         <section class="panel history-panel" aria-label="最近创作">
@@ -40,6 +40,6 @@
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
   <dialog id="imageDialog"><button id="closeDialog" type="button" aria-label="关闭图片预览">×</button><img id="largeImage" alt="生成图片原图"></dialog>
-  <script type="module" src="/assets/image-studio/app.js?v=20261017-references"></script>
+  <script type="module" src="/assets/image-studio/app.js?v=20261017-video-reference"></script>
 </body>
 </html>

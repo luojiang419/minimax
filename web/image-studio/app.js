@@ -83,7 +83,7 @@ function renderGallery() {
 const labels={queued:'等待 GPU',running:'生成中',completed:'已完成',failed:'失败'};
 function renderJobs() {
   $('jobCount').textContent=state.jobs.length;
-  $('jobs').replaceChildren(...state.jobs.slice(0,5).map(job=>{const item=document.createElement('button');item.type='button';item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||job.message;item.append(title,text);item.onclick=()=>{state.currentJob=job.id;saveDraft();if(job.images.length)selectImage(job.images.at(-1));renderProgress(job);};return item;}));
+  $('jobs').replaceChildren(...state.jobs.slice(0,5).map(job=>{const item=document.createElement('button');item.type='button';item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||(job.status==='completed'?'图片已完成，可用于视频创作':job.message);item.append(title,text);item.onclick=()=>{state.currentJob=job.id;saveDraft();if(job.images.length)selectImage(job.images.at(-1));renderProgress(job);};return item;}));
   const current=state.jobs.find(job=>job.id===state.currentJob);if(current)renderProgress(current);
 }
 function renderProgress(job) { const active=['queued','running'].includes(job.status);$('progress').hidden=!active;$('progressText').textContent=job.message;const bar=$('sampleProgress');if(job.phase==='sampling'&&job.sample_total>0&&Number.isFinite(job.sample_step)){bar.max=job.sample_total;bar.value=job.sample_step;}else bar.removeAttribute('value'); }

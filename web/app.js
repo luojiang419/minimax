@@ -2434,20 +2434,21 @@ if ("ResizeObserver" in window) {
 
 setMobileSection("create");
 setMode(activeMode);
-async function restoreImageStudioFrame() {
+async function restoreImageStudioReference() {
   const imageId = new URLSearchParams(location.search).get('image_id');
   if (!imageId) return;
   try {
     const response = await fetch(`/api/image-studio/images/${encodeURIComponent(imageId)}/file`);
     if (!response.ok) throw new Error('来源图片不存在或已丢失');
     const file = new File([await response.blob()], `qwen-${imageId}.png`, {type:'image/png'});
-    setMode('keyframes');
-    setFileInput(firstFrameInput, file);
+    if (referenceSlots.filter(slot => slot.file).length >= 9) throw new Error('视频参考图片已满 9 张，请先移除部分参考图');
+    setMode('references');
+    await addReferenceFiles([file]);
     setMobileSection('create');
-    showUploadMessage('已从图片创作带入首帧，请填写视频动态描述后点击生成。');
+    showUploadMessage('已从图片创作添加视频参考图，请填写视频描述后点击生成。');
     const url = new URL(location.href); url.searchParams.delete('image_id'); history.replaceState(null, '', url);
-  } catch (error) { showUploadMessage(`图片首帧带入失败：${error.message}`); }
+  } catch (error) { showUploadMessage(`图片参考图带入失败：${error.message}`); }
 }
-loadConfig().then(async () => { await restoreImageStudioFrame(); return refreshStatus(); });
+loadConfig().then(async () => { await restoreImageStudioReference(); return refreshStatus(); });
 startWorksPolling();
 startResourcePolling();

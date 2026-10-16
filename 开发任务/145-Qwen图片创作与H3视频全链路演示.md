@@ -2,10 +2,11 @@
 
 # Qwen 图片创作与 H3 视频全链路演示
 
-状态：本机可操作演示全部完成，代码与验收证据已本地提交。Qwen 使用 ComfyUI 0.37.0，H3 正式环境为 0.33.4，演示以隔离的 0.37.0 后端共用两套模型。
-下一步：用户在 7872 一体化工作台操作演示；正式发布需另行完成公共依赖快照与其他 H3 模式回归。
-TODO：本次演示无未完成项；正式发布不属于本次范围。
+状态：演示及追加的原 H3 后端加载验证均完成。原 H3 0.33.4 无法直接加载 Qwen 2.1 主模型和 VAE；隔离的 0.37.0 共用后端已完成图片与视频实测。
+下一步：正式集成应采用兼容 Qwen 2.1 的公共后端，完成其他 H3 模式回归，再按项目依赖发布流程打包；不能只增加模型路径或 GGUF 节点。
+TODO：本次演示和加载验证无未完成项；正式升级发布仍不属于本次范围。
 最近验证：26 个 Python 用例、6 个 Node 素材/引用回归通过；Ruff 及 JS 语法通过。真实文生图、参考图编辑、图片转 H3 视频均完成，首帧像素一致，视频为 H.264/AAC、512×512、24 FPS、56 帧（2.333 秒）。
+追加验证：2026-10-16 原 vendor/ComfyUI 0.33.4 + H3 Python（PyTorch 2.11.0+cu128）的实际 API 提交与逐组件 CPU 加载测试完成，结果见文末。
 Branch/Commit：`feat/qwen-image-creation`，功能提交 `86df8a6`；本文件完成状态由后续文档提交记录。
 GitHub：2026-10-16 同步标记已存在，本次仅本地提交，不推送。
 阻塞：无；当前是本机演示，不构建或发布正式升级包。
@@ -88,3 +89,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_image_studio_d
 ## 启动恢复验证
 
 停止脚本实际停止了本次演示的三个服务，随后启动脚本重新组装并启动成功；原 7860 监听 PID `173984` 前后相同。API 回读确认两条图片任务仍为 `completed`，视频任务仍为 `done` 且文件可用；共用后端 `8190` 的依赖检查通过。最终代码已重新载入 API，透明背景请求明确返回 422。浏览器重新加载后恢复两张图片、生成参数及正常连接状态。最终截图：`.tmp/image-studio-demo/workbench-preview.png`。
+
+## 追加：原 H3 后端直接加载验证
+
+2026-10-16 按用户要求，直接使用 `vendor/ComfyUI/main.py`（0.33.4）与 H3 的 `.venv/Scripts/python.exe`，在临时端口 8191 启动 CPU 验证实例。只通过额外模型路径引用 Qwen 原模型，输入、输出、用户目录和日志置于 `.tmp/qwen-on-h3-validation/`，未替换原后端源码或安装 Python 包。
+
+原样提交真实 Qwen 512×512、4 步最小工作流，HTTP 400：`missing_node_type`，首先报告 `UnetLoaderGGUF` 不存在。实际节点目录还缺少 `TextEncodeQwenImage21`、`QwenImage21Cache`；H3 的 `MiniMaxH3ImageToVideo` 节点存在。编码器和 VAE 文件名可枚举，不代表其架构已受支持。
+
+为排除“只是缺 GGUF 插件”，另启独立 CPU 进程：从原 Qwen 项目临时导入 GGUF 节点，gguf Python 包仅复制到测试专用目录；明确断言 `comfy.sd` 来自 H3 的 `vendor/ComfyUI`，不加载 Qwen 的 Comfy 核心，然后实际读取三份权重：
+
+| 组件 | 实际结果 |
+| --- | --- |
+| 主模型 `qwen-image-2.1-UC-Q6_K.gguf` | 加载失败：`ERROR: Could not detect model type`；原核心没有 `QwenImage21` 架构类 |
+| 编码器 `qwen3vl_8b_int8_convrot.safetensors` | 可构造 `Qwen3VLTEModel_` 并完成 tokenize，但使用的是通用 `Qwen3VLTokenizer_`，不是已验证的 Qwen Image 2.1 专用编码路径；本项不能作为生图兼容结论 |
+| VAE `qwen_image_2.1_vae_bf16.safetensors` | 加载失败，误入旧 `WanVAE` 构造，出现大量 `size mismatch`；例如实际 `encoder.conv1.weight` 为 `[96,4,1,3,3]`，旧实现期望 `[160,12,3,3,3]` |
+
+结论：当前原 H3 后端不能直接运行 Qwen Image 2.1，问题包括主模型架构、VAE 实现及工作流节点；复制模型、符号链接或单独补 GGUF 均不足。没有进入原后端的 GPU 采样阶段，不声称完成原版生图。此前成功的图片和视频来自隔离的 0.37.0 公共后端，两者需明确区分。
+
+证据：`.tmp/qwen-on-h3-validation/native-api-report.json`、`load-report.json`、`load_models.py`、`native-server.log`、`load-out.log`、`load-error.log`。临时 8191 验证实例已停止；原 7860 工作台及 7871/7872/8190 演示服务继续运行。

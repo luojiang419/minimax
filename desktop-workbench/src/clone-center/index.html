@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=20261016-prompt-draft" />
+    <link rel="stylesheet" href="style.css?v=20261016-material-prompt" />
   </head>
-  <body data-clone-mobile-view="flow">
+  <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
       <div class="brand">
         <span class="brandmark">H3</span><strong>MiniMax Studio</strong
@@ -19,17 +19,17 @@
         <div>
           <a class="web-back-link" href="/" aria-label="返回 MiniMax H3 生成页">MiniMax H3</a>
           <h1>克隆中心</h1>
-          <p>用你的人物参考图替换原片演员，参照原片动作与镜头；同人多视图请放在同一人物槽位。</p>
+          <p>添加参考视频和素材，在提示词中输入 @ 调用素材并描述需求；配置 AI 助手后自动优化提示词。</p>
         </div>
         <span id="cloudPoints" class="badge" hidden title="优云智算 H3 当前可用积分">优云智算积分 --</span>
       </div>
       <div id="cloneLayout" class="layout queue-collapsed">
         <aside class="panel guide">
           <div class="panelhead">
-            <strong>创作流程</strong><span class="muted">01 — 04</span>
+            <strong>创作流程</strong><span class="muted">01 — 03</span>
           </div>
           <div class="guide-scroll">
-          <section class="step goal-step">
+          <section class="step goal-step legacy-clone-control">
             <label class="field">这次想做什么<select id="generationGoal">
               <option value="replace">替换原片人物（推荐）</option>
               <option value="reference">自由参考创作（允许变化）</option>
@@ -46,7 +46,7 @@
               <span id="uploadReplace" hidden>点击更换视频</span>
             </button>
             <p id="filename" class="muted filename">尚未添加视频</p>
-            <button id="peopleMode" class="wide" disabled>
+            <button id="peopleMode" class="wide legacy-clone-control" disabled>
               选择单人 / 多人
             </button>
           </section>
@@ -60,7 +60,7 @@
             </div>
             <small id="rangeHint">H3参考视频要求 2–15 秒</small>
           </section>
-          <section class="step">
+          <section class="step legacy-clone-control">
             <div class="stephead">
               <span class="num">3</span><strong>选择参考方式</strong>
             </div>
@@ -113,12 +113,13 @@
           </section>
           <section class="step">
             <div class="stephead">
-              <span class="num">4</span><strong>人物参考配置</strong>
+              <span class="num">3</span><strong>素材与需求</strong>
             </div>
-            <p>一张正面照或同人多视图均可；正面、侧面、背面放入同一个槽位，不要按视图添加人物。</p>
+            <p>参考图统一添加到素材列表。在提示词中输入 @ 选择视频或图片，直接说明使用方式与生成需求。</p>
+            <small>配置 AI 助手时自动优化；未配置时使用原始提示词。</small>
           </section>
           </div>
-          <button id="settingsOpen" class="wide settingslink">
+          <button id="settingsOpen" class="wide settingslink legacy-clone-control">
             深度视频与模型设置
           </button>
         </aside>
@@ -128,7 +129,7 @@
               <button id="sourceTab" class="active">源视频</button
               ><button id="depthTab">深度视频</button
               ><button id="resultTab" hidden>生成结果</button
-              ><button id="assetsToggle" type="button" aria-expanded="false" aria-controls="assetsPanel">人物参考图</button
+              ><button id="assetsToggle" type="button" aria-expanded="false" aria-controls="assetsPanel">素材与提示词</button
               ><button id="parametersToggle" class="parameters-toggle" type="button" aria-expanded="false" aria-controls="generationParameters">生成参数</button>
             </div>
             <div class="workspace-meta">
@@ -270,11 +271,14 @@
             <div id="assetsPanel" class="assetsarea">
               <div class="assetscontent">
                 <div class="assethead">
-                  <strong>人物参考图</strong
+                  <strong>参考素材</strong
                   ><span id="assetCount" class="muted">0 位人物</span>
                 </div>
-                <p class="muted">一人可用多张图，上传顺序自动映射。</p>
-                <div class="assettools">
+                <p class="muted">统一添加素材，用 @ 指定用途，无需分类。</p>
+                <div id="materialSlots" class="material-slots"></div>
+                <button id="addMaterials" type="button" class="wide">添加参考图片</button>
+                <input id="materialFiles" type="file" accept="image/*" multiple hidden />
+                <div class="assettools legacy-clone-control">
                 <div id="peopleTools" class="peopletools" hidden>
                   <label
                     >修正人数
@@ -293,20 +297,21 @@
                 </div>
                 <label id="personPicker" hidden>当前人物<select id="activePerson" aria-label="当前配置人物"></select></label>
                 </div>
-                <div id="slots">
+                <div id="slots" class="legacy-clone-control">
                   <div class="slotempty">
                     <strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span>
                   </div>
                 </div>
                 <button id="cloudSceneOpen" class="wide" type="button" hidden>配置背景场景</button>
 
-                  <div class="supplement-field">
-                    <label for="supplementTarget">生成需求（仅本次）</label>
-                    <select id="supplementTarget" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
-                    <textarea id="supplement" rows="4" maxlength="600" aria-label="生成需求" placeholder="例如：将所选人物的外套改为黑色长袖夹克，保留参考图中的脸和发型。"></textarea>
-                    <small>可指定人物及服装、发型等外观；不支持改变动作、镜头或保证其他区域像素不变。</small>
+                  <div id="materialEditor" class="supplement-field">
+                    <label for="supplement">提示词</label>
+                    <select id="supplementTarget" class="legacy-clone-control" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
+                    <div class="material-prompt-wrap"><textarea id="supplement" class="work-prompt" rows="6" maxlength="7000" aria-label="生成需求" placeholder="输入 @ 选择素材，例如：将 <Video 1> 中的鸭子替换为 <Picture 1> 的外观，保持原片动作和镜头。"></textarea><div id="materialMentionMenu" class="mention-menu" role="listbox" aria-label="引用素材"></div></div>
+                    <small>输入 @ 选择素材，再描述它们的用途和生成需求。</small>
                     <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
-                    <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">查看轻量克隆提示词模板</button></div>
+                    <p id="materialOptimizerState" class="muted" role="status"></p>
+                    <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">预览最终提示词</button></div>
                   </div>
               </div>
               <div class="workspacefoot">
@@ -481,8 +486,8 @@
       </div>
     </dialog>
     <dialog id="lightweightPromptDialog" class="cloud-plan-dialog">
-      <div class="dialoghead"><h2>轻量克隆提示词</h2><button id="lightweightPromptClose" class="quiet" type="button">关闭</button></div>
-      <textarea id="lightweightPromptText" rows="12" readonly aria-label="轻量克隆提示词预览"></textarea>
+      <div class="dialoghead"><h2>最终提示词</h2><button id="lightweightPromptClose" class="quiet" type="button">关闭</button></div>
+      <textarea id="lightweightPromptText" rows="12" readonly aria-label="最终提示词预览"></textarea>
     </dialog>
     <dialog id="cloudSceneDialog" class="cloud-plan-dialog">
       <div class="dialoghead"><h2>背景场景配置</h2><button id="cloudSceneClose" class="quiet" type="button">完成</button></div>
@@ -511,6 +516,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=20261016-prompt-draft"></script>
+    <script type="module" src="app.js?v=20261016-material-prompt"></script>
   </body>
 </html>

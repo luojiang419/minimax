@@ -1,0 +1,165 @@
+"""统一素材无分类、可选助手、原文保留及实际 H3 提交边界。"""
+
+import copy
+import json
+import shutil
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.clone_center import CloneManager, install_routes
+from app.clone_materials import (
+    _assistant_visuals,
+    compile_material_prompt,
+    validate_material_request,
+)
+
+
+@pytest.fixture
+def material_case(tmp_path):
+    manager = CloneManager(Mock(), lambda request: request, root=tmp_path)
+    source = 'a' * 32
+    image_ids = ['b' * 32, 'c' * 32]
+    for aid, kind, filename in [(source, 'video', 'source.mp4'), *[(aid, 'image', f'{index}.png') for index, aid in enumerate(image_ids)]]:
+        folder = manager.folder(aid)
+        folder.mkdir()
+        metadata = {'id': aid, 'kind': kind, 'name': filename, 'file': filename}
+        if kind == 'video':
+            metadata.update(duration=6, width=512, height=384, rotation=0)
+            (folder / filename).write_bytes(b'video')
+        else:
+            Image.new('RGB', (32, 32), 'white').save(folder / filename)
+        (folder / 'asset.json').write_text(json.dumps(metadata), encoding='utf-8')
+    request = {'input_mode': 'materials', 'reference_mode': 'prompt_video', 'source_id': source,
+               'start': 1, 'end': 5, 'reference_images': image_ids, 'prompt': '使用 <Picture 2> 改变 <Video 1> 中的杯子，保留 <Picture 1> 的颜色。',
+               'upscale': False, 'steps': 20, 'resolution': '0.2MP 4:3 - 512x384'}
+    try:
+        yield manager, request
+    finally:
+        manager.executor.shutdown(wait=True, cancel_futures=True)
+
+
+def test_no_assistant_preserves_prompt_without_decoding_or_local_models(material_case):
+    manager, request = material_case
+    request['prompt'] = '  使用 <Picture 2> 修改 <Video 1> 的杯子。\n保留构图。  '
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[]), \
+         patch('app.clone_materials._assistant_visuals') as visuals, \
+         patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt') as optimize:
+        result = compile_material_prompt(manager, request)
+    assert result['prompt'] == request['prompt']
+    assert result['optimizer']['source'] == 'passthrough'
+    assert [item['tag'] for item in result['manifest']] == ['<Video 1>', '<Picture 1>', '<Picture 2>']
+    visuals.assert_not_called()
+    optimize.assert_not_called()
+
+
+def test_configured_assistant_receives_real_manifest_and_preserves_original(material_case):
+    manager, request = material_case
+    original = request['prompt']
+    optimized = '<Video 1> uses the colors of <Picture 1> and the cup from <Picture 2>.'
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
+         patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
+         patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
+             'prompt': optimized, 'optimizer': {'source': 'assistant', 'name': '测试助手'}}) as optimize:
+        result = compile_material_prompt(manager, request)
+    assert result['prompt'] == optimized
+    assert optimize.call_args.args[0]['prompt'] == original
+    assert len(optimize.call_args.args[0]['manifest']) == 3
+    assert request['prompt'] == original
+
+
+def test_bad_assistant_or_media_falls_back_without_overwriting_user_text(material_case):
+    manager, request = material_case
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
+         patch('app.clone_materials._assistant_visuals', side_effect=ValueError('视频暂不可解码')):
+        result = compile_material_prompt(manager, request)
+    assert result['prompt'] == request['prompt']
+    assert '视频暂不可解码' in result['optimizer']['warning']
+
+
+@pytest.mark.parametrize('bad', ['<Picture 3>', '<Video 2>', '<Audio 1>', '[已移除素材：杯子.png]'])
+def test_missing_or_removed_references_rejected_before_optimizer(material_case, bad):
+    manager, request = material_case
+    request['prompt'] = '使用 ' + bad
+    with patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt') as optimize:
+        with pytest.raises(ValueError):
+            compile_material_prompt(manager, request)
+        optimize.assert_not_called()
+
+
+def test_video_only_request_requires_no_people_or_images(material_case):
+    manager, request = material_case
+    request.update(reference_images=[], prompt='保持 <Video 1> 镜头与动作，改成水彩风格。')
+    manager.validate_generation(request)
+    assert request['reference_images'] == []
+    assert 'people' not in request
+    assert request['user_prompt'] == request['prompt']
+    assert request['auto_prompt'] is False
+
+
+@pytest.mark.parametrize('image_count', [0, 2])
+def test_material_pipeline_submits_exact_prompt_and_order_and_retries_snapshot(material_case, tmp_path, image_count):
+    manager, request = material_case
+    if not image_count:
+        request.update(reference_images=[], prompt='保持 <Video 1> 的动作，改为水彩风格。')
+    original = copy.deepcopy(request)
+
+    def command(_task, args, _env=None):
+        assert 'clone_worker.py' not in ' '.join(args)
+        assert 'clone_region_worker.py' not in ' '.join(args)
+        target = Path(args[-1])
+        if target.suffix == '.mp4':
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'video')
+        return {}
+
+    manager.jobs.create.side_effect = RuntimeError('H3 submission boundary')
+    with patch.object(manager.executor, 'submit'), patch.object(manager, 'run_command', side_effect=command), \
+         patch('app.clone_center.COMFY_INPUT_DIR', tmp_path / 'input'), \
+         patch('app.clone_center.prepare_auxiliary') as prepare, patch('app.clone_center.LOGGER.exception'), \
+         patch('app.clone_prompt_compiler.compile_lightweight_prompt') as template:
+        task = manager.submit('generate', request)
+        manager.run(task['id'])
+        submitted = manager.jobs.create.call_args.args[0]
+        assert submitted['prompt'] == original['prompt']
+        assert len(submitted['reference_images']) == image_count
+        if image_count:
+            assert submitted['reference_images'][0].endswith('-1.png')
+            assert submitted['reference_images'][1].endswith('-2.png')
+        assert len(submitted['reference_videos']) == 1
+        assert submitted['depth_control'] is False
+        assert prepare.call_args.kwargs['qwen'] is False
+        template.assert_not_called()
+        saved = manager.get(task['id'])['request']
+        assert saved['user_prompt'] == original['prompt']
+        assert 'people' not in saved
+        retry = manager.submit('generate', {'retry_of': task['id']})
+        manager.run(retry['id'])
+        assert manager.jobs.create.call_args.args[0]['prompt'] == original['prompt']
+        assert manager.get(retry['id'])['request']['reference_images'] == original['reference_images']
+
+
+def test_compile_endpoint_reuses_shared_optional_assistant(material_case):
+    manager, request = material_case
+    app = FastAPI()
+    with patch('app.clone_center.CloneManager', return_value=manager):
+        install_routes(app, Mock(), lambda data: data)
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[]):
+        response = TestClient(app).post('/api/clone/compile-prompt', json=request)
+    assert response.status_code == 200
+    assert response.json()['prompt'] == request['prompt']
+
+
+def test_assistant_decodes_actual_images_and_only_selected_video_interval(material_case):
+    manager, request = material_case
+    source = manager.asset(request['source_id'])
+    sample = Path(__file__).resolve().parents[1] / 'prototypes/clone-center/assets/sample.mp4'
+    shutil.copyfile(sample, manager.folder(source['id']) / source['file'])
+    visuals = _assistant_visuals(manager, request, validate_material_request(manager, request))
+    assert [image['tag'] for image in visuals['images']] == ['<Picture 1>', '<Picture 2>']
+    assert [frame['timeSeconds'] for frame in visuals['videoFrames']] == [0, 2, 3.95]
+    assert all(frame['dataUrl'].startswith('data:image/jpeg;base64,') for frame in visuals['videoFrames'])

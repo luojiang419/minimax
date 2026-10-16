@@ -47,7 +47,7 @@ def test_clone_initialization_through_production_routes():
                         'percent': 25, 'message': '路由回归测试', 'phase': 'h3',
                         'request': {'source_name': '历史参考视频.mp4', 'reference_mode': 'prompt_video'}}
 
-                def api(route, *, task=task, polls=polls, uploads=uploads, submissions=submissions):
+                def api(route, *, task=task, polls=polls, uploads=uploads, submissions=submissions, surface=surface):
                     path = route.request.url.split('?')[0]
                     if path.endswith('/config'):
                         route.fulfill(json={'resolutions': ['0.2MP 16:9 - 608x352'],
@@ -57,8 +57,13 @@ def test_clone_initialization_through_production_routes():
                         body = route.request.post_data_buffer
                         kind = 'video' if b'name="kind"\r\n\r\nvideo' in body else 'image'
                         uploads.append(kind)
-                        route.fulfill(json={'id': f'test-{kind}', 'name': f'reference.{"mp4" if kind == "video" else "png"}',
+                        route.fulfill(json={'id': f'test-{kind}-{len(uploads)}', 'name': f'reference.{"mp4" if kind == "video" else "png"}',
                                             'url': '/test-reference.png'})
+                    elif path.endswith('/compile-prompt'):
+                        body = route.request.post_data_json
+                        assisted = surface == 'assets'
+                        route.fulfill(json={'prompt': body['user_prompt'] + ('\nPreserve the source camera.' if assisted else ''),
+                                            'manifest': [], 'optimizer': {'source': 'assistant' if assisted else 'passthrough', 'name': '测试助手'}})
                     elif path.endswith('/tasks/generate'):
                         submissions.append(route.request.post_data_json)
                         if len(submissions) == 1:
@@ -92,58 +97,66 @@ def test_clone_initialization_through_production_routes():
                     frame.locator('#uploadVideo').click()
                 chooser.value.set_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
                 expect(frame.locator('#filename')).to_contain_text('sample.mp4')
-                expect(frame.locator('#peopleMode')).to_be_enabled()
-                expect(frame.locator('#modeDialog')).to_be_visible()
-                frame.locator('#multi').click()
+                expect(frame.locator('#peopleMode')).to_be_hidden()
+                expect(frame.locator('#modeDialog')).to_be_hidden()
+                expect(frame.locator('#personCount')).to_be_hidden()
+                expect(frame.locator('#supplementTarget')).to_be_hidden()
                 with page.expect_file_chooser() as chooser:
-                    frame.locator('[data-upload="0"]').click()
+                    frame.locator('#addMaterials').click()
                 chooser.value.set_files(str(ROOT / 'prototypes/clone-center/assets/reference-example.jpg'))
-                expect(frame.locator('.slotimages .thumb')).to_have_count(1)
+                expect(frame.locator('.material-card')).to_have_count(2)
                 expect(frame.locator('#generate')).to_be_disabled()
-                expect(frame.locator('#generateHint')).to_contain_text('人物 2 尚未添加参考图')
-                frame.locator('#supplement').fill('保留白色羽毛与原片背景')
-                frame.locator('#supplementTarget').select_option('subject:1:1')
+                frame.locator('#supplement').fill('@')
+                expect(frame.locator('.mention-menu.open [role="option"]')).to_have_count(2)
+                frame.locator('.mention-menu [role="option"]').filter(has_text='P1').click()
+                expect(frame.locator('#supplement')).to_have_value('<Picture 1> ')
+                frame.locator('#supplement').fill('用 <Picture 1> 替换 <Video 1> 中的鸭子，保留原片背景。')
+                original = frame.locator('#supplement').input_value()
                 frame.locator('#outTime').fill('2.0')
                 frame.locator('#outTime').press('Tab')
-                expect(frame.locator('#supplement')).to_have_value('保留白色羽毛与原片背景')
-                expect(frame.locator('#supplementTarget')).to_have_value('subject:1:1')
-                page.screenshot(path=str(out / f'{surface}-missing-person.png'))
+                expect(frame.locator('#supplement')).to_have_value(original)
+                expect(frame.locator('#generate')).to_be_enabled()
+                frame.locator('#lightweightPromptOpen').click()
+                final_prompt = original + ('\nPreserve the source camera.' if surface == 'assets' else '')
+                expect(frame.locator('#lightweightPromptText')).to_have_value(final_prompt)
+                frame.locator('#lightweightPromptClose').click()
+                expect(frame.locator('#materialOptimizerState')).to_contain_text('测试助手' if surface == 'assets' else '未配置 AI 助手')
+                page.screenshot(path=str(out / f'{surface}-materials.png'))
                 page.set_viewport_size({'width': 390, 'height': 844})
                 frame.locator('[data-clone-mobile-target="workspace"]').click()
                 frame.locator('#assetsToggle').click()
-                expect(frame.locator('#generateHint')).to_be_visible()
-                expect(frame.locator('#completePerson')).to_be_visible()
+                expect(frame.locator('#supplement')).to_be_visible()
+                expect(frame.locator('#addMaterials')).to_be_visible()
                 expect(frame.locator('#generate')).to_be_visible()
                 assert frame.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                page.screenshot(path=str(out / f'{surface}-missing-person-mobile.png'))
+                page.screenshot(path=str(out / f'{surface}-materials-mobile.png'))
                 page.set_viewport_size({'width': 1440, 'height': 900})
-                frame.locator('#completePerson').click()
-                expect(frame.locator('#activePerson')).to_have_value('1')
-                with page.expect_file_chooser() as chooser:
-                    frame.locator('[data-upload="1"]').click()
-                chooser.value.set_files(str(ROOT / 'prototypes/clone-center/assets/reference-example.jpg'))
-                expect(frame.locator('#generate')).to_be_enabled()
                 expect(frame.locator('#generateHint')).to_be_hidden()
                 frame.locator('#generate').click()
                 expect(frame.locator('#toast')).to_have_text('模拟提交失败')
-                expect(frame.locator('#supplement')).to_have_value('保留白色羽毛与原片背景')
+                expect(frame.locator('#supplement')).to_have_value(original)
                 frame.locator('#generate').click()
-                expect(frame.locator('#supplement')).to_have_value('')
+                expect(frame.locator('#toast')).to_contain_text('已提交')
+                expect(frame.locator('#supplement')).to_have_value(original)
                 assert len(submissions) == 2
                 assert submissions[0] == submissions[1]
                 assert submissions[1]['reference_mode'] == 'prompt_video'
                 assert submissions[1]['end'] == 2.0
-                assert len(submissions[1]['people']) == 2
-                assert submissions[1]['supplement'] == {
-                    'text': '保留白色羽毛与原片背景',
-                    'target': {'kind': 'subject', 'subject_index': 1, 'track_id': 1},
-                }
-                frame.locator('#personCount').select_option('1')
+                assert submissions[1]['input_mode'] == 'materials'
+                assert submissions[1]['reference_images'] == ['test-image-2']
+                assert submissions[1]['prompt'] == final_prompt
+                assert submissions[1]['user_prompt'] == original
+                assert 'people' not in submissions[1]
+                assert 'supplement' not in submissions[1]
+                frame.locator('[data-material-remove]').click()
+                assert '[已移除素材：' in frame.locator('#supplement').input_value()
+                expect(frame.locator('#generate')).to_be_disabled()
+                frame.locator('#supplement').fill('保持 <Video 1> 的动作和构图，改为水彩风格。')
                 expect(frame.locator('#generate')).to_be_enabled()
                 task.update(percent=68, message='任务进度已更新')
                 expect(frame.locator('#queue .job progress')).to_have_attribute('value', '68', timeout=10000)
                 assert len(polls) >= 2
-                assert uploads == ['video', 'image', 'image'], uploads
+                assert uploads == ['video', 'image'], uploads
                 assert not errors, errors
                 page.screenshot(path=str(out / f'{surface}.png'))
                 page.close()

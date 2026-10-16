@@ -140,6 +140,19 @@ def test_cloud_depth_payload_order_and_preflight():
             assert text.count("保留墨镜") == 1
             assert any("/assets/source/clip?start=1&end=7" in url for url in media_requests)
             assert not any("/cloud-plan" in url or "/cloud-depth" in url for url in media_requests)
+            materials = {**lightweight, 'input_mode': 'materials', 'reference_images': ['cup', 'duck'],
+                         'prompt': 'Use <Picture 2> in <Video 1> and preserve the colors of <Picture 1>.',
+                         'user_prompt': '使用 @ 素材修改鸭子与杯子', 'auto_prompt': False}
+            materials.pop('people')
+            materials.pop('supplement')
+            page.evaluate("request => window.__cloneSubmit(request)", materials)
+            payload = page.evaluate('window.__submitted')
+            assert [item['type'] for item in payload['content']] == ['text', 'image_url', 'image_url', 'video_url']
+            assert payload['content'][0]['text'] == materials['prompt']
+            assert 'Subject' not in payload['content'][0]['text']
+            no_images = {**materials, 'reference_images': [], 'prompt': 'Restyle <Video 1> as watercolor.'}
+            page.evaluate("request => window.__cloneSubmit(request)", no_images)
+            assert [item['type'] for item in page.evaluate('window.__submitted')['content']] == ['text', 'video_url']
             assert not errors, errors
             browser.close()
     finally:

@@ -11,11 +11,12 @@ test('手机查看生成窗口时自动轮询不跳回已展开的任务页', as
 });
 
 // 从正式 HTML 构造最小 DOM，完整运行脚本，捕获初始化中断与轮询未启动。
-function boot(settings = {}, storage = new Map()) {
+function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
   const html = readFileSync(new URL("../web/clone-center/index.html", import.meta.url), "utf8");
   const sharedPrompt = readFileSync(new URL("../web/clone-center/cloud-source-prompt.js", import.meta.url), "utf8").replace(/^export /gm, '');
   const eta = readFileSync(new URL('../web/generation-eta.js', import.meta.url), 'utf8');
-  const script = eta + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
+  const references = readFileSync(new URL('../web/clone-center/references.js', import.meta.url), 'utf8').replace(/^export /gm, '');
+  const script = eta + '\n' + references + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
   function element() {
     const classes = new Set();
     return {
@@ -98,6 +99,8 @@ function boot(settings = {}, storage = new Map()) {
     },
   });
   vm.runInContext(script, context);
+  // 原有用例继续验证历史任务内部流程；新素材流程另设用例并由真实路由浏览器验证。
+  vm.runInContext(`state.materialWorkflow = ${materialWorkflow}`, context);
   return { context, elements, depthControls, overlay, timers, requests, posts, parentMessages, created, storage, parent, windowListeners, documentListeners, HTMLElementMock, setTask: (next) => { task = { ...task, ...next }; } };
 }
 
@@ -902,4 +905,89 @@ test('提交等待期间调整视频区间，旧响应不能清空保留的提�
   resolveRequest({ok:true,json:async () => ({id:'old-submission'})});
   await pending;
   assert.equal(ui.elements.get('supplement').value, '保留背景');
+});
+
+test('统一素材无需人数、人物位置或图片，视频与需求齐备即可生成', async () => {
+  const ui = boot({}, new Map(), true);
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',name:'source.mp4',duration:6,start:0,end:6});update()", ui.context);
+  assert.equal(ui.elements.get('generate').disabled, true);
+  ui.elements.get('supplement').value = '保持 <Video 1> 动作，改为水彩';
+  ui.elements.get('supplement').oninput();
+  assert.equal(ui.elements.get('generate').disabled, false);
+  const request = JSON.parse(vm.runInContext('JSON.stringify(payload())', ui.context));
+  assert.equal(request.input_mode, 'materials');
+  assert.deepEqual(request.reference_images, []);
+  assert.equal(request.people, undefined);
+  assert.equal(request.supplement, undefined);
+  vm.runInContext("setRange('out', 5)", ui.context);
+  assert.equal(ui.elements.get('supplement').value, '保持 <Video 1> 动作，改为水彩');
+});
+
+test('统一素材重排按 ID 改写引用，删除已引用图片阻止生成', async () => {
+  const ui = boot({}, new Map(), true);
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6,materials:[{id:'a',key:'ka',name:'a.png'},{id:'b',key:'kb',name:'b.png'}]})", ui.context);
+  ui.elements.get('supplement').value = '<Picture 1> 和 <Picture 2> 使用 <Video 1> 的动作';
+  vm.runInContext('const previous = materialEntries();state.materials.reverse();materialReferencesChanged(previous)', ui.context);
+  assert.equal(ui.elements.get('supplement').value, '<Picture 2> 和 <Picture 1> 使用 <Video 1> 的动作');
+  vm.runInContext('const beforeRemoval = materialEntries();state.materials.pop();materialReferencesChanged(beforeRemoval)', ui.context);
+  assert.match(ui.elements.get('supplement').value, /已移除素材：a.png/);
+  assert.equal(ui.elements.get('generate').disabled, true);
+});
+
+test('统一素材自动编译后提交最终提示词，原文持续留在编辑器', async () => {
+  const ui = boot({}, new Map(), true);
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6})", ui.context);
+  ui.elements.get('supplement').value = '保留 <Video 1> 动作';
+  ui.elements.get('supplement').oninput();
+  const requests = [];
+  ui.context.fetch = async (url, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : null;
+    if (body) requests.push({url,body});
+    const data = url.endsWith('/compile-prompt') ? {prompt:'Preserve <Video 1> motion.',optimizer:{source:'assistant',name:'测试助手'},manifest:[]}
+      : url.endsWith('/tasks/generate') ? {id:'submitted'} : {items:[],paused:false};
+    return {ok:true,json:async()=>data};
+  };
+  await ui.elements.get('generate').onclick();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].body.prompt, 'Preserve <Video 1> motion.');
+  assert.equal(requests[1].body.user_prompt, '保留 <Video 1> 动作');
+  assert.equal(ui.elements.get('supplement').value, '保留 <Video 1> 动作');
+  assert.match(ui.elements.get('materialOptimizerState').textContent, /测试助手/);
+});
+
+test('优化期间编辑需求拒绝旧结果，不提交或覆盖当前草稿', async () => {
+  const ui = boot({}, new Map(), true);
+  await new Promise(setImmediate);
+  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6})", ui.context);
+  ui.elements.get('supplement').value = '旧需求';
+  ui.elements.get('supplement').oninput();
+  let finish;
+  let calls = 0;
+  ui.context.fetch = () => { calls++; return new Promise(resolve => { finish = resolve; }); };
+  const pending = ui.elements.get('generate').onclick();
+  ui.elements.get('supplement').value = '新的需求';
+  ui.elements.get('supplement').oninput();
+  finish({ok:true,json:async()=>({prompt:'旧结果',optimizer:{source:'passthrough'}})});
+  await pending;
+  assert.equal(calls, 1);
+  assert.equal(ui.elements.get('supplement').value, '新的需求');
+  assert.match(ui.elements.get('toast').textContent, /已变化/);
+});
+
+test('新协议无人物字段，旧安装版桥接保持统一素材顺序与手动提示词', async () => {
+  const ui = boot({}, new Map(), true);
+  await new Promise(setImmediate);
+  vm.runInContext("submitCloudClone({input_mode:'materials',reference_images:['a','b'],prompt:'user prompt',manual_prompt:true})", ui.context);
+  let request = ui.parentMessages.findLast(message => message.type === 'clone-cloud-submit').request;
+  assert.deepEqual(JSON.parse(JSON.stringify(request.people)), [{images:['a','b']}]);
+  assert.equal(request.manual_prompt, true);
+  assert.equal(request.prompt, 'user prompt');
+  for (const listener of ui.windowListeners.message)
+    listener({source:ui.parent,data:{type:'cloud-h3-state',engine:'compshare_h3',materialInput:'v1',jobs:[]}});
+  vm.runInContext("submitCloudClone({input_mode:'materials',reference_images:['a','b'],prompt:'user prompt',manual_prompt:true})", ui.context);
+  request = ui.parentMessages.findLast(message => message.type === 'clone-cloud-submit').request;
+  assert.equal(request.people, undefined);
 });

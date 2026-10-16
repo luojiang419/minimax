@@ -104,6 +104,8 @@ class CloneContractTests(unittest.TestCase):
     def setUp(self):
         self.aux_patch = patch("app.clone_center.prepare_auxiliary")
         self.aux_patch.start()
+        self.upscale_settings_patch = patch('app.clone_center.load_upscale_settings', return_value={'engine': 'realesrgan'})
+        self.upscale_settings_patch.start()
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.manager = CloneManager(Mock(), lambda x: x, root=self.root)
@@ -136,6 +138,7 @@ class CloneContractTests(unittest.TestCase):
 
     def tearDown(self):
         self.aux_patch.stop()
+        self.upscale_settings_patch.stop()
         self.manager.executor.shutdown(wait=True, cancel_futures=True)
         self.temp.cleanup()
 
@@ -477,6 +480,7 @@ class CloneContractTests(unittest.TestCase):
         self.manager.jobs.create.return_value = Mock(id="h3-completed")
         self.manager.jobs.get.return_value = Mock(
             status="done", message="done", progress=100, output="/outputs/raw.mp4",
+            sampling_timing=None,
         )
         worker_commands = []
 

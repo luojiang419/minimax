@@ -359,6 +359,8 @@ async function connectCloneFrame() {
 const runningUpscales = new Set();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
+    materialInput:'v1',
+    assistantRevision:JSON.stringify(enabledPromptProviders().map(provider => [provider.id,provider.name,provider.baseUrl,provider.defaultModel,provider.apiType])),
     referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
       status:record.status === 'running' && !runningUpscales.has(record.sourceId) ? 'failed' : record.status,
@@ -373,8 +375,12 @@ function sendCloneState() {
         upscaled_video:upscaleRecord(row.id)?.status === 'done' ? localWorkUrl({localPath:upscaleRecord(row.id).path}) : ''} : null}))}, '*');
 }
 async function submitCloneCloud(request) {
+  if (request.input_mode === 'materials' && (!Array.isArray(request.reference_images) || request.reference_images.length > 9 ||
+      new Set(request.reference_images).size !== request.reference_images.length || typeof request.prompt !== 'string' || !request.prompt.trim()))
+    throw new Error('请检查提示词与参考素材，图片最多 9 张且不能重复');
   if (request.reference_mode === 'region_video') throw new Error('演员区域替换当前仅支持本地引擎');
   request = {...request, upscale:false};
+  if (request.input_mode === 'materials') delete request.people;
   const lightweight = request.reference_mode === 'prompt_video';
   const referenceType = lightweight ? 'source' : request.reference_type || (runtime.settings?.cloud_clone_reference_type || 'source');
   request.reference_type = referenceType;
@@ -388,15 +394,14 @@ async function submitCloneCloud(request) {
   if (lightweight) Object.assign(request.input_contract, {
     motion:'prompt_video_reference', auxiliary_models:false, unselected_shots:'semantic_preservation',
   });
+  if (request.input_mode === 'materials') request.input_contract.identity = 'user_assigned_references';
   const files = [];
-  const imageIds = (request.people || []).flatMap(person => person.images || []);
-  for (const person of request.people || []) {
-    for (const id of person.images || []) {
-      const response = await fetch(`${API}/api/clone/assets/${encodeURIComponent(id)}/media`);
-      if (!response.ok) throw new Error(`参考图 ${id} 读取失败`);
-      const blob = await response.blob();
-      files.push({file:new File([blob], `${id}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, {type:blob.type || 'image/png'}),video:false,audio:false});
-    }
+  const imageIds = request.input_mode === 'materials' ? request.reference_images || [] : (request.people || []).flatMap(person => person.images || []);
+  for (const id of imageIds) {
+    const response = await fetch(`${API}/api/clone/assets/${encodeURIComponent(id)}/media`);
+    if (!response.ok) throw new Error(`参考图 ${id} 读取失败`);
+    const blob = await response.blob();
+    files.push({file:new File([blob], `${id}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, {type:blob.type || 'image/png'}),video:false,audio:false});
   }
   let prompt;
   if (referenceType === 'depth') {
@@ -426,13 +431,14 @@ async function submitCloneCloud(request) {
       : await fetch(`${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source?cloud=true`);
     if (!response.ok) throw new Error((await response.text()) || '无法读取云端参考视频');
     files.push({file:new File([await response.blob()], 'clone-reference.mp4', {type:'video/mp4'}),video:true,audio:false});
-    prompt = request.manual_prompt ? request.prompt.trim() : lightweight
+    prompt = request.input_mode === 'materials' || request.manual_prompt ? request.prompt.trim() : lightweight
       ? lightweightSourcePrompt(request.people || [], request.duration, request.output_duration, request.supplement)
       : cloudSourcePrompt(request.people || [], request.duration, request.output_duration);
     if (request.supplement?.text && (!lightweight || request.manual_prompt)) prompt += `\n\n本次补充要求（${request.supplement.target?.kind === 'subject' ? `人物 ${request.supplement.target.subject_index}` : '全体'}）：${request.supplement.text}`;
   }
   const duration = request.output_duration;
   const resolution = `${request.cloud_resolution}|${request.cloud_ratio}`;
+  if (request.input_mode === 'materials') validateReferences(prompt, 'references', files);
   const payload = await buildCloudPayload({prompt,resolution,duration,mode:'references',references:files});
   payload.use_context_ir = true;
   const result = await submitCloud(payload);

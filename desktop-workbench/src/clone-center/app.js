@@ -1,5 +1,6 @@
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import '../generation-eta.js';
+import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences } from './references.js';
 
 const $ = (id) => document.getElementById(id);
 const cloneMobileViewButtons = document.querySelectorAll("[data-clone-mobile-target]");
@@ -72,6 +73,7 @@ let referenceModeExplicit = false;
 const isCloudEngine = () => generationEngine === 'compshare_h3' || generationEngine === 'platform_h3';
 let cloudReferenceType = 'source';
 let cloudJobs = [];
+let materialCloudProtocol = false;
 let upscaleStates = new Map();
 const cloudPending = new Map();
 const upscalePending = new Map();
@@ -94,6 +96,11 @@ window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
   const data = event.data || {};
   if (data.type === 'cloud-h3-state') {
+    materialCloudProtocol = data.materialInput === 'v1';
+    if (data.assistantRevision !== undefined && state.assistantRevision !== data.assistantRevision) {
+      state.assistantRevision = data.assistantRevision;
+      state.compiledMaterialDraft = null;
+    }
     if (typeof data.apiBase === 'string' && /^https?:\/\//.test(data.apiBase)) API = data.apiBase;
     generationEngine = data.engine;
     cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
@@ -139,7 +146,10 @@ function submitCloudClone(request) {
   return new Promise((resolve,reject) => {
     const nonce = crypto.randomUUID();
     cloudPending.set(nonce,{resolve,reject});
-    window.parent.postMessage({type:'clone-cloud-submit',nonce,request},'*');
+    // 旧安装版桥接只读取 people.images；以单个无分类素材列表兼容，界面和新协议均不使用人物槽位。
+    const bridgeRequest = request.input_mode === 'materials' && !materialCloudProtocol
+      ? {...request,people:[{images:request.reference_images}]} : request;
+    window.parent.postMessage({type:'clone-cloud-submit',nonce,request:bridgeRequest},'*');
   });
 }
 function requestCloneUpscale(job) {
@@ -185,6 +195,10 @@ const processing = document.querySelector(".processing");
 $("dropzone").append(processing);
 processing.hidden = true;
 const state = {
+  materialWorkflow: true,
+  materials: [],
+  compiledMaterialDraft: null,
+  compilingMaterialPrompt: false,
   sourceId: null,
   backgroundImage: null,
   depthId: null,
@@ -520,13 +534,126 @@ function update() {
     ? `将仅作用于本次提交（${supplement.length}/600），提交后结合素材自动规划。`
     : "提交后结合素材自动规划，不会带入下一条视频。";
   if (region) $("supplementState").textContent = '当前区域模式通过人物参考图配置外观，已输入的补充草稿暂不提交。';
-  if (lightweight) {
+  if (lightweight && !state.materialWorkflow) {
     $('supplementState').textContent = '直接合并本次文字要求，不调用解析或翻译模型；不会带入下一条视频。';
     const request = payload();
     $('lightweightPromptText').value = lightweightSourcePrompt(request.people, length,
       cloud ? Number($('cloudDuration').value) : length, request.supplement);
   }
+  if (state.materialWorkflow) updateMaterialControls();
 }
+
+function materialEntries() {
+  const source = state.url ? [{id:state.sourceId || `source-${state.sourceToken}`,file:{name:state.name},video:true}] : [];
+  return referenceEntries([...source, ...state.materials.map(item => ({...item,id:item.key,file:{name:item.name}}))]);
+}
+function materialRequest() {
+  const entries = materialEntries();
+  const original = $('supplement').value;
+  validateReferences(original, 'references', entries);
+  const normalized = normalizeUserReferences(original, assetManifest('references', entries));
+  const request = {input_mode:'materials', reference_mode:'prompt_video', source_id:state.sourceId,
+    start:state.start,end:state.end,reference_images:state.materials.map(item => item.id),
+    user_prompt:original,prompt:normalized.text,auto_prompt:false,manual_prompt:true,source_name:state.name,
+    resolution:$('resolution').value,upscale:generationEngine === 'local' && $('upscale').checked,
+    steps:Number($('steps').value),seed:$('seed').value.trim()};
+  if (isCloudEngine()) Object.assign(request,{reference_type:'source',cloud_resolution:$('cloudResolution').value,
+    cloud_ratio:$('cloudRatio').value,output_duration:Number($('cloudDuration').value)});
+  return request;
+}
+function updateMaterialControls() {
+  document.body.dataset.inputWorkflow = 'materials';
+  $('supplement').disabled = false;
+  $('assetCount').textContent = `${state.url ? 1 : 0} 段视频 · ${state.materials.length} 张图`;
+  let reason = '';
+  if (!state.duration || !state.sourceId) reason = '请添加参考视频并等待上传完成。';
+  else if (!validRange()) reason = '请选择 2–15 秒的视频区间。';
+  else if (state.materials.some(item => !item.id)) reason = '参考素材正在上传，请稍候。';
+  else if (!$('supplement').value.trim()) reason = '请输入提示词，可用 @ 引用素材并描述需求。';
+  else {
+    try { materialRequest(); } catch (error) { reason = error.message; }
+  }
+  if (state.compilingMaterialPrompt) reason = '正在准备提示词…';
+  $('generate').disabled = Boolean(reason) || submittingGeneration;
+  $('generate').textContent = state.compilingMaterialPrompt ? '正在准备提示词…' : submittingGeneration ? '提交中…' : state.editingJobId ? '重新生成' : '开始生成';
+  $('generate').title = reason;
+  $('generateHint').hidden = !reason;
+  $('generateHint').textContent = reason;
+  $('completePerson').hidden = true;
+  $('useRecommended').hidden = true;
+  $('lightweightPromptPreview').hidden = false;
+  $('lightweightPromptOpen').disabled = Boolean(reason) || submittingGeneration;
+  $('supplementState').textContent = '配置 AI 助手时自动优化，未配置时直接使用原始提示词。';
+  $('depthTab').hidden = true;
+  $('pipeVlm').textContent = '素材引用';
+}
+function renderMaterials() {
+  const entries = materialEntries();
+  $('materialSlots').innerHTML = entries.map(item => `<div class="material-card" data-material-id="${escape(item.id)}">${item.video ? '<span class="material-video">视频</span>' : `<img src="${escape(item.url)}" alt="${escape(item.file.name)}">`}<button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入素材引用">${item.label} · ${escape(item.file.name)}</button>${item.video ? '' : `<div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div>`}</div>`).join('') || '<p class="muted">添加参考视频和图片后，可在提示词中输入 @ 调用。</p>';
+  $('materialSlots').querySelectorAll('[data-material-reference]').forEach(button => button.onclick = () => {
+    const item = materialEntries().find(entry => entry.id === button.dataset.materialReference);
+    const input = $('supplement');
+    input.setRangeText(`${item.tag} `, input.selectionStart, input.selectionEnd, 'end');
+    input.focus(); update();
+  });
+  $('materialSlots').querySelectorAll('[data-material-remove]').forEach(button => button.onclick = () => {
+    const previous = materialEntries();
+    state.materials = state.materials.filter(item => item.key !== button.dataset.materialRemove);
+    materialReferencesChanged(previous);
+  });
+  $('materialSlots').querySelectorAll('[data-material-move]').forEach(button => button.onclick = () => {
+    const [id, offset] = button.dataset.materialMove.split(':');
+    const index = state.materials.findIndex(item => item.key === id);
+    const next = index + Number(offset);
+    if (next < 0 || next >= state.materials.length) return;
+    const previous = materialEntries();
+    [state.materials[index],state.materials[next]] = [state.materials[next],state.materials[index]];
+    materialReferencesChanged(previous);
+  });
+}
+function materialReferencesChanged(previous) {
+  $('supplement').value = remapReferences($('supplement').value, previous, materialEntries());
+  state.compiledMaterialDraft = null;
+  renderMaterials(); update();
+}
+async function importMaterials(files) {
+  if (files.some(file => !isImageFile(file))) { toast('请选择参考图片'); return; }
+  if (state.materials.length + files.length > 9) { toast('最多添加 9 张参考图片'); return; }
+  const items = files.map(file => ({key:crypto.randomUUID(),name:file.name,url:URL.createObjectURL(file)}));
+  state.materials.push(...items); renderMaterials(); update();
+  for (const [index, item] of items.entries()) {
+    if (!state.materials.includes(item)) continue;
+    try {
+      const asset = await upload(files[index], 'image');
+      item.id = asset.id;
+    } catch (error) {
+      const previous = materialEntries();
+      state.materials = state.materials.filter(entry => entry !== item);
+      materialReferencesChanged(previous); toast(error.message);
+    }
+    renderMaterials(); update();
+  }
+}
+async function compileMaterialDraft() {
+  const request = materialRequest();
+  const fingerprint = JSON.stringify(request);
+  if (state.compiledMaterialDraft?.fingerprint === fingerprint) return state.compiledMaterialDraft.result;
+  state.compilingMaterialPrompt = true; update();
+  try {
+    const result = await post('/compile-prompt', request);
+    if (fingerprint !== JSON.stringify(materialRequest())) throw Error('需求、素材或区间已变化，请重新提交');
+    validateReferences(result.prompt, 'references', materialEntries());
+    state.compiledMaterialDraft = result.optimizer?.warning ? null : {fingerprint,result};
+    $('lightweightPromptText').value = result.prompt;
+    $('materialOptimizerState').textContent = result.optimizer?.warning || (result.optimizer?.source === 'assistant'
+      ? `已通过 ${result.optimizer.name || 'AI 助手'} 优化提示词` : '未配置 AI 助手，使用原始提示词');
+    return result;
+  } finally { state.compilingMaterialPrompt = false; update(); }
+}
+$('addMaterials').onclick = () => $('materialFiles').click();
+$('materialFiles').onchange = event => { const files = Array.from(event.target.files); event.target.value = ''; importMaterials(files); };
+bindImageDrop($('materialSlots'), importMaterials);
+if ($('materialEditor').querySelector('.work-prompt')) new ReferenceMenu($('materialEditor'), materialEntries);
 function renderSupplementTargets() {
   const select = $("supplementTarget");
   const previous = select.value || "all";
@@ -566,6 +693,7 @@ function makePeople(count) {
   update();
 }
 function renderPeople() {
+  if (state.materialWorkflow) { renderMaterials(); return; }
   $("assetCount").textContent = `${state.people.length} 位人物`;
   $("peopleTools").hidden = !state.people.length || state.mode === 'single';
   $("personCount").disabled = state.mode === "single";
@@ -636,7 +764,12 @@ function setAssetView(assets) {
   $('assetsToggle').setAttribute('aria-expanded', String(assets));
 }
 $('assetsToggle').onclick = () => setAssetView($('assetsToggle').getAttribute('aria-expanded') !== 'true');
-$('lightweightPromptOpen').onclick = () => $('lightweightPromptDialog').showModal();
+$('lightweightPromptOpen').onclick = async () => {
+  try {
+    if (state.materialWorkflow) await compileMaterialDraft();
+    $('lightweightPromptDialog').showModal();
+  } catch (error) { toast(error.message); }
+};
 $('lightweightPromptClose').onclick = () => $('lightweightPromptDialog').close();
 $('cloudSceneOpen').onclick = () => $('cloudSceneDialog').showModal();
 $('cloudSceneClose').onclick = () => $('cloudSceneDialog').close();
@@ -647,8 +780,11 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
   state.depthId = null;
   state.analysisId = null;
   state.sourceToken++;
-  $("supplement").value = "";
-  $("supplementTarget").value = "all";
+  if (!state.materialWorkflow) {
+    $("supplement").value = "";
+    $("supplementTarget").value = "all";
+  }
+  state.compiledMaterialDraft = null;
   stopProcessing();
   video.pause();
   Object.assign(state, {
@@ -678,6 +814,7 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
   const uploadPreview = $("uploadPreview");
   uploadPreview.src = url;
   uploadPreview.load();
+  if (state.materialWorkflow) renderMaterials();
   $("uploadPlaceholder").hidden = true;
   uploadPreview.hidden = false;
   $("uploadReplace").hidden = false;
@@ -719,7 +856,7 @@ video.addEventListener("loadedmetadata", () => {
   $("endtick").textContent = fmt(video.duration);
   progress("视频已就绪", restored ? "深度视频已复用，可调整参数后重新生成。" : "选择单人或多人，再调整复刻区间。", 0);
   update();
-  if (!restored && !$("modeDialog").open) $("modeDialog").showModal();
+  if (!state.materialWorkflow && !restored && !$("modeDialog").open) $("modeDialog").showModal();
 });
 video.addEventListener("error", () => {
   state.duration = 0;
@@ -866,6 +1003,7 @@ async function importVideo(file) {
     const asset = await upload(file, "video");
     if (token !== state.sourceToken) return;
     state.sourceId = asset.id;
+    if (state.materialWorkflow) renderMaterials();
     update();
   } catch (e) {
     if (token === state.sourceToken) {
@@ -1286,7 +1424,13 @@ $("imageFiles").onchange = (e) => {
   e.target.value = "";
   importPersonImages(activeSlot, files);
 };
-$("supplement").oninput = update;
+$("supplement").oninput = () => {
+  if (state.materialWorkflow) {
+    state.compiledMaterialDraft = null;
+    $('materialOptimizerState').textContent = '';
+  }
+  update();
+};
 async function persistGenerationSettings() {
   try {
     await post("/settings", {
@@ -1592,6 +1736,7 @@ $("resultTab").onclick = () => {
 };
 let pollStarted = false;
 function payload() {
+  if (state.materialWorkflow) return materialRequest();
   const request = {
     ...referenceFields(),
     generation_goal: referenceMode() === 'source_video' ? 'reference' : 'replace',
@@ -1671,14 +1816,20 @@ $("generate").onclick = async () => {
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;
-  const p = payload();
-  const submittedDraft = JSON.stringify(p);
+  let p;
+  let submittedDraft;
   try {
+    p = payload();
+    submittedDraft = JSON.stringify(p);
+    if (state.materialWorkflow) {
+      const compiled = await compileMaterialDraft();
+      p = {...p,prompt:compiled.prompt,optimizer:compiled.optimizer,material_manifest:compiled.manifest};
+    }
     let task;
     if (generationEngine === 'local') task = await post('/tasks/generate', p);
     else {
-      p.manual_prompt = false;
-      p.auto_prompt = true;
+      p.manual_prompt = state.materialWorkflow;
+      p.auto_prompt = !state.materialWorkflow;
       p.duration = state.end - state.start;
       if (cloudDepthSelected()) {
         $('generate').textContent = 'Qwen正在规划引用…';
@@ -1697,7 +1848,7 @@ $("generate").onclick = async () => {
     if (sourceToken === state.sourceToken && editingJobId === state.editingJobId)
       state.editingJobId = null;
     // 等待期间修改了文字、区间或素材的草稿属于下一次，不能被旧响应清空。
-    if (sourceToken === state.sourceToken && JSON.stringify(payload()) === submittedDraft) {
+    if (!state.materialWorkflow && sourceToken === state.sourceToken && JSON.stringify(payload()) === submittedDraft) {
       $("supplement").value = "";
       $("supplementTarget").value = "all";
     }
@@ -1836,6 +1987,7 @@ function renderQueue() {
     meta.className = "job-meta";
     const details = job.cloud
       ? `优云智算 H3 · ${job.resolution || "未知分辨率"} · ${job.duration || "?"}秒`
+      : request.input_mode === 'materials' ? `${request.resolution || '0.2MP'} · ${(request.reference_images || []).length} 张图`
       : `${request.resolution || "0.2MP"} · ${(request.people || []).length}人`;
     const capability = request.reference_mode === 'prompt_video' ? '纯提示词轻量克隆'
       : request.reference_mode === 'region_video' ? '演员区域替换'
@@ -1925,6 +2077,11 @@ async function restoreGeneration(job) {
       return { id, name: asset.name || "人物参考图", url: API + (asset.url || `/api/clone/assets/${id}/media`) };
     })),
   })));
+  const materialImages = request.input_mode === 'materials'
+    ? await Promise.all((request.reference_images || []).map(async id => {
+      const asset = await api(`/assets/${id}`);
+      return {id,name:asset.name || '参考素材',url:API + (asset.url || `/api/clone/assets/${id}/media`)};
+    })) : people.flatMap(person => person.images);
   const background = request.background_image_id
     ? await api(`/assets/${request.background_image_id}`) : null;
   if (sequence !== restoreSequence || sourceToken !== state.sourceToken) return;
@@ -1938,6 +2095,7 @@ async function restoreGeneration(job) {
   state.analyzed = Boolean(request.analysis_id);
   state.mode = request.analysis_id || people.length > 1 ? "multi" : "single";
   state.people = people;
+  if (state.materialWorkflow) state.materials = materialImages.map(image => ({...image,key:crypto.randomUUID()}));
   if (region) {
     state.regionId = region.id;
     state.regions = region.request.regions;
@@ -1958,7 +2116,7 @@ async function restoreGeneration(job) {
     persistCloudDraft();
   }
   state.editingJobId = job.id;
-  $('referenceMode').value = mode;
+  $('referenceMode').value = state.materialWorkflow ? 'prompt_video' : mode;
   referenceModeExplicit = true;
   $("depthMode").value = depth?.request?.depth_mode || request.depth_mode || 'professional';
   state.depthModel = depth?.request?.depth_model || "small";
@@ -1975,7 +2133,7 @@ async function restoreGeneration(job) {
   $("steps").value = request.steps ?? 12;
   $('controlStrength').value = request.control_strength ?? 1;
   $("seed").value = request.seed ?? "";
-  $("supplement").value = request.supplement?.text || "";
+  $("supplement").value = state.materialWorkflow ? (request.user_prompt || request.supplement?.text || request.prompt || '') : request.supplement?.text || "";
   $("depthHint").textContent = mode === 'extracted_depth'
     ? "已复用原任务深度视频；修改区间或深度模式需重新提取"
     : mode === 'depth_video' ? '已复用原任务的深度视频直用模式' : '已复用原任务的原视频参考模式';

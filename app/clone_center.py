@@ -636,6 +636,23 @@ class CloneManager:
         return self.get(id)
 
     def validate_generation(self, p):
+        if p.get("input_mode") == "materials":
+            from .clone_materials import validate_material_request
+
+            manifest = validate_material_request(self, p)
+            context = self.resolve_reference(p)
+            for key in ("people", "analysis_id", "supplement", "supplement_plan", "region_id"):
+                p.pop(key, None)
+            p["auto_prompt"] = False
+            p["user_prompt"] = p.get("user_prompt", p["prompt"])
+            p["material_manifest"] = manifest
+            p["input_contract"] = {"identity": "user_assigned_references", "motion": "prompt_video_reference",
+                                   "source_rgb_to_generator": True, "fidelity": "approximate", "auxiliary_models": False}
+            self._validate_generation_settings(p, context)
+            return
+        self._validate_legacy_generation(p)
+
+    def _validate_legacy_generation(self, p):
         context = self.resolve_reference(p)
         lightweight = context["mode"] == "prompt_video"
         if lightweight:
@@ -742,6 +759,9 @@ class CloneManager:
             split_prompt(p["prompt"])
         if len(p["prompt"]) > 30000:
             raise ValueError("提示词过长")
+        self._validate_generation_settings(p, context)
+
+    def _validate_generation_settings(self, p, context):
         from .h3_workflow import sanitize_request
 
         raw_steps = p.get("steps", CLONE_MIN_QUALITY_STEPS)
@@ -770,7 +790,8 @@ class CloneManager:
                 "resolution": p.get("resolution"),
                 "steps": p.get("steps", 12),
                 "seed": p.get("seed"),
-                "reference_images": ["validation.png"],
+                "reference_images": ["validation.png"] if p.get("input_mode") != "materials" or p.get("reference_images") else [],
+                "reference_videos": ["validation.mp4"] if p.get("input_mode") == "materials" else [],
                 "control_strength": p.get("control_strength", 1.0),
             }
         )
@@ -1087,9 +1108,11 @@ class CloneManager:
                             "深度结构控制节点已部署，请重启本机生成服务后重试"
                         )
 
-                for person in p["people"]:
+                material_input = p.get("input_mode") == "materials"
+                groups = [{"images": p["reference_images"], "prepared_images": p.get("prepared_images", [])}] if material_input else p["people"]
+                for person in groups:
                     if p.get("_reuse_prompt"):
-                        if not all(Path(path).is_file() for path in person.get("prepared_images", [])) or not person.get("prepared_images"):
+                        if not all(Path(path).is_file() for path in person.get("prepared_images", [])) or (person["images"] and not person.get("prepared_images")):
                             raise ValueError("原任务引用快照文件缺失，请重新创建任务")
                         continue
                     prepared = []
@@ -1097,12 +1120,14 @@ class CloneManager:
                         asset = self.asset(aid, "image")
                         prepared.append(self.folder(aid) / asset["file"])
                     person["prepared_images"] = [str(path) for path in prepared]
-                if sum(len(person["prepared_images"]) for person in p["people"]) > 9:
+                if material_input:
+                    p["prepared_images"] = groups[0]["prepared_images"]
+                if sum(len(person["prepared_images"]) for person in groups) > 9:
                     raise ValueError(
                         "实际引用超过9张参考图，请减少每个人物的重复参考图"
                     )
                 compiled = None
-                if lightweight and not p.get("_reuse_prompt"):
+                if lightweight and not material_input and not p.get("_reuse_prompt"):
                     from .clone_prompt_compiler import append_lightweight_instruction, compile_lightweight_prompt
 
                     compiled = compile_lightweight_prompt(p["people"], duration, p.get("supplement"))
@@ -1256,7 +1281,7 @@ class CloneManager:
                 self.update(id, request=p)
                 references = COMFY_INPUT_DIR / "h3_refs"
                 references.mkdir(parents=True, exist_ok=True)
-                for person in p["people"]:
+                for person in groups:
                     for prepared in person["prepared_images"]:
                         base = references / f"clone-{id}-{len(paths) + 1}"
                         target = _copy_h3_reference_image(Path(prepared), base)
@@ -1667,6 +1692,12 @@ def install_routes(app, jobs, archive, *, manager=None):
         except (OSError, RuntimeError, ValueError) as error:
             raise HTTPException(400, str(error)) from error
         return FileResponse(clip, media_type="video/mp4")
+
+    @router.post("/compile-prompt")
+    def compile_materials(request: dict):
+        from .clone_materials import compile_material_prompt
+
+        return action(lambda: compile_material_prompt(manager, request))
 
     @router.post("/cloud-plan")
     def cloud_plan(request: dict):

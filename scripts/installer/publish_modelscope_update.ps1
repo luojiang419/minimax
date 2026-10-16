@@ -33,6 +33,21 @@ $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn
 if ($LASTEXITCODE -ne 0) { throw "ModelScope installer upload failed" }
 
+# 先确认匿名客户端下载的版本包与本地一致，再让自动更新通道指向它。
+$PublicInstaller = Join-Path $OutputPath 'public-installer-verification.exe'
+try {
+    Invoke-WebRequest -UseBasicParsing -Uri $Manifest.asset.url -OutFile $PublicInstaller -TimeoutSec 120
+    $PublicSize = (Get-Item -LiteralPath $PublicInstaller).Length
+    $PublicHash = (Get-FileHash -LiteralPath $PublicInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($PublicSize -ne $ActualSize -or $PublicHash -ne $ActualHash) {
+        throw '公开安装包大小或 SHA-256 与本地不同，已停止更新 latest.json'
+    }
+    $Verification = [ordered]@{ version = $Manifest.version; url = $Manifest.asset.url; size = $PublicSize; sha256 = $PublicHash; verified = $true }
+    [System.IO.File]::WriteAllText((Join-Path $OutputPath 'public-installer-verification.json'), ($Verification | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+} finally {
+    if (Test-Path -LiteralPath $PublicInstaller) { Remove-Item -LiteralPath $PublicInstaller }
+}
+
 & modelscope upload $RepoId $ManifestPath "updates/latest.json" --repo-type model --commit-message "release: update latest manifest to $($Manifest.version)" --endpoint https://modelscope.cn
 if ($LASTEXITCODE -ne 0) { throw "ModelScope manifest upload failed" }
 

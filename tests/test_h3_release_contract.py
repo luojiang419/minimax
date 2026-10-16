@@ -148,6 +148,8 @@ class H3ReleaseContractTests(unittest.TestCase):
         script = (ROOT / 'scripts/installer/publish_modelscope_update.ps1').read_text(encoding='utf-8')
         self.assertLess(script.index('--receipt'), script.index('publish_h3_dependencies.ps1'))
         self.assertLess(script.index('publish_h3_dependencies.ps1'), script.index('& modelscope upload'))
+        self.assertLess(script.index('Invoke-WebRequest'), script.index('& modelscope upload $RepoId $ManifestPath'))
+        self.assertIn('$PublicSize -ne $ActualSize -or $PublicHash -ne $ActualHash', script)
         build = (ROOT / 'scripts/installer/build_workbench.ps1').read_text(encoding='utf-8')
         self.assertLess(build.index('check_h3_release.py'), build.index('npm.cmd run build'))
         self.assertIn('h3-build-receipt.json', build)

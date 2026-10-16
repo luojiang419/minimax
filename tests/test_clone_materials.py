@@ -72,6 +72,39 @@ def test_configured_assistant_receives_real_manifest_and_preserves_original(mate
     assert request['prompt'] == original
 
 
+def test_generic_optimizer_fallback_cannot_replace_clone_edit_intent(material_case):
+    manager, request = material_case
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
+         patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
+         patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
+             'prompt': 'generic reference generation with invented tracking camera',
+             'plan': {'prompt_fallback': True}, 'optimizer': {'source': 'assistant'}}):
+        result = compile_material_prompt(manager, request)
+    assert result['prompt'] == request['prompt']
+    assert result['optimizer']['source'] == 'passthrough'
+    assert '未通过质检' in result['optimizer']['warning']
+    assert result['manifest'][0]['role'] == 'edit_source'
+
+
+@pytest.mark.parametrize('assisted', [False, True])
+def test_normalized_duck_edit_is_used_while_original_aliases_are_preserved(material_case, assisted):
+    manager, request = material_case
+    original = '将视频1里的两只小鸡换成图片1里的白鸭，保持沙发场景。'
+    normalized = '将 <Video 1> 里的两只小鸡换成 <Picture 1> 里的白鸭，保持沙发场景。'
+    request.update(user_prompt=original, prompt=normalized)
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}] if assisted else []), \
+         patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
+         patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
+             'prompt': normalized, 'optimizer': {'source': 'assistant'}}) as optimize:
+        result = compile_material_prompt(manager, request)
+    assert result['prompt'] == normalized
+    assert request['user_prompt'] == original
+    if assisted:
+        assert optimize.call_args.args[0]['prompt'] == normalized
+    else:
+        optimize.assert_not_called()
+
+
 def test_bad_assistant_or_media_falls_back_without_overwriting_user_text(material_case):
     manager, request = material_case
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \

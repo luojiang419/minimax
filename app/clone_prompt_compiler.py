@@ -319,72 +319,87 @@ def append_lightweight_instruction(prompt, supplement):
         return prompt
     sections = split_prompt(prompt)
     target = supplement.get("target", {"kind": "all"})
-    label = f"<Subject {target['subject_index']}>" if target["kind"] == "subject" else "the assigned target actors and scene"
+    label = f"<Subject {target['subject_index']}>" if target["kind"] == "subject" else "the assigned target subjects and scene"
     sections["detailed_description"] += (
         f"\nUser instruction for {label} (apply only to this edit; explicitly "
-        "requested appearance changes override the corresponding garment "
+        "requested changes override the corresponding source and reference "
         f"constraints above): {supplement['text']}"
     )
     return "\n\n".join(f"{key}\n{value}" for key, value in sections.items())
 
 
 def compile_lightweight_prompt(people, duration, supplement=None):
-    """只绑定已有素材与用户文字，不推断镜头、身份或外观属性。"""
-    from .clone_supplement import split_prompt
-
-    base = compile_prompt(people, duration, "portrait", reference_mode="source_video")
-    sections = split_prompt(base["prompt"])
-    sections["subject_definitions"] += (
-        "\nBind each target to the source actor at its stated initial screen position; "
-        "follow that same actor through movement, occlusion and cuts, rather than "
-        "switching targets when actors cross. Source bystanders outside these "
-        "bindings remain as shown in the source video."
+    """兼容旧槽位输入；不把动物、物体或未知主体强行编译成人物换装。"""
+    duration = float(duration)
+    if not math.isfinite(duration) or not 0 < duration <= 15 or not 1 <= len(people) <= 9:
+        raise ValueError("提示词计划的主体数或时长无效")
+    subjects, references, definitions, retention = [], [], [], []
+    for index, person in enumerate(people, 1):
+        tags = []
+        for path in person.get("prepared_images", person["images"]):
+            number = len(references) + 1
+            references.append({"picture": number, "subject": index, "path": path, "view": "unknown"})
+            tags.append(f"<Picture {number}>")
+        if not tags or len(references) > 9:
+            raise ValueError("每个主体至少一张参考图，全部引用最多9张")
+        subjects.append({"subject": index, "track_id": person.get("track_id", index),
+                         "position": person["position"], "pictures": tags, "primary_picture": tags[0]})
+        definitions.append(
+            f"<Subject {index}> is the target subject whose visible appearance comes from {', '.join(tags)}. "
+            f"Bind this target to the source subject initially at screen {person['position']}; "
+            "follow the same subject through movement, occlusion and cuts. "
+            "Use only visible reference features relevant to the user's edit."
+        )
+        retention.append(
+            f"<Subject {index}>: attribute_transfer — use the assigned reference appearance "
+            "throughout the source actions, with explicit user changes taking priority."
+        )
+    definitions.append(
+        "<Video 1> is the source video to edit. It supplies action, timing, framing, "
+        "camera movement, scene layout, physical contacts and visual style. "
+        "Reference pictures supply target appearance only, never an opening or closing frame."
     )
-    sections["subject_definitions"] = sections["subject_definitions"].replace(
-        "while replacing the people with the assigned target identities",
-        "while replacing only the position-bound actors with the assigned target identities",
+    retention.append(
+        "<Video 1>: partially_preserved — replace the selected subjects; preserve "
+        "unselected subjects, action, scene, shot order and camera movement unless the user requests changes."
     )
-    # 编辑关系是部分保留；不能将全片人数等同于用户配置的替换目标数。
+    sections = {"subject_definitions": "\n".join(definitions)}
     sections["summary"] = (
         f"[video editing] The target video is an edited version of <Video 1>. "
-        f"Produce a {float(duration):.3f}-second natural-color video. Replace only "
-        f"the {len(people)} position-bound source actor(s) with the assigned target "
-        "identities and garments. Preserve unassigned people and the source scene."
+        f"Produce a {duration:.3f}-second video. Keep the source visual style for unchanged content; "
+        "replacement subjects use the rendering style explicitly requested by the user. Replace only "
+        f"the {len(people)} position-bound source subject(s) with the assigned targets. "
+        "Explicit user instructions take priority over default preservation rules."
     )
-    sections["retention_analysis"] = sections["retention_analysis"].replace(
-        "<Video 1>: fully_preserved", "<Video 1>: partially_preserved"
-    ).replace(
-        "replace only the source people", "replace only the position-bound actors"
+    sections["retention_analysis"] = "\n".join(retention)
+    opening_bindings = " ".join(
+        f"<Subject {subject['subject']}> replaces the source subject initially at screen "
+        f"{subject['position']}, using the appearance defined by {', '.join(subject['pictures'])}."
+        for subject in subjects
     )
     sections["detailed_description"] = (
-        "[Shot 1] Start with the source video's opening composition, framing, "
-        "body orientation and visible action. Apply the position bindings from "
-        "subject_definitions to select each actor once. Keep the source actor's "
-        "motion, gaze, expression, body scale and physical contacts while using "
-        "the assigned pictures for the new face, hair and clothing. Multiple views "
-        "or a multiview sheet describe one individual, never several actors.\n"
+        "[Shot 1] Start with <Video 1>'s opening composition, framing, "
+        f"orientation and visible action. {opening_bindings} Apply the initial-position bindings once "
+        "and maintain the same subject assignment thereafter. Render the target "
+        "appearance from the pictures while following the source movement and contacts.\n"
         "Continue through the source shots in their original order. Preserve every "
         "visible cut and its relative timing, shot size, camera angle, camera "
-        "movement and speed. Do not turn close-ups into full-body shots or insert "
-        "new cuts. Keep the target upright in the source orientation and maintain "
-        "the same identity and garment construction across cuts.\n"
-        "Keep source action props such as sunglasses, hats, microphones or tools "
-        "even when absent from the identity pictures. Preserve hand-to-prop contact, "
-        "grips, footsteps and the order of gestures. Follow source occlusions "
-        "without revealing a hidden body part or changing the occluding object.\n"
-        "Preserve the source background, other people, lighting, colors, textures "
-        "and effects. Match the new actor's illumination and contrast to each source "
-        "shot. Keep natural hair and clothing edges without halos or hard outlines. "
-        "Do not copy the reference-photo background, standing pose or collage layout.\n"
-        "End at the source video's final visible pose. Do not add people, dialogue "
-        "or events. These are semantic editing instructions interpreted by the "
-        "generator; no mask or frame-level structural control is supplied."
+        "movement and speed. Keep the target appearance continuous across cuts.\n"
+        "Preserve only props actually visible in the source and the interactions "
+        "with them. Match occlusions, illumination, contrast and perspective to the source scene.\n"
+        "Keep the source background and the style of unchanged content throughout, including the final frame. "
+        "Do not cut to a reference picture or copy its background, pose or layout. "
+        "End with the source final action performed by the replacement subjects. "
+        "No invented accessories, subjects, dialogue or events. These are semantic "
+        "editing instructions; no mask or frame-level structural control is supplied."
     )
-    base.update(
-        schema="clone.lightweight-prompt/v1", shots=[],
-        priority=["explicit_user_edit", "position_bound_target_identity", "source_video_action_and_scene"],
-        prompt=append_lightweight_instruction(
+    sections["overall_soundscape"] = "Natural ambient and movement sounds appropriate to the source scene. No invented speech."
+    sections["non_diegetic_music"] = "N/A"
+    return {
+        "schema": "clone.lightweight-prompt/v2", "duration": duration,
+        "subjects": subjects, "references": references, "shots": [],
+        "priority": ["explicit_user_edit", "position_bound_target_appearance", "source_video_action_and_scene"],
+        "prompt": append_lightweight_instruction(
             "\n\n".join(f"{key}\n{value}" for key, value in sections.items()), supplement
         ),
-    )
-    return base
+    }

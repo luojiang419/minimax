@@ -26,7 +26,7 @@ def validate_material_request(manager, request: dict) -> list[dict]:
     request["reference_images"] = list(ids)
     source = manager.asset(context["source_id"], "video")
     manifest = [{"id": source["id"], "kind": "Video", "number": 1, "tag": "<Video 1>",
-                 "name": source.get("name", "参考视频"), "duration": context["duration"]}]
+                 "name": source.get("name", "参考视频"), "duration": context["duration"], "role": "edit_source"}]
     for index, aid in enumerate(ids, 1):
         asset = manager.asset(aid, "image")
         manifest.append({"id": aid, "kind": "Picture", "number": index, "tag": f"<Picture {index}>",
@@ -86,10 +86,11 @@ def _assistant_visuals(manager, request: dict, manifest: list[dict]) -> dict:
 
 def compile_material_prompt(manager, request: dict) -> dict:
     manifest = validate_material_request(manager, request)
-    prepared = {"prompt": request.get("user_prompt", request["prompt"]), "mode": "references",
+    prepared = {"prompt": request["prompt"], "mode": "references",
                 "duration": request.get("output_duration", request["end"] - request["start"]),
                 "manifest": manifest, "assets": "\n".join(f"{item['tag']}：{item['name']}" for item in manifest)}
-    # 未配置助手时不解码素材、不启动模型，原样返回用户输入。
+    # 原文仍在 user_prompt；编译使用规范化引用，避免把“图片1”别名重新传给 H3。
+    # 未配置助手时不解码素材、不启动模型。
     try:
         enabled = bool(prompt_optimizer.load_assistant_providers())
     except ValueError as exc:
@@ -101,6 +102,9 @@ def compile_material_prompt(manager, request: dict) -> dict:
     try:
         prepared.update(_assistant_visuals(manager, request, manifest))
         result = prompt_optimizer.optimize_preferred_prompt(prepared)
+        if result.get("plan", {}).get("prompt_fallback"):
+            result = prompt_optimizer.passthrough_prompt(prepared)
+            result["optimizer"]["warning"] = "AI 助手提示词未通过质检，已使用原始提示词"
         validate_material_references(result["prompt"], manifest)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         result = prompt_optimizer.passthrough_prompt(prepared)

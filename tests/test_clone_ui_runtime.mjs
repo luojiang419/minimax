@@ -924,6 +924,25 @@ test('统一素材无需人数、人物位置或图片，视频与需求齐备�
   assert.equal(ui.elements.get('supplement').value, '保持 <Video 1> 动作，改为水彩');
 });
 
+test('旧轻量入口的动物替换预览不混入人物服装、示例道具或参考图尾帧', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  const prompt = vm.runInContext(`lightweightSourcePrompt([
+    {position:'left',images:['duck1']},{position:'right',images:['duck2']}
+  ],13.302993,13,{text:'将两只小鸡换成图片里的两只鸭子',target:{kind:'all'}})`, ui.context);
+  assert.match(prompt, /<Picture 1>/);
+  assert.match(prompt, /<Picture 2>/);
+  assert.match(prompt, /screen left/);
+  assert.match(prompt, /screen right/);
+  assert.equal(prompt.match(/将两只小鸡换成图片里的两只鸭子/g).length, 1);
+  assert.doesNotMatch(prompt, /person|garment|clothing|hair|face|collar|sleeve|sunglasses|hat|microphone|photorealistic/i);
+  assert.match(prompt, /including the final frame/);
+  assert.match(prompt, /source visual style/);
+  assert.match(prompt, /source visual style for unchanged content/);
+  assert.match(prompt, /replacement subjects use the rendering style explicitly requested by the user/);
+  assert.match(prompt, /Retime the 13.303-second source/);
+});
+
 test('统一素材重排按 ID 改写引用，删除已引用图片阻止生成', async () => {
   const ui = boot({}, new Map(), true);
   await new Promise(setImmediate);

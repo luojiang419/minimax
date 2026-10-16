@@ -246,6 +246,11 @@ def _has_static_request(text: str) -> bool:
     ))
 
 
+def _edit_source_tag(request: dict) -> str:
+    return next((asset['tag'] for asset in request.get('manifest', [])
+                 if asset.get('kind') == 'Video' and asset.get('role') == 'edit_source'), '')
+
+
 def _has_dynamic_direction(text: str) -> bool:
     lower = text.casefold()
     camera = any(term in lower for term in (
@@ -374,7 +379,7 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
             issues.append(f"镜头 {index} 的编号或切换时间无效")
             break
         previous = seconds
-    if not _has_static_request(request["prompt"]) and _has_static_request(text):
+    if not _edit_source_tag(request) and not _has_static_request(request["prompt"]) and _has_static_request(text):
         issues.append("包含静止机位，但用户未要求固定镜头")
     if not _has_static_request(request["prompt"]) and not _has_dynamic_direction(text):
         issues.append("缺少可执行的主导运镜或连续动作节拍")
@@ -488,7 +493,8 @@ def _fallback_h3_prompt(request: dict, plan: dict) -> str:
     asset_tags = [asset["tag"] for asset in manifest]
     asset_text = ", ".join(asset_tags) if asset_tags else "the user-described scene"
     static = _has_static_request(request["prompt"])
-    camera = "The camera remains fixed exactly as requested." if static else (
+    edit_source = _edit_source_tag(request)
+    camera = f"The camera and shot order follow {edit_source}, including any fixed camera or source movement." if edit_source else "The camera remains fixed exactly as requested." if static else (
         "The camera begins in a clear establishing composition, then tracks the main action with one motivated smooth movement, "
         "and finally settles on the completed result."
     )
@@ -529,14 +535,18 @@ def _fallback_h3_prompt(request: dict, plan: dict) -> str:
         definitions.append(f"{label} is the visible subject, object, or environment defined only by {', '.join(sources)}; preserve observable facts without inventing identity.")
         retention.append(f"{label}: fully_preserved — preserve its observable appearance and assigned role from {', '.join(sources)}.")
     for asset in manifest:
-        marker = "fully_preserved" if asset["kind"] != "Video" else "attribute_transfer"
+        marker = "partially_preserved" if asset['tag'] == edit_source else "fully_preserved" if asset["kind"] != "Video" else "attribute_transfer"
         retention.append(f"{asset['tag']}: {marker} — use only the uploaded {asset['kind'].lower()} content for its assigned role.")
+    if edit_source:
+        definitions.append(f"{edit_source} is the source video to edit; preserve its scene, action, camera and timing except for the user's explicit changes.")
     if not definitions:
         definitions.append("The scene contains no independently defined visible subject; use only the supplied audio reference and user direction.")
     subject_text = ", ".join(subject.get("label", "") for subject in subjects if subject.get("label")) or asset_text
+    summary = (f"[video editing] The target video is an edited version of {edit_source}. Follow the user direction with {subject_text}."
+               if edit_source else f"[reference generation] Follow the user direction with {subject_text}, using only uploaded assets.")
     return (
         "subject_definitions:\n" + "\n".join(definitions) + "\n"
-        f"summary:\n[reference generation] Follow the user direction with {subject_text}, using only uploaded assets.\n"
+        f"summary:\n{summary}\n"
         "retention_analysis:\n" + "\n".join(retention) + "\n"
         f"detailed_description:\n{timeline}\n"
         f"overall_soundscape:\n{sound}\n"
@@ -604,7 +614,16 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         if creative else
         "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
     )
-    directing_plan = _duration_directing_plan(request["duration"], len(request["images"]))
+    edit_source = _edit_source_tag(request)
+    source_rules = (
+        f"本次是 {edit_source} 的源视频编辑。源视频的构图、机位、运动与切镜顺序优先于通用创作运镜规则；"
+        "原片静止机位合法，不能因用户未写固定镜头就强加推拉摇移，不能按参考图片数或时长凭空分镜。"
+        "只按带时间戳抽帧描述可见动作；替换主体的写实/卡通等渲染风格以用户明确需求和目标图片为准，不能被源主体风格覆盖。"
+        "源主体与目标形体不兼容时，按用户要求将动作关系适配为目标真实可做的动作；目标真实解剖优先于源主体的比例、肢体结构和拟人动作外形。"
+        if edit_source else ""
+    )
+    directing_plan = (f"目标时长为 {request['duration']:g} 秒。{source_rules}" if edit_source
+                      else _duration_directing_plan(request["duration"], len(request["images"])))
     asset_rule = (
         "本次没有上传任何参考素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始。"
         if not request["manifest"] else
@@ -614,7 +633,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     system = (
         f"你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。"
         f"视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{asset_rule} {directing_plan}\n\n"
-        f"已核对的结构化引用规划：\n{plan_json}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}"
+        f"已核对的结构化引用规划：\n{plan_json}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n{source_rules}\n\n遵循以下完整 H3 指南：\n{guide}"
     )
     prompt = "（空，由你根据图片序列智能创作）" if creative else request["prompt"].strip()
     visual_note = (
@@ -630,7 +649,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         if label and label not in text:
             issues.append(f"引用规划中的 {label} 未出现在最终提示词")
     if issues:
-        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} 每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}"
+        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} 每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}"
         repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
         text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
     final_issues = _prompt_issues(text, request)

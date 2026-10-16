@@ -454,7 +454,7 @@ class CloneContractTests(unittest.TestCase):
             self.assertNotIn("analysis_id", snapshot)
             self.assertNotIn("region_id", snapshot)
             plan = json.loads((self.manager.folder(task["id"]) / "prompt-plan.json").read_text(encoding="utf-8"))
-            self.assertEqual(plan["schema"], "clone.lightweight-prompt/v1")
+            self.assertEqual(plan["schema"], "clone.lightweight-prompt/v2")
             self.assertEqual(plan["prompt"], submitted["prompt"])
             retry = self.manager.submit("generate", {"retry_of": task["id"], "upscale": True})
             self.manager.run(retry["id"])

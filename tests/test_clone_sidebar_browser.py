@@ -1,4 +1,4 @@
-"""真实页面验证三列布局、左栏完整无滚动及手机分区。"""
+"""真实页面验证素材比例、自适应图片卡片、独立操作行与手机分区。"""
 import base64
 import json
 import sys
@@ -81,8 +81,8 @@ def test_three_column_layout():
                           const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
                           const bounds=rect('.guide');
                           const clipped=[...document.querySelectorAll('.guide #uploadVideo,.guide #filename,.guide #addMaterials,.guide #sourceReference button,.guide #materialSlots .material-card,.guide #materialSlots img,.guide #materialSlots button,.guide #supplement,.guide #generate,.guide #lightweightPromptOpen')].filter(el=>el.getClientRects().length).filter(el=>{
-                            const r=el.getBoundingClientRect(), parent=el.closest('.material-card')||el.closest('.guide-scroll,.promptarea'), p=parent.getBoundingClientRect();
-                            return r.width<1||r.height<12||r.left<bounds.x-1||r.right>bounds.right+1||r.top<bounds.y-1||r.bottom>bounds.bottom+1||r.left<p.left-1||r.right>p.right+1||r.top<p.top-1||r.bottom>p.bottom+1;
+                            const r=el.getBoundingClientRect(), inGrid=el.closest(".material-grid"), parent=el.closest('.material-card')||el.closest('.guide-scroll,.promptarea'), p=parent.getBoundingClientRect();
+                            return r.width<1||r.height<12||r.left<bounds.x-1||r.right>bounds.right+1||(!inGrid&&(r.top<bounds.y-1||r.bottom>bounds.bottom+1))||r.left<p.left-1||r.right>p.right+1||((!inGrid||el.closest(".material-card"))&&(r.top<p.top-1||r.bottom>p.bottom+1));
                           }).map(el=>({id:el.id||el.className||el.tagName,height:el.getBoundingClientRect().height}));
                           const scroll=[...document.querySelectorAll('.guide,.guide-scroll,.reference-assets,.assetscontent,#materialSlots,.promptarea,#materialEditor')].filter(el=>el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1).map(el=>({id:el.id||el.className,h:el.clientHeight,sh:el.scrollHeight,w:el.clientWidth,sw:el.scrollWidth}));
                           return {clipped,scroll,left:rect('.guide'),preview:rect('.workspace'),queue:rect('#queuePanel'),
@@ -99,6 +99,22 @@ def test_three_column_layout():
                         assert frame.locator('#length').count()==0
                         assert frame.locator('#rangeHint').count()==0
                         assert frame.locator('#materialSlots .material-card').count()==count
+                        assert frame.locator('#materialSlots .material-card').evaluate_all("""cards=>cards.every(card=>{
+                          const image=card.querySelector('img').getBoundingClientRect();
+                          const label=card.querySelector('.material-reference').getBoundingClientRect();
+                          const buttons=[...card.querySelectorAll('.material-actions button')].map(button=>button.getBoundingClientRect());
+                          return image.height>=58 && label.top>=image.bottom-1 && buttons.every((r,index)=>r.height>=24 && r.width>=20 && r.top>=label.bottom-1 && (!index||r.left>=buttons[index-1].right));
+                        })"""), case
+                        if count==1:
+                            assert frame.locator('#materialSlots .material-card').first.bounding_box()['width']>=100, case
+                        grid=frame.locator('.material-grid')
+                        if count==1 and height>=700:
+                            assert grid.evaluate('el=>el.scrollHeight<=el.clientHeight+1'), case
+                        if grid.evaluate('el=>el.scrollHeight>el.clientHeight+1'):
+                            assert grid.evaluate('el=>{el.scrollTop=el.scrollHeight;return el.scrollTop>0}'), case
+                            if count:
+                                frame.locator('#materialSlots .material-card').last.locator('[data-material-remove]').scroll_into_view_if_needed()
+                            grid.evaluate('el=>el.scrollTop=0')
                         assert frame.locator('.guide-scroll').evaluate('el=>{el.scrollTop=100;return el.scrollTop}')==0
                         for name in ('prompt','button'):
                             box=result[name]
@@ -134,7 +150,7 @@ def test_three_column_layout():
             assert not errors, errors
             browser.close()
         (OUT / 'layout-validation.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2),encoding='utf-8')
-        print(f'{len(evidence)} 组独立/嵌入页面尺寸和图片组合通过；三列、左栏无滚动/无裁切与手机导航通过')
+        print(f'{len(evidence)} 组独立/嵌入页面尺寸和图片组合通过；三列、图片操作无挤压、图片内部滚动与手机导航通过')
     finally:
         server.shutdown()
 

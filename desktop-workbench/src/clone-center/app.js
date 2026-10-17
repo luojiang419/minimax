@@ -549,7 +549,7 @@ function materialRequest() {
 function updateMaterialControls() {
   document.body.dataset.inputWorkflow = 'materials';
   $('supplement').disabled = false;
-  $('assetCount').textContent = `${state.url ? 1 : 0} 段视频 · ${state.materials.length} 张图`;
+  $('assetCount').textContent = `${state.materials.length} / 9 张`;
   let reason = '';
   if (!state.duration || !state.sourceId) reason = '请添加参考视频并等待上传完成。';
   else if (!validRange()) reason = '请选择 2–15 秒的视频区间。';
@@ -577,10 +577,10 @@ function renderMaterials() {
   const pictures = entries.filter(item => !item.video);
   const source = entries.find(item => item.video);
   $('sourceReference').innerHTML = source ? `<div class="material-card"><button class="material-reference" type="button" data-material-reference="${escape(source.id)}" title="插入 ${escape(source.tag)} · ${escape(source.file.name)}">${source.label}</button></div>` : '';
-  const columns = 3;
+  const columns = pictures.length === 0 ? 1 : pictures.length < 4 ? 2 : 3;
   $('assetsPanel').dataset.denseMaterials = String(pictures.length > 4);
-  $('materialSlots').style.setProperty('--material-columns', columns);
-  $('materialSlots').style.setProperty('--material-rows', Math.max(1, Math.ceil(pictures.length / columns)));
+  $('assetsPanel').dataset.materialCount = String(pictures.length);
+  $('assetsPanel').style.setProperty('--material-columns', columns);
   $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('');
   $('addMaterials').hidden = pictures.length >= 9;
   [$('sourceReference'), $('materialSlots')].flatMap(container => [...container.querySelectorAll('[data-material-reference]')]).forEach(button => button.onclick = () => {

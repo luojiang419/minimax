@@ -2009,7 +2009,7 @@ html:not(.is-embedded) .layout,
 .guide > .guide-scroll {
   display: flex;
   flex-direction: column;
-  flex: 1.4 1 0;
+  flex: 2.2 1 0;
   min-height: 0;
   overflow: clip;
 }
@@ -2017,18 +2017,19 @@ html:not(.is-embedded) .layout,
 .guide .video-reference {
   display: flex;
   flex-direction: column;
-  flex: 0 1 clamp(90px, 18dvh, 156px);
-  min-height: 72px;
+  flex: none;
+  min-height: 0;
 }
 .video-reference .stephead { flex: none; min-height: 20px; margin-bottom: 6px; justify-content: space-between; }
-.video-reference .upload { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.video-reference .upload { position: relative; flex: none; aspect-ratio: 16 / 9; min-height: 64px; max-height: clamp(88px, calc(100dvh - 580px), 180px); overflow: hidden; }
 .video-reference .upload video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .video-reference .filename { flex: none; margin: 5px 0 0; line-height: 16px; }
-.guide[data-dense-materials="true"] .video-reference { flex-basis: clamp(72px, 12dvh, 112px); }
+.guide[data-dense-materials="true"] > .guide-scroll { flex-grow: 2.4; }
+.guide[data-dense-materials="true"] .video-reference .upload { max-height: 112px; }
 #sourceReference .material-card { border: 0; background: transparent; }
 #sourceReference .material-reference { padding: 2px 8px; width: auto; color: var(--green); }
 .reference-assets { display: flex; flex: 1; min-height: 0; }
-.reference-assets .assetscontent { flex: 1; padding: 10px 12px; overflow: clip; }
+.reference-assets .assetscontent { flex: 1; padding: 10px 12px; overflow: hidden; container-type: inline-size; }
 .reference-assets .assetscontent > p { display: none; }
 .reference-assets .assethead { flex: none; min-height: 18px; }
 .reference-assets #addMaterials { flex: none; margin-top: 6px; padding: 6px; }
@@ -2045,20 +2046,20 @@ html:not(.is-embedded) .layout,
 }
 .reference-assets .material-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr) 22px;
-  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(60px, 1fr) 22px 30px;
+  min-height: 114px;
 }
 .reference-assets .material-card img { grid-column: 1 / -1; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
-.reference-assets .material-reference { padding: 2px 3px; text-align: left; }
-.reference-assets .material-actions { padding: 2px; align-items: center; gap: 2px; }
-.reference-assets .material-actions button { width: 18px; height: 18px; padding: 0; line-height: 16px; }
+.reference-assets .material-reference { grid-column: 1; padding: 3px 6px; text-align: left; border-radius: 0; }
+.reference-assets .material-actions { grid-column: 1; padding: 3px 4px 4px; align-items: stretch; gap: 4px; border-top: 1px solid var(--line); }
+.reference-assets .material-actions button { flex: 1; min-width: 0; width: auto; height: 24px; padding: 0; line-height: 22px; border-radius: 4px; }
 .material-empty { align-self: center; grid-column: 1 / -1; text-align: center; font-size: 10px; }
 .guide > .promptarea {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 180px;
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -2123,8 +2124,9 @@ html:not(.is-embedded) .layout,
 @media (max-height: 650px) {
   .guide > .panelhead { min-height: 34px; padding: 7px 10px; }
   .guide > .guide-scroll { flex-grow: 1.7; }
-  .guide .video-reference { flex-basis: 64px; min-height: 64px; padding: 6px 10px; }
-  .guide[data-dense-materials="true"] .video-reference { flex-basis: 64px; }
+  .guide > .promptarea { min-height: 132px; }
+  .guide .video-reference { padding: 6px 10px; }
+  .guide .video-reference .upload { max-height: 64px; }
   .video-reference .stephead { min-height: 16px; margin-bottom: 3px; }
   .video-reference .filename { line-height: 12px; margin-top: 3px; }
   .video-reference .upload { padding: 2px; }
@@ -2134,9 +2136,7 @@ html:not(.is-embedded) .layout,
   .reference-assets .assethead { min-height: 14px; }
   .reference-assets #addMaterials { padding: 3px; margin-top: 3px; }
   .reference-assets .material-slots { gap: 3px; margin-top: 3px; }
-  .reference-assets .material-card { grid-template-rows: minmax(0, 1fr) 18px; }
-  .reference-assets .material-actions { gap: 1px; padding: 1px; }
-  .reference-assets .material-actions button { width: 16px; height: 16px; line-height: 14px; }
+
   .promptarea > .supplement-field { padding: 6px 10px 0; }
   .promptarea .supplement-field > small { display: none; }
   .promptarea .supplement-field > label { margin-bottom: 4px; }
@@ -2147,10 +2147,26 @@ html:not(.is-embedded) .layout,
   .promptarea #generate { padding: 6px 10px; }
 }
 
-/* 参考图小格与默认展开的任务侧栏。 */
-.reference-assets .material-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); flex:1; min-height:0; gap:6px; padding-top:6px; }
+/* 素材按实际数量铺开；空间不足时只滚动图片，不压缩操作按钮。 */
+.reference-assets .material-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--material-columns, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(114px, 1fr);
+  flex: 1 1 0;
+  min-height: 0;
+  gap: 8px;
+  margin: 6px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+@container (max-width: 275px) {
+  .material-grid { --material-columns: 2; }
+}
+.guide[data-material-count="0"] .material-grid { --material-columns: 1; }
+/* 默认展开的任务侧栏。 */
 .reference-assets .material-slots { display:contents; }
-.reference-assets #addMaterials { display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed var(--line); border-radius:8px; margin:0; min-height:0; padding:4px; background:transparent; color:var(--muted); }
+.reference-assets #addMaterials { display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed var(--line); border-radius:8px; margin:0; min-height:114px; padding:12px; background:transparent; color:var(--muted); gap:6px; }
 .reference-assets #addMaterials[hidden] { display:none; }
 #addMaterials span { font-size:24px; line-height:1; }
 #addMaterials small { font-size:10px; }

@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>图片创作 · MiniMax Studio</title>
   <link rel="stylesheet" href="./styles.css?v=20261017-clear-creation-inputs">
-</head>
+<link rel="stylesheet" href="../motion.css?v=20261017-shared-motion"><script src="../motion.js?v=20261017-shared-motion" defer></script></head>
 <body>
   <main class="studio">
     <header class="page-head">
@@ -38,6 +38,6 @@
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
   <dialog id="imageDialog" class="image-dialog" aria-label="全屏图片浏览"><header class="viewer-toolbar"><span class="viewer-title">图片浏览</span><div class="viewer-nav"><button id="previousImage" type="button" aria-label="上一张图片" title="上一张（←）">←</button><span id="viewerPosition" aria-live="polite"></span><button id="nextImage" type="button" aria-label="下一张图片" title="下一张（→）">→</button></div><div class="viewer-tools"><button id="viewerZoomOut" type="button" aria-label="缩小图片">−</button><span id="viewerScale">100%</span><button id="viewerZoomIn" type="button" aria-label="放大图片">＋</button><button id="viewerReset" type="button">适应窗口</button><button id="closeDialog" type="button" aria-label="退出全屏浏览" title="退出全屏（Esc）">×</button></div></header><div id="viewerStage" class="viewer-stage"><img id="largeImage" alt="生成图片原图" draggable="false"></div><footer class="viewer-hint">滚轮缩放 · 拖拽平移 · ← → 切换图片 · Esc 返回</footer></dialog>
-  <script type="module" src="./app.js?v=20261017-clear-creation-inputs"></script>
+  <script type="module" src="./app.js?v=20261017-shared-motion"></script>
 </body>
 </html>

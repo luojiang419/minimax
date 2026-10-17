@@ -21,12 +21,15 @@ def main():
             browser=pw.chromium.launch(channel='msedge',headless=True)
             context=browser.new_context(viewport={'width':1220,'height':800})
             context.add_init_script('''
+              const animate=Element.prototype.animate; window.__motionEntries=[];
+              Element.prototype.animate=function(frames,options){window.__motionEntries.push({id:this.id,easing:options.easing});return animate.call(this,frames,options)};
               localStorage.setItem('minimax-platform-auto-login','true');
               window.addEventListener('message',event=>{if(event.data?.type==='platform-open')window.__opened=event.data.page});
               window.__TAURI__={core:{invoke:async(name,args={})=>{
                 if(name==='platform_service_config')return {base_url:'https://115.231.35.105:8443'};
                 if(name==='platform_load_refresh_token')return 'saved';
                 if(name==='platform_load_login')return null;
+                if(name==='platform_http'&&args.path==='/wallet')window.__walletReads=(window.__walletReads||0)+1;
                 if(name==='platform_http')return {status:200,body:({
                   '/auth/refresh':{access_token:'access',refresh_token:'refresh'},
                   '/me':{id:'user',name:'user',email:'user@example.com',role:'user'},
@@ -47,6 +50,7 @@ def main():
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cloud-mode/index.html')
             page.get_by_role('heading',name='云端概览').wait_for()
+            assert page.evaluate("window.WorkbenchMotion && __motionEntries.some(x=>x.id==='main'&&x.easing==='cubic-bezier(.22,1,.36,1)')")
             assert page.locator('#dock button').count()==5
             for key in ('workbench','clone','works'):
                 button=page.locator(f'#dock [data-open="{key}"]')
@@ -56,7 +60,15 @@ def main():
             page.locator('[data-page="tasks"]').first.click()
             assert page.get_by_role('dialog').get_by_role('heading',name='云端任务').is_visible()
             assert page.get_by_role('heading',name='云端概览').is_visible()
+            layer=page.locator('.modal-backdrop').element_handle()
+            before=page.evaluate('({reads:__walletReads,motions:__motionEntries.length})')
+            page.evaluate("window.postMessage({type:'platform-sync'},'*')")
+            page.wait_for_function('(reads)=>window.__walletReads>reads',arg=before['reads'])
+            assert page.locator('.modal-backdrop').evaluate('(el,previous)=>el===previous',layer)
+            assert page.evaluate('__motionEntries.length')==before['motions']
             page.locator('.list-modal [data-close]').click()
+            assert page.locator('.modal-backdrop').evaluate('el=>el.inert')
+            page.wait_for_function("!document.querySelector('.modal-backdrop')")
             page.locator('[data-page="orders"]').first.click()
             assert page.get_by_role('dialog').get_by_role('heading',name='充值中心').is_visible()
             assert page.get_by_role('heading',name='云端概览').is_visible()

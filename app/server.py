@@ -150,6 +150,16 @@ def resolution_selectors_script() -> FileResponse:
     return FileResponse(WEB_DIR / "resolution-selectors.js", media_type="text/javascript")
 
 
+@app.get("/motion.js", include_in_schema=False)
+def motion_script() -> FileResponse:
+    return FileResponse(WEB_DIR / "motion.js", media_type="text/javascript")
+
+
+@app.get("/motion.css", include_in_schema=False)
+def motion_style() -> FileResponse:
+    return FileResponse(WEB_DIR / "motion.css", media_type="text/css")
+
+
 @app.get("/api/config")
 def config() -> dict:
     try:

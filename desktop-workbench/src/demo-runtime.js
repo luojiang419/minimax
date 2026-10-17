@@ -353,6 +353,7 @@ window.addEventListener('message', async event => {
   if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
   if (event.data?.type === 'image-studio-ready') { root.classList.remove('image-viewer-open'); sendImageStudioTheme(); return; }
   if (event.data?.type === 'image-studio-viewer-state') {
+    if (event.data.open) globalThis.WorkbenchMotion?.settle(qs('[data-page="image"]'));
     root.classList.toggle('image-viewer-open', event.data.open === true && runtime.page === 'image');
     return;
   }
@@ -423,6 +424,7 @@ function sendCloneState() {
       url:record.status === 'done' ? (record.nodeBase && record.output ? `${record.nodeBase}${record.output}` : record.path ? localWorkUrl({localPath:record.path,output:record.output}) : '') : '',
       error:record.status === 'running' && !runningUpscales.has(record.sourceId) ? '上次超分未完成，可重试' : record.error || ''})),
     jobs:[...submissionQueue.rows().filter(row => row.clone),...savedCloudTasks().filter(row => row.clone)].map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
+      started_at:row.started_at,running_at:row.running_at,completed_at:row.completed_at,elapsed_seconds:row.elapsed_seconds,
       phase:row.phase,pendingSubmission:row.pendingSubmission,resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : ['failed','error'].includes(row.status) ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
       result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
@@ -2384,7 +2386,7 @@ function renderGeneralSettings(settings) {
   setToggleState(qs(".window-f11"), settings.f11_fullscreen_enabled);
   setToggleState(qs(".appearance-reduce-motion"), settings.reduce_motion);
   qs(".window-close-behavior").value = settings.close_behavior;
-  root.classList.toggle("reduce-motion", settings.reduce_motion);
+  root.classList.toggle("reduce-motion", Boolean(settings.reduce_motion));
 }
 
 async function loadPerformanceSettings() {

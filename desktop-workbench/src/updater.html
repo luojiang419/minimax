@@ -25,16 +25,16 @@
     #error.visible { display: block; }
     @media (max-width: 560px) { main { padding: 28px 24px; } ol { flex-wrap: wrap; } }
   </style>
-</head>
+<link rel="stylesheet" href="./motion.css?v=20261017-shared-motion"><script src="./motion.js?v=20261017-shared-motion" defer></script></head>
 <body>
-  <main>
+  <main data-motion-initial>
     <div class="brand"><span class="mark">H3</span><span>MiniMax Studio</span></div>
     <h1 id="stage">正在准备更新</h1>
     <p id="message">正在连接独立更新器</p>
     <div class="meter"><span>更新进度</span><strong id="percent">0%</strong></div>
     <div class="track" role="progressbar" aria-label="更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
     <ol id="steps"><li>准备安装</li><li>关闭旧版本</li><li>安装新版本</li><li>启动新版本</li><li>完成</li></ol>
-    <p id="error" role="alert"></p>
+    <p id="error" class="motion-inline-alert" role="alert"></p>
   </main>
   <script>
     const invoke = window.__TAURI__?.core?.invoke;

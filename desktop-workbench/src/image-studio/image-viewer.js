@@ -40,7 +40,7 @@ export class ImageViewer {
     this.surfaces.forEach(surface => this.observer.observe(surface.stage));
   }
 
-  duration(ms) { return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms; }
+  duration(ms) { return globalThis.WorkbenchMotion?.reduced() || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms; }
 
   fit(surface) {
     const {width, height} = surface.stage.getBoundingClientRect();

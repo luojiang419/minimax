@@ -37,7 +37,11 @@ function showUpdateModal(info) {
   layer.querySelector(".notes").textContent = info.notes || "";
   const apply = layer.querySelector(".apply");
   const activity = layer.querySelector(".activity");
-  layer.querySelector(".later").addEventListener("click", () => { layer.remove(); activeModal = null; });
+  layer.querySelector(".later").addEventListener("click", () => {
+    if (globalThis.WorkbenchMotion) WorkbenchMotion.remove(layer);
+    else layer.remove();
+    activeModal = null;
+  });
   apply.addEventListener("click", async () => {
     apply.disabled = true;
     activity.textContent = "正在启动独立更新器";

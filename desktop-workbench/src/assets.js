@@ -81,6 +81,7 @@ export class AssetPicker {
     });
     this.onMode(mode);
     this.render();
+    globalThis.WorkbenchMotion?.page(this.grid, mode);
   }
   choose(role, replaceId) {
     this.pickTarget = { mode: this.mode, role, replaceId };

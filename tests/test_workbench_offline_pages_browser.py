@@ -57,7 +57,7 @@ def test_offline_pages_and_generation_checks():
                     submissions.append((path, route.request.post_data_json))
                 if path.endswith('/compile-prompt'):
                     route.fulfill(json={'prompt':route.request.post_data_json['prompt'], 'optimizer':{'source':'template'}, 'manifest':[]})
-                elif path.endswith('/tasks/generate'):
+                elif path.endswith('/tasks/generate-prepared'):
                     route.fulfill(json={'id':'clone-ok', 'status':'queued'})
                 elif path.endswith('/image-studio/jobs'):
                     route.fulfill(json={'id':'image-ok'} if route.request.method == 'POST' else {'jobs':[]})
@@ -117,14 +117,15 @@ def test_offline_pages_and_generation_checks():
             page.locator('.dock [data-target="clone"]').click()
             assert clone.locator('#supplement').input_value() == '保留的克隆草稿'
             clone.locator('#steps').evaluate("el=>el.value='8'")
-            with page.expect_response('**/api/clone/tasks/generate'):
+            with page.expect_response('**/api/clone/tasks/generate-prepared'):
                 clone.locator('#generate').click()
-            assert any(path.endswith('/tasks/generate') and body['steps'] == 8 for path, body in submissions)
+            assert any(path.endswith('/tasks/generate-prepared') and body['steps'] == 8 for path, body in submissions)
             page.locator('.dock [data-target="image"]').click()
             assert image.locator('#prompt').input_value() == '保留的图片草稿'
             image.locator('#generate').click()
             image.locator('#notice').filter(has_text='图片任务已加入').wait_for()
             assert any(path.endswith('/image-studio/jobs') and body['prompt'] == '保留的图片草稿' for path, body in submissions)
+            image.locator('[data-image-id="fixture"]').click()
             assert image.locator('#preview').get_attribute('src') == 'http://127.0.0.1:17860/api/image-studio/images/fixture/file'
             page.locator('.dock [data-target="workbench"]').click()
             assert page.locator('.work-prompt').input_value() == '保留的视频草稿'

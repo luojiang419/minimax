@@ -1512,6 +1512,7 @@ $("upscale").onchange = () => { persistGenerationSettings(); update(); };
 $("steps").onchange = persistGenerationSettings;
 $("seed").onchange = persistGenerationSettings;
 function sourceView() {
+  const switching = video.hidden;
   setAssetView(false);
   resultVideo.pause();
   resultVideo.hidden = true;
@@ -1519,6 +1520,7 @@ function sourceView() {
   depthVideo.hidden = true;
   depthVideo.pause();
   video.hidden = false;
+  if (switching && state.url) globalThis.WorkbenchMotion?.enter(video, 200);
   $("sourceTab").classList.add("active");
   $("depthTab").classList.remove("active");
   $("resultTab").classList.remove("active");
@@ -1529,6 +1531,7 @@ $("depthTab").onclick = () => {
     toast("请先提取深度视频");
     return;
   }
+  const switching = depthVideo.hidden;
   const src = API + "/api/clone/tasks/" + state.depthId + "/media";
   const previousSrc = depthVideo.getAttribute("src");
   const changed = previousSrc !== src;
@@ -1546,6 +1549,7 @@ $("depthTab").onclick = () => {
     depthVideo.currentTime = position >= duration - 0.1 ? 0 : Math.max(0, position);
   }
   depthVideo.hidden = false;
+  if (switching) globalThis.WorkbenchMotion?.enter(depthVideo, 200);
   video.hidden = true;
   $("sourceTab").classList.remove("active");
   $("depthTab").classList.add("active");
@@ -1555,6 +1559,7 @@ $("depthTab").onclick = () => {
 };
 function resultUrl(job, videoPath) { return job.cloud ? videoPath : API + videoPath; }
 function showResultInPreview(job, videoPath = job.result.video) {
+  const switching = resultVideo.hidden;
   const src = resultUrl(job, videoPath);
   state.previewJobId = job.id;
   state.selectedJobId = job.id;
@@ -1574,6 +1579,7 @@ function showResultInPreview(job, videoPath = job.result.video) {
   $("resultTab").classList.add("active");
   if (resultVideo.getAttribute("src") !== src) resultVideo.src = src;
   resultVideo.hidden = false;
+  if (switching) globalThis.WorkbenchMotion?.enter(resultVideo, 200);
   reportResultPlaybackAvailable(true);
   resultVideo.play().catch(() => {});
   renderQueue();
@@ -2445,7 +2451,7 @@ function setParametersExpanded(expanded) {
   const panel = $('generationParameters');
   const toggle = $('parametersToggle');
   if ((toggle.getAttribute('aria-expanded') === 'true') === expanded) return;
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = globalThis.WorkbenchMotion?.reduced() || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const animate = typeof panel.animate === 'function' && !reducedMotion;
   const collapsed = {opacity:0, transform:'translateY(-8px) scale(.98)'};
   const current = animate && !panel.hidden

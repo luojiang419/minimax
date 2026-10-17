@@ -8,6 +8,7 @@ document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false, progressVisible:false};
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
+let editorRevision = 0;
 let useWorkbenchServiceCheck = false;
 let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost') ? location.origin : 'http://127.0.0.1:7860';
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
@@ -20,7 +21,7 @@ async function api(path, options={}) {
 function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
 try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; }catch{}
 state.progressVisible=Boolean(state.currentJob);
-function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
+function updateFields() { editorRevision++; $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
 
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
 for(const key of ['prompt','size','steps','count','seed']) $(key).addEventListener('input',updateFields);
@@ -38,7 +39,7 @@ function renderReferences() {
     const img=document.createElement('img');img.src=ref.url;img.alt=`参考图 ${index+1}`;
     const label=document.createElement('span');label.textContent=index+1;
     const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label',`移除参考图 ${index+1}`);
-    remove.onclick=()=>{state.references.splice(index,1);renderReferences();};
+    remove.onclick=()=>{editorRevision++;state.references.splice(index,1);renderReferences();};
     item.append(img,label,remove);return item;
   });
   if(items.length<16) {
@@ -61,6 +62,7 @@ function appendReference(reference, epoch) {
   state.references.push(reference);renderReferences();return true;
 }
 function addFiles(files) {
+  editorRevision++;
   const selected=Array.from(files), epoch=referenceEpoch;
   updateReferenceLoading(1);renderReferences();
   referenceQueue=referenceQueue.then(async()=>{
@@ -74,7 +76,7 @@ function addFiles(files) {
   return referenceQueue;
 }
 $('references').addEventListener('change',()=>{addFiles($('references').files);$('references').value='';});
-$('clearRefs').onclick=()=>{referenceEpoch++;state.references=[];renderReferences();};
+$('clearRefs').onclick=()=>{editorRevision++;referenceEpoch++;state.references=[];renderReferences();};
 $('clearInput').onclick=()=>{
   $('clearRefs').onclick();
   $('references').value='';
@@ -210,7 +212,31 @@ $('form').addEventListener('submit',async event=>{
     showJob(job);renderJobs();renderGallery();notice('图片任务已加入共用 GPU 队列，可继续添加任务');}catch(error){notice(error.message,true);}finally{state.submitting=false;$('generate').innerHTML=generateLabel;updateReferenceLoading(0);}
   refresh().catch(error=>notice(error.message));
 });
-$('useReference').onclick=async()=>{if(!state.selected)return;if(state.references.length>=16){notice('参考图已满，请先移除部分参考图');return;}const image=state.selected,epoch=referenceEpoch;updateReferenceLoading(1);renderReferences();try{const response=await fetch(image.url);if(!response.ok)throw new Error('图片读取失败');if(appendReference({name:`qwen-${image.id}.png`,url:await dataUrl(await response.blob())},epoch)){$('referenceArea').scrollIntoView({block:'nearest'});notice('已加入参考图，修改画面描述后可继续编辑');}}catch(error){notice(error.message);}finally{updateReferenceLoading(-1);renderReferences();}};
+$('useReference').onclick=async()=>{
+  if(!state.selected)return;
+  const image=state.selected,revision=editorRevision,epoch=++referenceEpoch;
+  $('useReference').disabled=true;updateReferenceLoading(1);renderReferences();
+  try{
+    const job=image.job_id ? await api(`/api/image-studio/jobs/${encodeURIComponent(image.job_id)}`) : {};
+    const references=await Promise.all((job.references||[]).map(async(ref,index)=>{
+      const response=await fetch(new URL(ref.url,API));
+      if(!response.ok)throw new Error(`原参考图 ${index+1} 读取失败，请重新添加`);
+      return {name:ref.name||`参考图 ${index+1}.png`,url:await dataUrl(await response.blob())};
+    }));
+    if(epoch!==referenceEpoch||revision!==editorRevision||state.selected?.id!==image.id){notice('编辑内容已变化，未覆盖当前输入');return;}
+    const size=job.size||`${image.width}x${image.height}`;
+    if(![...$('size').options].some(option=>option.value===size))$('size').add(new Option(size.replace('x',' × '),size));
+    const count=String(job.total??1);
+    if(![...$('count').options].some(option=>option.value===count))$('count').add(new Option(count,count));
+    $('prompt').value=job.prompt??image.prompt??'';
+    $('size').value=size;$('steps').value=job.steps??image.steps??20;
+    $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
+    state.references=references;renderReferences();updateFields();
+    $('prompt').focus();$('prompt').scrollIntoView({block:'nearest'});
+    notice(job.reference_count>references.length ? '已回填提示词和参数；旧任务未保存原参考图，请重新添加' : '已回填本次生成的提示词、参考图和参数，可继续编辑');
+  }catch(error){notice(error.message,true);}
+  finally{updateReferenceLoading(-1);renderReferences();$('useReference').disabled=!state.selected;}
+};
 function goVideo(image) {if(embedded){parent.postMessage({type:'image-studio-video',imageId:image?.id||null},'*');}else{location.href=image?`/?image_id=${encodeURIComponent(image.id)}`:'/';}}
 $('useVideo').onclick=()=>state.selected&&goVideo(state.selected);
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};

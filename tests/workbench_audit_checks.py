@@ -34,7 +34,7 @@ def run_audit(page, fixture, reference):
     result['historical_preview_has_no_overlay'] = True
     page.locator('.duration-input').fill('6')
     assert page.locator('.frames-output').inner_text().startswith('158 帧')
-    page.locator('.seed-input').fill('0')
+    page.locator('.seed-input').evaluate("el=>{el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('.work-prompt').fill('草稿恢复验收')
     page.evaluate("localStorage.setItem('minimax-current-job', 'job-250')")
     page.reload()
@@ -96,9 +96,9 @@ def run_audit(page, fixture, reference):
     assert page.locator('.mode-output').count() == 0
     canvas_box = page.locator('.canvas').bounding_box()
     controls_box = page.locator('.canvas-controls').bounding_box()
-    download_box = page.locator('.preview-download').bounding_box()
+    assert page.locator('.preview-download').count() == 0
+    assert page.locator('.seed-input').is_hidden()
     assert controls_box['x'] >= canvas_box['x'] and controls_box['x'] + controls_box['width'] <= canvas_box['x'] + canvas_box['width']
-    assert download_box['x'] + download_box['width'] <= canvas_box['x'] + canvas_box['width']
     parameter_tops = page.locator('.canvas-parameter').evaluate_all("nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top))")
     assert len(set(parameter_tops)) == 1
     page.locator('[data-job-id="audit-submission"] .task-menu-trigger').click()

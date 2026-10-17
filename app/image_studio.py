@@ -136,6 +136,20 @@ class ImageStudio:
             raise HTTPException(404, "图片文件已丢失")
         return path
 
+    def reference_path(self, job_id, index):
+        job = self.get("jobs", job_id)
+        if (
+            len(job_id) != 32
+            or any(char not in "0123456789abcdef" for char in job_id)
+            or index < 0
+            or index >= len(job.get("references", []))
+        ):
+            raise HTTPException(404, "参考图不存在")
+        path = self.directory / "references" / job_id / f"{index}.png"
+        if not path.is_file():
+            raise HTTPException(404, "原参考图文件已丢失，请重新添加")
+        return path
+
     def status(self):
         required = {
             node["class_type"]
@@ -192,6 +206,16 @@ class ImageStudio:
             raise HTTPException(422, "支持最多 16 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
         job_id = uuid.uuid4().hex
+        saved_references = []
+        if references:
+            reference_dir = self.directory / "references" / job_id
+            reference_dir.mkdir(parents=True, exist_ok=True)
+            for index, raw in enumerate(references):
+                (reference_dir / f"{index}.png").write_bytes(raw)
+                saved_references.append({
+                    "name": f"参考图 {index + 1}.png",
+                    "url": f"/api/image-studio/jobs/{job_id}/references/{index}",
+                })
         job = {
             "id": job_id,
             "status": "queued",
@@ -206,6 +230,7 @@ class ImageStudio:
             "images": [],
             "created_at": time.time(),
             "reference_count": len(references),
+            "references": saved_references,
         }
         self.save("jobs", job)
         self.executor.submit(self.run, copy.deepcopy(job), references)
@@ -478,6 +503,10 @@ def install_routes(app, jobs):
     @router.get("/api/image-studio/jobs/{job_id}")
     def get_job(job_id: str):
         return studio.get("jobs", job_id)
+
+    @router.get("/api/image-studio/jobs/{job_id}/references/{index}")
+    def reference(job_id: str, index: int):
+        return FileResponse(studio.reference_path(job_id, index), media_type="image/png")
 
     @router.get("/api/image-studio/images")
     def images():

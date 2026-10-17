@@ -253,7 +253,9 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         runtime = RUNTIME.read_text(encoding="utf-8")
 
         self.assertIn('class="canvas-controls"', html)
-        self.assertIn('class="secondary preview-download"', html)
+        self.assertNotIn('class="secondary preview-download"', html)
+        self.assertNotIn('class="canvas-parameter seed-parameter"', html)
+        self.assertIn('class="seed-input" type="hidden"', html)
         self.assertNotIn('class="mode-output"', html)
         self.assertNotIn("当前引擎配置", html)
         self.assertNotIn("data-right-tab", html)
@@ -262,8 +264,10 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
         for label in ("重新编辑", "复制提示词", "下载视频", "删除视频", "取消任务"):
             with self.subTest(label=label):
                 self.assertIn(label, runtime)
-        self.assertIn('assetPicker.setMode("keyframes")', runtime)
-        self.assertIn('body.append("mode", submission.mode)', runtime)
+        self.assertIn('assetPicker.setMode(button.dataset.quickMode)', runtime)
+        self.assertIn('data-quick-mode="keyframes"', html)
+        self.assertIn('mode:draft.mode', runtime)
+        self.assertIn('body.append(key, value)', runtime)
 
     def test_titlebar_exposes_update_check_and_available_glow(self) -> None:
         html = INDEX.read_text(encoding="utf-8")

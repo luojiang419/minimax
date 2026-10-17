@@ -42,6 +42,9 @@ def prepare(fixture):
 
 def test_video_sidebar_fills_height_and_tasks_remain_accessible(page):
     current, errors = prepare(page)
+    assert current.locator('.preview-download').count() == 0
+    expect(current.locator('.seed-input')).to_be_hidden()
+    expect(current.locator('.canvas-parameter')).to_have_count(4)
     evidence = []
     for width, height in ((1280, 820), (1440, 900), (1920, 1080), (1150, 768), (960, 640)):
         current.set_viewport_size({'width': width, 'height': height})
@@ -146,4 +149,26 @@ def test_clone_elapsed_updates_without_replacing_cards_and_matches_toggle(page):
     current.screenshot(path=str(OUT / 'clone-timing.png'))
     current.emulate_media(reduced_motion='reduce')
     assert frame.locator('#queueToggle').evaluate("el=>parseFloat(getComputedStyle(el).transitionDuration)===0")
+    assert not errors, errors
+
+
+def test_completed_video_keeps_playback_and_task_download_after_footer_cleanup(page):
+    current, errors = prepare(page)
+    job = {'id': 'footer-completed', 'status': 'done', 'mode': 'references', 'prompt': '底栏验收',
+           'output': '/outputs/footer-test.mp4', 'output_available': True,
+           'resolution': '0.2MP 16:9 - 608x352', 'duration': 5, 'steps': 12, 'seed': 0}
+    current.route('**/api/jobs', lambda route: route.fulfill(json={'items': [job]}))
+    current.route('**/api/job-history?*', lambda route: route.fulfill(json={'items': [job]}))
+    current.route('**/outputs/footer-test.mp4', lambda route: route.fulfill(
+        path=str(ROOT / 'tests/fixtures/mock-upstream-video.mp4'), content_type='video/mp4'))
+    current.evaluate("Object.assign(window.__runtime,{serviceStatus:{running:true},tasksLoadedAt:0,activeSignature:''})")
+    current.locator('.refresh-tasks').click()
+    card = current.locator('.task-card').first
+    card.click()
+    expect(current.locator('.preview-media')).to_be_visible()
+    current.wait_for_function("document.querySelector('.preview-media').videoWidth>0")
+    assert current.locator('.preview-download').count() == 0
+    expect(current.locator('.seed-input')).to_be_hidden()
+    card.locator('.task-menu-trigger').click()
+    expect(current.locator('.task-menu-panel').get_by_role('menuitem', name='下载视频', exact=True)).to_be_enabled()
     assert not errors, errors

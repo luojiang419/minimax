@@ -662,7 +662,6 @@ function setPreview(title, message, progress = 0, options = {}) {
   if (media.getAttribute('src')) releaseMedia(media);
   media.hidden = true;
   runtime.previewWork = null;
-  qs(".preview-download").hidden = true;
   qs(".preview-copy").hidden = false;
   const preview = qs(".preview");
   const loading = Boolean(options.loading);
@@ -720,7 +719,6 @@ function playTaskInPreview(job) {
   qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
   media.hidden = false;
-  qs(".preview-download").hidden = false;
   if (media.getAttribute("src") !== src) media.src = src;
   if (!media.dataset.aspectRatioBound) {
     media.dataset.aspectRatioBound = "1";
@@ -1803,9 +1801,6 @@ function bindWorkViewer() {
   qs(".player-reset-view").addEventListener("click", () => resetMediaView(qs(".fullscreen-stage")));
   qs(".player-download").addEventListener("click", () => {
     if (runtime.selectedWork) downloadWork(runtime.selectedWork).catch(notifyError);
-  });
-  qs(".preview-download").addEventListener("click", () => {
-    if (runtime.previewWork) downloadWork(runtime.previewWork).catch(notifyError);
   });
   qs(".player-progress").addEventListener("input", (event) => {
     const media = runtime.playerMedia;

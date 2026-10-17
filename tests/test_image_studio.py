@@ -104,6 +104,35 @@ def test_reference_edit_uses_the_prepared_canvas_and_qwen_latent(studio):
     assert Image.open(io.BytesIO(studio.upload.call_args.args[0])).size == (512, 512)
 
 
+def test_original_references_survive_restart_and_are_served_in_order(studio, monkeypatch):
+    raw = [png((128, 96)), png((96, 128))]
+    job = studio.create(ImageRequest(
+        prompt="恢复原始输入", size="512x512", steps=8, seed=0, n=2,
+        image=["data:image/png;base64," + base64.b64encode(item).decode() for item in raw],
+    ))
+    assert finished(studio, job["id"])["status"] == "completed"
+    restored = ImageStudio(studio.comfy, studio.directory)
+    try:
+        monkeypatch.setattr(module, "ImageStudio", lambda _: restored)
+        app = FastAPI()
+        module.install_routes(app, Mock(_comfy=studio.comfy))
+        with TestClient(app) as client:
+            saved = client.get(f'/api/image-studio/jobs/{job["id"]}').json()
+            assert saved["prompt"] == "恢复原始输入" and saved["seed"] == 0
+            assert saved["total"] == 2 and saved["reference_count"] == 2
+            for index, reference in enumerate(saved["references"]):
+                response = client.get(reference["url"])
+                assert response.status_code == 200
+                assert Image.open(io.BytesIO(response.content)).size == [(128, 96), (96, 128)][index]
+            assert client.get(f'/api/image-studio/jobs/{job["id"]}/references/-1').status_code == 404
+            assert client.get(f'/api/image-studio/jobs/{job["id"]}/references/2').status_code == 404
+            restored.reference_path(job["id"], 0).unlink()
+            assert client.get(saved["references"][0]["url"]).status_code == 404
+            assert client.get('/api/image-studio/jobs/missing/references/0').status_code == 404
+    finally:
+        restored.executor.shutdown()
+
+
 def test_backend_failure_and_interrupted_jobs_are_explicit(studio):
     studio.execute.side_effect = RuntimeError("显存不足")
     result = finished(studio, studio.create(ImageRequest(prompt="猫"))["id"])

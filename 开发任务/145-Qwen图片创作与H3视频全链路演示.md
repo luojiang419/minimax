@@ -2,14 +2,25 @@
 
 # Qwen 图片创作与 H3 视频全链路演示
 
-状态：导航已调整为“概览 → 图片创作 → 视频创作”，原“工作台”入口及图片页跳转链接更名为“视频创作”。
-下一步：直接使用当前预览或本机桌面。
+状态：图片创作已拆分为画幅、分辨率两个联动下拉框；17 种常用比例及自定义宽高覆盖 Qwen2.1 合法尺寸。
+下一步：刷新已打开的图片创作页即可使用。
 TODO：本轮无未完成项。
-最近验证：7872 实际 UI 的导航顺序与文字正确；图片创作和视频创作切换正常，视频描述与参数保留；3 个前端构建回归通过；桌面构建、EXE 替换与重启完成。
+最近验证：33 项图片接口、前端、尺寸联动及历史编辑回归通过；7860/7872 实际页面加载正常且无脚本错误；Web/桌面副本一致，3 种窗口布局通过。
 追加验证：2026-10-16 原 vendor/ComfyUI 0.33.4 + H3 Python（PyTorch 2.11.0+cu128）的实际 API 提交与逐组件 CPU 加载测试完成，结果见文末。
-Branch/Commit：`feat/qwen-image-creation` / `HEAD`（本阶段实现与完成验收文档同一提交）；前阶段功能 `86df8a6`、原后端诊断 `0880616`。
+Branch/Commit：`feat/image-studio-aspect-resolution` / `HEAD`（本轮实现与验收记录同一提交）；起点 `935e16b`。
 GitHub：2026-10-17 已检查；当前 feature branch 未配置上游，本阶段仅本地交付，不推送或发布应用。
 阻塞：无。轻量升级包继续排除模型和大型依赖，魔塔资源已具备；未构建/发布应用安装包，也未更新应用 `latest.json`。
+
+## 图片画幅与分辨率拆分（2026-10-17）
+
+- 将原“画幅与尺寸”替换为同行的“画幅”和“分辨率”下拉框，切换画幅保留分辨率档位；分辨率选项直接展示输出像素。
+- 常用比例：1:1、4:3、3:4、3:2、2:3、16:9、9:16、21:9、9:21、2:1、1:2、4:1、1:4、5:4、4:5、16:10、10:16。每种支持 512 预览、1K、2K、4K 档位，按像素预算计算并限制最长边 4096，输出保持精确比例；4K 继续使用已有后端放大流程。
+- “自定义”提供整数宽高，范围 64～4096、比例 1:4～4:1，与 `app/qwen_workflow.py::parse_size` 一致，覆盖所有其余合法比例和分辨率。采样网格对齐与约 2K 原生预算仍由现有后端处理。
+- 隐藏的 `size` 保留既有 API 格式；旧草稿、官方推荐尺寸和历史任务回填均保留精确宽高，未强制转换到新预设。新增分辨率档位保存，4:1 等不同档位输出相同时刷新仍恢复原档位。
+- 实现位于 `web/image-studio/{index.html,styles.css,app.js,size-selectors.js}`，通过既定同步脚本更新桌面副本。新尺寸回归位于 `tests/test_image_studio_size_browser.py`，清空输入回归改用新画幅控件。
+- 验证命令：`.venv/Scripts/python.exe -m pytest tests/test_image_studio.py tests/test_workbench_frontend_bundle.py tests/test_image_studio_edit_browser.py tests/test_image_studio_size_browser.py tests/test_clear_creation_inputs_browser.py::test_image_clear_preserves_jobs_parameters_and_clears_saved_prompt -q`，33 passed；JS 语法、diff 检查及 Web/桌面副本一致性检查通过。
+- 独立 Web 和桌面内嵌副本遍历 17×4 组合，均可被真实后端尺寸解析器接受、输出比例精确、原生采样预算合法；验证请求尺寸、旧任务恢复、自定义超界拦截、刷新保留档位。1280×720、874×892、560×720 检查无横向溢出，桌面窗口生成按钮与参数可见。截图 `.tmp/image-size-selectors/`。
+- 7860 正式 API 页面、7872 预览实际加载并切换至 16:9 / 2K，读回 2720×1530，模型已就绪且无脚本错误；证据 `live-check.json`、`live-7860.png`、`live-7872.png`。本轮未提交实际 GPU 任务，不重建 EXE、不递增版本、不发布更新；在线图片资源刷新即生效。
 
 ## 图片与视频创作导航调整（2026-10-17）
 

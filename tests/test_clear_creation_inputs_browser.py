@@ -24,14 +24,15 @@ def test_image_clear_preserves_jobs_parameters_and_clears_saved_prompt(studio):
     current, frame, data, errors = open_page(studio)
     frame.locator('#references').set_input_files(picture())
     expect(frame.locator('#referenceCount')).to_have_text('1 / 16')
-    frame.locator('#size').select_option('768x1344')
+    frame.locator('#aspectRatio').select_option('9:16')
+    size = frame.locator('#size').input_value()
     frame.locator('#prompt').fill('第一张图片需求')
     frame.locator('#generate').click()
     expect(frame.locator('#progress')).to_be_visible()
     frame.locator('#prompt').fill('下一张草稿')
     frame.locator('#clearInput').click()
     assert frame.locator('#prompt').input_value() == ''
-    assert frame.locator('#size').input_value() == '768x1344'
+    assert frame.locator('#size').input_value() == size
     expect(frame.locator('#referenceCount')).to_have_text('0 / 16')
     assert len(data['jobs']) == 1 and len(data['submitted'][0]['image']) == 1
     assert current.evaluate("JSON.parse(localStorage.getItem('minimax-image-studio-draft-v1')).prompt") == ''

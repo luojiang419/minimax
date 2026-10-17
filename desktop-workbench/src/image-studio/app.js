@@ -1,6 +1,7 @@
 import {installReferenceDrop} from './reference-drop.mjs';
 import {requestGenerationService} from '../generation-service.js';
 import {ImageViewer} from './image-viewer.js';
+import {bindImageSizeSelectors} from './size-selectors.js';
 
 const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
@@ -10,6 +11,7 @@ const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = false;
+let draftResolution;
 let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost') ? location.origin : 'http://127.0.0.1:7860';
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 async function api(path, options={}) {
@@ -18,9 +20,11 @@ async function api(path, options={}) {
   if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
   return data;
 }
-function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
-try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; }catch{}
+function saveDraft() { const draft=Object.fromEntries(['prompt','size','resolution','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
+try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; draftResolution=draft.resolution; }catch{}
 state.progressVisible=Boolean(state.currentJob);
+const sizeSelectors = bindImageSizeSelectors({size:$('size'), aspect:$('aspectRatio'), resolution:$('resolution'),
+  custom:$('customSize'), width:$('imageWidth'), height:$('imageHeight'), hint:$('sizeHint'), initialResolution:draftResolution});
 function updateFields() { editorRevision++; $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
 
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
@@ -225,11 +229,10 @@ $('useReference').onclick=async()=>{
     }));
     if(epoch!==referenceEpoch||revision!==editorRevision||state.selected?.id!==image.id){notice('编辑内容已变化，未覆盖当前输入');return;}
     const size=job.size||`${image.width}x${image.height}`;
-    if(![...$('size').options].some(option=>option.value===size))$('size').add(new Option(size.replace('x',' × '),size));
     const count=String(job.total??1);
     if(![...$('count').options].some(option=>option.value===count))$('count').add(new Option(count,count));
     $('prompt').value=job.prompt??image.prompt??'';
-    $('size').value=size;$('steps').value=job.steps??image.steps??20;
+    sizeSelectors.setSize(size);$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
     state.references=references;renderReferences();updateFields();
     $('prompt').focus();$('prompt').scrollIntoView({block:'nearest'});

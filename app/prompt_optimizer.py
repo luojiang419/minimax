@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import math
 import os
@@ -9,12 +10,16 @@ import re
 import time
 import urllib.error
 import urllib.request
-import ctypes
 from ctypes import wintypes
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit, urlunsplit
 
+from .clone_edit_contract import (
+    replacement_contract,
+    replacement_prompt_issues,
+    replacement_rules,
+)
 from .config import ASSISTANT_PROVIDERS_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -366,6 +371,8 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
         for tag in subjects:
             if tag not in definitions or tag not in retention:
                 issues.append(f"{tag} 缺少定义或保留关系")
+        if _edit_source_tag(request):
+            issues.extend(replacement_prompt_issues(text, replacement_contract(request)))
     timeline_key = "detailed_description:" if mode == "references" else "integrated_multimodal_description:"
     timeline = text.split(timeline_key, 1)[-1].split("overall_soundscape:", 1)[0]
     shots = list(re.finditer(r"\[Shot (\d+)\](?: At (\d{2}):(\d{2})\.(\d{3}))?", timeline))
@@ -581,6 +588,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     request.setdefault("videoFrames", [])
     request.setdefault("manifest", [])
     _validate_request(request)
+    edit_rules = replacement_rules(replacement_contract(request)) if _edit_source_tag(request) else ""
     guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"
     try:
         guide = (PROMPT_DIR / guide_name).read_text(encoding="utf-8")
@@ -596,6 +604,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
             '"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"可见身份特征与用途"}],"task_types":["reference generation"],"story_goal":"用户目标","shot_plan":[{"start_seconds":0,"action":"可执行动作与镜头"}]}。'
             "asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。"
         )
+        planning_system += edit_rules
         planning_input = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户原始需求：\n{request['prompt']}"
         raw = complete("planning", _multimodal_body(request, planning_system, planning_input), True)
         try:
@@ -621,7 +630,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         "只按带时间戳抽帧描述可见动作；替换主体的写实/卡通等渲染风格以用户明确需求和目标图片为准，不能被源主体风格覆盖。"
         "默认只修改用户明确指定的对象和属性；原片字幕、文字、贴纸、背景、其他对象、动作、坐姿、镜头和原声均保留。"
         "不得为了更写实而自行重编动作、改变姿态、移除字幕或饰物；只有用户明确要求的改变才可覆盖对应源内容。"
-        if edit_source else ""
+        + edit_rules if edit_source else ""
     )
     directing_plan = (f"目标时长为 {request['duration']:g} 秒。{source_rules}" if edit_source
                       else _duration_directing_plan(request["duration"], len(request["images"])))
@@ -651,7 +660,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
             issues.append(f"引用规划中的 {label} 未出现在最终提示词")
     if issues:
         repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} 每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}"
-        repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
+        repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n用户原始需求：{request['prompt']}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
         text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
     final_issues = _prompt_issues(text, request)
     if final_issues:

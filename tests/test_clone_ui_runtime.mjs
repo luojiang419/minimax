@@ -3,6 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+test('替换核验进度和失败候选片可预览，保持失败状态', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  assert.equal(vm.runInContext("generationPhaseLabel({phase:'verify'})",ui.context),'替换效果核验');
+  vm.runInContext("state.jobs=[{id:'rejected',kind:'generate',status:'error',request:{},result_check:{status:'rejected',candidate_video:'/outputs/candidate.mp4'}}]; showResultInPreview(state.jobs[0],state.jobs[0].result_check.candidate_video)",ui.context);
+  assert.match(ui.elements.get('videoLabel').textContent,/候选片 · 替换核验未通过/);
+  assert.match(ui.elements.get('resultVideo').src,/candidate\.mp4$/);
+  assert.equal(vm.runInContext('state.jobs[0].status',ui.context),'error');
+});
+
 test('手机查看生成窗口时自动轮询不跳回已展开的任务页', async () => {
   const ui = boot();
   await new Promise(setImmediate);

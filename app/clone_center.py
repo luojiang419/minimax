@@ -596,6 +596,14 @@ class CloneManager:
             from .clone_materials import validate_material_request
 
             manifest = validate_material_request(self, p)
+            from .clone_edit_contract import (
+                replacement_contract,
+                replacement_prompt_issues,
+            )
+
+            issues = replacement_prompt_issues(p["prompt"], replacement_contract(p))
+            if issues:
+                raise ValueError("；".join(issues) + "；请编辑原始需求后重新生成")
             context = self.resolve_reference(p)
             for key in ("people", "analysis_id", "supplement", "supplement_plan", "region_id"):
                 p.pop(key, None)
@@ -1347,6 +1355,12 @@ class CloneManager:
                     ],
                 )
                 temporary_trimmed.replace(trimmed)
+                if material_input:
+                    from .clone_result_check import require_replacement_check
+
+                    require_replacement_check(self, id, p, reference_clip, trimmed, duration)
+                    if self.canceled(id):
+                        return
                 alignment = None
                 if context["mode"] == "region_video":
                     region_request = context["region"]["request"]

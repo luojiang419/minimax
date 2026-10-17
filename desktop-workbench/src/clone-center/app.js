@@ -1498,7 +1498,7 @@ function showResultInPreview(job, videoPath = job.result.video) {
   depthVideo.hidden = true;
   $("videoEmpty").hidden = true;
   $("videoLabel").hidden = false;
-  $("videoLabel").textContent = `复刻 ${job.id.slice(0, 6)} · 生成结果`;
+  $("videoLabel").textContent = `复刻 ${job.id.slice(0, 6)} · ${job.result_check && job.result_check.status !== 'passed' ? '候选片 · 替换核验未通过' : '生成结果'}`;
   $("resultTab").hidden = false;
   $("sourceTab").classList.remove("active");
   $("depthTab").classList.remove("active");
@@ -1861,6 +1861,7 @@ $("generate").onclick = async () => {
 let queueLayoutSignature = "";
 const queueCards = new Map();
 function generationPhaseLabel(job) {
+  if (job.phase === 'verify') return '替换效果核验';
   if (job.phase === 'h3' && job.sampling_timing?.stage === 'decode') return '正在解码音画';
   if (job.phase === 'h3' && job.sampling_timing?.stage === 'save') return '正在合成保存';
   return job.phase === 'alignment' ? '镜头时间校正' : job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "视频生成";
@@ -2152,6 +2153,8 @@ function openTaskMenu(job, trigger) {
   menu.setAttribute("role", "menu");
   const actions = [
     { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
+    ...(job.result_check?.candidate_video && job.result_check.status !== 'passed'
+      ? [{label:'查看未通过候选片',run:() => showResultInPreview(job,job.result_check.candidate_video)}] : []),
     { label: "下载原片", disabled: !job.result?.video, run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.original_video || job.result.video); link.download = ""; link.click(); } },
     job.result?.upscaled_video
       ? { label: "下载超分视频", run: () => { const link = document.createElement("a"); link.href = resultUrl(job, job.result.upscaled_video); link.download = ""; link.click(); } }

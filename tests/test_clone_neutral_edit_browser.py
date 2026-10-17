@@ -69,6 +69,7 @@ def test_legacy_duck_task_regenerates_through_material_request():
                     route.fulfill(json={})
 
             page.route('**/api/clone/**', api)
+            page.route('**/api/status', lambda route: route.fulfill(json={'ready': True}))
             page.goto(f'http://127.0.0.1:{server.server_port}/clone-center/index.html')
             expect(page.locator('#queueCount')).to_have_text('1')
             page.locator('.job-menu-trigger').click()

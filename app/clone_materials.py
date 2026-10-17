@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 
 from . import prompt_optimizer
 from .clone_depth_runtime import find_tool
+from .clone_edit_contract import replacement_contract, replacement_prompt_issues
 from .config import ROOT_DIR
 
 
@@ -124,7 +125,12 @@ def compile_material_template(request: dict, manifest: list[dict]) -> dict:
             "Match scene lighting, perspective and contact shadows, integrating the edited subject naturally into the scene. "
             "End on the source final action and composition, never on a reference photograph.\n"
             "User edit request (quoted verbatim; use its material tags to resolve all bindings): "
-            + json.dumps(request["prompt"], ensure_ascii=False),
+            + json.dumps(request["prompt"], ensure_ascii=False)
+            + ("\nReplacement binding: replace the source person with the complete visible appearance from "
+               + ", ".join(replacement_contract(request)["pictures"])
+               + ", including face, hair, build and clothing unless the user explicitly preserves an attribute. "
+               "The source person supplies motion and placement only, not the target identity."
+               if (replacement_contract(request) or {}).get("whole_person") else ""),
         "overall_soundscape": "Follow the source scene's ambience, movement sounds and dialogue timing unless the user requests audio changes. "
                               "Do not invent dialogue or extra sound events.",
         "non_diegetic_music": "Retain the source music if present and unchanged by the request; otherwise N/A. Do not add an unrelated score.",
@@ -160,6 +166,9 @@ def compile_material_prompt(manager, request: dict) -> dict:
             reason = result.get("optimizer", {}).get("warning") or "AI 助手未返回优化结果"
             raise ValueError(reason.replace("，已使用原始提示词", ""))
         validate_material_references(result["prompt"], manifest)
+        issues = replacement_prompt_issues(result["prompt"], replacement_contract(request))
+        if issues:
+            raise ValueError("；".join(issues))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         raise ValueError(f"克隆提示词优化失败，请检查 AI 助手或重试；未使用默认模板：{exc}") from exc
     return {**result, "manifest": manifest}

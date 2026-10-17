@@ -2013,9 +2013,11 @@ html:not(.is-embedded) .layout,
 .guide > .guide-scroll {
   display: flex;
   flex-direction: column;
-  flex: 2.2 1 0;
+  flex: 0 1 auto;
   min-height: 0;
-  overflow: clip;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .guide .step { padding: 10px 12px; }
 .guide .video-reference {
@@ -2025,14 +2027,12 @@ html:not(.is-embedded) .layout,
   min-height: 0;
 }
 .video-reference .stephead { flex: none; min-height: 20px; margin-bottom: 6px; justify-content: space-between; }
-.video-reference .upload { position: relative; flex: none; aspect-ratio: 16 / 9; min-height: 64px; max-height: clamp(88px, calc(100dvh - 580px), 180px); overflow: hidden; }
+.video-reference .upload { position: relative; flex: none; aspect-ratio: 16 / 9; min-height: 64px; max-height: 72px; overflow: hidden; }
 .video-reference .upload video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .video-reference .filename { flex: none; margin: 5px 0 0; line-height: 16px; }
-.guide[data-dense-materials="true"] > .guide-scroll { flex-grow: 2.4; }
-.guide[data-dense-materials="true"] .video-reference .upload { max-height: 112px; }
 #sourceReference .material-card { border: 0; background: transparent; }
 #sourceReference .material-reference { padding: 2px 8px; width: auto; color: var(--green); }
-.reference-assets { display: flex; flex: 1; min-height: 0; }
+.reference-assets { display: flex; flex: 0 1 auto; min-height: 110px; }
 .reference-assets .assetscontent { flex: 1; padding: 10px 12px; overflow: hidden; container-type: inline-size; }
 .reference-assets .assetscontent > p { display: none; }
 .reference-assets .assethead { flex: none; min-height: 18px; }
@@ -2051,8 +2051,9 @@ html:not(.is-embedded) .layout,
 .reference-assets .material-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(60px, 1fr) 22px 30px;
-  min-height: 114px;
+  grid-template-rows: minmax(0, 1fr) 18px 28px;
+  aspect-ratio: 1;
+  min-height: 0;
 }
 .reference-assets .material-card img { grid-column: 1 / -1; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
 .reference-assets .material-reference { grid-column: 1; padding: 3px 6px; text-align: left; border-radius: 0; }
@@ -2062,8 +2063,8 @@ html:not(.is-embedded) .layout,
 .guide > .promptarea {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
-  min-height: 180px;
+  flex: 1 0 auto;
+  min-height: 0;
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -2076,8 +2077,8 @@ html:not(.is-embedded) .layout,
   padding: 10px 12px 0;
   border: 0;
 }
-.promptarea .material-prompt-wrap { display: flex; flex: 1; min-height: 32px; }
-.promptarea #supplement { flex: 1; width: 100%; min-height: 0; height: auto; resize: none; }
+.promptarea .material-prompt-wrap { display: flex; flex: 1; min-height: 118px; }
+.promptarea #supplement { flex: 1; width: 100%; min-height: 118px; height: auto; resize: none; }
 .promptarea .supplement-field > :not(.material-prompt-wrap) { flex-shrink: 0; }
 .promptarea #supplementState,
 .promptarea p:empty { display: none; }
@@ -2127,8 +2128,6 @@ html:not(.is-embedded) .layout,
 }
 @media (max-height: 650px) {
   .guide > .panelhead { min-height: 34px; padding: 7px 10px; }
-  .guide > .guide-scroll { flex-grow: 1.7; }
-  .guide > .promptarea { min-height: 132px; }
   .guide .video-reference { padding: 6px 10px; }
   .guide .video-reference .upload { max-height: 64px; }
   .video-reference .stephead { min-height: 16px; margin-bottom: 3px; }
@@ -2144,33 +2143,31 @@ html:not(.is-embedded) .layout,
   .promptarea > .supplement-field { padding: 6px 10px 0; }
   .promptarea .supplement-field > small { display: none; }
   .promptarea .supplement-field > label { margin-bottom: 4px; }
-  .promptarea .material-prompt-wrap { min-height: 28px; }
   .promptarea #lightweightPromptPreview { margin-top: 2px; }
   .promptarea #lightweightPromptOpen { padding: 2px; line-height: 1.2; }
   .promptarea > .workspacefoot { padding: 5px 10px 7px; gap: 3px; }
   .promptarea #generate { padding: 6px 10px; }
 }
 
-/* 素材按实际数量铺开；空间不足时只滚动图片，不压缩操作按钮。 */
+/* 与视频创作相同的三列方形格子；编辑框优先保留高度，多图仅在网格内滚动。 */
 .reference-assets .material-grid {
   display: grid;
-  grid-template-columns: repeat(var(--material-columns, 2), minmax(0, 1fr));
-  grid-auto-rows: minmax(114px, 1fr);
-  flex: 1 1 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-content: start;
+  flex: 0 1 auto;
   min-height: 0;
-  gap: 8px;
+  max-height: clamp(88px, 24dvh, 240px);
+  gap: 7px;
   margin: 6px 0 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-@container (max-width: 275px) {
-  .material-grid { --material-columns: 2; }
-}
-.guide[data-material-count="0"] .material-grid { --material-columns: 1; }
+#assetsPanel .material-grid { flex-shrink: 1; }
 /* 默认展开的任务侧栏。 */
 .reference-assets .material-slots { display:contents; }
-.reference-assets #addMaterials { display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed var(--line); border-radius:8px; margin:0; min-height:114px; padding:12px; background:transparent; color:var(--muted); gap:6px; }
+.reference-assets #addMaterials { display:flex; flex-direction:column; align-items:center; justify-content:center; aspect-ratio:1; border:1px dashed var(--line); border-radius:5px; margin:0; min-height:0; padding:4px; background:transparent; color:var(--muted); gap:4px; }
 .reference-assets #addMaterials[hidden] { display:none; }
 #addMaterials span { font-size:24px; line-height:1; }
 #addMaterials small { font-size:10px; }

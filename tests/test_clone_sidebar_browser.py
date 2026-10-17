@@ -1,4 +1,4 @@
-"""真实页面验证素材比例、自适应图片卡片、独立操作行与手机分区。"""
+"""真实页面验证三列紧凑素材、完整提示词编辑框及手机分区。"""
 import base64
 import json
 import sys
@@ -77,13 +77,15 @@ def test_three_column_layout():
                           state.materials=Array.from({length:count},(_,i)=>({id:`image-${i}`,key:`key-${i}`,name:`reference-${i}.png`,url}));
                           renderMaterials();update();
                         }''', {'count':count,'url':IMAGE})
+                        frame.locator('.guide-scroll').evaluate('el=>el.scrollTop=0')
                         result = frame.evaluate('''()=>{
                           const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
                           const bounds=rect('.guide');
                           const clipped=[...document.querySelectorAll('.guide #uploadVideo,.guide #filename,.guide #addMaterials,.guide #sourceReference button,.guide #materialSlots .material-card,.guide #materialSlots img,.guide #materialSlots button,.guide #supplement,.guide #generate,.guide #lightweightPromptOpen')].filter(el=>el.getClientRects().length).filter(el=>{
                             const r=el.getBoundingClientRect(), inGrid=el.closest(".material-grid"), parent=el.closest('.material-card')||el.closest('.guide-scroll,.promptarea'), p=parent.getBoundingClientRect();
-                            return r.width<1||r.height<12||r.left<bounds.x-1||r.right>bounds.right+1||(!inGrid&&(r.top<bounds.y-1||r.bottom>bounds.bottom+1))||r.left<p.left-1||r.right>p.right+1||((!inGrid||el.closest(".material-card"))&&(r.top<p.top-1||r.bottom>p.bottom+1));
-                          }).map(el=>({id:el.id||el.className||el.tagName,height:el.getBoundingClientRect().height}));
+                            const scrollable=parent.classList.contains('guide-scroll')&&parent.scrollHeight>parent.clientHeight+1;
+                            return r.width<1||r.height<12||r.left<bounds.x-1||r.right>bounds.right+1||(!inGrid&&!scrollable&&(r.top<bounds.y-1||r.bottom>bounds.bottom+1))||r.left<p.left-1||r.right>p.right+1||(!scrollable&&(!inGrid||el.closest(".material-card"))&&(r.top<p.top-1||r.bottom>p.bottom+1));
+                          }).map(el=>({id:el.id||el.className||el.tagName,rect:el.getBoundingClientRect().toJSON()}));
                           const scroll=[...document.querySelectorAll('.guide,.guide-scroll,.reference-assets,.assetscontent,#materialSlots,.promptarea,#materialEditor')].filter(el=>el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1).map(el=>({id:el.id||el.className,h:el.clientHeight,sh:el.scrollHeight,w:el.clientWidth,sw:el.scrollWidth}));
                           return {clipped,scroll,left:rect('.guide'),preview:rect('.workspace'),queue:rect('#queuePanel'),
                             prompt:rect('#supplement'),button:rect('#generate'),
@@ -94,8 +96,12 @@ def test_three_column_layout():
                         }''')
                         case={'embedded':embedded,'width':width,'height':height,'images':count,**result}
                         evidence.append(case)
+                        if result['clipped']:
+                            page.screenshot(path=str(OUT / 'failure.png'))
+                            print(json.dumps(case,ensure_ascii=False))
                         assert not result['pageOverflow'] and not result['folded'] and result['toggle'], case
-                        assert not result['clipped'] and not result['scroll'], case
+                        assert not result['clipped'], case
+                        assert all(item['id']=='guide-scroll' and height<=650 for item in result['scroll']), case
                         assert frame.locator('#length').count()==0
                         assert frame.locator('#rangeHint').count()==0
                         assert frame.locator('#materialSlots .material-card').count()==count
@@ -103,30 +109,45 @@ def test_three_column_layout():
                           const image=card.querySelector('img').getBoundingClientRect();
                           const label=card.querySelector('.material-reference').getBoundingClientRect();
                           const buttons=[...card.querySelectorAll('.material-actions button')].map(button=>button.getBoundingClientRect());
-                          return image.height>=58 && label.top>=image.bottom-1 && buttons.every((r,index)=>r.height>=24 && r.width>=20 && r.top>=label.bottom-1 && (!index||r.left>=buttons[index-1].right));
+                          const bounds=card.getBoundingClientRect();
+                          return image.height>=16 && Math.abs(bounds.width-bounds.height)<=1 && label.top>=image.bottom-1 && buttons.every((r,index)=>r.height>=24 && r.width>=16 && r.top>=label.bottom-1 && (!index||r.left>=buttons[index-1].right));
                         })"""), case
                         if count==1:
-                            assert frame.locator('#materialSlots .material-card').first.bounding_box()['width']>=100, case
+                            card = frame.locator('#materialSlots .material-card').first.bounding_box()
+                            grid_width = frame.locator('.material-grid').bounding_box()['width']
+                            assert abs(card['width'] - (grid_width-14)/3)<=1, case
                         grid=frame.locator('.material-grid')
                         if count==1 and height>=700:
+                            if not grid.evaluate('el=>el.scrollHeight<=el.clientHeight+1'):
+                                page.screenshot(path=str(OUT / 'failure.png'))
+                                print(json.dumps({**case,'grid':grid.evaluate('el=>({h:el.clientHeight,sh:el.scrollHeight,w:el.clientWidth})')},ensure_ascii=False))
                             assert grid.evaluate('el=>el.scrollHeight<=el.clientHeight+1'), case
                         if grid.evaluate('el=>el.scrollHeight>el.clientHeight+1'):
                             assert grid.evaluate('el=>{el.scrollTop=el.scrollHeight;return el.scrollTop>0}'), case
                             if count:
                                 frame.locator('#materialSlots .material-card').last.locator('[data-material-remove]').scroll_into_view_if_needed()
                             grid.evaluate('el=>el.scrollTop=0')
-                        assert frame.locator('.guide-scroll').evaluate('el=>{el.scrollTop=100;return el.scrollTop}')==0
+                        if height>650:
+                            assert frame.locator('.guide-scroll').evaluate('el=>{el.scrollTop=100;return el.scrollTop}')==0
                         for name in ('prompt','button'):
                             box=result[name]
                             assert box['height']>=20 and box['y']>=0 and box['bottom']<=height+1, case
                             assert box['x']>=result['left']['x'] and box['right']<=result['left']['right'], case
+                        assert result['prompt']['height']>=118, case
                         assert result['reference']['bottom']<=result['editor']['y']+1, case
                         if width > 700:
                             expect(frame.locator('#queuePanel')).to_be_visible()
                             assert result['left']['right']<result['preview']['x']<result['preview']['right']<result['queue']['x'], case
                             assert abs(result['left']['bottom']-result['queue']['bottom'])<=1, case
+                        frame.locator('#supplement').fill('保留 <Video 1> 的动作，使用参考图片中的外观。')
+                        frame.locator('#materialOptimizerState').evaluate("el=>el.textContent='已使用默认克隆模板，可继续编辑本次需求。'")
+                        assert frame.locator('#supplement').bounding_box()['height']>=118, case
+                        generate=frame.locator('#generate').bounding_box()
+                        assert generate['y']+generate['height']<=height+1, case
                         if count in (1,9) and width in (390,1280,1440,1920):
                             page.screenshot(path=str(OUT / f'full-sidebar-{width}-{height}-{embedded}-{count}.png'))
+                        frame.locator('#supplement').fill('')
+                        frame.locator('#materialOptimizerState').evaluate("el=>el.textContent=''")
                     if width<=700:
                         frame.locator('[data-clone-mobile-target="workspace"]').click()
                         expect(frame.locator('.workspace')).to_be_visible()

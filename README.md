@@ -86,6 +86,8 @@ GET /api/jobs/{job_id}/download
 
 已有工作台通过原自动更新入口升级到 0.4.90，即可选择算力节点，无需单独安装客户端。新用户也可使用 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/installer/build_node_client.ps1` 构建的独立轻量安装包；它只含桌面程序，不含 Python、ComfyUI 和模型。局域网需允许节点入站端口。现有节点 API 不提供多用户鉴权，公网穿透应在外层使用 VPN 或具备 HTTPS 和身份认证的网关；不要直接公开裸端口。详细配置与验收见 `开发任务/094-算力节点接入.md`。
 
+Linux（Ubuntu／Debian）云服务器的当前部署步骤、完整依赖与模型目录／大小／下载校验见 [云服务器部署方法](云服务器部署方法.md)；该文档明确列出 0.4.131 的 Windows 专用组件与 Linux 适配项。客户端接口示例见 [局域网 API 调用文档](API文档-局域网调用.md)。
+
 ## 当前 16GB 显存建议
 
 首次测试建议使用：

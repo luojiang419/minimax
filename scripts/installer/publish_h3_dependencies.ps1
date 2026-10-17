@@ -2,15 +2,15 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
-$ManifestFile = if ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
-$FeatureArgs = if ($Feature -eq 'qwen') { @('--feature', 'qwen') } else { @() }
+$ManifestFile = if ($Feature -eq 'qwen-background') { 'scripts/qwen21-background-dependencies.json' } elseif ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
+$FeatureArgs = if ($Feature -ne 'h3') { @('--feature', $Feature) } else { @() }
 $Manifest = Get-Content (Join-Path $Root $ManifestFile) -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $BundlePath) { $BundlePath = Join-Path $Root "release/h3-deps/$($Manifest.version)" }
 if (-not $VerificationPath) { $VerificationPath = Join-Path $Root ".tmp/h3-dependencies-$($Manifest.version)-verified.json" }
@@ -21,4 +21,9 @@ if ($Feature -eq 'h3') {
     & $PSCommandPath -RepoId $RepoId -Feature qwen
     & $Python (Join-Path $Root 'scripts/publish_qwen21_models.py') --output (Join-Path $Root '.tmp/qwen21-models-verified.json')
     if ($LASTEXITCODE -ne 0) { throw '图片模型尚未全部公开可用，禁止发布应用更新' }
+    & $PSCommandPath -RepoId $RepoId -Feature qwen-background
+}
+if ($Feature -eq 'qwen-background') {
+    & $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root --feature qwen-background --verify-remote --output $VerificationPath
+    if ($LASTEXITCODE -ne 0) { throw '透明背景模型或 Python 依赖尚未完整公开可用，禁止发布应用更新' }
 }

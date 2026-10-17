@@ -98,6 +98,8 @@ Name: "extras"; Description: "可选 LoRA 与 Heretic 实验编码器（约 16 G
 Name: "{app}\config"; Permissions: users-modify
 Name: "{app}\logs"; Permissions: users-modify
 Name: "{app}\outputs"; Permissions: users-modify
+Name: "{app}\models\image-background"; Permissions: users-modify
+Name: "{app}\generated-images"; Permissions: users-modify
 Name: "{app}\vendor\ComfyUI\input"; Permissions: users-modify
 Name: "{app}\vendor\ComfyUI\output"; Permissions: users-modify
 Name: "{app}\vendor\ComfyUI\user"; Permissions: users-modify

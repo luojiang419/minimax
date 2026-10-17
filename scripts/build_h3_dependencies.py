@@ -13,6 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "20261017-1"
+BACKGROUND_VERSION = '20261017-background-2'
 COMFY_VERSION = "0.33.4"
 H3_COMMIT = "2c5b1a1176d9ad0e39f5112b7246b7c5ba2254b0"
 PACKAGES = {"comfy-kitchen": "0.2.31", "comfy-aimdo": "0.4.13", "blake3": "1.0.9",
@@ -20,6 +21,47 @@ PACKAGES = {"comfy-kitchen": "0.2.31", "comfy-aimdo": "0.4.13", "blake3": "1.0.9
 EXCLUDED = {".git", ".github", "__pycache__", ".pytest_cache", "tests", "tests-unit", "benchmarks"}
 CORE_DIRS = {"comfy", "comfy_api", "comfy_api_nodes", "comfy_execution", "comfy_extras", "comfy_config",
              "app", "api_server", "alembic_db", "blueprints", "middleware", "utils"}
+
+
+def build_background(output: Path, manifest: Path, version: str, repo: str) -> None:
+    """完整解析非 extra 依赖闭包，保留许可；只复用运行时配套的 torch/torchvision。"""
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    if sys.platform != 'win32' or sys.version_info[:2] != (3, 12) or platform.machine().lower() not in {'amd64', 'x86_64'}:
+        raise RuntimeError('透明背景依赖只能从 Windows x64 Python 3.12 构建')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', version) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
+        raise ValueError('依赖版本或魔塔仓库名称非法')
+    site = (ROOT / '.venv/Lib/site-packages').resolve()
+    distributions = {canonicalize_name(d.metadata['Name']): d for d in metadata.distributions(path=[str(site)])}
+    packages, files = {}, {}
+    pending = [Requirement(name) for name in ('timm==1.0.27', 'transformers==5.14.1', 'einops==0.8.2', 'kornia==0.8.3', 'numpy', 'pillow')]
+    while pending:
+        requirement = pending.pop()
+        if requirement.marker and not requirement.marker.evaluate({'extra': ''}):
+            continue
+        name = canonicalize_name(requirement.name)
+        if name in {'torch', 'torchvision'}:
+            continue
+        dist = distributions.get(name)
+        if dist is None or dist.version not in requirement.specifier:
+            raise RuntimeError(f'透明背景缺少满足要求的依赖：{requirement}')
+        if name in packages:
+            continue
+        packages[name] = dist.version
+        pending.extend(Requirement(item) for item in dist.requires or [])
+        for item in dist.files or ():
+            source = Path(dist.locate_file(item)).resolve()
+            if (source.is_file() and source.is_relative_to(site) and '__pycache__' not in source.parts
+                    and source.suffix not in {'.pyc', '.pyo'}):
+                files['python/' + source.relative_to(site).as_posix()] = source
+    output.mkdir(parents=True, exist_ok=True)
+    spec = {'schema': 1, 'feature': 'qwen-background', 'version': version,
+            'python': '3.12', 'platform': 'win_amd64', 'base_packages': ['torch', 'torchvision'],
+            'packages': dict(sorted(packages.items())),
+            'archive': make_archive(output, 'qwen-background-win-py312.zip', files, version, repo)}
+    manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print(f'透明背景完整依赖快照：{len(packages)} packages', flush=True)
 
 
 def tree(source: Path, prefix: str) -> dict[str, Path]:
@@ -95,13 +137,18 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--manifest", type=Path, default=ROOT / "scripts/qwen21-dependencies.json")
-    parser.add_argument("--version", default=VERSION, help="依赖内容变化时必须使用新的不可覆盖版本")
+    parser.add_argument("--manifest", type=Path, help='默认按所选功能写入对应清单')
+    parser.add_argument("--version", help="依赖内容变化时必须使用新的不可覆盖版本")
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
     parser.add_argument("--comfy-dir", type=Path, help="已验证的完整公共后端源码目录")
     parser.add_argument("--package-site", type=Path, help="用于兼容覆盖包的已验证 site-packages")
     parser.add_argument("--additional-package-site", type=Path, action="append", help="补充依赖来源，按固定版本选择")
+    parser.add_argument('--background-only', action='store_true', help='构建透明背景独立 Python 完整依赖，不替换 PyTorch')
     args = parser.parse_args()
-    main(args.output.resolve(), args.manifest.resolve(), args.version, args.repo,
-         args.comfy_dir.resolve() if args.comfy_dir else None,
-         args.package_site.resolve() if args.package_site else None, args.additional_package_site)
+    if args.background_only:
+        build_background(args.output.resolve(), (args.manifest or ROOT / 'scripts/qwen21-background-dependencies.json').resolve(),
+                         args.version or BACKGROUND_VERSION, args.repo)
+    else:
+        main(args.output.resolve(), (args.manifest or ROOT / 'scripts/qwen21-dependencies.json').resolve(), args.version or VERSION, args.repo,
+             args.comfy_dir.resolve() if args.comfy_dir else None,
+             args.package_site.resolve() if args.package_site else None, args.additional_package_site)

@@ -3,6 +3,7 @@
 mod assistant;
 mod assistant_api;
 mod aux_runtime;
+mod source_restore;
 mod cloud_h3;
 mod clone_comparison;
 mod platform_session;
@@ -2004,6 +2005,8 @@ async fn aux_runtime_available() -> bool {
 }
 
 fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bool, String> {
+    static INSTALL_LOCK: Mutex<()> = Mutex::new(());
+    let _install_guard = INSTALL_LOCK.lock().map_err(|_| "辅助运行时安装锁定失败".to_string())?;
     let root = project_root()?;
     let python_ready = auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file());
     if python_ready && (!require_cuda || auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root).is_some()) { return Ok(true); }
@@ -2017,16 +2020,20 @@ fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bo
     aux_runtime::trace("下载完成，准备启动辅助运行时安装器");
     let _ = app.emit("aux-runtime-progress", serde_json::json!({"phase": "installing"}));
     let log = installer.with_extension("install.log");
-    let installer_text = installer.to_string_lossy().replace('\'', "''");
-    let root_text = root.to_string_lossy().replace('\'', "''");
-    let log_text = log.to_string_lossy().replace('\'', "''");
+    let snapshot = source_restore::SourceSnapshot::capture(&root)?;
+    let wrapper = snapshot.installer_script(&root, &installer, &log)?;
+    let wrapper_text = wrapper.to_string_lossy().replace('\'', "''");
     // The published auxiliary installer has CloseApplications=yes. Without this
     // override, Inno Setup may close the workbench that is awaiting its result.
-    let script = format!("$ErrorActionPreference='Stop'; $p = Start-Process -FilePath '{installer_text}' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCLOSEAPPLICATIONS','\"/DIR={root_text}\"','\"/LOG={log_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    let script = format!("$ErrorActionPreference='Stop'; $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','\"{wrapper_text}\"') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
     let mut command = Command::new("powershell.exe");
     command.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script]);
     #[cfg(windows)] set_no_window(&mut command);
-    let output = command.output().map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
+    // Published older runtimes include app/scripts/web. Restore this workbench's
+    // sources even when the installer fails after partially copying old files.
+    let output = command.output();
+    snapshot.verify_and_cleanup(&root)?;
+    let output = output.map_err(|e| format!("启动辅助运行时安装失败：{e}"))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
         let detail = detail.trim();

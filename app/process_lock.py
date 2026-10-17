@@ -14,9 +14,8 @@ class InterProcessLock:
     def __enter__(self) -> InterProcessLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_file = open(self.path, "a+b")
-        if lock_file.tell() == 0:
-            lock_file.write(b"\0")
-            lock_file.flush()
+        # Windows 允许锁定 EOF 以外的字节。不要在取得锁前初始化空文件：
+        # 另一进程可能已锁住第 0 字节，写入会先于重试循环抛出 PermissionError。
 
         deadline = time.monotonic() + self.timeout_seconds
         while True:

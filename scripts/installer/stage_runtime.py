@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 
 if __package__:
-    from .check_h3_release import validate_source
+    from .check_h3_release import BACKGROUND_FILES, validate_source
 else:
-    from check_h3_release import validate_source
+    from check_h3_release import BACKGROUND_FILES, validate_source
 
 ROOT = Path(__file__).resolve().parents[2]
 EXCLUDED = {".git", ".github", "__pycache__", ".pytest_cache", ".cache", ".env",
@@ -41,6 +41,10 @@ def main() -> None:
     stage.mkdir(parents=True)
     for name in ("app", "web", "workflows", "comfy_extensions"):
         copy_tree(ROOT / name, stage / name)
+    for relative in BACKGROUND_FILES:
+        destination = stage / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, destination)
     copy_tree(ROOT / 'tools/clone_depth', stage / 'tools/clone_depth')
     copy_tree(ROOT / 'third_party/video-depth-anything', stage / 'third_party/video-depth-anything')
     copy_tree(ROOT / 'third_party/h3-fun-control', stage / 'third_party/h3-fun-control')

@@ -14,13 +14,19 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+BACKGROUND_FILES = (
+    'app/image_background.py', 'app/image_background_runtime.py', 'tools/image_background/worker.py',
+    'scripts/qwen21-background-model.json', 'scripts/qwen21-background-dependencies.json',
+    'third_party/birefnet/LICENSE', 'requirements-image.txt',
+)
+DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
 BOOTSTRAP_FILES = (
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
     "app/qwen_dependencies.py", "scripts/qwen21-models.json",
     "third_party/qwen-image21/LICENSE", "third_party/qwen-image21/NOTICE",
     "scripts/qwen21-dependencies.json",
-)
+) + BACKGROUND_FILES
 NODE_REQUIRED = {
     "custom_nodes/H3-Optimizations/__init__.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/memory_migration_node.py",
@@ -102,6 +108,10 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         validate_manifest(image_manifest)
         if image_manifest["comfy_version"] != manifest["comfy_version"]:
             raise ValueError("图片兼容包必须基于现有 H3 核心，禁止静默替换到另一上游版本")
+    background_manifests(root)
+    desktop = (root / DESKTOP_FILES[0]).read_text(encoding='utf-8')
+    if not all(call in desktop for call in ('SourceSnapshot::capture(&root)', 'snapshot.installer_script(', 'snapshot.verify_and_cleanup(&root)')):
+        raise ValueError('桌面辅助运行时安装未保留当前程序源码恢复保护')
     sources = {}
     for name in BOOTSTRAP_FILES:
         path = root / name
@@ -118,7 +128,10 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
     if '#include "h3-bootstrap-files.iss"' not in installer:
         raise ValueError("升级安装器没有包含固定引导文件清单")
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json"):
+    for directory in ('models\\image-background', 'generated-images'):
+        if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
+            raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -127,6 +140,9 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             raise ValueError(f"轻量升级包不得包含大型依赖或模型：{source}")
     return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
+            'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
+                                         for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss')},
+            'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
             "bootstrap_sha256": sources, "complete_snapshot": True}
 
 
@@ -142,7 +158,35 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 
 
 def public_manifest_url(manifest: dict) -> str:
-    return manifest["nodes"]["urls"][0].rsplit("/", 1)[0] + "/manifest.json"
+    asset = manifest['archive'] if manifest.get('feature') == 'qwen-background' else manifest['nodes']
+    return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
+
+
+def background_manifests(root: Path) -> tuple[dict, dict]:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from app.image_background_runtime import (
+        load_dependency_manifest,
+        load_model_manifest,
+    )
+    return load_dependency_manifest(root), load_model_manifest(root)
+
+
+def archive_items(manifest: dict):
+    keys = ('archive',) if manifest.get('feature') == 'qwen-background' else ('nodes', 'backend')
+    return [(key, manifest[key]) for key in keys]
+
+
+def verify_background(root: Path) -> dict:
+    dependencies, model = background_manifests(root)
+    result = verify_remote(dependencies)
+    # 模型约 424 MiB：完整回下载并校验，不能只凭目录存在或 Range 成功放行。
+    for name, spec in model['files'].items():
+        print(f'正在公开下载并校验透明背景模型：{name}', flush=True)
+        verify_remote_asset(spec)
+    result['model_version'] = model['version']
+    result['model_files_verified'] = len(model['files'])
+    return result
 
 
 def _request(url: str):
@@ -180,9 +224,11 @@ def verify_remote_asset(spec: dict, allow_missing: bool = False) -> bool:
 def verify_remote(manifest: dict) -> dict:
     if _remote_manifest(manifest) != manifest:
         raise ValueError("魔塔依赖清单尚未发布或与本次构建不一致，禁止发布应用更新")
-    for key in ("nodes", "backend"):
+    for key, spec in archive_items(manifest):
         print(f"正在公开下载并校验 {key} 依赖包", flush=True)
-        verify_remote_asset(manifest[key])
+        verify_remote_asset(spec)
+    if manifest.get('feature') == 'qwen-background':
+        return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
             "nodes_verified": True, "backend_verified": True}
 
@@ -190,9 +236,12 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    validate_manifest(manifest)
+    if manifest.get('feature') == 'qwen-background':
+        background_manifests(root)
+    else:
+        validate_manifest(manifest)
     base = f"https://modelscope.cn/models/{repo}/resolve/master/"
-    if any(not manifest[key]["urls"][0].startswith(base) for key in ("nodes", "backend")):
+    if any(not spec['urls'][0].startswith(base) for _, spec in archive_items(manifest)):
         raise ValueError("上传仓库与依赖清单地址不一致")
     remote = _remote_manifest(manifest)
     if remote is not None and remote != manifest:
@@ -201,8 +250,7 @@ def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: 
         print("复用已发布的依赖版本，不重复上传", flush=True)
         return verify_remote(manifest)
     local_assets = []
-    for key in ("nodes", "backend"):
-        spec = manifest[key]
+    for key, spec in archive_items(manifest):
         filename = urllib.parse.urlsplit(spec["urls"][0]).path.rsplit("/", 1)[1]
         asset = directory / filename
         if not asset.is_file() or asset.stat().st_size != spec["size"] or sha256(asset) != spec["sha256"]:
@@ -231,21 +279,23 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen"], help="单独发布/核验按需图片兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background"], help="单独发布/核验按需图片兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
     if args.installer and not args.receipt:
         result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
-    selected_manifest = root / "scripts/qwen21-dependencies.json" if args.feature else manifest_path(root)
+    selected_manifest = (root / ('scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
+                                else 'scripts/qwen21-dependencies.json')) if args.feature else manifest_path(root)
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.publish_dependencies:
         directory = args.bundle_dir or root / "release/h3-deps" / manifest["version"]
         result["remote"] = publish_dependencies(root, directory, args.repo, selected_manifest)
     elif args.verify_remote:
-        result["remote"] = verify_remote(manifest)
+        result['remote'] = verify_background(root) if args.feature == 'qwen-background' else verify_remote(manifest)
         if not args.feature:
             result["image_remote"] = verify_remote(json.loads((root / "scripts/qwen21-dependencies.json").read_text(encoding="utf-8")))
+            result['background_remote'] = verify_background(root)
             subprocess.run([sys.executable, str(root / "scripts/publish_qwen21_models.py"),
                             "--output", str(root / ".tmp/qwen21-models-verified.json")], check=True)
     if args.output:

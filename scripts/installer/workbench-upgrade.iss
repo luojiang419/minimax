@@ -37,6 +37,8 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 [Dirs]
 Name: "{app}\config"; Permissions: users-modify
 Name: "{app}\outputs"; Permissions: users-modify
+Name: "{app}\models\image-background"; Permissions: users-modify
+Name: "{app}\generated-images"; Permissions: users-modify
 Name: "{app}\logs"; Permissions: users-modify
 ; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
 Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy

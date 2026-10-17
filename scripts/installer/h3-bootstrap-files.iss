@@ -8,3 +8,10 @@ Source: "{#ProjectRoot}\app\qwen_dependencies.py"; DestDir: "{app}\app"; Flags: 
 Source: "{#ProjectRoot}\scripts\qwen21-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\qwen21-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\third_party\qwen-image21\*"; DestDir: "{app}\third_party\qwen-image21"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\app\image_background.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\image_background_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\tools\image_background\worker.py"; DestDir: "{app}\tools\image_background"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\qwen21-background-model.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\qwen21-background-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\birefnet\LICENSE"; DestDir: "{app}\third_party\birefnet"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\requirements-image.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall

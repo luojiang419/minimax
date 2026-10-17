@@ -218,6 +218,8 @@
     }
     #minimax-plan .page[data-page="clone"] { position: relative; }
     #minimax-plan .clone-service-hint { position:absolute; inset:25% 15% auto; z-index:2; padding:24px; border:1px solid var(--mm-line); border-radius:8px; background:var(--mm-surface); text-align:center; }
+    #minimax-plan .page[data-page="image"] { height:100%; overflow:hidden; padding:0 0 88px; transition:none; }
+    #minimax-plan.image-viewer-open .page[data-page="image"] { position:fixed; inset:0; z-index:2000; width:100vw; height:100dvh; padding:0; background:var(--mm-bg); }
     #minimax-plan .clone-service-hint p { color:var(--mm-muted); font-size:12px; }
     #minimax-plan .page[data-page="workbench"].active {
       flex: 1;
@@ -2963,7 +2965,7 @@
     </section>
 
 
-    <section class="page" data-page="image" style="padding:0 0 88px;height:100%;overflow:hidden">
+    <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
     <section class="page" data-page="clone" style="padding:0 0 88px;height:100%;overflow:hidden">
@@ -3730,7 +3732,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261017-background-queue"></script>
+  <script type="module" src="./demo-runtime.js?v=20261017-image-viewer"></script>
   <script type="module" src="./updater-ui.js?v=0.4.127"></script>
 </div>
 </body></html>

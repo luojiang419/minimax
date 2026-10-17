@@ -1,10 +1,11 @@
 import {installReferenceDrop} from './reference-drop.mjs';
 import {requestGenerationService} from '../generation-service.js';
+import {ImageViewer} from './image-viewer.js';
 
 const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
-const state = {references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false};
+const state = {references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false, progressVisible:false};
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
 let useWorkbenchServiceCheck = false;
@@ -18,6 +19,7 @@ async function api(path, options={}) {
 }
 function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
 try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; }catch{}
+state.progressVisible=Boolean(state.currentJob);
 function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
 
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
@@ -75,39 +77,109 @@ $('references').addEventListener('change',()=>{addFiles($('references').files);$
 $('clearRefs').onclick=()=>{referenceEpoch++;state.references=[];renderReferences();};
 installReferenceDrop($('referenceArea'),addFiles);
 renderReferences();
-function selectImage(image) {
-  state.selected=image;$('preview').src=image.url;$('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;
+const recentSubmissions = new Map();
+const viewer = new ImageViewer({images:()=>state.images, selected:()=>state.selected, select:selectImage, error:notice,
+  onOpen:()=>{state.progressVisible=false;$('progress').hidden=true;renderGallery();}});
+function resolveImage(image) { return {...image,url:new URL(image.url,API).href}; }
+function normalizeJob(job, defaults={}) {
+  return {created_at:Date.now()/1000,prompt:'',size:'',total:1,completed:0,status:'queued',phase:'queued',message:'等待生成队列',...defaults,...job,images:(job.images||[]).map(resolveImage)};
+}
+function selectImage(image, options={}) {
+  const previous=state.images.findIndex(item=>item.id===state.selected?.id),next=state.images.findIndex(item=>item.id===image.id);
+  const direction=options.direction??(previous>=0&&next>=0?Math.sign(next-previous):0);
+  state.selected=image;state.progressVisible=false;$('progress').hidden=true;
+  $('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;$('previewControls').hidden=false;
+  viewer.setImage(image, {...options,direction});
   $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · Seed ${image.seed} · ${image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}`;
   $('imageMeta').title=$('imageMeta').textContent;
   $('useVideo').disabled=false;$('useReference').disabled=false;$('download').href=image.url;$('download').download=`qwen-${image.id}.png`;$('download').removeAttribute('aria-disabled');
   document.querySelectorAll('[data-image-id]').forEach(button=>button.classList.toggle('selected',button.dataset.imageId===image.id));
 }
-function renderGallery() {
-  $('historyCount').textContent=`${state.images.length} 张`;$('galleryEmpty').hidden=state.images.length>0;
-  $('gallery').replaceChildren(...state.images.map(image=>{const button=document.createElement('button');button.type='button';button.dataset.imageId=image.id;button.className=state.selected?.id===image.id?'selected':'';button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);const img=document.createElement('img');img.src=image.url;img.alt=image.prompt;img.loading='lazy';button.append(img);button.onclick=()=>selectImage(image);return button;}));
+const labels={queued:'排队中',running:'生成中',completed:'已完成',failed:'生成失败'};
+const isActive = job => ['queued','running'].includes(job.status);
+function showJob(job) {
+  state.currentJob=job.id;state.progressVisible=true;saveDraft();
+  if(job.status==='completed'&&job.images.length) selectImage(job.images.at(-1));
+  else renderProgress(job);
 }
-const labels={queued:'等待 GPU',running:'生成中',completed:'已完成',failed:'失败'};
+let gallerySignature='';
+function renderGallery() {
+  const tasks=state.jobs.filter(job=>isActive(job)||job.status==='failed'||!job.images.length&&job.status==='completed');
+  $('historyCount').textContent=`${state.images.length} 张${tasks.filter(isActive).length?` · ${tasks.filter(isActive).length} 个生成中`:''}`;
+  $('galleryEmpty').hidden=state.images.length+tasks.length>0;
+  const entries=[...tasks.map(job=>({key:`job:${job.id}`,time:job.created_at,job})),...state.images.map(image=>({key:`image:${image.id}`,time:image.created_at,image}))]
+    .sort((a,b)=>(b.time||0)-(a.time||0));
+  const existing=new Map([...$('gallery').children].map(node=>[node.dataset.galleryKey,node]));
+  const nodes=entries.map(({key,image,job})=>{
+    const button=existing.get(key)||document.createElement('button');button.type='button';button.dataset.galleryKey=key;
+    if(image) {
+      button.dataset.imageId=image.id;button.classList.toggle('selected',state.selected?.id===image.id);
+      button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);
+      if(!button.firstChild){const img=document.createElement('img');img.src=image.url;img.alt=image.prompt;img.loading='lazy';button.append(img);}
+      button.onclick=()=>selectImage(state.images.find(item=>item.id===image.id)||image);
+    } else {
+      button.dataset.jobId=job.id;button.className=`gallery-task ${job.status}`;
+      button.classList.toggle('selected',state.progressVisible&&state.currentJob===job.id);
+      button.title=[job.prompt,job.error||job.message].filter(Boolean).join('\n');
+      button.setAttribute('aria-label',`${isActive(job)?'生成中':labels[job.status]}：${job.prompt}`);
+      if(!button.firstChild){const icon=document.createElement('i');icon.className='task-spinner';icon.setAttribute('aria-hidden','true');const title=document.createElement('strong');const detail=document.createElement('span');button.append(icon,title,detail);}
+      button.querySelector('strong').textContent=isActive(job)?'生成中':labels[job.status];
+      button.querySelector('span').textContent=job.status==='queued'?'排队等待':`${job.completed}/${job.total} 张`;
+      button.onclick=()=>showJob(state.jobs.find(item=>item.id===job.id)||job);
+    }
+    return button;
+  });
+  const signature=entries.map(entry=>entry.key).join('|');
+  if(signature!==gallerySignature){$('gallery').replaceChildren(...nodes);gallerySignature=signature;}
+  viewer.updateNavigation();
+}
 function renderJobs() {
   $('jobCount').textContent=state.jobs.length;
-  $('jobs').replaceChildren(...state.jobs.slice(0,5).map(job=>{const item=document.createElement('button');item.type='button';item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||(job.status==='completed'?'图片已完成，可用于视频创作':job.message);item.append(title,text);item.onclick=()=>{state.currentJob=job.id;saveDraft();if(job.images.length)selectImage(job.images.at(-1));renderProgress(job);};return item;}));
+  $('jobs').replaceChildren(...state.jobs.map(job=>{const item=document.createElement('button');item.type='button';item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||(job.status==='completed'?'图片已完成，可用于视频创作':job.message);item.append(title,text);item.onclick=()=>{showJob(job);$('taskHistory').open=false;};return item;}));
   const current=state.jobs.find(job=>job.id===state.currentJob);if(current)renderProgress(current);
 }
-function renderProgress(job) { const stage=job.status==='completed'?3:job.phase==='sampling'?2:job.phase==='prompt'||job.phase==='queued'?0:1;document.querySelectorAll('[data-image-step]').forEach(item=>{const index=Number(item.dataset.imageStep);item.classList.toggle('is-active',job.status==='running'&&index===stage);item.classList.toggle('done',index<stage);}); const active=['queued','running'].includes(job.status);$('progress').hidden=!active;$('progressText').textContent=job.message;const bar=$('sampleProgress');if(job.phase==='sampling'&&job.sample_total>0&&Number.isFinite(job.sample_step)){bar.max=job.sample_total;bar.value=job.sample_step;}else bar.removeAttribute('value'); }
+function renderElapsed(job) {
+  const seconds=Math.max(0,Math.floor(Date.now()/1000-(job.started_at||job.created_at||Date.now()/1000)));
+  $('progressElapsed').textContent=`${job.status==='queued'?'已等待':'已用'} ${Math.floor(seconds/60)} 分 ${String(seconds%60).padStart(2,'0')} 秒`;
+}
+function renderProgress(job) {
+  const active=isActive(job);
+  const stage=job.status==='completed'||['decoding','saving'].includes(job.phase)?3:job.phase==='prompt'?0:['sampling','running'].includes(job.phase)?2:job.phase==='queued'?null:1;
+  document.querySelectorAll('[data-image-step]').forEach(item=>{const index=Number(item.dataset.imageStep);item.classList.toggle('is-active',active&&index===stage);item.classList.toggle('done',job.status==='completed'||active&&stage!==null&&index<stage);});
+  $('progress').hidden=!state.progressVisible||job.status==='completed';
+  $('progress').classList.toggle('is-failed',job.status==='failed');
+  $('progressTitle').textContent=job.status==='failed'?'图片生成失败':job.phase==='prompt'?'正在准备提示词':job.phase==='dependencies'?'正在准备模型':job.status==='queued'?'任务已加入队列':'图片生成中';
+  $('progressText').textContent=job.error||job.message||'正在准备图片生成';
+  $('progressBatch').textContent=`已完成 ${job.completed} / ${job.total} 张`;
+  renderElapsed(job);
+  const bar=$('sampleProgress');let value=null;
+  if(job.phase==='sampling'&&job.sample_total>0&&Number.isFinite(job.sample_step)) {
+    value=Math.max(0,Math.min(100,100*job.sample_step/job.sample_total));
+    $('progressValue').textContent=`第 ${Math.min(job.total,job.completed+1)} / ${job.total} 张 · 采样 ${job.sample_step} / ${job.sample_total} · ${Math.round(value)}%`;
+  } else if(job.phase==='dependencies'&&Number.isFinite(job.dependency_progress)) {
+    value=Math.max(0,Math.min(100,job.dependency_progress));$('progressValue').textContent=`模型准备 ${Math.round(value)}%`;
+  } else $('progressValue').textContent=job.status==='failed'?'可修改需求后重新添加任务':job.status==='queued'?'等待执行资源，当前任务已保存':'当前阶段持续处理中';
+  if(value===null)bar.removeAttribute('value');else{bar.max=100;bar.value=value;}
+  document.querySelectorAll('[data-job-id]').forEach(card=>card.classList.toggle('selected',state.progressVisible&&card.dataset.jobId===job.id));
+}
+$('closeProgress').onclick=()=>{state.progressVisible=false;$('progress').hidden=true;renderGallery();};
 let refreshing=false;
 async function refresh() {
   if(refreshing)return;refreshing=true;
   try {
     const [jobs,gallery]=await Promise.all([api('/api/image-studio/jobs'),api('/api/image-studio/images')]);
-    const resolveImage = image => ({...image,url:new URL(image.url, API).href});
-    gallery.images = gallery.images.map(resolveImage);
-    jobs.jobs = jobs.jobs.map(job => ({...job,images:job.images.map(resolveImage)}));
-    const current=jobs.jobs.find(job=>job.id===state.currentJob);const previous=state.jobs.find(job=>job.id===state.currentJob);
-    const galleryChanged=state.images.map(image=>image.id).join(',')!==gallery.images.map(image=>image.id).join(',');
-    state.jobs=jobs.jobs;state.images=gallery.images;
-    renderJobs();if(galleryChanged)renderGallery();
+    const serverJobs=(jobs.jobs||[]).map(job=>normalizeJob(job));
+    serverJobs.forEach(job=>recentSubmissions.delete(job.id));
+    const nextJobs=[...recentSubmissions.values(),...serverJobs];
+    const current=nextJobs.find(job=>job.id===state.currentJob),previous=state.jobs.find(job=>job.id===state.currentJob);
+    state.jobs=nextJobs;
+    const images=[...(gallery.images||[]).map(resolveImage),...nextJobs.flatMap(job=>job.images)];
+    state.images=[...new Map(images.map(image=>[image.id,image])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0));
+    const following=state.progressVisible&&!viewer.dialog.open;
+    if(following&&current?.status==='completed'&&current.images.length)selectImage(current.images.at(-1));
+    else if(!state.selected&&state.images.length&&!state.progressVisible)selectImage(state.images[0]);
+    renderJobs();renderGallery();
     if(state.connectionFailed){state.connectionFailed=false;checkBackend();}
-    if(current?.images.length&&(!previous||previous.images.length<current.images.length))selectImage(current.images.at(-1));
-    else if(!state.selected&&state.images.length)selectImage(state.images[0]);
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;}
 }
@@ -119,21 +191,26 @@ $('form').addEventListener('submit',async event=>{
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
   const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
+  const generateLabel=$('generate').innerHTML;$('generate').textContent='正在提交任务…';
   try {
     const service = await requestGenerationService(API, useWorkbenchServiceCheck);
     if (!service.allowed) return;
     API = service.apiBase;
-    const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列，可继续添加任务');}catch(error){notice(error.message,true);}finally{state.submitting=false;updateReferenceLoading(0);}
+    const result=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const job=normalizeJob(result,{prompt:payload.prompt,size:payload.size,total:payload.n});
+    recentSubmissions.set(job.id,job);state.jobs=[job,...state.jobs.filter(item=>item.id!==job.id)];
+    if(job.images.length)state.images=[...new Map([...job.images,...state.images].map(image=>[image.id,image])).values()];
+    showJob(job);renderJobs();renderGallery();notice('图片任务已加入共用 GPU 队列，可继续添加任务');}catch(error){notice(error.message,true);}finally{state.submitting=false;$('generate').innerHTML=generateLabel;updateReferenceLoading(0);}
   refresh().catch(error=>notice(error.message));
 });
 $('useReference').onclick=async()=>{if(!state.selected)return;if(state.references.length>=16){notice('参考图已满，请先移除部分参考图');return;}const image=state.selected,epoch=referenceEpoch;updateReferenceLoading(1);renderReferences();try{const response=await fetch(image.url);if(!response.ok)throw new Error('图片读取失败');if(appendReference({name:`qwen-${image.id}.png`,url:await dataUrl(await response.blob())},epoch)){$('referenceArea').scrollIntoView({block:'nearest'});notice('已加入参考图，修改画面描述后可继续编辑');}}catch(error){notice(error.message);}finally{updateReferenceLoading(-1);renderReferences();}};
 function goVideo(image) {if(embedded){parent.postMessage({type:'image-studio-video',imageId:image?.id||null},'*');}else{location.href=image?`/?image_id=${encodeURIComponent(image.id)}`:'/';}}
 $('useVideo').onclick=()=>state.selected&&goVideo(state.selected);
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};
-function zoom(){if(state.selected){$('largeImage').src=state.selected.url;$('imageDialog').showModal();}}
-$('preview').onclick=zoom;$('zoom').onclick=zoom;$('closeDialog').onclick=()=>$('imageDialog').close();$('imageDialog').addEventListener('click',event=>{if(event.target===$('imageDialog'))$('imageDialog').close();});
-window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;useWorkbenchServiceCheck=event.data.serviceCheck===true;if(/^https?:\/\//.test(event.data.apiBase))API=event.data.apiBase;});
+window.addEventListener('message',event=>{if(event.source!==parent)return;if(event.data?.type==='image-studio-viewer-close'){viewer.close();return;}if(event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;useWorkbenchServiceCheck=event.data.serviceCheck===true;if(/^https?:\/\//.test(event.data.apiBase))API=event.data.apiBase;});
 document.addEventListener('click',event=>{const history=$('taskHistory');if(history.open&&!history.contains(event.target))history.open=false;});
 if(embedded)parent.postMessage({type:'image-studio-ready'},'*');
 await Promise.all([checkBackend(),refresh().catch(()=>{state.connectionFailed=true;})]);
 setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent='连接中断';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');});},2500);
+
+setInterval(()=>{if(!document.hidden&&state.progressVisible){const job=state.jobs.find(item=>item.id===state.currentJob);if(job)renderElapsed(job);}},1000);

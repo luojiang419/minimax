@@ -293,6 +293,10 @@ const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
+  if (name !== 'image') {
+    root.classList.remove('image-viewer-open');
+    qs('.image-studio-frame')?.contentWindow?.postMessage({type:'image-studio-viewer-close'}, '*');
+  }
   const changed = runtime.page !== name;
   runtime.page = name;
   if (name === 'image') connectImageStudio().catch(notifyError);
@@ -345,7 +349,11 @@ async function connectImageStudio() {
 window.addEventListener('message', async event => {
   const frame = qs('.image-studio-frame');
   if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
-  if (event.data?.type === 'image-studio-ready') { sendImageStudioTheme(); return; }
+  if (event.data?.type === 'image-studio-ready') { root.classList.remove('image-viewer-open'); sendImageStudioTheme(); return; }
+  if (event.data?.type === 'image-studio-viewer-state') {
+    root.classList.toggle('image-viewer-open', event.data.open === true && runtime.page === 'image');
+    return;
+  }
   if (event.data?.type !== 'image-studio-video') return;
   try {
     if (event.data.imageId) {

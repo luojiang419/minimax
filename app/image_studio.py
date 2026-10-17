@@ -20,16 +20,17 @@ from contextlib import closing
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel, Field
 from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from .comfy_client import ComfyError
-from .config import OUTPUT_DIR, WEB_DIR
+from .config import OUTPUT_DIR, ROOT_DIR, WEB_DIR
 from .process_lock import InterProcessLock
 from .image_processing import apply_mask, pack_references, validate_mask
+from .qwen_keys import QwenKeys, QwenPrincipal, assert_visible
 from .qwen_workflow import (
     CLIP,
     MODEL,
@@ -94,6 +95,8 @@ class ImageStudio:
                     )
             db.commit()
 
+        self.keys = QwenKeys(self.db_path)
+
     def db(self):
         return sqlite3.connect(self.db_path, timeout=30)
 
@@ -116,13 +119,15 @@ class ImageStudio:
             raise HTTPException(404, "图片或任务不存在")
         return json.loads(row[0])
 
-    def list(self, table, limit=100):
+    def list(self, table, limit=100, *, key_id=None):
         assert table in {"jobs", "images"}
         with closing(self.db()) as db:
+            where = " WHERE json_extract(data,'$.key_id')=?" if key_id is not None else ''
+            params = (key_id, limit) if key_id is not None else (limit,)
             items = [
                 json.loads(row[0])
                 for row in db.execute(
-                    f"SELECT data FROM {table} ORDER BY rowid DESC LIMIT ?", (limit,)
+                    f"SELECT data FROM {table}{where} ORDER BY json_extract(data,'$.created_at') DESC,rowid DESC LIMIT ?", params
                 )
             ]
             if table == "jobs":
@@ -221,7 +226,7 @@ class ImageStudio:
             else "首次图片任务将自动补齐本机依赖；当前缺少：" + "、".join(missing),
         }
 
-    def create(self, request: ImageRequest):
+    def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
         validate_model(request.model)
         prompt = request.prompt.strip()
         if not prompt:
@@ -274,6 +279,8 @@ class ImageStudio:
             "references": saved_references,
             "mask": bool(mask),
             "transparent": bool(request.transparent or request.extra_body.get("transparent")),
+            "key_id": principal.id if principal and principal.role == 'api' else None,
+            "key_name": principal.name if principal and principal.role == 'api' else None,
         }
         self.save("jobs", job)
         self.executor.submit(self.run, copy.deepcopy(job), references)
@@ -374,6 +381,8 @@ class ImageStudio:
                         "batch_index": index + 1,
                         "transparent": job.get("transparent", False),
                         "masked": job.get("mask", False),
+                        "key_id": job.get('key_id'),
+                        "key_name": job.get('key_name'),
                     }
                     self.save("images", item)
                     job["images"].append(item)
@@ -551,6 +560,14 @@ class ImageStudio:
 
 def install_routes(app, jobs):
     studio = ImageStudio(jobs._comfy)
+    source = ROOT_DIR.parent / 'qwen2.1/data/gallery.sqlite3'
+    if not os.environ.get('MINIMAX_IMAGE_STUDIO_DIR') and studio.directory.resolve() == (OUTPUT_DIR / 'image-studio').resolve() and source.is_file():
+        from .qwen_key_migration import migrate_legacy
+        try:
+            migrate_legacy(studio, source)
+        except Exception as exc:
+            studio.keys.migration_error = str(exc)
+            logger.error('旧 Qwen 密钥迁移未完成：%s', exc)
     router = APIRouter()
 
     @router.get("/image-studio/")
@@ -558,44 +575,51 @@ def install_routes(app, jobs):
         return FileResponse(WEB_DIR / "image-studio/index.html")
 
     @router.get("/api/image-studio/status")
-    def status():
+    def status(principal: QwenPrincipal = Depends(studio.keys.principal)):
         return studio.status()
 
     @router.post("/api/image-studio/jobs", status_code=202)
-    def create(request: ImageRequest):
-        return studio.create(request)
+    def create(request: ImageRequest, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        return studio.create(request, principal)
 
     @router.get("/api/image-studio/jobs")
-    def list_jobs():
-        return {"jobs": studio.list("jobs")}
+    def list_jobs(principal: QwenPrincipal = Depends(studio.keys.principal)):
+        return {"jobs": studio.list('jobs', key_id=principal.id if principal.role == 'api' else None)}
 
     @router.get("/api/image-studio/jobs/{job_id}")
-    def get_job(job_id: str):
-        return studio.get("jobs", job_id)
+    def get_job(job_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        item = studio.get("jobs", job_id)
+        assert_visible(item, principal)
+        return item
 
     @router.get("/api/image-studio/jobs/{job_id}/references/{index}")
-    def reference(job_id: str, index: int):
+    def reference(job_id: str, index: int, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        assert_visible(studio.get('jobs', job_id), principal)
         return FileResponse(studio.reference_path(job_id, index), media_type="image/png")
 
     @router.get("/api/image-studio/images")
-    def images():
-        return {"images": studio.list("images")}
+    def images(principal: QwenPrincipal = Depends(studio.keys.principal)):
+        return {"images": studio.list('images', key_id=principal.id if principal.role == 'api' else None)}
 
     @router.get("/api/image-studio/images/{image_id}")
-    def image(image_id: str):
-        return studio.get("images", image_id)
+    def image(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        item = studio.get("images", image_id)
+        assert_visible(item, principal)
+        return item
 
     @router.get("/api/image-studio/images/{image_id}/file")
-    def file(image_id: str):
+    def file(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        assert_visible(studio.get('images', image_id), principal)
         return FileResponse(studio.image_path(image_id), media_type="image/png")
 
     @router.delete("/api/image-studio/images/{image_id}")
-    def delete_image(image_id: str):
+    def delete_image(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        assert_visible(studio.get('images', image_id), principal)
         studio.delete_image(image_id)
         return {"deleted": True}
 
     @router.get("/v1/models")
-    def models():
+    def models(principal: QwenPrincipal = Depends(studio.keys.principal)):
         return {
             "object": "list",
             "data": [
@@ -613,7 +637,7 @@ def install_routes(app, jobs):
 
     def result_url(request, item):
         prefix = request.scope.get('root_path', '').rstrip('/')
-        path = f"{prefix}/api/images/{item['id']}/file" if prefix.endswith('/qwen') else item['url']
+        path = f"{prefix}/api/images/{item['id']}/file" if prefix.endswith('/qwen') or request.scope.get('qwen_legacy') else item['url']
         return str(request.url.replace(path=path, query=''))
 
     async def openai_result(payload, request):
@@ -622,7 +646,7 @@ def install_routes(app, jobs):
         )
         if response_format not in {"url", "b64_json"}:
             raise HTTPException(422, "response_format 仅支持 url 或 b64_json")
-        job = studio.create(payload)
+        job = studio.create(payload, studio.keys.principal(request))
         while job["status"] in {"queued", "running"}:
             await asyncio.sleep(0.5)
             job = studio.get("jobs", job["id"])

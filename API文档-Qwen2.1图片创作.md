@@ -6,7 +6,9 @@
 
 默认本机基础地址 `http://127.0.0.1:7860`，实际端口以工作台服务状态为准。局域网调用替换为服务电脑的 IP，纯远程节点客户端使用其已配置节点地址。
 
-**替代旧 `G:\app\qwen2.1` 客户端时，将基础地址改为 `http://127.0.0.1:7860/qwen`。** 兼容入口保留旧生图 API 的路径和返回结构；下面的基础原生接口与它共用任务库，任务、图片无需搬运。当前接口实现、模型及透明背景资源均在本项目内，不要求旧 Qwen 项目继续存在。
+**已迁移旧 Qwen Key 的应用可以保留原来的地址、端口、模型与 Key。** 当前项目接管 `127.0.0.1:8192` 本机入口与 `0.0.0.0:8193` 外部 API，原来的 `/v1/images/*`、`/api/jobs` 和 `/api/images` 路径继续有效。旧 Qwen 服务须停止以释放这两个端口；当前服务不会抢占其他进程的端口，设置页会显示实际监听状态。
+
+新接入应用也可使用 `http://地址:7860/qwen`；使用 OpenAI SDK 时 `base_url` 为 `http://地址:7860/qwen/v1`。下表列出主端口兼容入口，原 8192／8193 仍使用表格左侧的原路径。当前实现和迁移后的资源均在本项目内，不要求旧 Qwen 项目继续运行。
 
 | 旧客户端接口路径 | 当前兼容入口 |
 | --- | --- |
@@ -19,12 +21,38 @@
 
 兼容任务列表包含 `jobs`、`counts.running`、`counts.queued` 和 `limit=100`，任务详情包含 `progress` 与稳定的图片 `batch_index`。图库支持 `q`、`favorite`、`limit`（1～500）；收藏使用 POST 切换状态，删除成功返回 204。接口文档为 `/qwen/docs`、`/qwen/openapi.json`。
 
-本轮按用户选定范围迁移生图能力，不迁移旧账号、API Key 管理或旧图库数据。兼容入口沿用当前工作台服务的权限边界，不把旧 Bearer Key 当作账号隔离凭据；旧 `account_id/key_id` 来源筛选明确返回 422。原项目的助手配置接口不在本轮范围内，`/qwen/health` 如实返回 `prompt_enhancement=false`。
+工作台“设置 → Qwen 2.1 API Key”提供命名创建、查看／隐藏、复制密钥、复制接入信息、重置、停用及删除。旧 Key 的 ID、哈希、加密值、状态和统计保留；Key 关联的历史图片、参考图及任务也已迁移。只保存哈希的旧 Key 仍可认证，但不能还原明文；为新的调用方分配时可创建新 Key，不必重置正在使用的旧 Key。
+
+外部图片调用必须携带 `Authorization: Bearer <API_KEY>`，Key 只能访问自己的任务、图片及参考图。管理员在本机工作台查看全部；图库 `key_id` 来源筛选仅对本机管理员有效，API 调用方始终限定为自身。账号登录与旧助手配置接口不在此次迁移范围内，`account_id` 普通账号筛选返回 422，`/qwen/health` 返回 `prompt_enhancement=false`。
 
 - `GET /v1/models`：查询实际模型 ID，当前为 `qwen-image-2.1-UC-Q6_K.gguf`。
 - 请求也接受别名 `qwen-image-2.1` 和 `qwen-image-2.1-uncensored`。
 - `GET /api/image-studio/status`：查询模型状态。首次任务可能需要补齐模型和依赖，请预留时间。
-- 本机图片 API 沿用现有 Web 服务的连接和鉴权配置；本地服务无需 API Key。这里的接口不是平台云端计费生图接口。
+- 本机工作台无需手动填写自身 Key；外部调用使用分配的 Key。密钥管理接口仅限本机，8193 不开放管理页和接口文档。这里的接口不是平台云端计费生图接口。
+
+旧项目默认从同级 `qwen2.1/data/gallery.sqlite3` 只读导入一次，也可在设置页指定旧目录或数据库导入。重复导入不会覆盖当前项目之后的重置、停用或作品修改。数据位于当前 `outputs/image-studio/jobs.sqlite3`，密钥原文使用 Windows DPAPI 加密，查看时须使用原 Windows 账号；不会以明文写入配置。
+
+| 管理操作 | 当前本机接口（旧 8192 使用 `/api/keys` 前缀） |
+| --- | --- |
+| 列表／创建 | `GET /api/qwen/keys`、`POST /api/qwen/keys`，创建 JSON 为 `{"name":"调用方名称"}` |
+| 查看完整 Key | `GET /api/qwen/keys/{id}/secret` |
+| 重置／停用 | `POST /api/qwen/keys/{id}/rotate`、`POST /api/qwen/keys/{id}/disable` |
+| 删除 | `DELETE /api/qwen/keys/{id}`，保留已有图片 |
+| 兼容端口与迁移状态 | `GET /api/qwen/access` |
+| 指定旧数据导入 | `POST /api/qwen/import`，JSON 为 `{"path":"旧项目目录或数据库"}` |
+
+外部调用示例（原 Key 和原地址可继续使用）：
+
+```python
+import requests
+
+base = "http://服务电脑IP:8193"
+headers = {"Authorization": "Bearer 原来分配的API_KEY"}
+response = requests.get(base + "/api/jobs", headers=headers, timeout=30)
+response.raise_for_status()
+```
+
+后文使用 127.0.0.1 的本机调用示例；在外部应用中同样添加上面的 `headers`。无效／停用 Key 返回 401，无权访问其他 Key 的资源返回 404。启用或迁移 Key 后，主端口的图片接口及图片作品查询也执行相同校验，不能绕过兼容入口读取其他来源的图片。
 
 ## 同步文生图
 

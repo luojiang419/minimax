@@ -19,7 +19,7 @@ from urllib.parse import unquote
 from uuid import uuid4
 
 import psutil
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -417,15 +417,19 @@ def videos(offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
 
 
 @app.get("/api/works/page")
-def works_page(offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False, media_type: str = "video") -> dict:
+def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False, media_type: str = "video") -> dict:
     try:
         if media_type not in {"all", "video", "image"}:
             raise ValueError("作品类型只支持 all、video 或 image")
         if refresh:
             from .library import invalidate_video_index
             invalidate_video_index(WEB_OUTPUT_DIR)
+        image_items = None
+        if media_type != 'video':
+            principal = image_studio.keys.principal(request)
+            image_items = [item for item in image_studio.work_items() if principal.role != 'api' or item.get('key_id') == principal.id]
         return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
-                               image_items=image_studio.work_items() if media_type != "video" else None,
+                               image_items=image_items,
                                include_videos=media_type != "image")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1282,7 +1286,13 @@ def main() -> None:
         save_endpoints(ROOT_DIR, port, COMFY_PORT)
         print(f"MiniMax H3 Web: http://127.0.0.1:{port}; ComfyUI: {COMFY_PORT}", flush=True)
         server = uvicorn.Server(uvicorn.Config(app, host=WEB_HOST, port=port, reload=False))
-        server.run(sockets=[listener])
+        from .qwen_legacy_listeners import bind_legacy_listeners
+        extra = bind_legacy_listeners(image_studio.keys)
+        try:
+            server.run(sockets=[listener, *extra])
+        finally:
+            for socket in extra:
+                socket.close()
 
 
 from .clone_center import install_routes as install_clone_routes

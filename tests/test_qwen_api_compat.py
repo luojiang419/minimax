@@ -54,7 +54,7 @@ def test_legacy_paths_share_tasks_images_references_favorites_and_delete(compat_
         favorites = client.get('/qwen/api/images?favorite=true&q=旧接口').json()['images']
         assert [item['id'] for item in favorites] == [image_id]
         assert client.get('/qwen/api/images?q=没有的提示词').json()['images'] == []
-        assert client.get('/qwen/api/images?key_id=old-key').status_code == 422
+        assert client.get('/qwen/api/images?key_id=old-key').json()['images'] == []
         assert client.delete('/qwen/api/images/' + image_id).status_code == 204
         remaining = client.get('/qwen/api/jobs/' + job['id']).json()['images']
         assert len(remaining) == 1 and remaining[0]['batch_index'] == 2

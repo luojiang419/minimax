@@ -1766,6 +1766,32 @@
       color: var(--mm-muted);
       font-size: 10px;
     }
+    #minimax-plan .qwen-keys-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:24px; }
+    #minimax-plan .qwen-keys-summary > div { padding:16px; border:1px solid var(--mm-line); border-radius:8px; background:var(--mm-surface); }
+    #minimax-plan .qwen-keys-summary span { display:block; color:var(--mm-muted); font-size:12px; }
+    #minimax-plan .qwen-keys-summary strong { display:block; font-size:26px; margin-top:10px; }
+    #minimax-plan .qwen-keys-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:20px 0 12px; }
+    #minimax-plan .qwen-keys-toolbar > strong { margin-right:auto; }
+    #minimax-plan .qwen-key-search { width:200px; max-width:100%; padding:9px 10px; }
+    #minimax-plan .qwen-keys-table { overflow-x:auto; border:1px solid var(--mm-line); border-radius:8px; }
+    #minimax-plan .qwen-keys-table table { width:100%; min-width:900px; border-collapse:collapse; font-size:12px; }
+    #minimax-plan .qwen-keys-table th, #minimax-plan .qwen-keys-table td { padding:14px 12px; text-align:left; border-bottom:1px solid var(--mm-line); vertical-align:top; }
+    #minimax-plan .qwen-keys-table th { color:var(--mm-muted); font-weight:400; background:var(--mm-surface); }
+    #minimax-plan .qwen-keys-table td small { display:block; margin-top:6px; color:var(--mm-muted); }
+    #minimax-plan .qwen-key-value { display:block; max-width:240px; overflow-wrap:anywhere; font-size:11px; }
+    #minimax-plan .qwen-key-actions { display:flex; flex-wrap:wrap; gap:6px; min-width:190px; }
+    #minimax-plan .qwen-key-actions button { padding:5px 7px; font-size:11px; }
+    #minimax-plan .qwen-key-enabled { color:var(--mm-green); }
+    #minimax-plan .qwen-key-disabled { color:var(--mm-muted); }
+    #minimax-plan .qwen-keys-state { margin:12px 0; overflow-wrap:anywhere; }
+    #minimax-plan .qwen-key-dialog { width:440px; max-width:calc(100vw - 32px); padding:28px; border:1px solid var(--mm-line); border-radius:12px; background:var(--mm-bg); color:var(--mm-text); }
+    #minimax-plan .qwen-key-dialog::backdrop { background:#0009; }
+    #minimax-plan .qwen-key-dialog label { display:block; margin-top:20px; }
+    #minimax-plan .qwen-key-dialog input { width:100%; padding:10px; margin-top:8px; }
+    #minimax-plan .qwen-key-dialog h2 { margin:0 0 12px; }
+    #minimax-plan .qwen-key-close { position:absolute; right:12px; top:10px; border:0; background:transparent; color:var(--mm-muted); cursor:pointer; font-size:24px; }
+    #minimax-plan .qwen-key-dialog-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:24px; }
+    #minimax-plan .qwen-created-value { display:block; overflow-wrap:anywhere; padding:16px; background:var(--mm-field); border-radius:6px; margin-top:16px; }
     #minimax-plan .settings-section {
       margin-bottom: 14px;
       border-top: 1px solid var(--mm-line);
@@ -3133,6 +3159,7 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="assistant">AI 助手</button>
+          <button type="button" data-setting="qwen-api">Qwen 2.1 API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
           <button type="button" data-setting="app">应用偏好</button>
           <button type="button" data-setting="diagnostics">关于与诊断</button>
@@ -3215,6 +3242,18 @@
             </section>
           </div>
 
+          <div class="settings-pane" data-setting-pane="qwen-api">
+            <div class="settings-pane-head"><div><h2>Qwen 2.1 API Key</h2><p>创建命名密钥，分配给应用或开发者；生成任务和图片自动进入工作台。</p></div><button class="primary qwen-key-new" type="button">创建密钥</button></div>
+            <div class="qwen-keys-summary"><div><span>启用的密钥</span><strong class="qwen-active-total">0</strong></div><div><span>今日调用</span><strong class="qwen-calls-total">0</strong></div><div><span>API 图片</span><strong class="qwen-images-total">0</strong></div></div>
+            <section class="settings-section">
+              <div class="setting"><div><strong>API 接入地址</strong><small class="qwen-compat-status">正在读取兼容入口状态</small></div><code class="path-field qwen-compat-address">http://127.0.0.1:7860/qwen</code></div>
+              <div class="qwen-keys-toolbar"><strong>全部密钥 <small class="qwen-keys-count">0 个</small></strong><input class="qwen-key-search" type="search" aria-label="搜索 Qwen 密钥名称" placeholder="搜索密钥名称"><button class="secondary qwen-keys-refresh" type="button">刷新</button></div>
+              <div class="qwen-keys-table"><table><thead><tr><th>密钥名称</th><th>密钥</th><th>状态</th><th>今日调用</th><th>图片数</th><th>最近使用</th><th>操作</th></tr></thead><tbody class="qwen-keys-body"></tbody></table></div>
+              <p class="subtitle qwen-keys-state" role="status" aria-live="polite">进入本页后读取配置</p><button class="secondary qwen-keys-start" type="button" hidden>启动本机服务</button>
+            </section>
+            <section class="settings-section"><h2>旧项目迁移</h2><p class="subtitle qwen-migration-status">检查已有密钥迁移状态</p><details><summary>从旧 Qwen 项目导入</summary><div class="setting"><div><strong>旧项目位置</strong><small>留空自动查找同级 qwen2.1；重复导入不会覆盖当前 Key</small></div><input class="qwen-migration-path" type="text" aria-label="旧 Qwen 项目位置" placeholder="项目目录或 gallery.sqlite3 路径"></div><button class="secondary qwen-migrate" type="button">导入旧密钥和关联作品</button></details></section>
+            <dialog class="qwen-key-dialog" aria-label="创建 Qwen API 密钥"><button type="button" class="qwen-key-close" data-qwen-key-close aria-label="关闭密钥弹窗">×</button><form class="qwen-key-form"><h2>创建 API 密钥</h2><p class="subtitle">输入调用方名称，便于分配密钥和区分作品来源。</p><label>API 名称<input class="qwen-key-name" type="text" maxlength="32" required placeholder="例如：电商主图"></label><p class="qwen-key-form-state subtitle" role="status"></p><div class="qwen-key-dialog-actions"><button class="secondary" type="button" data-qwen-key-close>取消</button><button class="primary qwen-key-submit" type="submit">创建密钥</button></div></form><div class="qwen-key-created" hidden><h2>密钥已创建</h2><p class="qwen-created-name"></p><p class="subtitle">请复制给调用方，之后仍可在本机管理页查看。</p><code class="qwen-created-value"></code><div class="qwen-key-dialog-actions"><button class="secondary qwen-created-copy" type="button">复制密钥</button><button class="primary" type="button" data-qwen-key-close>完成</button></div></div></dialog>
+          </div>
           <div class="settings-pane active" data-setting-pane="engine">
             <div class="settings-pane-head">
               <div><h2>生成方式</h2><p>选择任务运行的位置，只显示当前方式需要的配置</p></div>
@@ -3814,7 +3853,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261017-works-image-filter"></script>
+  <script type="module" src="./demo-runtime.js?v=20261017-qwen-key-migration"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
 </body></html>

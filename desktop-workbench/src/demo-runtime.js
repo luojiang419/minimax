@@ -1,4 +1,5 @@
 import { bindAssistantChat } from "./assistant-chat.js";
+import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { bindResolutionSelectors } from "./resolution-selectors.js";
 import { SubmissionQueue } from './submission-queue.js';
 import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
@@ -34,6 +35,7 @@ const SETTINGS_GROUP_PANES = {
   generation: ['engine', 'performance', 'upscale', 'clone'],
   connection: ['service'],
   assistant: ['assistant'],
+  'qwen-api': ['qwen-api'],
   files: ['storage'],
   app: ['window', 'appearance', 'update'],
   diagnostics: ['about'],
@@ -50,6 +52,7 @@ function showSettingsGroup(group, target) {
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
   if (group === 'generation') upscaleSettingsUI.load();
+  if (group === 'qwen-api') qwenKeySettings.load();
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -3072,6 +3075,7 @@ bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
+const qwenKeySettings = bindQwenKeySettings(root, {baseUrl:()=>LOCAL_API, startService:()=>runServiceCommand('start_service','启动中')});
 qs('.task-rail-toggle').addEventListener('click', () => {
   const collapsed = qs('.workbench').classList.toggle('tasks-collapsed');
   const toggle = qs('.task-rail-toggle');

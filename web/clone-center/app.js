@@ -1892,6 +1892,31 @@ $("generate").onclick = async () => {
 };
 let queueLayoutSignature = "";
 const queueCards = new Map();
+function generationElapsedLabel(job) {
+  if (job.status === 'queued') return '';
+  const timestamp = value => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, number) : (Date.parse(value) / 1000 || 0);
+  };
+  const active = job.status === 'running';
+  const started = timestamp(job.started_at || job.running_at || job.created_at);
+  const ended = active ? Date.now() / 1000
+    : timestamp(job.completed_at || job.finished_at || (!job.cloud && job.updated_at));
+  const recorded = job.elapsed_seconds != null && job.elapsed_seconds !== '' ? Number(job.elapsed_seconds) : NaN;
+  const seconds = Number.isFinite(recorded) && recorded >= 0 ? recorded
+    : started > 0 && ended >= started ? ended - started : NaN;
+  if (!Number.isFinite(seconds)) return active ? '' : '耗时 --';
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total % 3600 / 60);
+  return `${active ? '已用' : '耗时'} ${hours ? `${hours} 时 ` : ''}${hours || minutes ? `${minutes} 分 ` : ''}${total % 60} 秒`;
+}
+function updateQueueElapsed(job, entry) {
+  if (!entry) return;
+  const label = generationElapsedLabel(job);
+  entry.elapsed.hidden = !label;
+  if (entry.elapsed.textContent !== label) entry.elapsed.textContent = label;
+}
 function generationPhaseLabel(job) {
   if (job.status === 'queued') return '任务排队中';
   if (job.phase === 'prompt') return '准备提示词';
@@ -1916,6 +1941,9 @@ function showRunningJob(job) {
   renderQueue();
 }
 setInterval(() => {
+  if (!document.hidden) {
+    for (const job of generationJobs()) updateQueueElapsed(job, queueCards.get(job.id));
+  }
   if (!processing.hidden) globalThis.GenerationEta.render($('generationEta'), progressEtaJob);
   if (processing.hidden || !processing.classList.contains('cloud-active')) return;
   const selected = cloudJobs.find(job => job.id === state.selectedJobId);
@@ -1945,6 +1973,7 @@ function renderQueue() {
       const entry = queueCards.get(job.id);
       entry?.card.classList.toggle("selected", state.selectedJobId === job.id);
       if (entry?.progressBar) entry.progressBar.value = Number(job.percent) || 0;
+      updateQueueElapsed(job, entry);
     }
     return;
   }
@@ -2026,7 +2055,9 @@ function renderQueue() {
       : request.reference_mode === 'source_video' ? '自由参考 · 人物可能残留'
       : job.cloud ? '云端结构参考' : '深度人物替换';
     meta.textContent = `${names[job.status] || "任务"} · ${details} · ${capability}`;
-    copy.append(title, meta);
+    const elapsed = document.createElement('div');
+    elapsed.className = 'job-elapsed';
+    copy.append(title, meta, elapsed);
     let variants = null;
     if (completed) {
       variants = document.createElement('div');
@@ -2076,7 +2107,9 @@ function renderQueue() {
     card.append(thumbnail, copy, action);
     if (variants) card.append(variants);
     queue.append(card);
-    queueCards.set(job.id, { card, progressBar });
+    const entry = { card, progressBar, elapsed };
+    queueCards.set(job.id, entry);
+    updateQueueElapsed(job, entry);
   }
 }
 function closeTaskMenu() {

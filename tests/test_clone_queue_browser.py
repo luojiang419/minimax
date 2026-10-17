@@ -8,7 +8,7 @@ import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".tmp/ui-test-deps"))
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -155,7 +155,7 @@ def test_cloud_progress_card_opens_elapsed_animation():
             assert "已用 2 分" in frame.locator("#progressDetail").inner_text()
             page.evaluate("window.cloudJob.status='done'; window.cloudJob.result={video:'https://example.com/clone.mp4'}; window.sendCloudJob()")
             frame.locator("#resultVideo").wait_for(state="visible")
-            assert frame.locator(".processing").is_hidden()
+            expect(frame.locator(".processing")).to_be_hidden()
             browser.close()
     finally:
         server.shutdown()
@@ -229,7 +229,7 @@ def test_finished_card_opens_split_and_wipe_comparison():
             page.keyboard.press("Space")
             page.wait_for_function("document.querySelector('iframe').contentDocument.querySelector('#videoCompareResult').paused")
             dialog.get_by_role("button", name="关闭视频对比").click()
-            assert dialog.is_hidden()
+            expect(dialog).to_be_hidden()
             browser.close()
     finally:
         server.shutdown()

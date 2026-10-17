@@ -166,12 +166,10 @@ progress { display: block; width: 100%; height: 3px; margin-top: 9px; accent-col
 .ref img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
 .ref button { position: absolute; right: -4px; top: -4px; min-height: 18px; width: 18px; padding: 0; border-radius: 50%; font-size: 12px; background: var(--raised); }
 .ref span { position: absolute; left: 3px; bottom: 2px; background: #171717bb; color: #fff; font-size: 8px; padding: 1px 3px; border-radius: 2px; }
-.ref-add, .ref-placeholder { min-height: 0; padding: 0; border-style: dashed; border-color: color-mix(in srgb, var(--text) 18%, transparent); background: var(--field); }
-.ref-add { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px; color: var(--muted); }
+.ref-add { grid-column: -2 / -1; container-type: size; min-height: 0; padding: 0; border-style: dashed; border-color: color-mix(in srgb, var(--text) 18%, transparent); background: var(--field); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px; color: var(--muted); }
 .ref-add b { font-size: 22px; line-height: 1; font-weight: 300; }
 .ref-add small { margin: 0; font-size: 10px; color: inherit; }
-.ref-placeholder { opacity: .65; }
-.ref-placeholder:hover { opacity: 1; }
+@container (max-height: 42px) { .ref-add small { display: none; } .ref-add b { font-size: clamp(12px, 60cqh, 22px); } }
 .reference-hint { margin-top: 7px; color: var(--faint); font-size: 9px; line-height: 1.6; flex-shrink: 0; }
 .drop-hint { display: none; position: absolute; inset: -5px; z-index: 2; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px dashed var(--green); border-radius: 7px; color: var(--text); font-size: 12px; pointer-events: none; }
 .is-dragover .drop-hint { display: flex; }

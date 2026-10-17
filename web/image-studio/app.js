@@ -51,7 +51,6 @@ function renderReferences() {
     const icon=document.createElement('b');icon.textContent='＋';icon.setAttribute('aria-hidden','true');
     const label=document.createElement('small');label.textContent='添加图片';add.append(icon,label);
     add.onclick=()=>$('references').click();items.push(add);
-    while(items.length<3){const empty=document.createElement('button');empty.type='button';empty.className='ref-placeholder';empty.setAttribute('aria-label',`添加参考图片 ${items.length+1}`);empty.onclick=()=>$('references').click();items.push(empty);}
   }
   $('referenceList').replaceChildren(...items);
   const columns=items.length>12?6:items.length>6?4:3;

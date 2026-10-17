@@ -1,5 +1,6 @@
 import { SubmissionQueue } from './submission-queue.js';
 import { bindResolutionSelectors } from './resolution-selectors.js';
+import { WorksBrowser, isImageWork } from './works-browser.js';
 const statusText = document.querySelector("#statusText");
 const jobText = document.querySelector("#jobText");
 const promptInput = document.querySelector("#prompt");
@@ -69,6 +70,13 @@ const allVideosCount = document.querySelector("#allVideosCount");
 const closeAllVideosButton = document.querySelector("#closeAllVideos");
 const videoOrderButtons = document.querySelectorAll("[data-video-order]");
 const mobileDockButtons = document.querySelectorAll("[data-mobile-target]");
+const taskList = document.querySelector('#taskList');
+const worksBrowser = new WorksBrowser({reload: options => loadWorks(options), edit: item => reeditWork(item.id)});
+let taskRenderSignature = '';
+let editorRevision = 0;
+let taskRequestInFlight = false;
+let latestServerTasks = [];
+let latestTaskItems = [];
 
 let workThumbnailObserver = null;
 let allVideosObserver = null;
@@ -127,10 +135,18 @@ const WAIT_HINTS = [
   "等待中的任务会自动开始，不需要重复点击生成。",
   "生成完成后会自动出现在输出面板和作品管理里。",
 ];
+const VIDEO_DRAFT_KEY = 'minimax-web-video-draft-v1';
+function saveVideoDraft() {
+  try { localStorage.setItem(VIDEO_DRAFT_KEY, JSON.stringify({prompt:promptInput.value, mode:activeMode,
+    resolution:resolutionInput.value, duration:durationInput.value, steps:stepsInput.value, seed:seedInput.value})); }
+  catch { /* 浏览器存储不可用时继续创作。 */ }
+}
 
 async function loadConfig() {
+  const revision = editorRevision;
   const res = await fetch("/api/config");
   const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || '配置读取失败');
   resolutionInput.innerHTML = "";
   data.resolutions.forEach((name) => {
     const option = document.createElement("option");
@@ -138,10 +154,17 @@ async function loadConfig() {
     option.textContent = name;
     resolutionInput.appendChild(option);
   });
-  resolutionInput.value = data.defaults.resolution;
+  let draft = {};
+  try { draft = JSON.parse(localStorage.getItem(VIDEO_DRAFT_KEY) || '{}') || {}; } catch { /* 忽略损坏草稿。 */ }
+  resolutionInput.value = data.resolutions.includes(draft.resolution) ? draft.resolution : data.defaults.resolution;
   resolutionControls.sync();
-  durationInput.value = data.defaults.duration;
-  stepsInput.value = data.defaults.steps;
+  if (revision === editorRevision) {
+    durationInput.value = draft.duration ?? data.defaults.duration;
+    stepsInput.value = draft.steps ?? data.defaults.steps;
+    seedInput.value = draft.seed ?? '';
+    promptInput.value = draft.prompt ?? '';
+    if (['references','keyframes'].includes(draft.mode)) setMode(draft.mode);
+  }
 }
 
 async function refreshStatus() {
@@ -492,7 +515,7 @@ async function pollJob(jobId) {
         download.href = src;
         download.download = "MiniMax_H3.mp4";
         video.hidden = false;
-        download.hidden = false;
+        download.hidden = true;
         emptyState.hidden = true;
         hideWaitingState();
         comfortText.textContent = `生成完成，耗时 ${formatDuration(Math.round(data.elapsed_seconds || 0))}。`;
@@ -1403,30 +1426,53 @@ function isSupportedVideoFile(file) {
 }
 
 async function loadWorks(options = {}) {
-  if (worksRequestInFlight) return;
+  refreshTaskQueue();
+  if (worksRequestInFlight && !options.replace) return;
+  if (options.replace) worksBrowser.controller?.abort();
+  const controller = new AbortController();
+  worksBrowser.controller = controller;
+  const requestKey = worksBrowser.params(false).toString();
   worksRequestInFlight = true;
   try {
-    const [jobsRes, worksRes] = await Promise.all([fetch("/api/jobs"), fetch("/api/works")]);
-    const jobsData = await jobsRes.json();
+    const worksRes = await fetch(`/api/works/page?${worksBrowser.params(options.force)}`, {signal:controller.signal});
     const worksData = await worksRes.json();
-    if (!jobsRes.ok) throw new Error(jobsData.detail || "任务读取失败");
+    if (controller.signal.aborted || requestKey !== worksBrowser.params(false).toString()) return;
     if (!worksRes.ok) throw new Error(worksData.detail || "作品读取失败");
+    worksRequestInFlight = false;
+    if (!worksBrowser.update(worksData)) return;
     const items = worksData.items || [];
-    const activeItems = [...submissionQueue.rows(), ...(jobsData.items || [])];
-    updateWorksSummary(activeItems.filter(item => ['queued','running'].includes(item.status)).length, worksData.total);
-    const nextSignature = createWorksRenderSignature(items, activeItems);
+    updateWorksSummary(latestTaskItems.filter(item => ['queued','running'].includes(item.status)).length, worksData.total);
+    document.querySelector('#worksStatus').textContent = '';
+    const nextSignature = createWorksRenderSignature(items, []);
     if (!options.force && nextSignature === worksRenderSignature) {
-      updateActiveJobCards(activeItems);
       return;
     }
     worksRenderSignature = nextSignature;
-    renderWorks(items, activeItems);
+    renderWorks(items);
   } catch (err) {
-    worksRenderSignature = "";
-    works.innerHTML = `<div class="work-meta">作品读取失败：${escapeHtml(err.message)}</div>`;
+    if (err.name !== 'AbortError' && worksBrowser.controller === controller) {
+      document.querySelector('#worksStatus').textContent = `作品读取失败：${err.message}，可点击刷新重试。`;
+    }
   } finally {
-    worksRequestInFlight = false;
+    if (worksBrowser.controller === controller) worksRequestInFlight = false;
   }
+}
+
+async function refreshTaskQueue() {
+  renderTasks([...submissionQueue.rows(), ...latestServerTasks]);
+  if (taskRequestInFlight) return;
+  taskRequestInFlight = true;
+  try {
+    const response = await fetch('/api/jobs');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || '任务读取失败');
+    latestServerTasks = (data.items || []).map(item => ({...item, sampledAt:Date.now()}));
+    renderTasks([...submissionQueue.rows(), ...latestServerTasks]);
+    taskList.title = '';
+  } catch (error) {
+    taskList.title = `任务刷新失败：${error.message}，稍后自动重试`;
+    if (!latestTaskItems.length) taskList.innerHTML = `<p class="work-meta">${escapeHtml(taskList.title)}</p>`;
+  } finally { taskRequestInFlight = false; }
 }
 
 function updateWorksSummary(activeCount, completedCount) {
@@ -1439,6 +1485,7 @@ function createWorksRenderSignature(items, activeItems) {
   return JSON.stringify({
     items: items.map((item) => ({
       id: item.id,
+      media_type: item.media_type,
       output: item.output,
       prompt: item.prompt,
       resolution: item.resolution,
@@ -1472,9 +1519,11 @@ function findHistoryWork(id) {
 
 function startWorksPolling() {
   loadWorks({ force: true });
+  setInterval(() => { if (!document.hidden) loadWorks(); }, 3000);
 }
 
 async function refreshResources() {
+  if (document.hidden || !document.querySelector('.resource-panel').open || document.querySelector('.shell').classList.contains('tasks-collapsed')) return;
   if (resourceRequestInFlight) return;
   resourceRequestInFlight = true;
   try {
@@ -1524,30 +1573,37 @@ function referenceModeLabel(item) {
   return parts.length ? `多参考素材 · ${parts.join(" · ")}` : "多参考素材";
 }
 
-function renderWorks(items, activeItems = []) {
+function renderTasks(items) {
+  latestTaskItems = items;
+  const signature = createWorksRenderSignature([], items);
+  if (signature !== taskRenderSignature) {
+    taskRenderSignature = signature;
+    taskList.innerHTML = items.length ? items.map(renderActiveJobCard).join('') : '<p class="work-meta">暂无生成任务，开始创作后可在这里查看进度。</p>';
+  }
+  document.querySelector('#taskCount').textContent = String(items.filter(item => ['queued','running'].includes(item.status)).length);
+  updateWorksSummary(items.filter(item => ['queued','running'].includes(item.status)).length, worksBrowser.total);
+  updateActiveJobCards(items);
+}
+
+function renderWorks(items) {
+  workThumbnailObserver?.disconnect();
   historyWorks = items;
-  if (!items.length && !activeItems.length) {
-    works.innerHTML = `<div class="work-meta">还没有历史作品。</div>`;
+  if (!items.length) {
+    works.innerHTML = `<div class="work-meta">${worksBrowser.query ? '没有匹配的作品，请修改搜索条件。' : '还没有这类作品。'}</div>`;
     return;
   }
-  const activeMarkup = activeItems.length
-    ? `<div class="work-section-label">生成队列</div>${activeItems.map(renderActiveJobCard).join("")}`
-    : "";
-  const historyLabel = items.length
-    ? `<div class="work-section-label">${activeItems.length ? "历史作品" : "全部作品"}</div>`
-    : "";
   const historyMarkup = items.map((item) => {
+    const image = isImageWork(item);
     const when = new Date(item.created_at * 1000).toLocaleString();
     const elapsed = item.elapsed_seconds ? formatDuration(Math.round(item.elapsed_seconds)) : "未知";
-    const modeLabel = item.mode === "references"
+    const modeLabel = image ? '图片创作' : item.mode === "references"
       ? referenceModeLabel(item)
       : "首尾帧";
     return `
-      <article class="work-card${item.output === activeWorkOutput ? " work-card-selected" : ""}" data-id="${escapeHtml(item.id)}" data-output="${escapeHtml(item.output)}" tabindex="0" role="button" aria-label="在输出面板播放作品">
+      <article class="work-card${item.output === activeWorkOutput ? " work-card-selected" : ""}" data-id="${escapeHtml(item.id)}" data-output="${escapeHtml(item.output)}" tabindex="0" role="button" aria-label="${image ? '预览图片作品' : '在输出面板播放作品'}">
         <div class="work-thumb">
           <span class="work-thumb-fallback-label">视频预览</span>
-          <video data-work-thumbnail data-src="${escapeHtml(item.output)}#t=0.12" muted playsinline preload="metadata"></video>
-          <span class="work-play-mark" aria-hidden="true"></span>
+          ${image ? `<img class="work-image" src="${escapeHtml(item.output)}" loading="lazy" alt="图片作品">` : `<video data-work-thumbnail data-src="${escapeHtml(item.output)}#t=0.12" muted playsinline preload="metadata"></video><span class="work-play-mark" aria-hidden="true"></span>`}
         </div>
         <div class="work-menu">
           <button class="menu-trigger" type="button" data-menu="${escapeHtml(item.id)}" data-output="${escapeHtml(item.output)}" aria-label="作品菜单">⋯</button>
@@ -1560,7 +1616,7 @@ function renderWorks(items, activeItems = []) {
       </article>
     `;
   }).join("");
-  works.innerHTML = `${activeMarkup}${historyLabel}${historyMarkup}`;
+  works.innerHTML = historyMarkup;
   document.querySelectorAll("[data-menu]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -1570,19 +1626,26 @@ function renderWorks(items, activeItems = []) {
   document.querySelectorAll(".work-card[data-output]").forEach((card) => {
     card.addEventListener("click", (event) => {
       if (event.target.closest(".work-menu")) return;
-      playWorkInOutput(card.dataset.output);
+      openWork(card.dataset.id);
     });
     card.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter") return;
+      if (event.key !== "Enter" && event.key !== ' ') return;
+      if (event.target.closest('.work-menu')) return;
       event.preventDefault();
-      playWorkInOutput(card.dataset.output);
+      openWork(card.dataset.id);
     });
   });
   hydrateWorkThumbnails();
-  updateActiveJobCards(activeItems);
   if (document.body.dataset.mobileSection === "works") {
     loadInitialWorkThumbnails();
   }
+}
+
+function openWork(id) {
+  const item = findHistoryWork(id);
+  if (!item) return;
+  if (isImageWork(item)) worksBrowser.openImage(item);
+  else playWorkInOutput(item.output);
 }
 
 function renderAllVideoItem(item) {
@@ -1810,6 +1873,14 @@ function formatActiveJobQueueText(item) {
       : "等待生成中";
 }
 
+function taskElapsedText(item) {
+  if (item.status === 'queued') return '';
+  const elapsed = Number(item.elapsed_seconds ?? item.run_seconds);
+  const started = Number(item.run_started_at || item.started_at);
+  const seconds = Number.isFinite(elapsed) && elapsed >= 0 ? elapsed + (item.status === 'running' && item.sampledAt ? (Date.now() - item.sampledAt) / 1000 : 0) : started > 0 ? Date.now() / 1000 - started : null;
+  return seconds == null ? '耗时 --' : `耗时 ${formatDuration(Math.max(0, Math.round(seconds)))}`;
+}
+
 function renderActiveJobCard(item) {
   const when = new Date(item.created_at * 1000).toLocaleString();
   const modeLabel = item.mode === "references"
@@ -1823,18 +1894,19 @@ function renderActiveJobCard(item) {
   const stage = generationStage(item, progressState.index);
   const progressValue = actualGenerationProgress(item, progressState.index);
   return `
-    <article class="work-card work-card-active" data-active-job-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}" aria-label="正在生成的任务">
+    <article class="work-card work-card-active" data-active-job-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}" tabindex="0" role="button" aria-label="查看生成任务">
       <div class="work-thumb work-thumb-waiting">
         <span class="wait-spinner" aria-hidden="true"></span>
         <span class="work-wait-label">${escapeHtml(statusLabel(item.status))}</span>
       </div>
       <div class="work-body">
         <div class="work-meta" data-active-queue-text>${escapeHtml(queueText)}</div>
+        <div class="work-meta" data-task-elapsed>${escapeHtml(taskElapsedText(item))}</div>
         <div class="work-stage-row"><strong data-active-stage>${escapeHtml(`步骤 ${generationStageIndex(item, progressState.index) + 1}/${GENERATION_STAGES.length} · ${stage.title}`)}</strong><span data-active-progress>${progressValue ? `${progressValue}%` : "处理中"}</span></div>
         <div class="work-stage-track"><i data-active-progress-bar style="width:${progressValue}%"></i></div>
         <div class="work-meta" data-active-detail>${escapeHtml(progressState.detail)}</div>
         ${warningMarkup}
-        ${item.pendingSubmission && ['queued','running'].includes(item.status) ? `<button type="button" data-cancel-submission="${escapeHtml(item.id)}">取消任务</button>` : ''}
+        ${['queued','running'].includes(item.status) ? `<button type="button" ${item.pendingSubmission ? 'data-cancel-submission' : 'data-cancel-job'}="${escapeHtml(item.id)}">取消任务</button>` : ''}
         <div class="work-meta">${escapeHtml(modeLabel)} · ${escapeHtml(item.resolution)} · ${escapeHtml(String(item.steps))} steps</div>
         <div class="work-prompt">${escapeHtml(item.user_brief || item.prompt)}</div>
         <div class="work-meta">提交于 ${escapeHtml(when)}</div>
@@ -1845,8 +1917,10 @@ function renderActiveJobCard(item) {
 
 function updateActiveJobCards(activeItems) {
   activeItems.forEach((item) => {
-    const card = works.querySelector(`[data-active-job-id="${cssEscape(item.id)}"]`);
+    const card = taskList.querySelector(`[data-active-job-id="${cssEscape(item.id)}"]`);
     const queueText = card?.querySelector("[data-active-queue-text]");
+    const elapsed = card?.querySelector('[data-task-elapsed]');
+    if (elapsed) elapsed.textContent = taskElapsedText(item);
     if (queueText) queueText.textContent = formatActiveJobQueueText(item);
     const warning = card?.querySelector("[data-active-warning]");
     if (warning && item.warning?.message) warning.textContent = item.warning.message;
@@ -1878,7 +1952,7 @@ function playWorkInOutput(src) {
   emptyState.hidden = true;
   download.href = src;
   download.download = src.split("/").pop() || "MiniMax_H3.mp4";
-  download.hidden = false;
+  download.hidden = true;
   updateActiveWorkCard();
   updateOutputWorkLabel();
   timerText.textContent = "历史作品预览";
@@ -1898,17 +1972,19 @@ function updateActiveWorkCard() {
 }
 
 function updateOutputWorkLabel() {
-  const index = historyWorks.findIndex((item) => item.output === activeWorkOutput);
+  const videos = historyWorks.filter(item => !isImageWork(item));
+  const index = videos.findIndex((item) => item.output === activeWorkOutput);
   jobText.textContent = index >= 0
-    ? `正在预览历史作品 ${index + 1}/${historyWorks.length}`
+    ? `正在预览历史作品 ${index + 1}/${videos.length}`
     : "正在预览历史作品";
 }
 
 function switchOutputWork(direction) {
-  const currentIndex = historyWorks.findIndex((item) => item.output === activeWorkOutput);
+  const videos = historyWorks.filter(item => !isImageWork(item));
+  const currentIndex = videos.findIndex((item) => item.output === activeWorkOutput);
   if (currentIndex < 0) return;
   const targetIndex = currentIndex + direction;
-  if (targetIndex < 0 || targetIndex >= historyWorks.length) {
+  if (targetIndex < 0 || targetIndex >= videos.length) {
     showSwipeFeedback(targetIndex < 0 ? "已是第一条作品" : "已是最后一条作品");
     return;
   }
@@ -1916,8 +1992,8 @@ function switchOutputWork(direction) {
   video.classList.remove("work-swipe-next", "work-swipe-previous");
   void video.offsetWidth;
   video.classList.add(direction > 0 ? "work-swipe-next" : "work-swipe-previous");
-  playWorkInOutput(historyWorks[targetIndex].output);
-  showSwipeFeedback(`第 ${targetIndex + 1} / ${historyWorks.length} 个作品`);
+  playWorkInOutput(videos[targetIndex].output);
+  showSwipeFeedback(`第 ${targetIndex + 1} / ${videos.length} 个作品`);
 }
 
 function showSwipeFeedback(message) {
@@ -2041,101 +2117,44 @@ function closeWorkMenus() {
 
 async function reeditWork(id) {
   const item = findHistoryWork(id);
-  if (!item) {
-    alert("没有找到这个历史作品");
-    closeWorkMenus();
-    return;
-  }
-
+  if (!item) { alert('没有找到这个历史作品'); closeWorkMenus(); return; }
   closeWorkMenus();
-  setMobileSection("create");
-  promptInput.value = item.user_brief || item.prompt || "";
-  compiledPromptCache = { fingerprint: "", prompt: "", plan: {}, optimizer: null };
-  compiledPromptInput.value = item.user_brief ? item.prompt || "" : "";
+  if (isImageWork(item)) { location.href = `/image-studio/?edit_image=${encodeURIComponent(id)}`; return; }
+  const revision = ++editorRevision;
+  const assets = item.mode === 'references'
+    ? [...(item.reference_images || []).slice(0,9).map(path => ({path, kind:'image'})),
+       ...(item.reference_videos || []).slice(0,3).map(path => ({path, kind:'video'})),
+       ...(item.reference_audios || []).slice(0,3).map(path => ({path, kind:'audio'}))]
+    : [{path:item.first_frame, kind:'first'}, {path:item.last_frame, kind:'last'}].filter(asset => asset.path);
+  const restored = await Promise.all(assets.map(async asset => {
+    try { return {...asset, file:await fetchReferenceAssetFile(asset.path, 'reference.png')}; }
+    catch { return asset; }
+  }));
+  if (revision !== editorRevision) return;
+  setMobileSection('create');
+  promptInput.value = item.user_brief || item.prompt || '';
+  compiledPromptCache = {fingerprint:'', prompt:'', plan:{}, optimizer:null};
+  compiledPromptInput.value = item.user_brief ? item.prompt || '' : '';
   if (item.resolution) resolutionInput.value = item.resolution;
   resolutionControls.sync();
-  if (Number.isFinite(Number(item.duration))) durationInput.value = item.duration;
-  if (Number.isFinite(Number(item.steps))) stepsInput.value = item.steps;
-  seedInput.value = item.seed ?? "";
-  showUploadMessage("正在回填历史作品...");
-
-  const failedAssets = [];
-  try {
-    clearKeyframeInputs();
-    clearReferenceSlots();
-    clearReferenceVideoSlots();
-    clearReferenceAudioSlots();
-
-    if (item.mode === "references") {
-      setMode("references");
-      clearReferenceSlots();
-      await restoreReferenceImages(item.reference_images || [], failedAssets);
-      await restoreReferenceVideos(item.reference_videos || [], failedAssets);
-      await restoreReferenceAudios(item.reference_audios || [], failedAssets);
-    } else {
-      setMode("keyframes");
-      await restoreKeyframeImage(item.first_frame, firstFrameInput, firstPreview, firstRemove, "first_frame.png", failedAssets);
-      await restoreKeyframeImage(item.last_frame, lastFrameInput, lastPreview, lastRemove, "last_frame.png", failedAssets);
-    }
-
-    const okText = item.user_brief ? "已恢复原始创作需求，可以继续编辑后重新生成。" : "已回填历史作品，可以继续编辑后重新生成。";
-    showUploadMessage(failedAssets.length ? `${okText} ${failedAssets.length} 个参考素材未能回填。` : okText);
-  } catch (err) {
-    showUploadMessage(`已回填提示词，但参考素材回填失败：${err.message}`);
+  if (item.duration != null) durationInput.value = item.duration;
+  if (item.steps != null) stepsInput.value = item.steps;
+  seedInput.value = item.seed ?? '';
+  clearKeyframeInputs(); clearReferenceSlots(); clearReferenceVideoSlots(); clearReferenceAudioSlots();
+  setMode(item.mode === 'references' ? 'references' : 'keyframes');
+  const images = [];
+  for (const asset of restored.filter(asset => asset.file)) {
+    if (asset.kind === 'image') images.push(asset.file);
+    else if (asset.kind === 'video') addReferenceVideoFiles([asset.file]);
+    else if (asset.kind === 'audio') addReferenceAudioFiles([asset.file]);
+    else setFileInput(asset.kind === 'first' ? firstFrameInput : lastFrameInput, asset.file);
   }
-}
-
-async function restoreReferenceImages(imagePaths, failedImages) {
-  if (!imagePaths.length) {
-    addReferenceSlot();
-    return;
-  }
-
-  const limitedPaths = imagePaths.slice(0, 9);
-  limitedPaths.forEach(() => addReferenceSlot());
-  await Promise.all(limitedPaths.map(async (imagePath, index) => {
-    try {
-      const file = await fetchReferenceImageFile(imagePath, `reference_${index + 1}.png`);
-      await setReferenceSlotFile(referenceSlots[index], file);
-    } catch {
-      failedImages.push(imagePath);
-    }
-  }));
-}
-
-async function restoreReferenceVideos(videoPaths, failedAssets) {
-  const limitedPaths = videoPaths.slice(0, 3);
-  limitedPaths.forEach(() => addReferenceVideoSlot());
-  await Promise.all(limitedPaths.map(async (videoPath, index) => {
-    try {
-      const file = await fetchReferenceAssetFile(videoPath, `reference_video_${index + 1}.mp4`);
-      setReferenceVideoSlotFile(referenceVideoSlots[index], file);
-    } catch {
-      failedAssets.push(videoPath);
-    }
-  }));
-}
-
-async function restoreReferenceAudios(audioPaths, failedAssets) {
-  for (const [index, audioPath] of audioPaths.slice(0, 3).entries()) {
-    try { addReferenceAudioFiles([await fetchReferenceAssetFile(audioPath, `reference_audio_${index + 1}.mp3`)]); }
-    catch { failedAssets.push(audioPath); }
-  }
-}
-
-async function restoreKeyframeImage(imagePath, input, preview, removeButton, fallbackName, failedImages) {
-  if (!imagePath) return;
-  try {
-    const file = await fetchReferenceImageFile(imagePath, fallbackName);
-    setFileInput(input, file);
-  } catch {
-    failedImages.push(imagePath);
-    resetUploadPreview(input, preview, removeButton);
-  }
-}
-
-async function fetchReferenceImageFile(imagePath, fallbackName) {
-  return fetchReferenceAssetFile(imagePath, fallbackName);
+  if (images.length) await addReferenceFiles(images);
+  if (revision !== editorRevision) return;
+  const failed = restored.filter(asset => !asset.file).length;
+  showUploadMessage(`已恢复原始需求和参数，可以继续编辑。${failed ? ` ${failed} 个原参考素材已丢失，请重新添加。` : ''}`);
+  promptInput.focus();
+  saveVideoDraft();
 }
 
 async function fetchReferenceAssetFile(assetPath, fallbackName) {
@@ -2274,7 +2293,9 @@ function markWorkThumbnailFallback(videoElement) {
 }
 
 function setMobileSection(section) {
+  document.body.dataset.view = section === 'works' ? 'works' : 'video';
   document.body.dataset.mobileSection = section;
+  document.querySelectorAll('[data-view-target]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.viewTarget === document.body.dataset.view)));
   mobileDockButtons.forEach((button) => {
     const isActive = button.dataset.mobileTarget === section;
     button.classList.toggle("active", isActive);
@@ -2291,13 +2312,17 @@ function setMobileSection(section) {
 
 async function deleteWork(id) {
   closeWorkMenus();
-  const res = await fetch(`/api/works/${id}`, { method: "DELETE" });
+  const item = findHistoryWork(id);
+  if (!item || !confirm('确定删除这个作品？此操作无法撤销。')) return;
+  const path = isImageWork(item) ? `/api/image-studio/images/${encodeURIComponent(id)}` : `/api/works/${encodeURIComponent(id)}`;
+  const res = await fetch(path, { method: "DELETE" }).catch(error => { alert(`删除失败：${error.message}`); return null; });
+  if (!res) return;
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     alert(data.detail || "删除失败");
     return;
   }
-  loadWorks({ force: true });
+  loadWorks({ force: true, replace:true });
 }
 
 function escapeHtml(value) {
@@ -2316,7 +2341,7 @@ function cssEscape(value) {
 
 refreshButton.addEventListener("click", refreshStatus);
 generateButton.addEventListener("click", startGenerate);
-refreshWorksButton.addEventListener("click", () => loadWorks({ force: true }));
+refreshWorksButton.addEventListener("click", () => loadWorks({ force: true, replace:true }));
 showAllVideosButton.addEventListener("click", openAllVideos);
 closeAllVideosButton.addEventListener("click", closeAllVideos);
 videoOrderButtons.forEach((button) => {
@@ -2384,15 +2409,26 @@ async function restoreImageStudioReference() {
     const url = new URL(location.href); url.searchParams.delete('image_id'); history.replaceState(null, '', url);
   } catch (error) { showUploadMessage(`图片参考图带入失败：${error.message}`); }
 }
-loadConfig().then(async () => { await restoreImageStudioReference(); return refreshStatus(); });
+loadConfig().then(async () => { await restoreImageStudioReference(); return refreshStatus(); })
+  .catch(error => { statusText.textContent = `配置读取失败：${error.message}，请刷新页面重试`; });
 startWorksPolling();
 startResourcePolling();
 
-works.addEventListener('click', event => {
+taskList.addEventListener('click', event => {
   const cancel = event.target.closest('[data-cancel-submission]');
   if (cancel) { submissionQueue.cancel(cancel.dataset.cancelSubmission).catch(error => alert(error.message)); return; }
+  const cancelJob = event.target.closest('[data-cancel-job]');
+  if (cancelJob) {
+    if (!confirm('确定取消这个生成任务？')) return;
+    cancelJob.disabled = true;
+    fetch(`/api/jobs/${encodeURIComponent(cancelJob.dataset.cancelJob)}`, {method:'DELETE'})
+      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.detail || '取消失败'); return refreshTaskQueue(); })
+      .catch(error => alert(error.message)).finally(() => { cancelJob.disabled = false; });
+    return;
+  }
   const card = event.target.closest('[data-active-job-id]');
   if (!card) return;
+  activeWorkOutput = ''; updateActiveWorkCard(); setMobileSection('output');
   followedJobId = card.dataset.activeJobId;
   const pending = submissionQueue.rows().find(item => item.id === followedJobId);
   if (pending) {
@@ -2401,3 +2437,44 @@ works.addEventListener('click', event => {
   } else startJobPolling(followedJobId);
 });
 submissionQueue.start().catch(error => setPromptOptimizeState(`队列恢复失败：${error.message}`, 'error'));
+
+document.querySelectorAll('[data-view-target]').forEach(button => button.addEventListener('click', () => setMobileSection(button.dataset.viewTarget === 'works' ? 'works' : 'create')));
+document.querySelector('#clearInput').addEventListener('click', () => {
+  editorRevision++;
+  promptInput.value = ''; compiledPromptInput.value = '';
+  compiledPromptCache = {fingerprint:'', prompt:'', plan:{}, optimizer:null};
+  clearKeyframeInputs(); clearReferenceSlots(); clearReferenceVideoSlots(); clearReferenceAudioSlots();
+  referenceFilesInput.value = ''; referenceVideoFilesInput.value = ''; referenceAudioFilesInput.value = '';
+  hideReferenceHoverPreview();
+  setPromptOptimizeState('输入已清空，已提交任务继续执行');
+  promptInput.focus();
+  saveVideoDraft();
+});
+document.querySelector('.controls-content').addEventListener('input', () => { editorRevision++; saveVideoDraft(); });
+document.querySelector('.controls-content').addEventListener('click', event => {
+  if (event.target.closest('.upload-remove')) editorRevision++;
+}, true);
+document.querySelector('.controls-content').addEventListener('drop', () => editorRevision++, true);
+document.querySelector('#videoParameters').addEventListener('input', () => { editorRevision++; saveVideoDraft(); });
+modeTabs.forEach(tab => tab.addEventListener('click', () => { editorRevision++; saveVideoDraft(); }));
+const toggleTasks = document.querySelector('#toggleTasks');
+toggleTasks.addEventListener('click', () => {
+  const collapsed = document.querySelector('.shell').classList.toggle('tasks-collapsed');
+  toggleTasks.setAttribute('aria-expanded', String(!collapsed));
+  toggleTasks.setAttribute('aria-label', collapsed ? '展开生成任务' : '折叠生成任务');
+  taskList.inert = collapsed;
+});
+const parametersMedia = matchMedia('(max-width:760px)');
+function positionVideoParameters() {
+  const parameters = document.querySelector('#videoParameters');
+  if (parametersMedia.matches) document.querySelector('.controls-content').prepend(parameters);
+  else document.querySelector('.preview-panel').append(parameters);
+}
+parametersMedia.addEventListener('change', positionVideoParameters);
+positionVideoParameters();
+document.querySelector('.task-panel').append(document.querySelector('.resource-panel'));
+document.querySelector('.resource-panel').addEventListener('toggle', refreshResources);
+setInterval(() => { if (!document.hidden) updateActiveJobCards(latestTaskItems); }, 1000);
+taskList.addEventListener('keydown', event => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-active-job-id]')) { event.preventDefault(); event.target.click(); }
+});

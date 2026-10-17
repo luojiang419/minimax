@@ -88,7 +88,7 @@ def main():
             assert clone.locator("#addMaterials").is_visible()
             assert clone.locator("#supplement").is_visible()
             assert clone.locator("#queuePanel").is_visible()
-            assert clone.locator("#queueToggle").count() == 0
+            assert clone.locator("#queueToggle").is_visible()
             assert no_horizontal_overflow(clone)
 
             mobile = browser.new_page(viewport={"width": 390, "height": 844})
@@ -96,11 +96,11 @@ def main():
             mobile.on("pageerror", lambda error: errors.append(str(error)))
             mobile.goto(base + "/")
             assert mobile.locator(".mobile-dock").is_visible()
-            assert mobile.locator(".mobile-dock > *").count() == 4
+            assert mobile.locator(".mobile-dock > *").count() == 6
             assert mobile.locator(".title-actions .clone-center-link").is_hidden()
             assert no_horizontal_overflow(mobile)
 
-            mobile.locator(".mobile-dock-link").click()
+            mobile.locator('.mobile-dock-link[href="/clone-center/"]').click()
             mobile.get_by_role("heading", name="克隆中心").wait_for()
             assert mobile.locator(".clone-mobile-dock").is_visible()
             assert mobile.locator(".guide").is_visible()

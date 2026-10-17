@@ -48,6 +48,15 @@
     document.querySelectorAll('iframe').forEach(sendPreference);
   }
   globalThis.WorkbenchMotion = {enter, remove, page, settle, reduced, easing:EASING};
+  // 跨文档跳转可能因快速导航、减少动态效果或页面尚未 opt-in 而中止。
+  // 消费浏览器提供的过渡 Promise，避免正常中止成为未处理异常。
+  for (const type of ['pageswap', 'pagereveal']) window.addEventListener(type, event => {
+    const transition = event.viewTransition;
+    if (!transition) return;
+    transition.ready.catch(() => {});
+    transition.finished.catch(() => {});
+    transition.updateCallbackDone.catch(() => {});
+  });
   function install() {
     updatePreference();
     document.querySelectorAll('[data-motion-initial]').forEach(element => enter(element));

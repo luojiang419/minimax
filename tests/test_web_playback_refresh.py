@@ -20,8 +20,8 @@ class WebPlaybackRefreshTests(unittest.TestCase):
         self.assertIn('const backgroundPrefix = preserveWorkPlayback ? "后台任务 · " : "";', self.javascript)
 
     def test_new_generation_releases_selected_work(self) -> None:
-        release_index = self.javascript.index('activeWorkOutput = "";', self.javascript.index("async function startGenerate"))
-        waiting_index = self.javascript.index('showWaitingState({ status: "queued"', release_index)
+        release_index = self.javascript.index("activeWorkOutput = '';", self.javascript.index("async function startGenerate"))
+        waiting_index = self.javascript.index('showWaitingState(job)', release_index)
         self.assertLess(release_index, waiting_index)
 
 

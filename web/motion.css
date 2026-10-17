@@ -106,3 +106,6 @@ html[data-motion-reduced="true"] { --motion-fast: 0ms; --motion-normal: 0ms; --m
   animation-duration: var(--motion-normal);
   animation-timing-function: var(--motion-ease);
 }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}

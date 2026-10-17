@@ -255,7 +255,16 @@ window.addEventListener('message', async event=>{
 });
 document.addEventListener('click',event=>{const history=$('taskHistory');if(history.open&&!history.contains(event.target))history.open=false;});
 if(embedded)parent.postMessage({type:'image-studio-ready'},'*');
+const editImageId = !embedded && new URLSearchParams(location.search).get('edit_image');
+const initialEditRevision = editorRevision;
 await Promise.all([checkBackend(),refresh().catch(()=>{state.connectionFailed=true;})]);
+if(editImageId && initialEditRevision === editorRevision){
+  try {
+    const image=resolveImage(await api(`/api/image-studio/images/${encodeURIComponent(editImageId)}`));
+    if(initialEditRevision === editorRevision){ selectImage(image);await restoreSelectedImage(); }
+    const url=new URL(location.href);url.searchParams.delete('edit_image');history.replaceState(null,'',url);
+  }catch(error){notice(`作品回填失败：${error.message}`,true);}
+}
 setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent='连接中断';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');});},2500);
 
 setInterval(()=>{if(!document.hidden&&state.progressVisible){const job=state.jobs.find(item=>item.id===state.currentJob);if(job)renderElapsed(job);}},1000);

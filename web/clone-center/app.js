@@ -202,6 +202,7 @@ const state = {
   analysisId: null,
   pending: null,
   sourceToken: 0,
+  inputEpoch: 0,
   restoreRange: null,
   editingJobId: null,
   sourceDimensions: null,
@@ -217,6 +218,7 @@ const state = {
   analyzed: false,
   busy: false,
   epoch: 0,
+  clearedProcessingEpoch: -1,
   jobs: [],
   selectedJobId: null,
   generationSelectionExplicit: false,
@@ -227,6 +229,48 @@ const state = {
 };
 const positionNames = ["左侧", "中间", "右侧"];
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
+function clearCreationInput() {
+  const urls = [state.url, state.backgroundImage?.url, ...state.materials.map(item => item.url),
+    ...state.people.flatMap(person => person.images.map(item => item.url))];
+  state.clearedProcessingEpoch = state.epoch;
+  state.epoch++;
+  state.sourceToken++;
+  state.inputEpoch++;
+  Object.assign(state, {sourceId:null, depthId:null, analysisId:null, pending:null, busy:false,
+    backgroundImage:null, materials:[], compiledMaterialDraft:null, compilingMaterialPrompt:false,
+    sourceDimensions:null, restoreRange:null, editingJobId:null, previewJobId:null,
+    name:'', url:'', duration:0, start:0, end:0, mode:null, people:[], depth:false, analyzed:false,
+    sample:false, selectedJobId:null, generationSelectionExplicit:true});
+  invalidateRegion(true);
+  for (const id of ['video', 'uploadPreview', 'depthVideo', 'resultVideo', 'regionPreview', 'depthAdjustPreview']) {
+    const media = $(id);
+    media.pause(); media.removeAttribute('src'); media.load();
+  }
+  for (const url of new Set(urls)) if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+  for (const input of document.querySelectorAll('input[type="file"]')) input.value = '';
+  for (const id of ['supplement', 'sceneText', 'lightweightPromptText']) $(id).value = '';
+  $('supplementTarget').value = 'all';
+  $('materialOptimizerState').textContent = '';
+  $('sourceMeta').textContent = '等待素材';
+  $('aspectHint').textContent = '导入视频后自动匹配 H3 画幅';
+  $('uploadPlaceholder').hidden = false;
+  $('uploadPreview').hidden = true;
+  $('uploadReplace').hidden = true;
+  $('uploadVideo').classList.remove('has-video');
+  $('resultTab').hidden = true;
+  $('videoEmpty').hidden = false;
+  $('videoLabel').hidden = true;
+  $('playtime').textContent = `${fmt(0)} / ${fmt(0)}`;
+  $('seek').value = 0;
+  for (const id of ['play', 'seek', 'inTime', 'outTime']) $(id).disabled = true;
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  document.querySelectorAll('.mention-menu').forEach(menu => { menu.hidden = true; });
+  persistCloudDraft(); renderCloudBackground();
+  sourceView(); renderPeople(); update();
+  processing.hidden = true;
+  $('supplement').focus();
+}
+$('clearInput').onclick = clearCreationInput;
 let activeSlot = 0,
   visiblePerson = 0,
   toastTimer,
@@ -621,8 +665,10 @@ async function importMaterials(files) {
     if (!state.materials.includes(item)) continue;
     try {
       const asset = await upload(files[index], 'image');
+      if (!state.materials.includes(item)) continue;
       item.id = asset.id;
     } catch (error) {
+      if (!state.materials.includes(item)) continue;
       const previous = materialEntries();
       state.materials = state.materials.filter(entry => entry !== item);
       materialReferencesChanged(previous); toast(error.message);
@@ -631,6 +677,7 @@ async function importMaterials(files) {
   }
 }
 async function compileMaterialDraft() {
+  const sourceToken = state.sourceToken;
   const request = materialRequest();
   const fingerprint = JSON.stringify(request);
   if (state.compiledMaterialDraft?.fingerprint === fingerprint) return state.compiledMaterialDraft.result;
@@ -638,6 +685,7 @@ async function compileMaterialDraft() {
   $('materialOptimizerState').textContent = '正在准备克隆提示词…';
   try {
     const result = await post('/compile-prompt', request);
+    if (sourceToken !== state.sourceToken) throw Error('输入已清空或更换');
     if (fingerprint !== JSON.stringify(materialRequest())) throw Error('需求、素材或区间已变化，请重新提交');
     if (result.optimizer?.warning) throw Error(result.optimizer.warning);
     if (!['assistant','template'].includes(result.optimizer?.source))
@@ -649,9 +697,9 @@ async function compileMaterialDraft() {
       ? `已通过 ${result.optimizer.name || 'AI 助手'} 优化提示词` : '未配置 AI 助手，已使用默认克隆模板');
     return result;
   } catch (error) {
-    $('materialOptimizerState').textContent = `提示词编译失败：${error.message}`;
+    if (sourceToken === state.sourceToken) $('materialOptimizerState').textContent = `提示词编译失败：${error.message}`;
     throw error;
-  } finally { state.compilingMaterialPrompt = false; update(); }
+  } finally { if (sourceToken === state.sourceToken) { state.compilingMaterialPrompt = false; update(); } }
 }
 $('addMaterials').onclick = () => $('materialFiles').click();
 $('materialFiles').onchange = event => { const files = Array.from(event.target.files); event.target.value = ''; importMaterials(files); };
@@ -773,10 +821,12 @@ function setAssetView(assets) {
 }
 $('assetsToggle').onclick = () => setAssetView(true);
 $('lightweightPromptOpen').onclick = async () => {
+  const token = state.sourceToken;
   try {
     if (state.materialWorkflow) await compileMaterialDraft();
+    if (token !== state.sourceToken) return;
     $('lightweightPromptDialog').showModal();
-  } catch (error) { toast(error.message); }
+  } catch (error) { if (token === state.sourceToken) toast(error.message); }
 };
 $('lightweightPromptClose').onclick = () => $('lightweightPromptDialog').close();
 $('cloudSceneOpen').onclick = () => $('cloudSceneDialog').showModal();
@@ -840,6 +890,7 @@ $("uploadPreview").addEventListener("loadedmetadata", (event) => {
     preview.currentTime = Math.min(0.2, preview.duration / 2);
 });
 video.addEventListener("loadedmetadata", () => {
+  if (!state.url) return;
   if (!Number.isFinite(video.duration) || video.duration <= 0) {
     toast("无法读取视频时长，请换用 MP4 或 WebM。");
     return;
@@ -867,6 +918,7 @@ video.addEventListener("loadedmetadata", () => {
   if (!state.materialWorkflow && !restored && !$("modeDialog").open) $("modeDialog").showModal();
 });
 video.addEventListener("error", () => {
+  if (!state.url) return;
   state.duration = 0;
   state.sourceDimensions = null;
   state.depth = false;
@@ -1024,11 +1076,13 @@ async function importBackgroundImage(file) {
   if (!file.type.startsWith('image/') && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
     toast('请选择背景图片文件'); return;
   }
+  const token = state.inputEpoch;
   try {
     const asset = await upload(file, 'image');
+    if (token !== state.inputEpoch) return;
     state.backgroundImage = {id:asset.id,name:asset.name,url:asset.url};
     persistCloudDraft(); renderCloudBackground(); update();
-  } catch (error) { toast(error.message); }
+  } catch (error) { if (token === state.inputEpoch) toast(error.message); }
 }
 $('backgroundImageUpload').onclick = () => $('backgroundImageFile').click();
 $('backgroundImageFile').onchange = event => {
@@ -1237,7 +1291,7 @@ $('regionPrepare').onclick = async () => {
   state.busy = true; update();
   try {
     const task = await post('/tasks/region',{source_id:state.sourceId,start:state.start,end:state.end,regions:state.regions});
-    if (epoch !== state.epoch) {await api('/tasks/'+task.id,{method:'DELETE'});return;}
+    if (epoch !== state.epoch) {if (epoch > state.clearedProcessingEpoch) await api('/tasks/'+task.id,{method:'DELETE'});return;}
     state.pending = {id:task.id,kind:'region'};
     processing.hidden = false;
     progress('演员遮罩准备', task.message, task.percent);
@@ -1292,7 +1346,7 @@ async function startProcess(kind) {
         : referenceFields(),
     );
     if (epoch !== state.epoch) {
-      await api("/tasks/" + task.id, { method: "DELETE" });
+      if (epoch > state.clearedProcessingEpoch) await api("/tasks/" + task.id, { method: "DELETE" });
       return;
     }
     state.pending = { id: task.id, kind };
@@ -1362,7 +1416,7 @@ $("depthAdjustApply").onclick = async () => {
   update();
   try {
     const task = await post('/tasks/depth', {adjusted_from:originalId,controls});
-    if (epoch !== state.epoch) { await api('/tasks/' + task.id, {method:'DELETE'}); return; }
+    if (epoch !== state.epoch) { if (epoch > state.clearedProcessingEpoch) await api('/tasks/' + task.id, {method:'DELETE'}); return; }
     state.pending = {id:task.id,kind:'depth'};
     $('depthAdjustDialog').close();
     progress('深度视频调参', task.message, task.percent);
@@ -2178,6 +2232,7 @@ document.addEventListener("keydown", (event) => {
 let polling = false;
 async function poll() {
   if (polling) return;
+  const epoch = state.epoch;
   polling = true;
   try {
     const response = await api(`/tasks?refresh=${Date.now()}`);
@@ -2190,6 +2245,7 @@ async function poll() {
       if (runningJob) state.selectedJobId = runningJob.id;
     }
     renderQueue();
+    if (epoch !== state.epoch) return;
     let pending = state.pending;
     if (!pending) {
       const activeTask = state.jobs.find(
@@ -2216,6 +2272,7 @@ async function poll() {
         // The list snapshot remains usable while a task detail request retries.
       }
     }
+    if (epoch !== state.epoch) return;
     if (task) {
       progress(
         task.kind === "depth" ? "深度视频提取" : task.kind === 'region' ? '演员遮罩准备' : "Qwen 人物解析",

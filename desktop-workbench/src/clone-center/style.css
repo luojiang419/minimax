@@ -646,6 +646,9 @@ progress::-webkit-progress-value {
   padding: 16px 13px;
   min-width: 0;
 }
+.assets-head-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+#clearInput { min-height:26px; padding:0 8px; font-size:11px; white-space:nowrap; }
+@container (max-width:260px) { .assets-head-actions .muted { display:none; } }
 .assethead {
   display: flex;
   justify-content: space-between;

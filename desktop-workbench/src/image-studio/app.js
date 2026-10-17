@@ -75,6 +75,13 @@ function addFiles(files) {
 }
 $('references').addEventListener('change',()=>{addFiles($('references').files);$('references').value='';});
 $('clearRefs').onclick=()=>{referenceEpoch++;state.references=[];renderReferences();};
+$('clearInput').onclick=()=>{
+  $('clearRefs').onclick();
+  $('references').value='';
+  $('prompt').value='';
+  updateFields();
+  $('prompt').focus();
+};
 installReferenceDrop($('referenceArea'),addFiles);
 renderReferences();
 const recentSubmissions = new Map();

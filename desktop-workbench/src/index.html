@@ -506,6 +506,10 @@
       width: 100%;
       height: 100%;
     }
+    #minimax-plan .input-head-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+    #minimax-plan .clear-creation-input { min-height:26px; padding:0 8px; font-size:11px; white-space:nowrap; border:1px solid var(--mm-line); border-radius:5px; background:var(--mm-surface); color:var(--mm-text); cursor:pointer; }
+    #minimax-plan .clear-creation-input:hover { background:var(--mm-field); }
+    @media(max-width:1120px) { #minimax-plan .input-head-actions .input-save-state { display:none; } }
     #minimax-plan .rail-tab {
       position: relative;
       border: 0;
@@ -2833,7 +2837,7 @@
         <aside class="rail">
           <div class="rail-head">
             <h2>创作输入</h2>
-            <span class="badge input-save-state">文本参数自动保存</span>
+            <div class="input-head-actions"><span class="badge input-save-state">文本参数自动保存</span><button type="button" class="clear-creation-input">清空输入</button></div>
           </div>
           <div class="rail-body">
             <div class="mode">
@@ -3799,7 +3803,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261017-resolution-combos"></script>
+  <script type="module" src="./demo-runtime.js?v=20261017-clear-creation-inputs"></script>
   <script type="module" src="./updater-ui.js?v=0.4.127"></script>
 </div>
 </body></html>

@@ -54,6 +54,9 @@ h2 { font-size: 12px; font-weight: 550; }
 .composer { display: grid; grid-template-rows: 44px minmax(0, 1fr) auto; min-height: 0; overflow: hidden; }
 .composer-head { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); gap: 8px; }
 .model-badge { font-size: 10px; color: var(--muted); }
+.composer-head-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+#clearInput { min-height:26px; padding:0 8px; font-size:11px; white-space:nowrap; }
+@media (max-width:820px) { .composer-head-actions .model-badge { display:none; } }
 .composer-scroll { padding: 12px 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .composer-scroll > :not(#referenceArea) { flex-shrink: 0; }
 label { display: block; font-size: 11px; margin-bottom: 8px; }

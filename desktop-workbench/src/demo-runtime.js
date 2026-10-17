@@ -1343,6 +1343,19 @@ function showTaskInPreview(job) {
 }
 
 const DRAFT_KEY = 'minimax-workbench-draft';
+function clearCreationInput() {
+  qs('.work-prompt').value = '';
+  qs('.compiled-prompt').value = '';
+  Object.assign(compileState, {fingerprint:'', plan:null, optimized:false});
+  assetPicker.clear();
+  qs('.work-prompt').dispatchEvent(new Event('input', {bubbles:true}));
+  // 即使服务尚未连接，也覆盖旧草稿，避免稍后配置返回又恢复旧输入。
+  runtime.draftRestored = true;
+  saveDraft();
+  qs('.input-save-state').textContent = '输入已清空';
+  qs('.work-prompt').focus();
+}
+qs('.clear-creation-input').addEventListener('click', clearCreationInput);
 function saveDraft() {
   if (!runtime.draftRestored) return;
   try {

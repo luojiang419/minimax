@@ -93,6 +93,17 @@ export class AssetPicker {
     item.removed = true;
     if (item.url) URL.revokeObjectURL(item.url);
   }
+  clear() {
+    [...this.references, ...Object.values(this.frames), ...this.queue].forEach(item => this.dispose(item));
+    this.references = [];
+    this.frames = {first_frame:null, last_frame:null};
+    this.queue = [];
+    this.previousEntries = [];
+    this.dragging = '';
+    this.input.value = '';
+    this.referenceMenu.close();
+    this.render();
+  }
   card(item, label, role) {
     const card = document.createElement("div");
     card.className = "asset filled reference-asset";

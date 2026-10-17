@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=20261017-reference-panel" />
+    <link rel="stylesheet" href="style.css?v=20261017-clear-creation-inputs" />
   </head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -26,7 +26,7 @@
       <div id="cloneLayout" class="layout">
         <aside id="assetsPanel" class="panel guide assetsarea" aria-label="参考素材与提示词">
           <div class="panelhead">
-            <strong>参考素材</strong><span class="muted">视频 / 图片</span>
+            <strong>参考素材</strong><div class="assets-head-actions"><span class="muted">视频 / 图片</span><button id="clearInput" type="button">清空输入</button></div>
           </div>
           <div class="guide-scroll">
           <section class="step goal-step legacy-clone-control">
@@ -493,6 +493,6 @@
 
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=20261017-resolution-combos"></script>
+    <script type="module" src="app.js?v=20261017-clear-creation-inputs"></script>
   </body>
 </html>

@@ -22,11 +22,11 @@
 
 工作台“图片创作”支持 Qwen Image 2.1 文生图、多参考图编辑、持久化任务、图库与 OpenAI 兼容图片 API。图片完成后点击“用作视频参考图”，即可进入视频工作台的多参考素材模式，将图片追加为参考图并继续创作，保留已有素材和视频描述。图片、视频共用本项目的 ComfyUI、Python 和 GPU 队列，无需启动另一个 Qwen 工作台，也不依赖相邻项目路径。本机已构建安装开发版，尚未发布应用更新。
 
-正常启动工作台即可使用；默认图片页 `http://127.0.0.1:7860/image-studio/`，图片与视频使用同一个 `8188` 后端。图片任务接口为 `/api/image-studio/jobs`，OpenAI 兼容接口为 `/v1/images/generations` 与 `/v1/images/edits`，详情见同服务的 `/docs`。
+正常启动工作台即可使用；默认图片页 `http://127.0.0.1:7860/image-studio/`，图片与视频使用同一个 `8188` 后端。图片任务接口为 `/api/image-studio/jobs`，OpenAI 兼容接口为 `/v1/images/generations` 与 `/v1/images/edits`，调用示例见 [Qwen 图片 API 文档](API文档-Qwen2.1图片创作.md) 或同服务的 `/docs`。API 与页面共用任务归档，执行中任务显示在图片创作的最近创作，完成图片同时进入作品管理。
 
 兼容代码在现有 H3 0.33.4 核心上定向新增 Qwen 分支，保留原 H3 及 PyTorch 2.11。未使用图片功能的用户继续使用原稳定依赖清单；首次图片任务才从独立完整清单 `scripts/qwen21-dependencies.json` 补齐兼容代码与 GGUF。`scripts/qwen21-models.json` 描述约 15.9GB 的三份权重，缺失时从魔塔按需续传下载、校验 SHA-256；主模型采用分卷下载并校验合并，完整资源不重复下载。模型下载不占 GPU 锁，也不会因图片资源缺失而阻止原 H3 视频任务。
 
-Qwen Image 2.1 使用 **Qwen RESEARCH LICENSE**，仅限非商用研究和评估，商业使用需向上游另行取得许可；完整许可及声明见 `third_party/qwen-image21/`。蒙版编辑与透明背景分割尚未接入，接口明确返回 422。
+Qwen Image 2.1 使用 **Qwen RESEARCH LICENSE**，仅限非商用研究和评估，商业使用需向上游另行取得许可；完整许可及声明见 `third_party/qwen-image21/`。蒙版编辑与透明背景分割已接入图片 API；图片创作页面可勾选“透明背景”，使用独立 BiRefNet CPU 模型处理，首次使用按固定哈希补齐到当前项目的模型目录。
 
 部署、发布约束与实测证据见 [开发任务 145](开发任务/145-Qwen图片创作与H3视频全链路演示.md)。早期隔离演示脚本仍保留用于诊断，正常使用无需运行。
 

@@ -74,6 +74,9 @@ textarea { display: block; width: 100%; height: clamp(136px, 21dvh, 196px); min-
 .custom-size > span { align-self: end; line-height: 34px; color: var(--faint); }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 8px; }
 .field-grid label { margin: 0; }
+.transparent-setting { display:flex; align-items:center; gap:8px; margin:0; min-height:24px; cursor:pointer; }
+.transparent-setting input { width:14px; height:14px; margin:0; padding:0; accent-color:var(--green); }
+.transparent-setting small { margin-left:4px; }
 .field-grid input, .field-grid select { margin-top: 8px; }
 .field-grid input, .field-grid select { min-width: 0; padding-left: 7px; padding-right: 5px; }
 summary { cursor: pointer; color: var(--muted); font-size: 10px; }

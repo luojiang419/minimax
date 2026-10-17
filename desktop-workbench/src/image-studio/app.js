@@ -20,15 +20,15 @@ async function api(path, options={}) {
   if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
   return data;
 }
-function saveDraft() { const draft=Object.fromEntries(['prompt','size','resolution','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
-try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; draftResolution=draft.resolution; }catch{}
+function saveDraft() { const draft=Object.fromEntries(['prompt','size','resolution','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,transparent:$('transparent').checked,currentJob:state.currentJob}));}catch{} }
+try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; $('transparent').checked=draft.transparent===true;state.currentJob=draft.currentJob||''; draftResolution=draft.resolution; }catch{}
 state.progressVisible=Boolean(state.currentJob);
 const sizeSelectors = bindImageSizeSelectors({size:$('size'), aspect:$('aspectRatio'), resolution:$('resolution'),
   custom:$('customSize'), width:$('imageWidth'), height:$('imageHeight'), hint:$('sizeHint'), initialResolution:draftResolution});
 function updateFields() { editorRevision++; $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
 
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
-for(const key of ['prompt','size','steps','count','seed']) $(key).addEventListener('input',updateFields);
+for(const key of ['prompt','size','steps','count','seed','transparent']) $(key).addEventListener('input',updateFields);
 updateFields();
 const dataUrl = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('参考图读取失败'));reader.readAsDataURL(file);});
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
@@ -46,7 +46,7 @@ function renderReferences() {
     remove.onclick=()=>{editorRevision++;state.references.splice(index,1);renderReferences();};
     item.append(img,label,remove);return item;
   });
-  if(items.length<16) {
+  if(items.length<20) {
     const add=document.createElement('button');add.type='button';add.className='ref-add';add.setAttribute('aria-label','添加参考图片');
     const icon=document.createElement('b');icon.textContent='＋';icon.setAttribute('aria-hidden','true');
     const label=document.createElement('small');label.textContent='添加图片';add.append(icon,label);
@@ -56,12 +56,12 @@ function renderReferences() {
   const columns=items.length>12?6:items.length>6?4:3;
   $('referenceList').style.setProperty('--reference-columns',columns);
   $('referenceList').style.setProperty('--reference-rows',Math.ceil(items.length/columns));
-  $('referenceCount').textContent=`${state.references.length} / 16`;
+  $('referenceCount').textContent=`${state.references.length} / 20`;
   $('clearRefs').disabled=state.references.length===0&&referencesLoading===0;
 }
 function appendReference(reference, epoch) {
   if(epoch!==referenceEpoch)return false;
-  if(state.references.length>=16){notice('最多添加 16 张参考图');return false;}
+  if(state.references.length>=20){notice('最多添加 20 张参考图');return false;}
   state.references.push(reference);renderReferences();return true;
 }
 function addFiles(files) {
@@ -71,8 +71,8 @@ function addFiles(files) {
   referenceQueue=referenceQueue.then(async()=>{
     for(const file of selected) {
       if(epoch!==referenceEpoch)break;
-      if(state.references.length>=16){notice('最多添加 16 张参考图');break;}
-      if((!/^image\/(png|jpeg|webp)$/i.test(file.type)&&!(file.type===''&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>20*1024*1024){notice('请添加 20MB 内的 PNG、JPEG 或 WebP 图片');continue;}
+      if(state.references.length>=20){notice('最多添加 20 张参考图');break;}
+      if((!/^image\/(png|jpeg|webp)$/i.test(file.type)&&!(file.type===''&&/\.(png|jpe?g|webp)$/i.test(file.name)))||file.size>24*1024*1024){notice('请添加 24MiB 内的 PNG、JPEG 或 WebP 图片');continue;}
       if(!appendReference({name:file.name,url:await dataUrl(file)},epoch))break;
     }
   }).catch(error=>notice(error.message)).finally(()=>{updateReferenceLoading(-1);renderReferences();});
@@ -102,7 +102,7 @@ function selectImage(image, options={}) {
   state.selected=image;state.progressVisible=false;$('progress').hidden=true;
   $('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;$('previewControls').hidden=false;
   viewer.setImage(image, {...options,direction});
-  $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · Seed ${image.seed} · ${image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}`;
+  $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · Seed ${image.seed} · ${image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}${image.transparent?' · 透明 PNG':''}`;
   $('imageMeta').title=$('imageMeta').textContent;
   $('useVideo').disabled=false;$('useReference').disabled=false;$('download').href=image.url;$('download').download=`qwen-${image.id}.png`;$('download').removeAttribute('aria-disabled');
   document.querySelectorAll('[data-image-id]').forEach(button=>button.classList.toggle('selected',button.dataset.imageId===image.id));
@@ -201,7 +201,7 @@ $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
-  const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};
+  const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   const generateLabel=$('generate').innerHTML;$('generate').textContent='正在提交任务…';
   try {
@@ -234,9 +234,10 @@ async function restoreSelectedImage(){
     $('prompt').value=job.prompt??image.prompt??'';
     sizeSelectors.setSize(size);$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
+    $('transparent').checked=(job.transparent??image.transparent)===true;
     state.references=references;renderReferences();updateFields();
     $('prompt').focus();$('prompt').scrollIntoView({block:'nearest'});
-    notice(job.reference_count>references.length ? '已回填提示词和参数；旧任务未保存原参考图，请重新添加' : '已回填本次生成的提示词、参考图和参数，可继续编辑');
+    notice(job.mask ? '已回填描述、参考图和参数；原任务的蒙版请通过 API 复用，页面生成不会使用蒙版' : job.reference_count>references.length ? '已回填提示词和参数；旧任务未保存原参考图，请重新添加' : '已回填本次生成的提示词、参考图和参数，可继续编辑');
   }catch(error){notice(error.message,true);}
   finally{updateReferenceLoading(-1);renderReferences();$('useReference').disabled=!state.selected;}
 }

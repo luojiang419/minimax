@@ -23,7 +23,7 @@ def picture():
 def test_image_clear_preserves_jobs_parameters_and_clears_saved_prompt(studio):
     current, frame, data, errors = open_page(studio)
     frame.locator('#references').set_input_files(picture())
-    expect(frame.locator('#referenceCount')).to_have_text('1 / 16')
+    expect(frame.locator('#referenceCount')).to_have_text('1 / 20')
     frame.locator('#aspectRatio').select_option('9:16')
     size = frame.locator('#size').input_value()
     frame.locator('#prompt').fill('第一张图片需求')
@@ -33,7 +33,7 @@ def test_image_clear_preserves_jobs_parameters_and_clears_saved_prompt(studio):
     frame.locator('#clearInput').click()
     assert frame.locator('#prompt').input_value() == ''
     assert frame.locator('#size').input_value() == size
-    expect(frame.locator('#referenceCount')).to_have_text('0 / 16')
+    expect(frame.locator('#referenceCount')).to_have_text('0 / 20')
     assert len(data['jobs']) == 1 and len(data['submitted'][0]['image']) == 1
     assert current.evaluate("JSON.parse(localStorage.getItem('minimax-image-studio-draft-v1')).prompt") == ''
     frame.locator('#closeProgress').click()
@@ -55,7 +55,7 @@ def test_image_clear_ignores_late_file_read(studio):
     current.locator('#references').set_input_files(picture())
     current.locator('#clearInput').click()
     current.wait_for_function("document.querySelector('#referenceHint').textContent.startsWith('可选')")
-    expect(current.locator('#referenceCount')).to_have_text('0 / 16')
+    expect(current.locator('#referenceCount')).to_have_text('0 / 20')
     assert not errors, errors
 
 

@@ -30,7 +30,7 @@ def test_continue_edit_restores_original_inputs_and_resubmits(studio, embedded, 
     frame.locator('#prompt').fill('当前未提交草稿')
     raw = page.request.get(studio[1] + '/test-image/a.png').body()
     frame.locator('#references').set_input_files({'name': '当前图.png', 'mimeType': 'image/png', 'buffer': raw})
-    expect(frame.locator('#referenceCount')).to_have_text('1 / 16')
+    expect(frame.locator('#referenceCount')).to_have_text('1 / 20')
     frame.locator('#useReference').click()
     expect(frame.locator('#prompt')).to_have_value(snapshot['prompt'])
     for key, value in [('size', '768x1344'), ('steps', '12'), ('seed', '0'), ('count', '2')]:
@@ -88,4 +88,43 @@ def test_legacy_job_without_saved_references_restores_available_fields(studio):
     expect(frame.locator('#referenceList .ref')).to_have_count(0)
     expect(frame.locator('#count')).to_have_value('3')
     expect(frame.locator('#seed')).to_have_value('')
+    assert not errors, errors
+
+
+def test_transparent_setting_is_sent_saved_and_restored_from_api_work(studio):
+    snapshot = original(studio, references=False)
+    snapshot['transparent'] = True
+    studio[0].route('**/api/image-studio/jobs/original-job', lambda route: route.fulfill(json=snapshot))
+    page, frame, data, errors = open_page(studio)
+    checkbox = frame.get_by_role('checkbox', name='透明背景')
+    expect(checkbox).not_to_be_checked()
+    checkbox.check()
+    frame.locator('#prompt').fill('透明 PNG 图片')
+    frame.locator('#generate').click()
+    expect(frame.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
+    assert data['submitted'][0]['transparent'] is True
+    page.reload()
+    expect(page.get_by_role('checkbox', name='透明背景')).to_be_checked()
+    page.get_by_role('checkbox', name='透明背景').uncheck()
+    page.locator('#gallery [data-image-id="a"]').click()
+    page.locator('#useReference').click()
+    expect(page.get_by_role('checkbox', name='透明背景')).to_be_checked()
+    page.locator('#clearInput').click()
+    expect(page.get_by_role('checkbox', name='透明背景')).to_be_checked()
+    assert not errors, errors
+
+
+def test_twenty_api_references_restore_without_exceeding_displayed_limit(studio):
+    snapshot = original(studio)
+    snapshot['references'] = [{'name': f'参考图 {index + 1}.png', 'url': '/test-image/b.png'} for index in range(20)]
+    snapshot['reference_count'] = 20
+    studio[0].route('**/api/image-studio/jobs/original-job', lambda route: route.fulfill(json=snapshot))
+    _, frame, _, errors = open_page(studio)
+    frame.locator('#useReference').click()
+    expect(frame.locator('#referenceCount')).to_have_text('20 / 20')
+    expect(frame.locator('#referenceList .ref')).to_have_count(20)
+    expect(frame.locator('#referenceList .ref-add')).to_have_count(0)
+    frame.locator('#referenceList .ref button').first.click()
+    expect(frame.locator('#referenceCount')).to_have_text('19 / 20')
+    expect(frame.locator('#referenceList .ref-add')).to_have_count(1)
     assert not errors, errors

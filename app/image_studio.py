@@ -29,6 +29,7 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 from .comfy_client import ComfyError
 from .config import OUTPUT_DIR, WEB_DIR
 from .process_lock import InterProcessLock
+from .image_processing import apply_mask, pack_references, validate_mask
 from .qwen_workflow import (
     CLIP,
     MODEL,
@@ -52,11 +53,12 @@ class ImageRequest(BaseModel):
     size: str = "1024x1024"
     quality: str = "auto"
     steps: int | None = Field(default=None, ge=1, le=80)
-    seed: int | None = Field(default=None, ge=0, lt=2**63 - 8)
+    seed: int | None = Field(default=None, ge=0, lt=2**63)
     n: int = Field(default=1, ge=1, le=8)
     image: list[str] | str | None = None
     response_format: str = "url"
     transparent: bool = False
+    mask: str | None = None
     extra_body: dict = Field(default_factory=dict)
 
 
@@ -221,22 +223,27 @@ class ImageStudio:
 
     def create(self, request: ImageRequest):
         validate_model(request.model)
-        if request.transparent or request.extra_body.get("transparent"):
-            raise HTTPException(422, "当前尚未接入透明背景分割，请使用普通 PNG 输出")
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
         width, height = parse_size(request.size)
         steps = steps_for_quality(request.quality, request.steps)
+        if request.seed is not None and request.seed + request.n > 2**63:
+            raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
         values = request.image or request.extra_body.get("image") or []
         values = [values] if isinstance(values, str) else values
         if (
             not isinstance(values, list)
-            or len(values) > 16
+            or len(values) > 20
             or not all(isinstance(item, str) for item in values)
         ):
-            raise HTTPException(422, "支持最多 16 张 data URL 参考图")
+            raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
+        mask = decode_reference(request.mask) if request.mask else None
+        if mask and not references:
+            raise HTTPException(422, "蒙版需要至少一张参考图")
+        if mask:
+            validate_mask(mask)
         job_id = uuid.uuid4().hex
         saved_references = []
         if references:
@@ -248,6 +255,8 @@ class ImageStudio:
                     "name": f"参考图 {index + 1}.png",
                     "url": f"/api/image-studio/jobs/{job_id}/references/{index}",
                 })
+        if mask:
+            (self.directory / "references" / job_id / "mask.png").write_bytes(mask)
         job = {
             "id": job_id,
             "status": "queued",
@@ -263,6 +272,8 @@ class ImageStudio:
             "created_at": time.time(),
             "reference_count": len(references),
             "references": saved_references,
+            "mask": bool(mask),
+            "transparent": bool(request.transparent or request.extra_body.get("transparent")),
         }
         self.save("jobs", job)
         self.executor.submit(self.run, copy.deepcopy(job), references)
@@ -280,6 +291,9 @@ class ImageStudio:
             prepare = getattr(self.comfy, "prepare_image_models", None)
             if prepare:
                 prepare(emit)
+            if job.get("transparent"):
+                from .image_background import prepare_model
+                prepare_model(emit)
             job.update(phase="queued", message="等待共用 GPU 队列")
             self.save("jobs", job)
             with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 6 * 3600):
@@ -298,30 +312,48 @@ class ImageStudio:
                 )
                 self.save("jobs", job)
                 width, height = parse_size(job["size"])
-                sample_w, sample_h = generation_size(width, height)
-                prepared, aligned = prepare_native_references(
-                    references, sample_w, sample_h
-                )
+                mask = (self.directory / "references" / job["id"] / "mask.png").read_bytes() if job.get("mask") else None
+                sample_w, sample_h = generation_size(width, height, max_pixels=1024 * 1024, max_edge=1536) if mask else generation_size(width, height)
+                prepared, packed = pack_references(references, 15 if mask else 16)
+                aligned = False
+                if not mask:
+                    prepared, aligned = prepare_native_references(prepared, sample_w, sample_h)
                 prompt = job["prompt"]
+                if packed:
+                    prompt += "\nThe last reference is a contact sheet of additional numbered reference images."
                 if aligned:
                     prompt = (
                         "在完整目标画布内编辑，首参考四周延展仅用于画幅对齐；用连续场景铺满，不保留空白边框。\n"
                         + prompt
                     )
                 names = [self.upload(raw) for raw in prepared]
+                if mask:
+                    names.append(self.upload(mask))
+                    prompt += "\nUse the final reference as an edit mask: white regions may change; preserve everything outside them."
                 seed = (
                     job["seed"] if job["seed"] is not None else secrets.randbelow(2**53)
                 )
                 for index in range(job["total"]):
                     graph = comfy_prompt(
-                        prompt, sample_w, sample_h, job["steps"], seed + index, names
+                        prompt, sample_w, sample_h, job["steps"], seed + index, names, native_references=not bool(mask)
                     )
                     raw = self.execute(graph, job)
+                    if mask:
+                        raw = apply_mask(references[0], raw, mask, width, height)
                     image_id = uuid.uuid4().hex
                     with Image.open(io.BytesIO(raw)) as source:
                         image = source.copy()
                     if image.size != (width, height):
                         image = image.resize((width, height), Image.Resampling.LANCZOS)
+                    if job.get("transparent"):
+                        from .image_background import make_transparent
+                        job.update(phase='saving', message='正在生成透明背景并保存 PNG')
+                        self.save('jobs', job)
+                        buffer = io.BytesIO()
+                        image.save(buffer, format="PNG")
+                        raw = make_transparent(buffer.getvalue())
+                        with Image.open(io.BytesIO(raw)) as transparent_image:
+                            image = transparent_image.copy()
                     image.save(self.directory / f"{image_id}.png")
                     item = {
                         "id": image_id,
@@ -337,6 +369,11 @@ class ImageStudio:
                         "url": f"/api/image-studio/images/{image_id}/file",
                         "prompt_id": job.get("prompt_id"),
                         "backend_url": self.comfy.base_url,
+                        "filename": f"{image_id}.png",
+                        "favorite": False,
+                        "batch_index": index + 1,
+                        "transparent": job.get("transparent", False),
+                        "masked": job.get("mask", False),
                     }
                     self.save("images", item)
                     job["images"].append(item)
@@ -567,9 +604,17 @@ def install_routes(app, jobs):
                     "object": "model",
                     "owned_by": "local",
                     "native_max_pixels": 2048 * 2048,
+                    "metadata": {"native_max_pixels": 2048 * 2048, "reference_canvas": True,
+                                 "mask_max_pixels": 1024 * 1024, "kv_cache": "cpu-lossless",
+                                 "max_request_references": 20, "transparent_background": True},
                 }
             ],
         }
+
+    def result_url(request, item):
+        prefix = request.scope.get('root_path', '').rstrip('/')
+        path = f"{prefix}/api/images/{item['id']}/file" if prefix.endswith('/qwen') else item['url']
+        return str(request.url.replace(path=path, query=''))
 
     async def openai_result(payload, request):
         response_format = payload.extra_body.get(
@@ -592,7 +637,7 @@ def install_routes(app, jobs):
                     ).decode()
                 }
                 if response_format == "b64_json"
-                else {"url": str(request.base_url).rstrip("/") + item["url"]}
+                else {"url": result_url(request, item)}
             )
             result.update(
                 sampling_size=item["sampling_size"],
@@ -608,22 +653,27 @@ def install_routes(app, jobs):
     @router.post("/v1/images/edits")
     async def edit(
         request: Request,
-        image: Annotated[list[UploadFile], File()],
         prompt: Annotated[str, Form(min_length=1, max_length=12000)],
+        image: Annotated[list[UploadFile] | None, File()] = None,
+        image_array: Annotated[list[UploadFile] | None, File(alias="image[]")] = None,
         model: str = Form(MODEL),
         size: str = Form("1024x1024"),
         quality: str = Form("auto"),
         n: int = Form(1, ge=1, le=8),
         response_format: str = Form("url"),
+        steps: int | None = Form(None, ge=1, le=80),
+        seed: int | None = Form(None, ge=0, lt=2**63),
+        transparent: bool = Form(False),
         mask: Annotated[UploadFile | None, File()] = None,
     ):
-        if mask:
-            raise HTTPException(422, "当前支持参考图编辑，暂未接入蒙版合成")
-        if len(image) > 16:
-            raise HTTPException(422, "参考图最多 16 张")
+        uploads = (image or []) + (image_array or [])
+        if not uploads:
+            raise HTTPException(422, "请通过 image 或 image[] 上传至少一张参考图")
+        if len(uploads) > 20:
+            raise HTTPException(422, "参考图最多 20 张")
         references = []
-        for upload in image:
-            raw = await upload.read(20 * 1024 * 1024 + 1)
+        for upload in uploads:
+            raw = await upload.read(24 * 1024 * 1024 + 1)
             references.append(
                 "data:image/png;base64," + base64.b64encode(png_bytes(raw)).decode()
             )
@@ -635,8 +685,14 @@ def install_routes(app, jobs):
             n=n,
             response_format=response_format,
             image=references,
+            steps=steps,
+            seed=seed,
+            transparent=transparent,
+            mask="data:image/png;base64," + base64.b64encode(png_bytes(await mask.read(24 * 1024 * 1024 + 1))).decode() if mask else None,
         )
         return await openai_result(payload, request)
 
     app.include_router(router)
+    from .qwen_api import install_qwen_api
+    install_qwen_api(app, studio, ImageRequest, generate, edit, models)
     return studio

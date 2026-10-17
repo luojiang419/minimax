@@ -18,7 +18,7 @@ MODEL = "qwen-image-2.1-UC-Q6_K.gguf"
 CLIP = "qwen3vl_8b_int8_convrot.safetensors"
 VAE = "qwen_image_2.1_vae_bf16.safetensors"
 MAX_REFERENCES = 16
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_UPLOAD_BYTES = 24 * 1024 * 1024
 NATIVE_MAX_PIXELS = 2048 * 2048
 NATIVE_MAX_EDGE = 4096
 
@@ -160,7 +160,7 @@ def png_bytes(raw: bytes) -> bytes:
 def decode_reference(value: str) -> bytes:
     if value.startswith("data:image/") and ";base64," in value:
         if len(value) > (MAX_UPLOAD_BYTES + 2) // 3 * 4 + 100:
-            raise HTTPException(413, "单张参考图不得超过 20MB")
+            raise HTTPException(413, "单张参考图不得超过 24MiB")
         try:
             return png_bytes(
                 base64.b64decode(value.split(";base64,", 1)[1], validate=True)

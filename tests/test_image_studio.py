@@ -226,6 +226,39 @@ def test_public_routes_openai_base64_and_file_boundaries(studio, monkeypatch):
         assert len(studio.list("jobs")) == before
 
 
+@pytest.mark.parametrize("field", ["image", "image[]"])
+def test_edit_api_keeps_parameters_and_uses_shared_task_archive(studio, monkeypatch, field):
+    monkeypatch.setattr(module, "ImageStudio", lambda _: studio)
+    app = FastAPI()
+    module.install_routes(app, Mock(_comfy=studio.comfy))
+    with TestClient(app) as client:
+        result = client.post('/v1/images/edits', files=[(field, ('reference.png', png(), 'image/png'))],
+                             data={'prompt': 'API 编辑参数核验', 'model': 'qwen-image-2.1',
+                                   'size': '512x512', 'steps': 4, 'seed': 0, 'n': 2}).json()
+        job = client.get(f'/api/image-studio/jobs/{result["job_id"]}').json()
+        assert job['steps'] == 4 and job['seed'] == 0 and job['reference_count'] == 1
+        assert job['status'] == 'completed' and job['completed'] == 2
+        assert client.get('/api/image-studio/jobs').json()['jobs'][0]['id'] == job['id']
+        gallery = client.get('/api/image-studio/images').json()['images']
+        assert {item['id'] for item in gallery} == {item['id'] for item in job['images']}
+        assert {item['id'] for item in studio.work_items()} == {item['id'] for item in gallery}
+        assert [item['seed'] for item in job['images']] == [0, 1]
+        assert all(item['steps'] == 4 for item in job['images'])
+        assert all(client.get(item['url']).status_code == 200 for item in result['data'])
+
+
+@pytest.mark.parametrize('fields', [{'steps': 0}, {'steps': 81}, {'seed': -1}])
+def test_edit_api_rejects_unsupported_parameters_before_queueing(studio, monkeypatch, fields):
+    monkeypatch.setattr(module, "ImageStudio", lambda _: studio)
+    app = FastAPI()
+    module.install_routes(app, Mock(_comfy=studio.comfy))
+    with TestClient(app) as client:
+        response = client.post('/v1/images/edits', files={'image': ('ref.png', png(), 'image/png')},
+                               data={'prompt': '校验无效输入', **fields})
+        assert response.status_code == 422
+        assert studio.list('jobs') == []
+
+
 def test_native_2k_budget_and_reference_alignment():
     assert generation_size(2048, 2048) == (2048, 2048)
     assert generation_size(4096, 4096) == (2048, 2048)
@@ -237,8 +270,17 @@ def test_native_2k_budget_and_reference_alignment():
     assert Image.open(io.BytesIO(prepared[1])).size == (800, 800)
 
 
-def test_unsupported_transparency_never_silently_returns_an_opaque_image(studio):
-    with pytest.raises(HTTPException) as error:
-        studio.create(ImageRequest(prompt="猫", transparent=True))
-    assert error.value.status_code == 422
-    assert studio.list("jobs") == []
+def test_transparent_result_is_saved_as_rgba_in_the_shared_archive(studio, monkeypatch):
+    def transparent(raw):
+        image = Image.open(io.BytesIO(raw)).convert('RGBA')
+        image.putalpha(128)
+        output = io.BytesIO()
+        image.save(output, format='PNG')
+        return output.getvalue()
+    monkeypatch.setattr('app.image_background.prepare_model', lambda *_: None)
+    monkeypatch.setattr('app.image_background.make_transparent', transparent)
+    job = finished(studio, studio.create(ImageRequest(prompt='透明图', transparent=True, size='512x512'))['id'])
+    assert job['status'] == 'completed', job
+    image = Image.open(studio.image_path(job['images'][0]['id']))
+    assert image.mode == 'RGBA' and image.getchannel('A').getextrema() == (128, 128)
+    assert studio.work_items()[0]['transparent'] is True

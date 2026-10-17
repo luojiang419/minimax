@@ -107,7 +107,8 @@ def test_desktop_slow_assistant_allows_two_independent_submissions(page):
     current.screenshot(path=str(output / 'desktop-preparing.png'))
     current.locator('.work-prompt').fill('第二项创作')
     current.locator('.duration-input').fill('7')
-    current.locator('.resolution-select').select_option('2K|3:4')
+    current.locator('.aspect-select').select_option('3:4')
+    current.locator('.resolution-size-select').select_option('2K|3:4')
     current.locator('.generate').click()
     current.wait_for_function("window.__queue.rows().length === 2 && !document.querySelector('.generate').disabled")
     assert current.evaluate('window.__compiles.length') == 1

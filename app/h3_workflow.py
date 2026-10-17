@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import random
 from dataclasses import dataclass
@@ -56,7 +57,7 @@ def high_resolution_presets_enabled() -> bool:
     }
 
 
-RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
+BASE_RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
     "0.2MP 21:9 - 672x288": (672, 288),
     "0.3MP 21:9 - 896x384": (896, 384),
     "0.5MP 21:9 - 1120x480": (1120, 480),
@@ -65,7 +66,6 @@ RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
     "0.4MP 16:9 - 864x480": (864, 480),
     "0.5MP 16:9 - 960x544": (960, 544),
     "0.6MP 16:9 - 1056x608": (1056, 608),
-    **(HIGH_MEMORY_16_9_PRESETS if high_resolution_presets_enabled() else {}),
     "0.2MP 4:3 - 512x384": (512, 384),
     "0.3MP 4:3 - 640x480": (640, 480),
     "0.4MP 4:3 - 768x576": (768, 576),
@@ -77,6 +77,57 @@ RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
     "0.3MP 9:16 - 416x736": (416, 736),
     "0.4MP 9:16 - 480x864": (480, 864),
 }
+
+
+# MP 是预设档位；32 像素对齐后实际像素量会略有偏差。
+# 保留旧名称作为 API/历史任务标识，新增比例共享同一档位表。
+RESOLUTION_TIERS = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5, 1.8, 2.0)
+NATIVE_RESOLUTION_SIZES = {
+    "21:9": (1792, 768),
+    "16:9": (1344, 768),
+    "4:3": (1024, 768),
+    "1:1": (768, 768),
+    "3:4": (768, 1024),
+    "9:16": (768, 1344),
+}
+
+
+def _complete_resolution_presets() -> dict[str, tuple[int, int]]:
+    presets = {**BASE_RESOLUTION_PRESETS, **HIGH_MEMORY_16_9_PRESETS}
+    for aspect, native_size in NATIVE_RESOLUTION_SIZES.items():
+        # 竖屏直接交换对应横屏的宽高，保证相同档位、相同像素量。
+        landscape = {"3:4": "4:3", "9:16": "16:9"}.get(aspect, aspect)
+        numerator, denominator = map(int, landscape.split(":"))
+        for tier in RESOLUTION_TIERS:
+            prefix = f"{tier:.1f}MP {aspect} - "
+            if any(name.startswith(prefix) for name in presets):
+                continue
+            source = next((size for name, size in presets.items()
+                           if name.startswith(f"{tier:.1f}MP {landscape} - ")), None)
+            if source is None:
+                width = max(32, round(math.sqrt(tier * 1_000_000 * numerator / denominator) / 32) * 32)
+                height = max(32, round(math.sqrt(tier * 1_000_000 * denominator / numerator) / 32) * 32)
+                source = width, height
+            size = source[::-1] if aspect != landscape else source
+            if any(existing == size for existing in presets.values()):
+                continue
+            experimental = size[0] > native_size[0] or size[1] > native_size[1]
+            suffix = " (高显存实验)" if experimental else " (768P)" if size == native_size else ""
+            presets[f"{prefix}{size[0]}x{size[1]}{suffix}"] = size
+        if native_size not in presets.values():
+            mp = native_size[0] * native_size[1] / 1_000_000
+            presets[f"{mp:.2f}MP {aspect} - {native_size[0]}x{native_size[1]} (768P)"] = native_size
+
+    def sort_key(item):
+        name, (width, height) = item
+        aspect = "1:1" if name.startswith("Square") else name.split()[1]
+        return list(NATIVE_RESOLUTION_SIZES).index(aspect), width * height
+
+    return dict(sorted(presets.items(), key=sort_key))
+
+
+ALL_RESOLUTION_PRESETS = _complete_resolution_presets()
+RESOLUTION_PRESETS = ALL_RESOLUTION_PRESETS if high_resolution_presets_enabled() else BASE_RESOLUTION_PRESETS
 
 
 @dataclass(frozen=True)

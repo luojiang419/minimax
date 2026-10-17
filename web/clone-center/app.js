@@ -1,9 +1,11 @@
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
+import { bindResolutionSelectors } from '../resolution-selectors.js';
 import { requestGenerationService } from '../generation-service.js';
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences } from './references.js';
 
 const $ = (id) => document.getElementById(id);
+const resolutionControls = bindResolutionSelectors($('resolution'), $('resolutionAspect'), $('resolutionSize'));
 const cloneMobileViewButtons = document.querySelectorAll("[data-clone-mobile-target]");
 const isEmbedded = window.self !== window.top;
 document.documentElement?.classList.toggle("is-embedded", isEmbedded);
@@ -283,7 +285,7 @@ function presetAspect(name) {
   return null;
 }
 function presetArea(name) {
-  const dimensions = name.match(/(\d+)x(\d+)$/);
+  const dimensions = name.match(/(\d+)x(\d+)/);
   return dimensions ? Number(dimensions[1]) * Number(dimensions[2]) : 0;
 }
 function matchSourceResolution(notify = false) {
@@ -386,6 +388,7 @@ function invalidate() {
   );
 }
 function update() {
+  resolutionControls.sync();
   const length = state.end - state.start;
   const sourceReference = referenceMode() === 'source_video';
   const lightweight = isLightweightClone();
@@ -2375,7 +2378,7 @@ $("saveSettings").onclick = async () => {
 $("closeTask").onclick = () => $("taskDialog").close();
 $("resolution").onchange = () => {
   state.desiredResolution = $("resolution").value;
-  matchSourceResolution(true);
+  $("aspectHint").textContent = `当前画幅 ${presetAspect(state.desiredResolution)?.label || ''}`;
   persistGenerationSettings();
   update();
 };

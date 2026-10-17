@@ -145,6 +145,11 @@ def generation_service_script() -> FileResponse:
     return FileResponse(WEB_DIR / "generation-service.js", media_type="text/javascript")
 
 
+@app.get("/resolution-selectors.js", include_in_schema=False)
+def resolution_selectors_script() -> FileResponse:
+    return FileResponse(WEB_DIR / "resolution-selectors.js", media_type="text/javascript")
+
+
 @app.get("/api/config")
 def config() -> dict:
     try:

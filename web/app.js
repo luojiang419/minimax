@@ -1,10 +1,12 @@
 import { SubmissionQueue } from './submission-queue.js';
+import { bindResolutionSelectors } from './resolution-selectors.js';
 const statusText = document.querySelector("#statusText");
 const jobText = document.querySelector("#jobText");
 const promptInput = document.querySelector("#prompt");
 const promptOptimizeState = document.querySelector("#promptOptimizeState");
 const compiledPromptInput = document.querySelector("#compiledPrompt");
 const resolutionInput = document.querySelector("#resolution");
+const resolutionControls = bindResolutionSelectors(resolutionInput, document.querySelector('#aspect'), document.querySelector('#resolutionSize'));
 const durationInput = document.querySelector("#duration");
 const stepsInput = document.querySelector("#steps");
 const seedInput = document.querySelector("#seed");
@@ -137,6 +139,7 @@ async function loadConfig() {
     resolutionInput.appendChild(option);
   });
   resolutionInput.value = data.defaults.resolution;
+  resolutionControls.sync();
   durationInput.value = data.defaults.duration;
   stepsInput.value = data.defaults.steps;
 }
@@ -2050,6 +2053,7 @@ async function reeditWork(id) {
   compiledPromptCache = { fingerprint: "", prompt: "", plan: {}, optimizer: null };
   compiledPromptInput.value = item.user_brief ? item.prompt || "" : "";
   if (item.resolution) resolutionInput.value = item.resolution;
+  resolutionControls.sync();
   if (Number.isFinite(Number(item.duration))) durationInput.value = item.duration;
   if (Number.isFinite(Number(item.steps))) stepsInput.value = item.steps;
   seedInput.value = item.seed ?? "";

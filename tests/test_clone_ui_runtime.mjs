@@ -3,6 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+test('克隆画幅匹配识别带768P或实验标记的尺寸', async () => {
+  const ui = boot();
+  await new Promise(setImmediate);
+  assert.equal(vm.runInContext("presetArea('1.03MP 9:16 - 768x1344 (768P)')", ui.context), 768 * 1344);
+  assert.equal(vm.runInContext("presetArea('2.0MP 9:16 - 1088x1920 (高显存实验)')", ui.context), 1088 * 1920);
+});
+
 test('替换核验进度和失败候选片可预览，保持失败状态', async () => {
   const ui = boot();
   await new Promise(setImmediate);
@@ -27,7 +34,7 @@ function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
   const eta = readFileSync(new URL('../web/generation-eta.js', import.meta.url), 'utf8');
   const references = readFileSync(new URL('../web/clone-center/references.js', import.meta.url), 'utf8').replace(/^export /gm, '');
   // 服务连接由独立浏览器验收覆盖；这里隔离连接检查，继续验证生成编辑器。
-  const service = 'const requestGenerationService = async apiBase => ({allowed:true,apiBase});';
+  const service = 'const requestGenerationService = async apiBase => ({allowed:true,apiBase}); const bindResolutionSelectors = () => ({sync(){}});';
   const script = service + '\n' + eta + '\n' + references + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
   function element() {
     const classes = new Set();

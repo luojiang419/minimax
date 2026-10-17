@@ -352,7 +352,8 @@ def main():
                 host.locator('.platform-shell').wait_for(state='hidden')
                 assert host.locator('.app .dock').is_visible()
                 assert host.locator('.resolution-select option').count() == 30
-                host.locator('.resolution-select').select_option('1080P|16:9')
+                host.locator('.aspect-select').select_option('16:9')
+                host.locator('.resolution-size-select').select_option('1080P|16:9')
                 host.locator('.duration-input').fill('6')
                 host.locator('.duration-input').dispatch_event('input')
                 host.locator('.platform-cost-estimate').get_by_text('228', exact=False).wait_for()

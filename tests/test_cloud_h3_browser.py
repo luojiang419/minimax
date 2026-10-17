@@ -119,7 +119,8 @@ def test_cloud_without_local_service():
             page.screenshot(path=str(output))
             page.locator('.dock [data-target="workbench"]').click()
             page.wait_for_function("!document.querySelector('.cloud-points').hidden && document.querySelector('.cloud-points').textContent.includes('850')")
-            page.locator('.resolution-select').select_option('2K|3:4')
+            page.locator('.aspect-select').select_option('3:4')
+            page.locator('.resolution-size-select').select_option('2K|3:4')
             page.locator('.duration-input').fill('7')
             prompt = 'integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A'
             page.locator('.work-prompt').fill(prompt)

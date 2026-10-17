@@ -175,7 +175,8 @@
             </div>
           </div>
           <section id="generationParameters" class="generation-parameters" hidden aria-label="生成参数配置">
-            <label class="local-generation-field"><span>分辨率预设</span><select id="resolution"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option></select><small id="aspectHint">导入视频后自动匹配 H3 画幅</small></label>
+            <label class="local-generation-field"><span>画幅比例</span><select id="resolutionAspect"></select><small id="aspectHint">导入视频后自动匹配 H3 画幅</small></label>
+            <label class="local-generation-field" for="resolutionSize"><span>分辨率</span><select id="resolution" hidden aria-hidden="true" tabindex="-1"><option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option></select><select id="resolutionSize"></select></label>
             <label class="cloud-generation-field" hidden><span>云端分辨率</span><select id="cloudResolution"><option>480P</option><option>768P</option><option>1080P</option><option>2K</option><option>4K</option></select></label>
             <label class="cloud-generation-field" hidden><span>视频比例</span><select id="cloudRatio"><option>16:9</option><option>21:9</option><option>4:3</option><option>1:1</option><option>3:4</option><option>9:16</option></select></label>
             <label class="cloud-generation-field" hidden><span>生成时长（秒）</span><input id="cloudDuration" type="number" min="4" max="30" step="1" value="5" /></label>
@@ -492,6 +493,6 @@
 
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=20261017-reference-panel"></script>
+    <script type="module" src="app.js?v=20261017-resolution-combos"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
 import { bindAssistantChat } from "./assistant-chat.js";
+import { bindResolutionSelectors } from "./resolution-selectors.js";
 import { SubmissionQueue } from './submission-queue.js';
 import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
@@ -14,6 +15,7 @@ import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress,
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
+const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const invoke = window.__TAURI__.core.invoke;
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
@@ -851,6 +853,7 @@ async function ensureAuxRuntime() {
 }
 
 function updateSpecs() {
+  resolutionControls.sync();
   const duration = Number(qs(".duration-input").value) || 1;
   qs(".preview-time").textContent = `00:${String(Math.round(duration)).padStart(2, "0")}`;
   const resolution = qs(".resolution-select").value;

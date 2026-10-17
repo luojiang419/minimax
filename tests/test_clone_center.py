@@ -883,7 +883,7 @@ class CloneContractTests(unittest.TestCase):
             (1920, 1080, "0.2MP 16:9 - 608x352"),
             (1080, 1920, "0.2MP 9:16 - 352x608"),
             (1000, 760, "0.2MP 4:3 - 512x384"),
-            (900, 900, "Square 512x512"),
+            (900, 900, "0.2MP 1:1 - 448x448"),
             (1600, 700, "0.2MP 21:9 - 672x288"),
         ]
         for width, height, expected in cases:
@@ -895,7 +895,7 @@ class CloneContractTests(unittest.TestCase):
         selected, _ = _closest_clone_resolution(
             1080, 1920, "0.5MP 16:9 - 960x544"
         )
-        self.assertEqual(selected, "0.4MP 9:16 - 480x864")
+        self.assertEqual(selected, "0.5MP 9:16 - 544x960")
 
     def test_generation_corrects_wrong_aspect_and_keeps_low_vram_fallback_in_ratio(self):
         source_id = "f" * 32

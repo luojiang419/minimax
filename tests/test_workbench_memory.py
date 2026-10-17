@@ -91,7 +91,7 @@ class WorkbenchMemoryTests(unittest.TestCase):
         self.assertEqual(compatible_resolution(label, 6.04, 16, verified_depth=True), label)
         self.assertNotEqual(compatible_resolution(label, 6.04, 16), label)
         self.assertIn("9:16", compatible_resolution("0.4MP 9:16 - 480x864", 13.7, 16))
-        self.assertEqual(compatible_resolution("Square 512x512", 15, 16), "Square 512x512")
+        self.assertEqual(compatible_resolution("Square 512x512", 15, 16), "0.2MP 1:1 - 448x448")
 
     def run_job(self, req, failures, mode="standard", cancel_on_free=False):
         m = manager()

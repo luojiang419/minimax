@@ -746,6 +746,7 @@
       white-space: nowrap;
     }
     #minimax-plan .canvas-controls {
+      container-type: inline-size;
       position: relative;
       z-index: 2;
       display: flex;
@@ -763,7 +764,7 @@
       flex: 1 1 auto;
       min-width: 0;
       display: grid;
-      grid-template-columns: minmax(136px, 1.55fr) minmax(48px, 0.52fr) minmax(58px, 0.58fr) minmax(68px, 0.7fr);
+      grid-template-columns: minmax(64px, 0.6fr) minmax(136px, 1.55fr) minmax(48px, 0.52fr) minmax(58px, 0.58fr) minmax(68px, 0.7fr);
       gap: 6px;
       align-items: end;
     }
@@ -772,6 +773,12 @@
       display: grid;
       gap: 5px;
       margin: 0;
+    }
+    @container (max-width: 480px) {
+      #minimax-plan .canvas-parameter-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      #minimax-plan .canvas-parameter { grid-column: span 2; }
+      #minimax-plan .aspect-parameter,
+      #minimax-plan .resolution-parameter { grid-column: span 3; }
     }
     #minimax-plan .canvas-parameter > span {
       overflow: hidden;
@@ -2885,12 +2892,28 @@
           </div>
           <section class="canvas-controls" aria-label="生成参数与视频操作">
             <div class="canvas-parameter-grid">
-              <label class="canvas-parameter resolution-parameter">
-                <span>分辨率预设</span>
-                <select class="resolution-select">
+              <label class="canvas-parameter aspect-parameter">
+                <span>画幅比例</span>
+                <select class="aspect-select"></select>
+              </label>
+              <label class="canvas-parameter resolution-parameter" for="workbenchResolutionSize">
+                <span>分辨率</span>
+                <select class="resolution-size-select" id="workbenchResolutionSize"></select>
+                <select class="resolution-select" hidden aria-hidden="true" tabindex="-1">
                   <option value="0.2MP 21:9 - 672x288">0.2MP · 21:9 · 672×288</option>
                   <option value="0.3MP 21:9 - 896x384">0.3MP · 21:9 · 896×384</option>
+                  <option value="0.4MP 21:9 - 960x416">0.4MP · 21:9 · 960×416</option>
                   <option value="0.5MP 21:9 - 1120x480">0.5MP · 21:9 · 1120×480</option>
+                  <option value="0.6MP 21:9 - 1184x512">0.6MP · 21:9 · 1184×512</option>
+                  <option value="0.7MP 21:9 - 1280x544">0.7MP · 21:9 · 1280×544</option>
+                  <option value="0.8MP 21:9 - 1376x576">0.8MP · 21:9 · 1376×576</option>
+                  <option value="0.9MP 21:9 - 1440x608">0.9MP · 21:9 · 1440×608</option>
+                  <option value="1.0MP 21:9 - 1536x640">1.0MP · 21:9 · 1536×640</option>
+                  <option value="1.2MP 21:9 - 1664x704">1.2MP · 21:9 · 1664×704</option>
+                  <option value="1.38MP 21:9 - 1792x768 (768P)">1.38MP · 21:9 · 1792×768 · 768P</option>
+                  <option value="1.5MP 21:9 - 1856x800 (高显存实验)">1.5MP · 21:9 · 1856×800 · 高显存实验</option>
+                  <option value="1.8MP 21:9 - 2048x864 (高显存实验)">1.8MP · 21:9 · 2048×864 · 高显存实验</option>
+                  <option value="2.0MP 21:9 - 2176x928 (高显存实验)">2.0MP · 21:9 · 2176×928 · 高显存实验</option>
                   <option value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option>
                   <option value="0.3MP 16:9 - 736x416">0.3MP · 16:9 · 736×416</option>
                   <option value="0.4MP 16:9 - 864x480">0.4MP · 16:9 · 864×480</option>
@@ -2908,13 +2931,57 @@
                   <option value="0.2MP 4:3 - 512x384">0.2MP · 4:3 · 512×384</option>
                   <option value="0.3MP 4:3 - 640x480">0.3MP · 4:3 · 640×480</option>
                   <option value="0.4MP 4:3 - 768x576">0.4MP · 4:3 · 768×576</option>
+                  <option value="0.5MP 4:3 - 832x608">0.5MP · 4:3 · 832×608</option>
+                  <option value="0.6MP 4:3 - 896x672">0.6MP · 4:3 · 896×672</option>
+                  <option value="0.7MP 4:3 - 960x736">0.7MP · 4:3 · 960×736</option>
+                  <option value="0.8MP 4:3 - 1024x768 (768P)">0.8MP · 4:3 · 1024×768 · 768P</option>
+                  <option value="0.9MP 4:3 - 1088x832 (高显存实验)">0.9MP · 4:3 · 1088×832 · 高显存实验</option>
+                  <option value="1.0MP 4:3 - 1152x864 (高显存实验)">1.0MP · 4:3 · 1152×864 · 高显存实验</option>
+                  <option value="1.2MP 4:3 - 1280x960 (高显存实验)">1.2MP · 4:3 · 1280×960 · 高显存实验</option>
+                  <option value="1.5MP 4:3 - 1408x1056 (高显存实验)">1.5MP · 4:3 · 1408×1056 · 高显存实验</option>
+                  <option value="1.8MP 4:3 - 1536x1152 (高显存实验)">1.8MP · 4:3 · 1536×1152 · 高显存实验</option>
+                  <option value="2.0MP 4:3 - 1632x1216 (高显存实验)">2.0MP · 4:3 · 1632×1216 · 高显存实验</option>
+                  <option value="0.2MP 1:1 - 448x448">0.2MP · 1:1 · 448×448</option>
                   <option value="Square 512x512">Square · 512×512</option>
+                  <option value="0.3MP 1:1 - 544x544">0.3MP · 1:1 · 544×544</option>
+                  <option value="0.4MP 1:1 - 640x640">0.4MP · 1:1 · 640×640</option>
+                  <option value="0.5MP 1:1 - 704x704">0.5MP · 1:1 · 704×704</option>
+                  <option value="0.6MP 1:1 - 768x768 (768P)">0.6MP · 1:1 · 768×768 · 768P</option>
+                  <option value="0.7MP 1:1 - 832x832 (高显存实验)">0.7MP · 1:1 · 832×832 · 高显存实验</option>
+                  <option value="0.8MP 1:1 - 896x896 (高显存实验)">0.8MP · 1:1 · 896×896 · 高显存实验</option>
+                  <option value="0.9MP 1:1 - 960x960 (高显存实验)">0.9MP · 1:1 · 960×960 · 高显存实验</option>
+                  <option value="1.0MP 1:1 - 992x992 (高显存实验)">1.0MP · 1:1 · 992×992 · 高显存实验</option>
+                  <option value="1.2MP 1:1 - 1088x1088 (高显存实验)">1.2MP · 1:1 · 1088×1088 · 高显存实验</option>
+                  <option value="1.5MP 1:1 - 1216x1216 (高显存实验)">1.5MP · 1:1 · 1216×1216 · 高显存实验</option>
+                  <option value="1.8MP 1:1 - 1344x1344 (高显存实验)">1.8MP · 1:1 · 1344×1344 · 高显存实验</option>
+                  <option value="2.0MP 1:1 - 1408x1408 (高显存实验)">2.0MP · 1:1 · 1408×1408 · 高显存实验</option>
                   <option value="0.2MP 3:4 - 384x512">0.2MP · 3:4 · 384×512</option>
                   <option value="0.3MP 3:4 - 480x640">0.3MP · 3:4 · 480×640</option>
                   <option value="0.4MP 3:4 - 576x768">0.4MP · 3:4 · 576×768</option>
+                  <option value="0.5MP 3:4 - 608x832">0.5MP · 3:4 · 608×832</option>
+                  <option value="0.6MP 3:4 - 672x896">0.6MP · 3:4 · 672×896</option>
+                  <option value="0.7MP 3:4 - 736x960">0.7MP · 3:4 · 736×960</option>
+                  <option value="0.8MP 3:4 - 768x1024 (768P)">0.8MP · 3:4 · 768×1024 · 768P</option>
+                  <option value="0.9MP 3:4 - 832x1088 (高显存实验)">0.9MP · 3:4 · 832×1088 · 高显存实验</option>
+                  <option value="1.0MP 3:4 - 864x1152 (高显存实验)">1.0MP · 3:4 · 864×1152 · 高显存实验</option>
+                  <option value="1.2MP 3:4 - 960x1280 (高显存实验)">1.2MP · 3:4 · 960×1280 · 高显存实验</option>
+                  <option value="1.5MP 3:4 - 1056x1408 (高显存实验)">1.5MP · 3:4 · 1056×1408 · 高显存实验</option>
+                  <option value="1.8MP 3:4 - 1152x1536 (高显存实验)">1.8MP · 3:4 · 1152×1536 · 高显存实验</option>
+                  <option value="2.0MP 3:4 - 1216x1632 (高显存实验)">2.0MP · 3:4 · 1216×1632 · 高显存实验</option>
                   <option value="0.2MP 9:16 - 352x608">0.2MP · 9:16 · 352×608</option>
                   <option value="0.3MP 9:16 - 416x736">0.3MP · 9:16 · 416×736</option>
                   <option value="0.4MP 9:16 - 480x864">0.4MP · 9:16 · 480×864</option>
+                  <option value="0.5MP 9:16 - 544x960">0.5MP · 9:16 · 544×960</option>
+                  <option value="0.6MP 9:16 - 608x1056">0.6MP · 9:16 · 608×1056</option>
+                  <option value="0.7MP 9:16 - 640x1152">0.7MP · 9:16 · 640×1152</option>
+                  <option value="0.8MP 9:16 - 672x1216">0.8MP · 9:16 · 672×1216</option>
+                  <option value="0.9MP 9:16 - 736x1280">0.9MP · 9:16 · 736×1280</option>
+                  <option value="1.03MP 9:16 - 768x1344 (768P)">1.03MP · 9:16 · 768×1344 · 768P</option>
+                  <option value="1.0MP 9:16 - 768x1376 (高显存实验)">1.0MP · 9:16 · 768×1376 · 高显存实验</option>
+                  <option value="1.2MP 9:16 - 832x1504 (高显存实验)">1.2MP · 9:16 · 832×1504 · 高显存实验</option>
+                  <option value="1.5MP 9:16 - 928x1664 (高显存实验)">1.5MP · 9:16 · 928×1664 · 高显存实验</option>
+                  <option value="1.8MP 9:16 - 1024x1824 (高显存实验)">1.8MP · 9:16 · 1024×1824 · 高显存实验</option>
+                  <option value="2.0MP 9:16 - 1088x1920 (高显存实验)">2.0MP · 9:16 · 1088×1920 · 高显存实验</option>
                 </select>
               </label>
               <label class="canvas-parameter compact-parameter">
@@ -3732,7 +3799,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261017-image-viewer"></script>
+  <script type="module" src="./demo-runtime.js?v=20261017-resolution-combos"></script>
   <script type="module" src="./updater-ui.js?v=0.4.127"></script>
 </div>
 </body></html>

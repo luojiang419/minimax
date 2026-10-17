@@ -29,8 +29,13 @@
           <h2 id="parametersTitle">生成参数</h2>
           <div class="grid">
             <label>
+              <span>画幅比例</span>
+              <select id="aspect"></select>
+            </label>
+            <label for="resolutionSize">
               <span>分辨率</span>
-              <select id="resolution"></select>
+              <select id="resolution" hidden aria-hidden="true" tabindex="-1"></select>
+              <select id="resolutionSize"></select>
             </label>
             <label>
               <span>时长（秒）</span>
@@ -238,6 +243,6 @@
     </section>
 
     <script src="/assets/generation-eta.js?v=20261017-background-queue"></script>
-    <script type="module" src="/assets/app.js?v=20261017-background-queue"></script>
+    <script type="module" src="/assets/app.js?v=20261017-resolution-combos"></script>
   </body>
 </html>

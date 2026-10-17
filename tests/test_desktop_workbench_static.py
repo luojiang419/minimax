@@ -283,12 +283,12 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
         html = INDEX.read_text(encoding="utf-8")
         runtime = RUNTIME.read_text(encoding="utf-8")
-        select = re.search(r'<select class="resolution-select">(.*?)</select>', html, re.DOTALL)
+        select = re.search(r'<select class="resolution-select"[^>]*>(.*?)</select>', html, re.DOTALL)
         self.assertIsNotNone(select)
         values = re.findall(r'<option value="([^"]+)"', select.group(1))
 
         self.assertEqual(values, list(RESOLUTION_PRESETS))
-        self.assertEqual(len(values), 27)
+        self.assertEqual(len(values), 82)
         self.assertIn("resolutionOptionLabel(name)", runtime)
 
 

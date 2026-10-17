@@ -2440,12 +2440,42 @@ $("resolution").onchange = () => {
   update();
 };
 for (const id of ['cloudResolution', 'cloudRatio', 'cloudDuration']) $(id).onchange = update;
-$("parametersToggle").addEventListener("click", () => {
-  const panel = $("generationParameters");
-  const expanded = panel.hidden;
-  panel.hidden = !expanded;
-  $("parametersToggle").setAttribute("aria-expanded", String(expanded));
+let parametersAnimation = null;
+function setParametersExpanded(expanded) {
+  const panel = $('generationParameters');
+  const toggle = $('parametersToggle');
+  if ((toggle.getAttribute('aria-expanded') === 'true') === expanded) return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const animate = typeof panel.animate === 'function' && !reducedMotion;
+  const collapsed = {opacity:0, transform:'translateY(-8px) scale(.98)'};
+  const current = animate && !panel.hidden
+    ? {opacity:getComputedStyle(panel).opacity, transform:getComputedStyle(panel).transform}
+    : collapsed;
+  parametersAnimation?.cancel();
+  parametersAnimation = null;
+  toggle.setAttribute('aria-expanded', String(expanded));
+  panel.inert = !expanded;
+  if (!expanded && panel.contains?.(document.activeElement)) toggle.focus({preventScroll:true});
+  if (!animate) { panel.hidden = !expanded; return; }
+  panel.hidden = false;
+  const animation = panel.animate([current, expanded ? {opacity:1, transform:'none'} : collapsed], {
+    duration:expanded ? 200 : 240, easing:'cubic-bezier(.22,1,.36,1)', fill:'both',
+  });
+  parametersAnimation = animation;
+  animation.onfinish = () => {
+    if (parametersAnimation !== animation) return;
+    panel.hidden = !expanded;
+    parametersAnimation = null;
+    animation.cancel();
+  };
+}
+$('parametersToggle').addEventListener('click', () => {
+  setParametersExpanded($('parametersToggle').getAttribute('aria-expanded') !== 'true');
 });
+document.addEventListener('pointerdown', event => {
+  if ($('generationParameters').contains(event.target) || $('parametersToggle').contains(event.target)) return;
+  setParametersExpanded(false);
+}, true);
 (async () => {
   try {
     const config = await api("/config");

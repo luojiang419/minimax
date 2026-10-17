@@ -15,8 +15,8 @@ async function api(path, options={}) {
 }
 function saveDraft() { const draft=Object.fromEntries(['prompt','size','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,currentJob:state.currentJob}));}catch{} }
 try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const key of ['prompt','size','steps','count','seed']) if(draft[key]!=null) $(key).value=draft[key]; state.currentJob=draft.currentJob||''; }catch{}
-function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; document.querySelectorAll('[data-size]').forEach(button=>{const active=button.dataset.size===$('size').value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}); saveDraft(); }
-document.querySelectorAll('[data-size]').forEach(button=>button.addEventListener('click',()=>{$('size').value=button.dataset.size;updateFields();}));
+function updateFields() { $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
+
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
 for(const key of ['prompt','size','steps','count','seed']) $(key).addEventListener('input',updateFields);
 updateFields();
@@ -44,6 +44,9 @@ function renderReferences() {
     while(items.length<3){const empty=document.createElement('button');empty.type='button';empty.className='ref-placeholder';empty.setAttribute('aria-label',`添加参考图片 ${items.length+1}`);empty.onclick=()=>$('references').click();items.push(empty);}
   }
   $('referenceList').replaceChildren(...items);
+  const columns=items.length>12?6:items.length>6?4:3;
+  $('referenceList').style.setProperty('--reference-columns',columns);
+  $('referenceList').style.setProperty('--reference-rows',Math.ceil(items.length/columns));
   $('referenceCount').textContent=`${state.references.length} / 16`;
   $('clearRefs').disabled=state.references.length===0&&referencesLoading===0;
 }

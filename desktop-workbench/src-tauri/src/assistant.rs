@@ -208,6 +208,10 @@ fn has_reference_assets(request: &OptimizeRequest) -> bool {
     !request.manifest.is_empty() || !request.images.is_empty() || !request.video_frames.is_empty()
 }
 
+fn is_source_edit(request: &OptimizeRequest) -> bool {
+    request.mode == "references" && request.manifest.iter().any(|asset| asset.kind == "Video" && asset.role.as_deref() == Some("edit_source"))
+}
+
 const TEXT_ONLY_RULE: &str = "本次没有上传任何图片、视频或音频素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始，按三段 H3 格式描述用户要求的场景。指南中的带素材示例不代表本次存在素材。";
 
 fn normalize_text_only_prompt(text: &str, request: &OptimizeRequest) -> String {
@@ -292,8 +296,8 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
             }
         }
     }
-    if !has_explicit_static_request(&request.prompt) && has_explicit_static_request(text) { issues.push("包含静止机位，但用户未要求固定镜头".into()); }
-    if !has_explicit_static_request(&request.prompt) && !has_dynamic_direction(text) { issues.push("缺少可执行的主导运镜或连续动作节拍".into()); }
+    if !is_source_edit(request) && !has_explicit_static_request(&request.prompt) && has_explicit_static_request(text) { issues.push("包含静止机位，但用户未要求固定镜头".into()); }
+    if !is_source_edit(request) && !has_explicit_static_request(&request.prompt) && !has_dynamic_direction(text) { issues.push("缺少可执行的主导运镜或连续动作节拍".into()); }
     issues
 }
 
@@ -352,7 +356,7 @@ fn multimodal_body(request: &OptimizeRequest, responses: bool, system: &str, inp
 fn parse_reference_plan(raw: &str, request: &OptimizeRequest) -> Result<Value, String> {
     let start = raw.find('{').ok_or("引用规划未返回 JSON 对象")?;
     let end = raw.rfind('}').ok_or("引用规划 JSON 不完整")?;
-    let plan: Value = serde_json::from_str(&raw[start..=end]).map_err(|_| "引用规划 JSON 格式无效，请换用支持视觉理解的模型重试")?;
+    let mut plan: Value = serde_json::from_str(&raw[start..=end]).map_err(|_| "引用规划 JSON 格式无效，请换用支持视觉理解的模型重试")?;
     let roles = plan.get("asset_roles").and_then(Value::as_array).ok_or("引用规划缺少 asset_roles")?;
     for asset in &request.manifest {
         let matching = roles.iter().filter(|row| row.get("tag").and_then(Value::as_str) == Some(asset.tag.as_str())).collect::<Vec<_>>();
@@ -378,6 +382,11 @@ fn parse_reference_plan(raw: &str, request: &OptimizeRequest) -> Result<Value, S
         }
     }
     if subjects.is_empty() && request.manifest.iter().any(|asset| asset.kind != "Audio") { return Err("引用规划未归纳可见主体".into()); }
+    if is_source_edit(request) {
+        plan["shot_plan"] = json!([]);
+        plan["motion_policy"] = json!("preserve_source");
+        return Ok(plan);
+    }
     let shots = plan.get("shot_plan").and_then(Value::as_array).ok_or("引用规划缺少 shot_plan")?;
     let mut last = -1.0;
     for shot in shots {
@@ -402,9 +411,14 @@ fn fallback_reference_plan(request: &OptimizeRequest, reason: &str) -> Value {
         "label":format!("<Subject {}>",index+1),"sources":[asset.tag],
         "identity":format!("以 {} 中实际可见的主体、物体或场景为准",asset.tag)
     })).collect::<Vec<_>>();
-    json!({"asset_roles":roles,"subjects":subjects,"task_types":["reference generation"],
+    let mut plan = json!({"asset_roles":roles,"subjects":subjects,"task_types":["reference generation"],
         "story_goal":request.prompt,"shot_plan":[{"start_seconds":0,"action":if request.prompt.trim().is_empty() {"依据真实素材创作连续动作"} else {&request.prompt}}],
-        "planning_fallback":true,"planning_issues":reason})
+        "planning_fallback":true,"planning_issues":reason});
+    if is_source_edit(request) {
+        plan["shot_plan"] = json!([]);
+        plan["motion_policy"] = json!("preserve_source");
+    }
+    plan
 }
 
 fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
@@ -419,15 +433,22 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let base = super::normalize_openai_base_url(&request.base_url)?;
     let responses = request.api_type == "OpenAI Responses API";
     let guide = if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
+    let director_rules = if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
     let plan = if request.manifest.is_empty() { Value::Null } else {
         let planning_system = "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown：{\"asset_roles\":[{\"tag\":\"<Picture 1>\",\"role\":\"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途\",\"observed\":\"可见事实或未观察到\",\"target_use\":\"目标画面中如何使用\"}],\"subjects\":[{\"label\":\"<Subject 1>\",\"sources\":[\"<Picture 1>\"],\"identity\":\"可见身份特征与用途\"}],\"task_types\":[\"reference generation\"],\"story_goal\":\"用户目标\",\"shot_plan\":[{\"start_seconds\":0,\"action\":\"可执行动作与镜头\"}]}。asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。";
         let planning_input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户原始需求：\n{}", request.mode, request.duration, request.assets, request.prompt);
-        let raw = request_completion(&base, &request, responses, multimodal_body(&request, responses, planning_system, &planning_input))?;
+        // 克隆只解析素材用途，移除创作页使用的动作/镜头规划字段。
+        let planning_system = if is_source_edit(&request) {
+            planning_system.replace(r#""shot_plan":[{"start_seconds":0,"action":"可执行动作与镜头"}]"#, r#""motion_policy":"preserve_source""#)
+        } else { planning_system.to_string() };
+        let planning_system = format!("{planning_system}\n{director_rules}");
+        let raw = request_completion(&base, &request, responses, multimodal_body(&request, responses, &planning_system, &planning_input))?;
         match parse_reference_plan(&raw, &request) {
             Ok(plan) => plan,
             Err(reason) => {
-                let repair_input = format!("以下 JSON 引用规划未通过检查：{reason}。目标总时长为 {} 秒，shot_plan 是镜头起点，不是动作结束点：首项必须为 0，后续时间严格递增且小于总时长；每项必须含非空 action。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{}\n用户需求：{}\n原规划：\n{raw}",request.duration,request.assets,request.prompt);
-                let repaired = request_completion(&base,&request,responses,multimodal_body(&request,responses,planning_system,&repair_input))?;
+                let timing_rule = if is_source_edit(&request) { "不输出运镜或动作规划，motion_policy 必须为 preserve_source。" } else { "shot_plan 是镜头起点，不是动作结束点：首项必须为 0，后续时间严格递增且小于总时长；每项必须含非空 action。" };
+                let repair_input = format!("以下 JSON 引用规划未通过检查：{reason}。目标总时长为 {} 秒。{timing_rule}保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{}\n用户需求：{}\n原规划：\n{raw}",request.duration,request.assets,request.prompt);
+                let repaired = request_completion(&base,&request,responses,multimodal_body(&request,responses,&planning_system,&repair_input))?;
                 parse_reference_plan(&repaired,&request).unwrap_or_else(|reason| fallback_reference_plan(&request,&reason))
             }
         }
@@ -438,8 +459,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     } else {
         "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
     };
-    let directing_plan = duration_directing_plan(request.duration,request.images.len());
-    let director_rules = include_str!("../prompts/director-cn.txt");
+    let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) } else { duration_directing_plan(request.duration,request.images.len()) };
     let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
     let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}\n\n本次素材约束：{asset_rule}");
     let prompt = if creative { "（空，由你根据图片序列智能创作）" } else { request.prompt.trim() };
@@ -451,7 +471,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     issues.extend(plan_prompt_issues(&text,&plan));
     if !issues.is_empty() {
         let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}\n\n本次素材约束：{asset_rule}");
-        let repair_input = format!("目标时长：{} 秒。{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
+        let repair_input = format!("目标时长：{} 秒。{}\n\n用户原始需求：{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,request.prompt,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
         text = normalize_text_only_prompt(&request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?,&request);
     }
     let mut final_issues = prompt_issues(&text,&request);
@@ -476,6 +496,19 @@ pub async fn optimize_local_qwen_prompt(request: OptimizeRequest) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn source_edit_accepts_static_pose_without_inventing_motion() {
+        let mut request = OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"只调整光线，保留源视频动作和机位".into(),mode:"references".into(),duration:4.0,assets:"<Video 1> source.mp4".into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"source".into(),tag:"<Video 1>".into(),kind:"Video".into(),name:"source.mp4".into(),role:Some("edit_source".into()),duration:Some(4.0)}]};
+        let prompt = "subject_definitions:\n<Subject 1> is the person in <Video 1>.\nsummary:\n[video editing] Adjust the lighting of <Video 1>.\nretention_analysis:\n<Subject 1>: fully_preserved - preserve identity.\n<Video 1>: partially_preserved - change only lighting.\ndetailed_description:\n[Shot 1] <Subject 1> holds the source pose while the static camera holds the source framing.\noverall_soundscape:\nN/A\nnon_diegetic_music:\nN/A";
+        assert!(prompt_issues(prompt,&request).is_empty());
+        let raw = r#"{"asset_roles":[{"tag":"<Video 1>","role":"edit_source","target_use":"source edit"}],"subjects":[{"label":"<Subject 1>","sources":["<Video 1>"],"identity":"source actor"}],"motion_policy":"preserve_source"}"#;
+        let plan = parse_reference_plan(raw,&request).unwrap();
+        assert_eq!(plan["shot_plan"],json!([]));
+        assert_eq!(plan["motion_policy"],json!("preserve_source"));
+        request.manifest[0].role = None;
+        assert!(parse_reference_plan(raw,&request).is_err());
+        assert!(prompt_issues(prompt,&request).iter().any(|issue|issue.contains("静止机位")));
+    }
     #[test]
     #[ignore = "使用本机真实助手，需要显式执行"]
     fn live_configured_assistant() {

@@ -96,8 +96,8 @@ def compile_material_template(request: dict, manifest: list[dict]) -> dict:
     """无助手时只拼接已知素材和需求，不猜测主体数量、外观或镜头。"""
     duration = request.get("output_duration", request["end"] - request["start"])
     definitions = ["<Video 1> is the source video to edit, supplying the original shots, framing, actions and scene."]
-    retention = [("<Video 1>: partially_preserved — modify only the subjects or attributes explicitly requested by the user; "
-                  "retain other subjects, background, subtitles, stickers, props, shot order and camera movement.")]
+    retention = [("<Video 1>: partially_preserved — apply all explicit user edits first; "
+                  "retain other subjects, background, subtitles, stickers, props, shot order and camera movement only where the request leaves them unchanged.")]
     for item in manifest:
         if item["kind"] != "Picture":
             continue
@@ -106,24 +106,25 @@ def compile_material_template(request: dict, manifest: list[dict]) -> dict:
                            "Apply it only to the source content named in the edit request; this definition does not add a cast member "
                            "or imply that each picture depicts a different subject.")
         retention.append(f"{subject}: attribute_transfer — transfer only the requested reference features to the indicated source content; "
-                         "do not copy the picture background or use it as an opening or ending frame.")
+                         "use the picture background or an opening/ending frame only if the user explicitly assigns that role.")
     sections = {
         "subject_definitions": "\n".join(definitions),
         "summary": f"[video editing] The target video is an edited version of <Video 1>. Produce a {duration:.3f}-second video "
                    "with only the user-requested changes. Explicit edits override only the corresponding source attributes.",
         "retention_analysis": "\n".join(retention),
-        "detailed_description": "[Shot 1] Begin with the source opening composition and the source action already in progress. "
+        "detailed_description": "[Shot 1] Apply the user edit request below as the authoritative target, including all exclusions and preservation requirements. "
+            "Use the source opening composition and action only if the user does not request a different opening. "
             "Apply the reference features according to the user's bindings, retaining the source subject count and screen positions "
             "unless explicitly changed. A reference picture may supply multiple targets or an attribute rather than a new subject. "
             "Keep the edited appearance consistent through movement, interaction and occlusion.\n"
             f"Map the {request['end']-request['start']:.3f}-second source interval uniformly to {duration:.3f} seconds, "
             "following the source shots in their original order and at their original relative cut times. Preserve each shot's camera "
             "angle, framing, camera movement or stationary camera, action timing, pose and physical contacts unless the request changes them. "
-            "Do not add a camera move, shot, accessory, scene or event.\n"
+            "Do not add an unrequested camera move, shot, accessory, scene or event. Explicit camera, scene and action edits override these source defaults.\n"
             "Change only the requested appearance or rendering style. Preserve the style of unchanged content. Keep original subtitles "
-            "and visible text in their original language, wording, position, size, styling and timing; retain stickers and other overlays. "
+            "and visible text in their original language, wording, position, size, styling and timing, unless explicitly changed or removed; retain other unchanged stickers and overlays. "
             "Match scene lighting, perspective and contact shadows, integrating the edited subject naturally into the scene. "
-            "End on the source final action and composition, never on a reference photograph.\n"
+            "End on the source final action and composition unless the user explicitly selects another ending or reference-picture keyframe.\n"
             "User edit request (quoted verbatim; use its material tags to resolve all bindings): "
             + json.dumps(request["prompt"], ensure_ascii=False)
             + ("\nReplacement binding: replace the source person with the complete visible appearance from "
@@ -146,7 +147,8 @@ def compile_material_template(request: dict, manifest: list[dict]) -> dict:
 
 def compile_material_prompt(manager, request: dict) -> dict:
     manifest = validate_material_request(manager, request)
-    prepared = {"prompt": request["prompt"], "mode": "references",
+    prepared = {"prompt": request["prompt"], "user_prompt": request.get("user_prompt", request["prompt"]),
+                "mode": "references",
                 "duration": request.get("output_duration", request["end"] - request["start"]),
                 "manifest": manifest, "assets": "\n".join(f"{item['tag']}：{item['name']}" for item in manifest)}
     # 原文仍在 user_prompt；编译使用规范化引用，避免把“图片1”别名重新传给 H3。

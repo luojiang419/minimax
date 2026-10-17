@@ -1820,7 +1820,7 @@ $("generate").onclick = async () => {
     submittedDraft = JSON.stringify(p);
     if (state.materialWorkflow) {
       const compiled = await compileMaterialDraft();
-      p = {...p,prompt:compiled.prompt,optimizer:compiled.optimizer,material_manifest:compiled.manifest};
+      p = {...p,prompt:compiled.prompt,optimizer:compiled.optimizer,material_manifest:compiled.manifest,prompt_plan:compiled.plan};
     }
     let task;
     if (generationEngine === 'local') task = await post('/tasks/generate', p);

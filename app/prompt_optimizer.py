@@ -388,7 +388,7 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
         previous = seconds
     if not _edit_source_tag(request) and not _has_static_request(request["prompt"]) and _has_static_request(text):
         issues.append("包含静止机位，但用户未要求固定镜头")
-    if not _has_static_request(request["prompt"]) and not _has_dynamic_direction(text):
+    if not _edit_source_tag(request) and not _has_static_request(request["prompt"]) and not _has_dynamic_direction(text):
         issues.append("缺少可执行的主导运镜或连续动作节拍")
     return list(dict.fromkeys(issues))
 
@@ -416,6 +416,8 @@ def _parse_reference_plan(raw: str, request: dict) -> dict:
             "Picture": "visual_reference", "Video": "motion_reference", "Audio": "audio_reference",
         }[asset["kind"]]
         row["role"] = str(row.get("role") or default_role).strip()
+        if asset.get("role") == "edit_source":
+            row["role"] = "edit_source"
         row["observed"] = str(row.get("observed") or "以实际上传素材为准").strip()
         row["target_use"] = str(row.get("target_use") or {
             "Picture": "保留可见外观、构图或场景信息",
@@ -445,7 +447,7 @@ def _parse_reference_plan(raw: str, request: dict) -> dict:
         ]
     plan["subjects"] = subjects
 
-    raw_shots = plan.get("shot_plan") if isinstance(plan.get("shot_plan"), list) else []
+    raw_shots = plan.get("shot_plan") if isinstance(plan.get("shot_plan"), list) and not _edit_source_tag(request) else []
     shots: list[dict] = []
     last = -1.0
     for shot in raw_shots:
@@ -457,10 +459,14 @@ def _parse_reference_plan(raw: str, request: dict) -> dict:
             continue
         shots.append({**shot, "start_seconds": start_seconds, "action": str(shot["action"]).strip()})
         last = start_seconds
-    if not shots or shots[0]["start_seconds"] != 0:
+    if not _edit_source_tag(request) and (not shots or shots[0]["start_seconds"] != 0):
         shots = [{"start_seconds": 0.0, "action": request["prompt"].strip() or "依据实际素材创作连续动作与镜头"}]
     plan["shot_plan"] = shots
+    if _edit_source_tag(request):
+        plan["motion_policy"] = "preserve_source"
     plan["task_types"] = plan.get("task_types") if isinstance(plan.get("task_types"), list) and plan["task_types"] else ["reference generation"]
+    if _edit_source_tag(request) and "video editing" not in plan["task_types"]:
+        plan["task_types"].insert(0, "video editing")
     plan["story_goal"] = str(plan.get("story_goal") or request["prompt"] or "依据素材智能创作").strip()
     return plan
 
@@ -485,7 +491,8 @@ def _fallback_reference_plan(request: dict) -> dict:
         "subjects": subjects,
         "task_types": ["reference generation"],
         "story_goal": goal,
-        "shot_plan": [{"start_seconds": 0.0, "action": goal}],
+        "shot_plan": [] if _edit_source_tag(request) else [{"start_seconds": 0.0, "action": goal}],
+        **({"motion_policy": "preserve_source"} if _edit_source_tag(request) else {}),
         "planning_fallback": True,
     }
 
@@ -592,25 +599,30 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"
     try:
         guide = (PROMPT_DIR / guide_name).read_text(encoding="utf-8")
-        director_rules = (PROMPT_DIR / "director-cn.txt").read_text(encoding="utf-8")
+        director_rules = (PROMPT_DIR / ("clone-cn.txt" if _edit_source_tag(request) else "director-cn.txt")).read_text(encoding="utf-8")
     except OSError as exc:
         raise RuntimeError("工作台 H3 提示词规范文件缺失，无法执行自动优化") from exc
 
     plan: dict = {}
     if request["manifest"]:
+        timeline_schema = '"motion_policy":"preserve_source"' if _edit_source_tag(request) else '"shot_plan":[{"start_seconds":0,"action":"可执行动作与镜头"}]'
         planning_system = (
             "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown："
             '{"asset_roles":[{"tag":"<Picture 1>","role":"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途","observed":"可见事实或未观察到","target_use":"目标画面中如何使用"}],'
-            '"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"可见身份特征与用途"}],"task_types":["reference generation"],"story_goal":"用户目标","shot_plan":[{"start_seconds":0,"action":"可执行动作与镜头"}]}。'
+            '"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"可见身份特征与用途"}],"task_types":["reference generation"],"story_goal":"用户目标",'
+            + timeline_schema + '}。'
             "asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。"
         )
         planning_system += edit_rules
+        if _edit_source_tag(request):
+            planning_system += "\n克隆中心只识别素材用途和编辑需求，不规划新的运镜、动作或镜头。动作、运镜及切镜沿用原视频。\n" + director_rules
         planning_input = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户原始需求：\n{request['prompt']}"
         raw = complete("planning", _multimodal_body(request, planning_system, planning_input), True)
         try:
             plan = _parse_reference_plan(raw, request)
         except ValueError as error:
-            repair_input = f"以下 JSON 引用规划未通过检查：{error}。目标总时长为 {request['duration']:g} 秒；shot_plan 是镜头起点，首项必须为 0，后续时间严格递增且小于总时长，每项必须含非空 action。保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
+            timeline_rule = "不输出动作或运镜规划，motion_policy 必须为 preserve_source。" if _edit_source_tag(request) else "shot_plan 是镜头起点，首项必须为 0，后续时间严格递增且小于总时长，每项必须含非空 action。"
+            repair_input = f"以下 JSON 引用规划未通过检查：{error}。目标总时长为 {request['duration']:g} 秒；{timeline_rule}保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
             repaired = complete("planning-repair", _multimodal_body(request, planning_system, repair_input), True)
             try:
                 plan = _parse_reference_plan(repaired, request)
@@ -626,7 +638,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     edit_source = _edit_source_tag(request)
     source_rules = (
         f"本次是 {edit_source} 的源视频编辑。源视频的构图、机位、运动与切镜顺序优先于通用创作运镜规则；"
-        "原片静止机位合法，不能因用户未写固定镜头就强加推拉摇移，不能按参考图片数或时长凭空分镜。"
+        "用户明确要求的改变优先于源视频原状。原片静止机位合法，未要求改机位时不能强加推拉摇移，不能按参考图片数或时长凭空分镜。"
         "只按带时间戳抽帧描述可见动作；替换主体的写实/卡通等渲染风格以用户明确需求和目标图片为准，不能被源主体风格覆盖。"
         "默认只修改用户明确指定的对象和属性；原片字幕、文字、贴纸、背景、其他对象、动作、坐姿、镜头和原声均保留。"
         "不得为了更写实而自行重编动作、改变姿态、移除字幕或饰物；只有用户明确要求的改变才可覆盖对应源内容。"
@@ -659,7 +671,8 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         if label and label not in text:
             issues.append(f"引用规划中的 {label} 未出现在最终提示词")
     if issues:
-        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} 每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}"
+        motion_rule = "遵循用户和源视频的动作与机位，不强加动作节拍或 camera 运镜。" if edit_source else "每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。"
+        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} {motion_rule} 引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}"
         repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n用户原始需求：{request['prompt']}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
         text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
     final_issues = _prompt_issues(text, request)

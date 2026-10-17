@@ -16,6 +16,7 @@ def replacement_contract(request: dict) -> dict | None:
     pictures = set()
     whole_person = False
     for clause in clauses:
+        clause = re.sub(r"(?:不要|不能|不是|do not|don't)\s*(?:只|仅|only).{0,12}(?:脸|face|facial)", "", clause, flags=re.IGNORECASE)
         if not re.search(r"<Video\s+1>", clause, re.IGNORECASE):
             continue
         if re.search(r"(?:不要|不必|无需|禁止|别|do not|don't)\s*(?:更换|替换|换|replace|change)", clause, re.IGNORECASE):
@@ -26,10 +27,18 @@ def replacement_contract(request: dict) -> dict | None:
         if not tags:
             continue
         pictures.update(int(number) for number in tags)
-        whole_person |= bool(re.search(r"人物|角色|人(?=更换|替换|换成)|\b(?:person|people|woman|man|character)\b", clause, re.IGNORECASE))
+        person = bool(re.search(r"人物|角色|人(?=更换|替换|换成)|\b(?:person|people|woman|man|character)\b", clause, re.IGNORECASE))
+        attribute_target = re.search(
+            r"(?:人物|角色|人)[的\s]*(?:脸部|面部|脸|发型|头发|衣服|服装|衣着|背景)|"
+            r"\b(?:person|woman|man|character)(?:'s|’s)\s+(?:face|hair|clothes|clothing|outfit)|"
+            r"(?:只|仅)(?:改变|修改|更换|替换|换)?(?:脸|发型|衣服|服装|背景)",
+            clause, re.IGNORECASE,
+        )
+        whole_person |= person and not attribute_target
     if not pictures:
         return None
-    face_only = bool(re.search(r"只.{0,4}(?:换脸|脸|面部)|仅.{0,4}(?:脸|面部)|only.{0,15}(?:face|facial)", brief, re.IGNORECASE))
+    scope_brief = re.sub(r"(?:不要|不能|不是|do not|don't)\s*(?:只|仅|only).{0,12}(?:脸|face|facial)", "", brief, flags=re.IGNORECASE)
+    face_only = bool(re.search(r"只.{0,4}(?:换脸|脸|面部)|仅.{0,4}(?:脸|面部)|only.{0,15}(?:face|facial)", scope_brief, re.IGNORECASE))
     return {"schema": "clone.replacement/v1", "source": "<Video 1>",
             "pictures": [f"<Picture {number}>" for number in sorted(pictures)],
             "whole_person": whole_person and not face_only, "instruction": brief.strip()}

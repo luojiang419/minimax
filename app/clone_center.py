@@ -1289,6 +1289,8 @@ class CloneManager:
                         "mode": "references",
                         "reference_model": "ref2va",
                         "prompt": p["prompt"],
+                        "user_brief": p.get("user_prompt", ""),
+                        "prompt_plan": p.get("prompt_plan", {}),
                         "duration": duration,
                         "resolution": p.get("resolution", "0.2MP 16:9 - 608x352"),
                         "steps": p.get("steps", 12),
@@ -1355,12 +1357,6 @@ class CloneManager:
                     ],
                 )
                 temporary_trimmed.replace(trimmed)
-                if material_input:
-                    from .clone_result_check import require_replacement_check
-
-                    require_replacement_check(self, id, p, reference_clip, trimmed, duration)
-                    if self.canceled(id):
-                        return
                 alignment = None
                 if context["mode"] == "region_video":
                     region_request = context["region"]["request"]

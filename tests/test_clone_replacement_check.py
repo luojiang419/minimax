@@ -1,4 +1,4 @@
-"""人物替换事故回归：语义修复、逐帧检查及任务成功/超分边界。"""
+"""人物替换绑定、源动作保留及生成结果直接交付回归。"""
 
 import copy
 import json
@@ -12,7 +12,6 @@ from PIL import Image
 from app.clone_center import CloneManager
 from app.clone_edit_contract import replacement_contract, replacement_prompt_issues
 from app.clone_materials import compile_material_template
-from app.clone_result_check import verify_replacement
 from app.prompt_optimizer import optimize_prompt
 from tests.test_clone_edit_optimizer import PROMPT, plan
 from tests.test_clone_edit_optimizer import request as optimizer_request
@@ -26,6 +25,8 @@ BRIEF = '将<Video 1> 里面的人物更换为<Picture 1> '
     ('Replace the woman in <Video 1> with <Picture 1>.', True),
     ('只换脸，将 <Video 1> 人物替换为 <Picture 1>', False),
     ('将 <Video 1> 中的鸭子换成 <Picture 1>', False),
+    ('将 <Video 1> 人物的衣服换成 <Picture 1>，不换脸。', False),
+    ('将 <Video 1> 人物更换为 <Picture 1>，不要只换脸。', True),
 ])
 def test_explicit_bindings_and_scope(brief, whole):
     contract = replacement_contract({'user_prompt': brief, 'prompt': 'compiled'})
@@ -107,82 +108,34 @@ def test_server_submission_and_retry_cannot_skip_preservation_check(case, bad):
         manager.validate_generation(req)
 
 
-PROVIDER = {'id':'test','name':'Test','defaultModel':'vision','encryptedKey':''}
-
-
-@pytest.mark.parametrize('status', ['pass','fail','uncertain','missing','wrong_time','nan','invalid'])
-def test_visual_checker_requires_complete_explicit_positive_evidence(case, status):
-    manager, req = case
-    frames = [{'time':t,'status':'pass','evidence':'目标五官与辫子一致，源演员已替换'} for t in (0,.975,1.95,2.925,3.9)]
-    if status in {'fail','uncertain'}:
-        frames[2]['status'] = status
-    elif status == 'missing':
-        frames.pop()
-    elif status == 'wrong_time':
-        frames[1]['time'] = 123
-    elif status == 'nan':
-        frames[1]['time'] = float('nan')
-    raw = 'invalid' if status == 'invalid' else json.dumps({'frames':frames})
-    complete = Mock(return_value=raw)
-    with patch('app.clone_result_check.prompt_optimizer.load_assistant_providers',return_value=[PROVIDER]), \
-         patch('app.clone_result_check.prompt_optimizer._decrypt_assistant_key',return_value=''), \
-         patch('app.clone_result_check.prompt_optimizer._provider_completion',return_value=complete), \
-         patch('app.clone_result_check.video_frame',return_value='data:image/jpeg;base64,AAA') as frame:
-        if status in {'missing','wrong_time','nan','invalid'}:
-            with pytest.raises(ValueError,match='未返回完整'):
-                verify_replacement(manager,req,'source.mp4','candidate.mp4',4)
-        else:
-            result = verify_replacement(manager,req,'source.mp4','candidate.mp4',4)
-            assert result['status'] == ('passed' if status == 'pass' else 'rejected')
-        assert frame.call_count == 10
-        assert frame.call_args_list[0].args == ('source.mp4',0)
-        content = complete.call_args.args[1]['messages'][1]['content']
-        assert sum(item['type']=='image_url' for item in content) == 11
-
-
-@pytest.mark.parametrize('verdict', ['passed', 'rejected', 'unavailable'])
-def test_real_clone_pipeline_checks_before_upscale_and_done(case, tmp_path, verdict):
+@pytest.mark.parametrize('upscale', [False, True])
+def test_clone_delivers_generated_result_without_visual_review(case, tmp_path, upscale):
     manager, req = case
     req['prompt'] = compile_material_template(req, [])['prompt']
+    req['upscale'] = upscale
     commands = []
 
     def command(_id, args, _env=None):
         commands.append(args)
         target = Path(args[-1])
         if target.suffix == '.mp4':
-            target.parent.mkdir(parents=True,exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b'generated')
         return {}
 
-    report = {'status':verdict,'frames':[{'status':'fail','evidence':'仍然是原演员'}]}
-    with patch.object(manager.executor,'submit'), patch.object(manager,'run_command',side_effect=command), \
-         patch.object(manager,'gpu_work',side_effect=lambda _id, callback: callback()), \
-         patch('app.clone_center.COMFY_INPUT_DIR',tmp_path/'input'), \
-         patch('app.clone_center.WEB_OUTPUT_DIR',tmp_path/'web'), \
-         patch('app.clone_center.prepare_auxiliary'), patch('app.clone_center.LOGGER.exception'), \
-         patch('app.clone_center.load_upscale_settings',return_value={'engine':'realesrgan'}), \
-         patch('app.clone_result_check.verify_replacement',return_value=report,
-               side_effect=RuntimeError('接口不可用') if verdict=='unavailable' else None) as verify:
-        task = manager.submit('generate',req)
+    with patch.object(manager.executor, 'submit'), patch.object(manager, 'run_command', side_effect=command), \
+         patch.object(manager, 'gpu_work', side_effect=lambda _id, callback: callback()), \
+         patch('app.clone_center.COMFY_INPUT_DIR', tmp_path/'input'), \
+         patch('app.clone_center.WEB_OUTPUT_DIR', tmp_path/'web'), \
+         patch('app.clone_center.prepare_auxiliary'), \
+         patch('app.clone_center.load_upscale_settings', return_value={'engine': 'realesrgan'}), \
+         patch('app.prompt_optimizer._provider_completion') as reviewer:
+        task = manager.submit('generate', req)
         manager.run(task['id'])
         current = manager.get(task['id'])
-        verify.assert_called_once()
-        assert current['result_check']['status'] == ('unverified' if verdict=='unavailable' else verdict)
-        assert (manager.folder(task['id'])/'result-check.json').is_file()
-        upscale = [args for args in commands if 'upscale' in args]
-        if verdict == 'passed':
-            assert current['status'] == 'done'
-            assert upscale
-        else:
-            assert current['status'] == 'error'
-            assert '核验未通过' in current['error']
-            assert not upscale
-            assert 'result' not in current
-            assert Path(tmp_path/'web'/Path(current['result_check']['candidate_video']).name).is_file()
-
-
-def test_missing_reviewer_cannot_approve_candidate(case):
-    manager, req = case
-    with patch('app.clone_result_check.prompt_optimizer.load_assistant_providers',return_value=[]), \
-         pytest.raises(ValueError,match='可用的视觉 AI 助手'):
-        verify_replacement(manager,req,'source','result',4)
+        assert current['status'] == 'done', current.get('error')
+        assert current['result']['raw_h3_video'] == '/outputs/raw.mp4'
+        assert current['result']['video']
+        assert bool([args for args in commands if 'upscale' in args]) is upscale
+        assert 'result_check' not in current
+        reviewer.assert_not_called()

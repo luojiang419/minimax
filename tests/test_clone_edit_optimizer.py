@@ -47,6 +47,10 @@ def test_source_edit_allows_source_fixed_camera_without_breaking_creation_rules(
     def complete(stage, body, _multimodal):
         stages.append(stage)
         if stage == 'planning':
+            if source_edit:
+                system = body['messages'][0]['content']
+                assert '"motion_policy":"preserve_source"' in system
+                assert '"shot_plan":' not in system
             return json.dumps(plan())
         if source_edit and stage == 'generate':
             assert '原片静止机位合法' in body['messages'][0]['content']
@@ -57,6 +61,8 @@ def test_source_edit_allows_source_fixed_camera_without_breaking_creation_rules(
         assert stages == ['planning', 'generate']
         assert result['prompt'] == PROMPT
         assert not result['plan'].get('prompt_fallback')
+        assert result['plan']['shot_plan'] == []
+        assert result['plan']['motion_policy'] == 'preserve_source'
     else:
         assert stages == ['planning', 'generate', 'prompt-repair']
         assert result['plan']['prompt_fallback'] is True

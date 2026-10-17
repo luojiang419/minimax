@@ -16,7 +16,9 @@ function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
   const sharedPrompt = readFileSync(new URL("../web/clone-center/cloud-source-prompt.js", import.meta.url), "utf8").replace(/^export /gm, '');
   const eta = readFileSync(new URL('../web/generation-eta.js', import.meta.url), 'utf8');
   const references = readFileSync(new URL('../web/clone-center/references.js', import.meta.url), 'utf8').replace(/^export /gm, '');
-  const script = eta + '\n' + references + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
+  // 服务连接由独立浏览器验收覆盖；这里隔离连接检查，继续验证生成编辑器。
+  const service = 'const requestGenerationService = async apiBase => ({allowed:true,apiBase});';
+  const script = service + '\n' + eta + '\n' + references + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
   function element() {
     const classes = new Set();
     return {
@@ -87,7 +89,7 @@ function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
     document: { body: element(), getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: selector => selector === '[data-depth-control]' ? depthControls : [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
     HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },
-    Option: function () {}, crypto: {randomUUID: () => 'upscale-nonce'},
+    Option: function () {}, crypto: {randomUUID: () => 'upscale-nonce'}, AbortSignal,
     setTimeout: (fn) => timers.push(fn), setInterval: (fn) => timers.push(fn), clearTimeout() {},
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetch: async (url, options = {}) => {
@@ -848,6 +850,7 @@ test("旧请求完成不清除新草稿，同视频参数失效保留需求，�
   let resolveRequest;
   ui.context.fetch = () => new Promise(resolve => { resolveRequest = resolve; });
   const pending = ui.elements.get("generate").onclick();
+  await new Promise(setImmediate);
   ui.elements.get("supplement").value = "新的草稿";
   ui.context.fetch = async () => ({ ok: true, json: async () => ({ items: [], paused: false }) });
   resolveRequest({ ok: true, json: async () => ({ id: "submitted" }) });
@@ -893,6 +896,7 @@ test('提交等待期间调整视频区间，旧响应不能清空保留的提�
   let resolveRequest;
   ui.context.fetch = () => new Promise(resolve => { resolveRequest = resolve; });
   const pending = ui.elements.get('generate').onclick();
+  await new Promise(setImmediate);
   vm.runInContext("setRange('out', 5)", ui.context);
   ui.context.fetch = async () => ({ok:true,json:async () => ({items:[],paused:false})});
   resolveRequest({ok:true,json:async () => ({id:'old-submission'})});
@@ -1033,6 +1037,7 @@ test('优化期间编辑需求拒绝旧结果，不提交或覆盖当前草稿',
   let calls = 0;
   ui.context.fetch = () => { calls++; return new Promise(resolve => { finish = resolve; }); };
   const pending = ui.elements.get('generate').onclick();
+  await new Promise(setImmediate);
   ui.elements.get('supplement').value = '新的需求';
   ui.elements.get('supplement').oninput();
   finish({ok:true,json:async()=>({prompt:'旧结果',optimizer:{source:'passthrough'}})});

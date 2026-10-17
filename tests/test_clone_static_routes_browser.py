@@ -24,6 +24,9 @@ def test_shared_eta_route():
         assert response.status_code == 200
         assert 'javascript' in response.headers['content-type']
         assert response.content == (ROOT / 'web/generation-eta.js').read_bytes()
+        service = client.get('/generation-service.js')
+        assert service.status_code == 200
+        assert service.content == (ROOT / 'web/generation-service.js').read_bytes()
 
 
 def test_clone_initialization_through_production_routes():

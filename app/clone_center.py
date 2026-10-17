@@ -63,7 +63,7 @@ DEPTH_CONTROL_RANGES = {
     "contrast": (0, 300), "brightness": (-100, 100), "smooth": (0, 50),
 }
 REFERENCE_MODES = {"extracted_depth", "depth_video", "source_video", "region_video", "prompt_video"}
-CLONE_MIN_QUALITY_STEPS = 20
+CLONE_MIN_STEPS = 4
 CLONE_PIPELINE_VERSION = 2
 
 
@@ -720,24 +720,16 @@ class CloneManager:
     def _validate_generation_settings(self, p, context):
         from .h3_workflow import sanitize_request
 
-        raw_steps = p.get("steps", CLONE_MIN_QUALITY_STEPS)
+        raw_steps = p.get("steps", DEFAULT_CLONE_SETTINGS["steps"])
         if isinstance(raw_steps, bool):
             raise ValueError("采样步数无效")
         try:
             requested_steps = int(raw_steps)
         except (TypeError, ValueError) as error:
             raise ValueError("采样步数无效") from error
-        if requested_steps < CLONE_MIN_QUALITY_STEPS:
-            p["requested_steps"] = requested_steps
-            p["steps"] = CLONE_MIN_QUALITY_STEPS
-            p["quality_adjustment"] = (
-                f"克隆任务需要至少 {CLONE_MIN_QUALITY_STEPS} 步，"
-                f"已从 {requested_steps} 步提升以避免身份与动作失真"
-            )
-        else:
-            p["steps"] = requested_steps
-            p.pop("requested_steps", None)
-            p.pop("quality_adjustment", None)
+        p["steps"] = requested_steps
+        p.pop("requested_steps", None)
+        p.pop("quality_adjustment", None)
         request = sanitize_request(
             {
                 "mode": "references",
@@ -1540,8 +1532,8 @@ def install_routes(app, jobs, archive, *, manager=None):
             # 旧版“原视频参考”曾暗示动作可直接复刻，但实际没有逐帧控制。
             # 首次升级回到推荐的混合深度链路；用户之后仍可明确选择快速模式。
             settings["reference_mode"] = "extracted_depth"
-        if not isinstance(settings["steps"], int) or settings["steps"] < CLONE_MIN_QUALITY_STEPS:
-            settings["steps"] = CLONE_MIN_QUALITY_STEPS
+        if type(settings["steps"]) is not int or not CLONE_MIN_STEPS <= settings["steps"] <= 50:
+            settings["steps"] = DEFAULT_CLONE_SETTINGS["steps"]
         files["depth"] = ROOT_DIR / "models/clone/depth" / DEPTH_MODELS[settings["depth_model"]]["file"]
         return {
             "models": {k: p.is_file() for k, p in files.items()},
@@ -1565,8 +1557,8 @@ def install_routes(app, jobs, archive, *, manager=None):
             or data.get("depth_model", "small") not in DEPTH_MODELS
             or data.get("resolution") not in CLONE_RESOLUTIONS
             or not isinstance(data.get("upscale"), bool)
-            or not isinstance(data.get("steps"), int)
-            or not CLONE_MIN_QUALITY_STEPS <= data["steps"] <= 50
+            or type(data.get("steps")) is not int
+            or not CLONE_MIN_STEPS <= data["steps"] <= 50
             or not isinstance(data.get("seed"), str)
             or (data["seed"] and (not data["seed"].isdigit() or int(data["seed"]) < 0))
         ):

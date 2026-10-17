@@ -23,10 +23,11 @@ class WorkbenchFrontendBundleTests(unittest.TestCase):
         self.assertIn("window.location.replace", source)
         self.assertNotIn("window.clear_all_browsing_data()", source)
 
-    def test_service_start_loads_the_live_clone_center(self) -> None:
+    def test_service_start_preserves_the_clone_editor(self) -> None:
         source = (ROOT / "desktop-workbench/src-tauri/src/main.rs").read_text(encoding="utf-8")
         self.assertIn("load_live_clone_center(&app)", source)
-        self.assertIn("/clone-center/index.html?workbench=", source)
+        self.assertIn("workbench-service-changed", source)
+        self.assertNotIn("/clone-center/index.html?workbench=", source)
 
 
 if __name__ == "__main__":

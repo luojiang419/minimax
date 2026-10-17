@@ -1,4 +1,5 @@
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
+import { requestGenerationService } from '../generation-service.js';
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences } from './references.js';
 
@@ -45,6 +46,7 @@ let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('ta
   ? location.origin
   : "http://127.0.0.1:7860";
 let generationEngine = 'local';
+let useWorkbenchServiceCheck = false;
 let referenceModeExplicit = false;
 const isCloudEngine = () => generationEngine === 'compshare_h3' || generationEngine === 'platform_h3';
 let cloudReferenceType = 'source';
@@ -72,6 +74,7 @@ window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
   const data = event.data || {};
   if (data.type === 'cloud-h3-state') {
+    useWorkbenchServiceCheck = data.serviceCheck === true;
     materialCloudProtocol = data.materialInput === 'v1';
     if (data.assistantRevision !== undefined && state.assistantRevision !== data.assistantRevision) {
       state.assistantRevision = data.assistantRevision;
@@ -1802,6 +1805,7 @@ function confirmCloudPlan(plan) {
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
   if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
+  if (!isCloudEngine() && !$('steps').reportValidity()) return;
   if (!isCloudEngine() && usesDepthReference() && !$('controlStrength').reportValidity()) return;
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
@@ -1809,6 +1813,9 @@ $("generate").onclick = async () => {
   let p;
   let submittedDraft;
   try {
+    const service = await requestGenerationService(API, useWorkbenchServiceCheck);
+    if (!service.allowed) return;
+    API = service.apiBase;
     p = payload();
     submittedDraft = JSON.stringify(p);
     if (state.materialWorkflow) {

@@ -297,7 +297,7 @@ function showPage(name) {
   if (name === 'image') connectImageStudio().catch(notifyError);
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
-  if (name === 'clone' && cloneFrame && (!cloneFrame.hasAttribute('src') || !runtime.serviceStatus?.running)) connectCloneFrame().catch(notifyError);
+  if (name === 'clone' && cloneFrame && !cloneFrame.hasAttribute('src')) connectCloneFrame().catch(notifyError);
   else if (name === 'clone') sendCloneState();
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
@@ -333,13 +333,11 @@ function setTheme(name) {
 
 function sendImageStudioTheme() {
   const frame = qs('.image-studio-frame');
-  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night'}, new URL(frame.src).origin);
+  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,serviceCheck:true}, new URL(frame.src).origin);
 }
 async function connectImageStudio() {
-  if (!isNode() && !runtime.serviceStatus?.running) await runServiceCommand('start_aux_service', '准备图片创作');
-  if (!isNode() && !runtime.serviceStatus?.running) throw new Error('图片创作需要先启动本地服务');
   const frame = qs('.image-studio-frame');
-  const url = `${API}/image-studio/?embedded=1`;
+  const url = 'image-studio/index.html?embedded=1';
   if (frame.getAttribute('src') !== url) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
   else sendImageStudioTheme();
 }
@@ -372,31 +370,40 @@ async function connectCloneFrame() {
   const retry=qs('.clone-service-retry');
   frame.hidden=false; hint.hidden=true; retry.hidden=true;
   frame.addEventListener('load', sendCloneState, {once:true});
-  frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  frame.dataset.src = 'clone-center/index.html';
   if (frame.getAttribute('src') !== frame.dataset.src) frame.src=frame.dataset.src;
   try {
-    if (isNode()) {
-      await probeNode(API);
-      sendCloneState();
-      return;
-    }
-    if (!runtime.serviceStatus?.running) await runServiceCommand('start_aux_service', '准备辅助功能');
-    if (!runtime.serviceStatus?.running) {
-      hint.querySelector('strong').textContent = '辅助功能尚未就绪';
-      hint.querySelector('p').textContent = runtime.serviceCommandError || '安装可选辅助运行时后重试。';
-      hint.hidden=false;
-      retry.hidden=false;
-      return;
-    }
     sendCloneState();
   } finally {
     runtime.cloneConnecting=false;
   }
 }
+async function generationServiceAvailable() {
+  try {
+    const service = isNode()
+      ? await probeNode(API).then(() => ({running:true}))
+      : await invoke('service_status');
+    runtime.serviceStatus = service;
+    syncLocalEndpoint(service);
+    if (service?.running) return true;
+  } catch {}
+  window.alert(isNode()
+    ? '算力节点后端服务未连接，请先启动节点后端服务并检查连接后再点击生成。'
+    : '后端服务未启动，请在概览页点击“启动服务”后再点击生成。');
+  return false;
+}
+window.addEventListener('message', async event => {
+  const frames = [qs('.clone-center-frame'), qs('.image-studio-frame')];
+  const frame = frames.find(item => item?.hasAttribute('src') && event.source === item.contentWindow && event.origin === new URL(item.src).origin);
+  if (!frame || event.data?.type !== 'generation-service-check') return;
+  const allowed = await generationServiceAvailable();
+  event.source.postMessage({type:'generation-service-result',nonce:event.data.nonce,allowed,apiBase:API}, event.origin);
+});
+window.addEventListener('workbench-service-changed', () => refreshOverview());
 const runningUpscales = new Set();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
-    materialInput:'v1',
+    materialInput:'v1',serviceCheck:true,
     assistantRevision:JSON.stringify(enabledPromptProviders().map(provider => [provider.id,provider.name,provider.baseUrl,provider.defaultModel,provider.apiType])),
     referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
@@ -969,14 +976,21 @@ async function compileCurrentDraft({force = false} = {}) {
 }
 
 async function submitGeneration() {
-  if (runtime.submitting) return;
+  if (runtime.submitting || runtime.checkingGenerationService) return;
+  runtime.checkingGenerationService = true;
+  try {
+    if (!isCloud() && !(await generationServiceAvailable())) return;
+    if (!isCloud() && !runtime.config) {
+      try { await loadConfig(); }
+      catch { return setPreview('无法提交', '生成配置加载失败，请检查后端服务后重试'); }
+    }
+  } finally { runtime.checkingGenerationService = false; }
   if (!qs('.work-prompt').value.trim() && !assetManifest(runtime.mode, assetPicker.references, assetPicker.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (runtime.mode === "references" && !assetPicker.references.length) {
     assetPicker.setMode("keyframes");
     saveDraft();
     qs(".workbench-subtitle").textContent = "未检测到参考素材，已自动切换为首尾帧纯文本生成";
   }
-  if (!isCloud() && !runtime.config) return setPreview('无法提交', '请先启动服务并等待生成配置加载完成');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) {
     if (!input.reportValidity()) return;
   }
@@ -2167,6 +2181,8 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const wasRunning = Boolean(runtime.serviceStatus?.running);
     runtime.serviceStatus = service;
     runtime.apiStatus = apiStatus;
+    sendCloneState();
+    sendImageStudioTheme();
     runtime.resources = resources;
     const running = Boolean(service?.running);
     const dependencyPreparing = apiStatus?.backend_start?.state === 'preparing_dependencies';

@@ -687,8 +687,9 @@ class CloneContractTests(unittest.TestCase):
             self.assertEqual(retry["request"]["supplement_plan"], saved["supplement_plan"])
             self.assertTrue(retry["request"]["_reuse_prompt"])
             self.assertEqual(retry["request"]["resolution"], "0.2MP 4:3 - 512x384")
-            self.assertEqual(retry["request"]["steps"], 20)
-            self.assertEqual(retry["request"]["requested_steps"], 8)
+            self.assertEqual(retry["request"]["steps"], 8)
+            self.assertNotIn("requested_steps", retry["request"])
+            self.assertNotIn("quality_adjustment", retry["request"])
             forged = self.manager.submit("generate", {**self.payload, "compiled_snapshot": True, "_reuse_prompt": True, "supplement_plan": {"untrusted": True}})
             self.assertNotIn("_reuse_prompt", forged["request"])
             self.assertNotIn("supplement_plan", forged["request"])
@@ -710,11 +711,33 @@ class CloneContractTests(unittest.TestCase):
             })
         self.assertEqual(edited["request"]["depth_id"], self.depth)
         self.assertEqual(edited["request"]["people"][0]["images"], [second_image])
-        self.assertEqual(edited["request"]["steps"], 20)
-        self.assertEqual(edited["request"]["requested_steps"], 16)
+        self.assertEqual(edited["request"]["steps"], 16)
+        self.assertNotIn("requested_steps", edited["request"])
         self.assertEqual(edited["request"]["supplement"]["text"], "换成红色外套")
         self.assertEqual(self.manager.get(original["id"])["request"]["people"][0]["images"], [self.asset])
         self.assertEqual(sum(task["kind"] == "depth" for task in self.manager.tasks.values()), 1)
+
+    def test_low_step_settings_roundtrip_without_quality_override(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        app = FastAPI()
+        with patch("app.clone_center.CloneManager", return_value=self.manager):
+            install_routes(app, Mock(), lambda x: x)
+        client = TestClient(app)
+        settings = client.get('/api/clone/config').json()['settings']
+        for steps in (4, 8, 12, 16):
+            with self.subTest(steps=steps):
+                settings['steps'] = steps
+                self.assertEqual(client.post('/api/clone/settings', json=settings).status_code, 200)
+                self.assertEqual(client.get('/api/clone/config').json()['settings']['steps'], steps)
+                with patch.object(self.manager.executor, 'submit'):
+                    task = self.manager.submit('generate', {**self.payload, 'steps':steps})
+                self.assertEqual(task['request']['steps'], steps)
+        settings['steps'] = 3
+        self.assertEqual(client.post('/api/clone/settings', json=settings).status_code, 400)
+        with self.assertRaisesRegex(ValueError, 'steps'):
+            self.manager.submit('generate', {**self.payload, 'steps':3})
 
     def test_asset_metadata_is_available_for_editing_a_saved_task(self):
         from fastapi import FastAPI

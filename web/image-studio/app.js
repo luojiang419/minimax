@@ -1,4 +1,5 @@
 import {installReferenceDrop} from './reference-drop.mjs';
+import {requestGenerationService} from '../generation-service.js';
 
 const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
@@ -6,9 +7,11 @@ document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false};
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
+let useWorkbenchServiceCheck = false;
+let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost') ? location.origin : 'http://127.0.0.1:7860';
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 async function api(path, options={}) {
-  const response = await fetch(path, options);
+  const response = await fetch(API + path, options);
   const data = await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
   return data;
@@ -95,6 +98,9 @@ async function refresh() {
   if(refreshing)return;refreshing=true;
   try {
     const [jobs,gallery]=await Promise.all([api('/api/image-studio/jobs'),api('/api/image-studio/images')]);
+    const resolveImage = image => ({...image,url:new URL(image.url, API).href});
+    gallery.images = gallery.images.map(resolveImage);
+    jobs.jobs = jobs.jobs.map(job => ({...job,images:job.images.map(resolveImage)}));
     const current=jobs.jobs.find(job=>job.id===state.currentJob);const previous=state.jobs.find(job=>job.id===state.currentJob);
     const galleryChanged=state.images.map(image=>image.id).join(',')!==gallery.images.map(image=>image.id).join(',');
     state.jobs=jobs.jobs;state.images=gallery.images;
@@ -105,14 +111,18 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;}
 }
-async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent='连接异常';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');} }
+async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent='服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
   state.submitting=true;$('generate').disabled=true;
-  try {const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列');await refresh();}catch(error){notice(error.message,true);}finally{state.submitting=false;updateReferenceLoading(0);}
+  try {
+    const service = await requestGenerationService(API, useWorkbenchServiceCheck);
+    if (!service.allowed) return;
+    API = service.apiBase;
+    const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列');await refresh();}catch(error){notice(error.message,true);}finally{state.submitting=false;updateReferenceLoading(0);}
 });
 $('useReference').onclick=async()=>{if(!state.selected)return;if(state.references.length>=16){notice('参考图已满，请先移除部分参考图');return;}const image=state.selected,epoch=referenceEpoch;updateReferenceLoading(1);renderReferences();try{const response=await fetch(image.url);if(!response.ok)throw new Error('图片读取失败');if(appendReference({name:`qwen-${image.id}.png`,url:await dataUrl(await response.blob())},epoch)){$('referenceArea').scrollIntoView({block:'nearest'});notice('已加入参考图，修改画面描述后可继续编辑');}}catch(error){notice(error.message);}finally{updateReferenceLoading(-1);renderReferences();}};
 function goVideo(image) {if(embedded){parent.postMessage({type:'image-studio-video',imageId:image?.id||null},'*');}else{location.href=image?`/?image_id=${encodeURIComponent(image.id)}`:'/';}}
@@ -120,8 +130,8 @@ $('useVideo').onclick=()=>state.selected&&goVideo(state.selected);
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};
 function zoom(){if(state.selected){$('largeImage').src=state.selected.url;$('imageDialog').showModal();}}
 $('preview').onclick=zoom;$('zoom').onclick=zoom;$('closeDialog').onclick=()=>$('imageDialog').close();$('imageDialog').addEventListener('click',event=>{if(event.target===$('imageDialog'))$('imageDialog').close();});
-window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;});
+window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;useWorkbenchServiceCheck=event.data.serviceCheck===true;if(/^https?:\/\//.test(event.data.apiBase))API=event.data.apiBase;});
 document.addEventListener('click',event=>{const history=$('taskHistory');if(history.open&&!history.contains(event.target))history.open=false;});
 if(embedded)parent.postMessage({type:'image-studio-ready'},'*');
-await Promise.all([checkBackend(),refresh().catch(error=>notice(error.message))]);
+await Promise.all([checkBackend(),refresh().catch(()=>{state.connectionFailed=true;})]);
 setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent='连接中断';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');});},2500);

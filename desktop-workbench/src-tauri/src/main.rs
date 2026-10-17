@@ -514,15 +514,8 @@ fn load_live_clone_center(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let web_url = web_url();
-    let url = format!("{web_url}/clone-center/index.html?workbench={}", now_ms());
-    let Ok(url) = serde_json::to_string(&url) else {
-        return;
-    };
-    let script = format!(
-        "(() => {{ const frame = document.querySelector('.clone-center-frame'); if (frame) {{ frame.dataset.src = {url}; frame.src = {url}; }} }})();"
-    );
-    let _ = window.eval(&script);
+    // 服务恢复只同步连接状态，保留静态功能页及尚未提交的草稿。
+    let _ = window.eval("window.dispatchEvent(new Event('workbench-service-changed'));");
 }
 
 fn start_service_blocking(

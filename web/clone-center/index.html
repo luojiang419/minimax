@@ -180,7 +180,7 @@
             <label class="cloud-generation-field" hidden><span>视频比例</span><select id="cloudRatio"><option>16:9</option><option>21:9</option><option>4:3</option><option>1:1</option><option>3:4</option><option>9:16</option></select></label>
             <label class="cloud-generation-field" hidden><span>生成时长（秒）</span><input id="cloudDuration" type="number" min="4" max="30" step="1" value="5" /></label>
             <div class="local-generation-field"><span>时长</span><output id="parameterDuration">-- 秒</output></div>
-            <label class="local-generation-field"><span>采样步数</span><input id="steps" type="number" min="20" max="50" step="1" value="20" /><small>克隆模式至少 20 步，避免人物和动作失真</small></label>
+            <label class="local-generation-field"><span>采样步数</span><input id="steps" type="number" min="4" max="50" step="1" value="20" /></label>
             <label class="local-generation-field"><span>动作贴合力度</span><input id="controlStrength" type="number" min="0.5" max="2" step="0.1" value="1" /><small>提高结构约束；过高可能降低画质，仍需检查动作和切镜</small></label>
             <label class="local-generation-field"><span>Seed</span><input id="seed" inputmode="numeric" placeholder="留空随机" /></label>
             <label class="local-generation-field"><span>画质提升</span><input id="upscale" type="checkbox" checked />生成后 2× 超分</label>

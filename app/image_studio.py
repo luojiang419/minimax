@@ -213,6 +213,9 @@ class ImageStudio:
 
     def run(self, job, references):
         try:
+            job.update(phase="prompt", message="正在准备提示词")
+            self.save("jobs", job)
+            job["prompt"] = job["prompt"].strip()
             # 模型下载不持有 GPU 锁，H3 视频仍可运行；只在正式托管的本机后端补齐。
             def emit(percent, message):
                 job.update(phase="dependencies", message=message, dependency_progress=percent)
@@ -220,6 +223,8 @@ class ImageStudio:
             prepare = getattr(self.comfy, "prepare_image_models", None)
             if prepare:
                 prepare(emit)
+            job.update(phase="queued", message="等待共用 GPU 队列")
+            self.save("jobs", job)
             with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 6 * 3600):
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
                 if prepare_backend:

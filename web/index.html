@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MiniMax H3 本地生成</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=20261014-sampling-eta" />
+    <link rel="stylesheet" href="/assets/styles.css?v=20261017-background-queue" />
   </head>
   <body data-mobile-section="create">
     <main class="shell">
@@ -140,6 +140,7 @@
               <span id="generationProgressLabel" class="generation-progress-label">等待 H3 接手任务</span>
               <ol id="generationSteps" class="generation-steps">
                 <li data-progress-step="queue"><i></i><span><strong>进入队列</strong><small>安全等待执行资源</small></span></li>
+                <li data-progress-step="prompt"><i></i><span><strong>准备提示词</strong><small>按提交时的需求整理提示词</small></span></li>
                 <li data-progress-step="prepare"><i></i><span><strong>准备模型</strong><small>检查权重与生成参数</small></span></li>
                 <li data-progress-step="encode"><i></i><span><strong>理解素材</strong><small>编码画面、音频与提示词</small></span></li>
                 <li data-progress-step="sample"><i></i><span><strong>生成视频</strong><small>扩散采样并推进帧序列</small></span></li>
@@ -236,7 +237,7 @@
       </div>
     </section>
 
-    <script src="/assets/generation-eta.js?v=20261014-sampling-eta"></script>
-    <script src="/assets/app.js?v=0.4.123-clone-assistant-no-mask"></script>
+    <script src="/assets/generation-eta.js?v=20261017-background-queue"></script>
+    <script type="module" src="/assets/app.js?v=20261017-background-queue"></script>
   </body>
 </html>

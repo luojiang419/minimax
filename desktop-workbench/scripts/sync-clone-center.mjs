@@ -13,6 +13,7 @@ cpSync(source, target, { recursive: true, force: true });
 cpSync(resolve(here, '../../web/generation-eta.js'), resolve(here, '../src/generation-eta.js'));
 cpSync(resolve(here, '../../web/generation-service.js'), resolve(here, '../src/generation-service.js'));
 cpSync(resolve(here, '../../web/image-studio'), resolve(here, '../src/image-studio'), {recursive:true,force:true});
+cpSync(resolve(here, '../../web/submission-queue.js'), resolve(here, '../src/submission-queue.js'));
 // Web 页面使用 /assets 路由，桌面离线副本从相邻文件加载脚本和样式。
 const imageIndex = resolve(here, '../src/image-studio/index.html');
 writeFileSync(imageIndex, readFileSync(imageIndex, 'utf8').replaceAll('/assets/image-studio/', './'));

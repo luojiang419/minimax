@@ -12,8 +12,9 @@ class WebGenerationProgressTests(unittest.TestCase):
         cls.script = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         cls.styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
-    def test_waiting_panel_contains_six_readable_steps(self) -> None:
-        self.assertEqual(self.html.count("data-progress-step="), 6)
+    def test_waiting_panel_contains_prompt_preparation_and_generation_steps(self) -> None:
+        self.assertEqual(self.html.count("data-progress-step="), 7)
+        self.assertIn('data-progress-step="prompt"', self.html)
         for label in ("进入队列", "准备模型", "理解素材", "生成视频", "解码音画", "合成保存"):
             self.assertIn(label, self.html)
         self.assertIn('id="generationDetail"', self.html)

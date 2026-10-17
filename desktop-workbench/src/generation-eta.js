@@ -55,6 +55,7 @@
           : /参考画面编码|参考音频编码|文本与多模态编码|理解素材/.test(message) || node === 104 || node >= 101 && node <= 103 || node >= 201 && node <= 403 ? 1 : 0;
       }
       if (job.cloud && !job.sampling_timing && !['h3','alignment','upscale'].includes(job.phase)) stage = null;
+      if (job.phase === 'prompt') stage = -1;
     }
     for (const item of element.querySelectorAll('[data-pipeline-step]')) {
       const index = Number(item.dataset.pipelineStep);

@@ -92,7 +92,7 @@ function renderJobs() {
   $('jobs').replaceChildren(...state.jobs.slice(0,5).map(job=>{const item=document.createElement('button');item.type='button';item.className=`job ${job.status}`;const title=document.createElement('strong');title.textContent=`${labels[job.status]||job.status} · ${job.completed}/${job.total} 张`;const text=document.createElement('span');text.textContent=job.error||(job.status==='completed'?'图片已完成，可用于视频创作':job.message);item.append(title,text);item.onclick=()=>{state.currentJob=job.id;saveDraft();if(job.images.length)selectImage(job.images.at(-1));renderProgress(job);};return item;}));
   const current=state.jobs.find(job=>job.id===state.currentJob);if(current)renderProgress(current);
 }
-function renderProgress(job) { const active=['queued','running'].includes(job.status);$('progress').hidden=!active;$('progressText').textContent=job.message;const bar=$('sampleProgress');if(job.phase==='sampling'&&job.sample_total>0&&Number.isFinite(job.sample_step)){bar.max=job.sample_total;bar.value=job.sample_step;}else bar.removeAttribute('value'); }
+function renderProgress(job) { const stage=job.status==='completed'?3:job.phase==='sampling'?2:job.phase==='prompt'||job.phase==='queued'?0:1;document.querySelectorAll('[data-image-step]').forEach(item=>{const index=Number(item.dataset.imageStep);item.classList.toggle('is-active',job.status==='running'&&index===stage);item.classList.toggle('done',index<stage);}); const active=['queued','running'].includes(job.status);$('progress').hidden=!active;$('progressText').textContent=job.message;const bar=$('sampleProgress');if(job.phase==='sampling'&&job.sample_total>0&&Number.isFinite(job.sample_step)){bar.max=job.sample_total;bar.value=job.sample_step;}else bar.removeAttribute('value'); }
 let refreshing=false;
 async function refresh() {
   if(refreshing)return;refreshing=true;
@@ -117,12 +117,14 @@ $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
+  const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
     const service = await requestGenerationService(API, useWorkbenchServiceCheck);
     if (!service.allowed) return;
     API = service.apiBase;
-    const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),image:state.references.map(ref=>ref.url)};const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列');await refresh();}catch(error){notice(error.message,true);}finally{state.submitting=false;updateReferenceLoading(0);}
+    const job=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});state.currentJob=job.id;saveDraft();notice('图片任务已加入共用 GPU 队列，可继续添加任务');}catch(error){notice(error.message,true);}finally{state.submitting=false;updateReferenceLoading(0);}
+  refresh().catch(error=>notice(error.message));
 });
 $('useReference').onclick=async()=>{if(!state.selected)return;if(state.references.length>=16){notice('参考图已满，请先移除部分参考图');return;}const image=state.selected,epoch=referenceEpoch;updateReferenceLoading(1);renderReferences();try{const response=await fetch(image.url);if(!response.ok)throw new Error('图片读取失败');if(appendReference({name:`qwen-${image.id}.png`,url:await dataUrl(await response.blob())},epoch)){$('referenceArea').scrollIntoView({block:'nearest'});notice('已加入参考图，修改画面描述后可继续编辑');}}catch(error){notice(error.message);}finally{updateReferenceLoading(-1);renderReferences();}};
 function goVideo(image) {if(embedded){parent.postMessage({type:'image-studio-video',imageId:image?.id||null},'*');}else{location.href=image?`/?image_id=${encodeURIComponent(image.id)}`:'/';}}

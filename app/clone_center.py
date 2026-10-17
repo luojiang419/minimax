@@ -497,6 +497,11 @@ class CloneManager:
 
     def submit(self, kind, payload):
         payload = copy.deepcopy(payload)
+        if kind == "generate-prepared":
+            kind = "generate"
+            payload["prepare_prompt"] = True
+        if payload.get("prepare_prompt") and payload.get("input_mode") != "materials":
+            raise ValueError("后台提示词准备仅用于统一素材克隆")
         if kind == "preserve":
             raise ValueError("对象蒙板合成已停用，请从历史任务选择「重新生成」使用无蒙板流程")
         snapshot = None
@@ -892,6 +897,17 @@ class CloneManager:
         try:
             t = self.get(id)
             p = t["request"]
+            if t["kind"] == "generate" and p.pop("prepare_prompt", False):
+                from .clone_materials import compile_material_prompt
+
+                self.update(id, phase="prompt", percent=0, message="正在准备提示词")
+                compiled = compile_material_prompt(self, p)
+                if self.canceled(id):
+                    return
+                p.update(prompt=compiled["prompt"], optimizer=compiled["optimizer"],
+                         material_manifest=compiled["manifest"], prompt_plan=compiled.get("plan", {}))
+                self.validate_generation(p)
+                self.update(id, request=p)
             if p.get("preservation") or p.get("preservation_settings"):
                 raise ValueError("旧蒙板任务已停用，请选择「重新生成」重新编译无蒙板提示词")
             directory = self.folder(id)

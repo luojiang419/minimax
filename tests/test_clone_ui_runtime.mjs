@@ -962,113 +962,77 @@ test('统一素材重排按 ID 改写引用，删除已引用图片阻止生成'
   assert.equal(ui.elements.get('generate').disabled, true);
 });
 
-test('统一素材自动编译后提交最终提示词，原文持续留在编辑器', async () => {
+test('统一素材点击后直接提交原文快照，后台准备提示词且编辑器保留原文', async () => {
   const ui = boot({}, new Map(), true);
   await new Promise(setImmediate);
   vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6})", ui.context);
   ui.elements.get('supplement').value = '保留 <Video 1> 动作';
   ui.elements.get('supplement').oninput();
-  const requests = [];
-  ui.context.fetch = async (url, options = {}) => {
-    const body = options.body ? JSON.parse(options.body) : null;
-    if (body) requests.push({url,body});
-    const data = url.endsWith('/compile-prompt') ? {prompt:'Preserve <Video 1> motion.',optimizer:{source:'assistant',name:'测试助手'},manifest:[]}
-      : url.endsWith('/tasks/generate') ? {id:'submitted'} : {items:[],paused:false};
-    return {ok:true,json:async()=>data};
-  };
   await ui.elements.get('generate').onclick();
-  assert.equal(requests.length, 2);
-  assert.equal(requests[1].body.prompt, 'Preserve <Video 1> motion.');
-  assert.equal(requests[1].body.user_prompt, '保留 <Video 1> 动作');
+  const request = ui.posts.find(row => row.url.endsWith('/tasks/generate-prepared'));
+  assert.ok(request);
+  assert.equal(request.body.prompt, '保留 <Video 1> 动作');
+  assert.equal(request.body.user_prompt, '保留 <Video 1> 动作');
+  assert.equal(request.body.prepare_prompt, true);
+  assert.equal(ui.requests.some(url => url.endsWith('/compile-prompt')), false);
+  assert.equal(ui.elements.get('generate').disabled, false);
   assert.equal(ui.elements.get('supplement').value, '保留 <Video 1> 动作');
-  assert.match(ui.elements.get('materialOptimizerState').textContent, /测试助手/);
 });
 
 for (const engine of ['local','compshare_h3']) {
-  for (const source of ['template','assistant']) test(`${source}提示词进入${engine}生成且不携带对象蒙板`, async () => {
+  test(`统一素材${engine}提交后台快照，不在编辑页面等待助手`, async () => {
     const ui = boot({},new Map(),true);
     await new Promise(setImmediate);
-    vm.runInContext(`Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6});generationEngine='${engine}';materialCloudProtocol=true`,ui.context);
+    vm.runInContext(`Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6});generationEngine='${engine}';materialCloudProtocol=true;backgroundSubmissionProtocol=true`,ui.context);
     ui.elements.get('supplement').value = '把鸭子换成真实鸭，原字幕不动';
     ui.elements.get('supplement').oninput();
-    const requests=[];
-    ui.context.fetch=async (url,options={})=> {
-      const body=options.body?JSON.parse(options.body):null;
-      if(body) requests.push({url,body});
-      const value=url.endsWith('/compile-prompt')?{prompt:'default template <Video 1>',optimizer:{source,name:source==='assistant'?'测试助手':'默认克隆模板'},manifest:[]}
-        :url.endsWith('/tasks/generate')?{id:'submitted'}:{items:[],paused:false};
-      return {ok:true,json:async()=>value};
-    };
-    const pending=ui.elements.get('generate').onclick();
+    const pending = ui.elements.get('generate').onclick();
     await new Promise(setImmediate);
     let request;
-    if(engine==='local') request=requests.find(item=>item.url.endsWith('/tasks/generate')).body;
+    if (engine === 'local') request = ui.posts.find(row => row.url.endsWith('/tasks/generate-prepared')).body;
     else {
-      const sent=ui.parentMessages.findLast(item=>item.type==='clone-cloud-submit');
-      assert.ok(sent);
-      request=sent.request;
-      for(const listener of ui.windowListeners.message) listener({source:ui.parent,data:{type:'clone-cloud-submit-result',nonce:sent.nonce,taskId:'cloud-created'}});
+      const sent = ui.parentMessages.findLast(row => row.type === 'clone-cloud-submit');
+      request = sent.request;
+      for (const listener of ui.windowListeners.message) listener({source:ui.parent,data:{type:'clone-cloud-submit-result',nonce:sent.nonce,taskId:'prepare-cloud'}});
     }
     await pending;
-    assert.equal(request.prompt,'default template <Video 1>');
-    assert.equal(request.user_prompt,'把鸭子换成真实鸭，原字幕不动');
-    assert.equal(request.optimizer.source,source);
-    assert.equal(request.preservation,undefined);
-    assert.equal(request.preservation_settings,undefined);
-    assert.equal(ui.elements.has('configurePreservation'),false);
-    assert.equal(ui.elements.has('preserveDialog'),false);
-    assert.match(ui.elements.get('materialOptimizerState').textContent,source==='assistant'?/测试助手/:/默认克隆模板/);
-  });
-
-  test(`助手错误停止${engine}提交并保留原需求`,async()=> {
-    const ui=boot({},new Map(),true);
-    await new Promise(setImmediate);
-    vm.runInContext(`Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6});generationEngine='${engine}'`,ui.context);
-    ui.elements.get('supplement').value='原需求';
-    ui.elements.get('supplement').oninput();
-    let calls=0;
-    ui.context.fetch=async()=>{calls++;return {ok:false,json:async()=>({detail:'AI 助手暂不可用，未使用默认模板'})};};
-    await ui.elements.get('generate').onclick();
-    assert.equal(calls,1);
-    assert.equal(ui.elements.get('supplement').value,'原需求');
-    assert.match(ui.elements.get('materialOptimizerState').textContent,/编译失败/);
-    assert.match(ui.elements.get('toast').textContent,/未使用默认模板/);
-    assert.equal(ui.parentMessages.some(item=>item.type==='clone-cloud-submit'),false);
+    assert.equal(request.prompt, '把鸭子换成真实鸭，原字幕不动');
+    assert.equal(request.prepare_prompt, true);
+    assert.equal(request.preservation, undefined);
+    assert.equal(request.preservation_settings, undefined);
+    assert.equal(ui.elements.get('generate').disabled, false);
+    assert.equal(ui.requests.some(url => url.endsWith('/compile-prompt')), false);
   });
 }
 
-test('优化期间编辑需求拒绝旧结果，不提交或覆盖当前草稿', async () => {
+test('提交期间的新编辑保留，已提交请求保留点击时的旧需求', async () => {
   const ui = boot({}, new Map(), true);
   await new Promise(setImmediate);
   vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6})", ui.context);
   ui.elements.get('supplement').value = '旧需求';
   ui.elements.get('supplement').oninput();
-  let finish;
-  let calls = 0;
-  ui.context.fetch = () => { calls++; return new Promise(resolve => { finish = resolve; }); };
+  let finish, submitted;
+  ui.context.fetch = (url, options = {}) => {
+    if (!options.body) return Promise.resolve({ok:true,json:async()=>({items:[],paused:false})});
+    submitted = JSON.parse(options.body);
+    return new Promise(resolve => { finish = resolve; });
+  };
   const pending = ui.elements.get('generate').onclick();
   await new Promise(setImmediate);
   ui.elements.get('supplement').value = '新的需求';
   ui.elements.get('supplement').oninput();
-  finish({ok:true,json:async()=>({prompt:'旧结果',optimizer:{source:'passthrough'}})});
+  finish({ok:true,json:async()=>({id:'submitted'})});
   await pending;
-  assert.equal(calls, 1);
+  assert.equal(submitted.prompt, '旧需求');
   assert.equal(ui.elements.get('supplement').value, '新的需求');
-  assert.match(ui.elements.get('toast').textContent, /已变化/);
+  assert.equal(ui.elements.get('generate').disabled, false);
 });
 
-test('旧服务原文直通不能冒充新模板或助手优化结果提交',async()=> {
-  const ui=boot({},new Map(),true);
+test('旧桥接不支持后台编译时拒绝提交原文，避免静默改变克隆语义', async () => {
+  const ui = boot({},new Map(),true);
   await new Promise(setImmediate);
-  vm.runInContext("Object.assign(state,{sourceId:'source',url:'source.mp4',duration:6,start:0,end:6})",ui.context);
-  ui.elements.get('supplement').value='原需求';
-  ui.elements.get('supplement').oninput();
-  let calls=0;
-  ui.context.fetch=async()=>{calls++;return {ok:true,json:async()=>({prompt:'原需求',optimizer:{source:'passthrough'}})};};
-  await ui.elements.get('generate').onclick();
-  assert.equal(calls,1);
-  assert.match(ui.elements.get('toast').textContent,/版本不兼容/);
-  assert.equal(ui.elements.get('supplement').value,'原需求');
+  await assert.rejects(vm.runInContext("submitCloudClone({prepare_prompt:true,prompt:'原需求'})",ui.context), /请更新工作台/);
+  assert.equal(ui.parentMessages.some(row => row.type === 'clone-cloud-submit'), false);
 });
 
 test('新协议无人物字段，旧安装版桥接保持统一素材顺序与手动提示词', async () => {

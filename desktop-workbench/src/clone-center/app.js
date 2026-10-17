@@ -52,6 +52,7 @@ const isCloudEngine = () => generationEngine === 'compshare_h3' || generationEng
 let cloudReferenceType = 'source';
 let cloudJobs = [];
 let materialCloudProtocol = false;
+let backgroundSubmissionProtocol = false;
 let upscaleStates = new Map();
 const cloudPending = new Map();
 const upscalePending = new Map();
@@ -76,6 +77,7 @@ window.addEventListener('message', event => {
   if (data.type === 'cloud-h3-state') {
     useWorkbenchServiceCheck = data.serviceCheck === true;
     materialCloudProtocol = data.materialInput === 'v1';
+    backgroundSubmissionProtocol = data.backgroundSubmission === 'v1';
     if (data.assistantRevision !== undefined && state.assistantRevision !== data.assistantRevision) {
       state.assistantRevision = data.assistantRevision;
       state.compiledMaterialDraft = null;
@@ -102,6 +104,10 @@ window.addEventListener('message', event => {
     badge.hidden = !data.visible;
     if (typeof data.label === 'string') badge.textContent = data.label;
   }
+  if (data.type === 'clone-submission-complete' && state.selectedJobId === data.pendingId) {
+    state.selectedJobId = data.taskId;
+    poll().catch(error => toast(error.message));
+  }
   if (data.type === 'clone-cloud-submit-result') {
     const pending = cloudPending.get(data.nonce);
     if (!pending) return;
@@ -122,6 +128,8 @@ window.addEventListener('message', event => {
   }
 });
 function submitCloudClone(request) {
+  if (request.prepare_prompt && !backgroundSubmissionProtocol)
+    return Promise.reject(new Error('请更新工作台以使用后台提示词队列；任务尚未提交'));
   return new Promise((resolve,reject) => {
     const nonce = crypto.randomUUID();
     cloudPending.set(nonce,{resolve,reject});
@@ -323,6 +331,10 @@ function progress(title, detail, value, job = null) {
   $("progressDetail").textContent = detail;
   $("percent").textContent = `${Math.round(percent)}%`;
   $("progress").value = percent;
+  if (job?.status === 'queued' || job?.phase === 'prompt') {
+    $('percent').textContent = job.status === 'queued' ? '排队中' : '准备中';
+    $('progress').removeAttribute('value');
+  }
   const timing = job?.sampling_timing;
   if (timing?.stage === 'sample' && timing.total_steps > 0) {
     $('percent').textContent = `${Math.round(100 * timing.completed_steps / timing.total_steps)}%`;
@@ -1498,7 +1510,7 @@ function showResultInPreview(job, videoPath = job.result.video) {
   depthVideo.hidden = true;
   $("videoEmpty").hidden = true;
   $("videoLabel").hidden = false;
-  $("videoLabel").textContent = `复刻 ${job.id.slice(0, 6)} · ${job.result_check && job.result_check.status !== 'passed' ? '候选片 · 替换核验未通过' : '生成结果'}`;
+  $("videoLabel").textContent = `复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)} · ${job.result_check && job.result_check.status !== 'passed' ? '候选片 · 替换核验未通过' : '生成结果'}`;
   $("resultTab").hidden = false;
   $("sourceTab").classList.remove("active");
   $("depthTab").classList.remove("active");
@@ -1620,7 +1632,7 @@ function openVideoCompare(job) {
     : `${API}/api/clone/tasks/${encodeURIComponent(job.id)}/source`;
   compareSource.muted = true;
   setCompareVariant('upscaled');
-  $("videoCompareTitle").textContent = `复刻 ${job.id.slice(0, 6)} · ${job.request.source_name || "参考视频"}`;
+  $("videoCompareTitle").textContent = `复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)} · ${job.request.source_name || "参考视频"}`;
   compareSeek.value = 0;
   $("videoCompareWipe").value = 50;
   applyCompareWipe();
@@ -1768,40 +1780,6 @@ function payload() {
   return request;
 }
 let submittingGeneration = false;
-function confirmCloudPlan(plan) {
-  const dialog = $('cloudPlanDialog');
-  const rows = $('cloudPlanBindings');
-  rows.replaceChildren();
-  for (const binding of plan.bindings || []) {
-    const row = document.createElement('div');
-    const tag = document.createElement('strong');
-    const role = document.createElement('span');
-    tag.textContent = binding.tag;
-    role.textContent = binding.role;
-    row.append(tag, role);
-    rows.append(row);
-  }
-  const usage = plan.qwen_context || {};
-  const contextLine = $('cloudPlanContext');
-  contextLine.hidden = !Number.isFinite(Number(usage.total_tokens)) || !Number.isFinite(Number(usage.limit));
-  if (!contextLine.hidden) {
-    const attempts = Array.isArray(usage.attempted_limits) ? usage.attempted_limits : [usage.limit];
-    contextLine.textContent = `Qwen 上下文：使用 ${usage.total_tokens} / ${usage.limit} tokens（输入 ${usage.prompt_tokens ?? '—'}、输出 ${usage.completion_tokens ?? '—'}）${attempts.length > 1 ? ` · 自动扩容 ${attempts.join(' → ')}` : ''}`;
-  }
-  return new Promise(resolve => {
-    const finish = confirmed => {
-      dialog.removeEventListener('close', onClose);
-      if (dialog.open) dialog.close();
-      resolve(confirmed);
-    };
-    const onClose = () => finish(false);
-    $('cloudPlanConfirm').onclick = () => finish(true);
-    $('cloudPlanCancel').onclick = () => finish(false);
-    $('cloudPlanCancelTop').onclick = () => finish(false);
-    dialog.addEventListener('close', onClose);
-    dialog.showModal();
-  });
-}
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
   if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
@@ -1810,37 +1788,28 @@ $("generate").onclick = async () => {
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
   const editingJobId = state.editingJobId;
-  let p;
-  let submittedDraft;
+  const engine = generationEngine;
+  const materialInput = state.materialWorkflow;
+  let p, submittedDraft;
   try {
+    p = payload();
+    submittedDraft = JSON.stringify(p);
     const service = await requestGenerationService(API, useWorkbenchServiceCheck);
     if (!service.allowed) return;
     API = service.apiBase;
-    p = payload();
-    submittedDraft = JSON.stringify(p);
-    if (state.materialWorkflow) {
-      const compiled = await compileMaterialDraft();
-      p = {...p,prompt:compiled.prompt,optimizer:compiled.optimizer,material_manifest:compiled.manifest,prompt_plan:compiled.plan};
-    }
+    if (materialInput) p.prepare_prompt = true;
     let task;
-    if (generationEngine === 'local') task = await post('/tasks/generate', p);
+    if (engine === 'local') task = await post(materialInput ? '/tasks/generate-prepared' : '/tasks/generate', p);
     else {
-      p.manual_prompt = state.materialWorkflow;
-      p.auto_prompt = !state.materialWorkflow;
-      p.duration = state.end - state.start;
-      if (cloudDepthSelected()) {
-        $('generate').textContent = 'Qwen正在规划引用…';
-        const draftKey = JSON.stringify(payload());
-        const plan = await post('/cloud-plan', p);
-        if (!await confirmCloudPlan(plan)) return;
-        if (draftKey !== JSON.stringify(payload()))
-          throw Error('素材或说明已变化，请重新规划引用');
-        p.cloud_plan = plan;
-      }
+      p.manual_prompt = materialInput;
+      p.auto_prompt = !materialInput;
+      p.duration = p.end - p.start;
       task = await submitCloudClone(p);
     }
     state.selectedJobId = task.id;
     state.generationSelectionExplicit = true;
+    const submittedJob = generationJobs().find(job => job.id === task.id) || task;
+    if (['queued', 'running'].includes(submittedJob.status)) showRunningJob(submittedJob);
     toast(editingJobId ? "重新生成任务已提交" : "复刻任务已提交，可继续添加任务");
     if (sourceToken === state.sourceToken && editingJobId === state.editingJobId)
       state.editingJobId = null;
@@ -1850,7 +1819,7 @@ $("generate").onclick = async () => {
       $("supplementTarget").value = "all";
     }
     update();
-    await poll();
+    poll().catch(error => toast(error.message));
   } catch (e) {
     toast(e.message);
   } finally {
@@ -1861,6 +1830,9 @@ $("generate").onclick = async () => {
 let queueLayoutSignature = "";
 const queueCards = new Map();
 function generationPhaseLabel(job) {
+  if (job.status === 'queued') return '任务排队中';
+  if (job.phase === 'prompt') return '准备提示词';
+  if (job.phase === 'submitting') return '提交生成';
   if (job.phase === 'verify') return '替换效果核验';
   if (job.phase === 'h3' && job.sampling_timing?.stage === 'decode') return '正在解码音画';
   if (job.phase === 'h3' && job.sampling_timing?.stage === 'save') return '正在合成保存';
@@ -1936,7 +1908,7 @@ function renderQueue() {
     if (completed) {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-label", `播放复刻 ${job.id.slice(0, 6)}，双击打开视频对比`);
+      card.setAttribute("aria-label", `播放复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)}，双击打开视频对比`);
       card.addEventListener("click", (event) => {
         if (!event.target.closest("button")) showResultInPreview(job);
       });
@@ -1953,14 +1925,14 @@ function renderQueue() {
       card.classList.add("can-preview");
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-label", `查看复刻 ${job.id.slice(0, 6)} 的处理进度`);
+      card.setAttribute("aria-label", `查看复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)} 的处理进度`);
       card.addEventListener("click", (event) => {
-        if (!event.target.closest("button")) showRunningJob(state.jobs.find((item) => item.id === job.id) || job);
+        if (!event.target.closest("button")) showRunningJob(generationJobs().find((item) => item.id === job.id) || job);
       });
       card.addEventListener("keydown", (event) => {
         if (event.target === card && ["Enter", " "].includes(event.key)) {
           event.preventDefault();
-          showRunningJob(state.jobs.find((item) => item.id === job.id) || job);
+          showRunningJob(generationJobs().find((item) => item.id === job.id) || job);
         }
       });
     }
@@ -1978,7 +1950,7 @@ function renderQueue() {
     copy.className = "jobcopy";
     const title = document.createElement("strong");
     title.className = "job-title";
-    title.textContent = `复刻 ${job.id.slice(0, 6)}`;
+    title.textContent = `复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)}`;
     const request = job.request || {};
     const meta = document.createElement("div");
     meta.className = "job-meta";
@@ -2031,7 +2003,7 @@ function renderQueue() {
     action.type = "button";
     action.textContent = "⋯";
     action.title = "任务菜单";
-    action.setAttribute("aria-label", `打开复刻 ${job.id.slice(0, 6)} 的菜单`);
+    action.setAttribute("aria-label", `打开复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)} 的菜单`);
     action.setAttribute("aria-haspopup", "menu");
     action.setAttribute("aria-expanded", "false");
     action.addEventListener("click", (event) => {

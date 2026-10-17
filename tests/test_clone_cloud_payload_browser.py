@@ -23,7 +23,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/demo-runtime.js"):
             script = (ROOT / "desktop-workbench/src/demo-runtime.js").read_text(encoding="utf-8")
-            script += "\nwindow.__cloneSubmit=submitCloneCloud; window.__cloneRuntime=runtime;\n"
+            script += "\nwindow.__cloneSubmit=request=>submitCloneCloud(request,{apiBase:API,engine:runtime.settings?.generation_engine,ownerId:null,referenceType:runtime.settings?.cloud_clone_reference_type || 'source'},{submitting:async()=>{}}); window.__cloneRuntime=runtime;\n"
             data = script.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript; charset=utf-8")

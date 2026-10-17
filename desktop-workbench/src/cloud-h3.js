@@ -126,7 +126,7 @@ export function removeCloudTask(id) {
 }
 
 export function cloudTaskNeedsRefresh(task) {
-  return !['failed', 'canceled', 'cancelled'].includes(task.status) &&
+  return !['failed', 'error', 'canceled', 'cancelled'].includes(task.status) &&
     (task.status !== 'done' || !task.output || !task.localPath);
 }
 

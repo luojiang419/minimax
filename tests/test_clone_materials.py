@@ -3,6 +3,8 @@
 import copy
 import json
 import shutil
+import threading
+import time
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -42,6 +44,59 @@ def material_case(tmp_path):
         yield manager, request
     finally:
         manager.executor.shutdown(wait=True, cancel_futures=True)
+
+
+def test_prepared_submission_is_immediate_cancelable_and_failure_isolated(material_case):
+    manager, request = material_case
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+
+    def compile_prompt(_manager, payload):
+        calls.append(payload['user_prompt'])
+        if len(calls) == 1:
+            entered.set()
+            assert release.wait(5)
+            return {'prompt': payload['prompt'], 'optimizer': {'source': 'template'}, 'manifest': []}
+        raise ValueError('第二项助手失败')
+
+    with patch('app.clone_materials.compile_material_prompt', side_effect=compile_prompt), \
+         patch.object(manager, 'trim_reference_clip') as trim:
+        try:
+            first = manager.submit('generate-prepared', request)
+            assert entered.wait(3)
+            assert manager.get(first['id'])['phase'] == 'prompt'
+            second = manager.submit('generate-prepared', {**request, 'prompt': '第二项需求'})
+            assert manager.get(second['id'])['status'] == 'queued'
+            request['prompt'] = '第三项尚未提交的草稿'
+            manager.cancel(first['id'])
+        finally:
+            release.set()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and manager.get(second['id'])['status'] != 'error':
+            time.sleep(.01)
+        assert manager.get(first['id'])['status'] == 'canceled'
+        assert manager.get(second['id'])['error'] == '第二项助手失败'
+        assert calls == [first['request']['user_prompt'], '第二项需求']
+        trim.assert_not_called()
+
+
+def test_prepared_worker_persists_final_prompt_before_generation(material_case):
+    manager, request = material_case
+    compiled = {"prompt": "Apply <Picture 1> colors and <Picture 2> cup to <Video 1>.",
+                "optimizer": {"source": "assistant"}, "manifest": [], "plan": {"test": True}}
+    with patch('app.clone_materials.compile_material_prompt', return_value=compiled), \
+         patch.object(manager, 'trim_reference_clip', side_effect=RuntimeError('已到达生成准备边界')):
+        job = manager.submit('generate-prepared', request)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and manager.get(job['id'])['status'] != 'error':
+            time.sleep(.01)
+        result = manager.get(job['id'])
+    assert result['error'] == '已到达生成准备边界'
+    assert result['request']['prompt'] == compiled['prompt']
+    assert result['request']['user_prompt'] == request['prompt']
+    assert result['request']['prompt_plan'] == compiled['plan']
+    assert result['request']['reference_images'] == request['reference_images']
+    assert 'prepare_prompt' not in result['request']
 
 
 def test_only_unconfigured_assistant_uses_neutral_template_without_decoding(material_case):

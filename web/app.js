@@ -1,3 +1,4 @@
+import { SubmissionQueue } from './submission-queue.js';
 const statusText = document.querySelector("#statusText");
 const jobText = document.querySelector("#jobText");
 const promptInput = document.querySelector("#prompt");
@@ -109,12 +110,15 @@ const RESOURCE_REFRESH_MS = 1000;
 const ALL_VIDEOS_PAGE_SIZE = 100;
 const GENERATION_STAGES = [
   { id: "queue", title: "进入队列", next: "准备模型与生成参数" },
+  { id: "prompt", title: "准备提示词", next: "准备模型与生成参数" },
   { id: "prepare", title: "准备模型", next: "理解参考素材与提示词" },
   { id: "encode", title: "理解素材", next: "开始扩散采样生成视频" },
   { id: "sample", title: "生成视频", next: "解码生成的画面与音频" },
   { id: "decode", title: "解码音画", next: "合成并保存最终视频" },
   { id: "save", title: "合成保存", next: "完成后自动显示视频" },
 ];
+function generationStageIndex(data, index) { return data.phase === 'prompt' ? 1 : index > 0 ? index + 1 : 0; }
+function generationStage(data, index) { return GENERATION_STAGES[generationStageIndex(data, index)]; }
 const WAIT_HINTS = [
   "正在等待 H3 接手任务，页面保持打开即可。",
   "低显存模式会分段加载模型，任务开始后会显示生成耗时。",
@@ -152,94 +156,50 @@ async function refreshStatus() {
   }
 }
 
+const submissionQueue = new SubmissionQueue('web-video', async (draft, context) => {
+  const compiled = await compileCurrentPrompt(draft);
+  context.check();
+  const body = new FormData();
+  for (const key of ['mode','resolution','duration','steps','seed']) body.append(key, draft[key]);
+  body.append('prompt', compiled.prompt);
+  body.append('user_brief', draft.brief);
+  body.append('prompt_plan', JSON.stringify(compiled.plan || {}));
+  for (const asset of draft.manifest) body.append(draft.mode === 'references'
+    ? {Picture:'reference_images',Video:'reference_videos',Audio:'reference_audios'}[asset.kind] : asset.role, asset.file);
+  await context.submitting();
+  const response = await fetch('/api/generate-upload', {method:'POST', body});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || '提交失败');
+  return data;
+}, () => {
+  const job = submissionQueue.rows().find(row => row.id === followedJobId);
+  if (job) {
+    if (['queued','running'].includes(job.status)) showWaitingState(job);
+    else showOutputMessage(job.error || job.message, '任务已保留，其他排队任务会继续执行。');
+  }
+  loadWorks({force:true});
+}, (pending, job) => {
+  if (followedJobId === pending.id) { followedJobId = job.id; showWaitingState(job); }
+  startJobPolling(job.id);
+});
 async function startGenerate() {
   if (submitInFlight) return;
-  if (activeMode === "references" && !selectedReferenceAssets().length) {
-    setMode("keyframes");
-    setPromptOptimizeState("未检测到多参考素材，已切换为首尾帧模式", "working");
-  }
-  const submitToken = ++latestSubmitToken;
+  if (activeMode === 'references' && !selectedReferenceAssets().length) setMode('keyframes');
   const validationError = validateBeforeSubmit();
-  if (validationError) {
-    jobText.textContent = validationError;
-    setPromptOptimizeState(validationError, "error");
-    showOutputMessage(validationError, "请补齐必填内容后再提交。");
-    stopTimer();
-    return;
-  }
-  submitInFlight = true;
-  generateButton.disabled = true;
-  const originalButtonText = generateButton.textContent;
+  if (validationError) { jobText.textContent = validationError; return; }
+  const draft = {brief:promptInput.value, mode:activeMode, resolution:resolutionInput.value,
+    duration:durationInput.value, steps:stepsInput.value, seed:seedInput.value.trim(),
+    manifest:promptAssetManifest(), fingerprint:promptCompileFingerprint()};
+  submitInFlight = true; generateButton.disabled = true;
   try {
-    generateButton.textContent = "正在准备提示词…";
-    setPromptOptimizeState("正在整理提示词和素材…", "working");
-    const compiled = await compileCurrentPrompt();
-    if (submitToken !== latestSubmitToken) return;
-    const optimizerLabel = compiled.optimizer?.source === "assistant"
-      ? `AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}`
-      : "现有 H3 提示词";
-    setPromptOptimizeState(compiled.optimizer?.source === "passthrough" ? (compiled.optimizer.warning || "未启用 AI 助手，直接使用原始提示词") : compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
-
-    if (compiled.fingerprint !== promptCompileFingerprint()) {
-      throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
-    }
-
-    activeWorkOutput = "";
-    updateActiveWorkCard();
-    setMobileSection("output");
-    generateButton.textContent = "正在提交…";
-    jobText.textContent = "正在提交新任务...";
-    showWaitingState({ status: "queued", message: "提示词已优化，正在提交生成任务" });
-    stopTimer(false);
-    timerText.textContent = "等待生成中";
-
-    const body = new FormData();
-    body.append("mode", activeMode);
-    body.append("prompt", compiled.prompt);
-    body.append("user_brief", promptInput.value);
-    body.append("prompt_plan", JSON.stringify(compiled.plan || {}));
-    body.append("resolution", resolutionInput.value);
-    body.append("duration", durationInput.value);
-    body.append("steps", stepsInput.value);
-    body.append("seed", seedInput.value.trim());
-    if (activeMode === "references") {
-      referenceSlots.forEach((slot) => {
-        if (slot.file) body.append("reference_images", slot.file);
-      });
-      referenceVideoSlots.forEach((slot) => {
-        if (slot.file) body.append("reference_videos", slot.file);
-      });
-      referenceAudioSlots.forEach((slot) => {
-        if (slot.file) body.append("reference_audios", slot.file);
-      });
-    } else {
-      if (firstFrameInput.files[0]) body.append("first_frame", firstFrameInput.files[0]);
-      if (lastFrameInput.files[0]) body.append("last_frame", lastFrameInput.files[0]);
-    }
-
-    const res = await fetch("/api/generate-upload", { method: "POST", body });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "提交失败");
-    if (submitToken === latestSubmitToken) {
-      followedJobId = data.id;
-      setPromptOptimizeState("H3 提示词已优化，任务已进入生成队列", "success");
-      updateJobTimer(data);
-      showWaitingState(data);
-    }
-    loadWorks({ force: true });
-    startJobPolling(data.id);
-  } catch (err) {
-    if (submitToken === latestSubmitToken) {
-      jobText.textContent = err.message;
-      setPromptOptimizeState(`自动优化/提交失败：${err.message}`, "error");
-      showOutputMessage(`任务未提交：${err.message}`, "原始提示词和素材均已保留，请按提示修正后重试。");
-      stopTimer();
-    }
-  } finally {
-    submitInFlight = false;
-    generateButton.disabled = false;
-    generateButton.textContent = originalButtonText;
-  }
+    const job = await submissionQueue.add(draft, {mode:draft.mode, prompt:draft.brief, user_brief:draft.brief,
+      resolution:draft.resolution, duration:Number(draft.duration), steps:Number(draft.steps)});
+    followedJobId = job.id;
+    activeWorkOutput = ''; updateActiveWorkCard(); setMobileSection('output');
+    stopTimer(false); showWaitingState(job);
+    setPromptOptimizeState('任务已加入队列，可继续添加任务', 'success');
+  } catch (error) { showOutputMessage(error.message, '任务未提交，请重试。'); }
+  finally { submitInFlight = false; generateButton.disabled = false; }
 }
 
 function setPromptOptimizeState(message, state = "") {
@@ -413,27 +373,26 @@ async function mediaDuration(file, tag) {
   }
 }
 
-async function compileCurrentPrompt() {
-  const fingerprint = promptCompileFingerprint();
+async function compileCurrentPrompt(draft) {
+  const fingerprint = draft.fingerprint;
   const statusResponse = await fetch("/api/prompt-optimizer/status", { cache: "no-store" });
   const status = await statusResponse.json();
   if (!statusResponse.ok) throw new Error(status.detail || "读取 AI 助手配置失败");
-  if (fingerprint !== promptCompileFingerprint()) throw new Error("读取配置期间需求或素材已变化，请重新点击开始生成");
-  const raw = promptInput.value.trim();
-  const manifest = promptAssetManifest();
+  const raw = draft.brief.trim();
+  const manifest = draft.manifest;
   if (!status.enabled) {
     if (!raw) throw new Error("未配置 AI 助手，请填写生成提示词");
-    if (Array.from(promptInput.value).length > 7000) throw new Error("提示词超过 7000 字符");
+    if (Array.from(draft.brief).length > 7000) throw new Error("提示词超过 7000 字符");
     normalizePromptReferences(raw, manifest);
-    compiledPromptCache = { fingerprint, prompt: promptInput.value, plan: {}, optimizer: { source: "passthrough", name: "原始提示词" } };
-    compiledPromptInput.value = promptInput.value;
+    compiledPromptCache = { fingerprint, prompt: draft.brief, plan: {}, optimizer: { source: "passthrough", name: "原始提示词" } };
+    if (fingerprint === promptCompileFingerprint()) compiledPromptInput.value = draft.brief;
     return { ...compiledPromptCache, reused: false };
   }
   if (compiledPromptCache.optimizer?.source !== "passthrough" && compiledPromptCache.fingerprint === fingerprint && compiledPromptCache.prompt) return { ...compiledPromptCache, reused: false };
   if (isH3Prompt(raw)) {
-    const prompt = validateCompiledPrompt(raw, activeMode, Number(durationInput.value), manifest);
+    const prompt = validateCompiledPrompt(raw, draft.mode, Number(draft.duration), manifest);
     compiledPromptCache = { fingerprint, prompt, plan: {}, optimizer: { source: "direct", name: "现有 H3 提示词" } };
-    compiledPromptInput.value = prompt;
+    if (fingerprint === promptCompileFingerprint()) compiledPromptInput.value = prompt;
     return { ...compiledPromptCache, reused: true };
   }
   if (!raw && !manifest.some((asset) => asset.kind === "Picture" || asset.kind === "Video")) throw new Error("智能创作至少需要一张图片或视频");
@@ -445,12 +404,11 @@ async function compileCurrentPrompt() {
   const audioAssets = manifest.filter((asset) => asset.kind === "Audio");
   const audioDurations = await Promise.all(audioAssets.map((asset) => mediaDuration(asset.file, "audio")));
   audioAssets.forEach((asset, index) => { durations[asset.id] = audioDurations[index]; });
-  if (fingerprint !== promptCompileFingerprint()) throw new Error("解析素材期间需求或设置已变化，请重新点击开始生成");
   const payload = {
     prompt: normalizedPrompt,
-    mode: activeMode,
-    duration: Number(durationInput.value),
-    assets: `目标画幅与分辨率：${resolutionInput.value}\n${manifest.map((asset) => `${asset.tag} (${asset.role || asset.kind})：${asset.name}${durations[asset.id] ? `，${durations[asset.id].toFixed(2)} 秒` : ""}`).join("\n")}`,
+    mode: draft.mode,
+    duration: Number(draft.duration),
+    assets: `目标画幅与分辨率：${draft.resolution}\n${manifest.map((asset) => `${asset.tag} (${asset.role || asset.kind})：${asset.name}${durations[asset.id] ? `，${durations[asset.id].toFixed(2)} 秒` : ""}`).join("\n")}`,
     images,
     videoFrames: videoResults.flatMap((result) => result.frames),
     manifest: manifest.map(({ file, ...asset }) => ({ ...asset, duration: durations[asset.id] || null })),
@@ -458,15 +416,14 @@ async function compileCurrentPrompt() {
   const response = await fetch("/api/optimize-prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.detail || "自动优化提示词失败");
-  if (fingerprint !== promptCompileFingerprint()) throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
-  const prompt = result.optimizer?.source === "passthrough" ? result.prompt : validateCompiledPrompt(result.prompt, activeMode, Number(durationInput.value), manifest);
+  const prompt = result.optimizer?.source === "passthrough" ? result.prompt : validateCompiledPrompt(result.prompt, draft.mode, Number(draft.duration), manifest);
   compiledPromptCache = {
     fingerprint,
     prompt,
     plan: result.plan && typeof result.plan === "object" ? result.plan : {},
     optimizer: result.optimizer && typeof result.optimizer === "object" ? result.optimizer : null,
   };
-  compiledPromptInput.value = prompt;
+  if (fingerprint === promptCompileFingerprint()) compiledPromptInput.value = prompt;
   return { ...compiledPromptCache, reused: false };
 }
 
@@ -606,6 +563,7 @@ function generationNodeInfo(node) {
 }
 
 function classifyGenerationStage(data) {
+  if (data.phase === "prompt") return {index: 0, detail: "正在准备提示词，可继续添加任务"};
   if (data.status === "queued") {
     const ahead = Number(data.jobs_ahead) || 0;
     return { index: 0, detail: ahead > 0 ? `任务已安全排队，前方还有 ${ahead} 个任务` : "任务已进入队列，等待 GPU 执行资源" };
@@ -645,17 +603,17 @@ function renderGenerationProgress(data) {
   generationEtaJob = data;
   globalThis.GenerationEta.render(document.querySelector('#generationEta'), data);
   const state = classifyGenerationStage(data);
-  const stage = GENERATION_STAGES[state.index];
+  const stage = generationStage(data, state.index);
   const runText = formatSeconds(data.run_seconds);
   const jobsAhead = Number(data.jobs_ahead) || 0;
-  generationPhaseText.textContent = `步骤 ${state.index + 1} / ${GENERATION_STAGES.length} · ${stage.title}`;
+  generationPhaseText.textContent = `步骤 ${generationStageIndex(data, state.index) + 1} / ${GENERATION_STAGES.length} · ${stage.title}`;
   generationPhaseTime.textContent = data.status === "queued"
     ? jobsAhead > 0 ? `前方 ${jobsAhead} 个` : "即将开始"
     : runText ? `已运行 ${runText}` : "刚刚开始";
 
   generationSteps.querySelectorAll("[data-progress-step]").forEach((element, index) => {
-    element.classList.toggle("is-done", index < state.index);
-    element.classList.toggle("is-active", index === state.index);
+    element.classList.toggle("is-done", index < generationStageIndex(data, state.index));
+    element.classList.toggle("is-active", index === generationStageIndex(data, state.index));
   });
 
   const progress = actualGenerationProgress(data, state.index);
@@ -711,8 +669,8 @@ function getStageStatus(data, generationState = classifyGenerationStage(data)) {
   const runText = formatSeconds(data.run_seconds);
   if (data.warning?.message) return data.warning.message;
   if (data.status === "running") return runText
-    ? `${GENERATION_STAGES[generationState.index].title} · 已运行 ${runText}`
-    : GENERATION_STAGES[generationState.index].title;
+    ? `${generationStage(data, generationState.index).title} · 已运行 ${runText}`
+    : generationStage(data, generationState.index).title;
   if (Number(data.jobs_ahead) > 0) {
     return `等待生成中，前方还有 ${Number(data.jobs_ahead)} 个任务`;
   }
@@ -1451,8 +1409,8 @@ async function loadWorks(options = {}) {
     if (!jobsRes.ok) throw new Error(jobsData.detail || "任务读取失败");
     if (!worksRes.ok) throw new Error(worksData.detail || "作品读取失败");
     const items = worksData.items || [];
-    const activeItems = jobsData.items || [];
-    updateWorksSummary(activeItems.length, worksData.total);
+    const activeItems = [...submissionQueue.rows(), ...(jobsData.items || [])];
+    updateWorksSummary(activeItems.filter(item => ['queued','running'].includes(item.status)).length, worksData.total);
     const nextSignature = createWorksRenderSignature(items, activeItems);
     if (!options.force && nextSignature === worksRenderSignature) {
       updateActiveJobCards(activeItems);
@@ -1838,6 +1796,7 @@ function loadMoreAllVideosNearBottom() {
 }
 
 function formatActiveJobQueueText(item) {
+  if (item.pendingSubmission) return item.error || item.message;
   const runText = formatSeconds(item.run_seconds);
   return item.status === "running"
     ? runText
@@ -1858,7 +1817,7 @@ function renderActiveJobCard(item) {
     ? `<div class="work-meta" data-active-warning>${escapeHtml(item.warning.message)}</div>`
     : "";
   const progressState = classifyGenerationStage(item);
-  const stage = GENERATION_STAGES[progressState.index];
+  const stage = generationStage(item, progressState.index);
   const progressValue = actualGenerationProgress(item, progressState.index);
   return `
     <article class="work-card work-card-active" data-active-job-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}" aria-label="正在生成的任务">
@@ -1868,10 +1827,11 @@ function renderActiveJobCard(item) {
       </div>
       <div class="work-body">
         <div class="work-meta" data-active-queue-text>${escapeHtml(queueText)}</div>
-        <div class="work-stage-row"><strong data-active-stage>${escapeHtml(`步骤 ${progressState.index + 1}/6 · ${stage.title}`)}</strong><span data-active-progress>${progressValue ? `${progressValue}%` : "处理中"}</span></div>
+        <div class="work-stage-row"><strong data-active-stage>${escapeHtml(`步骤 ${generationStageIndex(item, progressState.index) + 1}/${GENERATION_STAGES.length} · ${stage.title}`)}</strong><span data-active-progress>${progressValue ? `${progressValue}%` : "处理中"}</span></div>
         <div class="work-stage-track"><i data-active-progress-bar style="width:${progressValue}%"></i></div>
         <div class="work-meta" data-active-detail>${escapeHtml(progressState.detail)}</div>
         ${warningMarkup}
+        ${item.pendingSubmission && ['queued','running'].includes(item.status) ? `<button type="button" data-cancel-submission="${escapeHtml(item.id)}">取消任务</button>` : ''}
         <div class="work-meta">${escapeHtml(modeLabel)} · ${escapeHtml(item.resolution)} · ${escapeHtml(String(item.steps))} steps</div>
         <div class="work-prompt">${escapeHtml(item.user_brief || item.prompt)}</div>
         <div class="work-meta">提交于 ${escapeHtml(when)}</div>
@@ -1890,7 +1850,7 @@ function updateActiveJobCards(activeItems) {
     const state = classifyGenerationStage(item);
     const progressValue = actualGenerationProgress(item, state.index);
     const stage = card?.querySelector("[data-active-stage]");
-    if (stage) stage.textContent = `步骤 ${state.index + 1}/6 · ${GENERATION_STAGES[state.index].title}`;
+    if (stage) stage.textContent = `步骤 ${generationStageIndex(item, state.index) + 1}/${GENERATION_STAGES.length} · ${generationStage(item, state.index).title}`;
     const progressText = card?.querySelector("[data-active-progress]");
     if (progressText) progressText.textContent = progressValue ? `${progressValue}%` : "处理中";
     const progressBar = card?.querySelector("[data-active-progress-bar]");
@@ -2423,3 +2383,17 @@ async function restoreImageStudioReference() {
 loadConfig().then(async () => { await restoreImageStudioReference(); return refreshStatus(); });
 startWorksPolling();
 startResourcePolling();
+
+works.addEventListener('click', event => {
+  const cancel = event.target.closest('[data-cancel-submission]');
+  if (cancel) { submissionQueue.cancel(cancel.dataset.cancelSubmission).catch(error => alert(error.message)); return; }
+  const card = event.target.closest('[data-active-job-id]');
+  if (!card) return;
+  followedJobId = card.dataset.activeJobId;
+  const pending = submissionQueue.rows().find(item => item.id === followedJobId);
+  if (pending) {
+    if (['queued','running'].includes(pending.status)) showWaitingState(pending);
+    else showOutputMessage(pending.error || pending.message, '任务需求已保留，可重新提交。');
+  } else startJobPolling(followedJobId);
+});
+submissionQueue.start().catch(error => setPromptOptimizeState(`队列恢复失败：${error.message}`, 'error'));

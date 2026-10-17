@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.127-clone-source-motion" />
+    <link rel="stylesheet" href="style.css?v=20261017-background-queue" />
   </head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -295,7 +295,7 @@
                 <div class="generation-eta-meta"><span data-eta-stage></span><span data-eta-elapsed></span></div>
                 <p id="progressDetail">先选择视频，再决定单人或多人复刻。</p>
                 <div class="pipeline" data-pipeline-kind="clone" aria-label="处理阶段">
-                  <span id="pipeDepth" data-pipeline-step="0">深度提取</span
+                  <span data-pipeline-step="-1">准备提示词</span><span id="pipeDepth" data-pipeline-step="0">深度提取</span
                   ><span id="pipeVlm" data-pipeline-step="1">人物解析</span
                   ><span id="pipeH3" data-pipeline-step="2">视频生成</span
                   ><span id="pipeSr" data-pipeline-step="3">画质提升</span>
@@ -489,15 +489,9 @@
                   <small>提交时由本机 Qwen 结合生成需求规划引用；规划失败不会调用优云。</small>
                 </section>
     </dialog>
-    <dialog id="cloudPlanDialog" class="cloud-plan-dialog">
-      <div class="dialoghead"><h2>确认优云引用规划</h2><button id="cloudPlanCancelTop" class="quiet" type="button">关闭</button></div>
-      <p>确认素材编号后提交生成；提示词由本机结合生成需求规划。</p>
-      <div id="cloudPlanBindings" class="cloud-plan-bindings"></div>
-      <p id="cloudPlanContext" class="muted" hidden></p>
-      <div class="cloud-plan-actions"><button id="cloudPlanCancel" class="quiet" type="button">返回修改</button><button id="cloudPlanConfirm" class="primary" type="button">确认并提交优云</button></div>
-    </dialog>
+
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.127-clone-source-motion"></script>
+    <script type="module" src="app.js?v=20261017-background-queue"></script>
   </body>
 </html>

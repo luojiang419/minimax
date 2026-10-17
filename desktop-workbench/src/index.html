@@ -1408,6 +1408,9 @@
     }
     #minimax-plan [data-page="works"] .page-head { flex-wrap:wrap; }
     #minimax-plan [data-page="works"] .filters { flex-wrap:wrap; }
+    #minimax-plan .works-type-filter { display:flex; gap:2px; padding:3px; border:1px solid var(--mm-line); border-radius:7px; }
+    #minimax-plan .works-type-filter button { padding:6px 12px; border:0; border-radius:4px; background:transparent; color:var(--mm-muted); cursor:pointer; font:inherit; }
+    #minimax-plan .works-type-filter button[aria-pressed="true"] { background:var(--mm-raised, #30302f); color:var(--mm-text); }
     #minimax-plan .works-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; margin-bottom:10px; width:calc(100% - 314px); }
     #minimax-plan .works-pagination .subtitle { margin:0; margin-right:auto; }
     #minimax-plan button:disabled { cursor:default; opacity:0.45; }
@@ -3049,6 +3052,11 @@
       <div class="works-toolbar">
         <div class="page-head">
           <div class="filters">
+            <div class="works-type-filter" role="group" aria-label="作品类型筛选">
+              <button type="button" data-works-type="all" aria-pressed="true">全部</button>
+              <button type="button" data-works-type="video" aria-pressed="false">视频</button>
+              <button type="button" data-works-type="image" aria-pressed="false">图片</button>
+            </div>
             <div class="works-search-field">
               <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
               <button class="works-search-clear" type="button" aria-label="清空作品搜索" title="清空搜索" hidden>×</button>
@@ -3057,11 +3065,12 @@
               <option value="desc">最新优先</option><option value="asc">最早优先</option>
             </select>
             <label class="subtitle">每页 <select class="filter-select works-page-size" aria-label="每页作品数量">
-              <option value="12">12</option><option value="24" selected>24</option><option value="48">48</option><option value="100">100</option>
+              <option value="12">12</option><option value="24" selected>24</option><option value="48">48</option><option value="100">100</option><option value="200">200</option>
             </select></label>
             <button class="secondary refresh-works" type="button">刷新</button>
           </div>
         </div>
+        <p class="subtitle works-hint">支持视频与图片作品，可按类型筛选、搜索，每页最多显示 200 个。</p>
         <p class="subtitle works-status" role="status" aria-live="polite">正在读取作品</p>
         <nav class="works-pagination" aria-label="作品分页">
           <span class="subtitle works-page-info" role="status" aria-live="polite">第 1 / 1 页</span>
@@ -3805,7 +3814,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261017-video-footer-controls"></script>
+  <script type="module" src="./demo-runtime.js?v=20261017-works-image-filter"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
 </body></html>

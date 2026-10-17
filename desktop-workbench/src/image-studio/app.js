@@ -215,7 +215,8 @@ $('form').addEventListener('submit',async event=>{
     showJob(job);renderJobs();renderGallery();notice('图片任务已加入共用 GPU 队列，可继续添加任务');}catch(error){notice(error.message,true);}finally{state.submitting=false;$('generate').innerHTML=generateLabel;updateReferenceLoading(0);}
   refresh().catch(error=>notice(error.message));
 });
-$('useReference').onclick=async()=>{
+$('useReference').onclick=restoreSelectedImage;
+async function restoreSelectedImage(){
   if(!state.selected)return;
   const image=state.selected,revision=editorRevision,epoch=++referenceEpoch;
   $('useReference').disabled=true;updateReferenceLoading(1);renderReferences();
@@ -238,11 +239,19 @@ $('useReference').onclick=async()=>{
     notice(job.reference_count>references.length ? '已回填提示词和参数；旧任务未保存原参考图，请重新添加' : '已回填本次生成的提示词、参考图和参数，可继续编辑');
   }catch(error){notice(error.message,true);}
   finally{updateReferenceLoading(-1);renderReferences();$('useReference').disabled=!state.selected;}
-};
+}
 function goVideo(image) {if(embedded){parent.postMessage({type:'image-studio-video',imageId:image?.id||null},'*');}else{location.href=image?`/?image_id=${encodeURIComponent(image.id)}`:'/';}}
 $('useVideo').onclick=()=>state.selected&&goVideo(state.selected);
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};
 window.addEventListener('message',event=>{if(event.source!==parent)return;if(event.data?.type==='image-studio-viewer-close'){viewer.close();return;}if(event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;useWorkbenchServiceCheck=event.data.serviceCheck===true;if(/^https?:\/\//.test(event.data.apiBase))API=event.data.apiBase;});
+window.addEventListener('message', async event=>{
+  if(event.source!==parent || event.data?.type!=='image-studio-edit')return;
+  parent.postMessage({type:'image-studio-edit-received'},'*');
+  try {
+    const image=resolveImage(await api(`/api/image-studio/images/${encodeURIComponent(event.data.imageId)}`));
+    selectImage(image);await restoreSelectedImage();
+  }catch(error){notice(error.message,true);}
+});
 document.addEventListener('click',event=>{const history=$('taskHistory');if(history.open&&!history.contains(event.target))history.open=false;});
 if(embedded)parent.postMessage({type:'image-studio-ready'},'*');
 await Promise.all([checkBackend(),refresh().catch(()=>{state.connectionFailed=true;})]);

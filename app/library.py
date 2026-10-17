@@ -100,10 +100,10 @@ class WorkLibrary:
         with self._lock:
             return self._read()
 
-    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "") -> dict:
+    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "", extra_items: list[dict] | None = None, include_videos: bool = True) -> dict:
         with self._lock:
             works = self._read()
-        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query)
+        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query, extra_items=extra_items, include_videos=include_videos)
 
     def count_videos(self) -> int:
         return count_video_files(WEB_OUTPUT_DIR)
@@ -164,11 +164,13 @@ def paginate_video_files(
     *,
     allowed_outputs: set[str] | None = None,
     query: str = "",
+    extra_items: list[dict] | None = None,
+    include_videos: bool = True,
 ) -> dict:
     if offset < 0:
         raise ValueError("视频分页偏移不能小于 0")
-    if limit < 1 or limit > 100:
-        raise ValueError("视频分页数量必须在 1 到 100 之间")
+    if limit < 1 or limit > 200:
+        raise ValueError("作品分页数量必须在 1 到 200 之间")
     if order not in {"asc", "desc"}:
         raise ValueError("视频排序只支持 asc 或 desc")
 
@@ -178,19 +180,27 @@ def paginate_video_files(
         if Path(str(item.get("filename", ""))).name
     }
     files: list[tuple[Path, float]] = []
-    for path, modified_at in _indexed_video_files(output_dir):
+    for path, modified_at in (_indexed_video_files(output_dir) if include_videos else ()):
         if (allowed_outputs is not None
                 and f"/outputs/{quote(path.name)}" not in allowed_outputs
                 and f"/outputs/{path.name}" not in allowed_outputs
                 and (not query or query.casefold() not in path.name.casefold())):
             continue
         files.append((path, modified_at))
-    if order == "asc":
-        files.reverse()
-    total = len(files)
-    page = files[offset:offset + limit]
+    candidates = [(modified_at, path.name.casefold(), path) for path, modified_at in files]
+    needle = query.casefold()
+    for item in extra_items or []:
+        if needle and not any(needle in str(item.get(key, "")).casefold() for key in ("filename", "prompt", "id", "job_id")):
+            continue
+        candidates.append((item["created_at"], item["filename"].casefold(), item))
+    candidates.sort(key=lambda entry: (entry[0], entry[1]), reverse=order == "desc")
+    total = len(candidates)
+    page = candidates[offset:offset + limit]
     items = []
-    for path, modified_at in page:
+    for modified_at, _, path in page:
+        if isinstance(path, dict):
+            items.append(path)
+            continue
         metadata = metadata_by_filename.get(path.name, {})
         completed_at = metadata.get("completed_at")
         generated_at = float(completed_at) if isinstance(completed_at, (int, float)) else modified_at
@@ -203,6 +213,7 @@ def paginate_video_files(
                 "created_at": generated_at,
                 "thumbnail_version": str(modified_at),
                 "has_metadata": bool(metadata),
+                "media_type": "video",
             }
         )
         items.append(item)

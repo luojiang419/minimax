@@ -54,7 +54,7 @@ class WorkbenchPaginationTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_all_251_works_accessible_without_recent_json(self):
-        for size in (12, 24, 48, 100):
+        for size in (12, 24, 48, 100, 200):
             ids = []
             for offset in range(0, 251, size):
                 response = self.client.get(f"/api/works/page?limit={size}&offset={offset}")
@@ -109,6 +109,42 @@ class WorkbenchPaginationTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/works/page?query=%25").json()["total"], 0)
         self.assertEqual(self.client.get("/api/works/page?order=asc").json()["items"][0]["id"], "job-0")
 
+    def test_mixed_works_filter_before_pagination_and_search_all_images(self):
+        from unittest.mock import Mock
+        from app.image_studio import ImageStudio
+        studio = ImageStudio(Mock(), self.root / "image-studio")
+        try:
+            for index in range(205):
+                image_id = f"{index:032x}"
+                (studio.directory / f"{image_id}.png").write_bytes(b"fixture")
+                studio.save("images", {"id": image_id, "job_id": f"image-job-{index}",
+                            "prompt": f"图片画面 {index}", "width": 1024, "height": 768,
+                            "created_at": 1700000000 + index + 0.5,
+                            "url": f"/api/image-studio/images/{image_id}/file"})
+            with patch("app.server.image_studio", studio):
+                first = self.client.get('/api/works/page?limit=200&media_type=all').json()
+                second = self.client.get('/api/works/page?limit=200&offset=200&media_type=all').json()
+                last = self.client.get('/api/works/page?limit=200&offset=400&media_type=all').json()
+                assert first['total'] == second['total'] == last['total'] == 456
+                items = first['items'] + second['items'] + last['items']
+                assert len({item['id'] for item in items}) == 456
+                assert first['items'][46]['media_type'] == 'image'
+                assert first['items'][47]['id'] == 'job-204'
+                images = self.client.get('/api/works/page?limit=200&media_type=image').json()
+                assert images['total'] == 205 and len(images['items']) == 200
+                assert all(item['media_type'] == 'image' for item in images['items'])
+                oldest = self.client.get('/api/works/page?media_type=image&order=asc&query=图片画面%200').json()
+                assert oldest['total'] == 1 and oldest['items'][0]['id'] == '0' * 32
+                by_job = self.client.get('/api/works/page?media_type=image&query=image-job-204').json()
+                assert by_job['total'] == 1
+                videos = self.client.get('/api/works/page?limit=200&media_type=video').json()
+                assert videos['total'] == 251 and len(videos['items']) == 200
+                assert all(item['media_type'] == 'video' for item in videos['items'])
+                (studio.directory / f"{0:032x}.png").unlink()
+                assert self.client.get('/api/works/page?media_type=image').json()['total'] == 204
+        finally:
+            studio.executor.shutdown()
+
     def test_delete_old_work_retains_task_history_and_updates_total(self):
         self.assertEqual(self.client.delete("/api/works/job-0").status_code, 200)
         self.assertFalse((self.output / "clip_000.mp4").exists())
@@ -141,7 +177,7 @@ class WorkbenchPaginationTests(unittest.TestCase):
             self.assertFalse(source.exists())
 
     def test_invalid_pagination_and_missing_thumbnail(self):
-        for query in ("limit=101", "offset=-1", "limit=0", "order=invalid"):
+        for query in ("limit=201", "offset=-1", "limit=0", "order=invalid", "media_type=audio"):
             self.assertEqual(self.client.get(f"/api/works/page?{query}").status_code, 400)
         self.assertEqual(self.client.get("/api/work-thumbnail/missing.mp4").status_code, 404)
 

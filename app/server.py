@@ -417,12 +417,16 @@ def videos(offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
 
 
 @app.get("/api/works/page")
-def works_page(offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False) -> dict:
+def works_page(offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False, media_type: str = "video") -> dict:
     try:
+        if media_type not in {"all", "video", "image"}:
+            raise ValueError("作品类型只支持 all、video 或 image")
         if refresh:
             from .library import invalidate_video_index
             invalidate_video_index(WEB_OUTPUT_DIR)
-        return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200])
+        return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
+                               image_items=image_studio.work_items() if media_type != "video" else None,
+                               include_videos=media_type != "image")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -9,6 +9,7 @@ mod platform_session;
 mod state_store;
 mod video_names;
 mod video_index;
+mod image_works;
 mod updater;
 mod updater_session;
 
@@ -44,7 +45,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.130-clone-source-motion";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.130-works-image-filter";
 
 struct ManagedService {
     child: Option<Child>,
@@ -322,12 +323,12 @@ type SettingsState = Mutex<PanelSettings>;
 async fn open_work_video_path(source_filename: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let name = Path::new(&source_filename).file_name().ok_or_else(|| "作品文件名无效".to_string())?;
-        let path = project_root()?.join("outputs/web").join(name);
-        if !path.is_file() { return Err("作品视频文件不存在".to_string()); }
+        let path = work_source_path(&project_root()?, &name.to_string_lossy())?;
+        if !path.is_file() { return Err("作品文件不存在".to_string()); }
         #[cfg(windows)] { reveal_work_video(&path)?; }
         #[cfg(not(windows))] { open_target(&path.parent().unwrap().to_string_lossy())?; }
         Ok(())
-    }).await.map_err(|err| format!("打开作品视频目录异常结束：{err}"))?
+    }).await.map_err(|err| format!("打开作品目录异常结束：{err}"))?
 }
 
 #[cfg(windows)]
@@ -388,9 +389,10 @@ fn shell_paths_use_drive_and_unc_syntax() {
     assert_eq!(display_install_path(PathBuf::from(r"\\?\UNC\server\share\视频.mp4")), PathBuf::from(r"\\server\share\视频.mp4"));
 }
 
-fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Result<Value, String> {
-    if limit == 0 || limit > 100 { return Err("作品分页数量必须在 1 到 100 之间".to_string()); }
+fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media_type: &str) -> Result<Value, String> {
+    if limit == 0 || limit > 200 { return Err("作品分页数量必须在 1 到 200 之间".to_string()); }
     if !matches!(order, "asc" | "desc") { return Err("作品排序只支持 asc 或 desc".to_string()); }
+    if !matches!(media_type, "all" | "video" | "image") { return Err("作品类型无效".into()); }
 
     let root = project_root()?;
     let output_dir = root.join("outputs").join("web");
@@ -451,20 +453,15 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
     }
     let query = query.trim().to_lowercase();
     let mut files = Vec::new();
-    for (path,filename,modified_at) in video_index::files(&output_dir,false) {
+    for (path,filename,modified_at) in if media_type == "image" { vec![] } else { video_index::files(&output_dir,false) } {
         let metadata=metadata_by_filename.get(&filename);
         let prompt=metadata.and_then(|v|v.get("prompt")).and_then(Value::as_str).unwrap_or("");
         let brief=metadata.and_then(|v|v.get("user_brief").or_else(||v.get("userBrief"))).and_then(Value::as_str).unwrap_or("");
-        if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) && !brief.to_lowercase().contains(&query) {continue}
+        let id=metadata.and_then(|v|v.get("id")).and_then(Value::as_str).unwrap_or("");
+        if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) && !brief.to_lowercase().contains(&query) && !id.to_lowercase().contains(&query) {continue}
         files.push((path,filename,modified_at));
     }
-    files.sort_by(|left, right| {
-        let comparison = left.2.partial_cmp(&right.2).unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| left.1.to_lowercase().cmp(&right.1.to_lowercase()));
-        if order == "desc" { comparison.reverse() } else { comparison }
-    });
-    let total = files.len();
-    let items = files.into_iter().skip(offset).take(limit).map(|(path, filename, modified_at)| {
+    let mut items = files.into_iter().map(|(path, filename, modified_at)| {
         let metadata = metadata_by_filename
             .get(&filename)
             .cloned()
@@ -475,20 +472,41 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
         item.insert("output".to_string(), Value::String(format!("/outputs/{}", path.file_name().unwrap().to_string_lossy())));
         item.insert("localPath".to_string(), Value::String(path.to_string_lossy().to_string()));
         item.insert("offline".to_string(), Value::Bool(true));
+        item.insert("media_type".to_string(), Value::String("video".into()));
+        item.insert("sort_time".to_string(), serde_json::json!(modified_at));
         item.insert("thumbnail_version".to_string(), Value::String(modified_at.to_string()));
         item.entry("created_at".to_string()).or_insert_with(|| serde_json::json!(modified_at));
         Value::Object(item)
     }).collect::<Vec<_>>();
+    if media_type != "video" {
+        items.extend(image_works::items(&image_works::directory(&root))?.into_iter().filter(|item| {
+            query.is_empty() || ["filename", "prompt", "id", "job_id"].iter().any(|key| item[*key].as_str().unwrap_or("").to_lowercase().contains(&query))
+        }));
+    }
+    items.sort_by(|left, right| {
+        let timestamp = |item: &Value| item["sort_time"].as_f64().or_else(|| item["created_at"].as_f64()).unwrap_or(0.0);
+        let comparison = timestamp(left).partial_cmp(&timestamp(right)).unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left["filename"].as_str().unwrap_or("").to_lowercase().cmp(&right["filename"].as_str().unwrap_or("").to_lowercase()));
+        if order == "desc" { comparison.reverse() } else { comparison }
+    });
+    let total = items.len();
+    let items = items.into_iter().skip(offset).take(limit).map(|mut item| { item.as_object_mut().unwrap().remove("sort_time"); item }).collect::<Vec<_>>();
     Ok(serde_json::json!({"items": items, "total": total, "offset": offset, "limit": limit, "order": order}))
 }
 
 #[tauri::command]
-async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>) -> Result<Value, String> {
+async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>, media_type: Option<String>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if refresh.unwrap_or(false) { video_index::files(&project_root()?.join("outputs/web"),true); }
-        local_work_items(offset, limit, &order, &query)
+        local_work_items(offset, limit, &order, &query, media_type.as_deref().unwrap_or("video"))
     })
         .await.map_err(|err| format!("读取本地作品异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn delete_local_image_work(image_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || image_works::delete(&image_works::directory(&project_root()?), &image_id))
+        .await.map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -1733,6 +1751,13 @@ fn available_download_path(directory: &Path, filename: &str) -> PathBuf {
     directory.join(format!("{stem}-{}", now_ms()))
 }
 
+fn work_source_path(root: &Path, filename: &str) -> Result<PathBuf, String> {
+    if let Some(id) = filename.strip_suffix(".png") {
+        return image_works::image_path(&image_works::directory(root), id);
+    }
+    Ok(root.join("outputs/web").join(filename))
+}
+
 fn download_work_blocking(
     source_filename: String,
     suggested_filename: String,
@@ -1747,7 +1772,7 @@ fn download_work_blocking(
         .and_then(|value| value.to_str())
         .filter(|value| !value.is_empty())
         .unwrap_or(source_name);
-    let source = project_root()?.join("outputs").join("web").join(source_name);
+    let source = work_source_path(&project_root()?, source_name)?;
     if !source.is_file() {
         return Err(format!("作品文件不存在：{}", source.display()));
     }
@@ -1884,6 +1909,10 @@ fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), Str
         || !base.username().is_empty() || base.password().is_some()
         || base.path() != "/" || base.query().is_some() || base.fragment().is_some() {
         return Err("算力节点地址无效".into());
+    }
+    if let Some(id) = output.strip_prefix("/api/image-studio/images/").and_then(|value| value.strip_suffix("/file")) {
+        image_works::image_path(Path::new(""), id)?;
+        return Ok((base.join(output).map_err(|_| "节点图片地址无效")?, format!("{id}.png")));
     }
     let filename = output.strip_prefix("/outputs/").ok_or("节点作品路径无效")?;
     if filename.is_empty() || filename.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#')) || filename == "." || filename == ".." {
@@ -2662,6 +2691,7 @@ fn main() {
             assistant::save_assistant_providers,
             open_work_video_path,
             list_local_works,
+            delete_local_image_work,
             delete_unified_work,
             fetch_assistant_models,
             assistant_api::chat_assistant_api,
@@ -2776,6 +2806,12 @@ mod tests {
         let (url, name) = node_work_url("http://203.0.113.8:45678", "/outputs/clip.mp4").unwrap();
         assert_eq!(url.as_str(), "http://203.0.113.8:45678/outputs/clip.mp4");
         assert_eq!(name, "clip.mp4");
+        let image_id = "a".repeat(32);
+        let image_output = format!("/api/image-studio/images/{image_id}/file");
+        let (image_url, image_name) = node_work_url("http://203.0.113.8:45678", &image_output).unwrap();
+        assert_eq!(image_url.as_str(), format!("http://203.0.113.8:45678{image_output}"));
+        assert_eq!(image_name, format!("{image_id}.png"));
+        assert!(node_work_url("http://203.0.113.8:45678", "/api/image-studio/images/../../secret/file").is_err());
         assert!(node_work_url("http://203.0.113.8:45678", "/outputs/../secret.mp4").is_err());
         assert!(node_work_url("http://user:pass@203.0.113.8:45678", "/outputs/clip.mp4").is_err());
         assert!(node_work_url("http://203.0.113.8:45678/other", "/outputs/clip.mp4").is_err());

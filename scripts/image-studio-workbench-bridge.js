@@ -20,7 +20,7 @@
         default_steps:config.defaults.steps,vram_reserve_gb:config.vram_reserve_gb,preflight_enabled:true,free_gpu_cache_after_task:false,
         prestart_comfyui:false,workbench_reference_model:'fl2va',cloud_clone_reference_type:'source',reduce_motion:false,close_behavior:'hide',download_mode:'ask'};
     }
-    if (command === 'list_local_works') return api('/api/works/page?' + new URLSearchParams(args));
+    if (command === 'list_local_works') return api('/api/works/page?' + new URLSearchParams({...args,media_type:args.mediaType || 'all'}));
     if (command === 'get_update_settings') return {policy:'disabled',networkMode:'direct',manualProxyUrl:''};
     if (command === 'cloud_h3_configured') return false;
     if (command === 'restore_workbench_state') {
@@ -37,7 +37,7 @@
     if (command === 'open_workbench') { window.open('/image-studio/','_blank'); return; }
     if (command === 'open_canvas') { const status=await api('/api/image-studio/status');window.open(status.backend_url,'_blank');return; }
     if (command === 'download_work') {
-      const link=document.createElement('a');link.href='/outputs/'+encodeURIComponent(args.sourceFilename);link.download=args.suggestedFilename||args.sourceFilename;link.click();return {saved:false};
+      const link=document.createElement('a');const id=args.sourceFilename.match(/^([a-f0-9]{32})\.png$/)?.[1];link.href=id?`/api/image-studio/images/${id}/file`:'/outputs/'+encodeURIComponent(args.sourceFilename);link.download=args.suggestedFilename||args.sourceFilename;link.click();return {saved:false};
     }
     throw new Error('浏览器演示开放图片与本地视频创作；此系统操作请在桌面工作台中使用。');
   };

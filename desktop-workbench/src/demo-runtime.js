@@ -151,7 +151,9 @@ const runtime = {
   worksOffset: 0,
   worksTargetOffset: 0,
   worksTotal: 0,
-  worksSize: [12, 24, 48, 100].includes(Number(localStorage.getItem("minimax-works-size"))) ? Number(localStorage.getItem("minimax-works-size")) : 24,
+  worksSize: [12, 24, 48, 100, 200].includes(Number(localStorage.getItem("minimax-works-size"))) ? Number(localStorage.getItem("minimax-works-size")) : 24,
+  worksType: 'all',
+  worksViewType: 'all',
   worksQuery: "",
   worksOrder: "desc",
   worksSignature: "",
@@ -341,6 +343,10 @@ function setTheme(name) {
 function sendImageStudioTheme() {
   const frame = qs('.image-studio-frame');
   if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,serviceCheck:true}, new URL(frame.src).origin);
+  if (runtime.imageEditId && runtime.imageEditSent !== runtime.imageEditId && frame?.hasAttribute('src')) {
+    runtime.imageEditSent = runtime.imageEditId;
+    frame.contentWindow?.postMessage({type:'image-studio-edit',imageId:runtime.imageEditId}, new URL(frame.src).origin);
+  }
 }
 async function connectImageStudio() {
   const frame = qs('.image-studio-frame');
@@ -352,6 +358,7 @@ window.addEventListener('message', async event => {
   const frame = qs('.image-studio-frame');
   if (!frame?.hasAttribute('src') || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
   if (event.data?.type === 'image-studio-ready') { root.classList.remove('image-viewer-open'); sendImageStudioTheme(); return; }
+  if (event.data?.type === 'image-studio-edit-received') { runtime.imageEditId = null; return; }
   if (event.data?.type === 'image-studio-viewer-state') {
     if (event.data.open) globalThis.WorkbenchMotion?.settle(qs('[data-page="image"]'));
     root.classList.toggle('image-viewer-open', event.data.open === true && runtime.page === 'image');
@@ -1386,6 +1393,11 @@ function restoreDraft() {
 }
 
 function createThumbnail(work) {
+  if (isImageWork(work)) {
+    const image = document.createElement('img');
+    image.alt = work.filename || '图片作品'; image.decoding = 'async';
+    image.dataset.src = mediaUrl(work); thumbnails.observe(image); return image;
+  }
   if (work.cloud && !work.localPath) {
     const video = document.createElement('video');
     video.src = work.output; video.muted = true; video.playsInline = true; video.preload = 'metadata';
@@ -1426,7 +1438,7 @@ function releaseMedia(media) {
 }
 
 function isImageWork(work) {
-  return /\.(?:avif|gif|jpe?g|png|webp)$/i.test(work.filename || work.output || "");
+  return work.media_type === 'image' || /\.(?:avif|gif|jpe?g|png|webp)$/i.test(work.filename || work.output || "");
 }
 
 function createWorkMedia(work) {
@@ -1548,9 +1560,9 @@ function selectWork(work, card) {
   const preview = qs(".large-preview");
   if (!unchanged) { thumbnails.release(preview); preview.replaceChildren(createThumbnail(work)); }
   qs(".inspector-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
-  qs(".inspector-subtitle").textContent = "双击画面可全屏播放";
+  qs(".inspector-subtitle").textContent = isImageWork(work) ? "点击画面可全屏查看图片" : "点击画面可全屏播放";
   qs('[data-work-detail="id"]').textContent = work.id || "--";
-  qs('[data-work-detail="spec"]').textContent = `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
+  qs('[data-work-detail="spec"]').textContent = isImageWork(work) ? `${work.resolution || '--'} · 图片` : `${work.resolution || "--"} · ${work.duration || "--"} 秒`;
   qs('[data-work-detail="mode"]').textContent = work.mode || "--";
   qs('[data-work-detail="elapsed"]').textContent = formatElapsedSeconds(work.elapsed_seconds) || "--";
 }
@@ -1628,6 +1640,13 @@ async function toggleActivePlayback() {
 
 async function editWork(work) {
   if (!work) return;
+  if (isImageWork(work)) {
+    if (!await generationServiceAvailable()) return;
+    runtime.imageEditId = work.id;
+    runtime.imageEditSent = null;
+    showPage('image');
+    return;
+  }
   if (work.pendingSubmission) {
     const draft = submissionQueue.snapshot(work.id);
     if (!draft) throw new Error('任务快照已不存在');
@@ -1827,7 +1846,7 @@ function bindWorkViewer() {
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
     if (work.isUpscaleVariant) { await invoke('delete_unified_work', {filename:work.filename}); removeUpscaleRecord(work.sourceId); }
     else if (work.cloud) { await invoke('delete_unified_work', {filename:work.filename}); removeCloudTask(work.id); }
-    else await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
+    else await deleteLibraryWork(work);
     clearSelectedWork();
     await loadWorks({ force: true });
   });
@@ -1885,6 +1904,11 @@ function updateWorksSearchClearVisibility() {
 }
 
 function bindWorksPagination() {
+  for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
+    runtime.worksType = button.dataset.worksType;
+    qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    loadWorks({offset:0}).catch(() => {});
+  });
   qs(".works-start-service").addEventListener("click", async () => {
     await runServiceCommand("start_service", "启动中");
     if (runtime.serviceStatus?.running && !runtime.worksLoading) loadWorks().catch(() => {});
@@ -1962,6 +1986,8 @@ async function openRecentTask(job) {
   const filename = taskVideoName(workTask);
   if (!filename) throw new Error('此任务没有可定位的作品文件');
   runtime.worksQuery = filename;
+  runtime.worksType = 'video';
+  qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.worksType === 'video')));
   runtime.worksTargetOffset = 0;
   qs('.works-search').value = filename;
   updateWorksSearchClearVisibility();
@@ -2076,24 +2102,26 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   const size = runtime.worksSize;
   const query = runtime.worksQuery;
   const order = runtime.worksOrder;
+  const mediaType = runtime.worksType;
   try {
-    const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force) });
+    const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
     const service = await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !isNode() && service?.running === false;
     let data = offline
-      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force })
+      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
       : await api(`/api/works/page?${params}`, { signal });
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
       data = offline
-        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force })
+        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
         : await api(`/api/works/page?${params}`, { signal });
       if (!request.current()) return;
     }
-    const changedPage = runtime.worksOffset !== offset || size !== runtime.worksViewSize || query !== runtime.worksViewQuery || order !== runtime.worksViewOrder;
+    const changedPage = runtime.worksOffset !== offset || size !== runtime.worksViewSize || query !== runtime.worksViewQuery || order !== runtime.worksViewOrder || mediaType !== runtime.worksViewType;
+    runtime.worksViewType = mediaType;
     runtime.worksOffset = offset;
     runtime.worksTargetOffset = offset;
     runtime.worksViewSize = size;
@@ -2106,7 +2134,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       ? (query ? `离线浏览：找到 ${data.total} 个作品` : `离线浏览：${data.total} 个作品`)
       : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
     data.items = enrichUnifiedWorks(data.items || []);
-    const signature = JSON.stringify([offset, size, query, order, data.items]);
+    const signature = JSON.stringify([offset, size, query, order, mediaType, data.items]);
     if (signature === runtime.worksSignature && !force) return data.items;
     runtime.worksSignature = signature;
     thumbnails.release(grid);
@@ -2132,11 +2160,12 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       title.title = title.textContent;
       const meta = document.createElement("small");
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
-      meta.textContent = `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
+      meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      for (const [label, action] of [["打开视频路径", "open-path"], ["下载", "download"], ["2× 超分", "upscale"], ["复制提示词", "copy"], ["重新编辑", "edit"], ["删除", "delete"]]) {
+      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work) ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
+      for (const [label, action] of workActions) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
@@ -2160,7 +2189,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
                 removeUpscaleRecord(work.sourceId);
               }
               else if (work.cloud) { await invoke('delete_unified_work', {filename:work.filename}); removeCloudTask(work.id); }
-              else await api(`/api/works/${encodeURIComponent(work.id)}`, { method: "DELETE" });
+              else await deleteLibraryWork(work);
               if (runtime.selectedWork?.id === work.id) clearSelectedWork();
               await loadWorks({ force: true });
             }
@@ -3106,6 +3135,14 @@ setInterval(() => {
   }
 }, 1000);
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
+async function deleteLibraryWork(work) {
+  if (isImageWork(work)) {
+    const service = await invoke('service_status');
+    if (!isNode() && service?.running === false) await invoke('delete_local_image_work', {imageId:work.id});
+    else await api(`/api/image-studio/images/${encodeURIComponent(work.id)}`, {method:'DELETE'});
+  } else await api(`/api/works/${encodeURIComponent(work.id)}`, {method:'DELETE'});
+}
+
 async function downloadWork(work) {
   if (work.cloud) {
     if (work.isUpscaleVariant) {
@@ -3127,10 +3164,10 @@ async function downloadWork(work) {
     renderDownloadSettings(await invoke("pick_download_directory"));
     if (!runtime.settings.download_directory) return;
   }
-  const sourceFilename = decodeURIComponent(String(work.output || "").split('/').pop());
+  const sourceFilename = isImageWork(work) ? work.filename : decodeURIComponent(String(work.output || "").split('/').pop());
   if (!sourceFilename) throw new Error("作品文件名无效");
   const result = isNode()
-    ? await invoke('download_node_work', {baseUrl:API,output:`/outputs/${sourceFilename}`,suggestedFilename:work.filename || sourceFilename})
+    ? await invoke('download_node_work', {baseUrl:API,output:isImageWork(work) ? work.output : `/outputs/${sourceFilename}`,suggestedFilename:work.filename || sourceFilename})
     : await invoke("download_work", {sourceFilename,suggestedFilename:work.filename || sourceFilename});
   if (result.saved) window.alert(`作品已保存到：\n${result.path}`);
 }

@@ -117,12 +117,17 @@ class ImageStudio:
     def list(self, table, limit=100):
         assert table in {"jobs", "images"}
         with closing(self.db()) as db:
-            return [
+            items = [
                 json.loads(row[0])
                 for row in db.execute(
                     f"SELECT data FROM {table} ORDER BY rowid DESC LIMIT ?", (limit,)
                 )
             ]
+            if table == "jobs":
+                image_ids = {row[0] for row in db.execute("SELECT id FROM images")}
+                for job in items:
+                    job["images"] = [image for image in job.get("images", []) if image["id"] in image_ids]
+            return items
 
     def image_path(self, image_id):
         self.get("images", image_id)
@@ -135,6 +140,33 @@ class ImageStudio:
         if not path.is_file():
             raise HTTPException(404, "图片文件已丢失")
         return path
+
+    def work_items(self):
+        with closing(self.db()) as db:
+            images = [json.loads(row[0]) for row in db.execute("SELECT data FROM images")]
+        return [
+            {**item, "media_type": "image", "filename": f"{item['id']}.png",
+             "output": item["url"], "resolution": f"{item['width']}x{item['height']}",
+             "mode": "图片创作", "has_metadata": True}
+            for item in images
+            if len(item["id"]) == 32 and all(char in "0123456789abcdef" for char in item["id"])
+            and (self.directory / f"{item['id']}.png").is_file()
+        ]
+
+    def delete_image(self, image_id):
+        image = self.get("images", image_id)
+        # 同样允许清理文件已丢失的历史记录。
+        if len(image_id) != 32 or any(char not in "0123456789abcdef" for char in image_id):
+            raise HTTPException(404, "图片不存在")
+        (self.directory / f"{image_id}.png").unlink(missing_ok=True)
+        with closing(self.db()) as db:
+            db.execute("DELETE FROM images WHERE id=?", (image_id,))
+            row = db.execute("SELECT data FROM jobs WHERE id=?", (image.get("job_id"),)).fetchone()
+            if row:
+                job = json.loads(row[0])
+                job["images"] = [item for item in job.get("images", []) if item["id"] != image_id]
+                db.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(job, ensure_ascii=False), job["id"]))
+            db.commit()
 
     def reference_path(self, job_id, index):
         job = self.get("jobs", job_id)
@@ -519,6 +551,11 @@ def install_routes(app, jobs):
     @router.get("/api/image-studio/images/{image_id}/file")
     def file(image_id: str):
         return FileResponse(studio.image_path(image_id), media_type="image/png")
+
+    @router.delete("/api/image-studio/images/{image_id}")
+    def delete_image(image_id: str):
+        studio.delete_image(image_id)
+        return {"deleted": True}
 
     @router.get("/v1/models")
     def models():

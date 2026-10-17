@@ -348,12 +348,14 @@ class JobManager:
     def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
         return self._library.list_videos(offset=offset, limit=limit, order=order)
 
-    def page_works(self, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "") -> dict:
+    def page_works(self, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", *, image_items: list[dict] | None = None, include_videos: bool = True) -> dict:
         allowed = self._store.matching_outputs(query) if query else None
-        page = self._library.list_videos(offset=offset, limit=limit, order=order, allowed_outputs=allowed, query=query)
-        outputs = [item["output"] for item in page["items"]]
+        page = self._library.list_videos(offset=offset, limit=limit, order=order, allowed_outputs=allowed, query=query, extra_items=image_items, include_videos=include_videos)
+        outputs = [item["output"] for item in page["items"] if item.get("media_type") != "image"]
         metadata = self._store.output_metadata(list(dict.fromkeys(outputs + [unquote(output) for output in outputs])))
         for item in page["items"]:
+            if item.get("media_type") == "image":
+                continue
             saved = metadata.get(item["output"]) or metadata.get(unquote(item["output"]))
             if saved:
                 item.update({**saved, "filename": item["filename"], "output": item["output"], "has_metadata": True})

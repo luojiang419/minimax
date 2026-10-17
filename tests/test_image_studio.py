@@ -79,6 +79,29 @@ def test_batch_outputs_are_persistent_and_keep_real_sampling_metadata(studio):
         restored.executor.shutdown()
 
 
+def test_delete_image_route_preserves_other_images_and_original_references(studio, monkeypatch):
+    reference = "data:image/png;base64," + base64.b64encode(png()).decode()
+    job = finished(studio, studio.create(ImageRequest(prompt="删除其中一张", size="512x512", n=2, image=[reference]))["id"])
+    image, other = job["images"]
+    monkeypatch.setattr(module, "ImageStudio", lambda _: studio)
+    app = FastAPI()
+    module.install_routes(app, Mock(_comfy=studio.comfy))
+    with TestClient(app) as client:
+        assert client.delete(f'/api/image-studio/images/{image["id"]}').status_code == 200
+        assert client.get(image["url"]).status_code == 404
+        assert client.get(other["url"]).status_code == 200
+        assert client.delete(f'/api/image-studio/images/{image["id"]}').status_code == 404
+        assert [item["id"] for item in client.get('/api/image-studio/images').json()["images"]] == [other["id"]]
+        saved_job = client.get(f'/api/image-studio/jobs/{job["id"]}').json()
+        assert [item["id"] for item in saved_job["images"]] == [other["id"]]
+        assert client.get(saved_job["references"][0]["url"]).status_code == 200
+        assert studio.work_items()[0]["filename"] == f'{other["id"]}.png'
+        # 批量任务随后保存旧快照，也不能在画廊重新显示已删除的图片。
+        studio.save("jobs", job)
+        listed = client.get('/api/image-studio/jobs').json()["jobs"]
+        assert [item["id"] for item in listed[0]["images"]] == [other["id"]]
+
+
 def test_image_waits_for_the_same_cross_process_gpu_lock(studio, tmp_path):
     with InterProcessLock(tmp_path / "runtime/clone-gpu.lock", 1):
         job = studio.create(ImageRequest(prompt="等待视频完成", size="512x512"))

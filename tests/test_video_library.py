@@ -60,7 +60,7 @@ class VideoLibraryPaginationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paginate_video_files(self.output_dir, self.works, offset=-1)
         with self.assertRaises(ValueError):
-            paginate_video_files(self.output_dir, self.works, limit=101)
+            paginate_video_files(self.output_dir, self.works, limit=201)
         with self.assertRaises(ValueError):
             paginate_video_files(self.output_dir, self.works, order="newest")
 

@@ -65,7 +65,7 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
 
         for endpoint in (
             "/api/config",
-            "/api/preflight",
+            "/api/status",
             "/api/generate-upload",
             "/api/job-history",
             "/api/works",
@@ -73,6 +73,8 @@ class DesktopWorkbenchStaticTests(unittest.TestCase):
             with self.subTest(endpoint=endpoint):
                 self.assertIn(endpoint, runtime)
         self.assertIn('method: "DELETE"', runtime)
+        self.assertIn("await invoke('service_status')", runtime)
+        self.assertIn("async function generationServiceAvailable()", runtime)
 
     def test_works_can_be_browsed_from_the_local_output_directory(self) -> None:
         runtime = RUNTIME.read_text(encoding="utf-8")

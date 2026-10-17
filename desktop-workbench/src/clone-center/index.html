@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=0.4.126-clone-prompt-editor" />
+    <link rel="stylesheet" href="style.css?v=0.4.126-clone-grid-collapse" />
   </head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -107,8 +107,10 @@
                   <strong>参考图片</strong
                   ><span id="assetCount" class="muted">0 位人物</span>
                 </div>
-                <button id="addMaterials" type="button" class="wide">添加参考图片</button>
-                <div id="materialSlots" class="material-slots"></div>
+                <div class="material-grid" aria-label="拖入参考图片">
+                  <div id="materialSlots" class="material-slots"></div>
+                  <button id="addMaterials" type="button" title="添加或拖入参考图片，最多 9 张"><span aria-hidden="true">＋</span><small>添加图片</small></button>
+                </div>
                 <input id="materialFiles" type="file" accept="image/*" multiple hidden />
                 <div class="assettools legacy-clone-control">
                 <div id="peopleTools" class="peopletools" hidden>
@@ -305,6 +307,7 @@
         <aside id="queuePanel" class="panel queuepanel" aria-label="生成任务">
           <div class="panelhead">
             <strong>生成任务 <span id="queueCount" class="counter">0</span></strong>
+            <button id="queueToggle" type="button" aria-expanded="true" aria-controls="queueBody" title="收起生成任务">›</button>
             <div class="queue-actions">
               <button id="pauseQueue" class="quiet">暂停队列</button>
               <button id="cleanupQueue" class="quiet cleanup-queue" type="button">清理异常</button>
@@ -495,6 +498,6 @@
     </dialog>
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=0.4.126-clone-full-sidebar"></script>
+    <script type="module" src="app.js?v=0.4.126-clone-grid-collapse"></script>
   </body>
 </html>

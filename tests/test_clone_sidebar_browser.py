@@ -94,7 +94,7 @@ def test_three_column_layout():
                         }''')
                         case={'embedded':embedded,'width':width,'height':height,'images':count,**result}
                         evidence.append(case)
-                        assert not result['pageOverflow'] and not result['folded'] and not result['toggle'], case
+                        assert not result['pageOverflow'] and not result['folded'] and result['toggle'], case
                         assert not result['clipped'] and not result['scroll'], case
                         assert frame.locator('#length').count()==0
                         assert frame.locator('#rangeHint').count()==0

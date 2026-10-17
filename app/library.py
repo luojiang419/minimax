@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -8,10 +9,55 @@ from threading import Lock
 from urllib.parse import quote
 
 from .config import WEB_OUTPUT_DIR, WORK_LIBRARY_FILE
+from .directory_watch import DirectoryWatch
 from .media_access import media_source_lock
 
-
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
+_VIDEO_INDEX_LOCK = Lock()
+_VIDEO_INDEX: dict[str, tuple[tuple, float, tuple[tuple[Path, float], ...], DirectoryWatch]] = {}
+
+
+def invalidate_video_index(output_dir: Path) -> None:
+    with _VIDEO_INDEX_LOCK:
+        _VIDEO_INDEX.pop(str(output_dir.resolve()), None)
+
+
+def _indexed_video_files(output_dir: Path) -> tuple[tuple[Path, float], ...]:
+    """目录变更通知失效缓存；时间戳与三十秒过期兜底。"""
+    key = str(output_dir.resolve())
+    with _VIDEO_INDEX_LOCK:
+        try:
+            stat = output_dir.stat()
+            stamp = (stat.st_dev, stat.st_ino, stat.st_mtime_ns)
+        except OSError:
+            _VIDEO_INDEX.pop(key, None)
+            return ()
+        cached = _VIDEO_INDEX.get(key)
+        now = time.monotonic()
+        changed = cached[3].changed() if cached else False
+        if cached and not changed and cached[0] == stamp and now - cached[1] < 30:
+            return cached[2]
+        watch = cached[3] if cached else DirectoryWatch(output_dir)
+        files = []
+        try:
+            with os.scandir(output_dir) as candidates:
+                for entry in candidates:
+                    if Path(entry.name).suffix.lower() not in VIDEO_SUFFIXES:
+                        continue
+                    try:
+                        if entry.is_file():
+                            files.append((Path(entry.path), entry.stat().st_mtime))
+                    except OSError:
+                        continue
+        except OSError:
+            _VIDEO_INDEX.pop(key, None)
+            return ()
+        files.sort(key=lambda entry: (entry[1], entry[0].name.casefold()), reverse=True)
+        snapshot = tuple(files)
+        if len(_VIDEO_INDEX) >= 8:
+            _VIDEO_INDEX.pop(next(iter(_VIDEO_INDEX)))
+        _VIDEO_INDEX[key] = (stamp, now, snapshot, watch)
+        return snapshot
 
 
 @dataclass
@@ -48,6 +94,7 @@ class WorkLibrary:
             items = self._read()
             items.insert(0, asdict(item))
             self._write(items[:200])
+        invalidate_video_index(WEB_OUTPUT_DIR)
 
     def list(self) -> list[dict]:
         with self._lock:
@@ -76,6 +123,7 @@ class WorkLibrary:
                     output_file.unlink()
         with self._lock:
             self._write([item for item in self._read() if item.get("id") != work_id])
+        invalidate_video_index(WEB_OUTPUT_DIR)
         return True
 
     def _read(self) -> list[dict]:
@@ -104,19 +152,7 @@ def _is_inside(path: Path, root: Path) -> bool:
 
 
 def count_video_files(output_dir: Path) -> int:
-    try:
-        candidates = list(output_dir.iterdir())
-    except OSError:
-        return 0
-
-    count = 0
-    for path in candidates:
-        try:
-            if path.is_file() and path.suffix.lower() in VIDEO_SUFFIXES:
-                count += 1
-        except OSError:
-            continue
-    return count
+    return len(_indexed_video_files(output_dir))
 
 
 def paginate_video_files(
@@ -142,26 +178,15 @@ def paginate_video_files(
         if Path(str(item.get("filename", ""))).name
     }
     files: list[tuple[Path, float]] = []
-    try:
-        candidates = output_dir.iterdir()
-    except OSError:
-        candidates = iter(())
-    for path in candidates:
-        if allowed_outputs is not None and f"/outputs/{quote(path.name)}" not in allowed_outputs and f"/outputs/{path.name}" not in allowed_outputs:
-            if not query or query.casefold() not in path.name.casefold():
-                continue
-        if not path.is_file() or path.suffix.lower() not in VIDEO_SUFFIXES:
-            continue
-        try:
-            modified_at = path.stat().st_mtime
-        except OSError:
+    for path, modified_at in _indexed_video_files(output_dir):
+        if (allowed_outputs is not None
+                and f"/outputs/{quote(path.name)}" not in allowed_outputs
+                and f"/outputs/{path.name}" not in allowed_outputs
+                and (not query or query.casefold() not in path.name.casefold())):
             continue
         files.append((path, modified_at))
-
-    files.sort(
-        key=lambda entry: (entry[1], entry[0].name.casefold()),
-        reverse=order == "desc",
-    )
+    if order == "asc":
+        files.reverse()
     total = len(files)
     page = files[offset:offset + limit]
     items = []

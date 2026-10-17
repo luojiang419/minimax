@@ -180,8 +180,6 @@ async function startGenerate() {
       : "现有 H3 提示词";
     setPromptOptimizeState(compiled.optimizer?.source === "passthrough" ? (compiled.optimizer.warning || "未启用 AI 助手，直接使用原始提示词") : compiled.reused ? "已识别有效 H3 提示词，无需重复优化" : `已通过 ${optimizerLabel} 优化并完成 H3 导演质检`, "success");
 
-    const canSubmit = await confirmPreflightRisk(submitToken);
-    if (!canSubmit) return;
     if (compiled.fingerprint !== promptCompileFingerprint()) {
       throw new Error("优化期间需求、素材或生成设置已变化，请重新点击开始生成");
     }
@@ -470,33 +468,6 @@ async function compileCurrentPrompt() {
   };
   compiledPromptInput.value = prompt;
   return { ...compiledPromptCache, reused: false };
-}
-
-async function confirmPreflightRisk(submitToken) {
-  jobText.textContent = "正在预检系统资源...";
-  try {
-    const res = await fetch("/api/preflight");
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "资源预检失败");
-    if (submitToken !== latestSubmitToken) return false;
-    if (data.level === "ok") return true;
-
-    return choosePreflightAction(data);
-  } catch (err) {
-    if (submitToken === latestSubmitToken) {
-      jobText.textContent = `资源预检失败：${err.message}`;
-      return window.confirm(`资源预检失败：${err.message}\n\n是否跳过预检并继续生成？`);
-    }
-    return false;
-  }
-}
-
-async function choosePreflightAction(data) {
-  const reasonText = (data.reasons || []).map((reason) => reason.message).filter(Boolean).join("；");
-  jobText.textContent = reasonText
-    ? `${data.summary || "当前资源存在风险"}：${reasonText}`
-    : data.summary || "当前资源存在风险，已继续提交生成";
-  return true;
 }
 
 async function freeBackendCacheFromWorkbench() {

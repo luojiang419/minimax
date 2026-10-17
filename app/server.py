@@ -397,8 +397,11 @@ def videos(offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
 
 
 @app.get("/api/works/page")
-def works_page(offset: int = 0, limit: int = 24, order: str = "desc", query: str = "") -> dict:
+def works_page(offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False) -> dict:
     try:
+        if refresh:
+            from .library import invalidate_video_index
+            invalidate_video_index(WEB_OUTPUT_DIR)
         return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200])
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

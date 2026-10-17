@@ -1,3 +1,5 @@
+import { bindAssistantChat } from "./assistant-chat.js";
+import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
@@ -125,12 +127,12 @@ function renderEngineControls() {
   duration.disabled = false;
   qs('.steps-input').disabled = cloud || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
-  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-preflight',
+  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud || isNode();
   }
-  qs('.preflight-state').hidden = !cloud && runtime.settings?.preflight_enabled === false;
-  qs('.preflight-state').textContent = cloud ? '优云 H3 可选择分辨率、画幅和 4–30 秒时长；积分消耗随规格变化' : '提交时执行资源检查';
+  qs('.preflight-state').hidden = !cloud;
+  qs('.preflight-state').textContent = cloud ? '优云 H3 可选择分辨率、画幅和 4–30 秒时长；积分消耗随规格变化' : '';
   updateSpecs();
 }
 const H3_TIPS = [
@@ -311,7 +313,7 @@ function showPage(name) {
   });
   localStorage.setItem("minimax-page", name);
   if (name === 'settings') upscaleSettingsUI.load();
-  if (name === "works" && (Date.now() - runtime.worksLoadedAt > 15000 || !runtime.worksSignature || runtime.worksQuery !== runtime.worksViewQuery || runtime.worksOrder !== runtime.worksViewOrder || runtime.worksSize !== runtime.worksViewSize || runtime.worksTargetOffset !== runtime.worksOffset)) loadWorks().catch(() => {});
+  if (name === "works") loadWorks({background:Boolean(runtime.worksSignature)}).catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
   if (name === "workbench") requestAnimationFrame(fitCenterPreview);
   syncPlatformShell();
@@ -742,8 +744,8 @@ async function applyConfig() {
   qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
-  qs('.preflight-state').hidden = runtime.settings?.preflight_enabled === false;
-  qs('.preflight-state').textContent = '提交时执行资源检查';
+  qs('.preflight-state').hidden = true;
+  qs('.preflight-state').textContent = '';
   updateSpecs();
   renderEngineControls();
 }
@@ -994,7 +996,6 @@ async function submitGeneration() {
       resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
       steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(),
       cloud:isCloud(), referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
-      preflight:runtime.settings?.preflight_enabled !== false,
     };
     if (compileState.fingerprint !== compileFingerprint() || qs('.compiled-prompt').value !== prompt) {
       throw new Error('提交前需求或最终提示词已变化，请重新检查后再生成');
@@ -1027,10 +1028,6 @@ async function submitGeneration() {
     body.append("steps", submission.steps);
     body.append("seed", submission.seed);
     appendAssetFiles(body, submission.mode, submission.references, submission.frames);
-    if (submission.preflight) {
-      const preflight = await api("/api/preflight");
-      qs(".preflight-state").textContent = preflight.summary;
-    }
     setPreview("正在提交", "正在上传素材并创建任务", 0, { loading: true });
     const job = await api("/api/generate-upload", { method: "POST", body });
     runtime.currentJob = job.id;
@@ -1126,6 +1123,11 @@ async function loadTasks() {
     catch (error) { if (error.status === 404) { runtime.currentJob = ''; localStorage.removeItem('minimax-current-job'); } }
   }
   updateCurrentTask(items);
+  const completedActive = items.some(job => runtime.activeJobIds.has(job.id) && (job.status === 'done' || job.status === 'succeeded'));
+  if (completedActive) {
+    runtime.worksLoadedAt = 0;
+    if (runtime.page === 'works') loadWorks({force:true,background:true}).catch(() => {});
+  }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map((job) => job.id));
   runtime.taskStateInitialized = true;
   const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
@@ -2020,25 +2022,25 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   runtime.worksLoading = true;
   runtime.worksTargetOffset = offset;
   runtime.worksFailed = false;
-  if (!background) status.textContent = "正在读取作品…";
+  if (!background && !runtime.worksSignature) status.textContent = "正在读取作品…";
   renderPagination();
   const size = runtime.worksSize;
   const query = runtime.worksQuery;
   const order = runtime.worksOrder;
   try {
-    const params = new URLSearchParams({ offset, limit: size, order, query });
+    const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force) });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
     const service = await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !isNode() && service?.running === false;
     let data = offline
-      ? await invoke("list_local_works", { offset, limit: size, order, query })
+      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force })
       : await api(`/api/works/page?${params}`, { signal });
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
       data = offline
-        ? await invoke("list_local_works", { offset, limit: size, order, query })
+        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force })
         : await api(`/api/works/page?${params}`, { signal });
       if (!request.current()) return;
     }
@@ -2303,7 +2305,6 @@ function renderPerformanceSettings(settings) {
   qs(".performance-default-steps").value = String(settings.default_steps);
   qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
   qs(".performance-nsfw-profile").value = settings.nsfw_profile;
-  setToggleState(qs(".performance-preflight"), settings.preflight_enabled);
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
   qs('.performance-nsfw-profile').closest('.setting').hidden = !settings.nsfw_enabled;
@@ -2315,7 +2316,7 @@ function renderPerformanceSettings(settings) {
   renderSettingsMode();
   renderEngineControls();
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
-    '.performance-vram-reserve','.performance-nsfw-profile','.performance-preflight','.performance-free-cache','.performance-nsfw']) {
+    '.performance-vram-reserve','.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
     qs(selector).disabled = isNode();
   }
   updateCloudPointBadges();
@@ -2403,7 +2404,6 @@ function bindPerformanceSettings() {
   const referenceModel = qs(".performance-reference-model");
   const cloudCloneReference = qs(".performance-cloud-clone-reference");
   const steps = qs(".performance-default-steps");
-  const preflight = qs(".performance-preflight");
   const vram = qs(".performance-vram-reserve");
   const freeCache = qs(".performance-free-cache");
   const nsfw = qs(".performance-nsfw");
@@ -2412,7 +2412,6 @@ function bindPerformanceSettings() {
   referenceModel.addEventListener("change", () => savePerformanceSetting(referenceModel, "set_workbench_reference_model", { model: referenceModel.value }));
   cloudCloneReference.addEventListener("change", () => savePerformanceSetting(cloudCloneReference, "set_cloud_clone_reference_type", { referenceType: cloudCloneReference.value }));
   steps.addEventListener("change", () => savePerformanceSetting(steps, "set_default_steps", { steps: Number(steps.value) }));
-  preflight.addEventListener("click", () => savePerformanceSetting(preflight, "set_preflight_enabled", { enabled: preflight.classList.contains("off") }));
   vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));
   freeCache.addEventListener("click", () => savePerformanceSetting(freeCache, "set_free_gpu_cache_after_task", { enabled: freeCache.classList.contains("off") }));
   nsfw.addEventListener("click", () => savePerformanceSetting(nsfw, "set_nsfw_enabled", { enabled: nsfw.classList.contains("off") }));
@@ -2719,20 +2718,11 @@ function assistantElements() {
   };
 }
 
-function setAssistantCardCollapsed(collapsed) {
+function setAssistantCardCollapsed() {
   const els = assistantElements();
-  els.card.classList.toggle("collapsed", collapsed);
-  els.collapse.setAttribute("aria-expanded", String(!collapsed));
-  els.collapse.setAttribute("aria-label", collapsed ? "展开 API 配置" : "收起 API 配置");
-}
-
-function normalizedAssistantUrl(raw) {
-  let value = raw.trim().replace(/\/+$/, "");
-  if (!value) return "";
-  if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
-  value = value.replace(/\/(responses|chat\/completions|models)$/i, "");
-  if (!/\/v1$/i.test(value)) value += "/v1";
-  return value;
+  els.card.classList.remove('collapsed');
+  els.collapse.textContent = '关闭';
+  els.collapse.setAttribute('aria-label', '关闭 API 配置');
 }
 
 function renderAssistantModels(modelIds, selected = "") {
@@ -2788,6 +2778,7 @@ function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
   let activeId = '';
+  const openChat = bindAssistantChat(root, invoke, savedProviders);
   const picker = qs('.provider-picker');
   const updateChoices = () => {
     const providers = savedProviders();
@@ -2805,26 +2796,27 @@ function bindAssistantSettings() {
       card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${item.enabled === false ? ' disabled' : ''}`;
       card.setAttribute('role', 'listitem');
       card.setAttribute('aria-pressed', String(item.id === activeId));
-      card.title = '单击选用，双击编辑';
+      card.title = '编辑 API 配置';
       const name = document.createElement('span');
       name.className = 'provider-choice-name';
       name.textContent = item.name || '未命名接口';
       const status = document.createElement('span');
       status.className = 'provider-choice-status';
-      status.textContent = item.enabled === false ? '已停用' : '可用';
+      status.textContent = item.enabled === false ? '已停用' : '已启用';
       const meta = document.createElement('span');
       meta.className = 'provider-choice-meta';
       meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
       card.append(name, status, meta);
       card.addEventListener('click', () => {
-        if (item.id === activeId) return;
         displayProvider(item);
         updatePreview();
+        qs('.provider-dialog').showModal();
       });
       card.addEventListener('dblclick', () => {
         displayProvider(item);
         updatePreview();
         setAssistantCardCollapsed(false);
+        if (!qs('.provider-dialog').open) qs('.provider-dialog').showModal();
         els.name.focus();
       });
       card.addEventListener('keydown', event => {
@@ -2842,7 +2834,8 @@ function bindAssistantSettings() {
   if (saved) {
     els.name.value = saved.name || "";
     els.baseUrl.value = saved.baseUrl || "";
-    els.apiType.value = saved.apiType || "OpenAI Responses API";
+    els.apiType.value = saved.apiType === 'OpenAI Responses API' ? saved.apiType : 'OpenAI Chat Completions API';
+    qs('.provider-preset').value = saved.preset || '0';
     els.autoModels.checked = saved.autoModels !== false;
     els.toggle.classList.toggle("off", saved.enabled === false);
     els.providerEnabled = saved.enabled !== false;
@@ -2854,29 +2847,49 @@ function bindAssistantSettings() {
     qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
     setAssistantCardCollapsed(true);
   } else {
-    els.name.value = ''; els.baseUrl.value = ''; els.apiType.value = 'OpenAI Responses API'; els.autoModels.checked = true;
+    els.name.value = ''; els.baseUrl.value = ''; els.apiType.value = 'OpenAI Chat Completions API'; qs('.provider-preset').value = '0'; els.autoModels.checked = true;
     els.toggle.classList.remove('off'); renderAssistantModels([]);
     els.state.textContent = '请填写并保存 API 配置'; qs('.provider-name').textContent = '新接口';
     setAssistantCardCollapsed(false);
   }
   updateChoices();
   };
+  const presetSelect = qs('.provider-preset');
+  ASSISTANT_PRESETS.forEach((preset,index) => presetSelect.add(new Option(preset.name,String(index))));
+  presetSelect.addEventListener('change', () => {
+    const preset = ASSISTANT_PRESETS[Number(presetSelect.value)];
+    els.baseUrl.value = preset.url;
+    els.name.value = preset.name;
+    els.apiType.value = preset.apiType || 'OpenAI Chat Completions API';
+    renderAssistantModels(preset.model ? [preset.model] : []);
+    els.autoModels.checked = !preset.model;
+    updatePreview();
+  });
   displayProvider(savedProviders()[0]);
   persistAssistantProviders().catch(error => { els.state.textContent = `共享 AI 助手配置失败：${error}`; });
   const updatePreview = () => {
-    const value = normalizedAssistantUrl(els.baseUrl.value);
-    els.preview.textContent = value ? `${value}/models` : "请输入服务地址";
+    try {
+      const value = normalizedAssistantUrl(els.baseUrl.value);
+      const endpoint = els.apiType.value === 'OpenAI Responses API' ? 'responses' : 'chat/completions';
+      els.preview.textContent = value ? `${value}/${endpoint}` : '请输入服务地址';
+    } catch (error) { els.preview.textContent = error.message; }
   };
-  els.baseUrl.addEventListener("input", updatePreview);
+  els.baseUrl.addEventListener('input', updatePreview);
+  els.baseUrl.addEventListener('blur', () => {
+    try { els.baseUrl.value = normalizedAssistantUrl(els.baseUrl.value); updatePreview(); }
+    catch (error) { els.state.textContent = error.message; }
+  });
+  els.apiType.addEventListener('change', updatePreview);
   updatePreview();
   els.toggle.addEventListener("click", () => {
     els.providerEnabled = els.toggle.classList.contains("off");
     els.toggle.classList.toggle("off", !els.providerEnabled);
   });
-  els.collapse.addEventListener("click", () => setAssistantCardCollapsed(!els.card.classList.contains("collapsed")));
+  els.collapse.addEventListener('click', () => qs('.provider-dialog').close());
   qs(".add-provider").addEventListener("click", () => {
     displayProvider(null); updatePreview();
-    els.name.focus();
+    qs('.provider-dialog').showModal();
+    presetSelect.focus();
   });
   qs(".fetch-models").addEventListener("click", () => runAssistantRequest("fetch_assistant_models", qs(".fetch-models")).catch(() => {}));
   qs('.add-model').addEventListener('click', () => {
@@ -2888,44 +2901,55 @@ function bindAssistantSettings() {
     qs('.manual-model').value = '';
     els.state.textContent = '已添加模型，请保存配置';
   });
-  qs(".test-provider").addEventListener("click", () => runAssistantRequest("test_assistant_connection", qs(".test-provider")).catch(() => {}));
+  qs('.test-provider').textContent = '测试对话';
+  qs('.test-provider').addEventListener('click', () => openChat({name:els.name.value,baseUrl:els.baseUrl.value,apiType:els.apiType.value,apiKey:els.apiKey.value,defaultModel:els.defaultModel.value}));
   qs(".save-provider").addEventListener("click", async () => {
-    const savingId = activeId;
-    if (!els.baseUrl.value.trim()) { els.state.textContent = "请填写服务地址"; return; }
-    if (qs(".auto-models").checked) {
-      try { await runAssistantRequest("fetch_assistant_models", qs(".save-provider")); } catch { return; }
-    }
-    const models = [...els.models.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
-    if (!models.length) { els.state.textContent = '请获取并选中至少一个模型'; return; }
-    const savedProvider = { name: els.name.value.trim(), apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: !els.toggle.classList.contains('off'), models, defaultModel: models.includes(els.defaultModel.value) ? els.defaultModel.value : models[0], encryptedKey: await invoke('protect_assistant_key', {key:els.apiKey.value}) };
-    if (activeId !== savingId) return;
-    savedProvider.id = savingId;
-    const list = savedProviders();
-    const index = list.findIndex(item => item.id === activeId);
-    if (index < 0) list.push(savedProvider); else list[index] = savedProvider;
-    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
-    localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
-    await persistAssistantProviders(list);
-    updateChoices();
-    els.name.value = savedProvider.name;
-    els.baseUrl.value = savedProvider.baseUrl;
-    qs(".provider-name").textContent = savedProvider.name || "AI 接口";
-    els.state.textContent = "配置已保存";
-    qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
-    setAssistantCardCollapsed(true);
+    try {
+      const savingId = activeId;
+      if (!els.baseUrl.value.trim()) { els.state.textContent = "请填写服务地址"; return; }
+      const hostname = new URL(normalizedAssistantUrl(els.baseUrl.value)).hostname;
+      if (!els.apiKey.value.trim() && !['localhost','127.0.0.1','[::1]'].includes(hostname)) {
+        els.state.textContent = '请输入 API Key'; return;
+      }
+      if (qs(".auto-models").checked) {
+        try { await runAssistantRequest("fetch_assistant_models", qs(".save-provider")); } catch { return; }
+      }
+      const models = [...els.models.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
+      if (!models.length) { els.state.textContent = '请获取并选中至少一个模型'; return; }
+      const savedProvider = { preset: presetSelect.value, name: els.name.value.trim() || ASSISTANT_PRESETS[Number(presetSelect.value)].name, apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: !els.toggle.classList.contains('off'), models, defaultModel: models.includes(els.defaultModel.value) ? els.defaultModel.value : models[0], encryptedKey: await invoke('protect_assistant_key', {key:els.apiKey.value}) };
+      if (activeId !== savingId) return;
+      savedProvider.id = savingId;
+      const list = savedProviders();
+      const index = list.findIndex(item => item.id === activeId);
+      if (index < 0) list.push(savedProvider); else list[index] = savedProvider;
+      await persistAssistantProviders(list);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
+      localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
+      updateChoices();
+      els.name.value = savedProvider.name;
+      els.baseUrl.value = savedProvider.baseUrl;
+      qs(".provider-name").textContent = savedProvider.name || "AI 接口";
+      els.state.textContent = "配置已保存";
+      qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
+      setAssistantCardCollapsed(true);
+      qs('.provider-dialog').close();
+    } catch (error) { els.state.textContent = String(error); }
   });
   qs(".delete-provider").addEventListener("click", async () => {
-    const list = savedProviders().filter(item => item.id !== activeId);
-    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
-    localStorage.removeItem(ASSISTANT_STORAGE_KEY);
-    await persistAssistantProviders(list);
-    els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
-    renderAssistantModels([]); updatePreview();
-    els.state.textContent = "请填写并保存 API 配置";
-    qs(".provider-name").textContent = "未配置接口";
-    qs(".assistant-global-state").textContent = "未配置";
-    setAssistantCardCollapsed(false);
-    displayProvider(savedProviders()[0]); updatePreview();
+    try {
+      const list = savedProviders().filter(item => item.id !== activeId);
+      await persistAssistantProviders(list);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
+      localStorage.removeItem(ASSISTANT_STORAGE_KEY);
+      els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
+      renderAssistantModels([]); updatePreview();
+      els.state.textContent = "请填写并保存 API 配置";
+      qs(".provider-name").textContent = "未配置接口";
+      qs(".assistant-global-state").textContent = "未配置";
+      setAssistantCardCollapsed(false);
+      displayProvider(savedProviders()[0]); updatePreview();
+      qs('.provider-dialog').close();
+    } catch (error) { els.state.textContent = String(error); }
   });
 }
 
@@ -2968,6 +2992,13 @@ bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
+qs('.task-rail-toggle').addEventListener('click', () => {
+  const collapsed = qs('.workbench').classList.toggle('tasks-collapsed');
+  const toggle = qs('.task-rail-toggle');
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  toggle.title = collapsed ? '展开生成任务' : '收起生成任务';
+  qs('#videoTaskBody').inert = collapsed;
+});
 bindComputeNodeSettings();
 bindCloudSettings();
 bindWorkViewer();
@@ -2990,7 +3021,7 @@ restoreSavedVideoState().then(loadPerformanceSettings).then(loadConfig).then(ref
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(loadTasks, () => runtime.activeJobIds.size ? 3000 : 15000);
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);
-const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 30000 ? loadWorks({ background: true }) : Promise.resolve(), () => 30000, () => !document.hidden && runtime.page === "works");
+const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 5000 ? loadWorks({ background: true }) : Promise.resolve(), () => 5000, () => !document.hidden && runtime.page === "works");
 let statsLoadedAt = 0;
 const statsPoller = createPoller(async () => { if (Date.now() - statsLoadedAt < 60000) return; await loadTodayCompleted(); statsLoadedAt = Date.now(); }, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
 const pollers = [overviewPoller, tasksPoller, worksPoller, statsPoller];

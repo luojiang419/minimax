@@ -331,12 +331,12 @@ test("选中生成结果后空格键在页面任意非输入区域切换播放�
   assert.deepEqual(key(target), {prevented: 0, stopped: 0});
 });
 
-test("生成任务始终可用，忽略旧版折叠偏好", async () => {
+test("生成任务默认展开且保留入口，忽略旧版折叠偏好", async () => {
   for (const preference of [null, 'false', 'true']) {
     const storage = new Map(preference === null ? [] : [['clone-center.queue-panel.expanded.v1', preference]]);
     const ui = boot({}, storage);
     await new Promise(setImmediate);
-    assert.equal(ui.elements.has('queueToggle'), false);
+    assert.equal(ui.elements.has('queueToggle'), true);
     assert.equal(ui.elements.get('queuePanel').hidden, false);
     ui.setTask({kind: 'generate', request: {people: [{}]}});
     await vm.runInContext('poll()', ui.context);

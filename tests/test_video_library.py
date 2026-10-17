@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.library import count_video_files, paginate_video_files
+from app.library import count_video_files, invalidate_video_index, paginate_video_files
 from app.server import works
 
 
@@ -67,6 +67,29 @@ class VideoLibraryPaginationTests(unittest.TestCase):
     def test_video_count_is_not_limited_by_recent_work_metadata(self) -> None:
         self.assertEqual(count_video_files(self.output_dir), 250)
         self.assertEqual(count_video_files(self.output_dir / "missing"), 0)
+
+    def test_pagination_sort_and_count_share_one_scan(self) -> None:
+        with patch("app.library.os.scandir", wraps=os.scandir) as scan:
+            paginate_video_files(self.output_dir, self.works, offset=0)
+            paginate_video_files(self.output_dir, self.works, offset=100, order="asc")
+            count_video_files(self.output_dir)
+            self.assertEqual(scan.call_count, 1)
+            invalidate_video_index(self.output_dir)
+            count_video_files(self.output_dir)
+            self.assertEqual(scan.call_count, 2)
+
+    def test_external_add_delete_and_in_place_write_update_index(self) -> None:
+        self.assertEqual(count_video_files(self.output_dir), 250)
+        added = self.output_dir / "external.MP4"
+        added.touch()
+        self.assertEqual(count_video_files(self.output_dir), 251)
+        added.unlink()
+        self.assertEqual(count_video_files(self.output_dir), 250)
+        changed = self.output_dir / "video_000.mp4"
+        os.utime(changed, (self.base_time + 999, self.base_time + 999))
+        with patch("app.library.time.monotonic", return_value=10**12):
+            page = paginate_video_files(self.output_dir, self.works)
+        self.assertEqual(page["items"][0]["filename"], changed.name)
 
     @patch("app.server.jobs.count_works", return_value=250)
     @patch("app.server.jobs.list_works", return_value=[{"id": "recent-work"}])

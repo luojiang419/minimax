@@ -1,12 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod assistant_api;
 mod aux_runtime;
 mod cloud_h3;
 mod clone_comparison;
 mod platform_session;
 mod state_store;
 mod video_names;
+mod video_index;
 mod updater;
 mod updater_session;
 
@@ -42,7 +44,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.126-h3-dependency-auto-install";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.126-ux-assistant-cache";
 
 struct ManagedService {
     child: Option<Child>,
@@ -121,23 +123,7 @@ struct AssistantModelsResult {
 }
 
 fn normalize_openai_base_url(raw: &str) -> Result<String, String> {
-    let mut url = raw.trim().trim_end_matches('/').to_string();
-    if url.is_empty() {
-        return Err("请填写服务地址".to_string());
-    }
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        url = format!("http://{url}");
-    }
-    for suffix in ["/responses", "/chat/completions", "/models"] {
-        if url.to_ascii_lowercase().ends_with(suffix) {
-            url.truncate(url.len() - suffix.len());
-            break;
-        }
-    }
-    if !url.to_ascii_lowercase().ends_with("/v1") {
-        url.push_str("/v1");
-    }
-    Ok(url)
+    assistant_api::normalize_base(raw)
 }
 
 fn request_assistant_models(request: AssistantApiRequest) -> Result<AssistantModelsResult, String> {
@@ -465,19 +451,12 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
     }
     let query = query.trim().to_lowercase();
     let mut files = Vec::new();
-    if let Ok(entries) = fs::read_dir(&output_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_file() || !path.extension().and_then(|ext| ext.to_str()).map(|ext| LOCAL_WORK_VIDEO_SUFFIXES.contains(&ext.to_ascii_lowercase().as_str())).unwrap_or(false) { continue; }
-            let filename = entry.file_name().to_string_lossy().to_string();
-            let metadata = metadata_by_filename.get(&filename);
-            let prompt = metadata.and_then(|item| item.get("prompt")).and_then(Value::as_str).unwrap_or("");
-            let brief = metadata.and_then(|item| item.get("user_brief").or_else(|| item.get("userBrief"))).and_then(Value::as_str).unwrap_or("");
-            if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) && !brief.to_lowercase().contains(&query) { continue; }
-            let modified_at = path.metadata().and_then(|value| value.modified()).ok()
-                .and_then(|value| value.duration_since(UNIX_EPOCH).ok()).map(|value| value.as_secs_f64()).unwrap_or(0.0);
-            files.push((path, filename, modified_at));
-        }
+    for (path,filename,modified_at) in video_index::files(&output_dir,false) {
+        let metadata=metadata_by_filename.get(&filename);
+        let prompt=metadata.and_then(|v|v.get("prompt")).and_then(Value::as_str).unwrap_or("");
+        let brief=metadata.and_then(|v|v.get("user_brief").or_else(||v.get("userBrief"))).and_then(Value::as_str).unwrap_or("");
+        if !query.is_empty() && !filename.to_lowercase().contains(&query) && !prompt.to_lowercase().contains(&query) && !brief.to_lowercase().contains(&query) {continue}
+        files.push((path,filename,modified_at));
     }
     files.sort_by(|left, right| {
         let comparison = left.2.partial_cmp(&right.2).unwrap_or(std::cmp::Ordering::Equal)
@@ -504,8 +483,11 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str) -> Re
 }
 
 #[tauri::command]
-async fn list_local_works(offset: usize, limit: usize, order: String, query: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || local_work_items(offset, limit, &order, &query))
+async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if refresh.unwrap_or(false) { video_index::files(&project_root()?.join("outputs/web"),true); }
+        local_work_items(offset, limit, &order, &query)
+    })
         .await.map_err(|err| format!("读取本地作品异常结束：{err}"))?
 }
 
@@ -2689,6 +2671,7 @@ fn main() {
             list_local_works,
             delete_unified_work,
             fetch_assistant_models,
+            assistant_api::chat_assistant_api,
             test_assistant_connection,
             submit_external_video
         ])
@@ -3026,7 +3009,7 @@ mod tests {
     fn assistant_base_url_is_normalized_for_common_inputs() {
         assert_eq!(
             normalize_openai_base_url("api.example.com").unwrap(),
-            "http://api.example.com/v1"
+            "https://api.example.com/v1"
         );
         assert_eq!(
             normalize_openai_base_url("https://api.example.com/v1/responses").unwrap(),

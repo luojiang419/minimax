@@ -2146,3 +2146,27 @@ html:not(.is-embedded) .layout,
   .promptarea > .workspacefoot { padding: 5px 10px 7px; gap: 3px; }
   .promptarea #generate { padding: 6px 10px; }
 }
+
+/* 参考图小格与默认展开的任务侧栏。 */
+.reference-assets .material-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); flex:1; min-height:0; gap:6px; padding-top:6px; }
+.reference-assets .material-slots { display:contents; }
+.reference-assets #addMaterials { display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed var(--line); border-radius:8px; margin:0; min-height:0; padding:4px; background:transparent; color:var(--muted); }
+.reference-assets #addMaterials[hidden] { display:none; }
+#addMaterials span { font-size:24px; line-height:1; }
+#addMaterials small { font-size:10px; }
+.reference-assets.dragover { outline:2px solid var(--green); outline-offset:-3px; background:#80d9b512; }
+#queueToggle { padding:0; width:28px; height:28px; flex:none; transition:transform .32s cubic-bezier(.22,1,.36,1); }
+.queuepanel > .panelhead > strong { white-space:nowrap; }
+.queuepanel #queueBody { transition:opacity .26s cubic-bezier(.22,1,.36,1),visibility .36s; }
+.layout.queue-collapsed #queueToggle { transform:rotate(180deg); }
+.layout.queue-collapsed #queueBody { opacity:0; visibility:hidden; }
+@media(min-width:701px) {
+ .layout { --queue-width:clamp(240px,23vw,300px); grid-template-columns:clamp(280px,25vw,360px) minmax(0,1fr) var(--queue-width); transition:grid-template-columns .36s cubic-bezier(.22,1,.36,1); }
+ .layout.queue-collapsed { --queue-width:46px; }
+ .layout.queue-collapsed .queuepanel > .panelhead { padding:8px; justify-content:center; }
+ .layout.queue-collapsed .queuepanel > .panelhead > strong,.layout.queue-collapsed .queue-actions { display:none; }
+ .layout.queue-collapsed #queueBody { overflow:hidden; }
+}
+@media(min-width:701px) and (max-width:1000px) { .layout { grid-template-columns:250px minmax(0,1fr) var(--queue-width); --queue-width:210px; } }
+@media(max-width:700px) { .layout.queue-collapsed #queueBody { max-height:0; overflow:hidden; } }
+@media(prefers-reduced-motion:reduce) { .layout,#queueToggle,.queuepanel #queueBody { transition:none; } }

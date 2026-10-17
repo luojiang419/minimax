@@ -562,11 +562,12 @@ function renderMaterials() {
   const pictures = entries.filter(item => !item.video);
   const source = entries.find(item => item.video);
   $('sourceReference').innerHTML = source ? `<div class="material-card"><button class="material-reference" type="button" data-material-reference="${escape(source.id)}" title="插入 ${escape(source.tag)} · ${escape(source.file.name)}">${source.label}</button></div>` : '';
-  const columns = pictures.length > 4 ? 3 : pictures.length > 1 ? 2 : 1;
+  const columns = 3;
   $('assetsPanel').dataset.denseMaterials = String(pictures.length > 4);
   $('materialSlots').style.setProperty('--material-columns', columns);
   $('materialSlots').style.setProperty('--material-rows', Math.max(1, Math.ceil(pictures.length / columns)));
-  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('') || '<p class="muted material-empty">可添加或拖入最多 9 张参考图片</p>';
+  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('');
+  $('addMaterials').hidden = pictures.length >= 9;
   [$('sourceReference'), $('materialSlots')].flatMap(container => [...container.querySelectorAll('[data-material-reference]')]).forEach(button => button.onclick = () => {
     const item = materialEntries().find(entry => entry.id === button.dataset.materialReference);
     const input = $('supplement');
@@ -636,7 +637,13 @@ async function compileMaterialDraft() {
 }
 $('addMaterials').onclick = () => $('materialFiles').click();
 $('materialFiles').onchange = event => { const files = Array.from(event.target.files); event.target.value = ''; importMaterials(files); };
-bindImageDrop($('materialSlots'), importMaterials);
+bindImageDrop(document.querySelector('.reference-assets'), importMaterials);
+$('queueToggle').onclick = () => {
+  const collapsed = document.querySelector('.layout').classList.toggle('queue-collapsed');
+  $('queueToggle').setAttribute('aria-expanded', String(!collapsed));
+  $('queueToggle').title = collapsed ? '展开生成任务' : '收起生成任务';
+  $('queueBody').inert = collapsed;
+};
 if ($('materialEditor').querySelector('.work-prompt')) new ReferenceMenu($('materialEditor'), materialEntries);
 function renderSupplementTargets() {
   const select = $("supplementTarget");

@@ -13,6 +13,7 @@ import ctypes
 from ctypes import wintypes
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit, urlunsplit
 
 from .config import ASSISTANT_PROVIDERS_FILE
 
@@ -91,16 +92,15 @@ def load_assistant_providers(path: Path = ASSISTANT_PROVIDERS_FILE) -> list[dict
 def _normalize_provider_base_url(raw: str) -> str:
     value = raw.strip().rstrip("/")
     if not value:
-        raise ValueError("AI 助手服务地址为空")
-    if not value.lower().startswith(("http://", "https://")):
-        value = f"http://{value}"
-    for suffix in ("/responses", "/chat/completions", "/models"):
-        if value.lower().endswith(suffix):
-            value = value[:-len(suffix)]
-            break
-    if not value.lower().endswith("/v1"):
-        value += "/v1"
-    return value
+        raise ValueError('AI 助手服务地址为空')
+    if not value.lower().startswith(('http://', 'https://')):
+        local = value.lower().startswith(('localhost', '127.', '[::1]'))
+        value = f"{'http' if local else 'https'}://{value}"
+    url = urlsplit(value)
+    if url.scheme not in {'http', 'https'} or not url.hostname or url.username or url.password or url.query or url.fragment:
+        raise ValueError('请输入不含密钥、查询参数的 HTTP 服务地址')
+    path = re.sub(r'/(responses|chat/completions|models)/?$', '', url.path.rstrip('/'), flags=re.I)
+    return urlunsplit((url.scheme, url.netloc, path or '/v1', '', ''))
 
 
 def _responses_body(chat_body: dict, model: str) -> dict:

@@ -1,4 +1,5 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:560px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}</style></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
+  </style></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -2666,7 +2667,51 @@
     .workbench-update-dialog button { min-width: 80px; min-height: 36px; padding: 0 12px; border: 1px solid #52625c; border-radius: 5px; background: #292f2d; color: #eff3f1; cursor: pointer; }
     .workbench-update-dialog button.primary { border-color: #609c9b; background: #357574; }
     .workbench-update-dialog button:disabled { opacity: .6; cursor: default; }
-  </style>
+      #minimax-plan .workbench { --task-width:290px; grid-template-columns:278px minmax(0,1fr) var(--task-width); transition:grid-template-columns .36s cubic-bezier(.22,1,.36,1); }
+    #minimax-plan .task-rail-toggle { flex:none; width:28px; height:28px; padding:0; transition:transform .32s cubic-bezier(.22,1,.36,1); }
+    #videoTaskBody { transition:opacity .26s cubic-bezier(.22,1,.36,1),visibility .36s; }
+    #minimax-plan .workbench.tasks-collapsed { --task-width:46px; }
+    #minimax-plan .tasks-collapsed .task-rail-head { padding:8px; justify-content:center; }
+    #minimax-plan .tasks-collapsed .task-rail-head h2,#minimax-plan .tasks-collapsed .task-count { display:none; }
+    #minimax-plan .tasks-collapsed #videoTaskBody { opacity:0; visibility:hidden; overflow:hidden; }
+    #minimax-plan .tasks-collapsed .task-rail-toggle { transform:rotate(180deg); }
+    @media(min-width:1800px) { #minimax-plan .workbench { grid-template-columns:360px minmax(720px,1fr) var(--task-width); --task-width:370px; } }
+    @media(max-width:1120px) { #minimax-plan .workbench { grid-template-columns:240px minmax(240px,1fr) var(--task-width); --task-width:240px; } #minimax-plan .workbench > .rail:last-child { display:block; } }
+    @media(max-width:700px) { #minimax-plan .workbench { display:flex; flex-direction:column; overflow:visible; } #minimax-plan .workbench > .rail:last-child { min-height:48px; } #minimax-plan .tasks-collapsed #videoTaskBody { max-height:0; padding:0; } }
+    @media(prefers-reduced-motion:reduce) { #minimax-plan .workbench,#videoTaskBody,#minimax-plan .task-rail-toggle { transition:none; } }
+
+#minimax-plan .provider-picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+#minimax-plan .provider-choice-card { width:100%; min-height:112px; text-align:left; padding:16px; border-radius:10px; }
+#minimax-plan .provider-choice-meta { overflow-wrap:anywhere; }
+#minimax-plan .provider-dialog,#minimax-plan .assistant-chat-dialog { width:min(660px,calc(100vw - 32px)); max-height:85dvh; box-sizing:border-box; overflow:auto; border:1px solid var(--mm-line); border-radius:14px; padding:20px; background:var(--mm-surface); color:var(--mm-text); box-shadow:0 24px 80px #0008; }
+#minimax-plan dialog::backdrop { background:#0009; backdrop-filter:blur(5px); }
+#minimax-plan .provider-dialog .provider-card { border:0; background:transparent; }
+#minimax-plan .provider-dialog .provider-card-head { padding:0 0 12px; }
+#minimax-plan .provider-dialog .provider-card-body { padding:16px 0 0; display:block; }
+#minimax-plan .provider-collapse::before { display:none; }
+#minimax-plan .provider-collapse { width:auto; padding:4px 10px; }
+#minimax-plan .dialog-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+#minimax-plan .chat-messages { height:260px; overflow:auto; display:flex; flex-direction:column; gap:12px; margin:16px 0; }
+#minimax-plan .chat-message { padding:12px; border-radius:10px; background:var(--mm-surface); white-space:pre-wrap; overflow-wrap:anywhere; }
+#minimax-plan .chat-message.user { background:#86e5ba14; margin-left:36px; }
+#minimax-plan .chat-message.error { color:#ff9a9a; }
+#minimax-plan .chat-form textarea { width:100%; box-sizing:border-box; padding:12px; resize:vertical; }
+#minimax-plan .chat-form .inline { justify-content:space-between; margin-top:10px; }
+#minimax-plan .chat-state { font-size:12px; color:var(--mm-muted); }
+
+@media(max-width:700px) {
+ #minimax-plan .workbench > * { min-width:0; width:100%; }
+ #minimax-plan .workbench .canvas { min-height:340px; flex-shrink:0; }
+ #minimax-plan .workbench .rail { flex-shrink:0; }
+ #minimax-plan .canvas-parameters { flex-wrap:wrap; }
+ #minimax-plan .provider-form { grid-template-columns:minmax(0,1fr); }
+ #minimax-plan .titlebar { padding:0 8px; gap:8px; height:auto; min-height:54px; flex-wrap:wrap; }
+ #minimax-plan .brand { font-size:12px; gap:5px; }
+ #minimax-plan .brand-mark,#minimax-plan .brand-version { display:none; }
+ #minimax-plan .dock { max-width:calc(100vw - 12px); }
+ #minimax-plan .dock button { width:46px; }
+}
+</style>
   <div class="app">
     <header class="titlebar">
       <div class="brand">
@@ -2807,7 +2852,7 @@
             <div class="workbench-generate-footer">
               <button class="primary generate" type="button">开始生成</button>
               <p class="platform-cost-estimate" hidden>正在读取云端积分价格</p>
-              <p class="subtitle preflight-state">提交时执行资源检查</p>
+              <p class="subtitle preflight-state" hidden></p>
             </div>
           </div>
         </aside>
@@ -2889,9 +2934,9 @@
         <aside class="rail">
           <div class="rail-head task-rail-head">
             <h2>生成任务</h2>
-            <span class="rail-tab-badge task-count"></span>
+            <span class="rail-tab-badge task-count"></span><button class="task-rail-toggle" type="button" aria-expanded="true" aria-controls="videoTaskBody" title="收起生成任务">›</button>
           </div>
-          <div class="rail-body scrollable">
+          <div id="videoTaskBody" class="rail-body scrollable">
             <div class="task-summary">
               <span>正在读取最近 100 条任务</span>
               <div class="task-actions">
@@ -3161,17 +3206,7 @@
                   <option value="16">16 Steps</option>
                 </select>
               </div>
-              <div class="setting">
-                <div>
-                  <strong>生成前资源检查</strong
-                  ><small>提交前检查空闲显存和系统内存，避免已知失败</small>
-                </div>
-                <button
-                  class="toggle performance-preflight"
-                  type="button"
-                  aria-label="生成前资源检查"
-                ></button>
-              </div>
+
             </section>
             <section class="settings-section">
               <h2>显存</h2>
@@ -3264,13 +3299,13 @@
                 <h3>API 配置</h3>
                 <p class="subtitle">按顺序使用可用配置，失败时自动切换</p>
               </div>
-              <button class="primary add-provider" type="button">
+              <div class="inline"><button class="secondary test-api-chat" type="button">测试 API</button><button class="primary add-provider" type="button">
                 添加 API
-              </button>
+              </button></div>
             </div>
             <div class="provider-list">
               <div class="provider-picker" role="list" aria-label="已保存的 API 配置"></div>
-              <article class="provider-card">
+              <dialog class="provider-dialog" aria-label="API 配置"><article class="provider-card">
                 <div class="provider-card-head">
                   <div>
                     <h3 class="provider-name">未配置接口</h3>
@@ -3288,25 +3323,16 @@
                   </div>
                 </div>
                 <div class="provider-card-body">
-                  <div class="provider-form">
+                  <div class="provider-form"><label class="provider-field full"><span>供应商</span><select class="provider-preset" aria-label="供应商"></select></label>
                     <label class="provider-field"
                       ><span>配置名称</span
                       ><input class="provider-config-name" value="" aria-label="配置名称"
                     /></label>
                     <label class="provider-field"
-                      ><span>接口类型</span
+                      ><span>接口协议</span
                       ><select class="api-type">
-                        <option>OpenAI Responses API</option>
                         <option>OpenAI Chat Completions API</option>
-                        <option disabled>Azure 专用接口（暂不支持）</option>
-                        <option>DeepSeek · OpenAI 兼容</option>
-                        <option>通义千问 DashScope 兼容</option>
-                        <option>SiliconFlow</option>
-                        <option>OpenRouter</option>
-                        <option>Groq</option>
-                        <option>Gemini · OpenAI 兼容</option>
-                        <option>Ollama / vLLM / LM Studio</option>
-                        <option>其他 OpenAI 兼容接口</option>
+                        <option>OpenAI Responses API</option>
                       </select></label
                     >
                     <label class="provider-field full"
@@ -3368,8 +3394,9 @@
                     </button>
                   </div>
                 </div>
-              </article>
+              </article></dialog>
             </div>
+            <dialog class="assistant-chat-dialog" aria-label="测试 API 对话"><div class="dialog-heading"><h2>测试 API</h2><button type="button" class="close-chat">关闭</button></div><label class="provider-field"><span>测试接口</span><select class="chat-provider"></select></label><p class="subtitle">发送消息验证所选模型是否真实可用。</p><div class="chat-messages" role="log" aria-live="polite"></div><form class="chat-form"><textarea class="chat-input" aria-label="测试消息" rows="3" placeholder="输入测试消息">你好，请简单介绍一下你自己。</textarea><div class="inline"><span class="chat-state" role="status"></span><button class="primary chat-send" type="submit">发送</button></div></form></dialog>
             <div class="skill-status">
               <div>
                 <strong>MiniMax H3 官方提示词 Skill</strong
@@ -3703,7 +3730,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=0.4.126-h3-dependency-auto-install"></script>
+  <script type="module" src="./demo-runtime.js?v=0.4.126-ux-assistant-cache"></script>
   <script type="module" src="./updater-ui.js?v=0.4.126"></script>
 </div>
 </body></html>

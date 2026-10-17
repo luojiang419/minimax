@@ -2,11 +2,11 @@
 
 # Qwen 完整资源自动补齐与验收
 
-状态：代码修复、独立资源发布、隔离/真实 API 验收、最终升级包构建完成。
-下一步：正常退出旧工作台后安装 `release/qwen-auto-repair-final/MiniMax-H3-Workbench-Setup-0.4.130.exe`；本轮未更新面向所有用户的应用 latest.json。
-TODO：无源码功能遗留；当前在用旧 EXE/正式 Web 进程未替换，不将构建完成表述为已安装上线。
+状态：全部开发、验收和魔塔正式发布完成，自动更新通道已指向 0.4.131。
+下一步：用户在工作台“检查更新”安装 0.4.131，或使用魔塔公开安装包；本轮没有操作当前在用窗口或安装到本机。
+TODO：无开发或发布遗留；本机当前在用旧窗口未由本次发布操作替换。
 最近验证：74 项 pytest + 3 项 Rust 恢复测试通过；最终发布约束、构建凭据、Ruff 本次变更及 diff 检查通过。空目录公开补齐、同大小损坏恢复、完整资源零下载复用及最小环境推理成功；原 Key 的蒙版+透明 PNG API 实测成功。
-Branch/Commit：`feat/qwen-auto-repair`，本文件所在提交，基于 `357669c`。
+Branch/Commit：`feat/qwen-auto-repair`，本文件所在发布提交，功能基线 `5141561`。
 GitHub：2026-10-17 当日已检查，本轮仅本地提交，未推送。
 阻塞/运行状态：自动审批以 blocked by policy 拒绝停止 PID 177980 并重启正式 Web 的命令；改用 7872 临时服务完成验收，已正常退出。正式 Web 177980、ComfyUI 173084、工作台 174036 保持运行。用户原有 126 文档、配置和图库等改动保留。
 
@@ -39,3 +39,15 @@ GitHub：2026-10-17 当日已检查，本轮仅本地提交，未推送。
 - 新增背景模型/图库目录普通用户写入权限；背景清单、worker、许可及 requirements 均由升级包/全运行时暂存携带。构建凭据同时绑定引导文件、安装脚本和关键 Rust 源码，禁止构建后悄悄替换。
 - 最终标准构建成功（1m59s），安装包 6,019,204 字节，SHA-256 `030f31c73059916cf4c54d62a5bd36aec53f0f203956156e126dee05bd8dd05d`；`.tmp/qwen-auto-repair/final-build-verified.json` 与公开资源验证的所有关键源文件哈希一致。没有夹带大型模型/Python/依赖 ZIP，没有覆盖已发布同版本安装包，也没有修改远端应用更新通道。
 - 复用经验记录于 `避坑指南/Qwen透明背景全新环境与旧运行时覆盖.md`。
+
+## 0.4.131 正式发布
+
+用户明确要求发布魔塔。公开 latest 仍为 0.4.130，大小 5,079,601 字节、SHA-256 c61e0aa3f671bdbe2b59b21e8317ad73ee01deeb9b24f30a65f3df4fa712cabc，与本次包不同；因此升为 0.4.131，不覆盖已发布的 0.4.130。应用版本变更不改变依赖内容，复用 H3、Qwen、背景依赖现有版本。
+
+发布结果：2026-10-17 16:54（Asia/Shanghai）通过 `scripts/installer/publish_modelscope_update.ps1` 发布 0.4.131。构建用时 2m17s，安装包 6,019,087 字节，SHA-256 `362b23561927be92f52be8de0d4bbd01a0878fdf5ccc5251e8c7286e4ba18ca9`。
+
+- 发布前重新检查原通道为 0.4.130、0.4.131 目录为空，旧版本没有覆盖。
+- 标准发布门禁完成 H3/Qwen/透明背景的既有依赖和模型公开校验；先安装包、完整回下载验证，最后更新 `updates/latest.json`。
+- 普通及带防缓存查询的公开 latest 与本地清单完全一致，匿名 Range 206 正常；完整回下载大小/SHA-256 匹配。证据：`release/workbench-0.4.131/public-installer-verification.json`、`public-channel-verification.json`、`h3-build-receipt.json`。
+- 下载： https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.131/MiniMax-H3-Workbench-Setup-0.4.131.exe
+- 发布时修复 `publish_modelscope_update.ps1` 缺少 UTF-8 BOM 导致 Windows PowerShell 5 中文字符串解析失败的问题；只补编码标记，保留标准发布逻辑。此前失败发生在解析阶段，没有上传安装包或更新通道；补标记后完整流程成功。

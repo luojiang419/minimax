@@ -34,6 +34,7 @@ def main() -> None:
     parser.add_argument("--omit-control-model", action="store_true", help="运行时包不预置 H3 结构控制权重")
     parser.add_argument("--omit-aux-models", action="store_true", help="辅助运行时不预置深度/Qwen/超分权重，首次使用时按需补齐")
     args = parser.parse_args()
+    subprocess.run([sys.executable,str(ROOT / 'scripts/sync_browser_workbench.py')],check=True)
     validate_source(ROOT)
     stage = args.stage.resolve()
     if stage.exists():

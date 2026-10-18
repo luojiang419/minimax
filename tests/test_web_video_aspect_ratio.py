@@ -10,7 +10,7 @@ class WebVideoAspectRatioTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.javascript = (ROOT_DIR / "web" / "app.js").read_text(encoding="utf-8")
         cls.styles = (ROOT_DIR / "web" / "styles.css").read_text(encoding="utf-8")
-        cls.html = (ROOT_DIR / "web" / "index.html").read_text(encoding="utf-8")
+        cls.html = (ROOT_DIR / "web" / "legacy.html").read_text(encoding="utf-8")
 
     def test_video_metadata_drives_css_aspect_ratio(self) -> None:
         self.assertIn('videoElement.videoWidth', self.javascript)

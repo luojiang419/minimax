@@ -3,3 +3,6 @@ deploy/cloud-platform/*.sh text eol=lf
 third_party/qwen-image21/* text eol=lf -whitespace
 # Windows 兼容快照源码需在检出后保持已验证的 CRLF。
 scripts/qwen21-backport/files/** text eol=crlf
+# 浏览器生成资源使用固定 LF，保证跨平台同步清单哈希稳定。
+web/studio/** text eol=lf
+web/index.html text eol=lf

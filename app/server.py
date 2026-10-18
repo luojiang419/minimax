@@ -1297,8 +1297,10 @@ def main() -> None:
 
 from .clone_center import install_routes as install_clone_routes
 from .image_studio import install_routes as install_image_routes
+from .browser_workbench import install_routes as install_browser_routes
 image_studio = install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
+install_browser_routes(app, clone_manager=clone_manager)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
 
 if __name__ == "__main__":

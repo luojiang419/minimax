@@ -76,7 +76,7 @@ def main():
             browser = playwright.chromium.launch(channel="msedge", headless=True)
 
             desktop = browser.new_page(viewport={"width": 1280, "height": 800})
-            desktop.goto(base + "/")
+            desktop.goto(base + "/legacy.html")
             assert desktop.get_by_role("link", name="打开克隆中心").is_visible()
             assert desktop.locator(".mobile-dock").is_hidden()
 
@@ -94,7 +94,7 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844})
             errors = []
             mobile.on("pageerror", lambda error: errors.append(str(error)))
-            mobile.goto(base + "/")
+            mobile.goto(base + "/legacy.html")
             assert mobile.locator(".mobile-dock").is_visible()
             assert mobile.locator(".mobile-dock > *").count() == 6
             assert mobile.locator(".title-actions .clone-center-link").is_hidden()

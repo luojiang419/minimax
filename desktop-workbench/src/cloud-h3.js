@@ -1,7 +1,7 @@
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
 export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
-const TASKS_KEY = 'minimax-cloud-h3-tasks';
+const TASKS_KEY = globalThis.MinimaxBrowser ? 'minimax-browser-cloud-h3-tasks' : 'minimax-cloud-h3-tasks';
 function persistTasks(rows) {
   localStorage.setItem(TASKS_KEY, JSON.stringify(rows));
   window.__TAURI__?.core?.invoke('persist_workbench_state', {kind:'cloud-tasks',data:rows}).catch(() => {});

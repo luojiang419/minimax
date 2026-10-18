@@ -7,6 +7,8 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+& $Python (Join-Path $Root 'scripts\sync_browser_workbench.py')
+if ($LASTEXITCODE -ne 0) { throw 'Browser workbench sync failed' }
 & $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root
 if ($LASTEXITCODE -ne 0) { throw '跨版本自动补齐约束检查失败，已停止构建' }
 $SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version

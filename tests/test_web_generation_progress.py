@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class WebGenerationProgressTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        cls.html = (ROOT / "web" / "legacy.html").read_text(encoding="utf-8")
         cls.script = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         cls.styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 

@@ -77,7 +77,7 @@ def install(studio):
         return route.fallback()
 
     page.route('**/api/**',api)
-    page.goto(base + '/')
+    page.goto(base + '/legacy.html')
     expect(page.locator('#taskList [data-active-job-id]')).to_have_count(1)
     OUT.mkdir(parents=True,exist_ok=True)
     return page, base, data, errors
@@ -134,7 +134,7 @@ def test_media_pagination_search_order_and_image_actions(studio):
     expect(page.locator('#prompt')).to_have_value('图片原任务描述')
     expect(page.locator('#seed')).to_have_value('0')
     expect(page.locator('#count')).to_have_value('2')
-    page.goto(base+'/')
+    page.goto(base+'/legacy.html')
     expect(page.locator('#worksPageSize')).to_have_value('200')
     assert not errors,errors
 

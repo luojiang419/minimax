@@ -1,0 +1,67 @@
+"""从桌面界面唯一源生成可独立部署的浏览器资源；--check 检查同步状态。"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = (
+    'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'compute-node.js',
+    'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'motion.css', 'motion.js',
+    'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js',
+    'qwen-key-settings.js', 'references.js', 'resolution-selectors.js', 'submission-queue.js',
+    'upscale-records.js', 'upscale-settings.js',
+    'clone-center/cloud-source-prompt.js',
+)
+
+
+def outputs(root: Path = ROOT) -> dict[Path, bytes]:
+    source = root / 'desktop-workbench/src'
+    web = root / 'web'
+    data = {web / 'studio' / name: (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
+    version = json.loads((root/'desktop-workbench/package.json').read_text(encoding='utf-8'))['version']
+    data[web/'studio/version.json'] = (json.dumps({'version':version})+'\n').encode()
+    document = (source / 'index.html').read_text(encoding='utf-8')
+    document = document.replace('<head>', '<head><base href="/assets/studio/">', 1)
+    document = document.replace('</head>', '<link rel="stylesheet" href="/assets/desktop-browser.css?v=20261018-shared-ui"></head>', 1)
+    document = document.replace('<body>', '<body data-browser-workbench="true">', 1)
+    document = document.replace('data-target="settings"', 'data-target="settings" hidden aria-hidden="true" tabindex="-1"')
+    document = document.replace('data-page="settings"', 'data-page="settings" hidden aria-hidden="true"')
+    document, replaced = re.subn(
+        r'  <script type="module" src="\./demo-runtime\.js(?:\?[^"<>]*)?"></script>',
+        '  <script type="module" src="/assets/desktop-bridge.js?v=20261018-shared-ui"></script>',
+        document,
+    )
+    if replaced != 1:
+        raise ValueError('桌面页面启动入口变化，请更新浏览器同步规则')
+    document = re.sub(r'  <script type="module" src="\./updater-ui\.js(?:\?[^"<>]*)?"></script>','',document)
+    data[web / 'index.html'] = document.encode('utf-8')
+    manifest = {str(path.relative_to(web)).replace('\\', '/'): hashlib.sha256(content).hexdigest()
+                for path, content in sorted(data.items())}
+    data[web / 'studio/manifest.json'] = (json.dumps(manifest, indent=2) + '\n').encode()
+    return data
+
+
+def sync(root: Path = ROOT, *, check: bool = False) -> list[str]:
+    changed = []
+    for path, content in outputs(root).items():
+        if path.exists() and path.read_bytes() == content:
+            continue
+        changed.append(str(path.relative_to(root)))
+        if not check:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+    return changed
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args()
+    changes = sync(check=args.check)
+    if changes:
+        print(('Out of sync: ' if args.check else 'Updated: ') + ', '.join(changes))
+    raise SystemExit(1 if args.check and changes else 0)

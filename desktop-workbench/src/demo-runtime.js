@@ -25,7 +25,7 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
   notifyError(event.payload);
 }).catch(error => console.error(error));
 let LOCAL_API = "http://127.0.0.1:7860";
-let nodeEnabled = localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
+let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let nodeSelectionPending = false;
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
 const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
@@ -299,6 +299,7 @@ const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
+  if (window.MinimaxBrowser && name === 'settings') name = 'overview';
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
     root.classList.remove('image-viewer-open');
@@ -353,7 +354,7 @@ function sendImageStudioTheme() {
 }
 async function connectImageStudio() {
   const frame = qs('.image-studio-frame');
-  const url = 'image-studio/index.html?embedded=1';
+  const url = window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1';
   if (frame.getAttribute('src') !== url) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
   else sendImageStudioTheme();
 }
@@ -392,7 +393,7 @@ async function connectCloneFrame() {
   const retry=qs('.clone-service-retry');
   frame.hidden=false; hint.hidden=true; retry.hidden=true;
   frame.addEventListener('load', sendCloneState, {once:true});
-  frame.dataset.src = 'clone-center/index.html';
+  frame.dataset.src = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
   if (frame.getAttribute('src') !== frame.dataset.src) frame.src=frame.dataset.src;
   try {
     sendCloneState();
@@ -567,7 +568,7 @@ window.addEventListener('message', async event => {
       const originalVideo = cloud ? (job?.localPath || job?.output) : (job?.result?.original_video || job?.result?.video);
       const resultVideo = variant === 'original' ? originalVideo : (upscaledVideo || originalVideo);
       if (!job || job.status !== 'done' || !(depthId || sourceId) || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
-      const result = await invoke('export_clone_comparison', {depthId,sourceId,
+      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,
         start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});
       event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
     } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }
@@ -912,6 +913,7 @@ const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
   return savedProviders().filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
+    if (window.MinimaxBrowser && provider.serverManaged === true) return true;
     if ((typeof provider.encryptedKey === 'string' && provider.encryptedKey.trim()) || (typeof provider.apiKey === 'string' && provider.apiKey.trim())) return true;
     try { return ['localhost','127.0.0.1','[::1]'].includes(new URL(provider.baseUrl).hostname); }
     catch { return false; }
@@ -971,8 +973,10 @@ async function compileVideoSnapshot(draft) {
     const failures = [];
     for (const provider of providers) {
       try {
-        const apiKey = provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
-        const result = await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
+        const apiKey = provider.serverManaged ? '' : provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
+        const result = provider.serverManaged
+          ? await invoke('optimize_server_prompt', {request})
+          : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
         const prompt = typeof result === 'string' ? result : result.prompt;
         validateH3Prompt(prompt, mode, Number(duration), references, frames);
         return {prompt, plan:typeof result === 'string' ? {} : result.plan || {}, optimized:true};
@@ -2765,6 +2769,8 @@ function savedProviders() {
   } catch { return []; }
 }
 async function persistAssistantProviders(providers = savedProviders()) {
+  if (window.MinimaxBrowser?.canManage === false) return providers;
+  if (window.MinimaxBrowser && arguments.length === 0) return providers;
   let migrated = false;
   const safe = [];
   for (const provider of providers) {
@@ -3089,7 +3095,7 @@ bindWorkViewer();
 async function restoreSavedVideoState() {
   try {
     const saved = await invoke('restore_workbench_state');
-    for (const [kind,key,id] of [['cloud-tasks','minimax-cloud-h3-tasks','id'],['upscales','minimax-upscale-records','sourceId']]) {
+    for (const [kind,key,id] of [['cloud-tasks',window.MinimaxBrowser ? 'minimax-browser-cloud-h3-tasks' : 'minimax-cloud-h3-tasks','id'],['upscales','minimax-upscale-records','sourceId']]) {
       const disk = saved[kind === 'cloud-tasks' ? 'cloudTasks' : 'upscales'] || [];
       let local = [];
       try { local = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
@@ -3102,7 +3108,18 @@ async function restoreSavedVideoState() {
   } catch (error) { qs('.workbench-subtitle').textContent = `任务状态恢复失败：${error}`; }
 }
 submissionQueue.start().catch(notifyError);
-restoreSavedVideoState().then(loadPerformanceSettings).then(loadConfig).then(refreshCloudBalance).catch(error => { qs(".preflight-state").textContent = String(error); });
+async function restoreBrowserImageReference() {
+  if (!window.MinimaxBrowser) return;
+  const imageId = new URLSearchParams(location.search).get('image_id');
+  if (!imageId) return;
+  if (!/^[a-f0-9]{32}$/.test(imageId)) throw new Error('来源图片 ID 无效');
+  const response = await fetch(`${API}/api/image-studio/images/${imageId}/file`);
+  if (!response.ok) throw new Error('来源图片不可用');
+  assetPicker.addFiles([new File([await response.blob()],`qwen-${imageId}.png`,{type:'image/png'})],{mode:'references'});
+  assetPicker.setMode('references');showPage('workbench');
+  const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
+}
+restoreSavedVideoState().then(loadPerformanceSettings).then(loadConfig).then(restoreBrowserImageReference).then(refreshCloudBalance).catch(error => { qs(".preflight-state").textContent = String(error); });
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(loadTasks, () => runtime.activeJobIds.size ? 3000 : 15000);
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);

@@ -1,0 +1,248 @@
+"""不注入 Tauri mock，真实浏览器桥接加载正式共享桌面页面。"""
+import json
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from app.browser_workbench import DEFAULTS
+from tests.test_image_studio_viewer_browser import expect
+
+pytest_plugins=('tests.test_image_studio_viewer_browser',)
+OUT=Path(__file__).resolve().parents[1]/'outputs/shared-browser-workbench'
+SPEC='0.2MP 16:9 - 608x352'
+
+
+def install(studio,*,admin=True,compatibility=False):
+    page,base,_,errors=studio
+    page.emulate_media(reduced_motion='reduce')
+    items=[{'id':f'{index:032x}','filename':f'{index:032x}.png' if index%2==0 else f'clip-{index}.mp4',
+            'media_type':'image' if index%2==0 else 'video','output':'/test-image/a.png' if index%2==0 else f'/outputs/clip-{index}.mp4',
+            'width':800,'height':600,'resolution':'800x600','prompt':f'原任务描述 {index}',
+            'steps':12,'seed':0,'created_at':index,'duration':5,'job_id':'original-job'} for index in range(230)]
+    data={'items':items,'submitted':[],'commands':[],'settings':dict(DEFAULTS,acceleration_mode='standard'),
+          'jobs':[],'providers':[],'requests':[]}
+    dialogs=[]
+    page.on('dialog',lambda dialog:(dialogs.append(dialog.message),dialog.dismiss()))
+
+    def api(route):
+        path=urlparse(route.request.url).path
+        if path=='/api/workbench/bootstrap':
+            if compatibility:
+                return route.fulfill(status=404,json={'detail':'Not Found'})
+            return route.fulfill(json={'canManage':admin,'settings':data['settings'],'providers':data['providers'],'version':'0.4.131'})
+        if path=='/api/prompt-optimizer/status':
+            return route.fulfill(json={'enabled':False})
+        if path.startswith('/api/workbench/command/'):
+            name=path.split('/')[-1];args=route.request.post_data_json
+            data['commands'].append((name,args))
+            if name=='get_upscale_settings':
+                return route.fulfill(json={'settings':{'engine':'realesrgan','topaz_path':'','topaz_model':'prob-4'},
+                                          'topaz':{'ready':False,'error':'未安装'},'models':[],
+                                          'starlight':{'message':'未安装'},'preferred_model':'prob-4'})
+            if name=='set_default_steps':
+                data['settings']['default_steps']=args['steps']
+                return route.fulfill(json=data['settings'])
+            if name=='optimize_server_prompt':
+                return route.fulfill(json={'prompt':'integrated_multimodal_description:\n[Shot 1] A cat walks on a beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A'})
+            if name=='install_directory_status':
+                return route.fulfill(json={'path':'test-service','source':'auto'})
+            if name=='storage_paths':
+                return route.fulfill(json={'output':'test/output','database':'test/jobs.sqlite3'})
+            if name=='reference_image_cache_status':
+                return route.fulfill(json={'buckets':[]})
+            return route.fulfill(json={})
+        if path=='/api/config':
+            return route.fulfill(json={'resolutions':[SPEC],'defaults':{'resolution':SPEC,'duration':2,'steps':12},'acceleration_mode':'standard'})
+        if path=='/api/status':
+            return route.fulfill(json={'ready':True,'h3_nodes':{'ok':True,'missing':[]},'queue':{},'works_count':230})
+        if path=='/api/works/page':
+            params=parse_qs(urlparse(route.request.url).query);data['requests'].append(params)
+            kind=params.get('media_type',['all'])[0];query=params.get('query',[''])[0]
+            works=[item for item in data['items'] if (kind=='all' or item['media_type']==kind)
+                   and (not query or query in item['filename'] or query in item['prompt'])]
+            works.sort(key=lambda item:item['created_at'],reverse=params.get('order',['desc'])[0]=='desc')
+            offset,limit=int(params['offset'][0]),int(params['limit'][0])
+            return route.fulfill(json={'items':works[offset:offset+limit],'total':len(works)})
+        if path=='/api/jobs' or path=='/api/job-history':
+            return route.fulfill(json={'items':data['jobs'],'total':len(data['jobs'])})
+        if path=='/api/job-stats':
+            return route.fulfill(json={'today_completed':0})
+        if path=='/api/generate-upload':
+            data['submitted'].append(route.request.post_data_buffer.decode('utf-8',errors='replace'))
+            job={'id':'browser-job','status':'queued','prompt':'浏览器生成测试','created_at':time.time(),
+                 'resolution':SPEC,'duration':2,'steps':12}
+            data['jobs'].insert(0,job)
+            return route.fulfill(json=job)
+        if path=='/api/jobs/browser-job':
+            return route.fulfill(json=data['jobs'][0])
+        if path=='/api/image-studio/jobs/original-job':
+            return route.fulfill(json={'id':'original-job','prompt':'原图编辑描述','size':'800x600','steps':12,'seed':0,'total':2,'references':[]})
+        if path.startswith('/api/image-studio/images/') and not path.endswith('/file'):
+            image_id=path.split('/')[-1]
+            if route.request.method=='DELETE':
+                data['items'][:]=[item for item in data['items'] if item['id']!=image_id]
+                return route.fulfill(json={'deleted':True})
+            return route.fulfill(json=next(item for item in data['items'] if item['id']==image_id))
+        if path=='/api/clone/config':
+            return route.fulfill(json={'resolutions':[SPEC],'models':{},'depth_models':[],
+                                      'settings':{'steps':12,'seed':'','upscale':False,'depth_mode':'portrait','depth_model':'small'}})
+        if path=='/api/clone/tasks':
+            return route.fulfill(json={'items':[],'paused':False})
+        return route.fallback()
+
+    page.route('**/api/**',api)
+    page.route('**/api/image-studio/images/*/file',lambda route:route.fulfill(body=b'browser-download-test',content_type='image/png'))
+    page.goto(base+'/')
+    page.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
+    OUT.mkdir(exist_ok=True,parents=True)
+    return page,base,data,errors,dialogs
+
+
+def test_shared_navigation_theme_iframes_and_startup_preserves_providers(studio):
+    page,_,data,errors,dialogs=install(studio)
+    for name in ('overview','workbench','image','clone','works'):
+        page.locator(f'.dock [data-target="{name}"]').click()
+        expect(page.locator(f'.page[data-page="{name}"]')).to_have_class('page active')
+        if name=='image':
+            expect(page.frame_locator('.image-studio-frame').locator('#prompt')).to_be_visible()
+        if name=='clone':
+            expect(page.frame_locator('.clone-center-frame').locator('#supplement')).to_be_visible()
+    assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
+    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
+    page.locator('.dock [data-target="overview"]').click()
+    page.locator('.theme-switch').click()
+    expect(page.locator('#minimax-plan')).to_have_class('theme-ivory')
+    page.reload()
+    expect(page.locator('#minimax-plan')).to_have_class('theme-ivory')
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_generation_clear_and_fullscreen(studio):
+    page,_base,data,errors,dialogs=install(studio)
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('[data-work-mode="keyframes"]').click()
+    page.locator('.work-prompt').fill('浏览器生成测试')
+    page.locator('.generate').click()
+    expect(page.locator('.task-list')).to_contain_text('browser-')
+    page.wait_for_function('document.querySelector(".task-list").textContent.includes("排队")')
+    assert len(data['submitted'])==1
+    assert '浏览器生成测试' in data['submitted'][0]
+    assert page.evaluate('localStorage.getItem("minimax-active-generation-engine")')=='local'
+    page.locator('.clear-creation-input').click()
+    expect(page.locator('.work-prompt')).to_have_value('')
+    expect(page.locator('.task-list')).to_contain_text('browser-')
+    page.locator('.task-rail-toggle').click()
+    expect(page.locator('.task-rail-toggle')).to_have_attribute('aria-expanded','false')
+    page.locator('.task-rail-toggle').click()
+    assert page.locator('.stop-service').is_disabled()
+    page.keyboard.press('F11')
+    page.wait_for_function('Boolean(document.fullscreenElement)')
+    page.keyboard.press('F11')
+    page.wait_for_function('!document.fullscreenElement')
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_image_library_pagination_download_and_reedit(studio):
+    page,_,data,errors,dialogs=install(studio)
+    page.locator('.dock [data-target="works"]').click()
+    expect(page.locator('.work-card')).to_have_count(24)
+    page.locator('.works-page-size').select_option('200')
+    expect(page.locator('.work-card')).to_have_count(200)
+    page.locator('[data-works-page="next"]').click()
+    expect(page.locator('.work-card')).to_have_count(30)
+    page.locator('[data-works-type="image"]').click()
+    expect(page.locator('.work-card')).to_have_count(115)
+    assert data['requests'][-1]['offset']==['0']
+    card=page.locator('.work-card').first
+    with page.expect_download() as download:
+        card.get_by_role('button',name='下载',exact=True).click()
+    assert download.value.suggested_filename.endswith('.png')
+    card.get_by_role('button',name='重新编辑',exact=True).click()
+    frame=page.frame_locator('.image-studio-frame')
+    expect(frame.locator('#prompt')).to_have_value('原图编辑描述')
+    expect(frame.locator('#seed')).to_have_value('0')
+    expect(frame.locator('#count')).to_have_value('2')
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+@pytest.mark.parametrize('width,height',[(1920,1080),(1280,800),(960,640),(700,700),(390,844),(320,568)])
+def test_same_workbench_on_desktop_and_mobile(studio,width,height):
+    page,_,_,errors,dialogs=install(studio)
+    page.set_viewport_size({'width':width,'height':height})
+    for name in ('overview','workbench','works'):
+        page.locator(f'.dock [data-target="{name}"]').click()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        expect(page.locator(f'.dock [data-target="{name}"]')).to_be_in_viewport()
+        page.screenshot(path=str(OUT/f'{name}-{width}.png'))
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('.generate').scroll_into_view_if_needed()
+    expect(page.locator('.generate')).to_be_in_viewport()
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_browser_has_no_settings_page_or_configuration_writes(studio):
+    page,_,data,errors,dialogs=install(studio,admin=False)
+    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
+    expect(page.locator('.page[data-page="settings"]')).to_be_hidden()
+    page.evaluate('localStorage.setItem("minimax-page","settings")')
+    page.reload()
+    expect(page.locator('.page[data-page="overview"]')).to_be_visible()
+    assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_running_older_service_supports_same_ui_without_restart(studio):
+    page,_,data,errors,dialogs=install(studio,compatibility=True)
+    page.locator('.dock [data-target="works"]').click()
+    expect(page.locator('.work-card')).to_have_count(24)
+    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('.work-prompt').fill('旧服务继续创作')
+    page.reload()
+    expect(page.locator('.work-prompt')).to_have_value('旧服务继续创作')
+    assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_lan_generation_uses_server_assistant_without_receiving_key(studio):
+    page,_,data,errors,dialogs=install(studio,admin=False)
+    data['providers']=[{'id':'server-managed','name':'服务器助手','baseUrl':'http://remote-service.invalid',
+                        'defaultModel':'server','models':['server'],'serverManaged':True,'enabled':True}]
+    page.reload()
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('[data-work-mode="keyframes"]').click()
+    page.locator('.work-prompt').fill('海边行走的小猫')
+    page.locator('.generate').click()
+    expect(page.locator('.task-list')).to_contain_text('browser-')
+    assert any(name=='optimize_server_prompt' for name,_ in data['commands'])
+    assert not any(name=='unprotect_assistant_key' for name,_ in data['commands'])
+    assert 'A cat walks on a beach' in data['submitted'][0]
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_existing_web_draft_migrates_without_erasing_saved_modes_or_tasks(studio):
+    page,_,_,errors,dialogs=install(studio)
+    page.evaluate('''() => {
+      localStorage.removeItem('minimax-workbench-draft');
+      localStorage.setItem('minimax-web-video-draft-v1',JSON.stringify({prompt:'之前保存的需求',mode:'keyframes',duration:4,steps:16,seed:123}));
+      localStorage.setItem('minimax-compute-node-enabled-v1','true');
+      localStorage.setItem('minimax-cloud-h3-tasks',JSON.stringify([{id:'old-cloud-task',status:'running'}]));
+    }''')
+    page.reload()
+    page.locator('.dock [data-target="workbench"]').click()
+    expect(page.locator('.work-prompt')).to_have_value('之前保存的需求')
+    expect(page.locator('.duration-input')).to_have_value('4')
+    expect(page.locator('.seed-input')).to_have_value('123')
+    assert page.evaluate('localStorage.getItem("minimax-compute-node-enabled-v1")')=='true'
+    assert json.loads(page.evaluate('localStorage.getItem("minimax-cloud-h3-tasks")'))==[{'id':'old-cloud-task','status':'running'}]
+    assert not errors,errors
+    assert not dialogs,dialogs

@@ -202,7 +202,7 @@ try {
   await import('/assets/studio/demo-runtime.js?v=20261018-media-upload');
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {
-    const {installServerUpdates}=await import('/assets/server-updates.js');
+    const {installServerUpdates}=await import('/assets/server-updates.js?v=20261018-update-prompt');
     installServerUpdates(root,boot.serverUpdates);
   }
   if (boot.openSettings) openPage('settings');

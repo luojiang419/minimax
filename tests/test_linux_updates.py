@@ -149,6 +149,33 @@ def test_disabled_auto_policy_leaves_download_pending(updater):
     u.engine.tick();assert u.engine.current()=='0.1.0'
 
 
+@pytest.mark.parametrize('automatic',[False,True])
+def test_check_only_prepares_update_until_user_confirms(updater,automatic):
+    u=updater
+    if not automatic:write_json(u.engine.folder/'request.json',{'action':'check'})
+    u.engine.tick()
+    assert u.engine.state()['phase']=='downloaded' and u.engine.state()['available']
+    assert not u.controls and u.engine.current()=='0.0.0'
+    u.engine.tick()
+    assert not u.controls
+    u.state['busy']=True
+    write_json(u.engine.folder/'request.json',{'action':'install'})
+    u.engine.tick()
+    assert not u.controls and u.engine.state()['phase']=='waiting'
+    u.state['busy']=False;u.engine.tick()
+    assert u.engine.current()=='0.1.0'
+
+
+def test_legacy_pending_install_needs_new_confirmation(updater):
+    u=updater;u.engine.check(install=True,automatic=True)
+    pending=json.loads((u.engine.folder/'pending.json').read_text())
+    pending.pop('confirmed');write_json(u.engine.folder/'pending.json',pending)
+    assert not u.engine.apply()
+    u.engine.tick()
+    assert u.engine.state()['phase']=='downloaded' and not u.controls
+    assert not json.loads((u.engine.folder/'pending.json').read_text())['install']
+
+
 def test_downgrade_is_not_downloaded_or_installed(updater):
     u=updater;write_json(u.root/'linux-version.json',{'version':'0.2.0'})
     state=u.engine.check(install=True)

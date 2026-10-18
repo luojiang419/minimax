@@ -138,7 +138,8 @@ class UpdateEngine:
             self.downloader(manifest['asset'],target)
         # 下载成功也先完成完整内容检查，再允许进入等待安装。
         self.inspect_archive(target,manifest)
-        write_json(self.folder/'pending.json',{'manifest':manifest,'install':install,'automatic':automatic})
+        write_json(self.folder/'pending.json',{'manifest':manifest,'install':install,'automatic':automatic,
+                                             'confirmed':bool(install and not automatic)})
         return self.status('waiting' if install else 'downloaded','更新已下载，等待当前任务结束后自动安装' if install else '更新已下载',
                            downloaded=True,progress=100,**common)
 
@@ -223,7 +224,7 @@ class UpdateEngine:
 
     def apply(self):
         pending=read_json(self.folder/'pending.json',None)
-        if not pending or not pending.get('install'):return False
+        if not pending or not pending.get('install') or not pending.get('confirmed'):return False
         manifest=validate_manifest(pending['manifest'])
         if version(manifest['version'])<=version(self.current()):
             (self.folder/'pending.json').unlink(missing_ok=True);return False
@@ -320,14 +321,19 @@ class UpdateEngine:
         request=read_json(self.folder/'request.json',None)
         if request:
             (self.folder/'request.json').unlink(missing_ok=True)
-            if request.get('action')=='check':self.check(install=True)
+            if request.get('action')=='check':self.check()
             elif request.get('action')=='install':
                 pending=read_json(self.folder/'pending.json',None)
-                if pending:pending.update(install=True,automatic=False);write_json(self.folder/'pending.json',pending)
+                if pending:pending.update(install=True,automatic=False,confirmed=True);write_json(self.folder/'pending.json',pending)
                 else:self.check(install=True)
         elif self.settings()['policy']=='automatic' and time.time()-self.state().get('checkedAt',0)>=self.settings()['checkIntervalSeconds']:
-            self.check(install=True,automatic=True)
+            pending=read_json(self.folder/'pending.json',{})
+            if not pending.get('confirmed'):self.check(automatic=True)
         if self.state().get('failedVersion')==self.state().get('latestVersion') and not request:return
         pending=read_json(self.folder/'pending.json',{})
+        # 老版本自动安装请求也必须重新取得用户确认，升级后不能沿用旧排队状态。
+        if pending.get('install') and not pending.get('confirmed'):
+            pending.update(install=False,automatic=False);write_json(self.folder/'pending.json',pending)
+            self.status('downloaded','更新已下载，等待选择立即更新或下次更新')
         if pending.get('automatic') and self.settings()['policy']!='automatic' and not request:return
         self.apply()

@@ -5,7 +5,7 @@ export function installServerUpdates(root,initial){
   const policy=$('#updatePolicy'),pane=$('[data-setting-pane="update"]');
   pane.removeAttribute('data-browser-unavailable');
   pane.querySelector('.settings-pane-head h2').textContent='Linux服务器更新';
-  policy.options[0].textContent='自动检查并在空闲时更新';
+  policy.options[0].textContent='自动检查并提示更新';
   policy.options[1].textContent='仅手动更新';
   const network=$('#updateNetworkMode');network.closest('.setting').hidden=true;
   $('.settings-proxy-setting').hidden=true;
@@ -15,7 +15,42 @@ export function installServerUpdates(root,initial){
   const brand=$('.brand span:not(.brand-mark):not(.brand-version)');
   if(brand?.textContent==='MiniMax Studio')brand.textContent='诗影 AI 工作台';
   if(document.title==='MiniMax Studio')document.title='诗影 AI 工作台';
-  let state={currentVersion:initial.version,phase:'idle'},busy=false,reconnecting=false;
+  let state={currentVersion:initial.version,phase:'idle'},busy=false,reconnecting=false,manualReview=false,deferred=null;
+  const snoozeKey='minimax-linux-update-reminder-v1',reminderInterval=6*60*60*1000;
+  const dialog=document.createElement('dialog');
+  dialog.className='workbench-update-dialog linux-server-update-dialog';
+  dialog.setAttribute('aria-labelledby','linuxUpdateHeading');
+  dialog.innerHTML='<h2 id="linuxUpdateHeading">发现新版本</h2><p class="version"></p><p class="notes"></p><p>更新将在当前生成和上传任务结束后安装，自动重启服务并刷新页面。</p><p class="activity" role="status"></p><div class="actions"><button type="button" class="later">下次更新</button><button type="button" class="primary apply">立即更新</button></div>';
+  document.body.append(dialog);
+  function defer(){
+    deferred={version:state.latestVersion,until:Date.now()+reminderInterval};
+    try{localStorage.setItem(snoozeKey,JSON.stringify(deferred));}catch{}
+    manualReview=false;dialog.close();
+  }
+  dialog.querySelector('.later').onclick=defer;
+  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)defer();});
+  function promptUpdate(force=false){
+    if(!state.available||!state.downloaded||state.phase!=='downloaded')return;
+    if(!force){
+      if(state.settings?.policy!=='automatic')return;
+      let saved=deferred;
+      try{saved=JSON.parse(localStorage.getItem(snoozeKey)||'null')||saved;}catch{}
+      if(saved?.version===state.latestVersion&&saved.until>Date.now())return;
+    }
+    dialog.querySelector('.version').textContent=`Linux ${state.currentVersion} → ${state.latestVersion}`;
+    dialog.querySelector('.notes').textContent=state.notes||'包含最新功能与问题修复。';
+    dialog.querySelector('.activity').textContent='';
+    if(!dialog.open)dialog.showModal();
+    manualReview=false;
+  }
+  dialog.querySelector('.apply').onclick=async()=>{
+    const apply=dialog.querySelector('.apply'),later=dialog.querySelector('.later');
+    apply.disabled=true;later.disabled=true;
+    const accepted=await start('install');
+    if(accepted){manualReview=false;dialog.close();}
+    else dialog.querySelector('.activity').textContent=$('.update-result').textContent;
+    apply.disabled=false;later.disabled=false;
+  };
   async function request(path,body){
     const response=await fetch('/api/server-updates/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail||'服务器更新请求失败');return data;
@@ -26,13 +61,16 @@ export function installServerUpdates(root,initial){
     $('.update-notes').textContent=data.notes||'';
     $('.update-state').textContent=data.message;
     $('.update-result').textContent=data.message;
-    const active=['queued','checking','downloading','installing','restarting','rolling_back'].includes(data.phase);
+    const active=['queued','checking','downloading','waiting','installing','restarting','rolling_back'].includes(data.phase);
     title.classList.toggle('is-checking',active);title.classList.toggle('has-update',Boolean(data.available));
     title.title=data.message||'检查更新';title.setAttribute('aria-label',active?data.message:'检查更新');
     title.disabled=busy||active;check.disabled=busy||active;
-    install.hidden=!data.downloaded||['waiting','installing','restarting'].includes(data.phase);
-    install.textContent='更新并自动重启';
+    install.hidden=!data.downloaded||data.phase!=='downloaded';
+    install.textContent='立即更新';
     if(data.settings)policy.value=data.settings.policy;
+    if(!data.available||['waiting','installing','restarting','complete'].includes(data.phase)){if(dialog.open)dialog.close();}
+    if(['latest','failed'].includes(data.phase))manualReview=false;
+    promptUpdate(manualReview);
     if(data.phase==='complete'&&data.currentVersion!==initial.version){
       $('.update-result').textContent='更新成功，正在刷新页面以加载新功能';
       location.reload();
@@ -47,11 +85,17 @@ export function installServerUpdates(root,initial){
     }
   }
   async function start(action){
-    if(busy)return;busy=true;
-    try{render(await request(action,{}));}catch(error){$('.update-result').textContent=error.message;}
-    finally{busy=false;await poll();}
+    if(busy)return false;busy=true;
+    try{render(await request(action,{}));return true;}
+    catch(error){manualReview=false;$('.update-result').textContent=error.message;return false;}
+    finally{busy=false;}
   }
-  title.onclick=()=>start('check');check.onclick=()=>start('check');install.onclick=()=>start('install');
+  function checkUpdate(){
+    manualReview=true;
+    if(state.phase==='downloaded'&&state.available)promptUpdate(true);
+    else start('check');
+  }
+  title.onclick=checkUpdate;check.onclick=checkUpdate;install.onclick=()=>start('install');
   policy.onchange=async()=>{try{await request('settings',{policy:policy.value});await poll();}catch(error){$('.update-result').textContent=error.message;}};
   poll();setInterval(poll,5000);
 }

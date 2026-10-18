@@ -45,9 +45,13 @@ def bind_available(host: str, preferred: int) -> socket.socket:
     try:
         if os.name == "nt":
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             listener.bind((host, preferred))
         except OSError:
+            if os.environ.get('MINIMAX_MANAGED_NODE') == '1':
+                raise
             listener.bind((host, 0))
         listener.listen(128)
         listener.set_inheritable(True)

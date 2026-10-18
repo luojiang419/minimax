@@ -1,7 +1,9 @@
 ﻿param(
     [string]$OutputPath = "",
     [string]$ModelScopeRepo = "jiangjiang419/minimaxh3",
-    [string]$ReleaseNotes = ""
+    [string]$ReleaseNotes = "",
+    [ValidateSet('windows','linux')][string]$TargetPlatform = 'windows',
+    [string]$LinuxVersion = '0.1.0'
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -9,6 +11,13 @@ $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
 & $Python (Join-Path $Root 'scripts\sync_browser_workbench.py')
 if ($LASTEXITCODE -ne 0) { throw 'Browser workbench sync failed' }
+if ($TargetPlatform -eq 'linux') {
+    if (-not $OutputPath) { $OutputPath=Join-Path $Root "release/linux/$LinuxVersion" }
+    if (-not $ReleaseNotes) { $ReleaseNotes='Linux服务器独立更新：自动检测、完整升级、空闲重启和失败恢复。' }
+    & $Python (Join-Path $Root 'scripts/build_linux_update.py') --output $OutputPath --version $LinuxVersion --notes $ReleaseNotes
+    if ($LASTEXITCODE -ne 0) { throw 'Linux完整升级包构建失败' }
+    return
+}
 & $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root
 if ($LASTEXITCODE -ne 0) { throw '跨版本自动补齐约束检查失败，已停止构建' }
 $SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version

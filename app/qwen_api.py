@@ -54,7 +54,7 @@ def install_qwen_api(app, studio, request_type, generate, edit, models):
     def health(principal: QwenPrincipal = Depends(studio.keys.principal)):
         try:
             studio.comfy._get_json('/system_stats', timeout=5)
-            ready = True
+            ready = studio.status()['ready']
         except Exception:
             ready = False
         return {'status': 'ok' if ready else 'comfyui_unavailable', 'model': MODEL,

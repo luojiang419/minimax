@@ -155,10 +155,10 @@ class JobStore:
         with self._connection() as connection:
             return {row[0] for row in connection.execute(f"SELECT output FROM jobs WHERE {' AND '.join(where)}", params)}
 
-    def completed_outputs(self) -> list[tuple[str, str | None]]:
+    def completed_outputs(self) -> list[tuple[str, str]]:
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT id, output FROM jobs WHERE status = 'done'"
+                "SELECT id, output FROM jobs WHERE status = 'done' AND output IS NOT NULL"
             ).fetchall()
         return [(row["id"], row["output"]) for row in rows]
 

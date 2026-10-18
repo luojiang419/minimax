@@ -2,13 +2,22 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen', 'qwen-background')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background','linux')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+if ($Feature -eq 'linux') {
+    if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw 'Linux通道当前固定为jiangjiang419/minimaxh3' }
+    $LinuxManifest=Get-Content (Join-Path $Root 'scripts/h3-linux-dependencies.json') -Raw | ConvertFrom-Json
+    if (-not $BundlePath) { $BundlePath=Join-Path $Root "release/h3-deps/$($LinuxManifest.version)" }
+    if (-not $VerificationPath) { $VerificationPath=Join-Path $Root '.tmp/linux-dependencies-verified.json' }
+    & $Python (Join-Path $Root 'scripts/publish_linux_update.py') --dependencies-only --bundle $BundlePath --verification $VerificationPath
+    if ($LASTEXITCODE -ne 0) { throw 'Linux依赖发布或匿名校验失败' }
+    return
+}
 $ManifestFile = if ($Feature -eq 'qwen-background') { 'scripts/qwen21-background-dependencies.json' } elseif ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
 $FeatureArgs = if ($Feature -ne 'h3') { @('--feature', $Feature) } else { @() }
 $Manifest = Get-Content (Join-Path $Root $ManifestFile) -Raw -Encoding UTF8 | ConvertFrom-Json

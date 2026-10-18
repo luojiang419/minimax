@@ -67,7 +67,9 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
                           'enabled':True,'serverManaged':True}]
         version = read_json(root / 'web/studio/version.json', {'version':'0.4.131'}).get('version','0.4.131')
         upscale = load_upscale_settings(root)
+        from .linux_update_api import supported
         return {'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
+                'serverUpdates':{'supported':supported(root),'version':read_json(root/'linux-version.json',{'version':'0.0.0'})['version']},
                 **({'publicRelease':{'enabled':True}} if public_edition else {}),
                 'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model']}}
 
@@ -143,6 +145,8 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             raise HTTPException(400,str(error)) from error
 
     app.include_router(router)
+    from .linux_update_api import install_routes as install_update_routes
+    install_update_routes(app,root)
     if public_edition:
         from .public_settings import install_routes as install_public_settings
         install_public_settings(app, root=root)

@@ -283,7 +283,7 @@ def translate_supplement(task):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     model = ROOT / "models/clone/qwen"
-    cmd = [str(ROOT / "vendor/clone-llama/llama-server.exe"), "-m", str(model / "Qwen3-VL-4B-Q4_K_M.gguf"), "--mmproj", str(model / "mmproj.gguf"), "--host", "127.0.0.1", "--port", str(port), "-c", "12288", "-ngl", "99", "--parallel", "1", "--threads", "8", "--no-warmup"]
+    cmd = [str(ROOT / "vendor/clone-llama" / ("llama-server.exe" if os.name == "nt" else "llama-server")), "-m", str(model / "Qwen3-VL-4B-Q4_K_M.gguf"), "--mmproj", str(model / "mmproj.gguf"), "--host", "127.0.0.1", "--port", str(port), "-c", "12288", "-ngl", "99", "--parallel", "1", "--threads", "8", "--no-warmup"]
     emit(5, "正在加载 Qwen Q4 转译补充需求")
     process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
     try:
@@ -326,7 +326,7 @@ def _plan_cloud_scene_once(task, context_limit, max_tokens):
         socket_.bind(("127.0.0.1", 0))
         port = socket_.getsockname()[1]
     model = ROOT / "models/clone/qwen"
-    cmd = [str(ROOT / "vendor/clone-llama/llama-server.exe"), "-m",
+    cmd = [str(ROOT / "vendor/clone-llama" / ("llama-server.exe" if os.name == "nt" else "llama-server")), "-m",
            str(model / "Qwen3-VL-4B-Q4_K_M.gguf"), "--mmproj", str(model / "mmproj.gguf"),
            "--host", "127.0.0.1", "--port", str(port), "-c", str(context_limit), "-ngl", "99",
            "--parallel", "1", "--threads", "8", "--no-warmup"]
@@ -490,7 +490,7 @@ def analyze(task):
         port = s.getsockname()[1]
     model = ROOT / "models/clone/qwen"
     cmd = [
-        str(ROOT / "vendor/clone-llama/llama-server.exe"),
+        str(ROOT / "vendor/clone-llama" / ("llama-server.exe" if os.name == "nt" else "llama-server")),
         "-m",
         str(model / "Qwen3-VL-4B-Q4_K_M.gguf"),
         "--mmproj",

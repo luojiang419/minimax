@@ -88,6 +88,9 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
                             manifest_name: str | None = None) -> bool:
     """校验、下载、安装按顺序执行；调用方在修改运行中的后端前确认归属及空闲。"""
     root, comfy_dir = root.resolve(), comfy_dir.resolve()
+    if sys.platform=='linux' and (root/'scripts/h3-linux-dependencies.json').is_file():
+        from .linux_dependencies import prepare_linux_dependencies
+        return prepare_linux_dependencies(root,comfy_dir,emit,before_install)
     if comfy_dir != root / "vendor/ComfyUI" or not (comfy_dir / "main.py").is_file():
         return False
     manifest = load_manifest(root, manifest_name)

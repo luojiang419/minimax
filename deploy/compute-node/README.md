@@ -21,3 +21,24 @@
 `deployment/gpu_runtime.py` 的 `comfy_args()` 原来写死 2GB，须应用同目录的 `web-settings-runtime.patch`，让 ComfyUI 下次启动读取显存预留；本次变更不要求立即重启 ComfyUI。制作新镜像须保存上述文件与配置迁移结果。
 
 公开版存在 `config/public-release.json` 时自动挂载 `app/public_settings.py`。用户通过“实例设置”输入当前实例管理码，取得 8 小时 HttpOnly 会话后解锁全部服务器设置，退出或管理码轮换即失效。浏览器改用 `/api/public-settings` 管理路径，保持 `public_server` 对旧命令路径的限制；`web/public-settings.js` 必须同时进入 `public-web`，公开版 Qwen 设置继续隐藏。
+
+## Linux 独立更新
+
+Linux完整自用节点使用独立版本（从`0.1.0`开始），清单为`https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/latest.json`。Windows仍使用原`updates/latest.json`。公开版不会自动切换为完整自用版。
+
+网页左上角“检查更新”直接请求检查、下载及安装；发现新版本后等待视频、图片、克隆、ComfyUI队列和在途上传结束，再更新应用并重启API。依赖版本变化时才重启ComfyUI。更新成功后页面自动重连并刷新，设置→应用偏好→Linux服务器更新可选择自动、手动或关闭；自动模式每6小时检查。
+
+独立进程`deployment/linux_updater.py`由Supervisor托管，更新期间不依赖API存活。它校验平台、版本、大小、SHA256及全部应用文件，拒绝路径穿越和符号链接，不写`config/`、`outputs/`、模型和运行环境；保留更新前代码备份，启动失败或进程中断后恢复旧版。更新进程与GPU修复守护进程共用生成锁，阻止互相拉起旧服务。
+
+已有节点首次引入更新器，需要先安装含更新模块的版本并在任务空闲时重启API，再执行`/root/minimax-node/venv/bin/python deployment/install_linux_updater.py`。该入口只加载新增`linux-updater`服务，不重启其他Supervisor程序。后续由网页按钮或自动模式完成更新。
+
+发布仍使用统一入口：
+
+```powershell
+scripts/installer/build_workbench.ps1 -TargetPlatform linux -LinuxVersion 0.1.1 -OutputPath release/linux/0.1.1
+scripts/installer/publish_modelscope_update.ps1 -TargetPlatform linux -OutputPath release/linux/0.1.1
+```
+
+每个Linux应用包是完整快照，包含原完整`h3-dependencies.json`、Linux完整`h3-linux-dependencies.json`、补齐程序及启动入口，禁止携带模型、Python、ComfyUI运行环境或私有数据。发布脚本先校验已有魔塔依赖、上传不可变应用版本并匿名下载验证，最后更新Linux latest。构建凭据不一致时停止发布，已发布版本不可覆盖。
+
+Linux依赖与Windows使用独立平台快照。目前Linux基线为ComfyUI0.39.0/Python3.12，原Windows基线保持不变。依赖变化时，在已验收Linux环境用`scripts/build_h3_dependencies.py --linux --comfy-dir /root/minimax-comfy --output <新目录> --manifest scripts/h3-linux-dependencies.json --version <新依赖版本>`构建，再用`publish_h3_dependencies.ps1 -Feature linux`发布。已有依赖逐文件验证通过时不重复下载；缺失或损坏先从魔塔下载、校验及补齐，再启动生成服务。

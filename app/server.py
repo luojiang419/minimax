@@ -189,6 +189,14 @@ def config() -> dict:
 def status() -> dict:
     return jobs.status_summary()
 
+@app.get('/api/runtime-health')
+def runtime_health() -> dict:
+    try:
+        return json.loads((ROOT_DIR/'outputs/runtime/gpu-runtime.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'roles': {}, 'message': '运行时检测尚未完成'}
+
+
 
 @app.get("/api/prompt-optimizer/status")
 def prompt_optimizer_status() -> dict:

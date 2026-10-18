@@ -1,4 +1,4 @@
-import json,os,sys
+import json,os,sys,subprocess
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 env=json.loads((r/'deployment/node-env.json').read_text())
@@ -11,6 +11,11 @@ print('GPU_RUNTIME '+json.dumps(runtime,ensure_ascii=False),flush=True)
 if not runtime['ready'] and role=='comfy':
  raise RuntimeError(runtime.get('error','GPU runtime unavailable'))
 selected_python=runtime['python']
+sys.path.insert(0,str(r))
+from app.linux_dependencies import prepare_linux_dependencies
+if (r/'scripts/h3-linux-dependencies.json').is_file():
+ site=Path(subprocess.check_output([selected_python,'-c','import sysconfig;print(sysconfig.get_paths()["purelib"])'],text=True).strip())
+ prepare_linux_dependencies(r,Path(env['MINIMAX_COMFY_DIR']),site=site)
 gpu=gpu_info(runtime_env)
 cache=r/'outputs/runtime/compiler-cache'/('sm-'+str(gpu.get('compute_cap','unknown')).replace('.','')+'-'+str(runtime.get('cuda','unknown')))
 cache.mkdir(parents=True,exist_ok=True)

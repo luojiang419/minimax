@@ -95,6 +95,9 @@ def prepare_model(root: Path, emit=lambda *_: None) -> Path:
 
 
 def prepare_dependencies(root: Path, emit=lambda *_: None) -> Path:
+    if sys.platform == 'linux':
+        from .linux_native import background_dependencies
+        return background_dependencies(root, emit)
     manifest = load_dependency_manifest(root)
     if (sys.platform != 'win32' or sys.version_info[:2] != (3, 12)
             or platform.machine().lower() not in {'amd64', 'x86_64'}):

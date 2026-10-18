@@ -144,8 +144,14 @@ if __name__ == "__main__":
     parser.add_argument("--package-site", type=Path, help="用于兼容覆盖包的已验证 site-packages")
     parser.add_argument("--additional-package-site", type=Path, action="append", help="补充依赖来源，按固定版本选择")
     parser.add_argument('--background-only', action='store_true', help='构建透明背景独立 Python 完整依赖，不替换 PyTorch')
+    parser.add_argument('--linux', action='store_true', help='从已验证Linux节点构建独立完整兼容快照')
     args = parser.parse_args()
-    if args.background_only:
+    if args.linux:
+        sys.path.insert(0,str(ROOT))
+        from scripts.build_linux_dependencies import build
+        build(args.output.resolve(),(args.manifest or ROOT/'scripts/h3-linux-dependencies.json').resolve(),
+              args.version or '20261018-linux-1',args.repo,args.comfy_dir or Path('/root/minimax-comfy'),args.package_site)
+    elif args.background_only:
         build_background(args.output.resolve(), (args.manifest or ROOT / 'scripts/qwen21-background-dependencies.json').resolve(),
                          args.version or BACKGROUND_VERSION, args.repo)
     else:

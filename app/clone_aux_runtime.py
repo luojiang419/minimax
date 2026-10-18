@@ -23,6 +23,17 @@ def _manifest(root):
 
 
 def _install_llama(root, manifest, emit, canceled):
+    if sys.platform == 'linux':
+        from .linux_native import llama_binary
+        try:
+            binary = llama_binary(root)
+            subprocess.run([str(binary), '--version'], check=True, capture_output=True, timeout=30)
+        except (RuntimeError, subprocess.CalledProcessError):
+            emit(0, '正在补齐 Linux 克隆推理运行库')
+            with (root / 'logs/llama-build.log').open('a') as log:
+                subprocess.run([sys.executable, str(root / 'deployment/build-llama.py')],
+                    check=True, stdout=log, stderr=subprocess.STDOUT, timeout=7200)
+        return
     target = root / "vendor/clone-llama"
     try:
         ready = json.loads((target / "ready.json").read_text(encoding="utf-8"))

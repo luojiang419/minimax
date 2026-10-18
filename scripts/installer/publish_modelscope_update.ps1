@@ -1,10 +1,21 @@
 ﻿param(
     [string]$RepoId = "jiangjiang419/minimaxh3",
-    [string]$OutputPath = ""
+    [string]$OutputPath = "",
+    [ValidateSet('windows','linux')][string]$TargetPlatform = 'windows'
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if ($TargetPlatform -eq 'linux') {
+    if (-not $OutputPath) { throw '请指定已验证的Linux构建目录' }
+    if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw 'Linux通道当前固定为jiangjiang419/minimaxh3' }
+    & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -Feature linux -RepoId $RepoId
+    $LinuxPython=Join-Path $Root '.venv/Scripts/python.exe'
+    if (-not (Test-Path -LiteralPath $LinuxPython)) { $LinuxPython='python' }
+    & $LinuxPython (Join-Path $Root 'scripts/publish_linux_update.py') --output $OutputPath --dependency-verification (Join-Path $Root '.tmp/linux-dependencies-verified.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Linux更新发布失败，latest未确认生效' }
+    return
+}
 if (-not $OutputPath) { $OutputPath = Join-Path $Root "release\workbench-upgrade" }
 $ManifestPath = Join-Path $OutputPath "latest.json"
 if (-not (Test-Path -LiteralPath $ManifestPath)) { throw "Manifest missing: $ManifestPath" }

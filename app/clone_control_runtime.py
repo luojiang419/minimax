@@ -14,9 +14,10 @@ MODEL_URL = (
 
 def prepare_control(root: Path):
     from scripts.clone_model_download import download_file
+    from .config import COMFY_DIR
 
     source = root / "third_party/h3-fun-control"
-    destination = root / "vendor/ComfyUI/custom_nodes/minimax_clone_depth_control"
+    destination = COMFY_DIR / "custom_nodes/minimax_clone_depth_control"
     destination.mkdir(parents=True, exist_ok=True)
     for name in ("__init__.py", "nodes.py", "control.py", "LICENSE", "UPSTREAM.md"):
         target = destination / name
@@ -24,7 +25,7 @@ def prepare_control(root: Path):
             shutil.copy2(source / name, target)
     return download_file(
         [MODEL_URL],
-        root / "vendor/ComfyUI/models/controlnet" / MODEL_NAME,
+        COMFY_DIR / "models/controlnet" / MODEL_NAME,
         MODEL_SIZE,
         MODEL_SHA256,
     )

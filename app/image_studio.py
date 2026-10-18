@@ -31,6 +31,7 @@ from .config import OUTPUT_DIR, ROOT_DIR, WEB_DIR
 from .process_lock import InterProcessLock
 from .image_processing import apply_mask, pack_references, validate_mask
 from .qwen_keys import QwenKeys, QwenPrincipal, assert_visible
+from .qwen_node_profile import LOADER
 from .qwen_workflow import (
     CLIP,
     MODEL,
@@ -203,8 +204,13 @@ class ImageStudio:
                 "message": "生成后端尚未启动，提交任务时将自动准备共用后端与图片模型",
             }
         missing = sorted(required - info.keys())
+        if os.environ.get('MINIMAX_MANAGED_NODE') == '1':
+            from .config import COMFY_DIR
+            for category, filename in [('diffusion_models', MODEL), ('text_encoders', CLIP), ('vae', VAE)]:
+                if not (COMFY_DIR / 'models' / category / filename).is_file():
+                    missing.append(filename)
         for node, field, name in [
-            ("UnetLoaderGGUF", "unet_name", MODEL),
+            (LOADER, "unet_name", MODEL),
             ("CLIPLoader", "clip_name", CLIP),
             ("VAELoader", "vae_name", VAE),
         ]:

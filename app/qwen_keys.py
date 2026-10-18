@@ -35,7 +35,8 @@ class DataBlob(ctypes.Structure):
 
 def protect_key(value: bytes, *, decrypt: bool = False) -> bytes:
     if os.name != 'nt':
-        raise RuntimeError('密钥查看需要创建密钥的 Windows 账号')
+        from .linux_native import protect_key as native_protect
+        return native_protect(value, decrypt=decrypt)
     crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.LocalFree.restype = ctypes.c_void_p

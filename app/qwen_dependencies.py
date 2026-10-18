@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -32,6 +33,9 @@ def load_models(root: Path) -> dict:
 
 def prepare_qwen_models(root: Path, comfy_dir: Path, emit=lambda *_: None) -> bool:
     root, comfy_dir = root.resolve(), comfy_dir.resolve()
+    if os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1':
+        from .linux_native import prepare_managed_qwen
+        return prepare_managed_qwen(root, emit)
     # 用户指定的自定义/远程后端由其所有者管理，不能向另一个运行时写模型。
     if comfy_dir != root / "vendor/ComfyUI":
         return False

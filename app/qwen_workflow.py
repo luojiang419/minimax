@@ -14,12 +14,11 @@ from typing import Any
 from fastapi import HTTPException
 from PIL import Image, ImageOps
 
-MODEL = "qwen-image-2.1-UC-Q6_K.gguf"
-CLIP = "qwen3vl_8b_int8_convrot.safetensors"
+from .qwen_node_profile import MODEL, CLIP, LOADER, MANAGED, LEGACY_MODEL, LOW_VRAM, LEGACY_PRECISION
 VAE = "qwen_image_2.1_vae_bf16.safetensors"
 MAX_REFERENCES = 16
 MAX_UPLOAD_BYTES = 24 * 1024 * 1024
-NATIVE_MAX_PIXELS = 2048 * 2048
+NATIVE_MAX_PIXELS = 1024 * 1024 if LOW_VRAM else 2048 * 2048
 NATIVE_MAX_EDGE = 4096
 
 
@@ -136,7 +135,7 @@ def steps_for_quality(quality: str, steps: int | None) -> int:
 
 
 def validate_model(model: str) -> None:
-    if model and model not in {MODEL, "qwen-image-2.1", "qwen-image-2.1-uncensored"}:
+    if model and model not in {MODEL, LEGACY_MODEL, "qwen-image-2.1", "qwen-image-2.1-uncensored"}:
         raise HTTPException(422, f"当前仅安装 {MODEL}")
 
 
@@ -181,10 +180,10 @@ def comfy_prompt(
     native_references: bool = True,
 ) -> dict[str, Any]:
     graph: dict[str, Any] = {
-        "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": MODEL}},
+        "1": {"class_type": LOADER, "inputs": {"unet_name": MODEL, **({"weight_dtype": "default"} if MANAGED else {})}},
         "2": {
             "class_type": "CLIPLoader",
-            "inputs": {"clip_name": CLIP, "type": "qwen_image", "device": "default"},
+            "inputs": {"clip_name": CLIP, "type": "qwen_image", "device": "cpu" if LEGACY_PRECISION else "default"},
         },
         "3": {"class_type": "VAELoader", "inputs": {"vae_name": VAE}},
         "4": {
@@ -216,8 +215,8 @@ def comfy_prompt(
             },
         },
         "7": {
-            "class_type": "VAEDecode",
-            "inputs": {"samples": ["6", 0], "vae": ["3", 0]},
+            "class_type": "VAEDecodeTiled" if MANAGED else "VAEDecode",
+            "inputs": {"samples": ["6", 0], "vae": ["3", 0], **({"tile_size": 512, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8} if MANAGED else {})},
         },
         "8": {
             "class_type": "SaveImage",

@@ -132,7 +132,7 @@ function browserControls() {
     const element=query(selector);
     if (element) (element.closest('.setting') || element).dataset.browserUnavailable='true';
   }
-  for (const selector of ['[data-setting-pane="engine"]','[data-setting-pane="update"]']) {
+  for (const selector of ['[data-setting-pane="engine"]',...(!boot.serverUpdates?.supported?['[data-setting-pane="update"]']:[])]) {
     root.querySelectorAll(selector).forEach(element=>element.dataset.browserUnavailable='true');
   }
   query('.topaz-pick').dataset.browserUnavailable='true';
@@ -162,7 +162,7 @@ function browserControls() {
   for (const [selector,text] of Object.entries(paths)) { const element=query(selector); if(element)element.textContent=text; }
   const canvasButton=[...root.querySelectorAll('.service-actions button')].find(button=>button.textContent.includes('画布'));
   if (canvasButton) canvasButton.textContent='API 文档';
-  query('.brand-version').textContent=`v${boot.version} · Web`;
+  query('.brand-version').textContent=boot.serverUpdates?.supported?`Linux v${boot.serverUpdates.version} · Web`:`v${boot.version} · Web`;
   query('.aux-runtime-state').textContent='由服务主机自动管理';
   root.querySelectorAll('.start-service').forEach(element=>element.title='Web 服务已连接');
 }
@@ -201,6 +201,10 @@ try {
   }
   await import('/assets/studio/demo-runtime.js?v=20261018-media-upload');
   browserControls();
+  if (boot.serverUpdates?.supported && boot.canManage) {
+    const {installServerUpdates}=await import('/assets/server-updates.js');
+    installServerUpdates(root,boot.serverUpdates);
+  }
   if (boot.openSettings) openPage('settings');
   const observer=new MutationObserver(() => {
     // 共享逻辑会按当前服务状态更新 disabled；再次约束浏览器不具备的能力。

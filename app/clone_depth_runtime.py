@@ -204,6 +204,9 @@ def safe_extract(archive, destination, emit, canceled):
 
 def prepare_quality_dependencies(root, manifest, emit, canceled):
     """从魔塔补齐质量分割依赖，在当前任务中立即用于 worker。"""
+    if sys.platform == 'linux':
+        from .linux_native import background_dependencies
+        return background_dependencies(root, emit)
     if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"} or sys.version_info[:2] != (3, 12):
         raise RuntimeError("quality 人物分割依赖包需要 Windows x64 Python 3.12")
     spec = manifest["quality_python_dependencies"]

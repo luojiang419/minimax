@@ -807,7 +807,7 @@ def _clean_network_env() -> dict[str, str]:
 
 def _build_comfy_command() -> list[str]:
     command = [
-        sys.executable,
+        os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
         str(COMFY_DIR / "main.py"),
         "--listen",
         COMFY_HOST,
@@ -821,7 +821,8 @@ def _build_comfy_command() -> list[str]:
     vram_reserve_gb = comfy_vram_reserve_gb()
     if vram_reserve_gb > 0:
         command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])
-        command.extend(["--vram-headroom", _format_cli_float(vram_reserve_gb)])
+        if os.name == 'nt':
+            command.extend(["--vram-headroom", _format_cli_float(vram_reserve_gb)])
     return command
 
 

@@ -7,3 +7,5 @@ scripts/qwen21-backport/files/** text eol=crlf
 # 浏览器生成资源使用固定 LF，保证跨平台同步清单哈希稳定。
 web/studio/** text eol=lf
 web/index.html text eol=lf
+web/clone-center/media-upload.js text eol=lf
+web/image-studio/media-upload.js text eol=lf

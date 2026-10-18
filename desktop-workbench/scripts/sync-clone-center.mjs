@@ -8,6 +8,7 @@ const source = resolve(here, "../../web/clone-center");
 const target = resolve(here, "../src/clone-center");
 
 mkdirSync(target, { recursive: true });
+for (const folder of ['clone-center','image-studio']) cpSync(resolve(here,'../src/media-upload.js'),resolve(here,'../../web',folder,'media-upload.js'));
 cpSync(resolve(here, '../src/cloud-error-zh.js'), resolve(here, '../../web/cloud-error-zh.js'));
 // @ 菜单与编号规则直接复用工作台模块，克隆页副本由同步流程生成。
 cpSync(resolve(here, '../src/references.js'), resolve(source, 'references.js'));

@@ -10,10 +10,12 @@ from urllib.parse import urlparse
 
 import pytest
 
+pytest_plugins = ('tests.test_image_studio_viewer_browser',)
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / ".tmp/ui-test-deps"))
-from playwright.sync_api import sync_playwright  # noqa: E402
+from playwright.sync_api import expect, sync_playwright  # noqa: E402
 from tests.test_prompt_policy_browser import PolicyHandler, PROVIDER, H3  # noqa: E402
 from tests.test_cloud_h3_browser import BRIDGE  # noqa: E402
 
@@ -180,40 +182,42 @@ def test_queue_cancel_failure_and_file_snapshot_survive_reload(page):
     assert not errors, errors
 
 
-def test_web_video_background_preparation_uses_original_snapshot(page):
-    current, base, errors = page
+def test_web_video_background_preparation_uses_original_snapshot(studio):
+    from tests.test_shared_browser_workbench import install
+    current, base, data, errors, dialogs = install(studio)
+    data['providers'] = [{'id':'server-managed','name':'服务器助手','baseUrl':base,
+                          'defaultModel':'server','models':['server'],'serverManaged':True,'enabled':True}]
     optimizations, submissions = [], []
-    current.route('**/api/**', lambda route: route.fulfill(json={
-        'enabled': True, 'items': [], 'jobs': [], 'total': 0,
-        'resolutions': ['0.2MP 16:9 - 608x352'],
-        'defaults': {'resolution': '0.2MP 16:9 - 608x352', 'duration': 5, 'steps': 12},
-    }))
-    current.route('**/api/optimize-prompt', lambda route: optimizations.append(route))
+    current.route('**/api/workbench/command/optimize_server_prompt', lambda route: optimizations.append(route))
 
     def submit(route):
         submissions.append(route.request.post_data_buffer)
-        route.fulfill(json={'id': 'generated-' + str(len(submissions)), 'status': 'queued'})
+        job={'id':'generated-'+str(len(submissions)),'status':'queued','message':'等待生成资源','created_at':time.time()}
+        data['jobs'].append(job)
+        route.fulfill(json=job)
 
     current.route('**/api/generate-upload', submit)
-    current.goto(base + '/web-policy')
-    current.locator('#prompt').fill('第一条需求')
-    current.locator('#generate').click()
-    current.wait_for_function('!document.querySelector("#generate").disabled')
-    current.wait_for_function('document.querySelector("#generationPhaseText").textContent.includes("准备提示词")')
-    current.locator('#prompt').fill('第二条需求')
-    current.locator('#generate').click()
-    current.wait_for_function('document.querySelectorAll("[data-active-job-id]").length === 2')
+    current.reload()
+    current.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
+    current.locator('.dock [data-target="workbench"]').click()
+    current.locator('.work-prompt').fill('第一条需求')
+    current.locator('.generate').click()
+    wait_routes(current, optimizations, 1)
+    expect(current.locator('.preview-title')).to_have_text('准备提示词')
+    current.locator('.work-prompt').fill('第二条需求')
+    current.locator('.generate').click()
+    expect(current.locator('.task-card')).to_have_count(2)
     assert len(optimizations) == 1
-    with current.expect_request('**/api/optimize-prompt'):
-        optimizations[0].fulfill(json={'prompt': H3, 'optimizer': {'source': 'assistant'}})
+    optimizations[0].fulfill(json={'prompt': H3, 'optimizer': {'source': 'assistant'}})
     wait_routes(current, optimizations, 2)
     optimizations[1].fulfill(json={'prompt': H3, 'optimizer': {'source': 'assistant'}})
-    current.wait_for_function('document.querySelectorAll("[data-cancel-submission]").length === 0')
+    current.wait_for_function('document.querySelector(".task-card[data-job-id=generated-2]") && !document.querySelector(".task-card[data-job-id^=prepare-]")')
     assert len(submissions) == 2
     assert '第一条需求'.encode() in submissions[0]
     assert '第二条需求'.encode() in submissions[1]
-    assert current.locator('#prompt').input_value() == '第二条需求'
+    assert current.locator('.work-prompt').input_value() == '第二条需求'
     assert not errors, errors
+    assert not dialogs, dialogs
 
 
 def test_cloud_clone_prepares_in_parent_queue_without_blocking_editor(page):

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
     'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'motion.css', 'motion.js',
-    'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js',
+    'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
@@ -22,15 +22,17 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     web = root / 'web'
     data = {web / 'studio' / name: (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
+    for name in ('clone-center','image-studio'):
+        data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
     version = json.loads((root/'desktop-workbench/package.json').read_text(encoding='utf-8'))['version']
     data[web/'studio/version.json'] = (json.dumps({'version':version})+'\n').encode()
     document = (source / 'index.html').read_text(encoding='utf-8')
     document = document.replace('<head>', '<head><base href="/assets/studio/">', 1)
-    document = document.replace('</head>', '<link rel="stylesheet" href="/assets/desktop-browser.css?v=20261018-web-settings"></head>', 1)
+    document = document.replace('</head>', '<link rel="stylesheet" href="/assets/desktop-browser.css?v=20261018-media-upload"></head>', 1)
     document = document.replace('<body>', '<body data-browser-workbench="true">', 1)
     document, replaced = re.subn(
         r'  <script type="module" src="\./demo-runtime\.js(?:\?[^"<>]*)?"></script>',
-        '  <script type="module" src="/assets/desktop-bridge.js?v=20261018-web-settings"></script>',
+        '  <script type="module" src="/assets/desktop-bridge.js?v=20261018-media-upload"></script>',
         document,
     )
     if replaced != 1:

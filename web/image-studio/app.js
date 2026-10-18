@@ -1,3 +1,4 @@
+import {uploadJson,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
 import {requestGenerationService} from '../generation-service.js';
 import {ImageViewer} from './image-viewer.js';
@@ -7,6 +8,7 @@ const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, currentJob:'', submitting:false, progressVisible:false};
+const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
 let editorRevision = 0;
@@ -208,7 +210,10 @@ $('form').addEventListener('submit',async event=>{
     const service = await requestGenerationService(API, useWorkbenchServiceCheck);
     if (!service.allowed) return;
     API = service.apiBase;
-    const result=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    state.progressVisible=false;$('progress').hidden=true;
+    const track=uploadPanel.watch(state.references.length ? state.references.length+' 张参考图' : '生成请求');
+    const result=await uploadJson(API+'/api/image-studio/jobs',{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),onProgress:track});
+    uploadPanel.clear();
     const job=normalizeJob(result,{prompt:payload.prompt,size:payload.size,total:payload.n});
     if(embedded)parent.postMessage({type:'node-task-submitted',kind:'image-job',task:job,apiBase:API},'*');
     recentSubmissions.set(job.id,job);state.jobs=[job,...state.jobs.filter(item=>item.id!==job.id)];

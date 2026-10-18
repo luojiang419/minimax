@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import zipfile
@@ -60,6 +61,13 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
     for name in ['gateway.cjs','platform-origin.cjs','start-node.sh']:
         files['deployment/'+name]=(root/'deploy/compute-node'/name).read_bytes()
     files['linux-version.json']=(json.dumps({'version':release_version,'platform':'linux_x86_64','updater_protocol':1})+'\n').encode()
+    # 每个Linux发行版都刷新入口缓存；旧页面自动重连后必须加载新版更新交互。
+    document=files['web/index.html'].decode('utf-8')
+    for asset in ('desktop-bridge.js','desktop-browser.css'):
+        document,count=re.subn(r'(/assets/'+re.escape(asset)+r')\?[^"<>]+',
+                              lambda match:match[1]+'?v=linux-'+release_version,document)
+        if count!=1:raise ValueError('Linux页面缺少唯一可更新入口：'+asset)
+    files['web/index.html']=document.encode('utf-8')
     if not REQUIRED.issubset(files):raise ValueError('完整Linux升级包缺失：'+str(REQUIRED-files.keys()))
     for name,data in files.items():
         if not managed_path(name) or len(data)>32*1024**2:raise ValueError('应用包包含非应用文件：'+name)

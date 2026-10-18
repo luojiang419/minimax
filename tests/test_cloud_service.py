@@ -30,6 +30,38 @@ class FakeUpstream(Upstream):
 
 
 class CloudServiceTest(unittest.TestCase):
+    def _check_blocked_failure(self, cancel):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"测试审核终态"}],"resolution":"480P","ratio":"16:9","duration":4}
+        job=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'blocked-job'},json={'payload':payload}).json()
+        factory=self.app.state.sessions
+        self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        calls=[]
+        reason='未通过平台内容审查，原因：fixture moderation reason'
+        def task(task_id):
+            calls.append(task_id)
+            return {'task':{'id':task_id,'status':'blocked','error':reason if cancel else {'code':'generation_failed','message':reason}}}
+        self.app.state.upstream.task=task
+        if cancel:
+            self.client.post(f"/jobs/{job['id']}/cancel",headers=self.user).raise_for_status()
+            self.app.state.upstream.cancel=lambda task_id: (_ for _ in ()).throw(RuntimeError('任务已结束，不能取消'))
+        with patch('cloud_service.worker.log.exception'):
+            self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        result=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual((result['status'],result['error'],result['charged_points']),('failed',reason,0))
+        self.assertEqual(len(calls),1)
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':200,'reserved':0})
+        self.assertFalse(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        with factory() as session:
+            releases=session.query(WalletEntry).filter_by(kind='release',source_id=job['id']).count()
+            self.assertEqual(releases,1)
+
+    def test_blocked_upstream_releases_once_and_preserves_reason(self):
+        self._check_blocked_failure(False)
+
+    def test_cancel_error_still_queries_blocked_terminal_status(self):
+        self._check_blocked_failure(True)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)

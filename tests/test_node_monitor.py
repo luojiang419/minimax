@@ -116,6 +116,21 @@ def test_public_root_dashboard_is_read_only_and_contains_no_credentials(monitor)
         assert public.post('/api/heartbeat', json=report(sequence=2)).status_code == 401
 
 
+@pytest.mark.parametrize('addresses,expected,source', [
+    (['8.8.8.8'], 'https://8.8.8.8:8443', 'domain_dns'),
+    (['2606:4700:4700::1111'], 'https://[2606:4700:4700::1111]:8443', 'domain_dns'),
+    ([], 'https://9.9.9.9:8443', 'heartbeat_source'),
+])
+def test_ip_link_is_available_alongside_platform_domain(monitor, addresses, expected, source):
+    client, app, now, _ = monitor
+    from node_monitor.server import Heartbeat
+    app.state.registry.receive(Heartbeat(**report(access_ips=addresses)), '9.9.9.9', now[0])
+    node = snapshot(client)['nodes'][0]
+    assert node['primary_url'] == report()['access_urls'][0]
+    assert node['ip_url'] == expected
+    assert node['ip_address_source'] == source
+
+
 def test_runtime_environment_uses_current_container_and_correct_service(tmp_path):
     (tmp_path / '1').mkdir()
     (tmp_path / '1/environ').write_bytes(b'AutoDLContainerUUID=fresh-container\0HOSTNAME=fresh-host\0')

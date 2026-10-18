@@ -111,11 +111,15 @@ class Registry:
             peer = row['source_ip']
             authority = f'[{peer}]' if ':' in peer else peer
             fallback = f"{report['public_scheme']}://{authority}:{report['public_port']}"
+            ip = report['access_ips'][0] if report['access_ips'] else peer
+            ip_authority = f'[{ip}]' if ':' in ip else ip
             nodes.append({**report, 'first_seen': row['first_seen'], 'last_seen': row['last_seen'],
                           'source_ip': peer, 'age_seconds': round(age, 1), 'online': age <= offline_after,
                           'primary_url': report['access_urls'][0] if report['access_urls'] else fallback,
                           'address_source': 'platform' if report['access_urls'] else 'observed_ip',
-                          'ip_address': report['access_ips'][0] if report['access_ips'] else peer})
+                          'ip_address': ip,
+                          'ip_url': f"{report['public_scheme']}://{ip_authority}:{report['public_port']}",
+                          'ip_address_source': 'domain_dns' if report['access_ips'] else 'heartbeat_source'})
         nodes.sort(key=lambda row: (row['online'], row['last_seen']), reverse=True)
         return {'server_time': now, 'offline_after': offline_after, 'nodes': nodes,
                 'online_count': sum(row['online'] for row in nodes), 'total_count': len(nodes)}

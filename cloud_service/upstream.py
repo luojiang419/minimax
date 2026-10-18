@@ -8,6 +8,30 @@ import httpx
 BASE = "https://cp.compshare.cn/minimax/v2"
 
 
+def estimated_remaining(task: dict) -> int | None:
+    value = task.get("estimated_remaining_seconds")
+    return value if type(value) is int and 0 <= value <= 2_147_483_647 else None
+
+
+def normalize_task(task: dict) -> dict:
+    """优云实际会以 blocked 结束审核拒绝；保留原始失败说明。"""
+    result = dict(task)
+    status = str(task.get("status", "")).lower()
+    result["status"] = status
+    if status in {"blocked", "rejected", "terminated", "error", "aborted", "timed_out"}:
+        result["status"] = "failed"
+    error = task.get("error")
+    if isinstance(error, str):
+        result["error"] = {"message": error}
+    elif isinstance(error, dict):
+        result["error"] = {**error, "message": error.get("message") or error.get("reason") or error.get("detail") or ""}
+    else:
+        result["error"] = {}
+    if result.get("status") == "failed" and not result.get("error", {}).get("message"):
+        result["error"] = {"message": "未通过平台内容审查" if status == "blocked" else f"云端任务已终止（{status}）"}
+    return result
+
+
 class Upstream:
     def __init__(self, key: str, mode: str, mock_points: int, balance_mode: str | None = None):
         self.key, self.mode, self.mock_points = key, mode, mock_points
@@ -21,8 +45,22 @@ class Upstream:
             raise RuntimeError("mock 模式不发送网络请求")
         with httpx.Client(timeout=httpx.Timeout(120, connect=15)) as client:
             response = client.request(method, BASE + path, headers={"Authorization": f"Bearer {self.key}", "Accept": "application/json"}, json=json_body)
+            if response.is_error:
+                try:
+                    data = response.json()
+                    error = data.get("error", {})
+                    detail = error.get("message") if isinstance(error, dict) else error
+                    detail = detail or data.get("message") or data.get("detail")
+                except ValueError:
+                    detail = None
+                if isinstance(detail, str) and detail:
+                    raise RuntimeError(f"优云智算 HTTP {response.status_code}：{detail}")
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            if data.get("type") == "error":
+                error = data.get("error", {})
+                raise RuntimeError(error.get("message", "优云智算请求失败") if isinstance(error, dict) else str(error))
+            return data
 
     def balance(self, fresh: bool = False) -> dict:
         if self.balance_mode == "mock":

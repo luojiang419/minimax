@@ -87,6 +87,8 @@ class CloudJob(Base):
     charged_points = Column(Integer, nullable=True)
     status = Column(String(24), nullable=False, default="queued", index=True)
     upstream_id = Column(String(128), nullable=True, unique=True)
+    estimated_remaining_seconds = Column(Integer, nullable=True)
+    eta_updated_at = Column(DateTime(timezone=True), nullable=True)
     result_url = Column(Text, nullable=True)
     error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -164,6 +166,13 @@ def make_session_factory(url: str):
                                       ("password_ciphertext", "TEXT"), ("auth_version", "INTEGER NOT NULL DEFAULT 0")):
                 if name not in user_columns:
                     connection.execute(text(f"ALTER TABLE cloud_users ADD COLUMN {name} {declaration}"))
+        # ETA 为可选附加列，保持 schema 5 兼容，让旧 API/worker 可忽略新增字段回滚。
+        job_columns = {column["name"] for column in inspect(connection).get_columns("cloud_platform_jobs")}
+        if connection.dialect.name == "postgresql":
+            connection.execute(text("SET LOCAL lock_timeout='5s'"))
+        for name, declaration in (("estimated_remaining_seconds", "INTEGER"), ("eta_updated_at", "TIMESTAMP WITH TIME ZONE")):
+            if name not in job_columns:
+                connection.execute(text(f"ALTER TABLE cloud_platform_jobs ADD COLUMN {name} {declaration}"))
         connection.execute(text("CREATE TABLE IF NOT EXISTS cloud_schema_version (version INTEGER NOT NULL)"))
         if version is None:
             connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (5)"))

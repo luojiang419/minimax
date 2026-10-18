@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=20261017-compact-reference-editor" />
+    <link rel="stylesheet" href="style.css?v=20261018-native-cloud-clone" />
   <link rel="stylesheet" href="../motion.css?v=20261018-web-navigation"><script src="../motion.js?v=20261018-web-navigation" defer></script></head>
   <body data-clone-mobile-view="flow" data-input-workflow="materials">
     <header class="titlebar" hidden>
@@ -298,6 +298,7 @@
                 <progress id="progress" max="100" value="0"></progress>
                 <div class="generation-eta-meta"><span data-eta-stage></span><span data-eta-elapsed></span></div>
                 <p id="progressDetail">先选择视频，再决定单人或多人复刻。</p>
+                <button id="copyFailure" type="button">复制原因</button>
                 <div class="pipeline" data-pipeline-kind="clone" aria-label="处理阶段">
                   <span data-pipeline-step="-1">准备提示词</span><span id="pipeDepth" data-pipeline-step="0">深度提取</span
                   ><span id="pipeVlm" data-pipeline-step="1">人物解析</span
@@ -496,6 +497,6 @@
 
     <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=20261018-http-reference-upload"></script>
+    <script type="module" src="app.js?v=20261018-native-cloud-clone"></script>
   </body>
 </html>

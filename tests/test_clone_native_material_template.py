@@ -14,6 +14,9 @@ ROOT=Path(__file__).resolve().parents[1]
     ('将 <Video 1> 的主体改为 <Picture 2> 的颜色，保留 <Picture 1> 的背景风格',2),
     ('将 <Video 1> 的人物替换为 <Picture 1> 的人物',1),
     ('将 <Video 1> 的人物的衣服替换为 <Picture 1> 的服装',1),
+    ('<Video 1> 不要替换人物；只参考 <Picture 1> 的颜色',1),
+    ('用 <Picture 1> 替换 <Video 1> 中的人物，不要只换脸',1),
+    ("Replace the person's clothes in <Video 1> with <Picture 1>",1),
 ])
 def test_native_default_template_matches_local(brief,count):
     request={'prompt':brief,'user_prompt':brief,'start':1,'end':8,'output_duration':5}

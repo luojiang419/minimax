@@ -30,6 +30,93 @@ class FakeUpstream(Upstream):
 
 
 class CloudServiceTest(unittest.TestCase):
+    def _check_blocked_failure(self, cancel):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"测试审核终态"}],"resolution":"480P","ratio":"16:9","duration":4}
+        job=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'blocked-job'},json={'payload':payload}).json()
+        factory=self.app.state.sessions
+        self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        calls=[]
+        reason='未通过平台内容审查，原因：fixture moderation reason'
+        def task(task_id):
+            calls.append(task_id)
+            return {'task':{'id':task_id,'status':'blocked','error':reason if cancel else {'code':'generation_failed','message':reason}}}
+        self.app.state.upstream.task=task
+        if cancel:
+            self.client.post(f"/jobs/{job['id']}/cancel",headers=self.user).raise_for_status()
+            self.app.state.upstream.cancel=lambda task_id: (_ for _ in ()).throw(RuntimeError('任务已结束，不能取消'))
+        with patch('cloud_service.worker.log.exception'):
+            self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        result=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual((result['status'],result['error'],result['charged_points']),('failed',reason,0))
+        self.assertEqual(len(calls),1)
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':200,'reserved':0})
+        self.assertFalse(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        with factory() as session:
+            releases=session.query(WalletEntry).filter_by(kind='release',source_id=job['id']).count()
+            self.assertEqual(releases,1)
+
+    def test_platform_eta_round_trip_missing_estimate_and_terminal(self):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"预计时间测试"}],"resolution":"480P","ratio":"16:9","duration":4}
+        response=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'eta-task-001'},json={'payload':payload})
+        self.assertEqual(response.status_code,200,response.text)
+        job=response.json()
+        self.assertIsNone(job['estimated_remaining_seconds'])
+        factory=self.app.state.sessions
+        self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        state={'status':'running','estimated_remaining_seconds':120}
+        self.app.state.upstream.task=lambda _id:{'task':dict(state)}
+        self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        result=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual(result['estimated_remaining_seconds'],120)
+        self.assertTrue(result['eta_updated_at'].endswith('+00:00'))
+        self.assertEqual(self.client.get('/jobs',headers=self.user).json()[0]['estimated_remaining_seconds'],120)
+        self.assertEqual(self.client.get('/jobs',headers=self.admin).json(),[])
+        state.pop('estimated_remaining_seconds')
+        self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        self.assertIsNone(self.client.get(f"/jobs/{job['id']}",headers=self.user).json()['estimated_remaining_seconds'])
+        state.update(status='blocked',estimated_remaining_seconds=999,error='未通过审核')
+        self.assertTrue(run_once(factory,self.app.state.config.object_dir,self.app.state.upstream))
+        terminal=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual((terminal['status'],terminal['estimated_remaining_seconds']),('failed',0))
+        self.assertEqual(terminal['charged_points'],0)
+
+    def test_eta_schema_addition_is_idempotent_and_keeps_existing_records(self):
+        engine=self.app.state.sessions.kw['bind']
+        with engine.begin() as connection:
+            connection.execute(text('ALTER TABLE cloud_platform_jobs DROP COLUMN estimated_remaining_seconds'))
+            connection.execute(text('ALTER TABLE cloud_platform_jobs DROP COLUMN eta_updated_at'))
+        for _ in range(2):
+            factory=make_session_factory(str(engine.url))
+            with factory() as session:
+                self.assertIsNotNone(session.query(User).filter_by(name='测试用户').one_or_none())
+            self.assertIn('estimated_remaining_seconds',{c['name'] for c in inspect(factory.kw['bind']).get_columns('cloud_platform_jobs')})
+            factory.kw['bind'].dispose()
+
+    def test_job_lists_are_always_scoped_to_authenticated_user(self):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"账号隔离测试"}],"resolution":"480P","ratio":"16:9","duration":4}
+        first=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'scope-a-job'},json={'payload':payload})
+        first.raise_for_status()
+        member=self.client.post('/auth/register',json={'email':'scope-b@example.com','username':'隔离用户','password':'1234'}).json()['user']
+        other=self._login('隔离用户','1234')
+        self._gift(points=200,key='scope-b-gift',user_id=member['id'])
+        second=self.client.post('/jobs',headers={**other,'Idempotency-Key':'scope-b-job'},json={'payload':payload})
+        second.raise_for_status()
+        self.assertEqual([row['id'] for row in self.client.get('/jobs',headers=self.user).json()],[first.json()['id']])
+        for path in ['/jobs','/jobs?user_id=untrusted-other-user']:
+            self.assertEqual([row['id'] for row in self.client.get(path,headers=other).json()],[second.json()['id']])
+        self.assertEqual(self.client.get('/jobs',headers=self.admin).json(),[])
+        self.assertEqual(self.client.get('/jobs').status_code,401)
+        self.assertEqual(self.client.get(f"/jobs/{first.json()['id']}",headers=other).status_code,404)
+
+    def test_blocked_upstream_releases_once_and_preserves_reason(self):
+        self._check_blocked_failure(False)
+
+    def test_cancel_error_still_queries_blocked_terminal_status(self):
+        self._check_blocked_failure(True)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)

@@ -17,7 +17,7 @@ impl ComparisonSource {
     pub fn from_data_url(value: String) -> Result<Self, String> {
         use base64::Engine;
         let encoded = value.strip_prefix("data:video/mp4;base64,").ok_or("原参考视频格式无效")?;
-        if encoded.len() > 17 * 1024 * 1024 { return Err("原参考视频片段过大".into()); }
+        if encoded.len() > 67 * 1024 * 1024 { return Err("原参考视频片段过大".into()); }
         let bytes = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|_| "原参考视频编码无效")?;
         if bytes.len() < 12 || &bytes[4..8] != b"ftyp" { return Err("原参考视频不是 MP4".into()); }
         Ok(Self::Native(bytes))

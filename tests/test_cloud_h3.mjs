@@ -1,3 +1,4 @@
+import {cloudErrorText} from '../desktop-workbench/src/cloud-error-zh.js';
 import assert from 'node:assert/strict';
 import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, cloudSourcePrompt, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
 
@@ -47,6 +48,20 @@ const oversizedVideo = await buildCloudPayload({prompt:'动作见 <Video 1>',res
 ]});
 assert.equal(transcoded,1);
 assert.equal(oversizedVideo.content[1].video_url.url,'data:video/mp4;base64,BBBB');
+transcoded=0;
+await buildCloudPayload({prompt:'保留合规原片',resolution:'480P|16:9',duration:5,mode:'references',references:[
+  {file:file('already-valid.mp4','video/mp4',20*1024*1024),video:true},
+]});
+assert.equal(transcoded,0,'20 MiB 合规视频不应再按旧 12 MiB 门槛压缩');
+const budgets=[];
+window.__TAURI__.core.invoke=async(name,args)=>{budgets.push(args.maxBytes);return {data_url:'data:video/mp4;base64,BBBB',size:8};};
+await buildCloudPayload({prompt:'两段参考视频',resolution:'480P|16:9',duration:5,mode:'references',references:[
+  {file:file('one.mp4','video/mp4',30*1024*1024),video:true},
+  {file:file('two.mp4','video/mp4',30*1024*1024),video:true},
+]});
+assert.equal(budgets.length,2);
+assert.ok(budgets.every(size=>size<30*1024*1024 && size>12*1024*1024));
+assert.ok(budgets.reduce((a,b)=>a+b,0)*4/3<72*1024*1024);
 
 const frames = await buildCloudPayload({prompt:'首尾自然衔接',resolution:'4K|9:16',duration:30,mode:'keyframes',
   frames:{first_frame:{file:file('first.jpg','image/jpeg')},last_frame:{file:file('last.png','image/png')}}});
@@ -64,6 +79,15 @@ assert.equal(successful.status,'done');
 assert.equal(successful.elapsed_seconds,300);
 assert.equal(cloudTaskNeedsRefresh(successful),true);
 assert.equal(cloudTaskNeedsRefresh({...successful,localPath:'C:/video.mp4'}),false);
+const blocked=normalizeCloudTask({task:{status:'blocked',created_at:100,updated_at:125,
+  error:{code:'generation_failed',message:'未通过平台内容审查，原因：full upstream reason'}}},moderating);
+assert.equal(blocked.status,'failed');
+assert.equal(blocked.error,cloudErrorText('未通过平台内容审查，原因：full upstream reason',{code:'generation_failed'}));
+assert.equal(blocked.error_raw,'未通过平台内容审查，原因：full upstream reason');
+assert.equal(blocked.completed_at,125);
+assert.equal(blocked.elapsed_seconds,25);
+assert.equal(cloudTaskNeedsRefresh(blocked),false);
+assert.equal(normalizeCloudTask({task:{status:'failed',error:'string reason'}},moderating).error,cloudErrorText('string reason'));
 const cloneTask = normalizeCloudTask({task:{status:'succeeded',content:{url:'https://example.com/clone.mp4'}}},
   {id:'clone-a',status:'running',clone:true,cloneRequest:{depth_id:'depth-a',people:[]}});
 assert.equal(cloneTask.clone,true);
@@ -81,6 +105,13 @@ assert.equal(mergeCloudTasks(restored, {}).length,1);
 const storage = new Map([['minimax-cloud-h3-tasks', JSON.stringify(restored)]]);
 globalThis.localStorage = {getItem:key => storage.get(key) ?? null, setItem:(key,value) => storage.set(key,value)};
 globalThis.window = {};
-saveCloudTask({id:'clone-a',cloud:true,filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
+globalThis.sessionStorage={getItem:key=>key==='minimax-personal-cloud-scope'?'test-key':null};
+saveCloudTask({id:'clone-a',cloud:true,provider:'personal',localReceipt:true,personalScope:'test-key',filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
 assert.equal(savedCloudTasks()[0].clone,true);
 assert.equal(savedCloudTasks()[0].cloneRequest.depth_id,'depth-a');
+
+const estimate=normalizeCloudTask({task:{status:'running',estimated_remaining_seconds:180,eta_updated_at:1000}},{id:'eta',cloud:true});
+assert.equal(estimate.estimated_remaining_seconds,180);
+assert.equal(estimate.eta_updated_at,1000);
+assert.equal(normalizeCloudTask({task:{status:'running'}},estimate).estimated_remaining_seconds,null);
+assert.equal(normalizeCloudTask({task:{status:'failed',estimated_remaining_seconds:999}},estimate).estimated_remaining_seconds,null);

@@ -17,6 +17,7 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
     if (command === 'set_cloud_clone_reference_type') window.__referenceType=args.referenceType;
     return {generation_engine:window.__engine,cloud_clone_reference_type:window.__referenceType,acceleration_mode:'standard',default_steps:12,preflight_enabled:true,vram_reserve_gb:2,nsfw_profile:'aftermidnight'};
   }
+  if (command === 'cloud_h3_identity') return {scope:'fixture-personal-key'};
   if (command === 'cloud_h3_configured') return false;
   if (command === 'cloud_h3_save_key') return true;
   if (command === 'cloud_h3_balance') return {available_points:850,reserved_points:100,total_points:950};

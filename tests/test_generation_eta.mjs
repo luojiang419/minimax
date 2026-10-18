@@ -10,7 +10,7 @@ const active = {status:'running', sampling_timing:{stage:'sample', completed_ste
 
 test('首步无估计时显示估算中，缺失进度的云任务及排队和终态隐藏预估', () => {
   assert.match(eta.presentation({status:'running', sampling_timing:{stage:'sample'}},1000).remaining, /正在估算/);
-  assert.equal(eta.presentation({status:'running', cloud:true}), null);
+  assert.match(eta.presentation({status:'running', cloud:true},1000).remaining,/正在获取云端/);
   assert.equal(eta.presentation({status:'running', sampling_timing:{stage:'decode'}},1000).remaining, '正在处理成片');
   for (const status of ['queued','done','error','canceled']) assert.equal(eta.presentation({...active,status}), null);
 });
@@ -54,4 +54,17 @@ test('底部文字按真实阶段点亮，采样100%仍属于生成，解码与�
   assert.equal(items[3]['aria-current'],'step');
   eta.renderPipeline(pipeline,{status:'running',cloud:true});
   assert.equal(items.some(item => item.classes.has('is-active')),false);
+});
+
+test('云端只使用平台剩余时间，按快照倒计时且过期/终态不伪造进度',()=>{
+ const job={cloud:true,status:'running',created_at:900,estimated_remaining_seconds:120,eta_updated_at:1000};
+ assert.match(eta.presentation(job,1000).remaining,/平台预计还需约 2 分钟/);
+ assert.match(eta.presentation(job,1060).remaining,/1 分钟/);
+ assert.match(eta.presentation({...job,estimated_remaining_seconds:30},1040).remaining,/超过平台预估/);
+ assert.match(eta.presentation({...job,estimated_remaining_seconds:0},1000).remaining,/正在收尾/);
+ assert.match(eta.presentation(job,1091).remaining,/正在获取/);
+ assert.match(eta.presentation({...job,estimated_remaining_seconds:null},1000).evidence,/暂未提供/);
+ assert.match(eta.presentation({...job,status:'queued'},1000).stage,/排队/);
+ for(const status of ['done','failed','error','canceled'])assert.equal(eta.presentation({...job,status},1000),null);
+ assert.equal(eta.presentation({...job,pendingSubmission:true},1000),null);
 });

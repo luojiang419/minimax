@@ -1,9 +1,10 @@
 use base64::Engine;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 const BASE: &str = "https://cp.compshare.cn/minimax/v2";
-const VIDEO_MAX_BYTES: u64 = 12 * 1024 * 1024;
+const VIDEO_MAX_BYTES: u64 = 50 * 1024 * 1024;
 const RESULT_VIDEO_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 fn download_video_with_agent(agent: &ureq::Agent, url: &str, output: &Path) -> Result<(), String> {
@@ -49,24 +50,30 @@ pub(crate) fn ffmpeg_path(root: &std::path::Path) -> PathBuf {
 pub fn cloud_clone_capabilities() -> Value { json!({"native_materials":true}) }
 
 #[tauri::command]
-pub async fn cloud_h3_clip_video(data_url: String, start: f64, end: f64) -> Result<Value, String> {
+pub async fn cloud_h3_clip_video(data_url: String, start: f64, end: f64, max_bytes: Option<u64>) -> Result<Value, String> {
     if !start.is_finite() || !end.is_finite() || start < 0.0 || !(2.0..=15.001).contains(&(end-start)) {
         return Err("请选择 2–15 秒的视频区间".into());
     }
-    tauri::async_runtime::spawn_blocking(move || transcode_video_range(data_url, Some((start,end))))
+    tauri::async_runtime::spawn_blocking(move || transcode_video_budget(data_url, Some((start,end)),max_bytes.unwrap_or(VIDEO_MAX_BYTES)))
         .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn cloud_h3_transcode_video(data_url: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || transcode_video(data_url))
+pub async fn cloud_h3_transcode_video(data_url: String, max_bytes: Option<u64>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || transcode_video_budget(data_url,None,max_bytes.unwrap_or(VIDEO_MAX_BYTES)))
         .await.map_err(|e| e.to_string())?
 }
 
+#[cfg(test)]
 fn transcode_video(data_url: String) -> Result<Value, String> {
     transcode_video_range(data_url, None)
 }
+#[cfg(test)]
 fn transcode_video_range(data_url: String, range: Option<(f64,f64)>) -> Result<Value, String> {
+    transcode_video_budget(data_url,range,VIDEO_MAX_BYTES)
+}
+fn transcode_video_budget(data_url: String, range: Option<(f64,f64)>, max_bytes: u64) -> Result<Value, String> {
+    if !(256 * 1024..=VIDEO_MAX_BYTES).contains(&max_bytes) { return Err("参考视频容量预算无效，单文件最多 50 MiB".into()); }
     let (header, encoded) = data_url.split_once(',').ok_or("参考视频格式无效")?;
     if !header.starts_with("data:video/") || !header.ends_with(";base64") {
         return Err("参考视频需要 base64 Data URL".into());
@@ -83,31 +90,66 @@ fn transcode_video_range(data_url: String, range: Option<(f64,f64)>) -> Result<V
         let input = folder.join("input.mp4");
         let output = folder.join("output.mp4");
         fs::write(&input, source).map_err(|e| format!("保存参考视频失败：{e}"))?;
-        for bitrate in ["4M", "2M", "1M"] {
+        let ffprobe = ffmpeg.with_file_name(if cfg!(windows) {"ffprobe.exe"} else {"ffprobe"});
+        let mut probe_command=Command::new(ffprobe);
+        probe_command.args(["-v","error","-show_entries","format=duration:stream=codec_type","-of","json"]).arg(&input);
+        #[cfg(windows)] {use std::os::windows::process::CommandExt;probe_command.creation_flags(0x08000000);}
+        let probe=probe_command.output().map_err(|_| "无法读取参考视频信息，请检查 FFprobe 组件".to_string())?;
+        if !probe.status.success() { return Err("无法读取参考视频时长".into()); }
+        let info:Value=serde_json::from_slice(&probe.stdout).map_err(|_| "参考视频信息无效")?;
+        let original_duration=info["format"]["duration"].as_str().and_then(|v|v.parse::<f64>().ok()).ok_or("参考视频时长无效")?;
+        let duration=range.map(|(start,end)| (end.min(original_duration)-start).max(0.0)).unwrap_or(original_duration);
+        if !duration.is_finite() || duration<=0.0 {return Err("参考视频区间无效".into());}
+        let has_audio=info["streams"].as_array().is_some_and(|streams|streams.iter().any(|s|s["codec_type"]=="audio"));
+        let scale="scale=w='if(gte(iw,ih),-2,max(2,trunc(min(720,iw)/2)*2))':h='if(gte(iw,ih),max(2,trunc(min(720,ih)/2)*2),-2)'";
+        let make_command=|| {
             let mut command = Command::new(&ffmpeg);
             command.args(["-v", "error", "-y"]);
             if let Some((start,_)) = range { command.args(["-ss", &start.to_string()]); }
             command.arg("-i").arg(&input);
             if let Some((start,end)) = range { command.args(["-t", &(end-start).to_string()]); }
             command.args(["-map", "0:v:0", "-map", "0:a:0?",
-                    "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
-                    "-c:v", "libx264", "-preset", "veryfast", "-b:v", bitrate,
-                    "-maxrate", bitrate, "-bufsize", bitrate,
-                    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"])
-                .arg(&output);
+                "-vf",scale,"-r","24","-c:v","libx264","-preset","slow","-pix_fmt","yuv420p","-map_metadata","-1"]);
             #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
+            command
+        };
+        let run=|mut command:Command| -> Result<(),String> {
             let process = command.output().map_err(|e| format!("启动 ffmpeg 失败：{e}"))?;
             if !process.status.success() {
-                return Err(format!("参考视频转码失败：{}", String::from_utf8_lossy(&process.stderr).trim()));
+                return Err(format!("参考视频转码失败：{}", String::from_utf8_lossy(&process.stderr).chars().rev().take(1000).collect::<String>().chars().rev().collect::<String>()));
             }
-            if output.metadata().is_ok_and(|meta| meta.len() > 0 && meta.len() <= VIDEO_MAX_BYTES) {
-                let bytes = fs::read(&output).map_err(|e| format!("读取转码视频失败：{e}"))?;
-                let size = bytes.len();
-                return Ok(json!({"data_url":format!("data:video/mp4;base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(bytes)),"size":size}));
+            Ok(())
+        };
+        // 先保留近乎透明的视觉质量；只有超出预算才按时长计算双遍码率。
+        let mut quality=make_command();
+        quality.args(["-crf","17","-c:a","aac","-b:a","192k","-movflags","+faststart"]).arg(&output);
+        run(quality)?;
+        let mut strategy="crf17";
+        if output.metadata().map_err(|e|e.to_string())?.len()>max_bytes {
+            strategy="two_pass";
+            let total_rate=((max_bytes.saturating_sub(64*1024)) as f64*8.0/duration*0.97) as u64;
+            let audio_rate=if has_audio {if total_rate<500_000 {64_000} else {192_000}} else {0};
+            let mut video_rate=total_rate.saturating_sub(audio_rate);
+            if video_rate<100_000 {return Err("剩余容量不足以保留有效的视频质量，请减少其他参考素材".into());}
+            let passlog=folder.join("encode-pass");
+            for _ in 0..3 {
+                let rate=video_rate.to_string();
+                let mut first=make_command();
+                first.args(["-b:v",&rate,"-pass","1","-passlogfile"]).arg(&passlog).args(["-an","-f","null",if cfg!(windows) {"NUL"} else {"/dev/null"}]);
+                run(first)?;
+                let mut second=make_command();
+                second.args(["-b:v",&rate,"-pass","2","-passlogfile"]).arg(&passlog)
+                    .args(["-c:a","aac","-b:a",&audio_rate.max(64_000).to_string(),"-movflags","+faststart"]).arg(&output);
+                run(second)?;
+                let actual=output.metadata().map_err(|e|e.to_string())?.len();
+                if actual<=max_bytes {break;}
+                video_rate=(video_rate as f64*max_bytes as f64/actual as f64*0.96) as u64;
             }
         }
-        Err("参考视频转码后仍超过 12 MiB，请缩短片段".into())
+        let bytes=fs::read(&output).map_err(|e|e.to_string())?;
+        if bytes.is_empty() || bytes.len() as u64>max_bytes {return Err("参考视频无法压缩到本次请求的容量预算，请减少素材".into());}
+        Ok(json!({"data_url":format!("data:video/mp4;base64,{}",base64::engine::general_purpose::STANDARD.encode(&bytes)),
+            "size":bytes.len(),"max_bytes":max_bytes,"quality_strategy":strategy}))
     })();
     let _ = fs::remove_dir_all(folder);
     result
@@ -127,6 +169,11 @@ fn encrypted_key() -> Result<String, String> {
 
 fn api_key() -> Result<String, String> {
     super::assistant::unprotect_assistant_key(encrypted_key()?)
+}
+
+#[tauri::command]
+pub fn cloud_h3_identity() -> Value {
+    api_key().map(|key|json!({"scope":format!("{:x}",Sha256::digest(key.as_bytes()))})).unwrap_or_else(|_|json!({"scope":""}))
 }
 
 #[tauri::command]
@@ -151,10 +198,12 @@ pub fn cloud_h3_save_key(key: String) -> Result<bool, String> {
 }
 
 fn request(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    request_with_key(method,path,body,&api_key()?)
+}
+fn request_with_key(method: &str, path: &str, body: Option<Value>, key: &str) -> Result<Value, String> {
     if method == "POST" && path == "/video_generation" {
         validate_payload(body.as_ref().ok_or("缺少云端生成请求")?)?;
     }
-    let key = api_key()?;
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(120))
@@ -168,13 +217,15 @@ fn request(method: &str, path: &str, body: Option<Value>) -> Result<Value, Strin
         ureq::Error::Status(code, response) => {
             let body = response.into_string().unwrap_or_default();
             let parsed: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-            let detail = parsed.pointer("/error/message").or_else(|| parsed.get("Message"))
+            let detail = parsed.pointer("/error/message").or_else(|| parsed.get("Message")).or_else(||parsed.get("message")).or_else(||parsed.get("detail"))
                 .and_then(Value::as_str).unwrap_or("请求失败");
             format!("优云智算 HTTP {code}：{detail}")
         }
         ureq::Error::Transport(_) => "无法连接优云智算，请检查网络连接".into(),
     })?;
-    response.into_json().map_err(|_| "优云智算返回了无效 JSON".into())
+    let data:Value=response.into_json().map_err(|_| "优云智算返回了无效 JSON".to_string())?;
+    if data["type"]=="error" {return Err(data.pointer("/error/message").and_then(Value::as_str).unwrap_or("优云智算请求失败").to_string());}
+    Ok(data)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -188,9 +239,35 @@ pub async fn cloud_h3_balance() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn cloud_h3_submit(payload: Value) -> Result<Value, String> {
+pub async fn cloud_h3_submit(payload: Value, context: Option<Value>) -> Result<Value, String> {
     validate_payload(&payload)?;
-    tauri::async_runtime::spawn_blocking(move || request("POST", "/video_generation", Some(payload)))
+    tauri::async_runtime::spawn_blocking(move || {
+        let key=api_key()?;
+        let scope=format!("{:x}",Sha256::digest(key.as_bytes()));
+        if context.as_ref().and_then(|v|v["personalScope"].as_str()).is_some_and(|expected|expected!=scope) {
+            return Err("优云 Key 已变化，请使用原 Key 重新检查提交任务".into());
+        }
+        let mut result = request_with_key("POST", "/video_generation", Some(payload.clone()), &key)?;
+        result["personal_scope"]=json!(scope);
+        if let Some(id) = result["task_id"].as_str().filter(|id| valid_id(id)) {
+            let mut task = context.and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            task.insert("id".into(), json!(id)); task.insert("provider".into(),json!("personal"));
+            task.insert("cloud".into(),json!(true));task.insert("personalScope".into(),json!(scope));task.insert("localReceipt".into(),json!(true)); task.insert("status".into(),json!("queued"));
+            task.entry("created_at".to_string()).or_insert(json!(chrono::Utc::now().timestamp()));
+            for field in ["resolution","ratio","duration"] { task.insert(field.into(),payload[field].clone()); }
+            // 不记录密钥或大体积素材请求体。
+            if let Err(error) = super::state_store::upsert_workbench_task("cloud-tasks".into(),Value::Object(task)) {
+                let mut result = result.clone(); result["persistence_warning"] = json!(error); return Ok(result);
+            }
+        }
+        Ok(result)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cloud_h3_history(page: Option<u32>) -> Result<Value, String> {
+    let page = page.unwrap_or(1).max(1);
+    tauri::async_runtime::spawn_blocking(move || request("GET", &format!("/query/video_generation?page_num={page}&page_size=100"), None))
         .await.map_err(|e| e.to_string())?
 }
 
@@ -232,12 +309,18 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
             fs::File::open(&output).map_err(|e| e.to_string())?.read_exact(&mut header)
                 .map_err(|_| "已保存的视频文件不完整".to_string())?;
             if &header[4..8] != b"ftyp" { return Err("已保存的文件不是 MP4 视频".into()); }
-            return Ok(output.to_string_lossy().to_string());
+            return record_saved_video(&task_id, &output);
         }
         let agent = ureq::AgentBuilder::new().timeout_read(Duration::from_secs(120)).build();
         download_video_with_agent(&agent, &url, &output)?;
-        Ok(output.to_string_lossy().to_string())
+        record_saved_video(&task_id, &output)
     }).await.map_err(|e| e.to_string())?
+}
+
+fn record_saved_video(id: &str, output: &Path) -> Result<String,String> {
+    let path=output.to_string_lossy().to_string();
+    super::state_store::upsert_workbench_task("cloud-tasks".into(),json!({"id":id,"localPath":path,"filename":output.file_name().unwrap().to_string_lossy()}))?;
+    Ok(path)
 }
 
 fn validate_payload(payload: &Value) -> Result<(), String> {
@@ -333,6 +416,16 @@ mod tests {
         let result = transcode_video(format!("data:video/mp4;base64,{encoded}")).unwrap();
         assert!(result["size"].as_u64().unwrap() <= VIDEO_MAX_BYTES);
         assert!(result["data_url"].as_str().unwrap().starts_with("data:video/mp4;base64,"));
+    }
+    #[test]
+    fn compresses_with_two_pass_when_quality_encode_exceeds_budget() {
+        let root=super::super::project_root().unwrap();
+        let encoded=base64::engine::general_purpose::STANDARD.encode(fs::read(root.join("prototypes/clone-center/assets/sample.mp4")).unwrap());
+        let budget=256*1024;
+        let result=transcode_video_budget(format!("data:video/mp4;base64,{encoded}"),Some((1.0,7.0)),budget).unwrap();
+        assert_eq!(result["quality_strategy"],"two_pass");
+        assert!(result["size"].as_u64().unwrap()<=budget);
+        assert!(result["size"].as_u64().unwrap()>budget/2);
     }
     #[test]
     fn clips_cloud_reference_without_python() {

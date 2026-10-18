@@ -1,3 +1,4 @@
+import {cloudErrorText} from '../cloud-error-zh.js';
 import {platformApi as api} from '../platform-api.js';
 
 const root=document.querySelector('#main'),dock=document.querySelector('#dock'),modalRoot=document.querySelector('#modalRoot');
@@ -5,7 +6,7 @@ const embedded=document.documentElement.classList.contains('embedded');
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('zh-CN'),money=cents=>(Number(cents)/100).toFixed(2),when=x=>x?new Date(x).toLocaleString('zh-CN'):'—';
 let page='overview',listModal=null,member=null,wallet={available:0,reserved:0},orders=[],gifts=[],jobs=[],tickets=[],authTab='login',resetPhase=false,resetUsername='',resetEmail='',remembered=null,amount=1,rechargeLimit=10000,customRechargeLimit=500,rechargePackages=[],pointsPerYuan=50,rechargeStep='amount',rechargeRequestKey='',payMethod='wechat',activeTicket=null,pasteFile=null,socket=null,development=false,paymentReady=false,serviceBase='';
-function toast(message){const box=$('#toast');box.textContent=message;box.classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>box.classList.remove('visible'),3500)}
+function toast(message){const box=$('#toast');box.textContent=cloudErrorText(message);box.classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>box.classList.remove('visible'),3500)}
 function releaseModalImages(){modalRoot.querySelectorAll('img[src^="blob:"]').forEach(image=>URL.revokeObjectURL(image.src))}
 function modal(html,className='',list=null){releaseModalImages();const existing=modalRoot.querySelector('.modal');if(list&&listModal===list&&existing&&!existing.parentElement.inert){existing.innerHTML=html;return}listModal=list;modalRoot.innerHTML=`<div class="modal-backdrop"><section class="modal ${className}" role="dialog" aria-modal="true">${html}</section></div>`}
 function closeModal(){releaseModalImages();const layer=modalRoot.firstElementChild;listModal=null;pasteFile=null;if(layer){if(globalThis.WorkbenchMotion)WorkbenchMotion.remove(layer);else layer.remove()}}
@@ -18,7 +19,7 @@ function maybeShowUnpaid(){
 }
 function openLocal(page){parent.postMessage({type:'platform-open',page},'*')}
 function openRecentJob(jobId){parent.postMessage({type:'platform-open-task',jobId},'*')}
-async function sync(){if(!member)return;try{const [w,o,j,t,g]=await Promise.all([api.request('/wallet'),api.request('/recharge-orders'),api.request('/jobs'),api.request('/support/tickets'),api.request('/wallet/entries?kind=gift')]);wallet=w;orders=o;gifts=Array.isArray(g)?g.filter(entry=>entry.kind==='gift'):[];jobs=j;tickets=t;$('#statusMessage').textContent='云端服务已连接';parent.postMessage({type:'platform-balance',available:wallet.available},'*');if(page!=='recharge')render();if(listModal==='tasks')renderTasks();else if(listModal==='orders')renderOrders();if(activeTicket&&$('.chat-body'))await renderChat(activeTicket);else maybeShowUnpaid()}catch(error){$('#statusMessage').textContent=String(error);toast(String(error))}}
+async function sync(){if(!member)return;try{const [w,o,j,t,g]=await Promise.all([api.request('/wallet'),api.request('/recharge-orders'),api.request('/jobs'),api.request('/support/tickets'),api.request('/wallet/entries?kind=gift')]);wallet=w;orders=o;gifts=Array.isArray(g)?g.filter(entry=>entry.kind==='gift'):[];jobs=j;tickets=t;$('#statusMessage').textContent='云端服务已连接';parent.postMessage({type:'platform-balance',available:wallet.available},'*');if(page!=='recharge')render();if(listModal==='tasks')renderTasks();else if(listModal==='orders')renderOrders();if(activeTicket&&$('.chat-body'))await renderChat(activeTicket);else maybeShowUnpaid()}catch(error){$('#statusMessage').textContent=cloudErrorText(error);toast(String(error))}}
 function connect(){if(socket||!member)return;api.baseUrl().then(base=>{if(base.startsWith('https://'))return;socket=new WebSocket(base.replace(/^http/,'ws')+'/realtime');socket.onopen=()=>socket.send(JSON.stringify({access_token:sessionStorage.getItem('minimax-platform-access')}));socket.onmessage=()=>sync();socket.onclose=()=>{socket=null;if(member)setTimeout(connect,5000)}}).catch(()=>{})}
 function nav(){
   if(embedded||!member||page==='recharge'){dock.innerHTML='';return}

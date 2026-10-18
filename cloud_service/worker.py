@@ -7,10 +7,10 @@ import time
 
 from sqlalchemy import select
 
-from .app import RATES, uid, wallet_entry
+from .app import RATES, wallet_entry
 from .config import Config
 from .db import CloudJob, Wallet, make_session_factory, utcnow
-from .upstream import Upstream
+from .upstream import Upstream, normalize_task, estimated_remaining
 
 log = logging.getLogger(__name__)
 
@@ -92,16 +92,24 @@ def run_once(factory, object_dir, upstream: Upstream) -> bool:
             job.status, job.error = "needs_review", "缺少上游任务 ID"
             session.commit()
         return True
-    try:
-        if cancel_requested:
+    if cancel_requested:
+        try:
             upstream.cancel(upstream_id)
+        except Exception:
+            # 已终止任务可能不接受取消，仍须查询终态并释放预占。
+            log.exception("cloud task cancel rejected; still querying status: %s", job_id)
+    try:
         response = upstream.task(upstream_id)
-        task = response.get("task", response)
+        task = normalize_task(response.get("task", response))
     except Exception:
         log.exception("cloud task poll failed: %s", job_id)
         return True
     with factory() as session:
         job = session.scalar(select(CloudJob).where(CloudJob.id == job_id).with_for_update())
+        if job.status not in {"running", "cancel_requested"}:
+            return True
+        job.estimated_remaining_seconds = estimated_remaining(task) if task.get("status") not in {"succeeded", "failed", "cancelled"} else 0
+        job.eta_updated_at = utcnow()
         if task.get("status") == "succeeded":
             settle(session, job, task)
         elif task.get("status") in {"failed", "cancelled"}:

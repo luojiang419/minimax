@@ -8,6 +8,8 @@ mod cloud_h3;
 mod clone_comparison;
 mod platform_session;
 mod state_store;
+mod cloud_scope;
+mod remote_archive;
 mod video_names;
 mod video_index;
 mod image_works;
@@ -46,7 +48,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.133-http-reference-upload";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.137-cloud-eta";
 
 struct ManagedService {
     child: Option<Child>,
@@ -390,12 +392,11 @@ fn shell_paths_use_drive_and_unc_syntax() {
     assert_eq!(display_install_path(PathBuf::from(r"\\?\UNC\server\share\视频.mp4")), PathBuf::from(r"\\server\share\视频.mp4"));
 }
 
-fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media_type: &str) -> Result<Value, String> {
+fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query: &str, media_type: &str, cloud_scope: &Value) -> Result<Value, String> {
     if limit == 0 || limit > 200 { return Err("作品分页数量必须在 1 到 200 之间".to_string()); }
     if !matches!(order, "asc" | "desc") { return Err("作品排序只支持 asc 或 desc".to_string()); }
     if !matches!(media_type, "all" | "video" | "image") { return Err("作品类型无效".into()); }
 
-    let root = project_root()?;
     let output_dir = root.join("outputs").join("web");
     let mut metadata_by_filename = fs::read_to_string(root.join("outputs").join("works.json"))
         .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -407,9 +408,13 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
                 .and_then(|name| name.to_str())
                 .map(|name| (name.to_string(), item))
         }).collect::<std::collections::HashMap<_, _>>();
-    let cloud_tasks = fs::read_to_string(root.join("config/cloud-h3-tasks.json"))
+    let mut cloud_tasks = fs::read_to_string(root.join("config/cloud-h3-tasks.json"))
         .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.as_array().cloned()).unwrap_or_default();
+    let remote_tasks = fs::read_to_string(root.join("config/remote-node-tasks.json"))
+        .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|v|v.as_array().cloned()).unwrap_or_default();
+    cloud_tasks.extend(remote_tasks.iter().filter(|v|v["media_type"]!="image").cloned());
     for task in cloud_tasks {
         let Some(id) = task.get("id").and_then(Value::as_str) else { continue };
         let Some(filename) = task.get("filename").and_then(Value::as_str) else { continue };
@@ -419,7 +424,8 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
             "userBrief":task.get("userBrief"), "promptPlan":task.get("promptPlan"),
             "resolution":task.get("resolution"), "duration":task.get("duration"),
             "mode":task.get("mode"), "created_at":task.get("created_at"),
-            "cloud":true, "engine":"compshare_h3"
+            "provider":task.get("provider"),"ownerId":task.get("ownerId"),"personalScope":task.get("personalScope"),"localReceipt":task.get("localReceipt"),"requestId":task.get("requestId"),
+            "cloud":task.get("cloud").and_then(Value::as_bool).unwrap_or(false), "engine":task.get("engine"), "sourceBase":task.get("sourceBase"), "remoteNode":task.get("remoteNode"), "archiveKey":task.get("archiveKey")
         });
         metadata_by_filename.insert(filename.to_string(), metadata);
     }
@@ -456,6 +462,7 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
     let mut files = Vec::new();
     for (path,filename,modified_at) in if media_type == "image" { vec![] } else { video_index::files(&output_dir,false) } {
         let metadata=metadata_by_filename.get(&filename);
+        if !cloud_scope::visible(&metadata.cloned().unwrap_or_else(||serde_json::json!({"filename":filename})),cloud_scope){continue;}
         let prompt=metadata.and_then(|v|v.get("prompt")).and_then(Value::as_str).unwrap_or("");
         let brief=metadata.and_then(|v|v.get("user_brief").or_else(||v.get("userBrief"))).and_then(Value::as_str).unwrap_or("");
         let id=metadata.and_then(|v|v.get("id")).and_then(Value::as_str).unwrap_or("");
@@ -479,7 +486,10 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
         item.entry("created_at".to_string()).or_insert_with(|| serde_json::json!(modified_at));
         Value::Object(item)
     }).collect::<Vec<_>>();
-    if media_type != "video" {
+    if media_type != "video" && cloud_scope["engine"]!="platform_h3" {
+        items.extend(remote_tasks.into_iter().filter(|v| v["media_type"]=="image"
+            && v["localPath"].as_str().is_some_and(|p|Path::new(p).is_file())
+            && (query.is_empty() || ["filename","prompt","id"].iter().any(|key|v[*key].as_str().unwrap_or("").to_lowercase().contains(&query)))));
         items.extend(image_works::items(&image_works::directory(&root))?.into_iter().filter(|item| {
             query.is_empty() || ["filename", "prompt", "id", "job_id"].iter().any(|key| item[*key].as_str().unwrap_or("").to_lowercase().contains(&query))
         }));
@@ -496,10 +506,10 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
 }
 
 #[tauri::command]
-async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>, media_type: Option<String>) -> Result<Value, String> {
+async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>, media_type: Option<String>, cloud_scope: Option<Value>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if refresh.unwrap_or(false) { video_index::files(&project_root()?.join("outputs/web"),true); }
-        local_work_items(offset, limit, &order, &query, media_type.as_deref().unwrap_or("video"))
+        local_work_items(&project_root()?, offset, limit, &order, &query, media_type.as_deref().unwrap_or("video"), &cloud_scope.unwrap_or(Value::Null))
     })
         .await.map_err(|err| format!("读取本地作品异常结束：{err}"))?
 }
@@ -1753,6 +1763,8 @@ fn available_download_path(directory: &Path, filename: &str) -> PathBuf {
 }
 
 fn work_source_path(root: &Path, filename: &str) -> Result<PathBuf, String> {
+    if filename.starts_with("node-") && filename.len()==41 && filename.ends_with(".png")
+        && filename[5..37].bytes().all(|b|b.is_ascii_hexdigit()) {return Ok(root.join("outputs/web").join(filename));}
     if let Some(id) = filename.strip_suffix(".png") {
         return image_works::image_path(&image_works::directory(root), id);
     }
@@ -2653,6 +2665,7 @@ fn main() {
             set_cloud_clone_reference_type,
             set_workbench_reference_model,
             cloud_h3::cloud_h3_configured,
+            cloud_h3::cloud_h3_identity,
             cloud_h3::cloud_h3_save_key,
             cloud_h3::cloud_h3_balance,
             cloud_h3::cloud_h3_submit,
@@ -2662,6 +2675,10 @@ fn main() {
             cloud_h3::cloud_h3_task,
             cloud_h3::cloud_h3_cancel,
             cloud_h3::cloud_h3_download,
+            cloud_h3::cloud_h3_history,
+            remote_archive::archive_node_work,
+            remote_archive::remote_archive_delete,
+            state_store::upsert_workbench_task,
             platform_session::platform_service_config,
             platform_session::platform_http,
             platform_session::platform_save_refresh_token,
@@ -3093,5 +3110,25 @@ mod tests {
 
         assert_eq!(result.normalized_base_url, format!("http://{address}/v1"));
         assert_eq!(result.models, ["model-a", "model-b"]);
+    }
+}
+
+#[cfg(test)]
+mod cloud_local_scope_tests {
+    use super::*;
+    #[test]
+    fn local_file_pagination_excludes_other_accounts_and_legacy_unknown_cloud_files() {
+        let root=std::env::temp_dir().join(format!("minimax-owner-files-{}",now_ms()));
+        fs::create_dir_all(root.join("outputs/web")).unwrap();fs::create_dir_all(root.join("config")).unwrap();
+        for file in ["alice.mp4","bob.mp4","local.mp4","优云H3-unknown.mp4"]{fs::write(root.join("outputs/web").join(file),b"fixture").unwrap();}
+        fs::write(root.join("config/cloud-h3-tasks.json"),serde_json::json!([
+            {"id":"a","filename":"alice.mp4","cloud":true,"provider":"platform","ownerId":"alice"},
+            {"id":"b","filename":"bob.mp4","cloud":true,"provider":"platform","ownerId":"bob"}
+        ]).to_string()).unwrap();
+        let data=local_work_items(&root,0,1,"desc","","video",&serde_json::json!({"engine":"platform_h3","ownerId":"alice"})).unwrap();
+        assert_eq!(data["total"],1);assert_eq!(data["items"][0]["filename"],"alice.mp4");
+        let logged_out=local_work_items(&root,0,100,"desc","","all",&serde_json::json!({"engine":"platform_h3"})).unwrap();
+        assert_eq!(logged_out["total"],0);
+        fs::remove_dir_all(root).unwrap();
     }
 }

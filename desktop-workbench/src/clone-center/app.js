@@ -1,3 +1,4 @@
+import {cloudErrorText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
 import { requestGenerationService } from '../generation-service.js';
@@ -197,7 +198,7 @@ const api = async (path, options = {}) => {
     ...options,
   });
   const data = await r.json();
-  if (!r.ok) throw Error(data.detail || "服务请求失败");
+  if (!r.ok) throw Error(cloudErrorText(data.detail || "服务请求失败"));
   return data;
 };
 const post = (path, data) =>
@@ -411,6 +412,7 @@ function matchSourceResolution(notify = false) {
   if (notify && changed) toast(`已按源视频画幅自动选择 ${selected}`);
 }
 function toast(message) {
+  message = cloudErrorText(message);
   $("toast").textContent = message;
   $("toast").hidden = false;
   clearTimeout(toastTimer);
@@ -1936,6 +1938,7 @@ $("generate").onclick = async () => {
       p.duration = p.end - p.start;
       task = await submitCloudClone(p);
     }
+    if(engine==='local')window.parent.postMessage({type:'node-task-submitted',kind:'clone',task,apiBase:API},'*');
     state.selectedJobId = task.id;
     state.generationSelectionExplicit = true;
     const submittedJob = generationJobs().find(job => job.id === task.id) || task;

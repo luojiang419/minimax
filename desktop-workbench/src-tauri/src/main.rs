@@ -8,6 +8,7 @@ mod cloud_h3;
 mod clone_comparison;
 mod platform_session;
 mod state_store;
+mod remote_archive;
 mod video_names;
 mod video_index;
 mod image_works;
@@ -407,9 +408,13 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
                 .and_then(|name| name.to_str())
                 .map(|name| (name.to_string(), item))
         }).collect::<std::collections::HashMap<_, _>>();
-    let cloud_tasks = fs::read_to_string(root.join("config/cloud-h3-tasks.json"))
+    let mut cloud_tasks = fs::read_to_string(root.join("config/cloud-h3-tasks.json"))
         .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.as_array().cloned()).unwrap_or_default();
+    let remote_tasks = fs::read_to_string(root.join("config/remote-node-tasks.json"))
+        .ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|v|v.as_array().cloned()).unwrap_or_default();
+    cloud_tasks.extend(remote_tasks.iter().filter(|v|v["media_type"]!="image").cloned());
     for task in cloud_tasks {
         let Some(id) = task.get("id").and_then(Value::as_str) else { continue };
         let Some(filename) = task.get("filename").and_then(Value::as_str) else { continue };
@@ -419,7 +424,7 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
             "userBrief":task.get("userBrief"), "promptPlan":task.get("promptPlan"),
             "resolution":task.get("resolution"), "duration":task.get("duration"),
             "mode":task.get("mode"), "created_at":task.get("created_at"),
-            "cloud":true, "engine":"compshare_h3"
+            "cloud":task.get("cloud").and_then(Value::as_bool).unwrap_or(false), "engine":task.get("engine"), "sourceBase":task.get("sourceBase"), "remoteNode":task.get("remoteNode"), "archiveKey":task.get("archiveKey")
         });
         metadata_by_filename.insert(filename.to_string(), metadata);
     }
@@ -480,6 +485,9 @@ fn local_work_items(offset: usize, limit: usize, order: &str, query: &str, media
         Value::Object(item)
     }).collect::<Vec<_>>();
     if media_type != "video" {
+        items.extend(remote_tasks.into_iter().filter(|v| v["media_type"]=="image"
+            && v["localPath"].as_str().is_some_and(|p|Path::new(p).is_file())
+            && (query.is_empty() || ["filename","prompt","id"].iter().any(|key|v[*key].as_str().unwrap_or("").to_lowercase().contains(&query)))));
         items.extend(image_works::items(&image_works::directory(&root))?.into_iter().filter(|item| {
             query.is_empty() || ["filename", "prompt", "id", "job_id"].iter().any(|key| item[*key].as_str().unwrap_or("").to_lowercase().contains(&query))
         }));
@@ -1753,6 +1761,8 @@ fn available_download_path(directory: &Path, filename: &str) -> PathBuf {
 }
 
 fn work_source_path(root: &Path, filename: &str) -> Result<PathBuf, String> {
+    if filename.starts_with("node-") && filename.len()==41 && filename.ends_with(".png")
+        && filename[5..37].bytes().all(|b|b.is_ascii_hexdigit()) {return Ok(root.join("outputs/web").join(filename));}
     if let Some(id) = filename.strip_suffix(".png") {
         return image_works::image_path(&image_works::directory(root), id);
     }
@@ -2662,6 +2672,10 @@ fn main() {
             cloud_h3::cloud_h3_task,
             cloud_h3::cloud_h3_cancel,
             cloud_h3::cloud_h3_download,
+            cloud_h3::cloud_h3_history,
+            remote_archive::archive_node_work,
+            remote_archive::remote_archive_delete,
+            state_store::upsert_workbench_task,
             platform_session::platform_service_config,
             platform_session::platform_http,
             platform_session::platform_save_refresh_token,

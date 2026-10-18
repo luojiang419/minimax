@@ -1,3 +1,4 @@
+import {cloudErrorText} from './cloud-error-zh.js';
 // 上游终态以普通文字展示；长审核原因可以滚动、复制，不执行其中的 HTML。
 export class CloudErrorCenter {
   seen = new Set();
@@ -6,7 +7,7 @@ export class CloudErrorCenter {
     try {this.seen=new Set(JSON.parse(localStorage.getItem('minimax-cloud-failure-notices-v1')||'[]'));} catch {}
   }
   show(job, force = false) {
-    const reason = String(job.error || job.message || '云端任务生成失败，平台未返回具体原因。');
+    const reason = cloudErrorText(job.error || job.message || '云端任务生成失败，平台未返回具体原因。', {code:job.error_code});
     let hash=2166136261;
     for (const char of reason) hash=Math.imul(hash^char.codePointAt(0),16777619)>>>0;
     const key = `${job.id}:${job.status}:${hash}`;

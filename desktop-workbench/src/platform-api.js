@@ -1,3 +1,4 @@
+import {cloudErrorText} from './cloud-error-zh.js';
 const invoke = window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke;
 const ACCESS_KEY = 'minimax-platform-access';
 const AUTO_KEY = 'minimax-platform-auto-login';
@@ -23,18 +24,18 @@ async function raw(path, options = {}) {
       path += '-json';
     }
     if (body) headers['Content-Type']='application/json';
-    const response = await invoke('platform_http',{path,method:options.method||'GET',body,headers,responseType:options.responseType==='blob'?'base64':'json'});
+    const response = await invoke('platform_http',{path,method:options.method||'GET',body,headers,responseType:options.responseType==='blob'?'base64':'json',taskContext:options.taskContext||null});
     const data = options.responseType==='blob' && response.status<400
       ? new Blob([Uint8Array.from(atob(response.body.base64),c=>c.charCodeAt(0))],{type:response.body.mime})
       : response.body;
-    if(response.status>=400){const error=new Error(typeof data?.detail==='string'?data.detail:`云服务 HTTP ${response.status}`);error.status=response.status;throw error}
+    if(response.status>=400){const error=Object.assign(new Error(cloudErrorText(data?.detail || data,{status:response.status})),{raw:data});error.status=response.status;throw error}
     return data;
   }
   if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
   const response = await fetch(base + path, {...options, headers});
   const type = response.headers.get('content-type') || '';
   const data = options.responseType==='blob' ? await response.blob() : type.includes('json') ? await response.json() : await response.text();
-  if (!response.ok) { const error=new Error(typeof data?.detail === 'string' ? data.detail : `云服务 HTTP ${response.status}`); error.status=response.status; throw error; }
+  if (!response.ok) { const error=Object.assign(new Error(cloudErrorText(data?.detail || data,{status:response.status})),{raw:data}); error.status=response.status; throw error; }
   return data;
 }
 
@@ -89,8 +90,8 @@ async function bootstrap() {
   try { await refresh(); const member=await request('/me'); sessionStorage.setItem(USER_KEY,member.id); return member; } catch { return null; }
 }
 
-async function submit(payload) {
-  const job = await request('/jobs',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({payload})});
+async function submit(payload, requestId = crypto.randomUUID(), context = {}) {
+  const job = await request('/jobs',{method:'POST',headers:{'Idempotency-Key':requestId},taskContext:{...context,requestId,ownerId:sessionStorage.getItem(USER_KEY)},body:JSON.stringify({payload})});
   return {task_id:job.id, quoted_points:job.quoted_points};
 }
 

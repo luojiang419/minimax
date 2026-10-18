@@ -53,6 +53,7 @@ pub async fn platform_http(
     body: Option<String>,
     headers: HashMap<String, String>,
     response_type: String,
+    task_context: Option<Value>,
 ) -> Result<Value, String> {
     let base = base_url()?;
     let config = super::project_root()?.join("config/platform-cloud.json");
@@ -62,8 +63,23 @@ pub async fn platform_http(
         value["dev_access_key"].as_str().unwrap_or("").to_string()
     } else { String::new() };
     tauri::async_runtime::spawn_blocking(move || {
-        minimax_cloud_transport::request(&base, &dev_key, &method, &path, body.as_deref(),
-            &headers, &response_type, include_bytes!("../certs/cloud-ca.der"))
+        let result = minimax_cloud_transport::request(&base, &dev_key, &method, &path, body.as_deref(),
+            &headers, &response_type, include_bytes!("../certs/cloud-ca.der"))?;
+        if method=="POST" && path=="/jobs" && result["status"].as_u64().is_some_and(|v|v<300) {
+            let job=&result["body"];
+            if let Some(id)=job["id"].as_str() {
+                let payload=body.as_deref().and_then(|b|serde_json::from_str::<Value>(b).ok()).unwrap_or(Value::Null);
+                // 提交时的账号/克隆上下文只用于本机回执，不发送给云服务。
+                let mut receipt=task_context.and_then(|v|v.as_object().cloned()).unwrap_or_default();
+                receipt.extend(json!({
+                    "id":id,"cloud":true,"provider":"platform","status":job["status"],
+                    "created_at":job["created_at"],"resolution":job["resolution"],"duration":job["duration"],"ratio":job["ratio"],
+                    "prompt":payload.pointer("/payload/content/0/text").and_then(Value::as_str).unwrap_or("")
+                }).as_object().unwrap().clone());
+                let _=super::state_store::upsert_workbench_task("cloud-tasks".into(),Value::Object(receipt));
+            }
+        }
+        Ok(result)
     }).await.map_err(|e| e.to_string())?
 }
 

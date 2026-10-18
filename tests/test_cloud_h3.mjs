@@ -1,3 +1,4 @@
+import {cloudErrorText} from '../desktop-workbench/src/cloud-error-zh.js';
 import assert from 'node:assert/strict';
 import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, cloudSourcePrompt, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
 
@@ -81,11 +82,12 @@ assert.equal(cloudTaskNeedsRefresh({...successful,localPath:'C:/video.mp4'}),fal
 const blocked=normalizeCloudTask({task:{status:'blocked',created_at:100,updated_at:125,
   error:{code:'generation_failed',message:'未通过平台内容审查，原因：full upstream reason'}}},moderating);
 assert.equal(blocked.status,'failed');
-assert.equal(blocked.error,'未通过平台内容审查，原因：full upstream reason');
+assert.equal(blocked.error,cloudErrorText('未通过平台内容审查，原因：full upstream reason',{code:'generation_failed'}));
+assert.equal(blocked.error_raw,'未通过平台内容审查，原因：full upstream reason');
 assert.equal(blocked.completed_at,125);
 assert.equal(blocked.elapsed_seconds,25);
 assert.equal(cloudTaskNeedsRefresh(blocked),false);
-assert.equal(normalizeCloudTask({task:{status:'failed',error:'string reason'}},moderating).error,'string reason');
+assert.equal(normalizeCloudTask({task:{status:'failed',error:'string reason'}},moderating).error,cloudErrorText('string reason'));
 const cloneTask = normalizeCloudTask({task:{status:'succeeded',content:{url:'https://example.com/clone.mp4'}}},
   {id:'clone-a',status:'running',clone:true,cloneRequest:{depth_id:'depth-a',people:[]}});
 assert.equal(cloneTask.clone,true);

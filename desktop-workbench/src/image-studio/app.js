@@ -210,6 +210,7 @@ $('form').addEventListener('submit',async event=>{
     API = service.apiBase;
     const result=await api('/api/image-studio/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const job=normalizeJob(result,{prompt:payload.prompt,size:payload.size,total:payload.n});
+    if(embedded)parent.postMessage({type:'node-task-submitted',kind:'image-job',task:job,apiBase:API},'*');
     recentSubmissions.set(job.id,job);state.jobs=[job,...state.jobs.filter(item=>item.id!==job.id)];
     if(job.images.length)state.images=[...new Map([...job.images,...state.images].map(image=>[image.id,image])).values()];
     showJob(job);renderJobs();renderGallery();notice('图片任务已加入共用 GPU 队列，可继续添加任务');}catch(error){notice(error.message,true);}finally{state.submitting=false;$('generate').innerHTML=generateLabel;updateReferenceLoading(0);}

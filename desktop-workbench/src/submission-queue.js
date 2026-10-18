@@ -1,3 +1,4 @@
+import {cloudErrorText} from './cloud-error-zh.js';
 // IndexedDB 保留 File/Blob 快照；准备与提交串行，生成交给各引擎已有队列。
 export class SubmissionQueue {
   constructor(name, run, changed = () => {}, submitted = () => {}) {
@@ -79,6 +80,14 @@ export class SubmissionQueue {
     this.changed();
   }
 
+  async reconcile(receipts) {
+    await this.ready;
+    for(const item of [...this.items]){
+      const job=receipts.find(row=>row.requestId===item.id);
+      if(item.phase==='submitting' && job){await this.submitted(item,job);await this.write(item,true);this.items=this.items.filter(row=>row!==item);}
+    }
+  }
+
   async start() { await this.ready; this.changed(); this.drain(); }
 
   async drain() {
@@ -94,6 +103,7 @@ export class SubmissionQueue {
           check(); this.changed();
           const result = await this.run(item.data, {
             check,
+            requestId:item.id,
             submitting:async () => {
               check();
               Object.assign(item, {phase:'submitting', message:'正在上传素材并提交生成'});
@@ -101,11 +111,12 @@ export class SubmissionQueue {
               this.changed();
             },
           });
+          await this.submitted(item, result);
           await this.write(item, true);
           this.items = this.items.filter(row => row !== item);
-          this.submitted(item, result);
+
         } catch (error) {
-          if (item.status !== 'canceled') Object.assign(item, {status:'error', error:String(error.message || error), message:String(error.message || error)});
+          if (item.status !== 'canceled') Object.assign(item, {status:'error', error_raw:String(error.message || error), error:cloudErrorText(error), message:cloudErrorText(error)});
           // 不让单个任务的错误或取消阻塞后续任务。
           await this.write(item);
         }

@@ -140,6 +140,11 @@ def generation_eta_script() -> FileResponse:
     return FileResponse(WEB_DIR / "generation-eta.js", media_type="text/javascript")
 
 
+@app.get("/cloud-error-zh.js", include_in_schema=False)
+def cloud_error_zh_script() -> FileResponse:
+    return FileResponse(WEB_DIR / "cloud-error-zh.js", media_type="text/javascript")
+
+
 @app.get("/generation-service.js", include_in_schema=False)
 def generation_service_script() -> FileResponse:
     return FileResponse(WEB_DIR / "generation-service.js", media_type="text/javascript")

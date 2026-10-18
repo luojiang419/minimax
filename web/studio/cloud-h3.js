@@ -1,12 +1,21 @@
+import {cloudErrorText} from './cloud-error-zh.js';
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
 export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 export const CLOUD_MEDIA_LIMITS = Object.freeze({image:30*1024*1024,video:50*1024*1024,audio:15*1024*1024,request:72*1024*1024});
 const RAW_REQUEST_BUDGET = Math.floor((CLOUD_MEDIA_LIMITS.request-128*1024)*3/4);
 const TASKS_KEY = globalThis.MinimaxBrowser ? 'minimax-browser-cloud-h3-tasks' : 'minimax-cloud-h3-tasks';
-function persistTasks(rows) {
-  localStorage.setItem(TASKS_KEY, JSON.stringify(rows));
-  window.__TAURI__?.core?.invoke('persist_workbench_state', {kind:'cloud-tasks',data:rows}).catch(() => {});
+let diskWrites = Promise.resolve();
+let fallbackTasks = null;
+export function flushCloudTasks() { return diskWrites; }
+function persistTasks(rows, task) {
+  fallbackTasks = rows;
+  try {localStorage.setItem(TASKS_KEY, JSON.stringify(rows));fallbackTasks=null;} catch {}
+  if (!window.__TAURI__ || window.MinimaxBrowser) return;
+  diskWrites = diskWrites.catch(() => {}).then(() => task
+    ? window.__TAURI__.core.invoke('upsert_workbench_task', {kind:'cloud-tasks',task})
+    : window.__TAURI__.core.invoke('persist_workbench_state', {kind:'cloud-tasks',data:rows}));
+  diskWrites.catch(error => window.dispatchEvent(new CustomEvent('task-persistence-error',{detail:cloudErrorText(error)})));
 }
 
 export function cloudOptions() {
@@ -120,20 +129,21 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
   return {model:'MiniMax-H3',content,...spec,duration:seconds,use_context_ir:false,aigc_watermark:false};
 }
 
-function allCloudTasks() {
+export function allCloudTasks() {
+  if(fallbackTasks)return fallbackTasks;
   try { const rows = JSON.parse(localStorage.getItem(TASKS_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
   catch { return []; }
 }
 
-export function savedCloudTasks() {
+export function savedCloudTasks(allEngines = false) {
   const ownerId = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('minimax-platform-user-id') : null;
   const engine = localStorage.getItem('minimax-active-generation-engine');
   return allCloudTasks().filter(row => {
     if (row.provider === 'platform' && (!ownerId || row.ownerId !== ownerId)) return false;
-    if (engine === 'platform_h3') return row.provider === 'platform';
-    if (engine === 'compshare_h3') return row.provider !== 'platform';
+    if (!allEngines && engine === 'platform_h3') return row.provider === 'platform';
+    if (!allEngines && engine === 'compshare_h3') return row.provider !== 'platform';
     return true;
-  });
+  }).map(row=>({...row,error:row.error?cloudErrorText(row.error,{code:row.error_code}):row.error,message:row.message?cloudErrorText(row.message,{code:row.error_code}):row.message}));
 }
 
 export function mergeCloudTasks(disk, local) {
@@ -142,8 +152,10 @@ export function mergeCloudTasks(disk, local) {
     if (!task?.id) continue;
     const previous = rows.get(task.id);
     if (!previous) { rows.set(task.id, task); continue; }
+    const terminal = value => ['done','failed','error','canceled','cancelled'].includes(value.status);
+    const newest = (terminal(previous) && !terminal(task)) || Number(previous.updated_at || 0)>Number(task.updated_at || 0) ? previous : task;
     rows.set(task.id, {
-      ...previous, ...task,
+      ...previous, ...task, ...newest,
       clone: Boolean(previous.clone || task.clone),
       cloneRequest: task.cloneRequest || previous.cloneRequest,
       filename: task.filename || previous.filename,
@@ -160,7 +172,7 @@ export function saveCloudTask(task) {
   const previous = current.find(row => row.id === task.id);
   const rows = current.filter(row => row.id !== task.id);
   rows.unshift(previous ? mergeCloudTasks([previous], [task])[0] : task);
-  persistTasks(rows.slice(0, 100));
+  persistTasks(rows, rows[0]);
 }
 
 export function removeCloudTask(id) {
@@ -181,15 +193,16 @@ export function normalizeCloudTask(result, previous) {
     || (task.status ? 'running' : previous.status);
   const output = task.content?.url || previous.output || '';
   const error = typeof task.error === 'string' ? task.error : task.error?.message || task.error?.reason || task.error?.detail || '';
-  const failure = ['failed','error'].includes(status) ? error || (rawStatus === 'blocked' ? '未通过平台内容审查' : `云端任务已终止（${rawStatus}）`) : error;
+  const failureRaw = error || (['failed','error'].includes(status) ? (rawStatus === 'blocked' ? '未通过平台内容审查' : '云端任务已终止') : '');
+  const failure = failureRaw ? cloudErrorText(failureRaw,{code:task.error?.code}) : '';
   const terminal = ['done','failed','error','canceled'].includes(status);
   const time = value => typeof value === 'number' ? value : value ? Date.parse(value)/1000 : 0;
   const ended = terminal ? time(task.updated_at) || previous.completed_at || Date.now()/1000 : previous.completed_at;
   const started = time(task.created_at) || previous.created_at;
-  return {...previous, status, output, output_available:!!output, error:failure,
+  return {...previous, status, output, output_available:!!output, error:failure, error_raw:error || previous.error_raw, error_code:task.error?.code || previous.error_code, updated_at:Date.now()/1000,
     running_at:status === 'running' ? (previous.running_at || Date.now() / 1000) : previous.running_at,
     cloudStatus:task.status || previous.cloudStatus,
-    message:failure || (task.estimated_remaining_seconds && !terminal ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : ''),
+    message:failure || (status==='done' ? (previous.localPath?'已自动保存到本机':previous.archiveError || '') : '') || (task.estimated_remaining_seconds && !terminal ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : ''),
     resolution:task.resolution || previous.resolution,ratio:task.ratio || previous.ratio,
     duration:task.duration || previous.duration,
     created_at:started,

@@ -231,9 +231,29 @@ pub async fn cloud_h3_balance() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn cloud_h3_submit(payload: Value) -> Result<Value, String> {
+pub async fn cloud_h3_submit(payload: Value, context: Option<Value>) -> Result<Value, String> {
     validate_payload(&payload)?;
-    tauri::async_runtime::spawn_blocking(move || request("POST", "/video_generation", Some(payload)))
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = request("POST", "/video_generation", Some(payload.clone()))?;
+        if let Some(id) = result["task_id"].as_str().filter(|id| valid_id(id)) {
+            let mut task = context.and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            task.insert("id".into(), json!(id)); task.insert("provider".into(),json!("personal"));
+            task.insert("cloud".into(),json!(true)); task.insert("status".into(),json!("queued"));
+            task.entry("created_at".to_string()).or_insert(json!(chrono::Utc::now().timestamp()));
+            for field in ["resolution","ratio","duration"] { task.insert(field.into(),payload[field].clone()); }
+            // 不记录密钥或大体积素材请求体。
+            if let Err(error) = super::state_store::upsert_workbench_task("cloud-tasks".into(),Value::Object(task)) {
+                let mut result = result.clone(); result["persistence_warning"] = json!(error); return Ok(result);
+            }
+        }
+        Ok(result)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cloud_h3_history(page: Option<u32>) -> Result<Value, String> {
+    let page = page.unwrap_or(1).max(1);
+    tauri::async_runtime::spawn_blocking(move || request("GET", &format!("/query/video_generation?page_num={page}&page_size=100"), None))
         .await.map_err(|e| e.to_string())?
 }
 
@@ -275,12 +295,18 @@ pub async fn cloud_h3_download(task_id: String, url: String, filename: Option<St
             fs::File::open(&output).map_err(|e| e.to_string())?.read_exact(&mut header)
                 .map_err(|_| "已保存的视频文件不完整".to_string())?;
             if &header[4..8] != b"ftyp" { return Err("已保存的文件不是 MP4 视频".into()); }
-            return Ok(output.to_string_lossy().to_string());
+            return record_saved_video(&task_id, &output);
         }
         let agent = ureq::AgentBuilder::new().timeout_read(Duration::from_secs(120)).build();
         download_video_with_agent(&agent, &url, &output)?;
-        Ok(output.to_string_lossy().to_string())
+        record_saved_video(&task_id, &output)
     }).await.map_err(|e| e.to_string())?
+}
+
+fn record_saved_video(id: &str, output: &Path) -> Result<String,String> {
+    let path=output.to_string_lossy().to_string();
+    super::state_store::upsert_workbench_task("cloud-tasks".into(),json!({"id":id,"localPath":path,"filename":output.file_name().unwrap().to_string_lossy()}))?;
+    Ok(path)
 }
 
 fn validate_payload(payload: &Value) -> Result<(), String> {

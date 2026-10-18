@@ -24,6 +24,9 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     data = {web / 'studio' / name: (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
     for name in ('clone-center','image-studio'):
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
+        data[web / name / 'submission-queue.js'] = (web / 'submission-queue.js').read_text(encoding='utf-8').encode('utf-8')
+        data[web / name / 'cloud-error-zh.js'] = (source / 'cloud-error-zh.js').read_text(encoding='utf-8').encode('utf-8')
+    data[web / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
     # 浏览器裁切运行依赖必须进入静态校验清单，公开版不能漏带。
     for name in ('task-time.js','clone-center/browser-clip.js','clone-center/vendor/mediabunny.js',
                  'clone-center/vendor/LICENSE','clone-center/vendor/README.md'):

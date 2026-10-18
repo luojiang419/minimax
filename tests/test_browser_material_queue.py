@@ -24,6 +24,8 @@ OUT=ROOT/'outputs/browser-material-queue'
 class Handler(UploadHandler):
     def do_GET(self):
         path=urlparse(self.path).path
+        if path in ('/submission-queue.js','/task-time.js'):
+            self.send_error(404);return  # 云节点只挂载 /assets 和 /clone-center 静态目录。
         if path=='/api/clone/tasks':
             return self.reply({'items':self.server.clones,'paused':False})
         if path=='/api/image-studio/images':

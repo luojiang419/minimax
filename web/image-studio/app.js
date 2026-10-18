@@ -1,5 +1,5 @@
-import {taskSeconds,durationText} from '../task-time.js';
-import {SubmissionQueue} from '../submission-queue.js';
+import {taskSeconds,durationText} from './task-time.js';
+import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
 import {requestGenerationService} from '../generation-service.js';

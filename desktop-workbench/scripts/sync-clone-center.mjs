@@ -9,6 +9,11 @@ const target = resolve(here, "../src/clone-center");
 
 mkdirSync(target, { recursive: true });
 for (const folder of ['clone-center','image-studio']) cpSync(resolve(here,'../src/media-upload.js'),resolve(here,'../../web',folder,'media-upload.js'));
+for (const folder of ['clone-center','image-studio']) {
+  cpSync(resolve(here,'../../web/submission-queue.js'),resolve(here,'../../web',folder,'submission-queue.js'));
+  cpSync(resolve(here,'../src/cloud-error-zh.js'),resolve(here,'../../web',folder,'cloud-error-zh.js'));
+}
+cpSync(resolve(here,'../../web/task-time.js'),resolve(here,'../../web/image-studio/task-time.js'));
 cpSync(resolve(here, '../src/cloud-error-zh.js'), resolve(here, '../../web/cloud-error-zh.js'));
 // @ 菜单与编号规则直接复用工作台模块，克隆页副本由同步流程生成。
 cpSync(resolve(here, '../src/references.js'), resolve(source, 'references.js'));

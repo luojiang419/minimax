@@ -1,4 +1,4 @@
-import {SubmissionQueue} from '../submission-queue.js';
+import {SubmissionQueue} from './submission-queue.js';
 import {clipVideo} from './browser-clip.js';
 import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {cloudErrorText} from '../cloud-error-zh.js';

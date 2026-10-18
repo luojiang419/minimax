@@ -105,6 +105,7 @@ assert.equal(mergeCloudTasks(restored, {}).length,1);
 const storage = new Map([['minimax-cloud-h3-tasks', JSON.stringify(restored)]]);
 globalThis.localStorage = {getItem:key => storage.get(key) ?? null, setItem:(key,value) => storage.set(key,value)};
 globalThis.window = {};
-saveCloudTask({id:'clone-a',cloud:true,filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
+globalThis.sessionStorage={getItem:key=>key==='minimax-personal-cloud-scope'?'test-key':null};
+saveCloudTask({id:'clone-a',cloud:true,provider:'personal',localReceipt:true,personalScope:'test-key',filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
 assert.equal(savedCloudTasks()[0].clone,true);
 assert.equal(savedCloudTasks()[0].cloneRequest.depth_id,'depth-a');

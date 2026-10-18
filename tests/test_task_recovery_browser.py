@@ -16,6 +16,8 @@ from tests.test_cloud_h3_browser import BRIDGE  # noqa: E402
 
 class Handler(SimpleHTTPRequestHandler):
     state = {}
+    engine = "compshare_h3"
+    extra_bridge = ""
 
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(ROOT / "desktop-workbench/src"), **kw)
@@ -70,8 +72,9 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/":
             bridge = (
                 BRIDGE.replace(
-                    "window.__engine = 'local'", "window.__engine = 'compshare_h3'"
+                    "window.__engine = 'local'", f"window.__engine = '{self.engine}'"
                 )
+                + self.extra_bridge
                 + """<script>
             const original=__TAURI__.core.invoke;window.statusFixture='running';window.downloadWaiters=[];window.paidSubmissions=0;
             const nativeState=()=>fetch('/native-state').then(r=>r.json());
@@ -102,7 +105,7 @@ class Handler(SimpleHTTPRequestHandler):
                     (ROOT / "desktop-workbench/src/demo-runtime.js").read_text(
                         encoding="utf-8"
                     )
-                    + "\nwindow.__recovery={remoteArchive,loadTasks,runtime,flushCloudTasks,get ready(){return taskStateReady}};"
+                    + "\nwindow.__recovery={platformApi,remoteArchive,loadTasks,loadWorks,runtime,flushCloudTasks,get ready(){return taskStateReady}};"
                 ).encode(),
                 "text/javascript; charset=utf-8",
             )
@@ -115,6 +118,8 @@ def test_cloud_tasks_restore_before_polling_and_download_never_blocks_list():
             {
                 "id": "disk-cloud",
                 "provider": "personal",
+                "personalScope": "fixture-personal-key",
+                "localReceipt": True,
                 "cloud": True,
                 "status": "running",
                 "created_at": time.time() - 50,
@@ -124,6 +129,7 @@ def test_cloud_tasks_restore_before_polling_and_download_never_blocks_list():
             }
         ]
     }
+    Handler.state["cloudTasks"].append({**Handler.state["cloudTasks"][0],"id":"second-cloud"})
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -162,6 +168,8 @@ def test_cloud_tasks_restore_before_polling_and_download_never_blocks_list():
                 Handler.state
             )
             assert page.evaluate("paidSubmissions") == 0
+            assert page.evaluate("!__commands.includes('cloud_h3_history')")
+            assert not any(row["id"]=="recovered-cloud" for row in Handler.state["cloudTasks"])
             assert not errors, errors
             output = ROOT / "outputs/task-recovery"
             output.mkdir(exist_ok=True, parents=True)

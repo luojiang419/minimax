@@ -73,7 +73,7 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             errors=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
             row={'id':'fixture-error','cloud':True,'status':'running','created_at':time.time()-100,'running_at':time.time()-100,
-                 'provider':'platform' if engine=='platform_h3' else 'personal','ownerId':'fixture-user','resolution':'480P','duration':5,'ratio':'16:9','clone':True,'cloneRequest':{'input_mode':'materials','reference_mode':'prompt_video','reference_images':[],'prompt':'测试克隆'}}
+                 'provider':'platform' if engine=='platform_h3' else 'personal','ownerId':'fixture-user','personalScope':'fixture-personal-key','localReceipt':True,'resolution':'480P','duration':5,'ratio':'16:9','clone':True,'cloneRequest':{'input_mode':'materials','reference_mode':'prompt_video','reference_images':[],'prompt':'测试克隆'}}
             page.add_init_script('window.reason='+json.dumps(REASON)+';localStorage.setItem("minimax-cloud-h3-tasks",'+json.dumps(json.dumps([row]))+');'+
                 'sessionStorage.setItem("minimax-platform-access","fixture-access");sessionStorage.setItem("minimax-platform-user-id","fixture-user");'+
                 'Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});')

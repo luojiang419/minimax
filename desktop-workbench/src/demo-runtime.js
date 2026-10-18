@@ -1,3 +1,4 @@
+import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
 import { bindAssistantChat } from "./assistant-chat.js";
@@ -9,7 +10,7 @@ import { SubmissionQueue } from './submission-queue.js';
 import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
-import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks, allCloudTasks } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
@@ -21,7 +22,8 @@ const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
-const invoke = window.__TAURI__.core.invoke;
+const nativeInvoke = window.__TAURI__.core.invoke;
+const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
@@ -449,7 +451,7 @@ function sendCloneState() {
       output:record.output,
       url:record.status === 'done' ? (record.nodeBase && record.output ? `${record.nodeBase}${record.output}` : record.path ? localWorkUrl({localPath:record.path,output:record.output}) : '') : '',
       error:record.status === 'running' && !runningUpscales.has(record.sourceId) ? '上次超分未完成，可重试' : record.error || ''})),
-    jobs:[...submissionQueue.rows().filter(row => row.clone),...savedCloudTasks().filter(row => row.clone)].map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
+    jobs:[...visiblePendingTasks().filter(row => row.clone),...savedCloudTasks().filter(row => row.clone)].map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
       started_at:row.started_at,running_at:row.running_at,completed_at:row.completed_at,elapsed_seconds:row.elapsed_seconds,
       phase:row.phase,pendingSubmission:row.pendingSubmission,resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : ['failed','error'].includes(row.status) ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
@@ -534,7 +536,7 @@ async function submitCloneCloud(request, snapshot, context) {
   const result = await submitSnapshotCloud(payload, snapshot, {requestId:context.requestId,clone:true,cloneRequest:request,mode:'references'});
   if (!result.task_id) throw new Error('优云智算未返回任务 ID');
   request.prompt = prompt;
-  saveCloudTask({id:result.task_id,requestId:context.requestId,cloud:true,provider:snapshot.engine === 'platform_h3' ? 'platform' : 'personal',ownerId:snapshot.ownerId,clone:true,cloneRequest:request,mode:'references',prompt,
+  saveCloudTask({id:result.task_id,requestId:context.requestId,localReceipt:true,personalScope:result.personal_scope||snapshot.personalScope,cloud:true,provider:snapshot.engine === 'platform_h3' ? 'platform' : 'personal',ownerId:snapshot.ownerId,clone:true,cloneRequest:request,mode:'references',prompt,
     status:'queued',output:'',resolution:payload.resolution,ratio:payload.ratio,duration:payload.duration,created_at:Date.now()/1000});
   await flushCloudTasks(); sendCloneState(); refreshCloudBalance().catch(() => {});
   return savedCloudTasks().find(row => row.id === result.task_id);
@@ -623,7 +625,7 @@ window.addEventListener('message', async event => {
   try {
     if (!isCloud()) throw new Error('当前生成引擎不是优云智算 H3');
     const pending = await submissionQueue.add({cloneRequest:request,apiBase:API,engine:runtime.settings.generation_engine,
-      providers:structuredClone(enabledPromptProviders()),ownerId:platformApi.userId(),referenceType:request.reference_type || runtime.settings?.cloud_clone_reference_type || 'source'},
+      providers:structuredClone(enabledPromptProviders()),ownerId:platformApi.userId(),personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'',referenceType:request.reference_type || runtime.settings?.cloud_clone_reference_type || 'source'},
       {clone:true,cloud:true,cloneRequest:request,mode:'references',prompt:request.prompt,resolution:request.cloud_resolution,ratio:request.cloud_ratio,duration:request.output_duration});
     event.source.postMessage({type:'clone-cloud-submit-result',nonce,taskId:pending.id}, '*');
   } catch (error) { event.source.postMessage({type:'clone-cloud-submit-result',nonce,error:String(error)}, '*'); }
@@ -991,7 +993,7 @@ function snapshotVideoDraft() {
     resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
     steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(),
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),
-    ownerId:platformApi.userId(), providers:structuredClone(enabledPromptProviders()),
+    ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
     cached:compileState.optimized && compileState.fingerprint === compileFingerprint()
       ? {prompt:qs('.compiled-prompt').value, plan:compileState.plan} : null,
@@ -1089,7 +1091,8 @@ function submitSnapshotCloud(payload, snapshot, context = {}) {
     if (snapshot.ownerId !== platformApi.userId()) throw new Error('提交账号已变化，请使用原账号重新提交');
     return platformApi.submit(payload, context.requestId, context);
   }
-  return invoke('cloud_h3_submit', {payload,context:{...context,requestId:context.requestId,prompt:payload.content?.find(item=>item.type==='text')?.text}});
+  if(snapshot.ownerId!==platformApi.userId() || snapshot.personalScope!==(sessionStorage.getItem('minimax-personal-cloud-scope')||''))throw new Error('提交账号或优云 Key 已变化，请使用原身份重新提交');
+  return invoke('cloud_h3_submit', {payload,context:{...context,ownerId:snapshot.ownerId,personalScope:snapshot.personalScope,requestId:context.requestId,prompt:payload.content?.find(item=>item.type==='text')?.text}});
 }
 async function executeSubmission(draft, context) {
   if (draft.cloneRequest) {
@@ -1125,7 +1128,7 @@ async function executeSubmission(draft, context) {
     await context.submitting();
     const response = await submitSnapshotCloud(payload, draft, {requestId:context.requestId,mode:draft.mode,userBrief:draft.brief,promptPlan:compiled.plan});
     if (!response.task_id) throw new Error('优云智算未返回任务 ID');
-    job = {id:response.task_id, requestId:context.requestId, cloud:true, provider:draft.engine === 'platform_h3' ? 'platform' : 'personal', ownerId:draft.ownerId,
+    job = {id:response.task_id, requestId:context.requestId, localReceipt:true, personalScope:response.personal_scope||draft.personalScope, cloud:true, provider:draft.engine === 'platform_h3' ? 'platform' : 'personal', ownerId:draft.ownerId,
       mode:draft.mode, prompt:compiled.prompt, userBrief:draft.brief, promptPlan:compiled.plan, status:'queued', output:'',
       resolution:payload.resolution, ratio:payload.ratio, duration:payload.duration, created_at:Date.now()/1000};
     saveCloudTask(job); await flushCloudTasks(); refreshCloudBalance().catch(() => {});
@@ -1152,6 +1155,10 @@ const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => 
   }
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'clone-submission-complete', pendingId:pending.id, taskId:job.id}, '*');
 });
+submissionQueue.canRun=draft=>draft.engine==='platform_h3'
+  ? Boolean(draft.ownerId && draft.ownerId===platformApi.userId())
+  : draft.engine==='compshare_h3' ? Boolean(draft.personalScope && draft.personalScope===sessionStorage.getItem('minimax-personal-cloud-scope') && (draft.ownerId||'')===(platformApi.userId()||'')) : true;
+
 async function submitGeneration() {
   if (runtime.submitting) return;
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
@@ -1187,7 +1194,6 @@ function taskVideoName(job) {
 
 
 let taskStateReady = false;
-let personalHistoryAt = 0;
 const resultSaves = new ResultSaveQueue(2);
 const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
   const response = await fetch(base+path,{signal:AbortSignal.timeout(12000)});
@@ -1200,12 +1206,12 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
 }, resultSaves);
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
-  const rows=[...submissionQueue.rows().filter(row=>!row.clone),...savedCloudTasks(true),...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])];
+  const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
   return [...new Map(rows.map(row=>[row.archiveKey||row.id,row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
-  if(row.status!=='done'||!row.output||row.localPath)return;
+  if(!cloudTaskVisible(row)||row.status!=='done'||!row.output||row.localPath)return;
   resultSaves.add(`cloud:${row.provider}:${row.id}`,async()=>{
     try {
       const path=await invoke('cloud_h3_download',{taskId:row.id,url:row.output,filename:row.filename||null});
@@ -1216,21 +1222,31 @@ function scheduleCloudSave(row){
     }catch(error){saveCloudTask({...row,archiveError:`成片已生成，自动保存暂未完成：${cloudErrorText(error)}`,message:`成片已生成，自动保存暂未完成：${cloudErrorText(error)}`});throw error;}
   });
 }
-async function recoverPersonalHistory(){
-  if(window.MinimaxBrowser || Date.now()-personalHistoryAt<60000)return;
-  if(!(await invoke('cloud_h3_configured').catch(()=>false)))return;
-  personalHistoryAt=Date.now();
-  try{
-    for(let page=1;;page++){
-      const data=await invoke('cloud_h3_history',{page});const rows=data.items||data.data?.items||[];
-      const known=new Set(savedCloudTasks(true).filter(row=>row.provider!=='platform').map(row=>row.id));
-      for(const raw of rows){const id=raw.id||raw.task_id;if(!id||known.has(id))continue;
-        saveCloudTask(normalizeCloudTask(raw,{id,cloud:true,provider:'personal',mode:'references',created_at:Date.now()/1000,recovered:true}));
-      }
-      if(rows.length<100 || rows.every(row=>known.has(row.id||row.task_id)) || page*100>=Number(data.total||Infinity))break;
-    }
-  }catch(error){qs('.workbench-subtitle').textContent=`云端历史暂未同步：${cloudErrorText(error)}。本机记录仍已保留。`;}
+async function refreshPersonalIdentity(){
+  if(window.MinimaxBrowser)return;
+  const result=await invoke('cloud_h3_identity').catch(()=>({scope:''}));
+  sessionStorage.setItem('minimax-personal-cloud-scope',result.scope||'');
 }
+function visiblePendingTasks(){return submissionQueue.rows().filter(row=>!row.cloud || cloudTaskVisible(row));}
+function filterVisibleWorks(works){
+  const known=new Map();
+  for(const task of allCloudTasks())if(task.filename){known.set(task.filename,task);known.set(task.filename.replace(/\.mp4$/i,'-2x.mp4'),task);}
+  return works.filter(work=>{const task=known.get(work.filename);return task?cloudTaskVisible(task):workVisible(work);});
+}
+window.addEventListener('platform-identity-changed',()=>{
+  worksRequest.cancel();runtime.worksLoading=false;runtime.worksSignature='';runtime.taskSignature='';
+  runtime.currentJob='';runtime.previewJobId='';runtime.previewWork=null;runtime.selectedWork=null;
+  closePlayer();closeTaskMenu();qs('.prompt-modal').classList.remove('open');qs('.prompt-dialog p').textContent='';
+  setPreview('Minimax H3 导演工作台','请选择当前账号的任务');
+  const grid=qs('.works-grid');thumbnails.release(grid);grid.replaceChildren();runtime.worksTotal=0;
+  qs('.works-status').textContent='正在读取当前账号的作品';
+  // 清除旧账户在其他区域的预览、提示词和统计，异步旧请求也由身份检查阻止回填。
+  clearSelectedWork();renderPagination();
+  qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-account-changed'},'*');
+  sendCloneState();renderCachedTasks();submissionQueue.drain();
+  loadTasks().catch(()=>{});
+  if(runtime.page==='works')loadWorks({force:true}).catch(()=>{});
+});
 
 async function loadTasks() {
   renderCachedTasks();
@@ -1239,15 +1255,16 @@ async function loadTasks() {
   runtime.tasksLoading = true;
   let data;
   try {
-    if (platformApi.userId()) {
+    const ownerId=platformApi.userId();
+    if (ownerId) {
       const serverJobs = await platformApi.request('/jobs').catch(() => []);
-      for (const job of serverJobs) {
+      for (const job of (platformApi.userId()===ownerId ? serverJobs : [])) {
         if (savedCloudTasks(true).some(row => row.id === job.id)) continue;
         saveCloudTask(normalizeCloudTask({task:{...job,content:{url:job.result_url||''}}},
-          {id:job.id,cloud:true,provider:'platform',ownerId:platformApi.userId()}));
+          {id:job.id,cloud:true,provider:'platform',ownerId}));
       }
     }
-    await recoverPersonalHistory();
+    await refreshPersonalIdentity();
     const rows = savedCloudTasks(true);
     const remoteActive = rows.filter(row => cloudTaskNeedsRefresh(row) ||
       (row.cloneRequest?.upscale && row.status === 'done' && !upscaleRecord(row.id)));
@@ -1257,7 +1274,7 @@ async function loadTasks() {
         const next = normalizeCloudTask(result, row);
         scheduleCloudSave(next);
         saveCloudTask(next);renderCachedTasks();
-        if (next.cloneRequest?.upscale && next.status === 'done' && next.output && !upscaleRecord(next.id)) {
+        if (cloudTaskVisible(next) && next.cloneRequest?.upscale && next.status === 'done' && next.output && !upscaleRecord(next.id)) {
           queueMicrotask(() => upscaleWork(next).catch(notifyError));
         }
       } catch (error) { saveCloudTask({...row,message:cloudErrorText(error),query_error_raw:String(error)}); }
@@ -2164,12 +2181,19 @@ async function openRecentTask(job) {
 }
 
 async function openPlatformRecentTask(jobId) {
-  const previous = savedCloudTasks().find(task => task.id === jobId) || {
-    id:jobId,cloud:true,provider:'platform',ownerId:platformApi.userId(),status:'queued',output:''
-  };
-  const job = normalizeCloudTask(await platformApi.task(jobId), previous);
-  saveCloudTask(job);
-  await openRecentTask(job);
+  const ownerId=platformApi.userId();
+  if(!ownerId)throw new Error('请先登录云端账号');
+  let previous=savedCloudTasks(true).find(task=>task.provider==='platform'&&task.id===jobId);
+  if(!previous){
+    const rows=await platformApi.request('/jobs');
+    if(platformApi.userId()!==ownerId)return;
+    const raw=rows.find(row=>row.id===jobId);
+    if(!raw)throw new Error('当前账号没有该任务');
+    previous=normalizeCloudTask({...raw,content:{url:raw.result_url||''}},{id:jobId,cloud:true,provider:'platform',ownerId});
+  }
+  const result=await platformApi.task(jobId);
+  if(platformApi.userId()!==ownerId)return;
+  const job=normalizeCloudTask(result,previous);saveCloudTask(job);await openRecentTask(job);
 }
 
 async function fileToAssistantVideoFrames(item, tag) {
@@ -2259,7 +2283,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
     const service = await invoke("service_status").catch(() => runtime.serviceStatus);
-    const offline = !window.MinimaxBrowser && (isNode() || service?.running === false);
+    const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
     let data = offline
       ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
       : await api(`/api/works/page?${params}`, { signal });
@@ -2285,7 +2309,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     status.textContent = offline
       ? (query ? `离线浏览：找到 ${data.total} 个作品` : `离线浏览：${data.total} 个作品`)
       : (query ? `找到 ${data.total} 个作品` : `${data.total} 个作品`);
-    data.items = enrichUnifiedWorks(data.items || []);
+    data.items = enrichUnifiedWorks(filterVisibleWorks(data.items || []));
     const signature = JSON.stringify([offset, size, query, order, mediaType, data.items]);
     if (signature === runtime.worksSignature && !force) return data.items;
     runtime.worksSignature = signature;
@@ -3270,7 +3294,7 @@ async function restoreBrowserImageReference() {
   assetPicker.setMode('references');showPage('workbench');
   const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
 }
-const taskStartup = restoreSavedVideoState().then(loadPerformanceSettings).then(loadConfig).then(restoreBrowserImageReference)
+const taskStartup = restoreSavedVideoState().then(refreshPersonalIdentity).then(loadPerformanceSettings).then(loadConfig).then(restoreBrowserImageReference)
   .catch(error => {qs('.preflight-state').textContent=cloudErrorText(error);})
   .then(async()=>{taskStateReady=true;renderCachedTasks();await submissionQueue.reconcile(savedCloudTasks(true));await submissionQueue.start();await refreshCloudBalance().catch(()=>{});});
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);

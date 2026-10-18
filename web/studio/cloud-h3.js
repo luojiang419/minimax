@@ -1,3 +1,4 @@
+import {cloudTaskVisible, currentCloudScope} from './cloud-scope.js';
 import {cloudErrorText} from './cloud-error-zh.js';
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
@@ -136,10 +137,10 @@ export function allCloudTasks() {
 }
 
 export function savedCloudTasks(allEngines = false) {
-  const ownerId = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('minimax-platform-user-id') : null;
+  const scope=currentCloudScope();
   const engine = localStorage.getItem('minimax-active-generation-engine');
   return allCloudTasks().filter(row => {
-    if (row.provider === 'platform' && (!ownerId || row.ownerId !== ownerId)) return false;
+    if (!cloudTaskVisible(row,scope)) return false;
     if (!allEngines && engine === 'platform_h3') return row.provider === 'platform';
     if (!allEngines && engine === 'compshare_h3') return row.provider !== 'platform';
     return true;

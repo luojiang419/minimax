@@ -85,6 +85,13 @@ function syncEngineControls() {
 window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
   const data = event.data || {};
+  if(data.type==='cloud-h3-account-changed'){
+    cloudJobs=[];state.selectedJobId=null;state.generationSelectionExplicit=true;
+    processing.hidden=true;processing.classList.remove('cloud-active','is-failed');processing.dataset.taskId='';
+    progressEtaJob=null;globalThis.GenerationEta.render($('generationEta'),null);
+    sourceView();resultVideo.removeAttribute('src');resultVideo.load();renderQueue();
+    return;
+  }
   if (data.type === 'cloud-h3-state') {
     useWorkbenchServiceCheck = data.serviceCheck === true;
     materialCloudProtocol = data.materialInput === 'v1';

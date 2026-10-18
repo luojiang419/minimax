@@ -54,7 +54,7 @@ export class SubmissionQueue {
     });
   }
 
-  rows() { return this.items.map(({data, order, ...job}) => ({...job, pendingSubmission:true})); }
+  rows() { return this.items.map(({data, order, ...job}) => ({...job, pendingSubmission:true,...(job.cloud ? {provider:data.engine==='platform_h3'?'platform':'personal',ownerId:data.ownerId,personalScope:data.personalScope,localReceipt:true}: {})})); }
   snapshot(id) { return structuredClone(this.items.find(item => item.id === id)?.data); }
 
   async add(data, metadata = {}) {
@@ -95,7 +95,7 @@ export class SubmissionQueue {
     this.busy = true;
     try {
       let item;
-      while ((item = this.items.find(row => row.status === 'queued'))) {
+      while ((item = this.items.find(row => row.status === 'queued' && (!this.canRun || this.canRun(row.data))))) {
         const check = () => { if (item.status === 'canceled') throw new Error('任务已取消'); };
         try {
           Object.assign(item, {status:'running', phase:'prompt', message:'正在准备提示词', started_at:Date.now()/1000});

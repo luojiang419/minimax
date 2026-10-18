@@ -56,6 +56,23 @@ class CloudServiceTest(unittest.TestCase):
             releases=session.query(WalletEntry).filter_by(kind='release',source_id=job['id']).count()
             self.assertEqual(releases,1)
 
+    def test_job_lists_are_always_scoped_to_authenticated_user(self):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"账号隔离测试"}],"resolution":"480P","ratio":"16:9","duration":4}
+        first=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'scope-a-job'},json={'payload':payload})
+        first.raise_for_status()
+        member=self.client.post('/auth/register',json={'email':'scope-b@example.com','username':'隔离用户','password':'1234'}).json()['user']
+        other=self._login('隔离用户','1234')
+        self._gift(points=200,key='scope-b-gift',user_id=member['id'])
+        second=self.client.post('/jobs',headers={**other,'Idempotency-Key':'scope-b-job'},json={'payload':payload})
+        second.raise_for_status()
+        self.assertEqual([row['id'] for row in self.client.get('/jobs',headers=self.user).json()],[first.json()['id']])
+        for path in ['/jobs','/jobs?user_id=untrusted-other-user']:
+            self.assertEqual([row['id'] for row in self.client.get(path,headers=other).json()],[second.json()['id']])
+        self.assertEqual(self.client.get('/jobs',headers=self.admin).json(),[])
+        self.assertEqual(self.client.get('/jobs').status_code,401)
+        self.assertEqual(self.client.get(f"/jobs/{first.json()['id']}",headers=other).status_code,404)
+
     def test_blocked_upstream_releases_once_and_preserves_reason(self):
         self._check_blocked_failure(False)
 

@@ -1,5 +1,6 @@
 use base64::Engine;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 const BASE: &str = "https://cp.compshare.cn/minimax/v2";
@@ -171,6 +172,11 @@ fn api_key() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn cloud_h3_identity() -> Value {
+    api_key().map(|key|json!({"scope":format!("{:x}",Sha256::digest(key.as_bytes()))})).unwrap_or_else(|_|json!({"scope":""}))
+}
+
+#[tauri::command]
 pub fn cloud_h3_configured() -> bool { encrypted_key().is_ok() }
 
 #[tauri::command]
@@ -192,10 +198,12 @@ pub fn cloud_h3_save_key(key: String) -> Result<bool, String> {
 }
 
 fn request(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    request_with_key(method,path,body,&api_key()?)
+}
+fn request_with_key(method: &str, path: &str, body: Option<Value>, key: &str) -> Result<Value, String> {
     if method == "POST" && path == "/video_generation" {
         validate_payload(body.as_ref().ok_or("缺少云端生成请求")?)?;
     }
-    let key = api_key()?;
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(120))
@@ -234,11 +242,17 @@ pub async fn cloud_h3_balance() -> Result<Value, String> {
 pub async fn cloud_h3_submit(payload: Value, context: Option<Value>) -> Result<Value, String> {
     validate_payload(&payload)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let result = request("POST", "/video_generation", Some(payload.clone()))?;
+        let key=api_key()?;
+        let scope=format!("{:x}",Sha256::digest(key.as_bytes()));
+        if context.as_ref().and_then(|v|v["personalScope"].as_str()).is_some_and(|expected|expected!=scope) {
+            return Err("优云 Key 已变化，请使用原 Key 重新检查提交任务".into());
+        }
+        let mut result = request_with_key("POST", "/video_generation", Some(payload.clone()), &key)?;
+        result["personal_scope"]=json!(scope);
         if let Some(id) = result["task_id"].as_str().filter(|id| valid_id(id)) {
             let mut task = context.and_then(|v| v.as_object().cloned()).unwrap_or_default();
             task.insert("id".into(), json!(id)); task.insert("provider".into(),json!("personal"));
-            task.insert("cloud".into(),json!(true)); task.insert("status".into(),json!("queued"));
+            task.insert("cloud".into(),json!(true));task.insert("personalScope".into(),json!(scope));task.insert("localReceipt".into(),json!(true)); task.insert("status".into(),json!("queued"));
             task.entry("created_at".to_string()).or_insert(json!(chrono::Utc::now().timestamp()));
             for field in ["resolution","ratio","duration"] { task.insert(field.into(),payload[field].clone()); }
             // 不记录密钥或大体积素材请求体。

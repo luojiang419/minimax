@@ -2,9 +2,9 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：全部完成。按最新要求取消生成失败弹窗，改为点击任务卡片在预览区查看完整中文原因；0.4.135 已发布魔塔并完成完整回下载、更新入口及构建凭据校验。之前的素材、转码、任务恢复与自动归档修复持续保留。
+状态：按新增要求补强登录用户隔离，0.4.136 开发中。此前已完成：按最新要求取消生成失败弹窗，改为点击任务卡片在预览区查看完整中文原因；0.4.135 已发布魔塔并完成完整回下载、更新入口及构建凭据校验。之前的素材、转码、任务恢复与自动归档修复持续保留。
 下一步：客户更新到 0.4.135 使用；任务卡片点击查看中文失败原因，不打断正在编辑的创作。
-TODO：无，0.4.135 实现、验证、构建、魔塔发布和公开验证均完成。
+TODO：用户隔离（云列表、缓存/准备队列、已下载作品、切账号迟到响应）；禁止导入个人 Key 公司级未知历史；回归并发布 0.4.136。
 最近验证：本轮 Node 54 passed、浏览器组合 7 passed、最终双云引擎主页面/克隆预览 2 passed、发布依赖 70 passed；中文预览截图已目视核对。此前任务恢复/归档及生产终态验证记录保留。
 Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `12d59ea`，此前 `30528a5`（持久化/中文）、`2dc7681`（容量/转码）、`db4b49a`（worker 终态）、`e141edd`（原生克隆）。工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录的并行任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
@@ -125,3 +125,16 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 安装包 6,199,827 字节，SHA-256 `4f55236b220012c5df4b9d01f3f5946a32e0859b4a368ea172cfd476020221e7`。2026-10-18 11:38:17（Asia/Shanghai）普通/防缓存 latest 均 HTTP 200、0.4.135、与本地完全一致；安装包 Range HTTP 206、MZ 文件头和总长度正确；发布后构建凭据再次复核通过。
 - 公开验证 `release/workbench-upgrade-0.4.135/public-installer-verification.json`、`public-verification.json`，日志 `.tmp/workbench-public-0.4.135-inline-errors.log`。没有运行本机安装器、覆盖已装软件、重启生成服务或提交付费任务；仅本地 Git 提交，未推送 GitHub。
 - [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.135/MiniMax-H3-Workbench-Setup-0.4.135.exe)；本轮预览截图 `outputs/cloud-error-feedback-inline/platform_h3.png` 与 `platform_h3-clone.png`。
+
+
+## 用户追加：只显示当前登录用户（0.4.136）
+
+- 服务端 `/jobs` 本来就按 `CloudJob.user_id == current.id` 查询，没有调用运营端全量任务接口。发现客户端存在三条混入通路：个人优云 Key 公司级历史全量导入、跨账号缓存/离线成片缺少完整过滤、账号切换时迟到返回按切换后的 ownerId 重新标记。已补齐。
+- 账号云任务、准备队列和已下载原片/超分都要求明确匹配当前登录 user ID。退出登录、切账号时同步清除任务卡片、作品列表、任务菜单、全屏/提示词查看和克隆结果预览；原有磁盘记录保留，切回原账号可恢复。未登录/归属未知不展示，绝不自动改归属。
+- 登录、刷新凭据、退出通过跨窗口认证锁串行处理；请求捕获会话代次，迟到列表、旧 401 和旧自动登录结果不能覆盖新账号。后台准备队列只执行当前身份匹配的任务，其他账号的未提交快照继续保留但不显示/执行。
+- 停止自动调用个人优云公司级历史接口，因公开返回不含可核验的本地登录用户身份，无法安全区分共享公司用户。个人 Key 只同步本机已有提交回执、同一 Key SHA-256 指纹及同一已知账号的任务；原生提交回执在 IPC 返回前落盘。指纹不暴露 Key。历史中未知来源、旧全量导入记录不自动认领，账号云仍通过本用户 `/jobs` 自动恢复已提交任务。
+- 作品库在原生枚举阶段按所有者过滤后再分页，避免旧文件混入或总数泄露；客户端也过滤缓存元数据和旧云文件。云模式不混入本机/节点其他来源任务。新增 Rust 临时目录双用户文件分页测试，不改真实 outputs/config。
+- 验证：Node 56 passed；浏览器组合 11 passed，并追加克隆结果清除的双账号测试 1 passed；后台/上游 23 passed、2 subtests；Rust 66 passed、5 ignored；发布依赖 70 passed。日志为 `.tmp/cloud-account-scope-node-final.log`、`cloud-account-scope-browser-final.log`、`cloud-account-isolation-final.log`、`cloud-account-scope-api-final.log`、`cloud-account-scope-rust-all.log`、`cloud-account-scope-release.log`。Ruff 与同步/diff 检查通过。
+- 额外完整运营端联调脚本在未修改的运营“异常任务”核对流程 `#reviewEvidence` 超时，未宣称其全通过；此前用户注册/登录/找回/充值步骤已执行。保留 `.tmp/cloud-account-real-ui.log`，不扩展修改无关运营页面。
+
+- 聚焦真实用户接口/页面的 `tests/test_cloud_user_credits_browser.py` 全流程通过（注册、登录、运营查询、赠送积分响应丢失后重试、余额不足、流水和用户余额同步），证据 `.tmp/cloud-account-real-user-ui.log`。无需部署云 API，生产 `/jobs` 用户过滤原本正确；本轮修复客户端读取和展示范围。

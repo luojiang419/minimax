@@ -228,7 +228,7 @@ def main():
                 assert '500 积分' in client.locator('#rechargeQuote').inner_text()
                 assert client.locator('[data-action="show-payment"]').is_visible()
                 assert client.locator('.payment-card').count() == 0
-                assert client.locator('.recharge-modal .modal-head [data-close]').is_visible()
+                assert client.locator('[data-action="leave-recharge"]').is_visible()
                 client.locator('[data-package-cents="1880"]').click()
                 assert client.locator('#amount').input_value() == '18.80'
                 assert '1,100 积分' in client.locator('#rechargeQuote').inner_text()
@@ -246,7 +246,7 @@ def main():
                 client.locator('[data-pay="alipay"]').click()
                 assert client.locator('[data-pay="alipay"]').get_attribute('aria-pressed') == 'true'
                 client.locator('[data-pay="wechat"]').click()
-                assert client.locator('.payment-grid').evaluate('grid => grid.getBoundingClientRect().bottom') <= client.locator('.recharge-modal .notice').evaluate('notice => notice.getBoundingClientRect().top')
+                assert client.locator('.payment-grid').evaluate('grid => grid.getBoundingClientRect().bottom') <= client.locator('.recharge-screen .notice').evaluate('notice => notice.getBoundingClientRect().top')
                 client.locator('[data-action="submit-order"]').click()
                 client.get_by_role("dialog").get_by_role("heading", name="充值中心").wait_for()
                 assert client.get_by_role("heading", name="云端概览").is_visible()

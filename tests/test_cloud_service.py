@@ -138,6 +138,68 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(self.client.get('/wallet/entries?kind=gift', headers=other).json(), [])
         self.assertEqual(self.client.get('/wallet/entries?kind=gift').status_code, 401)
 
+    def _manual_recharge(self, amount=10, reference='WX-MANUAL-001', key='manual-request-001', user_id=None, **extra):
+        user_id=user_id or self.client.get('/me', headers=self.user).json()['id']
+        return self.client.post(f'/admin/users/{user_id}/recharge', headers={**self.admin,'Idempotency-Key':key},
+                                json={'amount_yuan':amount,'method':'wechat','payment_reference':reference,**extra})
+
+    def test_manual_recharge_without_user_declaration_is_paid_recharge_and_idempotent(self):
+        response=self._manual_recharge()
+        self.assertEqual(response.status_code,200,response.text)
+        order=response.json()
+        self.assertEqual((order['status'],order['amount_cents'],order['points']),('confirmed',1000,500))
+        self.assertEqual(self._manual_recharge().json()['id'],order['id'])
+        self.assertEqual(self._manual_recharge(key='manual-request-002').json()['id'],order['id'])
+        self.assertEqual(self._manual_recharge(amount=11).status_code,409)
+        self.assertEqual(self._manual_recharge(reference='WX-MANUAL-OTHER').status_code,409)
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json()['available'],500)
+        self.assertEqual(self.client.get('/wallet/entries?kind=gift',headers=self.user).json(),[])
+        self.assertEqual(self.client.get('/wallet/entries',headers=self.user).json()[0]['kind'],'recharge')
+        self.assertEqual(len(self.client.get('/recharge-orders',headers=self.user).json()),1)
+        with self.app.state.sessions() as db:
+            self.assertEqual(db.query(Audit).filter_by(action='manual_recharge').count(),1)
+        history=self.client.get(f"/admin/users/{order['user_id']}/wallet-entries",headers=self.admin).json()
+        self.assertEqual((history[0]['operator_name'],history[0]['reason']),('运营','人工核实收款补录'))
+
+    def test_manual_recharge_reuses_existing_order_and_blocks_ambiguous_matching(self):
+        def create(key):
+            return self.client.post('/recharge-orders',headers={**self.user,'Idempotency-Key':key},
+                                    json={'amount_yuan':10,'method':'wechat'}).json()
+        order=create('manual-pending-01')
+        self.assertEqual(self._manual_recharge().json()['id'],order['id'])
+        self.assertEqual(self.client.post(f"/admin/recharge-orders/{order['id']}/confirm",headers=self.admin,
+                         json={'payment_reference':'WX-MANUAL-001'}).status_code,200)
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json()['available'],500)
+        first,second=create('manual-pending-02'),create('manual-pending-03')
+        self.assertEqual(self._manual_recharge(reference='WX-MANUAL-002',key='manual-request-002').status_code,409)
+        chosen=self._manual_recharge(reference='WX-MANUAL-002',key='manual-request-002',order_id=second['id'])
+        self.assertEqual(chosen.status_code,200,chosen.text)
+        self.assertEqual(chosen.json()['id'],second['id'])
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json()['available'],1000)
+        self.assertEqual(len(self.client.get('/admin/overview',headers=self.admin).json()['pending_orders']),1)
+        self.assertNotEqual(first['id'],chosen.json()['id'])
+
+    def test_manual_recharge_checks_permissions_reference_pricing_and_pool(self):
+        user_id=self.client.get('/me',headers=self.user).json()['id']
+        path=f'/admin/users/{user_id}/recharge'
+        payload={'amount_yuan':10,'method':'wechat','payment_reference':'WX-MANUAL-001'}
+        self.assertEqual(self.client.post(path,headers={**self.user,'Idempotency-Key':'manual-denied'},json=payload).status_code,403)
+        for change in ({'amount_yuan':0},{'amount_yuan':9.91},{'method':'cash'},{'payment_reference':'      '}):
+            self.assertEqual(self.client.post(path,headers={**self.admin,'Idempotency-Key':'manual-invalid'},json={**payload,**change}).status_code,422)
+        with patch.object(self.app.state.upstream,'balance',return_value={'available_points':1,'total_points':1}):
+            self.assertEqual(self._manual_recharge().status_code,409)
+        with patch.object(self.app.state.upstream,'balance',side_effect=RuntimeError('offline')):
+            self.assertEqual(self._manual_recharge().status_code,503)
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json()['available'],0)
+        self.assertEqual(self.client.get('/recharge-orders',headers=self.user).json(),[])
+        object.__setattr__(self.app.state.config,'max_recharge_yuan',1)
+        self.assertEqual(self._manual_recharge().status_code,422)
+        object.__setattr__(self.app.state.config,'max_recharge_yuan',3419)
+        self._manual_recharge(amount=9.90).raise_for_status()
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json()['available'],500)
+        other=self.client.post('/auth/register',json={'email':'other-paid@example.com','username':'其他用户','password':'1234'}).json()['user']
+        self.assertEqual(self._manual_recharge(amount=9.90,key='manual-request-002',user_id=other['id']).status_code,409)
+
     def test_gift_points_permissions_validation_and_account_status(self):
         user_id = self.client.get('/me', headers=self.user).json()['id']
         self.assertEqual(self._gift(auth=self.user).status_code, 403)

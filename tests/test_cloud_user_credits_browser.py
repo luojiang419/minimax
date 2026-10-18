@@ -163,6 +163,38 @@ def main():
                     assert (db.get(Wallet, member.id).available, db.get(Wallet, member.id).reserved) == (101, 0)
                     assert db.query(WalletEntry).filter_by(kind='gift').count() == 1
                     assert db.query(Audit).filter_by(action='gift_points').count() == 1
+                operator.locator('[data-manual-recharge-user]').click()
+                operator.get_by_role('heading',name='人工充值入账').wait_for()
+                operator.locator('#manualAmount').fill('10')
+                operator.locator('#manualPaymentReference').fill('WX-MANUAL-BROWSER-001')
+                operator.get_by_role('button',name='已核实收款，确认入账').click()
+                operator.locator('#manualRechargeForm').wait_for(state='detached')
+                client.locator('.list-modal .list-row').filter(has_text='¥10.00').get_by_text('已到账',exact=True).wait_for()
+                operator.locator('[data-manual-recharge-user]').click()
+                operator.locator('#manualOrder').select_option(order.json()['id'])
+                assert operator.locator('#manualAmount').input_value()=='1'
+                operator.locator('#manualPaymentReference').fill('WX-MANUAL-BROWSER-002')
+                operator.screenshot(path=str(ROOT/'.tmp/operator-manual-recharge.png'))
+                operator.get_by_role('button',name='已核实收款，确认入账').click()
+                operator.locator('#manualRechargeForm').wait_for(state='detached')
+                client.locator(f'[data-credit-source="{order.json()["id"]}"]').get_by_text('已到账',exact=True).wait_for()
+                client.wait_for_function("document.querySelector('.balance-card .value')?.textContent.includes('651')")
+                assert client.locator('.list-modal .list-row').count()==3
+                with app.state.sessions() as db:
+                    assert db.get(Wallet,member.id).available==651
+                    assert db.query(Audit).filter_by(action='manual_recharge').count()==2
+                    assert db.query(WalletEntry).filter_by(kind='gift').count()==1
+                client.locator('.list-modal [data-close]').click()
+                client.get_by_role('button',name='充值积分',exact=False).first.click()
+                client.get_by_role('heading',name='充值积分').wait_for()
+                client.locator('[role="dialog"]').wait_for(state='detached')
+                assert client.locator('[role="dialog"]').count()==0
+                client.locator('#amount').fill('10')
+                client.locator('[data-action="show-payment"]').click()
+                client.get_by_role('button',name='充值确认',exact=True).wait_for()
+                client.screenshot(path=str(ROOT/'.tmp/workbench-fullscreen-payment.png'))
+                client.locator('[data-action="submit-order"]').click()
+                client.get_by_role('dialog').get_by_role('heading',name='充值中心').wait_for()
                 assert not errors, errors
                 print('PASS: registration, operator search, gift response loss/retry, pool shortage, ledger, user wallet sync')
                 browser.close()

@@ -74,10 +74,17 @@ def main():
             assert page.get_by_role('heading',name='云端概览').is_visible()
             page.locator('.list-modal [data-close]').click()
             page.locator('[data-action="recharge"]').first.click()
+            page.locator('[role="dialog"]').wait_for(state='detached')
+            assert page.locator('[role="dialog"]').count()==0
+            assert page.locator('#dock button').count()==0
+            for width,height in [(1220,800),(560,720),(1000,520)]:
+                page.set_viewport_size({'width':width,'height':height})
+                assert page.locator('[data-action="show-payment"]').evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=58&&r.bottom<=innerHeight&&r.right<=innerWidth}')
+            page.set_viewport_size({'width':1220,'height':800})
             assert page.locator('.package-grid button').count()==7
             assert page.locator('[data-action="show-payment"]').is_visible()
             assert page.locator('.payment-card').count()==0
-            assert page.locator('.recharge-modal .modal-head [data-close]').is_visible()
+            assert page.locator('[data-action="leave-recharge"]').is_visible()
             page.locator('[data-package-cents="990"]').click()
             assert page.locator('#amount').input_value()=='9.90'
             assert '500 积分' in page.locator('#rechargeQuote').inner_text()
@@ -96,6 +103,12 @@ def main():
             assert page.locator('.payment-card').count()==2
             assert page.locator('.payment-actions [data-action="submit-order"]').is_visible()
             assert page.locator('.payment-actions [data-action="cancel-payment"]').is_visible()
+            assert page.get_by_role('button',name='充值确认',exact=True).is_visible()
+            assert page.locator('[data-action="submit-order"]').evaluate("el=>getComputedStyle(el).animationName")=='recharge-breathe'
+            for width,height in [(1220,800),(560,720),(1000,520)]:
+                page.set_viewport_size({'width':width,'height':height})
+                assert page.locator('[data-action="submit-order"]').evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=58&&r.bottom<=innerHeight&&r.right<=innerWidth}')
+            page.set_viewport_size({'width':1220,'height':800})
             page.locator('[data-action="cancel-payment"]').click()
             assert page.locator('.payment-card').count()==0
             assert page.locator('#amount').input_value()=='10'
@@ -112,7 +125,7 @@ def main():
             assert page.evaluate('''() => [...document.querySelectorAll('.payment-card')].every(card => {
               const image=card.querySelector('img'), frame=card.querySelector('.payment-image');
               const imageBox=image.getBoundingClientRect(), frameBox=frame.getBoundingClientRect();
-              const notice=document.querySelector('.recharge-modal .notice').getBoundingClientRect();
+              const notice=document.querySelector('.recharge-screen .notice').getBoundingClientRect();
               return imageBox.bottom <= frameBox.bottom+1 && card.getBoundingClientRect().bottom <= notice.top+1
                 && Math.abs(imageBox.width/imageBox.height-image.naturalWidth/image.naturalHeight)<.01;
             })''')

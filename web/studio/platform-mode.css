@@ -13,6 +13,9 @@
 #minimax-plan .app.show-mode-titlebar ~ .platform-shell:not([hidden]){top:var(--platform-titlebar-height,54px);height:calc(100% - var(--platform-titlebar-height,54px))}
 #minimax-plan .platform-shell[hidden]{display:none}
 #minimax-plan.platform-shell-active .app .dock{position:fixed;z-index:61}
+#minimax-plan.platform-recharge-active .app .dock{display:none}
+#minimax-plan.platform-recharge-active .app .titlebar{visibility:hidden}
+#minimax-plan.platform-recharge-active .app.show-mode-titlebar ~ .platform-shell:not([hidden]){top:0;height:100%}
 #minimax-plan .platform-cost-estimate{margin:6px 0 0;color:var(--mm-green);font-size:11px;line-height:1.5}
 @media(max-width:900px){#minimax-plan .platform-run-switch .cloud-points{max-width:120px}}
 @media (min-width:2000px) and (min-height:900px){#minimax-plan{--platform-titlebar-height:66px}}

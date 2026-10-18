@@ -22,6 +22,7 @@ messages=[{'id':f'message-{i}','sender_id':'customer','text':f'客服消息 {i}�
 users=[{'id':f'user-{i}','name':f'用户{i}','email':f'user{i}@example.com','active':True,'available':101,'reserved':40,'created_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 overview={'pending_orders':orders,'upstream':{'total_points':730,'available_points':730,'reserved_points':0,'mock':False},'wallet_available':50,'wallet_reserved':0,'message_count':0}
 responses={'/auth/refresh':{'access_token':'access','refresh_token':'refresh'},'/me':{'id':'admin','name':'jiang','role':'admin'},'/admin/overview':overview,'/admin/recharge-orders':orders,'/support/tickets':tickets,'/admin/jobs/needs-review':jobs,'/admin/password-resets':resets}
+responses['/pricing']={'max_recharge_yuan':3419,'max_custom_recharge_yuan':500,'points_per_yuan':50,'recharge_packages':[{'amount_cents':990,'points':500}]}
 for offset in (0,4,8):
     responses[f'/admin/users?q=&offset={offset}&limit=4']={'items':users[offset:offset+4],'total':len(users)}
 for user in users:
@@ -86,6 +87,10 @@ def main():
                         pager.click()
                         page.wait_for_function("document.querySelector('.pager')?.textContent.includes('第 2 /')")
                     if name=='users':
+                        page.locator('[data-manual-recharge-user]').first.click()
+                        page.get_by_role('heading',name='人工充值入账').wait_for()
+                        assert page.locator('#modalRoot .modal').evaluate('el=>el.scrollHeight<=el.clientHeight+1'),(width,height,'manual clipped')
+                        page.locator('[data-close]').first.click()
                         page.locator('[data-gift-user]').first.click()
                         for modal in page.locator('#modalRoot .modal').all():
                             assert modal.evaluate('el => el.scrollHeight <= el.clientHeight + 1'),(width,height,'gift clipped')

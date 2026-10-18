@@ -84,6 +84,10 @@ class GiftPoints(BaseModel):
     reason: str = Field(min_length=2, max_length=500)
 
 
+class ManualRecharge(OrderCreate, ConfirmPayment):
+    order_id: str | None = Field(default=None, max_length=36)
+
+
 class ResolveJob(BaseModel):
     action: str
     evidence: str = Field(min_length=8, max_length=500)
@@ -468,7 +472,9 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         member = session.get(User, user_id)
         if not member or member.role != "user":
             raise HTTPException(404, "用户不存在")
-        rows = session.execute(select(WalletEntry, Audit, User.name).outerjoin(Audit, Audit.id == WalletEntry.source_id)
+        rows = session.execute(select(WalletEntry, Audit, User.name).outerjoin(Audit,
+                               (Audit.id == WalletEntry.source_id) | ((Audit.target_id == WalletEntry.source_id)
+                               & Audit.action.in_(["confirm_recharge", "manual_recharge"])))
                                .outerjoin(User, User.id == Audit.admin_id).where(WalletEntry.user_id == user_id)
                                .order_by(WalletEntry.created_at.desc(), WalletEntry.id).limit(100)).all()
         return [{"kind": entry.kind, "source_id": entry.source_id, "available_delta": entry.available_delta,
@@ -513,6 +519,71 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             session.rollback()
             raise HTTPException(409, "赠送请求已处理，请用同一请求编号重试") from None
         return {"id": grant_id, "user_id": user_id, "points": body.points, "reason": reason}
+
+    @app.post("/admin/users/{user_id}/recharge")
+    def manual_recharge(user_id: str, body: ManualRecharge, idempotency_key: str = Header(..., min_length=8, max_length=100),
+                        current: User = Depends(admin), session: Session = Depends(db)):
+        reference = body.payment_reference.strip()
+        if body.method not in {"wechat", "alipay"} or len(reference) < 6:
+            raise HTTPException(422, "请填写有效付款方式和至少 6 位真实交易流水号")
+        amount_cents = int(body.amount_yuan * 100)
+        if amount_cents > config.max_recharge_yuan * 100:
+            raise HTTPException(422, f"当前单笔充值上限为 {config.max_recharge_yuan} 元")
+        points = recharge_points(amount_cents)
+        session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
+        request_id = str(uuid5(NAMESPACE_URL, f"minimax:manual-recharge:{current.id}:{idempotency_key}"))
+        detail = {"user_id": user_id, "amount_cents": amount_cents, "points": points, "method": body.method,
+                  "payment_reference": reference, "order_id": body.order_id, "reason": "人工核实收款补录"}
+        previous = session.get(Audit, request_id)
+        if previous:
+            if previous.detail != detail:
+                raise HTTPException(409, "同一请求编号对应的人工充值数据不一致")
+            return public_order(session.get(RechargeOrder, previous.target_id))
+        member = session.get(User, user_id)
+        if not member or member.role != "user":
+            raise HTTPException(404, "用户不存在")
+        if not member.active:
+            raise HTTPException(409, "账号不可用，不能充值")
+        paid = session.scalar(select(RechargeOrder).where(RechargeOrder.payment_reference == reference))
+        if paid:
+            if (paid.user_id, paid.amount_cents, paid.method, paid.status) != (user_id, amount_cents, body.method, "confirmed") or (body.order_id and body.order_id != paid.id):
+                raise HTTPException(409, "交易流水号已用于其他充值，不能重复入账")
+            return public_order(paid)
+        if body.order_id:
+            order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == body.order_id).with_for_update())
+            if not order or (order.user_id, order.amount_cents, order.method) != (user_id, amount_cents, body.method):
+                raise HTTPException(409, "所选订单与用户、金额或付款方式不一致")
+            if order.status not in {"pending_review", "unpaid"}:
+                raise HTTPException(409, "所选订单已处理")
+        else:
+            matches = session.scalars(select(RechargeOrder).where(RechargeOrder.user_id == user_id,
+                RechargeOrder.amount_cents == amount_cents, RechargeOrder.method == body.method,
+                RechargeOrder.status.in_(["pending_review", "unpaid"])).with_for_update()).all()
+            if len(matches) > 1:
+                raise HTTPException(409, "存在多笔同金额待处理订单，请选择对应订单后补录")
+            order = matches[0] if matches else None
+        try:
+            balance = upstream.balance(fresh=True)
+        except Exception:
+            raise HTTPException(503, "暂时无法查询积分池，未充值，请稍后重试") from None
+        require_pool_coverage(session, balance, points)
+        wallet = session.scalar(select(Wallet).where(Wallet.user_id == user_id).with_for_update())
+        if wallet.available + points > 2_147_483_647:
+            raise HTTPException(409, "充值后余额超过上限")
+        if order is None:
+            order = RechargeOrder(id=uid(), user_id=user_id, request_key=f"manual:{request_id}",
+                                  amount_cents=amount_cents, points=points, method=body.method)
+            session.add(order)
+        order.status, order.payment_reference, order.reviewed_by, order.reviewed_at = "confirmed", reference, current.id, utcnow()
+        wallet.available += order.points
+        wallet_entry(session, user_id, "recharge", order.id, order.points, 0)
+        session.add(Audit(id=request_id, admin_id=current.id, action="manual_recharge", target_id=order.id, detail=detail))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(409, "交易流水号或人工充值请求已处理，请核对记录") from None
+        return public_order(order)
 
     @app.get("/admin/recharge-orders")
     def admin_orders(_: User = Depends(admin), session: Session = Depends(db)):
@@ -570,6 +641,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     @app.post("/admin/recharge-orders/{order_id}/confirm")
     def confirm_order(order_id: str, body: ConfirmPayment, current: User = Depends(admin), session: Session = Depends(db)):
         balance = upstream.balance(fresh=True)
+        session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
         order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id).with_for_update())
         if not order:
             raise HTTPException(404, "订单不存在")

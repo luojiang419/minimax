@@ -45,3 +45,29 @@ body .dock button.active{border:1px solid color-mix(in srgb,var(--text) 16%,tran
 .list-modal .list-row{min-width:0}
 @media(max-width:650px){body .dock{width:auto;max-width:calc(100% - 16px);bottom:8px}body .dock button{width:clamp(45px,13vw,56px);height:46px;padding:0;font-size:9px}.dock .mini-status{width:17px}.list-modal .list-row{align-items:flex-start;flex-wrap:wrap}.list-modal .list-row .button-row{width:100%;justify-content:flex-end}}
 @media(max-width:900px){.hero,.grid.two,.auth-wrap,.sidebar-layout{grid-template-columns:1fr}.grid.four{grid-template-columns:repeat(2,1fr)}.auth-art{display:none}.connection{display:none}}@media(max-width:650px){body{min-width:0}.titlebar{padding:0 12px}.version,.run-switch>span{display:none}main{padding:20px 14px}.grid.three,.form-grid{grid-template-columns:1fr}.dock{width:calc(100% - 16px);justify-content:space-between;bottom:8px}.dock button{padding:0 8px;font-size:10px}.amount-grid{grid-template-columns:repeat(2,1fr)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* 充值使用完整页面，主操作固定在可视区域内。 */
+body.recharging{overflow:hidden;min-width:0}
+body.recharging .app-shell{height:100dvh;min-height:0;padding-bottom:0;display:flex;flex-direction:column}
+body.recharging .titlebar{flex:none}
+body.recharging #dock{display:none}
+body.recharging main#main{flex:1;min-height:0;width:100%;max-width:none;margin:0;padding:0;overflow:hidden}
+.recharge-screen{height:100%;display:flex;flex-direction:column;background:var(--bg)}
+.recharge-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 28px;border-bottom:1px solid var(--line)}
+.recharge-header h1{font-size:25px;margin:4px 0 0}
+.recharge-content{flex:1;min-height:0;overflow:auto;padding:20px max(28px,calc((100% - 1100px)/2));scrollbar-gutter:stable}
+.recharge-content .package-grid,.recharge-content .amount-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.recharge-content .package-grid button,.recharge-content .amount-grid button{min-height:70px}
+.recharge-footer{flex:none;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 28px;border-top:1px solid var(--line);background:var(--surface)}
+.recharge-footer p{margin:5px 0}
+.recharge-screen .btn.recharge-primary{min-height:60px;min-width:220px;padding:12px 32px;background:var(--green);border-color:var(--green);color:#102219;font-size:19px;font-weight:700;border-radius:10px}
+.recharge-screen .recharge-primary:disabled{opacity:.45;cursor:not-allowed}
+.recharge-screen .recharge-confirm:not(:disabled){animation:recharge-breathe 2.8s ease-in-out infinite}
+.recharge-confirm i{display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:currentColor}
+@keyframes recharge-breathe{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 12%,transparent),0 0 12px color-mix(in srgb,var(--green) 16%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--green) 15%,transparent),0 0 26px color-mix(in srgb,var(--green) 34%,transparent)}}
+.recharge-screen .payment-grid{max-width:900px;margin:18px auto}
+.recharge-screen .payment-image{display:flex;align-items:center;justify-content:center;height:clamp(180px,40vh,390px);min-height:0}
+.recharge-screen .payment-image img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
+.recharge-screen .payment-actions{margin-top:0!important}
+@media(max-width:700px){.recharge-header{padding:14px 18px}.recharge-content{padding:16px 18px}.recharge-content .package-grid,.recharge-content .amount-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recharge-footer{padding:12px 18px;align-items:stretch;flex-direction:column;gap:10px}.recharge-footer .button-row{display:flex;flex-wrap:wrap}.recharge-screen .recharge-primary{flex:1;min-width:170px}.recharge-screen .payment-image{display:flex;align-items:center;justify-content:center;height:clamp(150px,32vh,280px)}}
+@media(prefers-reduced-motion:reduce){.recharge-screen .recharge-confirm{animation:none!important}}

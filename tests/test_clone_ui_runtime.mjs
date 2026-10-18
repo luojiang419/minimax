@@ -537,7 +537,7 @@ test("节点保存专业模式时仍能勾选人物遮罩并切换人像提取",
   assert.equal(mask.checked, false);
 });
 
-test("生成超分98%后done、error、canceled均关闭进度浮层", async () => {
+test("生成超分98%后终态停止进度，失败原因留在预览区", async () => {
   for (const status of ["done", "error", "canceled"]) {
     const ui = boot();
     await new Promise(setImmediate);
@@ -547,7 +547,11 @@ test("生成超分98%后done、error、canceled均关闭进度浮层", async () 
     assert.equal(ui.elements.get("percent").textContent, "98%");
     ui.setTask({status, percent: 100});
     await vm.runInContext("poll()", ui.context);
-    assert.equal(ui.overlay.hidden, true);
+    assert.equal(ui.overlay.hidden, status !== 'error');
+    if(status==='error'){
+      assert.equal(ui.overlay.classList.contains('is-failed'),true);
+      assert.equal(ui.elements.get('progressTitle').textContent,'生成失败');
+    }
   }
 });
 

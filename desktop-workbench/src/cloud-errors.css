@@ -1,7 +1,6 @@
-.cloud-error-dialog{box-sizing:border-box;width:min(720px,calc(100vw - 32px));max-height:85dvh;margin:auto;padding:24px;border:1px solid #567165;border-radius:12px;background:#18211d;color:#f0f5f2;box-shadow:0 20px 80px #0008}
-.cloud-error-dialog::backdrop{background:#0009}
-.cloud-error-dialog h2{margin:0 0 10px;font-size:21px}
-.cloud-error-task{margin:0 0 14px;color:#b2c4b9;font-size:12px;overflow-wrap:anywhere}
-.cloud-error-reason{max-height:55dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:14px;user-select:text}
-.cloud-error-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
-.cloud-error-actions button{padding:9px 18px;border:1px solid #648573;border-radius:6px;background:#273c30;color:#f0f5f2;cursor:pointer}
+/* 失败原因留在选中任务的预览区，不遮挡编辑器或抢占焦点。 */
+#minimax-plan .preview.is-failed .preview-copy{box-sizing:border-box;width:min(520px,94%);max-height:100%;overflow:hidden;padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#minimax-plan .preview.is-failed .preview-message{display:block;min-height:0;max-height:min(42vh,360px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;text-align:left;user-select:text;cursor:text}
+#minimax-plan .preview.is-failed .play,#minimax-plan .preview.is-failed .preview-progress{display:none}
+#minimax-plan .preview-copy-error{padding:6px 12px;border:1px solid var(--mm-line);border-radius:5px;background:var(--mm-surface);color:var(--mm-muted);cursor:pointer;flex-shrink:0}
+#minimax-plan .preview-copy-error[hidden]{display:none}

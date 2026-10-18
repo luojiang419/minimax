@@ -9,6 +9,8 @@ test('公开错误码、未知英文、审核理由均为内置中文，不依�
   for(const row of CLOUD_ERROR_CATALOG){assert.match(cloudErrorText({code:row.code}),/[\u3400-\u9fff]/);assert(!cloudErrorText({code:row.code}).includes('undefined'));}
   assert.match(cloudErrorText('A previously unseen failure with dynamic details'),/未收录/);
   assert.doesNotMatch(cloudErrorText('未通过审核：An unknown dynamic upstream reason'),/unknown/);
+  const translated=cloudErrorText('sexualized non-consensual intimate imagery of a real person Picture 2');
+  assert.equal(cloudErrorText(translated,{code:'generation_failed'}),translated);
   assert.match(cloudErrorText('sexualized non-consensual intimate imagery of a real person Picture 2'),/参考图片 2.*非自愿亲密影像/);
 });
 test('节点来源隔离、重启恢复、离线保留与限并发下载不阻塞任务状态',async()=>{

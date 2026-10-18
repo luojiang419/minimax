@@ -1,4 +1,4 @@
-"""两种云引擎实际运行态转 blocked，中心错误框显示原文且计时停止。"""
+"""两种云引擎实际运行态转 blocked，预览区显示中文原因且不抢占焦点且计时停止。"""
 import json
 import re
 import sys
@@ -32,7 +32,7 @@ class Handler(SimpleHTTPRequestHandler):
             bridge+='''<script>
               const original=__TAURI__.core.invoke;window.upstreamStatus='running';window.queryCount=0;
               window.taskReply=()=>({id:'fixture-error',status:upstreamStatus,created_at:100,updated_at:150,
-                resolution:'480P',ratio:'16:9',duration:5,error:upstreamStatus==='blocked'?{message:window.reason}:null});
+                resolution:'480P',ratio:'16:9',duration:5,error:upstreamStatus==='blocked'?{code:'generation_failed',message:window.reason}:null});
               __TAURI__.core.invoke=async(name,args={})=>{
                 if(name==='cloud_h3_task'){queryCount++;return {task:taskReply()};}
                 if(name==='platform_service_config')return {base_url:'https://cloud.test'};
@@ -48,7 +48,10 @@ class Handler(SimpleHTTPRequestHandler):
             kind='text/html'
         elif self.path.startswith('/demo-runtime.js'):
             data=((ROOT/'desktop-workbench/src/demo-runtime.js').read_text(encoding='utf-8')+
-                '\nwindow.__failureTest={loadTasks,get timer(){return currentTaskTimer}};').encode()
+                '\nwindow.__failureTest={loadTasks,showTaskInPreview,get timer(){return currentTaskTimer}};').encode()
+            kind='text/javascript'
+        elif self.path.startswith('/clone-center/app.js'):
+            data=((ROOT/'desktop-workbench/src/clone-center/app.js').read_text(encoding='utf-8')+'\nwindow.__failureClone={poll};').encode()
             kind='text/javascript'
         else:
             return super().do_GET()
@@ -70,7 +73,7 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             errors=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
             row={'id':'fixture-error','cloud':True,'status':'running','created_at':time.time()-100,'running_at':time.time()-100,
-                 'provider':'platform' if engine=='platform_h3' else 'personal','ownerId':'fixture-user','resolution':'480P','duration':5,'ratio':'16:9'}
+                 'provider':'platform' if engine=='platform_h3' else 'personal','ownerId':'fixture-user','resolution':'480P','duration':5,'ratio':'16:9','clone':True,'cloneRequest':{'input_mode':'materials','reference_mode':'prompt_video','reference_images':[],'prompt':'测试克隆'}}
             page.add_init_script('window.reason='+json.dumps(REASON)+';localStorage.setItem("minimax-cloud-h3-tasks",'+json.dumps(json.dumps([row]))+');'+
                 'sessionStorage.setItem("minimax-platform-access","fixture-access");sessionStorage.setItem("minimax-platform-user-id","fixture-user");'+
                 'Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});')
@@ -81,32 +84,67 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             page.locator('.task-card').first.click()
             expect(page.locator('.preview')).to_have_class(re.compile(r'.*is-loading.*'))
             page.evaluate('async()=>{window.upstreamStatus="blocked";await window.__failureTest.loadTasks()}')
-            modal=page.locator('.cloud-error-dialog')
-            expect(modal).to_be_visible()
-            expect(modal.locator('.cloud-error-reason')).to_have_text(ZH)
-            page.wait_for_function("()=>{const r=document.querySelector('.cloud-error-dialog').getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2}")
-            rect=modal.bounding_box()
-            assert abs(rect['x']+rect['width']/2-640)<2 and abs(rect['y']+rect['height']/2-400)<2
+            preview=page.locator('.preview')
+            expect(preview).to_have_class(re.compile(r'.*is-failed.*'))
+            expect(page.locator('.preview-message')).to_have_text(ZH)
+            expect(page.locator('.cloud-error-dialog')).to_have_count(0)
             assert page.evaluate('window.injected') is None
             assert page.evaluate('window.__failureTest.timer') is None
-            expect(page.locator('.preview')).not_to_have_class(re.compile(r'.*is-loading.*'))
-            modal.get_by_role('button',name='复制原因').click()
-            page.wait_for_function('window.copied && !window.copied.includes("sexualized")')
+            expect(preview).not_to_have_class(re.compile(r'.*is-loading.*'))
+            preview.get_by_role('button',name='复制原因').click()
+            page.wait_for_function('window.copied')
             assert page.evaluate('window.copied')==ZH
-            modal.get_by_role('button',name='关闭',exact=True).click()
+            # 后台失败及历史恢复均不能抢焦点、切任务或打开对话框。
+            page.evaluate("()=>window.__failureTest.showTaskInPreview({id:'draft-view',status:'queued',message:'正在查看其他任务'})")
+            prompt=page.locator('.work-prompt')
+            prompt.fill('继续编辑下一次创作')
+            prompt.focus()
             queries=page.evaluate('window.queryCount')
             page.evaluate('()=>window.__failureTest.loadTasks()')
-            expect(modal).not_to_be_visible()
+            expect(prompt).to_be_focused()
+            expect(prompt).to_have_value('继续编辑下一次创作')
+            expect(page.locator('.preview-message')).to_have_text('正在查看其他任务')
+            expect(page.locator('dialog[open]')).to_have_count(0)
             assert page.evaluate('window.queryCount')==queries
             row=page.evaluate('JSON.parse(localStorage.getItem("minimax-cloud-h3-tasks"))[0]')
             assert row['status']=='failed' and row['error']==ZH and row['error_raw']==REASON and row['elapsed_seconds']==50
-            assert not errors,errors
-            out=ROOT/'outputs/cloud-error-feedback'
-            out.mkdir(parents=True,exist_ok=True)
             page.locator('.task-card').first.click()
-            expect(modal).to_be_visible()
-            page.wait_for_function("()=>Number(getComputedStyle(document.querySelector('.cloud-error-dialog')).opacity)>0.99")
+            expect(page.locator('.preview-message')).to_have_text(ZH)
+            page.evaluate("()=>window.__failureTest.showTaskInPreview({id:'long-failure',status:'failed',error:'平台返回的中文失败原因。'.repeat(1500)})")
+            assert page.locator('.preview-message').evaluate('node=>node.scrollHeight>node.clientHeight')
+            expect(page.locator('.preview-copy-error')).to_be_visible()
+            page.locator('.task-card').first.click()
+            # 键盘也能选择失败卡片查看，不弹窗。
+            page.locator('.task-card').first.focus()
+            page.keyboard.press('Enter')
+            expect(page.locator('.preview-message')).to_have_text(ZH)
+            assert not errors,errors
+            out=ROOT/'outputs/cloud-error-feedback-inline'
+            out.mkdir(parents=True,exist_ok=True)
+            page.wait_for_timeout(400)
             page.screenshot(path=str(out/f'{engine}.png'))
+            page.locator('.dock [data-target="clone"]').click()
+            frame=page.frame_locator('.clone-center-frame')
+            expect(frame.locator('#queue .job')).to_have_count(1)
+            frame.locator('#queue .job').first.click()
+            expect(frame.locator('.processing.is-failed')).to_be_visible()
+            expect(frame.locator('#progressDetail')).to_have_text(ZH)
+            expect(frame.locator('#generationEta')).not_to_be_visible()
+            frame.locator('#copyFailure').click()
+            assert frame.locator('body').evaluate('()=>window.copied')==ZH
+            frame.locator('#supplement').fill('继续编辑克隆需求')
+            frame.locator('#supplement').focus()
+            page.wait_for_timeout(600)
+            expect(frame.locator('#supplement')).to_be_focused()
+            expect(frame.locator('#supplement')).to_have_value('继续编辑克隆需求')
+            expect(page.locator('dialog[open]')).to_have_count(0)
+            page.screenshot(path=str(out/f'{engine}-clone.png'))
+            frame.locator('#sourceTab').click()
+            frame.locator('body').evaluate('()=>window.__failureClone.poll()')
+            expect(frame.locator('.processing')).not_to_be_visible()
+            frame.locator('#queue .job').first.click()
+            expect(frame.locator('#progressDetail')).to_have_text(ZH)
+            assert not errors,errors
             browser.close()
     finally:
         server.shutdown()

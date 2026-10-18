@@ -2,9 +2,9 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：全部完成。Windows 云端克隆素材、容量转码、中文错误、云端任务恢复和节点结果自动归档已实现验证；0.4.134 已发布魔塔，安装包完整回下载及自动更新入口校验通过。生产失败任务已恢复 failed，180 积分仅释放一次、扣费 0。
-下一步：客户更新至 0.4.134 后使用；彻底退出期间的任务在重开后继续同步，尚未下载的节点作品需节点在线后补存。
-TODO：无。本轮开发、回归、构建、魔塔发布及公开验证均完成。
+状态：按用户新要求调整为预览区内展示错误、取消所有自动失败弹窗；0.4.134 已完成发布，新调整计划以 0.4.135 交付。此前已完成：Windows 云端克隆素材、容量转码、中文错误、云端任务恢复和节点结果自动归档已实现验证；0.4.134 已发布魔塔，安装包完整回下载及自动更新入口校验通过。生产失败任务已恢复 failed，180 积分仅释放一次、扣费 0。
+下一步：0.4.135 最终构建/标准发布/公开回下载校验，更新交付记录。
+TODO：构建发布 0.4.135。主页面/克隆预览错误展示、无打断/中文复制/长文本回归均已通过。
 最近验证：新增任务恢复/中文错误/克隆/提交回归 18 passed，Node 65 passed，Rust 全量 64 passed/5 ignored，发布依赖 70 passed；中文弹窗和节点离线本机作品截图已目视检查。云端上游/worker 22 项测试及生产任务恢复证据沿用已完成记录。
 Branch/Commit：`fix/cloud-h3-material-errors`；实现提交 `30528a5`，此前 `2dc7681`（容量/转码）、`db4b49a`（worker 终态）、`e141edd`（原生克隆）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录的并行镜像任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
@@ -106,3 +106,13 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 2026-10-18 11:26:49（Asia/Shanghai）公开普通和防缓存更新清单均 HTTP 200、版本 0.4.134、与本地完全一致；安装包 Range HTTP 206、MZ 文件头、总长度正确。完整回下载记录 `release/workbench-upgrade-0.4.134/public-installer-verification.json`，额外公开验证 `public-verification.json`，日志 `.tmp/workbench-public-0.4.134-persistent-final.log`。发布后构建凭据复核再次通过。
 - [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.134/MiniMax-H3-Workbench-Setup-0.4.134.exe)；[自动更新清单](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json)。
 - 未在本机运行安装器、覆盖当前已安装程序或提交新的付费生成；没有推送 GitHub，保留共享运行时及并行任务。代码主要为 `cloud-error-zh.js`、`cloud-h3.js`、`remote-tasks.js`、`demo-runtime.js`、原生 `state_store.rs`/`remote_archive.rs`/云端提交回执，以及两种内嵌页面的任务登记桥接；共享浏览器资源同步完成。
+
+
+## 用户调整：失败原因放在预览区（0.4.135）
+
+- 最新要求替代之前的居中弹窗方案：取消自动、历史恢复和卡片点击的错误 dialog，移除 `CloudErrorCenter`；任务失败不切页、不切换用户正在查看的任务、不抢输入焦点。
+- 主页面点击失败任务卡片，中文原因在原有中央视频预览框内显示；卡片只提示“点击查看失败原因”。长文本在预览内滚动，支持选择和“复制原因”，隐藏失败预览中的播放图标/进度条。
+- 克隆中心点击失败卡片在自己的画面预览内显示，不再请求父窗口弹框；选中任务结束后停止进度/计时，切回原视频后轮询不会强行重新显示失败原因。支持键盘选择，创作输入和焦点不受干扰。
+- 同时修复已翻译中文原因再次读取时被 `generation_failed` 通用码覆盖的问题，保留完整中文审核细节；原文仍留在诊断字段。
+- Node 54 项通过（`.tmp/inline-failure-node-final.log`）；浏览器组合 7 项通过，最终两种云引擎覆盖主页面/克隆预览、焦点、选择切换、复制、长文本滚动与脚本不执行检查均通过（`.tmp/inline-failure-preview-final.log`）；发布约束 70 项通过（`.tmp/inline-failure-release-checks.log`）。`outputs/cloud-error-feedback-inline/` 主页面和克隆截图已目视核对。
+- 版本统一为 0.4.135，WebView 缓存标记同步。公开预检 latest=0.4.134，0.4.135 安装包 HEAD=404；未覆盖已发布的 0.4.134。

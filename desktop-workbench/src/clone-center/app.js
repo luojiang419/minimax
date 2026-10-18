@@ -108,6 +108,7 @@ window.addEventListener('message', event => {
     if (selected && processing.classList.contains('cloud-active')) {
       if (selected.status === 'done' && selected.result?.video) showResultInPreview(selected);
       else if (['queued', 'running'].includes(selected.status)) showRunningJob(selected);
+      else if (['failed','error'].includes(selected.status)) showFailedJob(selected);
       else { processing.hidden = true; processing.classList.remove('cloud-active'); }
     }
   }
@@ -420,6 +421,8 @@ function toast(message) {
 }
 let progressEtaJob = null;
 function progress(title, detail, value, job = null) {
+  processing.classList.remove('is-failed');
+  processing.dataset.taskId=job?.id || '';
   const percent = Number.isFinite(Number(value))
     ? Math.max(0, Math.min(100, Number(value)))
     : 0;
@@ -1573,6 +1576,8 @@ $("upscale").onchange = () => { persistGenerationSettings(); update(); };
 $("steps").onchange = persistGenerationSettings;
 $("seed").onchange = persistGenerationSettings;
 function sourceView() {
+  processing.dataset.taskId='';
+  if(processing.classList.contains('is-failed')){processing.hidden=true;processing.classList.remove('is-failed');}
   const switching = video.hidden;
   setAssetView(false);
   resultVideo.pause();
@@ -1996,6 +2001,18 @@ function generationPhaseLabel(job) {
   if (job.phase === 'h3' && job.sampling_timing?.stage === 'save') return '正在合成保存';
   return job.phase === 'alignment' ? '镜头时间校正' : job.phase === "preparing" ? "模型自动补齐" : job.phase === "upscale" ? "生成视频超分" : job.phase === "appearance" ? "人物参考图解析" : "视频生成";
 }
+function showFailedJob(job) {
+  state.selectedJobId=job.id;state.generationSelectionExplicit=true;
+  sourceView();video.pause();
+  progress('生成失败',cloudErrorText(job.error || job.message || '生成失败，平台未返回具体原因'),0);
+  processing.dataset.taskId=job.id;
+  processing.classList.add('is-failed');processing.classList.remove('cloud-active');
+  processing.hidden=false;renderQueue();
+}
+$('copyFailure').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('progressDetail').textContent);$('copyFailure').textContent='已复制';}
+  catch{$('copyFailure').textContent='请手动选择文字复制';}
+};
 function showRunningJob(job) {
   state.selectedJobId = job.id;
   state.generationSelectionExplicit = true;
@@ -2083,12 +2100,12 @@ function renderQueue() {
           showResultInPreview(job);
         }
       });
-    } else if (job.cloud && job.status === 'error') {
+    } else if (['failed','error'].includes(job.status)) {
       card.classList.add('can-preview');
       card.tabIndex = 0;
       card.setAttribute('role','button');
       card.setAttribute('aria-label',`查看复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)} 的失败原因`);
-      const showFailure = () => window.parent.postMessage({type:'clone-cloud-failure',taskId:job.id},'*');
+      const showFailure = () => showFailedJob(generationJobs().find(item=>item.id===job.id)||job);
       card.addEventListener('click',event=>{if (!event.target.closest('button')) showFailure();});
       card.addEventListener('keydown',event=>{
         if (event.target === card && ['Enter',' '].includes(event.key)) {event.preventDefault();showFailure();}
@@ -2458,7 +2475,9 @@ async function poll() {
         (j) => j.id === state.selectedJobId && j.kind === "generate" && ["queued", "running"].includes(j.status),
       );
       const selectedCloud = cloudJobs.find(j => j.id === state.selectedJobId && ['queued', 'running'].includes(j.status));
-      if (selectedCloud && processing.classList.contains('cloud-active')) {
+      const failed=generationJobs().find(j=>j.id===state.selectedJobId&&['failed','error'].includes(j.status));
+      if(failed && processing.dataset.taskId===failed.id){showFailedJob(failed);}
+      else if (selectedCloud && processing.classList.contains('cloud-active')) {
         progress(generationPhaseLabel(selectedCloud), taskDetail(selectedCloud), selectedCloud.percent, selectedCloud);
         processing.hidden = false;
       } else if (job) {

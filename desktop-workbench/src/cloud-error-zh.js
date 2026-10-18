@@ -235,12 +235,14 @@ export function cloudErrorText(value, options = {}) {
     [/internal server|service unavailable|bad gateway|upstream.*error/i, '云服务暂时异常，请稍后查看任务状态。'],
   ];
   for (const [pattern, zh] of rules) if (pattern.test(text)) return zh;
+  // 已翻译的中文原因再次读取时保留全文，不能被通用错误码覆盖。
+  if (/[\u3400-\u9fff]/.test(text) && !/[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){1,}/.test(text)) return text;
   const known = CLOUD_ERROR_CATALOG.find(item => (code && item.code === code) || new RegExp(`(^|[^a-z0-9_])${item.code}([^a-z0-9_]|$)`,'i').test(text) || (item.english && lower.includes(item.english.toLowerCase())));
   if (known) return known.zh;
   const http = Number(options.status || text.match(/HTTP\s*(\d{3})/i)?.[1]);
   const httpText = {400:'请求参数不符合平台要求，请检查生成设置和参考素材。',401:'身份验证已失效，请重新登录或检查 API Key。',402:'账户余额或积分不足。',403:'平台拒绝访问，请检查账号权限及内容规则。',404:'云端未找到请求的任务或资源。',409:'任务状态冲突，请刷新任务记录后查看。',413:'素材或请求体超过平台容量限制。',422:'生成参数校验失败，请检查提示词、素材及生成设置。',429:'请求过于频繁，请稍后查看任务状态。',500:'云服务内部异常，请稍后查看任务状态。',502:'云端网关异常，请稍后查看任务状态。',503:'云服务暂不可用，请稍后查看任务状态。',504:'云端网关超时，请先查看任务记录，避免重复提交。'};
   if (httpText[http]) return httpText[http];
   // 中文本地错误可保留技术标识；出现完整英文说明时使用中文兜底。
-  if (/[\u3400-\u9fff]/.test(text) && !/[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){1,}/.test(text)) return text;
+
   return '平台返回了未收录的错误，详细原文已保留在本机诊断记录中。请联系管理员核查任务，避免重复提交。';
 }

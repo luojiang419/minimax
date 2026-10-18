@@ -1,17 +1,16 @@
 {
-  "index.html": "2f72a2629e252c97e4b66a366e382b80221a695f21258cbca3b2865182815c40",
+  "index.html": "8800575fde8e59fc7e2046fe867c8b97ab7a33505e95c2fad8a652cdba37e2f0",
   "studio/assets.js": "5f5c97b250a400e512c223052e05a1a79fb7f27dd8cbf7060decc5eef7c3f4db",
   "studio/assistant-chat.js": "5225774aa76b396c7e81af5c3829619208807b672de835e4e39104f734dee511",
   "studio/assistant-providers.js": "90b14ab0d90e9aa545a3e3abc8face7e4912b4231edf42882542b2ce611cfcb5",
   "studio/clone-center/cloud-source-prompt.js": "0d7e7e302bfbe67d9de7b32702bc3ebdd9366acf91c6d5dfff1797bb98ea3682",
   "studio/clone-center/material-template.js": "f8901b14cead0956dfb4dde159f7fdf37a3d2bf80f77aab7c7aa288bbe0e5b8c",
   "studio/clone-center/native-materials.js": "562a0610ed29284ae1d3316a7024a25ac2f4fef8968da5504b69c74c960b5b2e",
-  "studio/cloud-error-zh.js": "c0bead7a890633110fdf46e6fb1341bb86b22174ff2f4b854911934622fd3741",
-  "studio/cloud-errors.css": "03a96c289d3287f5ab367bc6dad74ba5e67760440c2fda3f4b5dfe576927c407",
-  "studio/cloud-errors.js": "a3267e0e7ef09d5b255124eee320e0eb0bae0214a218c57a03a982a16dc6dc11",
+  "studio/cloud-error-zh.js": "9246baacad30bb0d617b27348cd8c34ddbf5a6d5c2ba7b7cb919dc8d47897d7e",
+  "studio/cloud-errors.css": "6a8bec97d7b8d3298d68604c10d0edf0ce93e00bab0ebad7221876f128e5e290",
   "studio/cloud-h3.js": "1c6b94a7804dd356d5b06a3943c4e64cfd7752469d8d1c0448d40d506bb2ea4a",
   "studio/compute-node.js": "5cba2fe7849f6363042e7b41fb597053d8236cee7914246458474efd7f32f16f",
-  "studio/demo-runtime.js": "a827429472885256cce6d0252389490154285ac3d0aed316df7f7a86c30d1425",
+  "studio/demo-runtime.js": "bf658539f97ef2970fc7ae2bf2f5d00956175e02379381386eb4e7679b98702e",
   "studio/generation-eta.js": "f92fea0d075f0c3924ceca0869340f0f512981d0f5c7171289c741abcd0f4874",
   "studio/generation-service.js": "ae7604a273ef81c5b5233f21d0ec2c99eb9ba928214297b084e3acffc6c29987",
   "studio/motion.css": "329709f2f8dd611962cc9a98cba7d03876b54f6cf182ec7b152b9d54e14aff00",
@@ -27,5 +26,5 @@
   "studio/submission-queue.js": "3542d91f84c79064dc27d5d3361ecb7079d1b2318317a9e2080999d6d39840d3",
   "studio/upscale-records.js": "e3b1d388948e8062a0fac11e39232082242d23bc675c04bf868da89c5ea9c23e",
   "studio/upscale-settings.js": "2ee919aa9bf473542347283dd45f392c3721bc8587ddf3bc528451a802c02c2e",
-  "studio/version.json": "4b2495ba2a14cbe040c8f42f103fd9bcc27db4c935ae90fbd5c3e086456a8651"
+  "studio/version.json": "045532dc4650fc1a25f6bdf16d2ecebba0be98f3f30ef88c5c642271a0da32ee"
 }

@@ -2189,3 +2189,10 @@ html:not(.is-embedded) .layout,
 @media(min-width:701px) and (max-width:1000px) { .layout { grid-template-columns:250px minmax(0,1fr) var(--queue-width); --queue-width:210px; } }
 @media(max-width:700px) { .layout.queue-collapsed #queueBody { max-height:0; overflow:hidden; } }
 @media(prefers-reduced-motion:reduce) { .layout,#queueToggle,.queuepanel #queueBody { transition:none; } }
+
+/* 选中失败任务时只在画面预览内显示中文原因。 */
+.processing #copyFailure{display:none}
+.viewport .processing.is-failed{max-width:520px;max-height:90%;overflow:hidden;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:10px}
+.processing.is-failed::before,.processing.is-failed #percent,.processing.is-failed progress,.processing.is-failed .pipeline,.processing.is-failed .generation-eta,.processing.is-failed .generation-eta-meta{display:none}
+.viewport .processing.is-failed #progressDetail{display:block;min-height:0;max-height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;user-select:text;line-height:1.65;font-size:12px;cursor:text}
+.processing.is-failed #copyFailure{display:block;padding:6px 12px;font-size:11px;flex-shrink:0}

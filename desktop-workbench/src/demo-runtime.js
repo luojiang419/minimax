@@ -2,7 +2,6 @@ import {cloudErrorText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
-import { CloudErrorCenter } from './cloud-errors.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
 import { bindResolutionSelectors } from "./resolution-selectors.js";
@@ -23,8 +22,6 @@ const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const invoke = window.__TAURI__.core.invoke;
-const cloudErrors = new CloudErrorCenter();
-const cloudFailureStates = new Map();
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
@@ -198,7 +195,6 @@ const runtime = {
   apiStatus: null,
   resources: null,
   settings: null,
-  taskStateInitialized: false,
   submitting: false,
   config: null,
   configLoading: null,
@@ -545,11 +541,6 @@ async function submitCloneCloud(request, snapshot, context) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
-  if (event.data?.type === 'clone-cloud-failure') {
-    const job = savedCloudTasks().find(row=>row.id===event.data.taskId) || submissionQueue.rows().find(row=>row.id===event.data.taskId);
-    if (job && ['failed','error'].includes(job.status)) cloudErrors.show(job,true);
-    return;
-  }
   if (event.data?.type === 'clone-material-clip') {
     const {nonce,request} = event.data;
     try {
@@ -736,6 +727,10 @@ function setPreview(title, message, progress = 0, options = {}) {
   qs('.preview-copy').classList.toggle('has-generation-eta', !qs('.generation-eta').hidden);
   globalThis.GenerationEta.renderPipeline(qs('.preview-generation-stages'), options.job);
   preview.classList.toggle("is-loading", loading);
+  const failed = /失败|错误|无法/.test(title) && !loading;
+  preview.classList.toggle("is-failed", failed);
+  qs(".preview-copy-error").hidden = !failed;
+  qs(".preview-copy-error").textContent = "复制原因";
   preview.classList.remove("is-welcome");
   qs(".preview-copy").classList.toggle("is-loading", loading);
   preview.style.width = "";
@@ -1148,10 +1143,6 @@ async function executeSubmission(draft, context) {
   return job;
 }
 const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => {
-  for (const job of submissionQueue.rows()) {
-    if (job.cloud && job.status==='error' && ['queued','running'].includes(cloudFailureStates.get(job.id))) cloudErrors.show(job);
-    cloudFailureStates.set(job.id,job.status);
-  }
   runtime.taskSignature = ''; sendCloneState(); loadTasks().catch(() => {});
 }, (pending, job) => {
   if (runtime.previewJobId === pending.id) {
@@ -1212,7 +1203,7 @@ function cachedTaskItems(){
   const rows=[...submissionQueue.rows().filter(row=>!row.clone),...savedCloudTasks(true),...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])];
   return [...new Map(rows.map(row=>[row.archiveKey||row.id,row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
-function renderCachedTasks(){renderTaskItems(cachedTaskItems(),true);}
+function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
   if(row.status!=='done'||!row.output||row.localPath)return;
   resultSaves.add(`cloud:${row.provider}:${row.id}`,async()=>{
@@ -1266,7 +1257,6 @@ async function loadTasks() {
         const next = normalizeCloudTask(result, row);
         scheduleCloudSave(next);
         saveCloudTask(next);renderCachedTasks();
-        if (['failed','error'].includes(next.status) && !['failed','error'].includes(row.status)) cloudErrors.show(next);
         if (next.cloneRequest?.upscale && next.status === 'done' && next.output && !upscaleRecord(next.id)) {
           queueMicrotask(() => upscaleWork(next).catch(notifyError));
         }
@@ -1305,22 +1295,15 @@ async function loadTasks() {
   renderTaskItems(data.items || []);
 }
 
-function renderTaskItems(items, cached = false) {
-  for (const job of submissionQueue.rows()) {
-    if (job.cloud && job.status === 'error' && runtime.activeJobIds.has(job.id)) cloudErrors.show(job);
-  }
+function renderTaskItems(items) {
   updateCurrentTask(items);
-  if (!cached && !runtime.taskStateInitialized) {
-    const recent=savedCloudTasks().find(job=>['failed','error'].includes(job.status) && job.error && Date.now()/1000-Number(job.created_at)<86400);
-    if (recent) cloudErrors.show(recent);
-  }
   const completedActive = items.some(job => runtime.activeJobIds.has(job.id) && (job.status === 'done' || job.status === 'succeeded'));
   if (completedActive) {
     runtime.worksLoadedAt = 0;
     if (runtime.page === 'works') loadWorks({force:true,background:true}).catch(() => {});
   }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map((job) => job.id));
-  if(!cached)runtime.taskStateInitialized = true;
+
   const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
@@ -1348,14 +1331,12 @@ function renderTaskItems(items, cached = false) {
       card.classList.toggle("selected", runtime.previewJobId === job.id);
       card.addEventListener("click", (event) => {
         if (!event.target.closest("button")) {
-          if (job.cloud && ['failed','error'].includes(job.status)) cloudErrors.show(job,true);
           showTaskInPreview(job);
         }
       });
       card.addEventListener("keydown", (event) => {
         if (event.target !== card || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
-        if (job.cloud && ['failed','error'].includes(job.status)) cloudErrors.show(job,true);
         showTaskInPreview(job);
       });
     }
@@ -1375,8 +1356,8 @@ function renderTaskItems(items, cached = false) {
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = formatElapsedSeconds(job.elapsed_seconds);
-    meta.title = job.error || job.resolution_adjustment || "";
-    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
+    meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : job.resolution_adjustment || "";
+    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
     if(job.remoteNode)meta.textContent += ` · 远程节点 · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
     copy.append(title, meta);
     if (job.status === 'done' && outputAvailable) {
@@ -2143,7 +2124,6 @@ function enrichUnifiedWorks(works) {
 }
 
 async function openRecentTask(job) {
-  if (job.cloud && ['failed','error'].includes(job.status)) cloudErrors.show(job,true);
   if (job.status !== 'done' || (job.output_available === false && !job.localPath) || !(job.output || job.localPath)) {
     showPage('workbench');
     showTaskInPreview(job);
@@ -3257,6 +3237,11 @@ qs('.task-rail-toggle').addEventListener('click', () => {
 bindComputeNodeSettings();
 bindCloudSettings();
 bindWorkViewer();
+qs('.preview-copy-error').addEventListener('click',async event=>{
+  const button=event.currentTarget;
+  try{await navigator.clipboard.writeText(qs('.preview-message').textContent);button.textContent='已复制';}
+  catch{button.textContent='请手动选择文字复制';}
+});
 async function restoreSavedVideoState() {
   try {
     const saved = await invoke('restore_workbench_state');

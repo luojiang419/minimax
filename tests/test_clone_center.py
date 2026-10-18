@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -934,6 +935,27 @@ class CloneContractTests(unittest.TestCase):
             info = probe(Path("rotated.mp4"))
         self.assertEqual((info["width"], info["height"]), (1080, 1920))
         self.assertEqual(info["rotation"], -90)
+
+    def test_probe_supports_ffprobe_without_stream_side_data_selector(self):
+        def legacy_ffprobe(command, **_kwargs):
+            if any('stream_side_data=' in value for value in command):
+                raise subprocess.CalledProcessError(1, command, stderr="No match for section 'stream_side_data'")
+            return Mock(stdout=json.dumps({'streams': [{'width': 1920, 'height': 1080,
+                'avg_frame_rate': '24/1', 'tags': {'rotate': '90'}}], 'format': {'duration': '4.0'}}))
+
+        with patch('app.clone_center.subprocess.run', side_effect=legacy_ffprobe):
+            info = probe(Path('legacy-rotated.mp4'))
+        self.assertEqual((info['width'], info['height'], info['rotation']), (1080, 1920, 90))
+        self.assertEqual((info['duration'], info['fps']), (4.0, 24.0))
+
+    def test_probe_failure_reports_stderr_and_timeout(self):
+        with patch('app.clone_center.subprocess.run', side_effect=subprocess.CalledProcessError(
+            1, ['ffprobe'], stderr='moov atom not found')), \
+                self.assertRaisesRegex(ValueError, '无法读取参考视频：moov atom not found'):
+            probe(Path('invalid.mp4'))
+        with patch('app.clone_center.subprocess.run', side_effect=subprocess.TimeoutExpired(['ffprobe'], 30)), \
+                self.assertRaisesRegex(ValueError, '读取参考视频信息超时'):
+            probe(Path('slow.mp4'))
 
     def test_saved_video_without_rotation_metadata_is_reprobed(self):
         source_id = "f" * 32

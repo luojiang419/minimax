@@ -239,27 +239,35 @@ def _compatible_clone_resolution(resolution, duration, gpu_memory_gb):
 
 
 def probe(path):
-    result = subprocess.run(
-        [
-            find_tool(ROOT_DIR, "ffprobe") or "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=width,height,avg_frame_rate,nb_frames:stream_tags=rotate:stream_side_data=rotation:format=duration",
-            "-of",
-            "json",
-            str(path),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        creationflags=FLAGS,
-        check=True,
-    )
+    try:
+        result = subprocess.run(
+            [
+                find_tool(ROOT_DIR, "ffprobe") or "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                # 老版 Linux ffprobe 不一定识别 stream_side_data 选择器；
+                # 完整流信息同样包含旋转元数据，兼容节点已有 FFmpeg。
+                "-show_streams",
+                "-show_format",
+                "-of",
+                "json",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            creationflags=FLAGS,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or "ffprobe 未返回具体原因").strip()[-1000:]
+        raise ValueError(f"无法读取参考视频：{detail}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("读取参考视频信息超时，请检查视频文件后重试") from exc
     data = json.loads(result.stdout)
     s = data["streams"][0]
     a, b = s["avg_frame_rate"].split("/")

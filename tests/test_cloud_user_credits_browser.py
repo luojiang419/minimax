@@ -8,6 +8,7 @@ import threading
 import time
 from uuid import uuid4
 
+import httpx
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +88,13 @@ def main():
                 client.locator('input[name="password"]').fill('1234')
                 client.get_by_role('button', name='登录云端').click()
                 client.get_by_role('heading', name='云端概览').wait_for()
+                client.get_by_role('button', name='充值记录', exact=True).click()
+                client.get_by_text('暂无充值或赠送记录', exact=True).wait_for()
+                layer = client.locator('.modal-backdrop').element_handle()
+                user_token = client.evaluate("sessionStorage.getItem('minimax-platform-access')")
+                order = httpx.post(api_url + '/recharge-orders', headers={'Authorization':f'Bearer {user_token}',
+                                   'Idempotency-Key':'gift-history-recharge'}, json={'amount_yuan':1,'method':'wechat'})
+                order.raise_for_status()
 
                 operator = context.new_page()
                 operator.goto(url + '/cloud-operator/src/index.html')
@@ -117,6 +125,22 @@ def main():
                 assert len(calls) == 2
                 assert calls[0]['headers']['Idempotency-Key'] == calls[1]['headers']['Idempotency-Key']
                 client.wait_for_function("document.querySelector('.balance-card .value')?.textContent.includes('101')")
+                client.get_by_text('收到赠送积分 · +101 积分', exact=True).wait_for()
+                assert client.locator('.modal-backdrop').evaluate('(el,previous)=>el===previous', layer)
+                gift_row = client.locator('.list-modal .list-row').filter(has_text='收到赠送积分')
+                assert gift_row.count() == 1
+                assert gift_row.get_by_text('已到账', exact=True).is_visible()
+                assert gift_row.locator('[data-recheck]').count() == 0
+                assert '管理员赠送' in gift_row.inner_text() and '¥' not in gift_row.inner_text()
+                assert client.locator('.list-modal .list-row').first.inner_text().startswith('收到赠送积分')
+                client.locator(f'[data-credit-source="{order.json()["id"]}"]').get_by_text('待核对', exact=True).wait_for()
+                client.evaluate("window.postMessage({type:'platform-sync'},'*')")
+                client.wait_for_timeout(500)
+                assert client.locator('.list-modal .list-row').count() == 2
+                client.screenshot(path=str(ROOT / '.tmp/workbench-recharge-gift.png'))
+                client.set_viewport_size({'width':560,'height':720})
+                assert client.locator('.list-modal').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+                client.screenshot(path=str(ROOT / '.tmp/workbench-recharge-gift-narrow.png'))
                 operator.locator('[data-user-history]').click()
                 operator.get_by_text('管理员赠送', exact=True).wait_for()
                 operator.get_by_text('注册体验赠送', exact=True).wait_for()

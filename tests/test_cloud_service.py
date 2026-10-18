@@ -119,6 +119,25 @@ class CloudServiceTest(unittest.TestCase):
         with self.app.state.sessions() as db:
             self.assertEqual(db.query(Audit).filter_by(action='gift_points').count(), 2)
 
+    def test_user_gift_history_filters_before_limit_and_is_account_scoped(self):
+        gifted = self._gift().json()
+        user_id = gifted['user_id']
+        with self.app.state.sessions() as db:
+            for _ in range(101):
+                db.add(WalletEntry(id=str(uuid4()), user_id=user_id, kind='settle', source_id=str(uuid4()),
+                                   available_delta=0, reserved_delta=0, created_at=utcnow()+timedelta(seconds=1)))
+            db.commit()
+        self.assertEqual(len(self.client.get('/wallet/entries', headers=self.user).json()), 100)
+        entries = self.client.get('/wallet/entries?kind=gift', headers=self.user).json()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual((entries[0]['source_id'], entries[0]['available_delta']), (gifted['id'], 101))
+        self.assertNotIn('admin_id', entries[0])
+        self.assertNotIn('reason', entries[0])
+        self.client.post('/auth/register', json={'email':'another@example.com','username':'其他用户','password':'1234'}).raise_for_status()
+        other = self._login('其他用户', '1234')
+        self.assertEqual(self.client.get('/wallet/entries?kind=gift', headers=other).json(), [])
+        self.assertEqual(self.client.get('/wallet/entries?kind=gift').status_code, 401)
+
     def test_gift_points_permissions_validation_and_account_status(self):
         user_id = self.client.get('/me', headers=self.user).json()['id']
         self.assertEqual(self._gift(auth=self.user).status_code, 403)

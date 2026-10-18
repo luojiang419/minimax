@@ -390,8 +390,11 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         return {"available": wallet.available, "reserved": wallet.reserved}
 
     @app.get("/wallet/entries")
-    def wallet_entries(current: User = Depends(user), session: Session = Depends(db)):
-        entries = session.scalars(select(WalletEntry).where(WalletEntry.user_id == current.id).order_by(WalletEntry.created_at.desc()).limit(100)).all()
+    def wallet_entries(kind: str | None = Query(default=None, max_length=40), current: User = Depends(user), session: Session = Depends(db)):
+        query = select(WalletEntry).where(WalletEntry.user_id == current.id)
+        if kind is not None:
+            query = query.where(WalletEntry.kind == kind)
+        entries = session.scalars(query.order_by(WalletEntry.created_at.desc(), WalletEntry.id).limit(100)).all()
         return [{"kind": x.kind, "source_id": x.source_id, "available_delta": x.available_delta,
                  "reserved_delta": x.reserved_delta, "created_at": x.created_at.isoformat()} for x in entries]
 

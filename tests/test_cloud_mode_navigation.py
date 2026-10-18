@@ -34,7 +34,7 @@ def main():
                   '/auth/refresh':{access_token:'access',refresh_token:'refresh'},
                   '/me':{id:'user',name:'user',email:'user@example.com',role:'user'},
                   '/wallet':{available:50,reserved:0},
-                  '/recharge-orders':[], '/jobs':[], '/support/tickets':[],
+                  '/recharge-orders':[], '/wallet/entries?kind=gift':[], '/jobs':[], '/support/tickets':[],
                   '/health':{upstream_mode:'real',payment_ready:true},
                   '/pricing':{max_recharge_yuan:3419,points_per_yuan:50,recharge_packages:[
                     {amount_cents:990,points:500},{amount_cents:1880,points:1100},{amount_cents:7410,points:4500},

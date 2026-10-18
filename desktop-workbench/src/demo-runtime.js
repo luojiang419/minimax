@@ -400,7 +400,9 @@ async function connectCloneFrame() {
   const retry=qs('.clone-service-retry');
   frame.hidden=false; hint.hidden=true; retry.hidden=true;
   frame.addEventListener('load', sendCloneState, {once:true});
-  frame.dataset.src = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
+  const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
+  // 使用安装版界面，但在脚本初始化前指定节点，避免首次配置请求落到本机。
+  frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}`;
   if (frame.getAttribute('src') !== frame.dataset.src) frame.src=frame.dataset.src;
   try {
     await nativeCloneReady;

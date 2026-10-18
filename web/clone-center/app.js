@@ -53,6 +53,12 @@ function toggleResultPlayback() {
 let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost')
   ? location.origin
   : "http://127.0.0.1:7860";
+if (isEmbedded) {
+  try {
+    const endpoint = new URL(new URLSearchParams(location.search).get('apiBase'));
+    if (['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password && endpoint.pathname === '/') API = endpoint.origin;
+  } catch {}
+}
 let generationEngine = 'local';
 let useWorkbenchServiceCheck = false;
 let referenceModeExplicit = false;
@@ -237,6 +243,9 @@ const state = {
   compiledMaterialDraft: null,
   compilingMaterialPrompt: false,
   sourceId: null,
+  sourceFile: null,
+  sourceUploadError: '',
+  sourceUploading: false,
   backgroundImage: null,
   depthId: null,
   regionId: null,
@@ -284,7 +293,7 @@ function clearCreationInput() {
   state.epoch++;
   state.sourceToken++;
   state.inputEpoch++;
-  Object.assign(state, {sourceId:null, depthId:null, analysisId:null, pending:null, busy:false,
+  Object.assign(state, {sourceId:null, sourceFile:null, sourceUploadError:'', sourceUploading:false, depthId:null, analysisId:null, pending:null, busy:false,
     backgroundImage:null, materials:[], compiledMaterialDraft:null, compilingMaterialPrompt:false,
     sourceDimensions:null, restoreRange:null, editingJobId:null, previewJobId:null,
     name:'', url:'', duration:0, start:0, end:0, mode:null, people:[], depth:false, analyzed:false,
@@ -646,7 +655,8 @@ function updateMaterialControls() {
   $('supplement').disabled = false;
   $('assetCount').textContent = `${state.materials.length} / 9 张`;
   let reason = '';
-  if (!state.duration || !state.sourceId) reason = '请添加参考视频并等待上传完成。';
+  if (state.sourceUploadError) reason = state.sourceUploadError;
+  else if (!state.duration || !state.sourceId) reason = '请添加参考视频并等待上传完成。';
   else if (!validRange()) reason = '请选择 2–15 秒的视频区间。';
   else if (!isCloudEngine() && (isNativeMaterial(state.sourceId) || state.materials.some(item => isNativeMaterial(item.id)))) reason = '请切回云端生成；本地生成请重新添加素材。';
   else if (state.materials.some(item => item.error)) reason = '参考图片上传失败，请查看图片下方原因并重试或移除。';
@@ -659,6 +669,10 @@ function updateMaterialControls() {
   $('generate').disabled = Boolean(reason) || submittingGeneration;
   $('generate').textContent = state.compilingMaterialPrompt ? '正在准备提示词…' : submittingGeneration ? '提交中…' : state.editingJobId ? '重新生成' : '开始生成';
   $('generate').title = reason;
+  $('sourceUploadError').hidden = !state.sourceUploadError;
+  $('sourceUploadError').textContent = state.sourceUploadError;
+  $('retryVideoUpload').hidden = !state.sourceUploadError || !state.sourceFile;
+  $('retryVideoUpload').disabled = state.sourceUploading;
   $('generateHint').hidden = !reason;
   $('generateHint').textContent = reason;
   $('completePerson').hidden = true;
@@ -894,6 +908,9 @@ function loadVideo(url, name, sample = false, restoreRange = null) {
   invalidateRegion(true);
   const preferredResolution = $("resolution").value || state.desiredResolution;
   state.sourceId = null;
+  state.sourceFile = null;
+  state.sourceUploadError = '';
+  state.sourceUploading = false;
   state.depthId = null;
   state.analysisId = null;
   state.sourceToken++;
@@ -1117,7 +1134,13 @@ async function importVideo(file) {
     return;
   }
   loadVideo(URL.createObjectURL(file), file.name);
-  const token = state.sourceToken;
+  state.sourceFile = file;
+  await uploadSourceVideo(file, state.sourceToken);
+}
+async function uploadSourceVideo(file, token) {
+  state.sourceUploading = true;
+  state.sourceUploadError = '';
+  update();
   try {
     const asset = await upload(file, "video");
     if (token !== state.sourceToken) return;
@@ -1126,10 +1149,19 @@ async function importVideo(file) {
     update();
   } catch (e) {
     if (token === state.sourceToken) {
+      state.sourceUploadError = `参考视频上传失败：${e.message}`;
       toast(e.message);
+    }
+  } finally {
+    if (token === state.sourceToken) {
+      state.sourceUploading = false;
+      update();
     }
   }
 }
+$('retryVideoUpload').onclick = () => {
+  if (state.sourceFile && !state.sourceUploading) uploadSourceVideo(state.sourceFile, state.sourceToken);
+};
 async function importBackgroundImage(file) {
   if (!file) return;
   if (!file.type.startsWith('image/') && !/\.(png|jpe?g|webp)$/i.test(file.name)) {

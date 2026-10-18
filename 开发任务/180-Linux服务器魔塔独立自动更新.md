@@ -2,12 +2,12 @@
 
 # Linux服务器魔塔独立自动更新
 
-状态：实现及本地验收完成，Linux完整依赖已公开发布并匿名校验，准备发布0.1.0应用包和云端实际升级。
-下一步：完成最终构建及Linux latest发布；原节点首次安装独立更新器；通过左上角按钮执行0.0.0→0.1.0真实升级并验证自动重连。
-TODO：应用发布、空闲bootstrap、真实网页升级/重启与数据保留验收、最终文档。
-最近验证：92项相关回归通过，左上角文字按钮追加后单独浏览器用例通过；Linux实际节点完整依赖预检missing={}。21+项更新事务用例覆盖队列/上传等待、回退、中断恢复、平台和路径保护；Linux缺失/损坏补齐3项通过。
-Branch/Commit：feat/node-monitor-and-clone-parity；基线e4d5e8d；2026-10-18已完成当日Git远程检查，不重复push。
-阻塞：无。仅在当前聊天实施；保留配置/密钥/任务/素材/模型/运行环境，更新等待实际队列空闲，失败自动恢复。
+状态：全部完成，Linux0.1.0独立通道已发布，原云节点通过左上角按钮真实升级成功并启用自动检查。
+下一步：后续发布新Linux完整版本到同一通道，服务器每6小时自动检测或由用户点击左上角检查更新。
+TODO：无。
+最近验证：92项完整相关回归通过；新增公开版隔离保护后23项更新事务用例通过，依赖补齐3项、文字按钮/重连浏览器用例通过；真实升级0.0.0→0.1.0，208文件逐字节验证、9个历史视频及输出保留、私有配置哈希不变、图片ready、Windows通道哈希不变。
+Branch/Commit：feat/node-monitor-and-clone-parity；80e86ed实现，2d5b60e发布端UTF-8修复，最终LF规范及验收文档本次提交。未推送Git；2026-10-18已完成当日Git远程检查，不重复push。
+阻塞：无。全程仅当前聊天实施；魔塔发布为用户本轮明确要求，未发布AutoDL镜像或推送GitHub。配置/密钥/任务/素材/模型/运行环境保留。
 
 ## 验收标准
 
@@ -25,3 +25,13 @@ Branch/Commit：feat/node-monitor-and-clone-parity；基线e4d5e8d；2026-10-18�
 - 此前云端14个模块的Linux差异及linux_native/qwen_node_profile已纳入共享源；Windows条件保持，相关图片/Qwen/任务存储回归通过，不从旧Linux快照覆盖最新功能。
 - Linux完整依赖版本20261018-linux-1，ComfyUI0.39.0/Python3.12，共1078个节点文件和1027个后端/Python兼容文件。两个ZIP约14.5MB/72.8MB单独存放魔塔h3-deps目录，清单已发布；应用候选完整快照约1.4MB，不夹带模型、运行环境和用户配置。
 - 扩展build_workbench.ps1/publish_modelscope_update.ps1的linux分支，依赖仍用build_h3_dependencies.py --linux及publish_h3_dependencies.ps1 -Feature linux；发布先验证不可变依赖及清单，再验证应用包，最后更新Linux latest。
+
+## 实际发布与云端验收
+
+- 魔塔依赖目录h3-deps/20261018-linux-1已发布两个完整ZIP及清单，匿名大小/SHA256一致。Linux0.1.0应用包1418212字节，SHA256为7eb7d888709f9c595d20b284ab75e7de520e812704ba81a4a3ece0c3fb6da7f5；208文件完整快照，依赖原有环境预检missing={}，应用升级没有重复下载模型或依赖。
+- 应用发行及公开验证在release/linux/0.1.0-v2；Windows发布机的GBK默认编码与魔塔文本LF规范化差异已修复。初次清单586字节被魔塔规范为570字节，JSON语义相同；规范化本地清单后回读逐字节一致，未覆盖不可变版本ZIP。Windows原updates/latest.json哈希始终不变。
+- 原节点bootstrap等待用户视频5e707dc4-cc06-44ec-bf42-406c7265b19e完成，API46246→58763引入入口，Comfy15472未动；首次仅配置手动模式以便真实按钮验收。独立linux-updater程序已纳入Supervisor。
+- CUA本聊天独立Tab5实际显示左上角“检查更新”文字和Linux v0.0.0；点击后由独立进程下载/校验/备份/安装/重启，API58763→59000，更新器自退出重载为59065，Comfy15472保持。网页自动重连并刷新显示Linux v0.1.0；随后通过更新设置将策略保存为automatic。
+- final-verification.json确认运行中API启动版本为0.1.0、全部208应用文件与构建包一致、助手/密钥/控制面板配置原始哈希全部保持、9条既有视频的实体输出仍存在、图片后端就绪、所有临时维护标记清除。Windows通道哈希与bootstrap前相同。
+- 用户随后提交cbf5085c新任务正常生成时，再次点击检查更新返回latest/current=0.1.0、available=false，未再次重启服务。没有因验收创建额外GPU任务或清理用户内容。
+- 证据：outputs/linux-updates/bootstrap.json、final-verification.json、windows-channel-before.json；before-update.jpg、after-update.jpg、automatic-updates.jpg、latest-version.jpg。实现/发布说明见deploy/compute-node/README.md，编码问题解法已记录避坑指南。

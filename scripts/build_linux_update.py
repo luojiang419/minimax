@@ -78,8 +78,9 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
     # 校验器临时状态不是发布产物。
     import shutil
     shutil.rmtree(output/'validation-root')
-    (output/'latest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    (output/'linux-build-receipt.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    # 魔塔Git仓库会规范化文本换行；发布清单固定UTF-8/LF以便逐字节公开校验。
+    (output/'latest.json').write_bytes((json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8'))
+    (output/'linux-build-receipt.json').write_bytes((json.dumps(receipt,ensure_ascii=False,indent=2)+'\n').encode('utf-8'))
     print(json.dumps({'version':release_version,'files':len(files),'bytes':target.stat().st_size,'sha256':manifest['asset']['sha256']}))
     return manifest
 

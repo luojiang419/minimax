@@ -2,11 +2,11 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：按新增要求补强登录用户隔离，0.4.136 开发中。此前已完成：按最新要求取消生成失败弹窗，改为点击任务卡片在预览区查看完整中文原因；0.4.135 已发布魔塔并完成完整回下载、更新入口及构建凭据校验。之前的素材、转码、任务恢复与自动归档修复持续保留。
-下一步：客户更新到 0.4.135 使用；任务卡片点击查看中文失败原因，不打断正在编辑的创作。
-TODO：用户隔离（云列表、缓存/准备队列、已下载作品、切账号迟到响应）；禁止导入个人 Key 公司级未知历史；回归并发布 0.4.136。
-最近验证：本轮 Node 54 passed、浏览器组合 7 passed、最终双云引擎主页面/克隆预览 2 passed、发布依赖 70 passed；中文预览截图已目视核对。此前任务恢复/归档及生产终态验证记录保留。
-Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `12d59ea`，此前 `30528a5`（持久化/中文）、`2dc7681`（容量/转码）、`db4b49a`（worker 终态）、`e141edd`（原生克隆）。工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录的并行任务。
+状态：全部完成。0.4.136 已补强当前登录用户隔离并发布魔塔，完整回下载、公开更新清单和构建凭据校验通过；之前的素材、转码、预览错误、任务恢复与自动归档修复继续保留。
+下一步：客户升级 0.4.136；账号云自动恢复本用户任务，个人 Key 只同步本机归属明确的回执，不导入公司级未知历史。
+TODO：无，0.4.136 实现、隔离回归、构建、发布和公开验证均完成。
+最近验证：Node 56 passed、浏览器组合 11 passed 及增强双账号预览清除 1 passed、后台/上游 23 passed/2 subtests、Rust 66 passed/5 ignored、发布依赖 70 passed；真实用户界面流程通过。未修改的运营异常任务核对超时单独留有记录。
+Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `f84c8d8`，此前 `12d59ea`（预览错误）、`30528a5`（持久化/中文）、`2dc7681`（容量/转码）、`db4b49a`（worker 终态）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录并行任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务、不覆盖安装本机程序。
 
@@ -138,3 +138,10 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 额外完整运营端联调脚本在未修改的运营“异常任务”核对流程 `#reviewEvidence` 超时，未宣称其全通过；此前用户注册/登录/找回/充值步骤已执行。保留 `.tmp/cloud-account-real-ui.log`，不扩展修改无关运营页面。
 
 - 聚焦真实用户接口/页面的 `tests/test_cloud_user_credits_browser.py` 全流程通过（注册、登录、运营查询、赠送积分响应丢失后重试、余额不足、流水和用户余额同步），证据 `.tmp/cloud-account-real-user-ui.log`。无需部署云 API，生产 `/jobs` 用户过滤原本正确；本轮修复客户端读取和展示范围。
+
+
+### 0.4.136 最终交付
+
+- 标准构建成功，Rust release 1m58s；完整依赖清单/启动入口构建凭据通过。标准发布脚本复用原有 H3/Qwen/背景依赖，公开下载核验完成后上传安装包，完整回下载一致后才切换 latest。日志 `.tmp/workbench-build-0.4.136-account-scope.log`、`.tmp/workbench-publish-0.4.136-account-scope.log`。
+- 安装包 6,204,948 字节，SHA-256 `0eb054678458633afb5bbe6b8145e0867e16f53cae35d0bc4f15eec234a85073`。2026-10-18 11:56:14（Asia/Shanghai）普通/防缓存 latest 均 HTTP 200、0.4.136 且与本地完全一致；安装包 Range HTTP 206、MZ、长度正确；最终构建凭据复核再次通过。证据 `release/workbench-upgrade-0.4.136/public-installer-verification.json`、`public-verification.json` 和 `.tmp/workbench-public-0.4.136-account-scope.log`。
+- [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.136/MiniMax-H3-Workbench-Setup-0.4.136.exe)。本轮没有部署云 API（既有服务端本已按用户过滤），没有运行本机安装器或提交真实付费生成。仅本地 Git 提交，未推送 GitHub；保留原运行数据和并行任务。

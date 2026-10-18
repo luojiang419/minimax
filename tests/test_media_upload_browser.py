@@ -224,3 +224,22 @@ def test_second_tab_reads_status_without_owning_submission_queue(studio_upload):
     expect(second.locator('.preview-message')).to_contain_text('另一窗口')
     assert len(server.jobs)==1 and not server.uploads
     assert not errors,errors
+
+
+def test_cached_clone_page_uses_current_origin_from_first_config_request(studio_upload):
+    page,base,server,errors=studio_upload
+    requests=[]
+    outside=[]
+    page.context.route('http://127.0.0.1:7860/**',lambda route:(outside.append(route.request.url),route.abort()))
+    page.on('request',lambda request:requests.append(request.url) if '/api/clone/config' in request.url else None)
+    page.add_init_script("localStorage.setItem('minimax-page','clone')")
+    page.goto(base)
+    frame=page.frame_locator('.clone-center-frame')
+    expect(frame.locator('#assetCount')).to_have_text('0 / 9 张')
+    source=page.locator('.clone-center-frame').get_attribute('src')
+    from urllib.parse import parse_qs
+    assert parse_qs(urlparse(source).query)['apiBase']==[base]
+    assert requests and requests[0].startswith(base+'/api/clone/config')
+    assert not outside,outside
+    assert not server.uploads and not server.jobs
+    assert not errors,errors

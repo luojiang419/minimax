@@ -46,7 +46,7 @@ def test_continue_edit_restores_original_inputs_and_resubmits(studio, embedded, 
     frame.locator('#prompt').fill(snapshot['prompt'] + '，改成夜景')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
-    assert data['submitted'][0] == {'prompt': snapshot['prompt'] + '，改成夜景', 'size': '768x1344',
+    assert data['submitted'][0] == {'optimize_prompt':True,'prompt': snapshot['prompt'] + '，改成夜景', 'size': '768x1344',
                                     'steps': 12, 'n': 2, 'seed': 0, 'image': restored}
     assert not errors, errors
 

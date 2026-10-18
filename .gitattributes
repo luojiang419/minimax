@@ -2,6 +2,7 @@ deploy/cloud-platform/*.sh text eol=lf
 deploy/compute-node/*.sh text eol=lf
 # 保留上游许可原文和已发布的字节哈希。
 third_party/qwen-image21/* text eol=lf -whitespace
+third_party/qwen-image21/prompt_rewrite/** text eol=lf -whitespace
 # Windows 兼容快照源码需在检出后保持已验证的 CRLF。
 scripts/qwen21-backport/files/** text eol=crlf
 # 浏览器生成资源使用固定 LF，保证跨平台同步清单哈希稳定。

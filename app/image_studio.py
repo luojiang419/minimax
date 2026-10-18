@@ -30,6 +30,8 @@ from .comfy_client import ComfyError
 from .config import OUTPUT_DIR, ROOT_DIR, WEB_DIR
 from .process_lock import InterProcessLock
 from .image_processing import apply_mask, pack_references, validate_mask
+from .image_prompt_optimizer import available as image_optimizer_available
+from .image_prompt_optimizer import optimize_image_prompt
 from .qwen_keys import QwenKeys, QwenPrincipal, assert_visible
 from .qwen_node_profile import LOADER
 from .qwen_workflow import (
@@ -60,6 +62,7 @@ class ImageRequest(BaseModel):
     image: list[str] | str | None = None
     response_format: str = "url"
     transparent: bool = False
+    optimize_prompt: bool = False
     mask: str | None = None
     extra_body: dict = Field(default_factory=dict)
 
@@ -224,6 +227,7 @@ class ImageStudio:
                 missing.append(name)
         return {
             "ready": not missing,
+            "prompt_optimizer_available": image_optimizer_available(),
             "backend_url": self.comfy.base_url,
             "model": MODEL,
             "missing": missing,
@@ -238,6 +242,8 @@ class ImageStudio:
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
         width, height = parse_size(request.size)
+        optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
+        if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
         steps = steps_for_quality(request.quality, request.steps)
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
@@ -274,6 +280,9 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
+            "raw_prompt": prompt,
+            "optimize_prompt": optimize,
+            "prompt_optimizer": {'source':'assistant','status':'pending'} if optimize else {'source':'original','status':'not_requested'},
             "size": f"{width}x{height}",
             "steps": steps,
             "seed": request.seed,
@@ -297,6 +306,16 @@ class ImageStudio:
             job.update(phase="prompt", message="正在准备提示词")
             self.save("jobs", job)
             job["prompt"] = job["prompt"].strip()
+            if job.get('optimize_prompt'):
+                job.update(message='AI助手正在按Qwen-Image 2.1官方规范优化需求')
+                self.save('jobs',job)
+                width,height=parse_size(job['size'])
+                mask=(self.directory/'references'/job['id']/'mask.png').read_bytes() if job.get('mask') else None
+                optimized=optimize_image_prompt(job.get('raw_prompt',job['prompt']),references,width=width,height=height,
+                                                transparent=job.get('transparent',False),mask=mask)
+                job.update(optimized_prompt=optimized['prompt'],prompt_optimizer=optimized['optimizer'],
+                           prompt_reference_map=optimized['reference_map'])
+                self.save('jobs',job)
             # 模型下载不持有 GPU 锁，H3 视频仍可运行；只在正式托管的本机后端补齐。
             def emit(percent, message):
                 job.update(phase="dependencies", message=message, dependency_progress=percent)
@@ -331,7 +350,7 @@ class ImageStudio:
                 aligned = False
                 if not mask:
                     prepared, aligned = prepare_native_references(prepared, sample_w, sample_h)
-                prompt = job["prompt"]
+                prompt = job.get('optimized_prompt') or job["prompt"]
                 if packed:
                     prompt += "\nThe last reference is a contact sheet of additional numbered reference images."
                 if aligned:
@@ -343,6 +362,8 @@ class ImageStudio:
                 if mask:
                     names.append(self.upload(mask))
                     prompt += "\nUse the final reference as an edit mask: white regions may change; preserve everything outside them."
+                job['generation_prompt']=prompt
+                self.save('jobs',job)
                 seed = (
                     job["seed"] if job["seed"] is not None else secrets.randbelow(2**53)
                 )
@@ -373,6 +394,10 @@ class ImageStudio:
                         "id": image_id,
                         "job_id": job["id"],
                         "prompt": job["prompt"],
+                        "raw_prompt": job.get('raw_prompt',job['prompt']),
+                        "optimized_prompt": job.get('optimized_prompt'),
+                        "generation_prompt": prompt,
+                        "prompt_optimizer": job.get('prompt_optimizer'),
                         "width": width,
                         "height": height,
                         "steps": job["steps"],
@@ -407,7 +432,7 @@ class ImageStudio:
             logger.exception("图片创作任务失败: %s", job["id"])
             job.update(
                 status="failed",
-                phase="failed",
+                phase="prompt_failed" if job.get('optimize_prompt') and not job.get('optimized_prompt') else "failed",
                 error=str(getattr(exc, "detail", exc)),
                 message="图片生成失败",
                 finished_at=time.time(),
@@ -675,6 +700,7 @@ def install_routes(app, jobs):
                 sampling_size=item["sampling_size"],
                 native_resolution=item["native_resolution"],
             )
+            if item.get('optimized_prompt'):result['revised_prompt']=item['optimized_prompt']
             data.append(result)
         return {"created": int(job["finished_at"]), "data": data, "job_id": job["id"]}
 
@@ -696,6 +722,7 @@ def install_routes(app, jobs):
         steps: int | None = Form(None, ge=1, le=80),
         seed: int | None = Form(None, ge=0, lt=2**63),
         transparent: bool = Form(False),
+        optimize_prompt: bool = Form(False),
         mask: Annotated[UploadFile | None, File()] = None,
     ):
         uploads = (image or []) + (image_array or [])
@@ -720,6 +747,7 @@ def install_routes(app, jobs):
             steps=steps,
             seed=seed,
             transparent=transparent,
+            optimize_prompt=optimize_prompt,
             mask="data:image/png;base64," + base64.b64encode(png_bytes(await mask.read(24 * 1024 * 1024 + 1))).decode() if mask else None,
         )
         return await openai_result(payload, request)

@@ -106,7 +106,7 @@ function selectImage(image, options={}) {
   if(options.additive){if(state.selection.has(image.id))state.selection.delete(image.id);else state.selection.add(image.id);}
   else state.selection=new Set([image.id]);
   uploadPanel.clear();uploadWatchId='';
-  state.selected=image;state.progressVisible=false;$('progress').hidden=true;
+  state.selected=image;state.progressVisible=false;$('viewPrompt').disabled=false;$('progress').hidden=true;
   $('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;$('previewControls').hidden=false;
   viewer.setImage(image, {...options,direction});
   $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · 耗时 ${imageDuration(image)} · ${image.legacy?'历史图片':image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}${image.transparent?' · 透明 PNG':''}`;
@@ -124,6 +124,7 @@ $('gallery').addEventListener('wheel',event=>{
 const labels={error:'准备失败',canceled:'已取消',queued:'排队中',running:'生成中',completed:'已完成',failed:'生成失败'};
 const isActive = job => ['queued','running'].includes(job.status);
 function showJob(job) {
+  $('viewPrompt').disabled=false;
   state.currentJob=job.id;state.progressVisible=true;saveDraft();
   if(job.status==='completed'&&job.images.length) selectImage(job.images.at(-1));
   else renderProgress(job);
@@ -149,7 +150,7 @@ function renderGallery() {
       button.title=[job.prompt,job.error||job.message].filter(Boolean).join('\n');
       button.setAttribute('aria-label',`${isActive(job)?'生成中':labels[job.status]}：${job.prompt}`);
       if(!button.firstChild){const icon=document.createElement('i');icon.className='task-spinner';icon.setAttribute('aria-hidden','true');const title=document.createElement('strong');const detail=document.createElement('span');button.append(icon,title,detail);}
-      button.querySelector('strong').textContent=job.pendingSubmission?(job.upload?.phase==='uploading'?'上传中':isActive(job)?'准备中':labels[job.status]):isActive(job)?'生成中':labels[job.status];
+      button.querySelector('strong').textContent=job.phase==='prompt'&&job.optimize_prompt?'优化中':job.pendingSubmission?(job.upload?.phase==='uploading'?'上传中':isActive(job)?'准备中':labels[job.status]):isActive(job)?'生成中':labels[job.status];
       button.querySelector('span').textContent=job.pendingSubmission?(job.upload?.phase==='uploading'?`${Math.floor(job.upload.percent||0)}%`:job.message):job.status==='queued'?'排队等待':`${job.completed}/${job.total} 张`;
       button.onclick=()=>showJob(state.jobs.find(item=>item.id===job.id)||job);
     }
@@ -170,6 +171,7 @@ function renderJobs() {
       item.append(action);}
     return item;}));
   const current=state.jobs.find(job=>job.id===state.currentJob);if(current)renderProgress(current);
+  if($('promptDialog').open)renderPromptInfo();
 }
 function renderElapsed(job) {
   const end=isActive(job)?Date.now()/1000:job.finished_at||job.completed_at||job.started_at||Date.now()/1000;
@@ -201,7 +203,7 @@ function renderProgress(job) {
   document.querySelectorAll('[data-image-step]').forEach(item=>{const index=Number(item.dataset.imageStep);item.classList.toggle('is-active',active&&index===stage);item.classList.toggle('done',job.status==='completed'||active&&stage!==null&&index<stage);});
   $('progress').hidden=!state.progressVisible||job.status==='completed';
   $('progress').classList.toggle('is-failed',job.status==='failed');
-  $('progressTitle').textContent=job.status==='failed'?'图片生成失败':job.phase==='prompt'?'正在准备提示词':job.phase==='dependencies'?'正在准备模型':job.status==='queued'?'任务已加入队列':'图片生成中';
+  $('progressTitle').textContent=job.status==='failed'?(job.phase==='prompt_failed'?'提示词优化失败':'图片生成失败'):job.phase==='prompt'?(job.optimize_prompt?'AI 正在优化图片提示词':'正在准备提示词'):job.phase==='dependencies'?'正在准备模型':job.status==='queued'?'任务已加入队列':'图片生成中';
   $('progressText').textContent=job.error||job.message||'正在准备图片生成';
   $('progressBatch').textContent=`已完成 ${job.completed} / ${job.total} 张`;
   renderElapsed(job);
@@ -236,7 +238,7 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;}
 }
-async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent='服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
+async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('optimizerHint').textContent=status.prompt_optimizer_available===false?'请先在设置 → AI 助手配置助手，提交后自动优化需求':'提交后由 AI 助手按 Qwen2.1 官方规范优化需求';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent='服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
@@ -273,7 +275,7 @@ $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
-  const payload={prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
+  const payload={optimize_prompt:true,prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
     const item=await pendingQueue.add({payload,apiBase:API,serviceCheck:useWorkbenchServiceCheck},
@@ -283,6 +285,23 @@ $('form').addEventListener('submit',async event=>{
   }catch(error){notice(error.message,true);}
   finally{state.submitting=false;updateReferenceLoading(0);}
 });
+function promptRecord(){
+  const current=state.jobs.find(job=>job.id===state.currentJob);
+  return state.progressVisible&&current?current:state.selected||current;
+}
+function renderPromptInfo(){
+  const record=promptRecord();if(!record)return;
+  const job=record.job_id?state.jobs.find(item=>item.id===record.job_id):record;
+  const info=record.prompt_optimizer||job?.prompt_optimizer;
+  $('rawPromptView').value=record.raw_prompt??job?.raw_prompt??record.prompt??'';
+  $('optimizedPromptView').value=record.optimized_prompt||job?.optimized_prompt||'尚无优化结果';
+  $('generationPromptView').value=record.generation_prompt||job?.generation_prompt||'尚未提交给图片生成模型';
+  $('optimizerInfo').textContent=info?.status==='completed'
+    ?`${info.name||'AI 助手'} · ${info.model||''} · Qwen2.1 官方${info.task==='edit'?'编辑':'文生图'}规范 · 优化耗时 ${durationText(info.elapsed_seconds)}${info.task==='edit'&&!info.vision?' · 依据文字需求优化，参考图由生成模型使用':''}`
+    :record.optimize_prompt||job?.optimize_prompt?(record.error||job?.error||'正在等待 AI 助手优化'):'历史任务或 API 原始提示词';
+}
+$('viewPrompt').onclick=()=>{renderPromptInfo();$('promptDialog').showModal();};
+$('closePromptDialog').onclick=()=>$('promptDialog').close();
 $('useReference').onclick=restoreSelectedImage;
 async function restoreSelectedImage(){
   if(!state.selected)return;
@@ -299,7 +318,7 @@ async function restoreSelectedImage(){
     const size=job.size||`${image.width}x${image.height}`;
     const count=String(job.total??1);
     if(![...$('count').options].some(option=>option.value===count))$('count').add(new Option(count,count));
-    $('prompt').value=job.prompt??image.prompt??'';
+    $('prompt').value=job.raw_prompt??job.prompt??image.raw_prompt??image.prompt??'';
     sizeSelectors.setSize(size);$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
     $('transparent').checked=(job.transparent??image.transparent)===true;

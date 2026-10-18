@@ -26,6 +26,10 @@ BOOTSTRAP_FILES = (
     "app/qwen_dependencies.py", "scripts/qwen21-models.json",
     "third_party/qwen-image21/LICENSE", "third_party/qwen-image21/NOTICE",
     "scripts/qwen21-dependencies.json",
+    "app/image_prompt_optimizer.py",
+    "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
+    "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
+    "third_party/qwen-image21/prompt_rewrite/LICENSE",
 ) + BACKGROUND_FILES
 NODE_REQUIRED = {
     "custom_nodes/H3-Optimizations/__init__.py",
@@ -128,6 +132,9 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
     if '#include "h3-bootstrap-files.iss"' not in installer:
         raise ValueError("升级安装器没有包含固定引导文件清单")
+    if '{#ProjectRoot}\\third_party\\qwen-image21\\*' not in bootstrap or 'recursesubdirs' not in next(
+            (line for line in bootstrap.splitlines() if '{#ProjectRoot}\\third_party\\qwen-image21\\*' in line), ''):
+        raise ValueError("升级包必须递归携带Qwen官方图片提示词模板")
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')

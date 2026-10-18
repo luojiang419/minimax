@@ -80,6 +80,53 @@ def test_batch_outputs_are_persistent_and_keep_real_sampling_metadata(studio):
         restored.executor.shutdown()
 
 
+def test_assistant_optimization_is_saved_before_gpu_and_preserves_original(studio,monkeypatch):
+    optimized='A square photograph of a red ceramic mug.'
+    monkeypatch.setattr(module,'optimize_image_prompt',lambda *args,**kwargs:{'prompt':optimized,
+        'optimizer':{'source':'assistant','status':'completed','task':'t2i','name':'Test','model':'rewriter'},'reference_map':[]})
+    job=studio.create(ImageRequest(prompt='原始红杯需求',size='512x512',steps=4,optimize_prompt=True))
+    result=finished(studio,job['id'])
+    assert result['status']=='completed'
+    assert result['prompt']==result['raw_prompt']=='原始红杯需求'
+    assert result['optimized_prompt']==result['generation_prompt']==optimized
+    assert studio.execute.call_args.args[0]['4']['inputs']['prompt']==optimized
+    assert result['images'][0]['raw_prompt']=='原始红杯需求'
+    assert result['images'][0]['optimized_prompt']==optimized
+    assert studio.get('images',result['images'][0]['id'])['prompt_optimizer']['source']=='assistant'
+
+
+def test_optimizer_failure_never_prepares_models_or_calls_gpu(studio,monkeypatch):
+    def broken(*args,**kwargs):raise ValueError('请先在设置配置AI助手')
+
+    monkeypatch.setattr(module,'optimize_image_prompt',broken)
+    job=finished(studio,studio.create(ImageRequest(prompt='需要优化',size='512x512',optimize_prompt=True))['id'])
+    assert job['status']=='failed' and job['phase']=='prompt_failed'
+    assert job['raw_prompt']=='需要优化'
+    studio.execute.assert_not_called();studio.upload.assert_not_called();studio.comfy.prepare_image_models.assert_not_called()
+
+
+@pytest.mark.parametrize('editing', [False, True])
+def test_openai_api_opt_in_returns_revised_prompt(studio, monkeypatch, editing):
+    optimized='A photograph of a red ceramic mug.'
+    monkeypatch.setattr(module,'optimize_image_prompt',lambda *args,**kwargs:{'prompt':optimized,
+        'optimizer':{'source':'assistant','status':'completed'},'reference_map':[]})
+    monkeypatch.setattr(module,'ImageStudio',lambda _:studio)
+    app=FastAPI();module.install_routes(app,Mock(_comfy=studio.comfy))
+    with TestClient(app) as client:
+        if editing:
+            response=client.post('/v1/images/edits',files={'image':('ref.png',png(),'image/png')},
+                data={'prompt':'原始红杯需求','size':'512x512','steps':4,'optimize_prompt':'true'})
+        else:
+            response=client.post('/v1/images/generations',json={'prompt':'原始红杯需求','size':'512x512','steps':4,
+                'extra_body':{'optimize_prompt':True}})
+        assert response.status_code==200,response.text
+        assert response.json()['data'][0]['revised_prompt']==optimized
+        job=client.get('/api/image-studio/jobs/'+response.json()['job_id']).json()
+        assert job['raw_prompt']=='原始红杯需求' and job['optimize_prompt'] is True
+        assert optimized in studio.execute.call_args.args[0]['4']['inputs']['prompt']
+        assert studio.execute.call_args.args[0]['4']['inputs']['prompt']==job['generation_prompt']
+
+
 def test_delete_image_route_preserves_other_images_and_original_references(studio, monkeypatch):
     reference = "data:image/png;base64," + base64.b64encode(png()).decode()
     job = finished(studio, studio.create(ImageRequest(prompt="删除其中一张", size="512x512", n=2, image=[reference]))["id"])

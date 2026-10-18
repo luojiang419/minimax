@@ -52,6 +52,14 @@ class H3ReleaseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '缺少跨版本'):
             release.validate_source(self.root)
 
+    def test_official_image_prompt_templates_are_required_in_recursive_upgrade(self):
+        path=self.root/'scripts/installer/h3-bootstrap-files.iss'
+        path.write_text(path.read_text(encoding='utf-8').replace(
+            'qwen-image21"; Flags: ignoreversion recursesubdirs',
+            'qwen-image21"; Flags: ignoreversion'),encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'递归携带Qwen'):
+            release.validate_source(self.root)
+
     def test_background_files_must_be_in_upgrade_and_fresh_stage(self):
         path = self.root / 'scripts/installer/h3-bootstrap-files.iss'
         text = path.read_text(encoding='utf-8')
@@ -180,6 +188,8 @@ class H3ReleaseContractTests(unittest.TestCase):
 
     def test_publish_entry_checks_dependencies_before_any_application_upload(self):
         script = (ROOT / 'scripts/installer/publish_modelscope_update.ps1').read_text(encoding='utf-8')
+        # Linux分支在前面独立验证依赖；这些断言仅约束Windows安装包分支。
+        script = script[script.index('if (-not $OutputPath) { $OutputPath = Join-Path $Root'):]
         self.assertLess(script.index('--receipt'), script.index('publish_h3_dependencies.ps1'))
         self.assertLess(script.index('publish_h3_dependencies.ps1'), script.index('& modelscope upload'))
         self.assertLess(script.index('Invoke-WebRequest'), script.index('& modelscope upload $RepoId $ManifestPath'))

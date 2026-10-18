@@ -2,12 +2,12 @@
 
 # Qwen2.1图片提示词AI优化
 
-状态：实现及本地回归完成，待Linux发布和生产验收。
-下一步：构建发布Linux 0.1.1，经左上角检查更新入口等待当前视频任务结束后安装，再验证真实图片生成。
-TODO：Linux版本发布、空闲更新、真实文生图/编辑及界面验收。
+状态：实现、本地回归和Linux 0.1.1魔塔发布完成；生产部署被原实例失联阻塞。
+下一步：服务器恢复或获得新实例地址后，经左上角检查更新入口等待任务空闲安装，再验证真实文生图/编辑及界面。
+TODO：恢复服务器连接、空闲更新、真实文生图/编辑及界面验收。
 最近验证：相关回归合计99项通过；新模块Ruff、跨版本发布约束及共享Web同步检查通过。真实节点助手deepseek-flash完成文生图/带图编辑规范改写，分别2.37/2.81秒，无GPU调用。
-Branch/Commit：feat/node-monitor-and-clone-parity；基线2b7520e；实现待提交；当日Git同步已检查，后续仅本地提交。
-阻塞：服务器有用户视频任务运行，更新器应等空闲，禁止强制重启。只在当前聊天实施，不向其他聊天发送消息。
+Branch/Commit：feat/node-monitor-and-clone-parity；实现9c2c4dc；当日Git同步已检查，后续仅本地提交。
+阻塞：2026-10-18 20:49左右原Web根地址和API均返回AutoDL平台404，SSH端口拒绝连接；已向用户询问实例是否重启/更换。此前页面显示用户视频任务运行，禁止强制重启。只在当前聊天实施，不向其他聊天发送消息。
 
 ## 已完成实现与证据
 
@@ -17,6 +17,9 @@ Branch/Commit：feat/node-monitor-and-clone-parity；基线2b7520e；实现待�
 - 图片页后台任务显示优化阶段，仍可继续提交下一任务；“本次提示词”展示原文/优化/实际文本，“继续编辑”回填原始需求。较矮窗口设置区可滚动，避免透明选项遮挡。
 - Linux包强制包含新模块和模板；Windows现有递归打包规则已覆盖模板，并补充构建凭据和递归检查，不发布Windows新版本。
 - 首轮96项回归中95通过，1项为旧发布测试跨Linux/Windows分支误判；修正测试范围后连同模板打包约束25项通过。新增两项OpenAI opt-in回归通过；真实助手证据outputs/qwen-prompt-optimizer/real-assistant-probe.json。
+- 已通过统一build_workbench.ps1/publish_modelscope_update.ps1的linux分支发布0.1.1；213个应用文件、1,441,181字节，source_commit=9c2c4dc1e73bfbe858dde7b6458b1aabe4fb7d07；ZIP SHA256=243f415379dadb4883419b444a7ce8fce7529aac21ebe7a3670811b45aa105fc。
+- 复用20261018-linux-1依赖，发布脚本先校验公开依赖，再上传版本包，最后更新updates/linux/latest.json。包和清单匿名下载均逐字节校验通过，记录在release/linux/0.1.1/public-verification.json；未发布Windows或修改Windows latest。
+- 包内新模块/两模板/许可证与构建凭据一致，未包含用户配置/模型/环境/生成素材。点击生产左上角检查更新时实例已经失联；不能声称生产已安装0.1.1或已完成本版真实GPU生成。
 
 ## 验收
 

@@ -64,7 +64,10 @@ def duration_label(seconds):
 
 
 def comparison(key, result, checks, files):
-    profile = PROFILES[key]
+    profile = {**PROFILES[key]}
+    for field in ("configuration", "timing_note", "memory", "memory_stage"):
+        if field in result:
+            profile[field] = result[field]
     selected = [f for f in files if profile["repo"] in f["repo"]]
     size = sum(f["size"] for f in selected)
     elapsed = result.get("elapsed_seconds") if result["status"] == "success" else None
@@ -179,6 +182,8 @@ def main():
         )
         links = []
         checks = []
+        variant = result.get("variant_label")
+        variant_html = f'<p class="badge">{html.escape(variant)}</p>' if variant else ""
         for raw in result.get("audio_files", []):
             path = Path(raw)
             if not path.is_file():
@@ -186,8 +191,22 @@ def main():
             qa = inspect(path)
             checks.append(qa)
             links.append(
-                f'<audio controls preload="metadata" src="{html.escape(path.name)}"></audio><p class="spec">{qa["seconds"]:.1f} 秒 · {qa["sample_rate"]} Hz · {qa["channels"]} 声道 · RMS {qa["rms_dbfs"]} dBFS</p><a class="download" href="{html.escape(path.name)}" download>下载原始音频 ↗</a>'
+                f'{variant_html}<audio controls preload="metadata" src="{html.escape(path.name)}"></audio><p class="spec">{qa["seconds"]:.1f} 秒 · {qa["sample_rate"]} Hz · {qa["channels"]} 声道 · RMS {qa["rms_dbfs"]} dBFS</p><a class="download" href="{html.escape(path.name)}" download>下载原始音频 ↗</a>'
             )
+        previous_audio = []
+        for raw in result.get("previous_audio_files", []):
+            previous = Path(raw)
+            if previous.is_file():
+                previous_audio.append(
+                    f'<p class="spec">上一版 · {sf.info(previous).duration:.1f} 秒</p><audio controls preload="metadata" src="{html.escape(previous.name)}"></audio><a class="download" href="{html.escape(previous.name)}" download>下载上一版 ↗</a>'
+                )
+        previous_html = (
+            '<details class="run-details"><summary>对比上一版</summary>'
+            + "".join(previous_audio)
+            + "</details>"
+            if previous_audio
+            else ""
+        )
         result["audio_checks"] = checks
         metrics, run_details, row = comparison(key, result, checks, files)
         rows.append(row)
@@ -205,7 +224,7 @@ def main():
             else ""
         )
         cards.append(
-            f'<section class="card" id="model-{key}"><div class="cardtop"><span class="badge">{state}</span><span>{timing}</span></div><h2>{label}</h2>{metrics}{"".join(links) or "<p>音频将在生成并校验后显示。</p>"}{run_details}<label>试听笔记<textarea placeholder="人声、咬字、史诗氛围、旋律与结尾……" data-model="'
+            f'<section class="card" id="model-{key}"><div class="cardtop"><span class="badge">{state}</span><span>{timing}</span></div><h2>{label}</h2>{metrics}{"".join(links) or "<p>音频将在生成并校验后显示。</p>"}{previous_html}{run_details}<label>试听笔记<textarea placeholder="人声、咬字、史诗氛围、旋律与结尾……" data-model="'
             + key
             + '"></textarea></label></section>'
         )

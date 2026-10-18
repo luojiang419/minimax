@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import sys
 import time
 import traceback
@@ -66,7 +67,7 @@ def yue(check, seconds, score_path=None):
     (OUT / f"{stem}-score.abc").write_text(score, encoding="utf-8")
 
 
-def heart(check, seconds):
+def heart(check, seconds, stem="heartmula"):
     sys.path.insert(0, str(ROOT / "third_party/music/heartlib/src"))
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -77,6 +78,15 @@ def heart(check, seconds):
     if check:
         print("HEART_IMPORT_OK", flush=True)
         return
+    settings = {
+        "seed": SONG["seed"],
+        "tags": SONG["heartmula_tags"],
+        "temperature": SONG.get("heartmula_temperature", 1.0),
+        "cfg_scale": 1.5,
+        "codec_steps": SONG.get("heartmula_codec_steps", 10),
+        "generation_dtype": "bfloat16",
+        "codec_dtype": "float32",
+    }
 
     class LocalPipeline(HeartMuLaGenPipeline):
         def _apply_compile(self, model):
@@ -93,6 +103,7 @@ def heart(check, seconds):
             capacity = ((needed + 127) // 128) * 128
             model = self.mula
             model.backbone.max_seq_len = min(model.backbone.max_seq_len, capacity)
+            settings["cache_positions"] = model.backbone.max_seq_len
             print(
                 f"HeartMuLa backbone cache positions: {model.backbone.max_seq_len}",
                 flush=True,
@@ -101,7 +112,12 @@ def heart(check, seconds):
 
         def postprocess(self, model_outputs, save_path):
             frames = model_outputs["frames"].to(self.codec_device)
-            wav = self.codec.detokenize(frames)
+            settings["audio_token_frames"] = int(frames.shape[-1])
+            settings["reached_frame_limit"] = (
+                frames.shape[-1] > int(seconds * 1000) // 80
+            )
+            wav = self.codec.detokenize(frames, num_steps=settings["codec_steps"])
+            settings["waveform_peak_before_pcm"] = float(wav.abs().max().item())
             sf.write(save_path, wav.float().cpu().numpy().T, 48000, subtype="PCM_24")
             self._unload()
 
@@ -117,20 +133,34 @@ def heart(check, seconds):
         pipe(
             {"lyrics": SONG["lyrics"], "tags": SONG["heartmula_tags"]},
             max_audio_length_ms=int(seconds * 1000),
-            save_path=str(OUT / "heartmula.wav"),
+            save_path=str(OUT / f"{stem}.wav"),
             topk=50,
-            temperature=1.0,
+            temperature=settings["temperature"],
             cfg_scale=1.5,
         )
+    (OUT / f"{stem}-settings.json").write_text(
+        json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return settings
 
 
 def main():
+    global SONG
     parser = argparse.ArgumentParser()
     parser.add_argument("model", choices=["yue2", "heartmula"])
     parser.add_argument("--check-imports", action="store_true")
     parser.add_argument("--seconds", type=float, default=180)
     parser.add_argument("--score", help="YuE2 沿用已有 ABC 谱面，跳过再次作曲")
+    parser.add_argument("--song", type=Path, help="指定歌曲输入JSON")
+    parser.add_argument("--name", help="指定独立输出名称，保留此前结果")
     args = parser.parse_args()
+    if args.name and (
+        not re.fullmatch(r"[a-zA-Z0-9_-]+", args.name)
+        or not args.name.startswith(args.model)
+    ):
+        parser.error("输出名称必须以模型名开头，且仅含字母、数字、下划线与连字符")
+    if args.song:
+        SONG = json.loads(args.song.read_text(encoding="utf-8"))
     # ComfyUI 内部有自己的参数解析器，不向它传入本脚本的参数。
     sys.argv = [sys.argv[0]]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -144,7 +174,11 @@ def main():
         "requested_seconds": args.seconds,
         "started_epoch": time.time(),
     }
-    stem = "yue2-full" if args.model == "yue2" and args.score else args.model
+    stem = args.name or (
+        "yue2-full" if args.model == "yue2" and args.score else args.model
+    )
+    if args.model == "yue2" and args.name:
+        parser.error("自定义输出名称目前用于HeartMuLa重跑")
     status = OUT / f"{stem}-result.json"
     if not args.check_imports:
         status.write_text(json.dumps(result, indent=2), encoding="utf-8")
@@ -163,7 +197,22 @@ def main():
         if args.model == "yue2":
             yue(args.check_imports, args.seconds, args.score)
         else:
-            heart(args.check_imports, args.seconds)
+            settings = heart(args.check_imports, args.seconds, stem)
+            if settings:
+                result["generation_settings"] = settings
+                result["configuration"] = (
+                    f"Happy New Year 3B；生成 BF16、解码 FP32；声音合成 {settings['codec_steps']} 步；温度 {settings['temperature']}；CFG 1.5；缓存 {settings['cache_positions']}。"
+                )
+        if not args.check_imports:
+            (OUT / f"{stem}-input.json").write_text(
+                json.dumps(SONG, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        for field in ("variant_label", "timing_note"):
+            if field in SONG:
+                result[field] = SONG[field]
+        previous = SONG.get("previous_audio_file")
+        if previous and (OUT / previous).is_file():
+            result["previous_audio_files"] = [str(OUT / previous)]
         result.update(
             status="success",
             elapsed_seconds=round(time.time() - result["started_epoch"], 2),

@@ -30,6 +30,15 @@ YuE2 先规划的谱面可能长于指定上限。此次谱面为245.68秒，首
 
 完整版本保存为 `yue2-full.wav`，首轮 `yue2.wav` 不覆盖。HeartMuLa 根据本轮输入缩小KV缓存，相关实测与原理见 `避坑指南/HeartMuLa-16GB显存首帧停滞与缓存缩减.md`。
 
+HeartMuLa第二版采用同一歌词、新seed与原声交响配器，温度0.9、FP32声音合成30步；原版保留。重现入口：
+
+```powershell
+.venv\Scripts\python.exe tools\music_benchmark\standalone.py heartmula --seconds 240 --song tools\music_benchmark\song-heartmula-v2.json --name heartmula-v2-full
+.venv\Scripts\python.exe tools\music_benchmark\report.py
+```
+
+`--song`指定独立输入，`--name`指定独立产物名称。最新成功版本作为HeartMuLa主播放器，通过“对比上一版”播放原版；实际精度、步数、缓存与输入保存在相应结果JSON中。重新生成与增加合成步数不等于已证明消除噪声，须以试听比较为准。
+
 ## 依赖与源码恢复
 
 源码取 `sources.json` 对应提交的 GitHub archive，解压到 `third_party/music/<仓库名>`。覆盖层安装：

@@ -79,7 +79,13 @@ def _assistant_visuals(manager, request: dict, manifest: list[dict]) -> dict:
     source = manager.asset(request["source_id"], "video")
     start, end = request["start"], request["end"]
     frames = []
-    for relative in (0, (end - start) / 2, max(0, end - start - .05)):
+    # 三点采样会漏掉片段内的跳跃、遮挡和切镜，导致助手把动作写成静止。
+    # 在优化器的 15 帧预算内覆盖整个所选区间，而非只看首中尾。
+    duration = end - start
+    count = min(15, max(3, math.ceil(duration * 2) + 1))
+    last = max(0, duration - .05)
+    for index in range(count):
+        relative = round(last * index / (count - 1), 6)
         command = [find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg", "-v", "error", "-ss", str(start + relative),
                    "-i", str(manager.folder(source["id"]) / source["file"]), "-frames:v", "1",
                    "-vf", "scale=768:768:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"]

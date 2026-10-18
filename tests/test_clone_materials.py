@@ -1,6 +1,7 @@
 """统一素材无分类、可选助手、原文保留及实际 H3 提交边界。"""
 
 import copy
+import itertools
 import json
 import shutil
 import threading
@@ -315,5 +316,19 @@ def test_assistant_decodes_actual_images_and_only_selected_video_interval(materi
     shutil.copyfile(sample, manager.folder(source['id']) / source['file'])
     visuals = _assistant_visuals(manager, request, validate_material_request(manager, request))
     assert [image['tag'] for image in visuals['images']] == ['<Picture 1>', '<Picture 2>']
-    assert [frame['timeSeconds'] for frame in visuals['videoFrames']] == [0, 2, 3.95]
+    times = [frame['timeSeconds'] for frame in visuals['videoFrames']]
+    assert times[0] == 0 and times[-1] == 3.95
+    assert max(b - a for a, b in itertools.pairwise(times)) <= .5
     assert all(frame['dataUrl'].startswith('data:image/jpeg;base64,') for frame in visuals['videoFrames'])
+
+
+def test_assistant_covers_midclip_action_within_visual_budget(material_case):
+    manager, request = material_case
+    request.update(start=10, end=40)
+    manifest = [{'kind': 'Video'}]
+    with patch('app.clone_materials.subprocess.run', return_value=Mock(stdout=b'jpeg')) as decode:
+        frames = _assistant_visuals(manager, request, manifest)['videoFrames']
+    assert len(frames) == 15
+    assert frames[0]['timeSeconds'] == 0
+    assert frames[-1]['timeSeconds'] == 29.95
+    assert all(10 <= float(call.args[0][4]) < 40 for call in decode.call_args_list)

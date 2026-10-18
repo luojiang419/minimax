@@ -36,6 +36,9 @@ class _DataBlob(ctypes.Structure):
 def _decrypt_assistant_key(encrypted: str) -> str:
     if not encrypted:
         return ""
+    if encrypted.startswith('node:v1:'):
+        from .assistant_secrets import open_node_key
+        return open_node_key(encrypted, ROOT)
     if os.name != "nt":
         raise RuntimeError("AI 助手 API Key 只能由保存它的 Windows 账户解密")
     try:

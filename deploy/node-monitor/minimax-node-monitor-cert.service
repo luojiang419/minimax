@@ -1,0 +1,6 @@
+[Unit]
+Description=Reload node monitor TLS credentials
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl try-restart minimax-node-monitor.service

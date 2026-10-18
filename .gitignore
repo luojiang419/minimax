@@ -19,6 +19,9 @@ config/platform-cloud-session.json
 config/platform-cloud-login.json
 config/workbench-web-cache-version.txt
 config/assistant-providers.json
+config/assistant-node.key
+config/node-reporter.json
+config/node-monitor.json
 data/cloud-service-objects/
 *.sqlite3
 *.sqlite3-*
@@ -61,6 +64,8 @@ backup/**/*.aab
 !.env.example
 /服务器.md
 /DOC/KEY.txt
+/DOC/ssh.txt
+/DOC/魔塔.txt
 /DOC/腾讯服务器/
 /DOC/后端/
 *.pem

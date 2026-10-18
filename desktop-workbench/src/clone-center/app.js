@@ -4,6 +4,11 @@ import { requestGenerationService } from '../generation-service.js';
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences } from './references.js';
 
+// HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
+// 同时供素材标识、云端消息及 generation-service 的服务检查使用。
+if (!crypto.randomUUID) crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,
+  value => (Number(value) ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> Number(value)/4).toString(16));
+
 const $ = (id) => document.getElementById(id);
 const resolutionControls = bindResolutionSelectors($('resolution'), $('resolutionAspect'), $('resolutionSize'));
 const cloneMobileViewButtons = document.querySelectorAll("[data-clone-mobile-target]");

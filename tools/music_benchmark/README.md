@@ -1,0 +1,40 @@
+# 中文史诗歌曲模型试听
+
+统一歌词与氛围在 `song.json`。模型来自魔搭公开仓库；下载后校验仓库公布的 SHA-256，完整文件与续传片段分开。源码版本见 `sources.json`，源码保存在本机 `third_party/music/`，依赖覆盖层位于 `runtime/music-python/`，不替换共享环境中的 PyTorch、Transformers 或 ComfyUI。
+
+## 运行
+
+在 `G:/app/minimax` 使用 `.venv/Scripts/python.exe`：
+
+```powershell
+.venv\Scripts\python.exe tools\music_benchmark\prepare.py
+.venv\Scripts\python.exe tools\music_benchmark\comfy_run.py ace --seconds 180
+.venv\Scripts\python.exe tools\music_benchmark\comfy_run.py minimax --seconds 180
+.venv\Scripts\python.exe tools\music_benchmark\standalone.py yue2 --seconds 300
+.venv\Scripts\python.exe tools\music_benchmark\standalone.py heartmula --seconds 180
+.venv\Scripts\python.exe tools\music_benchmark\report.py
+```
+
+单卡串行执行生成。下载可以与生成同时运行。每次生成前检查 8188 队列，空闲时卸载缓存模型，不关闭共享 ComfyUI。独立推理期间不要从其他页面向同一 GPU 提交任务。
+
+`outputs/music-benchmark/` 保存音频、API 工作流、历史、实际设置、结果 JSON 与试听页。技术检查包括完整解码、时长、采样率、声道、峰值、RMS 和非静音；它们不代表主观音乐质量或歌词准确率。不同模型采用统一内容与音乐目标，各模型使用适配其能力的参数。
+
+YuE2 先规划的谱面可能长于指定上限。此次谱面为245.68秒，首轮180秒样本保留；完整版本采用以下命令复用原谱面，避免重新作曲：
+
+```powershell
+.venv\Scripts\python.exe tools\music_benchmark\standalone.py yue2 --seconds 300 --score outputs\music-benchmark\yue2-score.abc
+```
+
+完整版本保存为 `yue2-full.wav`，首轮 `yue2.wav` 不覆盖。HeartMuLa 根据本轮输入缩小KV缓存，相关实测与原理见 `避坑指南/HeartMuLa-16GB显存首帧停滞与缓存缩减.md`。
+
+## 依赖与源码恢复
+
+源码取 `sources.json` 对应提交的 GitHub archive，解压到 `third_party/music/<仓库名>`。覆盖层安装：
+
+```powershell
+.venv\Scripts\python.exe -m pip install --target runtime\music-python --no-deps -r tools\music_benchmark\requirements-overlay.txt --index-url https://mirrors.aliyun.com/pypi/simple
+```
+
+此覆盖层依赖本项目现有 PyTorch/CUDA 和通用包，并非可独立复制的完整 Python 环境。HeartMuLa 使用 eager 推理与 SoundFile 保存 PCM WAV，避免首次试听依赖 Windows Triton 编译链和额外音频编码器。
+
+YuE2 权重适用其模型许可证；MiniMax Music 3 适用 Community License；ACE-Step、HeartMuLa 的源码和权重授权分别以各官方仓库为准。此次交付用于本机试听对比，没有发布模型或上传生成音频。

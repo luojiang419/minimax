@@ -32,6 +32,8 @@ data/cloud-service-objects/
 # Large local dependencies and models
 vendor/
 models/
+/runtime/music-python/
+/third_party/music/
 runtime/clone-depth/
 runtime/clone-depth-downloads/
 runtime/clone-depth-install.lock

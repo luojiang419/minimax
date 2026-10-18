@@ -51,6 +51,7 @@ const SETTINGS_GROUP_PANES = {
   diagnostics: ['about'],
 };
 function showSettingsGroup(group, target) {
+  if (root.dataset.publicEdition === 'video-clone' && group === 'qwen-api') return;
   const panes = SETTINGS_GROUP_PANES[group];
   if (!panes) return;
   qsa('[data-setting]').forEach(button => {
@@ -85,6 +86,8 @@ function bindSettingsSearch() {
     if (!query) { results.hidden = true; return; }
     const matches = rows.filter(row => {
       if (row.hidden || row.closest('.settings-mode-only[hidden]')) return false;
+      if (row.closest('[data-browser-unavailable]')) return false;
+      if (root.dataset.publicEdition === 'video-clone' && row.closest('[data-setting-pane="qwen-api"]')) return false;
       return row.textContent.toLocaleLowerCase().includes(query);
     }).slice(0, 12);
     if (!matches.length) {

@@ -206,6 +206,8 @@ def test_server_settings_save_reload_and_assistant_edit_without_key_echo(studio)
 
 def test_public_owner_unlocks_full_settings_and_can_log_out(studio):
     page,base,data,errors,dialogs=install(studio,public=True)
+    qwen_requests=[]
+    page.on('request',lambda request:qwen_requests.append(request.url) if '/api/qwen/' in request.url else None)
     public_script=Path(__file__).resolve().parents[1]/'web/public-release.js'
     if public_script.exists():
         page.add_script_tag(url=base+'/assets/public-release.js',type='module')
@@ -224,6 +226,9 @@ def test_public_owner_unlocks_full_settings_and_can_log_out(studio):
         expect(page.locator('.public-onboarding')).to_be_attached()
     expect(page.locator('.page[data-page="settings"]')).to_be_visible()
     expect(page.locator('[data-setting="qwen-api"]')).to_be_hidden()
+    page.locator('.settings-search').fill('旧项目位置')
+    expect(page.locator('.settings-search-results')).to_contain_text('没有找到设置项')
+    page.locator('.settings-search').fill('')
     expect(page.locator('.performance-default-steps')).to_be_visible()
     page.locator('.performance-default-steps').select_option('16')
     page.wait_for_function('document.querySelector(".performance-settings-state").textContent.includes("已保存")')
@@ -234,6 +239,7 @@ def test_public_owner_unlocks_full_settings_and_can_log_out(studio):
     expect(page.locator('.public-settings-entry')).to_have_text('实例设置')
     assert not errors,errors
     assert not dialogs,dialogs
+    assert not qwen_requests,qwen_requests
 
 
 def test_image_library_pagination_download_and_reedit(studio):

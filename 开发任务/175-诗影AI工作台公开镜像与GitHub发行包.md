@@ -2,12 +2,12 @@
 
 # 诗影 AI 工作台公开镜像与 GitHub 发行包
 
-状态：用户最新明确“先不上传了，把问题修复好就可以”，本轮停止系统镜像保存、共享导入和AutoDL上架，不再要求切换账号。公开版稳定服务正常，已移除生成维护限制；GitHub此前已PUBLIC，main64817a5。
-下一步：本轮现有修复已部署验收；178新增前端需求由“恢复云服务器设置页”聊天继续完成验收、有限静态部署和交付，无需等待镜像冻结。保持API/Comfy运行，不做保存镜像前的停机/管理码清理。
-TODO：175无剩余修复操作；178继续其独立需求。平台镜像/上架按用户要求暂缓，后续明确恢复发布时再保存新镜像。
-最近验证：公版 ready=true、assistantConfigured=false、队列空；4 秒 608×352/8 步真实 Ref2VA 克隆完成，96 帧可解码，实际 assistant/deepseek-flash。完整设置在真公网 owner 解锁、保存/刷新/退出及6分类均通过；新增 owner/脱敏/保留其他助手等单测9 passed，Ruff通过。最新上传资源9b0157b已由授权聊天有限同步。
+状态：原节点完整自用模式已恢复，图片入口/模型/后端及178完整交互均已上线；文生图、参考编辑、透明PNG真实生成完成。平台上传/上架仍暂停。
+下一步：本轮已完成，无剩余部署操作。后续恢复发布时必须重新制作/脱敏公开镜像，不能把当前含个人Key和图片功能的自用节点直接共享。
+TODO：无。本轮保留原用户任务和生成结果，未覆盖178的新静态功能。
+最近验证：图片接口ready=true、missing=[]，实际Qwen BF16；512×512/4步文生图29.95秒，参考编辑+透明PNG26.50秒，RGBA Alpha0–255；同源图片API200、恶意Origin403。37项图片/鉴权/API/监控测试通过，完整界面真实查看结果和耗时。原Flash Key恢复并真实连接OK，原412ee7fa视频结果保留，Comfy15472未重启。
 Branch/Commit：feat/node-monitor-and-clone-parity；公版模块770e174，177基线7a4cb92。GitHub luojiang419/shiying-ai-workbench 已PUBLIC，main64817a5，已推送；待178最终更新，不将临时源码包当正式镜像。主仓库未重复push。
-阻塞：修复本身无账号阻塞。平台发布已由用户取消，不再等待登录；实际新系统镜像未保存/上传，未提交审核。当前ready=true、无任务、个人助手Key为空（公开版转换后的预期状态），生成维护503已解除；使用者需在/setup/配置自己的Key。
+阻塞：无。API已切回app.server（PID29633），无维护限制，完整图片功能正常。依照会话此前明确授权把Flash Key持久化到原节点，本次切回自用后仅恢复原助手配置与配对密钥；不恢复私人监控、不向其他服务器或Git传输凭据。
 
 ## 范围与授权
 
@@ -46,3 +46,13 @@ Branch/Commit：feat/node-monitor-and-clone-parity；公版模块770e174，177�
 - 修复公开版watchdog错误探测已关闭图片API导致无法判断空闲：按edition选择任务接口，新增clone任务检查；4项单测通过。已仅重启gpu-runtime-watchdog；真实Linux空闲探测返回true。专属public-release.js和clone帮助文案已同步web/public-web并更新清单。
 - 公网repair-online-check.json：ready=true、同源POST进入管理码校验401、恶意Origin403，不提交GPU任务。之后用户自行提交412ee7fa-7519-4bd1-90eb-b80aea9f9a56视频（10秒20步），正在运行；保护任务/素材，取消一切测试清理及API/Comfy重启。
 - 本轮修复提交7f89aa7，未再push；现有公版模块770e174，独立GitHub稳定源码64817a5为暂停发布前已公开状态。已明确交接178聊天自行完成已授权有限静态部署，不再等本聊天镜像冻结；保留专属公开页面，不开放图片模型，不中断正在运行的用户任务。最终页面证据outputs/public-release/service-repaired.jpg。
+
+## 恢复完整自用版（用户追加图片功能恢复）
+
+- 用户停止公开发布后明确要求恢复图片创作。178最终功能b6748d4、相邻依赖2feb90f、验收文档10c6420已完成；本轮同步其完整web/image-studio目录10个文件到web/public-web，保留视频/克隆裁切和后台队列新功能，没有使用旧公版包覆盖。
+- 公共挂载中的图片权重仍在，仅本机链接此前被公版清理。已恢复5个图片资产（BF16/INT8模型、8B双档、VAE）及4个BiRefNet资产，SHA256全部验证；deployment/models.json共15资产，启动会持续校验，未复制多GB权重到系统盘。
+- deployment/run_service.py改为按config/public-release.json选择app.public_server/app.server。云端公开标记改名public-release.disabled.json，完整模式重启持久保留；入口HTML移除公开范围脚本并保留诗影品牌。只在队列空时停API/监控，Comfy始终PID15472，恢复后API29633、监控正常。
+- 保留Linux原image_studio.py适配，仅增加178的image_started_at和elapsed_seconds两行。恢复助手仅将备份中的assistant-providers.json和assistant-node.key在内存解密后发送回原节点，权限0600，无本地明文，无Git提交；真实deepseek-flash连接返回OK。
+- 文生图任务9ccf7415beaa44d1b66d5440f203fe7f，512×512、4步、seed17520261018，completed，耗时29.947秒，PNG148092字节，实际非空画面；参考编辑+透明任务5cd4e91a637f4e97a871218dbd26885d，completed，耗时26.499秒，RGBA、Alpha最小0最大255。两张验收图保留供用户查看。
+- 证据：outputs/public-release/image-restoration-verification.json、full-studio-restored.json、image-studio-restored.jpg；原412ee7fa视频done有output，未清理用户素材。37项pytest通过。公网图片页无缺失模型，导航、结果预览、耗时、继续编辑/视频参考入口均实际打开检查。
+- 当前自用恢复不更新GitHub公开仓库、不上传/共享系统镜像、不更新魔塔。后续若恢复镜像发布，需重新明确是否发布完整自用版或脱敏视频公版并检查模型许可。

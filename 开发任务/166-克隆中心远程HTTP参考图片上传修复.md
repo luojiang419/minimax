@@ -2,13 +2,13 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：按追加要求接入云端预计剩余时间，0.4.137 开发中。此前已完成：0.4.136 已补强当前登录用户隔离并发布魔塔，完整回下载、公开更新清单和构建凭据校验通过；之前的素材、转码、预览错误、任务恢复与自动归档修复继续保留。
-下一步：客户升级 0.4.136；账号云自动恢复本用户任务，个人 Key 只同步本机归属明确的回执，不导入公司级未知历史。
-TODO：官方 ETA 字段核对；账号 API/worker 持久透传；客户端/克隆预计时间；验证/部署/0.4.137 发布。
-最近验证：Node 56 passed、浏览器组合 11 passed 及增强双账号预览清除 1 passed、后台/上游 23 passed/2 subtests、Rust 66 passed/5 ignored、发布依赖 70 passed；真实用户界面流程通过。未修改的运营异常任务核对超时单独留有记录。
-Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `f84c8d8`，此前 `12d59ea`（预览错误）、`30528a5`（持久化/中文）、`2dc7681`（容量/转码）、`db4b49a`（worker 终态）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录并行任务。
+状态：云端 ETA 实现、生产 API/worker 部署、验证及 0.4.137 安装包构建均完成；魔塔上传被原有登录会话过期阻断，0.4.137 尚未发布，公开 latest 仍 0.4.136。
+下一步：用户在本机重新登录魔塔 CLI 后，仅重新执行标准发布脚本并公开回下载验证；不要重复部署后端/迁移或创建付费任务。
+TODO：魔塔 CLI 重新登录；标准发布 0.4.137、公开下载验证、更新交付记录。其他实现/部署/验证/构建已完成。
+最近验证：Node 62 passed、浏览器组合 9 passed、后台本机 25 passed/2 subtests、新镜像隔离 25 unittest 通过、发布依赖 70 passed；公网 health 200/CA 验证、数据库加密备份回解、构建凭据均通过。
+Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `999054f`（云端 ETA），此前 `f84c8d8`（账号隔离）、`12d59ea`（预览错误）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录并行任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
-阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务、不覆盖安装本机程序。
+阻塞：魔塔 CLI 的 m_session_id 于 2026-10-18 12:11:09（Asia/Shanghai）到期；SDK 报 No credentials found。缓存只有 Git 令牌，不能用于 SDK 重新登录（400）；浏览器也未登录。已通过异步问题请用户本机重新登录，无需在聊天提供 Token。
 
 ## 目标与验收
 
@@ -156,3 +156,12 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 生产 API/worker 已部署：先核对 app/db/worker/upstream 与 Git 基线逐文件一致，保存源码、旧镜像标签及数据库备份，本机快照 DPAPI 加密并回解/哈希/表结构验证；新镜像隔离测试后应用附加列迁移。在独立容器持表 SHARE 锁、确认 submitting=0 后更新 worker，不打断付费 POST；随后滚动更新 API。没有取消或重发任何真实任务。
 - 生产备份 `/www/APP/QWEN2.1/rollback/cloud-eta-20261018T040902Z`；证据 `.tmp/cloud-eta-166-20261018T040902Z/`（isolated-tests、migration、production-verification、final-verification、before、加密数据库），部署日志 `.tmp/cloud-eta-deploy.log`。公网 HTTPS health 200，使用应用 CA 正常校验证书；real/real。当前没有已保存估计值的真实任务，未为验证创建付费生成；API 字段及 worker 本机/隔离往返均已验证。
 - 并行镜像 168 后续启用前应同步本轮四个云服务文件并应用 ETA 可选列，不能只复用早期 worker 终态补丁。客户端为 0.4.137，标准构建中；先前已发布版本不覆盖。
+
+
+### 0.4.137 构建及发布认证阻塞
+
+- 标准构建成功，Rust release 2m10s；安装包 ProductVersion/清单 0.4.137，6,206,851 字节，SHA-256 `becafcf55f3f15c8e7cdc1f190773001b580192daff02d59251bfde739571714`。构建凭据最终复核通过。日志 `.tmp/workbench-build-0.4.137-cloud-eta.log`。
+- 标准发布脚本已通过完整依赖/公开模型校验，但安装包上传在 SDK 认证阶段报 `No credentials found`，尚未上传 0.4.137、未改 latest。日志 `.tmp/workbench-publish-0.4.137-cloud-eta.log`。不要把本地 latest.json 或构建成功当成已公开发布。
+- 验证本机原有 m_session_id 于 2026-10-18 12:11:09+08:00 到期；缓存 GitAccessToken 存在，但向官方 SDK 登录接口刷新返回 400（未输出 Token）；无 MODELSCOPE_API_TOKEN。临时浏览器检查同样未登录，已关闭检查页。元数据证据 `.tmp/cloud-eta-modelscope-auth-status.json`。
+- 已请用户在本机执行 `modelscope login --token <SDK Token> --endpoint https://modelscope.cn`，不需要把 Token 发到聊天。恢复后执行 `pwsh -NoProfile -File scripts/installer/publish_modelscope_update.ps1 -OutputPath release/workbench-upgrade-0.4.137`，然后 `python .tmp/verify-workbench-0.4.137.py`。API 和 worker 已成功部署，无须重跑 `.tmp/deploy_cloud_eta_166.py`。
+- 本地安装包：`release/workbench-upgrade-0.4.137/MiniMax-H3-Workbench-Setup-0.4.137.exe`；截图 `outputs/cloud-eta/platform_h3.png`、`platform_h3-clone.png`。源代码实现已提交 `999054f`，未推送 GitHub。

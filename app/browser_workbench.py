@@ -44,6 +44,7 @@ def panel_settings() -> dict:
 
 def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> None:
     router = APIRouter()
+    public_edition = read_json(root / 'config/public-release.json', {}).get('edition') == 'video-clone'
 
     @router.get('/api/workbench/bootstrap')
     def bootstrap(request: Request, response: Response):
@@ -55,6 +56,8 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             can_manage = True
         except HTTPException:
             can_manage = False
+        if public_edition:
+            can_manage = False
         providers = []
         if can_manage:
             providers = browser_settings.public_providers()
@@ -65,6 +68,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         version = read_json(root / 'web/studio/version.json', {'version':'0.4.131'}).get('version','0.4.131')
         upscale = load_upscale_settings(root)
         return {'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
+                **({'publicRelease':{'enabled':True}} if public_edition else {}),
                 'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model']}}
 
     @router.post('/api/workbench/command/{command}')
@@ -75,6 +79,10 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             if command == 'optimize_server_prompt':
                 return optimize_preferred_prompt(args.get('request',{}))
             check_management_request(request)
+            if public_edition:
+                from .public_settings import is_owner
+                if not is_owner(request, root):
+                    raise HTTPException(401, '请先使用实例管理码解锁设置')
             result = browser_settings.execute(command, args, root)
             return panel_settings() if command in browser_settings.SETTING_COMMANDS else result
         except KeyError as error:
@@ -85,6 +93,10 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
     @router.get('/api/workbench/log',response_class=PlainTextResponse)
     def service_log(request: Request):
         check_management_request(request)
+        if public_edition:
+            from .public_settings import is_owner
+            if not is_owner(request, root):
+                raise HTTPException(401, '请先使用实例管理码解锁设置')
         paths = [path for path in config.LOG_DIR.glob('*.log') if path.is_file()]
         if not paths:
             return '暂无服务日志'
@@ -131,3 +143,6 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             raise HTTPException(400,str(error)) from error
 
     app.include_router(router)
+    if public_edition:
+        from .public_settings import install_routes as install_public_settings
+        install_public_settings(app, root=root)

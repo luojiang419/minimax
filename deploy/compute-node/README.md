@@ -19,3 +19,5 @@
 已有节点启用 Web 设置时，须先将当前有效 `MINIMAX_ACCELERATION_MODE`、`MINIMAX_NSFW_ENABLED`、`MINIMAX_NSFW_PROFILE` 保存到 `config/control-panel-settings.json`，再移除 `deployment/node-env.json` 中对应强制覆盖项，保留其他运行环境变量。服务端每次提交读取设置，新任务生效，进行中的任务不修改。
 
 `deployment/gpu_runtime.py` 的 `comfy_args()` 原来写死 2GB，须应用同目录的 `web-settings-runtime.patch`，让 ComfyUI 下次启动读取显存预留；本次变更不要求立即重启 ComfyUI。制作新镜像须保存上述文件与配置迁移结果。
+
+公开版存在 `config/public-release.json` 时自动挂载 `app/public_settings.py`。用户通过“实例设置”输入当前实例管理码，取得 8 小时 HttpOnly 会话后解锁全部服务器设置，退出或管理码轮换即失效。浏览器改用 `/api/public-settings` 管理路径，保持 `public_server` 对旧命令路径的限制；`web/public-settings.js` 必须同时进入 `public-web`，公开版 Qwen 设置继续隐藏。

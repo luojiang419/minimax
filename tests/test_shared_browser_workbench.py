@@ -14,7 +14,7 @@ OUT=Path(__file__).resolve().parents[1]/'outputs/shared-browser-workbench'
 SPEC='0.2MP 16:9 - 608x352'
 
 
-def install(studio,*,admin=True,compatibility=False):
+def install(studio,*,admin=True,compatibility=False,public=False):
     page,base,_,errors=studio
     page.emulate_media(reduced_motion='reduce')
     items=[{'id':f'{index:032x}','filename':f'{index:032x}.png' if index%2==0 else f'clip-{index}.mp4',
@@ -22,7 +22,7 @@ def install(studio,*,admin=True,compatibility=False):
             'width':800,'height':600,'resolution':'800x600','prompt':f'原任务描述 {index}',
             'steps':12,'seed':0,'created_at':index,'duration':5,'job_id':'original-job'} for index in range(230)]
     data={'items':items,'submitted':[],'commands':[],'settings':dict(DEFAULTS,acceleration_mode='standard'),
-          'jobs':[],'providers':[],'requests':[]}
+          'jobs':[],'providers':[],'requests':[],'owner':False}
     dialogs=[]
     page.on('dialog',lambda dialog:(dialogs.append(dialog.message),dialog.dismiss()))
 
@@ -31,10 +31,24 @@ def install(studio,*,admin=True,compatibility=False):
         if path=='/api/workbench/bootstrap':
             if compatibility:
                 return route.fulfill(status=404,json={'detail':'Not Found'})
-            return route.fulfill(json={'canManage':admin,'settings':data['settings'],'providers':data['providers'],'version':'0.4.131'})
+            return route.fulfill(json={'canManage':admin and not public,'settings':data['settings'],'providers':data['providers'],'version':'0.4.131',
+                                       **({'publicRelease':{'enabled':True}} if public else {})})
+        if path=='/api/public-settings/bootstrap':
+            return route.fulfill(json={'canManage':data['owner'],'publicOwner':data['owner'],
+                                       'managementPath':'/api/public-settings','settings':data['settings'],'providers':data['providers']})
+        if path=='/api/public-settings/login':
+            if route.request.post_data_json.get('code')!='fixture-owner-code':
+                return route.fulfill(status=401,json={'detail':'实例管理码不正确'})
+            data['owner']=True
+            return route.fulfill(json={'authenticated':True})
+        if path=='/api/public-settings/logout':
+            data['owner']=False
+            return route.fulfill(json={'authenticated':False})
+        if path=='/api/public-release':
+            return route.fulfill(json={'brand':'诗影 AI 工作台','assistantConfigured':False})
         if path=='/api/prompt-optimizer/status':
             return route.fulfill(json={'enabled':False})
-        if path.startswith('/api/workbench/command/'):
+        if path.startswith(('/api/workbench/command/','/api/public-settings/command/')):
             name=path.split('/')[-1];args=route.request.post_data_json
             data['commands'].append((name,args))
             if name=='get_upscale_settings':
@@ -186,6 +200,38 @@ def test_server_settings_save_reload_and_assistant_edit_without_key_echo(studio)
     page.locator('.delete-provider').click()
     expect(page.locator('.provider-choice-card')).to_have_count(0)
     assert not any(name in ('unprotect_assistant_key','protect_assistant_key') for name,_ in data['commands'])
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+def test_public_owner_unlocks_full_settings_and_can_log_out(studio):
+    page,base,data,errors,dialogs=install(studio,public=True)
+    public_script=Path(__file__).resolve().parents[1]/'web/public-release.js'
+    if public_script.exists():
+        page.add_script_tag(url=base+'/assets/public-release.js',type='module')
+        expect(page.locator('.public-onboarding')).to_be_visible()
+    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
+    page.locator('.public-settings-entry').click()
+    expect(page.locator('.owner-settings-dialog')).to_be_visible()
+    page.locator('.owner-settings-dialog input').fill('incorrect')
+    page.locator('.owner-settings-dialog [type="submit"]').click()
+    expect(page.locator('.owner-settings-status')).to_contain_text('不正确')
+    page.locator('.owner-settings-dialog input').fill('fixture-owner-code')
+    page.locator('.owner-settings-dialog [type="submit"]').click()
+    expect(page.locator('.page[data-page="settings"]')).to_be_visible()
+    if public_script.exists():
+        page.add_script_tag(url=base+'/assets/public-release.js',type='module')
+        expect(page.locator('.public-onboarding')).to_be_attached()
+    expect(page.locator('.page[data-page="settings"]')).to_be_visible()
+    expect(page.locator('[data-setting="qwen-api"]')).to_be_hidden()
+    expect(page.locator('.performance-default-steps')).to_be_visible()
+    page.locator('.performance-default-steps').select_option('16')
+    page.wait_for_function('document.querySelector(".performance-settings-state").textContent.includes("已保存")')
+    assert data['settings']['default_steps']==16
+    assert 'fixture-owner-code' not in page.evaluate('JSON.stringify(localStorage)')
+    page.locator('.public-settings-entry').click()
+    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
+    expect(page.locator('.public-settings-entry')).to_have_text('实例设置')
     assert not errors,errors
     assert not dialogs,dialogs
 

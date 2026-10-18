@@ -9,7 +9,7 @@ async function request(path, options = {}) {
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `请求失败 (${response.status})`);
   return data;
 }
-const command = (name,args={}) => request(`/api/workbench/command/${encodeURIComponent(name)}`,{method:'POST',body:JSON.stringify(args)});
+const command = (name,args={}) => request(`${name === 'optimize_server_prompt' ? '/api/workbench' : boot.managementPath || '/api/workbench'}/command/${encodeURIComponent(name)}`,{method:'POST',body:JSON.stringify(args)});
 const listeners = new Map();
 let boot;
 const preferences = {reduce_motion:false,f11_fullscreen_enabled:true};
@@ -98,7 +98,7 @@ async function invoke(name,args={}) {
   if (name === 'open_work_video_path') { window.open(fileUrl(args.sourceFilename),'_blank','noopener'); return; }
   if (name === 'open_workbench') { openPage('workbench'); return; }
   if (name === 'open_generated_directory' || name === 'open_data_directory') { openPage('works'); return; }
-  if (name === 'open_service_log') { window.open('/api/workbench/log','_blank','noopener'); return; }
+  if (name === 'open_service_log') { window.open((boot.managementPath || '/api/workbench')+'/log','_blank','noopener'); return; }
   if (name === 'open_canvas') { window.open('/docs','_blank','noopener'); return; }
   if (name === 'copyable_addresses') return [origin];
   if (name === 'free_backend_cache') return request('/api/comfy/free',{method:'POST',body:'{}'});
@@ -180,6 +180,12 @@ try {
     if (!response.ok) throw new Error(data.detail || `连接失败 (${response.status})`);
     boot=data;
   }
+  if (boot.publicRelease?.enabled) {
+    const management=await request('/api/public-settings/bootstrap');
+    boot={...boot,...management};
+    const {installPublicSettings}=await import('/assets/public-settings.js?v=20261018-web-settings');
+    installPublicSettings(root,boot);
+  }
   try { Object.assign(preferences,JSON.parse(localStorage.getItem('minimax-browser-preferences')||'{}')); } catch { /* 忽略损坏的浏览器偏好。 */ }
   // 每次打开以服务端配置为准，避免首次访问的空浏览器覆盖已有助手配置。
   localStorage.setItem('minimax-assistant-providers',JSON.stringify(boot.providers));
@@ -195,6 +201,7 @@ try {
   }
   await import('/assets/studio/demo-runtime.js?v=20261018-web-settings');
   browserControls();
+  if (boot.openSettings) openPage('settings');
   const observer=new MutationObserver(() => {
     // 共享逻辑会按当前服务状态更新 disabled；再次约束浏览器不具备的能力。
     observer.disconnect();browserControls();observer.observe(root,{subtree:true,attributes:true,attributeFilter:['disabled','class']});

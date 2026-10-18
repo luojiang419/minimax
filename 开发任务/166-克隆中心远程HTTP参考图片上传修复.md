@@ -2,13 +2,13 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：云端 ETA 实现、生产 API/worker 部署、验证及 0.4.137 安装包构建均完成；魔塔上传被原有登录会话过期阻断，0.4.137 尚未发布，公开 latest 仍 0.4.136。
-下一步：用户在本机重新登录魔塔 CLI 后，仅重新执行标准发布脚本并公开回下载验证；不要重复部署后端/迁移或创建付费任务。
-TODO：魔塔 CLI 重新登录；标准发布 0.4.137、公开下载验证、更新交付记录。其他实现/部署/验证/构建已完成。
+状态：全部完成。云端 ETA 已部署生产 API/worker，0.4.137 已发布魔塔并切换自动更新入口；匿名完整回下载、公开清单、构建凭据及线上 API 镜像/HTTPS 健康检查均通过。
+下一步：客户通过自动更新或魔塔安装包升级到 0.4.137，使用平台预计剩余时间；其他素材/任务恢复/账号隔离功能一并保留。
+TODO：无，认证恢复、标准发布和全部交付验证已完成；不需要重复部署云端或创建付费测试任务。
 最近验证：Node 62 passed、浏览器组合 9 passed、后台本机 25 passed/2 subtests、新镜像隔离 25 unittest 通过、发布依赖 70 passed；公网 health 200/CA 验证、数据库加密备份回解、构建凭据均通过。
 Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `999054f`（云端 ETA），此前 `f84c8d8`（账号隔离）、`12d59ea`（预览错误）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录并行任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
-阻塞：魔塔 CLI 的 m_session_id 于 2026-10-18 12:11:09（Asia/Shanghai）到期；SDK 报 No credentials found。缓存只有 Git 令牌，不能用于 SDK 重新登录（400）；浏览器也未登录。已通过异步问题请用户本机重新登录，无需在聊天提供 Token。
+阻塞：无。用户提供既有 SDK 密钥文件后，已在内存中读取并向官方登录，核对目标账号；没有输出密钥、复制密钥文件或将其提交 Git。
 
 ## 目标与验收
 
@@ -165,3 +165,13 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 验证本机原有 m_session_id 于 2026-10-18 12:11:09+08:00 到期；缓存 GitAccessToken 存在，但向官方 SDK 登录接口刷新返回 400（未输出 Token）；无 MODELSCOPE_API_TOKEN。临时浏览器检查同样未登录，已关闭检查页。元数据证据 `.tmp/cloud-eta-modelscope-auth-status.json`。
 - 已请用户在本机执行 `modelscope login --token <SDK Token> --endpoint https://modelscope.cn`，不需要把 Token 发到聊天。恢复后执行 `pwsh -NoProfile -File scripts/installer/publish_modelscope_update.ps1 -OutputPath release/workbench-upgrade-0.4.137`，然后 `python .tmp/verify-workbench-0.4.137.py`。API 和 worker 已成功部署，无须重跑 `.tmp/deploy_cloud_eta_166.py`。
 - 本地安装包：`release/workbench-upgrade-0.4.137/MiniMax-H3-Workbench-Setup-0.4.137.exe`；截图 `outputs/cloud-eta/platform_h3.png`、`platform_h3-clone.png`。源代码实现已提交 `999054f`，未推送 GitHub。
+
+
+### 0.4.137 认证恢复及最终发布完成
+
+- 用户明确指定 `DOC/魔塔.txt` 后，从原工作区该文件读取唯一 SDK Token，仅在内存使用；向官方 `https://modelscope.cn` 登录成功，仓库账号匹配 `jiangjiang419`。未将密钥打印到工具输出、写入临时脚本、复制到开发工作区或提交 Git。
+- 再次确认公开 latest=0.4.136，使用标准 `publish_modelscope_update.ps1` 完整验证依赖、上传安装包、匿名完整回下载校验 SHA-256，最后切换 latest 到 0.4.137。日志 `.tmp/workbench-publish-0.4.137-authenticated.log`。原先认证失败记录保留，已不是阻塞。
+- 2026-10-18 12:30:06（Asia/Shanghai）普通/防缓存 latest 均 HTTP 200、0.4.137，内容与本地完全一致；安装包 Range HTTP 206，MZ 头及总长度正确。安装包 6,206,851 字节，SHA-256 `becafcf55f3f15c8e7cdc1f190773001b580192daff02d59251bfde739571714`，完整匿名回下载匹配；发布后构建凭据复核再次通过。
+- 新增交付时线上检查：实际运行 API 容器内四个云服务文件 SHA-256 与已隔离测试的 ETA 部署完全一致；公网 HTTPS health 200、应用 CA 验证通过、real/real。没有再次部署、迁移、取消或提交任何真实生成。
+- 证据：`release/workbench-upgrade-0.4.137/public-installer-verification.json`、`public-verification.json`、`backend-final-verification.json`；额外日志 `.tmp/workbench-public-0.4.137-authenticated.log`。
+- [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.137/MiniMax-H3-Workbench-Setup-0.4.137.exe)；[自动更新入口](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json)。未运行本机安装器或推送 GitHub，保护其他并行任务。

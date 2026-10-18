@@ -8,6 +8,11 @@ import httpx
 BASE = "https://cp.compshare.cn/minimax/v2"
 
 
+def estimated_remaining(task: dict) -> int | None:
+    value = task.get("estimated_remaining_seconds")
+    return value if type(value) is int and 0 <= value <= 2_147_483_647 else None
+
+
 def normalize_task(task: dict) -> dict:
     """优云实际会以 blocked 结束审核拒绝；保留原始失败说明。"""
     result = dict(task)

@@ -200,10 +200,12 @@ export function normalizeCloudTask(result, previous) {
   const time = value => typeof value === 'number' ? value : value ? Date.parse(value)/1000 : 0;
   const ended = terminal ? time(task.updated_at) || previous.completed_at || Date.now()/1000 : previous.completed_at;
   const started = time(task.created_at) || previous.created_at;
-  return {...previous, status, output, output_available:!!output, error:failure, error_raw:error || previous.error_raw, error_code:task.error?.code || previous.error_code, updated_at:Date.now()/1000,
+  const estimate=Number.isInteger(task.estimated_remaining_seconds) && task.estimated_remaining_seconds>=0 ? task.estimated_remaining_seconds : null;
+  const estimateAt=estimate!==null ? time(task.eta_updated_at) || Date.now()/1000 : null;
+  return {...previous, status, output, estimated_remaining_seconds:terminal?null:estimate,eta_updated_at:terminal?null:estimateAt, output_available:!!output, error:failure, error_raw:error || previous.error_raw, error_code:task.error?.code || previous.error_code, updated_at:Date.now()/1000,
     running_at:status === 'running' ? (previous.running_at || Date.now() / 1000) : previous.running_at,
     cloudStatus:task.status || previous.cloudStatus,
-    message:failure || (status==='done' ? (previous.localPath?'已自动保存到本机':previous.archiveError || '') : '') || (task.estimated_remaining_seconds && !terminal ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : ''),
+    message:failure || (status==='done' ? (previous.localPath?'已自动保存到本机':previous.archiveError || '') : '') || (estimate!==null && estimate>0 && !terminal ? `平台预计剩余 ${estimate} 秒` : ''),
     resolution:task.resolution || previous.resolution,ratio:task.ratio || previous.ratio,
     duration:task.duration || previous.duration,
     created_at:started,

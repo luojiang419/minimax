@@ -155,9 +155,14 @@ def admin_order(session: Session, order: RechargeOrder) -> dict:
 
 
 def public_job(job: CloudJob) -> dict:
+    eta_updated = job.eta_updated_at
+    if eta_updated and eta_updated.tzinfo is None:
+        eta_updated = eta_updated.replace(tzinfo=timezone.utc)
     return {"id": job.id, "status": job.status, "resolution": job.resolution, "ratio": job.ratio,
             "duration": job.duration, "quoted_points": job.quoted_points, "charged_points": job.charged_points,
             "upstream_id": job.upstream_id, "result_url": job.result_url, "error": job.error,
+            "estimated_remaining_seconds": 0 if job.status in {"succeeded", "failed", "cancelled"} else job.estimated_remaining_seconds,
+            "eta_updated_at": eta_updated.isoformat() if eta_updated else None,
             "created_at": job.created_at.isoformat(), "updated_at": job.updated_at.isoformat()}
 
 

@@ -1,6 +1,26 @@
 /* 三个生成入口共用后端计时快照，只估算时间，不制造采样百分比。 */
 (() => {
   function presentation(job, now = Date.now() / 1000) {
+    if(job?.cloud && !job.pendingSubmission && ['queued','running'].includes(job.status)){
+      const estimate=job.estimated_remaining_seconds;
+      const observed=Number(job.eta_updated_at);
+      const valid=Number.isInteger(estimate)&&estimate>=0&&Number.isFinite(observed)&&observed>0;
+      const stale=valid && now-observed>90;
+      const deadline=valid?observed+estimate:null;
+      const remaining=valid?deadline-now:null;
+      const waiting=!valid||stale;
+      const clock=valid&&!stale&&remaining>0?new Date(deadline*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):'';
+      const duration=remaining>=60?`约 ${Math.max(1,Math.ceil(remaining/60))} 分钟`:`约 ${Math.max(10,Math.ceil(remaining/10)*10)} 秒`;
+      const started=Number(job.created_at || job.running_at);
+      const elapsed=started>0?Math.max(0,Math.floor(now-started)):0;
+      return {
+        remaining:waiting?'正在获取云端预计时间':remaining>0?`平台预计还需${duration}`:estimate===0?'云端正在收尾，等待状态更新':'用时超过平台预估，仍在处理',
+        clock:clock?`${clock} 左右完成`:'',
+        evidence:stale?'平台预估暂未更新，正在同步':valid?'平台动态估计，实际完成时间可能调整':'平台暂未提供预计时间',
+        stage:job.status==='queued'?'当前阶段 · 云端排队':'当前阶段 · 云端处理',
+        elapsed:`已用 ${Math.floor(elapsed/60)}分${String(elapsed%60).padStart(2,'0')}秒`,
+      };
+    }
     const timing = job?.sampling_timing;
     if (job?.status !== 'running' || !timing || !['sample', 'decode', 'save'].includes(timing.stage)) return null;
     const deadline = Number(timing.estimated_completion_at);
@@ -37,6 +57,7 @@
       const target = element.querySelector(`[data-eta-${field}]`) || element.parentElement?.querySelector(`[data-eta-${field}]`);
       if (target && target.textContent !== view[field]) target.textContent = view[field];
       if (target && field === 'clock') target.hidden = !view.clock;
+      if (target && field === 'evidence') target.hidden = !job?.cloud || !view.evidence;
     }
   }
 

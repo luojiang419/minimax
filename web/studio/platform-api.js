@@ -132,6 +132,7 @@ async function task(taskId) {
   const job = await request(`/jobs/${encodeURIComponent(taskId)}`);
   return {task:{id:job.id,status:job.status,
     resolution:job.resolution,ratio:job.ratio,duration:job.duration,
+    estimated_remaining_seconds:job.estimated_remaining_seconds,eta_updated_at:job.eta_updated_at,
     content:{url:job.result_url||''},error:job.error||'',created_at:job.created_at,updated_at:job.updated_at}};
 }
 

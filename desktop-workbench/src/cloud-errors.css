@@ -4,3 +4,5 @@
 #minimax-plan .preview.is-failed .play,#minimax-plan .preview.is-failed .preview-progress{display:none}
 #minimax-plan .preview-copy-error{padding:6px 12px;border:1px solid var(--mm-line);border-radius:5px;background:var(--mm-surface);color:var(--mm-muted);cursor:pointer;flex-shrink:0}
 #minimax-plan .preview-copy-error[hidden]{display:none}
+
+#minimax-plan .preview.is-cloud.is-loading .preview-copy .preview-sampling-label,#minimax-plan .preview.is-cloud.is-loading .preview-copy .preview-progress,#minimax-plan .preview.is-cloud.is-loading .preview-copy .preview-generation-stages{display:none}

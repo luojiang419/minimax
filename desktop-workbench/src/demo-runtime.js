@@ -453,6 +453,7 @@ function sendCloneState() {
       error:record.status === 'running' && !runningUpscales.has(record.sourceId) ? '上次超分未完成，可重试' : record.error || ''})),
     jobs:[...visiblePendingTasks().filter(row => row.clone),...savedCloudTasks().filter(row => row.clone)].map(row => ({id:row.id,kind:'generate',cloud:true,created_at:row.created_at,
       started_at:row.started_at,running_at:row.running_at,completed_at:row.completed_at,elapsed_seconds:row.elapsed_seconds,
+      estimated_remaining_seconds:row.estimated_remaining_seconds,eta_updated_at:row.eta_updated_at,
       phase:row.phase,pendingSubmission:row.pendingSubmission,resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : ['failed','error'].includes(row.status) ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
       percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
       result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
@@ -729,6 +730,7 @@ function setPreview(title, message, progress = 0, options = {}) {
   qs('.preview-copy').classList.toggle('has-generation-eta', !qs('.generation-eta').hidden);
   globalThis.GenerationEta.renderPipeline(qs('.preview-generation-stages'), options.job);
   preview.classList.toggle("is-loading", loading);
+  preview.classList.toggle("is-cloud", Boolean(options.job?.cloud));
   const failed = /失败|错误|无法/.test(title) && !loading;
   preview.classList.toggle("is-failed", failed);
   qs(".preview-copy-error").hidden = !failed;

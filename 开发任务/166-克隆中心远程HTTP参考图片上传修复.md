@@ -2,9 +2,9 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：全部完成。0.4.136 已补强当前登录用户隔离并发布魔塔，完整回下载、公开更新清单和构建凭据校验通过；之前的素材、转码、预览错误、任务恢复与自动归档修复继续保留。
+状态：按追加要求接入云端预计剩余时间，0.4.137 开发中。此前已完成：0.4.136 已补强当前登录用户隔离并发布魔塔，完整回下载、公开更新清单和构建凭据校验通过；之前的素材、转码、预览错误、任务恢复与自动归档修复继续保留。
 下一步：客户升级 0.4.136；账号云自动恢复本用户任务，个人 Key 只同步本机归属明确的回执，不导入公司级未知历史。
-TODO：无，0.4.136 实现、隔离回归、构建、发布和公开验证均完成。
+TODO：官方 ETA 字段核对；账号 API/worker 持久透传；客户端/克隆预计时间；验证/部署/0.4.137 发布。
 最近验证：Node 56 passed、浏览器组合 11 passed 及增强双账号预览清除 1 passed、后台/上游 23 passed/2 subtests、Rust 66 passed/5 ignored、发布依赖 70 passed；真实用户界面流程通过。未修改的运营异常任务核对超时单独留有记录。
 Branch/Commit：`fix/cloud-h3-material-errors`；本轮实现 `f84c8d8`，此前 `12d59ea`（预览错误）、`30528a5`（持久化/中文）、`2dc7681`（容量/转码）、`db4b49a`（worker 终态）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录并行任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
@@ -145,3 +145,14 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 标准构建成功，Rust release 1m58s；完整依赖清单/启动入口构建凭据通过。标准发布脚本复用原有 H3/Qwen/背景依赖，公开下载核验完成后上传安装包，完整回下载一致后才切换 latest。日志 `.tmp/workbench-build-0.4.136-account-scope.log`、`.tmp/workbench-publish-0.4.136-account-scope.log`。
 - 安装包 6,204,948 字节，SHA-256 `0eb054678458633afb5bbe6b8145e0867e16f53cae35d0bc4f15eec234a85073`。2026-10-18 11:56:14（Asia/Shanghai）普通/防缓存 latest 均 HTTP 200、0.4.136 且与本地完全一致；安装包 Range HTTP 206、MZ、长度正确；最终构建凭据复核再次通过。证据 `release/workbench-upgrade-0.4.136/public-installer-verification.json`、`public-verification.json` 和 `.tmp/workbench-public-0.4.136-account-scope.log`。
 - [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.136/MiniMax-H3-Workbench-Setup-0.4.136.exe)。本轮没有部署云 API（既有服务端本已按用户过滤），没有运行本机安装器或提交真实付费生成。仅本地 Git 提交，未推送 GitHub；保留原运行数据和并行任务。
+
+
+## 追加：云端生成预计剩余时间（0.4.137）
+
+- 官方单任务接口 `GET https://cp.compshare.cn/minimax/v2/query/video_generation/{task_id}` 已提供 `task.estimated_remaining_seconds`，单位秒，终态为 0；会动态估算排队、提示词优化、生成、上传、超分等所有剩余阶段，并非完成时间承诺。2026-10-18 新鲜回读证据 `.tmp/h3-eta-official.json`，修正先前口头“终态 null”为官方的 0。
+- 账号云无需另造上游接口：worker 保留平台估计及 `eta_updated_at`，现有用户鉴权的 `/jobs` 和 `/jobs/{id}` 透传。数据库新增两个可空兼容列，保持 schema 5，旧镜像可忽略附加列回滚；重复迁移及已有用户记录保留已验证。终态 API 返回 0，未提供/无效估计为 null；不改资金结算或状态规范逻辑。
+- 个人 Key 与账号云通过同一预览组件展示“平台预计还需约 X 分钟”、预计完成时刻、已用时间和动态估计说明；快照倒计时不伪造采样百分比。缺失、超过 90 秒未更新、预计时间已过和终态均分别处理。云端与克隆预览隐藏伪采样百分比/进度，错误仍在选中任务的预览区。用户隔离继续覆盖新增字段。
+- 本轮验证：Node 62 passed；后端本机 25 passed/2 subtests，新镜像隔离无网络/无生产数据下 25 项 unittest 通过；浏览器组合 9 passed（两种云引擎主页面/克隆 ETA、终态停止、账号隔离、任务恢复和原生素材）；发布依赖 70 passed。日志 `.tmp/cloud-eta-node-final.log`、`.tmp/cloud-eta-api-initial.log`、`.tmp/cloud-eta-browser-final.log`、`.tmp/cloud-eta-release.log`。`outputs/cloud-eta/platform_h3.png` 与克隆截图已目视核对。Ruff 通过，app.py 忽略原有未使用 access_token 导入 F401，未扩展整理旧代码。
+- 生产 API/worker 已部署：先核对 app/db/worker/upstream 与 Git 基线逐文件一致，保存源码、旧镜像标签及数据库备份，本机快照 DPAPI 加密并回解/哈希/表结构验证；新镜像隔离测试后应用附加列迁移。在独立容器持表 SHARE 锁、确认 submitting=0 后更新 worker，不打断付费 POST；随后滚动更新 API。没有取消或重发任何真实任务。
+- 生产备份 `/www/APP/QWEN2.1/rollback/cloud-eta-20261018T040902Z`；证据 `.tmp/cloud-eta-166-20261018T040902Z/`（isolated-tests、migration、production-verification、final-verification、before、加密数据库），部署日志 `.tmp/cloud-eta-deploy.log`。公网 HTTPS health 200，使用应用 CA 正常校验证书；real/real。当前没有已保存估计值的真实任务，未为验证创建付费生成；API 字段及 worker 本机/隔离往返均已验证。
+- 并行镜像 168 后续启用前应同步本轮四个云服务文件并应用 ETA 可选列，不能只复用早期 worker 终态补丁。客户端为 0.4.137，标准构建中；先前已发布版本不覆盖。

@@ -109,3 +109,9 @@ globalThis.sessionStorage={getItem:key=>key==='minimax-personal-cloud-scope'?'te
 saveCloudTask({id:'clone-a',cloud:true,provider:'personal',localReceipt:true,personalScope:'test-key',filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
 assert.equal(savedCloudTasks()[0].clone,true);
 assert.equal(savedCloudTasks()[0].cloneRequest.depth_id,'depth-a');
+
+const estimate=normalizeCloudTask({task:{status:'running',estimated_remaining_seconds:180,eta_updated_at:1000}},{id:'eta',cloud:true});
+assert.equal(estimate.estimated_remaining_seconds,180);
+assert.equal(estimate.eta_updated_at,1000);
+assert.equal(normalizeCloudTask({task:{status:'running'}},estimate).estimated_remaining_seconds,null);
+assert.equal(normalizeCloudTask({task:{status:'failed',estimated_remaining_seconds:999}},estimate).estimated_remaining_seconds,null);

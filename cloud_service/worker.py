@@ -10,7 +10,7 @@ from sqlalchemy import select
 from .app import RATES, wallet_entry
 from .config import Config
 from .db import CloudJob, Wallet, make_session_factory, utcnow
-from .upstream import Upstream, normalize_task
+from .upstream import Upstream, normalize_task, estimated_remaining
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +108,8 @@ def run_once(factory, object_dir, upstream: Upstream) -> bool:
         job = session.scalar(select(CloudJob).where(CloudJob.id == job_id).with_for_update())
         if job.status not in {"running", "cancel_requested"}:
             return True
+        job.estimated_remaining_seconds = estimated_remaining(task) if task.get("status") not in {"succeeded", "failed", "cancelled"} else 0
+        job.eta_updated_at = utcnow()
         if task.get("status") == "succeeded":
             settle(session, job, task)
         elif task.get("status") in {"failed", "cancelled"}:

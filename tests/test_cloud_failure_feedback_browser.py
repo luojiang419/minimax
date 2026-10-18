@@ -30,9 +30,9 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path=='/':
             bridge=BRIDGE.replace("window.__engine = 'local'",f"window.__engine = '{self.engine}'")
             bridge+='''<script>
-              const original=__TAURI__.core.invoke;window.upstreamStatus='running';window.queryCount=0;
-              window.taskReply=()=>({id:'fixture-error',status:upstreamStatus,created_at:100,updated_at:150,
-                resolution:'480P',ratio:'16:9',duration:5,error:upstreamStatus==='blocked'?{code:'generation_failed',message:window.reason}:null});
+              const original=__TAURI__.core.invoke;window.upstreamStatus='running';window.queryCount=0;window.taskStart=Date.now()/1000-100;
+              window.taskReply=()=>({id:'fixture-error',status:upstreamStatus,created_at:taskStart,updated_at:taskStart+50,
+                resolution:'480P',ratio:'16:9',duration:5,estimated_remaining_seconds:upstreamStatus==='running'?600:0,eta_updated_at:Date.now()/1000,error:upstreamStatus==='blocked'?{code:'generation_failed',message:window.reason}:null});
               __TAURI__.core.invoke=async(name,args={})=>{
                 if(name==='cloud_h3_task'){queryCount++;return {task:taskReply()};}
                 if(name==='platform_service_config')return {base_url:'https://cloud.test'};
@@ -83,6 +83,23 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             page.locator('.dock [data-target="workbench"]').click()
             page.locator('.task-card').first.click()
             expect(page.locator('.preview')).to_have_class(re.compile(r'.*is-loading.*'))
+            expect(page.locator('.generation-eta')).to_be_visible()
+            expect(page.locator('[data-eta-remaining]').first).to_contain_text('平台预计还需')
+            expect(page.locator('.preview-progress')).not_to_be_visible()
+            page.locator('.dock [data-target="clone"]').click()
+            eta_frame=page.frame_locator('.clone-center-frame')
+            eta_frame.locator('#queue .job').first.click()
+            expect(eta_frame.locator('#generationEta')).to_be_visible()
+            expect(eta_frame.locator('#generationEta [data-eta-remaining]')).to_contain_text('平台预计还需')
+            expect(eta_frame.locator('#percent')).not_to_be_visible()
+            eta_out=ROOT/'outputs/cloud-eta'
+            eta_out.mkdir(parents=True,exist_ok=True)
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(eta_out/f'{engine}-clone.png'))
+            page.locator('.dock [data-target="workbench"]').click()
+            expect(page.locator('.generation-eta')).to_be_visible()
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(eta_out/f'{engine}.png'))
             page.evaluate('async()=>{window.upstreamStatus="blocked";await window.__failureTest.loadTasks()}')
             preview=page.locator('.preview')
             expect(preview).to_have_class(re.compile(r'.*is-failed.*'))

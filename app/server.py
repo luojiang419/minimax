@@ -41,6 +41,7 @@ from .config import (
 from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
+from .public_release import enabled as public_release_enabled
 from .thumbnails import video_thumbnail
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -430,7 +431,7 @@ def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = 
             from .library import invalidate_video_index
             invalidate_video_index(WEB_OUTPUT_DIR)
         image_items = None
-        if media_type != 'video':
+        if media_type != 'video' and image_studio is not None:
             principal = image_studio.keys.principal(request)
             image_items = [item for item in image_studio.work_items() if principal.role != 'api' or item.get('key_id') == principal.id]
         return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
@@ -1292,7 +1293,7 @@ def main() -> None:
         print(f"MiniMax H3 Web: http://127.0.0.1:{port}; ComfyUI: {COMFY_PORT}", flush=True)
         server = uvicorn.Server(uvicorn.Config(app, host=WEB_HOST, port=port, reload=False))
         from .qwen_legacy_listeners import bind_legacy_listeners
-        extra = bind_legacy_listeners(image_studio.keys)
+        extra = bind_legacy_listeners(image_studio.keys) if image_studio is not None else []
         try:
             server.run(sockets=[listener, *extra])
         finally:
@@ -1303,7 +1304,7 @@ def main() -> None:
 from .clone_center import install_routes as install_clone_routes
 from .image_studio import install_routes as install_image_routes
 from .browser_workbench import install_routes as install_browser_routes
-image_studio = install_image_routes(app, jobs)
+image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")

@@ -1,6 +1,6 @@
 # AutoDL 算力节点访问网关
 
-`gateway.cjs` 对应节点系统盘 `/root/minimax-node/deployment/gateway.cjs`，由现有 `gateway-supervisord.ini` 管理，接收平台应用入口并转发到本地 API 7890。依赖复用 `/root/zealman-app` 已安装的 `http-proxy-middleware`。
+`gateway.cjs` 对应节点系统盘 `/root/minimax-node/deployment/gateway.cjs`，由现有 `gateway-supervisord.ini` 管理，接收平台应用入口并转发到本地 API 7890。公开版使用独立 `gateway-runtime` 中锁定的 `http-proxy-middleware`；旧私用镜像兼容复用原底座依赖。
 
 必须保留 `changeOrigin:false`。浏览器的 Origin 为当前公网域名，若把 Host 改成内部 `127.0.0.1:7890`，图片创作的来源保护会拒绝正常请求。AutoDL 还可能省略 Host 的公网端口；`platform-origin.cjs` 通过上报模块读取当前实例平台地址，仅为相同域名恢复平台指定端口。每分钟重新读取，域名变化时不复用旧地址。不移除或改写 Origin、不信任请求中的任意转发域名、不写死实例地址。
 

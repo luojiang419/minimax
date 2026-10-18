@@ -1,4 +1,5 @@
 deploy/cloud-platform/*.sh text eol=lf
+deploy/compute-node/*.sh text eol=lf
 # 保留上游许可原文和已发布的字节哈希。
 third_party/qwen-image21/* text eol=lf -whitespace
 # Windows 兼容快照源码需在检出后保持已验证的 CRLF。

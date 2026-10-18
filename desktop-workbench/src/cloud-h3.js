@@ -140,6 +140,7 @@ export function savedCloudTasks(allEngines = false) {
   const scope=currentCloudScope();
   const engine = localStorage.getItem('minimax-active-generation-engine');
   return allCloudTasks().filter(row => {
+    if (row.historyHidden) return false;
     if (!cloudTaskVisible(row,scope)) return false;
     if (!allEngines && engine === 'platform_h3') return row.provider === 'platform';
     if (!allEngines && engine === 'compshare_h3') return row.provider !== 'platform';
@@ -158,6 +159,7 @@ export function mergeCloudTasks(disk, local) {
     rows.set(task.id, {
       ...previous, ...task, ...newest,
       clone: Boolean(previous.clone || task.clone),
+      historyHidden: Boolean(previous.historyHidden || task.historyHidden),
       cloneRequest: task.cloneRequest || previous.cloneRequest,
       filename: task.filename || previous.filename,
       localPath: task.localPath || previous.localPath,

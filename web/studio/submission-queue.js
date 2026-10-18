@@ -90,6 +90,17 @@ export class SubmissionQueue {
 
   async start() { await this.ready; this.changed(); this.drain(); }
 
+  async clearAbnormal(predicate) {
+    await this.ready;
+    const removed=[];
+    for (const item of [...this.items]) {
+      if (!predicate(this.rows().find(row=>row.id===item.id))) continue;
+      await this.write(item,true);
+      this.items=this.items.filter(row=>row!==item);removed.push(item.id);
+    }
+    this.changed();return removed;
+  }
+
   async drain() {
     if (this.busy) return;
     this.busy = true;

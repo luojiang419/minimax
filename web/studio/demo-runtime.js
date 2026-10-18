@@ -18,6 +18,7 @@ import { assetManifest, normalizeUserReferences, validateReferences } from "./re
 import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
+import {abnormalTask} from './task-cleanup.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -32,7 +33,6 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 }).catch(error => console.error(error));
 let LOCAL_API = "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
-let nodeSelectionPending = false;
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
 const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
@@ -70,11 +70,10 @@ function showSettingsGroup(group, target) {
   } else page.scrollTop = 0;
 }
 function renderSettingsMode() {
-  const mode = nodeSelectionPending || isNode() ? 'node' : runtime.settings?.generation_engine || 'local';
+  const mode = isNode() ? 'node' : runtime.settings?.generation_engine || 'local';
   qsa('.settings-mode-only').forEach(element => {
     element.hidden = !element.dataset.settingsModes.split(' ').includes(mode);
   });
-  if (nodeSelectionPending) qs('.engine-settings-state').textContent = '待连接节点';
 }
 function bindSettingsSearch() {
   const input = qs('.settings-search');
@@ -230,44 +229,38 @@ qs('.platform-shell').addEventListener('load', () => {
   }
 });
 
-async function setRunMode(mode) {
-  const previousMode = {nodeEnabled, api: API, pending: nodeSelectionPending};
+let runModeChanging = false;
+async function setRunMode(mode, verifiedAddress) {
+  if (mode === 'node' && !verifiedAddress) { openComputeNodeDialog(); return; }
+  if (runModeChanging) throw new Error('正在切换运行模式，请稍候');
+  runModeChanging = true;
+  qsa('[data-run-mode]').forEach(button => { button.disabled = true; });
+  try { await activateRunMode(mode, verifiedAddress); }
+  finally { runModeChanging = false; qsa('[data-run-mode]').forEach(button => { button.disabled = false; }); }
+}
+async function activateRunMode(mode, verifiedAddress) {
+  const previousMode = {nodeEnabled, api: API};
   if (mode === 'node') {
-    const address = savedNodeAddress();
-    if (!address) {
-      nodeSelectionPending = true;
-      showPage('settings');
-      showSettingsGroup('generation');
-      qs('.performance-engine').value = 'node';
-      renderSettingsMode();
-      qs('.compute-node-address').focus();
-      throw new Error('请先在生成设置中填写并保存算力节点地址');
-    }
-    await probeNode(address);
     nodeEnabled = true;
-    API = address;
-    localStorage.setItem(NODE_MODE_KEY, 'true');
+    API = verifiedAddress;
   } else {
     nodeEnabled = false;
     API = LOCAL_API;
-    localStorage.setItem(NODE_MODE_KEY, 'false');
   }
-  nodeSelectionPending = false;
   const engine = mode === 'cloud' ? 'platform_h3' : mode === 'personal' ? 'compshare_h3' : 'local';
   try {
-    if (runtime.settings?.generation_engine !== engine) {
-      renderPerformanceSettings(await invoke('set_generation_engine', {engine}));
-      runtime.taskSignature = ''; runtime.worksSignature = '';
-    }
-    else if (runtime.settings) renderPerformanceSettings(runtime.settings);
+    const settings = await invoke('set_generation_engine', {engine,nodeEnabled,nodeAddress:mode === 'node' ? API : null});
+    localStorage.setItem(NODE_MODE_KEY, String(nodeEnabled));
+    if (mode === 'node') localStorage.setItem(NODE_STORAGE_KEY, API);
+    renderPerformanceSettings(settings);
   } catch (error) {
     nodeEnabled = previousMode.nodeEnabled;
     API = previousMode.api;
-    nodeSelectionPending = previousMode.pending;
     localStorage.setItem(NODE_MODE_KEY, String(nodeEnabled));
     if (runtime.settings) renderPerformanceSettings(runtime.settings);
     throw error;
   }
+  if (mode === 'node') qs('.compute-node-dialog').close();
   if (isPlatform()) await loadPlatformPricing();
   runtime.overviewGeneration += 1;
   worksRequest.cancel();
@@ -280,8 +273,8 @@ async function setRunMode(mode) {
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
-  await refreshOverview();
-  await loadTasks();
+  await refreshOverview().catch(notifyError);
+  await loadTasks().catch(notifyError);
   if (isCloud()) await refreshCloudBalance();
   if (isPlatform()) qs('.platform-shell').contentWindow?.postMessage({type:'platform-sync'}, '*');
 }
@@ -292,7 +285,7 @@ async function loadPlatformPricing() {
   updateSpecs();
 }
 
-qsa('[data-run-mode]').forEach(button => button.addEventListener('click', () => setRunMode(button.dataset.runMode).catch(notifyError)));
+qsa('[data-run-mode]').forEach(button => button.addEventListener('click', () => settingsStartup.then(()=>setRunMode(button.dataset.runMode)).catch(notifyError)));
 window.addEventListener('message', event => {
   if (event.source !== qs('.platform-shell')?.contentWindow) return;
   if (event.data?.type === 'platform-page') { runtime.platformPage = event.data.page; syncPlatformShell(); }
@@ -1198,6 +1191,7 @@ function taskVideoName(job) {
 
 
 let taskStateReady = false;
+let taskHistoryGeneration = 0;
 const resultSaves = new ResultSaveQueue(2);
 const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
   const response = await fetch(base+path,{signal:AbortSignal.timeout(12000)});
@@ -1257,6 +1251,8 @@ async function loadTasks() {
   if (!taskStateReady) return;
   if (runtime.tasksLoading) return;
   runtime.tasksLoading = true;
+  const historyGeneration = taskHistoryGeneration;
+  const source = API, engine = runtime.settings?.generation_engine;
   let data;
   try {
     const ownerId=platformApi.userId();
@@ -1308,7 +1304,8 @@ async function loadTasks() {
       } catch { localItems = []; }
     }
     if (!localItems) localItems = [];
-    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows().some(saved=>saved.id===row.id&&saved.sourceBase===API));
+    if (historyGeneration !== taskHistoryGeneration || source !== API || engine !== runtime.settings?.generation_engine) return;
+    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&saved.sourceBase===API));
     data = {items:cachedTaskItems()};
   } finally {
     runtime.tasksLoading = false;
@@ -2558,7 +2555,7 @@ function renderPerformanceSettings(settings) {
   localStorage.setItem('minimax-active-generation-engine', settings.generation_engine);
   updateCompiledState();
   sendCloneState();
-  qs('.performance-engine').value = nodeSelectionPending || isNode() ? 'node' : settings.generation_engine;
+  qs('.performance-engine').value = isNode() ? 'node' : settings.generation_engine;
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
@@ -2595,7 +2592,22 @@ function renderGeneralSettings(settings) {
 
 async function loadPerformanceSettings() {
   try {
-    renderPerformanceSettings(await invoke("get_panel_settings"));
+    let settings = await invoke("get_panel_settings");
+    if (!window.MinimaxBrowser) {
+      if (settings.compute_node_enabled == null) {
+        // 首次升级迁移旧缓存；以后以磁盘配置为准，离线也不改变用户选择。
+        const enabled = nodeEnabled && settings.generation_engine === 'local';
+        settings = await invoke('set_generation_engine', {engine:settings.generation_engine,nodeEnabled:enabled,nodeAddress:savedNodeAddress() || null});
+      }
+      nodeEnabled = (settings.compute_node_enabled ?? nodeEnabled) && settings.generation_engine === 'local';
+      const address = settings.compute_node_address || savedNodeAddress();
+      API = nodeEnabled ? normalizeNodeAddress(address) : LOCAL_API;
+      localStorage.setItem(NODE_MODE_KEY, String(nodeEnabled));
+      if (address) localStorage.setItem(NODE_STORAGE_KEY, normalizeNodeAddress(address));
+      qs('.compute-node-address').value = address;
+      qs('.compute-node-state').textContent = address ? `${nodeEnabled ? '使用中' : '已保存'} · ${address}` : '尚未配置';
+    }
+    renderPerformanceSettings(settings);
   } catch (error) {
     qs(".performance-settings-state").textContent = "读取失败";
   }
@@ -2633,26 +2645,14 @@ function bindPerformanceSettings() {
     const selected = engine.value;
     const previous = nodeEnabled && runtime.settings?.generation_engine === 'local' ? 'node' : runtime.settings?.generation_engine;
     if (selected === 'node') {
-      nodeSelectionPending = true;
-      renderSettingsMode();
-      qs('.compute-node-address').focus();
+      engine.value = previous;
+      openComputeNodeDialog();
       return;
     }
-    nodeSelectionPending = false;
     renderSettingsMode();
     engine.disabled = true;
     try {
-      if (nodeEnabled) {
-        await setRunMode(selected === 'platform_h3' ? 'cloud' : selected === 'compshare_h3' ? 'personal' : 'local');
-        return;
-      }
-      renderPerformanceSettings(await invoke('set_generation_engine', {engine:selected}));
-      sendCloneState();
-      runtime.taskSignature = ''; runtime.worksSignature = ''; runtime.tasksLoadedAt = 0;
-      if (isCloud()) await refreshCloudBalance();
-      else await loadConfig().catch(() => { runtime.config = null; renderEngineControls(); });
-      await loadTasks();
-      if (runtime.page === 'works') await loadWorks({force:true});
+      await setRunMode(selected === 'platform_h3' ? 'cloud' : selected === 'compshare_h3' ? 'personal' : 'local');
     } catch (error) {
       engine.value = previous;
       renderSettingsMode();
@@ -2867,7 +2867,36 @@ function bindRemainingSettings() {
 }
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
+function openComputeNodeDialog() {
+  const dialog = qs('.compute-node-dialog');
+  if (dialog.open) return;
+  qs('.compute-node-dialog-address').value = savedNodeAddress();
+  qs('.compute-node-dialog-status').textContent = '输入节点地址，确认后检查连接。';
+  dialog.showModal();
+  qs('.compute-node-dialog-address').focus();
+}
 function bindComputeNodeSettings() {
+  const dialog = qs('.compute-node-dialog');
+  const address = qs('.compute-node-dialog-address');
+  const confirm = qs('.compute-node-dialog-confirm');
+  const cancel = qs('.compute-node-dialog-cancel');
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => { if (confirm.disabled) event.preventDefault(); });
+  qs('.compute-node-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (confirm.disabled) return;
+    confirm.disabled = cancel.disabled = address.disabled = true;
+    confirm.textContent = '检查中…';
+    qs('.compute-node-dialog-status').textContent = '正在检查节点连接…';
+    try {
+      const {base} = await probeNode(address.value);
+      await setRunMode('node', base);
+      input.value = base;
+      state.textContent = `使用中 · ${base}`;
+      dialog.close();
+    } catch (error) { qs('.compute-node-dialog-status').textContent = `连接失败：${error.message || error}`; }
+    finally { confirm.disabled = cancel.disabled = address.disabled = false; confirm.textContent = '确定'; }
+  });
   const input = qs('.compute-node-address');
   const state = qs('.compute-node-state');
   const connect = qs('.compute-node-connect');
@@ -2885,9 +2914,8 @@ function bindComputeNodeSettings() {
       const {base} = await probeNode(input.value);
       state.textContent = `连接正常 · ${base}`;
       if (activate) {
-        localStorage.setItem(NODE_STORAGE_KEY, base);
+        await setRunMode('node', base);
         input.value = base;
-        await setRunMode('node');
         state.textContent = `使用中 · ${base}`;
       }
     } catch (error) { state.textContent = `连接失败：${error.message || error}`; }
@@ -3227,19 +3255,37 @@ intercept(qs(".clear-failed-tasks"), async () => {
   button.disabled = true;
   status.hidden = false;
   status.textContent = "正在清理…";
+  taskHistoryGeneration += 1;
   try {
-    const result = await api("/api/job-history/failed", { method: "DELETE" });
-    if (result.deleted_ids.includes(runtime.currentJob)) {
+    let backendError = '';
+    let deletedIds = [];
+    if (!isCloud()) {
+      try { deletedIds = (await api("/api/job-history/failed", { method: "DELETE" })).deleted_ids || []; }
+      catch (error) { backendError = `后端记录清理失败：${error.message || error}`; }
+    }
+    const removed = new Set(deletedIds.map(id=>`${API}|video|${id}`));
+    const removedIds = new Set(deletedIds);
+    if (!isPlatform()) {
+      for (const key of await remoteArchive.clearAbnormal(API, deletedIds)) { removed.add(key); removedIds.add(key.split('|').at(-1)); }
+    }
+    for (const row of savedCloudTasks(true).filter(abnormalTask)) {
+      saveCloudTask({...row,historyHidden:true});removed.add(`cloud:${row.id}`);removedIds.add(row.id);
+    }
+    await flushCloudTasks();
+    const pendingIds = new Set(visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)).map(row=>row.id));
+    for (const id of await submissionQueue.clearAbnormal(row=>pendingIds.has(row.id) && abnormalTask(row))) { removed.add(id);removedIds.add(id); }
+    runtime.visibleLocalTasks = (runtime.visibleLocalTasks || []).filter(row=>!deletedIds.includes(row.id));
+    if (removedIds.has(runtime.currentJob)) {
       runtime.currentJob = "";
       localStorage.removeItem("minimax-current-job");
     }
-    if (result.deleted_ids.includes(runtime.previewJobId)) {
+    if (removedIds.has(runtime.previewJobId)) {
       setPreview("Minimax H3 导演工作台", "开始创造你的想法");
       qs(".preview").classList.add("is-welcome");
     }
     runtime.tasksLoadedAt = 0;
     runtime.taskSignature = "";
-    status.textContent = result.deleted_count ? `已清理 ${result.deleted_count} 条异常任务` : "没有需要清理的异常任务";
+    status.textContent = (removed.size ? `已清理 ${removed.size} 条异常任务` : "没有需要清理的异常任务") + (backendError ? `；${backendError}` : '');
     await loadTasks();
   } catch (error) {
     status.textContent = `清理失败：${error.message}`;
@@ -3298,7 +3344,8 @@ async function restoreBrowserImageReference() {
   assetPicker.setMode('references');showPage('workbench');
   const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
 }
-const taskStartup = restoreSavedVideoState().then(refreshPersonalIdentity).then(loadPerformanceSettings).then(loadConfig).then(restoreBrowserImageReference)
+const settingsStartup = restoreSavedVideoState().then(refreshPersonalIdentity).then(loadPerformanceSettings);
+const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageReference)
   .catch(error => {qs('.preflight-state').textContent=cloudErrorText(error);})
   .then(async()=>{taskStateReady=true;renderCachedTasks();await submissionQueue.reconcile(savedCloudTasks(true));await submissionQueue.start();await refreshCloudBalance().catch(()=>{});});
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);

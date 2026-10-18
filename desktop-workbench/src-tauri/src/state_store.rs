@@ -81,7 +81,9 @@ pub fn upsert_workbench_task(kind: String, task: Value) -> Result<Value, String>
     let _guard = WRITE_LOCK.get_or_init(|| Mutex::new(())).lock().map_err(|_| "状态存储锁定失败")?;
     let mut rows = read(&kind).as_array().cloned().unwrap_or_default();
     let mut merged = rows.iter().find(|v| v[key].as_str() == Some(id)).and_then(Value::as_object).cloned().unwrap_or_default();
+    let hidden = merged.get("historyHidden").and_then(Value::as_bool) == Some(true) || task["historyHidden"] == true;
     merged.extend(task.as_object().ok_or("任务格式无效")?.clone());
+    if hidden { merged.insert("historyHidden".into(), json!(true)); }
     let task = Value::Object(merged);
     rows.retain(|v| v[key].as_str() != Some(id));
     rows.push(task.clone());

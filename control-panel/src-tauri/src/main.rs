@@ -1222,8 +1222,13 @@ fn save_settings_at(path: &Path, settings: &PanelSettings) -> Result<(), String>
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| format!("创建设置目录失败：{err}"))?;
     }
-    let text =
-        serde_json::to_string_pretty(settings).map_err(|err| format!("序列化设置失败：{err}"))?;
+    // 与工作台共享配置；控制面板不得丢弃自己不认识的运行模式等字段。
+    let mut saved = fs::read_to_string(path).ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| value.as_object().cloned()).unwrap_or_default();
+    let known = serde_json::to_value(settings).map_err(|err| format!("序列化设置失败：{err}"))?;
+    saved.extend(known.as_object().ok_or("设置格式无效")?.clone());
+    let text = serde_json::to_string_pretty(&saved).map_err(|err| format!("序列化设置失败：{err}"))?;
     // Same-directory rename replaces the complete file; API readers must never
     // observe the empty/partial JSON produced by fs::write on the live path.
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
@@ -1497,6 +1502,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
+        fs::write(&path, r#"{"generation_engine":"platform_h3","compute_node_enabled":false,"compute_node_address":"http://node:7890"}"#).unwrap();
         let mut settings = PanelSettings::default();
         save_settings_at(&path, &settings).unwrap();
         let reader_path = path.clone();
@@ -1519,6 +1525,10 @@ mod tests {
         let saved: PanelSettings =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
+        let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(raw["generation_engine"], "platform_h3");
+        assert_eq!(raw["compute_node_enabled"], false);
+        assert_eq!(raw["compute_node_address"], "http://node:7890");
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
     }

@@ -270,6 +270,8 @@ async fn submit_external_video(request: ExternalVideoRequest) -> Result<External
 #[serde(default)]
 struct PanelSettings {
     generation_engine: String,
+    compute_node_enabled: Option<bool>,
+    compute_node_address: String,
     cloud_clone_reference_type: String,
     workbench_reference_model: String,
     close_behavior: String,
@@ -293,6 +295,8 @@ impl Default for PanelSettings {
     fn default() -> Self {
         Self {
             generation_engine: "local".to_string(),
+            compute_node_enabled: None,
+            compute_node_address: String::new(),
             cloud_clone_reference_type: "source".to_string(),
             workbench_reference_model: "fl2va".to_string(),
             close_behavior: CLOSE_TO_TRAY.to_string(),
@@ -531,7 +535,7 @@ async fn start_service(
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?
         .clone();
-    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local";
+    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local" && prestart_comfyui.compute_node_enabled != Some(true);
     let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, prestart_comfyui))
         .await
         .map_err(|err| format!("启动任务异常结束：{err}"))??;
@@ -691,7 +695,7 @@ async fn restart_service(
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?
         .clone();
-    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local";
+    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local" && prestart_comfyui.compute_node_enabled != Some(true);
     tauri::async_runtime::spawn_blocking(move || {
         {
             let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
@@ -942,12 +946,20 @@ fn delete_unified_work(filename: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_generation_engine(engine: String, settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
+fn set_generation_engine(engine: String, node_enabled: Option<bool>, node_address: Option<String>, settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
     if !matches!(engine.as_str(), "local" | "compshare_h3" | "platform_h3") { return Err("生成引擎无效".into()); }
     if engine == "compshare_h3" && !cloud_h3::cloud_h3_configured() {
         return Err("请先在 AI 助手中配置优云智算 H3 API Key".into());
     }
-    update_settings(settings, |next| next.generation_engine = engine)
+    let enabled = node_enabled.unwrap_or(false) && engine == "local";
+    if enabled {
+        node_work_url(node_address.as_deref().ok_or("请输入算力节点地址")?, "/outputs/check.mp4")?;
+    }
+    update_settings(settings, |next| {
+        next.generation_engine = engine;
+        next.compute_node_enabled = Some(enabled);
+        if let Some(address) = node_address { next.compute_node_address = address; }
+    })
 }
 
 #[tauri::command]
@@ -2758,6 +2770,27 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_mode_survives_settings_file_roundtrip_and_legacy_migration() {
+        let legacy: PanelSettings = serde_json::from_str(r#"{"generation_engine":"platform_h3"}"#).unwrap();
+        assert_eq!(legacy.compute_node_enabled, None);
+        assert_eq!(legacy.generation_engine, "platform_h3");
+        let folder = std::env::temp_dir().join(format!("minimax-mode-{}", now_ms()));
+        let path = folder.join("settings.json");
+        for (engine, enabled) in [("local", true), ("platform_h3", false), ("local", false)] {
+            let settings = PanelSettings {
+                generation_engine: engine.into(), compute_node_enabled: Some(enabled),
+                compute_node_address: "https://node.example:8443".into(), ..PanelSettings::default()
+            };
+            save_settings_at(&path, &settings).unwrap();
+            let restored: PanelSettings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(restored.generation_engine, engine);
+            assert_eq!(restored.compute_node_enabled, Some(enabled));
+            assert_eq!(restored.compute_node_address, "https://node.example:8443");
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn unrelated_listener_is_not_a_project_service() {

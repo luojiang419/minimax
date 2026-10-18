@@ -3806,6 +3806,14 @@
         <p class="player-title">未选择作品</p>
       </div>
     </div>
+    <dialog class="compute-node-dialog qwen-key-dialog" aria-labelledby="compute-node-dialog-title">
+      <form class="compute-node-form">
+        <h2 id="compute-node-dialog-title">连接算力节点</h2>
+        <label>算力节点地址<input class="compute-node-dialog-address" type="text" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="连接算力节点地址" required /></label>
+        <p class="compute-node-dialog-status subtitle" role="status" aria-live="polite">输入节点地址，确认后检查连接。</p>
+        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">取消</button><button class="primary compute-node-dialog-confirm" type="submit">确定</button></div>
+      </form>
+    </dialog>
     <div class="task-menu-layer" hidden></div>
     <nav class="dock" aria-label="主要功能">
       <button

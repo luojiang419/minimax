@@ -1,4 +1,5 @@
 import {cloudErrorText} from './cloud-error-zh.js';
+import {abnormalTask} from './task-cleanup.js';
 const TASK_KEY='minimax-remote-node-tasks-v1', SOURCE_KEY='minimax-remote-node-sources-v1';
 const read=key=>{try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows:[];}catch{return [];}};
 const seconds=value=>typeof value==='number'?value:Date.parse(value||'')/1000||Date.now()/1000;
@@ -33,12 +34,12 @@ export class RemoteTaskArchive {
   restore(saved){
     for(const row of saved.remoteTasks||[])if(row?.archiveKey){
       const previous=this.tasks.get(row.archiveKey);
-      this.tasks.set(row.archiveKey,{...previous,...row,localPath:row.localPath||previous?.localPath});
+      this.tasks.set(row.archiveKey,{...previous,...row,historyHidden:Boolean(previous?.historyHidden||row.historyHidden),localPath:row.localPath||previous?.localPath});
     }
     for(const source of saved.nodeSources||[])if(source?.id)this.sources.set(source.id,source);
     this.cache();
   }
-  cache(){try{localStorage.setItem(TASK_KEY,JSON.stringify(this.rows()));localStorage.setItem(SOURCE_KEY,JSON.stringify([...this.sources.values()]));}catch{/* 原生磁盘记录仍为主存储；浏览器配额不足不阻断任务和下载。 */}}
+  cache(){try{localStorage.setItem(TASK_KEY,JSON.stringify(this.rows(true)));localStorage.setItem(SOURCE_KEY,JSON.stringify([...this.sources.values()]));}catch{/* 原生磁盘记录仍为主存储；浏览器配额不足不阻断任务和下载。 */}}
   async watch(base){
     base=nodeSource(base);if(this.sources.has(base))return;
     const source={id:base,since:Date.now()/1000};
@@ -46,7 +47,17 @@ export class RemoteTaskArchive {
     await this.invoke('upsert_workbench_task',{kind:'node-sources',task:source});
   }
   removeLocal(key){const row=this.tasks.get(key);if(row)this.tasks.set(key,{...row,archivedDeleted:true,localPath:'',filename:''});this.cache();this.changed();}
-  rows(){return [...this.tasks.values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0));}
+  rows(includeHidden=false){return [...this.tasks.values()].filter(row=>includeHidden||!row.historyHidden).sort((a,b)=>(b.created_at||0)-(a.created_at||0));}
+  async clearAbnormal(base, deletedIds=[]) {
+    const removed=[];
+    for(const row of this.rows()) {
+      if(!abnormalTask(row) && !(row.sourceBase===base && row.kind==='video' && deletedIds.includes(row.id) && !row.localPath))continue;
+      const next={...row,historyHidden:true};
+      await this.invoke('upsert_workbench_task',{kind:'remote-tasks',task:next});
+      this.tasks.set(row.archiveKey,next);removed.push(row.archiveKey);
+    }
+    this.cache();this.changed();return removed;
+  }
   async remember(base, kind, raw) {
     if(!raw?.id)return;
     base=nodeSource(base); const archiveKey=`${base}|${kind}|${raw.id}`;
@@ -72,11 +83,12 @@ export class RemoteTaskArchive {
     this.schedule(row);return row;
   }
   schedule(row){
-    if(row.status!=='done'||!row.output||row.localPath||row.archivedDeleted)return;
+    if(row.historyHidden||row.status!=='done'||!row.output||row.localPath||row.archivedDeleted)return;
     this.queue.add(row.archiveKey,async()=>{
       try {
         const result=await this.invoke('archive_node_work',{task:this.tasks.get(row.archiveKey)||row});
-        this.tasks.set(row.archiveKey,{...this.tasks.get(row.archiveKey),...result});this.cache();this.changed();
+        const current=this.tasks.get(row.archiveKey);
+        this.tasks.set(row.archiveKey,{...current,...result,historyHidden:Boolean(current?.historyHidden||result.historyHidden)});this.cache();this.changed();
       }catch(error){
         const next={...this.tasks.get(row.archiveKey),archiveError:cloudErrorText(error)};
         this.tasks.set(row.archiveKey,next);this.cache();this.changed();throw error;

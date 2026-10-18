@@ -2,8 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workbench/src/remote-tasks.js';
 import {CLOUD_ERROR_CATALOG,cloudErrorText} from '../desktop-workbench/src/cloud-error-zh.js';
+import {abnormalTask} from '../desktop-workbench/src/task-cleanup.js';
 const tick=()=>new Promise(setImmediate);
 function storage(){const rows=new Map();globalThis.localStorage={getItem:k=>rows.get(k)||null,setItem:(k,v)=>rows.set(k,v)};}
+
+test('清理远程异常记录，重复同步、旧快照和重启不复活，保留活动任务和有效作品',async()=>{
+  storage();const disk=new Map(), base='http://node:7890';
+  const raw=[{id:'bad',status:'unexpected'},{id:'empty',status:'done'},{id:'failed',status:'failed'},
+    {id:'queued',status:'queued'},{id:'running',status:'running'},
+    {id:'valid',status:'done',output:'/outputs/valid.mp4'}];
+  const invoke=async(command,args)=>{if(command==='upsert_workbench_task')disk.set(args.task.archiveKey,args.task);return args.task;};
+  const archive=new RemoteTaskArchive(invoke,async()=>({items:raw}),()=>{}, {add(){}});
+  await archive.watch(base);
+  for(const row of raw)await archive.remember(base,'video',row);
+  assert.equal((await archive.clearAbnormal(base)).length,3);
+  await archive.sync();
+  archive.restore({remoteTasks:raw.map(row=>({...row,archiveKey:`${base}|video|${row.id}`}))});
+  assert.deepEqual(archive.rows().map(row=>row.id).sort(),['queued','running','valid']);
+  const restarted=new RemoteTaskArchive(invoke,async()=>({items:raw}),()=>{}, {add(){}});
+  restarted.restore({remoteTasks:[...disk.values()]});await restarted.sync();
+  assert.deepEqual(restarted.rows().map(row=>row.id).sort(),['queued','running','valid']);
+  assert.equal((await restarted.clearAbnormal(base)).length,0);
+  assert.equal(abnormalTask({status:'done',output:'/outputs/video.mp4',archiveError:'下载失败'}),false);
+  assert.equal(abnormalTask({status:'done',localPath:'C:/saved.mp4'}),false);
+});
 test('公开错误码、未知英文、审核理由均为内置中文，不依赖网络',()=>{
   assert.equal(CLOUD_ERROR_CATALOG.length,30);
   for(const row of CLOUD_ERROR_CATALOG){assert.match(cloudErrorText({code:row.code}),/[\u3400-\u9fff]/);assert(!cloudErrorText({code:row.code}).includes('undefined'));}

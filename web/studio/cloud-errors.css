@@ -1,0 +1,7 @@
+.cloud-error-dialog{box-sizing:border-box;width:min(720px,calc(100vw - 32px));max-height:85dvh;margin:auto;padding:24px;border:1px solid #567165;border-radius:12px;background:#18211d;color:#f0f5f2;box-shadow:0 20px 80px #0008}
+.cloud-error-dialog::backdrop{background:#0009}
+.cloud-error-dialog h2{margin:0 0 10px;font-size:21px}
+.cloud-error-task{margin:0 0 14px;color:#b2c4b9;font-size:12px;overflow-wrap:anywhere}
+.cloud-error-reason{max-height:55dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:14px;user-select:text}
+.cloud-error-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.cloud-error-actions button{padding:9px 18px;border:1px solid #648573;border-radius:6px;background:#273c30;color:#f0f5f2;cursor:pointer}

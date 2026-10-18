@@ -56,7 +56,7 @@ DEFAULT_CLONE_SETTINGS = {
     "seed": "",
 }
 SUPPLEMENT_MAX_LENGTH = 600
-CLOUD_REFERENCE_MAX_BYTES = 12 * 1024 * 1024
+CLOUD_REFERENCE_MAX_BYTES = 50 * 1024 * 1024
 H3_REFERENCE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
 DEPTH_CONTROL_RANGES = {
     "far_point": (0, 99), "near_point": (1, 100), "midtone": (-100, 100),
@@ -130,37 +130,47 @@ def cloud_reference_clip(clip: Path) -> Path:
     """Cache a bounded H.264 copy of a lossless clone clip for cloud upload."""
     if clip.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
         return clip
-    output = clip.with_name(f"{clip.stem}-cloud-reference.mp4")
+    output = clip.with_name(f"{clip.stem}-cloud-reference-hq50.mp4")
     if output.is_file() and output.stat().st_mtime_ns >= clip.stat().st_mtime_ns \
             and output.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
         return output
     ffmpeg = find_tool(ROOT_DIR, "ffmpeg") or "ffmpeg"
-    # Cloud generation is fixed at 480P. A 1280-pixel reference retains ample
-    # motion detail while keeping the base64 request below its total limit.
-    for bitrate in ("4M", "2M", "1M"):
-        temporary = clip.with_name(f"cloud-reference-{uuid4().hex}.mp4")
-        try:
+    duration = probe(clip)["duration"]
+    scale = "scale=w='if(gte(iw,ih),-2,max(2,trunc(min(720,iw)/2)*2))':h='if(gte(iw,ih),max(2,trunc(min(720,ih)/2)*2),-2)'"
+    base = [ffmpeg, "-v", "error", "-y", "-i", str(clip), "-map", "0:v:0", "-map", "0:a:0?",
+            "-vf", scale, "-r", "24", "-c:v", "libx264", "-preset", "slow", "-pix_fmt", "yuv420p", "-map_metadata", "-1"]
+    with tempfile.TemporaryDirectory(prefix="cloud-reference-", dir=clip.parent) as folder:
+        temporary = Path(folder) / "output.mp4"
+        def run(options):
             result = subprocess.run(
-                [ffmpeg, "-v", "error", "-y", "-i", str(clip),
-                 "-map", "0:v:0", "-map", "0:a:0?",
-                 "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
-                 "-c:v", "libx264", "-preset", "veryfast", "-b:v", bitrate,
-                 "-maxrate", bitrate, "-bufsize", bitrate,
-                 "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
-                 str(temporary)],
+                base + options,
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=600, creationflags=FLAGS,
+                timeout=600, creationflags=FLAGS, check=False,
             )
             if result.returncode != 0:
                 raise RuntimeError(result.stderr.strip()[-500:] or "ffmpeg 转码失败")
-            if 0 < temporary.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
-                temporary.replace(output)
-                return output
+        try:
+            run(["-crf", "17", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(temporary)])
+            if temporary.stat().st_size > CLOUD_REFERENCE_MAX_BYTES:
+                total_rate = int((CLOUD_REFERENCE_MAX_BYTES - 64 * 1024) * 8 / duration * .97)
+                audio_rate = 64000 if total_rate < 500000 else 192000
+                bitrate = total_rate - audio_rate
+                if bitrate < 100000:
+                    raise RuntimeError("剩余容量不足以保留有效的视频质量，请减少其他参考素材")
+                log = str(Path(folder) / "encode-pass")
+                for _ in range(3):
+                    run(["-b:v", str(bitrate), "-pass", "1", "-passlogfile", log, "-an", "-f", "null", os.devnull])
+                    run(["-b:v", str(bitrate), "-pass", "2", "-passlogfile", log, "-c:a", "aac", "-b:a", str(audio_rate), "-movflags", "+faststart", str(temporary)])
+                    size = temporary.stat().st_size
+                    if size <= CLOUD_REFERENCE_MAX_BYTES:
+                        break
+                    bitrate = int(bitrate * CLOUD_REFERENCE_MAX_BYTES / size * .96)
+            if not 0 < temporary.stat().st_size <= CLOUD_REFERENCE_MAX_BYTES:
+                raise RuntimeError("云端参考视频无法压缩到 50 MiB 以内，请缩短片段")
+            temporary.replace(output)
+            return output
         except (OSError, subprocess.SubprocessError) as error:
             raise RuntimeError(f"云端参考视频转码失败：{error}") from error
-        finally:
-            temporary.unlink(missing_ok=True)
-    raise RuntimeError("云端参考视频转码后仍超过 12 MiB，请缩短参考片段")
 
 
 def asset_reference_clip(manager, asset_id, start, end, cloud=False):

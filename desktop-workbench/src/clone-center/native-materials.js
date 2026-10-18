@@ -13,8 +13,8 @@ async function db() {
 }
 export async function saveNativeMaterial(file, kind) {
   if (!['image','video'].includes(kind) || !file?.size) throw new Error('请选择有效的参考素材');
-  if (file.size > (kind === 'image' ? 20 : 384) * 1024 * 1024)
-    throw new Error(kind === 'image' ? '参考图最大 20 MiB' : '云端参考视频最大 384 MiB');
+  if (file.size > (kind === 'image' ? 128 : 384) * 1024 * 1024)
+    throw new Error(kind === 'image' ? '工作台最多处理 128 MiB 的原始参考图' : '云端参考视频最大 384 MiB');
   if (kind === 'image') {
     let bitmap;
     try { bitmap = await createImageBitmap(file); }

@@ -1,6 +1,8 @@
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
 export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
+export const CLOUD_MEDIA_LIMITS = Object.freeze({image:30*1024*1024,video:50*1024*1024,audio:15*1024*1024,request:72*1024*1024});
+const RAW_REQUEST_BUDGET = Math.floor((CLOUD_MEDIA_LIMITS.request-128*1024)*3/4);
 const TASKS_KEY = globalThis.MinimaxBrowser ? 'minimax-browser-cloud-h3-tasks' : 'minimax-cloud-h3-tasks';
 function persistTasks(rows) {
   localStorage.setItem(TASKS_KEY, JSON.stringify(rows));
@@ -35,15 +37,41 @@ export function fileDataUrl(file) {
   });
 }
 
-async function cloudVideoDataUrl(file) {
+async function cloudVideoDataUrl(file, maxBytes = CLOUD_MEDIA_LIMITS.video) {
   if (file.size > 384 * 1024 * 1024) throw new Error(`${file.name} 超过工作台可处理的 384 MiB 转码上限`);
   const dataUrl = await fileDataUrl(file);
-  if (file.size <= 12 * 1024 * 1024) return dataUrl;
+  if (file.size <= maxBytes) return dataUrl;
   const invoke = window.__TAURI__?.core?.invoke;
   if (!invoke) throw new Error('优云参考视频转码需要桌面工作台');
-  const compact = await invoke('cloud_h3_transcode_video', {dataUrl});
-  if (compact.size > 12 * 1024 * 1024) throw new Error(`${file.name} 转码后仍超过云端上传限制`);
+  const compact = await invoke('cloud_h3_transcode_video', {dataUrl,maxBytes});
+  if (!compact.size || compact.size > maxBytes) throw new Error(`${file.name} 转码后仍超过本次请求的容量预算`);
   return compact.data_url;
+}
+
+async function cloudImage(file, maxBytes) {
+  if (file.size<=maxBytes) return {url:await fileDataUrl(file),size:file.size};
+  const bitmap = await createImageBitmap(file);
+  try {
+    let scale=Math.min(1,1080/Math.min(bitmap.width,bitmap.height),8192/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');
+    while (scale>0.02) {
+      canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const context=canvas.getContext('2d');context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const encode=(type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality));
+      if (file.type==='image/png') {
+        const lossless=await encode('image/png');
+        if (lossless && lossless.size<=maxBytes) return {url:await fileDataUrl(lossless),size:lossless.size};
+        scale*=0.8;
+        continue;
+      }
+      for (const quality of [0.96,0.93,0.9,0.85,0.8]) {
+        const blob=await encode('image/jpeg',quality);
+        if (blob && blob.size<=maxBytes) return {url:await fileDataUrl(blob),size:blob.size};
+      }
+      scale*=0.8;
+    }
+    throw new Error(`${file.name} 无法压缩到本次请求的容量预算，请减少参考素材`);
+  } finally {bitmap.close();}
 }
 
 export async function buildCloudPayload({prompt, resolution, duration, mode, references = [], frames = {}}) {
@@ -55,14 +83,28 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
   const content = [{ type: 'text', text: prompt.trim() }];
   if (mode === 'references') {
     const counts = { image: 0, video: 0, audio: 0 };
+    const desired=references.reduce((sum,item)=>sum+Math.min(item.file.size,CLOUD_MEDIA_LIMITS[item.audio?'audio':item.video?'video':'image']),0);
+    const ratio=Math.min(1,RAW_REQUEST_BUDGET/Math.max(1,desired));
+    const prepared=new Map();
+    let fixedBytes=0;
+    for (const item of references.filter(item=>!item.video)) {
+      if (item.audio && item.file.size>CLOUD_MEDIA_LIMITS.audio) throw new Error(`${item.file.name} 超过云端 15 MiB 限制`);
+      const value=item.audio ? {url:await fileDataUrl(item.file),size:item.file.size}
+        : await cloudImage(item.file,Math.min(CLOUD_MEDIA_LIMITS.image,Math.max(512*1024,Math.floor(item.file.size*ratio))));
+      prepared.set(item,value.url);fixedBytes+=value.size;
+    }
+    const videos=references.filter(item=>item.video);
+    const desiredVideos=videos.reduce((sum,item)=>sum+Math.min(item.file.size,CLOUD_MEDIA_LIMITS.video),0);
+    const available=Math.max(0,RAW_REQUEST_BUDGET-fixedBytes);
+    if (videos.length && available<videos.length*256*1024) throw new Error('其他参考素材占用过多容量，请减少图片或音频');
+    const videoRatio=Math.min(1,available/Math.max(1,desiredVideos));
     for (const item of references) {
       const kind = item.audio ? 'audio' : item.video ? 'video' : 'image';
       const field = `${kind}_url`;
       const role = kind === 'image' ? 'reference_image' : `reference_${kind}`;
-      const max = kind === 'image' ? 30 : kind === 'video' ? 50 : 15;
-      if (kind !== 'video' && item.file.size > max * 1024 * 1024) throw new Error(`${item.file.name} 超过云端 ${max} MiB 限制`);
       counts[kind]++;
-      content.push({ type: field, [field]: { url: kind === 'video' ? await cloudVideoDataUrl(item.file) : await fileDataUrl(item.file) }, role });
+      const budget=Math.max(256*1024,Math.floor(Math.min(item.file.size,CLOUD_MEDIA_LIMITS.video)*videoRatio));
+      content.push({ type: field, [field]: { url: kind === 'video' ? await cloudVideoDataUrl(item.file,budget) : prepared.get(item) }, role });
     }
     if (counts.image > 9 || counts.video > 3 || counts.audio > 3 || Object.values(counts).reduce((a,b) => a+b, 0) > 12) throw new Error('参考素材超过云端数量限制');
     if (counts.audio && !counts.image && !counts.video) throw new Error('参考音频需要同时提供参考图片或视频');
@@ -70,11 +112,11 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
     for (const role of ['first_frame', 'last_frame']) {
       const item = frames[role];
       if (!item) continue;
-      if (item.file.size > 30 * 1024 * 1024) throw new Error(`${item.file.name} 超过云端 30 MiB 限制`);
-      content.push({type:'image_url', image_url:{url:await fileDataUrl(item.file)}, role});
+      const image=await cloudImage(item.file,CLOUD_MEDIA_LIMITS.image);
+      content.push({type:'image_url', image_url:{url:image.url}, role});
     }
   }
-  if (JSON.stringify(content).length > 72 * 1024 * 1024) throw new Error('素材请求体超过云端 72 MiB 限制，请减少或压缩素材');
+  if (new TextEncoder().encode(JSON.stringify(content)).length > CLOUD_MEDIA_LIMITS.request-1024) throw new Error('素材请求体超过云端 72 MiB 限制，请减少参考素材');
   return {model:'MiniMax-H3',content,...spec,duration:seconds,use_context_ir:false,aigc_watermark:false};
 }
 
@@ -126,6 +168,7 @@ export function removeCloudTask(id) {
 }
 
 export function cloudTaskNeedsRefresh(task) {
+  if (task.cloudStatus === 'needs_review') return true;
   return !['failed', 'error', 'canceled', 'cancelled'].includes(task.status) &&
     (task.status !== 'done' || !task.output || !task.localPath);
 }
@@ -133,17 +176,23 @@ export function cloudTaskNeedsRefresh(task) {
 export function normalizeCloudTask(result, previous) {
   const task = result.task || result;
   // 云端实际还会返回 moderating 等中间阶段，界面统一按生成中展示并持续轮询。
-  const status = ({succeeded:'done',failed:'failed',cancelled:'canceled',queued:'queued'})[task.status]
+  const rawStatus = String(task.status || '').toLowerCase();
+  const status = ({succeeded:'done',done:'done',failed:'failed',blocked:'failed',rejected:'failed',terminated:'failed',error:'failed',aborted:'failed',timed_out:'failed',needs_review:'error',cancelled:'canceled',canceled:'canceled',queued:'queued'})[rawStatus]
     || (task.status ? 'running' : previous.status);
   const output = task.content?.url || previous.output || '';
-  return {...previous, status, output, output_available:!!output, error:task.error?.message || '',
+  const error = typeof task.error === 'string' ? task.error : task.error?.message || task.error?.reason || task.error?.detail || '';
+  const failure = ['failed','error'].includes(status) ? error || (rawStatus === 'blocked' ? '未通过平台内容审查' : `云端任务已终止（${rawStatus}）`) : error;
+  const terminal = ['done','failed','error','canceled'].includes(status);
+  const time = value => typeof value === 'number' ? value : value ? Date.parse(value)/1000 : 0;
+  const ended = terminal ? time(task.updated_at) || previous.completed_at || Date.now()/1000 : previous.completed_at;
+  const started = time(task.created_at) || previous.created_at;
+  return {...previous, status, output, output_available:!!output, error:failure,
     running_at:status === 'running' ? (previous.running_at || Date.now() / 1000) : previous.running_at,
     cloudStatus:task.status || previous.cloudStatus,
-    message:task.estimated_remaining_seconds && status !== 'done' ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : '',
+    message:failure || (task.estimated_remaining_seconds && !terminal ? `预计剩余 ${task.estimated_remaining_seconds} 秒` : ''),
     resolution:task.resolution || previous.resolution,ratio:task.ratio || previous.ratio,
     duration:task.duration || previous.duration,
-    created_at:task.created_at || previous.created_at,
-    completed_at:status === 'done' ? (task.updated_at || previous.completed_at) : previous.completed_at,
-    elapsed_seconds:status === 'done' && task.updated_at && (task.created_at || previous.created_at)
-      ? Math.max(0, task.updated_at - (task.created_at || previous.created_at)) : previous.elapsed_seconds};
+    created_at:started,
+    completed_at:ended,
+    elapsed_seconds:terminal && ended && started ? Math.max(0,ended-started) : previous.elapsed_seconds};
 }

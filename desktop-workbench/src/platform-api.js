@@ -96,9 +96,9 @@ async function submit(payload) {
 
 async function task(taskId) {
   const job = await request(`/jobs/${encodeURIComponent(taskId)}`);
-  return {task:{id:job.id,status:({succeeded:'succeeded',failed:'failed',cancelled:'cancelled',queued:'queued'})[job.status]||'running',
+  return {task:{id:job.id,status:job.status,
     resolution:job.resolution,ratio:job.ratio,duration:job.duration,
-    content:{url:job.result_url||''},error:{message:job.error||''}}};
+    content:{url:job.result_url||''},error:job.error||'',created_at:job.created_at,updated_at:job.updated_at}};
 }
 
 async function cancel(taskId) { return request(`/jobs/${encodeURIComponent(taskId)}/cancel`,{method:'POST'}); }

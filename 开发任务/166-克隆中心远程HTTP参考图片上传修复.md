@@ -1,12 +1,12 @@
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-# 克隆中心远程 HTTP 参考图片上传修复
+# 云端克隆素材、视频容量与错误反馈修复
 
-状态：已修正 Windows 云端克隆错误依赖本地 Python 的素材/生成链路；无本地服务集成验证通过，准备发布 0.4.134。
-下一步：完成本地功能提交，统一版本并按标准流程发布 0.4.134，公开校验后交付。
-TODO：0.4.134 构建、依赖公开校验、魔塔发布与 Git 交付。
-最近验证：14 项浏览器/模板/资源检查通过（含两种桌面云引擎无 Python、刷新恢复、断网/503/400 重试、真实图片上传 API），扩展对比播放后两种云引擎再验收 2 passed；68 项 Node 交互/桥接通过；9 项 Rust 云媒体/对比检查通过。上一轮 UUID 修复仅覆盖远程 HTTP，不足以解决本轮 Windows 无服务问题。
-Branch/Commit：`fix/clone-upload-error-recovery`；UUID 修复 `803eab7`，0.4.133 发布 `45a2660`。
+状态：客户端修复与全部定向验证完成；生产 worker 已修复，卡住任务恢复为 failed、审核原文保留，180 预占积分只释放一次、扣费 0。正在最终构建发布 0.4.134。
+下一步：冻结当前源码，标准构建及依赖公开校验后发布魔塔，完整回下载并核对更新清单。
+TODO：最终 0.4.134 构建/魔塔公开验证/Git 交付。
+最近验证：72 项浏览器/模板/图片与克隆 API 检查通过；22 项后台/上游检查及 2 项 subtest 通过；69 项 Node 交互/容量/状态检查、5 项 Rust 云媒体检查及既有对比检查、70 项发布依赖检查通过。居中弹窗截图已目视核对。上一轮 UUID 修复未覆盖 Windows 无服务通路。
+Branch/Commit：独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，分支 `fix/cloud-h3-material-errors`，基于 `e141edd`；共享目录的本任务未提交改动已按哈希核对后转移并清理，保护并行服务器镜像任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务、不覆盖安装本机程序。
 
@@ -17,6 +17,26 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 在真实非 localhost HTTP 浏览器环境验证视频、图片、素材引用和云端消息协议；隔离所有后端及付费生成请求。
 - 同步 Web 与桌面克隆页，验证既有交互，记录实际验证及交付边界。
 
+## 追加容量与云端错误要求（2026-10-18）
+
+- 官方文档 `https://www.compshare.cn/docs/minimax-h3/api/minimax-h3-video-api` 公开回读确认：图片单个 30 MiB、视频单个 50 MiB、音频单个 15 MiB，Data URL JSON 请求体总共 72 MiB；平台将视频规范为 MP4/H.264、24 FPS、短边最多 720。证据 `.tmp/compshare-h3-docs/h3-video-api.txt`；之前 12 MiB 为工作台自身过严限制。
+- 计划：合规文件原样保留，超限或整次请求预算不足时先用 CRF 17/slow 保质转码；仍超限则按时长与音频/容器开销计算双遍码率，最终校验实际大小，替代固定 4M/2M/1M 降档。短边 720、24 FPS 对齐平台有效输入，不放大低清片。
+- 实际只读查询最新账号任务 `6d7505da-f8c7-427a-826c-3348e6d5f06c`：平台 API 仍为 `cancel_requested`、error 为 NULL；其优云上游 `01a14cb8-2fdc-78dd-bafb-b0367c9579e2` 已为 `blocked`，error.code=`generation_failed`，完整原因与用户提供的一致。严格仅输出任务状态/错误，没有打印登录或 API 凭据；诊断会话退出，不重放该请求。
+- 根因：worker 只识别 failed/cancelled，漏掉实际 blocked；取消异常也会导致跳过查询。客户端未知状态统一 running，再次漏掉 blocked，且未对失败记录终止时间/弹窗。
+- 修复需保留完整错误原文，通过主页面居中 dialog 显示（含克隆 iframe），支持滚动和复制；失败停止计时，状态网络错误不能伪装成终态，也不自动重试生成。终态资金释放继续走原有加锁/幂等流水，验证不重复退款。
+
+### 已完成实现与部署
+
+- `cloud-h3.js` 区分 50 MiB 单视频和 72 MiB 请求体，以 Base64 的 4/3 膨胀计算预算并预留 JSON/提示词空间；合规文件保留，多个合规文件合并超限时自动重新分配视频预算。图片超过容量时在浏览器保质重编码，PNG 保留透明度。
+- Rust 原生裁剪/转码和 Python 云参考副本均改为 CRF 17 + slow，短边不放大且最多 720、24 FPS；必要时按片长、音频与容器开销计算双遍码率，实测大小超预算才微调重试。旧低质量缓存改用新的 `hq50` 文件名。真实转码强制 256 KiB/512 KiB 预算测试通过；20 MiB 不再被旧 12 MiB 门槛误压缩。
+- `cloud-errors.js/css` 在主窗口中央显示完整错误文本，支持滚动/复制/再次查看；错误作为 textContent，测试 HTML 注入不会执行。通知去重并持久化，恢复启动时补报近一天未读失败。两种云模式都验证 running → blocked 后停止计时、停止终态轮询，关闭后不反复弹窗。
+- 后台提交错误保留 HTTP 响应体的上游原因；`blocked` 等实际失败终态规范为 failed，取消失败仍查询状态，终态更新加锁且拒绝覆盖已完成状态。后台独立提交 `db4b49a`。
+- 2026-10-18 已将生产 `115.231.35.105:8443` 的 worker 修复，API 容器保持不变，公网 `/health` HTTP 200，real/real。任务 `6d7505da-f8c7-427a-826c-3348e6d5f06c` 已 failed，完整审核原因保留，180 预占积分释放一次、charged_points=0；没有重放该生成请求。
+- 部署前核对原 worker/upstream 与 Git 基线哈希，保存源码、原镜像 ID 和数据库快照；数据库以 DPAPI 加密落盘并回解验证 PostgreSQL 表结构。最终 worker 镜像内在无网络、无生产数据库/私有素材挂载条件下运行 22 项账户/上游测试。最终重启前短暂锁定任务提交入口，确认没有 submitting 请求后切换 worker；不终止在途付费提交。
+- 生产备份 `/www/APP/QWEN2.1/rollback/cloud-terminal-20261018T022652Z`；本机证据 `.tmp/cloud-terminal-166-20261018T022652Z/`，包含加密数据库、前后验证、最终镜像测试日志及公网健康检查。最终 worker SHA-256 `49dfea68dceb65b4c6bfc98cc8cf96ea60951d777f1a11436f1ed4c9540270a1`，upstream SHA-256 `21d3f9b12f83ab18f1180c364b41799110dd1b83d6eef848e662f87c90fcbe80`，与 `db4b49a` 一致。
+- 并行 168 新服务器镜像的原快照早于此补丁，本轮未操作该新机、未切换客户端入口；未来启用镜像前须同步 `db4b49a` 的 worker/upstream 并核验 blocked 处理，避免恢复旧问题。
+- 最终验证日志：`.tmp/cloud-h3-final-browser-api.log`（72 passed）、`.tmp/cloud-worker-terminal-tests.log`（22 passed、2 subtests）、`.tmp/cloud-h3-final-node.log`（69 passed）、`.tmp/cloud-media-quality-rust.log`（5 passed）、`.tmp/workbench-tests-0.4.134-final.log`（70 passed）。弹窗截图 `outputs/cloud-error-feedback/`；无本地服务素材证据 `outputs/clone-native-cloud-validation/`。
+
 ## Windows 安装版闪现后消失的实际通路修复（2026-10-18）
 
 - 用户确认 Windows 安装版、视频创作参考图正常而克隆始终失败、无可见报错。代码证明两页通路不同：视频创作读取 File 直接发云端；克隆先 POST 到本地 Python `/api/clone/assets`，失败时删除预览，只短暂 toast。因此预览视频并不等于视频素材上传成功，0.4.133 仅修 UUID 未解决无本地服务的桌面通路。
@@ -26,7 +46,7 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 上传失败保留图片和引用，提供重试/移除，持续显示网络/HTTP/格式错误及服务地址；无效成功响应不能假装素材已就绪。清空或移除后忽略迟到上传响应。云端缓存素材切到本地时要求重新添加，避免无效 ID 提交。
 - `tests/test_clone_native_cloud_browser.py`：实际 File/JPEG、IndexedDB、iframe、后台队列在本地 API 全部拒绝连接时完整验收两种云引擎；最终付费接口和原生 IPC 隔离，原生裁剪另用真实 Rust/FFmpeg 单测验证 1–3 秒区间为约 2 秒。刷新回填及原片对比播放正常，报告素材/编译请求均未访问 Python，截图已目视检查。
 - `tests/test_clone_http_upload_browser.py`：除 HTTP/localhost 既有场景，新增断网、非 JSON 503、图片 400 拒绝后保留/重试，成功重试实际转交隔离 FastAPI 克隆路由，检查 JPEG 正确规范化为 PNG。未使用生产数据目录或重启现有服务。
-- `tests/test_clone_native_material_template.py`：水彩、双图绑定、整个人物替换、仅服装四种默认模板与现有 Python 模板逐字一致。
+- `tests/test_clone_native_material_template.py`：水彩、双图绑定、整个人物替换、仅服装、否定替换、不要只换脸和英文属性编辑七种默认模板与现有 Python 模板逐字一致。
 - 67 项既有 Node 检查及新增原生导出桥接共 68 passed；Rust 云媒体 4 passed、对比 5 passed。JS 语法、Ruff、同步及 diff 检查通过。浏览器报告在 `outputs/clone-native-cloud-validation/`；测试日志 `.tmp/clone-native-browser-final.log`、`.tmp/clone-native-node.log`、`.tmp/clone-native-rust-media.log`、`.tmp/clone-native-rust-test-final.log`。
 - 额外跑旧后台批次时，9 passed、1 failed：`test_web_video_background_preparation_uses_original_snapshot` 使用旧页面 `#prompt`，但 `/web-policy` 夹具返回已在此前任务切换为共享界面的 `web/index.html`，该 ID 原本已不存在；本轮未修改 Web 界面结构、不扩展修复旧夹具。相关桌面克隆后台用例通过。
 

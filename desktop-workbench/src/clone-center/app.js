@@ -2080,6 +2080,16 @@ function renderQueue() {
           showResultInPreview(job);
         }
       });
+    } else if (job.cloud && job.status === 'error') {
+      card.classList.add('can-preview');
+      card.tabIndex = 0;
+      card.setAttribute('role','button');
+      card.setAttribute('aria-label',`查看复刻 ${job.id.replace(/^prepare-/, '').slice(0, 6)} 的失败原因`);
+      const showFailure = () => window.parent.postMessage({type:'clone-cloud-failure',taskId:job.id},'*');
+      card.addEventListener('click',event=>{if (!event.target.closest('button')) showFailure();});
+      card.addEventListener('keydown',event=>{
+        if (event.target === card && ['Enter',' '].includes(event.key)) {event.preventDefault();showFailure();}
+      });
     } else if (["queued", "running"].includes(job.status)) {
       card.classList.add("can-preview");
       card.tabIndex = 0;

@@ -67,6 +67,15 @@ async function invoke(name,args={}) {
     localStorage.setItem('minimax-browser-preferences',JSON.stringify(preferences));
     return settings();
   }
+  if (boot.canManage && (name.startsWith('set_') || ['get_upscale_settings','save_upscale_settings',
+    'save_assistant_providers','fetch_assistant_models','chat_assistant_api','storage_paths'].includes(name))) {
+    const result = await command(name,args);
+    if (name.startsWith('set_')) {boot.settings=result;return settings();}
+    if (name === 'save_assistant_providers') boot.providers=result;
+    return result;
+  }
+  if (name === 'install_directory_status') return {path:'',source:'server'};
+  if (name === 'reference_image_cache_status') return {buckets:[]};
   if (name === 'get_upscale_settings') return {
     settings:{engine:boot.upscale?.engine || 'realesrgan',topaz_model:boot.upscale?.topaz_model || 'prob-4',topaz_path:''},
     models:[],preferred_model:boot.upscale?.topaz_model || 'prob-4',
@@ -115,8 +124,35 @@ window.__TAURI__ = {
 function browserControls() {
   // 浏览器使用同一个后端与桌面界面，隐藏系统窗口/进程/安装器专有操作。
   for (const selector of ['.stop-service','.restart-service']) {
-    root.querySelectorAll(selector).forEach(element => {element.disabled=true;element.title='服务进程由主机桌面软件管理';});
+    root.querySelectorAll(selector).forEach(element => {element.disabled=true;element.title='服务进程由服务器进程管理器托管';});
   }
+  for (const selector of ['.aux-runtime-install',
+    '.service-prestart-comfy','.install-directory-setting','.storage-download-mode','.storage-clear-refs',
+    '.window-close-behavior']) {
+    const element=query(selector);
+    if (element) (element.closest('.setting') || element).dataset.browserUnavailable='true';
+  }
+  for (const selector of ['[data-setting-pane="engine"]','[data-setting-pane="update"]']) {
+    root.querySelectorAll(selector).forEach(element=>element.dataset.browserUnavailable='true');
+  }
+  query('.topaz-pick').dataset.browserUnavailable='true';
+  query('.settings-stop-service').dataset.browserUnavailable='true';
+  query('.settings-restart-service').dataset.browserUnavailable='true';
+  query('.settings-open-canvas').textContent='API 文档';
+  query('[data-setting-pane="service"] .settings-section').dataset.browserUnavailable='true';
+  query('[data-setting-pane="about"] .settings-section .setting').dataset.browserUnavailable='true';
+  query('.about-service-state').closest('.setting').querySelector('small').textContent=`Python API · ${origin}`;
+  query('[data-setting-pane="window"] .settings-pane-head h2').textContent='浏览器全屏';
+  query('[data-setting-pane="window"] .settings-pane-head p').textContent='全屏与显示偏好仅保存在当前浏览器';
+  query('.about-block .subtitle').textContent=`Web 工作台 v${boot.version}`;
+  const engine=query('.performance-engine');
+  engine.disabled=true;
+  const description=query('[data-setting-pane="performance"] .settings-pane-head p');
+  if (description) description.textContent='配置当前服务器的生成引擎；新任务使用保存后的设置，显存预留在后端下次启动时生效。';
+  const upscaleDescription=query('[data-setting-pane="upscale"] .settings-pane-head p');
+  if (upscaleDescription) upscaleDescription.textContent='应用于当前服务器的视频与克隆超分；Topaz 需要在服务器上安装并通过检测。';
+  const about=query('[data-setting-pane="about"] .settings-pane-head p');
+  if (about) about.textContent=`当前 Web 工作台 v${boot.version}，服务地址 ${origin}`;
   root.querySelectorAll('[data-run-mode]').forEach(button => {
     button.hidden=button.dataset.runMode !== 'local';
     if (!button.hidden) button.textContent='当前服务';
@@ -132,7 +168,7 @@ function browserControls() {
 }
 
 try {
-  const response=await fetch('/api/workbench/bootstrap');
+  const response=await fetch('/api/workbench/bootstrap',{cache:'no-store'});
   if (response.status === 404) {
     // 正在生成的旧服务无需被强制重启，已存在的生成/图片/作品 API 可立即使用。
     const [config,optimizer,version]=await Promise.all([request('/api/config'),request('/api/prompt-optimizer/status'),request('/assets/studio/version.json')]);
@@ -142,7 +178,7 @@ try {
   } else {
     const data=await response.json();
     if (!response.ok) throw new Error(data.detail || `连接失败 (${response.status})`);
-    boot={...data,canManage:false};
+    boot=data;
   }
   try { Object.assign(preferences,JSON.parse(localStorage.getItem('minimax-browser-preferences')||'{}')); } catch { /* 忽略损坏的浏览器偏好。 */ }
   // 每次打开以服务端配置为准，避免首次访问的空浏览器覆盖已有助手配置。
@@ -151,7 +187,13 @@ try {
     if (!localStorage.getItem(target) && localStorage.getItem(source)) localStorage.setItem(target,localStorage.getItem(source));
   }
   window.MinimaxBrowser={canManage:boot.canManage,compatibility:Boolean(boot.compatibility),version:boot.version,openPage};
-  await import('/assets/studio/demo-runtime.js?v=20261018-shared-ui');
+  document.body.dataset.canManage=String(Boolean(boot.canManage));
+  if (!boot.canManage) {
+    for (const selector of ['.dock [data-target="settings"]','.page[data-page="settings"]']) {
+      const element=query(selector);element.hidden=true;element.setAttribute('aria-hidden','true');
+    }
+  }
+  await import('/assets/studio/demo-runtime.js?v=20261018-web-settings');
   browserControls();
   const observer=new MutationObserver(() => {
     // 共享逻辑会按当前服务状态更新 disabled；再次约束浏览器不具备的能力。

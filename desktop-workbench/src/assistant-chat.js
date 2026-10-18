@@ -38,9 +38,9 @@ export function bindAssistantChat(root, invoke, savedProviders) {
     append('user', content);
     try {
       if (!provider.defaultModel) throw new Error('请先选择默认模型');
-      const apiKey = provider.apiKey || (provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : '');
+      const apiKey = provider.apiKey || (!window.MinimaxBrowser && provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : '');
       const result = await invoke('chat_assistant_api', {request:{
-        baseUrl:normalizedAssistantUrl(provider.baseUrl), apiKey,
+        baseUrl:normalizedAssistantUrl(provider.baseUrl), apiKey, providerId:provider.id,
         apiType:provider.apiType, model:provider.defaultModel,
         messages:[...history,{role:'user',content}],
       }});

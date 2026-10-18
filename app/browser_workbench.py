@@ -1,4 +1,4 @@
-"""共享创作界面的浏览器接口；不提供主机配置修改或密钥管理。"""
+"""共享创作界面的浏览器接口及受管理入口保护的主机设置。"""
 from __future__ import annotations
 
 import json
@@ -6,11 +6,11 @@ import os
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from starlette.background import BackgroundTask
 
-from . import config
+from . import browser_settings, config
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .qwen_keys import check_management_request, public_request
 from .upscale_settings import load_upscale_settings
@@ -46,25 +46,39 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
     router = APIRouter()
 
     @router.get('/api/workbench/bootstrap')
-    def bootstrap(request: Request):
+    def bootstrap(request: Request, response: Response):
+        response.headers['Cache-Control'] = 'no-store'
         if public_request(request):
             raise HTTPException(404,'接口不存在')
+        try:
+            check_management_request(request)
+            can_manage = True
+        except HTTPException:
+            can_manage = False
         providers = []
-        if load_assistant_providers():
+        if can_manage:
+            providers = browser_settings.public_providers()
+        elif load_assistant_providers():
             providers = [{'id':'server-managed','name':'服务端 AI 助手','defaultModel':'服务端已配置',
                           'models':['服务端已配置'],'baseUrl':str(request.base_url).rstrip('/'),
                           'enabled':True,'serverManaged':True}]
         version = read_json(root / 'web/studio/version.json', {'version':'0.4.131'}).get('version','0.4.131')
         upscale = load_upscale_settings(root)
-        return {'settings':panel_settings(),'providers':providers,'canManage':False,'version':version,
+        return {'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
                 'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model']}}
 
     @router.post('/api/workbench/command/{command}')
     def command_route(command: str, args: dict, request: Request):
-        if command != 'optimize_server_prompt' or public_request(request):
+        if public_request(request):
             raise HTTPException(404,'接口不存在')
         try:
-            return optimize_preferred_prompt(args.get('request',{}))
+            if command == 'optimize_server_prompt':
+                return optimize_preferred_prompt(args.get('request',{}))
+            check_management_request(request)
+            result = browser_settings.execute(command, args, root)
+            return panel_settings() if command in browser_settings.SETTING_COMMANDS else result
+        except KeyError as error:
+            raise HTTPException(404,'接口不存在') from error
         except (ValueError,TypeError,RuntimeError) as error:
             raise HTTPException(400,str(error)) from error
 

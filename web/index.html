@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><link rel="stylesheet" href="/assets/desktop-browser.css?v=20261018-shared-ui"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><link rel="stylesheet" href="/assets/desktop-browser.css?v=20261018-web-settings"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -1827,7 +1827,7 @@
     #minimax-plan [data-setting-pane="upscale"] p,
     #minimax-plan .upscale-settings-state { overflow-wrap: anywhere; }
     #minimax-plan .upscale-settings-state { max-width: 100%; white-space: normal; }
-    #minimax-plan [data-page="settings" hidden aria-hidden="true"] { padding-bottom: 120px; scroll-padding-bottom: 120px; }
+    #minimax-plan [data-page="settings"] { padding-bottom: 120px; scroll-padding-bottom: 120px; }
     #minimax-plan [data-setting-pane="upscale"] input,
     #minimax-plan [data-setting-pane="upscale"] select,
     #minimax-plan [data-setting-pane="upscale"] button { scroll-margin: 16px 0 120px; }
@@ -3151,7 +3151,7 @@
       </div>
     </section>
 
-    <section class="page" data-page="settings" hidden aria-hidden="true">
+    <section class="page" data-page="settings">
       <div class="page-head">
         <span class="badge">设置按项保存</span>
       </div>
@@ -3843,7 +3843,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 6h16v12H4zM8 3h8M9 10l6 3-6 3v-6Z" /></svg
         ><span>作品管理</span></button
-      ><button type="button" data-target="settings" hidden aria-hidden="true" tabindex="-1" aria-pressed="false">
+      ><button type="button" data-target="settings" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <circle cx="12" cy="12" r="3" />
           <path
@@ -3862,7 +3862,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="/assets/desktop-bridge.js?v=20261018-shared-ui"></script>
+  <script type="module" src="/assets/desktop-bridge.js?v=20261018-web-settings"></script>
 
 </div>
 </body></html>

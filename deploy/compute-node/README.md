@@ -11,3 +11,11 @@
 `start-node.sh` 对应节点 deployment 同名文件。启动 Supervisor 后须等待 6008 网关就绪再返回外层 `improved-autostart.sh`，避免原异步启动方式与 `node server.js` 竞争相同端口。启动后台进程时关闭启动锁 FD，避免锁被 Supervisor 永久继承。系统盘内 `server.js` 已是导入同一 gateway.cjs 的兼容入口；正常启动优先由独立 Supervisor 管理网关。
 
 验收必须携带真实浏览器 Origin 请求图片接口；仅用无 Origin 的 HTTP GET 无法覆盖此问题。另用网关回环入口和两个新域名/IPv6 Host 验证同源通过、跨源仍 403、桌面 Tauri 来源可用；图片生成成功后清理验收任务和文件，保持镜像无测试素材。
+
+## Web 设置
+
+共享 Web 页面通过 `app/browser_workbench.py` / `app/browser_settings.py` 管理当前服务器。沿用管理入口的回环连接与同源检查，由网关继续限制公网访问范围；已有助手密钥只留在服务端，空 Key 编辑保留原值，修改地址必须填写新 Key。浏览器偏好保存在各浏览器。
+
+已有节点启用 Web 设置时，须先将当前有效 `MINIMAX_ACCELERATION_MODE`、`MINIMAX_NSFW_ENABLED`、`MINIMAX_NSFW_PROFILE` 保存到 `config/control-panel-settings.json`，再移除 `deployment/node-env.json` 中对应强制覆盖项，保留其他运行环境变量。服务端每次提交读取设置，新任务生效，进行中的任务不修改。
+
+`deployment/gpu_runtime.py` 的 `comfy_args()` 原来写死 2GB，须应用同目录的 `web-settings-runtime.patch`，让 ComfyUI 下次启动读取显存预留；本次变更不要求立即重启 ComfyUI。制作新镜像须保存上述文件与配置迁移结果。

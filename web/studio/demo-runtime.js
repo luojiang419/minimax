@@ -302,7 +302,7 @@ const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
 function showPage(name) {
-  if (window.MinimaxBrowser && name === 'settings') name = 'overview';
+  if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
     root.classList.remove('image-viewer-open');
@@ -2972,6 +2972,7 @@ function savedProviders() {
 async function persistAssistantProviders(providers = savedProviders()) {
   if (window.MinimaxBrowser?.canManage === false) return providers;
   if (window.MinimaxBrowser && arguments.length === 0) return providers;
+  if (window.MinimaxBrowser) return invoke('save_assistant_providers', {providers});
   let migrated = false;
   const safe = [];
   for (const provider of providers) {
@@ -3040,7 +3041,7 @@ function renderAssistantModels(modelIds, selected = "") {
 
 async function runAssistantRequest(command, button) {
   const els = assistantElements();
-  const request = { baseUrl: els.baseUrl.value, apiKey: els.apiKey.value };
+  const request = { baseUrl: els.baseUrl.value, apiKey: els.apiKey.value, providerId: els.card.dataset.providerId };
   button.disabled = true;
   const original = button.textContent;
   button.textContent = command === "fetch_assistant_models" ? "获取中..." : "测试中...";
@@ -3120,6 +3121,8 @@ function bindAssistantSettings() {
   };
   const displayProvider = saved => {
   activeId = saved?.id || crypto.randomUUID();
+  els.card.dataset.providerId = saved?.id || '';
+  els.apiKey.placeholder = window.MinimaxBrowser && saved?.hasKey ? '已保存，留空保留原 Key' : '请输入 API Key';
   els.apiKey.value = '';
   if (saved) {
     els.name.value = saved.name || "";
@@ -3130,9 +3133,9 @@ function bindAssistantSettings() {
     els.toggle.classList.toggle("off", saved.enabled === false);
     els.providerEnabled = saved.enabled !== false;
     renderAssistantModels(saved.models || [], saved.defaultModel || "");
-    if (saved.encryptedKey) invoke('unprotect_assistant_key', {encrypted:saved.encryptedKey}).then(key => { if (activeId === saved.id && !els.apiKey.value) els.apiKey.value = key; }).catch(error => { els.state.textContent = String(error); });
+    if (!window.MinimaxBrowser && saved.encryptedKey) invoke('unprotect_assistant_key', {encrypted:saved.encryptedKey}).then(key => { if (activeId === saved.id && !els.apiKey.value) els.apiKey.value = key; }).catch(error => { els.state.textContent = String(error); });
     else els.apiKey.value = saved.apiKey || '';
-    els.state.textContent = "已加载本机配置";
+    els.state.textContent = window.MinimaxBrowser ? "已加载服务器配置，已有 Key 不回传" : "已加载本机配置";
     qs(".provider-name").textContent = saved.name || "AI 接口";
     qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
     setAssistantCardCollapsed(true);
@@ -3192,13 +3195,13 @@ function bindAssistantSettings() {
     els.state.textContent = '已添加模型，请保存配置';
   });
   qs('.test-provider').textContent = '测试对话';
-  qs('.test-provider').addEventListener('click', () => openChat({name:els.name.value,baseUrl:els.baseUrl.value,apiType:els.apiType.value,apiKey:els.apiKey.value,defaultModel:els.defaultModel.value}));
+  qs('.test-provider').addEventListener('click', () => openChat({id:els.card.dataset.providerId,name:els.name.value,baseUrl:els.baseUrl.value,apiType:els.apiType.value,apiKey:els.apiKey.value,defaultModel:els.defaultModel.value}));
   qs(".save-provider").addEventListener("click", async () => {
     try {
       const savingId = activeId;
       if (!els.baseUrl.value.trim()) { els.state.textContent = "请填写服务地址"; return; }
       const hostname = new URL(normalizedAssistantUrl(els.baseUrl.value)).hostname;
-      if (!els.apiKey.value.trim() && !['localhost','127.0.0.1','[::1]'].includes(hostname)) {
+      if (!els.apiKey.value.trim() && !(window.MinimaxBrowser && savedProviders().find(item=>item.id===activeId)?.hasKey) && !['localhost','127.0.0.1','[::1]'].includes(hostname)) {
         els.state.textContent = '请输入 API Key'; return;
       }
       if (qs(".auto-models").checked) {
@@ -3206,15 +3209,17 @@ function bindAssistantSettings() {
       }
       const models = [...els.models.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
       if (!models.length) { els.state.textContent = '请获取并选中至少一个模型'; return; }
-      const savedProvider = { preset: presetSelect.value, name: els.name.value.trim() || ASSISTANT_PRESETS[Number(presetSelect.value)].name, apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: !els.toggle.classList.contains('off'), models, defaultModel: models.includes(els.defaultModel.value) ? els.defaultModel.value : models[0], encryptedKey: await invoke('protect_assistant_key', {key:els.apiKey.value}) };
+      const savedProvider = { preset: presetSelect.value, name: els.name.value.trim() || ASSISTANT_PRESETS[Number(presetSelect.value)].name, apiType: els.apiType.value, baseUrl: normalizedAssistantUrl(els.baseUrl.value), autoModels: els.autoModels.checked, enabled: !els.toggle.classList.contains('off'), models, defaultModel: models.includes(els.defaultModel.value) ? els.defaultModel.value : models[0], ...(window.MinimaxBrowser ? {apiKey:els.apiKey.value,serverManaged:true} : {encryptedKey: await invoke('protect_assistant_key', {key:els.apiKey.value})}) };
       if (activeId !== savingId) return;
       savedProvider.id = savingId;
       const list = savedProviders();
       const index = list.findIndex(item => item.id === activeId);
       if (index < 0) list.push(savedProvider); else list[index] = savedProvider;
-      await persistAssistantProviders(list);
-      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
-      localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(savedProvider));
+      const persisted = await persistAssistantProviders(list);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(persisted));
+      const persistedProvider = persisted.find(item=>item.id===savingId);
+      localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(persistedProvider));
+      if (window.MinimaxBrowser) els.apiKey.value = '';
       updateChoices();
       els.name.value = savedProvider.name;
       els.baseUrl.value = savedProvider.baseUrl;
@@ -3228,8 +3233,8 @@ function bindAssistantSettings() {
   qs(".delete-provider").addEventListener("click", async () => {
     try {
       const list = savedProviders().filter(item => item.id !== activeId);
-      await persistAssistantProviders(list);
-      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(list));
+      const persisted = await persistAssistantProviders(list);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(persisted));
       localStorage.removeItem(ASSISTANT_STORAGE_KEY);
       els.name.value = ""; els.baseUrl.value = ""; els.apiKey.value = "";
       renderAssistantModels([]); updatePreview();

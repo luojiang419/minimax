@@ -1,8 +1,9 @@
 /* 业务界面来自桌面源，仅处理浏览器能力差异。 */
-body[data-browser-workbench] #minimax-plan .page[data-page="settings"],
-body[data-browser-workbench] #minimax-plan .dock [data-target="settings"],
-body[data-browser-workbench] #minimax-plan .goto-settings,
-body[data-browser-workbench] #minimax-plan .quick-performance { display:none !important; }
+body[data-browser-workbench][data-can-manage="false"] #minimax-plan .page[data-page="settings"],
+body[data-browser-workbench][data-can-manage="false"] #minimax-plan .dock [data-target="settings"],
+body[data-browser-workbench][data-can-manage="false"] #minimax-plan .goto-settings,
+body[data-browser-workbench][data-can-manage="false"] #minimax-plan .quick-performance,
+body[data-browser-workbench] #minimax-plan [data-browser-unavailable] { display:none !important; }
 body[data-browser-workbench] #minimax-plan .platform-run-options [data-run-mode]:not([data-run-mode="local"]),
 body[data-browser-workbench] #minimax-plan .title-update-check,
 body[data-browser-workbench] #minimax-plan .platform-shell,

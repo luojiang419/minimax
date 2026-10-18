@@ -44,6 +44,10 @@ def install(studio,*,admin=True,compatibility=False):
             if name=='set_default_steps':
                 data['settings']['default_steps']=args['steps']
                 return route.fulfill(json=data['settings'])
+            if name=='save_assistant_providers':
+                data['providers']=[{**{key:value for key,value in item.items() if key not in ('apiKey','encryptedKey')},
+                                    'hasKey':True,'serverManaged':True} for item in args['providers']]
+                return route.fulfill(json=data['providers'])
             if name=='optimize_server_prompt':
                 return route.fulfill(json={'prompt':'integrated_multimodal_description:\n[Shot 1] A cat walks on a beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A'})
             if name=='install_directory_status':
@@ -110,7 +114,7 @@ def test_shared_navigation_theme_iframes_and_startup_preserves_providers(studio)
         if name=='clone':
             expect(page.frame_locator('.clone-center-frame').locator('#supplement')).to_be_visible()
     assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
-    expect(page.locator('.dock [data-target="settings"]')).to_be_hidden()
+    expect(page.locator('.dock [data-target="settings"]')).to_be_visible()
     page.locator('.dock [data-target="overview"]').click()
     page.locator('.theme-switch').click()
     expect(page.locator('#minimax-plan')).to_have_class('theme-ivory')
@@ -146,6 +150,46 @@ def test_generation_clear_and_fullscreen(studio):
     assert not dialogs,dialogs
 
 
+def test_server_settings_save_reload_and_assistant_edit_without_key_echo(studio):
+    page,_,data,errors,dialogs=install(studio)
+    page.locator('.dock [data-target="settings"]').click()
+    expect(page.locator('.page[data-page="settings"]')).to_be_visible()
+    page.locator('[data-setting="app"]').click()
+    page.locator('.appearance-reduce-motion').click()
+    expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-setting="generation"]').click()
+    page.locator('.performance-default-steps').select_option('16')
+    page.wait_for_function('document.querySelector(".performance-settings-state").textContent.includes("已保存")')
+    assert data['settings']['default_steps']==16
+    expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
+    page.reload()
+    expect(page.locator('.performance-default-steps')).to_have_value('16')
+    page.locator('[data-setting="assistant"]').click()
+    page.locator('.add-provider').click()
+    page.locator('.provider-config-name').fill('浏览器助手')
+    page.locator('.provider-base-url').fill('https://example.com/v1')
+    page.locator('.provider-api-key').fill('test-browser-key')
+    page.locator('.manual-model').fill('flash')
+    page.locator('.add-model').click()
+    page.locator('.save-provider').click()
+    expect(page.locator('.provider-dialog')).not_to_be_visible()
+    expect(page.locator('.provider-choice-card')).to_contain_text('浏览器助手')
+    assert 'test-browser-key' not in page.evaluate('JSON.stringify(localStorage)')
+    page.reload()
+    page.locator('[data-setting="assistant"]').click()
+    page.locator('.provider-choice-card').click()
+    expect(page.locator('.provider-api-key')).to_have_value('')
+    page.locator('.provider-config-name').fill('改名后助手')
+    page.locator('.save-provider').click()
+    expect(page.locator('.provider-choice-card')).to_contain_text('改名后助手')
+    page.locator('.provider-choice-card').click()
+    page.locator('.delete-provider').click()
+    expect(page.locator('.provider-choice-card')).to_have_count(0)
+    assert not any(name in ('unprotect_assistant_key','protect_assistant_key') for name,_ in data['commands'])
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
 def test_image_library_pagination_download_and_reedit(studio):
     page,_,data,errors,dialogs=install(studio)
     page.locator('.dock [data-target="works"]').click()
@@ -174,7 +218,7 @@ def test_image_library_pagination_download_and_reedit(studio):
 def test_same_workbench_on_desktop_and_mobile(studio,width,height):
     page,_,_,errors,dialogs=install(studio)
     page.set_viewport_size({'width':width,'height':height})
-    for name in ('overview','workbench','works'):
+    for name in ('overview','workbench','works','settings'):
         page.locator(f'.dock [data-target="{name}"]').click()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         expect(page.locator(f'.dock [data-target="{name}"]')).to_be_in_viewport()

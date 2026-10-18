@@ -19,8 +19,13 @@ tickets=[{'id':f'ticket-{i}','user_name':f'用户{i}','subject':'客服问题与
 jobs=[{'id':f'job-{i}','user_name':f'用户{i}','resolution':'480P','ratio':'16:9','duration':4,'quoted_points':2,'error':'上游返回异常，请核对实际状态','upstream_id':'','updated_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 resets=[{'user_id':f'user-{i}','username':f'用户{i}','email':f'user{i}@example.com','requested_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 messages=[{'id':f'message-{i}','sender_id':'customer','text':f'客服消息 {i}：生成时遇到问题，请检查。','has_image':False,'created_at':'2026-09-25T12:00:00Z'} for i in range(10)]
+users=[{'id':f'user-{i}','name':f'用户{i}','email':f'user{i}@example.com','active':True,'available':101,'reserved':40,'created_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 overview={'pending_orders':orders,'upstream':{'total_points':730,'available_points':730,'reserved_points':0,'mock':False},'wallet_available':50,'wallet_reserved':0,'message_count':0}
 responses={'/auth/refresh':{'access_token':'access','refresh_token':'refresh'},'/me':{'id':'admin','name':'jiang','role':'admin'},'/admin/overview':overview,'/admin/recharge-orders':orders,'/support/tickets':tickets,'/admin/jobs/needs-review':jobs,'/admin/password-resets':resets}
+for offset in (0,4,8):
+    responses[f'/admin/users?q=&offset={offset}&limit=4']={'items':users[offset:offset+4],'total':len(users)}
+for user in users:
+    responses[f'/admin/users/{user["id"]}/wallet-entries']=[{'kind':'gift','available_delta':101,'reserved_delta':0,'created_at':'2026-09-25T12:00:00Z','reason':'活动奖励：注册用户首批体验积分赠送','operator_name':'jiang'} for _ in range(10)]
 for ticket in tickets:
     responses[f'/support/tickets/{ticket["id"]}/messages']=messages
 
@@ -63,9 +68,10 @@ def main():
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
                 page.get_by_role('heading',name='运营总览').wait_for()
-                for name in ['overview','orders','review','resets','support','pool','settings']:
+                for name in ['overview','orders','users','review','resets','support','pool','settings']:
                     page.locator(f'#dock [data-page="{name}"]').click()
                     if name=='support':page.locator('#chatBody .bubble').first.wait_for()
+                    if name=='users':page.locator('[data-gift-user]').first.wait_for()
                     result=dimensions(page)
                     assert result['body']==0 and result['shell']==0 and result['main']<=1 and result['dockBottom']<=height,(width,height,name,result)
                     for panel in page.locator('#main .panel').all():
@@ -74,11 +80,23 @@ def main():
                     if name=='overview':
                         for row in page.locator('.grid.two .list-row').all():
                             assert row.evaluate('el => el.getBoundingClientRect().bottom <= el.closest(".panel").getBoundingClientRect().bottom'),(width,height,'clipped row')
-                    if name in ('orders','review','resets','support'):
+                    if name in ('orders','users','review','resets','support'):
                         pager=page.locator(f'[data-list-page="{"tickets" if name=="support" else name}"][data-step="1"]')
                         assert pager.count()==1,(width,height,name)
                         pager.click()
-                        assert '第 2 /' in page.locator('.pager').first.inner_text()
+                        page.wait_for_function("document.querySelector('.pager')?.textContent.includes('第 2 /')")
+                    if name=='users':
+                        page.locator('[data-gift-user]').first.click()
+                        for modal in page.locator('#modalRoot .modal').all():
+                            assert modal.evaluate('el => el.scrollHeight <= el.clientHeight + 1'),(width,height,'gift clipped')
+                        page.screenshot(path=str(ROOT/f'.tmp/operator-users-gift-{width}.png'))
+                        page.locator('[data-close]').first.click()
+                        page.locator('[data-user-history]').first.click()
+                        page.get_by_role('heading',name='用户4 · 积分流水').wait_for()
+                        assert page.locator('#modalRoot .modal').evaluate('el => el.scrollHeight <= el.clientHeight + 1')
+                        page.locator('#modalRoot [data-list-page="userHistory"][data-step="1"]').click()
+                        assert '第 2 /' in page.locator('#modalRoot .pager').inner_text()
+                        page.locator('[data-close]').first.click()
                     if name=='support':
                         assert page.locator('#messagePager [data-list-page="messages"][data-step="-1"]').count()==1
                         page.locator('#messagePager [data-list-page="messages"][data-step="-1"]').click()

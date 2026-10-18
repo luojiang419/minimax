@@ -9,10 +9,10 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 import asyncio
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -77,6 +77,11 @@ class OrderCreate(BaseModel):
 
 class ConfirmPayment(BaseModel):
     payment_reference: str = Field(min_length=6, max_length=100)
+
+
+class GiftPoints(BaseModel):
+    points: int = Field(strict=True, gt=0, le=2_000_000_000)
+    reason: str = Field(min_length=2, max_length=500)
 
 
 class ResolveJob(BaseModel):
@@ -181,6 +186,12 @@ def wallet_entry(session: Session, user_id: str, kind: str, source_id: str, avai
 
 def wallet_sum(session: Session, field) -> int:
     return int(session.scalar(select(func.coalesce(func.sum(field), 0))) or 0)
+
+
+def allocatable_points(balance: dict, available: int, reserved: int) -> int:
+    # 上游额度仅在生成时实际消耗；已发行的用户积分必须先从可分配额度中扣除。
+    return max(0, min(int(balance.get("available_points", 0)) * 2 - available,
+                      int(balance.get("total_points", 0)) * 2 - available - reserved))
 
 
 def require_pool_coverage(session: Session, balance: dict, extra_user_points: int = 0):
@@ -427,11 +438,78 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     @app.get("/admin/overview")
     def admin_overview(_: User = Depends(admin), session: Session = Depends(db)):
         balance = upstream.balance()
+        available, reserved = wallet_sum(session, Wallet.available), wallet_sum(session, Wallet.reserved)
         pending = session.scalars(select(RechargeOrder).where(RechargeOrder.status == "pending_review").order_by(RechargeOrder.created_at.desc()).limit(50)).all()
         return {"pending_orders": [admin_order(session, x) for x in pending], "upstream": balance,
-                "wallet_available": wallet_sum(session, Wallet.available), "wallet_reserved": wallet_sum(session, Wallet.reserved),
+                "wallet_available": available, "wallet_reserved": reserved,
+                "allocatable_user_points": allocatable_points(balance, available, reserved),
                 "open_tickets": session.scalar(select(func.count()).select_from(Ticket).where(Ticket.status == "open")),
                 "message_count": session.scalar(select(func.count()).select_from(Message))}
+
+    @app.get("/admin/users")
+    def admin_users(q: str = Query(default="", max_length=100), offset: int = Query(default=0, ge=0),
+                    limit: int = Query(default=4, ge=1, le=100), _: User = Depends(admin), session: Session = Depends(db)):
+        filters = [User.role == "user"]
+        if q.strip():
+            pattern = "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+            filters.append(User.name.ilike(pattern, escape="!") | User.email.ilike(pattern, escape="!"))
+        total = session.scalar(select(func.count()).select_from(User).where(*filters))
+        rows = session.execute(select(User, Wallet).join(Wallet, Wallet.user_id == User.id).where(*filters)
+                               .order_by(User.created_at.desc(), User.id).offset(offset).limit(limit)).all()
+        return {"total": total, "items": [{**public_user(member), "active": member.active,
+                 "created_at": member.created_at.isoformat(), "available": wallet.available, "reserved": wallet.reserved}
+                 for member, wallet in rows]}
+
+    @app.get("/admin/users/{user_id}/wallet-entries")
+    def admin_wallet_entries(user_id: str, _: User = Depends(admin), session: Session = Depends(db)):
+        member = session.get(User, user_id)
+        if not member or member.role != "user":
+            raise HTTPException(404, "用户不存在")
+        rows = session.execute(select(WalletEntry, Audit, User.name).outerjoin(Audit, Audit.id == WalletEntry.source_id)
+                               .outerjoin(User, User.id == Audit.admin_id).where(WalletEntry.user_id == user_id)
+                               .order_by(WalletEntry.created_at.desc(), WalletEntry.id).limit(100)).all()
+        return [{"kind": entry.kind, "source_id": entry.source_id, "available_delta": entry.available_delta,
+                 "reserved_delta": entry.reserved_delta, "created_at": entry.created_at.isoformat(),
+                 "reason": audit.detail.get("reason", "") if audit else "", "operator_name": name or ""}
+                for entry, audit, name in rows]
+
+    @app.post("/admin/users/{user_id}/gift-points")
+    def gift_points(user_id: str, body: GiftPoints, idempotency_key: str = Header(..., min_length=8, max_length=100),
+                    current: User = Depends(admin), session: Session = Depends(db)):
+        reason = body.reason.strip()
+        if len(reason) < 2:
+            raise HTTPException(422, "请填写至少 2 字的赠送原因")
+        # 与充值及任务提交共用池锁；重试查询必须放在锁之后，避免并发重复发行。
+        session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
+        grant_id = str(uuid5(NAMESPACE_URL, f"minimax:gift:{current.id}:{idempotency_key}"))
+        existing = session.get(Audit, grant_id)
+        if existing:
+            if existing.target_id != user_id or existing.detail != {"points": body.points, "reason": reason}:
+                raise HTTPException(409, "同一请求编号对应的赠送用户、积分或原因不一致")
+            return {"id": grant_id, "user_id": user_id, **existing.detail}
+        member = session.get(User, user_id)
+        if not member or member.role != "user":
+            raise HTTPException(404, "用户不存在")
+        if not member.active:
+            raise HTTPException(409, "账号不可用，不能赠送积分")
+        try:
+            balance = upstream.balance(fresh=True)
+        except Exception:
+            raise HTTPException(503, "暂时无法查询积分池，未赠送积分，请稍后重试") from None
+        require_pool_coverage(session, balance, body.points)
+        wallet = session.scalar(select(Wallet).where(Wallet.user_id == user_id).with_for_update())
+        if wallet.available + body.points > 2_147_483_647:
+            raise HTTPException(409, "赠送后余额超过上限")
+        wallet.available += body.points
+        wallet_entry(session, user_id, "gift", grant_id, body.points, 0)
+        session.add(Audit(id=grant_id, admin_id=current.id, action="gift_points", target_id=user_id,
+                          detail={"points": body.points, "reason": reason}))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(409, "赠送请求已处理，请用同一请求编号重试") from None
+        return {"id": grant_id, "user_id": user_id, "points": body.points, "reason": reason}
 
     @app.get("/admin/recharge-orders")
     def admin_orders(_: User = Depends(admin), session: Session = Depends(db)):

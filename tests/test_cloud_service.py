@@ -14,7 +14,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from cloud_service.app import create_app
 from cloud_service.config import Config
-from cloud_service.db import PasswordReset, User, Wallet, make_session_factory, utcnow
+from cloud_service.db import Audit, PasswordReset, User, Wallet, WalletEntry, make_session_factory, utcnow
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
 from cloud_service.worker import run_once
@@ -56,6 +56,103 @@ class CloudServiceTest(unittest.TestCase):
         res = self.client.post("/auth/login", json={"username": username, "password": password})
         self.assertEqual(res.status_code, 200, res.text)
         return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+    def _gift(self, points=101, reason="活动奖励", key="gift-request-001", user_id=None, auth=None):
+        user_id = user_id or self.client.get("/me", headers=self.user).json()["id"]
+        return self.client.post(f"/admin/users/{user_id}/gift-points",
+                                headers={**(auth or self.admin), "Idempotency-Key": key},
+                                json={"points": points, "reason": reason})
+
+    def test_admin_users_search_pagination_and_private_data(self):
+        for index in range(5):
+            self.client.post("/auth/register", json={"email": f"member{index}@example.com",
+                             "username": f"member{index}", "password": "1234"}).raise_for_status()
+        rows = self.client.get("/admin/users?limit=4", headers=self.admin).json()
+        self.assertEqual((rows["total"], len(rows["items"])), (6, 4))
+        second = self.client.get("/admin/users?offset=4&limit=4", headers=self.admin).json()
+        self.assertEqual(len(second["items"]), 2)
+        self.assertEqual(len({u['id'] for u in rows['items'] + second['items']}), 6)
+        self.assertTrue(all(u['role'] == 'user' for u in rows['items']))
+        filtered = self.client.get("/admin/users", params={"q": "USER@EXAMPLE.COM"}, headers=self.admin).json()
+        self.assertEqual(filtered['total'], 1)
+        self.assertEqual(filtered['items'][0]['name'], '测试用户')
+        self.assertEqual(filtered['items'][0]['available'], 0)
+        self.assertIn('created_at', filtered['items'][0])
+        self.assertNotIn('password_hash', filtered['items'][0])
+        self.assertEqual(self.client.get('/admin/users', params={'q': '%'}, headers=self.admin).json()['total'], 0)
+        self.assertEqual(self.client.get('/admin/users', headers=self.user).status_code, 403)
+        self.assertEqual(self.client.get('/admin/users').status_code, 401)
+        self.assertEqual(self.client.get('/admin/users?offset=-1', headers=self.admin).status_code, 422)
+
+    def test_gift_points_ledger_pool_and_retry(self):
+        before = self.client.get('/admin/overview', headers=self.admin).json()['allocatable_user_points']
+        gifted = self._gift()
+        self.assertEqual(gifted.status_code, 200, gifted.text)
+        self.assertEqual(self._gift().json()['id'], gifted.json()['id'])
+        self.assertEqual(self.client.get('/wallet', headers=self.user).json(), {'available': 101, 'reserved': 0})
+        self.assertEqual(self.client.get('/admin/overview', headers=self.admin).json()['allocatable_user_points'], before - 101)
+        for change in ({'points': 102}, {'reason': '另一次奖励'}):
+            self.assertEqual(self._gift(**change).status_code, 409)
+        other = self.client.post('/auth/register', json={'email': 'other@example.com', 'username': '其他用户', 'password': '1234'}).json()
+        self.assertEqual(self._gift(user_id=other['user']['id']).status_code, 409)
+        user_id = gifted.json()['user_id']
+        rows = self.client.get(f'/admin/users/{user_id}/wallet-entries', headers=self.admin).json()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['kind'], rows[0]['reason'], rows[0]['operator_name']), ('gift', '活动奖励', '运营'))
+        self.assertEqual(self.client.get('/wallet/entries', headers=self.user).json()[0]['available_delta'], 101)
+        with self.app.state.sessions() as db:
+            self.assertEqual(db.query(Audit).filter_by(action='gift_points').count(), 1)
+            self.assertEqual(db.query(WalletEntry).filter_by(kind='gift').count(), 1)
+        # 成功重试无需重新依赖上游余额服务。
+        with patch.object(self.app.state.upstream, 'balance', side_effect=RuntimeError('offline')):
+            self.assertEqual(self._gift().status_code, 200)
+
+    def test_gift_points_pool_shortage_and_failure_do_not_issue_credits(self):
+        self._gift(points=19999).raise_for_status()
+        self.assertEqual(self._gift(points=2, key='gift-request-002').status_code, 409)
+        self._gift(points=1, key='gift-request-002').raise_for_status()
+        self.assertEqual(self.client.get('/admin/overview', headers=self.admin).json()['allocatable_user_points'], 0)
+        self.assertEqual(self._gift(points=1, key='gift-request-003').status_code, 409)
+        with patch.object(self.app.state.upstream, 'balance', side_effect=RuntimeError('offline')):
+            self.assertEqual(self._gift(points=1, key='gift-request-004').status_code, 503)
+        self.assertEqual(self.client.get('/wallet', headers=self.user).json()['available'], 20000)
+        with self.app.state.sessions() as db:
+            self.assertEqual(db.query(Audit).filter_by(action='gift_points').count(), 2)
+
+    def test_gift_points_permissions_validation_and_account_status(self):
+        user_id = self.client.get('/me', headers=self.user).json()['id']
+        self.assertEqual(self._gift(auth=self.user).status_code, 403)
+        self.assertEqual(self.client.get(f'/admin/users/{user_id}/wallet-entries', headers=self.user).status_code, 403)
+        for points in (0, -1, 1.5, True, '10', 2147483648):
+            self.assertEqual(self._gift(points=points).status_code, 422)
+        for reason in ('', ' ', '  '):
+            self.assertEqual(self._gift(reason=reason).status_code, 422)
+        self.assertEqual(self._gift(user_id=str(uuid4())).status_code, 404)
+        admin_id = self.client.get('/me', headers=self.admin).json()['id']
+        self.assertEqual(self._gift(user_id=admin_id).status_code, 404)
+        with self.app.state.sessions() as db:
+            db.get(User, user_id).active = False
+            db.commit()
+        self.assertEqual(self._gift(user_id=user_id).status_code, 409)
+        self.assertEqual(self.client.get('/admin/users', headers=self.admin).json()['items'][0]['active'], False)
+        with self.app.state.sessions() as db:
+            self.assertEqual(db.get(Wallet, user_id).available, 0)
+            self.assertEqual(db.query(Audit).count(), 0)
+
+    def test_gift_respects_reserved_pool_and_recharge_coverage(self):
+        user_id = self.client.get('/me', headers=self.user).json()['id']
+        with self.app.state.sessions() as db:
+            wallet = db.get(Wallet, user_id)
+            wallet.available, wallet.reserved = 0, 100
+            db.commit()
+        with patch.object(self.app.state.upstream, 'balance', return_value={'available_points': 100, 'total_points': 100}) as balance:
+            self.assertEqual(self._gift(points=101).status_code, 409)
+            self._gift(points=100).raise_for_status()
+            balance.assert_called_with(fresh=True)
+            order = self.client.post('/recharge-orders', headers={**self.user, 'Idempotency-Key': 'gift-recharge-01'},
+                                     json={'amount_yuan': 1, 'method': 'wechat'}).json()
+            self.assertEqual(self.client.post(f"/admin/recharge-orders/{order['id']}/confirm", headers=self.admin,
+                             json={'payment_reference': 'AFTER-GIFT-001'}).status_code, 409)
 
     def test_recharge_cap_limits_new_orders_before_real_payment_review(self):
         object.__setattr__(self.app.state.config, "max_recharge_yuan", 1)

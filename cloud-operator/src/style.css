@@ -8,6 +8,10 @@ main{max-width:1420px;margin:0 auto;padding:27px 30px 10px}.page-head{display:fl
 @media(max-width:900px){.hero,.grid.two,.auth-wrap,.sidebar-layout{grid-template-columns:1fr}.grid.four{grid-template-columns:repeat(2,1fr)}.auth-art{display:none}.connection{display:none}}@media(max-width:650px){body{min-width:0}.titlebar{padding:0 12px}.version,.run-switch>span{display:none}main{padding:20px 14px}.grid.three,.form-grid{grid-template-columns:1fr}.dock{width:calc(100% - 16px);justify-content:space-between;bottom:8px}.dock button{padding:0 8px;font-size:10px}.amount-grid{grid-template-columns:repeat(2,1fr)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* 运营端保持固定窗口框架。记录增长时使用分页，主页面不滚动。 */
+.user-search{margin-bottom:12px}
+.user-search input{flex:1;min-width:0;min-height:38px;padding:9px 11px;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;outline:none;font-size:12px}
+.user-search input:focus{border-color:var(--green)}
+.modal.wide{width:min(880px,calc(100vw - 40px));max-width:880px}
 html,body{height:100%;overflow:hidden}
 body .app-shell{height:100dvh;min-height:0;padding-bottom:0;display:grid;grid-template-rows:58px minmax(0,1fr) 64px;overflow:hidden}
 main#main{width:100%;max-width:none;min-height:0;overflow:hidden;padding:14px 22px 8px;display:flex;flex-direction:column}

@@ -61,6 +61,7 @@ backup/**/*.aab
 !.env.example
 /服务器.md
 /DOC/KEY.txt
+/DOC/腾讯服务器/
 *.pem
 *.p12
 *.pfx

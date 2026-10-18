@@ -19,6 +19,9 @@ class User(Base):
     password_hash = Column(Text, nullable=False)
     role = Column(String(16), nullable=False, default="user")
     active = Column(Boolean, nullable=False, default=True)
+    managed_account = Column(Boolean, nullable=False, default=False)
+    password_ciphertext = Column(Text, nullable=True)
+    auth_version = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     wallet = relationship("Wallet", uselist=False, back_populates="user")
 
@@ -142,8 +145,8 @@ def make_session_factory(url: str):
         tables = set(inspect(connection).get_table_names())
         if "cloud_schema_version" in tables:
             version = connection.execute(text("SELECT version FROM cloud_schema_version")).scalar_one_or_none()
-            if version is not None and version > 4:
-                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 4")
+            if version is not None and version > 5:
+                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本 5")
         else:
             version = None
         if "cloud_users" not in tables:
@@ -156,11 +159,16 @@ def make_session_factory(url: str):
             columns = {column["name"] for column in inspect(connection).get_columns("cloud_password_resets")}
             if "status" not in columns:
                 connection.execute(text("ALTER TABLE cloud_password_resets ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'expired'"))
+            user_columns = {column["name"] for column in inspect(connection).get_columns("cloud_users")}
+            for name, declaration in (("managed_account", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                                      ("password_ciphertext", "TEXT"), ("auth_version", "INTEGER NOT NULL DEFAULT 0")):
+                if name not in user_columns:
+                    connection.execute(text(f"ALTER TABLE cloud_users ADD COLUMN {name} {declaration}"))
         connection.execute(text("CREATE TABLE IF NOT EXISTS cloud_schema_version (version INTEGER NOT NULL)"))
         if version is None:
-            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (4)"))
-        elif version < 4:
-            connection.execute(text("UPDATE cloud_schema_version SET version = 4"))
+            connection.execute(text("INSERT INTO cloud_schema_version (version) VALUES (5)"))
+        elif version < 5:
+            connection.execute(text("UPDATE cloud_schema_version SET version = 5"))
     with sessionmaker(engine)() as session:
         if session.get(PoolGuard, 1) is None:
             session.add(PoolGuard(id=1))

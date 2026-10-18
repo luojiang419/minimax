@@ -1,0 +1,9 @@
+{
+  "source": "cloud-operator/src",
+  "sha256": {
+    "index.html": "ebd7ab248066eb142ef00c0c448d96f0114f384e6191aa098be228f42619869b",
+    "style.css": "dc97c114cb95150b2a52142b8197b023562d163abe3bbf87311b530a7fc88a36",
+    "main.js": "358d0cad5bb1175dd75333cc2dd4a6c5a6392af2d728383eb7cbf1e65eb43bba",
+    "user-tools.js": "63f8a3da6b86bf08d02a3628543e890cb3f6993057d1003459e6daeab71bd5c5"
+  }
+}

@@ -13,7 +13,7 @@ from sqlalchemy.engine import make_url
 from cloud_service.app import create_app
 from cloud_service.config import Config
 from cloud_service.db import User, Wallet
-from cloud_service.security import access_token, hash_password
+from cloud_service.security import access_token, hash_password, password_vault
 from cloud_service.upstream import Upstream
 
 
@@ -35,7 +35,8 @@ def main():
             app=create_app(config,upstream)
             with app.state.sessions() as session:
                 admin=User(id=str(uuid4()),name='test-admin',email='admin@example.com',role='admin',password_hash=hash_password('test-password'))
-                member=User(id=str(uuid4()),name='test-user',email='user@example.com',role='user',password_hash=hash_password('test-password'))
+                member=User(id=str(uuid4()),name='test-user',email='user@example.com',role='user',password_hash=hash_password('test-password'),
+                            managed_account=True,password_ciphertext=password_vault(config).encrypt(b'test-password').decode())
                 session.add_all([admin,member]);session.flush()
                 session.add_all([Wallet(user_id=admin.id),Wallet(user_id=member.id)]);session.commit()
                 admin_auth={'Authorization':'Bearer '+access_token(admin,config.jwt_secret)}
@@ -69,7 +70,29 @@ def main():
                 assert sorted(r.status_code for r in results)==[200,409,409],[(r.status_code,r.text) for r in results]
                 assert client.get('/wallet',headers=user_auth).json()=={'available':101,'reserved':0}
                 assert len(client.get('/wallet/entries',headers=user_auth).json())==3
+                # 密码重置与刷新同时到达时，不能留下仍有效的旧会话。
+                refresh=client.post('/auth/login',json={'username':'test-user','password':'test-password'}).json()['refresh_token']
+                barrier=Barrier(2)
+                def reset():
+                    barrier.wait(timeout=20)
+                    return client.post(f'/admin/users/{member_id}/reset-password',headers=admin_auth,
+                        json={'reason':'并发会话校验','new_password':'new-test-password'})
+                def rotate():
+                    barrier.wait(timeout=20)
+                    return client.post('/auth/refresh',json={'refresh_token':refresh})
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    a,b=pool.submit(reset),pool.submit(rotate)
+                    reset_result,refresh_result=a.result(),b.result()
+                assert reset_result.status_code==200,reset_result.text
+                assert refresh_result.status_code in {200,401},refresh_result.text
+                if refresh_result.status_code==200:
+                    stale={'Authorization':'Bearer '+refresh_result.json()['access_token']}
+                    assert client.get('/wallet',headers=stale).status_code==401
+                    assert client.post('/auth/refresh',json={'refresh_token':refresh_result.json()['refresh_token']}).status_code==401
+                assert client.get('/wallet',headers=user_auth).status_code==401
+                assert client.post('/auth/login',json={'username':'test-user','password':'new-test-password'}).status_code==200
             print('PASS: PostgreSQL 8-way recharge retries + 8-way gift retries + mixed pool race; wallet=101; no duplicate/overissue')
+            print('PASS: PostgreSQL password reset/refresh race invalidates all previous sessions')
     finally:
         if app:app.state.sessions.kw['bind'].dispose()
         if created:

@@ -11,6 +11,28 @@ main{max-width:1420px;margin:0 auto;padding:27px 30px 10px}.page-head{display:fl
 .user-search{margin-bottom:12px}
 .user-search input{flex:1;min-width:0;min-height:38px;padding:9px 11px;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;outline:none;font-size:12px}
 .user-search input:focus{border-color:var(--green)}
+.table .user-actions{flex-wrap:wrap;gap:4px}
+.legacy-account{color:var(--faint);font-size:10px}
+.modal.user-tool-panel{overflow:auto}
+.modal.user-video-review{width:min(1140px,calc(100vw - 40px));max-width:1140px;height:min(700px,calc(100dvh - 40px));display:flex;flex-direction:column;overflow:hidden}
+.review-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;flex:1;min-height:0;margin-top:16px}
+.review-tasks,.review-player{display:flex;flex-direction:column;min-height:0;min-width:0}
+.review-tasks h3{font-size:13px;margin:0}
+#reviewTaskRows{flex:1;overflow:auto;min-height:0}
+.review-task{padding:9px;margin-bottom:7px;border:1px solid var(--line);border-radius:7px;background:var(--field);display:grid;gap:4px;font-size:11px;min-width:0}
+.review-task small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
+.review-task button{justify-self:start}
+.review-stage{flex:1;min-height:140px;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080a09;border:1px solid var(--line);border-radius:8px;margin:10px 0}
+.review-stage video{display:block;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;transform-origin:center}
+.review-timeline{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--muted)}
+.review-timeline input{flex:1;min-width:40px;accent-color:var(--green)}
+.review-control-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:8px}
+.review-control-buttons input{width:65px;accent-color:var(--green)}
+.review-control-buttons select{border:1px solid var(--line);background:var(--field);color:var(--text);border-radius:5px;padding:5px}
+.review-player:fullscreen{padding:20px;background:var(--bg)}
+.review-player:fullscreen .review-stage{border:0}
+#reviewPlaybackError{min-height:18px;margin-top:7px}
+@media(max-width:800px){.review-layout{grid-template-columns:1fr;grid-template-rows:180px minmax(0,1fr)}.review-tasks{overflow:hidden}.review-tasks .panel-head{margin-bottom:4px}.modal.user-video-review{padding:12px}}
 .modal.wide{width:min(880px,calc(100vw - 40px));max-width:880px}
 html,body{height:100%;overflow:hidden}
 body .app-shell{height:100dvh;min-height:0;padding-bottom:0;display:grid;grid-template-rows:58px minmax(0,1fr) 64px;overflow:hidden}

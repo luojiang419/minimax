@@ -14,6 +14,9 @@
 - 工作台充值记录通过 `GET /wallet/entries?kind=gift` 同步当前用户最近 100 条赠送到账流水，与充值订单按时间合并展示。“赠送”只显示积分、时间和到账状态，不显示付款金额或内部审计原因。类型过滤在取前 100 条之前执行，避免生成任务流水挤掉赠送消息；不传 `kind` 时保持原有全部流水接口行为。
 - 手动赠送：管理员调用 `POST /admin/users/{id}/gift-points`，请求头必须带 `Idempotency-Key`，请求体为 `{"points":101,"reason":"活动奖励"}`。仅允许正常普通用户及正整数积分。复用池锁、钱包锁与原子事务，同时写 `gift` 流水和 `gift_points` 审计；同一管理员的同一请求编号重试不重复入账，改变用户、积分或原因返回 409，无需数据库结构迁移。
 - 人工充值补录：管理员调用 `POST /admin/users/{id}/recharge`，携带 `Idempotency-Key`，提交 `amount_yuan`、`method`、`payment_reference` 和可选 `order_id`。仅用于核实真实收款；金额按现行套餐／整数自定义金额规则兑换积分，并受单笔上限与积分池覆盖约束。自动匹配同用户、金额和付款方式的待核对／未支付订单，无匹配时新建已确认订单，多笔匹配须明确选择；交易流水号全局唯一，同付款和同请求重试不重复入账。记账类型为 `recharge`，审计为 `manual_recharge`，与赠送区分。无数据库结构变化。
+- 新账号管理：仅功能上线后注册的用户具有 `managed_account` 资格。管理员可通过 `POST /admin/users/{id}/credentials|reset-password|status` 主动查看账号密码、重置密码、禁用／恢复，须填写原因并记录审计；已有用户迁移后为 false，不能使用这些新增入口，原充值／赠送保持。密码用 Argon2 验证登录，新增加密副本用独立 `CLOUD_ACCOUNT_PASSWORD_KEY`（Fernet）保护；生产必须配置并加密备份该密钥，不随 JWT 密钥轮换，也不在日志／审计保存明文密码。敏感响应不缓存。
+- 新用户视频审核：`GET /admin/users/{id}/jobs?offset=0&limit=4` 分页返回该用户全部生成任务；`POST /admin/users/{id}/jobs/{job}/playback` 校验账号资格和任务归属、刷新上游 HTTPS 播放地址并审计，不修改任务／计费。普通用户不能调用，已有账号不启用此功能。
+- 运营 Web 管理：先执行 `python scripts/sync_cloud_operator_web.py` 同步唯一前端源，Docker 构建包含 `cloud_service/operator_web`。生产启动核对资源哈希，在同源 `/admin/` 提供管理页；桌面运营端沿用固定 CA Rust 通道，浏览器使用同源 HTTPS。浏览器需信任现有私有 CA，登录需管理员密码及 TOTP，不持久保存登录令牌。
 - 赠送强制查询实时积分池，与充值共用 2 用户积分对应 1 上游积分的覆盖规则；上游故障返回 503，池不足返回 409，均不入账。`/admin/overview.allocatable_user_points` 返回 `max(0, min(上游可用×2−用户可用, 上游总额×2−用户可用−用户预占))`，每次赠送从此可分配额度扣减，实际上游余额在生成时消耗。
 - H3 任务先预占用户积分，由独立 Worker 向优云提交并查询。失败／取消释放积分；1080P、2K、4K 如降级到 768P，按实际档位扣费并返还差额。上游提交结果不确定时保持预占并进入人工核对，不盲目重试。
 - 任务成功后 Worker 保存优云任务 ID、实际规格、积分结算和结果 URL 等元数据，**不在平台服务器保存成片**。`GET /jobs/{id}` 只向任务所属用户返回结果；服务端会按优云任务 ID 查询最新结果 URL，桌面端直接从该 HTTPS 地址下载到用户电脑。服务端主 Key 不发送给用户。
@@ -40,11 +43,11 @@
 .\.venv\Scripts\python.exe -m cloud_service.cli create-admin --email admin@example.com --name 管理员
 ```
 
-旧数据库升级前先做数据库与私有素材备份，然后执行 `python -m cloud_service.cli migrate`。结构版本记录在 `cloud_schema_version`；版本 4 为人工审核找回申请增加状态列，并使旧邮件验证码失效。旧库的 `archive_ref` 列保留以避免破坏历史数据，新库不创建该列。API 和 Worker 启动时也会在数据库事务中检查结构，PostgreSQL 使用事务级 advisory lock 防止并发迁移。私有素材卷仍保存客服截图与任务输入快照，不保存生成成片。
+旧数据库升级前先做数据库、私有素材和配置备份，然后执行 `python -m cloud_service.cli migrate`。当前结构为版本 5，增加账号管理资格、加密密码副本和会话版本，已有用户默认不启用新管理，密码／状态／邮箱保持原值；旧 JWT 无版本时按 0 兼容。版本 4 的人工审核找回申请状态列保持。旧库的 `archive_ref` 列保留，新库不创建。API 和 Worker 启动以 PostgreSQL 事务级 advisory lock 防止并发迁移。不要用仅支持 v4 的旧程序启动 v5 数据库；回退须保留 v5 兼容模块，或在确认后使用升级前完整备份恢复。私有素材卷不保存生成成片。
 
-正式桌面工作台默认连接 `http://127.0.0.1:8787`。部署后复制 `config/platform-cloud.json.example` 为 `config/platform-cloud.json` 并填入已通过证书验证的 `https://服务器IP:8443`。管理客服端在登录页填写同一地址。远程 HTTP 被客户端拒绝。
+正式桌面工作台默认连接固定证书验证的生产 HTTPS 地址；`config/platform-cloud.json` 可显式配置本机开发地址 `http://127.0.0.1:8787`。运营客服端填写同一生产 HTTPS 地址。远程 HTTP 被客户端拒绝。
 
-本机浏览器手工访问管理页时，把 API 的 `CLOUD_CORS_ORIGINS` 设为 `http://127.0.0.1:8090` 并启动上述 8787 服务；另在仓库根目录运行 `python -m http.server 8090 --bind 127.0.0.1 --directory cloud-operator/src`，打开 `http://127.0.0.1:8090/`，登录页服务地址填 `http://127.0.0.1:8787`。静态站点根目录必须限于管理端前端文件，不能公开仓库根目录及本地凭据。该浏览器入口只用于本机开发；远程管理使用固定证书的 Tauri 运营端。
+本机 API 启动后，可直接打开 `http://127.0.0.1:8787/admin/`，无需额外静态服务或跨域设置。生产 Web 管理位于固定 HTTPS 地址的 `/admin/`，与 API 同源；只公开前端构建资源，不公开仓库根目录和私有配置。
 
 需要一键启动隔离的本地演示时，在仓库根目录运行 `.\.venv\Scripts\python.exe scripts/cloud_local_demo.py`。该脚本同时运行 8787 API、8090 管理网页和 mock Worker，只监听 `127.0.0.1`；管理页地址是 `http://127.0.0.1:8090/`，静态服务只公开管理端前端目录。演示管理员账号为 `local-admin`，随机密码保存在 `.tmp/cloud-local-demo/admin-password.txt`，数据库和密钥也留在该临时目录。停止后台演示服务可运行 `powershell -NoProfile -File scripts/stop_cloud_local_demo.ps1`。此环境的积分为模拟值，不能调用真实优云生成或收款。
 

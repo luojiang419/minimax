@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import base64
 import os
 from pathlib import Path
@@ -28,10 +28,18 @@ class Config:
     alipay_qr: Path | None = None
     balance_mode: str = "mock"
     max_recharge_yuan: int = 10000
+    account_password_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "Config":
         production = os.getenv("CLOUD_ENV") == "production"
+        password_key = os.getenv("CLOUD_ACCOUNT_PASSWORD_KEY", "")
+        if production or password_key:
+            from cryptography.fernet import Fernet
+            try:
+                Fernet(password_key.encode())
+            except (ValueError, TypeError):
+                raise RuntimeError("须配置有效的 CLOUD_ACCOUNT_PASSWORD_KEY 作为新账号密码独立加密密钥") from None
         secret = os.getenv("CLOUD_JWT_SECRET") or ("" if production else secrets.token_urlsafe(48))
         key = os.getenv("CLOUD_UPSTREAM_KEY", "")
         mode = os.getenv("CLOUD_UPSTREAM_MODE", "real" if production else "mock")
@@ -79,4 +87,4 @@ class Config:
         origins = tuple(filter(None, os.getenv("CLOUD_CORS_ORIGINS", "tauri://localhost,http://tauri.localhost,https://tauri.localhost").split(",")))
         return cls(db, secret, key, mode, int(os.getenv("CLOUD_MOCK_POINTS", "10000")), object_dir, production, origins, totp,
                    smtp_host, int(os.getenv("CLOUD_SMTP_PORT") or "587"), os.getenv("CLOUD_SMTP_USER", ""),
-                   os.getenv("CLOUD_SMTP_PASSWORD", ""), smtp_from, wechat_qr, alipay_qr, balance_mode, max_recharge_yuan)
+                   os.getenv("CLOUD_SMTP_PASSWORD", ""), smtp_from, wechat_qr, alipay_qr, balance_mode, max_recharge_yuan, password_key)

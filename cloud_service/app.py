@@ -12,19 +12,22 @@ import secrets
 from uuid import NAMESPACE_URL, uuid4, uuid5
 import asyncio
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from PIL import Image, UnidentifiedImageError
+from cryptography.fernet import InvalidToken
+from urllib.parse import urlsplit
 
 from .config import Config
 from .db import Audit, CloudJob, Message, PasswordReset, PoolGuard, RechargeOrder, Ticket, User, Wallet, WalletEntry, make_session_factory, utcnow
-from .security import access_token, decode_access, hash_password, issue_tokens, rotate_refresh, token_digest, verify_password, verify_totp
+from .security import access_token, decode_access_claims, hash_password, issue_tokens, password_vault, revoke_user_sessions, rotate_refresh, token_digest, verify_password, verify_totp
 from .upstream import Upstream
 
 RATES = {"480P": 10, "768P": 20, "1080P": 38, "2K": 40, "4K": 44}
@@ -86,6 +89,18 @@ class GiftPoints(BaseModel):
 
 class ManualRecharge(OrderCreate, ConfirmPayment):
     order_id: str | None = Field(default=None, max_length=36)
+
+
+class AccountAction(BaseModel):
+    reason: str = Field(min_length=2, max_length=500)
+
+
+class ResetAccountPassword(AccountAction):
+    new_password: str | None = Field(default=None, min_length=4, max_length=128)
+
+
+class AccountStatus(AccountAction):
+    active: bool = Field(strict=True)
 
 
 class ResolveJob(BaseModel):
@@ -225,18 +240,30 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         if not credentials:
             raise HTTPException(401, "请先登录")
         try:
-            user_id = decode_access(credentials.credentials, config.jwt_secret)
+            claims = decode_access_claims(credentials.credentials, config.jwt_secret)
+            user_id = str(claims["sub"])
         except Exception:
             raise HTTPException(401, "登录已过期") from None
         found = session.get(User, user_id)
         if not found or not found.active:
             raise HTTPException(401, "账号不可用")
+        if claims.get("ver", 0) != found.auth_version:
+            raise HTTPException(401, "账号信息已更新，请重新登录")
         return found
 
     def admin(current: User = Depends(user)) -> User:
         if current.role != "admin":
             raise HTTPException(403, "需要管理员权限")
         return current
+
+    def managed_member(session: Session, user_id: str, *, lock: bool = False) -> User:
+        query = select(User).where(User.id == user_id, User.role == "user")
+        member = session.scalar(query.with_for_update() if lock else query)
+        if not member:
+            raise HTTPException(404, "用户不存在")
+        if not member.managed_account:
+            raise HTTPException(403, "新增账号管理仅适用于功能上线后注册的用户")
+        return member
 
     def ticket_for(session: Session, ticket_id: str, current: User) -> Ticket:
         ticket = session.get(Ticket, ticket_id)
@@ -262,7 +289,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         if not username or session.scalar(select(User.id).where((User.name == username) | (User.email == body.email.lower()))):
             raise HTTPException(409, "用户名或邮箱已被使用")
         member = User(id=uid(), email=body.email.lower(), name=username,
-                      password_hash=hash_password(body.password), role="user")
+                      password_hash=hash_password(body.password), role="user", managed_account=True,
+                      password_ciphertext=password_vault(config).encrypt(body.password.encode()).decode())
         session.add(member)
         session.add(Wallet(user_id=member.id, available=0, reserved=0))
         try:
@@ -304,9 +332,9 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             session.commit()
             raise HTTPException(400, "验证码无效或已过期")
         found.password_hash = hash_password(body.new_password)
-        from .db import SessionToken
-        for token in session.scalars(select(SessionToken).where(SessionToken.user_id == found.id, SessionToken.revoked == False)):
-            token.revoked = True
+        if found.managed_account:
+            found.password_ciphertext = password_vault(config).encrypt(body.new_password.encode()).decode()
+        revoke_user_sessions(session, found)
         session.delete(reset)
         session.commit()
         return {"status": "password_reset"}
@@ -464,8 +492,97 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         rows = session.execute(select(User, Wallet).join(Wallet, Wallet.user_id == User.id).where(*filters)
                                .order_by(User.created_at.desc(), User.id).offset(offset).limit(limit)).all()
         return {"total": total, "items": [{**public_user(member), "active": member.active,
+                 "managed_account": member.managed_account, "password_available": bool(member.managed_account and member.password_ciphertext),
                  "created_at": member.created_at.isoformat(), "available": wallet.available, "reserved": wallet.reserved}
                  for member, wallet in rows]}
+
+    @app.post("/admin/users/{user_id}/credentials")
+    def view_credentials(user_id: str, body: AccountAction, response: Response, current: User = Depends(admin), session: Session = Depends(db)):
+        member = managed_member(session, user_id, lock=True)
+        if len(body.reason.strip()) < 2:
+            raise HTTPException(422, "请填写查看原因")
+        if not member.password_ciphertext:
+            raise HTTPException(409, "没有可查看的密码记录，请按需重置密码")
+        try:
+            password = password_vault(config).decrypt(member.password_ciphertext.encode()).decode()
+        except (InvalidToken, UnicodeError):
+            raise HTTPException(409, "密码记录不可读取，请按需重置密码") from None
+        session.add(Audit(id=uid(), admin_id=current.id, action="view_user_credentials", target_id=user_id,
+                          detail={"reason": body.reason.strip()}))
+        session.commit()
+        response.headers["Cache-Control"] = "no-store"
+        return {"user_id": member.id, "username": member.name, "email": member.email, "password": password}
+
+    @app.post("/admin/users/{user_id}/reset-password")
+    def reset_account_password(user_id: str, body: ResetAccountPassword, response: Response, current: User = Depends(admin), session: Session = Depends(db)):
+        member = managed_member(session, user_id, lock=True)
+        if len(body.reason.strip()) < 2:
+            raise HTTPException(422, "请填写重置原因")
+        password = body.new_password if body.new_password is not None else secrets.token_urlsafe(12)
+        member.password_hash = hash_password(password)
+        member.password_ciphertext = password_vault(config).encrypt(password.encode()).decode()
+        revoke_user_sessions(session, member)
+        reset = session.get(PasswordReset, member.id)
+        if reset:
+            session.delete(reset)
+        session.add(Audit(id=uid(), admin_id=current.id, action="reset_user_password", target_id=user_id,
+                          detail={"reason": body.reason.strip()}))
+        session.commit()
+        response.headers["Cache-Control"] = "no-store"
+        return {"user_id": member.id, "username": member.name, "password": password}
+
+    @app.post("/admin/users/{user_id}/status")
+    def update_account_status(user_id: str, body: AccountStatus, current: User = Depends(admin), session: Session = Depends(db)):
+        member = managed_member(session, user_id, lock=True)
+        if len(body.reason.strip()) < 2:
+            raise HTTPException(422, "请填写操作原因")
+        if member.active != body.active:
+            member.active = body.active
+            revoke_user_sessions(session, member)
+            session.add(Audit(id=uid(), admin_id=current.id, action="enable_user" if body.active else "disable_user",
+                              target_id=user_id, detail={"reason": body.reason.strip()}))
+            session.commit()
+        return {"user_id": member.id, "active": member.active}
+
+    @app.get("/admin/users/{user_id}/jobs")
+    def admin_user_jobs(user_id: str, offset: int = Query(default=0, ge=0), limit: int = Query(default=4, ge=1, le=50),
+                        status: str | None = Query(default=None, max_length=24), _: User = Depends(admin), session: Session = Depends(db)):
+        managed_member(session, user_id)
+        filters = [CloudJob.user_id == user_id]
+        if status:
+            filters.append(CloudJob.status == status)
+        total = session.scalar(select(func.count()).select_from(CloudJob).where(*filters))
+        jobs = session.scalars(select(CloudJob).where(*filters).order_by(CloudJob.created_at.desc(), CloudJob.id).offset(offset).limit(limit))
+        return {"total": total, "items": [public_job(job) for job in jobs]}
+
+    @app.post("/admin/users/{user_id}/jobs/{job_id}/playback")
+    def review_user_video(user_id: str, job_id: str, response: Response, current: User = Depends(admin), session: Session = Depends(db)):
+        managed_member(session, user_id)
+        job = session.scalar(select(CloudJob).where(CloudJob.id == job_id, CloudJob.user_id == user_id))
+        if not job:
+            raise HTTPException(404, "任务不存在")
+        if job.status != "succeeded":
+            raise HTTPException(409, "该任务尚无可播放视频")
+        url, refreshed = job.result_url, False
+        if job.upstream_id:
+            try:
+                result = upstream.task(job.upstream_id)
+                task = result.get("task", result)
+                fresh_url = task.get("content", {}).get("url")
+                if task.get("status") == "succeeded" and isinstance(fresh_url, str) and fresh_url.startswith("https://"):
+                    url, refreshed = fresh_url, True
+            except Exception:
+                pass
+        try:
+            parsed = urlsplit(url or "")
+        except ValueError:
+            raise HTTPException(409, "当前没有可用的播放地址，请稍后重试") from None
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise HTTPException(409, "当前没有可用的播放地址，请稍后重试")
+        session.add(Audit(id=uid(), admin_id=current.id, action="review_user_video", target_id=job_id, detail={"user_id": user_id}))
+        session.commit()
+        response.headers["Cache-Control"] = "no-store"
+        return {"job": public_job(job), "url": url, "refreshed": refreshed}
 
     @app.get("/admin/users/{user_id}/wallet-entries")
     def admin_wallet_entries(user_id: str, _: User = Depends(admin), session: Session = Depends(db)):
@@ -855,12 +972,13 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         await ws.accept()
         try:
             first = await asyncio.wait_for(ws.receive_json(), timeout=5)
-            user_id = decode_access(str(first.get("access_token", "")), config.jwt_secret)
+            claims = decode_access_claims(str(first.get("access_token", "")), config.jwt_secret)
+            user_id = str(claims["sub"])
             last = ""
             while True:
                 with factory() as session:
                     current = session.get(User, user_id)
-                    if not current or not current.active:
+                    if not current or not current.active or claims.get("ver", 0) != current.auth_version:
                         await ws.close(code=4401)
                         return
                     if current.role == "admin":
@@ -875,8 +993,26 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
                 if snapshot != last:
                     await ws.send_json({"kind": "sync", "snapshot": snapshot})
                     last = snapshot
-                await asyncio.sleep(2)
-        except (WebSocketDisconnect, asyncio.TimeoutError, Exception):
+                try:
+                    message = await asyncio.wait_for(ws.receive(), timeout=2)
+                    if message["type"] == "websocket.disconnect":
+                        return
+                except asyncio.TimeoutError:
+                    pass
+        except (WebSocketDisconnect, asyncio.TimeoutError, asyncio.CancelledError, Exception):
             return
 
+    operator_assets = Path(__file__).with_name("operator_web")
+    if not operator_assets.is_dir():
+        operator_assets = Path(__file__).resolve().parents[1] / "cloud-operator" / "src"
+    if config.production:
+        try:
+            hashes = json.loads((operator_assets / "manifest.json").read_text(encoding="utf-8"))["sha256"]
+            if any(hashlib.sha256((operator_assets / name).read_bytes()).hexdigest() != hashes[name]
+                   for name in ("index.html", "main.js", "style.css", "user-tools.js")):
+                raise ValueError("operator assets mismatch")
+        except (OSError, ValueError, KeyError):
+            raise RuntimeError("运营 Web 资源缺失或不一致，请运行 scripts/sync_cloud_operator_web.py 后重新构建") from None
+    if operator_assets.is_dir():
+        app.mount("/admin", StaticFiles(directory=operator_assets, html=True), name="operator-web")
     return app

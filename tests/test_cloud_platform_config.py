@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image
+from cryptography.fernet import Fernet
 
 from cloud_service.config import Config
 
@@ -22,6 +23,7 @@ class ProductionConfigTest(unittest.TestCase):
                 'CLOUD_UPSTREAM_MODE': 'real',
                 'CLOUD_UPSTREAM_KEY': 'sk-ml-' + 'x' * 24,
                 'CLOUD_JWT_SECRET': 's' * 48,
+                'CLOUD_ACCOUNT_PASSWORD_KEY': Fernet.generate_key().decode(),
                 'CLOUD_ADMIN_TOTP_SECRET': base64.b32encode(os.urandom(20)).decode().rstrip('='),
                 'CLOUD_SMTP_PORT': '',
                 'CLOUD_DATABASE_URL': 'postgresql+psycopg://test:test@localhost/test',
@@ -36,6 +38,10 @@ class ProductionConfigTest(unittest.TestCase):
                 self.assertEqual(config.max_recharge_yuan, 10000)
                 self.assertEqual(config.smtp_host, '')
                 self.assertEqual(config.smtp_port, 587)
+                os.environ['CLOUD_ACCOUNT_PASSWORD_KEY'] = ''
+                with self.assertRaisesRegex(RuntimeError, 'CLOUD_ACCOUNT_PASSWORD_KEY'):
+                    Config.from_env()
+                os.environ['CLOUD_ACCOUNT_PASSWORD_KEY'] = environment['CLOUD_ACCOUNT_PASSWORD_KEY']
                 os.environ['CLOUD_MAX_RECHARGE_YUAN'] = '1'
                 self.assertEqual(Config.from_env().max_recharge_yuan, 1)
                 os.environ['CLOUD_MAX_RECHARGE_YUAN'] = '0'

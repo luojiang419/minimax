@@ -23,7 +23,7 @@ def main():
     config = Config.from_env()
     if args.command == "migrate":
         make_session_factory(config.database_url)
-        print("云服务数据库结构已迁移到版本 4。")
+        print("云服务数据库结构已迁移到版本 5。")
         return
     password = getpass("管理员密码（至少 10 位）：")
     if len(password) < 10:

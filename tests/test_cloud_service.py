@@ -416,7 +416,7 @@ class CloudServiceTest(unittest.TestCase):
         self.assertIn('archive_ref', {column['name'] for column in inspect(engine).get_columns('cloud_platform_jobs')})
         self.assertIn('status', {column['name'] for column in inspect(engine).get_columns('cloud_password_resets')})
         with engine.connect() as connection:
-            self.assertEqual(connection.execute(text('SELECT version FROM cloud_schema_version')).scalar_one(), 4)
+            self.assertEqual(connection.execute(text('SELECT version FROM cloud_schema_version')).scalar_one(), 5)
             self.assertEqual(connection.execute(text('SELECT COUNT(*) FROM cloud_users')).scalar_one(), 2)
             self.assertEqual(connection.execute(text('SELECT status FROM cloud_password_resets')).scalar_one(), 'expired')
         engine.dispose()

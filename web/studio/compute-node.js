@@ -27,7 +27,12 @@ export function savedNodeAddress(storage = localStorage) {
 export async function probeNode(address, fetcher = fetch) {
   const base = normalizeNodeAddress(address);
   const response = await fetcher(`${base}/api/node-info`, {signal:AbortSignal.timeout(7000),cache:'no-store'});
-  if (!response.ok) throw new Error(`节点响应异常 (${response.status})`);
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    if (data?.error === 'network_not_allowed')
+      throw new Error('节点入口拒绝当前网络访问（HTTP 403，network_not_allowed），请检查 AutoDL 应用访问入口或使用可访问的节点地址');
+    throw new Error(`节点响应异常 (${response.status})`);
+  }
   const info = await response.json();
   if (info.api !== 'minimax-compute-node' || info.version !== 1) throw new Error('目标服务不是兼容的 MiniMax 算力节点');
   return {base,info};

@@ -24,3 +24,10 @@ test('连接探测只接受兼容的节点 API', async () => {
   assert.equal((await probeNode('192.168.1.20', fetcher)).base, 'http://192.168.1.20:7890');
   await assert.rejects(probeNode('192.168.1.20', async () => ({ok:true,json:async () => ({api:'other',version:1})})));
 });
+
+test('节点入口网络限制与普通服务异常分别提示', async () => {
+  await assert.rejects(probeNode('node.local', async () => ({ok:false,status:403,
+    json:async () => ({error:'network_not_allowed'})})), /入口拒绝当前网络访问.*network_not_allowed/);
+  await assert.rejects(probeNode('node.local', async () => ({ok:false,status:503,
+    json:async () => {throw new Error('not JSON');}})), /节点响应异常 \(503\)/);
+});

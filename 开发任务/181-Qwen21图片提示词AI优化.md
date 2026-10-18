@@ -2,12 +2,12 @@
 
 # Qwen2.1图片提示词AI优化
 
-状态：实现、本地回归和Linux 0.1.1魔塔发布完成；生产部署被原实例失联阻塞。
-下一步：服务器恢复或获得新实例地址后，经左上角检查更新入口等待任务空闲安装，再验证真实文生图/编辑及界面。
-TODO：恢复服务器连接、空闲更新、真实文生图/编辑及界面验收。
-最近验证：相关回归合计99项通过；新模块Ruff、跨版本发布约束及共享Web同步检查通过。真实节点助手deepseek-flash完成文生图/带图编辑规范改写，分别2.37/2.81秒，无GPU调用。
-Branch/Commit：feat/node-monitor-and-clone-parity；实现9c2c4dc；当日Git同步已检查，后续仅本地提交。
-阻塞：2026-10-18 20:49左右原Web根地址和API均返回AutoDL平台404，SSH端口拒绝连接；已向用户询问实例是否重启/更换。此前页面显示用户视频任务运行，禁止强制重启。只在当前聊天实施，不向其他聊天发送消息。
+状态：全部完成；已随Linux0.1.3在原服务器上线，真实文生图、带图编辑及原文回填验收成功。
+下一步：后续功能继续使用Linux独立更新通道；没有遗留验收项。
+TODO：无。
+最近验证：相关回归合计99项通过；真实生产API先调用deepseek-flash再执行ComfyUI生成，文生图和编辑均completed；Comfy历史node4文本与generation_prompt逐字一致。Web提示词审阅及继续编辑原文回填通过。
+Branch/Commit：feat/node-monitor-and-clone-parity；实现9c2c4dc；Linux升级及缓存修复075a9b2/e6e9ba2；当日Git同步已检查，后续仅本地提交。
+阻塞：无；用户确认开机后已恢复连接，更新及生成完成。只在当前聊天实施，未向其他聊天发送消息。
 
 ## 已完成实现与证据
 
@@ -20,6 +20,16 @@ Branch/Commit：feat/node-monitor-and-clone-parity；实现9c2c4dc；当日Git�
 - 已通过统一build_workbench.ps1/publish_modelscope_update.ps1的linux分支发布0.1.1；213个应用文件、1,441,181字节，source_commit=9c2c4dc1e73bfbe858dde7b6458b1aabe4fb7d07；ZIP SHA256=243f415379dadb4883419b444a7ce8fce7529aac21ebe7a3670811b45aa105fc。
 - 复用20261018-linux-1依赖，发布脚本先校验公开依赖，再上传版本包，最后更新updates/linux/latest.json。包和清单匿名下载均逐字节校验通过，记录在release/linux/0.1.1/public-verification.json；未发布Windows或修改Windows latest。
 - 包内新模块/两模板/许可证与构建凭据一致，未包含用户配置/模型/环境/生成素材。点击生产左上角检查更新时实例已经失联；不能声称生产已安装0.1.1或已完成本版真实GPU生成。
+
+## 恢复开机后的实际验收
+
+- 服务器恢复后，经180任务更新器真实0.1.0→0.1.2→0.1.3，包含完整图片优化实现；213应用文件与构建哈希一致、助手/Key配置哈希保留。最后运行版本0.1.3，先前失联阻塞已解除。
+- 生产API创建两个明确的自制验收任务，512×512、4步、seed1811337，不使用用户素材。文生图4d7927ff2a3d483f9f6bf364d1d43c1b：红杯“春日限定”，助手A01/deepseek-flash按官方t2i模板改写英文并保留中文字，优化22.65秒、一次成功，图片25e69c1a60a14b38b8f305fcf11bd664。
+- 编辑f78700918e5a43c3b13db916b2a11bd6：使用上述自制图片，将杯子改为蓝色并保持文字/背景。助手收到图像，vision=true，按官方edit模板输出中文，优化3.88秒、两次尝试成功，图片92f5449b23384aa9abdfbe6b174e7d0e。
+- 两任务均真实GPU完成；读取各自Comfy history，node4 inputs.prompt与持久化generation_prompt逐字一致，含优化结果及指定“春日限定”；证据production-graph-verification.json及两个production-{jobid}.json，位于outputs/qwen-prompt-optimizer/。低步数用于链路验收，不作最终画质评价。
+- Web实际查看两种模式的“本次提示词”，确认来源/模型/耗时、原文及优化结果；编辑任务点击继续编辑后回填原始需求及原始参考图，避免再次扩写已优化文本。截图production-prompt-dialog.png、production-edit-prompt-dialog.png、production-edit-result.png。
+- 首次尝试从新浏览器页提交时，既有跨窗口队列锁拒绝添加，未产生重复任务；因此生成任务经生产API创建，Web承担结果审阅及回填验收，没有绕过已有付费提交锁或修改锁逻辑。
+- 两条自制验收任务及图片/参考图已从任务列表清理，记录及素材可从服务器outputs/runtime/qwen181-validation-20261018恢复；只按上述两个明确ID操作。既有两张图片及原始配置哈希核对保持，API/Comfy未因清理重启。清理证据production-cleanup.json。
 
 ## 验收
 

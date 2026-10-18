@@ -42,7 +42,7 @@ def build(output: Path, manifest: Path, version: str, repo: str, comfy: Path, si
     for name,path in {**nodes,**backend}.items():
         if path.suffix.lower() in {'.safetensors','.gguf','.pth','.pt','.ckpt','.zip','.whl'}:
             raise ValueError('依赖快照夹带模型/缓存：'+name)
-    match=re.search(r'__version__\s*=\s*[\'"]([^\'"]+)',(comfy/'comfyui_version.py').read_text())
+    match=re.search(r'__version__\s*=\s*[\'"]([^\'"]+)',(comfy/'comfyui_version.py').read_text(encoding='utf-8'))
     if not match:raise ValueError('无法确认ComfyUI版本')
     output.mkdir(parents=True,exist_ok=True)
     spec={'schema':1,'version':version,'platform':'linux_x86_64','python':f'{sys.version_info.major}.{sys.version_info.minor}',

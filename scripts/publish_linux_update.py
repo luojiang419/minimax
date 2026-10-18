@@ -44,7 +44,7 @@ def upload(path,destination,known,immutable=True):
 
 def dependencies(bundle: Path,verification: Path):
     manifest_path=ROOT/'scripts/h3-linux-dependencies.json'
-    manifest=validate_dependencies(json.loads(manifest_path.read_text()))
+    manifest=validate_dependencies(json.loads(manifest_path.read_text(encoding='utf-8')))
     known={item['Path']:item for item in remote_files(REPO)}
     results=[]
     for name in ['nodes','backend']:
@@ -59,19 +59,19 @@ def dependencies(bundle: Path,verification: Path):
 
 
 def publish(output: Path,dependency_verification: Path | None=None):
-    manifest=validate_manifest(json.loads((output/'latest.json').read_text()))
+    manifest=validate_manifest(json.loads((output/'latest.json').read_text(encoding='utf-8')))
     target=output/manifest['asset']['name']
     if target.stat().st_size!=manifest['asset']['size'] or hashlib.sha256(target.read_bytes()).hexdigest()!=manifest['asset']['sha256']:
         raise ValueError('Linux发布包与清单不一致')
     build_receipt=UpdateEngine(output/'verify-root').inspect_archive(target,manifest)
-    if json.loads((output/'linux-build-receipt.json').read_text())!=build_receipt:raise ValueError('Linux构建凭据与包内快照不一致')
+    if json.loads((output/'linux-build-receipt.json').read_text(encoding='utf-8'))!=build_receipt:raise ValueError('Linux构建凭据与包内快照不一致')
     with zipfile.ZipFile(target) as archive:
         for name in ['scripts/h3-dependencies.json','scripts/h3-linux-dependencies.json','app/linux_dependencies.py','app/h3_dependencies.py',
                      'app/server.py','app/comfy_client.py','app/linux_updates.py']:
             if archive.read(name)!=(ROOT/name).read_bytes():raise ValueError('构建后启动文件或依赖清单已改变：'+name)
-    dependency_manifest=json.loads((ROOT/'scripts/h3-linux-dependencies.json').read_text())
+    dependency_manifest=json.loads((ROOT/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8'))
     if dependency_verification:
-        receipt=json.loads(dependency_verification.read_text())
+        receipt=json.loads(dependency_verification.read_text(encoding='utf-8'))
         manifest_path=ROOT/'scripts/h3-linux-dependencies.json'
         specs=[dependency_manifest[bundle] for bundle in ('nodes','backend')]+[
             {'urls':[BASE+f"h3-deps/{dependency_manifest['version']}/h3-linux-dependencies.json"],

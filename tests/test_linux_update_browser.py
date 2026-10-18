@@ -42,4 +42,3 @@ def test_linux_title_button_checks_and_updates_without_extra_dialog(studio):
     state.update(phase='complete',currentVersion='0.1.0',message='已更新',available=False,downloaded=False)
     page.wait_for_function("document.querySelector('.update-version')?.textContent.includes('当前版本 0.1.0')",timeout=15000)
     assert not errors,errors
-

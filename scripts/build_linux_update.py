@@ -40,7 +40,7 @@ def validate_dependencies(manifest):
 def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
     version(release_version)
     if output.exists():raise FileExistsError('禁止复用Linux发布暂存目录：'+str(output))
-    dependency=validate_dependencies(json.loads((root/'scripts/h3-linux-dependencies.json').read_text()))
+    dependency=validate_dependencies(json.loads((root/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8')))
     tracked=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard'],cwd=root,text=True).splitlines()
     files={}
     for name in tracked:

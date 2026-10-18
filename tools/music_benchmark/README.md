@@ -13,9 +13,12 @@
 .venv\Scripts\python.exe tools\music_benchmark\standalone.py yue2 --seconds 300
 .venv\Scripts\python.exe tools\music_benchmark\standalone.py heartmula --seconds 180
 .venv\Scripts\python.exe tools\music_benchmark\report.py
+.venv\Scripts\python.exe tools\music_benchmark\serve.py
 ```
 
 单卡串行执行生成。下载可以与生成同时运行。每次生成前检查 8188 队列，空闲时卸载缓存模型，不关闭共享 ComfyUI。独立推理期间不要从其他页面向同一 GPU 提交任务。
+
+试听地址为 http://127.0.0.1:8195/。使用 `serve.py` 的分段传输服务，浏览器可拖动音频进度条；普通 `python -m http.server` 不支持所需的 HTTP Range，不适合此试听页。
 
 `outputs/music-benchmark/` 保存音频、API 工作流、历史、实际设置、结果 JSON 与试听页。技术检查包括完整解码、时长、采样率、声道、峰值、RMS 和非静音；它们不代表主观音乐质量或歌词准确率。不同模型采用统一内容与音乐目标，各模型使用适配其能力的参数。
 

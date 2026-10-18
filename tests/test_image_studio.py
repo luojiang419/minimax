@@ -69,6 +69,7 @@ def test_batch_outputs_are_persistent_and_keep_real_sampling_metadata(studio):
     assert result["status"] == "completed", result
     assert result["completed"] == 2
     assert [image["seed"] for image in result["images"]] == [40, 41]
+    assert all(image['elapsed_seconds'] >= 0 for image in result['images'])
     assert result["images"][0]["native_resolution"] is True
     assert Image.open(studio.image_path(result["images"][0]["id"])).size == (512, 512)
     restored = ImageStudio(studio.comfy, studio.directory)

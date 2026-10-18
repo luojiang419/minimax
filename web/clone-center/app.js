@@ -1,4 +1,6 @@
-import {bindFileDrop,uploadJson,createUploadPanel} from './media-upload.js';
+import {SubmissionQueue} from '../submission-queue.js';
+import {clipVideo} from './browser-clip.js';
+import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {cloudErrorText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
@@ -666,18 +668,17 @@ function updateMaterialControls() {
   $('assetCount').textContent = `${state.materials.length} / 9 张`;
   let reason = '';
   if (state.sourceUploadError) reason = state.sourceUploadError;
-  else if (!state.duration || !state.sourceId) reason = '请添加参考视频并等待上传完成。';
+  else if (!state.duration || !(state.sourceId||state.sourceFile)) reason = '请添加参考视频。';
   else if (!validRange()) reason = '请选择 2–15 秒的视频区间。';
   else if (!isCloudEngine() && (isNativeMaterial(state.sourceId) || state.materials.some(item => isNativeMaterial(item.id)))) reason = '请切回云端生成；本地生成请重新添加素材。';
   else if (state.materials.some(item => item.error)) reason = '参考图片上传失败，请查看图片下方原因并重试或移除。';
-  else if (state.materials.some(item => !item.id)) reason = '参考素材正在上传，请稍候。';
+  else if (state.materials.some(item => !item.id&&!item.file)) reason = '请重新添加不可用的参考素材。';
   else if (!$('supplement').value.trim()) reason = '请输入提示词，可用 @ 引用素材并描述需求。';
   else {
     try { materialRequest(); } catch (error) { reason = error.message; }
   }
-  if (state.compilingMaterialPrompt) reason = '正在准备提示词…';
   $('generate').disabled = Boolean(reason) || submittingGeneration;
-  $('generate').textContent = state.compilingMaterialPrompt ? '正在准备提示词…' : submittingGeneration ? '提交中…' : state.editingJobId ? '重新生成' : '开始生成';
+  $('generate').textContent = submittingGeneration ? '提交中…' : state.editingJobId ? '重新生成' : '开始生成';
   $('generate').title = reason;
   $('sourceUploadError').hidden = !state.sourceUploadError;
   $('sourceUploadError').textContent = state.sourceUploadError;
@@ -688,7 +689,7 @@ function updateMaterialControls() {
   $('completePerson').hidden = true;
   $('useRecommended').hidden = true;
   $('lightweightPromptPreview').hidden = false;
-  $('lightweightPromptOpen').disabled = Boolean(reason) || submittingGeneration;
+  $('lightweightPromptOpen').disabled = Boolean(reason) || submittingGeneration || state.compilingMaterialPrompt;
   $('supplementState').textContent = '配置 AI 助手时自动优化，未配置时使用默认克隆模板；整幅生成，不使用对象蒙板。';
   $('depthTab').hidden = true;
   $('pipeVlm').textContent = '素材引用';
@@ -739,7 +740,7 @@ async function importMaterials(files) {
   if (state.materials.length + files.length > 9) { toast('最多添加 9 张参考图片'); return; }
   const items = files.map(file => ({key:crypto.randomUUID(),file,name:file.name,url:URL.createObjectURL(file)}));
   state.materials.push(...items); renderMaterials(); update();
-  for (const item of items) await uploadMaterial(item);
+  if(!state.materialWorkflow)for (const item of items) await uploadMaterial(item);
 }
 async function uploadMaterial(item) {
   if (!state.materials.includes(item) || item.uploading || item.id) return;
@@ -767,7 +768,15 @@ async function compileMaterialDraft() {
   state.compilingMaterialPrompt = true; update();
   $('materialOptimizerState').textContent = '正在准备克隆提示词…';
   try {
-    const result = await post('/compile-prompt', request);
+    const snapshot=materialSnapshot();
+    const check=()=>{if(sourceToken!==state.sourceToken||fingerprint!==JSON.stringify(materialRequest())||API!==snapshot.apiBase)throw new Error('输入或节点已变化，未覆盖当前草稿');};
+    let track=null;
+    const {request:prepared}=await prepareMaterialSnapshot(snapshot,{check,
+      stage:async(phase,message)=>{check();track=null;progress('正在准备预览',message,0);},
+      progress:stats=>{if(sourceToken!==state.sourceToken)return;if(!track)track=uploadPanel.watch(stats.name||'预览素材');track(stats);},
+    });
+    check();uploadPanel.clear();
+    const result = await post('/compile-prompt', prepared);
     if (sourceToken !== state.sourceToken) throw Error('输入已清空或更换');
     if (fingerprint !== JSON.stringify(materialRequest())) throw Error('需求、素材或区间已变化，请重新提交');
     if (result.optimizer?.warning) throw Error(result.optimizer.warning);
@@ -1147,7 +1156,8 @@ async function importVideo(file) {
   }
   loadVideo(URL.createObjectURL(file), file.name);
   state.sourceFile = file;
-  await uploadSourceVideo(file, state.sourceToken);
+  if(!state.materialWorkflow)await uploadSourceVideo(file, state.sourceToken);
+  else update();
 }
 async function uploadSourceVideo(file, token) {
   const controller = sourceUploadController = new AbortController();
@@ -1940,12 +1950,115 @@ function payload() {
   }
   return request;
 }
+// 素材快照独立于编辑器，替换/清空文件不会中止已经提交的任务。
+let cloneQueueReady=false,preparationWatch=null,preparationWatchId='';
+async function prepareCloneAsset(file,kind,base,context){
+  context.check();
+  await context.stage('uploading',`正在上传${kind==='video'?'裁切片段':'参考图片'}：${file.name}`);
+  const body=new FormData();body.append('file',file);body.append('kind',kind);
+  const asset=await uploadJson(base+'/api/clone/assets',{body,onProgress:stats=>context.progress({...stats,name:file.name})});
+  context.check();
+  if(!asset.id)throw new Error('素材上传服务未返回素材编号');
+  return asset.id;
+}
+async function prepareMaterialSnapshot(data,context){
+  const service=data.native?{allowed:true,apiBase:data.apiBase}:await requestGenerationService(data.apiBase,data.serviceCheck);
+  if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
+  const base=service.apiBase,request=structuredClone(data.request);
+  if(base!==data.apiBase)throw new Error('节点已切换，请切回原节点后重试此任务');
+  if(data.sourceFile){
+    if(data.native)request.source_id=(await saveNativeMaterial(data.sourceFile,'video')).id;
+    else if(data.browserClip){
+      await context.stage('cropping','正在浏览器裁切选定片段');
+      const clipped=await clipVideo(data.sourceFile,request.start,request.end,{
+        check:context.check,progress:percent=>{
+          const row=cloneQueue.items.find(item=>item.id===context.requestId);
+          if(row){row.message=`正在浏览器裁切 · ${Math.floor(percent)}%`;cloneQueue.changed();}
+        }});
+      request.source_id=await prepareCloneAsset(clipped,'video',base,context);
+      request.end=request.end-request.start;request.start=0;
+    }else request.source_id=await prepareCloneAsset(data.sourceFile,'video',base,context);
+  }
+  request.reference_images=[];
+  for(const item of data.images){
+    context.check();request.reference_images.push(item.id||(data.native?(await saveNativeMaterial(item.file,'image')).id:await prepareCloneAsset(item.file,'image',base,context)));
+  }
+  if(!request.source_id)throw new Error('参考视频不可用，请重新添加');
+  return {base,request};
+}
+function materialSnapshot(){
+  return {request:materialRequest(),apiBase:API,engine:generationEngine,native:nativeMaterials&&isCloudEngine(),
+    serviceCheck:useWorkbenchServiceCheck,sourceFile:state.sourceFile,
+    browserClip:/^https?:$/.test(location.protocol)&&!location.hostname.endsWith('tauri.localhost'),
+    images:state.materials.map(item=>({id:item.id,file:item.file,name:item.name}))};
+}
+const cloneQueue=new SubmissionQueue('clone-materials',async(data,context)=>{
+  const {base,request}=await prepareMaterialSnapshot(data,context);
+  request.prepare_prompt=true;
+  context.check();
+  if(data.engine==='local'){
+    await context.submitting();
+    const response=await fetch(base+'/api/clone/tasks/generate-prepared',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+    const task=await response.json();
+    if(!response.ok)throw new Error(typeof task.detail==='string'?task.detail:'克隆生成提交失败');
+    return {task,base};
+  }
+  // 父队列使用当前引擎；切换后先停止，避免将旧快照交给另一引擎。
+  if(generationEngine!==data.engine||API!==data.apiBase)throw new Error('生成引擎或节点已切换，请切回原设置后重试此任务');
+  request.manual_prompt=true;request.auto_prompt=false;request.duration=request.end-request.start;
+  await context.submitting();
+  return {task:await submitCloudClone(request),base};
+},()=>{
+  if(!cloneQueueReady)return;
+  renderQueue();
+  const job=cloneQueue.rows().find(item=>item.id===state.selectedJobId);
+  if(job)showPreparation(job);
+},async(item,{task,base})=>{
+  if(item.data.engine==='local'){
+    state.jobs=[task,...state.jobs.filter(job=>job.id!==task.id)];
+    window.parent.postMessage({type:'node-task-submitted',kind:'clone',task,apiBase:base},'*');
+  }
+  if(state.selectedJobId===item.id){state.selectedJobId=task.id;uploadPanel.clear();preparationWatchId='';const current=generationJobs().find(job=>job.id===task.id)||{...task,cloud:item.data.engine!=='local',status:task.status||'queued'};if(['queued','running'].includes(current.status))showRunningJob(current);}
+  poll().catch(()=>{});
+});
+function showPreparation(job){
+  state.selectedJobId=job.id;state.generationSelectionExplicit=true;
+  processing.hidden=true;
+  if(job.upload&&['uploading','processing'].includes(job.upload.phase)&&job.status==='running'){
+    if(preparationWatchId!==job.id+job.upload.name){uploadPanel.clear();preparationWatchId=job.id+job.upload.name;preparationWatch=uploadPanel.watch(job.upload.name||'参考素材');}
+    preparationWatch(job.upload);
+  }else{
+    uploadPanel.clear();preparationWatchId='';preparationWatch=null;
+    progress(job.status==='error'?'素材准备失败':job.status==='canceled'?'任务已取消':job.phase==='cropping'?'正在浏览器裁切':'素材准备任务',job.error||job.message,0);
+    processing.hidden=false;processing.classList.toggle('is-failed',job.status==='error');
+    document.querySelectorAll('.pipeline [data-pipeline-step]').forEach(item=>{item.classList.remove('is-active','done');item.removeAttribute('aria-current');});
+  }
+}
+cloneQueue.progressed=job=>{
+  const card=queueCards.get(job.id);
+  if(card){const meta=card.card.querySelector('.job-meta');if(meta)meta.textContent=uploadText(job.upload);if(card.progressBar)card.progressBar.value=job.upload.percent||0;}
+  if(state.selectedJobId===job.id)showPreparation(job);
+};
+cloneQueue.ready.then(()=>{cloneQueueReady=true;return cloneQueue.start();}).catch(error=>toast(error.message));
 let submittingGeneration = false;
 $("generate").onclick = async () => {
   if ($("generate").disabled || submittingGeneration) return;
   if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
   if (!isCloudEngine() && !$('steps').reportValidity()) return;
   if (!isCloudEngine() && usesDepthReference() && !$('controlStrength').reportValidity()) return;
+  if(state.materialWorkflow){
+    submittingGeneration=true;update();
+    try{
+      const request=materialRequest();
+      const snapshot=materialSnapshot();
+      const item=await cloneQueue.add(snapshot,{kind:'generate',localPreparation:true,request,prompt:request.user_prompt});
+      state.editingJobId=null;state.selectedJobId=item.id;state.generationSelectionExplicit=true;
+      showPreparation({...item,pendingSubmission:true});renderQueue();
+      toast('任务已保存，后台裁切、上传后自动生成，可继续添加下一条');
+    }catch(error){toast(error.message);}
+    finally{submittingGeneration=false;update();}
+    return;
+  }
   uploadPanel.clear();
   submittingGeneration = true;
   const sourceToken = state.sourceToken;
@@ -1994,6 +2107,7 @@ $("generate").onclick = async () => {
 let queueLayoutSignature = "";
 const queueCards = new Map();
 function generationElapsedLabel(job) {
+  if (job.pendingSubmission) return '';
   if (job.status === 'queued') return '';
   const timestamp = value => {
     const number = Number(value);
@@ -2040,6 +2154,7 @@ $('copyFailure').onclick=async()=>{
   catch{$('copyFailure').textContent='请手动选择文字复制';}
 };
 function showRunningJob(job) {
+  if(job.localPreparation){showPreparation(job);return;}
   uploadPanel.clear();
   state.selectedJobId = job.id;
   state.generationSelectionExplicit = true;
@@ -2065,7 +2180,7 @@ setInterval(() => {
 }, 1000);
 function generationJobs() {
   const created = (job) => Number(job.created_at) || (job.cloud ? Number.MAX_SAFE_INTEGER : 0);
-  return [...state.jobs.filter((job) => job.kind === "generate"), ...cloudJobs]
+  return [...(cloneQueueReady?cloneQueue.rows():[]),...state.jobs.filter((job) => job.kind === "generate"), ...cloudJobs]
     .map(job => {
       const upscale = upscaleStates.get(job.id);
       const video = job.result?.upscaled_video || (upscale?.status === 'done' ? (job.cloud ? upscale.url : upscale.output) : '');
@@ -2079,7 +2194,7 @@ function renderQueue() {
   $("queueCount").textContent = jobs.length;
   $("mobileQueueCount").textContent = jobs.length;
   const signature = JSON.stringify(jobs.map((job) => [
-    job.id, job.status, job.request, job.result?.video, job.result?.upscaled_video,
+    job.id, job.status, job.phase, job.message, job.request, job.result?.video, job.result?.upscaled_video,
     job.upscaleStatus, job.upscaleError, job.supplement_plan,
   ]));
   if (signature === queueLayoutSignature) {
@@ -2110,6 +2225,7 @@ function renderQueue() {
   for (const job of jobs) {
     const completed = job.status === "done" && Boolean(job.result?.video);
     const card = document.createElement("article");
+    card.dataset.jobId=job.id;
     card.className = `job${completed ? " can-preview" : ""}${state.selectedJobId === job.id ? " selected" : ""}`;
     if (completed) {
       card.tabIndex = 0;
@@ -2178,7 +2294,7 @@ function renderQueue() {
       : request.reference_mode === 'region_video' ? '演员区域替换'
       : request.reference_mode === 'source_video' ? '自由参考 · 人物可能残留'
       : job.cloud ? '云端结构参考' : '深度人物替换';
-    meta.textContent = `${names[job.status] || "任务"} · ${details} · ${capability}`;
+    meta.textContent = job.pendingSubmission ? `${names[job.status]||'任务'} · ${job.message}${job.upload?' · '+uploadText(job.upload):''}` : `${names[job.status] || "任务"} · ${details} · ${capability}`;
     const elapsed = document.createElement('div');
     elapsed.className = 'job-elapsed';
     copy.append(title, meta, elapsed);
@@ -2346,7 +2462,10 @@ function openTaskMenu(job, trigger) {
   const menu = document.createElement("div");
   menu.className = "task-menu";
   menu.setAttribute("role", "menu");
-  const actions = [
+  const actions = job.localPreparation ? [
+    {label:"查看参数",run:()=>{$("taskSnapshot").textContent=JSON.stringify(job,null,2);$("taskDialog").showModal();}},
+    ...(["queued","running"].includes(job.status)?[{label:"取消准备",run:()=>cloneQueue.cancel(job.id)}]:[{label:"重试准备",disabled:job.phase==='submitting',run:()=>cloneQueue.retry(job.id)},{label:"移除记录",run:()=>cloneQueue.remove(job.id)}]),
+  ] : [
     { label: "查看参数", run: () => { $("taskSnapshot").textContent = JSON.stringify(job, null, 2); $("taskDialog").showModal(); } },
     ...(job.result_check?.candidate_video && job.result_check.status !== 'passed'
       ? [{label:'查看未通过候选片',run:() => showResultInPreview(job,job.result_check.candidate_video)}] : []),
@@ -2515,7 +2634,8 @@ async function poll() {
         );
         processing.hidden = false;
       } else {
-        processing.hidden = true;
+        const preparing=cloneQueueReady&&cloneQueue.rows().find(item=>item.id===state.selectedJobId);
+        if(preparing)showPreparation(preparing);else processing.hidden = true;
       }
     }
   } catch (e) {

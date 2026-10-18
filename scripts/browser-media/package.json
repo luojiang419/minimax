@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=esm --platform=browser --minify --legal-comments=inline --outfile=../../web/clone-center/vendor/mediabunny.js"
+  },
+  "devDependencies": {"esbuild": "0.25.12", "mediabunny": "1.61.6"}
+}

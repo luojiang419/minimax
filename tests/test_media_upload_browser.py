@@ -51,14 +51,18 @@ class Handler(StaticHandler):
         if path=='/api/prompt-optimizer/status':
             return self.reply({'enabled':False})
         if path=='/api/clone/tasks':
-            return self.reply({'items':[],'paused':False})
+            return self.reply({'items':self.server.clones,'paused':False})
         return self.reply({'ready':True,'items':[],'completed':0})
 
     def do_POST(self):
         path=urlparse(self.path).path
         count=int(self.headers.get('Content-Length','0'))
         if path not in ('/api/generate-upload','/api/clone/assets','/api/image-studio/jobs'):
-            self.rfile.read(count)
+            body=self.rfile.read(count)
+            if path=='/api/clone/tasks/generate-prepared':
+                job={'id':'accepted-clone','kind':'generate','status':'queued','request':json.loads(body),'created_at':time.time()}
+                self.server.clones.append(job)
+                return self.reply(job)
             return self.reply({})
         upload={'path':path,'received':0,'accepted':False}
         self.server.uploads.append(upload)
@@ -85,7 +89,7 @@ class Handler(StaticHandler):
 @pytest.fixture
 def studio_upload():
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
-    server.jobs=[];server.images=[];server.uploads=[]
+    server.jobs=[];server.images=[];server.uploads=[];server.clones=[]
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='msedge',headless=True)
@@ -146,25 +150,27 @@ def test_workbench_external_drop_and_real_upload_before_generation(studio_upload
     assert not errors,errors
 
 
-def test_clone_video_and_picture_drop_show_actual_transfer_in_large_preview(studio_upload,picture_bytes):
+def test_clone_deferred_video_and_picture_drop_show_actual_transfer_in_large_preview(studio_upload,picture_bytes):
     page,base,server,errors=studio_upload
     page.goto(base+'/clone-center/index.html')
     sample=(ROOT/'prototypes/clone-center/assets/sample.mp4').read_bytes()+bytes(10*1024*1024)
     drop(page,'#uploadVideo',sample,'external.mp4','video/mp4')
-    expect(page.locator('#dropzone .media-upload-panel')).to_be_visible()
-    expect(page.locator('.media-upload-detail')).to_contain_text('/s',timeout=15000)
-    page.wait_for_function("""()=>{const bar=document.querySelector('.media-upload-panel progress');return bar.value>0&&bar.value<100;}""")
-    assert not server.uploads[-1]['accepted']
-    expect(page.locator('.media-upload-panel')).to_be_hidden(timeout=20000)
+    expect(page.locator('#sourceMeta')).not_to_have_text('等待素材')
     drop(page,'#dropzone',picture_bytes)
     expect(page.locator('#materialSlots .material-card')).to_have_count(1)
+    assert not server.uploads  # 选文件只在本机预览，点击生成后才裁切和上传。
+    page.locator('#supplement').fill('真实视频与图片上传验收')
+    page.locator('#generate').click()
+    expect(page.locator('#generate')).to_be_enabled()
+    expect(page.locator('.media-upload-name')).to_contain_text('external.png',timeout=25000)
     expect(page.locator('.media-upload-detail')).to_contain_text('/s',timeout=15000)
     page.wait_for_function("""()=>{const bar=document.querySelector('.media-upload-panel progress');return bar.value>0&&bar.value<100;}""")
     assert not server.uploads[-1]['accepted']
     page.screenshot(path=str(ROOT/'outputs/media-upload-clone.png'))
-    expect(page.locator('.media-upload-panel')).to_be_hidden(timeout=20000)
+    expect(page.locator('.media-upload-panel')).to_be_hidden(timeout=25000)
     assert len(server.uploads)==2 and all(item['accepted'] for item in server.uploads)
-    assert not server.jobs and not server.images
+    expect(page.locator('#queue .job-meta')).to_contain_text('等待中')
+    assert len(server.clones)==1 and not server.jobs and not server.images
     assert not errors,errors
 
 

@@ -92,6 +92,23 @@ export class SubmissionQueue {
 
   async start() { await this.ready; this.changed(); this.drain(); }
 
+  async retry(id) {
+    await this.ready;
+    const item=this.items.find(row=>row.id===id);
+    if (!item || !['error','canceled'].includes(item.status)) return;
+    if (item.phase==='submitting') throw new Error('提交结果未确认，请先检查服务端生成记录，避免重复任务');
+    Object.assign(item,{status:'queued',phase:'queued',message:'等待重新准备素材',error:null,upload:null,completed_at:null});
+    await this.write(item);this.changed();this.drain();
+  }
+
+  async remove(id) {
+    await this.ready;
+    const item=this.items.find(row=>row.id===id);
+    if (!item) return;
+    if (['queued','running'].includes(item.status)) throw new Error('请先取消任务');
+    await this.write(item,true);this.items=this.items.filter(row=>row!==item);this.changed();
+  }
+
   async clearAbnormal(predicate) {
     await this.ready;
     const removed=[];
@@ -114,18 +131,23 @@ export class SubmissionQueue {
           Object.assign(item, {status:'running', phase:'prompt', message:'正在准备提示词', started_at:Date.now()/1000});
           await this.write(item);
           check(); this.changed();
+          let submissionStarted=false;
           const result = await this.run(item.data, {
             check,
             requestId:item.id,
+            stage:async (phase,message) => {
+              check();Object.assign(item,{phase,message});await this.write(item);this.changed();
+            },
             submitting:async () => {
               check();
+              submissionStarted=true;
               Object.assign(item, {phase:'submitting', message:'正在上传素材并提交生成'});
               await this.write(item);
               this.changed();
             },
             progress:stats => {
               if (item.status === 'canceled') return;
-              Object.assign(item,{upload:stats,phase:stats.phase === 'uploading' ? 'uploading' : 'submitting'});
+              Object.assign(item,{upload:stats,phase:submissionStarted ? 'submitting' : 'uploading'});
               this.progressed?.(this.rows().find(row=>row.id===item.id));
             },
           });
@@ -134,7 +156,7 @@ export class SubmissionQueue {
           this.items = this.items.filter(row => row !== item);
 
         } catch (error) {
-          if (item.status !== 'canceled') Object.assign(item, {status:'error', error_raw:String(error.message || error), error:cloudErrorText(error), message:cloudErrorText(error)});
+          if (item.status !== 'canceled') Object.assign(item, {status:'error', completed_at:Date.now()/1000, error_raw:String(error.message || error), error:cloudErrorText(error), message:cloudErrorText(error)});
           // 不让单个任务的错误或取消阻塞后续任务。
           await this.write(item);
         }

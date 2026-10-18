@@ -15,6 +15,7 @@ cpSync(resolve(here, '../src/references.js'), resolve(source, 'references.js'));
 cpSync(source, target, { recursive: true, force: true });
 cpSync(resolve(here, '../../web/generation-eta.js'), resolve(here, '../src/generation-eta.js'));
 cpSync(resolve(here, '../../web/generation-service.js'), resolve(here, '../src/generation-service.js'));
+cpSync(resolve(here, '../../web/task-time.js'), resolve(here, '../src/task-time.js'));
 cpSync(resolve(here, '../../web/image-studio'), resolve(here, '../src/image-studio'), {recursive:true,force:true});
 cpSync(resolve(here, '../../web/submission-queue.js'), resolve(here, '../src/submission-queue.js'));
 cpSync(resolve(here, '../../web/resolution-selectors.js'), resolve(here, '../src/resolution-selectors.js'));

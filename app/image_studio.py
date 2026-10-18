@@ -341,6 +341,7 @@ class ImageStudio:
                     job["seed"] if job["seed"] is not None else secrets.randbelow(2**53)
                 )
                 for index in range(job["total"]):
+                    image_started_at = time.time()
                     graph = comfy_prompt(
                         prompt, sample_w, sample_h, job["steps"], seed + index, names, native_references=not bool(mask)
                     )
@@ -369,6 +370,7 @@ class ImageStudio:
                         "width": width,
                         "height": height,
                         "steps": job["steps"],
+                        "elapsed_seconds": max(0, time.time() - image_started_at),
                         "seed": seed + index,
                         "created_at": time.time(),
                         "sampling_size": f"{sample_w}x{sample_h}",

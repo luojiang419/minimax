@@ -6,6 +6,7 @@ import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
 import { bindResolutionSelectors } from "./resolution-selectors.js";
+import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
 import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
@@ -382,13 +383,9 @@ window.addEventListener('message', async event => {
   }
   if (event.data?.type !== 'image-studio-video') return;
   try {
-    if (event.data.imageId) {
-      if (!/^[a-f0-9]{32}$/.test(event.data.imageId)) throw new Error('来源图片 ID 无效');
-      const response = await fetch(`${API}/api/image-studio/images/${event.data.imageId}/file`);
-      if (!response.ok) throw new Error('来源图片不可用');
-      const file = new File([await response.blob()], `qwen-${event.data.imageId}.png`, {type:'image/png'});
-      if (assetPicker.references.filter(item => !item.video && !item.audio).length >= 9) throw new Error('视频参考图片已满 9 张，请先移除部分参考图');
-      assetPicker.addFiles([file],{mode:'references'});
+    const imageIds=event.data.imageIds || (event.data.imageId?[event.data.imageId]:[]);
+    if (imageIds.length) {
+      await addImageVideoReferences(imageIds);
       assetPicker.setMode('references');
       updateCompiledState(); saveDraft();
       qs('.workbench-subtitle').textContent = '已添加图片创作参考图，可继续添加素材并描述视频内容';
@@ -1321,7 +1318,12 @@ async function loadTasks() {
   renderTaskItems(data.items || []);
 }
 
+const taskTimeJobs = new Map();
+function updateTaskTimes() {
+  for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
+}
 function renderTaskItems(items) {
+  taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(job.id,job));updateTaskTimes();
   updateCurrentTask(items);
   const completedActive = items.some(job => runtime.activeJobIds.has(job.id) && (job.status === 'done' || job.status === 'succeeded'));
   if (completedActive) {
@@ -1381,11 +1383,12 @@ function renderTaskItems(items) {
     title.textContent = videoName || `任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`;
     const meta = document.createElement("div");
     meta.className = "task-meta";
-    const elapsed = formatElapsedSeconds(job.elapsed_seconds);
+    const elapsed = document.createElement("div");
+    elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=job.id;elapsed.textContent=taskTimeLabel(job);
     meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : job.resolution_adjustment || "";
-    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}${elapsed ? ` · 耗时 ${elapsed}` : ""}`;
+    meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
     if(job.remoteNode)meta.textContent += ` · 远程节点 · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
-    copy.append(title, meta);
+    copy.append(title, meta, elapsed);
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
       variants.className = 'task-variants';
@@ -3361,14 +3364,23 @@ async function restoreSavedVideoState() {
   } catch (error) { qs('.workbench-subtitle').textContent = `任务状态恢复失败：${error}`; }
 }
 
+async function addImageVideoReferences(ids) {
+  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)))throw new Error('来源图片 ID 无效');
+  const unique=[...new Set(ids)];
+  const checkCapacity=()=>{if(assetPicker.references.filter(item=>!item.video&&!item.audio).length+unique.length>9)throw new Error('视频参考图片最多 9 张，请减少选择或移除已有参考图');};
+  checkCapacity();
+  const files=await Promise.all(unique.map(async id=>{
+    const response=await fetch(`${API}/api/image-studio/images/${id}/file`);
+    if(!response.ok)throw new Error('来源图片不可用，未添加本批图片');
+    return new File([await response.blob()],`qwen-${id}.png`,{type:'image/png'});
+  }));
+  checkCapacity();assetPicker.addFiles(files,{mode:'references'});
+}
 async function restoreBrowserImageReference() {
   if (!window.MinimaxBrowser) return;
-  const imageId = new URLSearchParams(location.search).get('image_id');
-  if (!imageId) return;
-  if (!/^[a-f0-9]{32}$/.test(imageId)) throw new Error('来源图片 ID 无效');
-  const response = await fetch(`${API}/api/image-studio/images/${imageId}/file`);
-  if (!response.ok) throw new Error('来源图片不可用');
-  assetPicker.addFiles([new File([await response.blob()],`qwen-${imageId}.png`,{type:'image/png'})],{mode:'references'});
+  const imageIds = new URLSearchParams(location.search).getAll('image_id');
+  if (!imageIds.length) return;
+  await addImageVideoReferences(imageIds);
   assetPicker.setMode('references');showPage('workbench');
   const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
 }
@@ -3420,7 +3432,7 @@ setInterval(() => {
   tip.hidden = false;
   tip.textContent = currentH3Tip(qs(".preview-title").textContent);
 }, 5200);
-setInterval(() => { if (!document.hidden && runtime.page === 'overview') renderCurrentTaskTimer(); }, 1000);
+setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview')renderCurrentTaskTimer();if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
 setInterval(() => {
   if (!document.hidden && runtime.page === 'workbench' && !qs('.preview-copy').hidden) {
     globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);

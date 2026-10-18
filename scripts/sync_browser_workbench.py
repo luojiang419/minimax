@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
-    'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'motion.css', 'motion.js',
+    'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js',
@@ -24,6 +24,10 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     data = {web / 'studio' / name: (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
     for name in ('clone-center','image-studio'):
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
+    # 浏览器裁切运行依赖必须进入静态校验清单，公开版不能漏带。
+    for name in ('task-time.js','clone-center/browser-clip.js','clone-center/vendor/mediabunny.js',
+                 'clone-center/vendor/LICENSE','clone-center/vendor/README.md'):
+        data[web / name] = (source / name).read_bytes()
     version = json.loads((root/'desktop-workbench/package.json').read_text(encoding='utf-8'))['version']
     data[web/'studio/version.json'] = (json.dumps({'version':version})+'\n').encode()
     document = (source / 'index.html').read_text(encoding='utf-8')

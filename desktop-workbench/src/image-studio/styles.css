@@ -135,6 +135,7 @@ a.button { display: inline-flex; align-items: center; justify-content: center; }
 .job strong { display: block; font-size: 10px; font-weight: 500; margin-bottom: 5px; }
 .job span { display: block; color: var(--muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
 .job.failed strong, .job.failed span { color: var(--danger); }
+.job.error strong, .job.error>span { color: var(--danger); }
 .job.running strong, .job.queued strong { color: var(--green); }
 .progress { position: absolute; top: 50%; left: 50%; z-index: 3; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; padding: 24px; background: color-mix(in srgb, var(--panel) 97%, transparent); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 60px var(--shadow); font-size: 11px; color: var(--text); animation: progress-enter .28s cubic-bezier(.22,1,.36,1); text-align: center; }
 .progress h3 { font-size: 15px; font-weight: 550; margin: 12px 0 10px; }
@@ -153,6 +154,8 @@ a.button { display: inline-flex; align-items: center; justify-content: center; }
 .gallery-task>span { font-size: 9px; color: var(--faint); }
 .task-spinner { width: 15px; height: 15px; border: 1px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: task-spin 1.2s linear infinite; }
 .gallery-task.failed strong { color: var(--danger); }
+.gallery-task.error strong { color: var(--danger); }
+.gallery-task.error .task-spinner, .gallery-task.canceled .task-spinner { border: 0; animation: none; }
 .gallery-task.failed .task-spinner, .gallery-task.completed .task-spinner { border: 0; animation: none; }
 .gallery-task.failed .task-spinner::after { content: '!'; color: var(--danger); font-style: normal; }
 .gallery-task.completed .task-spinner::after { content: '✓'; color: var(--green); font-style: normal; }

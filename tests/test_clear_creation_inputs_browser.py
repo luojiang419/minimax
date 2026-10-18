@@ -151,7 +151,8 @@ def test_clone_clear_ignores_late_upload_and_preserves_jobs(page):
     assert 'DELETE' not in methods
     control['fresh'] = True
     current.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
-    current.wait_for_function("window.__cloneState.sourceId === 'new-source' && window.__cloneState.duration > 0")
+    current.wait_for_function("window.__cloneState.sourceFile && window.__cloneState.duration > 0")
+    assert current.evaluate('window.__cloneState.sourceId') is None
     current.locator('#supplement').fill('新任务需求')
     with current.expect_request('**/api/clone/tasks/generate-prepared'):
         current.locator('#generate').click()

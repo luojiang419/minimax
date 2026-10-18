@@ -31,6 +31,10 @@ data/cloud-service-objects/
 
 # Large local dependencies and models
 vendor/
+!web/clone-center/vendor/
+!web/clone-center/vendor/**
+!desktop-workbench/src/clone-center/vendor/
+!desktop-workbench/src/clone-center/vendor/**
 models/
 /runtime/music-python/
 /third_party/music/
@@ -39,6 +43,7 @@ runtime/clone-depth-downloads/
 runtime/clone-depth-install.lock
 control-panel/node_modules/
 desktop-workbench/node_modules/
+scripts/browser-media/node_modules/
 cloud-operator/node_modules/
 
 # Build outputs

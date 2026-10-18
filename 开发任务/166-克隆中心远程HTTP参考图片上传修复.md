@@ -2,11 +2,11 @@
 
 # 云端克隆素材、视频容量与错误反馈修复
 
-状态：已有参考图/转码/终态修复均已验证，生产卡住任务恢复为 failed，180 积分只释放一次、扣费 0；按追加要求补充内置中文错误、本机任务持久化和远程结果自动保存。0.4.134 未发布，先前构建不得直接发布。
-下一步：完成任务恢复/离线预览集成回归、中文弹窗目视检查、发布约束检查，重新构建并发布 0.4.134。
-TODO：集成回归与代码复核；最终构建/魔塔公开验证/Git 交付。中文错误、原生提交回执、云历史恢复及节点自动归档已实现。
+状态：全部完成。Windows 云端克隆素材、容量转码、中文错误、云端任务恢复和节点结果自动归档已实现验证；0.4.134 已发布魔塔，安装包完整回下载及自动更新入口校验通过。生产失败任务已恢复 failed，180 积分仅释放一次、扣费 0。
+下一步：客户更新至 0.4.134 后使用；彻底退出期间的任务在重开后继续同步，尚未下载的节点作品需节点在线后补存。
+TODO：无。本轮开发、回归、构建、魔塔发布及公开验证均完成。
 最近验证：新增任务恢复/中文错误/克隆/提交回归 18 passed，Node 65 passed，Rust 全量 64 passed/5 ignored，发布依赖 70 passed；中文弹窗和节点离线本机作品截图已目视检查。云端上游/worker 22 项测试及生产任务恢复证据沿用已完成记录。
-Branch/Commit：本轮等待验证后提交；已有 2dc7681（0.4.134 转码/终态），独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，分支 `fix/cloud-h3-material-errors`，基于 `e141edd`；共享目录的本任务未提交改动已按哈希核对后转移并清理，保护并行服务器镜像任务。
+Branch/Commit：`fix/cloud-h3-material-errors`；实现提交 `30528a5`，此前 `2dc7681`（容量/转码）、`db4b49a`（worker 终态）、`e141edd`（原生克隆）。独立工作区 `D:\data\codex\work\cloud-h3-material-errors\minimax`，保护原共享目录的并行镜像任务。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务、不覆盖安装本机程序。
 
@@ -96,3 +96,13 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 最终追加验证：`.tmp/cloud-recovery-browser-verified.log` 为 18 passed（包含真实切页/重载、下载挂起仍显示终态、本机缓存丢失后磁盘恢复、云历史补回、节点离线本机媒体、原生素材上传、中文弹窗及后台队列）；`.tmp/cloud-recovery-node-final.log` 为 65 passed；`.tmp/task-recovery-rust-final.log` 为 64 passed、5 ignored；`.tmp/workbench-release-0.4.134-final.log` 为 70 passed。参数浮层初次批量运行未加载 page fixture，显式加载既有 fixture 插件后单项及最终批量均通过，未修改无关参数实现。
 - Ruff 对新增/修改的两个浏览器测试通过；`app/server.py` 检查忽略其原有 E402 延迟导入，其余规则通过。`git diff --check` 与资源同步通过。`outputs/cloud-error-feedback/platform_h3.png` 已核对实际中文审核理由居中、可复制；`outputs/task-recovery/node-offline.png` 已核对断线后本机成片预览，UI/IPC 为隔离验收，原生真实文件下载另由 Rust 本地 HTTP 测试覆盖。
 - 发布预检：远端 latest 仍 0.4.133，0.4.134 安装包 HEAD 404；证据 `.tmp/modelscope-latest-before-134-final.json`。最终构建使用唯一标准脚本，日志 `.tmp/workbench-build-0.4.134-persistent-final.log`，早期安装包不得发布。
+
+
+## 0.4.134 最终发布
+
+- 标准构建 `scripts/installer/build_workbench.ps1` 成功，Rust release 2m05s；安装包 ProductVersion 为 0.4.134，完整依赖清单及启动文件凭据检查通过。
+- 标准发布 `scripts/installer/publish_modelscope_update.ps1` 成功，复用已发布 H3 `20261016-1`、Qwen `20261017-1`、透明背景 `20261017-background-2`，公开清单/依赖下载验证通过，未重复上传未变依赖。没有绕过发布约束。
+- 安装包 6,200,233 字节，SHA-256 `78d8c6e16298c0e26a1547c0bb7e18af58d9218b7a1a8a7b699576b9d39b65bd`。上传后先匿名完整回下载确认大小和哈希一致，最后更新 `updates/latest.json`。构建、发布日志分别为 `.tmp/workbench-build-0.4.134-persistent-final.log`、`.tmp/workbench-publish-0.4.134-persistent-final.log`。
+- 2026-10-18 11:26:49（Asia/Shanghai）公开普通和防缓存更新清单均 HTTP 200、版本 0.4.134、与本地完全一致；安装包 Range HTTP 206、MZ 文件头、总长度正确。完整回下载记录 `release/workbench-upgrade-0.4.134/public-installer-verification.json`，额外公开验证 `public-verification.json`，日志 `.tmp/workbench-public-0.4.134-persistent-final.log`。发布后构建凭据复核再次通过。
+- [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.134/MiniMax-H3-Workbench-Setup-0.4.134.exe)；[自动更新清单](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json)。
+- 未在本机运行安装器、覆盖当前已安装程序或提交新的付费生成；没有推送 GitHub，保留共享运行时及并行任务。代码主要为 `cloud-error-zh.js`、`cloud-h3.js`、`remote-tasks.js`、`demo-runtime.js`、原生 `state_store.rs`/`remote_archive.rs`/云端提交回执，以及两种内嵌页面的任务登记桥接；共享浏览器资源同步完成。

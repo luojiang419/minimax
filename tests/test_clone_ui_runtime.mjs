@@ -34,7 +34,7 @@ function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
   const eta = readFileSync(new URL('../web/generation-eta.js', import.meta.url), 'utf8');
   const references = readFileSync(new URL('../web/clone-center/references.js', import.meta.url), 'utf8').replace(/^export /gm, '');
   // 服务连接由独立浏览器验收覆盖；这里隔离连接检查，继续验证生成编辑器。
-  const service = 'const requestGenerationService = async apiBase => ({allowed:true,apiBase}); const bindResolutionSelectors = () => ({sync(){}});';
+  const service = 'const requestGenerationService = async apiBase => ({allowed:true,apiBase}); const bindResolutionSelectors = () => ({sync(){}}); const isNativeMaterial = id => String(id).startsWith("desktop-cloud-");';
   const script = service + '\n' + eta + '\n' + references + '\n' + sharedPrompt + '\n' + readFileSync(new URL("../web/clone-center/app.js", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, '');
   function element() {
     const classes = new Set();

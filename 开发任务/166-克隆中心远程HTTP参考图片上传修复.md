@@ -2,11 +2,11 @@
 
 # 克隆中心远程 HTTP 参考图片上传修复
 
-状态：全部完成，修复已随工作台 0.4.133 发布魔塔，自动更新与安装包公开校验通过。
-下一步：用户检查更新或下载安装包；本轮无开发及发布遗留。
-TODO：无；未替用户覆盖安装本机程序或部署客户电脑。
-最近验证：修复前真实 HTTP 来源捕获 UUID 异常、图片数为 0；修复后 5 项浏览器/资源同步及 49 项 Node 交互通过；发布检查 70 passed，版本资源同步 1 passed；Release/Inno 构建、完整依赖公开校验、完整安装包回下载 SHA-256、普通及防缓存清单和 Range 下载全部通过。
-Branch/Commit：`release/workbench-0.4.133-modelscope`；修复提交 `803eab7`，发布变更见本文件所在提交，发布前基线为 0.4.132。
+状态：已修正 Windows 云端克隆错误依赖本地 Python 的素材/生成链路；无本地服务集成验证通过，准备发布 0.4.134。
+下一步：完成本地功能提交，统一版本并按标准流程发布 0.4.134，公开校验后交付。
+TODO：0.4.134 构建、依赖公开校验、魔塔发布与 Git 交付。
+最近验证：14 项浏览器/模板/资源检查通过（含两种桌面云引擎无 Python、刷新恢复、断网/503/400 重试、真实图片上传 API），扩展对比播放后两种云引擎再验收 2 passed；68 项 Node 交互/桥接通过；9 项 Rust 云媒体/对比检查通过。上一轮 UUID 修复仅覆盖远程 HTTP，不足以解决本轮 Windows 无服务问题。
+Branch/Commit：`fix/clone-upload-error-recovery`；UUID 修复 `803eab7`，0.4.133 发布 `45a2660`。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务、不覆盖安装本机程序。
 
@@ -16,6 +16,19 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - 克隆中心 iframe 不依赖主页面的全局兼容代码；图片标识、云端提交及服务检查在非安全上下文均可用。
 - 在真实非 localhost HTTP 浏览器环境验证视频、图片、素材引用和云端消息协议；隔离所有后端及付费生成请求。
 - 同步 Web 与桌面克隆页，验证既有交互，记录实际验证及交付边界。
+
+## Windows 安装版闪现后消失的实际通路修复（2026-10-18）
+
+- 用户确认 Windows 安装版、视频创作参考图正常而克隆始终失败、无可见报错。代码证明两页通路不同：视频创作读取 File 直接发云端；克隆先 POST 到本地 Python `/api/clone/assets`，失败时删除预览，只短暂 toast。因此预览视频并不等于视频素材上传成功，0.4.133 仅修 UUID 未解决无本地服务的桌面通路。
+- Windows 两种云引擎经原生能力协商启用 `native-materials.js`：素材保存在 IndexedDB，以独立 ID 隔离本地 Python 素材；检查文件大小与图片解码，刷新/队列恢复继续读取 File，云端素材选择无需 Python 或 GPU 服务。Web 与本地生成保留已有 HTTP 通路。
+- 父页后台队列读取素材，Rust/FFmpeg 原生裁剪用户选定的 2–15 秒区间，无助手使用与本地一致的六段编辑模板；启用助手时传入视频帧、图片及克隆约束，失败不静默发原文。提交沿用原有优云/账号云端接口与账户快照，未提交实际付费任务。
+- 无本地服务时的历史素材回填、原片对比播放及导出桥接一并适配；既有本地/深度导出兼容。视频裁剪复用既有 FFmpeg（项目运行时或系统 PATH），不启动 Python；对比文件合成仍沿用已有辅助导出组件。
+- 上传失败保留图片和引用，提供重试/移除，持续显示网络/HTTP/格式错误及服务地址；无效成功响应不能假装素材已就绪。清空或移除后忽略迟到上传响应。云端缓存素材切到本地时要求重新添加，避免无效 ID 提交。
+- `tests/test_clone_native_cloud_browser.py`：实际 File/JPEG、IndexedDB、iframe、后台队列在本地 API 全部拒绝连接时完整验收两种云引擎；最终付费接口和原生 IPC 隔离，原生裁剪另用真实 Rust/FFmpeg 单测验证 1–3 秒区间为约 2 秒。刷新回填及原片对比播放正常，报告素材/编译请求均未访问 Python，截图已目视检查。
+- `tests/test_clone_http_upload_browser.py`：除 HTTP/localhost 既有场景，新增断网、非 JSON 503、图片 400 拒绝后保留/重试，成功重试实际转交隔离 FastAPI 克隆路由，检查 JPEG 正确规范化为 PNG。未使用生产数据目录或重启现有服务。
+- `tests/test_clone_native_material_template.py`：水彩、双图绑定、整个人物替换、仅服装四种默认模板与现有 Python 模板逐字一致。
+- 67 项既有 Node 检查及新增原生导出桥接共 68 passed；Rust 云媒体 4 passed、对比 5 passed。JS 语法、Ruff、同步及 diff 检查通过。浏览器报告在 `outputs/clone-native-cloud-validation/`；测试日志 `.tmp/clone-native-browser-final.log`、`.tmp/clone-native-node.log`、`.tmp/clone-native-rust-media.log`、`.tmp/clone-native-rust-test-final.log`。
+- 额外跑旧后台批次时，9 passed、1 failed：`test_web_video_background_preparation_uses_original_snapshot` 使用旧页面 `#prompt`，但 `/web-policy` 夹具返回已在此前任务切换为共享界面的 `web/index.html`，该 ID 原本已不存在；本轮未修改 Web 界面结构、不扩展修复旧夹具。相关桌面克隆后台用例通过。
 
 ## 根因与修复
 

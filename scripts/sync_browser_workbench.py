@@ -14,7 +14,7 @@ FILES = (
     'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js',
     'qwen-key-settings.js', 'references.js', 'resolution-selectors.js', 'submission-queue.js',
     'upscale-records.js', 'upscale-settings.js',
-    'clone-center/cloud-source-prompt.js',
+    'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
 )
 
 

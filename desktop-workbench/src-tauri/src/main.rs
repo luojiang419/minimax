@@ -1879,12 +1879,13 @@ fn export_clone_comparison_blocking(root: PathBuf, source: clone_comparison::Com
 }
 
 #[tauri::command]
-async fn export_clone_comparison(depth_id: Option<String>, source_id: Option<String>, start: Option<f64>, end: Option<f64>, task_id: String, result_video: String) -> Result<DownloadResult, String> {
+async fn export_clone_comparison(depth_id: Option<String>, source_id: Option<String>, source_data_url: Option<String>, start: Option<f64>, end: Option<f64>, task_id: String, result_video: String) -> Result<DownloadResult, String> {
     if !valid_clone_export_id(&task_id) {
         return Err("克隆任务 ID 无效".into());
     }
     let root = project_root()?;
-    let source = clone_comparison::ComparisonSource::new(depth_id, source_id, start, end)?;
+    let source = if let Some(data) = source_data_url { clone_comparison::ComparisonSource::from_data_url(data)? }
+        else { clone_comparison::ComparisonSource::new(depth_id, source_id, start, end)? };
     let suggested = format!("复刻-{}-对比.mp4", task_id.chars().take(8).collect::<String>());
     let selected = tauri::async_runtime::spawn_blocking(move ||
         rfd::FileDialog::new().set_title("导出对比视频").add_filter("MP4 视频", &["mp4"])
@@ -2656,6 +2657,8 @@ fn main() {
             cloud_h3::cloud_h3_balance,
             cloud_h3::cloud_h3_submit,
             cloud_h3::cloud_h3_transcode_video,
+            cloud_h3::cloud_clone_capabilities,
+            cloud_h3::cloud_h3_clip_video,
             cloud_h3::cloud_h3_task,
             cloud_h3::cloud_h3_cancel,
             cloud_h3::cloud_h3_download,

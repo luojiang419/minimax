@@ -46,12 +46,27 @@ pub(crate) fn ffmpeg_path(root: &std::path::Path) -> PathBuf {
 }
 
 #[tauri::command]
+pub fn cloud_clone_capabilities() -> Value { json!({"native_materials":true}) }
+
+#[tauri::command]
+pub async fn cloud_h3_clip_video(data_url: String, start: f64, end: f64) -> Result<Value, String> {
+    if !start.is_finite() || !end.is_finite() || start < 0.0 || !(2.0..=15.001).contains(&(end-start)) {
+        return Err("请选择 2–15 秒的视频区间".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || transcode_video_range(data_url, Some((start,end))))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn cloud_h3_transcode_video(data_url: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || transcode_video(data_url))
         .await.map_err(|e| e.to_string())?
 }
 
 fn transcode_video(data_url: String) -> Result<Value, String> {
+    transcode_video_range(data_url, None)
+}
+fn transcode_video_range(data_url: String, range: Option<(f64,f64)>) -> Result<Value, String> {
     let (header, encoded) = data_url.split_once(',').ok_or("参考视频格式无效")?;
     if !header.starts_with("data:video/") || !header.ends_with(";base64") {
         return Err("参考视频需要 base64 Data URL".into());
@@ -70,8 +85,11 @@ fn transcode_video(data_url: String) -> Result<Value, String> {
         fs::write(&input, source).map_err(|e| format!("保存参考视频失败：{e}"))?;
         for bitrate in ["4M", "2M", "1M"] {
             let mut command = Command::new(&ffmpeg);
-            command.args(["-v", "error", "-y", "-i"]).arg(&input)
-                .args(["-map", "0:v:0", "-map", "0:a:0?",
+            command.args(["-v", "error", "-y"]);
+            if let Some((start,_)) = range { command.args(["-ss", &start.to_string()]); }
+            command.arg("-i").arg(&input);
+            if let Some((start,end)) = range { command.args(["-t", &(end-start).to_string()]); }
+            command.args(["-map", "0:v:0", "-map", "0:a:0?",
                     "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
                     "-c:v", "libx264", "-preset", "veryfast", "-b:v", bitrate,
                     "-maxrate", bitrate, "-bufsize", bitrate,
@@ -315,6 +333,23 @@ mod tests {
         let result = transcode_video(format!("data:video/mp4;base64,{encoded}")).unwrap();
         assert!(result["size"].as_u64().unwrap() <= VIDEO_MAX_BYTES);
         assert!(result["data_url"].as_str().unwrap().starts_with("data:video/mp4;base64,"));
+    }
+    #[test]
+    fn clips_cloud_reference_without_python() {
+        let root = super::super::project_root().unwrap();
+        let sample = root.join("prototypes/clone-center/assets/sample.mp4");
+        let encoded = base64::engine::general_purpose::STANDARD.encode(fs::read(sample).unwrap());
+        let result = transcode_video_range(format!("data:video/mp4;base64,{encoded}"),Some((1.0,3.0))).unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(result["data_url"].as_str().unwrap().split_once(',').unwrap().1).unwrap();
+        let output = std::env::temp_dir().join(format!("minimax-cloud-clip-test-{}.mp4",std::process::id()));
+        fs::write(&output,bytes).unwrap();
+        let ffmpeg = ffmpeg_path(&root);
+        let ffprobe = ffmpeg.with_file_name(if cfg!(windows) {"ffprobe.exe"} else {"ffprobe"});
+        let probe = Command::new(ffprobe).args(["-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1"]).arg(&output).output().unwrap();
+        let _ = fs::remove_file(output);
+        assert!(probe.status.success());
+        let duration:f64=String::from_utf8_lossy(&probe.stdout).trim().parse().unwrap();
+        assert!((duration-2.0).abs()<0.15,"{duration}");
     }
     #[test]
     fn validates_reference_payload() {

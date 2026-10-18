@@ -2172,6 +2172,8 @@ html:not(.is-embedded) .layout,
 #addMaterials span { font-size:24px; line-height:1; }
 #addMaterials small { font-size:10px; }
 .reference-assets.dragover { outline:2px solid var(--green); outline-offset:-3px; background:#80d9b512; }
+.reference-assets .upload-failed { border-color:#e8bd72; }
+.material-upload-error:not([hidden]) { flex:none; max-height:90px; overflow:auto; margin-top:6px; white-space:pre-wrap; overflow-wrap:anywhere; color:#e8bd72; font-size:11px; line-height:1.5; }
 #queueToggle { padding:0; width:28px; height:28px; flex:none; transition:transform .32s cubic-bezier(.22,1,.36,1); }
 .queuepanel > .panelhead > strong { white-space:nowrap; }
 .queuepanel #queueBody { transition:opacity .26s cubic-bezier(.22,1,.36,1),visibility .36s; }

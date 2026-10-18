@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub enum ComparisonSource {
+    Native(Vec<u8>),
     Depth(String),
     Asset { id: String, start: f64, end: f64 },
 }
@@ -13,6 +14,14 @@ pub fn valid_id(value: &str) -> bool {
 }
 
 impl ComparisonSource {
+    pub fn from_data_url(value: String) -> Result<Self, String> {
+        use base64::Engine;
+        let encoded = value.strip_prefix("data:video/mp4;base64,").ok_or("原参考视频格式无效")?;
+        if encoded.len() > 17 * 1024 * 1024 { return Err("原参考视频片段过大".into()); }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|_| "原参考视频编码无效")?;
+        if bytes.len() < 12 || &bytes[4..8] != b"ftyp" { return Err("原参考视频不是 MP4".into()); }
+        Ok(Self::Native(bytes))
+    }
     pub fn new(depth_id: Option<String>, source_id: Option<String>, start: Option<f64>, end: Option<f64>) -> Result<Self, String> {
         if let Some(id) = source_id {
             if !valid_id(&id) { return Err("原视频资产 ID 无效".into()); }
@@ -30,6 +39,14 @@ impl ComparisonSource {
 
     pub fn resolve(&self, root: &Path, base_url: &str) -> Result<SourceClip, String> {
         match self {
+            Self::Native(bytes) => {
+                let directory = root.join(".tmp/clone-comparison");
+                fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+                let unique = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_nanos();
+                let clip = SourceClip {path:directory.join(format!("native-{unique}.mp4")),temporary:true};
+                fs::write(&clip.path,bytes).map_err(|e| e.to_string())?;
+                Ok(clip)
+            }
             Self::Depth(id) => {
                 let path = root.join("outputs/clone").join(id).join("clip.mp4");
                 if !path.is_file() { return Err("原参考视频片段不存在，无法导出对比".into()); }
@@ -73,6 +90,20 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
+    #[test]
+    fn native_source_is_bounded_and_temporary() {
+        use base64::Engine;
+        let bytes=b"\x00\x00\x00\x18ftypmp42";
+        let source=ComparisonSource::from_data_url(format!("data:video/mp4;base64,{}",base64::engine::general_purpose::STANDARD.encode(bytes))).unwrap();
+        let root=std::env::temp_dir().join(format!("clone-native-export-test-{}",std::process::id()));
+        let clip=source.resolve(&root,"http://unavailable").unwrap();
+        let path=clip.path.clone();
+        assert_eq!(fs::read(&path).unwrap(),bytes);
+        drop(clip);
+        assert!(!path.exists());
+        fs::remove_dir_all(root).unwrap();
+        assert!(ComparisonSource::from_data_url("data:video/mp4;base64,bm90IHZpZGVv".into()).is_err());
+    }
     #[test]
     fn clone_comparison_validates_source_and_interval() {
         assert!(ComparisonSource::new(Some("depth-1".into()), None, None, None).is_ok());

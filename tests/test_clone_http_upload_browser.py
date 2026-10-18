@@ -4,15 +4,21 @@ import base64
 import json
 import sys
 import threading
+from io import BytesIO
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+from unittest.mock import Mock
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
+from app.clone_center import CloneManager, install_routes  # noqa: E402
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -117,5 +123,68 @@ def test_http_iframe_uploads_references_and_submits_cloud_request(hostname, secu
             }, ensure_ascii=False, indent=2), encoding='utf-8')
             browser.close()
     finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize('failure', ['network', 'http503', 'image400'])
+def test_failed_upload_stays_visible_and_retries_against_real_api(tmp_path, failure):
+    manager = CloneManager(Mock(), lambda request: request, root=tmp_path)
+    app = FastAPI()
+    install_routes(app, manager.jobs, manager.archive, manager=manager)
+    image = BytesIO()
+    Image.new('RGB', (64, 64), 'blue').save(image, format='JPEG')
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    attempts = []
+    try:
+        with TestClient(app) as client, sync_playwright() as pw:
+            browser = pw.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width':1440,'height':900})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+
+            def api(route):
+                path = urlsplit(route.request.url).path
+                if path.endswith('/assets'):
+                    attempts.append(route.request.post_data_buffer)
+                    if len(attempts) == 1:
+                        if failure == 'network':
+                            route.abort('connectionrefused')
+                        elif failure == 'http503':
+                            route.fulfill(status=503, body='<html>Unavailable</html>', content_type='text/html')
+                        else:
+                            route.fulfill(status=400, json={'detail':'参考图最大20MB'})
+                        return
+                    response = client.post(path, content=route.request.post_data_buffer,
+                        headers={'Content-Type':route.request.headers['content-type']})
+                    route.fulfill(status=response.status_code, json=response.json())
+                else:
+                    route.fulfill(json={'settings':{},'resolutions':[],'models':{},'items':[],'paused':False})
+
+            page.route('**/api/clone/**', api)
+            page.goto(f'http://127.0.0.1:{server.server_port}/parent')
+            frame = page.frame_locator('iframe')
+            frame.locator('#materialFiles').set_input_files({'name':'real.jpg','mimeType':'image/jpeg','buffer':image.getvalue()})
+            expect(frame.locator('#materialSlots .material-card')).to_have_count(1)
+            expect(frame.locator('#materialUploadError')).to_be_visible()
+            expect(frame.get_by_role('button', name='重试上传 P1', exact=True)).to_be_visible()
+            assert {'network':'无法连接素材上传服务','http503':'HTTP 503','image400':'参考图最大20MB'}[failure] in frame.locator('#materialUploadError').inner_text()
+            frame.locator('#supplement').fill('使用 <Picture 1>')
+            frame.get_by_role('button', name='重试上传 P1', exact=True).click()
+            expect(frame.locator('#materialUploadError')).to_be_hidden()
+            expect(frame.get_by_role('button', name='前移 P1', exact=True)).to_be_visible()
+            assert len(attempts) == 2
+            assets = list(tmp_path.glob('*/asset.json'))
+            assert len(assets) == 1
+            metadata = json.loads(assets[0].read_text(encoding='utf-8'))
+            assert metadata['kind'] == 'image' and metadata['name'] == 'real.jpg'
+            with Image.open(assets[0].parent / metadata['file']) as saved:
+                assert saved.format == 'PNG' and saved.size == (64,64)
+            expect(frame.locator('#supplement')).to_have_value('使用 <Picture 1>')
+            assert not errors, errors
+            browser.close()
+    finally:
+        manager.executor.shutdown(wait=True,cancel_futures=True)
         server.shutdown()
         server.server_close()

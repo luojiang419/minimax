@@ -16,9 +16,13 @@ async function exportJob(request, cloud = false, overrides = {}, variant, upscal
   vm.runInNewContext(listener, {
     window:{addEventListener: (_type, callback) => {handler = callback;}},
     qs: () => ({contentWindow:frame}),
+    API:'http://unavailable',
     api: async () => job,
     savedCloudTasks: () => [job],
     upscaleRecord: () => upscale,
+    isNativeMaterial: id => String(id).startsWith('desktop-cloud-'),
+    nativeCloneReferences: async () => [{file:'native-clip'}],
+    fileDataUrl: async () => 'data:video/mp4;base64,fixture',
     invoke: async (command, args) => {calls.push({command,args}); return {saved:true,path:'comparison.mp4'};},
   });
   await handler({source:frame,data:{type:'clone-export-compare',nonce:'n-1',taskId:job.id,cloud,variant}});
@@ -53,6 +57,12 @@ test('缺失原片或结果以及未完成任务不调用导出', async () => {
     assert.match(messages[0].error, /原视频或克隆视频不可用/);
     assert.equal(calls.length, 0);
   }
+});
+
+test('桌面云端素材导出直接传原片，不读取本地 Python API', async () => {
+  const {messages,calls} = await exportJob({input_mode:'materials',reference_mode:'prompt_video',source_id:'desktop-cloud-uuid',start:1,end:3},true);
+  assert.equal(messages[0].result.saved,true);
+  assert.equal(calls[0].args.sourceDataUrl,'data:video/mp4;base64,fixture');
 });
 
 test('云端优先使用已下载结果', async () => {

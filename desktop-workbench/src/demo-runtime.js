@@ -1,11 +1,13 @@
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
+import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
+import { materialTemplate } from './clone-center/material-template.js';
 import { bindResolutionSelectors } from "./resolution-selectors.js";
 import { SubmissionQueue } from './submission-queue.js';
 import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
-import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
+import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
@@ -31,6 +33,10 @@ let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
 const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
+let nativeCloneAvailable = false;
+const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('cloud_clone_capabilities').then(result => {
+  nativeCloneAvailable = result?.native_materials === true;
+}).catch(() => {});
 const SETTINGS_GROUP_PANES = {
   generation: ['engine', 'performance', 'upscale', 'clone'],
   connection: ['service'],
@@ -397,6 +403,7 @@ async function connectCloneFrame() {
   frame.dataset.src = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
   if (frame.getAttribute('src') !== frame.dataset.src) frame.src=frame.dataset.src;
   try {
+    await nativeCloneReady;
     sendCloneState();
   } finally {
     runtime.cloneConnecting=false;
@@ -428,6 +435,7 @@ const runningUpscales = new Set();
 function sendCloneState() {
   qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
     materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,
+    nativeMaterials:nativeCloneAvailable && isCloud() ? 'v1' : null,
     assistantRevision:JSON.stringify(enabledPromptProviders().map(provider => [provider.id,provider.name,provider.baseUrl,provider.defaultModel,provider.apiType])),
     referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
@@ -465,16 +473,21 @@ async function submitCloneCloud(request, snapshot, context) {
     motion:'prompt_video_reference', auxiliary_models:false, unselected_shots:'semantic_preservation',
   });
   if (request.input_mode === 'materials') request.input_contract.identity = 'user_assigned_references';
-  const files = [];
+  const files = snapshot.nativeReferences ? [...snapshot.nativeReferences] : [];
   const imageIds = request.input_mode === 'materials' ? request.reference_images || [] : (request.people || []).flatMap(person => person.images || []);
+  if (!snapshot.nativeReferences) {
   for (const id of imageIds) {
     const response = await fetch(`${base}/api/clone/assets/${encodeURIComponent(id)}/media`);
     if (!response.ok) throw new Error(`参考图 ${id} 读取失败`);
     const blob = await response.blob();
     files.push({file:new File([blob], `${id}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, {type:blob.type || 'image/png'}),video:false,audio:false});
   }
+  }
   let prompt;
-  if (referenceType === 'depth') {
+  if (snapshot.nativeReferences) {
+    if (referenceType !== 'source' || request.input_mode !== 'materials') throw new Error('桌面云端素材仅支持原视频素材克隆');
+    prompt = request.prompt.trim();
+  } else if (referenceType === 'depth') {
     const plan = request.cloud_plan;
     if (plan?.schema !== 'clone.cloud-depth/v2' || plan.reference_type !== 'depth' ||
         plan.depth_id !== (request.depth_id || null) || (plan.reference_mode || 'extracted_depth') !== (request.reference_mode || 'extracted_depth') ||
@@ -522,6 +535,25 @@ async function submitCloneCloud(request, snapshot, context) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
+  if (event.data?.type === 'clone-material-clip') {
+    const {nonce,request} = event.data;
+    try {
+      if (!nativeCloneAvailable || !isCloud() || !isNativeMaterial(request.source_id)) throw new Error('原参考视频不可用');
+      const files = await nativeCloneReferences({...request,input_mode:'materials',reference_mode:'prompt_video',reference_images:[]},API);
+      event.source.postMessage({type:'clone-material-prompt-result',nonce,result:{file:files[0].file}},event.origin);
+    } catch (error) { event.source.postMessage({type:'clone-material-prompt-result',nonce,error:String(error.message || error)},event.origin); }
+    return;
+  }
+  if (event.data?.type === 'clone-material-prompt') {
+    const {nonce,request} = event.data;
+    try {
+      if (!nativeCloneAvailable || !isCloud()) throw new Error('当前模式不支持桌面云端素材');
+      const references = await nativeCloneReferences(request, API);
+      const result = await compileNativeClone(request, references, structuredClone(enabledPromptProviders()));
+      event.source.postMessage({type:'clone-material-prompt-result',nonce,result},event.origin);
+    } catch (error) { event.source.postMessage({type:'clone-material-prompt-result',nonce,error:String(error.message || error)},event.origin); }
+    return;
+  }
   if (event.data?.type === 'clone-result-playback-available') {
     runtime.cloneResultPlaybackAvailable = Boolean(event.data.available);
     return;
@@ -569,7 +601,12 @@ window.addEventListener('message', async event => {
       const originalVideo = cloud ? (job?.localPath || job?.output) : (job?.result?.original_video || job?.result?.video);
       const resultVideo = variant === 'original' ? originalVideo : (upscaledVideo || originalVideo);
       if (!job || job.status !== 'done' || !(depthId || sourceId) || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
-      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,
+      let sourceDataUrl = null;
+      if (isNativeMaterial(sourceId)) {
+        const references = await nativeCloneReferences({...request,reference_images:[]},API);
+        sourceDataUrl = await fileDataUrl(references[0].file);
+      }
+      const result = await invoke('export_clone_comparison', {depthId,sourceId,variant,...(sourceDataUrl ? {sourceDataUrl} : {}),
         start:extractedDepth ? null : request.start,end:extractedDepth ? null : request.end,taskId,resultVideo});
       event.source.postMessage({type:'clone-export-compare-result',nonce,result}, '*');
     } catch (error) { event.source.postMessage({type:'clone-export-compare-result',nonce,error:String(error)}, '*'); }
@@ -580,7 +617,7 @@ window.addEventListener('message', async event => {
   try {
     if (!isCloud()) throw new Error('当前生成引擎不是优云智算 H3');
     const pending = await submissionQueue.add({cloneRequest:request,apiBase:API,engine:runtime.settings.generation_engine,
-      ownerId:platformApi.userId(),referenceType:request.reference_type || runtime.settings?.cloud_clone_reference_type || 'source'},
+      providers:structuredClone(enabledPromptProviders()),ownerId:platformApi.userId(),referenceType:request.reference_type || runtime.settings?.cloud_clone_reference_type || 'source'},
       {clone:true,cloud:true,cloneRequest:request,mode:'references',prompt:request.prompt,resolution:request.cloud_resolution,ratio:request.cloud_ratio,duration:request.output_duration});
     event.source.postMessage({type:'clone-cloud-submit-result',nonce,taskId:pending.id}, '*');
   } catch (error) { event.source.postMessage({type:'clone-cloud-submit-result',nonce,error:String(error)}, '*'); }
@@ -968,7 +1005,7 @@ async function compileVideoSnapshot(draft) {
     const images = await assistantImages(mode, draft);
     const video = await assistantVideoFrames(mode, draft);
     const durations = {...video.durations, ...await assistantAudioDurations(mode, draft)};
-    const assets = `目标画幅与分辨率：${draft.resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n');
+    const assets = `目标画幅与分辨率：${draft.resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n') + (draft.cloneRules ? `\n克隆编辑约束（显式用户编辑优先）：\n${draft.cloneRules}` : '');
     const request = {prompt:normalized.text, mode, duration:Number(duration), assets, images,
       videoFrames:video.frames, manifest:manifest.map(item => ({...item, duration:durations[item.id] || null}))};
     const failures = [];
@@ -992,6 +1029,48 @@ async function submissionApi(base, path, options = {}) {
   if (!response.ok) throw new Error(data.detail || `请求失败 (${response.status})`);
   return data;
 }
+async function nativeCloneReferences(request, base) {
+  if (request.input_mode !== 'materials' || request.reference_mode !== 'prompt_video') throw new Error('桌面云端素材需要使用原视频素材克隆');
+  const references = [];
+  for (const id of request.reference_images || []) {
+    if (isNativeMaterial(id)) {
+      const asset = await readNativeMaterial(id,'image');
+      references.push({id,file:asset.file,video:false,audio:false});
+    } else {
+      const response = await fetch(`${base}/api/clone/assets/${encodeURIComponent(id)}/media`);
+      if (!response.ok) throw new Error('原参考图不可用，请在云端模式重新添加');
+      references.push({id,file:new File([await response.blob()],`${id}.png`,{type:'image/png'}),video:false,audio:false});
+    }
+  }
+  let file;
+  if (isNativeMaterial(request.source_id)) {
+    const asset = await readNativeMaterial(request.source_id,'video');
+    const result = await invoke('cloud_h3_clip_video',{dataUrl:await fileDataUrl(asset.file),start:request.start,end:request.end});
+    const response = await fetch(result.data_url);
+    file = new File([await response.blob()],asset.name,{type:'video/mp4'});
+  } else {
+    const response = await fetch(`${base}/api/clone/assets/${encodeURIComponent(request.source_id)}/clip?start=${request.start}&end=${request.end}&cloud=true`);
+    if (!response.ok) throw new Error('原参考视频不可用，请在云端模式重新添加');
+    file = new File([await response.blob()],request.source_name || 'reference.mp4',{type:'video/mp4'});
+  }
+  references.push({id:request.source_id,file,video:true,audio:false});
+  return references;
+}
+async function compileNativeClone(request, references, providers) {
+  validateReferences(request.prompt,'references',references);
+  const manifest = assetManifest('references',references);
+  for (const item of manifest) item.number = Number(item.tag.match(/\d+/)[0]);
+  if (!providers.length) return materialTemplate(request,manifest);
+  const rules = materialTemplate(request,manifest).prompt;
+  const compiled = await compileVideoSnapshot({mode:'references',references,frames:{},brief:request.prompt,
+    duration:request.output_duration,resolution:request.cloud_ratio,providers,cloneRules:rules});
+  if (!compiled.optimized) throw new Error(compiled.warning || '克隆提示词优化失败，请检查 AI 助手或重试');
+  const retention = compiled.prompt.split(/retention_analysis\s*:?/i).at(-1).split(/detailed_description\s*:?/i)[0];
+  if (/Replacement binding:/.test(rules) && (/<Video\s+1>[^\n]*\bfully_preserved\b/i.test(retention)
+      || /only\s+(?:(?:her|his|the|their)\s+)?(?:facial identity|face|facial features)|only.{0,30}(?:identity and hairstyle|face and hair)/i.test(compiled.prompt)))
+    throw new Error('克隆提示词优化缩小了人物替换范围，请检查 AI 助手或重试');
+  return {...compiled,manifest,optimizer:{source:'assistant',name:'AI 助手'}};
+}
 function submitSnapshotCloud(payload, snapshot) {
   if (snapshot.engine === 'platform_h3') {
     if (snapshot.ownerId !== platformApi.userId()) throw new Error('提交账号已变化，请使用原账号重新提交');
@@ -1002,9 +1081,12 @@ function submitSnapshotCloud(payload, snapshot) {
 async function executeSubmission(draft, context) {
   if (draft.cloneRequest) {
     const request = {...draft.cloneRequest};
+    const usesNative = isNativeMaterial(request.source_id) || (request.reference_images || []).some(isNativeMaterial);
+    const nativeReferences = usesNative ? await nativeCloneReferences(request, draft.apiBase) : null;
     request.reference_type ||= request.reference_mode === 'prompt_video' ? 'source' : draft.referenceType;
     if (request.prepare_prompt) {
-      const compiled = await submissionApi(draft.apiBase, '/api/clone/compile-prompt', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(request)});
+      const compiled = nativeReferences ? await compileNativeClone(request, nativeReferences, draft.providers || [])
+        : await submissionApi(draft.apiBase, '/api/clone/compile-prompt', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(request)});
       if (!['assistant','template'].includes(compiled.optimizer?.source) || compiled.optimizer?.warning || !compiled.prompt?.trim())
         throw new Error(compiled.optimizer?.warning || '提示词服务版本不兼容，请更新服务后重试');
       Object.assign(request, {prompt:compiled.prompt, optimizer:compiled.optimizer, material_manifest:compiled.manifest, prompt_plan:compiled.plan});
@@ -1013,7 +1095,7 @@ async function executeSubmission(draft, context) {
     context.check();
     if (request.reference_type === 'depth') request.cloud_plan = await submissionApi(draft.apiBase, '/api/clone/cloud-plan', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(request)});
     context.check();
-    return submitCloneCloud(request, draft, context);
+    return submitCloneCloud(request, {...draft,nativeReferences}, context);
   }
   const compiled = await compileVideoSnapshot(draft);
   context.check();

@@ -3,6 +3,7 @@ import { bindResolutionSelectors } from '../resolution-selectors.js';
 import { requestGenerationService } from '../generation-service.js';
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences } from './references.js';
+import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
 
 // HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
 // 同时供素材标识、云端消息及 generation-service 的服务检查使用。
@@ -60,6 +61,8 @@ let cloudReferenceType = 'source';
 let cloudJobs = [];
 let materialCloudProtocol = false;
 let backgroundSubmissionProtocol = false;
+let nativeMaterials = false;
+const materialPromptPending = new Map();
 let upscaleStates = new Map();
 const cloudPending = new Map();
 const upscalePending = new Map();
@@ -85,6 +88,7 @@ window.addEventListener('message', event => {
     useWorkbenchServiceCheck = data.serviceCheck === true;
     materialCloudProtocol = data.materialInput === 'v1';
     backgroundSubmissionProtocol = data.backgroundSubmission === 'v1';
+    nativeMaterials = data.nativeMaterials === 'v1' && isEmbedded;
     if (data.assistantRevision !== undefined && state.assistantRevision !== data.assistantRevision) {
       state.assistantRevision = data.assistantRevision;
       state.compiledMaterialDraft = null;
@@ -120,6 +124,12 @@ window.addEventListener('message', event => {
     if (!pending) return;
     cloudPending.delete(data.nonce);
     data.error ? pending.reject(new Error(data.error)) : pending.resolve({id:data.taskId});
+  }
+  if (data.type === 'clone-material-prompt-result') {
+    const pending = materialPromptPending.get(data.nonce);
+    if (!pending) return;
+    materialPromptPending.delete(data.nonce);
+    data.error ? pending.reject(new Error(data.error)) : pending.resolve(data.result);
   }
   if (data.type === 'clone-upscale-result') {
     const pending = upscalePending.get(data.nonce);
@@ -163,6 +173,25 @@ function requestCloneCompareExport(job, variant = 'upscaled') {
   });
 }
 const api = async (path, options = {}) => {
+  if (nativeMaterials && isCloudEngine()) {
+    if (path.startsWith('/tasks?')) return {items:[],paused:false};
+    const id = path.match(/^\/assets\/([^/]+)$/)?.[1];
+    if (id && isNativeMaterial(id)) {
+      const asset = await readNativeMaterial(id);
+      return {...asset,url:URL.createObjectURL(asset.file)};
+    }
+    const clip = path.match(/^\/assets\/([^/]+)\/clip\?start=([^&]+)&end=([^&]+)$/);
+    if (clip && isNativeMaterial(clip[1])) return new Promise((resolve,reject) => {
+      const nonce = crypto.randomUUID();
+      materialPromptPending.set(nonce,{resolve:result=>resolve({url:URL.createObjectURL(result.file)}),reject});
+      window.parent.postMessage({type:'clone-material-clip',nonce,request:{source_id:clip[1],start:Number(clip[2]),end:Number(clip[3])}},'*');
+    });
+    if (path === '/compile-prompt') return new Promise((resolve,reject) => {
+      const nonce = crypto.randomUUID();
+      materialPromptPending.set(nonce,{resolve,reject});
+      window.parent.postMessage({type:'clone-material-prompt',nonce,request:JSON.parse(options.body)},'*');
+    });
+  }
   const r = await fetch(API + "/api/clone" + path, {
     cache: "no-store",
     ...options,
@@ -178,10 +207,24 @@ const post = (path, data) =>
     body: JSON.stringify(data),
   });
 async function upload(file, kind) {
+  if (nativeMaterials && isCloudEngine()) return saveNativeMaterial(file, kind);
+  const endpoint = API;
   const body = new FormData();
   body.append("file", file);
   body.append("kind", kind);
-  return api("/assets", { method: "POST", body });
+  let response;
+  try {
+    response = await fetch(endpoint + '/api/clone/assets', {method:'POST', body, cache:'no-store'});
+  } catch {
+    throw new Error(`无法连接素材上传服务（${endpoint}），请检查后端服务与网络连接后重试。`);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = typeof data?.detail === 'string' ? data.detail : '';
+    throw new Error(detail || `素材上传失败（HTTP ${response.status}，${endpoint}），请检查服务连接后重试。`);
+  }
+  if (!data?.id) throw new Error(`素材上传服务未返回素材编号（${endpoint}），请检查服务地址与版本。`);
+  return data;
 }
 
 // 处理状态叠加在视频画面中央，不占用底部编辑空间。
@@ -605,6 +648,8 @@ function updateMaterialControls() {
   let reason = '';
   if (!state.duration || !state.sourceId) reason = '请添加参考视频并等待上传完成。';
   else if (!validRange()) reason = '请选择 2–15 秒的视频区间。';
+  else if (!isCloudEngine() && (isNativeMaterial(state.sourceId) || state.materials.some(item => isNativeMaterial(item.id)))) reason = '请切回云端生成；本地生成请重新添加素材。';
+  else if (state.materials.some(item => item.error)) reason = '参考图片上传失败，请查看图片下方原因并重试或移除。';
   else if (state.materials.some(item => !item.id)) reason = '参考素材正在上传，请稍候。';
   else if (!$('supplement').value.trim()) reason = '请输入提示词，可用 @ 引用素材并描述需求。';
   else {
@@ -630,7 +675,10 @@ function renderMaterials() {
   const source = entries.find(item => item.video);
   $('sourceReference').innerHTML = source ? `<div class="material-card"><button class="material-reference" type="button" data-material-reference="${escape(source.id)}" title="插入 ${escape(source.tag)} · ${escape(source.file.name)}">${source.label}</button></div>` : '';
   $('assetsPanel').dataset.materialCount = String(pictures.length);
-  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions"><button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button><button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('');
+  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card${item.error ? ' upload-failed' : ''}" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions">${item.error ? `<button type="button" data-material-retry="${escape(item.id)}" aria-label="重试上传 ${item.label}">重试</button>` : `<button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button>`}<button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('');
+  const failures = pictures.filter(item => item.error);
+  $('materialUploadError').hidden = !failures.length;
+  $('materialUploadError').textContent = failures.map(item => `${item.label} · ${item.file.name}：${item.error}`).join('\n');
   $('addMaterials').hidden = pictures.length >= 9;
   [$('sourceReference'), $('materialSlots')].flatMap(container => [...container.querySelectorAll('[data-material-reference]')]).forEach(button => button.onclick = () => {
     const item = materialEntries().find(entry => entry.id === button.dataset.materialReference);
@@ -642,6 +690,10 @@ function renderMaterials() {
     const previous = materialEntries();
     state.materials = state.materials.filter(item => item.key !== button.dataset.materialRemove);
     materialReferencesChanged(previous);
+  });
+  $('materialSlots').querySelectorAll('[data-material-retry]').forEach(button => button.onclick = () => {
+    const item = state.materials.find(entry => entry.key === button.dataset.materialRetry);
+    if (item) uploadMaterial(item);
   });
   $('materialSlots').querySelectorAll('[data-material-move]').forEach(button => button.onclick = () => {
     const [id, offset] = button.dataset.materialMove.split(':');
@@ -661,21 +713,26 @@ function materialReferencesChanged(previous) {
 async function importMaterials(files) {
   if (files.some(file => !isImageFile(file))) { toast('请选择参考图片'); return; }
   if (state.materials.length + files.length > 9) { toast('最多添加 9 张参考图片'); return; }
-  const items = files.map(file => ({key:crypto.randomUUID(),name:file.name,url:URL.createObjectURL(file)}));
+  const items = files.map(file => ({key:crypto.randomUUID(),file,name:file.name,url:URL.createObjectURL(file)}));
   state.materials.push(...items); renderMaterials(); update();
-  for (const [index, item] of items.entries()) {
-    if (!state.materials.includes(item)) continue;
-    try {
-      const asset = await upload(files[index], 'image');
-      if (!state.materials.includes(item)) continue;
-      item.id = asset.id;
-    } catch (error) {
-      if (!state.materials.includes(item)) continue;
-      const previous = materialEntries();
-      state.materials = state.materials.filter(entry => entry !== item);
-      materialReferencesChanged(previous); toast(error.message);
-    }
-    renderMaterials(); update();
+  for (const item of items) await uploadMaterial(item);
+}
+async function uploadMaterial(item) {
+  if (!state.materials.includes(item) || item.uploading || item.id) return;
+  item.uploading = true;
+  item.error = '';
+  renderMaterials(); update();
+  try {
+    const asset = await upload(item.file, 'image');
+    if (!state.materials.includes(item)) return;
+    item.id = asset.id;
+    delete item.file;
+  } catch (error) {
+    if (!state.materials.includes(item)) return;
+    item.error = error.message || String(error);
+  } finally {
+    item.uploading = false;
+    if (state.materials.includes(item)) { renderMaterials(); update(); }
   }
 }
 async function compileMaterialDraft() {
@@ -1671,6 +1728,7 @@ function closeVideoCompare() {
   compareResult.pause();
   compareSource.pause();
   compareResult.onloadedmetadata = null;
+  if (compareSource.getAttribute('src')?.startsWith('blob:')) URL.revokeObjectURL(compareSource.src);
   compareResult.removeAttribute("src");
   compareSource.removeAttribute("src");
   compareResult.load();
@@ -1678,7 +1736,7 @@ function closeVideoCompare() {
   compareJob = null;
   if (compareDialog.open) compareDialog.close();
 }
-function openVideoCompare(job) {
+async function openVideoCompare(job) {
   const request = job.request || {};
   const mode = request.reference_mode || 'extracted_depth';
   if (!job.result?.video || (mode === 'extracted_depth' ? !request.depth_id : !request.source_id)) {
@@ -1688,7 +1746,13 @@ function openVideoCompare(job) {
   closeVideoCompare();
   compareJob = job;
   resultVideo.pause();
-  compareSource.src = !request.reference_mode
+  if (isNativeMaterial(request.source_id)) {
+    try {
+      const source = await api(`/assets/${request.source_id}/clip?start=${request.start}&end=${request.end}`);
+      if (compareJob !== job) { URL.revokeObjectURL(source.url); return; }
+      compareSource.src = source.url;
+    } catch (error) { toast(error.message); return; }
+  } else compareSource.src = !request.reference_mode
     ? `${API}/api/clone/tasks/${encodeURIComponent(request.depth_id)}/source`
     : job.cloud
     ? mode === 'extracted_depth'
@@ -1859,7 +1923,8 @@ $("generate").onclick = async () => {
   try {
     p = payload();
     submittedDraft = JSON.stringify(p);
-    const service = await requestGenerationService(API, useWorkbenchServiceCheck);
+    const service = nativeMaterials && isCloudEngine()
+      ? {allowed:true,apiBase:API} : await requestGenerationService(API, useWorkbenchServiceCheck);
     if (!service.allowed) return;
     API = service.apiBase;
     if (materialInput) p.prepare_prompt = true;
@@ -2121,6 +2186,9 @@ function closeTaskMenu() {
   document.querySelectorAll(".job-menu-trigger[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
 }
 let restoreSequence = 0;
+function materialAssetUrl(asset) {
+  return asset.url?.startsWith('blob:') ? asset.url : API + (asset.url || `/api/clone/assets/${asset.id}/media`);
+}
 async function restoreGeneration(job) {
   if (state.busy || state.pending) throw Error("请等待当前深度处理完成后再回填任务");
   const sequence = ++restoreSequence;
@@ -2141,20 +2209,20 @@ async function restoreGeneration(job) {
     position: { left: "左侧", center: "中间", right: "右侧" }[person.position] || "中间",
     images: await Promise.all((person.images || []).map(async (id) => {
       const asset = await api(`/assets/${id}`);
-      return { id, name: asset.name || "人物参考图", url: API + (asset.url || `/api/clone/assets/${id}/media`) };
+      return { id, name: asset.name || "人物参考图", url: materialAssetUrl(asset) };
     })),
   })));
   const materialImages = request.input_mode === 'materials'
     ? await Promise.all((request.reference_images || []).map(async id => {
       const asset = await api(`/assets/${id}`);
-      return {id,name:asset.name || '参考素材',url:API + (asset.url || `/api/clone/assets/${id}/media`)};
+      return {id,name:asset.name || '参考素材',url:materialAssetUrl(asset)};
     })) : people.flatMap(person => person.images);
   const background = request.background_image_id
     ? await api(`/assets/${request.background_image_id}`) : null;
   if (sequence !== restoreSequence || sourceToken !== state.sourceToken) return;
   const start = Number(depth?.request?.start ?? request.start) || 0;
   const end = depth ? start + Number(depth.result.duration) : Number(request.end);
-  loadVideo(API + (source.url || `/api/clone/assets/${source.id}/media`), source.name || request.source_name || "参考视频", false, { start, end });
+  loadVideo(materialAssetUrl(source), source.name || request.source_name || "参考视频", false, { start, end });
   state.sourceId = source.id;
   state.depthId = depth?.id || null;
   state.analysisId = request.analysis_id || null;

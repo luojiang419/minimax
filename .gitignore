@@ -62,6 +62,7 @@ backup/**/*.aab
 /服务器.md
 /DOC/KEY.txt
 /DOC/腾讯服务器/
+/DOC/后端/
 *.pem
 *.p12
 *.pfx

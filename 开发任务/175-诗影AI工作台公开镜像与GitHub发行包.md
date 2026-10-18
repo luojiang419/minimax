@@ -2,12 +2,12 @@
 
 # 诗影 AI 工作台公开镜像与 GitHub 发行包
 
-状态：原服务已转公开版，真实 Flash 配置/重启持久化与 4 秒克隆生成通过，临时 Key/任务已清空。177 静态验收完成，178 新前端需求正在开发，按协调要求暂缓最终冻结。GitHub 独立仓库已建立（当前 PRIVATE）。
-下一步：继续源码/Git与镜像准备；等178给出已验证commit后重建最终包并统一部署。用户需切换到原实例所属主站账号保存镜像，再共享导入当前发布账号。
-TODO：178 Web 整合验收与最终包重建、GitHub 最终同步/公开、云端源码仓库、冷入口验收、镜像保存/共享导入、发布表单和主仓库提交。
+状态：用户最新明确“先不上传了，把问题修复好就可以”，本轮停止系统镜像保存、共享导入和AutoDL上架，不再要求切换账号。公开版稳定服务正常，已移除生成维护限制；GitHub此前已PUBLIC，main64817a5。
+下一步：完成当前已验证修复的线上文件对齐；178新增前端需求继续独立开发，验收后协调部署。保持API/Comfy运行，不做保存镜像前的停机/管理码清理。
+TODO：当前修复文件对齐与只读验收、178前端整合、文档与本地Git交付。平台镜像/上架按用户要求暂缓。
 最近验证：公版 ready=true、assistantConfigured=false、队列空；4 秒 608×352/8 步真实 Ref2VA 克隆完成，96 帧可解码，实际 assistant/deepseek-flash。完整设置在真公网 owner 解锁、保存/刷新/退出及6分类均通过；新增 owner/脱敏/保留其他助手等单测9 passed，Ruff通过。最新上传资源9b0157b已由授权聊天有限同步。
-Branch/Commit：feat/node-monitor-and-clone-parity；基础设置 a3c2147/34cab32、搜索 ef83856、上传9b0157b。我的公开版代码尚未提交。GitHub luojiang419/shiying-ai-workbench 已PRIVATE创建，main=a133319（暂存v5）；待最终更新，不将临时包当正式镜像。
-阻塞：主站用户刚登录的“炼丹师4671”不是原实例账号，Pro列表0条；已说明保存需原实例账号，发布可用当前账号并跨账号共享导入，等待切换。AutoDL 激励报名页要求“已审核上架镜像”和邀请码，条款勾选须发布者本人处理；实际系统镜像尚未保存。当前服务维持生成维护503，GET/素材上传正常。
+Branch/Commit：feat/node-monitor-and-clone-parity；公版模块770e174，177基线7a4cb92。GitHub luojiang419/shiying-ai-workbench 已PUBLIC，main64817a5，已推送；待178最终更新，不将临时源码包当正式镜像。主仓库未重复push。
+阻塞：修复本身无账号阻塞。平台发布已由用户取消，不再等待登录；实际新系统镜像未保存/上传，未提交审核。当前ready=true、无任务、个人助手Key为空（公开版转换后的预期状态），生成维护503已解除；使用者需在/setup/配置自己的Key。
 
 ## 范围与授权
 
@@ -39,3 +39,9 @@ Branch/Commit：feat/node-monitor-and-clone-parity；基础设置 a3c2147/34cab3
 - pytest public_release/public_settings/public_image_redaction/clone_materials共34 passed；Origin Node测试5 passed。线上public_smoke_check.py --factory退出0，backend_ready=true、assistant_configured=false、82个分辨率预设。
 - 原节点无.git，仍需加正式源码Git元数据；发现旧node-update.tar.gz只有10个源码文件，无config/Key/outputs，属于可清理的旧部署归档。根系统盘30GB已用17GB，可用13GB。
 - 上架表单已进第2步，标识shiying-ai-workbench-h3，GitHub luojiang419/shiying-ai-workbench，PyTorch2.12.1/CUDA13.0/30GB。账号暂无可选镜像；尚未提交审核。
+- v8基于770e174：213项receipt，ZIP 1,085,082字节、SHA256 cba114fce591b811338a57d2d0b33a86f9a3ef7b1bee96ac1712a5bb19418147；发行目录独立pytest6 passed、Origin5 passed，已知Key扫描0。稳定代码推送独立GitHub64817a5并公开；178完成后再补最终改动。
+- 云端已初始化/root/minimax-node/.git，使用无凭据HTTPS origin及本地bundle导入64817a5；只写Git元数据，未覆盖运行文件或重启。尚有文档/receipt/专属JS等11项已知差异，最终178部署统一对齐。
+- 主站已换“炼丹师2444”，旧镜像image-b275bfa30c于15:53保存、23.28GB，早于17:08私有备份/脱敏；当前Art luojiang持有共享导入image-2531d260d8（18:45导入），无运行实例。已说明旧快照不能作为最终公版，正在等用户切换Art源账号保存新快照，发布目标仍luojiang。
+- 随后用户明确暂停上传、只完成修复；保留旧镜像不改动。已删除config/public-maintenance.json，在线确认ready=true、assistant_configured=false、jobs=0、clone_tasks=0，证据outputs/public-release/maintenance-disabled.json。API/Comfy未停止或重启；不执行最终镜像清理或关机。
+- 修复公开版watchdog错误探测已关闭图片API导致无法判断空闲：按edition选择任务接口，新增clone任务检查；4项单测通过。已仅重启gpu-runtime-watchdog；真实Linux空闲探测返回true。专属public-release.js和clone帮助文案已同步web/public-web并更新清单。
+- 公网repair-online-check.json：ready=true、同源POST进入管理码校验401、恶意Origin403，不提交GPU任务。之后用户自行提交412ee7fa-7519-4bd1-90eb-b80aea9f9a56视频（10秒20步），正在运行；保护任务/素材，取消一切测试清理及API/Comfy重启。

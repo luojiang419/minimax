@@ -15,7 +15,13 @@ def idle():
     except (OSError,ValueError):
         # A dead backend has no running GPU prompt; API job checks still apply.
         pass
-    for path,field in [('/api/jobs','items'),('/api/image-studio/jobs','jobs')]:
+    endpoints=[('/api/jobs','items'),('/api/clone/tasks','items')]
+    try:
+        public=json.loads((ROOT/'config/public-release.json').read_text()).get('edition')=='video-clone'
+    except (OSError,ValueError,AttributeError):
+        public=False
+    if not public:endpoints.append(('/api/image-studio/jobs','jobs'))
+    for path,field in endpoints:
         try:
             if any(j.get('status') in ('queued','running','pending','preparing') for j in get(path,7890).get(field,[])):return False
         except (OSError,ValueError):

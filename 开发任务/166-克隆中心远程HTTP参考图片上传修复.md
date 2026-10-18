@@ -2,13 +2,13 @@
 
 # 克隆中心远程 HTTP 参考图片上传修复
 
-状态：已完成 HTTP 非安全上下文复现、兼容修复、桌面同步及回归验收。
-下一步：随下一次工作台更新发布；使用当前源码的 Web 服务刷新克隆页即可载入修复。
-TODO：无代码遗留；未构建或发布安装包、未部署其他电脑。
-最近验证：修改前真实远程 HTTP 来源报 `crypto.randomUUID is not a function`、图片数为 0；修改后 5 项浏览器/资源同步检查和 49 项 Node 交互测试通过，JS 语法、Ruff 与 diff 检查通过。
-Branch/Commit：`fix/clone-http-reference-upload`，基于 `7bc1698`；实现与验收记录见本文件所在提交。
+状态：全部完成，修复已随工作台 0.4.133 发布魔塔，自动更新与安装包公开校验通过。
+下一步：用户检查更新或下载安装包；本轮无开发及发布遗留。
+TODO：无；未替用户覆盖安装本机程序或部署客户电脑。
+最近验证：修复前真实 HTTP 来源捕获 UUID 异常、图片数为 0；修复后 5 项浏览器/资源同步及 49 项 Node 交互通过；发布检查 70 passed，版本资源同步 1 passed；Release/Inno 构建、完整依赖公开校验、完整安装包回下载 SHA-256、普通及防缓存清单和 Range 下载全部通过。
+Branch/Commit：`release/workbench-0.4.133-modelscope`；修复提交 `803eab7`，发布变更见本文件所在提交，发布前基线为 0.4.132。
 GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
-阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务，不发布安装包。
+阻塞：无；保护原有 126 文档和未跟踪运行数据，不操作真实生成任务、不覆盖安装本机程序。
 
 ## 目标与验收
 
@@ -33,3 +33,19 @@ GitHub：2026-10-18 已完成当日检查，本轮仅本地提交。
 - `python -m pytest tests/test_browser_workbench_api.py::test_shared_page_and_runtime_are_exact_generated_source -q`：1 passed。
 - `node --test tests/test_clone_ui_runtime.mjs`：49 passed；Web/桌面 JS 语法和字节同步检查通过。
 - 问题适用于普通 HTTP 远程访问；本轮未取得出问题客户机器的日志，不把此复现当作所有远程上传失败的唯一原因。旧安装版需后续更新，源码修复不会自动改写其他电脑程序。
+
+## 工作台 0.4.133 魔塔发布（用户追加授权）
+
+- 统一 npm/Tauri/Rust、锁文件、可见版本与 WebView 缓存标记，保持完整跨版本自动补齐清单及启动入口，不改变依赖版本、不夹带大型运行时。
+- 发布前公开清单版本为 0.4.132，0.4.133 安装包地址 HTTP 404；记录 `.tmp/modelscope-verify-0.4.133/latest-before.json`。
+- `python -m pytest tests/test_h3_release_contract.py tests/test_h3_dependencies.py tests/test_qwen_dependencies.py tests/test_image_studio.py -q`：70 passed；版本同步后的共享资源检查另为 1 passed。
+- 由 `scripts/installer/build_workbench.ps1` 构建，Rust Release 耗时 2m10s。EXE 和安装包 ProductVersion 均为 0.4.133；构建日志 `.tmp/workbench-build-0.4.133.log`。
+- 安装包 `release/workbench-upgrade-0.4.133/MiniMax-H3-Workbench-Setup-0.4.133.exe`，6,136,341 字节，SHA-256 `4eaaacd32ff966f21dd3ded791e803d1287e0dbdb97d943d12ef99e62bf2ca6a`。
+- `h3-build-receipt.json` 完整快照为 true，H3 清单 SHA-256 `03b677b6c5245fdacdd3f7fcc9ebd672ceec13cc08cd7056f9940b497f0906cd`；构建校验通过。
+- 发布使用 `scripts/installer/publish_modelscope_update.ps1`，日志 `.tmp/workbench-publish-0.4.133.log`；复用 H3 `20261016-1`、Qwen `20261017-1` 和透明背景 `20261017-background-2`，执行公开下载校验后才上传安装包及更新入口。
+- 标准发布流程已全部完成。依赖验证记录为升级目录 `h3-dependencies-verification.json`、`.tmp/h3-dependencies-20261017-1-verified.json`、`.tmp/qwen21-models-verified.json` 和 `.tmp/h3-dependencies-20261017-background-2-verified.json`；透明背景模型 4 个文件通过校验，未重复上传既有依赖。
+- 安装包上传后，匿名完整下载校验大小和 SHA-256，记录升级目录 `public-installer-verification.json`，确认匹配后才更新 `updates/latest.json`。
+- 2026-10-18 09:36:30（Asia/Shanghai）公开验证：普通/防缓存更新清单均 HTTP 200、版本为 0.4.133、内容与本地完全一致；安装包 Range 返回 HTTP 206、文件头 MZ、总大小 6,136,341。记录升级目录 `public-verification.json`。发布后构建凭据复核再次通过。
+- [安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.133/MiniMax-H3-Workbench-Setup-0.4.133.exe)
+- [自动更新清单](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json)
+- 未在本机运行安装器、替换已安装程序、重启生成服务或操作真实付费任务；保留原有用户改动。按当天规则仅本地 Git 提交，未推送 GitHub。

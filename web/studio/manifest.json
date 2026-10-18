@@ -1,5 +1,5 @@
 {
-  "index.html": "ec24d04f1b510f559e35399e909001bdf59f3516102bb3aca51896bb1b0bd92a",
+  "index.html": "13493611bdbe0b9fc78debf4761aab35946c4721346c851758662d00d13cbe79",
   "studio/assets.js": "5f5c97b250a400e512c223052e05a1a79fb7f27dd8cbf7060decc5eef7c3f4db",
   "studio/assistant-chat.js": "5225774aa76b396c7e81af5c3829619208807b672de835e4e39104f734dee511",
   "studio/assistant-providers.js": "90b14ab0d90e9aa545a3e3abc8face7e4912b4231edf42882542b2ce611cfcb5",
@@ -21,5 +21,5 @@
   "studio/submission-queue.js": "eea52562da6457798d7f4ea90e7142a5401aa7e6135665a36dd8f356f0ac2476",
   "studio/upscale-records.js": "e3b1d388948e8062a0fac11e39232082242d23bc675c04bf868da89c5ea9c23e",
   "studio/upscale-settings.js": "2ee919aa9bf473542347283dd45f392c3721bc8587ddf3bc528451a802c02c2e",
-  "studio/version.json": "52fce56373cc0099683c539de5a6945fbb660f7a5cb768145e600668b154fb79"
+  "studio/version.json": "efe5b28efbb030479f553608cc35a2963ba2e236af6e5b84f0251234ffe4d9c8"
 }

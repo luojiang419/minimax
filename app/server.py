@@ -50,7 +50,6 @@ REFERENCE_INPUT_DIR = COMFY_INPUT_DIR / "h3_refs"
 REFERENCE_INPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 REFERENCE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
-REFERENCE_VIDEO_MAX_BYTES = 50 * 1024 * 1024
 REFERENCE_VIDEO_MIN_SECONDS = 2.0
 REFERENCE_VIDEO_MAX_SECONDS = 15.0
 REFERENCE_AUDIO_MAX_BYTES = 50 * 1024 * 1024
@@ -794,8 +793,6 @@ def _save_reference_video_bytes(content: bytes, filename: str, prefix: str) -> s
     suffix = Path(filename or "").suffix.lower() or ".mp4"
     if not _is_supported_video_suffix(suffix):
         raise ValueError("参考视频只支持 mp4、mov")
-    if len(content) > REFERENCE_VIDEO_MAX_BYTES:
-        raise ValueError("参考视频不能超过 50MB")
     target = _next_reference_video_target(filename, prefix)
     target.write_bytes(content)
     prepared = _prepare_reference_video(target, normalize_fps=True)
@@ -891,15 +888,16 @@ async def _save_reference_video(upload: UploadFile, prefix: str) -> str:
         raise HTTPException(status_code=400, detail="参考视频只支持 mp4、mov")
 
     target = _next_reference_video_target(upload.filename or f"{prefix}.mp4", prefix)
-    content = await upload.read(REFERENCE_VIDEO_MAX_BYTES + 1)
-    if len(content) > REFERENCE_VIDEO_MAX_BYTES:
-        raise HTTPException(status_code=400, detail="参考视频不能超过 50MB")
-    target.write_bytes(content)
-
     try:
+        with target.open("wb") as output:
+            while chunk := await upload.read(1024 * 1024):
+                output.write(chunk)
         prepared = await asyncio.to_thread(_prepare_reference_video, target, True)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except BaseException as exc:
+        target.unlink(missing_ok=True)
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise
 
     return f"h3_refs/{prepared.name}"
 
@@ -1017,8 +1015,6 @@ def _transcode_reference_video_to_24fps(path: Path) -> Path:
         normalized = _probe_reference_video(target)
         if not 23.9 <= normalized["fps"] <= 24.1:
             raise ValueError("参考视频转换为 24 FPS 失败")
-        if target.stat().st_size > REFERENCE_VIDEO_MAX_BYTES:
-            raise ValueError("参考视频转换后超过 50MB")
     except (OSError, subprocess.SubprocessError) as exc:
         target.unlink(missing_ok=True)
         raise ValueError("参考视频转换为 24 FPS 失败") from exc

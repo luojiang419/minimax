@@ -1284,7 +1284,7 @@ function updateReferenceVideoSlots() {
   updateNumberedHint(
     referenceVideoHint,
     "2",
-    `${selectedText}支持 MP4、MOV，2–15 秒、单个不超过 50MB；非 24 FPS 会自动转换。提示词中使用 <Video 1> 引用，视频内音轨会自动配对为 <Audio N>。`,
+    `${selectedText}支持 MP4、MOV，2–15 秒；非 24 FPS 会自动转换。提示词中使用 <Video 1> 引用，视频内音轨会自动配对为 <Audio N>。`,
   );
 }
 
@@ -1382,10 +1382,6 @@ function hideReferenceHoverPreview() {
 function setReferenceVideoSlotFile(slot, file) {
   if (!isSupportedVideoFile(file)) {
     showUploadMessage("参考视频只支持 mp4、mov");
-    return;
-  }
-  if (file.size > 50 * 1024 * 1024) {
-    showUploadMessage("参考视频不能超过 50MB");
     return;
   }
   if (slot.previewUrl) URL.revokeObjectURL(slot.previewUrl);

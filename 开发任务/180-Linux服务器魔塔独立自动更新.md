@@ -2,11 +2,11 @@
 
 # Linux服务器魔塔独立自动更新
 
-状态：Linux0.1.2已真实升级成功；生产验收发现旧浏览器入口缓存，正在发布0.1.3修正。
-下一步：每次Linux构建为入口JS/CSS加入发行版本缓存键，更新模块按运行版本加载；发布0.1.3并验证真实弹窗选择。
-TODO：0.1.3发布、服务器弹窗验收及图片优化真实生成验收。
-最近验证：92项完整相关回归通过；新增公开版隔离保护后23项更新事务用例通过，依赖补齐3项、文字按钮/重连浏览器用例通过；真实升级0.0.0→0.1.0，208文件逐字节验证、9个历史视频及输出保留、私有配置哈希不变、图片ready、Windows通道哈希不变。
-Branch/Commit：feat/node-monitor-and-clone-parity；80e86ed实现，2d5b60e发布端UTF-8修复，最终LF规范及验收文档本次提交。未推送Git；2026-10-18已完成当日Git远程检查，不重复push。
+状态：全部完成，Linux0.1.3已发布并在原服务器真实安装，自动检测弹窗及两个选项均验收通过。
+下一步：后续Linux更新继续使用同一完整发布链路；图片优化真实生成验收续记181文档。
+TODO：无（本更新模块）。
+最近验证：更新事务与浏览器29项通过；共享页面及依赖回归通过。真实自动检测0.1.3→选择下次更新→刷新不再提示且不安装→手动重开→立即更新→自动重连成功；213文件哈希、私有配置及既有图片核对通过。
+Branch/Commit：feat/node-monitor-and-clone-parity；075a9b2弹窗及确认保护，e6e9ba2发行缓存修复。未推送Git；2026-10-18已完成当日Git远程检查，不重复push。
 阻塞：无；原服务器Web/SSH恢复，当前无活动任务。全程仅当前聊天实施；配置/密钥/任务/素材/模型/运行环境保留。
 
 ## 验收标准
@@ -26,6 +26,10 @@ Branch/Commit：feat/node-monitor-and-clone-parity；80e86ed实现，2d5b60e发�
 - 原云服务器已开机，当前运行0.1.0；升级前基线保存outputs/linux-updates/prompt-update-before.json。API1368、Comfy1665、updater1371，记录私有配置哈希和既有图片ID以便升级后核对，不输出密钥。
 - 经原网页入口真实0.1.0→0.1.2升级，213应用文件哈希与构建一致，私有配置哈希和既有图片ID保持。API2234、updater2312，Comfy1665保持；维护标记清除。证据prompt-update-after.json。
 - 生产验收发现旧desktop-bridge入口命中浏览器缓存，仍导入无版本server-updates.js，导致设置文案仍是旧版。源文件及public-web镜像均为新代码，确认属于浏览器入口缓存。0.1.3在每次Linux构建固定给JS/CSS入口加发行版本缓存键，且更新模块按boot运行版本加载，避免未来发行再次依赖手工改缓存后缀。0.1.2不可变版本包不覆盖。
+- 0.1.3统一构建发布成功，213文件、1,442,311字节，SHA256=081848166bb96704560bb4406c8d853df5ff6d29469a611f53ce688c6843b52d；完整依赖仍复用20261018-linux-1，公开应用/清单逐字节验证通过。
+- 真实自动检测验收只把outputs/runtime/server-updates/state.json的checkedAt设为到期，未伪造清单或安装状态；独立更新器自动从魔塔下载0.1.3，pending记录install=false/automatic=true/confirmed=false，网页无需手动检查即弹窗。CUA点击“下次更新”后刷新，保持0.1.2且弹窗不重现；再从检查更新重开并点击立即更新，由独立更新器完成安装。
+- 最终运行版本0.1.3，API2674、updater2738、Comfy1665保持；213应用文件与构建凭据一致，私有配置哈希及既有图片ID保持、维护标记清除。页面自动重连，入口自动变为/assets/desktop-bridge.js?v=linux-0.1.3，新版设置显示“自动检查并提示更新”。
+- 生产证据：outputs/linux-updates/automatic-prompt-pending.json、update-dialog-production.png、prompt-update-after-013.json；发布证据release/linux/0.1.3/public-verification.json。未修改Windows发布通道，也未推送GitHub。
 
 ## 实现与发布准备
 

@@ -15,6 +15,7 @@ mod video_index;
 mod image_works;
 mod updater;
 mod updater_session;
+mod service_diagnostics;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -53,6 +54,7 @@ const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.141-image-pan";
 struct ManagedService {
     child: Option<Child>,
     started_at_ms: Option<u128>,
+    log_root: Option<PathBuf>,
 }
 
 impl ManagedService {
@@ -60,6 +62,7 @@ impl ManagedService {
         Self {
             child: None,
             started_at_ms: None,
+            log_root: None,
         }
     }
 }
@@ -589,6 +592,8 @@ fn start_service_blocking(
             command.env("PATH", path);
         }
         command
+            .arg("-u")
+            .args(["-X", "faulthandler"])
             .arg("-m")
             .arg("app.server")
             .current_dir(&root)
@@ -618,6 +623,10 @@ fn start_service_blocking(
             .spawn()
             .map_err(|err| format!("启动 MiniMax H3 Web 服务失败：{err}"))?;
         service.started_at_ms = Some(now_ms());
+        service.log_root = Some(root.clone());
+        service_diagnostics::record(&root, "service_started", serde_json::json!({
+            "pid": child.id(), "source": "desktop.start_service", "started_at_ms": service.started_at_ms,
+        }));
         service.child = Some(child);
     }
     drop(service);
@@ -646,7 +655,7 @@ fn stop_service_blocking(state: &ServiceState) -> Result<CommandResult, String> 
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
 
-    let stopped_pids = stop_all_services(&mut service)?;
+    let stopped_pids = stop_all_services(&mut service, "desktop.stop_service")?;
     let message = if stopped_pids.is_empty() {
         "服务未运行".to_string()
     } else {
@@ -676,7 +685,7 @@ async fn restart_service(
         {
             let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
             reap_finished_child(&mut service);
-            let _ = stop_all_services(&mut service)?;
+            let _ = stop_all_services(&mut service, "desktop.restart_service")?;
         }
         start_service_blocking(&state)
     })
@@ -1148,10 +1157,11 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
     }
 }
 
-fn stop_all_services(service: &mut ManagedService) -> Result<Vec<u32>, String> {
+fn stop_all_services(service: &mut ManagedService, source: &str) -> Result<Vec<u32>, String> {
     let root = project_root()?;
-    let mut stopped = stop_managed_service(service);
-    stopped.extend(stop_project_port_processes(&root)?);
+    service_diagnostics::record(&root, "stop_requested", serde_json::json!({"source": source}));
+    let mut stopped = stop_managed_service(service, source);
+    stopped.extend(stop_project_port_processes(&root, source)?);
     stopped.sort_unstable();
     stopped.dedup();
     wait_for_ports_down(&[web_port(), comfy_port()]);
@@ -1165,21 +1175,31 @@ fn stop_all_services(service: &mut ManagedService) -> Result<Vec<u32>, String> {
     Ok(stopped)
 }
 
-fn stop_managed_service(service: &mut ManagedService) -> Vec<u32> {
+fn stop_managed_service(service: &mut ManagedService, source: &str) -> Vec<u32> {
     reap_finished_child(service);
     if let Some(mut child) = service.child.take() {
         let pid = child.id();
+        if let Some(root) = &service.log_root {
+            service_diagnostics::record(root, "process_stop_requested", serde_json::json!({"pid": pid, "source": source, "method": "taskkill_tree"}));
+        }
         if !kill_process_tree(pid) {
             let _ = child.kill();
         }
-        let _ = child.wait();
+        match child.wait() {
+            Ok(status) => if let Some(root) = &service.log_root {
+                service_diagnostics::record(root, "service_exit", service_diagnostics::exit_details(pid, status, service.started_at_ms, Some(source)));
+            },
+            Err(error) => if let Some(root) = &service.log_root {
+                service_diagnostics::record(root, "exit_observation_failed", serde_json::json!({"pid": pid, "error": error.to_string()}));
+            },
+        }
         service.started_at_ms = None;
         return vec![pid];
     }
     Vec::new()
 }
 
-fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
+fn stop_project_port_processes(root: &Path, source: &str) -> Result<Vec<u32>, String> {
     let mut stopped = Vec::new();
     let mut pids = pids_listening_on_port(web_port())?;
     pids.extend(pids_listening_on_port(comfy_port())?);
@@ -1187,8 +1207,11 @@ fn stop_project_port_processes(root: &Path) -> Result<Vec<u32>, String> {
     pids.dedup();
 
     for pid in pids {
-        if process_belongs_to_project(pid, root)? && kill_process_tree(pid) {
-            stopped.push(pid);
+        if process_belongs_to_project(pid, root)? {
+            service_diagnostics::record(root, "process_stop_requested", serde_json::json!({"pid": pid, "source": source, "method": "taskkill_tree"}));
+            let success = kill_process_tree(pid);
+            service_diagnostics::record(root, "process_stop_result", serde_json::json!({"pid": pid, "source": source, "success": success}));
+            if success { stopped.push(pid); }
         }
     }
 
@@ -1269,14 +1292,24 @@ fn wait_for_port_ready(port: u16, timeout: Duration) -> bool {
 }
 
 fn reap_finished_child(service: &mut ManagedService) {
-    let finished = match service.child.as_mut() {
-        Some(child) => matches!(child.try_wait(), Ok(Some(_))),
-        None => false,
+    let exit = match service.child.as_mut() {
+        Some(child) => child.try_wait().ok().flatten().map(|status| (child.id(), status)),
+        None => None,
     };
-    if finished {
+    if let Some((pid, status)) = exit {
+        if let Some(root) = &service.log_root {
+            service_diagnostics::record(root, "service_exit", service_diagnostics::exit_details(pid, status, service.started_at_ms, None));
+        }
         service.child = None;
         service.started_at_ms = None;
     }
+}
+
+fn monitor_service(state: ServiceState) {
+    let _ = std::thread::Builder::new().name("service-exit-monitor".into()).spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        if let Ok(mut service) = state.lock() { reap_finished_child(&mut service); }
+    });
 }
 
 fn tcp_ready() -> bool {
@@ -2478,8 +2511,8 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
             "open_workbench" => {
                 let _ = open_target(&web_url());
             }
-            "stop_service" => stop_from_shell(app.clone(), false),
-            "quit" => stop_from_shell(app.clone(), true),
+            "stop_service" => stop_from_shell(app.clone(), false, "tray.stop"),
+            "quit" => stop_from_shell(app.clone(), true, "tray.quit"),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -2501,11 +2534,11 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
 }
 
 // 托盘和窗口事件在主线程触发，停止进程树必须在后台等待。
-fn stop_from_shell(app: AppHandle, exit_after: bool) {
+fn stop_from_shell(app: AppHandle, exit_after: bool, source: &'static str) {
     let state = Arc::clone(app.state::<ServiceState>().inner());
     tauri::async_runtime::spawn_blocking(move || {
         let result = state.lock().map_err(|_| "服务状态锁定失败".to_string())
-            .and_then(|mut service| stop_all_services(&mut service));
+            .and_then(|mut service| stop_all_services(&mut service, source));
         match result {
             Ok(_) if exit_after => app.exit(0),
             Ok(_) => {},
@@ -2531,7 +2564,7 @@ fn handle_close_requested(window: &tauri::Window, event: &WindowEvent) {
 
     if behavior == CLOSE_AND_STOP {
         api.prevent_close();
-        stop_from_shell(app.clone(), true);
+        stop_from_shell(app.clone(), true, "window.close");
         return;
     }
 
@@ -2607,7 +2640,26 @@ fn main() {
                 window.set_icon(icon.clone())?;
             }
             refresh_webview_cache(app);
+            if let Ok(root) = project_root() {
+                service_diagnostics::record(&root, "desktop_started", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}));
+            }
+            monitor_service(Arc::clone(app.state::<ServiceState>().inner()));
             setup_tray(app)?;
+            // 显式命令行入口便于无鼠标启动及诊断；普通启动仍保留原行为。
+            if std::env::args().any(|argument| argument == "--start-local-service") {
+                let state = Arc::clone(app.state::<ServiceState>().inner());
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    match start_service_blocking(&state) {
+                        Ok(_) => load_live_clone_center(&handle),
+                        Err(error) => {
+                            if let Ok(root) = project_root() {
+                                service_diagnostics::record(&root, "service_start_failed", serde_json::json!({"source": "command_line", "error": error}));
+                            }
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .on_window_event(handle_close_requested)
@@ -2782,6 +2834,61 @@ mod tests {
         assert!(!command_matches_project(r"G:\other\python.exe -m app.server", root));
         assert!(!command_matches_project(r"G:\app\minimax-other\python.exe -m app.server", root));
         assert!(!command_matches_project(r"G:\app\minimax\python.exe unrelated.py", root));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn service_diagnostics_reaps_real_exit_once_and_records_stop_source() {
+        let root = std::env::temp_dir().join(format!("h3-service-events-{}-{}", std::process::id(), now_ms()));
+        let mut command = Command::new("cmd");
+        command.args(["/C", "exit", "7"]);
+        set_no_window(&mut command);
+        let mut service = ManagedService::new();
+        service.child = Some(command.spawn().unwrap());
+        service.started_at_ms = Some(now_ms());
+        service.log_root = Some(root.clone());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while service.child.is_some() && Instant::now() < deadline {
+            reap_finished_child(&mut service);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(service.child.is_none());
+        reap_finished_child(&mut service);
+        let log = fs::read_to_string(root.join("logs/desktop-service-events.jsonl")).unwrap();
+        assert_eq!(log.lines().count(), 1);
+        let event: Value = serde_json::from_str(log.trim()).unwrap();
+        assert_eq!(event["event"], "service_exit");
+        assert_eq!(event["details"]["exit_code"], 7);
+        assert_eq!(event["details"]["stop_requested"], false);
+        service_diagnostics::record(&root, "stop_requested", serde_json::json!({"source": "desktop.restart_service"}));
+        assert!(fs::read_to_string(root.join("logs/desktop-service-events.jsonl")).unwrap().contains("desktop.restart_service"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn service_diagnostics_records_actual_targeted_stop() {
+        let root = std::env::temp_dir().join(format!("h3-service-stop-{}-{}", std::process::id(), now_ms()));
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        let mut command = Command::new(project.join(".venv/Scripts/python.exe"));
+        command.args(["-c", "import time; time.sleep(30)"])
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        set_no_window(&mut command);
+        let mut service = ManagedService::new();
+        let child = command.spawn().unwrap();
+        let pid = child.id();
+        service.child = Some(child);
+        service.started_at_ms = Some(now_ms());
+        service.log_root = Some(root.clone());
+        assert_eq!(stop_managed_service(&mut service, "desktop.restart_service"), vec![pid]);
+        let log = fs::read_to_string(root.join("logs/desktop-service-events.jsonl")).unwrap();
+        let rows: Vec<Value> = log.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["event"], "process_stop_requested");
+        assert_eq!(rows[1]["event"], "service_exit");
+        assert_eq!(rows[1]["details"]["stop_source"], "desktop.restart_service");
+        assert_eq!(rows[1]["details"]["stop_requested"], true);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(windows)]

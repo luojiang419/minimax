@@ -23,4 +23,5 @@ if (-not (Test-Path $Python)) {
 
 Set-Location $Root
 Write-Host "MiniMax H3 Web: starting (actual address will be printed by the server)"
-& $Python -m app.server
+& $Python -u -X faulthandler -m app.server
+exit $LASTEXITCODE

@@ -23,6 +23,7 @@ DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/s
 BOOTSTRAP_FILES = (
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
+    "app/process_diagnostics.py",
     "app/qwen_dependencies.py", "scripts/qwen21-models.json",
     "third_party/qwen-image21/LICENSE", "third_party/qwen-image21/NOTICE",
     "scripts/qwen21-dependencies.json",

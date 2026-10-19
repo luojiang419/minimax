@@ -49,6 +49,7 @@ from .config import (
 from .acceleration import validate_acceleration_prompt
 from .process_lock import InterProcessLock
 from .comfy_safety import install_input_safety
+from .process_diagnostics import observe_child, record_event
 
 
 class ComfyError(RuntimeError):
@@ -167,7 +168,7 @@ class ComfyClient:
                 queue = self._get_json("/queue", timeout=5)
                 if queue.get("queue_running") or queue.get("queue_pending"):
                     raise ComfyError("依赖已下载；生成后端仍有任务，请等待完成后重试补齐")
-                self._stop_exclusive_local_backend()
+                self._stop_exclusive_local_backend(source="h3_dependency_install")
 
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
             self._dependencies_prepared = True
@@ -247,7 +248,7 @@ class ComfyClient:
                 queue = self._get_json("/queue", timeout=5)
                 if queue.get("queue_running") or queue.get("queue_pending"):
                     raise ComfyError("图片兼容依赖已准备；后端仍有任务，请完成后重试")
-                self._stop_exclusive_local_backend()
+                self._stop_exclusive_local_backend(source="image_dependency_install")
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install, manifest_name)
             marker = RUNTIME_DIR / "qwen-compat-active.json"
             marker.parent.mkdir(parents=True, exist_ok=True)
@@ -304,6 +305,7 @@ class ComfyClient:
             )
         finally:
             log_file.close()
+        observe_child(self._process, ROOT_DIR, "comfyui")
         self._wait_until_ready(self._process)
 
     def _wait_until_ready(self, process: subprocess.Popen | None = None) -> None:
@@ -615,10 +617,10 @@ class ComfyClient:
                          for item in queue.get(key, [])):
             raise ComfyError("异常任务未响应取消；ComfyUI 有其他任务，未自动重启，请停止后端后恢复")
         logging.warning("H3 prompt %s did not exit after targeted cancellation; recovering local backend", prompt_id)
-        self._stop_exclusive_local_backend()
+        self._stop_exclusive_local_backend(source="stalled_prompt_recovery")
         self.ensure_running()
 
-    def _stop_exclusive_local_backend(self) -> None:
+    def _stop_exclusive_local_backend(self, *, source="exclusive_backend_recovery") -> None:
         if COMFY_HOST not in {"127.0.0.1", "localhost", "::1"}:
             raise ComfyError("远端 ComfyUI 未响应取消，请在算力节点重启生成服务")
         expected = str((COMFY_DIR / "main.py").resolve()).lower()
@@ -632,6 +634,8 @@ class ComfyClient:
             raise ComfyError("生成端口由其他程序占用，未自动结束，请检查节点服务")
         for process in processes:
             children = process.children(recursive=True)
+            record_event(ROOT_DIR, "backend_stop_requested", service="comfyui", pid=process.pid,
+                         source=source, child_pids=[child.pid for child in children])
             for child in children:
                 child.terminate()
             process.terminate()
@@ -867,6 +871,7 @@ def _clean_network_env() -> dict[str, str]:
 def _build_comfy_command() -> list[str]:
     command = [
         os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
+        "-u", "-X", "faulthandler",
         str(COMFY_DIR / "main.py"),
         "--listen",
         COMFY_HOST,

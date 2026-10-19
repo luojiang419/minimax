@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+# 先启用故障记录，重依赖导入期间的 native crash 也要留下栈。
+if __name__ == "__main__":
+    from .process_diagnostics import initialize_process_diagnostics
+    initialize_process_diagnostics()
+
 import asyncio
 import base64
 import binascii
@@ -1303,6 +1308,8 @@ def main() -> None:
         try:
             server.run(sockets=[listener, *extra])
         finally:
+            from .process_diagnostics import record_event
+            record_event(ROOT_DIR, "web_run_finished", service="web", should_exit=server.should_exit)
             for socket in extra:
                 socket.close()
 

@@ -1,5 +1,6 @@
 """在随机独立 PostgreSQL 数据库验证充值、赠送和核销并发；不改业务库。"""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from pathlib import Path
 import os
@@ -22,7 +23,7 @@ def main():
     assert url.drivername=='postgresql+psycopg'
     database='minimax_credit_test_'+uuid4().hex
     engine=create_engine(url,isolation_level='AUTOCOMMIT')
-    created=False;app=None
+    created=False;app=None;clients=ExitStack()
     try:
         with engine.connect() as connection:
             connection.execute(text(f'CREATE DATABASE "{database}"'))
@@ -33,6 +34,7 @@ def main():
                 upstream_mode='mock',balance_mode='mock',upstream_key='',max_recharge_yuan=3419)
             upstream=Upstream('','mock',25)
             app=create_app(config,upstream)
+            shared_client=clients.enter_context(TestClient(app))
             with app.state.sessions() as session:
                 admin=User(id=str(uuid4()),name='test-admin',email='admin@example.com',role='admin',password_hash=hash_password('test-password'))
                 member=User(id=str(uuid4()),name='test-user',email='user@example.com',role='user',password_hash=hash_password('test-password'),
@@ -43,8 +45,7 @@ def main():
                 user_auth={'Authorization':'Bearer '+access_token(member,config.jwt_secret)}
                 member_id=member.id
             def post(path,payload,key):
-                with TestClient(app) as client:
-                    return client.post(path,headers={**admin_auth,'Idempotency-Key':key},json=payload)
+                return shared_client.post(path,headers={**admin_auth,'Idempotency-Key':key},json=payload)
             def parallel(calls):
                 barrier=Barrier(len(calls))
                 def run(call):
@@ -62,7 +63,7 @@ def main():
             results=parallel([(gift,{'points':1,'reason':'并发测试'},'pg-gift-001')]*8)
             assert all(r.status_code==200 for r in results),[(r.status_code,r.text) for r in results]
             upstream.mock_points=55
-            with TestClient(app) as client:
+            with nullcontext(shared_client) as client:
                 order=client.post('/recharge-orders',headers={**user_auth,'Idempotency-Key':'pg-order-002'},json={'amount_yuan':1,'method':'wechat'}).json()
                 results=parallel([(manual,{**payload,'payment_reference':'PG-MANUAL-002'},'pg-manual-002'),
                     (f"/admin/recharge-orders/{order['id']}/confirm",{'payment_reference':'PG-CONFIRM-002'},'pg-confirm-002'),
@@ -94,6 +95,7 @@ def main():
             print('PASS: PostgreSQL 8-way recharge retries + 8-way gift retries + mixed pool race; wallet=101; no duplicate/overissue')
             print('PASS: PostgreSQL password reset/refresh race invalidates all previous sessions')
     finally:
+        clients.close()
         if app:app.state.sessions.kw['bind'].dispose()
         if created:
             with engine.connect() as connection:

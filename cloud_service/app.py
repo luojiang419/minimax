@@ -234,6 +234,8 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     factory = make_session_factory(config.database_url)
     upstream = upstream or Upstream(config.upstream_key, config.upstream_mode, config.mock_points, config.balance_mode)
     app = FastAPI(title="MiniMax Studio Cloud", version="0.1.0")
+    from .concurrency import RequestConcurrencyMiddleware
+    app.add_middleware(RequestConcurrencyMiddleware)
     app.add_middleware(CORSMiddleware, allow_origins=list(config.cors_origins), allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key"])
     app.state.config, app.state.sessions, app.state.upstream = config, factory, upstream
 

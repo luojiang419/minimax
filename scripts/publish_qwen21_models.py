@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def remote_files(repo: str, revision: str = "master") -> list[dict]:
-    url = f"https://modelscope.cn/api/v1/models/{repo}/repo/files?Revision={revision}&Recursive=true"
+    url = f"https://modelscope.cn/api/v1/models/{repo}/repo/files?Revision={revision}&Recursive=True"
     with urllib.request.urlopen(url, timeout=60) as response:
         data = json.load(response)
     if not data.get("Success", True):

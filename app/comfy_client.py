@@ -644,10 +644,13 @@ class ComfyClient:
         logging.info("Stopped project local ComfyUI on port %s", COMFY_PORT)
 
     def release_image_cache_for_video(self) -> None:
-        """清空执行器持有的 CPU 权重引用，并确认显存释放后才进入视频。"""
+        self.release_models_for_switch()
+
+    def release_models_for_switch(self) -> None:
+        """清空 CPU 权重引用及显存，确认完成后才切换生成模型。"""
         queue = self._get_json("/queue", timeout=5)
         if queue.get("queue_running") or queue.get("queue_pending"):
-            raise ComfyError("ComfyUI 尚有任务，不能释放图片模型")
+            raise ComfyError("ComfyUI 尚有任务，不能切换生成模型")
         self.free_memory()
         # /free 只设置标记；第一张维护图确保后端经过处理该标记的循环边界。
         # 第二张维护图在执行器 reset 后收集剩余引用，兼容 RAM/LRU 缓存。

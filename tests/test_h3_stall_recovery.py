@@ -2,6 +2,8 @@ import threading
 import unittest
 import importlib.util
 import sys
+import tempfile
+from dataclasses import replace
 from types import ModuleType, SimpleNamespace
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -202,7 +204,7 @@ class H3StallRecoveryTests(unittest.TestCase):
             client.release_cache_between_jobs()
         self.assertEqual(client._post_json.call_count, 1)
 
-    def test_backend_cleanup_finishes_before_next_job_submission(self):
+    def test_successful_videos_retain_models_even_with_legacy_cleanup_enabled(self):
         manager = JobManager.__new__(JobManager)
         manager._lock = threading.Lock()
         manager._jobs = {key: Job(id=key, acceleration_mode="standard") for key in ("first", "second")}
@@ -217,13 +219,21 @@ class H3StallRecoveryTests(unittest.TestCase):
             return Path("video.mp4")
         manager._comfy.run_prompt.side_effect = run
         manager._comfy.release_cache_between_jobs.side_effect = lambda: events.append("cleanup")
-        request = sanitize_request({"prompt": "Lake", "resolution": "0.2MP 16:9 - 608x352", "duration": 2})
-        with patch("app.jobs.free_gpu_cache_after_task", return_value=True), \
+        request = replace(sanitize_request({
+            "prompt": "Lake", "resolution": "0.2MP 16:9 - 608x352", "duration": 2,
+        }), memory_chunk_rows=2048)
+        manager._comfy.probe.return_value = {"ready": True}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch("app.config.OUTPUT_DIR", Path(directory)), \
+                patch("app.jobs.free_gpu_cache_after_task", return_value=True), \
                 patch("app.jobs.promote_generated_video", return_value=Path("video.mp4")):
             for key in ("first", "second"):
-                manager._run_locked(key, build_prompt(request), request)
+                manager._run_locked(key, build_prompt(request, acceleration_mode="standard"), request)
                 self.assertEqual(manager._jobs[key].status, "done")
-        self.assertEqual(events, ["run", "cleanup", "run", "cleanup"])
+            self.assertTrue((Path(directory) / "runtime/video-model-resident.json").exists())
+        self.assertEqual(events, ["run", "run"])
+        manager._comfy.free_memory.assert_not_called()
+        manager._comfy.release_models_for_switch.assert_not_called()
 
 
 if __name__ == "__main__":

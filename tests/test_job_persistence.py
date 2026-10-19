@@ -48,6 +48,9 @@ class JobPersistenceTests(unittest.TestCase):
         cache_setting.start()
         self.addCleanup(cache_setting.stop)
         self.temp_dir = tempfile.TemporaryDirectory()
+        output_setting = patch("app.config.OUTPUT_DIR", Path(self.temp_dir.name))
+        output_setting.start()
+        self.addCleanup(output_setting.stop)
         self.database = Path(self.temp_dir.name) / "jobs.sqlite3"
         self.managers: list[JobManager] = []
 

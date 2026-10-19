@@ -3366,13 +3366,13 @@
               </div>
               <div class="setting">
                 <div>
-                  <strong>任务完成后释放 GPU 缓存</strong
-                  ><small>降低空闲显存占用，会增加下一次模型恢复时间</small>
+                  <strong>生成失败后释放 GPU 缓存</strong
+                  ><small>成功生成保留模型，图片与视频切换时自动释放</small>
                 </div>
                 <button
                   class="toggle performance-free-cache"
                   type="button"
-                  aria-label="完成后释放 GPU 缓存"
+                  aria-label="失败后释放 GPU 缓存"
                 ></button>
               </div>
             </section>

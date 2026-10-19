@@ -38,7 +38,7 @@ from .h3_workflow import (
     sanitize_request,
 )
 from .job_store import JobStore
-from .gpu_scheduler import finish_video, release_image_models, reserve_video
+from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
 from .library import WorkItem, WorkLibrary
 from .video_names import promote_generated_video
 
@@ -467,10 +467,11 @@ class JobManager:
 
     def _run(self, job_id: str, prompt: dict, req: H3Request) -> None:
         from .config import OUTPUT_DIR
-        from .process_lock import InterProcessLock
         try:
             lock_wait = 6 * 3600 if memory_chunk_rows(req) else 7200
-            with InterProcessLock(OUTPUT_DIR / 'runtime/clone-gpu.lock', lock_wait):
+            with video_gpu_slot(OUTPUT_DIR, lambda: self._update(
+                job_id, message="等待图片任务完成后继续视频生成",
+            ), timeout=lock_wait):
                 self._run_locked(job_id, prompt, req)
         except Exception as exc:
             self._update(job_id, status='error', message='等待GPU执行失败', error=str(exc))
@@ -507,8 +508,6 @@ class JobManager:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
                 selected_nsfw_profile = self._jobs[job_id].nsfw_profile
-            if memory_chunk_rows(req) and self._comfy.probe().get("ready") is True:
-                self._comfy.free_memory()
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
             try:
                 output = self._comfy.run_prompt(
@@ -587,8 +586,9 @@ class JobManager:
                 elapsed_seconds=max(0, completed_at - started_at) if started_at else None,
             )
         finally:
-            # 仍持有跨进程 GPU 锁和单线程执行器，清理完成后下一条才会进入。
-            if job_id in self._prompt_ids and free_gpu_cache_after_task():
+            # 成功任务保留模型供连续视频复用；异常清理仍在 GPU 锁内执行。
+            if (job_id in self._prompt_ids and self._jobs[job_id].status != "done"
+                    and free_gpu_cache_after_task()):
                 try:
                     self._comfy.release_cache_between_jobs()
                 except Exception:
@@ -597,6 +597,8 @@ class JobManager:
                 self._prompt_ids.pop(job_id, None)
 
     def _on_prompt_submitted(self, job_id: str, prompt_id: str) -> None:
+        from .config import OUTPUT_DIR
+        mark_video_models(OUTPUT_DIR)
         with self._lock:
             self._prompt_ids[job_id] = prompt_id
             canceled = self._jobs[job_id].status == "canceled"

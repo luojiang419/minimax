@@ -199,7 +199,7 @@ def test_current_image_batch_finishes_then_unloads_then_video_then_queued_image(
         return tmp_path / 'video.mp4'
     studio.execute.side_effect = image
     studio.comfy.run_prompt.side_effect = video
-    studio.comfy.release_image_cache_for_video.side_effect = lambda: events.append('unload')
+    studio.comfy.release_models_for_switch.side_effect = lambda: events.append('unload')
     try:
         first = studio.create(ImageRequest(prompt='当前图片批次', size='512x512', n=2))
         assert image_started.wait(5)
@@ -207,7 +207,7 @@ def test_current_image_batch_finishes_then_unloads_then_video_then_queued_image(
         job = manager.create({'prompt': 'Lake', 'resolution': '0.2MP 16:9 - 608x352', 'duration': 2})
         assert videos_pending(tmp_path)
         assert not video_started.is_set()
-        studio.comfy.release_image_cache_for_video.assert_not_called()
+        studio.comfy.release_models_for_switch.assert_not_called()
         finish_image.set()
         assert video_started.wait(5)
         assert finished(studio, first['id'])['status'] == 'completed'
@@ -217,7 +217,7 @@ def test_current_image_batch_finishes_then_unloads_then_video_then_queued_image(
         manager._executor.shutdown(wait=True)
         assert manager.get(job.id).status == 'done'
         assert finished(studio, next_image['id'])['status'] == 'completed'
-        assert events == ['image', 'image', 'unload', 'video', 'image']
+        assert events == ['image', 'image', 'unload', 'video', 'unload', 'image']
         assert not videos_pending(tmp_path)
         studio.comfy.free_memory.assert_not_called()
     finally:
@@ -231,7 +231,71 @@ def test_consecutive_image_tasks_do_not_release_models(studio):
         assert finished(studio, studio.create(ImageRequest(prompt='连续生图', size='512x512'))['id'])['status'] == 'completed'
     studio.comfy.free_memory.assert_not_called()
     studio.comfy.release_cache_between_jobs.assert_not_called()
-    studio.comfy.release_image_cache_for_video.assert_not_called()
+    studio.comfy.release_models_for_switch.assert_not_called()
+
+
+def test_video_hands_off_to_image_before_next_queued_video(studio, tmp_path, monkeypatch):
+    import app.jobs as jobs_module
+    from app import config
+    monkeypatch.setattr(config, 'OUTPUT_DIR', tmp_path)
+    monkeypatch.setattr(jobs_module, 'promote_generated_video', lambda *args: tmp_path / 'video.mp4')
+    manager = video_manager(studio)
+    video_started, allow_video = threading.Event(), threading.Event()
+    image_started, allow_image = threading.Event(), threading.Event()
+    events = []
+    def video(prompt, **kwargs):
+        events.append('video')
+        kwargs['on_submitted']('video-prompt')
+        if len(events) == 1:
+            video_started.set()
+            assert allow_video.wait(5)
+        return tmp_path / 'video.mp4'
+    def image(graph, job):
+        events.append('image')
+        image_started.set()
+        assert allow_image.wait(5)
+        return png()
+    studio.comfy.run_prompt.side_effect = video
+    studio.execute.side_effect = image
+    studio.comfy.release_models_for_switch.side_effect = lambda: events.append('unload')
+    request = {'prompt': 'Lake', 'resolution': '0.2MP 16:9 - 608x352', 'duration': 2}
+    try:
+        first = manager.create(request)
+        assert video_started.wait(5)
+        second = manager.create(request)
+        picture = studio.create(ImageRequest(prompt='视频后先生成图片', size='512x512'))
+        deadline = time.monotonic() + 5
+        while not list((tmp_path / 'runtime/image-priority').glob('*.json')):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        assert not image_started.is_set()
+        studio.comfy.release_models_for_switch.assert_not_called()
+        allow_video.set()
+        assert image_started.wait(5)
+        assert events == ['video', 'unload', 'image']
+        assert manager.get(first.id).status == 'done'
+        assert manager.get(second.id).status == 'queued'
+        allow_image.set()
+        manager._executor.shutdown(wait=True)
+        assert manager.get(second.id).status == 'done'
+        assert finished(studio, picture['id'])['status'] == 'completed'
+        assert events == ['video', 'unload', 'image', 'unload', 'video']
+        studio.comfy.free_memory.assert_not_called()
+        studio.comfy.release_cache_between_jobs.assert_not_called()
+    finally:
+        allow_video.set()
+        allow_image.set()
+        manager._executor.shutdown(wait=True)
+
+
+def test_video_to_image_cleanup_failure_stops_image_execution(studio, tmp_path):
+    from app.gpu_scheduler import mark_video_models
+    mark_video_models(tmp_path)
+    studio.comfy.release_models_for_switch.side_effect = RuntimeError('视频模型释放失败')
+    result = finished(studio, studio.create(ImageRequest(prompt='等待视频释放', size='512x512'))['id'])
+    assert result['status'] == 'failed' and '视频模型释放失败' in result['error']
+    studio.execute.assert_not_called()
+    assert (tmp_path / 'runtime/video-model-resident.json').exists()
 
 
 def test_queued_video_cancellation_and_submit_failure_do_not_block_images(studio, tmp_path, monkeypatch):

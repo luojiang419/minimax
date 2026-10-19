@@ -7,8 +7,9 @@ export class SubmissionQueue {
     this.changed = changed;
     this.submitted = submitted;
     this.items = [];
+    this.controllers = new Map();
     this.busy = false;
-    this.ready = this.open();
+    this.ready = this.open().catch(error => { this.release?.(); throw error; });
     // 无队列锁的窗口仍可浏览；真正提交时保留 ready 的错误，避免重复任务。
     this.ready.catch(() => {});
   }
@@ -78,6 +79,7 @@ export class SubmissionQueue {
     if (!item || !['queued','running'].includes(item.status)) return;
     if (item.phase === 'submitting') throw new Error('正在确认生成提交结果，请稍后在生成队列中取消');
     Object.assign(item, {status:'canceled', message:'已取消', completed_at:Date.now()/1000});
+    this.controllers.get(id)?.abort();
     await this.write(item);
     this.changed();
   }
@@ -126,6 +128,8 @@ export class SubmissionQueue {
     try {
       let item;
       while ((item = this.items.find(row => row.status === 'queued' && (!this.canRun || this.canRun(row.data))))) {
+        const controller = new AbortController();
+        this.controllers.set(item.id, controller);
         const check = () => { if (item.status === 'canceled') throw new Error('任务已取消'); };
         try {
           Object.assign(item, {status:'running', phase:'prompt', message:'正在准备提示词', started_at:Date.now()/1000});
@@ -134,6 +138,7 @@ export class SubmissionQueue {
           let submissionStarted=false;
           const result = await this.run(item.data, {
             check,
+            signal:controller.signal,
             requestId:item.id,
             stage:async (phase,message) => {
               check();Object.assign(item,{phase,message});await this.write(item);this.changed();
@@ -159,6 +164,8 @@ export class SubmissionQueue {
           if (item.status !== 'canceled') Object.assign(item, {status:'error', completed_at:Date.now()/1000, error_raw:String(error.message || error), error:cloudErrorText(error), message:cloudErrorText(error)});
           // 不让单个任务的错误或取消阻塞后续任务。
           await this.write(item);
+        } finally {
+          this.controllers.delete(item.id);
         }
         this.changed();
       }

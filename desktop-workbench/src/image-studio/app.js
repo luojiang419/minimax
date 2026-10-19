@@ -17,6 +17,8 @@ let editorRevision = 0;
 let useWorkbenchServiceCheck = false;
 let draftResolution;
 let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost') ? location.origin : 'http://127.0.0.1:7860';
+const initialApi = new URLSearchParams(location.search).get('apiBase');
+if(initialApi&&/^https?:\/\//.test(initialApi))API=initialApi.replace(/\/$/,'');
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 async function api(path, options={}) {
   const response = await fetch(API + path, options);
@@ -103,19 +105,35 @@ function normalizeJob(job, defaults={}) {
 function selectImage(image, options={}) {
   const previous=state.images.findIndex(item=>item.id===state.selected?.id),next=state.images.findIndex(item=>item.id===image.id);
   const direction=options.direction??(previous>=0&&next>=0?Math.sign(next-previous):0);
-  if(options.additive){if(state.selection.has(image.id))state.selection.delete(image.id);else state.selection.add(image.id);}
-  else state.selection=new Set([image.id]);
+  let selection=new Set(state.selection);
+  if(options.range&&state.selectionAnchor){
+    const anchor=state.images.findIndex(item=>item.id===state.selectionAnchor);
+    const range=state.images.slice(Math.min(anchor,next),Math.max(anchor,next)+1).map(item=>item.id);
+    selection=new Set(options.additive?[...selection,...range]:range);
+  }else if(options.additive){if(selection.has(image.id))selection.delete(image.id);else selection.add(image.id);}
+  else selection=new Set([image.id]);
+  if(selection.size>9){notice('视频参考图片最多 9 张，已保留原来的选择');return;}
+  state.selection=selection;
+  if(!options.range)state.selectionAnchor=image.id;
   uploadPanel.clear();uploadWatchId='';
   state.selected=image;state.progressVisible=false;$('viewPrompt').disabled=false;$('progress').hidden=true;
   $('preview').hidden=false;$('empty').hidden=true;$('zoom').hidden=false;$('previewControls').hidden=false;
   viewer.setImage(image, {...options,direction});
   $('previewTag').textContent=`${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · 耗时 ${imageDuration(image)} · ${image.legacy?'历史图片':image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}${image.transparent?' · 透明 PNG':''}`;
   $('imageMeta').title=$('imageMeta').textContent;
-  $('useVideo').disabled=!state.selection.size;$('useVideo').textContent=state.selection.size>1?`添加 ${state.selection.size} 张到视频参考`:'用于视频生成';$('useReference').disabled=false;$('download').href=image.url;$('download').download=`qwen-${image.id}.png`;$('download').removeAttribute('aria-disabled');
+  updateSelection();$('useReference').disabled=false;$('download').href=image.url;$('download').download=`qwen-${image.id}.png`;$('download').removeAttribute('aria-disabled');
   document.querySelectorAll('[data-image-id]').forEach(button=>{button.classList.toggle('selected',state.selection.has(button.dataset.imageId));button.setAttribute('aria-pressed',String(state.selection.has(button.dataset.imageId)));});
 }
+function updateSelection(){
+  const count=state.selection.size;
+  $('selectionCount').textContent=`已选 ${count} / 9 张`;
+  $('clearSelection').disabled=!count;
+  $('useVideo').disabled=!count;
+  $('useVideo').textContent=count>1?`添加 ${count} 张到视频参考`:'用于视频生成';
+}
+$('clearSelection').onclick=()=>{state.selection.clear();updateSelection();renderGallery();};
 function imageDuration(image){const job=state.jobs.find(item=>item.id===image.job_id);return durationText(taskSeconds(image.elapsed_seconds!=null?{...image,status:'completed'}:job));}
-$('gallery').title='滚轮左右浏览；Ctrl + 单击加选或取消选择图片';
+$('gallery').title='滚轮左右浏览；Ctrl 单击多选；Shift 单击连续选择；最多 9 张';
 $('gallery').addEventListener('wheel',event=>{
   if(event.ctrlKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)||!event.deltaY)return;
   const gallery=$('gallery');if(gallery.scrollWidth<=gallery.clientWidth)return;
@@ -143,7 +161,7 @@ function renderGallery() {
       button.dataset.imageId=image.id;button.classList.toggle('selected',state.selection.has(image.id));button.setAttribute('aria-pressed',String(state.selection.has(image.id)));
       button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);
       if(!button.firstChild){const img=document.createElement('img');img.src=image.url;img.alt=image.prompt;img.loading='lazy';button.append(img);}
-      button.onclick=event=>selectImage(state.images.find(item=>item.id===image.id)||image,{additive:event.ctrlKey||event.metaKey});
+      button.onclick=event=>selectImage(state.images.find(item=>item.id===image.id)||image,{additive:event.ctrlKey||event.metaKey,range:event.shiftKey});
     } else {
       button.dataset.jobId=job.id;button.className=`gallery-task ${job.status}`;
       button.classList.toggle('selected',state.progressVisible&&state.currentJob===job.id);
@@ -299,9 +317,18 @@ function renderPromptInfo(){
   $('optimizerInfo').textContent=info?.status==='completed'
     ?`${info.name||'AI 助手'} · ${info.model||''} · Qwen2.1 官方${info.task==='edit'?'编辑':'文生图'}规范 · 优化耗时 ${durationText(info.elapsed_seconds)}${info.task==='edit'&&!info.vision?' · 依据文字需求优化，参考图由生成模型使用':''}`
     :record.optimize_prompt||job?.optimize_prompt?(record.error||job?.error||'正在等待 AI 助手优化'):'历史任务或 API 原始提示词';
+  document.querySelectorAll('[data-copy-prompt]').forEach(button=>{button.disabled=!({rawPromptView:record.raw_prompt??job?.raw_prompt??record.prompt,optimizedPromptView:record.optimized_prompt||job?.optimized_prompt,generationPromptView:record.generation_prompt||job?.generation_prompt})[button.dataset.copyPrompt];});
 }
 $('viewPrompt').onclick=()=>{renderPromptInfo();$('promptDialog').showModal();};
 $('closePromptDialog').onclick=()=>$('promptDialog').close();
+document.querySelectorAll('[data-copy-prompt]').forEach(button=>button.addEventListener('click',async()=>{
+  const field=$(button.dataset.copyPrompt);
+  try{await navigator.clipboard.writeText(field.value);notice('提示词已复制');}
+  catch{field.focus();field.select();notice('提示词已选中，请按 Ctrl+C 复制');}
+}));
+$('form').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!$('generate').disabled)$('form').requestSubmit();}
+});
 $('useReference').onclick=restoreSelectedImage;
 async function restoreSelectedImage(){
   if(!state.selected)return;

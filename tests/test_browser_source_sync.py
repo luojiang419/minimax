@@ -1,0 +1,32 @@
+"""构建只能由桌面源码生成副本，旧页面不能反向覆盖新功能。"""
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+from scripts.sync_browser_workbench import sync
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_path):
+    shutil.copytree(ROOT/'desktop-workbench/src', tmp_path/'desktop-workbench/src')
+    shutil.copy2(ROOT/'desktop-workbench/package.json', tmp_path/'desktop-workbench/package.json')
+    source = tmp_path/'desktop-workbench/src'
+    canonical = (source/'submission-queue.js').read_bytes()
+    (tmp_path/'web').mkdir()
+    (tmp_path/'web/submission-queue.js').write_text('old web queue', encoding='utf-8')
+    (source/'clone-center/submission-queue.js').write_text('old embedded queue', encoding='utf-8')
+    changed = sync(tmp_path, check=True)
+    assert 'desktop-workbench/src/clone-center/submission-queue.js' in [p.replace('\\', '/') for p in changed]
+    assert (source/'clone-center/submission-queue.js').read_text() == 'old embedded queue'
+    sync(tmp_path)
+    assert (source/'submission-queue.js').read_bytes() == canonical
+    for relative in ('desktop-workbench/src/clone-center/submission-queue.js',
+                     'web/submission-queue.js', 'web/clone-center/submission-queue.js',
+                     'web/image-studio/submission-queue.js'):
+        assert (tmp_path/relative).read_bytes() == canonical
+    manifest = json.loads((tmp_path/'web/studio/manifest.json').read_text())
+    assert all(hashlib.sha256((tmp_path/'web'/name).read_bytes()).hexdigest() == expected
+               for name, expected in manifest.items())
+    assert sync(tmp_path, check=True) == []

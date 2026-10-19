@@ -120,13 +120,8 @@ def test_node_clone_real_upload_config_and_submission(tmp_path, entry):
             frame = page.frame_locator('.clone-center-frame')
             expect(frame.locator('#addMaterials')).to_be_visible()
             frame.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
-            if entry == 'upload_retry':
-                expect(frame.locator('#sourceUploadError')).to_contain_text('节点暂时不可用')
-                expect(frame.locator('#generateHint')).to_contain_text('节点暂时不可用')
-                expect(frame.locator('#retryVideoUpload')).to_be_visible()
-                expect(frame.locator('#generate')).to_be_disabled()
-                frame.locator('#retryVideoUpload').click()
-                expect(frame.locator('#sourceUploadError')).to_be_hidden()
+            # 导入仅本机预览；生成后才在独立快照中上传，失败从任务菜单重试。
+            assert not video_attempts
             frame.locator('#materialFiles').set_input_files(str(image))
             frame.locator('#supplement').fill('将 <Video 1> 的主体改为 <Picture 1> 的蓝色，保持原片动作')
             try:
@@ -143,6 +138,14 @@ def test_node_clone_real_upload_config_and_submission(tmp_path, entry):
             frame.locator('#parametersToggle').click()
             frame.locator('#generate').click()
             expect(frame.locator('#queue .job')).to_have_count(1)
+            if entry == 'upload_retry':
+                expect(frame.locator('#progressTitle')).to_have_text('素材准备失败',timeout=30000)
+                expect(frame.locator('#progressDetail')).to_contain_text('节点暂时不可用')
+                assert not submissions
+                expect(frame.locator('#generate')).to_be_enabled()
+                frame.locator('.job-menu-trigger').click()
+                frame.get_by_role('menuitem',name='重试准备').click()
+            expect(frame.locator('#queue .job:not([data-job-id^="prepare-"])')).to_have_count(1,timeout=30000)
             assert len(submissions) == 1 and submissions[0][1] == 200, submissions
             request = submissions[0][0]
             assert request['steps'] == 37 and request['input_mode'] == 'materials'

@@ -1956,7 +1956,7 @@ async function prepareCloneAsset(file,kind,base,context){
   context.check();
   await context.stage('uploading',`正在上传${kind==='video'?'裁切片段':'参考图片'}：${file.name}`);
   const body=new FormData();body.append('file',file);body.append('kind',kind);
-  const asset=await uploadJson(base+'/api/clone/assets',{body,onProgress:stats=>context.progress({...stats,name:file.name})});
+  const asset=await uploadJson(base+'/api/clone/assets',{body,signal:context.signal,onProgress:stats=>context.progress({...stats,name:file.name})});
   context.check();
   if(!asset.id)throw new Error('素材上传服务未返回素材编号');
   return asset.id;

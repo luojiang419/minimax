@@ -18,15 +18,34 @@ FILES = (
 )
 
 
+def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
+    source = root / 'desktop-workbench/src'
+    data = {source / folder / name: (source / name).read_bytes()
+            for folder in ('clone-center', 'image-studio')
+            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js')}
+    data[source / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
+    data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
+    return data
+
+
 def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     web = root / 'web'
     data = {web / 'studio' / name: (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
+    # 所有创作页以桌面源码为准，防止构建时旧 Web 副本反向覆盖新功能。
+    for folder in ('clone-center', 'image-studio'):
+        for path in sorted((source / folder).rglob('*')):
+            if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
+                data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
+    for name in ('generation-eta.js', 'generation-service.js', 'task-time.js', 'submission-queue.js',
+                 'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js'):
+        data[web / name] = (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
-        data[web / name / 'submission-queue.js'] = (web / 'submission-queue.js').read_text(encoding='utf-8').encode('utf-8')
+        data[web / name / 'submission-queue.js'] = (source / 'submission-queue.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'cloud-error-zh.js'] = (source / 'cloud-error-zh.js').read_text(encoding='utf-8').encode('utf-8')
     data[web / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
+    data[web / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
     # 浏览器裁切运行依赖必须进入静态校验清单，公开版不能漏带。
     for name in ('task-time.js','clone-center/browser-clip.js','clone-center/vendor/mediabunny.js',
                  'clone-center/vendor/LICENSE','clone-center/vendor/README.md'):
@@ -54,7 +73,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
 
 def sync(root: Path = ROOT, *, check: bool = False) -> list[str]:
     changed = []
-    for path, content in outputs(root).items():
+    for path, content in {**desktop_outputs(root), **outputs(root)}.items():
         if path.exists() and path.read_bytes() == content:
             continue
         changed.append(str(path.relative_to(root)))

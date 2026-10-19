@@ -362,7 +362,7 @@ function sendImageStudioTheme() {
 }
 async function connectImageStudio() {
   const frame = qs('.image-studio-frame');
-  const url = window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1';
+  const url = (window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}`;
   if (frame.getAttribute('src') !== url) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
   else sendImageStudioTheme();
 }

@@ -5,6 +5,7 @@ use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     path::PathBuf,
+    sync::Mutex,
     time::Duration,
 };
 use tauri::AppHandle;
@@ -14,6 +15,7 @@ const MODELSCOPE_MANIFEST: &str =
     "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json";
 const GITHUB_LATEST: &str =
     "https://api.github.com/repos/luojiang419/minimax-h3-workbench-releases/releases/latest";
+static UPDATE_OPERATION: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -56,7 +58,7 @@ struct Asset {
     digest: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct UpdateManifest {
     version: String,
     #[serde(default)]
@@ -64,12 +66,87 @@ struct UpdateManifest {
     asset: ManifestAsset,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct ManifestAsset {
     name: String,
     url: String,
     size: u64,
     sha256: String,
+}
+
+impl UpdateManifest {
+    fn validate(&self) -> Result<(), String> {
+        if parse_version(&self.version).is_none()
+            || self.asset.name != format!("{PREFIX}{}.exe", self.version)
+            || !valid_download_url(&self.asset.url)
+            || self.asset.size == 0
+            || self.asset.sha256.len() != 64
+            || !self.asset.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("已准备更新的版本或安装包信息无效，请重新检查更新".into());
+        }
+        Ok(())
+    }
+}
+
+fn prepared_path(dir: &std::path::Path, version: &str) -> Result<PathBuf, String> {
+    if parse_version(version).is_none() {
+        return Err("更新版本格式无效".into());
+    }
+    Ok(dir.join(format!("prepared-{version}.json")))
+}
+
+fn save_prepared(dir: &std::path::Path, update: &UpdateManifest) -> Result<(), String> {
+    update.validate()?;
+    let target = prepared_path(dir, &update.version)?;
+    let part = target.with_extension("json.part");
+    fs::write(&part, serde_json::to_vec(update).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("保存更新信息失败：{e}"))?;
+    fs::rename(part, target).map_err(|e| format!("保存更新信息失败：{e}"))
+}
+
+fn load_prepared(dir: &std::path::Path, version: &str) -> Result<UpdateManifest, String> {
+    let bytes = fs::read(prepared_path(dir, version)?)
+        .map_err(|_| "已准备更新的信息缺失，请重新检查更新".to_string())?;
+    let update: UpdateManifest = serde_json::from_slice(&bytes)
+        .map_err(|_| "已准备更新的信息损坏，请重新检查更新".to_string())?;
+    update.validate()?;
+    if update.version != version {
+        return Err("已准备更新的版本不一致，请重新检查更新".into());
+    }
+    Ok(update)
+}
+
+// 下载失败时保留原文件；临时包校验通过并关闭句柄后才替换缓存。
+fn ensure_installer(
+    dir: &std::path::Path,
+    asset: &ManifestAsset,
+    agent: &ureq::Agent,
+) -> Result<PathBuf, String> {
+    let target = dir.join(&asset.name);
+    let digest = asset.sha256.to_ascii_lowercase();
+    if verified(&target, &digest, asset.size) {
+        return Ok(target);
+    }
+    let part = target.with_extension("exe.part");
+    let outcome = (|| {
+        let response = agent.get(&asset.url)
+            .set("User-Agent", "MiniMax-H3-Workbench")
+            .call().map_err(|e| format!("下载安装包失败：{e}"))?;
+        let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
+        std::io::copy(&mut response.into_reader(), &mut file).map_err(|e| e.to_string())?;
+        file.flush().map_err(|e| e.to_string())?;
+        drop(file);
+        if !verified(&part, &digest, asset.size) {
+            return Err("安装包大小或 SHA-256 校验失败，请重试或手动下载安装包".into());
+        }
+        fs::rename(&part, &target).map_err(|e| format!("保存安装包失败：{e}"))?;
+        Ok(target)
+    })();
+    if outcome.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    outcome
 }
 
 #[derive(Serialize)]
@@ -313,34 +390,39 @@ fn newer(version: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn check_workbench_update(download: bool) -> Result<UpdateInfo, String> {
+pub async fn check_workbench_update(download: bool) -> Result<UpdateInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || check_update(download))
+        .await.map_err(|e| e.to_string())?
+}
+
+fn check_update(download: bool) -> Result<UpdateInfo, String> {
+    let _operation = UPDATE_OPERATION.try_lock().map_err(|_| "正在准备更新，请稍后重试".to_string())?;
     let settings = load();
     if settings.policy == "disabled" {
         return Err("更新已关闭".into());
     }
-    let (release, asset, digest, agent) = release(&settings)?;
+    let (release, asset, digest, _) = release(&settings)?;
     let version = release.tag_name.trim_start_matches('v').to_string();
     let available = newer(&version);
     let mut downloaded = false;
     if available && download {
         let dir = directory()?;
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let target = dir.join(&asset.name);
-        if !verified(&target, &digest, asset.size) {
-            let part = target.with_extension("exe.part");
-            let response = agent
-                .get(&asset.browser_download_url)
-                .set("User-Agent", "MiniMax-H3-Workbench")
-                .call()
-                .map_err(|e| e.to_string())?;
-            let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
-            std::io::copy(&mut response.into_reader(), &mut file).map_err(|e| e.to_string())?;
-            file.flush().map_err(|e| e.to_string())?;
-            if !verified(&part, &digest, asset.size) {
-                return Err("安装包大小或 SHA-256 校验失败".into());
-            }
-            fs::rename(part, &target).map_err(|e| e.to_string())?;
-        }
+        let update = UpdateManifest {
+            version: version.clone(),
+            notes: release.body.clone(),
+            asset: ManifestAsset {
+                name: asset.name,
+                url: asset.browser_download_url,
+                size: asset.size,
+                sha256: digest,
+            },
+        };
+        update.validate()?;
+        let agent = agents_with_timeout(&settings, Duration::from_secs(1800))?
+            .into_iter().next().ok_or("更新网络配置无效")?;
+        ensure_installer(&dir, &update.asset, &agent)?;
+        save_prepared(&dir, &update)?;
         downloaded = true;
     }
     Ok(UpdateInfo {
@@ -379,29 +461,156 @@ pub(crate) fn verified(path: &PathBuf, digest: &str, size: u64) -> bool {
 }
 
 #[tauri::command]
-pub fn install_workbench_update(app: AppHandle) -> Result<(), String> {
-    let settings = load();
-    let (release, asset, digest, _) = release(&settings)?;
-    if !newer(release.tag_name.trim_start_matches('v')) {
-        return Err("没有可安装的新版本".into());
-    }
-    let target = directory()?.join(asset.name);
-    if !verified(&target, &digest, asset.size) {
-        return Err("已下载的安装包校验失败".into());
-    }
-    crate::updater_session::launch(
-        &target,
-        &digest,
-        asset.size,
-        release.tag_name.trim_start_matches('v'),
-    )?;
-    app.exit(0);
-    Ok(())
+pub async fn install_workbench_update(app: AppHandle, expected_version: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _operation = UPDATE_OPERATION.try_lock().map_err(|_| "正在准备更新，请稍后重试".to_string())?;
+        let settings = load();
+        if settings.policy == "disabled" {
+            return Err("更新已关闭".into());
+        }
+        let dir = directory()?;
+        // 安装必须使用弹窗对应的已下载版本，禁止重新读取 latest 后切换到其他版本。
+        let update = load_prepared(&dir, &expected_version)?;
+        if !newer(&update.version) {
+            return Err("没有可安装的新版本".into());
+        }
+        let agent = agents_with_timeout(&settings, Duration::from_secs(1800))?
+            .into_iter().next().ok_or("更新网络配置无效")?;
+        let target = ensure_installer(&dir, &update.asset, &agent)?;
+        crate::updater_session::launch(&target, &update.asset.sha256.to_ascii_lowercase(), update.asset.size, &update.version)?;
+        app.exit(0);
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct TestDir(PathBuf);
+    impl TestDir {
+        fn new() -> Self {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let dir = std::env::temp_dir().join(format!("minimax-update-{}-{}",
+                std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for TestDir {
+        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    fn fixture(version: &str, bytes: &[u8]) -> UpdateManifest {
+        UpdateManifest {
+            version: version.into(), notes: "test".into(),
+            asset: ManifestAsset {
+                name: format!("{PREFIX}{version}.exe"),
+                url: format!("https://modelscope.cn/models/test/repo/resolve/master/{version}.exe"),
+                size: bytes.len() as u64,
+                sha256: format!("{:x}", Sha256::digest(bytes)),
+            },
+        }
+    }
+
+    fn serve_once(bytes: &'static [u8]) -> (String, std::thread::JoinHandle<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}/installer.exe", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            let mut stream = loop {
+                if let Ok((stream, _)) = listener.accept() { break stream; }
+                assert!(std::time::Instant::now() < deadline, "installer request missing");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
+            stream.write_all(bytes).unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        (url, handle)
+    }
+
+    #[test]
+    fn prepared_version_survives_a_new_release_and_restart() {
+        let dir = TestDir::new();
+        let old = fixture("0.4.141", b"old installer");
+        save_prepared(&dir.0, &old).unwrap();
+        save_prepared(&dir.0, &fixture("0.4.142", b"new installer")).unwrap();
+        let selected = load_prepared(&dir.0, "0.4.141").unwrap();
+        assert_eq!(selected.version, old.version);
+        assert_eq!(selected.asset.sha256, old.asset.sha256);
+        assert_eq!(selected.asset.url, old.asset.url);
+        fs::write(dir.0.join(&old.asset.name), b"old installer").unwrap();
+        let target = ensure_installer(&dir.0, &selected.asset, &ureq::agent()).unwrap();
+        assert_eq!(fs::read(target).unwrap(), b"old installer");
+        assert!(load_prepared(&dir.0, "0.4.143").is_err());
+    }
+
+    #[test]
+    fn prepared_metadata_rejects_wrong_version_paths_and_digest() {
+        let dir = TestDir::new();
+        assert!(load_prepared(&dir.0, "../../bad").is_err());
+        let mut update = fixture("0.4.141", b"installer");
+        update.asset.name = "../../malicious.exe".into();
+        assert!(save_prepared(&dir.0, &update).is_err());
+        update = fixture("0.4.141", b"installer");
+        save_prepared(&dir.0, &update).unwrap();
+        fs::copy(prepared_path(&dir.0, "0.4.141").unwrap(), prepared_path(&dir.0, "0.4.142").unwrap()).unwrap();
+        assert!(load_prepared(&dir.0, "0.4.142").is_err());
+        update.asset.sha256 = "z".repeat(64);
+        assert!(save_prepared(&dir.0, &update).is_err());
+    }
+
+    #[test]
+    fn valid_cache_is_reused_without_network() {
+        let dir = TestDir::new();
+        let mut update = fixture("0.4.141", b"installer");
+        update.asset.url = "http://127.0.0.1:1/unreachable".into();
+        fs::write(dir.0.join(&update.asset.name), b"installer").unwrap();
+        ensure_installer(&dir.0, &update.asset, &ureq::agent()).unwrap();
+    }
+
+    #[test]
+    fn missing_and_same_size_corrupt_cache_are_downloaded_and_replaced() {
+        for corrupt in [false, true] {
+            let dir = TestDir::new();
+            let mut update = fixture("0.4.141", b"installer");
+            let (url, server) = serve_once(b"installer");
+            update.asset.url = url;
+            let target = dir.0.join(&update.asset.name);
+            if corrupt { fs::write(&target, b"corrupted").unwrap(); }
+            // 上次中断残留不能作为成功下载复用。
+            fs::write(target.with_extension("exe.part"), b"incomplete").unwrap();
+            ensure_installer(&dir.0, &update.asset, &ureq::agent()).unwrap();
+            assert!(verified(&target, &update.asset.sha256, update.asset.size));
+            assert!(!target.with_extension("exe.part").exists());
+            let request = server.join().unwrap();
+            assert!(request.starts_with("GET /installer.exe "));
+        }
+    }
+
+    #[test]
+    fn bad_server_content_never_replaces_cache_or_leaves_a_partial() {
+        let dir = TestDir::new();
+        let mut update = fixture("0.4.141", b"installer");
+        let target = dir.0.join(&update.asset.name);
+        fs::write(&target, b"prior cache").unwrap();
+        let (url, server) = serve_once(b"corrupted");
+        update.asset.url = url;
+        let error = ensure_installer(&dir.0, &update.asset, &ureq::agent()).unwrap_err();
+        assert!(error.contains("SHA-256"));
+        assert_eq!(fs::read(&target).unwrap(), b"prior cache");
+        assert!(!target.with_extension("exe.part").exists());
+        server.join().unwrap();
+    }
 
     #[test]
     fn release_version_must_be_numeric_semver() {

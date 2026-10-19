@@ -36,6 +36,7 @@ function showUpdateModal(info) {
   layer.querySelector(".version").textContent = `MiniMax Studio v${info.latestVersion} · 更新后自动重新打开工作台`;
   layer.querySelector(".notes").textContent = info.notes || "";
   const apply = layer.querySelector(".apply");
+  const later = layer.querySelector(".later");
   const activity = layer.querySelector(".activity");
   layer.querySelector(".later").addEventListener("click", () => {
     if (globalThis.WorkbenchMotion) WorkbenchMotion.remove(layer);
@@ -44,9 +45,10 @@ function showUpdateModal(info) {
   });
   apply.addEventListener("click", async () => {
     apply.disabled = true;
-    activity.textContent = "正在启动独立更新器";
-    try { await invoke("install_workbench_update"); }
-    catch (error) { activity.textContent = String(error); apply.disabled = false; }
+    later.disabled = true;
+    activity.textContent = `正在校验 v${info.latestVersion}，缺失或损坏时会重新下载`;
+    try { await invoke("install_workbench_update", { expectedVersion: info.latestVersion }); }
+    catch (error) { activity.textContent = String(error); apply.disabled = false; later.disabled = false; }
   });
   document.body.append(layer);
   activeModal = layer;
@@ -109,10 +111,11 @@ if (invoke) {
   });
   install.addEventListener("click", async () => {
     install.disabled = true;
-    try { await invoke("install_workbench_update"); }
+    try { await invoke("install_workbench_update", { expectedVersion: latestInfo?.latestVersion || "" }); }
     catch (error) { show(String(error)); install.disabled = false; }
   });
   setInterval(async () => {
+    if (activeModal) return;
     const settings = await invoke("get_update_settings").catch(() => null);
     if (settings?.policy === "automatic" && !install.hidden) return;
     if (settings?.policy === "automatic") run(true);

@@ -51,7 +51,7 @@
   "studio/platform-api.js": "fd7672e21dd4fdd14a4a7db4277a81d19c0f75545a29ce1aab0f469d00ad327e",
   "studio/platform-mode.css": "cd2be0b29866c8563368ed78e863985d061444a4d1516973db255f0f7eae545b",
   "studio/prompt-format.js": "349b7361042eafd619cfc7a7dd39f97d76a270b5df4e8dfc109f0a9aa76ee6e8",
-  "studio/qwen-key-settings.js": "8780d4e2bc9d26cd9a405514a415ab590d53865558fd6ec1bec1b5c94700395c",
+  "studio/qwen-key-settings.js": "62f74446a69d439634da5466bf0782821baec45e774d88d92e93e6e82dd903cd",
   "studio/references.js": "6a80b5103179cc8b5183c5c84d3eb27ca66595326124622c7b3f2d3857d52748",
   "studio/remote-tasks.js": "871580466f1fdbe0b55d4931d9eacfc6812b088356b8454667a2acb700e34bc3",
   "studio/resolution-selectors.js": "3e582d6de724c2b479ebf5d31530fdecde63e8d778145e1074ec6fc2c25006a8",

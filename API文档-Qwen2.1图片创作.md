@@ -25,10 +25,33 @@
 
 外部图片调用必须携带 `Authorization: Bearer <API_KEY>`，Key 只能访问自己的任务、图片及参考图。管理员在本机工作台查看全部；图库 `key_id` 来源筛选仅对本机管理员有效，API 调用方始终限定为自身。账号登录与旧助手配置接口不在此次迁移范围内，`account_id` 普通账号筛选返回 422，`/qwen/health` 返回 `prompt_enhancement=false`。
 
-- `GET /v1/models`：查询实际模型 ID，当前为 `qwen-image-2.1-UC-Q6_K.gguf`。
+- `GET /v1/models`：查询图片和视频模型。Qwen 保持原有实际权重 ID（随节点配置变化），仍为列表第一项；新增视频模型 `minimax-h3`。
+- `GET /v1/models?type=image`：仅返回图片模型；`GET /v1/models?type=video`：仅返回视频模型。`/qwen/v1/models` 和旧 8192／8193 的模型列表也支持同样筛选；非法类型返回 422。
 - 请求也接受别名 `qwen-image-2.1` 和 `qwen-image-2.1-uncensored`。
 - `GET /api/image-studio/status`：查询模型状态。首次任务可能需要补齐模型和依赖，请预留时间。
 - 本机工作台无需手动填写自身 Key；外部调用使用分配的 Key。密钥管理接口仅限本机，8193 不开放管理页和接口文档。这里的接口不是平台云端计费生图接口。
+
+### 模型类型与调用协议
+
+列表维持 OpenAI 格式的 `object: "list"` 和 `data`，每项保留 `id`、`object`、`owned_by`，增加 `created: 0`（未声明发布日期）、`display_name` 和类型/能力字段：
+
+| 模型 | `type` | `metadata.protocol` | 生成入口 |
+| --- | --- | --- | --- |
+| Qwen Image 2.1（实际权重 ID） | `image` | `openai_images` | `POST /v1/images/generations` 或 `/v1/images/edits` |
+| MiniMax H3（`minimax-h3`） | `video` | `minimax_h3` | 主服务 `POST /api/generate` 或 `/api/generate-upload` |
+
+`metadata.input_modalities` 和 `output_modalities` 进一步区分输入输出：Qwen 输入文字/图片，输出图片；H3 输入文字/图片/视频/音频，输出视频/音频。H3 同时返回 `generation_endpoint`、`upload_endpoint`、`task_endpoint`、`download_endpoint` 及 `service: "main"`；这些路径均相对主 Web 服务，旧 Qwen 8192／8193 及 `/qwen` 路径仅用于图片兼容，视频仍连接主服务端口。
+
+调用方可以读取每项 `type` 分组，或直接用类型筛选接口。第三方软件若忽略扩展字段，需要其适配这些字段或筛选参数才能分别显示图片和视频模型；模型发现不会自动把 H3 转换为 OpenAI 图片或聊天协议。
+
+例如，只读取视频模型（实际地址使用工作台显示的主服务地址）：
+
+```bash
+curl "http://127.0.0.1:7860/v1/models?type=video" \
+  -H "Authorization: Bearer <API_KEY>"
+```
+
+列表与筛选使用同一套 API Key 鉴权；读取列表不启动 GPU、下载模型或提交生成任务。将返回的 `minimax-h3` 用于 H3 原生接口的 `model` 字段即可，图片接口会拒绝此视频模型。
 
 旧项目默认从同级 `qwen2.1/data/gallery.sqlite3` 只读导入一次，也可在设置页指定旧目录或数据库导入。重复导入不会覆盖当前项目之后的重置、停用或作品修改。数据位于当前 `outputs/image-studio/jobs.sqlite3`，密钥原文使用 Windows DPAPI 加密，查看时须使用原 Windows 账号；不会以明文写入配置。
 

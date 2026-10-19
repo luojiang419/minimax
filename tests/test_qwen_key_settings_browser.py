@@ -103,6 +103,9 @@ def test_qwen_key_settings():
             assert 'POST http://192.168.1.50:7861/api/generate' in copied
             assert 'GET http://192.168.1.50:7861/api/jobs/{job_id}/download' in copied
             assert 'Authorization: Bearer ' + tokens['old-encrypted'] in copied
+            assert 'GET http://192.168.1.50:7861/v1/models?type=video' in copied
+            assert 'GET http://192.168.1.50:8193/v1/models?type=image' in copied
+            assert 'minimax-h3（type=video）' in copied
             page.once('dialog', lambda dialog: dialog.dismiss())
             old_hash.get_by_role('button', name='重置', exact=True).click()
             assert ('rotate', 'old-hash') not in mutations

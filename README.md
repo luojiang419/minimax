@@ -28,6 +28,8 @@
 
 H3 视频使用主服务地址（默认 `http://127.0.0.1:7860`），提交 `/api/generate` 或 `/api/generate-upload`，查询 `/api/jobs/{job_id}`，下载 `/api/jobs/{job_id}/download`，取消 `DELETE /api/jobs/{job_id}`。第三方软件配置共用 Key 后，通过 `Authorization: Bearer <API_KEY>` 传入；传入无效、已重置、停用或删除的 Key 返回 401。旧 H3 工作台及算力节点不传 Key 时继续兼容原有调用，视频沿用原工作台的共享任务和作品访问方式。视频接口不是 OpenAI 图片接口，不使用 Qwen 的 8192／8193 兼容端口。
 
+`GET /v1/models` 返回 Qwen2.1 与 `minimax-h3`，分别标记 `type: "image"` 和 `type: "video"`，并提供输入/输出模态及调用协议。使用 `/v1/models?type=image` 或 `?type=video` 可分别读取，`/qwen/v1/models` 和旧图片端口也支持相同筛选。列表本身不启动生成或下载模型；详情见 [模型类型与调用协议](API文档-Qwen2.1图片创作.md#模型类型与调用协议)。
+
 兼容代码在现有 H3 0.33.4 核心上定向新增 Qwen 分支，保留原 H3 及 PyTorch 2.11。未使用图片功能的用户继续使用原稳定依赖清单；首次图片任务才从独立完整清单 `scripts/qwen21-dependencies.json` 补齐兼容代码与 GGUF。`scripts/qwen21-models.json` 描述约 15.9GB 的三份权重，缺失时从魔塔按需续传下载、校验 SHA-256；主模型采用分卷下载并校验合并，完整资源不重复下载。模型下载不占 GPU 锁，也不会因图片资源缺失而阻止原 H3 视频任务。
 
 Qwen Image 2.1 使用 **Qwen RESEARCH LICENSE**，仅限非商用研究和评估，商业使用需向上游另行取得许可；完整许可及声明见 `third_party/qwen-image21/`。蒙版编辑与透明背景分割已接入图片 API；图片创作页面可勾选“透明背景”，使用独立 BiRefNet CPU 模型处理，首次使用按固定哈希补齐到当前项目的模型目录。

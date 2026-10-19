@@ -18,9 +18,9 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -658,20 +658,47 @@ def install_routes(app, jobs):
         return {"deleted": True}
 
     @router.get("/v1/models")
-    def models(principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def models(
+        principal: QwenPrincipal = Depends(studio.keys.principal),
+        model_type: Literal['image', 'video'] | None = Query(default=None, alias='type'),
+    ):
+        items = [
+            {
+                "id": MODEL,
+                "object": "model",
+                "created": 0,
+                "owned_by": "local",
+                "type": "image",
+                "display_name": "Qwen Image 2.1",
+                "native_max_pixels": 2048 * 2048,
+                "metadata": {"native_max_pixels": 2048 * 2048, "reference_canvas": True,
+                             "mask_max_pixels": 1024 * 1024, "kv_cache": "cpu-lossless",
+                             "max_request_references": 20, "transparent_background": True,
+                             "input_modalities": ["text", "image"], "output_modalities": ["image"],
+                             "protocol": "openai_images"},
+            },
+            {
+                "id": "minimax-h3",
+                "object": "model",
+                "created": 0,
+                "owned_by": "local",
+                "type": "video",
+                "display_name": "MiniMax H3",
+                "metadata": {
+                    "input_modalities": ["text", "image", "video", "audio"],
+                    "output_modalities": ["video", "audio"],
+                    "protocol": "minimax_h3",
+                    "generation_endpoint": "/api/generate",
+                    "upload_endpoint": "/api/generate-upload",
+                    "task_endpoint": "/api/jobs/{job_id}",
+                    "download_endpoint": "/api/jobs/{job_id}/download",
+                    "service": "main",
+                },
+            },
+        ]
         return {
             "object": "list",
-            "data": [
-                {
-                    "id": MODEL,
-                    "object": "model",
-                    "owned_by": "local",
-                    "native_max_pixels": 2048 * 2048,
-                    "metadata": {"native_max_pixels": 2048 * 2048, "reference_canvas": True,
-                                 "mask_max_pixels": 1024 * 1024, "kv_cache": "cpu-lossless",
-                                 "max_request_references": 20, "transparent_background": True},
-                }
-            ],
+            "data": [item for item in items if model_type is None or item['type'] == model_type],
         }
 
     def result_url(request, item):

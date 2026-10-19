@@ -58,7 +58,7 @@ export function bindQwenKeySettings(root, {baseUrl, startService}) {
           const token = await secret(key);
           const url = access.client_url || `${new URL(baseUrl()).origin}/qwen`;
           const videoUrl = access.h3_url || new URL(baseUrl()).origin;
-          await copy(`名称：${key.name}\nAPI Key：${token}\n鉴权：Authorization: Bearer ${token}\nQwen 2.1 图片 API 地址：${url}\nOpenAI base_url：${url}/v1\n图片模型：qwen-image-2.1\nMiniMax H3 视频 API 地址：${videoUrl}\n视频提交：POST ${videoUrl}/api/generate\n视频上传提交：POST ${videoUrl}/api/generate-upload\n视频查询：GET ${videoUrl}/api/jobs/{job_id}\n视频下载：GET ${videoUrl}/api/jobs/{job_id}/download`);
+          await copy(`名称：${key.name}\nAPI Key：${token}\n鉴权：Authorization: Bearer ${token}\n全部模型：GET ${videoUrl}/v1/models\nQwen 2.1 图片 API 地址：${url}\nOpenAI base_url：${url}/v1\n图片模型列表：GET ${url}/v1/models?type=image\n图片模型：qwen-image-2.1（type=image）\nMiniMax H3 视频 API 地址：${videoUrl}\n视频模型列表：GET ${videoUrl}/v1/models?type=video\n视频模型：minimax-h3（type=video）\n视频提交：POST ${videoUrl}/api/generate\n视频上传提交：POST ${videoUrl}/api/generate-upload\n视频查询：GET ${videoUrl}/api/jobs/{job_id}\n视频下载：GET ${videoUrl}/api/jobs/{job_id}/download`);
         }));
       } else {
         const note = document.createElement('small'); note.textContent = '仅保存哈希，原 Key 仍可用'; cells[1].append(note);

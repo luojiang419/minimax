@@ -2,7 +2,9 @@
 
 import base64
 import io
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 import pytest
@@ -157,6 +159,98 @@ def test_image_waits_for_the_same_cross_process_gpu_lock(studio, tmp_path):
         assert studio.get("jobs", job["id"])["status"] == "queued"
         studio.comfy.ensure_running.assert_not_called()
     assert finished(studio, job["id"])["status"] == "completed"
+
+
+def video_manager(studio):
+    from app.jobs import JobManager
+    manager = JobManager.__new__(JobManager)
+    manager._lock = threading.Lock()
+    manager._jobs, manager._job_order, manager._prompt_ids = {}, {}, {}
+    manager._next_order = 0
+    manager._executor = ThreadPoolExecutor(max_workers=1)
+    manager._store, manager._library = Mock(), Mock()
+    manager._store.generation_tail_seconds.return_value = 0
+    manager._comfy = studio.comfy
+    return manager
+
+
+def test_current_image_batch_finishes_then_unloads_then_video_then_queued_image(studio, tmp_path, monkeypatch):
+    import app.jobs as jobs_module
+    from app import config
+    from app.gpu_scheduler import videos_pending
+    monkeypatch.setattr(config, 'OUTPUT_DIR', tmp_path)
+    monkeypatch.setattr(jobs_module, 'free_gpu_cache_after_task', lambda: False)
+    monkeypatch.setattr(jobs_module, 'promote_generated_video', lambda *args: tmp_path / 'video.mp4')
+    manager = video_manager(studio)
+    image_started, finish_image = threading.Event(), threading.Event()
+    video_started, finish_video = threading.Event(), threading.Event()
+    events = []
+    def image(graph, job):
+        events.append('image')
+        if len(events) == 1:
+            image_started.set()
+            assert finish_image.wait(5)
+        return png()
+    def video(prompt, **kwargs):
+        events.append('video')
+        kwargs['on_submitted']('video-prompt')
+        video_started.set()
+        assert finish_video.wait(5)
+        return tmp_path / 'video.mp4'
+    studio.execute.side_effect = image
+    studio.comfy.run_prompt.side_effect = video
+    studio.comfy.release_image_cache_for_video.side_effect = lambda: events.append('unload')
+    try:
+        first = studio.create(ImageRequest(prompt='当前图片批次', size='512x512', n=2))
+        assert image_started.wait(5)
+        next_image = studio.create(ImageRequest(prompt='视频后生图', size='512x512'))
+        job = manager.create({'prompt': 'Lake', 'resolution': '0.2MP 16:9 - 608x352', 'duration': 2})
+        assert videos_pending(tmp_path)
+        assert not video_started.is_set()
+        studio.comfy.release_image_cache_for_video.assert_not_called()
+        finish_image.set()
+        assert video_started.wait(5)
+        assert finished(studio, first['id'])['status'] == 'completed'
+        assert events == ['image', 'image', 'unload', 'video']
+        assert studio.get('jobs', next_image['id'])['status'] == 'queued'
+        finish_video.set()
+        manager._executor.shutdown(wait=True)
+        assert manager.get(job.id).status == 'done'
+        assert finished(studio, next_image['id'])['status'] == 'completed'
+        assert events == ['image', 'image', 'unload', 'video', 'image']
+        assert not videos_pending(tmp_path)
+        studio.comfy.free_memory.assert_not_called()
+    finally:
+        finish_image.set()
+        finish_video.set()
+        manager._executor.shutdown(wait=True)
+
+
+def test_consecutive_image_tasks_do_not_release_models(studio):
+    for _ in range(2):
+        assert finished(studio, studio.create(ImageRequest(prompt='连续生图', size='512x512'))['id'])['status'] == 'completed'
+    studio.comfy.free_memory.assert_not_called()
+    studio.comfy.release_cache_between_jobs.assert_not_called()
+    studio.comfy.release_image_cache_for_video.assert_not_called()
+
+
+def test_queued_video_cancellation_and_submit_failure_do_not_block_images(studio, tmp_path, monkeypatch):
+    from app import config
+    from app.gpu_scheduler import videos_pending
+    monkeypatch.setattr(config, 'OUTPUT_DIR', tmp_path)
+    manager = video_manager(studio)
+    manager._executor.shutdown(wait=True)
+    manager._executor = Mock()
+    request = {'prompt': 'Lake', 'resolution': '0.2MP 16:9 - 608x352', 'duration': 2}
+    job = manager.create(request)
+    assert videos_pending(tmp_path)
+    manager.cancel(job.id)
+    assert not videos_pending(tmp_path)
+    manager._executor.submit.side_effect = RuntimeError('executor stopped')
+    with pytest.raises(RuntimeError, match='executor stopped'):
+        manager.create(request)
+    assert not videos_pending(tmp_path)
+    assert finished(studio, studio.create(ImageRequest(prompt='取消后可生图', size='512x512'))['id'])['status'] == 'completed'
 
 
 def test_reference_edit_uses_the_prepared_canvas_and_qwen_latent(studio):

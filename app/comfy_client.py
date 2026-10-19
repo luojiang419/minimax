@@ -66,6 +66,9 @@ class ComfyClient:
         self._node_info_loaded_at = 0.0
         self._dependency_lock = Lock()
         self._dependencies_prepared = False
+        self._image_model_lock = Lock()
+        self._image_models_signature = None
+        self._image_backend_signature = None
         self._dependency_future: Future | None = None
         self._startup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="comfy-start")
         self._startup_future: Future | None = None
@@ -186,9 +189,46 @@ class ComfyClient:
         if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
             return
         from .qwen_dependencies import prepare_qwen_models
-        prepare_qwen_models(ROOT_DIR, COMFY_DIR, emit)
-        with self._node_info_lock:
-            self._node_info_cache = None
+        with self._image_model_lock:
+            signature = self._image_dependency_signature(models=True)
+            if signature == self._image_models_signature:
+                return
+            self._image_models_signature = None
+            prepare_qwen_models(ROOT_DIR, COMFY_DIR, emit)
+            self._image_models_signature = self._image_dependency_signature(models=True)
+            with self._node_info_lock:
+                self._node_info_cache = None
+
+    def _image_dependency_signature(self, *, models=False):
+        """成功校验后仅检查文件属性，避免每次生图重复哈希数 GB 权重与依赖。"""
+        from .h3_dependencies import load_manifest
+        from .qwen_dependencies import load_models
+
+        if models:
+            manifest = load_models(ROOT_DIR)
+            paths = [ROOT_DIR / "scripts/qwen21-models.json"]
+            paths.extend(COMFY_DIR / "models" / name for name in manifest["models"])
+        else:
+            manifest = load_manifest(ROOT_DIR, "scripts/qwen21-dependencies.json")
+            paths = [ROOT_DIR / "scripts/qwen21-dependencies.json",
+                     RUNTIME_DIR / "qwen-compat-active.json", COMFY_DIR / "comfyui_version.py"]
+            paths.extend(COMFY_DIR / name for name in manifest.get("nodes", {}).get("files", {}))
+            overlay = RUNTIME_DIR / "h3-python" / manifest["version"]
+            paths.append(overlay / "ready.json")
+            for name in manifest.get("backend", {}).get("files", {}):
+                if name.startswith("comfy/"):
+                    paths.append(COMFY_DIR / name.removeprefix("comfy/"))
+                elif name.startswith("python/"):
+                    paths.append(overlay / name.removeprefix("python/"))
+        result = []
+        for path in paths:
+            try:
+                stat = path.stat()
+                state = (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino)
+            except FileNotFoundError:
+                state = None
+            result.append((str(path), state))
+        return result
 
     def prepare_image_backend(self, emit=lambda *_: None) -> None:
         """首次图片任务安装定向兼容包；此前视频仍使用原来的 H3 稳定依赖。"""
@@ -197,6 +237,10 @@ class ComfyClient:
         from .h3_dependencies import load_manifest, prepare_h3_dependencies
         manifest_name = "scripts/qwen21-dependencies.json"
         with self._lock, self._dependency_lock:
+            signature = self._image_dependency_signature()
+            if signature == self._image_backend_signature:
+                return
+            self._image_backend_signature = None
             def before_install():
                 if not _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
                     return
@@ -211,6 +255,7 @@ class ComfyClient:
             temporary.write_text(json.dumps({"version": load_manifest(ROOT_DIR, manifest_name)["version"]}), encoding="utf-8")
             temporary.replace(marker)
             self._dependencies_prepared = True
+            self._image_backend_signature = self._image_dependency_signature()
             with self._node_info_lock:
                 self._node_info_cache = None
 
@@ -597,6 +642,17 @@ class ComfyClient:
         self._process = None
         self._node_info_cache = None
         logging.info("Stopped project local ComfyUI on port %s", COMFY_PORT)
+
+    def release_image_cache_for_video(self) -> None:
+        """清空执行器持有的 CPU 权重引用，并确认显存释放后才进入视频。"""
+        queue = self._get_json("/queue", timeout=5)
+        if queue.get("queue_running") or queue.get("queue_pending"):
+            raise ComfyError("ComfyUI 尚有任务，不能释放图片模型")
+        self.free_memory()
+        # /free 只设置标记；第一张维护图确保后端经过处理该标记的循环边界。
+        # 第二张维护图在执行器 reset 后收集剩余引用，兼容 RAM/LRU 缓存。
+        self.release_cache_between_jobs()
+        self.release_cache_between_jobs()
 
     def release_cache_between_jobs(self) -> dict:
         """等待清理图真正执行完成，避免 /free 标记与下一条任务的竞态。"""

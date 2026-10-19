@@ -38,6 +38,7 @@ from .h3_workflow import (
     sanitize_request,
 )
 from .job_store import JobStore
+from .gpu_scheduler import finish_video, release_image_models, reserve_video
 from .library import WorkItem, WorkLibrary
 from .video_names import promote_generated_video
 
@@ -167,12 +168,20 @@ class JobManager:
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
         )
+        from .config import OUTPUT_DIR
         self._store.save(asdict(job))
         with self._lock:
+            reserve_video(OUTPUT_DIR, job.id)
             self._job_order[job.id] = self._next_order
             self._next_order += 1
             self._jobs[job.id] = job
-        self._executor.submit(self._run, job.id, prompt, req)
+        try:
+            future = self._executor.submit(self._run, job.id, prompt, req)
+            future.add_done_callback(lambda _: finish_video(OUTPUT_DIR, job.id))
+        except RuntimeError as exc:
+            finish_video(OUTPUT_DIR, job.id)
+            self._update(job.id, status="error", message="提交视频任务失败", error=str(exc))
+            raise
         return job
 
     def get(self, job_id: str) -> Job | None:
@@ -206,6 +215,8 @@ class JobManager:
             stored = self._store.get(job_id)
             return _job_from_record(stored) if stored else None
         self._store.save(record)
+        from .config import OUTPUT_DIR
+        finish_video(OUTPUT_DIR, job_id)
         if prompt_id:
             try:
                 self._comfy.cancel_prompt(prompt_id)
@@ -463,6 +474,8 @@ class JobManager:
                 self._run_locked(job_id, prompt, req)
         except Exception as exc:
             self._update(job_id, status='error', message='等待GPU执行失败', error=str(exc))
+        finally:
+            finish_video(OUTPUT_DIR, job_id)
 
     def _run_locked(self, job_id: str, prompt: dict, req: H3Request) -> None:
         if self._is_canceled(job_id):
@@ -474,6 +487,8 @@ class JobManager:
             started_at=time(),
         )
         try:
+            from .config import OUTPUT_DIR
+            release_image_models(OUTPUT_DIR, self._comfy)
             if req.mode == "references" and req.reference_model == "ref2va":
                 model_path = COMFY_DIR / "models/diffusion_models" / REFERENCE_DIFFUSION_MODEL
                 if not model_path.is_file():

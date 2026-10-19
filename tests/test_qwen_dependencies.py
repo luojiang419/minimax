@@ -88,6 +88,58 @@ def test_failed_optional_compatibility_install_does_not_disable_prepared_h3(tmp_
         client._startup_executor.shutdown()
 
 
+def test_client_reuses_verified_models_and_rechecks_changed_or_missing_weights(local, monkeypatch):
+    import app.comfy_client as client_module
+    root, comfy, data, fetch = local
+    monkeypatch.setattr(client_module, 'ROOT_DIR', root)
+    monkeypatch.setattr(client_module, 'COMFY_DIR', comfy)
+    client = ComfyClient()
+    try:
+        with patch.object(module, 'prepare_qwen_models', wraps=module.prepare_qwen_models) as prepare:
+            client.prepare_image_models()
+            client.prepare_image_models()
+            assert prepare.call_count == 1
+            target = comfy / 'models/diffusion_models/qwen.gguf'
+            target.write_bytes(b'corrupt')
+            client.prepare_image_models()
+            assert target.read_bytes() == data
+            target.unlink()
+            client.prepare_image_models()
+            assert target.read_bytes() == data
+            assert prepare.call_count == fetch.call_count == 3
+    finally:
+        client._startup_executor.shutdown()
+
+
+def test_image_backend_prepared_once_and_repaired_when_files_change(tmp_path, monkeypatch):
+    import app.comfy_client as client_module
+    root = tmp_path
+    scripts = root / 'scripts'
+    scripts.mkdir()
+    manifest = {'version': 'test', 'nodes': {'files': {'custom_nodes/example.py': 'hash'}}}
+    (scripts / 'qwen21-dependencies.json').write_text(json.dumps(manifest))
+    comfy = root / 'vendor/ComfyUI'
+    node = comfy / 'custom_nodes/example.py'
+    node.parent.mkdir(parents=True)
+    def install(*args):
+        node.write_text('verified')
+    monkeypatch.setattr(client_module, 'ROOT_DIR', root)
+    monkeypatch.setattr(client_module, 'COMFY_DIR', comfy)
+    monkeypatch.setattr(client_module, 'RUNTIME_DIR', root / 'outputs/runtime')
+    client = ComfyClient()
+    try:
+        with patch('app.h3_dependencies.prepare_h3_dependencies', side_effect=install) as prepare:
+            client.prepare_image_backend()
+            client.prepare_image_backend()
+            assert prepare.call_count == 1
+            node.write_text('broken')
+            client.prepare_image_backend()
+            assert prepare.call_count == 2
+            assert node.read_text() == 'verified'
+    finally:
+        client._startup_executor.shutdown()
+
+
 def test_unsafe_model_path_is_rejected_before_download(local):
     root, comfy, _, fetch = local
     manifest = root / "scripts/qwen21-models.json"

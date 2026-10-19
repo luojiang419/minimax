@@ -28,7 +28,7 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from .comfy_client import ComfyError
 from .config import OUTPUT_DIR, ROOT_DIR, WEB_DIR
-from .process_lock import InterProcessLock
+from .gpu_scheduler import image_gpu_slot, mark_image_models
 from .image_processing import apply_mask, pack_references, validate_mask
 from .image_prompt_optimizer import available as image_optimizer_available
 from .image_prompt_optimizer import optimize_image_prompt
@@ -328,7 +328,11 @@ class ImageStudio:
                 prepare_model(emit)
             job.update(phase="queued", message="等待共用 GPU 队列")
             self.save("jobs", job)
-            with InterProcessLock(OUTPUT_DIR / "runtime/clone-gpu.lock", 6 * 3600):
+            def waiting_for_video():
+                job.update(phase="queued", message="等待视频任务完成后继续图片生成")
+                self.save("jobs", job)
+
+            with image_gpu_slot(OUTPUT_DIR, waiting_for_video):
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
                 if prepare_backend:
                     prepare_backend(emit)
@@ -336,6 +340,7 @@ class ImageStudio:
                 state = self.status()
                 if not state["ready"]:
                     raise RuntimeError(state["message"])
+                mark_image_models(OUTPUT_DIR)
                 job.update(
                     status="running",
                     phase="preparing",

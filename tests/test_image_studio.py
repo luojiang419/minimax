@@ -31,6 +31,21 @@ def png(size=(128, 96)):
     return output.getvalue()
 
 
+def test_image_page_relative_assets_are_served_without_starting_gpu(studio, monkeypatch):
+    monkeypatch.setenv('MINIMAX_IMAGE_STUDIO_DIR', str(studio.directory))
+    monkeypatch.setattr(module, 'ImageStudio', lambda _comfy: studio)
+    app = FastAPI()
+    module.install_routes(app, Mock())
+    with TestClient(app) as client:
+        assert client.get('/image-studio/').status_code == 200
+        for name, content_type in [('styles.css','text/css'), ('app.js','javascript'), ('viewport.js','javascript')]:
+            response = client.get('/image-studio/' + name)
+            assert response.status_code == 200, name
+            assert content_type in response.headers['content-type']
+        assert client.get('/image-studio/../../config/control-panel-settings.json').status_code == 404
+    studio.execute.assert_not_called()
+
+
 @pytest.fixture
 def studio(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "OUTPUT_DIR", tmp_path)

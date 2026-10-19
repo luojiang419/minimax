@@ -1,4 +1,5 @@
 // 正式浏览器适配层。页面与业务来自 desktop-workbench/src，不模拟生成结果。
+import {browserServiceStatus, openServiceLog} from './browser-service.js';
 const origin = location.origin;
 const root = document.querySelector('#minimax-plan');
 const query = selector => root.querySelector(selector);
@@ -55,7 +56,12 @@ async function upscale(filename) {
   }
 }
 async function invoke(name,args={}) {
-  if (name === 'service_status') return {running:true,web_url:origin,message:'已连接当前 Web 服务',managed:false};
+  if (name === 'service_status') return browserServiceStatus();
+  if (name === 'start_service') {
+    const status = await browserServiceStatus(true);
+    if (!status.running) throw new Error('当前服务未连接，请在主机启动工作台，并检查手机与主机的网络连接后重试');
+    return {ok:true,status,message:'已重新连接当前服务'};
+  }
   if (name === 'get_panel_settings') return settings();
   if (name === 'set_generation_engine') {
     if (args.engine !== 'local') throw new Error('浏览器使用当前服务的生成引擎；外部节点及云端账号请在桌面软件配置');
@@ -98,7 +104,7 @@ async function invoke(name,args={}) {
   if (name === 'open_work_video_path') { window.open(fileUrl(args.sourceFilename),'_blank','noopener'); return; }
   if (name === 'open_workbench') { openPage('workbench'); return; }
   if (name === 'open_generated_directory' || name === 'open_data_directory') { openPage('works'); return; }
-  if (name === 'open_service_log') { window.open((boot.managementPath || '/api/workbench')+'/log','_blank','noopener'); return; }
+  if (name === 'open_service_log') return openServiceLog((boot.managementPath || '/api/workbench')+'/log');
   if (name === 'open_canvas') { window.open('/docs','_blank','noopener'); return; }
   if (name === 'copyable_addresses') return [origin];
   if (name === 'free_backend_cache') return request('/api/comfy/free',{method:'POST',body:'{}'});
@@ -122,6 +128,8 @@ window.__TAURI__ = {
 };
 
 function browserControls() {
+  const reconnect = query('.start-service');
+  if (reconnect && !reconnect.disabled) reconnect.textContent = '重新连接';
   // 浏览器使用同一个后端与桌面界面，隐藏系统窗口/进程/安装器专有操作。
   for (const selector of ['.stop-service','.restart-service']) {
     root.querySelectorAll(selector).forEach(element => {element.disabled=true;element.title='服务进程由服务器进程管理器托管';});

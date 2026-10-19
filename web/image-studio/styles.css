@@ -23,6 +23,7 @@ html, body { margin: 0; width: 100%; height: 100%; }
 body { background: var(--bg); color: var(--text); font-size: 12px; overflow: hidden; }
 button, input, textarea, select { font: inherit; }
 button, a.button, .video-link { cursor: pointer; }
+button,a.button { touch-action:manipulation; }
 button, a.button, input, textarea, select { border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--field); }
 button, a.button { min-height: 32px; padding: 0 12px; transition: background .15s, border-color .15s; }
 button:hover, a.button:hover { background: var(--raised); border-color: color-mix(in srgb, var(--text) 18%, transparent); }
@@ -253,3 +254,50 @@ body.viewer-open { overflow: hidden; }
 .image-pipeline { display:flex; flex-wrap:wrap; gap:8px 16px; margin-bottom:9px; color:var(--muted); font-size:10px; }
 .image-pipeline .is-active { color:var(--green); font-weight:600; }
 .image-pipeline .done { color:var(--text); }
+.image-connection-dialog { width:min(440px,calc(100vw - 24px)); max-height:calc(var(--app-height,100dvh) - 24px); overflow:auto; padding:18px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--text); }
+.image-connection-dialog p { margin:12px 0; line-height:1.7; color:var(--muted); }
+.image-connection-dialog label { display:grid; gap:8px; }
+.image-connection-dialog form > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
+
+/* 手机竖屏和横屏采用单列，不把三块工作区挤在键盘上方。 */
+@media (max-width:680px), (max-width:1000px) and (max-height:500px) {
+  html,body { height:auto; min-height:100%; }
+  body { overflow:auto; }
+  .studio { height:auto; min-height:var(--app-height,100dvh); display:block; padding:0 12px max(16px,env(safe-area-inset-bottom,0px)); }
+  .page-head { min-height:60px; flex-wrap:wrap; gap:8px; padding:10px 0; }
+  .header-actions { margin-left:auto; max-width:100%; flex-wrap:wrap; justify-content:flex-end; }
+  .page-heading p,.heading-divider,.preview-subtitle { display:none; }
+  .workspace { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .workspace > * { min-width:0; }
+  .composer { display:block; }
+  .composer-head { min-height:52px; height:auto; }
+  .composer-head-actions .model-badge { display:none; }
+  .composer-scroll { overflow:visible; }
+  .composer-bottom { position:sticky; bottom:0; z-index:4; background:var(--panel); }
+  #referenceArea { flex:none; min-height:0; }
+  .references { flex:none; grid-auto-rows:80px; grid-template-rows:repeat(var(--reference-rows,1),80px); }
+  .output-column { grid-template-rows:minmax(340px,60dvh) 170px; }
+  .preview-panel { grid-template-rows:52px minmax(0,1fr) auto; }
+  .preview-footer { flex-wrap:wrap; padding:10px 0; gap:8px; }
+  .image-meta { flex-basis:100%; }
+  .preview-actions { width:100%; flex-wrap:wrap; }
+  .preview-actions button,.preview-actions a { flex:1 1 auto; }
+  .preview-stage:not(.is-zoomed) { touch-action:pan-y; }
+  .preview-stage.is-zoomed { touch-action:none; }
+  input,select,textarea { font-size:16px; }
+  textarea,.composer-bottom textarea { min-height:120px; }
+  button,a.button,input:not([type=checkbox]):not([type=range]),select { min-height:44px; }
+  #refresh { min-width:44px; }
+  .ref button { min-height:32px; width:32px; top:0; right:0; }
+  .selection-toolbar { flex-wrap:wrap; }
+  .viewer-toolbar { padding:8px; gap:6px; flex-wrap:wrap; }
+  .viewer-title { flex-basis:100%; }
+  .viewer-tools { gap:4px; }
+  .viewer-toolbar button { min-width:40px; min-height:44px; padding:0 6px; }
+  #closeDialog { margin-left:0; }
+  #viewerPosition,#viewerScale { min-width:32px; font-size:10px; }
+  .image-dialog { height:var(--app-height,100dvh); }
+  .prompt-dialog { max-height:calc(var(--app-height,100dvh) - 20px); }
+  .viewer-hint { padding:8px; font-size:0; }
+  .viewer-hint::after { content:"双指缩放 · 放大后单指拖动 · 左右滑动切换 · 点击 × 返回"; font-size:11px; }
+}

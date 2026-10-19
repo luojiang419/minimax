@@ -24,6 +24,24 @@ export class ImageViewer {
     $('previousImage').onclick = () => this.move(-1);
     $('nextImage').onclick = () => this.move(1);
     $('closeDialog').onclick = () => this.close();
+    // 部分移动浏览器在滑动/缩放后会吞掉紧接着的兼容 click。
+    // 明确处理工具栏的轻触，并取消重复的合成 click；键盘和鼠标保持原路径。
+    for (const button of this.dialog.querySelectorAll('.viewer-toolbar button')) {
+      let start;
+      button.addEventListener('touchstart', event => {
+        start = event.touches.length === 1 ? {x:event.touches[0].clientX,y:event.touches[0].clientY} : null;
+      }, {passive:true});
+      button.addEventListener('touchcancel', () => { start = null; }, {passive:true});
+      button.addEventListener('touchend', event => {
+        const point = event.changedTouches[0], rect = button.getBoundingClientRect();
+        if (start && point && !event.touches.length && Math.hypot(point.clientX-start.x,point.clientY-start.y) < 12
+          && point.clientX >= rect.left && point.clientX <= rect.right && point.clientY >= rect.top && point.clientY <= rect.bottom) {
+          event.preventDefault();
+          button.click();
+        }
+        start = null;
+      }, {passive:false});
+    }
     this.dialog.addEventListener('cancel', event => { event.preventDefault(); this.close(); });
     document.addEventListener('keydown', event => {
       if (this.closing || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
@@ -92,16 +110,33 @@ export class ImageViewer {
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
       this.zoom(surface, Math.exp(-Math.max(-500, Math.min(500, delta)) * .002), {x:event.clientX, y:event.clientY});
     }, {passive:false});
-    let drag = null, suppressClick = false;
+    let drag = null, suppressClick = false, pinchDistance = 0;
+    const touches = new Map();
     const end = event => {
       if (!drag || event && drag.id !== event.pointerId) return;
+      if (event?.type === 'pointerup' && drag.touch && surface === this.surfaces[1] && surface.view.scale <= 1.001) {
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) this.move(dx < 0 ? 1 : -1);
+      }
       const {id} = drag;
       drag = null;
       stage.classList.remove('is-dragging');
       if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
     };
-    surface.cancelDrag = () => end();
+    surface.cancelDrag = () => { end(); touches.clear(); pinchDistance = 0; };
     stage.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' && this.selected() && !this.closing && !event.target.closest('button')) {
+        // 适应窗口的页内预览保留原生纵向滚动；全屏内支持双指缩放。
+        if (surface === this.surfaces[0] && surface.view.scale <= 1.001) return;
+        touches.set(event.pointerId, {x:event.clientX,y:event.clientY});
+        if (touches.size > 1) {
+          event.preventDefault(); drag = null; stage.classList.remove('is-dragging'); suppressClick = true;
+          const [a,b] = [...touches.values()];
+          pinchDistance = Math.hypot(a.x-b.x,a.y-b.y);
+          stage.setPointerCapture(event.pointerId);
+          return;
+        }
+      }
       if (![0, 1].includes(event.button) || !event.isPrimary || !this.selected() || this.closing || event.target.closest('button')) return;
       // 阻止中键自动滚屏及鼠标原生拖动，平移由指针捕获持续处理。
       event.preventDefault();
@@ -112,10 +147,21 @@ export class ImageViewer {
       stage.classList.add('is-dragging');
       this.apply(surface);
       drag = {id:event.pointerId, buttons:event.button === 1 ? 4 : 1,
+        touch:event.pointerType === 'touch',
         x:event.clientX, y:event.clientY, originX:surface.view.x, originY:surface.view.y};
       stage.setPointerCapture(event.pointerId);
     });
     stage.addEventListener('pointermove', event => {
+      if (touches.has(event.pointerId)) {
+        touches.set(event.pointerId, {x:event.clientX,y:event.clientY});
+        if (touches.size > 1) {
+          const [a,b] = [...touches.values()];
+          const distance = Math.hypot(a.x-b.x,a.y-b.y);
+          if (pinchDistance > 0) this.zoom(surface, distance/pinchDistance, {x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+          pinchDistance = distance;
+          return;
+        }
+      }
       if (!drag || drag.id !== event.pointerId) return;
       if (!(event.buttons & drag.buttons)) { end(event); return; }
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
@@ -123,9 +169,10 @@ export class ImageViewer {
       surface.view.x = drag.originX + dx; surface.view.y = drag.originY + dy;
       this.apply(surface);
     });
-    stage.addEventListener('pointerup', end);
-    stage.addEventListener('pointercancel', end);
-    stage.addEventListener('lostpointercapture', end);
+    const release = event => { touches.delete(event.pointerId); if (touches.size < 2) pinchDistance = 0; end(event); };
+    stage.addEventListener('pointerup', release);
+    stage.addEventListener('pointercancel', release);
+    stage.addEventListener('lostpointercapture', release);
     window.addEventListener('blur', surface.cancelDrag);
     stage.addEventListener('mousedown', event => {
       if (event.button === 1 && this.selected() && !event.target.closest('button')) event.preventDefault();

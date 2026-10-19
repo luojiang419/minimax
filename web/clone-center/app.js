@@ -21,7 +21,7 @@ const isEmbedded = window.self !== window.top;
 document.documentElement?.classList.toggle("is-embedded", isEmbedded);
 
 function isCloneMobileLayout() {
-  return window.matchMedia?.("(max-width: 700px)").matches ?? false;
+  return window.matchMedia?.("(max-width:700px), (max-width:1000px) and (max-height:500px)").matches ?? false;
 }
 
 function setCloneMobileView(view, scroll = true) {

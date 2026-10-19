@@ -20,8 +20,9 @@ from contextlib import closing
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 from websockets.exceptions import ConnectionClosed, WebSocketException
@@ -608,51 +609,61 @@ def install_routes(app, jobs):
             studio.keys.migration_error = str(exc)
             logger.error('旧 Qwen 密钥迁移未完成：%s', exc)
     router = APIRouter()
+    from .image_browser_session import ImageBrowserSession
+    browser_session = ImageBrowserSession(studio.keys)
+
+    @router.post('/api/image-studio/session')
+    def login(request: Request, response: Response):
+        return browser_session.login(request, response)
+
+    @router.delete('/api/image-studio/session')
+    def logout(request: Request, response: Response):
+        return browser_session.logout(request, response)
 
     @router.get("/image-studio/")
     def page():
         return FileResponse(WEB_DIR / "image-studio/index.html")
 
     @router.get("/api/image-studio/status")
-    def status(principal: QwenPrincipal = Depends(studio.keys.principal)):
-        return studio.status()
+    def status(principal: QwenPrincipal = Depends(browser_session.principal)):
+        return {**studio.status(), 'browser_authenticated': principal.role == 'api'}
 
     @router.post("/api/image-studio/jobs", status_code=202)
-    def create(request: ImageRequest, principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def create(request: ImageRequest, principal: QwenPrincipal = Depends(browser_session.principal)):
         return studio.create(request, principal)
 
     @router.get("/api/image-studio/jobs")
-    def list_jobs(principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def list_jobs(principal: QwenPrincipal = Depends(browser_session.principal)):
         return {"jobs": studio.list('jobs', key_id=principal.id if principal.role == 'api' else None)}
 
     @router.get("/api/image-studio/jobs/{job_id}")
-    def get_job(job_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def get_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
         item = studio.get("jobs", job_id)
         assert_visible(item, principal)
         return item
 
     @router.get("/api/image-studio/jobs/{job_id}/references/{index}")
-    def reference(job_id: str, index: int, principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def reference(job_id: str, index: int, principal: QwenPrincipal = Depends(browser_session.principal)):
         assert_visible(studio.get('jobs', job_id), principal)
         return FileResponse(studio.reference_path(job_id, index), media_type="image/png")
 
     @router.get("/api/image-studio/images")
-    def images(principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def images(principal: QwenPrincipal = Depends(browser_session.principal)):
         return {"images": studio.list('images', key_id=principal.id if principal.role == 'api' else None)}
 
     @router.get("/api/image-studio/images/{image_id}")
-    def image(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def image(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
         item = studio.get("images", image_id)
         assert_visible(item, principal)
         return item
 
     @router.get("/api/image-studio/images/{image_id}/file")
-    def file(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def file(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
         assert_visible(studio.get('images', image_id), principal)
         return FileResponse(studio.image_path(image_id), media_type="image/png")
 
     @router.delete("/api/image-studio/images/{image_id}")
-    def delete_image(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+    def delete_image(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
         assert_visible(studio.get('images', image_id), principal)
         studio.delete_image(image_id)
         return {"deleted": True}
@@ -786,6 +797,8 @@ def install_routes(app, jobs):
         return await openai_result(payload, request)
 
     app.include_router(router)
+    # /image-studio/ 的相对 CSS/JS URL 必须由同一路径提供。
+    app.mount('/image-studio', StaticFiles(directory=str(WEB_DIR / 'image-studio')), name='image-studio-assets')
     from .qwen_api import install_qwen_api
     install_qwen_api(app, studio, ImageRequest, generate, edit, models)
     return studio

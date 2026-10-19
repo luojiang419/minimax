@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    'mobile.css', 'viewport.js',
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
     'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
@@ -22,7 +23,7 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     data = {source / folder / name: (source / name).read_bytes()
             for folder in ('clone-center', 'image-studio')
-            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js')}
+            for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js', 'viewport.js')}
     data[source / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
     data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
     return data
@@ -41,6 +42,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
                  'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js'):
         data[web / name] = (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
+        data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'submission-queue.js'] = (source / 'submission-queue.js').read_text(encoding='utf-8').encode('utf-8')
         data[web / name / 'cloud-error-zh.js'] = (source / 'cloud-error-zh.js').read_text(encoding='utf-8').encode('utf-8')

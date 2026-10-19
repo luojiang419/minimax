@@ -4,6 +4,7 @@ import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
 import {requestGenerationService} from '../generation-service.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
+import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
 
 const $ = id => document.getElementById(id);
@@ -19,11 +20,15 @@ let draftResolution;
 let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost') ? location.origin : 'http://127.0.0.1:7860';
 const initialApi = new URLSearchParams(location.search).get('apiBase');
 if(initialApi&&/^https?:\/\//.test(initialApi))API=initialApi.replace(/\/$/,'');
+const imageConnection = new ImageConnection({base:()=>API,connected:()=>Promise.all([refresh(),checkBackend()])});
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 async function api(path, options={}) {
   const response = await fetch(API + path, options);
   const data = await response.json().catch(()=>({}));
-  if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
+  if(!response.ok) {
+    if(response.status===401) imageConnection.required();
+    throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||`请求失败 ${response.status}`));
+  }
   return data;
 }
 function saveDraft() { const draft=Object.fromEntries(['prompt','size','resolution','steps','count','seed'].map(key=>[key,$(key).value])); try{localStorage.setItem(draftKey,JSON.stringify({...draft,transparent:$('transparent').checked,currentJob:state.currentJob}));}catch{} }
@@ -256,7 +261,7 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;}
 }
-async function checkBackend() { try{const status=await api('/api/image-studio/status');$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('optimizerHint').textContent=status.prompt_optimizer_available===false?'请先在设置 → AI 助手配置助手，提交后自动优化需求':'提交后由 AI 助手按 Qwen2.1 官方规范优化需求';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent='服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
+async function checkBackend() { try{const status=await api('/api/image-studio/status');imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('optimizerHint').textContent=status.prompt_optimizer_available===false?'请先在设置 → AI 助手配置助手，提交后自动优化需求':'提交后由 AI 助手按 Qwen2.1 官方规范优化需求';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
@@ -384,6 +389,6 @@ if(editImageId && initialEditRevision === editorRevision){
     const url=new URL(location.href);url.searchParams.delete('edit_image');history.replaceState(null,'',url);
   }catch(error){notice(`作品回填失败：${error.message}`,true);}
 }
-setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent='连接中断';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');});},2500);
+setInterval(()=>{if(!document.hidden)refresh().catch(error=>{state.connectionFailed=true;$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'连接中断';$('backendInfo').title=error.message;$('backendDot').classList.remove('ready');});},2500);
 
 setInterval(()=>{if(!document.hidden&&state.progressVisible){const job=state.jobs.find(item=>item.id===state.currentJob);if(job)renderElapsed(job);}},1000);

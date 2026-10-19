@@ -99,13 +99,8 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
             from .public_settings import is_owner
             if not is_owner(request, root):
                 raise HTTPException(401, '请先使用实例管理码解锁设置')
-        paths = [path for path in config.LOG_DIR.glob('*.log') if path.is_file()]
-        if not paths:
-            return '暂无服务日志'
-        path = max(paths,key=lambda item:item.stat().st_mtime)
-        with path.open('rb') as stream:
-            stream.seek(max(0,path.stat().st_size-128*1024))
-            return stream.read().decode('utf-8',errors='replace')
+        from .service_log import service_log
+        return service_log(config.LOG_DIR)
 
     @router.post('/api/workbench/clone/{task_id}/comparison')
     def comparison(task_id: str, args: dict):

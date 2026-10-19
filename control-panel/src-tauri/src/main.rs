@@ -99,7 +99,6 @@ struct PanelSettings {
     default_steps: u32,
     preflight_enabled: bool,
     free_gpu_cache_after_task: bool,
-    prestart_comfyui: bool,
     f11_fullscreen_enabled: bool,
     reduce_motion: bool,
     nsfw_enabled: bool,
@@ -117,7 +116,6 @@ impl Default for PanelSettings {
             default_steps: 12,
             preflight_enabled: true,
             free_gpu_cache_after_task: false,
-            prestart_comfyui: true,
             f11_fullscreen_enabled: true,
             reduce_motion: false,
             nsfw_enabled: false,
@@ -216,11 +214,7 @@ fn start_service_blocking(state: &ServiceState) -> Result<CommandResult, String>
     drop(service);
 
     wait_for_web_ready(Duration::from_secs(30))?;
-    let backend = post_json("/api/comfy/start", "{}")?;
-    let backend_message = backend
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or("ComfyUI 已启动并就绪");
+    let backend_message = "ComfyUI 将在首次生成时按需启动";
 
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
@@ -1545,7 +1539,7 @@ mod tests {
         assert_eq!(settings.default_steps, 12);
         assert!(settings.preflight_enabled);
         assert!(!settings.free_gpu_cache_after_task);
-        assert!(settings.prestart_comfyui);
+        assert!(serde_json::to_value(&settings).unwrap().get("prestart_comfyui").is_none());
         assert!(settings.f11_fullscreen_enabled);
         assert!(!settings.reduce_motion);
         assert!(!settings.nsfw_enabled);

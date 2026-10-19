@@ -54,11 +54,11 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     data[web/'studio/version.json'] = (json.dumps({'version':version})+'\n').encode()
     document = (source / 'index.html').read_text(encoding='utf-8')
     document = document.replace('<head>', '<head><base href="/assets/studio/">', 1)
-    document = document.replace('</head>', '<link rel="stylesheet" href="/assets/desktop-browser.css?v=20261018-update-prompt"></head>', 1)
+    document = document.replace('</head>', f'<link rel="stylesheet" href="/assets/desktop-browser.css?v={version}"></head>', 1)
     document = document.replace('<body>', '<body data-browser-workbench="true">', 1)
     document, replaced = re.subn(
         r'  <script type="module" src="\./demo-runtime\.js(?:\?[^"<>]*)?"></script>',
-        '  <script type="module" src="/assets/desktop-bridge.js?v=20261018-media-upload"></script>',
+        f'  <script type="module" src="/assets/desktop-bridge.js?v={version}"></script>',
         document,
     )
     if replaced != 1:

@@ -127,7 +127,7 @@ function browserControls() {
     root.querySelectorAll(selector).forEach(element => {element.disabled=true;element.title='服务进程由服务器进程管理器托管';});
   }
   for (const selector of ['.aux-runtime-install',
-    '.service-prestart-comfy','.install-directory-setting','.storage-download-mode','.storage-clear-refs',
+    '.install-directory-setting','.storage-download-mode','.storage-clear-refs',
     '.window-close-behavior']) {
     const element=query(selector);
     if (element) (element.closest('.setting') || element).dataset.browserUnavailable='true';
@@ -173,7 +173,7 @@ try {
     // 正在生成的旧服务无需被强制重启，已存在的生成/图片/作品 API 可立即使用。
     const [config,optimizer,version]=await Promise.all([request('/api/config'),request('/api/prompt-optimizer/status'),request('/assets/studio/version.json')]);
     boot={compatibility:true,canManage:false,version:version.version,
-      settings:{...config,default_steps:config.defaults.steps,prestart_comfyui:true},
+      settings:{...config,default_steps:config.defaults.steps},
       providers:optimizer.enabled ? [{id:'server-managed',name:'服务端 AI 助手',baseUrl:origin,defaultModel:'服务端已配置',models:['服务端已配置'],enabled:true,serverManaged:true}] : []};
   } else {
     const data=await response.json();
@@ -199,7 +199,7 @@ try {
       const element=query(selector);element.hidden=true;element.setAttribute('aria-hidden','true');
     }
   }
-  await import('/assets/studio/demo-runtime.js?v=20261018-media-upload');
+  await import('/assets/studio/demo-runtime.js?v='+encodeURIComponent(boot.version||'current'));
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {
     const {installServerUpdates}=await import('/assets/server-updates.js?v='+encodeURIComponent(boot.serverUpdates.version));

@@ -11,7 +11,7 @@ from app.acceleration import validate_acceleration_prompt
 from app.comfy_client import ComfyError
 from app.config import NAUGHTYTIMES_STANDARD_PROFILE
 from app.h3_memory import compatible_resolution
-from app.h3_workflow import build_prompt, sanitize_request
+from app.h3_workflow import RESOLUTION_PRESETS, build_prompt, sanitize_request
 from app.job_store import JobStore
 from app.jobs import Job, JobManager
 
@@ -40,8 +40,8 @@ def manager():
 
 
 class WorkbenchMemoryTests(unittest.TestCase):
-    def test_budget_applies_to_all_modes_without_changing_duration_seed_or_assets(self):
-        for capacity in (16.0, None):
+    def test_low_vram_keeps_selected_specs_and_assets_in_all_modes(self):
+        for capacity in (8.0, 16.0, None):
             for assets in ({}, {"first_frame": "first.png", "last_frame": "last.png"},
                            {"mode": "references", "reference_images": ["one.png"],
                             "reference_videos": ["ref.mp4"]}):
@@ -53,9 +53,9 @@ class WorkbenchMemoryTests(unittest.TestCase):
                             patch("app.jobs.nsfw_enabled", return_value=False):
                         job = m.create(vars(req))
                     graph = m._executor.submit.call_args.args[2]
-                    self.assertEqual(job.resolution, "0.2MP 16:9 - 608x352")
+                    self.assertEqual(job.resolution, req.resolution)
                     self.assertEqual(job.requested_resolution, req.resolution)
-                    self.assertIn("保留时长", job.resolution_adjustment)
+                    self.assertEqual(job.resolution_adjustment, "")
                     self.assertEqual((job.duration, job.seed, job.steps), (13.7, 42, 20))
                     self.assertEqual(job.first_frame, req.first_frame)
                     self.assertEqual(job.reference_videos, req.reference_videos)
@@ -86,12 +86,27 @@ class WorkbenchMemoryTests(unittest.TestCase):
             validate_acceleration_prompt(graph, mode, nsfw_enabled=True,
                                          nsfw_profile=NAUGHTYTIMES_STANDARD_PROFILE)
 
-    def test_non_depth_does_not_inherit_verified_depth_exemption(self):
-        label = "0.8MP 16:9 - 1216x672"
-        self.assertEqual(compatible_resolution(label, 6.04, 16, verified_depth=True), label)
-        self.assertNotEqual(compatible_resolution(label, 6.04, 16), label)
-        self.assertIn("9:16", compatible_resolution("0.4MP 9:16 - 480x864", 13.7, 16))
-        self.assertEqual(compatible_resolution("Square 512x512", 15, 16), "0.2MP 1:1 - 448x448")
+    def test_memory_policy_keeps_every_preset_including_portrait_and_square(self):
+        for label in RESOLUTION_PRESETS:
+            for capacity in (8, 16, 48, None):
+                for depth in (False, True):
+                    with self.subTest(label=label, capacity=capacity, depth=depth):
+                        self.assertEqual(compatible_resolution(label, 15, capacity, verified_depth=depth), label)
+
+    def test_recent_ten_second_portrait_request_reaches_backend_at_08mp(self):
+        m = manager()
+        req = request(mode="references", resolution="0.8MP 9:16 - 672x1216",
+                      duration=10, steps=50, reference_images=["one.png"])
+        with patch("app.jobs.gpu_memory_total_gb", return_value=16), \
+                patch("app.jobs.acceleration_mode", return_value="standard"), \
+                patch("app.jobs.nsfw_enabled", return_value=False):
+            job = m.create(vars(req))
+        graph = m._executor.submit.call_args.args[2]
+        self.assertEqual(job.resolution, req.resolution)
+        self.assertEqual(job.resolution_adjustment, "")
+        self.assertEqual((graph["104"]["inputs"]["width"], graph["104"]["inputs"]["height"]), (672, 1216))
+        self.assertEqual(graph["104"]["inputs"]["length"], 243)
+        self.assertEqual(graph["9"]["inputs"]["steps"], 50)
 
     def run_job(self, req, failures, mode="standard", cancel_on_free=False):
         m = manager()
@@ -105,48 +120,65 @@ class WorkbenchMemoryTests(unittest.TestCase):
             m._run_locked("retry", graph, req)
         return m
 
-    def test_oom_fallback_records_real_output_specs_and_preserves_seed(self):
-        req = replace(request(duration=1), memory_chunk_rows=256)
-        m = self.run_job(req, [ComfyError("out of memory"), Path("video.mp4")])
-        job = m._jobs["retry"]
-        self.assertEqual(job.status, "done")
-        self.assertNotEqual(job.resolution, req.resolution)
-        graph = m._comfy.run_prompt.call_args_list[1].args[0]
-        self.assertEqual(graph["15"]["inputs"]["noise_seed"], 42)
-        self.assertEqual(graph["9"]["inputs"]["steps"], 20)
-        self.assertEqual(m._library.add.call_args.args[0].resolution, job.resolution)
+    def test_oom_never_resubmits_or_changes_chunks_acceleration_and_specs(self):
+        for rows, mode in ((0, "sage_attention"), (512, "standard"), (2048, "turbo_8step")):
+            with self.subTest(rows=rows, mode=mode):
+                req = replace(request(duration=1, steps=8 if mode.startswith("turbo") else 20), memory_chunk_rows=rows)
+                m = self.run_job(req, [ComfyError("out of memory"), Path("video.mp4")], mode=mode)
+                job = m._jobs["retry"]
+                self.assertEqual(job.status, "error")
+                self.assertEqual(m._comfy.run_prompt.call_count, 1)
+                self.assertEqual(job.resolution, req.resolution)
+                self.assertEqual(job.resolution_adjustment, "")
+                self.assertEqual(job.acceleration_mode, mode)
+                graph = m._comfy.run_prompt.call_args.args[0]
+                self.assertEqual(graph["15"]["inputs"]["noise_seed"], 42)
+                self.assertEqual(graph["9"]["inputs"]["steps"], req.steps)
+                if rows:
+                    self.assertEqual(graph["503"]["inputs"]["chunk_rows"], rows)
+                else:
+                    self.assertNotIn("503", graph)
+                self.assertIn("未自动降档或重试", job.error)
+                m._library.add.assert_not_called()
 
-    def test_large_gpu_oom_switches_to_chunking_then_reduces_chunks(self):
-        m = self.run_job(request(duration=1), [ComfyError("out of memory")]*2 + [Path("video.mp4")],
-                         mode="sage_attention")
-        self.assertEqual(m._jobs["retry"].status, "done")
-        self.assertEqual(m._jobs["retry"].acceleration_mode, "standard")
-        graph = m._comfy.run_prompt.call_args_list[2].args[0]
-        self.assertEqual(graph["503"]["inputs"]["chunk_rows"], 512)
-
-    def test_depth_resolution_retry_resizes_control_and_keeps_frame_count(self):
+    def test_depth_oom_preserves_control_resolution_and_frame_count(self):
         req = replace(request(mode="references", duration=6.04, reference_images=["one.png"],
-                              depth_control=True, control_video="depth.mp4"), memory_chunk_rows=256)
+                              depth_control=True, control_video="depth.mp4"), memory_chunk_rows=512)
         m = self.run_job(req, [ComfyError("torch.OutOfMemoryError"), Path("video.mp4")])
-        graph = m._comfy.run_prompt.call_args_list[1].args[0]
-        self.assertEqual(m._jobs["retry"].status, "done")
+        self.assertEqual(m._comfy.run_prompt.call_count, 1)
+        self.assertEqual(m._jobs["retry"].status, "error")
+        graph = m._comfy.run_prompt.call_args.args[0]
+        self.assertEqual((graph["104"]["inputs"]["width"], graph["104"]["inputs"]["height"]), (1216, 672))
         self.assertEqual(graph["362"]["inputs"]["width"], graph["104"]["inputs"]["width"])
         self.assertEqual(graph["362"]["inputs"]["height"], graph["104"]["inputs"]["height"])
-        self.assertEqual(graph["502"]["inputs"]["control_video"], ["362", 0])
         self.assertEqual(graph["104"]["inputs"]["length"], 158)
+        m._library.add.assert_not_called()
 
-    def test_persistent_oom_has_finite_exit_and_actionable_message(self):
-        req = replace(request(resolution="0.3MP 16:9 - 736x416", duration=1), memory_chunk_rows=512)
-        m = self.run_job(req, [ComfyError("out of memory")]*10)
+    def test_portrait_oom_submits_exactly_one_full_resolution_workflow(self):
+        req = replace(request(mode="references", resolution="0.8MP 9:16 - 672x1216",
+                              duration=10, steps=50, reference_images=["one.png"]), memory_chunk_rows=2048)
+        m = self.run_job(req, [ComfyError("out of memory")] * 8)
         self.assertEqual(m._jobs["retry"].status, "error")
-        self.assertEqual(m._comfy.run_prompt.call_count, 3)
-        self.assertIn("请缩短视频", m._jobs["retry"].error)
+        self.assertEqual(m._comfy.run_prompt.call_count, 1)
+        graph = m._comfy.run_prompt.call_args.args[0]
+        self.assertEqual((graph["104"]["inputs"]["width"], graph["104"]["inputs"]["height"]), (672, 1216))
+        self.assertEqual(graph["104"]["inputs"]["length"], 243)
+        self.assertEqual(graph["15"]["inputs"]["noise_seed"], 42)
+        m._library.add.assert_not_called()
 
     def test_other_errors_and_cancellation_do_not_retry(self):
         req = replace(request(duration=1), memory_chunk_rows=1024)
         m = self.run_job(req, [ComfyError("invalid model")])
         self.assertEqual(m._comfy.run_prompt.call_count, 1)
-        m = self.run_job(req, [ComfyError("out of memory")], cancel_on_free=True)
+        m = manager()
+        m._jobs["retry"] = Job(id="retry", resolution=req.resolution)
+
+        def canceled(*_args, **_kwargs):
+            m._jobs["retry"].status = "canceled"
+            raise ComfyError("out of memory")
+
+        m._comfy.run_prompt.side_effect = canceled
+        m._run_locked("retry", build_prompt(req, acceleration_mode="standard", nsfw_enabled=False), req)
         self.assertEqual(m._comfy.run_prompt.call_count, 1)
         self.assertEqual(m._jobs["retry"].status, "canceled")
 

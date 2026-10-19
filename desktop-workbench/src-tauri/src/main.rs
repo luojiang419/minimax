@@ -48,7 +48,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.139-desktop-parity";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.140-demand-start";
 
 struct ManagedService {
     child: Option<Child>,
@@ -280,7 +280,6 @@ struct PanelSettings {
     default_steps: u32,
     preflight_enabled: bool,
     free_gpu_cache_after_task: bool,
-    prestart_comfyui: bool,
     f11_fullscreen_enabled: bool,
     reduce_motion: bool,
     nsfw_enabled: bool,
@@ -305,7 +304,6 @@ impl Default for PanelSettings {
             default_steps: 12,
             preflight_enabled: true,
             free_gpu_cache_after_task: false,
-            prestart_comfyui: true,
             f11_fullscreen_enabled: true,
             reduce_motion: false,
             nsfw_enabled: false,
@@ -528,15 +526,9 @@ async fn delete_local_image_work(image_id: String) -> Result<(), String> {
 async fn start_service(
     app: tauri::AppHandle,
     state: tauri::State<'_, ServiceState>,
-    settings: tauri::State<'_, SettingsState>,
 ) -> Result<CommandResult, String> {
     let state = Arc::clone(state.inner());
-    let prestart_comfyui = settings
-        .lock()
-        .map_err(|_| "设置状态锁定失败".to_string())?
-        .clone();
-    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local" && prestart_comfyui.compute_node_enabled != Some(true);
-    let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, prestart_comfyui))
+    let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state))
         .await
         .map_err(|err| format!("启动任务异常结束：{err}"))??;
     load_live_clone_center(&app);
@@ -553,7 +545,6 @@ fn load_live_clone_center(app: &tauri::AppHandle) {
 
 fn start_service_blocking(
     state: &ServiceState,
-    prestart_comfyui: bool,
 ) -> Result<CommandResult, String> {
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
@@ -632,16 +623,7 @@ fn start_service_blocking(
     drop(service);
 
     wait_for_web_ready(Duration::from_secs(30))?;
-    let backend_message = if prestart_comfyui {
-        let backend = post_json("/api/comfy/start", "{}")?;
-        backend
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("ComfyUI 已启动并就绪")
-            .to_string()
-    } else {
-        "ComfyUI 将在首次生成时按需启动".to_string()
-    };
+    let backend_message = "ComfyUI 将在首次生成时按需启动";
 
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
@@ -688,21 +670,15 @@ fn stop_service_blocking(state: &ServiceState) -> Result<CommandResult, String> 
 #[tauri::command]
 async fn restart_service(
     state: tauri::State<'_, ServiceState>,
-    settings: tauri::State<'_, SettingsState>,
 ) -> Result<CommandResult, String> {
     let state = Arc::clone(state.inner());
-    let prestart_comfyui = settings
-        .lock()
-        .map_err(|_| "设置状态锁定失败".to_string())?
-        .clone();
-    let prestart_comfyui = prestart_comfyui.prestart_comfyui && prestart_comfyui.generation_engine == "local" && prestart_comfyui.compute_node_enabled != Some(true);
     tauri::async_runtime::spawn_blocking(move || {
         {
             let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
             reap_finished_child(&mut service);
             let _ = stop_all_services(&mut service)?;
         }
-        start_service_blocking(&state, prestart_comfyui)
+        start_service_blocking(&state)
     })
     .await
     .map_err(|err| format!("重启任务异常结束：{err}"))?
@@ -928,7 +904,7 @@ async fn start_aux_service(
     state: tauri::State<'_, ServiceState>,
 ) -> Result<CommandResult, String> {
     let state = Arc::clone(state.inner());
-    let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state, false))
+    let result = tauri::async_runtime::spawn_blocking(move || start_service_blocking(&state))
         .await.map_err(|error| format!("启动辅助服务异常结束：{error}"))??;
     load_live_clone_center(&app);
     Ok(result)
@@ -1114,14 +1090,6 @@ fn set_free_gpu_cache_after_task(
     settings: tauri::State<SettingsState>,
 ) -> Result<PanelSettings, String> {
     update_settings(settings, |next| next.free_gpu_cache_after_task = enabled)
-}
-
-#[tauri::command]
-fn set_prestart_comfyui(
-    enabled: bool,
-    settings: tauri::State<SettingsState>,
-) -> Result<PanelSettings, String> {
-    update_settings(settings, |next| next.prestart_comfyui = enabled)
 }
 
 #[tauri::command]
@@ -2720,7 +2688,6 @@ fn main() {
             set_default_steps,
             set_preflight_enabled,
             set_free_gpu_cache_after_task,
-            set_prestart_comfyui,
             set_f11_fullscreen_enabled,
             set_reduce_motion,
             assistant::optimize_assistant_prompt,
@@ -3016,7 +2983,7 @@ mod tests {
         assert_eq!(settings.default_steps, 12);
         assert!(settings.preflight_enabled);
         assert!(!settings.free_gpu_cache_after_task);
-        assert!(settings.prestart_comfyui);
+        assert!(serde_json::to_value(&settings).unwrap().get("prestart_comfyui").is_none());
         assert!(settings.f11_fullscreen_enabled);
         assert!(!settings.reduce_motion);
         assert!(!settings.nsfw_enabled);

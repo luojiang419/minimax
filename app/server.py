@@ -43,6 +43,7 @@ from .jobs import JobManager
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .public_release import enabled as public_release_enabled
 from .thumbnails import video_thumbnail
+from .web_assets import WorkbenchAssetCache
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -56,6 +57,7 @@ REFERENCE_AUDIO_MAX_BYTES = 50 * 1024 * 1024
 REFERENCE_AUDIO_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 
 app = FastAPI(title="MiniMax H3 Local Web")
+app.add_middleware(WorkbenchAssetCache)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],

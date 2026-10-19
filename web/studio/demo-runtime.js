@@ -2456,7 +2456,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const dependencyFailed = apiStatus?.backend_start?.state === 'failed';
     const ready = Boolean(running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
     const auxiliaryReady = running && isCloud();
-    const onDemand = running && !apiStatus?.ready && runtime.settings?.prestart_comfyui === false;
+    const onDemand = running && !apiStatus?.ready && !['starting','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
     qs(".start-service").textContent = isNode() ? '节点管理' : running ? "运行中" : "启动服务";
     qs(".start-service").disabled = isNode() || runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = isNode() || runtime.serviceCommandRunning || !(running || service?.backend_running);
@@ -2465,11 +2465,12 @@ function renderOverview(service, apiStatus = null, resources = null) {
       qs(selector).disabled = isNode();
     }
     for (const button of qsa('.service-actions button')) {
-      if (!button.textContent.includes('缓存')) button.disabled = isNode();
+      if (!button.textContent.includes('缓存') && !button.classList.contains('service-copy-address')) button.disabled = isNode();
     }
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
-    qs('.settings-service-address').textContent = API;
+    qs('.settings-service-address').textContent = LOCAL_API;
+    qs('.settings-service-address').title = LOCAL_API;
     qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
     qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
@@ -2609,7 +2610,6 @@ function renderPerformanceSettings(settings) {
 }
 
 function renderGeneralSettings(settings) {
-  setToggleState(qs(".service-prestart-comfy"), settings.prestart_comfyui);
   setToggleState(qs(".window-f11"), settings.f11_fullscreen_enabled);
   setToggleState(qs(".appearance-reduce-motion"), settings.reduce_motion);
   qs(".window-close-behavior").value = settings.close_behavior;
@@ -2849,16 +2849,20 @@ function bindRemainingSettings() {
     catch (error) { auxState.textContent = String(error); }
     finally { button.disabled = false; }
   });
-  const prestart = qs(".service-prestart-comfy");
   const closeBehavior = qs(".window-close-behavior");
   const f11 = qs(".window-f11");
   const reduceMotion = qs(".appearance-reduce-motion");
-  prestart.addEventListener("click", () => saveGeneralSetting(prestart, "set_prestart_comfyui", { enabled: prestart.classList.contains("off") }));
   closeBehavior.addEventListener("change", () => saveGeneralSetting(closeBehavior, "set_close_behavior", { behavior: closeBehavior.value }));
   f11.addEventListener("click", () => saveGeneralSetting(f11, "set_f11_fullscreen_enabled", { enabled: f11.classList.contains("off") }));
   reduceMotion.addEventListener("click", () => saveGeneralSetting(reduceMotion, "set_reduce_motion", { enabled: reduceMotion.classList.contains("off") }));
 
-  qs(".service-copy-address").addEventListener("click", () => navigator.clipboard.writeText(API));
+  let copyAddressTimer;
+  qs(".service-copy-address").addEventListener("click", async () => {
+    const status=qs('.service-copy-status');
+    try { await navigator.clipboard.writeText(LOCAL_API); status.textContent='已复制'; }
+    catch { status.textContent='复制失败，请选择地址后按 Ctrl+C'; }
+    clearTimeout(copyAddressTimer);copyAddressTimer=setTimeout(()=>{status.textContent='';},3000);
+  });
   qs(".settings-stop-service").addEventListener("click", () => runServiceCommand("stop_service"));
   qs(".settings-restart-service").addEventListener("click", () => runServiceCommand("restart_service"));
   qs(".settings-diagnose-service").addEventListener("click", refreshOverview);

@@ -19,7 +19,7 @@ DEFAULTS = {
     'generation_engine':'local', 'cloud_clone_reference_type':'source', 'workbench_reference_model':'fl2va',
     'close_behavior':'tray', 'acceleration_mode':'sage_attention', 'sage_attention_enabled':True,
     'default_steps':12, 'preflight_enabled':True, 'free_gpu_cache_after_task':False,
-    'prestart_comfyui':True, 'f11_fullscreen_enabled':True, 'reduce_motion':False,
+    'f11_fullscreen_enabled':True, 'reduce_motion':False,
     'nsfw_enabled':False, 'nsfw_profile':'aftermidnight', 'download_mode':'manual', 'download_directory':'',
     'vram_reserve_gb':2.0,
 }

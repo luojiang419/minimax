@@ -28,7 +28,6 @@ from .h3_memory import (
     LOW_VRAM_GPU_LIMIT_GB,
     compatible_resolution,
     gpu_memory_total_gb,
-    smaller_resolution,
 )
 from .h3_workflow import (
     H3Request,
@@ -493,64 +492,30 @@ class JobManager:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
                 selected_nsfw_profile = self._jobs[job_id].nsfw_profile
-            trial_prompt = prompt
             if memory_chunk_rows(req) and self._comfy.probe().get("ready") is True:
                 self._comfy.free_memory()
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
-            while True:
-                try:
-                    output = self._comfy.run_prompt(
-                        trial_prompt,
-                        timeout_seconds=6 * 3600 if memory_chunk_rows(req) else 7200,
-                        expected_acceleration_mode=selected_mode,
-                        expected_nsfw_enabled=selected_nsfw,
-                        expected_nsfw_profile=selected_nsfw_profile,
-                        on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
-                        on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
-                        on_timing=lambda timing, reference_model=req.reference_model: self._update(
-                            job_id, sampling_timing={**timing, "reference_model": reference_model},
-                        ),
-                        tail_seconds=tail_seconds,
-                    )
-                    break
-                except ComfyError as exc:
-                    if self._is_canceled(job_id):
-                        raise
-                    if not any(marker in str(exc).lower() for marker in ("out of memory", "outofmemoryerror")):
-                        raise
-                    current_rows = trial_prompt.get("503", {}).get("inputs", {}).get("chunk_rows")
-                    if current_rows is None:
-                        # 大显存机器遇到竞争或峰值时，也能切入保守路径。
-                        req = replace(req, memory_chunk_rows=1024)
-                        selected_mode = 'turbo_8step' if selected_mode.startswith('turbo_8step') else 'standard'
-                    elif current_rows > 256:
-                        req = replace(req, memory_chunk_rows=current_rows // 2)
-                    else:
-                        lower = smaller_resolution(req.resolution)
-                        if lower is None:
-                            raise ComfyError("显存保护已达到最小同画幅分辨率与分块；请缩短视频或释放其他程序的显存后重试") from exc
-                        req = replace(req, resolution=lower, memory_chunk_rows=256)
-                    trial_prompt = build_prompt(
-                        req, acceleration_mode=selected_mode,
-                        nsfw_enabled=selected_nsfw, nsfw_profile=selected_nsfw_profile,
-                    )
-                    with self._lock:
-                        original_resolution = self._jobs[job_id].requested_resolution or self._jobs[job_id].resolution or req.resolution
-                    adjustment = (f"显存保护：已从 {original_resolution} 调整为 {req.resolution}，保留时长"
-                                  if original_resolution != req.resolution else "")
-                    self._update(
-                        job_id, progress=0, sampling_timing=None,
-                        resolution=req.resolution, acceleration_mode=selected_mode,
-                        requested_resolution=original_resolution, resolution_adjustment=adjustment,
-                        message=f"显存不足，释放缓存后以 {req.memory_chunk_rows} 行分块重试；{req.resolution}",
-                    )
-                    tail_seconds = None
-                    try:
-                        self._comfy.free_memory()
-                    except ComfyError:
-                        logging.exception("Could not free ComfyUI memory before OOM retry")
-                    if self._is_canceled(job_id):
-                        return
+            try:
+                output = self._comfy.run_prompt(
+                    prompt,
+                    timeout_seconds=6 * 3600 if memory_chunk_rows(req) else 7200,
+                    expected_acceleration_mode=selected_mode,
+                    expected_nsfw_enabled=selected_nsfw,
+                    expected_nsfw_profile=selected_nsfw_profile,
+                    on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
+                    on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
+                    on_timing=lambda timing, reference_model=req.reference_model: self._update(
+                        job_id, sampling_timing={**timing, "reference_model": reference_model},
+                    ),
+                    tail_seconds=tail_seconds,
+                )
+            except ComfyError as exc:
+                if any(marker in str(exc).lower() for marker in ("out of memory", "outofmemoryerror")):
+                    raise ComfyError(
+                        f"显存不足：{req.resolution} 生成失败。已保留所选生成参数，"
+                        "未自动降档或重试。请释放其他程序的显存，或自行调整参数后重新生成。"
+                    ) from exc
+                raise
             if self._is_canceled(job_id):
                 return
             output = promote_generated_video(Path(output), WEB_OUTPUT_DIR)

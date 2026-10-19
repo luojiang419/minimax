@@ -132,7 +132,7 @@ class ComfyClient:
             self._startup_state.update(changes)
 
     def request_dependency_prepare(self) -> None:
-        """Web 服务启动后立即补齐，关闭模型预启动时也执行，但不加载模型。"""
+        """Web 服务启动后只检查并补齐依赖，不启动后端或加载模型。"""
         with self._startup_lock:
             if self._dependency_future is None:
                 self._dependency_future = self._startup_executor.submit(self._prepare_only_in_background)

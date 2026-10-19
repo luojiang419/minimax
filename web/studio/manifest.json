@@ -26,7 +26,7 @@
   "image-studio/styles.css": "562d9e8fead12112a2806eae4e88211b008f5d806b2be55d806fdfc2461d6591",
   "image-studio/submission-queue.js": "8ab2805faa15aee1d54a84c1d0580786d639d7ce94b21c0eed94ae285fe89c49",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
-  "index.html": "b970ab6b46643d5ca9c9d12a4b7f82e92e561e50d48cba30ae4502622eedb88f",
+  "index.html": "79151f183b40f112200e871e7ada9f7fa0cdb409152d1fd5f3055933710f946a",
   "motion.css": "329709f2f8dd611962cc9a98cba7d03876b54f6cf182ec7b152b9d54e14aff00",
   "motion.js": "01819c8315dbd435d830db95f773dc9b1ff1435db264dfe096f731f7c2bfe52d",
   "resolution-selectors.js": "3e582d6de724c2b479ebf5d31530fdecde63e8d778145e1074ec6fc2c25006a8",
@@ -41,7 +41,7 @@
   "studio/cloud-h3.js": "70da4807199d0a5db57c09104ca9c3694eeb2b0089777231913bc9c399e231b7",
   "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
   "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-  "studio/demo-runtime.js": "2653b1ecdda68dfc0c0c7d4383918d421e398275edc2c2681ec5fbcd2c52ed11",
+  "studio/demo-runtime.js": "3af9dd88d6d715fe3175a4632a14e229f33a3d89a2416b13b3eb1ff211c1fa2b",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
   "studio/generation-service.js": "ae7604a273ef81c5b5233f21d0ec2c99eb9ba928214297b084e3acffc6c29987",
   "studio/media-upload.js": "b1f01ab399f00fe6766922be980e66b1214da6c286ac2f944472000cb394fdcf",
@@ -60,7 +60,7 @@
   "studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "studio/upscale-records.js": "e3b1d388948e8062a0fac11e39232082242d23bc675c04bf868da89c5ea9c23e",
   "studio/upscale-settings.js": "2ee919aa9bf473542347283dd45f392c3721bc8587ddf3bc528451a802c02c2e",
-  "studio/version.json": "37dc6a5b906c149c2eae8529ae35ab0a893216993f288af580d836aad6002e22",
+  "studio/version.json": "f687660e37471133d61a72a42a0b3c46ad0da7b87af69ab5941032bd06e3f585",
   "submission-queue.js": "8ab2805faa15aee1d54a84c1d0580786d639d7ce94b21c0eed94ae285fe89c49",
   "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e"
 }

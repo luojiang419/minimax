@@ -3,7 +3,7 @@ import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
 import {requestGenerationService} from '../generation-service.js';
-import {ImageViewer} from './image-viewer.js';
+import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {bindImageSizeSelectors} from './size-selectors.js';
 
 const $ = id => document.getElementById(id);

@@ -62,6 +62,7 @@ export class ImageViewer {
   }
 
   reset(surface) {
+    surface.cancelDrag?.();
     surface.view = {scale:1, x:0, y:0};
     this.apply(surface);
   }
@@ -92,34 +93,48 @@ export class ImageViewer {
       this.zoom(surface, Math.exp(-Math.max(-500, Math.min(500, delta)) * .002), {x:event.clientX, y:event.clientY});
     }, {passive:false});
     let drag = null, suppressClick = false;
+    const end = event => {
+      if (!drag || event && drag.id !== event.pointerId) return;
+      const {id} = drag;
+      drag = null;
+      stage.classList.remove('is-dragging');
+      if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+    };
+    surface.cancelDrag = () => end();
     stage.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || !this.selected() || this.closing || event.target.closest('button')) return;
-      const matrix = new DOMMatrix(getComputedStyle(image).transform);
+      if (![0, 1].includes(event.button) || !event.isPrimary || !this.selected() || this.closing || event.target.closest('button')) return;
+      // 阻止中键自动滚屏及鼠标原生拖动，平移由指针捕获持续处理。
+      event.preventDefault();
+      end();
+      suppressClick = event.button === 1 || surface.view.scale > 1.001;
       surface.animation?.cancel(); surface.ghost?.remove();
-      surface.view = {scale:Math.max(1,matrix.a), x:matrix.m41, y:matrix.m42};
+      // 使用当前目标视图，避免“适应窗口”的过渡帧把旧缩放写回状态。
       stage.classList.add('is-dragging');
       this.apply(surface);
-      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, originX:surface.view.x, originY:surface.view.y};
+      drag = {id:event.pointerId, buttons:event.button === 1 ? 4 : 1,
+        x:event.clientX, y:event.clientY, originX:surface.view.x, originY:surface.view.y};
       stage.setPointerCapture(event.pointerId);
     });
     stage.addEventListener('pointermove', event => {
       if (!drag || drag.id !== event.pointerId) return;
+      if (!(event.buttons & drag.buttons)) { end(event); return; }
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
       if (Math.hypot(dx, dy) > 4) suppressClick = true;
       surface.view.x = drag.originX + dx; surface.view.y = drag.originY + dy;
       this.apply(surface);
     });
-    const end = event => {
-      if (!drag || drag.id !== event.pointerId) return;
-      drag = null;
-      stage.classList.remove('is-dragging');
-      if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
-      setTimeout(() => { suppressClick = false; }, 0);
-    };
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
+    stage.addEventListener('lostpointercapture', end);
+    window.addEventListener('blur', surface.cancelDrag);
+    stage.addEventListener('mousedown', event => {
+      if (event.button === 1 && this.selected() && !event.target.closest('button')) event.preventDefault();
+    });
+    stage.addEventListener('auxclick', event => {
+      if (event.button === 1 && this.selected() && !event.target.closest('button')) event.preventDefault();
+    });
     stage.addEventListener('click', event => {
-      if (surface === this.surfaces[0] && !suppressClick && !event.target.closest('button') && this.selected()) this.open();
+      if (surface === this.surfaces[0] && event.button === 0 && !suppressClick && surface.view.scale <= 1.001 && !event.target.closest('button') && this.selected()) this.open();
     });
   }
 
@@ -187,6 +202,7 @@ export class ImageViewer {
 
   async close() {
     if (!this.dialog.open || this.closing) return;
+    this.surfaces[1].cancelDrag?.();
     this.closing = true; this.dialog.classList.add('is-closing');
     try {
       await this.dialog.animate([{opacity:1, transform:'none'}, {opacity:0, transform:'translateY(12px) scale(.97)'}], {duration:this.duration(260), easing:EASING}).finished;

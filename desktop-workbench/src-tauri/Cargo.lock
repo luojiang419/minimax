@@ -2068,7 +2068,7 @@ dependencies = [
 
 [[package]]
 name = "minimax-h3-workbench"
-version = "0.4.141"
+version = "0.4.142"
 dependencies = [
  "base64 0.22.1",
  "chrono",

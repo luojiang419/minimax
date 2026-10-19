@@ -51,7 +51,7 @@ fn from_hex(value: &str) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 pub fn operator_save_session(app: AppHandle, base_url: String, refresh_token: String) -> Result<(), String> {
-    if !matches!(base_url.as_str(), "https://115.231.35.105:8443" | "http://127.0.0.1:8787")
+    if !matches!(base_url.as_str(), minimax_cloud_transport::PUBLIC_BASE_URL | "http://127.0.0.1:8787")
         || refresh_token.len() < 32 || refresh_token.len() > 512 {
         return Err("登录状态格式无效".into());
     }
@@ -72,10 +72,11 @@ pub fn operator_load_session(app: AppHandle) -> Result<Option<Value>, String> {
     let ciphertext = stored["encrypted"].as_str().ok_or("保存的登录状态无效")?;
     let mut bytes = from_hex(ciphertext)?;
     let plaintext = crypt(&mut bytes, false)?;
-    let session: Value = serde_json::from_slice(&plaintext).map_err(|_| "保存的登录状态无效".to_string())?;
+    let mut session: Value = serde_json::from_slice(&plaintext).map_err(|_| "保存的登录状态无效".to_string())?;
     if !session["base_url"].is_string() || !session["refresh_token"].is_string() {
         return Err("保存的登录状态无效".into());
     }
+    session["base_url"] = json!(minimax_cloud_transport::PUBLIC_BASE_URL);
     Ok(Some(session))
 }
 

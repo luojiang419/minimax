@@ -66,6 +66,7 @@ backup/**/*.aab
 *.whl
 
 # Local secrets and signing material
+/.private/
 .env
 .env.*
 !.env.example

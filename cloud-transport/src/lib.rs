@@ -4,7 +4,8 @@ use serde_json::{json, Value};
 use std::{collections::HashMap, io::Read, sync::Arc, time::Duration};
 use url::Url;
 
-const PUBLIC_HOST: &str = "115.231.35.105";
+pub const PUBLIC_BASE_URL: &str = "https://129.204.32.182:8443";
+const PUBLIC_HOST: &str = "129.204.32.182";
 const PUBLIC_PORT: u16 = 8443;
 const JSON_LIMIT: u64 = 10 * 1024 * 1024;
 const IMAGE_LIMIT: u64 = 6 * 1024 * 1024;
@@ -88,14 +89,22 @@ pub fn request(
 
 #[cfg(test)]
 mod tests {
-    use super::checked_url;
+    use super::{checked_url, PUBLIC_BASE_URL};
 
     #[test]
     fn only_known_cloud_or_local_development_origin() {
-        assert!(checked_url("https://115.231.35.105:8443", "/health").is_ok());
+        assert!(checked_url(PUBLIC_BASE_URL, "/health").is_ok());
+        assert!(checked_url("https://115.231.35.105:8443", "/health").is_err());
         assert!(checked_url("http://127.0.0.1:8787", "/health").is_ok());
         assert!(checked_url("http://115.231.35.105:8443", "/health").is_err());
         assert!(checked_url("https://example.com:8443", "/health").is_err());
         assert!(checked_url("https://115.231.35.105:8443", "https://example.com/").is_err());
+    }
+
+    #[test]
+    fn only_the_new_production_origin_is_accepted() {
+        for origin in ["https://115.231.35.105:8443.evil.test", "https://115.231.35.105:8443/private", "https://user@115.231.35.105:8443", "https://64.90.17.151:8443"] {
+            assert!(checked_url(origin, "/health").is_err());
+        }
     }
 }

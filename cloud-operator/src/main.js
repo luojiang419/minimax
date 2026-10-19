@@ -4,7 +4,8 @@ const invoke=window.__TAURI__?.core?.invoke;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const fmt=value=>Number(value||0).toLocaleString('zh-CN');
 const date=value=>value?new Date(value).toLocaleString('zh-CN'):'—';
-let serverUrl=localStorage.getItem('operator-server-url')||(!invoke&&location.pathname.startsWith('/admin')?location.origin:'https://115.231.35.105:8443');
+const cloudUrl='https://129.204.32.182:8443';
+let serverUrl=!invoke&&location.pathname.startsWith('/admin')?location.origin:cloudUrl;
 let access='',refresh='',operator=null,page='overview',overview=null,orders=[],tickets=[],reviewJobs=[],resetRequests=[],selectedTicket='',socket=null,lastCounts=null,listPages=Object.create(null),rememberSession=false,closeBehavior='tray';
 let users={items:[],total:0},userQuery='',userRequest=0,userLoading=false,userHistory=[],manualPricing=null;
 const userTools=createUserTools({root:modalRoot,request,esc,date,toast,getUsers:()=>users.items,reload});
@@ -118,11 +119,11 @@ async function request(path,options={}){
   try{return await raw(path,{...options,headers:headers(options.headers)})}
   catch(error){if(error.status!==401||!refresh)throw error;const tokens=await raw('/auth/refresh',{method:'POST',body:JSON.stringify({refresh_token:refresh})});access=tokens.access_token;refresh=tokens.refresh_token;if(rememberSession&&invoke)await invoke('operator_save_session',{baseUrl:serverUrl,refreshToken:refresh});return raw(path,{...options,headers:headers(options.headers)})}
 }
-function validateUrl(url){const parsed=new URL(url);if(parsed.username||parsed.password||parsed.pathname!=='/'&&parsed.pathname!==''||parsed.search||parsed.hash)throw new Error('请输入不含路径、账号或参数的服务地址');if(parsed.protocol!=='https:'&&!(parsed.protocol==='http:'&&parsed.hostname==='127.0.0.1'))throw new Error('远程服务必须使用 HTTPS；本机开发仅支持 127.0.0.1');return parsed.origin}
+function validateUrl(url){const parsed=new URL(url);if(parsed.username||parsed.password||parsed.pathname!=='/'&&parsed.pathname!==''||parsed.search||parsed.hash)throw new Error('请输入不含路径、账号或参数的服务地址');if(parsed.protocol!=='https:'&&!(parsed.protocol==='http:'&&parsed.hostname==='127.0.0.1'))throw new Error('远程服务必须使用 HTTPS；本机开发仅支持 127.0.0.1');return invoke?cloudUrl:parsed.origin}
 function status(value){const map={pending_review:['待核对','warn'],confirmed:['已到账','success'],unpaid:['未支付','error']};const [label,kind]=map[value]||[value,''];return `<span class="badge ${kind}">${label}</span>`}
 function nav(){if(!operator){dock.innerHTML='';return}dock.innerHTML=[['overview','总览'],['orders','充值核对'],['users','用户管理'],['review','异常任务'],['resets','密码找回'],['support','客服会话'],['pool','积分池'],['settings','设置']].map(([id,label])=>`<button data-page="${id}" class="${page===id?'active':''}">${label}${id==='orders'&&overview?.pending_orders.length?`<span class="count">${overview.pending_orders.length}</span>`:''}${id==='review'&&reviewJobs.length?`<span class="count">${reviewJobs.length}</span>`:''}${id==='resets'&&resetRequests.length?`<span class="count">${resetRequests.length}</span>`:''}</button>`).join('')}
 function render(){root.dataset.page=operator?page:'login';nav();if(!operator)return renderLogin();if(page==='overview')return renderOverview();if(page==='orders')return renderOrders();if(page==='users')return renderUsers();if(page==='review')return renderReview();if(page==='resets')return renderResets();if(page==='support')return renderSupport();if(page==='pool')return renderPool();renderSettings()}
-function renderLogin(){root.innerHTML=`<div class="login-wrap panel"><span class="eyebrow">OPERATIONS DESK</span><h1 style="font-size:24px;margin:8px 0">运营与客服登录</h1><p class="subtext">仅管理员账号可进入。远程连接使用 IP HTTPS 地址。</p><form id="loginForm"><label class="field"><span>云服务地址</span><input name="server" value="${esc(serverUrl)}" required></label><label class="field"><span>管理员账号名</span><input name="username" required autocomplete="username"></label><label class="field"><span>密码</span><input type="password" name="password" required autocomplete="current-password"></label><label class="field"><span>动态验证码</span><input name="totp" inputmode="numeric" maxlength="6" placeholder="生产环境需要"></label>${invoke?'<label class="field section-gap"><span><input type="checkbox" name="remember" checked> 记住并自动登录（仅当前 Windows 用户加密保存）</span></label>':'<p class="subtext section-gap">浏览器关闭或刷新后需重新登录。</p>'}<button class="btn primary section-gap" type="submit">登录管理端</button></form></div>`}
+function renderLogin(){root.innerHTML=`<div class="login-wrap panel"><span class="eyebrow">OPERATIONS DESK</span><h1 style="font-size:24px;margin:8px 0">运营与客服登录</h1><p class="subtext">仅管理员账号可进入。远程连接使用 IP HTTPS 地址。</p><form id="loginForm"><label class="field"><span>云服务地址</span><input name="server" value="${esc(serverUrl)}" ${invoke?'readonly':''} required></label><label class="field"><span>管理员账号名</span><input name="username" required autocomplete="username"></label><label class="field"><span>密码</span><input type="password" name="password" required autocomplete="current-password"></label><label class="field"><span>动态验证码</span><input name="totp" inputmode="numeric" maxlength="6" placeholder="生产环境需要"></label>${invoke?'<label class="field section-gap"><span><input type="checkbox" name="remember" checked> 记住并自动登录（仅当前 Windows 用户加密保存）</span></label>':'<p class="subtext section-gap">浏览器关闭或刷新后需重新登录。</p>'}<button class="btn primary section-gap" type="submit">登录管理端</button></form></div>`}
 function visibleRows(rows,key,size=4){
   const max=Math.max(0,Math.ceil(rows.length/size)-1);
   let index=listPages[key]??0;
@@ -200,7 +201,7 @@ async function bootstrap(){
       closeBehavior=await invoke('operator_get_close_behavior')||'tray';
       const saved=await invoke('operator_load_session');
       if(saved?.refresh_token){
-        serverUrl=validateUrl(saved.base_url);
+        serverUrl=cloudUrl;
         const tokens=await raw('/auth/refresh',{method:'POST',body:JSON.stringify({refresh_token:saved.refresh_token})});
         access=tokens.access_token;refresh=tokens.refresh_token;
         const account=await request('/me');

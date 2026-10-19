@@ -3,22 +3,21 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-const DEFAULT_CLOUD_URL: &str = "https://115.231.35.105:8443";
+const DEFAULT_CLOUD_URL: &str = minimax_cloud_transport::PUBLIC_BASE_URL;
 
 fn base_url() -> Result<String, String> {
+    if !cfg!(debug_assertions) { return Ok(DEFAULT_CLOUD_URL.into()); }
     let path = super::project_root()?.join("config/platform-cloud.json");
     configured_base_url(&path)
 }
 
 fn configured_base_url(path: &Path) -> Result<String, String> {
-    let url = if path.exists() {
+    let local_development = if path.exists() {
         let value: Value = serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
             .map_err(|_| "云服务配置无效".to_string())?;
-        value["base_url"].as_str().unwrap_or("").trim_end_matches('/').to_string()
-    } else { DEFAULT_CLOUD_URL.into() };
-    if url.starts_with("https://") || url == "http://127.0.0.1:8787" {
-        Ok(url)
-    } else { Err("云服务地址必须使用 HTTPS，开发环境仅允许 127.0.0.1:8787".into()) }
+        value["base_url"].as_str().unwrap_or("").trim_end_matches('/') == "http://127.0.0.1:8787"
+    } else { false };
+    Ok(if local_development { "http://127.0.0.1:8787".into() } else { DEFAULT_CLOUD_URL.into() })
 }
 
 #[cfg(test)]
@@ -30,6 +29,18 @@ mod tests {
         let missing = std::env::temp_dir().join(format!("minimax-cloud-missing-{}.json", std::process::id()));
         assert!(!missing.exists());
         assert_eq!(configured_base_url(&missing).unwrap(), DEFAULT_CLOUD_URL);
+    }
+
+    #[test]
+    fn production_is_fixed_and_local_development_is_explicit() {
+        let path = std::env::temp_dir().join(format!("minimax-cloud-migration-{}.json", std::process::id()));
+        std::fs::write(&path, r#"{"base_url":"https://115.231.35.105:8443/"}"#).unwrap();
+        assert_eq!(configured_base_url(&path).unwrap(), DEFAULT_CLOUD_URL);
+        std::fs::write(&path, r#"{"base_url":"https://example.com:8443"}"#).unwrap();
+        assert_eq!(configured_base_url(&path).unwrap(), DEFAULT_CLOUD_URL);
+        std::fs::write(&path, r#"{"base_url":"http://127.0.0.1:8787"}"#).unwrap();
+        assert_eq!(configured_base_url(&path).unwrap(), "http://127.0.0.1:8787");
+        std::fs::remove_file(path).unwrap();
     }
 }
 
@@ -57,7 +68,7 @@ pub async fn platform_http(
 ) -> Result<Value, String> {
     let base = base_url()?;
     let config = super::project_root()?.join("config/platform-cloud.json");
-    let dev_key = if config.exists() {
+    let dev_key = if cfg!(debug_assertions) && config.exists() {
         let value: Value = serde_json::from_str(&fs::read_to_string(config).map_err(|e| e.to_string())?)
             .map_err(|_| "云服务配置无效".to_string())?;
         value["dev_access_key"].as_str().unwrap_or("").to_string()

@@ -77,11 +77,14 @@ def install_key_routes(app, compat, studio):
         addresses = client_addresses()
         public = next((item for item in studio.keys.listeners if item['port'] == LEGACY_PUBLIC_PORT and item['listening']), None)
         client_url = f'http://{addresses[0] if addresses else "127.0.0.1"}:{LEGACY_PUBLIC_PORT}' if public else str(request.base_url).rstrip('/') + '/qwen'
+        host = addresses[0] if addresses else request.url.hostname
+        # H3 使用主服务端口；8192/8193 的同名 /api/jobs 必须继续交给旧 Qwen。
+        video_url = str(request.base_url.replace(hostname=host)).rstrip('/')
         return {'authentication_enabled': studio.keys.setting('authentication_enabled', False),
                 'legacy_ports_enabled': studio.keys.setting('legacy_ports_enabled', False),
                 'listeners': studio.keys.listeners, 'migration': studio.keys.setting('migration'),
                 'migration_error': getattr(studio.keys, 'migration_error', None),
-                'client_url': client_url, 'lan_addresses': addresses,
+                'client_url': client_url, 'h3_url': video_url, 'lan_addresses': addresses,
                 'legacy_control_url': f'http://127.0.0.1:{LEGACY_CONTROL_PORT}',
                 'legacy_public_port': LEGACY_PUBLIC_PORT}
 
@@ -95,6 +98,9 @@ def install_key_routes(app, compat, studio):
         except (ValueError, OSError) as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    # 外层先按旧端口分流到 Qwen，避免把旧 /api/jobs 误识别为视频请求。
+    from .h3_key_auth import H3KeyAuth
+    app.add_middleware(H3KeyAuth, keys=studio.keys)
     app.add_middleware(QwenLegacyPortMiddleware, compat=compat)
 
 

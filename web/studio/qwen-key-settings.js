@@ -57,7 +57,8 @@ export function bindQwenKeySettings(root, {baseUrl, startService}) {
         actions.append(reveal, copyKey, button('复制接入信息', async () => {
           const token = await secret(key);
           const url = access.client_url || `${new URL(baseUrl()).origin}/qwen`;
-          await copy(`名称：${key.name}\nAPI 地址：${url}\nOpenAI base_url：${url}/v1\nAPI Key：${token}\n模型：qwen-image-2.1`);
+          const videoUrl = access.h3_url || new URL(baseUrl()).origin;
+          await copy(`名称：${key.name}\nAPI Key：${token}\n鉴权：Authorization: Bearer ${token}\nQwen 2.1 图片 API 地址：${url}\nOpenAI base_url：${url}/v1\n图片模型：qwen-image-2.1\nMiniMax H3 视频 API 地址：${videoUrl}\n视频提交：POST ${videoUrl}/api/generate\n视频上传提交：POST ${videoUrl}/api/generate-upload\n视频查询：GET ${videoUrl}/api/jobs/{job_id}\n视频下载：GET ${videoUrl}/api/jobs/{job_id}/download`);
         }));
       } else {
         const note = document.createElement('small'); note.textContent = '仅保存哈希，原 Key 仍可用'; cells[1].append(note);
@@ -83,6 +84,7 @@ export function bindQwenKeySettings(root, {baseUrl, startService}) {
       cell.textContent = query ? '没有匹配的密钥' : '尚未创建密钥，点击“创建密钥”分配给调用方'; row.append(cell); body.append(row);
     }
     $('.qwen-compat-address').textContent = access.client_url || `${baseUrl()}/qwen`;
+    $('.h3-api-address').textContent = access.h3_url || new URL(baseUrl()).origin;
     const failed = (access.listeners || []).filter(item => !item.listening);
     $('.qwen-compat-status').textContent = failed.length ? failed.map(item => item.error).join('；')
       : access.legacy_ports_enabled ? ((access.listeners || []).length ? '原 8192 / 8193 地址已接管，旧应用无需修改地址和 Key' : '兼容地址已配置，重启本机服务后启用')

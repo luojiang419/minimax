@@ -19,6 +19,7 @@ def test_qwen_key_settings():
     tokens = {'old-encrypted': 'fixture-original-encrypted-key'}
     mutations = []
     access = dict(authentication_enabled=True, legacy_ports_enabled=True, client_url='http://192.168.1.50:8193',
+                  h3_url='http://192.168.1.50:7861',
                   listeners=[dict(port=8192, listening=True), dict(port=8193, listening=True)],
                   migration=dict(keys=2, images=109, jobs=21))
     try:
@@ -76,6 +77,9 @@ def test_qwen_key_settings():
             page.goto(f'http://127.0.0.1:{http.server_port}/')
             page.locator('.dock [data-target="settings"]').click()
             page.locator('[data-setting="qwen-api"]').click()
+            expect(page.locator('[data-setting="qwen-api"]')).to_have_text('API Key')
+            expect(page.locator('[data-setting-pane="qwen-api"] h2').first).to_have_text('API Key')
+            expect(page.locator('.h3-api-address')).to_have_text(access['h3_url'])
             expect(page.locator('.qwen-keys-body tr')).to_have_count(2)
             expect(page.locator('.qwen-active-total')).to_have_text('2')
             expect(page.locator('.qwen-images-total')).to_have_text('109')
@@ -95,6 +99,10 @@ def test_qwen_key_settings():
             encrypted.get_by_role('button', name='复制接入信息', exact=True).click()
             page.wait_for_function("window.__qwenCopied.includes('http://192.168.1.50:8193/v1')")
             assert 'http://192.168.1.50:8193/v1' in page.evaluate('window.__qwenCopied')
+            copied = page.evaluate('window.__qwenCopied')
+            assert 'POST http://192.168.1.50:7861/api/generate' in copied
+            assert 'GET http://192.168.1.50:7861/api/jobs/{job_id}/download' in copied
+            assert 'Authorization: Bearer ' + tokens['old-encrypted'] in copied
             page.once('dialog', lambda dialog: dialog.dismiss())
             old_hash.get_by_role('button', name='重置', exact=True).click()
             assert ('rotate', 'old-hash') not in mutations

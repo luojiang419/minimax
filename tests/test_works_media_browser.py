@@ -53,7 +53,7 @@ def install(studio):
                 window.__mediaCommands.push({command,args});
                 if(command==='service_status')return {running:!window.__mediaOffline,web_url:location.origin};
                 if(command==='list_local_works')return window.__offlineWorks;
-                if(command==='download_work'||command==='open_work_video_path')return {saved:false};
+                if(command==='download_work'||command==='open_work_video_path')return {saved:!!window.__mediaSaveSuccess,path:'C:/fixture/saved.png'};
                 if(command==='delete_local_image_work')return;
                 return original(command,args);
             };
@@ -141,4 +141,26 @@ def test_offline_filter_and_image_preview(studio):
     page.set_viewport_size({'width': 820, 'height': 900})
     expect(page.locator('[data-works-type="image"]')).to_be_visible()
     page.screenshot(path=str(OUT / 'offline-narrow.png'))
+    assert not errors, errors
+
+
+def test_successful_image_and_video_save_do_not_open_dialog(studio):
+    page, _, _, _, errors = install(studio)
+    dialogs = []
+
+    def handle_dialog(dialog):
+        dialogs.append(dialog.message)
+        dialog.accept()
+
+    page.on('dialog', handle_dialog)
+    page.evaluate('window.__mediaSaveSuccess=true')
+    for kind in ('image', 'video'):
+        page.locator(f'[data-works-type="{kind}"]').click()
+        expect(page.locator('.work-card')).to_have_count(24)
+        before = page.evaluate("window.__mediaCommands.filter(item=>item.command==='download_work').length")
+        button = page.locator('.work-card').first.get_by_role('button', name='下载', exact=True)
+        button.click()
+        page.wait_for_function("count=>window.__mediaCommands.filter(item=>item.command==='download_work').length>count", arg=before)
+        expect(button).to_be_enabled()
+    assert dialogs == []
     assert not errors, errors

@@ -3454,13 +3454,12 @@ async function deleteLibraryWork(work) {
 
 async function downloadWork(work) {
   if(work.remoteNode && work.localPath){
-    const result=await invoke('download_work',{sourceFilename:work.filename,suggestedFilename:work.filename});
-    if(result.saved)window.alert(`作品已保存到：\n${result.path}`);return;
+    await invoke('download_work',{sourceFilename:work.filename,suggestedFilename:work.filename});
+    return;
   }
   if (work.cloud) {
     if (work.isUpscaleVariant) {
-      const result = await invoke('download_work', {sourceFilename:work.filename,suggestedFilename:work.filename});
-      if (result.saved) window.alert(`作品已保存到：\n${result.path}`);
+      await invoke('download_work', {sourceFilename:work.filename,suggestedFilename:work.filename});
       return;
     }
     let sourceFilename = work.filename;
@@ -3469,8 +3468,7 @@ async function downloadWork(work) {
       sourceFilename = localPath.split(/[\\/]/).pop();
       saveCloudTask({...work,localPath,filename:sourceFilename});
     }
-    const result = await invoke('download_work', {sourceFilename,suggestedFilename:sourceFilename});
-    if (result.saved) window.alert(`作品已保存到：\n${result.path}`);
+    await invoke('download_work', {sourceFilename,suggestedFilename:sourceFilename});
     return;
   }
   if (runtime.settings?.download_mode === "quick" && !runtime.settings.download_directory) {
@@ -3479,8 +3477,7 @@ async function downloadWork(work) {
   }
   const sourceFilename = isImageWork(work) ? work.filename : decodeURIComponent(String(work.output || "").split('/').pop());
   if (!sourceFilename) throw new Error("作品文件名无效");
-  const result = isNode()
+  isNode()
     ? await invoke('download_node_work', {baseUrl:API,output:isImageWork(work) ? work.output : `/outputs/${sourceFilename}`,suggestedFilename:work.filename || sourceFilename})
     : await invoke("download_work", {sourceFilename,suggestedFilename:work.filename || sourceFilename});
-  if (result.saved) window.alert(`作品已保存到：\n${result.path}`);
 }

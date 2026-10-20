@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 
 from .image_processing import pack_references
 from .prompt_optimizer import (
+    AssistantRefusalError,
     _decrypt_assistant_key,
     _provider_completion,
     load_assistant_providers,
@@ -65,7 +66,13 @@ def parse_result(raw,context):
         try:value,_=json.JSONDecoder().raw_decode(raw[match.start():])
         except json.JSONDecodeError:continue
         if isinstance(value,dict) and 'rewritten_prompt' in value:result=value;break
-    if result is None:raise ValueError('助手未返回官方rewritten_prompt结构')
+    if result is None:
+        # 有些兼容接口只在正文拒答，不提供结构化 refusal 字段。
+        opening=raw.strip().replace('’', "'")[:300]
+        refusal=re.match(r'^(?:(?:很?抱歉|对不起)[，,。!！\s]*)?我(?:无法|不能|不便).*(?:帮助|协助|提供|生成|处理|满足|回答)',opening)
+        refusal=refusal or re.match(r"^(?:(?:I'm sorry|I am sorry|Sorry)[,.!\s]*(?:but[,\s]*)?)?I (?:cannot|can't|am unable to) (?:help|assist|provide|generate|process|fulfill|comply)\b",opening,re.IGNORECASE)
+        if refusal:raise AssistantRefusalError()
+        raise ValueError('助手未返回官方rewritten_prompt结构')
     prompt=result['rewritten_prompt']
     if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=12000:raise ValueError('优化结果为空或过长')
     prompt=re.sub(r'[\r\n]+',' ',prompt).strip()
@@ -156,6 +163,9 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
                         'wh_ratio':rewritten['wh_ratio'],'ratio_follow':'','attempts':attempts,
                         'elapsed_seconds':max(0,time.monotonic()-started)},'reference_map':mapping}
             raise ValueError('助手未能完成规范化改写')
+        except AssistantRefusalError as error:
+            # 明确拒答不进入格式修复，也不切换其他助手重复提交。
+            raise ValueError(f'图片提示词优化未通过，未开始生成。{provider["name"]}：{error}') from error
         except Exception as error:  # noqa: BLE001 - 按既有助手优先级尝试，永不静默回退原文生成
             failures.append(provider['name']+'：'+_safe_error(error,key))
     raise ValueError('图片提示词优化失败，未开始生成。'+'；'.join(failures))

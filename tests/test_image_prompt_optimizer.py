@@ -33,7 +33,7 @@ def test_actual_provider_protocol_uses_official_t2i_contract_and_preserves_text(
 
     def response(request,**_kwargs):
         requests.append(request)
-        value={'output':[{'content':[{'type':'output_text','text':answer()}]}]} if protocol=='OpenAI Responses API' else {'choices':[{'message':{'content':answer()}}]}
+        value={'incomplete_details':None,'output':[{'content':[{'type':'output_text','text':answer()}]}]} if protocol=='OpenAI Responses API' else {'choices':[{'message':{'content':answer()}}]}
         return io.BytesIO(json.dumps(value).encode())
 
     monkeypatch.setattr('urllib.request.urlopen',response)
@@ -145,3 +145,28 @@ def test_second_provider_can_complete_when_first_is_unavailable(monkeypatch):
 
     monkeypatch.setattr(module,'_provider_completion',factory)
     assert module.optimize_image_prompt('杯子',[],width=512,height=512)['optimizer']['id']=='secondary'
+
+
+@pytest.mark.parametrize('response,protocol',[
+    ({'choices':[{'message':{'content':None,'refusal':KEY}}]},'OpenAI Chat Completions API'),
+    ({'choices':[{'finish_reason':'content_filter','message':{'content':''}}]},'OpenAI Chat Completions API'),
+    ({'output':[{'content':[{'type':'refusal','refusal':KEY}]}]},'OpenAI Responses API'),
+    ({'incomplete_details':{'reason':'content_filter'},'output':[]},'OpenAI Responses API'),
+    ({'choices':[{'message':{'content':'抱歉，我无法协助处理这个请求。'+KEY}}]},'OpenAI Chat Completions API'),
+    ({'choices':[{'message':{'content':"I'm sorry, but I can't assist with that request. "+KEY}}]},'OpenAI Chat Completions API'),
+])
+def test_refusal_is_explicit_and_stops_without_repair_or_provider_fallback(monkeypatch,response,protocol):
+    requests=[]
+    monkeypatch.setattr(module,'load_assistant_providers',lambda:[
+        {**PROVIDER,'apiType':protocol},{**PROVIDER,'id':'secondary'}])
+
+    def complete(request,**kwargs):
+        requests.append(request)
+        return io.BytesIO(json.dumps(response).encode())
+
+    monkeypatch.setattr('urllib.request.urlopen',complete)
+    with pytest.raises(ValueError,match='AI 助手拒绝处理') as error:
+        module.optimize_image_prompt('测试描述',[],width=512,height=512)
+    assert len(requests)==1
+    assert '未开始生成' in str(error.value)
+    assert '连接失败' not in str(error.value) and KEY not in str(error.value)

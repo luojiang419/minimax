@@ -29,6 +29,13 @@ H3_PROMPT_MAX_CHARS = 7000
 Completion = Callable[[str, dict, bool], str]
 
 
+class AssistantRefusalError(RuntimeError):
+    """供应商明确拒答，与网络连接故障分开处理。"""
+
+    def __init__(self):
+        super().__init__("AI 助手拒绝处理该请求，请调整描述后重试")
+
+
 class _DataBlob(ctypes.Structure):
     _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
 
@@ -152,13 +159,23 @@ def _provider_completion(provider: dict, api_key: str) -> Completion:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise RuntimeError("AI 助手接口返回了无效 JSON") from exc
         if responses:
+            if (value.get("incomplete_details") or {}).get("reason") == "content_filter" or any(
+                content.get("type") == "refusal"
+                for output in value.get("output", []) if isinstance(output, dict)
+                for content in output.get("content", []) if isinstance(content, dict)
+            ):
+                raise AssistantRefusalError()
             text = "\n".join(
                 content.get("text", "")
                 for output in value.get("output", []) if isinstance(output, dict)
                 for content in output.get("content", []) if isinstance(content, dict) and content.get("type") == "output_text"
             )
         else:
-            content = value.get("choices", [{}])[0].get("message", {}).get("content", "")
+            choice = value.get("choices", [{}])[0]
+            message = choice.get("message", {})
+            if message.get("refusal") or choice.get("finish_reason") == "content_filter":
+                raise AssistantRefusalError()
+            content = message.get("content", "")
             text = content if isinstance(content, str) else "\n".join(item.get("text", "") for item in content if isinstance(item, dict))
         if not text.strip():
             raise RuntimeError("AI 助手接口没有返回可用文本")

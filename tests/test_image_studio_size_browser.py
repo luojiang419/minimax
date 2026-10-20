@@ -38,7 +38,8 @@ def test_all_presets_are_valid_and_keep_resolution_when_changing_aspect(studio, 
     size = frame.locator('#size').input_value()
     frame.locator('#prompt-editor').fill('验证竖幅 2K 参数')
     frame.locator('#generate').click()
-    expect(frame.locator('#gallery [data-job-id]')).to_have_count(1)
+    # 本地排队卡片会先出现；等待服务端 job-1 返回后再核对实际请求。
+    expect(frame.locator('#gallery [data-job-id="job-1"]')).to_have_count(1)
     assert data['submitted'][0]['size'] == size
     assert not errors, errors
 

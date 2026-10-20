@@ -44,8 +44,7 @@ def test_picker_chinese_search_keyboard_caret_and_preview(material_server):
     expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 2> ')
     expect(editor.locator('.reference-token')).to_have_count(2)
     assert '<Picture' not in editor.inner_text() and '<Video' not in editor.inner_text()
-    expect(editor).to_contain_text('视频1 · 动作视频.mp4')
-    expect(editor).to_contain_text('图片2 · 目标人物.png')
+    expect(editor.locator('.reference-token > span')).to_have_text(['视频1', '图片2'])
     editor.locator('.reference-token').last.click()
     expect(page.locator('.reference-preview')).to_be_visible()
     expect(page.locator('.reference-preview img')).to_have_attribute('src', '/reference-fixture.png')
@@ -239,7 +238,7 @@ def test_video_creation_chips_and_keyframes(material_server, surface):
     editor.fill('从@首帧')
     expect(page.locator('.mention-menu [role=option]')).to_have_count(1)
     editor.press('Enter')
-    expect(editor.locator('.reference-token')).to_contain_text('首帧 · 首帧.png')
+    expect(editor.locator('.reference-token')).to_contain_text('首帧')
     expect(protocol).to_have_value('从<Picture 1> ')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     assert not errors, errors
@@ -249,7 +248,8 @@ def test_video_creation_chips_and_keyframes(material_server, surface):
 def test_image_creation_reference_request_and_invalid_removal(material_server, surface):
     page, base, server, errors = material_server
     server.gate.set()
-    if surface == 'mobile': page.set_viewport_size({'width':390,'height':844})
+    if surface == 'mobile':
+        page.set_viewport_size({'width':390,'height':844})
     page.goto(base + ('/desktop/image-studio/index.html' if surface=='desktop' else '/image-studio/'))
     page.locator('#references').set_input_files([
         {'name':'人物.png','mimeType':'image/png','buffer':server.picture},

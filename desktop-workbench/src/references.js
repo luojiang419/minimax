@@ -236,7 +236,7 @@ class ReferenceEditor {
         token.dataset.referenceName = item?.file.name || '';
         token.tabIndex = 0;
         token.setAttribute('role', 'button');
-        token.title = item ? `${referenceName(item)} · ${item.file.name}，点击预览` : match[0];
+        token.title = item ? `${referenceName(item)}，点击预览` : match[0];
         if (item?.url || item?.previewUrl) {
           const video = item.video && !item.url;
           const media = document.createElement(video ? 'video' : 'img');
@@ -245,7 +245,7 @@ class ReferenceEditor {
           token.append(media);
         }
         const label = document.createElement('span');
-        label.textContent = item ? `${referenceName(item)} · ${item.file.name}` : match[0];
+        label.textContent = item ? referenceName(item) : match[0];
         token.append(label); fragment.append(token);
       }
       position = match.index + match[0].length;
@@ -373,7 +373,7 @@ export class ReferenceMenu {
       }
       const text = document.createElement("span");
       text.className = "mention-copy";
-      text.textContent = `${referenceName(item)} · ${item.file.name}`;
+      text.textContent = referenceName(item);
       const tag = document.createElement("small");
       tag.textContent = '点击插入素材';
       text.append(tag);
@@ -413,18 +413,35 @@ export class ReferenceMenu {
     preview.className = 'reference-preview'; preview.hidden = true;
     preview.setAttribute('role', 'dialog'); preview.setAttribute('aria-label', '素材预览');
     root.append(preview);
-    let objectUrl;
+    let objectUrl, fadeTimer, closeTimer, activeToken;
     const close = () => {
+      clearTimeout(fadeTimer); clearTimeout(closeTimer);
+      preview.classList.remove('is-closing'); activeToken = null;
       preview.hidden = true; preview.replaceChildren();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = null;
     };
     this.closePreview = close;
+    const keep = () => {
+      clearTimeout(fadeTimer); clearTimeout(closeTimer);
+      preview.classList.remove('is-closing');
+    };
+    const fade = () => {
+      keep();
+      if (preview.hidden) return;
+      // 留出从引用卡片移入预览的时间，渐隐结束后释放媒体和临时 URL。
+      fadeTimer = setTimeout(() => {
+        preview.classList.add('is-closing');
+        closeTimer = setTimeout(close, 180);
+      }, 120);
+    };
     const show = token => {
       const item = this.entries().find(entry => entry.id === token.dataset.assetId);
       if (!item) return;
+      if (activeToken === token && !preview.hidden) { keep(); return; }
       close();
-      const name = document.createElement('strong'); name.textContent = `${referenceName(item)} · ${item.file.name}`;
+      activeToken = token;
+      const name = document.createElement('strong'); name.textContent = referenceName(item);
       const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.textContent = '关闭'; dismiss.onclick = close;
       preview.append(name, dismiss);
       if ((item.video || item.audio) && !item.previewUrl && item.file instanceof Blob)
@@ -438,14 +455,24 @@ export class ReferenceMenu {
         preview.append(media);
       }
       preview.hidden = false;
-      const rect = token.getBoundingClientRect(), width = Math.min(300, innerWidth - 16);
+      const rect = token.getBoundingClientRect(), width = Math.min(200, innerWidth - 16);
       preview.style.width = `${width}px`;
       preview.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - width - 8))}px`;
       const height = preview.getBoundingClientRect().height;
-      preview.style.top = `${Math.max(8, Math.min(rect.bottom + 6, innerHeight - height - 8))}px`;
+      const top = rect.bottom + height + 14 <= innerHeight ? rect.bottom + 6 : rect.top - height - 6;
+      preview.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
     };
     this.surface.addEventListener('mouseover', event => {
       const token = event.target.closest('.reference-token'); if (token && !token.contains(event.relatedTarget)) show(token);
+    });
+    this.surface.addEventListener('mouseout', event => {
+      const token = event.target.closest('.reference-token');
+      if (token && !token.contains(event.relatedTarget) && !preview.contains(event.relatedTarget)) fade();
+    });
+    preview.addEventListener('mouseenter', keep);
+    preview.addEventListener('mouseleave', fade);
+    this.surface.addEventListener('focusout', event => {
+      if (event.target.closest('.reference-token') && !preview.contains(event.relatedTarget)) fade();
     });
     this.surface.addEventListener('click', event => {
       const token = event.target.closest('.reference-token'); if (token) show(token); else close();
@@ -458,6 +485,7 @@ export class ReferenceMenu {
     document.addEventListener('pointerdown', event => {
       if (!preview.contains(event.target) && !event.target.closest('.reference-token')) close();
     });
+    preview.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
     window.addEventListener('resize', close);
     document.addEventListener('scroll', close, true);
   }

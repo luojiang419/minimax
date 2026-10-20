@@ -72,7 +72,7 @@ function renderReferences() {
   const items=state.references.map((ref,index)=>{
     const item=document.createElement('div');item.className='ref';item.title=ref.name;
     const img=document.createElement('img');img.src=ref.url;img.alt=`参考图 ${index+1}`;
-    const label=document.createElement('button');label.type='button';label.className='ref-mention';label.textContent=`图片${index+1} · ${ref.name}`;
+    const label=document.createElement('button');label.type='button';label.className='ref-mention';label.textContent=`图片${index+1}`;
     label.title='点击引用这张图片';label.onclick=()=>promptReferences.use(imageReferenceEntries()[index],true);
     const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label',`移除参考图 ${index+1}`);
     remove.onclick=()=>{editorRevision++;state.references.splice(index,1);renderReferences();};
@@ -85,13 +85,35 @@ function renderReferences() {
     add.onclick=()=>$('references').click();items.push(add);
   }
   $('referenceList').replaceChildren(...items);
-  const columns=items.length>12?6:items.length>6?4:3;
-  $('referenceList').style.setProperty('--reference-columns',columns);
-  $('referenceList').style.setProperty('--reference-rows',Math.ceil(items.length/columns));
+  layoutReferences();
   $('referenceCount').textContent=`${state.references.length} / 20`;
   $('clearRefs').disabled=state.references.length===0&&referencesLoading===0;
   promptReferences.refresh();updateReferenceLoading(0);
 }
+function layoutReferences() {
+  const list=$('referenceList'), count=list.children.length;
+  if(!count||!list.clientWidth||!list.clientHeight)return;
+  const compact=matchMedia('(max-width:680px), (max-width:1000px) and (max-height:500px)').matches;
+  const gap=5, minimumSize=36, width=list.clientWidth, height=list.clientHeight;
+  const minimumColumns=Math.min(6,Math.max(3,Math.floor((width+gap)/(minimumSize+gap))));
+  const minimumRows=Math.ceil(count/minimumColumns);
+  $('referenceArea').style.setProperty('--reference-min-grid',`${minimumRows*minimumSize+(minimumRows-1)*gap}px`);
+  let columns=3, size=0;
+  const compactColumns=compact?(count>12?5:count>6?4:3):3;
+  const maximumSize=compact?(count>12?64:count>6?80:96):96;
+  // 根据真实容器尺寸找出可完整排下全部卡片的最大缩略图，最多六列。
+  for(let candidate=compactColumns;candidate<=6;candidate++) {
+    const rows=Math.ceil(count/candidate);
+    const next=Math.min(maximumSize,(width-gap*(candidate-1))/candidate,
+      compact?maximumSize:(height-gap*(rows-1))/rows);
+    if(next>size){columns=candidate;size=next;}
+  }
+  list.style.setProperty('--reference-columns',columns);
+  list.style.setProperty('--reference-rows',Math.ceil(count/columns));
+  list.style.setProperty('--reference-size',`${Math.max(1,Math.floor(size))}px`);
+}
+new ResizeObserver(layoutReferences).observe($('referenceList'));
+window.addEventListener('resize',layoutReferences);
 function appendReference(reference, epoch) {
   if(epoch!==referenceEpoch)return false;
   if(state.references.length>=20){notice('最多添加 20 张参考图');return false;}
@@ -286,7 +308,7 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;if(base!==API)queueMicrotask(()=>refresh().catch(()=>{state.connectionFailed=true;}));}
 }
-async function checkBackend() { try{const status=await api('/api/image-studio/status');imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('optimizerHint').textContent=status.prompt_optimizer_available===false?'请先在设置 → AI 助手配置助手，提交后自动优化需求':'提交后由 AI 助手按 Qwen2.1 官方规范优化需求';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
+async function checkBackend() { try{const status=await api('/api/image-studio/status');imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);

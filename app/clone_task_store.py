@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -40,20 +41,34 @@ class CloneTaskStore:
     def _import_legacy(self):
         with self._connection() as db:
             known = {row[0] for row in db.execute("SELECT id FROM tasks")}
-        for path in self.root.glob("*/task.json"):
-            id = path.parent.name
+        paths = {}
+        for name in ("task.json", "task.tmp"):
+            for path in self.root.glob(f"*/{name}"):
+                paths.setdefault(path.parent.name, []).append(path)
+        for id, candidates in paths.items():
             if id in known or not re.fullmatch(r"[a-f0-9]{32}", id):
                 continue
-            try:
-                task = json.loads(path.read_text(encoding="utf-8"))
-                if (not isinstance(task, dict) or task.get("id") != id
-                        or task.get("status") not in {"queued", "running", "done", "error", "canceled"}
-                        or not isinstance(task.get("created_at"), (int, float))
-                        or not isinstance(task.get("kind"), str)):
-                    raise ValueError("invalid task snapshot")
-            except (OSError, ValueError) as exc:
-                LOGGER.warning("无法导入旧复刻任务 %s：%s", id, exc)
+            valid = []
+            for path in candidates:
+                try:
+                    task = json.loads(path.read_text(encoding="utf-8"))
+                    if (not isinstance(task, dict) or task.get("id") != id
+                            or task.get("status") not in {"queued", "running", "done", "error", "canceled"}
+                            or not isinstance(task.get("created_at"), (int, float))
+                            or not math.isfinite(task["created_at"])
+                            or not isinstance(task.get("kind"), str)):
+                        raise ValueError("invalid task snapshot")
+                    modified = path.stat().st_mtime
+                    updated = task.get("updated_at", modified)
+                    if not isinstance(updated, (int, float)) or not math.isfinite(updated):
+                        updated = modified
+                    valid.append((updated, modified, task))
+                except (OSError, ValueError) as exc:
+                    LOGGER.warning("无法导入旧复刻任务 %s：%s", path, exc)
+            if not valid:
                 continue
+            # A failed Windows replace can leave the newest snapshot in task.tmp.
+            task = max(valid, key=lambda entry: entry[:2])[2]
             with self._connection() as db:
                 db.execute("INSERT OR IGNORE INTO tasks(id, payload) VALUES (?, ?)",
                            (id, json.dumps(task, ensure_ascii=False)))

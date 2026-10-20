@@ -582,17 +582,19 @@ class CloneManager:
         id = uuid4().hex
         self.folder(id).mkdir()
         with self.lock:
-            self.tasks[id] = {
+            now = time.time()
+            task = {
                 "id": id,
                 "kind": kind,
                 "status": "queued",
                 "percent": 0,
                 "message": "等待执行",
-                "created_at": time.time(),
+                "created_at": now,
+                "updated_at": now,
                 "request": payload,
             }
-        self.update(id)
-        with self.lock:
+            self.store.save(task)
+            self.tasks[id] = task
             self.in_flight.add(id)
         try:
             self.executor.submit(self.run, id)

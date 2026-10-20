@@ -36,10 +36,10 @@ def test_keyboard_submission_and_prompt_copy_do_not_overwrite_next_draft(studio)
     frame.locator('[data-copy-prompt="optimizedPromptView"]').click()
     assert page.evaluate('window.copiedPrompt') == '优化后的需求'
     frame.locator('#closePromptDialog').click()
-    frame.locator('#prompt').fill('快捷提交第一条')
-    frame.locator('#prompt').press('Control+Enter')
+    frame.locator('#prompt-editor').fill('快捷提交第一条')
+    frame.locator('#prompt-editor').press('Control+Enter')
     expect(frame.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
-    frame.locator('#prompt').fill('继续准备第二条')
+    frame.locator('#prompt-editor').fill('继续准备第二条')
     frame.locator('#refresh').click()
     expect(frame.locator('#prompt')).to_have_value('继续准备第二条')
     assert len(data['submitted']) == 1
@@ -101,7 +101,7 @@ def test_selection_toolbar_and_composer_remain_visible_at_desktop_sizes(studio):
     output.mkdir(parents=True, exist_ok=True)
     for width, height in ((1280, 820), (960, 640)):
         page.set_viewport_size({'width': width, 'height': height})
-        frame.locator('#prompt').fill('连续创作与多图参考')
+        frame.locator('#prompt-editor').fill('连续创作与多图参考')
         expect(frame.locator('#generate')).to_be_visible()
         expect(frame.locator('#selectionCount')).to_be_visible()
         assert frame.locator('#gallery').evaluate('(el)=>el.clientHeight') >= 40

@@ -98,7 +98,7 @@ def test_desktop_slow_assistant_allows_two_independent_submissions(page):
     current.wait_for_function("window.__queue && document.querySelector('.resolution-select').value.includes('|')")
     current.evaluate("window.__policyH3=" + json.dumps(H3))
     current.locator('.dock [data-target="workbench"]').click()
-    current.locator('.work-prompt').fill('第一项创作')
+    current.locator('.reference-editor').fill('第一项创作')
     current.locator('.duration-input').fill('5')
     current.locator('.generate').click()
     current.wait_for_function("window.__compiles.length === 1 && !document.querySelector('.generate').disabled")
@@ -107,7 +107,7 @@ def test_desktop_slow_assistant_allows_two_independent_submissions(page):
     output = ROOT / 'outputs/background-queue-validation'
     output.mkdir(parents=True, exist_ok=True)
     current.screenshot(path=str(output / 'desktop-preparing.png'))
-    current.locator('.work-prompt').fill('第二项创作')
+    current.locator('.reference-editor').fill('第二项创作')
     current.locator('.duration-input').fill('7')
     current.locator('.aspect-select').select_option('3:4')
     current.locator('.resolution-size-select').select_option('2K|3:4')
@@ -115,7 +115,7 @@ def test_desktop_slow_assistant_allows_two_independent_submissions(page):
     current.wait_for_function("window.__queue.rows().length === 2 && !document.querySelector('.generate').disabled")
     assert current.evaluate('window.__compiles.length') == 1
     assert current.locator('.task-card').count() == 2
-    current.locator('.work-prompt').fill('第三项尚未提交的草稿')
+    current.locator('.reference-editor').fill('第三项尚未提交的草稿')
     current.evaluate('window.__finishCompile()')
     current.wait_for_function('window.__compiles.length === 2')
     current.evaluate('window.__finishCompile()')
@@ -200,11 +200,11 @@ def test_web_video_background_preparation_uses_original_snapshot(studio):
     current.reload()
     current.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
     current.locator('.dock [data-target="workbench"]').click()
-    current.locator('.work-prompt').fill('第一条需求')
+    current.locator('.reference-editor').fill('第一条需求')
     current.locator('.generate').click()
     wait_routes(current, optimizations, 1)
     expect(current.locator('.preview-title')).to_have_text('准备提示词')
-    current.locator('.work-prompt').fill('第二条需求')
+    current.locator('.reference-editor').fill('第二条需求')
     current.locator('.generate').click()
     expect(current.locator('.task-card')).to_have_count(2)
     assert len(optimizations) == 1
@@ -245,13 +245,13 @@ def test_cloud_clone_prepares_in_parent_queue_without_blocking_editor(page):
       Object.assign(window.__cloneState,{sourceId:'source',url:'source.mp4',name:'source.mp4',duration:6,start:0,end:6});
       window.__cloneUpdate();
     }""")
-    frame.locator('#supplement').fill('第一项克隆 <Video 1>')
+    frame.locator('#supplement-editor').fill('第一项克隆 <Video 1>')
     frame.locator('#generate').click()
     current.wait_for_function('window.__queue.rows().length === 1')
     frame.locator('#generate').wait_for(state='visible')
     assert frame.locator('#generate').is_enabled()
     current.wait_for_function('document.querySelector(".clone-center-frame").contentDocument.querySelector("#progressTitle")?.textContent.includes("准备提示词")')
-    frame.locator('#supplement').fill('第二项克隆 <Video 1>')
+    frame.locator('#supplement-editor').fill('第二项克隆 <Video 1>')
     frame.locator('#generate').click()
     current.wait_for_function('window.__queue.rows().length === 2')
     assert frame.locator('#generate').is_enabled()
@@ -287,11 +287,11 @@ def test_image_editor_snapshots_before_service_check_and_accepts_multiple_jobs(p
 
     current.route('**/api/**', api)
     current.goto(base + '/image-page')
-    current.locator('#prompt').fill('第一张图片')
+    current.locator('#prompt-editor').fill('第一张图片')
     with current.expect_request('**/api/status'):
         current.locator('#generate').click()
     wait_routes(current, status_requests, 1)
-    current.locator('#prompt').fill('第二张图片')
+    current.locator('#prompt-editor').fill('第二张图片')
     status_requests[0].fulfill(json={})
     current.wait_for_function('!document.querySelector("#generate").disabled')
     with current.expect_request('**/api/status'):

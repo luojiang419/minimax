@@ -131,13 +131,13 @@ def open_page(studio, embedded=False):
 def test_immediate_task_cards_and_nonblocking_real_progress(studio):
     page, frame, data, errors = open_page(studio)
     data['hold'] = True
-    frame.locator('#prompt').fill('第一项图片创作')
+    frame.locator('#prompt-editor').fill('第一项图片创作')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id="job-1"]')).to_contain_text('生成中')
     expect(frame.locator('#progress')).to_be_visible()
     expect(frame.locator('#generate')).to_be_enabled()
     frame.locator('#closeProgress').click()
-    frame.locator('#prompt').fill('第二项图片创作')
+    frame.locator('#prompt-editor').fill('第二项图片创作')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id]')).to_have_count(2)
     expect(frame.locator('#generate')).to_be_enabled()
@@ -168,8 +168,8 @@ def test_immediate_task_cards_and_nonblocking_real_progress(studio):
 @pytest.mark.parametrize('embedded',[False,True])
 def test_zoom_pan_keyboard_switch_and_animated_escape(studio, embedded):
     page, frame, data, errors = open_page(studio,embedded)
-    frame.locator('#prompt').fill('方向键仍可编辑这段文字')
-    frame.locator('#prompt').press('ArrowRight')
+    frame.locator('#prompt-editor').fill('方向键仍可编辑这段文字')
+    frame.locator('#prompt-editor').press('ArrowRight')
     assert frame.locator('#preview').get_attribute('src').endswith('/a.png')
     frame.locator('#gallery [data-image-id="b"]').click()
     expect(frame.locator('#preview')).to_have_attribute('src',f'{studio[1]}/test-image/b.png')
@@ -228,7 +228,7 @@ def test_zoom_pan_keyboard_switch_and_animated_escape(studio, embedded):
 
 def test_background_completion_does_not_interrupt_fullscreen_and_failure_is_visible(studio):
     page, frame, data, errors = open_page(studio)
-    frame.locator('#prompt').fill('后台创作')
+    frame.locator('#prompt-editor').fill('后台创作')
     frame.locator('#generate').click()
     frame.locator('#zoom').click()
     expect(frame.locator('#imageDialog')).to_be_visible()

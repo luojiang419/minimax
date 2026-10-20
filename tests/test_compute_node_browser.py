@@ -120,7 +120,7 @@ def test_node_mode_browser():
                 page.locator('.dock [data-target="workbench"]').click()
                 assert page.locator('.platform-run-switch').is_visible()
                 assert page.evaluate("document.querySelector('.titlebar').contains(document.querySelector('.platform-run-switch'))")
-                page.locator('.work-prompt').fill('integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A')
+                page.locator('.reference-editor').fill('integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A')
                 page.locator('.generate').click()
                 page.wait_for_function("document.querySelector('.preview-title').textContent.includes('任务已排队')")
                 assert submissions == [f'http://127.0.0.1:{port}/api/generate-upload']

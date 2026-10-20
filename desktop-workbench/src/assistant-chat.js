@@ -1,6 +1,7 @@
 import { normalizedAssistantUrl } from './assistant-providers.js';
+import {enhanceReferenceInput} from './references.js';
 
-export function bindAssistantChat(root, invoke, savedProviders) {
+export function bindAssistantChat(root, invoke, savedProviders, references = () => []) {
   const qs = selector => root.querySelector(selector);
   const dialog = qs('.assistant-chat-dialog');
   const select = qs('.chat-provider');
@@ -8,6 +9,7 @@ export function bindAssistantChat(root, invoke, savedProviders) {
   const status = qs('.chat-state');
   const send = qs('.chat-send');
   let providers = [], history = [], epoch = 0;
+  let referenceMenu;
   const append = (role, text) => {
     const message = document.createElement('div');
     message.className = `chat-message ${role}`;
@@ -17,6 +19,10 @@ export function bindAssistantChat(root, invoke, savedProviders) {
   };
   const reset = () => { epoch++; history = []; log.replaceChildren(); status.textContent = ''; send.disabled = select.options.length === 0; select.disabled = false; };
   const open = draft => {
+    const input=qs('.chat-input');input.id='assistant-chat-input';
+    input.placeholder='输入测试消息；输入 @ 可引用当前视频创作中的素材名称';
+    referenceMenu ||= enhanceReferenceInput(input,references);
+    referenceMenu.refresh();
     providers = draft ? [draft] : savedProviders();
     select.replaceChildren(...providers.map((p,index) => new Option(`${p.name || 'API'} · ${p.defaultModel || '未选模型'}`,String(index))));
     reset();
@@ -30,7 +36,10 @@ export function bindAssistantChat(root, invoke, savedProviders) {
   qs('.chat-form').addEventListener('submit', async event => {
     event.preventDefault();
     const provider = providers[Number(select.value)];
-    const content = qs('.chat-input').value.trim();
+    const content = qs('.chat-input').value.trim().replace(/<(Picture|Video|Audio) (\d+)>/g,tag=>{
+      const item=references().find(item=>item.tag===tag);
+      return item?`@${item.file.name}`:tag;
+    });
     if (!content || !provider || send.disabled) return;
     const token = ++epoch;
     send.disabled = select.disabled = true;

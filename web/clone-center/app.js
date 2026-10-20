@@ -6,7 +6,7 @@ import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
 import { requestGenerationService } from '../generation-service.js';
 import '../generation-eta.js';
-import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences } from './references.js';
+import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences, enhanceReferenceInput } from './references.js';
 import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
 
 // HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
@@ -645,7 +645,7 @@ function update() {
 }
 
 function materialEntries() {
-  const source = state.url ? [{id:state.sourceId || `source-${state.sourceToken}`,file:{name:state.name},video:true}] : [];
+  const source = state.url ? [{id:state.sourceId || `source-${state.sourceToken}`,file:{name:state.name},video:true,previewUrl:state.url}] : [];
   return referenceEntries([...source, ...state.materials.map(item => ({...item,id:item.key,file:{name:item.name}}))]);
 }
 function materialRequest() {
@@ -698,9 +698,9 @@ function renderMaterials() {
   const entries = materialEntries();
   const pictures = entries.filter(item => !item.video);
   const source = entries.find(item => item.video);
-  $('sourceReference').innerHTML = source ? `<div class="material-card"><button class="material-reference" type="button" data-material-reference="${escape(source.id)}" title="插入 ${escape(source.tag)} · ${escape(source.file.name)}">${source.label}</button></div>` : '';
+  $('sourceReference').innerHTML = source ? `<div class="material-card"><button class="material-reference" type="button" data-material-reference="${escape(source.id)}" title="引用视频1 · ${escape(source.file.name)}">引用视频1</button></div>` : '';
   $('assetsPanel').dataset.materialCount = String(pictures.length);
-  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card${item.error ? ' upload-failed' : ''}" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="插入 ${escape(item.tag)} · ${escape(item.file.name)}">${item.label} · ${escape(item.file.name)}</button><div class="material-actions">${item.error ? `<button type="button" data-material-retry="${escape(item.id)}" aria-label="重试上传 ${item.label}">重试</button>` : `<button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button>`}<button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('');
+  $('materialSlots').innerHTML = pictures.map(item => `<div class="material-card${item.error ? ' upload-failed' : ''}" data-material-id="${escape(item.id)}"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button class="material-reference" type="button" data-material-reference="${escape(item.id)}" title="点击引用图片${item.number} · ${escape(item.file.name)}">图片${item.number} · ${escape(item.file.name)}</button><div class="material-actions">${item.error ? `<button type="button" data-material-retry="${escape(item.id)}" aria-label="重试上传 ${item.label}">重试</button>` : `<button type="button" data-material-move="${escape(item.id)}:-1" aria-label="前移 ${item.label}">←</button><button type="button" data-material-move="${escape(item.id)}:1" aria-label="后移 ${item.label}">→</button>`}<button type="button" data-material-remove="${escape(item.id)}" aria-label="移除 ${item.label}">×</button></div></div>`).join('');
   const failures = pictures.filter(item => item.error);
   $('materialUploadError').hidden = !failures.length;
   $('materialUploadError').textContent = failures.map(item => `${item.label} · ${item.file.name}：${item.error}`).join('\n');
@@ -708,9 +708,13 @@ function renderMaterials() {
   [$('sourceReference'), $('materialSlots')].flatMap(container => [...container.querySelectorAll('[data-material-reference]')]).forEach(button => button.onclick = () => {
     const item = materialEntries().find(entry => entry.id === button.dataset.materialReference);
     const input = $('supplement');
-    input.setRangeText(`${item.tag} `, input.selectionStart, input.selectionEnd, 'end');
-    input.focus(); update();
+    if (input.referenceMenu) input.referenceMenu.use(item, true);
+    else { input.setRangeText(`${item.tag} `, input.selectionStart, input.selectionEnd, 'end'); input.focus(); }
+    update();
   });
+  $('supplement').referenceMenu?.refresh();
+  $('lightweightPromptText').referenceMenu?.refresh();
+  $('sceneText').referenceMenu?.refresh();
   $('materialSlots').querySelectorAll('[data-material-remove]').forEach(button => button.onclick = () => {
     const previous = materialEntries();
     state.materials = state.materials.filter(item => item.key !== button.dataset.materialRemove);
@@ -803,6 +807,15 @@ $('queueToggle').onclick = () => {
   $('queueBody').inert = collapsed;
 };
 if ($('materialEditor').querySelector('.work-prompt')) new ReferenceMenu($('materialEditor'), materialEntries);
+function cloneEditorEntries() {
+  if(state.materialWorkflow)return materialEntries();
+  const pictures=state.people.flatMap(person=>person.images.map(item=>({...item,file:{name:item.name||'人物参考图'}})));
+  if(state.backgroundImage)pictures.push({...state.backgroundImage,file:{name:state.backgroundImage.name},url:API+(state.backgroundImage.url||`/api/clone/assets/${state.backgroundImage.id}/media`)});
+  return referenceEntries([...(state.url?[{id:state.sourceId||`source-${state.sourceToken}`,video:true,
+    file:{name:state.name},previewUrl:usesDepthReference()?$('depthVideo').src||state.url:state.url}]:[]),...pictures]);
+}
+enhanceReferenceInput($('sceneText'),cloneEditorEntries);
+enhanceReferenceInput($('lightweightPromptText'),cloneEditorEntries);
 function renderSupplementTargets() {
   const select = $("supplementTarget");
   const previous = select.value || "all";

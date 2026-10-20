@@ -35,7 +35,7 @@ def run_audit(page, fixture, reference):
     page.locator('.duration-input').fill('6')
     assert page.locator('.frames-output').inner_text().startswith('158 帧')
     page.locator('.seed-input').evaluate("el=>{el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}));}")
-    page.locator('.work-prompt').fill('草稿恢复验收')
+    page.locator('.reference-editor').fill('草稿恢复验收')
     page.evaluate("localStorage.setItem('minimax-current-job', 'job-250')")
     page.reload()
     page.wait_for_function("document.querySelector('.work-prompt').value === '草稿恢复验收'")
@@ -57,7 +57,7 @@ def run_audit(page, fixture, reference):
     page.route('**/api/preflight', lambda route: route.fulfill(json={'ok':True, 'summary':'隔离预检通过'}))
     page.route('**/api/generate-upload', submit)
     page.locator('[data-work-mode="references"]').click()
-    page.locator('.work-prompt').fill('integrated_multimodal_description: [Shot 1] A cat walks toward the window.\noverall_soundscape: Footsteps.\nnon_diegetic_music: N/A')
+    page.locator('.reference-editor').fill('integrated_multimodal_description: [Shot 1] A cat walks toward the window.\noverall_soundscape: Footsteps.\nnon_diegetic_music: N/A')
     page.evaluate("document.querySelector('.generate').click(); document.querySelector('.generate').click()")
     page.wait_for_function("!document.querySelector('.generate').disabled && localStorage.getItem('minimax-current-job') === 'audit-submission'")
     assert len(submitted) == 1
@@ -129,7 +129,7 @@ def run_audit(page, fixture, reference):
 
     page.locator('.dock [data-target="workbench"]').click()
     page.evaluate("const p={id:'audit-provider',enabled:true,defaultModel:'test-model',baseUrl:'http://127.0.0.1:1/v1',apiType:'OpenAI Responses API'}; localStorage.setItem('minimax-assistant-provider',JSON.stringify(p)); localStorage.setItem('minimax-assistant-providers',JSON.stringify([p]));")
-    page.locator('.work-prompt').fill('')
+    page.locator('.reference-editor').fill('')
     assert page.locator('.optimize-prompt').inner_text() == '智能创作'
     page.locator('.optimize-prompt').click()
     page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.includes('integrated_multimodal_description:')")
@@ -138,7 +138,7 @@ def run_audit(page, fixture, reference):
     assert creative_request['images'][0]['tag'] == '<Picture 1>'
     assert creative_request['images'][0]['dataUrl'].startswith('data:image/jpeg;base64,')
     result['smart_creation_sends_ordered_image'] = True
-    page.locator('.work-prompt').fill('图1的猫走路')
+    page.locator('.reference-editor').fill('图1的猫走路')
     page.locator('.generate').click()
     page.wait_for_function("document.querySelector('.generate').disabled")
     page.wait_for_function("!document.querySelector('.generate').disabled")
@@ -149,11 +149,11 @@ def run_audit(page, fixture, reference):
     assert page.locator('.compiled-prompt').input_value().startswith('For the target video')
     assert page.evaluate("window.__lastOptimizeRequest.prompt") == '<Picture 1>的猫走路'
     result['natural_brief_auto_compiles_before_submit'] = True
-    page.locator('.work-prompt').fill('一只猫走过')
+    page.locator('.reference-editor').fill('一只猫走过')
     page.locator('.optimize-prompt').click()
     page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.includes('integrated_multimodal_description:')")
     page.locator('.optimize-prompt').click()
-    page.locator('.work-prompt').fill('优化期间的新编辑')
+    page.locator('.reference-editor').fill('优化期间的新编辑')
     page.wait_for_function("document.querySelector('.workbench-subtitle').textContent.includes('期间需求')")
     assert page.locator('.work-prompt').input_value() == '优化期间的新编辑'
     result['optimization_and_edit_race'] = True
@@ -182,7 +182,7 @@ def run_audit(page, fixture, reference):
         page.locator('.reference-asset .asset-remove').first.click()
     page.locator('.asset-file-input').set_input_files(str(fixture.root / 'sample.mp4'))
     page.wait_for_function("document.querySelector('.asset-summary').textContent.includes('视频 1/3')")
-    page.locator('.work-prompt').fill('参考视频1的行走动作')
+    page.locator('.reference-editor').fill('参考视频1的行走动作')
     page.locator('.optimize-prompt').click()
     page.wait_for_function("!document.querySelector('.optimize-prompt').disabled && document.querySelector('.compiled-prompt').value.startsWith('subject_definitions:')")
     video_request = page.evaluate("window.__lastOptimizeRequest")

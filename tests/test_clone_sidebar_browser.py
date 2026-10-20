@@ -139,21 +139,21 @@ def test_three_column_layout():
                             expect(frame.locator('#queuePanel')).to_be_visible()
                             assert result['left']['right']<result['preview']['x']<result['preview']['right']<result['queue']['x'], case
                             assert abs(result['left']['bottom']-result['queue']['bottom'])<=1, case
-                        frame.locator('#supplement').fill('保留 <Video 1> 的动作，使用参考图片中的外观。')
+                        frame.locator('#supplement-editor').fill('保留 <Video 1> 的动作，使用参考图片中的外观。')
                         frame.locator('#materialOptimizerState').evaluate("el=>el.textContent='已使用默认克隆模板，可继续编辑本次需求。'")
                         assert frame.locator('#supplement').bounding_box()['height']>=118, case
                         generate=frame.locator('#generate').bounding_box()
                         assert generate['y']+generate['height']<=height+1, case
                         if count in (1,9) and width in (390,1280,1440,1920):
                             page.screenshot(path=str(OUT / f'full-sidebar-{width}-{height}-{embedded}-{count}.png'))
-                        frame.locator('#supplement').fill('')
+                        frame.locator('#supplement-editor').fill('')
                         frame.locator('#materialOptimizerState').evaluate("el=>el.textContent=''")
                     if width<=700:
                         frame.locator('[data-clone-mobile-target="workspace"]').click()
                         expect(frame.locator('.workspace')).to_be_visible()
                         expect(frame.locator('.guide')).to_be_hidden()
                         frame.locator('#assetsToggle').click()
-                        expect(frame.locator('#supplement')).to_be_visible()
+                        expect(frame.locator('#supplement-editor')).to_be_visible()
                         frame.locator('[data-clone-mobile-target="queue"]').click()
                         expect(frame.locator('#queuePanel')).to_be_visible()
                         frame.locator('[data-clone-mobile-target="flow"]').click()

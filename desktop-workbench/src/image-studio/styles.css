@@ -196,6 +196,11 @@ progress { display: block; width: 100%; height: 3px; margin-top: 9px; accent-col
 .ref img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
 .ref button { position: absolute; right: -4px; top: -4px; min-height: 18px; width: 18px; padding: 0; border-radius: 50%; font-size: 12px; background: var(--raised); }
 .ref span { position: absolute; left: 3px; bottom: 2px; background: #171717bb; color: #fff; font-size: 8px; padding: 1px 3px; border-radius: 2px; }
+.references { overflow:auto; grid-template-rows:repeat(var(--reference-rows,1),minmax(56px,1fr)); align-content:start; }
+.ref .ref-mention { position:absolute; left:0; right:0; bottom:0; top:auto; width:100%; min-height:0; height:24px; max-height:100%; padding:3px 5px; border:0; border-radius:0 0 4px 4px; background:#171717cf; color:#fff; font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+.composer-bottom .reference-input-wrap { flex:1; min-height:100px; }
+.composer-bottom .reference-editor { height:140px; min-height:100px; }
+.prompt-dialog .reference-editor { min-height:130px; font-size:12px; }
 .ref-add { container-type: size; min-height: 0; padding: 0; border-style: dashed; border-color: color-mix(in srgb, var(--text) 18%, transparent); background: var(--field); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px; color: var(--muted); }
 .ref-add b { font-size: 22px; line-height: 1; font-weight: 300; }
 .ref-add small { margin: 0; font-size: 10px; color: inherit; }

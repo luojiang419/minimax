@@ -36,7 +36,7 @@ def test_all_presets_are_valid_and_keep_resolution_when_changing_aspect(studio, 
     frame.locator('#aspectRatio').select_option('9:16')
     frame.locator('#resolution').select_option('2048')
     size = frame.locator('#size').input_value()
-    frame.locator('#prompt').fill('验证竖幅 2K 参数')
+    frame.locator('#prompt-editor').fill('验证竖幅 2K 参数')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id]')).to_have_count(1)
     assert data['submitted'][0]['size'] == size
@@ -61,7 +61,7 @@ def test_legacy_draft_keeps_exact_dimensions_after_reload_and_submission(studio,
 
 def test_custom_dimensions_validate_limits_and_persist_arbitrary_ratio(studio):
     page, frame, data, errors = open_page(studio)
-    frame.locator('#prompt').fill('自定义画幅')
+    frame.locator('#prompt-editor').fill('自定义画幅')
     frame.locator('#aspectRatio').select_option('custom')
     frame.locator('#imageWidth').fill('4097')
     frame.locator('#generate').click()

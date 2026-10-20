@@ -13,7 +13,7 @@ FILES = (
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
     'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
-    'qwen-key-settings.js', 'references.js', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
+    'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
 )
@@ -25,6 +25,9 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
             for folder in ('clone-center', 'image-studio')
             for name in ('media-upload.js', 'submission-queue.js', 'cloud-error-zh.js', 'viewport.js')}
     data[source / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
+    data[source / 'clone-center/references.css'] = (source / 'references.css').read_bytes()
+    for name in ('references.js', 'references.css'):
+        data[source / 'image-studio' / name] = (source / name).read_bytes()
     data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
     return data
 
@@ -48,6 +51,9 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         data[web / name / 'cloud-error-zh.js'] = (source / 'cloud-error-zh.js').read_text(encoding='utf-8').encode('utf-8')
     data[web / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
     data[web / 'clone-center/references.js'] = (source / 'references.js').read_bytes()
+    data[web / 'clone-center/references.css'] = (source / 'references.css').read_bytes()
+    for name in ('references.js', 'references.css'):
+        data[web / 'image-studio' / name] = (source / name).read_bytes()
     # 浏览器裁切运行依赖必须进入静态校验清单，公开版不能漏带。
     for name in ('task-time.js','clone-center/browser-clip.js','clone-center/vendor/mediabunny.js',
                  'clone-center/vendor/LICENSE','clone-center/vendor/README.md'):

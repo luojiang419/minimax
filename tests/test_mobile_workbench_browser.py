@@ -51,7 +51,7 @@ def test_touch_navigation_pages_and_controls_fit(mobile):
             scope = page.frame_locator('.image-studio-frame')
             expect(scope.locator('#preview')).to_be_visible()
             assert scope.locator('body').evaluate('body=>getComputedStyle(body).backgroundColor !== "rgba(0, 0, 0, 0)"')
-            scope.locator('#prompt').fill('手机端保留创作需求')
+            scope.locator('#prompt-editor').fill('手机端保留创作需求')
             scope.locator('#clearInput').tap()
             expect(scope.locator('#prompt')).to_have_value('')
         if name == 'clone':
@@ -59,7 +59,7 @@ def test_touch_navigation_pages_and_controls_fit(mobile):
             for target in ['workspace','queue','flow']:
                 scope.locator(f'[data-clone-mobile-target="{target}"]').tap()
                 expect(scope.locator('body')).to_have_attribute('data-clone-mobile-view',target)
-            scope.locator('#supplement').fill('手机克隆需求')
+            scope.locator('#supplement-editor').fill('手机克隆需求')
             expect(scope.locator('#generate')).to_be_visible()
         if name == 'works':
             for card in page.locator('.work-card').all():
@@ -106,7 +106,7 @@ def test_log_dialog_is_in_page_refreshable_and_handles_offline(mobile):
 def test_keyboard_height_keeps_draft_and_restores_navigation(mobile):
     page, _, _, errors, _ = mobile
     page.locator('.dock [data-target="workbench"]').tap()
-    page.locator('.work-prompt').fill('软键盘打开后保留草稿')
+    page.locator('.reference-editor').fill('软键盘打开后保留草稿')
     page.evaluate("Object.defineProperty(visualViewport,'height',{configurable:true,value:420});visualViewport.dispatchEvent(new Event('resize'))")
     expect(page.locator('html')).to_have_class('keyboard-open')
     expect(page.locator('.dock')).to_be_hidden()
@@ -141,7 +141,7 @@ def test_phone_image_connection_uses_key_once_without_local_storage(mobile):
     page.locator('.dock [data-target="image"]').tap()
     frame = page.frame_locator('.image-studio-frame')
     expect(frame.locator('#imageConnection')).to_be_visible()
-    frame.locator('#prompt').fill('连接前保留的手机草稿')
+    frame.locator('#prompt-editor').fill('连接前保留的手机草稿')
     frame.locator('#imageConnection').tap()
     dialog = frame.get_by_role('dialog',name='连接图片服务')
     dialog.locator('input').fill('fixture-only-phone-key')

@@ -89,7 +89,7 @@ def test_http_iframe_uploads_references_and_submits_cloud_request(hostname, secu
                 'secure': secure, 'uuid': 'function' if secure else 'undefined'}
             frame.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
             expect(frame.locator('#sourceReference')).to_contain_text('V1')
-            frame.locator('#supplement').fill('将 <Video 1> 中的主体替换为 <Picture 2>，保留 <Picture 1> 的颜色')
+            frame.locator('#supplement-editor').fill('将 <Video 1> 中的主体替换为 <Picture 2>，保留 <Picture 1> 的颜色')
             # 必须点击真实入口并完成文件选择，不能只注入 state 绕过上传路径。
             image = {'name': 'reference.png', 'mimeType': 'image/png',
                 'buffer': base64.b64decode(
@@ -170,7 +170,7 @@ def test_failed_upload_stays_visible_and_retries_against_real_api(tmp_path, fail
             expect(frame.locator('#materialUploadError')).to_be_visible()
             expect(frame.get_by_role('button', name='重试上传 P1', exact=True)).to_be_visible()
             assert {'network':'无法连接素材上传服务','http503':'HTTP 503','image400':'参考图最大20MB'}[failure] in frame.locator('#materialUploadError').inner_text()
-            frame.locator('#supplement').fill('使用 <Picture 1>')
+            frame.locator('#supplement-editor').fill('使用 <Picture 1>')
             frame.get_by_role('button', name='重试上传 P1', exact=True).click()
             expect(frame.locator('#materialUploadError')).to_be_hidden()
             expect(frame.get_by_role('button', name='前移 P1', exact=True)).to_be_visible()

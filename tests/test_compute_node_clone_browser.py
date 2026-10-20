@@ -123,7 +123,7 @@ def test_node_clone_real_upload_config_and_submission(tmp_path, entry):
             # 导入仅本机预览；生成后才在独立快照中上传，失败从任务菜单重试。
             assert not video_attempts
             frame.locator('#materialFiles').set_input_files(str(image))
-            frame.locator('#supplement').fill('将 <Video 1> 的主体改为 <Picture 1> 的蓝色，保持原片动作')
+            frame.locator('#supplement-editor').fill('将 <Video 1> 的主体改为 <Picture 1> 的蓝色，保持原片动作')
             try:
                 expect(frame.locator('#generate')).to_be_enabled()
             except AssertionError:

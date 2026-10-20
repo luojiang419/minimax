@@ -42,3 +42,11 @@ test('仅尾帧的图片编号为Picture 1', () => {
   assert.equal(manifest[0].role, 'last_frame');
   assert.equal(normalizeUserReferences('参考图1作为结尾',manifest).text, '<Picture 1>作为结尾');
 });
+
+test('Qwen图片标记可回填并按稳定ID重排、删除和校验', () => {
+  const before=referenceEntries([a,b]), after=referenceEntries([b,a]);
+  assert.equal(remapReferences('<image1> 与 <image2>',before,after),'<image2> 与 <image1>');
+  assert.equal(normalizeUserReferences('<image1>',assetManifest('references',[a,b])).text,'<Picture 1>');
+  assert.throws(()=>normalizeUserReferences('<image3>',assetManifest('references',[a,b])),/没有对应/);
+  assert.match(remapReferences('<image1>',before,referenceEntries([b])),/已移除素材/);
+});

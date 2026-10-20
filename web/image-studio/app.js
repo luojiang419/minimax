@@ -6,11 +6,18 @@ import {requestGenerationService} from '../generation-service.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
+import {enhanceReferenceInput, referenceEntries, remapReferences, normalizeUserReferences, validateReferences} from './references.js';
 
 const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
+let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
+const imageReferenceEntries = () => referenceEntries(state.references.map(ref => ({...ref,file:{name:ref.name}})));
+const promptReferences = enhanceReferenceInput($('prompt'), imageReferenceEntries);
+let previousReferences = [];
+let referenceSerial=0;
+const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
@@ -36,23 +43,32 @@ try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const ke
 state.progressVisible=Boolean(state.currentJob);
 const sizeSelectors = bindImageSizeSelectors({size:$('size'), aspect:$('aspectRatio'), resolution:$('resolution'),
   custom:$('customSize'), width:$('imageWidth'), height:$('imageHeight'), hint:$('sizeHint'), initialResolution:draftResolution});
-function updateFields() { editorRevision++; $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); }
+function updateFields() { editorRevision++; $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); updateReferenceLoading(0); }
 
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
 for(const key of ['prompt','size','steps','count','seed','transparent']) $(key).addEventListener('input',updateFields);
 updateFields();
 const dataUrl = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('参考图读取失败'));reader.readAsDataURL(file);});
-let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
 function updateReferenceLoading(delta) {
   referencesLoading+=delta;
-  $('generate').disabled=state.submitting||referencesLoading>0;
-  $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'可选 · 点击格子添加，或拖入图片';
+  let error='';
+  try { validateReferences($('prompt').value,'references',imageReferenceEntries()); normalizeUserReferences($('prompt').value,imageReferenceEntries()); }
+  catch(reason) { error=reason.message; }
+  $('generate').disabled=state.submitting||referencesLoading>0||Boolean(error);
+  $('generate').title=error||'Ctrl+Enter 提交，任务在后台运行';
+  $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
 }
 function renderReferences() {
+  for(const ref of state.references) ref.id ||= referenceId();
+  const current=imageReferenceEntries();
+  const updated=remapReferences($('prompt').value,previousReferences,current);
+  previousReferences=current;
+  if(updated!==$('prompt').value){$('prompt').value=updated;updateFields();}
   const items=state.references.map((ref,index)=>{
     const item=document.createElement('div');item.className='ref';item.title=ref.name;
     const img=document.createElement('img');img.src=ref.url;img.alt=`参考图 ${index+1}`;
-    const label=document.createElement('span');label.textContent=index+1;
+    const label=document.createElement('button');label.type='button';label.className='ref-mention';label.textContent=`图片${index+1} · ${ref.name}`;
+    label.title='点击引用这张图片';label.onclick=()=>promptReferences.use(imageReferenceEntries()[index],true);
     const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label',`移除参考图 ${index+1}`);
     remove.onclick=()=>{editorRevision++;state.references.splice(index,1);renderReferences();};
     item.append(img,label,remove);return item;
@@ -69,6 +85,7 @@ function renderReferences() {
   $('referenceList').style.setProperty('--reference-rows',Math.ceil(items.length/columns));
   $('referenceCount').textContent=`${state.references.length} / 20`;
   $('clearRefs').disabled=state.references.length===0&&referencesLoading===0;
+  promptReferences.refresh();updateReferenceLoading(0);
 }
 function appendReference(reference, epoch) {
   if(epoch!==referenceEpoch)return false;
@@ -90,6 +107,7 @@ function addFiles(files) {
   return referenceQueue;
 }
 $('references').addEventListener('change',()=>{addFiles($('references').files);$('references').value='';});
+$('prompt').addEventListener('input',()=>updateReferenceLoading(0));
 $('clearRefs').onclick=()=>{editorRevision++;referenceEpoch++;state.references=[];renderReferences();};
 $('clearInput').onclick=()=>{
   $('clearRefs').onclick();
@@ -298,7 +316,13 @@ $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(state.submitting)return;
   if(referencesLoading){notice('参考图片正在读取，请稍候');return;}
   const seed=$('seed').value.trim();if(seed&&(!/^\d+$/.test(seed)||BigInt(seed)>9007199254740991n)){notice('Seed 请输入 0～9007199254740991 的整数，留空随机');return;}
-  const payload={optimize_prompt:true,prompt:$('prompt').value.trim(),size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
+  let prompt;
+  try {
+    validateReferences($('prompt').value,'references',imageReferenceEntries());
+    prompt=normalizeUserReferences($('prompt').value,imageReferenceEntries()).text.replace(/<Picture (\d+)>/g,'参考图$1').trim();
+    if(!prompt)throw Error('请先描述想生成的画面');
+  } catch(error) { notice(error.message);return; }
+  const payload={optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
     const item=await pendingQueue.add({payload,apiBase:API,serviceCheck:useWorkbenchServiceCheck},
@@ -312,10 +336,24 @@ function promptRecord(){
   const current=state.jobs.find(job=>job.id===state.currentJob);
   return state.progressVisible&&current?current:state.selected||current;
 }
+let promptViewEntries=[],modelPromptViewEntries=[];
+for(const id of ['rawPromptView','optimizedPromptView','generationPromptView'])
+  enhanceReferenceInput($(id),()=>id==='rawPromptView'?promptViewEntries:modelPromptViewEntries);
 function renderPromptInfo(){
   const record=promptRecord();if(!record)return;
   const job=record.job_id?state.jobs.find(item=>item.id===record.job_id):record;
   const info=record.prompt_optimizer||job?.prompt_optimizer;
+  const references=record.references||job?.references||[];
+  promptViewEntries=referenceEntries(references.map((ref,index)=>({id:`${job?.id||record.id}-${index}`,
+    file:{name:ref.name||`参考图${index+1}`},url:new URL(ref.url,API).href})));
+  const mapping=record.prompt_reference_map||job?.prompt_reference_map||[];
+  const groups=new Map();
+  for(const map of mapping){const number=Number(map.image?.match(/\d+/)?.[0]);if(number){const group=groups.get(number)||[];group.push(map.original);groups.set(number,group);}}
+  modelPromptViewEntries=groups.size?[...groups].map(([number,originals])=>{
+    const source=promptViewEntries[originals[0]-1];
+    return {...source,id:`model-${number}`,number,tag:`<Picture ${number}>`,
+      ...(originals.length>1?{displayName:'参考拼图',url:'',file:{name:`图片${originals.join('、')}`}}:{})};
+  }):promptViewEntries;
   $('rawPromptView').value=record.raw_prompt??job?.raw_prompt??record.prompt??'';
   $('optimizedPromptView').value=record.optimized_prompt||job?.optimized_prompt||'尚无优化结果';
   $('generationPromptView').value=record.generation_prompt||job?.generation_prompt||'尚未提交给图片生成模型';
@@ -350,11 +388,13 @@ async function restoreSelectedImage(){
     const size=job.size||`${image.width}x${image.height}`;
     const count=String(job.total??1);
     if(![...$('count').options].some(option=>option.value===count))$('count').add(new Option(count,count));
+    // 历史任务的参考图必须先整体替换，不能按当前草稿的旧编号重映射。
+    state.references=references.map(ref=>({...ref,id:referenceId()}));previousReferences=imageReferenceEntries();
     $('prompt').value=job.raw_prompt??job.prompt??image.raw_prompt??image.prompt??'';
     sizeSelectors.setSize(size);$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
     $('transparent').checked=(job.transparent??image.transparent)===true;
-    state.references=references;renderReferences();updateFields();
+    renderReferences();updateFields();
     $('prompt').focus();$('prompt').scrollIntoView({block:'nearest'});
     notice(job.mask ? '已回填描述、参考图和参数；原任务的蒙版请通过 API 复用，页面生成不会使用蒙版' : job.reference_count>references.length ? '已回填提示词和参数；旧任务未保存原参考图，请重新添加' : '已回填本次生成的提示词、参考图和参数，可继续编辑');
   }catch(error){notice(error.message,true);}

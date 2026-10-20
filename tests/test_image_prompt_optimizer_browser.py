@@ -32,13 +32,13 @@ def test_official_prompt_details_and_raw_request_restoration(studio):
 
 def test_optimization_stage_is_explicit_and_does_not_lock_new_input(studio):
     _page,frame,data,errors=open_page(studio)
-    frame.locator('#prompt').fill('第一条原始需求');frame.locator('#generate').click()
+    frame.locator('#prompt-editor').fill('第一条原始需求');frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
     first=data['jobs'][0];first.update(phase='prompt',optimize_prompt=True,message='AI助手正在按Qwen2.1官方规范优化需求')
     frame.locator('#refresh').click()
     expect(frame.locator('#progressTitle')).to_have_text('AI 正在优化图片提示词')
     expect(frame.locator('[data-image-step="0"]')).to_have_class('is-active')
-    frame.locator('#prompt').fill('第二条新的需求');frame.locator('#generate').click()
+    frame.locator('#prompt-editor').fill('第二条新的需求');frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id]')).to_have_count(2)
     assert [item['prompt'] for item in data['submitted']]==['第一条原始需求','第二条新的需求']
     assert all(item['optimize_prompt'] for item in data['submitted'])

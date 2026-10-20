@@ -26,10 +26,10 @@ def test_image_clear_preserves_jobs_parameters_and_clears_saved_prompt(studio):
     expect(frame.locator('#referenceCount')).to_have_text('1 / 20')
     frame.locator('#aspectRatio').select_option('9:16')
     size = frame.locator('#size').input_value()
-    frame.locator('#prompt').fill('第一张图片需求')
+    frame.locator('#prompt-editor').fill('第一张图片需求')
     frame.locator('#generate').click()
     expect(frame.locator('#progress')).to_be_visible()
-    frame.locator('#prompt').fill('下一张草稿')
+    frame.locator('#prompt-editor').fill('下一张草稿')
     frame.locator('#clearInput').click()
     assert frame.locator('#prompt').input_value() == ''
     assert frame.locator('#size').input_value() == size
@@ -37,7 +37,7 @@ def test_image_clear_preserves_jobs_parameters_and_clears_saved_prompt(studio):
     assert len(data['jobs']) == 1 and len(data['submitted'][0]['image']) == 1
     assert current.evaluate("JSON.parse(localStorage.getItem('minimax-image-studio-draft-v1')).prompt") == ''
     frame.locator('#closeProgress').click()
-    frame.locator('#prompt').fill('新任务')
+    frame.locator('#prompt-editor').fill('新任务')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id]')).to_have_count(2)
     assert data['submitted'][1]['image'] == []
@@ -67,7 +67,7 @@ def test_video_clear_all_modes_keeps_queued_snapshot(page):
     current.wait_for_function('window.__queue')
     current.evaluate('window.__policyH3=' + json.dumps(H3))
     current.locator('.dock [data-target="workbench"]').click()
-    current.locator('.work-prompt').fill('已提交的原需求')
+    current.locator('.reference-editor').fill('已提交的原需求')
     current.locator('.generate').click()
     current.wait_for_function('window.__compiles.length === 1')
     current.locator('[data-work-mode="keyframes"]').click()
@@ -80,7 +80,7 @@ def test_video_clear_all_modes_keeps_queued_snapshot(page):
         current.locator('.add-asset').click()
     chooser.value.set_files([picture(), {'name':'clip.mp4','mimeType':'video/mp4','buffer':b'video'},
                             {'name':'voice.wav','mimeType':'audio/wav','buffer':b'audio'}])
-    current.locator('.work-prompt').fill('下一条草稿 <Picture 1>')
+    current.locator('.reference-editor').fill('下一条草稿 <Picture 1>')
     current.locator('.duration-input').fill('7')
     current.locator('.clear-creation-input').click()
     assert current.locator('.work-prompt').input_value() == ''
@@ -130,7 +130,7 @@ def test_clone_clear_ignores_late_upload_and_preserves_jobs(page):
         jobs:[{id:'queued',kind:'generate',status:'queued',request:{user_prompt:'已提交需求'}}]});
       window.__cloneUpdate();
     }""")
-    current.locator('#supplement').fill('旧任务草稿 <Video 1>')
+    current.locator('#supplement-editor').fill('旧任务草稿 <Video 1>')
     current.locator('#sceneText').evaluate("el => el.value='旧场景'")
     current.locator('#materialFiles').set_input_files(picture())
     current.wait_for_function("document.querySelector('#assetsPanel').dataset.materialCount === '1'")
@@ -153,7 +153,7 @@ def test_clone_clear_ignores_late_upload_and_preserves_jobs(page):
     current.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
     current.wait_for_function("window.__cloneState.sourceFile && window.__cloneState.duration > 0")
     assert current.evaluate('window.__cloneState.sourceId') is None
-    current.locator('#supplement').fill('新任务需求')
+    current.locator('#supplement-editor').fill('新任务需求')
     with current.expect_request('**/api/clone/tasks/generate-prepared'):
         current.locator('#generate').click()
     current.wait_for_function("window.__cloneState.selectedJobId === 'new-job'")

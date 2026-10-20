@@ -24,7 +24,7 @@ export class AssetPicker {
     this.onMode = onMode;
     this.onChange = onChange;
     this.grid = root.querySelector(".asset-grid");
-    this.referenceMenu = new ReferenceMenu(root, () => this.mode === "references" ? referenceEntries(this.references) : assetManifest("keyframes", [], this.frames).map(item => ({...item, file:{name:item.name}, label:item.role === "first_frame" ? "首帧" : "尾帧"})));
+    this.referenceMenu = new ReferenceMenu(root, () => this.mode === "references" ? referenceEntries(this.references) : assetManifest("keyframes", [], this.frames).map(item => ({...this.frames[item.role], ...item, file:{name:item.name}, label:item.role === "first_frame" ? "首帧" : "尾帧"})));
     this.input = document.createElement("input");
     this.input.type = "file";
     this.input.className = "asset-file-input";
@@ -156,10 +156,15 @@ export class AssetPicker {
     } else preview.textContent = item.failed ? (item.audio ? "音频" : item.video ? "视频" : "预览不可用") : item.audio ? "音频素材" : "加载中…";
     preview.title = `${label}：${item.file.name}，点击替换`;
     preview.addEventListener("click", () => this.choose(role, role ? undefined : item.id));
-    const caption = document.createElement("span");
+    const caption = document.createElement("button");
+    caption.type = 'button';
     caption.className = "asset-caption";
-    caption.textContent = `${label} · ${item.file.name}`;
-    caption.title = item.file.name;
+    caption.textContent = `${role ? label : `${item.audio ? '音频' : item.video ? '视频' : '图片'}${label.slice(1)}`} · ${item.file.name}`;
+    caption.title = `点击引用 ${item.file.name}`;
+    caption.addEventListener('click', () => {
+      const entry = this.referenceMenu.entries().find(entry => entry.id === item.id);
+      if (entry) this.referenceMenu.use(entry, true);
+    });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "asset-remove";
@@ -173,7 +178,7 @@ export class AssetPicker {
     });
     const badge = document.createElement("span");
     badge.className = "asset-number";
-    badge.textContent = label;
+    badge.textContent = role ? label : `${item.audio ? '音频' : item.video ? '视频' : '图片'}${label.slice(1)}`;
     badge.title = role ? label : `${item.video ? "视频" : "图片"} ${label.slice(1)}，输入 @ 引用`;
     card.append(preview, caption, badge, remove);
     return card;
@@ -212,7 +217,7 @@ export class AssetPicker {
       }
     }
     this.grid.replaceChildren(...nodes);
-    this.referenceMenu.update();
+    this.referenceMenu.refresh();
     this.root.querySelector(".asset-summary").textContent = this.mode === "references"
       ? `参考素材 · 图片 ${pictures}/9 · 视频 ${videos}/3 · 音频 ${audios}/3`
       : "首尾帧 · 点击添加或替换，支持仅首帧或纯文本生成";

@@ -57,7 +57,7 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             page.wait_for_function("document.querySelector('.settings-service-address').textContent.includes('47231')")
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.work-prompt').fill("一只猫走向窗边")
+            page.locator('.reference-editor').fill("一只猫走向窗边")
             page.locator('.generate').click()
             page.wait_for_function("document.querySelector('.preview-message').textContent.includes('dynamic-')")
             assert submissions and "一只猫走向窗边".encode() in submissions[0]

@@ -29,6 +29,16 @@ def test_shared_eta_route():
         assert service.content == (ROOT / 'web/generation-service.js').read_bytes()
 
 
+def test_reference_assets_through_production_routes():
+    client=TestClient(app)
+    for surface in ('clone-center','image-studio','assets/studio','assets/clone-center','assets/image-studio'):
+        for filename in ('references.js','references.css'):
+            response=client.get(f'/{surface}/{filename}')
+            assert response.status_code==200,(surface,filename)
+            expected=ROOT/'desktop-workbench/src'/filename
+            assert response.content.replace(b'\r\n',b'\n')==expected.read_bytes().replace(b'\r\n',b'\n')
+
+
 def test_clone_initialization_through_production_routes():
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
@@ -124,11 +134,11 @@ def test_clone_initialization_through_production_routes():
                 expect(frame.locator('#generate')).to_be_disabled()
                 frame.locator('#sourceReference .material-reference').click()
                 expect(frame.locator('#supplement')).to_have_value('<Video 1> ')
-                frame.locator('#supplement').fill('@')
+                frame.locator('#supplement-editor').fill('@')
                 expect(frame.locator('.mention-menu.open [role="option"]')).to_have_count(2)
-                frame.locator('.mention-menu [role="option"]').filter(has_text='P1').click()
+                frame.locator('.mention-menu [role="option"]').filter(has_text='图片1').click()
                 expect(frame.locator('#supplement')).to_have_value('<Picture 1> ')
-                frame.locator('#supplement').fill('用 <Picture 1> 替换 <Video 1> 中的鸭子，保留原片背景。')
+                frame.locator('#supplement-editor').fill('用 <Picture 1> 替换 <Video 1> 中的鸭子，保留原片背景。')
                 original = frame.locator('#supplement').input_value()
                 frame.locator('#outTime').fill('2.0')
                 frame.locator('#outTime').press('Tab')
@@ -144,7 +154,7 @@ def test_clone_initialization_through_production_routes():
                 page.set_viewport_size({'width': 390, 'height': 844})
                 frame.locator('[data-clone-mobile-target="workspace"]').click()
                 frame.locator('#assetsToggle').click()
-                expect(frame.locator('#supplement')).to_be_visible()
+                expect(frame.locator('#supplement-editor')).to_be_visible()
                 expect(frame.locator('#addMaterials')).to_be_visible()
                 expect(frame.locator('#generate')).to_be_visible()
                 assert frame.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -172,7 +182,7 @@ def test_clone_initialization_through_production_routes():
                 frame.locator('[data-material-remove]').click()
                 assert '[已移除素材：' in frame.locator('#supplement').input_value()
                 expect(frame.locator('#generate')).to_be_disabled()
-                frame.locator('#supplement').fill('保持 <Video 1> 的动作和构图，改为水彩风格。')
+                frame.locator('#supplement-editor').fill('保持 <Video 1> 的动作和构图，改为水彩风格。')
                 expect(frame.locator('#generate')).to_be_enabled()
                 if surface == 'assets':
                     compilation_error.append(True)

@@ -95,7 +95,7 @@ def test_desktop_cloud_clone_without_python_api(engine):
                 expect(frame.locator('#sourceReference')).to_contain_text('V1')
                 frame.locator('#materialFiles').set_input_files([str(image),str(image)])
                 expect(frame.locator('#assetCount')).to_have_text('2 / 9 张')
-                frame.locator('#supplement').fill('将 <Video 1> 中的主体改为 <Picture 2> 的颜色，保留 <Picture 1> 的风格')
+                frame.locator('#supplement-editor').fill('将 <Video 1> 中的主体改为 <Picture 2> 的颜色，保留 <Picture 1> 的风格')
                 frame.locator('#inTime').fill('1')
                 frame.locator('#inTime').press('Tab')
                 frame.locator('#outTime').fill('3')

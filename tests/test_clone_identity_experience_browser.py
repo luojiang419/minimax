@@ -149,7 +149,7 @@ def test_upload_goal_and_submission_contract():
             expect(page.locator('#depthExtractionOptions')).to_be_hidden()
             expect(page.locator('#regionOptions')).to_be_hidden()
             expect(page.locator('#cloneContract, #readyTitle, #readyDetail')).to_have_count(0)
-            page.locator('#supplement').fill('保留墨镜和原片背景')
+            page.locator('#supplement-editor').fill('保留墨镜和原片背景')
             page.locator('#lightweightPromptOpen').click()
             expect(page.locator('#lightweightPromptText')).to_be_visible()
             assert '保留墨镜和原片背景' in page.locator('#lightweightPromptText').input_value()

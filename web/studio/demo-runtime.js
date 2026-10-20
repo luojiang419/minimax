@@ -3099,7 +3099,7 @@ function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
   let activeId = '';
-  const openChat = bindAssistantChat(root, invoke, savedProviders);
+  const openChat = bindAssistantChat(root, invoke, savedProviders, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
   const updateChoices = () => {
     const providers = savedProviders();

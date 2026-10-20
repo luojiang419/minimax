@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script></head><body>
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -613,7 +613,7 @@
     #minimax-plan .reference-asset { position:relative; min-width:0; overflow:hidden; display:flex; flex-direction:column; }
     #minimax-plan .asset-preview { flex:1; min-height:0; width:100%; border:0; padding:3px; background:transparent; color:var(--mm-muted); font-size:11px; }
     #minimax-plan .asset-preview img { width:100%; height:100%; object-fit:contain; display:block; }
-    #minimax-plan .asset-caption { width:100%; padding:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; }
+    #minimax-plan .asset-caption { width:100%; min-height:26px; padding:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; line-height:1.4; flex:none; border:0; border-top:1px solid var(--mm-line); border-radius:0; background:transparent; color:var(--mm-text); text-align:left; }
     #minimax-plan .asset-remove { position:absolute; top:2px; right:2px; width:22px; height:22px; border:1px solid var(--mm-line); border-radius:4px; background:var(--mm-surface); color:var(--mm-text); }
     #minimax-plan .asset-number { position:absolute; top:3px; left:3px; padding:2px 5px; border-radius:3px; background:var(--mm-surface); color:var(--mm-text); font-size:11px; font-weight:600; pointer-events:none; }
     #minimax-plan .mention-menu button img, #minimax-plan .mention-placeholder { width:36px; height:36px; object-fit:contain; flex-shrink:0; }
@@ -2922,7 +2922,7 @@
               >参考素材 · 图片 0/9 · 视频 0/3</span
             >
             <div class="asset-grid"><button class="asset add-asset" type="button">＋</button></div>
-            <span class="field-label">创作需求 · 可直接写“图1的人参考视频1的动作”，输入 @ 选择素材</span>
+            <span class="field-label">创作需求 · 输入 @ 或点击素材名称插入，点击引用可预览</span>
             <div class="prompt-editor-wrap">
               <textarea class="work-prompt" aria-label="创作需求" placeholder="用自己的话描述想要的画面、动作和声音。"></textarea>
               <div

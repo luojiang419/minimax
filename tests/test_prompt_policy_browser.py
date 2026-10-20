@@ -73,7 +73,7 @@ def main():
                   document.querySelector('.compiled-prompt').value = 'For the target video, <Picture 1>';
                 }""")
                 page.locator('.dock [data-target="workbench"]').click()
-                page.locator('.work-prompt').fill(PROMPT)
+                page.locator('.reference-editor').fill(PROMPT)
                 page.locator('.duration-input').fill('5')
                 page.locator('.generate').click()
                 page.wait_for_function("window.__submitted && !document.querySelector('.generate').disabled")
@@ -147,7 +147,7 @@ def main():
             page.route("**/api/**", web_api)
             page.goto(f"http://127.0.0.1:{server.server_port}/web-policy")
             page.wait_for_function("document.querySelector('#resolution').options.length > 0")
-            page.locator('#prompt').fill(PROMPT)
+            page.locator('#prompt-editor').fill(PROMPT)
             for enabled in (False, True, False):
                 state["enabled"] = enabled
                 count = len(state["submissions"])

@@ -56,10 +56,10 @@ def test_web_loads_current_release_and_new_image_workflow(material_server):
     frame = page.frame_locator('.image-studio-frame')
     expect(frame.locator('#selectionCount')).to_have_text('已选 0 / 9 张')
     expect(frame.locator('[data-copy-prompt="rawPromptView"]')).to_have_count(1)
-    frame.locator('#prompt').fill('Web 同步后的新图片需求')
-    frame.locator('#prompt').press('Control+Enter')
+    frame.locator('#prompt-editor').fill('Web 同步后的新图片需求')
+    frame.locator('#prompt-editor').press('Control+Enter')
     expect(frame.locator('#gallery [data-job-id="image-1"]')).to_be_visible()
     assert server.image_inputs[0]['optimize_prompt'] is True
-    frame.locator('#prompt').fill('继续准备下一条')
+    frame.locator('#prompt-editor').fill('继续准备下一条')
     expect(frame.locator('#generate')).to_be_enabled()
     assert not errors, errors

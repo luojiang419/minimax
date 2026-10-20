@@ -124,7 +124,7 @@ def test_cloud_without_local_service():
             page.locator('.resolution-size-select').select_option('2K|3:4')
             page.locator('.duration-input').fill('7')
             prompt = 'integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A'
-            page.locator('.work-prompt').fill(prompt)
+            page.locator('.reference-editor').fill(prompt)
             page.locator('.generate').click()
             page.wait_for_function('window.__submitted !== null')
             payload = page.evaluate('window.__submitted')

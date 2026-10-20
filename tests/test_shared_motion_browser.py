@@ -49,7 +49,7 @@ def test_pages_change_smoothly_without_reloading_frames_or_replaying_on_poll(pag
     assert {'workbench','image','clone','works','settings','overview'} <= {x['page'] for x in entries}
     assert all(x['easing'] == 'cubic-bezier(.22,1,.36,1)' for x in entries)
     current.locator('.dock [data-target="workbench"]').click()
-    current.locator('.work-prompt').fill('切换页面后保留的需求')
+    current.locator('.reference-editor').fill('切换页面后保留的需求')
     for name in ('clone','image','clone','workbench'):
         current.locator(f'.dock [data-target="{name}"]').click()
     assert current.locator('.work-prompt').input_value() == '切换页面后保留的需求'

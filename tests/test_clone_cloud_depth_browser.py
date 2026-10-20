@@ -109,7 +109,7 @@ def test_depth_plan_requires_user_review_before_cloud_submit():
             frame.locator("#backgroundImageDetails").wait_for(state="visible")
             assert "background.png" in frame.locator("#backgroundImageName").inner_text()
             frame.locator("#cloudSceneClose").click()
-            frame.locator("#supplement").fill("女主角穿红色外套")
+            frame.locator("#supplement-editor").fill("女主角穿红色外套")
             frame.locator("#generate").evaluate("""button => {
               Object.assign(window.__cloneTestState, {sourceId:'source',depthId:'depth',depth:true,
                 mode:'single',duration:8,start:0,end:8,

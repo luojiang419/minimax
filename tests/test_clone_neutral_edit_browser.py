@@ -82,7 +82,7 @@ def test_legacy_duck_task_regenerates_through_material_request():
             expect(page.locator('#generate')).to_be_enabled()
             # 同时覆盖中文素材别名的规范化；原文必须单独保存。
             original = '将视频1里的两只小鸡换成图片1和图片2里的白鸭，保持沙发场景。'
-            page.locator('#supplement').fill(original)
+            page.locator('#supplement-editor').fill(original)
             page.locator('#generate').click()
             expect(page.locator('#toast')).to_contain_text('已提交')
             assert len(compiled) == len(submissions) == 1

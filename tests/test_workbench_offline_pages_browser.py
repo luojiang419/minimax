@@ -84,7 +84,7 @@ def test_offline_pages_and_generation_checks():
             assert not page.evaluate("window.__commands.filter(x=>['start_service','start_aux_service','restart_service'].includes(x))")
             page.locator('.dock [data-target="image"]').click()
             image = page.frame_locator('.image-studio-frame')
-            image.locator('#prompt').fill('保留的图片草稿')
+            image.locator('#prompt-editor').fill('保留的图片草稿')
             assert not errors, errors
             assert image.locator('#form').evaluate('el=>el.checkValidity()'), image.locator('#form').evaluate('el=>[...el.elements].filter(x=>x.validity&&!x.validity.valid).map(x=>[x.id,x.value,x.validationMessage])')
             with page.expect_event('dialog'):
@@ -93,13 +93,13 @@ def test_offline_pages_and_generation_checks():
             assert image.locator('#prompt').input_value() == '保留的图片草稿'
             page.screenshot(path=str(evidence / 'image-offline.png'))
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.work-prompt').fill('保留的视频草稿')
+            page.locator('.reference-editor').fill('保留的视频草稿')
             with page.expect_event('dialog'):
                 page.locator('.generate').click()
             assert len(dialogs) == 2 and '后端服务未启动' in dialogs[-1]
             page.locator('.dock [data-target="clone"]').click()
             clone = page.frame_locator('.clone-center-frame')
-            clone.locator('#supplement').fill('保留的克隆草稿')
+            clone.locator('#supplement-editor').fill('保留的克隆草稿')
             clone.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
             with page.expect_event('dialog'):
                 clone.locator('#generate').click()

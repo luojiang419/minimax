@@ -149,8 +149,8 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             expect(frame.locator('#generationEta')).not_to_be_visible()
             frame.locator('#copyFailure').click()
             assert frame.locator('body').evaluate('()=>window.copied')==ZH
-            frame.locator('#supplement').fill('继续编辑克隆需求')
-            frame.locator('#supplement').focus()
+            frame.locator('#supplement-editor').fill('继续编辑克隆需求')
+            frame.locator('#supplement-editor').focus()
             page.wait_for_timeout(600)
             expect(frame.locator('#supplement')).to_be_focused()
             expect(frame.locator('#supplement')).to_have_value('继续编辑克隆需求')

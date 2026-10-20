@@ -27,7 +27,7 @@ def test_continue_edit_restores_original_inputs_and_resubmits(studio, embedded, 
     snapshot = original(studio, references)
     studio[0].route('**/api/image-studio/jobs/original-job', lambda route: route.fulfill(json=snapshot))
     page, frame, data, errors = open_page(studio, embedded)
-    frame.locator('#prompt').fill('当前未提交草稿')
+    frame.locator('#prompt-editor').fill('当前未提交草稿')
     raw = page.request.get(studio[1] + '/test-image/a.png').body()
     frame.locator('#references').set_input_files({'name': '当前图.png', 'mimeType': 'image/png', 'buffer': raw})
     expect(frame.locator('#referenceCount')).to_have_text('1 / 20')
@@ -43,7 +43,7 @@ def test_continue_edit_restores_original_inputs_and_resubmits(studio, embedded, 
     assert data['submitted'] == []
     OUT.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(OUT / f'restored-{embedded}-{references}.png'))
-    frame.locator('#prompt').fill(snapshot['prompt'] + '，改成夜景')
+    frame.locator('#prompt-editor').fill(snapshot['prompt'] + '，改成夜景')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
     assert data['submitted'][0] == {'optimize_prompt':True,'prompt': snapshot['prompt'] + '，改成夜景', 'size': '768x1344',
@@ -56,10 +56,10 @@ def test_late_restore_and_missing_reference_preserve_new_input(studio):
     held = []
     studio[0].route('**/api/image-studio/jobs/original-job', lambda route: held.append(route))
     page, frame, data, errors = open_page(studio)
-    frame.locator('#prompt').fill('等待回填之前的内容')
+    frame.locator('#prompt-editor').fill('等待回填之前的内容')
     frame.locator('#useReference').click()
     expect(frame.locator('#generate')).to_be_disabled()
-    frame.locator('#prompt').fill('用户刚输入的新需求')
+    frame.locator('#prompt-editor').fill('用户刚输入的新需求')
     assert len(held) == 1
     held.pop().fulfill(json=snapshot)
     expect(frame.locator('#notice')).to_contain_text('未覆盖当前输入')
@@ -99,7 +99,7 @@ def test_transparent_setting_is_sent_saved_and_restored_from_api_work(studio):
     checkbox = frame.get_by_role('checkbox', name='透明背景')
     expect(checkbox).not_to_be_checked()
     checkbox.check()
-    frame.locator('#prompt').fill('透明 PNG 图片')
+    frame.locator('#prompt-editor').fill('透明 PNG 图片')
     frame.locator('#generate').click()
     expect(frame.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
     assert data['submitted'][0]['transparent'] is True
@@ -124,7 +124,7 @@ def test_twenty_api_references_restore_without_exceeding_displayed_limit(studio)
     expect(frame.locator('#referenceCount')).to_have_text('20 / 20')
     expect(frame.locator('#referenceList .ref')).to_have_count(20)
     expect(frame.locator('#referenceList .ref-add')).to_have_count(0)
-    frame.locator('#referenceList .ref button').first.click()
+    frame.locator('#referenceList .ref button[aria-label]').first.click()
     expect(frame.locator('#referenceCount')).to_have_text('19 / 20')
     expect(frame.locator('#referenceList .ref-add')).to_have_count(1)
     assert not errors, errors

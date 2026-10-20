@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Management;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using Microsoft.Win32;
+
+namespace MiniMaxBootstrap {
+    public sealed class Asset {
+        public string name, sha256;
+        public long size;
+        public string[] urls;
+    }
+    public sealed class Model {
+        public string path, sha256, feature;
+        public long size;
+        public Asset[] parts;
+    }
+    public sealed class Manifest {
+        public int schema;
+        public string version, runtimeVersion;
+        public Asset application;
+        public Asset[] runtime;
+        public Asset[] prerequisites;
+        public Model[] models;
+    }
+    public sealed class Record {
+        public string path, sha256;
+        public long size, modified;
+    }
+    public sealed class State {
+        public string version;
+        public Asset applicationAsset;
+        public string[] features;
+        public Record[] application, runtime, models;
+    }
+    public sealed class PublicRelease {
+        public string version;
+        public PublicAsset asset;
+    }
+    public sealed class PublicAsset {
+        public string name, url, sha256;
+        public long size;
+    }
+    public sealed class Inspection {
+        public bool application, runtime;
+        public List<Model> models = new List<Model>();
+        public List<string> issues = new List<string>();
+        public long bytes;
+    }
+    public static class Engine {
+        public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+        public static Action<string> Log = delegate {};
+        public static Action<long,long> Progress = delegate {};
+        public static string Hash(string path, CancellationToken token) {
+            using(var stream = File.OpenRead(path)) using(var hash = SHA256.Create()) {
+                var buffer = new byte[4 * 1024 * 1024];
+                int n;
+                while((n = stream.Read(buffer,0,buffer.Length)) > 0) {
+                    token.ThrowIfCancellationRequested(); hash.TransformBlock(buffer,0,n,null,0);
+                }
+                hash.TransformFinalBlock(new byte[0],0,0);
+                return BitConverter.ToString(hash.Hash).Replace("-","").ToLowerInvariant();
+            }
+        }
+        public static bool Matches(string path, long size, string hash, CancellationToken token) {
+            return File.Exists(path) && new FileInfo(path).Length == size && Hash(path,token) == hash;
+        }
+        public static string Safe(string root, string relative) {
+            root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+            if(String.IsNullOrWhiteSpace(relative) || relative.Contains(":") || relative.Contains("\\") || relative.StartsWith("/") ||
+               relative.Split('/').Any(p => p == ".." || p == "." || p.Length == 0 || p.EndsWith(".") || p.EndsWith(" ")))
+                throw new IOException("清单路径无效：" + relative);
+            string path = Path.GetFullPath(Path.Combine(root,relative.Replace('/',Path.DirectorySeparatorChar)));
+            if(!path.StartsWith(root + Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) throw new IOException("路径超出安装目录");
+            for(string current = path; current != null; current = Path.GetDirectoryName(current)) {
+                if((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("安装目录不能经过符号链接或目录连接：" + current);
+                if(String.Equals(current,root,StringComparison.OrdinalIgnoreCase)) break;
+            }
+            return path;
+        }
+        static void ValidateHash(long size, string hash) {
+            if(size <= 0 || !Regex.IsMatch(hash ?? "", "^[a-f0-9]{64}$")) throw new IOException("清单大小或 SHA-256 无效");
+        }
+        static void ValidateAsset(Asset asset, bool microsoft = false) {
+            if(asset == null) throw new IOException("资源清单缺失");
+            ValidateHash(asset.size,asset.sha256);
+            if(String.IsNullOrWhiteSpace(asset.name) || Path.GetFileName(asset.name) != asset.name || asset.name.Contains(":") || asset.name.Contains("/")) throw new IOException("资源名称无效");
+            if(asset.urls == null || asset.urls.Length == 0) throw new IOException("清单缺少下载源");
+            foreach(string url in asset.urls) {
+                Uri uri;
+                if(!Uri.TryCreate(url,UriKind.Absolute,out uri) || uri.Scheme != "https" || !String.IsNullOrEmpty(uri.UserInfo) ||
+                   !(uri.Host == "modelscope.cn" || uri.Host == "hf-mirror.com" || (microsoft && uri.Host.EndsWith(".microsoft.com",StringComparison.OrdinalIgnoreCase)))) throw new IOException("下载源不在可信 HTTPS 域名范围内");
+            }
+        }
+        public static void Validate(Manifest manifest) {
+            Version version;
+            if(manifest == null || manifest.schema != 1 || !Version.TryParse(manifest.version,out version)) throw new IOException("启动器清单版本无效");
+            ValidateAsset(manifest.application);
+            if(manifest.prerequisites == null || !manifest.prerequisites.Select(a=>a.name).OrderBy(x=>x).SequenceEqual(new[]{"MicrosoftEdgeWebview2Setup.exe","VC_redist.x64.exe"}.OrderBy(x=>x)))
+                throw new IOException("系统运行库清单不完整");
+            foreach(var a in manifest.prerequisites) ValidateAsset(a,true);
+            if(manifest.runtime == null || manifest.runtime.Length != 4 || manifest.runtime.Select(a=>a.name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 4)
+                throw new IOException("完整运行时分卷缺失");
+            string runtimeBase = "MiniMax-H3-" + manifest.runtimeVersion + "-Runtime-Setup";
+            var expected = new[] { runtimeBase + ".exe",runtimeBase + "-1.bin",runtimeBase + "-2.bin",runtimeBase + "-3.bin" };
+            if(!expected.OrderBy(x=>x).SequenceEqual(manifest.runtime.Select(a=>a.name).OrderBy(x=>x))) throw new IOException("运行时分卷名称不匹配");
+            foreach(var a in manifest.runtime) ValidateAsset(a);
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var model in manifest.models ?? new Model[0]) {
+                Safe(Path.GetTempPath(),model.path);
+                if(!model.path.StartsWith("vendor/ComfyUI/models/") || !paths.Add(model.path) || !(model.feature == "h3" || model.feature == "reference" || model.feature == "image")) throw new IOException("模型清单路径或功能无效");
+                ValidateHash(model.size,model.sha256);
+                if(model.parts == null || model.parts.Length == 0 || model.parts.Sum(a=>a.size) != model.size) throw new IOException("模型分卷不完整");
+                foreach(var a in model.parts) ValidateAsset(a);
+            }
+        }
+        public static Manifest Embedded() {
+            using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("launcher.json"))
+            using(var reader = new StreamReader(stream,Encoding.UTF8)) {
+                var manifest = Json.Deserialize<Manifest>(reader.ReadToEnd()); Validate(manifest); return manifest;
+            }
+        }
+        public static State ReadState(string root) {
+            string path = Safe(root,"outputs/launcher/state.json");
+            if(!File.Exists(path)) return new State();
+            try { return Json.Deserialize<State>(File.ReadAllText(path,Encoding.UTF8)) ?? new State(); }
+            catch { Log("上次维护记录无法读取，将重新检查。"); return new State(); }
+        }
+        public static void Replace(string temporary, string target) {
+            if(File.Exists(target)) File.Replace(temporary,target,null);
+            else File.Move(temporary,target);
+        }
+        public static void WriteJson(string path, object data) {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string part = path + ".new";
+            File.WriteAllText(part,Json.Serialize(data),new UTF8Encoding(false)); Replace(part,path);
+        }
+        public static FileStream Lock(string root) {
+            string path = Safe(root,"outputs/launcher/maintenance.lock");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            try { return new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None); }
+            catch(IOException) { throw new IOException("另一个安装／修复会话正在操作此目录，请等待完成。"); }
+        }
+        public static void Guard(string root, Manifest manifest) {
+            if(Directory.Exists(Path.Combine(root,".git")) || String.Equals(Path.GetPathRoot(root).TrimEnd('\\'),root.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+                throw new IOException("请选择独立安装目录，不能覆盖源码仓库或磁盘根目录。");
+            foreach(string folder in new[]{"app","web","scripts","runtime/python","runtime/ffmpeg","vendor/ComfyUI","comfy_extensions","tools/clone_depth","tools/image_background","third_party/qwen-image21","third_party/h3-fun-control","third_party/video-depth-anything"}) {
+                string scoped=Safe(root,folder);
+                if(Directory.Exists(scoped)) foreach(string file in Enumerate(scoped)) Safe(root,file.Substring(root.TrimEnd('\\').Length+1).Replace('\\','/'));
+            }
+            string exe = Safe(root,"MiniMax-H3-Workbench.exe");
+            Version wanted = new Version(manifest.version), installed;
+            if(File.Exists(exe) && Version.TryParse(FileVersionInfo.GetVersionInfo(exe).ProductVersion,out installed) && installed > wanted)
+                throw new IOException("已安装工作台高于此启动器版本，请使用新版启动器，避免降级。");
+            using(var search = new ManagementObjectSearcher("SELECT ExecutablePath, ProcessId FROM Win32_Process"))
+            using(var processes = search.Get()) foreach(ManagementObject process in processes) {
+                string path = process["ExecutablePath"] as string;
+                if(String.IsNullOrEmpty(path) || Convert.ToInt32(process["ProcessId"]) == Process.GetCurrentProcess().Id) continue;
+                if(path.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\",StringComparison.OrdinalIgnoreCase) &&
+                   !String.Equals(path,Assembly.GetExecutingAssembly().Location,StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("目标目录仍有程序运行，请先退出工作台及本地服务后再维护：" + Path.GetFileName(path));
+            }
+        }
+        static void AdoptApplication(Manifest manifest,string version,Asset asset) {
+            ValidateAsset(asset);
+            string expected="https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/"+version+"/"+asset.name;
+            if(asset.name!="MiniMax-H3-Workbench-Setup-"+version+".exe" || asset.urls.Length!=1 || asset.urls[0]!=expected)
+                throw new IOException("新版工作台的固定发行路径无效");
+            manifest.version=version;manifest.application=asset;
+        }
+        static void ResolveNewerApplication(string root,Manifest manifest) {
+            var state=ReadState(root);Version known;
+            if(Version.TryParse(state.version,out known) && known>new Version(manifest.version) && state.applicationAsset!=null)
+                AdoptApplication(manifest,state.version,state.applicationAsset);
+            string executable=Safe(root,"MiniMax-H3-Workbench.exe");Version installed;
+            if(!File.Exists(executable) || !Version.TryParse(FileVersionInfo.GetVersionInfo(executable).ProductVersion,out installed) || installed<=new Version(manifest.version)) return;
+            // 工作台可自行升级；旧启动器改用官方更新通道的新版固定包，避免回装内嵌旧版本。
+            Log("正在获取已升级工作台对应的修复资源");
+            var request=(HttpWebRequest)WebRequest.Create("https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json");
+            request.Timeout=30000;request.ReadWriteTimeout=30000;
+            using(var response=request.GetResponse()) using(var reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8)) {
+                char[] buffer=new char[1024*1024];int count=reader.ReadBlock(buffer,0,buffer.Length);
+                if(count==buffer.Length) throw new IOException("更新清单过大");
+                var release=Json.Deserialize<PublicRelease>(new string(buffer,0,count));
+                if(release==null || !Version.TryParse(release.version,out known) || known<installed || release.asset==null)
+                    throw new IOException("官方更新清单尚未包含已安装版本，禁止降级修复");
+                AdoptApplication(manifest,release.version,new Asset {name=release.asset.name,size=release.asset.size,sha256=release.asset.sha256,urls=new[]{release.asset.url}});
+            }
+        }
+        static bool Unchanged(string path, Record record) {
+            return File.Exists(path) && new FileInfo(path).Length==record.size && record.modified>0 && File.GetLastWriteTimeUtc(path).Ticks==record.modified;
+        }
+        static bool RecordsMatch(string root, Record[] records, CancellationToken token, bool fast=false) {
+            if(records == null || records.Length == 0) return false;
+            foreach(var file in records) {
+                token.ThrowIfCancellationRequested();
+                string path=Safe(root,file.path);
+                if(!(fast && Unchanged(path,file)) && !Matches(path,file.size,file.sha256,token)) { Log("缺失或损坏：" + file.path); return false; }
+            }
+            return true;
+        }
+        static string Helper(string cache) {
+            string target = Path.Combine(cache,"repair_environment.py");
+            using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("repair_environment.py"))
+            using(var output = File.Create(target)) stream.CopyTo(output);
+            return target;
+        }
+        public static int Run(string exe, string arguments, string root, CancellationToken token, bool capture) {
+            var info = new ProcessStartInfo(exe,arguments) { WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardOutput=capture,RedirectStandardError=capture };
+            if(capture) {info.StandardOutputEncoding=Encoding.UTF8;info.StandardErrorEncoding=Encoding.UTF8;}
+            info.EnvironmentVariables.Remove("PYTHONHOME"); info.EnvironmentVariables.Remove("PYTHONPATH");
+            info.EnvironmentVariables["PYTHONNOUSERSITE"]="1"; info.EnvironmentVariables["PYTHONUTF8"]="1";
+            info.EnvironmentVariables["PATH"]=Path.Combine(root,"runtime/ffmpeg") + ";" + info.EnvironmentVariables["PATH"];
+            using(var process = Process.Start(info)) {
+                if(capture) {
+                    process.OutputDataReceived += (s,e)=> { if(e.Data != null) Log(e.Data); };
+                    process.ErrorDataReceived += (s,e)=> { if(e.Data != null) Log(e.Data); };
+                    process.BeginOutputReadLine(); process.BeginErrorReadLine();
+                }
+                // Inno 安装阶段必须完成事务；暂停仅在它退出后生效。
+                while(!process.WaitForExit(200)) {
+                    if(capture && token.IsCancellationRequested) { process.Kill(); process.WaitForExit(); token.ThrowIfCancellationRequested(); }
+                }
+                process.WaitForExit(); return process.ExitCode;
+            }
+        }
+        static string Quote(string value) { if(value.Contains("\"")) throw new IOException("路径不能包含引号"); return "\"" + value + "\""; }
+        static bool Probe(string root, string cache, string operation, string[] features, CancellationToken token) {
+            string python = Safe(root,"runtime/python/python.exe");
+            if(!File.Exists(python)) return false;
+            try {return Run(python,"-I -X utf8 " + Quote(Helper(cache)) + " " + Quote(root) + " " + operation + " " + Quote(String.Join(",",features)),root,token,true) == 0;}
+            catch(System.ComponentModel.Win32Exception error) {Log("Python 启动失败，需要修复运行时："+error.Message);return false;}
+        }
+        public static Inspection Inspect(string root, string cache, Manifest manifest, string[] features, CancellationToken token, bool fast=false) {
+            var result = new Inspection(); var state = ReadState(root);
+            Log("正在检查工作台程序文件");
+            result.application = state.version != manifest.version || !RecordsMatch(root,state.application,token,fast);
+            if(result.application) { result.bytes += manifest.application.size; result.issues.Add("工作台程序需要安装或修复"); }
+            if(features.Length > 0) {
+                Log("正在检查 Python、媒体工具及关键模块");
+                bool probe = Probe(root,cache,"probe",features,token);
+                result.runtime = !probe || (state.runtime != null && !RecordsMatch(root,state.runtime,token,fast));
+                if(result.runtime) { result.bytes += manifest.runtime.Sum(a=>a.size); result.issues.Add("本地基础运行时需要补齐或修复"); }
+                if(probe && !result.application && !Probe(root,cache,"check",features,token)) result.issues.Add("生成后端／节点依赖需要补齐或设备未就绪");
+            }
+            foreach(var model in manifest.models.Where(m=>features.Contains(m.feature))) {
+                Log("正在校验模型：" + Path.GetFileName(model.path));
+                string target=Safe(root,model.path);
+                var known=(state.models ?? new Record[0]).FirstOrDefault(r=>r.path==model.path && r.size==model.size && r.sha256==model.sha256);
+                if(!(fast && known!=null && Unchanged(target,known)) && !Matches(target,model.size,model.sha256,token)) {
+                    result.models.Add(model); result.bytes += model.size;
+                    result.issues.Add("模型需要补齐或修复：" + Path.GetFileName(model.path));
+                }
+            }
+            return result;
+        }
+        public static string Download(string cache, Asset asset, CancellationToken token) {
+            string target = Safe(cache,asset.sha256 + "/" + asset.name);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if(Matches(target,asset.size,asset.sha256,token)) { Log("复用校验通过的缓存：" + asset.name); return target; }
+            string part = target + ".part";
+            Exception last = null;
+            foreach(string url in asset.urls) for(int attempt=0;attempt<2;attempt++) {
+                token.ThrowIfCancellationRequested();
+                try {
+                    if(File.Exists(part) && new FileInfo(part).Length >= asset.size) {
+                        if(Matches(part,asset.size,asset.sha256,token)) { Replace(part,target); return target; }
+                        File.Delete(part);
+                    }
+                    long offset = File.Exists(part) ? new FileInfo(part).Length : 0;
+                    Log("下载 " + asset.name + " · " + new Uri(url).Host + (offset>0 ? "（断点续传）" : ""));
+                    var request=(HttpWebRequest)WebRequest.Create(url);
+                    if(attempt>0) request.Proxy=null;
+                    request.UserAgent="MiniMax-H3-Launcher/1"; request.Timeout=30000; request.ReadWriteTimeout=30000;
+                    request.AutomaticDecompression=DecompressionMethods.None;
+                    if(offset>0) request.AddRange(offset);
+                    using(token.Register(()=>request.Abort()))
+                    using(var response=(HttpWebResponse)request.GetResponse()) {
+                        if(response.StatusCode == HttpStatusCode.PartialContent) {
+                            var range=Regex.Match(response.Headers["Content-Range"] ?? "",@"^bytes (\d+)-(\d+)/(\d+)$");
+                            if(!range.Success || Int64.Parse(range.Groups[1].Value)!=offset || Int64.Parse(range.Groups[3].Value)!=asset.size ||
+                               Int64.Parse(range.Groups[2].Value)<offset || Int64.Parse(range.Groups[2].Value)>=asset.size) throw new IOException("服务器续传范围与清单不匹配");
+                        } else if(response.StatusCode==HttpStatusCode.OK) offset=0;
+                        else throw new IOException("下载响应异常：" + response.StatusCode);
+                        using(var output=new FileStream(part,offset>0?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.Read))
+                        using(var input=response.GetResponseStream()) {
+                            var buffer=new byte[1024*1024]; int n;
+                            while((n=input.Read(buffer,0,buffer.Length))>0) {
+                                token.ThrowIfCancellationRequested(); offset+=n;
+                                if(offset>asset.size) throw new IOException("下载内容超过清单大小");
+                                output.Write(buffer,0,n); Progress(offset,asset.size);
+                            }
+                            output.Flush(true);
+                        }
+                    }
+                    if(!Matches(part,asset.size,asset.sha256,token)) throw new IOException("下载大小或 SHA-256 不符");
+                    Replace(part,target); return target;
+                } catch(OperationCanceledException) { throw; }
+                  catch(Exception error) { token.ThrowIfCancellationRequested(); last=error; Log("下载源失败，将重试／切换：" + error.Message); }
+            }
+            throw new IOException("全部下载源失败，已保留断点：" + asset.name,last);
+        }
+        public static void InstallModel(string root,string cache,Model model,CancellationToken token) {
+            string target=Safe(root,model.path); Directory.CreateDirectory(Path.GetDirectoryName(target));
+            string[] parts=model.parts.Select(a=>Download(cache,a,token)).ToArray();
+            string temporary=target+".launcher-installing";
+            using(var output=new FileStream(temporary,FileMode.Create,FileAccess.Write)) {
+                var buffer=new byte[4*1024*1024];
+                foreach(string part in parts) using(var input=File.OpenRead(part)) {
+                    int n; while((n=input.Read(buffer,0,buffer.Length))>0) { token.ThrowIfCancellationRequested(); output.Write(buffer,0,n); }
+                }
+                output.Flush(true);
+            }
+            if(!Matches(temporary,model.size,model.sha256,token)) throw new IOException("模型合并校验失败，原文件保留："+model.path);
+            Replace(temporary,target);
+            // 完整模型落盘后删除本次已验证的分卷，避免同时占用两份数十 GB 权重。
+            foreach(string part in parts) File.Delete(part);
+        }
+        static void Install(string file,string root,string cache,CancellationToken token) {
+            // 已发布的旧升级包会按进程名关闭工作台；提前拒绝，避免关闭其他安装目录。
+            if(Path.GetFileName(file).StartsWith("MiniMax-H3-Workbench-Setup-",StringComparison.OrdinalIgnoreCase) && Process.GetProcessesByName("MiniMax-H3-Workbench").Length>0)
+                throw new IOException("请先退出所有已打开的 MiniMax H3 工作台，再执行安装或修复。");
+            Log("正在运行经过校验的安装包；本阶段完成后可暂停。");
+            int code=Run(file,"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS=0 /DIR=" + Quote(root) + " /LOG=" + Quote(Path.Combine(cache,"inno-"+Path.GetFileName(file)+".log")),root,token,false);
+            if(code!=0) throw new IOException("安装未成功，退出码 " + code + "，请查看 Inno 安装日志。");
+            token.ThrowIfCancellationRequested();
+        }
+        static Record[] Snapshot(string root,IEnumerable<string> folders,CancellationToken token) {
+            var records=new List<Record>();
+            foreach(string folder in folders) {
+                string path=Safe(root,folder);
+                IEnumerable<string> files=File.Exists(path)?new[]{path}:Directory.Exists(path)?Enumerate(path,folder=="vendor/ComfyUI"):new string[0];
+                foreach(string file in files) {
+                    string relative=file.Substring(root.TrimEnd('\\').Length+1).Replace('\\','/');
+                    Safe(root,relative);
+                    if(file.EndsWith(".pyc") || file.Contains("\\__pycache__\\")) continue;
+                    records.Add(new Record {path=relative,size=new FileInfo(file).Length,sha256=Hash(file,token),modified=File.GetLastWriteTimeUtc(file).Ticks});
+                }
+            }
+            return records.ToArray();
+        }
+        static IEnumerable<string> Enumerate(string directory,bool comfyRoot=false,bool comfyCustom=false) {
+            foreach(string file in Directory.GetFiles(directory)) yield return file;
+            foreach(string child in Directory.GetDirectories(directory)) {
+                string name=Path.GetFileName(child);
+                if(name=="__pycache__" || name==".git" || (comfyRoot && new[]{"models","input","output","user","temp"}.Contains(name))) continue;
+                if(comfyCustom && new[]{"H3-Optimizations","minimax_clone_depth_control","minimax_canvas_loader","h3_generation_diagnostics","minimax_unbounded_scheduler","ComfyUI-GGUF"}.Contains(name)) continue;
+                if((File.GetAttributes(child)&FileAttributes.ReparsePoint)!=0) throw new IOException("运行时索引遇到目录连接："+child);
+                foreach(string file in Enumerate(child,false,comfyRoot && name=="custom_nodes")) yield return file;
+            }
+        }
+        static bool PrerequisiteInstalled(string name) {
+            using(var machine=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64)) {
+                if(name=="VC_redist.x64.exe") using(var key=machine.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"))
+                    return key!=null && Convert.ToInt32(key.GetValue("Installed",0))==1 && Convert.ToInt32(key.GetValue("Minor",0))>=44;
+            }
+            if(name=="MicrosoftEdgeWebview2Setup.exe") foreach(var hive in new[]{RegistryHive.LocalMachine,RegistryHive.CurrentUser})
+                foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64})
+                    using(var registry=RegistryKey.OpenBaseKey(hive,view))
+                    using(var key=registry.OpenSubKey(@"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}")) {
+                        string version=key==null?null:key.GetValue("pv") as string;
+                        if(!String.IsNullOrEmpty(version) && version!="0.0.0.0") return true;
+                    }
+            return false;
+        }
+        static void PreparePrerequisites(string root,string cache,Manifest manifest,CancellationToken token) {
+            foreach(var asset in manifest.prerequisites ?? new Asset[0]) {
+                if(PrerequisiteInstalled(asset.name)) {Log("系统运行库已安装："+asset.name);continue;}
+                string file=Download(cache,asset,token);
+                string escaped=file.Replace("'","''");
+                string command="$s=Get-AuthenticodeSignature -LiteralPath '"+escaped+"'; if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Microsoft Corporation'){exit 1}";
+                string powershell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe");
+                if(Run(powershell,"-NoProfile -NonInteractive -Command \""+command+"\"",root,token,true)!=0) throw new IOException("Microsoft 系统安装程序签名无效");
+                int code=Run(file,asset.name=="VC_redist.x64.exe"?"/install /quiet /norestart":"/silent /install",root,token,false);
+                if(code==3010) throw new IOException("系统运行库已安装，请重启 Windows 后再次运行启动器。");
+                if((code!=0 && code!=1638) || !PrerequisiteInstalled(asset.name)) throw new IOException("系统运行库安装未通过，退出码："+code);
+            }
+        }
+        public static void Maintain(string root,string cache,Manifest manifest,string[] features,bool launch,bool forceRuntime,CancellationToken token) {
+            root=Path.GetFullPath(root).TrimEnd('\\'); Directory.CreateDirectory(root); Directory.CreateDirectory(cache);
+            using(Lock(root)) {
+                ResolveNewerApplication(root,manifest);
+                Guard(root,manifest);
+                var plan=Inspect(root,cache,manifest,features,token,launch);
+                var state=ReadState(root);
+                bool runtime=(plan.runtime || forceRuntime) && features.Length>0;
+                long needed=plan.bytes + (runtime?12L*1024*1024*1024:0) + (plan.models.Count>0?plan.models.Max(m=>m.size):0);
+                if(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace<needed) throw new IOException("磁盘空间不足，需预留约 " + (needed/1073741824.0).ToString("F1") + " GiB（含下载和安装临时空间）。");
+                if(runtime) {
+                    // Inno 分卷必须位于同一目录；固定目录支持安装中断后恢复。
+                    string session=Safe(cache,"runtime-"+manifest.runtimeVersion); Directory.CreateDirectory(session);
+                    foreach(var asset in manifest.runtime) {
+                        string downloaded=Download(cache,asset,token),dest=Safe(session,asset.name);
+                        if(!File.Exists(dest)) File.Copy(downloaded,dest);
+                        if(!Matches(dest,asset.size,asset.sha256,token)) { File.Delete(dest); File.Copy(downloaded,dest); }
+                    }
+                    Guard(root,manifest); Install(Safe(session,manifest.runtime.First(a=>a.name.EndsWith(".exe")).name),root,cache,token);
+                    if(!Probe(root,cache,"probe",features,token)) throw new IOException("基础运行时安装后检查未通过，停止启动，请查看日志。");
+                    Log("正在建立运行时逐文件校验索引");
+                    // 基础包包含旧应用脚本，必须在成功／中断恢复时强制恢复当前工作台。
+                    plan.application=true;
+                }
+                PreparePrerequisites(root,cache,manifest,token);
+                if(plan.application) {
+                    string package=Download(cache,manifest.application,token);
+                    Guard(root,manifest); Install(package,root,cache,token);
+                    state.application=Snapshot(root,new[]{"MiniMax-H3-Workbench.exe","app","web","scripts","comfy_extensions","tools/clone_depth","tools/image_background","third_party/qwen-image21","third_party/h3-fun-control","third_party/video-depth-anything"},token);
+                }
+                if(features.Length>0 && !Probe(root,cache,"repair",features,token)) throw new IOException("生成依赖或硬件检查未通过，停止启动；修复日志已保留。");
+                foreach(var model in plan.models) InstallModel(root,cache,model,token);
+                if(features.Length>0 && !Probe(root,cache,"check",features,token)) throw new IOException("最终依赖复检失败，未启动工作台。");
+                if(features.Length>0 && (runtime || state.runtime==null || plan.application)) state.runtime=Snapshot(root,new[]{"runtime/python","runtime/ffmpeg","vendor/ComfyUI"},token);
+                state.models=manifest.models.Where(m=>features.Contains(m.feature)).Select(m=>new Record {path=m.path,size=m.size,sha256=m.sha256,modified=File.GetLastWriteTimeUtc(Safe(root,m.path)).Ticks}).ToArray();
+                if(!File.Exists(Safe(root,"MiniMax-H3-Workbench.exe"))) throw new IOException("工作台主程序缺失，未完成安装。");
+                state.version=manifest.version; state.features=features;state.applicationAsset=manifest.application;
+                WriteJson(Safe(root,"outputs/launcher/state.json"),state);
+                string installedLauncher=Safe(root,"MiniMax-H3-Launcher.exe");
+                string self=Assembly.GetExecutingAssembly().Location;
+                if(!String.Equals(self,installedLauncher,StringComparison.OrdinalIgnoreCase)) {
+                    File.Copy(self,installedLauncher+".new",true); Replace(installedLauncher+".new",installedLauncher);
+                }
+                Program.CreateShortcuts(root);
+                string runtimeSession=Safe(cache,"runtime-"+manifest.runtimeVersion);
+                if(Directory.Exists(runtimeSession)) foreach(var asset in manifest.runtime) {
+                    string duplicate=Safe(runtimeSession,asset.name);
+                    if(File.Exists(duplicate)) File.Delete(duplicate);
+                }
+                Log("检查与修复完成，所选功能已通过校验。");
+                if(launch) Process.Start(new ProcessStartInfo(Safe(root,"MiniMax-H3-Workbench.exe")) {WorkingDirectory=root,UseShellExecute=true});
+            }
+        }
+    }
+}

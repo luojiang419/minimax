@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
-    'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'task-time.js', 'motion.css', 'motion.js',
+    'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js',
@@ -41,7 +41,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         for path in sorted((source / folder).rglob('*')):
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
-    for name in ('generation-eta.js', 'generation-service.js', 'task-time.js', 'submission-queue.js',
+    for name in ('generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
                  'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js'):
         data[web / name] = (source / name).read_bytes()
     for name in ('clone-center','image-studio'):

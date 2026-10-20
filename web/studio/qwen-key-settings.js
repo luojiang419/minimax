@@ -1,10 +1,11 @@
-export function bindQwenKeySettings(root, {baseUrl, startService}) {
+export function bindQwenKeySettings(root, {baseUrl, startService, ensureEndpoint = async () => {}}) {
   const pane = root.querySelector('[data-setting-pane="qwen-api"]');
   const $ = selector => pane.querySelector(selector);
   const dialog = $('.qwen-key-dialog');
   let keys = [], access = {}, loading = false;
   const message = text => { $('.qwen-keys-state').textContent = text; };
   const request = async (path, options = {}) => {
+    await ensureEndpoint();
     const response = await fetch(baseUrl() + path, {...options, headers:{'Content-Type':'application/json', ...options.headers}});
     if (response.status === 204) return {};
     const data = await response.json().catch(() => ({}));

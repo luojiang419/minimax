@@ -4,7 +4,8 @@ import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-uplo
 import {cloudErrorText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
-import { requestGenerationService } from '../generation-service.js';
+import { requestApiEndpoint, requestGenerationService } from '../generation-service.js';
+import { normalizeApiBase, submissionBase, rebaseServiceMedia } from '../service-endpoint.js';
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences, enhanceReferenceInput } from './references.js';
 import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
@@ -64,7 +65,8 @@ if (isEmbedded) {
   } catch {}
 }
 let generationEngine = 'local';
-let useWorkbenchServiceCheck = false;
+let useWorkbenchServiceCheck = isEmbedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
+let endpointMode = new URLSearchParams(location.search).get('endpointMode') || 'web';
 let referenceModeExplicit = false;
 const isCloudEngine = () => generationEngine === 'compshare_h3' || generationEngine === 'platform_h3';
 let cloudReferenceType = 'source';
@@ -110,7 +112,11 @@ window.addEventListener('message', event => {
       state.assistantRevision = data.assistantRevision;
       state.compiledMaterialDraft = null;
     }
-    if (typeof data.apiBase === 'string' && /^https?:\/\//.test(data.apiBase)) API = data.apiBase;
+    const base = normalizeApiBase(data.apiBase);
+    const addressChanged = base && base !== API;
+    if (addressChanged) rebaseServiceMedia(document,API,base);
+    if (base) API = base;
+    endpointMode = data.endpointMode || endpointMode;
     generationEngine = data.engine;
     cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
     // 引擎状态不改变当前创作目标，避免异步消息把人物替换切成原片参考。
@@ -119,6 +125,7 @@ window.addEventListener('message', event => {
     $('steps').disabled = generationEngine !== 'local';
     $('seed').disabled = generationEngine !== 'local';
     syncEngineControls();
+    if (addressChanged) poll().catch(() => {});
     renderQueue(); update();
     const selected = cloudJobs.find(job => job.id === state.selectedJobId);
     if (selected && processing.classList.contains('cloud-active')) {
@@ -191,6 +198,9 @@ function requestCloneCompareExport(job, variant = 'upscaled') {
   });
 }
 const api = async (path, options = {}) => {
+  const endpoint = await requestApiEndpoint(API, useWorkbenchServiceCheck);
+  API = normalizeApiBase(endpoint.apiBase) || API;
+  endpointMode = endpoint.endpointMode || endpointMode;
   if (nativeMaterials && isCloudEngine()) {
     if (path.startsWith('/tasks?')) return {items:[],paused:false};
     const id = path.match(/^\/assets\/([^/]+)$/)?.[1];
@@ -1978,7 +1988,8 @@ async function prepareMaterialSnapshot(data,context){
   const service=data.native?{allowed:true,apiBase:data.apiBase}:await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
   const base=service.apiBase,request=structuredClone(data.request);
-  if(base!==data.apiBase)throw new Error('节点已切换，请切回原节点后重试此任务');
+  data.apiBase=submissionBase(data,service);
+  API=data.apiBase;
   if(data.sourceFile){
     if(data.native)request.source_id=(await saveNativeMaterial(data.sourceFile,'video')).id;
     else if(data.browserClip){
@@ -2000,7 +2011,7 @@ async function prepareMaterialSnapshot(data,context){
   return {base,request};
 }
 function materialSnapshot(){
-  return {request:materialRequest(),apiBase:API,engine:generationEngine,native:nativeMaterials&&isCloudEngine(),
+  return {request:materialRequest(),apiBase:API,endpointMode,engine:generationEngine,native:nativeMaterials&&isCloudEngine(),
     serviceCheck:useWorkbenchServiceCheck,sourceFile:state.sourceFile,
     browserClip:/^https?:$/.test(location.protocol)&&!location.hostname.endsWith('tauri.localhost'),
     images:state.materials.map(item=>({id:item.id,file:item.file,name:item.name}))};
@@ -2531,9 +2542,11 @@ let polling = false;
 async function poll() {
   if (polling) return;
   const epoch = state.epoch;
+  const base = API;
   polling = true;
   try {
     const response = await api(`/tasks?refresh=${Date.now()}`);
+    if (base !== API) return;
     state.pollFailures = 0;
     state.jobs = response.items;
     state.paused = response.paused;
@@ -2662,6 +2675,7 @@ async function poll() {
     }
   } finally {
     polling = false;
+    if (base !== API) queueMicrotask(() => poll().catch(() => {}));
   }
 }
 async function pollingLoop() {

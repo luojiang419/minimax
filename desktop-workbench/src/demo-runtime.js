@@ -21,6 +21,7 @@ import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {abnormalTask} from './task-cleanup.js';
+import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -354,16 +355,19 @@ function setTheme(name) {
 
 function sendImageStudioTheme() {
   const frame = qs('.image-studio-frame');
-  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,serviceCheck:true}, new URL(frame.src).origin);
+  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true}, new URL(frame.src).origin);
   if (runtime.imageEditId && runtime.imageEditSent !== runtime.imageEditId && frame?.hasAttribute('src')) {
     runtime.imageEditSent = runtime.imageEditId;
     frame.contentWindow?.postMessage({type:'image-studio-edit',imageId:runtime.imageEditId}, new URL(frame.src).origin);
   }
 }
 async function connectImageStudio() {
+  await ensureLocalEndpoint().catch(() => {});
+  await settingsStartup;
+  await ensureLocalEndpoint().catch(() => {});
   const frame = qs('.image-studio-frame');
-  const url = (window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}`;
-  if (frame.getAttribute('src') !== url) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
+  const url = (window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
+  if (!frame.hasAttribute('src')) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
   else sendImageStudioTheme();
 }
 window.addEventListener('message',async event=>{
@@ -397,6 +401,9 @@ window.addEventListener('message', async event => {
 async function connectCloneFrame() {
   if (runtime.cloneConnecting) return;
   runtime.cloneConnecting = true;
+  await ensureLocalEndpoint().catch(() => {});
+  await settingsStartup;
+  await ensureLocalEndpoint().catch(() => {});
   const frame=qs('.clone-center-frame');
   const hint=qs('.clone-service-hint');
   const retry=qs('.clone-service-retry');
@@ -404,8 +411,8 @@ async function connectCloneFrame() {
   frame.addEventListener('load', sendCloneState, {once:true});
   const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
   // 使用安装版界面，但在脚本初始化前指定节点，避免首次配置请求落到本机。
-  frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}`;
-  if (frame.getAttribute('src') !== frame.dataset.src) frame.src=frame.dataset.src;
+  frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
+  if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
   try {
     await nativeCloneReady;
     sendCloneState();
@@ -430,9 +437,19 @@ async function generationServiceAvailable() {
 window.addEventListener('message', async event => {
   const frames = [qs('.clone-center-frame'), qs('.image-studio-frame')];
   const frame = frames.find(item => item?.hasAttribute('src') && event.source === item.contentWindow && event.origin === new URL(item.src).origin);
-  if (!frame || event.data?.type !== 'generation-service-check') return;
+  if (!frame) return;
+  if (event.data?.type === 'service-endpoint-check') {
+    try {
+      await ensureLocalEndpoint();
+      event.source.postMessage({type:'service-endpoint-result',nonce:event.data.nonce,apiBase:API,endpointMode:isNode()?'node':'local'},event.origin);
+    } catch (error) {
+      event.source.postMessage({type:'service-endpoint-result',nonce:event.data.nonce,error:String(error)},event.origin);
+    }
+    return;
+  }
+  if (event.data?.type !== 'generation-service-check') return;
   const allowed = await generationServiceAvailable();
-  event.source.postMessage({type:'generation-service-result',nonce:event.data.nonce,allowed,apiBase:API}, event.origin);
+  event.source.postMessage({type:'generation-service-result',nonce:event.data.nonce,allowed,apiBase:API,endpointMode:isNode()?'node':'local'}, event.origin);
 });
 window.addEventListener('workbench-service-changed', () => refreshOverview());
 const runningUpscales = new Set();
@@ -441,7 +458,7 @@ function sendCloneState() {
     materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,
     nativeMaterials:nativeCloneAvailable && isCloud() ? 'v1' : null,
     assistantRevision:JSON.stringify(enabledPromptProviders().map(provider => [provider.id,provider.name,provider.baseUrl,provider.defaultModel,provider.apiType])),
-    referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,
+    referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,endpointMode:isNode()?'node':'local',
     upscales:upscaleRecords().map(record => ({sourceId:record.sourceId,
       status:record.status === 'running' && !runningUpscales.has(record.sourceId) ? 'failed' : record.status,
       output:record.output,
@@ -659,13 +676,31 @@ function bindInterface() {
   setTheme(localStorage.getItem("minimax-theme") || "night");
 }
 
-let initialLocalEndpoint = null;
+let localEndpointRequest = null;
+let localEndpointCheckedAt = 0;
+async function ensureLocalEndpoint(force = false, localOnly = false) {
+  if (isNode() && !localOnly) return API;
+  if (!force && Date.now() - localEndpointCheckedAt < 1500) return API;
+  localEndpointRequest ||= invoke('service_status').then(service => {
+    syncLocalEndpoint(service, true);
+    localEndpointCheckedAt = Date.now();
+  }).finally(() => { localEndpointRequest = null; });
+  await localEndpointRequest;
+  return API;
+}
 async function api(path, options = {}) {
-  if (!isNode()) {
-    initialLocalEndpoint ||= invoke('service_status').then(syncLocalEndpoint).catch(() => {});
-    await initialLocalEndpoint;
+  await ensureLocalEndpoint();
+  const base = API;
+  const requestOptions = {signal:AbortSignal.timeout(options.method === 'POST' ? 120000 : 15000), ...options};
+  let response;
+  try { response = await fetch(`${base}${path}`, requestOptions); }
+  catch (error) {
+    // 只重试未产生副作用的读取；生成、删除和上传不能在网络错误后自动重发。
+    if (isNode() || !['GET','HEAD'].includes(options.method || 'GET') || requestOptions.signal.aborted) throw error;
+    await ensureLocalEndpoint(true);
+    if (API === base) throw error;
+    response = await fetch(`${API}${path}`, requestOptions);
   }
-  const response = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(options.method === "POST" ? 120000 : 15000), ...options });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(data.detail || `请求失败 (${response.status})`);
@@ -991,7 +1026,7 @@ function snapshotVideoDraft() {
     brief:qs('.work-prompt').value, fingerprint:compileFingerprint(),
     resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
     steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(),
-    engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),
+    engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
     cached:compileState.optimized && compileState.fingerprint === compileFingerprint()
@@ -1094,6 +1129,11 @@ function submitSnapshotCloud(payload, snapshot, context = {}) {
   return invoke('cloud_h3_submit', {payload,context:{...context,ownerId:snapshot.ownerId,personalScope:snapshot.personalScope,requestId:context.requestId,prompt:payload.content?.find(item=>item.type==='text')?.text}});
 }
 async function executeSubmission(draft, context) {
+  if (draft.engine === 'local') {
+    if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
+    draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
+      {apiBase:API,endpointMode:isNode()?'node':'local'});
+  }
   if (draft.cloneRequest) {
     const request = {...draft.cloneRequest};
     const usesNative = isNativeMaterial(request.source_id) || (request.reference_images || []).some(isNativeMaterial);
@@ -1132,6 +1172,10 @@ async function executeSubmission(draft, context) {
       resolution:payload.resolution, ratio:payload.ratio, duration:payload.duration, created_at:Date.now()/1000};
     saveCloudTask(job); await flushCloudTasks(); refreshCloudBalance().catch(() => {});
   } else {
+    // 助手准备期间服务可能重启；上传前再次发现地址，不能重发已经上传的任务。
+    if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
+    draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
+      {apiBase:API,endpointMode:isNode()?'node':'local'});
     const body = new FormData();
     for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
       prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), resolution:draft.resolution,
@@ -2438,10 +2482,22 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   }
 }
 
-function syncLocalEndpoint(service) {
-  if (isNode() || !service?.web_url) return;
-  LOCAL_API = service.web_url;
-  API = LOCAL_API;
+function syncLocalEndpoint(service, localOnly = false) {
+  if (isNode() && !localOnly) return;
+  const base = normalizeApiBase(service?.web_url);
+  if (!base) return;
+  const changed = LOCAL_API !== base;
+  const previous = LOCAL_API;
+  LOCAL_API = base;
+  if (!isNode()) API = LOCAL_API;
+  if (changed) {
+    if (!isNode()) rebaseServiceMedia(root,previous,base);
+    runtime.worksSignature = ''; runtime.taskSignature = ''; runtime.tasksLoadedAt = 0;
+    qs('.settings-service-address').textContent = LOCAL_API;
+    qs('.settings-service-address').title = LOCAL_API;
+    qs('.about-api-address').textContent = `Python API · ${LOCAL_API}`;
+    sendCloneState(); sendImageStudioTheme();
+  }
 }
 function renderOverview(service, apiStatus = null, resources = null) {
     syncLocalEndpoint(service);
@@ -2471,6 +2527,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
     qs('.settings-service-address').textContent = LOCAL_API;
     qs('.settings-service-address').title = LOCAL_API;
+    qs('.about-api-address').textContent = `Python API · ${LOCAL_API}`;
     qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
     qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
@@ -3335,7 +3392,7 @@ bindInterface();
 bindPerformanceSettings();
 bindRemainingSettings();
 bindAssistantSettings();
-const qwenKeySettings = bindQwenKeySettings(root, {baseUrl:()=>LOCAL_API, startService:()=>runServiceCommand('start_service','启动中')});
+const qwenKeySettings = bindQwenKeySettings(root, {baseUrl:()=>LOCAL_API, ensureEndpoint:()=>ensureLocalEndpoint(true,true), startService:()=>runServiceCommand('start_service','启动中')});
 qs('.task-rail-toggle').addEventListener('click', () => {
   const collapsed = qs('.workbench').classList.toggle('tasks-collapsed');
   const toggle = qs('.task-rail-toggle');
@@ -3388,7 +3445,7 @@ async function restoreBrowserImageReference() {
   assetPicker.setMode('references');showPage('workbench');
   const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
 }
-const settingsStartup = restoreSavedVideoState().then(refreshPersonalIdentity).then(loadPerformanceSettings);
+const settingsStartup = ensureLocalEndpoint().catch(() => {}).then(restoreSavedVideoState).then(refreshPersonalIdentity).then(loadPerformanceSettings);
 const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageReference)
   .catch(error => {qs('.preflight-state').textContent=cloudErrorText(error);})
   .then(()=>{

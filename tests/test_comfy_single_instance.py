@@ -160,6 +160,27 @@ class ComfySingleInstanceTests(unittest.TestCase):
 
         self.assertEqual(spawn_count, 1)
 
+    def test_foreign_comfy_api_is_not_adopted_even_when_health_would_pass(self) -> None:
+        with patch("app.comfy_client.COMFY_PORT", 51001):
+            client = ComfyClient()
+            with (
+                patch.object(client, "_is_ready", side_effect=lambda: client.base_url.endswith(":51001")),
+                patch("app.comfy_client._is_tcp_port_in_use", side_effect=lambda _host, port: port == 51001),
+                patch("app.service_endpoints.owned_listener", return_value=False),
+                patch("app.service_endpoints.select_comfy_port", return_value=51002),
+                patch("app.service_endpoints.read_endpoints", return_value={"web_port": 51003}),
+                patch("app.service_endpoints.save_endpoints") as save,
+                patch("app.comfy_client._install_h3_diagnostics"),
+                patch("app.comfy_client.open", MagicMock()),
+                patch("app.comfy_client.subprocess.Popen") as popen,
+                patch.object(client, "_wait_until_ready"),
+            ):
+                client._ensure_running_locked()
+                self.assertTrue(client.base_url.endswith(":51002"))
+                command = popen.call_args.args[0]
+                self.assertEqual(command[command.index("--port") + 1], "51002")
+                save.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

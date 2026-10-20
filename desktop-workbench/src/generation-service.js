@@ -1,4 +1,16 @@
 // 内嵌页面由工作台检查服务；独立 Web 页面直接检查当前 API。
+export async function requestApiEndpoint(apiBase, useWorkbenchBridge = false) {
+  if (!useWorkbenchBridge || window.parent === window) return {apiBase};
+  return new Promise((resolve,reject) => {
+    const nonce=crypto.randomUUID();
+    const finish=result=>{clearTimeout(timer);window.removeEventListener('message',receive);result.error?reject(new Error(result.error)):resolve(result);};
+    const receive=event=>{if(event.source===window.parent&&event.data?.type==='service-endpoint-result'&&event.data.nonce===nonce)finish(event.data);};
+    const timer=setTimeout(()=>finish({error:'无法读取服务地址，请检查工作台连接'}),10000);
+    window.addEventListener('message',receive);
+    window.parent.postMessage({type:'service-endpoint-check',nonce},'*');
+  });
+}
+
 export async function requestGenerationService(apiBase, useWorkbenchBridge = false) {
   if (useWorkbenchBridge && window.parent !== window) {
     return new Promise(resolve => {

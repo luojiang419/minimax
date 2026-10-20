@@ -96,8 +96,8 @@ def test_node_mode_browser():
                 page.locator('.dock [data-target="settings"]').click()
                 page.locator('[data-setting="generation"]').click()
                 page.locator('.performance-engine').select_option('node')
-                page.locator('.compute-node-address').fill(f'127.0.0.1:{port}')
-                page.locator('.compute-node-connect').click()
+                page.locator('.compute-node-dialog-address').fill(f'127.0.0.1:{port}')
+                page.locator('.compute-node-dialog-confirm').click()
                 page.wait_for_function("document.querySelector('.compute-node-state').textContent.includes('使用中')")
                 assert page.locator('[data-run-mode="node"]').get_attribute('aria-pressed') == 'true'
                 assert page.locator('.titlebar .status').count() == 0
@@ -121,20 +121,21 @@ def test_node_mode_browser():
                 assert page.locator('.platform-run-switch').is_visible()
                 assert page.evaluate("document.querySelector('.titlebar').contains(document.querySelector('.platform-run-switch'))")
                 page.locator('.reference-editor').fill('integrated_multimodal_description:\n[Shot 1] A cat runs along the beach.\noverall_soundscape:\nWaves and footsteps.\nnon_diegetic_music:\nN/A')
-                page.locator('.generate').click()
-                page.wait_for_function("document.querySelector('.preview-title').textContent.includes('任务已排队')")
+                with page.expect_response(f'http://127.0.0.1:{port}/api/generate-upload'):
+                    page.locator('.generate').click()
                 assert submissions == [f'http://127.0.0.1:{port}/api/generate-upload']
                 assert not dialogs, dialogs
                 page.locator('.dock [data-target="clone"]').click()
                 assert page.locator('.platform-run-switch').is_visible()
                 assert page.locator('.titlebar').is_visible()
-                page.wait_for_function(f"document.querySelector('.clone-center-frame').src.startsWith('http://127.0.0.1:{port}/clone-center/')")
+                page.wait_for_function(f"new URL(document.querySelector('.clone-center-frame').src).searchParams.get('apiBase') === 'http://127.0.0.1:{port}'")
                 page.frame_locator('.clone-center-frame').locator('#queuePanel').wait_for()
                 clone = page.frame_locator('.clone-center-frame')
                 assert clone.locator('#depthMode').input_value() == 'professional'
                 assert clone.locator('#personMask').is_enabled()
                 with page.expect_response(lambda response: response.url.endswith('/api/clone/settings') and response.request.method == 'POST'):
-                    clone.locator('#personMask').check()
+                    # 材料工作流默认隐藏旧深度控件；仍验证设置请求发送到当前节点。
+                    clone.locator('#personMask').evaluate("el=>{el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));}")
                 assert clone.locator('#depthMode').input_value() == 'portrait'
                 assert clone_settings and clone_settings[-1]['depth_mode'] == 'portrait'
                 page.screenshot(path=str(ROOT / '.tmp/compute-node-clone.png'))

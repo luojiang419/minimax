@@ -69,7 +69,8 @@ class Handler(PolicyHandler):
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.end_headers()
-            self.wfile.write((ROOT / 'web/image-studio/index.html').read_bytes())
+            source=(ROOT / 'web/image-studio/index.html').read_text(encoding='utf-8')
+            self.wfile.write(source.replace('<head>','<head><base href="/image-studio/">',1).encode())
         else:
             super().do_GET()
 

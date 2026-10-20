@@ -262,6 +262,19 @@ class ComfyClient:
 
     def _ensure_running_locked(self) -> None:
         global COMFY_PORT
+        # 占用者也可能提供 ComfyUI API，不能先用 /system_stats 成功来认领它。
+        if (COMFY_HOST in {"localhost", "127.0.0.1", "0.0.0.0"}
+                and not (self._process is not None and self._process.poll() is None)
+                and _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT)):
+            from .service_endpoints import owned_listener, read_endpoints, save_endpoints, select_comfy_port
+            if not owned_listener(ROOT_DIR, COMFY_PORT, "comfy"):
+                COMFY_PORT = select_comfy_port(ROOT_DIR, COMFY_HOST, COMFY_PORT)
+                self.base_url = f"http://{COMFY_HOST}:{COMFY_PORT}"
+                with self._node_info_lock:
+                    self._node_info_cache = None
+                endpoints = read_endpoints(ROOT_DIR)
+                if endpoints.get("web_port"):
+                    save_endpoints(ROOT_DIR, endpoints["web_port"], COMFY_PORT)
         if self._is_ready():
             return
 

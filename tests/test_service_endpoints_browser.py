@@ -58,14 +58,13 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
             page.wait_for_function("document.querySelector('.settings-service-address').textContent.includes('47231')")
             page.locator('.dock [data-target="workbench"]').click()
             page.locator('.reference-editor').fill("一只猫走向窗边")
-            page.locator('.generate').click()
-            page.wait_for_function("document.querySelector('.preview-message').textContent.includes('dynamic-')")
+            with page.expect_response('**/api/generate-upload'):
+                page.locator('.generate').click()
             assert submissions and "一只猫走向窗边".encode() in submissions[0]
             assert any(url.endswith("/api/config") for url in requests)
-            # 页面入口也必须跟随发现的端口，不能退回内置页面的 7860。
-            page.route(address + "/clone-center/**", lambda route: route.fulfill(body="<html>克隆端口验证</html>", content_type="text/html"))
+            # 使用安装版功能页资源，并在首次 API 请求前传递发现的地址。
             page.locator('.dock [data-target="clone"]').click()
-            page.wait_for_function("document.querySelector('.clone-center-frame').src.includes('47231/clone-center/')")
+            page.wait_for_function("new URL(document.querySelector('.clone-center-frame').src).searchParams.get('apiBase') === 'http://127.0.0.1:47231'")
             assert not errors, errors
             browser.close()
     finally:

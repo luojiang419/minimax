@@ -2,7 +2,8 @@ import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
-import {requestGenerationService} from '../generation-service.js';
+import {requestApiEndpoint,requestGenerationService} from '../generation-service.js';
+import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
@@ -22,14 +23,18 @@ const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
 let noticeTimer;
 let editorRevision = 0;
-let useWorkbenchServiceCheck = false;
+let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
+let endpointMode = new URLSearchParams(location.search).get('endpointMode') || 'web';
 let draftResolution;
 let API = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('tauri.localhost') ? location.origin : 'http://127.0.0.1:7860';
 const initialApi = new URLSearchParams(location.search).get('apiBase');
-if(initialApi&&/^https?:\/\//.test(initialApi))API=initialApi.replace(/\/$/,'');
+if(embedded&&normalizeApiBase(initialApi))API=normalizeApiBase(initialApi);
 const imageConnection = new ImageConnection({base:()=>API,connected:()=>Promise.all([refresh(),checkBackend()])});
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
 async function api(path, options={}) {
+  const endpoint=await requestApiEndpoint(API,useWorkbenchServiceCheck);
+  API=normalizeApiBase(endpoint.apiBase)||API;
+  endpointMode=endpoint.endpointMode||endpointMode;
   const response = await fetch(API + path, options);
   const data = await response.json().catch(()=>({}));
   if(!response.ok) {
@@ -262,8 +267,10 @@ $('closeProgress').onclick=()=>{state.progressVisible=false;$('progress').hidden
 let refreshing=false;
 async function refresh() {
   if(refreshing)return;refreshing=true;
+  const base=API;
   try {
     const [jobs,gallery]=await Promise.all([api('/api/image-studio/jobs'),api('/api/image-studio/images')]);
+    if(base!==API)return;
     const serverJobs=(jobs.jobs||[]).map(job=>normalizeJob(job));
     serverJobs.forEach(job=>recentSubmissions.delete(job.id));
     const nextJobs=[...(imageQueueReady?pendingQueue.rows().map(job=>normalizeJob(job)):[]),...recentSubmissions.values(),...serverJobs];
@@ -277,14 +284,17 @@ async function refresh() {
     renderJobs();renderGallery();
     if(state.connectionFailed){state.connectionFailed=false;checkBackend();}
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
-  }finally{refreshing=false;}
+  }finally{refreshing=false;if(base!==API)queueMicrotask(()=>refresh().catch(()=>{state.connectionFailed=true;}));}
 }
 async function checkBackend() { try{const status=await api('/api/image-studio/status');imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('optimizerHint').textContent=status.prompt_optimizer_available===false?'请先在设置 → AI 助手配置助手，提交后自动优化需求':'提交后由 AI 助手按 Qwen2.1 官方规范优化需求';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
-  if(service.apiBase!==data.apiBase)throw new Error('节点已切换，请切回原节点后重试此任务');
+  const previous=data.apiBase;
+  data.apiBase=submissionBase(data,service);
+  data.payload.image=(data.payload.image||[]).map(url=>rebaseServiceUrl(url,previous,data.apiBase));
+  API=data.apiBase;
   context.check();
   await context.submitting();
   return uploadJson(service.apiBase+'/api/image-studio/jobs',{
@@ -325,7 +335,7 @@ $('form').addEventListener('submit',async event=>{
   const payload={optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
-    const item=await pendingQueue.add({payload,apiBase:API,serviceCheck:useWorkbenchServiceCheck},
+    const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck},
       {prompt:payload.prompt,size:payload.size,total:payload.n,completed:0,images:[]});
     showJob(normalizeJob(item));renderJobs();renderGallery();
     notice('任务已保存，素材会在后台上传并自动生成，可继续添加下一条');
@@ -408,7 +418,23 @@ function goVideo(images) {
 }
 $('useVideo').onclick=()=>goVideo([...state.selection].map(id=>state.images.find(image=>image.id===id)).filter(Boolean));
 $('openVideo').onclick=event=>{if(embedded){event.preventDefault();goVideo(null);}};
-window.addEventListener('message',event=>{if(event.source!==parent)return;if(event.data?.type==='image-studio-viewer-close'){viewer.close();return;}if(event.data?.type!=='image-studio-theme')return;const theme=event.data.theme;if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;useWorkbenchServiceCheck=event.data.serviceCheck===true;if(/^https?:\/\//.test(event.data.apiBase))API=event.data.apiBase;});
+window.addEventListener('message',event=>{
+  if(event.source!==parent)return;
+  if(event.data?.type==='image-studio-viewer-close'){viewer.close();return;}
+  if(event.data?.type!=='image-studio-theme')return;
+  const theme=event.data.theme;
+  if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;
+  useWorkbenchServiceCheck=event.data.serviceCheck===true;
+  endpointMode=event.data.endpointMode || endpointMode;
+  const base=normalizeApiBase(event.data.apiBase);
+  if(base&&base!==API){
+    const previous=API;API=base;
+    for(const image of [...state.images,...state.jobs.flatMap(job=>job.images||[]),...(state.selected?[state.selected]:[])])image.url=rebaseServiceUrl(image.url,previous,base);
+    for(const ref of state.references)ref.url=rebaseServiceUrl(ref.url,previous,base);
+    rebaseServiceMedia(document,previous,base);
+    refresh().catch(()=>{state.connectionFailed=true;});checkBackend();
+  }
+});
 window.addEventListener('message', async event=>{
   if(event.source!==parent || event.data?.type!=='image-studio-edit')return;
   parent.postMessage({type:'image-studio-edit-received'},'*');

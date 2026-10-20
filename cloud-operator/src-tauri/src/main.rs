@@ -47,11 +47,16 @@ fn main() {
             session::operator_save_session, session::operator_load_session, session::operator_clear_session,
             session::operator_get_close_behavior, session::operator_set_close_behavior])
         .setup(|app| {
+            let icon = app.default_window_icon().expect("operator icon missing").clone();
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_icon(icon.clone())?;
+            }
             let show = MenuItem::with_id(app, "show", "打开客服端", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
             TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon(icon)
+                .tooltip("MiniMax Studio 用户管理 · 运营客服端")
                 .menu(&menu)
                 .on_menu_event(|app, event| {
                     if event.id().as_ref() == "quit" { app.exit(0); }

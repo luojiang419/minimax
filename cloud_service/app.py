@@ -1016,7 +1016,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         try:
             hashes = json.loads((operator_assets / "manifest.json").read_text(encoding="utf-8"))["sha256"]
             if any(hashlib.sha256((operator_assets / name).read_bytes()).hexdigest() != hashes[name]
-                   for name in ("index.html", "main.js", "style.css", "user-tools.js")):
+                   for name in ("index.html", "main.js", "style.css", "user-tools.js", "operator-icon.png")):
                 raise ValueError("operator assets mismatch")
         except (OSError, ValueError, KeyError):
             raise RuntimeError("运营 Web 资源缺失或不一致，请运行 scripts/sync_cloud_operator_web.py 后重新构建") from None

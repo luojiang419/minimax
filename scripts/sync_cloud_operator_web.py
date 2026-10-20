@@ -5,7 +5,7 @@ import json
 import shutil
 
 ROOT=Path(__file__).resolve().parents[1]
-FILES=('index.html','style.css','main.js','user-tools.js')
+FILES=('index.html','style.css','main.js','user-tools.js','operator-icon.png')
 
 
 def main():

@@ -1,9 +1,10 @@
 {
   "source": "cloud-operator/src",
   "sha256": {
-    "index.html": "bc651aa9c26b2beae229a4a1f953a16a1e9c810486a2aec09c585183514150cb",
-    "style.css": "91e27c486100ef41fc11af77385cefc68bd2756f4df69f9cf252a8af971a6726",
+    "index.html": "1553bd9383b3585d75dea41f0f74b7dce0b530e49cfa002c418b59fb9fac7e2a",
+    "style.css": "dc97c114cb95150b2a52142b8197b023562d163abe3bbf87311b530a7fc88a36",
     "main.js": "0b5146661b7a0b299dd279364aebcd5f577806401ed9bfaea2804f11b29fed38",
-    "user-tools.js": "63f8a3da6b86bf08d02a3628543e890cb3f6993057d1003459e6daeab71bd5c5"
+    "user-tools.js": "63f8a3da6b86bf08d02a3628543e890cb3f6993057d1003459e6daeab71bd5c5",
+    "operator-icon.png": "f86415bedb75b76845094e81777fc743393d166eb1aa0042c5c41535475b5dc6"
   }
 }

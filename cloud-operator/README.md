@@ -18,6 +18,8 @@ Web 管理与桌面共用前端源，入口为生产服务 `/admin/`；本机开
 
 ## 运行
 
+运营客服端使用透明底的琥珀橙色「盾牌＋用户」图标，与工作台和控制面板的绿色 H3 图标区分。源图位于 `src-tauri/icons/icon-source.png`；运行 `python scripts/build_cloud_operator_icons.py` 可生成 PNG、多尺寸 ICO 和界面图标，再运行 `python scripts/sync_cloud_operator_web.py` 同步 Web 资源。Windows 程序、窗口、托盘与安装器共用这一标识。
+
 安装包位于 `release/cloud-operator-0.1.4/MiniMax-Studio-Cloud-Operator-Setup-0.1.4.exe`。登录页填写云服务地址、管理员账号名、密码和动态验证码。勾选“记住并自动登录”后，刷新令牌由 Windows DPAPI 加密保存在当前用户目录，下次启动会自动恢复；登出会撤销令牌并删除本地会话。远程地址固定为 `https://129.204.32.182:8443`，公网入口不再要求开发访问口令。开发环境可用 `http://127.0.0.1:8787`。管理员通过 `python -m cloud_service.cli create-admin --email ... --name ...` 创建，不预置默认管理员或密码。
 
 在仓库根目录构建 Windows 程序和 Inno Setup 安装包：

@@ -23,6 +23,14 @@ users=[{'id':f'user-{i}','name':f'用户{i}','email':f'user{i}@example.com','act
 overview={'pending_orders':orders,'upstream':{'total_points':730,'available_points':730,'reserved_points':0,'mock':False},'wallet_available':50,'wallet_reserved':0,'message_count':0}
 responses={'/auth/refresh':{'access_token':'access','refresh_token':'refresh'},'/me':{'id':'admin','name':'jiang','role':'admin'},'/admin/overview':overview,'/admin/recharge-orders':orders,'/support/tickets':tickets,'/admin/jobs/needs-review':jobs,'/admin/password-resets':resets}
 responses['/pricing']={'max_recharge_yuan':3419,'max_custom_recharge_yuan':500,'points_per_yuan':50,'recharge_packages':[{'amount_cents':990,'points':500}]}
+responses['/admin/revenue']={'as_of':'2026-10-20T00:00:00Z','totals':{'recharge_cents':0,'order_count':0,
+    'profit_cents':0,'cash_net_cents':0,'recharge_points':0,'user_consumed_points':0,'gift_points':0},
+    'pool':{'available':True,'mock':True,'consumed_cost_cents':0,'consumed_points':0,'purchase_cents':0,
+            'initial_points':730,'remaining_points':730,'available_points':730,'reserved_points':0,'packages':[]},
+    'period':{'start_date':'2026-10-14','end_date':'2026-10-20','recharge_cents':0,'recharge_points':0},
+    'trend':{'start_date':'2026-10-14','end_date':'2026-10-20','items':[
+        {'date':f'2026-10-{i}','recharge_cents':0,'order_count':0} for i in range(14,21)]},
+    'details':{'items':[],'total':0,'offset':0,'limit':3}}
 for offset in (0,4,8):
     responses[f'/admin/users?q=&offset={offset}&limit=4']={'items':users[offset:offset+4],'total':len(users)}
 for user in users:
@@ -61,15 +69,18 @@ def main():
                 context.add_init_script(f'''window.__TAURI__={{core:{{invoke:async(name,args={{}})=>{{
                   if(name==='operator_get_close_behavior')return 'tray';
                   if(name==='operator_load_session')return {{base_url:'https://115.231.35.105:8443',refresh_token:'saved'}};
-                  if(name==='operator_http')return {{status:200,body:({payload})[args.path]||{{}}}};
+                  if(name==='operator_http')return {{status:200,body:({payload})[args.path]||({payload})[args.path.split('?')[0]]||{{}}}};
                   return null;
                 }}}}}};''')
                 page=context.new_page()
                 errors=[]
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
-                page.get_by_role('heading',name='运营总览').wait_for()
-                for name in ['overview','orders','users','review','resets','support','pool','settings']:
+                page.get_by_role('heading',name='营收',exact=True).wait_for()
+                assert page.locator('#dock [data-page=overview]').count()==0
+                assert page.locator('#dock .active').get_attribute('data-page')=='revenue'
+                page.locator('.rev-metrics').wait_for()
+                for name in ['orders','users','review','resets','support','pool','settings']:
                     page.locator(f'#dock [data-page="{name}"]').click()
                     if name=='support':page.locator('#chatBody .bubble').first.wait_for()
                     if name=='users':page.locator('[data-gift-user]').first.wait_for()
@@ -78,9 +89,6 @@ def main():
                     for panel in page.locator('#main .panel').all():
                         sizes=panel.evaluate('el => ({scroll:el.scrollHeight,client:el.clientHeight})')
                         assert sizes['scroll']<=sizes['client']+3,(width,height,name,sizes)
-                    if name=='overview':
-                        for row in page.locator('.grid.two .list-row').all():
-                            assert row.evaluate('el => el.getBoundingClientRect().bottom <= el.closest(".panel").getBoundingClientRect().bottom'),(width,height,'clipped row')
                     if name in ('orders','users','review','resets','support'):
                         pager=page.locator(f'[data-list-page="{"tickets" if name=="support" else name}"][data-step="1"]')
                         assert pager.count()==1,(width,height,name)
@@ -108,7 +116,7 @@ def main():
                         page.get_by_text('客服消息 6',exact=False).wait_for()
                 assert not errors,errors
                 if (width,height)==(1220,800):
-                    page.locator('#dock [data-page="overview"]').click()
+                    page.locator('#dock [data-page="revenue"]').click()
                     page.screenshot(path=str(ROOT/'.tmp/cloud-operator-layout.png'))
                 context.close()
             browser.close()

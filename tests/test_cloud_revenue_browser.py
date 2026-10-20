@@ -40,7 +40,9 @@ def main():
             page.goto(base+'/admin/')
             page.locator('[name=username]').fill('运营');page.locator('[name=password]').fill('admin-password-123')
             page.get_by_role('button',name='登录管理端').click()
-            page.get_by_role('heading',name='运营总览').wait_for()
+            page.get_by_role('heading',name='营收',exact=True).wait_for()
+            assert page.locator('#dock [data-page=overview]').count()==0
+            assert page.locator('#dock .active').get_attribute('data-page')=='revenue'
             page.locator('#dock [data-page=revenue]').click()
             page.locator('.rev-metric strong').first.wait_for()
             assert '¥23.90' in page.locator('.rev-metrics').inner_text()
@@ -103,6 +105,13 @@ def main():
             page.get_by_role('heading',name='用户管理',exact=True).wait_for()
             page.wait_for_timeout(300)
             assert page.locator('.rev-dashboard').count()==0
+            page.locator('#dock [data-page=settings]').click()
+            page.get_by_role('button',name='退出当前账号并清除保存的登录').click()
+            page.get_by_role('heading',name='运营与客服登录').wait_for()
+            page.locator('[name=username]').fill('运营');page.locator('[name=password]').fill('admin-password-123')
+            page.get_by_role('button',name='登录管理端').click()
+            page.get_by_role('heading',name='营收',exact=True).wait_for()
+            assert page.locator('#dock .active').get_attribute('data-page')=='revenue'
             assert not errors,errors
             import json
             (out/'layout.json').write_text(json.dumps(measures,indent=2),encoding='utf-8')

@@ -102,7 +102,7 @@ def main():
                 operator.locator('input[name="username"]').fill('rootadmin')
                 operator.locator('input[name="password"]').fill('operator-pass-123')
                 operator.get_by_role('button', name='登录管理端').click()
-                operator.get_by_role('heading', name='运营总览').wait_for()
+                operator.get_by_role('heading', name='营收',exact=True).wait_for()
                 operator.locator('#dock [data-page="users"]').click()
                 operator.locator('[data-gift-user]').wait_for()
                 operator.locator('#userSearch').fill('gift@example.com')

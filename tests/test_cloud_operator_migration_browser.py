@@ -20,13 +20,15 @@ window.__calls=[];window.__TAURI__={core:{invoke:async(name,args={})=>{
  window.__calls.push({name,args});
  if(name==='operator_get_close_behavior')return 'tray';
  if(name==='operator_load_session')return {base_url:'https://115.231.35.105:8443',refresh_token:'old-saved-refresh'};
- if(name==='operator_http')return {status:200,body:("""+fixture+""")[args.path]||{}};
+ if(name==='operator_http')return {status:200,body:("""+fixture+""")[args.path]||("""+fixture+""")[args.path.split('?')[0]]||{}};
  return null;
 }}};""")
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
-                page.locator('#main[data-page="overview"]').wait_for()
+                page.locator('#main[data-page="revenue"]').wait_for()
+                page.locator('.rev-metrics').wait_for()
+                self.assertEqual(page.locator('#dock [data-page=overview]').count(),0)
                 calls = page.evaluate("window.__calls")
                 http = [row["args"] for row in calls if row["name"] == "operator_http"]
                 self.assertTrue(http)

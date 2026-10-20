@@ -70,7 +70,7 @@ def main():
                     assert page.locator('[name=server]').input_value()==base
                     page.locator('[name=username]').fill('rootadmin');page.locator('[name=password]').fill('admin-pass-123')
                     page.get_by_role('button',name='登录管理端').click()
-                    page.get_by_role('heading',name='运营总览').wait_for()
+                    page.get_by_role('heading',name='营收',exact=True).wait_for()
                     page.locator('#dock [data-page=users]').click()
                     row=page.locator('tr').filter(has_text='new@example.com');row.get_by_text('账号密码',exact=True).wait_for()
                     legacy=page.locator('tr').filter(has_text='legacy@example.com')

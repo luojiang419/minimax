@@ -62,10 +62,6 @@ main#main[data-page=login]>.login-wrap{min-height:0;max-height:100%;margin:auto;
 .table .btn.small{padding:0 6px;min-height:26px}
 .pager{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:8px;color:var(--muted);font-size:11px;white-space:nowrap}
 .pager span{margin-right:4px}
-main#main[data-page=overview]>.grid.four{flex:none;gap:10px}
-main#main[data-page=overview]>.panel{flex:none}
-main#main[data-page=overview]>.grid.two{flex:1;min-height:0;gap:10px}
-main#main[data-page=overview]>.grid.two>.panel{overflow:hidden}
 main#main[data-page=support]>.sidebar-layout{flex:1;min-height:0;grid-template-columns:235px minmax(0,1fr);gap:10px}
 main#main[data-page=support]>.sidebar-layout>.panel{display:flex;flex-direction:column;overflow:hidden}
 .ticket-list{min-height:0;overflow:hidden;gap:5px}

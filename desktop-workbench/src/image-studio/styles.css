@@ -306,3 +306,10 @@ body.viewer-open { overflow: hidden; }
   .viewer-hint { padding:8px; font-size:0; }
   .viewer-hint::after { content:"双指缩放 · 放大后单指拖动 · 左右滑动切换 · 点击 × 返回"; font-size:11px; }
 }
+
+/* 外边距由工作台统一提供，单独打开图片页时保持原布局。 */
+body.embedded .studio { max-width:none; padding:0; grid-template-rows:48px minmax(0,1fr); }
+body.embedded .page-head { align-items:flex-start; padding-top:0; }
+@media (max-width:700px), (max-width:1000px) and (max-height:500px) {
+  body.embedded .page-head { padding:0 0 12px; min-height:48px; align-items:center; }
+}

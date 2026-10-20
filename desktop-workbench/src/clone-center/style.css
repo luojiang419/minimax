@@ -1937,7 +1937,7 @@ html:not(.is-embedded) .layout,
 }
 @media (max-height: 500px) {
   .pagehead { display: none; }
-  main { padding-top: 6px !important; }
+  html:not(.is-embedded) main { padding-top: 6px; }
   .workspace > .panelhead { min-height: 34px; padding: 4px 8px; }
   .workspace-meta { display: flex; }
   .assetscontent .assethead { display: none; }
@@ -2232,3 +2232,7 @@ html:not(.is-embedded) .layout,
   .clone-mobile-dock { min-height:52px; padding:3px; }
   .clone-mobile-dock-item { min-height:44px; height:44px; }
 }
+
+/* 嵌入页的外边距与底部空间由主工作台分配。 */
+.is-embedded main { padding:0; }
+.is-embedded .pagehead { min-height:36px; margin:0 0 12px; }

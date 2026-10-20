@@ -78,6 +78,8 @@ def main():
             assert all(abs(cloud_box[key] - initial_box[key]) <= 1 for key in initial_box), (initial_box, cloud_box)
             assert not cloud.locator("#dock").is_visible()
             assert cloud.locator("#dock button").count() == 0
+            frame_box = page.locator('.platform-shell').bounding_box()
+            assert abs(frame_box['y'] + frame_box['height'] - cloud_box['y']) <= 1, (frame_box, cloud_box)
             assert dock.locator("button.active").get_attribute("data-target") == "overview"
             page.locator('.app .dock [data-target="settings"]').click()
             cloud.get_by_role("heading", name="云端设置").wait_for()
@@ -120,7 +122,7 @@ def main():
                 other_page = other.new_page()
                 other_page.goto(f"http://127.0.0.1:{server.server_port}/")
                 assert other_page.locator(".app .dock").is_visible()
-                assert other_page.locator(".app .dock button[data-target]").count() == 5
+                assert other_page.locator(".app .dock button[data-target]").count() == 6
                 assert other_page.locator(".platform-shell").is_hidden()
                 other.close()
             browser.close()

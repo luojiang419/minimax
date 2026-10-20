@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
-    'mobile.css', 'viewport.js',
+    'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
     'demo-runtime.js', 'generation-eta.js', 'generation-service.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',

@@ -12,7 +12,6 @@
 #minimax-plan .platform-shell{position:fixed;z-index:50;inset:0;width:100%;height:100%;border:0;background:var(--mm-bg)}
 #minimax-plan .app.show-mode-titlebar ~ .platform-shell:not([hidden]){top:var(--platform-titlebar-height,54px);height:calc(100% - var(--platform-titlebar-height,54px))}
 #minimax-plan .platform-shell[hidden]{display:none}
-#minimax-plan.platform-shell-active .app .dock{position:fixed;z-index:61}
 #minimax-plan.platform-recharge-active .app .dock{display:none}
 #minimax-plan.platform-recharge-active .app .titlebar{visibility:hidden}
 #minimax-plan.platform-recharge-active .app.show-mode-titlebar ~ .platform-shell:not([hidden]){top:0;height:100%}

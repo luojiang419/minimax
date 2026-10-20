@@ -389,19 +389,6 @@ class CloneManager:
         self.pending_cleanup = set()
         self.paused = False
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="clone")
-        for path in self.root.glob("*/task.json"):
-            try:
-                item = json.loads(path.read_text(encoding="utf-8"))
-                if item["status"] not in FINAL:
-                    item.update(
-                        status="error", message="服务重启，未完成任务已停止；可重新提交"
-                    )
-                    path.write_text(
-                        json.dumps(item, ensure_ascii=False), encoding="utf-8"
-                    )
-                self.tasks[item["id"]] = item
-            except (ValueError, KeyError, OSError):
-                continue
 
     def folder(self, id):
         if not re.fullmatch(r"[a-f0-9]{32}", str(id)):
@@ -428,13 +415,8 @@ class CloneManager:
             item = self.tasks[id]
             if item["status"] == "canceled" and data.get("status") != "canceled":
                 return
+            # Session-only state avoids Windows file locks on frequent progress updates.
             item.update(data, updated_at=time.time())
-            target = self.folder(id) / "task.json"
-            temp = target.with_suffix(".tmp")
-            temp.write_text(
-                json.dumps(item, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
-            temp.replace(target)
 
     def resolve_reference(self, payload):
         """校验并规范化复刻视频来源，同时兼容未带模式的历史任务。"""
@@ -901,10 +883,7 @@ class CloneManager:
                 if id in self.pending_cleanup:
                     self.pending_cleanup.discard(id)
                     if id in self.tasks and self._cleanup_reason(self.tasks[id]):
-                        try:
-                            self._archive_task_locked(id)
-                        except OSError:
-                            LOGGER.exception("克隆任务 %s 延迟清理失败", id)
+                        self._discard_task_locked(id)
 
     def _run(self, id):
         while self.paused and not self.canceled(id):
@@ -1504,12 +1483,7 @@ class CloneManager:
         except OSError:
             return "missing_video"
 
-    def _archive_task_locked(self, id):
-        record = self.folder(id) / "task.json"
-        if record.is_file():
-            archive = self.root / ".cleanup-archive"
-            archive.mkdir(exist_ok=True)
-            record.replace(archive / f"{id}-{uuid4().hex}.json")
+    def _discard_task_locked(self, id):
         del self.tasks[id]
 
     def cleanup_abnormal(self):
@@ -1524,7 +1498,7 @@ class CloneManager:
                     self.pending_cleanup.add(id)
                     deferred += 1
                     continue
-                self._archive_task_locked(id)
+                self._discard_task_locked(id)
                 reasons[reason] += 1
         return {"cleaned": sum(reasons.values()), "deferred": deferred, "by_reason": reasons}
 

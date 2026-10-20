@@ -989,7 +989,36 @@ class CloneContractTests(unittest.TestCase):
         self.manager.update(t["id"], status="done", result={"video": "bad"})
         self.assertEqual(self.manager.get(t["id"])["status"], "canceled")
 
-    def test_cleanup_archives_only_abnormal_generation_records(self):
+    def test_task_lifecycle_works_when_record_writes_are_denied(self):
+        with patch.object(self.manager.executor, "submit"), \
+             patch.object(Path, "write_text", side_effect=PermissionError(5, "Access denied")), \
+             patch.object(Path, "replace", side_effect=PermissionError(5, "Access denied")):
+            task = self.manager.submit("generate", self.payload)
+            id = task["id"]
+            self.manager.update(id, status="running", percent=25, message="Working")
+            self.assertEqual(self.manager.get(id)["percent"], 25)
+            self.manager.cancel(id)
+            self.manager.in_flight.discard(id)
+            self.assertEqual(self.manager.cleanup_abnormal()["cleaned"], 1)
+        self.assertFalse((self.manager.folder(id) / "task.json").exists())
+        self.assertFalse((self.manager.folder(id) / "task.tmp").exists())
+
+    def test_startup_does_not_access_legacy_task_records(self):
+        folder = self.manager.folder("d" * 32)
+        folder.mkdir()
+        legacy = folder / "task.json"
+        legacy.write_text('{"status": "running"}', encoding="utf-8")
+        with patch.object(Path, "glob", side_effect=PermissionError(5, "Access denied")), \
+             patch.object(Path, "read_text", side_effect=PermissionError(5, "Access denied")), \
+             patch.object(Path, "write_text", side_effect=PermissionError(5, "Access denied")):
+            manager = CloneManager(Mock(), lambda x: x, root=self.root)
+            try:
+                self.assertEqual(manager.tasks, {})
+            finally:
+                manager.executor.shutdown()
+        self.assertEqual(legacy.read_text(encoding="utf-8"), '{"status": "running"}')
+
+    def test_cleanup_discards_only_abnormal_generation_records_in_memory(self):
         output = self.root / "web"
         output.mkdir()
         (output / "healthy.mp4").write_bytes(b"video")
@@ -1016,7 +1045,9 @@ class CloneContractTests(unittest.TestCase):
             self.assertEqual(result, {"cleaned": 4, "deferred": 0,
                                      "by_reason": {"error": 1, "canceled": 1, "missing_video": 2}})
             self.assertEqual(self.manager.cleanup_abnormal()["cleaned"], 0)
-        self.assertEqual(len(list((self.root / ".cleanup-archive").glob("*.json"))), 4)
+        self.assertFalse((self.root / ".cleanup-archive").exists())
+        for id in fixtures:
+            self.assertTrue((self.manager.folder(id) / "task.json").is_file())
         self.assertEqual(set(self.manager.tasks) & set(fixtures),
                          {"1" * 32, "2" * 32, "3" * 32, "4" * 32})
         self.assertTrue((output / "healthy.mp4").is_file())
@@ -1024,7 +1055,7 @@ class CloneContractTests(unittest.TestCase):
         restarted = CloneManager(Mock(), lambda x: x, root=self.root)
         try:
             self.assertFalse(set(restarted.tasks) & {"d" * 32, "e" * 32, "f" * 32, "0" * 32})
-            self.assertIn("1" * 32, restarted.tasks)
+            self.assertEqual(restarted.tasks, {})
         finally:
             restarted.executor.shutdown(wait=True, cancel_futures=True)
 
@@ -1041,16 +1072,16 @@ class CloneContractTests(unittest.TestCase):
         with patch.object(self.manager, "_run"):
             self.manager.run(id)
         self.assertNotIn(id, self.manager.tasks)
-        self.assertFalse((folder / "task.json").exists())
+        self.assertTrue((folder / "task.json").exists())
 
-    def test_restart_marks_interrupted_jobs_and_keeps_snapshot(self):
+    def test_restart_does_not_restore_session_tasks(self):
         with patch.object(self.manager.executor, "submit"):
             t = self.manager.submit("generate", self.payload)
         other = CloneManager(Mock(), lambda x: x, root=self.root)
         try:
-            task = other.get(t["id"])
-            self.assertEqual(task["status"], "error")
-            self.assertEqual(task["request"]["people"], self.payload["people"])
+            self.assertEqual(other.tasks, {})
+            with self.assertRaisesRegex(ValueError, "任务不存在"):
+                other.get(t["id"])
         finally:
             other.executor.shutdown()
 

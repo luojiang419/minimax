@@ -18,7 +18,7 @@ DefaultGroupName=MiniMax Studio 运营客服端
 OutputDir={#OutputPath}
 OutputBaseFilename=MiniMax-Studio-Cloud-Operator-Setup-{#SetupVersion}
 SetupIconFile=..\..\cloud-operator\src-tauri\icons\icon.ico
-UninstallDisplayIcon={app}\minimax-cloud-operator.exe
+UninstallDisplayIcon={app}\operator-users-amber.ico
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -34,10 +34,11 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 
 [Files]
 Source: "{#OperatorExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\cloud-operator\src-tauri\icons\icon.ico"; DestDir: "{app}"; DestName: "operator-users-amber.ico"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-cloud-operator.exe"
-Name: "{autodesktop}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-cloud-operator.exe"; Tasks: desktopicon
+Name: "{group}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-cloud-operator.exe"; IconFilename: "{app}\operator-users-amber.ico"
+Name: "{autodesktop}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-cloud-operator.exe"; IconFilename: "{app}\operator-users-amber.ico"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项："

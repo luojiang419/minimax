@@ -1,6 +1,9 @@
 """克隆画幅离线可选、配置失败恢复与切换服务时的迟到响应。"""
 from pathlib import Path
 from urllib.parse import urlparse
+import socket
+import subprocess
+import threading
 
 import pytest
 
@@ -103,3 +106,60 @@ def test_changed_service_discards_old_config_and_reloads(page):
     expect(current.locator('#steps')).to_have_value('37', timeout=10000)
     assert current.locator('#resolution option').count() == len(NAMES)
     assert not errors, errors
+
+
+def test_online_aspects_through_real_api_and_static_routes(tmp_path):
+    import uvicorn
+    from app.clone_depth_runtime import find_tool
+    from app.server import app
+    from tests.test_cloud_h3_browser import sync_playwright
+
+    listener = socket.socket()
+    listener.bind(('127.0.0.1', 0))
+    base = f'http://127.0.0.1:{listener.getsockname()[1]}'
+    server = uvicorn.Server(uvicorn.Config(app, log_level='error', lifespan='off'))
+    thread = threading.Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
+    thread.start()
+    portrait = tmp_path / 'portrait.mp4'
+    subprocess.run([str(find_tool(ROOT, 'ffmpeg')), '-v', 'error', '-y', '-f', 'lavfi',
+        '-i', 'color=c=blue:s=144x256:r=24:d=2', '-c:v', 'libx264',
+        '-pix_fmt', 'yuv420p', str(portrait)], check=True, capture_output=True)
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel='msedge', headless=True)
+            current = browser.new_page(viewport={'width': 1440, 'height': 960})
+            errors, failed_scripts, mutations = [], [], []
+            current.on('pageerror', lambda error: errors.append(str(error)))
+            current.on('response', lambda response: failed_scripts.append(response.url)
+                if response.status >= 400 and '.js' in response.url else None)
+            current.on('request', lambda request: mutations.append(request.url)
+                if request.method not in ('GET', 'HEAD', 'OPTIONS') else None)
+            # 不拦截 API/脚本，必须由正式路由完整初始化。
+            with current.expect_response(lambda response: '/api/clone/config' in response.url) as loaded:
+                current.goto(base + '/clone-center/index.html')
+            response = loaded.value
+            assert response.status == 200
+            live_config = response.json()
+            expect(current.locator('#steps')).to_have_value(str(live_config['settings']['steps']))
+            assert current.locator('#resolution option').evaluate_all('els => els.map(el => el.value)') == live_config['resolutions']
+            for name, source, aspect in (
+                ('landscape', ROOT / 'prototypes/clone-center/assets/sample.mp4', '16:9'),
+                ('portrait', portrait, '9:16'),
+            ):
+                current.locator('#videoFile').set_input_files(str(source))
+                expect(current.locator('#aspectHint')).to_contain_text(f'源视频约 {aspect} · 已匹配同画幅预设')
+                expect(current.locator('#resolutionAspect')).to_have_value(aspect)
+                if current.locator('#parametersToggle').get_attribute('aria-expanded') != 'true':
+                    current.locator('#parametersToggle').click()
+                current.wait_for_function("!document.querySelector('#generationParameters').getAnimations().length")
+                output = ROOT / 'outputs/clone-aspect-recovery'
+                output.mkdir(parents=True, exist_ok=True)
+                current.screenshot(path=str(output / f'online-{name}.png'))
+            assert not errors, errors
+            assert not failed_scripts, failed_scripts
+            assert not mutations, mutations
+            browser.close()
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+        listener.close()

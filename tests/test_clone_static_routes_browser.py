@@ -27,6 +27,11 @@ def test_shared_eta_route():
         service = client.get('/generation-service.js')
         assert service.status_code == 200
         assert service.content == (ROOT / 'web/generation-service.js').read_bytes()
+        endpoint = client.get('/service-endpoint.js')
+        assert endpoint.status_code == 200
+        assert 'javascript' in endpoint.headers['content-type']
+        assert endpoint.content == (ROOT / 'web/service-endpoint.js').read_bytes()
+        assert 'must-revalidate' in endpoint.headers['cache-control']
 
 
 def test_reference_assets_through_production_routes():

@@ -1003,22 +1003,23 @@ class CloneContractTests(unittest.TestCase):
         self.assertFalse((self.manager.folder(id) / "task.json").exists())
         self.assertFalse((self.manager.folder(id) / "task.tmp").exists())
 
-    def test_startup_does_not_access_legacy_task_records(self):
+    def test_startup_imports_legacy_task_without_writing_it(self):
         folder = self.manager.folder("d" * 32)
         folder.mkdir()
         legacy = folder / "task.json"
-        legacy.write_text('{"status": "running"}', encoding="utf-8")
-        with patch.object(Path, "glob", side_effect=PermissionError(5, "Access denied")), \
-             patch.object(Path, "read_text", side_effect=PermissionError(5, "Access denied")), \
+        original = json.dumps({"id": "d" * 32, "kind": "depth", "status": "running", "created_at": 1})
+        legacy.write_text(original, encoding="utf-8")
+        with patch.object(Path, "replace", side_effect=PermissionError(5, "Access denied")), \
              patch.object(Path, "write_text", side_effect=PermissionError(5, "Access denied")):
             manager = CloneManager(Mock(), lambda x: x, root=self.root)
             try:
-                self.assertEqual(manager.tasks, {})
+                self.assertEqual(manager.get("d" * 32)["status"], "error")
+                self.assertIn("服务重启", manager.get("d" * 32)["message"])
             finally:
                 manager.executor.shutdown()
-        self.assertEqual(legacy.read_text(encoding="utf-8"), '{"status": "running"}')
+        self.assertEqual(legacy.read_text(encoding="utf-8"), original)
 
-    def test_cleanup_discards_only_abnormal_generation_records_in_memory(self):
+    def test_cleanup_persists_removal_without_touching_legacy_files(self):
         output = self.root / "web"
         output.mkdir()
         (output / "healthy.mp4").write_bytes(b"video")
@@ -1055,7 +1056,7 @@ class CloneContractTests(unittest.TestCase):
         restarted = CloneManager(Mock(), lambda x: x, root=self.root)
         try:
             self.assertFalse(set(restarted.tasks) & {"d" * 32, "e" * 32, "f" * 32, "0" * 32})
-            self.assertEqual(restarted.tasks, {})
+            self.assertIn("1" * 32, restarted.tasks)
         finally:
             restarted.executor.shutdown(wait=True, cancel_futures=True)
 
@@ -1074,16 +1075,36 @@ class CloneContractTests(unittest.TestCase):
         self.assertNotIn(id, self.manager.tasks)
         self.assertTrue((folder / "task.json").exists())
 
-    def test_restart_does_not_restore_session_tasks(self):
+    def test_restart_restores_tasks_and_marks_interrupted_work(self):
         with patch.object(self.manager.executor, "submit"):
             t = self.manager.submit("generate", self.payload)
         other = CloneManager(Mock(), lambda x: x, root=self.root)
         try:
-            self.assertEqual(other.tasks, {})
-            with self.assertRaisesRegex(ValueError, "任务不存在"):
-                other.get(t["id"])
+            task = other.get(t["id"])
+            self.assertEqual(task["status"], "error")
+            self.assertEqual(task["request"]["people"], self.payload["people"])
         finally:
             other.executor.shutdown()
+
+    def test_restart_keeps_completed_depth_analysis_and_video_results(self):
+        for kind in ("depth", "analyze", "generate"):
+            with patch.object(self.manager.executor, "submit"):
+                task = self.manager.submit("generate", self.payload)
+            self.manager.update(task["id"], kind=kind, status="done",
+                                result={"video": "/outputs/final.mp4", "duration": 2})
+        other = CloneManager(Mock(), lambda x: x, root=self.root)
+        try:
+            for id in self.manager.in_flight:
+                self.assertEqual(other.get(id), self.manager.get(id))
+        finally:
+            other.executor.shutdown()
+
+    def test_failed_database_save_does_not_publish_unsaved_progress(self):
+        before = self.manager.get(self.depth)
+        with patch.object(self.manager.store, "save", side_effect=OSError("Disk full")):
+            with self.assertRaisesRegex(OSError, "Disk full"):
+                self.manager.update(self.depth, percent=75)
+        self.assertEqual(self.manager.get(self.depth), before)
 
     def test_asset_ids_reject_path_traversal(self):
         for id in ["../secret", "a" * 31, "C:/secret"]:

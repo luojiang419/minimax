@@ -25,6 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .clone_aux_runtime import TRACKING_MODEL_NAME, prepare_auxiliary
 from .clone_depth_runtime import DEPTH_MODELS, find_tool, prepare_depth
+from .clone_task_store import CloneTaskStore
 from .config import (
     COMFY_DIR,
     COMFY_INPUT_DIR,
@@ -384,7 +385,11 @@ class CloneManager:
         self.jobs = jobs
         self.archive = archive
         self.lock = threading.RLock()
-        self.tasks = {}
+        self.store = CloneTaskStore(self.root)
+        self.tasks = self.store.load()
+        for id, task in self.tasks.items():
+            if task["status"] not in FINAL:
+                self.update(id, status="error", message="服务重启，未完成任务已停止；可重新提交")
         self.in_flight = set()
         self.pending_cleanup = set()
         self.paused = False
@@ -415,8 +420,9 @@ class CloneManager:
             item = self.tasks[id]
             if item["status"] == "canceled" and data.get("status") != "canceled":
                 return
-            # Session-only state avoids Windows file locks on frequent progress updates.
-            item.update(data, updated_at=time.time())
+            updated = {**item, **data, "updated_at": time.time()}
+            self.store.save(updated)
+            self.tasks[id] = updated
 
     def resolve_reference(self, payload):
         """校验并规范化复刻视频来源，同时兼容未带模式的历史任务。"""
@@ -1484,6 +1490,7 @@ class CloneManager:
             return "missing_video"
 
     def _discard_task_locked(self, id):
+        self.store.discard(id)
         del self.tasks[id]
 
     def cleanup_abnormal(self):

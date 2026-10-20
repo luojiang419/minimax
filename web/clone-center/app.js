@@ -2541,6 +2541,7 @@ document.addEventListener("keydown", (event) => {
 let polling = false;
 async function poll() {
   if (polling) return;
+  loadCloneConfig();
   const epoch = state.epoch;
   const base = API;
   polling = true;
@@ -2791,31 +2792,64 @@ document.addEventListener('pointerdown', event => {
   if ($('generationParameters').contains(event.target) || $('parametersToggle').contains(event.target)) return;
   setParametersExpanded(false);
 }, true);
-(async () => {
+let configBase = null;
+let configLoading = false;
+let configAttemptBase = null;
+let configRetryAt = 0;
+let configDefaultsApplied = false;
+let generationSettingsEdited = false;
+const generationSettingIds = new Set(['resolution', 'depthMode', 'depthModelSetting', 'defaultMode', 'srSetting', 'upscale', 'steps', 'seed']);
+for (const event of ['input', 'change']) document.addEventListener(event, e => {
+  if (generationSettingIds.has(e.target.id)) generationSettingsEdited = true;
+}, true);
+async function loadCloneConfig() {
+  if (configLoading || configBase === API || (configAttemptBase === API && Date.now() < configRetryAt)) return;
+  configLoading = true;
+  const base = API;
+  configAttemptBase = base;
+  configRetryAt = Date.now() + 5000;
   try {
-    const config = await api("/config");
+    const config = await api("/config", {signal: AbortSignal.timeout(5000)});
+    // 请求期间切换了端口/节点，旧配置不得覆盖当前表单。
+    if (base !== API) return;
+    if (!Array.isArray(config.resolutions) || !config.resolutions.length || !config.settings ||
+        !config.resolutions.every(value => typeof value === 'string' && presetAspect(value) && presetArea(value)))
+      throw new Error('克隆配置缺少画幅预设');
     const previousResolution = $("resolution").value;
     $("resolution").replaceChildren(
       ...config.resolutions.map((value) => new Option(value.replace(" - ", " · ").replace("x", "×"), value)),
     );
-    $("depthMode").value = config.settings.depth_mode;
-    // 新草稿默认纯提示词轻量克隆；编辑历史任务或本页明确选择后沿用原模式。
-    if (!referenceModeExplicit) $('referenceMode').value = 'prompt_video';
-    state.depthModel = config.settings.depth_model || "small";
     state.depthModels = config.depth_models || [];
-    $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;
-    const desired = state.desiredResolution || config.settings.resolution || previousResolution;
+    const applyDefaults = !configDefaultsApplied && !generationSettingsEdited && !state.editingJobId;
+    if (applyDefaults) {
+      $("depthMode").value = config.settings.depth_mode;
+      // 新草稿默认纯提示词轻量克隆；重连不覆盖已编辑的参数。
+      if (!referenceModeExplicit) $('referenceMode').value = 'prompt_video';
+      state.depthModel = config.settings.depth_model || "small";
+      $("depthHint").textContent = `${state.depthModel === "base" ? "Base" : "Small"} · 完整场景深度`;
+      $("upscale").checked = config.settings.upscale;
+      $("steps").value = config.settings.steps;
+      $("seed").value = config.settings.seed;
+    }
+    const desired = state.desiredResolution || (applyDefaults && config.settings.resolution) || previousResolution;
     if (config.resolutions.includes(desired)) $("resolution").value = desired;
     matchSourceResolution(Boolean(state.sourceDimensions));
-    $("upscale").checked = config.settings.upscale;
-    $("steps").value = config.settings.steps;
-    $("seed").value = config.settings.seed;
+    if (!state.sourceDimensions) $('aspectHint').textContent = '导入视频后自动匹配 H3 画幅';
+    configBase = base;
+    configDefaultsApplied = true;
     const autoInstall = new Set([...(config.depth_auto_install ? ["depth"] : []), ...(config.aux_auto_install ? ["h3_ref2va", "qwen", "projector", "llama", "upscale"] : [])]);
-    const missing = Object.keys(config.models).filter((k) => !config.models[k] && !autoInstall.has(k));
+    const missing = Object.keys(config.models || {}).filter((k) => !config.models[k] && !autoInstall.has(k));
     if (missing.length) toast("尚未部署模型组件：" + missing.join(", "));
   } catch (e) {
-    // 本地服务不可用时，保留表单默认值供浏览。
+    // 保留内置预设，轮询时重试；不阻塞素材预览与画幅匹配。
+    if (base === API && !state.sourceDimensions) $('aspectHint').textContent = '服务未连接 · 使用内置 H3 画幅预设';
+  } finally {
+    configLoading = false;
+    update();
   }
+}
+(() => {
+  loadCloneConfig();
   renderPeople();
   update();
   pollingLoop();

@@ -24,6 +24,33 @@ class AccountManagementTest(unittest.TestCase):
     def action(self,name,body=None,auth=None):
         return self.client.post(f'/admin/users/{self.member_id()}/{name}',headers=auth or self.admin,json=body or {'reason':'测试操作'})
 
+    def test_generated_count_includes_only_successful_videos_for_each_user(self):
+        legacy=self.member_id()
+        other=self.client.post('/auth/register',json={'username':'计数新用户','email':'count@example.com','password':'1234'}).json()['user']['id']
+        empty=self.client.post('/auth/register',json={'username':'暂无视频','email':'empty@example.com','password':'1234'}).json()['user']['id']
+        with self.app.state.sessions() as session:
+            session.get(User,legacy).managed_account=False
+            for owner,statuses in [(legacy,['succeeded','succeeded','failed','cancelled','queued','running','needs_review']),
+                                   (other,['succeeded','failed'])]:
+                for status in statuses:
+                    session.add(CloudJob(id=str(uuid4()),user_id=owner,request_key=str(uuid4()),payload_ref='count.json',
+                        resolution='480P',ratio='16:9',duration=4,quoted_points=40,status=status))
+            session.commit()
+        self.assertEqual(self.client.get('/admin/users',headers=self.user).status_code,403)
+        rows=self.client.get('/admin/users',headers=self.admin).json()
+        self.assertEqual(rows['total'],3)
+        self.assertEqual({row['id']:row['generated_count'] for row in rows['items']},{legacy:2,other:1,empty:0})
+        paged=[]
+        for offset in range(3):
+            page=self.client.get(f'/admin/users?offset={offset}&limit=1',headers=self.admin).json()
+            self.assertEqual(page['total'],3)
+            paged.extend(page['items'])
+        self.assertEqual([(row['id'],row['generated_count']) for row in paged],
+                         [(row['id'],row['generated_count']) for row in rows['items']])
+        filtered=self.client.get('/admin/users?q=count@example.com',headers=self.admin).json()
+        self.assertEqual([(row['id'],row['generated_count']) for row in filtered['items']],[(other,1)])
+        self.assertEqual(self.client.get('/admin/users?q=does-not-exist',headers=self.admin).json(),{'total':0,'items':[]})
+
     def test_new_password_is_encrypted_and_only_explicit_admin_view_returns_it(self):
         user_id=self.member_id()
         with self.app.state.sessions() as session:

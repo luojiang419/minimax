@@ -514,9 +514,14 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         total = session.scalar(select(func.count()).select_from(User).where(*filters))
         rows = session.execute(select(User, Wallet).join(Wallet, Wallet.user_id == User.id).where(*filters)
                                .order_by(User.created_at.desc(), User.id).offset(offset).limit(limit)).all()
+        generated_counts = dict(session.execute(
+            select(CloudJob.user_id, func.count()).where(
+                CloudJob.user_id.in_([member.id for member, _wallet in rows]), CloudJob.status == "succeeded"
+            ).group_by(CloudJob.user_id)).all()) if rows else {}
         return {"total": total, "items": [{**public_user(member), "active": member.active,
                  "managed_account": member.managed_account, "password_available": bool(member.managed_account and member.password_ciphertext),
-                 "created_at": member.created_at.isoformat(), "available": wallet.available, "reserved": wallet.reserved}
+                 "created_at": member.created_at.isoformat(), "available": wallet.available, "reserved": wallet.reserved,
+                 "generated_count": generated_counts.get(member.id, 0)}
                  for member, wallet in rows]}
 
     @app.post("/admin/users/{user_id}/credentials")

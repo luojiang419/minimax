@@ -74,6 +74,9 @@ def main():
                     page.locator('#dock [data-page=users]').click()
                     row=page.locator('tr').filter(has_text='new@example.com');row.get_by_text('账号密码',exact=True).wait_for()
                     legacy=page.locator('tr').filter(has_text='legacy@example.com')
+                    assert row.locator('[data-generated-count]').inner_text()=='6'
+                    assert legacy.locator('[data-generated-count]').inner_text()=='5'
+                    assert page.locator('thead th').all_text_contents()==['用户 / 邮箱','注册时间','可用积分','预占积分','生成数量','状态','操作']
                     assert legacy.locator('[data-user-tool]').count()==1
                     assert legacy.get_by_text('旧账号仅开放视频查看').is_visible()
                     legacy.get_by_role('button',name='生成视频',exact=True).click()

@@ -19,7 +19,7 @@ tickets=[{'id':f'ticket-{i}','user_name':f'用户{i}','subject':'客服问题与
 jobs=[{'id':f'job-{i}','user_name':f'用户{i}','resolution':'480P','ratio':'16:9','duration':4,'quoted_points':2,'error':'上游返回异常，请核对实际状态','upstream_id':'','updated_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 resets=[{'user_id':f'user-{i}','username':f'用户{i}','email':f'user{i}@example.com','requested_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 messages=[{'id':f'message-{i}','sender_id':'customer','text':f'客服消息 {i}：生成时遇到问题，请检查。','has_image':False,'created_at':'2026-09-25T12:00:00Z'} for i in range(10)]
-users=[{'id':f'user-{i}','name':f'用户{i}','email':f'user{i}@example.com','active':True,'managed_account':True,'password_available':True,'available':101,'reserved':40,'created_at':'2026-09-25T12:00:00Z'} for i in range(12)]
+users=[{'id':f'user-{i}','name':f'用户{i}','email':f'user{i}@example.com','active':True,'managed_account':True,'password_available':True,'available':101,'reserved':40,'generated_count':i*1234,'created_at':'2026-09-25T12:00:00Z'} for i in range(12)]
 overview={'pending_orders':orders,'upstream':{'total_points':730,'available_points':730,'reserved_points':0,'mock':False},'wallet_available':50,'wallet_reserved':0,'message_count':0}
 responses={'/auth/refresh':{'access_token':'access','refresh_token':'refresh'},'/me':{'id':'admin','name':'jiang','role':'admin'},'/admin/overview':overview,'/admin/recharge-orders':orders,'/support/tickets':tickets,'/admin/jobs/needs-review':jobs,'/admin/password-resets':resets}
 responses['/pricing']={'max_recharge_yuan':3419,'max_custom_recharge_yuan':500,'points_per_yuan':50,'recharge_packages':[{'amount_cents':990,'points':500}]}
@@ -83,7 +83,14 @@ def main():
                 for name in ['orders','users','review','resets','support','pool','settings']:
                     page.locator(f'#dock [data-page="{name}"]').click()
                     if name=='support':page.locator('#chatBody .bubble').first.wait_for()
-                    if name=='users':page.locator('[data-gift-user]').first.wait_for()
+                    if name=='users':
+                        page.locator('[data-gift-user]').first.wait_for()
+                        assert page.locator('thead th').all_text_contents()==['用户 / 邮箱','注册时间','可用积分','预占积分','生成数量','状态','操作']
+                        assert page.locator('[data-generated-count]').all_text_contents()==['0','1,234','2,468','3,702']
+                        assert page.locator('th').filter(has_text='生成数量').evaluate('el=>el.scrollWidth<=el.clientWidth')
+                        assert all(cell.evaluate('el=>el.scrollWidth<=el.clientWidth') for cell in page.locator('[data-generated-count]').all())
+                        (ROOT/'outputs/user-video-count-199').mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(ROOT/f'outputs/user-video-count-199/users-{width}.png'))
                     result=dimensions(page)
                     assert result['body']==0 and result['shell']==0 and result['main']<=1 and result['dockBottom']<=height,(width,height,name,result)
                     for panel in page.locator('#main .panel').all():
@@ -95,6 +102,7 @@ def main():
                         pager.click()
                         page.wait_for_function("document.querySelector('.pager')?.textContent.includes('第 2 /')")
                     if name=='users':
+                        assert page.locator('[data-generated-count]').all_text_contents()==['4,936','6,170','7,404','8,638']
                         page.locator('[data-manual-recharge-user]').first.click()
                         page.get_by_role('heading',name='人工充值入账').wait_for()
                         assert page.locator('#modalRoot .modal').evaluate('el=>el.scrollHeight<=el.clientHeight+1'),(width,height,'manual clipped')

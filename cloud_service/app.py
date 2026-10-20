@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta, timezone
+from datetime import date as CalendarDate
 from decimal import Decimal
 import base64
 import binascii
@@ -491,6 +492,17 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
                 "allocatable_user_points": allocatable_points(balance, available, reserved),
                 "open_tickets": session.scalar(select(func.count()).select_from(Ticket).where(Ticket.status == "open")),
                 "message_count": session.scalar(select(func.count()).select_from(Message))}
+
+    @app.get("/admin/revenue")
+    def admin_revenue(response: Response, start_date: CalendarDate | None = None, end_date: CalendarDate | None = None,
+                      offset: int = Query(default=0, ge=0), limit: int = Query(default=4, ge=1, le=50),
+                      q: str = Query(default='', max_length=100), _: User = Depends(admin), session: Session = Depends(db)):
+        from .revenue import report
+        response.headers['Cache-Control'] = 'no-store'
+        try:
+            return report(session, upstream, start_date, end_date, offset, limit, q)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
 
     @app.get("/admin/users")
     def admin_users(q: str = Query(default="", max_length=100), offset: int = Query(default=0, ge=0),
@@ -1020,7 +1032,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         try:
             hashes = json.loads((operator_assets / "manifest.json").read_text(encoding="utf-8"))["sha256"]
             if any(hashlib.sha256((operator_assets / name).read_bytes()).hexdigest() != hashes[name]
-                   for name in ("index.html", "main.js", "style.css", "user-tools.js", "operator-icon.png")):
+                   for name in ("index.html", "main.js", "style.css", "user-tools.js", "revenue.js", "operator-icon.png")):
                 raise ValueError("operator assets mismatch")
         except (OSError, ValueError, KeyError):
             raise RuntimeError("运营 Web 资源缺失或不一致，请运行 scripts/sync_cloud_operator_web.py 后重新构建") from None

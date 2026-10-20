@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import uuid4
 from threading import Lock
 from time import monotonic
+from copy import deepcopy
 import httpx
 
 BASE = "https://cp.compshare.cn/minimax/v2"
@@ -39,9 +40,11 @@ class Upstream:
         self.mock_tasks: dict[str, dict] = {}
         self._balance_lock = Lock()
         self._balance_cache: tuple[float, dict] | None = None
+        self._packages_lock = Lock()
+        self._packages_cache: tuple[float, dict] | None = None
 
     def _request(self, method: str, path: str, json_body: dict | None = None) -> dict:
-        if self.mode != "real" and not (self.balance_mode == "real" and method == "GET" and path == "/query/point_usage_summary"):
+        if self.mode != "real" and not (self.balance_mode == "real" and method == "GET" and path in {"/query/point_usage_summary", "/query/point_packages"}):
             raise RuntimeError("mock 模式不发送网络请求")
         with httpx.Client(timeout=httpx.Timeout(120, connect=15)) as client:
             response = client.request(method, BASE + path, headers={"Authorization": f"Bearer {self.key}", "Accept": "application/json"}, json=json_body)
@@ -82,6 +85,21 @@ class Upstream:
             self.mock_tasks[task_id] = {"id": task_id, "status": "queued", "resolution": payload["resolution"], "duration": payload["duration"]}
             return {"task_id": task_id}
         return self._request("POST", "/video_generation", payload)
+
+    def point_packages(self) -> dict:
+        if self.balance_mode == "mock":
+            return {"items": [{"id": "mock", "code": "points_free_mock", "name": "模拟积分包",
+                              "status": "active", "total_points": self.mock_points,
+                              "remaining_points": self.mock_points, "reserved_points": 0,
+                              "available_points": self.mock_points, "total_price": 0}], "total": 1, "mock": True}
+        with self._packages_lock:
+            if self._packages_cache and monotonic() - self._packages_cache[0] < 30:
+                return deepcopy(self._packages_cache[1])
+            result = self._request("GET", "/query/point_packages")
+            if not isinstance(result.get("items"), list) or type(result.get("total")) is not int or result["total"] != len(result["items"]):
+                raise RuntimeError("优云积分包返回不完整，无法核对成本")
+            self._packages_cache = (monotonic(), deepcopy(result))
+            return deepcopy(result)
 
     def task(self, task_id: str) -> dict:
         if self.mode == "mock":

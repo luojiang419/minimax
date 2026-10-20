@@ -15,8 +15,10 @@
 - 手动赠送：管理员调用 `POST /admin/users/{id}/gift-points`，请求头必须带 `Idempotency-Key`，请求体为 `{"points":101,"reason":"活动奖励"}`。仅允许正常普通用户及正整数积分。复用池锁、钱包锁与原子事务，同时写 `gift` 流水和 `gift_points` 审计；同一管理员的同一请求编号重试不重复入账，改变用户、积分或原因返回 409，无需数据库结构迁移。
 - 人工充值补录：管理员调用 `POST /admin/users/{id}/recharge`，携带 `Idempotency-Key`，提交 `amount_yuan`、`method`、`payment_reference` 和可选 `order_id`。仅用于核实真实收款；金额按现行套餐／整数自定义金额规则兑换积分，并受单笔上限与积分池覆盖约束。自动匹配同用户、金额和付款方式的待核对／未支付订单，无匹配时新建已确认订单，多笔匹配须明确选择；交易流水号全局唯一，同付款和同请求重试不重复入账。记账类型为 `recharge`，审计为 `manual_recharge`，与赠送区分。无数据库结构变化。
 - 新账号管理：仅功能上线后注册的用户具有 `managed_account` 资格。管理员可通过 `POST /admin/users/{id}/credentials|reset-password|status` 主动查看账号密码、重置密码、禁用／恢复，须填写原因并记录审计；已有用户迁移后为 false，不能使用这些新增入口，原充值／赠送保持。密码用 Argon2 验证登录，新增加密副本用独立 `CLOUD_ACCOUNT_PASSWORD_KEY`（Fernet）保护；生产必须配置并加密备份该密钥，不随 JWT 密钥轮换，也不在日志／审计保存明文密码。敏感响应不缓存。
-- 新用户视频审核：`GET /admin/users/{id}/jobs?offset=0&limit=4` 分页返回该用户全部生成任务；`POST /admin/users/{id}/jobs/{job}/playback` 校验账号资格和任务归属、刷新上游 HTTPS 播放地址并审计，不修改任务／计费。普通用户不能调用，已有账号不启用此功能。
+- 新旧用户视频审核：`GET /admin/users/{id}/jobs?offset=0&limit=4` 分页返回该用户全部生成任务；`POST /admin/users/{id}/jobs/{job}/playback` 校验普通用户目标和任务归属、刷新上游 HTTPS 播放地址并审计，不修改任务／计费。仅管理员可调用，旧账号无需转换资格；密码、重置及禁用仍保留原资格限制。
 - 运营 Web 管理：先执行 `python scripts/sync_cloud_operator_web.py` 同步唯一前端源，Docker 构建包含 `cloud_service/operator_web`。生产启动核对资源哈希，在同源 `/admin/` 提供管理页；桌面运营端沿用固定 CA Rust 通道，浏览器使用同源 HTTPS。浏览器需信任现有私有 CA，登录需管理员密码及 TOTP，不持久保存登录令牌。
+- 营收只读接口 `GET /admin/revenue?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD&offset=0&limit=3&q=...` 仅限管理员、响应 no-store。收入只统计 confirmed 订单实收，以 reviewed_at（旧记录回退 created_at）归入北京时间自然日；支持最多 366 天、搜索及服务端分页。累计值不受日期筛选影响。
+- 云端成本自动读取 `/query/point_packages`，独立缓存 30 秒：逐包实付分 ×（初始积分－剩余积分）/初始积分，汇总后舍入到分。预占仍含在剩余积分中，不能重复扣减；免费包零成本，待支付包排除；缺采购价时总成本/收益为未知，接口故障仍返回本地实收。积分池含同组织全部任务，不能直接当作本平台逐用户任务成本。采购现金支出与已消耗成本分别列出，无数据库迁移或财务写入。
 - 赠送强制查询实时积分池，与充值共用 2 用户积分对应 1 上游积分的覆盖规则；上游故障返回 503，池不足返回 409，均不入账。`/admin/overview.allocatable_user_points` 返回 `max(0, min(上游可用×2−用户可用, 上游总额×2−用户可用−用户预占))`，每次赠送从此可分配额度扣减，实际上游余额在生成时消耗。
 - H3 任务先预占用户积分，由独立 Worker 向优云提交并查询。失败／取消释放积分；1080P、2K、4K 如降级到 768P，按实际档位扣费并返还差额。上游提交结果不确定时保持预占并进入人工核对，不盲目重试。
 - 任务成功后 Worker 保存优云任务 ID、实际规格、积分结算和结果 URL 等元数据，**不在平台服务器保存成片**。`GET /jobs/{id}` 只向任务所属用户返回结果；服务端会按优云任务 ID 查询最新结果 URL，桌面端直接从该 HTTPS 地址下载到用户电脑。服务端主 Key 不发送给用户。

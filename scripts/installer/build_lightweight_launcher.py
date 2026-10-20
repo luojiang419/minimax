@@ -166,8 +166,6 @@ def full_catalog(manifest: dict, source: Path):
     clone["models"]["tracking/sam2.1_hiera_tiny.pt"]["urls"] = [
         "https://hf-mirror.com/facebook/sam2.1-hiera-tiny/resolve/main/sam2.1_hiera_tiny.pt"]
     for path, spec in clone["models"].items():
-        if path.startswith("depth/video-depth-anything-base/"):
-            continue  # 当前公开版只提供 Small 深度模型；Base 档已由应用禁用。
         urls = [url for url in spec["urls"] if urllib.parse.urlsplit(url).hostname in {"modelscope.cn", "hf-mirror.com"}]
         if not urls:
             raise ValueError("缺少国内模型下载源：" + path)

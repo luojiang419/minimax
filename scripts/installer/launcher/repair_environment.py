@@ -107,8 +107,6 @@ def clone_environment(root: Path, resources: dict, repair: bool):
     from app.h3_dependencies import _copy_verified, _paths
     manifest = resources.get("support", {}).get("clone") or json.loads((root / "scripts/clone-models.json").read_text(encoding="utf-8"))
     for key, spec in manifest["models"].items():
-        if key.startswith("depth/video-depth-anything-base/"):
-            continue
         if not matches(root / "models/clone" / key, spec):
             raise RuntimeError("克隆模型缺失或损坏：" + key)
     if repair:

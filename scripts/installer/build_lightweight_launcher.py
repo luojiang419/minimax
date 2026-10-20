@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import subprocess
@@ -36,6 +37,16 @@ def public_probe(spec):
         try:
             request = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "MiniMax-H3-Launcher-build"})
             with urllib.request.urlopen(request, timeout=40) as response:
+                if response.status == 200 and spec['size'] <= 2 * 1024**2:
+                    # 魔塔小文本 CDN 有时返回 HTTP 200 + 单字节 Content-Range；重新完整读取再核验。
+                    if response.headers.get('Content-Range'):
+                        with urllib.request.urlopen(url, timeout=40) as full:
+                            data = full.read(spec['size'] + 1)
+                    else:
+                        data = response.read(spec['size'] + 1)
+                    if len(data) != spec['size'] or hashlib.sha256(data).hexdigest() != spec['sha256']:
+                        raise ValueError('公开小文件大小或哈希不匹配')
+                    return {'url': url, 'size': spec['size'], 'rangeVerified': False, 'fullVerified': True}
                 if response.status != 206 or response.headers.get("Content-Range") != f"bytes 0-0/{spec['size']}":
                     raise ValueError("公开 Range 或大小不匹配")
                 if len(response.read(2)) != 1:
@@ -107,6 +118,73 @@ def create_lock(release: Path, source: Path):
     return manifest, built
 
 
+def full_catalog(manifest: dict, source: Path):
+    """完整本地配置；从已发布源码读取全部资源，避免把开发区未发布改动带入客户机。"""
+    def read(name):
+        return json.loads((source / name).read_text(encoding="utf-8"))
+
+    def constants(name):
+        result = {}
+        for node in ast.parse((source / name).read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                try:
+                    result[node.targets[0].id] = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    pass
+        return result
+
+    def add(path, feature, spec, urls=None):
+        model = {"path": path, "feature": feature, "size": spec["size"], "sha256": spec["sha256"],
+                 "parts": [asset(Path(path).name, spec, urls)]}
+        previous = next((m for m in manifest["models"] if m["path"] == path), None)
+        if previous:
+            if previous != model:
+                raise ValueError("完整资源与原快照不一致：" + path)
+        else:
+            manifest["models"].append(model)
+
+    manifest.update(schema=2, profile="complete-local-v1", defaultFeatures=["h3", "reference", "image", "clone", "background"])
+    extra = constants("scripts/download_h3_models.py")
+    for prefix, folder, repo in (
+        ("NSFW", "loras", "SexGod1979/AfterMidnight-MiniMax-H3-NSFW"),
+        ("NAUGHTYTIMES", "loras", "SexGod1979/NaughtyTimes-MiniMax-H3"),
+        ("HERETIC", "text_encoders", "sakamakismile/Qwen3-VL-32B-Heretic-MiniMax-H3-NVFP4"),
+    ):
+        name = extra[prefix + "_FILENAME"]
+        spec = {"size": extra[prefix + "_SIZE"], "sha256": extra[prefix + "_SHA256"]}
+        add(f"vendor/ComfyUI/models/{folder}/{name}", "h3", spec,
+            [f"https://hf-mirror.com/{repo}/resolve/{extra[prefix + '_REVISION']}/{name}"])
+    control = constants("app/clone_control_runtime.py")
+    add("vendor/ComfyUI/models/controlnet/" + control["MODEL_NAME"], "clone",
+        {"size": control["MODEL_SIZE"], "sha256": control["MODEL_SHA256"]},
+        ["https://modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/model_patches/" + control["MODEL_NAME"]])
+    clone = read("scripts/clone-models.json")
+    clone["tracking_python_source"]["urls"] = [
+        "https://gh-proxy.com/https://github.com/facebookresearch/sam2/archive/2b90b9f5ceec907a1c18123530e92e794ad901a4.zip",
+        "https://ghfast.top/https://github.com/facebookresearch/sam2/archive/2b90b9f5ceec907a1c18123530e92e794ad901a4.zip",
+    ]
+    clone["models"]["tracking/sam2.1_hiera_tiny.pt"]["urls"] = [
+        "https://hf-mirror.com/facebook/sam2.1-hiera-tiny/resolve/main/sam2.1_hiera_tiny.pt"]
+    for path, spec in clone["models"].items():
+        if path.startswith("depth/video-depth-anything-base/"):
+            continue  # 当前公开版只提供 Small 深度模型；Base 档已由应用禁用。
+        urls = [url for url in spec["urls"] if urllib.parse.urlsplit(url).hostname in {"modelscope.cn", "hf-mirror.com"}]
+        if not urls:
+            raise ValueError("缺少国内模型下载源：" + path)
+        add("models/clone/" + path, "clone", spec, urls)
+    qwen = read("scripts/qwen21-dependencies.json")
+    background = read("scripts/qwen21-background-dependencies.json")
+    launcher = json.loads((ROOT / 'scripts/launcher-dependencies.json').read_text(encoding='utf-8'))
+    from check_h3_release import validate_launcher_manifest
+    validate_launcher_manifest(launcher)
+    support = [qwen["nodes"], qwen["backend"], background["archive"], clone["quality_python_dependencies"],
+               launcher['archive'], *clone["llama_archives"].values()]
+    support += list(read("scripts/qwen21-background-model.json")["files"].values())
+    manifest["support"] = {"clone": clone, "launcher": launcher, "assets": support}
+    manifest["supplementalBytes"] = sum(spec["size"] for spec in support) + 2 * 1024**3
+    return manifest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--application-release", type=Path, required=True)
@@ -131,24 +209,31 @@ def main():
         from check_h3_release import check_receipt
         built = check_receipt(source, args.application_release / "h3-build-receipt.json", args.application_release / manifest["application"]["name"])
         checks = receipt["anonymous_download_checks"]
-        if not checks or not all(item.get("rangeVerified") for item in checks):
+        if not checks or not all(item.get("rangeVerified") or item.get('fullVerified') for item in checks):
             raise ValueError("复用资源缺少公开下载验证")
         if manifest["version"] != built["app_version"]:
             raise ValueError("复用资源的应用版本不一致")
     else:
         manifest, built = create_lock(args.application_release.resolve(), source)
+    old_checks = checks or []
+    old_assets = [manifest["application"], *manifest["runtime"], *(p for m in manifest["models"] for p in m["parts"])]
+    old_assets += manifest.get('support', {}).get('assets', [])
+    old_verified = {(a["urls"][0], a["size"], a["sha256"]) for a in old_assets
+                    if any(c["url"] in a["urls"] and c["size"] == a["size"] for c in old_checks)}
+    manifest = full_catalog(manifest, source)
     # 依赖公开验证证明必须来自同一标准发行目录，完整快照由标准发布器维护。
     proofs = ["h3-dependencies-verification.json", "qwen-dependencies-verification.json",
               "background-dependencies-verification.json", "qwen-models-verification.json", "publication-verification.json"]
     for name in proofs:
         if not (args.application_release / name).is_file():
             raise ValueError(f"缺少标准发布验证凭据：{name}")
-    if checks is None:
-        checks = []
-        for spec in [manifest["application"], *manifest["runtime"],
-                     *(part for model in manifest["models"] for part in model["parts"])]:
-            checks.append(public_probe(spec))
-            print("公开下载检查通过：" + spec["name"], flush=True)
+    checks = list(old_checks)
+    for spec in [manifest["application"], *manifest["runtime"],
+                 *(part for model in manifest["models"] for part in model["parts"]), *manifest["support"]["assets"]]:
+        if (spec["urls"][0], spec["size"], spec["sha256"]) in old_verified:
+            continue
+        checks.append(public_probe(spec))
+        print("公开下载检查通过：" + spec.get("name", spec["urls"][0].rsplit("/", 1)[-1]), flush=True)
     output.mkdir(parents=True)
     lock = output / "launcher.json"
     lock.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -160,11 +245,12 @@ def main():
                "/resource:" + str(lock) + ",launcher.json",
                "/resource:" + str(SOURCE / "repair_environment.py") + ",repair_environment.py",
                "/resource:" + str(SOURCE / "assets/creation-flow.svg") + ",creation-flow.svg",
+               "/resource:" + str(SOURCE / "assets/celebration.svg") + ",celebration.svg",
                "/resource:" + str(SOURCE / "assets/disk-local.png") + ",disk-local.png",
                "/resource:" + str(ROOT / "desktop-workbench/src-tauri/icons/128x128.png") + ",brand.png"]
     command += ["/reference:" + name + ".dll" for name in (
         "System.Windows.Forms", "System.Drawing", "System.Web.Extensions", "System.Management", "Microsoft.CSharp", "System.Xml.Linq", "Accessibility")]
-    sources = ("Engine.cs", "Program.cs", "LauncherForm.cs", "FeatureDialog.cs", "StudioControls.cs", "SvgMotion.cs", "repair_environment.py", "app.manifest", "assets/creation-flow.svg", "assets/disk-local.png")
+    sources = ("Engine.cs", "Program.cs", "LauncherForm.cs", "FeatureDialog.cs", "StudioControls.cs", "SvgMotion.cs", "repair_environment.py", "app.manifest", "assets/creation-flow.svg", "assets/celebration.svg", "assets/disk-local.png")
     command += [str(SOURCE / name) for name in sources if name.endswith(".cs")]
     subprocess.run(command, check=True)
     receipt = {"schema": 1, "version": manifest["version"], "launcher_sha256": digest(exe),

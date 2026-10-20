@@ -263,11 +263,15 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             raise HTTPException(403, "需要管理员权限")
         return current
 
-    def managed_member(session: Session, user_id: str, *, lock: bool = False) -> User:
+    def member_account(session: Session, user_id: str, *, lock: bool = False) -> User:
         query = select(User).where(User.id == user_id, User.role == "user")
         member = session.scalar(query.with_for_update() if lock else query)
         if not member:
             raise HTTPException(404, "用户不存在")
+        return member
+
+    def managed_member(session: Session, user_id: str, *, lock: bool = False) -> User:
+        member = member_account(session, user_id, lock=lock)
         if not member.managed_account:
             raise HTTPException(403, "新增账号管理仅适用于功能上线后注册的用户")
         return member
@@ -554,7 +558,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     @app.get("/admin/users/{user_id}/jobs")
     def admin_user_jobs(user_id: str, offset: int = Query(default=0, ge=0), limit: int = Query(default=4, ge=1, le=50),
                         status: str | None = Query(default=None, max_length=24), _: User = Depends(admin), session: Session = Depends(db)):
-        managed_member(session, user_id)
+        member_account(session, user_id)
         filters = [CloudJob.user_id == user_id]
         if status:
             filters.append(CloudJob.status == status)
@@ -564,7 +568,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.post("/admin/users/{user_id}/jobs/{job_id}/playback")
     def review_user_video(user_id: str, job_id: str, response: Response, current: User = Depends(admin), session: Session = Depends(db)):
-        managed_member(session, user_id)
+        member_account(session, user_id)
         job = session.scalar(select(CloudJob).where(CloudJob.id == job_id, CloudJob.user_id == user_id))
         if not job:
             raise HTTPException(404, "任务不存在")

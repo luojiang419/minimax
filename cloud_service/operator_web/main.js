@@ -1,4 +1,4 @@
-import {createUserTools} from './user-tools.js';
+import {createUserTools} from './user-tools.js?v=legacy-video-197';
 const root=document.querySelector('#main'),dock=document.querySelector('#dock'),modalRoot=document.querySelector('#modalRoot');
 const invoke=window.__TAURI__?.core?.invoke;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));

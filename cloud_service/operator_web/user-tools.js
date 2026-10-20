@@ -4,8 +4,9 @@ export function createUserTools({root,request,esc,date,toast,getUsers,reload}){
   const time=value=>`${Math.floor((value||0)/60).toString().padStart(2,'0')}:${Math.floor((value||0)%60).toString().padStart(2,'0')}`;
   const labels={queued:'排队中',submitting:'提交中',running:'生成中',succeeded:'已完成',failed:'失败',cancelled:'已取消',cancel_requested:'取消中',needs_review:'待人工核对'};
   function actions(user){
-    if(!user.managed_account)return '<small class="legacy-account">已有账号不启用新增管理</small>';
-    return `<button class="btn small" data-user-tool="credentials" data-owner="${esc(user.id)}">账号密码</button><button class="btn small" data-user-tool="reset" data-owner="${esc(user.id)}">重置密码</button><button class="btn ${user.active?'danger':'primary'} small" data-user-tool="status" data-owner="${esc(user.id)}">${user.active?'禁用账号':'恢复账号'}</button><button class="btn small" data-user-tool="videos" data-owner="${esc(user.id)}">生成视频</button>`;
+    const videos=`<button class="btn small" data-user-tool="videos" data-owner="${esc(user.id)}">生成视频</button>`;
+    if(!user.managed_account)return `${videos}<small class="legacy-account">旧账号仅开放视频查看</small>`;
+    return `<button class="btn small" data-user-tool="credentials" data-owner="${esc(user.id)}">账号密码</button><button class="btn small" data-user-tool="reset" data-owner="${esc(user.id)}">重置密码</button><button class="btn ${user.active?'danger':'primary'} small" data-user-tool="status" data-owner="${esc(user.id)}">${user.active?'禁用账号':'恢复账号'}</button>${videos}`;
   }
   root.addEventListener('click',event=>{if(event.target.classList.contains('modal-backdrop')&&root.querySelector('[data-user-tool-panel]'))close()});
   function stopVideo(){endPan?.();if(video){video.pause();video.removeAttribute('src');video.load();video=null}scale=1;pan={x:0,y:0}}
@@ -90,7 +91,7 @@ export function createUserTools({root,request,esc,date,toast,getUsers,reload}){
     if(!key)return;event.stopImmediatePropagation();
     try{
       if(button.hasAttribute('data-user-tool-close'))return close();
-      if(button.dataset.userTool){close();owner=getUsers().find(user=>user.id===button.dataset.owner);if(!owner?.managed_account)return;index=0;return button.dataset.userTool==='videos'?showTasks():accountDialog(button.dataset.userTool)}
+      if(button.dataset.userTool){close();owner=getUsers().find(user=>user.id===button.dataset.owner);if(!owner||(button.dataset.userTool!=='videos'&&!owner.managed_account))return;index=0;return button.dataset.userTool==='videos'?showTasks():accountDialog(button.dataset.userTool)}
       if(button.hasAttribute('data-toggle-account-password')){const input=root.querySelector('#accountPasswordValue');input.type=input.type==='password'?'text':'password';button.textContent=input.type==='password'?'显示密码':'隐藏密码';return}
       if(button.hasAttribute('data-review-refresh'))return showTasks();
       if(button.dataset.reviewPage){index+=Number(button.dataset.reviewPage);return showTasks()}

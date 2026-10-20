@@ -67,10 +67,63 @@ class AccountManagementTest(unittest.TestCase):
         for route,body in [('credentials',{}),('reset-password',{'new_password':'test1234'}),('status',{'active':False})]:
             response=self.client.post(f'/admin/users/{user_id}/{route}',headers=self.admin,json={'reason':'不应修改旧用户',**body})
             self.assertEqual(response.status_code,403,response.text)
-        self.assertEqual(self.client.get(f'/admin/users/{user_id}/jobs',headers=self.admin).status_code,403)
-        self.assertEqual(self.client.post(f'/admin/users/{user_id}/jobs/{uuid4()}/playback',headers=self.admin).status_code,403)
+        rows=self.client.get(f'/admin/users/{user_id}/jobs',headers=self.admin)
+        self.assertEqual(rows.status_code,200,rows.text)
+        self.assertEqual(rows.json(),{'total':0,'items':[]})
+        self.assertEqual(self.client.post(f'/admin/users/{user_id}/jobs/{uuid4()}/playback',headers=self.admin).status_code,404)
         self.assertEqual(self.client.get('/wallet',headers=self.user).status_code,200)
         factory.kw['bind'].dispose()
+
+    def test_legacy_video_review_preserves_account_wallet_sessions_and_owner_scope(self):
+        user_id=self.member_id()
+        with self.app.state.sessions() as session:
+            member=session.get(User,user_id)
+            member.managed_account=False
+            member.password_ciphertext=None
+            before=(member.password_hash,member.active,member.auth_version)
+            session.get(Wallet,user_id).available=501
+            ids=[]
+            for index in range(6):
+                job_id=str(uuid4());ids.append(job_id)
+                session.add(CloudJob(id=job_id,user_id=user_id,request_key=str(uuid4()),payload_ref='historic.json',
+                    resolution='480P',ratio='16:9',duration=4,quoted_points=40,charged_points=40 if index<5 else 0,
+                    status='succeeded' if index<5 else 'failed',upstream_id='historic-'+job_id,
+                    result_url='https://example.com/historic.mp4'))
+            session.commit()
+        refresh=self.client.post('/auth/login',json={'username':'测试用户','password':'1234'}).json()['refresh_token']
+        path=f'/admin/users/{user_id}/jobs'
+        self.assertEqual(self.client.get(path).status_code,401)
+        self.assertEqual(self.client.get(path,headers=self.user).status_code,403)
+        rows=self.client.get(path+'?limit=4',headers=self.admin).json()
+        self.assertEqual((rows['total'],len(rows['items'])),(6,4))
+        self.assertTrue(all(job['id'] in ids for job in rows['items']))
+        self.assertEqual(len(self.client.get(path+'?offset=4&limit=4',headers=self.admin).json()['items']),2)
+        self.assertEqual(self.client.get(path+'?status=failed',headers=self.admin).json()['total'],1)
+        with patch.object(self.app.state.upstream,'task',return_value={'task':{'status':'succeeded','content':{'url':'https://example.com/refreshed.mp4'}}}):
+            result=self.client.post(path+f'/{ids[0]}/playback',headers=self.admin)
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(result.json()['url'],'https://example.com/refreshed.mp4')
+        self.assertEqual(result.headers['cache-control'],'no-store')
+        self.assertEqual(self.client.post(path+f'/{ids[-1]}/playback',headers=self.admin).status_code,409)
+        self.assertEqual(self.client.post(path+f'/{ids[0]}/playback',headers=self.user).status_code,403)
+        admin_id=self.client.get('/me',headers=self.admin).json()['id']
+        self.assertEqual(self.client.get(f'/admin/users/{admin_id}/jobs',headers=self.admin).status_code,404)
+        self.assertEqual(self.client.get(f'/admin/users/{uuid4()}/jobs',headers=self.admin).status_code,404)
+        other=self.client.post('/auth/register',json={'username':'其他历史用户','email':'history-other@example.com','password':'1234'}).json()['user']['id']
+        self.assertEqual(self.client.get(f'/admin/users/{other}/jobs',headers=self.admin).json(),{'total':0,'items':[]})
+        self.assertEqual(self.client.post(f'/admin/users/{other}/jobs/{ids[0]}/playback',headers=self.admin).status_code,404)
+        for route,body in [('credentials',{}),('reset-password',{'new_password':'New1234!'}),('status',{'active':False})]:
+            self.assertEqual(self.client.post(f'/admin/users/{user_id}/{route}',headers=self.admin,
+                json={'reason':'旧账号管理仍限制',**body}).status_code,403)
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':501,'reserved':0})
+        self.assertEqual(self.client.post('/auth/refresh',json={'refresh_token':refresh}).status_code,200)
+        with self.app.state.sessions() as session:
+            member=session.get(User,user_id)
+            self.assertEqual((member.password_hash,member.active,member.auth_version),before)
+            self.assertFalse(member.managed_account)
+            self.assertIsNone(member.password_ciphertext)
+            self.assertEqual(session.query(Wallet).filter_by(user_id=user_id).one().available,501)
+            self.assertEqual(session.query(Audit).filter_by(action='review_user_video',target_id=ids[0]).count(),1)
 
     def test_password_reset_invalidates_access_refresh_and_updates_viewable_password(self):
         user_id=self.member_id()

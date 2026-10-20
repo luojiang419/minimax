@@ -43,6 +43,11 @@ def main():
                 registration.raise_for_status();user_id=registration.json()['user']['id']
                 tokens=api.post('/auth/login',json={'username':'新注册用户','password':'Original123!'}).json()
                 with app.state.sessions() as session:
+                    for index in range(6):
+                        session.add(CloudJob(id=str(uuid4()),user_id=legacy_id,request_key=str(uuid4()),payload_ref='historic.json',
+                            resolution='768P',ratio='16:9',duration=4,quoted_points=80,charged_points=80 if index<5 else 0,
+                            status='succeeded' if index<5 else 'failed',upstream_id='historic-'+str(index),
+                            result_url='https://media.example.com/review.mp4'))
                     for index in range(7):
                         session.add(CloudJob(id=str(uuid4()),user_id=user_id,request_key=str(uuid4()),payload_ref='test.json',
                             resolution='480P',ratio='16:9',duration=4,quoted_points=40,charged_points=40,status='succeeded' if index<6 else 'failed',
@@ -69,8 +74,21 @@ def main():
                     page.locator('#dock [data-page=users]').click()
                     row=page.locator('tr').filter(has_text='new@example.com');row.get_by_text('账号密码',exact=True).wait_for()
                     legacy=page.locator('tr').filter(has_text='legacy@example.com')
-                    assert legacy.locator('[data-user-tool]').count()==0
-                    assert legacy.get_by_text('已有账号不启用新增管理').is_visible()
+                    assert legacy.locator('[data-user-tool]').count()==1
+                    assert legacy.get_by_text('旧账号仅开放视频查看').is_visible()
+                    legacy.get_by_role('button',name='生成视频',exact=True).click()
+                    page.wait_for_function("document.querySelector('#reviewTaskPager')?.textContent.includes('6 条')")
+                    assert '原有账号' in page.locator('[data-user-tool-panel]').inner_text()
+                    assert '768P' in page.locator('#reviewTaskRows').inner_text()
+                    page.locator('[data-review-play]:not([disabled])').first.click()
+                    page.wait_for_function("document.querySelector('#reviewStage video')?.readyState>=2")
+                    legacy_video=page.locator('video').element_handle()
+                    page.locator('[data-review-page="1"]').click()
+                    page.wait_for_function("document.querySelector('#reviewTaskPager')?.textContent.includes('第 2 /')")
+                    assert legacy_video.evaluate('el=>el.paused&&!el.hasAttribute("src")')
+                    (ROOT/'outputs/legacy-user-video-197').mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(ROOT/'outputs/legacy-user-video-197/legacy-video-tasks.png'))
+                    page.locator('[data-user-tool-close]').click()
                     row.get_by_role('button',name='账号密码',exact=True).click()
                     page.locator('#accountActionReason').fill('用户需要找回账号密码')
                     page.get_by_role('button',name='查看密码',exact=True).click()
@@ -135,9 +153,9 @@ def main():
                         assert session.get(User,legacy_id).managed_account is False
                         assert session.get(User,legacy_id).password_ciphertext is None
                         assert session.get(User,legacy_id).active is True
-                        assert session.query(Audit).filter_by(action='review_user_video').count()==1
+                        assert session.query(Audit).filter_by(action='review_user_video').count()==2
                     browser.close()
-                print('PASS: same-origin Web login, new-only credentials/reset/status, real MP4 playback controls, pagination and cleanup')
+                print('PASS: legacy/new user video review, new-only credentials/reset/status, real MP4 playback controls, pagination and cleanup')
         finally:
             server.should_exit=True;thread.join(timeout=5);listener.close();app.state.sessions.kw['bind'].dispose()
 

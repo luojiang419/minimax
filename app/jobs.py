@@ -105,6 +105,8 @@ class JobManager:
         self._store.fail_incomplete()
 
     def create(self, data: dict) -> Job:
+        if self._comfy.startup_status().get('restarting') is True:
+            raise ValueError('正在切换加速方案并重启 ComfyUI，请等待首页显示就绪后再提交新任务')
         req = sanitize_request(data)
         requested_resolution = req.resolution
         capacity = gpu_memory_total_gb()
@@ -119,15 +121,20 @@ class JobManager:
             if req.resolution != requested_resolution else ""
         )
         selected_mode = acceleration_mode()
+        if selected_mode == "vsa_4step":
+            from .h3_vsa import validate_request
+            validate_request(req, nsfw_enabled())
         if req.mode == 'references' and selected_mode in {'turbo_8step','turbo_8step_sage'}:
             selected_mode = 'sage_attention' if selected_mode.endswith('sage') else 'standard'
-        if memory_chunk_rows(req):
+        if memory_chunk_rows(req) and selected_mode != "vsa_4step":
             selected_mode = 'turbo_8step' if selected_mode.startswith('turbo_8step') else 'standard'
         selected_nsfw_profile = (
             None if req.mode == "references" and req.reference_model == "fl2va"
             else resolve_nsfw_profile(req.mode, nsfw_enabled(), configured_nsfw_profile())
         )
         selected_nsfw = selected_nsfw_profile is not None
+        if selected_mode == "vsa_4step":
+            req = replace(req, steps=4, memory_chunk_rows=None)
         if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
             req = replace(req, steps=8)
         prompt = build_prompt(
@@ -278,7 +285,7 @@ class JobManager:
         backend = self._comfy.probe()
         ready = backend["ready"]
         startup = self._comfy.startup_status()
-        if startup.get("state") in {"preparing_dependencies", "failed"}:
+        if startup.get("state") in {"preparing_dependencies", "failed", "restarting"} or startup.get("restarting"):
             ready = False
         try:
             selected_mode = acceleration_mode()
@@ -348,6 +355,10 @@ class JobManager:
             "message": state["message"],
             "backend_start": state,
         }
+
+    def request_backend_restart(self) -> dict:
+        state = self._comfy.request_restart()
+        return {"ok": state["state"] != "failed", "message": state["message"], "backend_start": state}
 
     def list_works(self) -> list[dict]:
         return self._library.list()
@@ -508,6 +519,14 @@ class JobManager:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
                 selected_nsfw_profile = self._jobs[job_id].nsfw_profile
+            if selected_mode == "vsa_4step":
+                self._comfy.prepare_vsa_model(
+                    emit=lambda percent, message: self._update(job_id, progress=percent, message=message),
+                    canceled=lambda: self._is_canceled(job_id),
+                )
+                if self._is_canceled(job_id):
+                    return
+                self._update(job_id, progress=0, message="VSA 专用模型已就绪，正在启动四步生成")
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
             try:
                 output = self._comfy.run_prompt(
@@ -649,6 +668,7 @@ def _acceleration_label(mode: str | None) -> str:
     return {
         "standard": "标准",
         "sage_attention": "SageAttention",
+        "vsa_4step": "FastH3 VSA 四步预览",
         "turbo_8step": "Turbo 8-step LoRA",
         "turbo_8step_sage": "Turbo 8-step + SageAttention",
     }.get(mode or "", "标准")

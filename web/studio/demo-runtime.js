@@ -23,6 +23,7 @@ import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress,
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
+import {backendTransition} from './acceleration-status.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -147,7 +148,7 @@ function renderEngineControls() {
   duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
   if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
   duration.disabled = false;
-  qs('.steps-input').disabled = cloud || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
+  qs('.steps-input').disabled = cloud || runtime.config?.acceleration_mode === 'vsa_4step' || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
@@ -873,8 +874,9 @@ async function applyConfig() {
     qs(".duration-input").value = config.defaults.duration;
     qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
+  if (config.acceleration_mode === "vsa_4step") qs(".steps-input").value = 4;
   if (config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
-  qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
+  qs(".steps-input").disabled = config.acceleration_mode === "vsa_4step" || config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
   qs('.preflight-state').hidden = true;
@@ -2552,9 +2554,10 @@ function renderOverview(service, apiStatus = null, resources = null) {
     sendImageStudioTheme();
     runtime.resources = resources;
     const running = Boolean(service?.running);
+    const transition = backendTransition(apiStatus);
     const dependencyPreparing = apiStatus?.backend_start?.state === 'preparing_dependencies';
     const dependencyFailed = apiStatus?.backend_start?.state === 'failed';
-    const ready = Boolean(running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
+    const ready = Boolean(!transition && running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
     const auxiliaryReady = running && isCloud();
     const onDemand = running && !apiStatus?.ready && !['starting','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
     qs(".start-service").textContent = isNode() ? '节点管理' : running ? "运行中" : "启动服务";
@@ -2583,6 +2586,17 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
       ? apiStatus.backend_start.error || apiStatus.backend_start.message
       : service?.message) || "服务未运行";
+    if (transition) {
+      qs('.hero-status strong').textContent = transition.title;
+      qs('.hero-status p').textContent = transition.message;
+      qs('.hero-status').setAttribute('role','status');
+      qs('.hero-status').setAttribute('aria-live','polite');
+      qs('.service-panel .badge').textContent = transition.title;
+      qs('.settings-service-state').textContent = transition.title;
+      qs('.about-backend-state').textContent = transition.title;
+      qs('.mini-status').title = `${transition.title} · ${transition.message}`;
+      qs('.performance-settings-state').textContent = transition.title;
+    }
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
     metrics[0].textContent = gpu ? `${gpu.memory_used_gb} / ${gpu.memory_total_gb} GB` : "-";
@@ -2693,9 +2707,10 @@ function renderPerformanceSettings(settings) {
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
   qs('.performance-nsfw-profile').closest('.setting').hidden = !settings.nsfw_enabled;
+  const vsa = (runtime.config?.acceleration_mode || settings.acceleration_mode) === "vsa_4step";
   const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
-  qs(".steps-input").disabled = turbo;
-  if (turbo || !runtime.config) qs(".steps-input").value = turbo ? 8 : settings.default_steps;
+  qs(".steps-input").disabled = turbo || vsa;
+  if (vsa || turbo || !runtime.config) qs(".steps-input").value = vsa ? 4 : turbo ? 8 : settings.default_steps;
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderSettingsMode();
@@ -2741,12 +2756,33 @@ async function loadPerformanceSettings() {
 }
 
 async function savePerformanceSetting(control, command, args) {
+  const accelerationChanged = command === 'set_acceleration_mode' && args.mode !== runtime.settings?.acceleration_mode;
   control.disabled = true;
   const state = control.classList.contains('performance-cloud-clone-reference')
     ? qs('.engine-settings-state') : qs('.performance-settings-state');
   state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (accelerationChanged && !isNode() && runtime.serviceStatus?.running) {
+      runtime.overviewGeneration += 1;
+      const pending = {state:'restarting',restarting:true,message:'加速方案已保存，正在请求重启 ComfyUI'};
+      renderOverview(runtime.serviceStatus, {...runtime.apiStatus,backend_start:pending}, runtime.resources);
+      try {
+        const result = await invoke('request_comfy_restart');
+        renderOverview(runtime.serviceStatus, {...runtime.apiStatus,ready:false,backend_start:result.backend_start}, runtime.resources);
+        state.textContent = result.message;
+      } catch (error) {
+        state.textContent = `方案已保存，自动重启失败：${error.message || error}`;
+        runtime.serviceCommandError = state.textContent;
+        qs('.hero-status p').textContent = state.textContent;
+      }
+      await loadConfig();
+      if (runtime.config?.acceleration_mode && runtime.config.acceleration_mode !== runtime.settings.acceleration_mode) {
+        state.textContent = '方案已保存但未生效：服务配置被环境变量覆盖';
+        runtime.serviceCommandError = state.textContent;
+      }
+      return;
+    }
     if (control.classList.contains('performance-cloud-clone-reference')) state.textContent = '已保存';
     if (runtime.serviceStatus?.running && !isCloud()) {
       try {

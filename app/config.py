@@ -110,7 +110,7 @@ HERETIC_TEXT_ENCODER_MODEL = _string_env(
 )
 HERETIC_TEXT_ENCODER_REVISION = "2814607c9e6034e2cf2c76da82f996d179567551"
 HERETIC_TEXT_ENCODER_SHA256 = "a166c7bbbe66a22065159e478335fee4a633c4a3e3bb34c8e8ac4cc91bf4996f"
-ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage")
+ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage", "vsa_4step")
 DEFAULT_ACCELERATION_MODE = "sage_attention"
 
 

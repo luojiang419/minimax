@@ -259,6 +259,16 @@ def start_comfy() -> dict:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.post("/api/comfy/restart")
+def restart_comfy(request: Request) -> dict:
+    from .qwen_keys import check_management_request
+    check_management_request(request)
+    try:
+        return jobs.request_backend_restart()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @app.post("/api/generate")
 def generate(payload: dict) -> dict:
     try:

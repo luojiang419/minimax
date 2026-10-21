@@ -3329,10 +3329,11 @@
                 <div>
                   <strong>加速方案</strong
                   ><small
-                    >新提交任务使用所选方案，已排队任务保留提交时配置</small
+                    >切换后自动重启 ComfyUI；有任务时等待队列空闲，首页显示进度。VSA 仅支持文生音视频</small
                   >
                 </div>
                 <select class="performance-acceleration">
+                  <option value="vsa_4step">FastH3 VSA 四步预览 · 仅文生视频</option>
                   <option value="turbo_8step_sage">Turbo 8-step + SageAttention</option>
                   <option value="turbo_8step">Turbo 8-step LoRA</option>
                   <option value="sage_attention">SageAttention</option>
@@ -3342,7 +3343,7 @@
               <div class="setting">
                 <div>
                   <strong>默认采样步数</strong
-                  ><small>Turbo 固定 8 步；其他方案作为工作台默认值</small>
+                  ><small>VSA 固定 4 步，首次使用需准备约 22.9 GB 专用模型；仅文生音视频，不支持参考素材或额外 LoRA。Turbo 固定 8 步</small>
                 </div>
                 <select class="performance-default-steps">
                   <option value="12">12 Steps</option>

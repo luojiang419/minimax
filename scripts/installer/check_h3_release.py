@@ -30,6 +30,7 @@ VOSR_SOURCE_FILES = (
     'third_party/vosr2/models/swiglu_ffn.py', 'third_party/vosr2/LICENSE', 'third_party/vosr2/UPSTREAM.md',
 )
 BOOTSTRAP_FILES = (
+    "app/h3_vsa.py", "scripts/h3-vsa-models.json",
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
     "app/process_diagnostics.py",
@@ -44,6 +45,8 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
 ) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES
 NODE_REQUIRED = {
+    "custom_nodes/ComfyUI-KJNodes/__init__.py",
+    "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
     "custom_nodes/H3-Optimizations/__init__.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/memory_migration_node.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/aimdo_limiter.py",
@@ -90,6 +93,12 @@ def validate_manifest(manifest: dict) -> None:
             missing |= qwen_required - files.keys()
             if not manifest.get("backend_revision") or manifest["packages"].get("gguf") != "0.19.0":
                 raise ValueError("Qwen 定向兼容快照缺少核心补丁标记或 GGUF Python 包")
+        if "fasth3-vsa" in manifest.get("features", []):
+            vsa_required = ({"custom_nodes/minimax_fasth3_vsa/__init__.py", "custom_nodes/minimax_fasth3_vsa/vsa.py", "custom_nodes/minimax_fasth3_vsa/LICENSE"}
+                            if key == "nodes" else {"comfy/comfy/ldm/minimax/model.py", "comfy/comfy/model_detection.py"})
+            missing |= vsa_required - files.keys()
+            if manifest["packages"].get("comfy-kitchen") != "0.2.39":
+                raise ValueError("VSA 缺少已验证的 Kitchen 0.2.39 完整兼容快照")
         if missing:
             raise ValueError(f"{key} 不是完整快照，缺少：{', '.join(sorted(missing))}；禁止依赖中间版本")
         for name, digest in files.items():
@@ -118,10 +127,14 @@ def _has_call(path: Path, function: str, call: str) -> bool:
 def validate_source(root: Path, stage: Path | None = None) -> dict:
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
+    if 'fasth3-vsa' not in manifest.get('features', []):
+        raise ValueError('当前工作台必须持续包含 FastH3 VSA 完整依赖，禁止回退为旧清单')
     feature = root / "scripts/qwen21-dependencies.json"
     if feature.is_file():
         image_manifest = json.loads(feature.read_text(encoding="utf-8"))
         validate_manifest(image_manifest)
+        if 'fasth3-vsa' not in image_manifest.get('features', []):
+            raise ValueError('图片兼容快照必须保留 FastH3 VSA，禁止覆盖为旧内核')
         if image_manifest["comfy_version"] != manifest["comfy_version"]:
             raise ValueError("图片兼容包必须基于现有 H3 核心，禁止静默替换到另一上游版本")
     background_manifests(root)
@@ -174,6 +187,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
 
 def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
     built = json.loads(receipt.read_text(encoding="utf-8"))
+    if built.get('manifest_sha256') != sha256(manifest_path(root)):
+        raise ValueError('构建后依赖清单已变化，请重新构建')
     current = validate_source(root)
     for name, value in current.items():
         if built.get(name) != value:

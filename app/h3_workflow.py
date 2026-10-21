@@ -335,6 +335,11 @@ def build_prompt(
     use_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
     if low_vram_chunk_rows and use_sage_attention:
         raise ValueError("低显存分块需要标准注意力模式（关闭 SageAttention），以启用分块 QKV")
+    use_vsa = acceleration_mode == "vsa_4step"
+    if use_vsa:
+        from .h3_vsa import validate_request
+        validate_request(req, configured_nsfw_enabled() if nsfw_enabled is None else nsfw_enabled)
+        low_vram_chunk_rows = None
     use_turbo = acceleration_mode in {"turbo_8step", "turbo_8step_sage"}
     if req.mode == "references" and use_turbo:
         raise ValueError("多参考Ref2VA不能使用首尾帧FL2VA的Turbo适配器，请使用标准或SageAttention模式")
@@ -355,7 +360,7 @@ def build_prompt(
         else TEXT_ENCODER_MODEL
     )
     guider_model = ["6", 0]
-    effective_steps = 8 if use_turbo else req.steps
+    effective_steps = 4 if use_vsa else 8 if use_turbo else req.steps
 
     prompt = {
         "6": {
@@ -520,6 +525,15 @@ def build_prompt(
         }
         guider_model = ["504", 0]
         prompt["16"]["inputs"]["model"] = guider_model
+
+    if use_vsa:
+        from .h3_vsa import VSA_MODEL, VSA_NODE
+        prompt["6"]["inputs"]["unet_name"] = VSA_MODEL
+        prompt["507"] = {"class_type": VSA_NODE, "inputs": {
+            "model": ["6", 0], "keep_percent": 10.0, "min_tokens": 0,
+            "failure_mode": "error", "allow_unsupported_conditioning": False, "verbose": True,
+        }}
+        prompt["16"]["inputs"]["model"] = ["507", 0]
 
     if req.mode == "references":
         prompt["104"] = {

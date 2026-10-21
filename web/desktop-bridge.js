@@ -56,6 +56,7 @@ async function upscale(filename) {
   }
 }
 async function invoke(name,args={}) {
+  if (name === 'request_comfy_restart') return request('/api/comfy/restart',{method:'POST',body:'{}'});
   if (name === 'service_status') return browserServiceStatus();
   if (name === 'start_service') {
     const status = await browserServiceStatus(true);

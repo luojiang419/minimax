@@ -752,6 +752,13 @@ async fn request_comfy_start() -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn request_comfy_restart() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| post_json("/api/comfy/restart", "{}"))
+        .await
+        .map_err(|err| format!("后端重启请求异常结束：{err}"))?
+}
+
+#[tauri::command]
 async fn reference_image_cache_status() -> Result<CacheStatus, String> {
     tauri::async_runtime::spawn_blocking(reference_image_cache_status_blocking)
         .await
@@ -2441,7 +2448,7 @@ fn valid_vram_reserve(value: f64) -> bool {
 fn valid_acceleration_mode(value: &str) -> bool {
     matches!(
         value,
-        "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage"
+        "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage" | "vsa_4step"
     )
 }
 
@@ -2680,6 +2687,7 @@ fn main() {
             api_status,
             free_backend_cache,
             request_comfy_start,
+            request_comfy_restart,
             reference_image_cache_status,
             clear_reference_image_cache,
             open_workbench,

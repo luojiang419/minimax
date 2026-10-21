@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
@@ -26,6 +27,9 @@ namespace MiniMaxBootstrap {
     }
     public sealed class Manifest {
         public int schema;
+        public string profile;
+        public string[] defaultFeatures;
+        public long supplementalBytes;
         public string version, runtimeVersion;
         public Asset application;
         public Asset[] runtime;
@@ -40,6 +44,8 @@ namespace MiniMaxBootstrap {
         public string version;
         public Asset applicationAsset;
         public string[] features;
+        public int selectionVersion;
+        public bool ready;
         public Record[] application, runtime, models;
     }
     public sealed class PublicRelease {
@@ -57,6 +63,8 @@ namespace MiniMaxBootstrap {
         public long bytes;
     }
     public static class Engine {
+        public static readonly string[] AllFeatures={"h3","reference","image","clone","background"};
+        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
         public static Action<string> Log = delegate {};
         public static Action<long,long> Progress = delegate {};
@@ -104,7 +112,8 @@ namespace MiniMaxBootstrap {
         }
         public static void Validate(Manifest manifest) {
             Version version;
-            if(manifest == null || manifest.schema != 1 || !Version.TryParse(manifest.version,out version)) throw new IOException("启动器清单版本无效");
+            if(manifest == null || (manifest.schema != 1 && manifest.schema != 2) || !Version.TryParse(manifest.version,out version)) throw new IOException("启动器清单版本无效");
+            if(manifest.schema==2 && (manifest.profile!="complete-local-v1" || manifest.defaultFeatures==null || !AllFeatures.OrderBy(x=>x).SequenceEqual(manifest.defaultFeatures.OrderBy(x=>x)))) throw new IOException("完整安装功能清单缺失");
             ValidateAsset(manifest.application);
             if(manifest.prerequisites == null || !manifest.prerequisites.Select(a=>a.name).OrderBy(x=>x).SequenceEqual(new[]{"MicrosoftEdgeWebview2Setup.exe","VC_redist.x64.exe"}.OrderBy(x=>x)))
                 throw new IOException("系统运行库清单不完整");
@@ -118,7 +127,7 @@ namespace MiniMaxBootstrap {
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var model in manifest.models ?? new Model[0]) {
                 Safe(Path.GetTempPath(),model.path);
-                if(!model.path.StartsWith("vendor/ComfyUI/models/") || !paths.Add(model.path) || !(model.feature == "h3" || model.feature == "reference" || model.feature == "image")) throw new IOException("模型清单路径或功能无效");
+                if(!(model.path.StartsWith("vendor/ComfyUI/models/") || (model.feature=="clone" && model.path.StartsWith("models/clone/"))) || !paths.Add(model.path) || !AllFeatures.Contains(model.feature)) throw new IOException("模型清单路径或功能无效");
                 ValidateHash(model.size,model.sha256);
                 if(model.parts == null || model.parts.Length == 0 || model.parts.Sum(a=>a.size) != model.size) throw new IOException("模型分卷不完整");
                 foreach(var a in model.parts) ValidateAsset(a);
@@ -213,6 +222,8 @@ namespace MiniMaxBootstrap {
             string target = Path.Combine(cache,"repair_environment.py");
             using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("repair_environment.py"))
             using(var output = File.Create(target)) stream.CopyTo(output);
+            using(var resources=Assembly.GetExecutingAssembly().GetManifestResourceStream("launcher.json"))
+                if(resources!=null)using(var output=File.Create(Path.Combine(cache,"resources.json")))resources.CopyTo(output);
             return target;
         }
         public static int Run(string exe, string arguments, string root, CancellationToken token, bool capture) {
@@ -287,7 +298,7 @@ namespace MiniMaxBootstrap {
                     if(offset>0) request.AddRange(offset);
                     using(token.Register(()=>request.Abort()))
                     using(var response=(HttpWebResponse)request.GetResponse()) {
-                        if(response.StatusCode == HttpStatusCode.PartialContent) {
+                        if(response.StatusCode == HttpStatusCode.PartialContent || response.Headers["Content-Range"]!=null) {
                             var range=Regex.Match(response.Headers["Content-Range"] ?? "",@"^bytes (\d+)-(\d+)/(\d+)$");
                             if(!range.Success || Int64.Parse(range.Groups[1].Value)!=offset || Int64.Parse(range.Groups[3].Value)!=asset.size ||
                                Int64.Parse(range.Groups[2].Value)<offset || Int64.Parse(range.Groups[2].Value)>=asset.size) throw new IOException("服务器续传范围与清单不匹配");
@@ -313,7 +324,9 @@ namespace MiniMaxBootstrap {
         }
         public static void InstallModel(string root,string cache,Model model,CancellationToken token) {
             string target=Safe(root,model.path); Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if(Matches(target,model.size,model.sha256,token))return;
             string[] parts=model.parts.Select(a=>Download(cache,a,token)).ToArray();
+            if(model.parts.Length==1 && model.parts[0].size==model.size && model.parts[0].sha256==model.sha256) {Replace(parts[0],target);return;}
             string temporary=target+".launcher-installing";
             using(var output=new FileStream(temporary,FileMode.Create,FileAccess.Write)) {
                 var buffer=new byte[4*1024*1024];
@@ -383,19 +396,34 @@ namespace MiniMaxBootstrap {
                 string powershell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe");
                 if(Run(powershell,"-NoProfile -NonInteractive -Command \""+command+"\"",root,token,true)!=0) throw new IOException("Microsoft 系统安装程序签名无效");
                 int code=Run(file,asset.name=="VC_redist.x64.exe"?"/install /quiet /norestart":"/silent /install",root,token,false);
-                if(code==3010) throw new IOException("系统运行库已安装，请重启 Windows 后再次运行启动器。");
-                if((code!=0 && code!=1638) || !PrerequisiteInstalled(asset.name)) throw new IOException("系统运行库安装未通过，退出码："+code);
+                if(code==3010)Log("系统运行库建议重启；继续执行真实环境自检，当前环境可用时正常完成。");
+                if((code!=0 && code!=1638 && code!=3010) || !PrerequisiteInstalled(asset.name)) throw new IOException("系统运行库安装未通过，退出码："+code);
             }
+        }
+        static bool ReceiptMatches(string path,string[] features,Manifest manifest) {
+            try {
+                if(!File.Exists(path))return false;
+                var receipt=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path,Encoding.UTF8));
+                var verified=receipt.ContainsKey("features")?receipt["features"] as System.Collections.IEnumerable:null;
+                return receipt.ContainsKey("ready") && Convert.ToBoolean(receipt["ready"]) && verified!=null && !(receipt["features"] is string)
+                    && features.OrderBy(x=>x).SequenceEqual(verified.Cast<object>().Select(x=>x as string).OrderBy(x=>x))
+                    && (manifest.schema!=2 || (receipt.ContainsKey("profile") && Convert.ToString(receipt["profile"])==manifest.profile));
+            } catch(IOException) {return false;} catch(ArgumentException) {return false;} catch(InvalidOperationException) {return false;}
         }
         public static void Maintain(string root,string cache,Manifest manifest,string[] features,bool launch,bool forceRuntime,CancellationToken token) {
             root=Path.GetFullPath(root).TrimEnd('\\'); Directory.CreateDirectory(root); Directory.CreateDirectory(cache);
             using(Lock(root)) {
+              SetThreadExecutionState(0x80000001);
+              try {
                 ResolveNewerApplication(root,manifest);
                 Guard(root,manifest);
+                string readyReceipt=Safe(root,"outputs/launcher/readiness.json");
                 var plan=Inspect(root,cache,manifest,features,token,launch);
                 var state=ReadState(root);
+                bool reuseReadiness=launch && state.ready && !forceRuntime && plan.issues.Count==0 && ReceiptMatches(readyReceipt,features,manifest);
+                if(!reuseReadiness && File.Exists(readyReceipt))File.Delete(readyReceipt);
                 bool runtime=(plan.runtime || forceRuntime) && features.Length>0;
-                long needed=plan.bytes + (runtime?12L*1024*1024*1024:0) + (plan.models.Count>0?plan.models.Max(m=>m.size):0);
+                long needed=plan.bytes + (runtime?12L*1024*1024*1024:0) + (plan.models.Count>0?plan.models.Max(m=>m.size):0) + (features.Length>0?manifest.supplementalBytes:0);
                 if(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace<needed) throw new IOException("磁盘空间不足，需预留约 " + (needed/1073741824.0).ToString("F1") + " GiB（含下载和安装临时空间）。");
                 if(runtime) {
                     // Inno 分卷必须位于同一目录；固定目录支持安装中断后恢复。
@@ -417,13 +445,17 @@ namespace MiniMaxBootstrap {
                     Guard(root,manifest); Install(package,root,cache,token);
                     state.application=Snapshot(root,new[]{"MiniMax-H3-Workbench.exe","app","web","scripts","comfy_extensions","tools/clone_depth","tools/image_background","third_party/qwen-image21","third_party/h3-fun-control","third_party/video-depth-anything"},token);
                 }
-                if(features.Length>0 && !Probe(root,cache,"repair",features,token)) throw new IOException("生成依赖或硬件检查未通过，停止启动；修复日志已保留。");
+                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"prepare",features,token)) throw new IOException("生成依赖或硬件检查未通过，停止安装模型；修复日志已保留。");
                 foreach(var model in plan.models) InstallModel(root,cache,model,token);
-                if(features.Length>0 && !Probe(root,cache,"check",features,token)) throw new IOException("最终依赖复检失败，未启动工作台。");
+                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"repair",features,token)) throw new IOException("辅助资源补齐失败，安装未完成；下载断点已保留。");
+                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"verify",features,token)) throw new IOException("最终完整验收未通过，安装未完成；请查看后台自检日志。");
+                if(features.Length>0) {
+                    if(!ReceiptMatches(readyReceipt,features,manifest))throw new IOException("缺少完整且匹配的生成环境验收凭据，不能标记安装完成。");
+                }
                 if(features.Length>0 && (runtime || state.runtime==null || plan.application)) state.runtime=Snapshot(root,new[]{"runtime/python","runtime/ffmpeg","vendor/ComfyUI"},token);
                 state.models=manifest.models.Where(m=>features.Contains(m.feature)).Select(m=>new Record {path=m.path,size=m.size,sha256=m.sha256,modified=File.GetLastWriteTimeUtc(Safe(root,m.path)).Ticks}).ToArray();
                 if(!File.Exists(Safe(root,"MiniMax-H3-Workbench.exe"))) throw new IOException("工作台主程序缺失，未完成安装。");
-                state.version=manifest.version; state.features=features;state.applicationAsset=manifest.application;
+                state.version=manifest.version; state.features=features;state.applicationAsset=manifest.application;state.selectionVersion=2;state.ready=true;
                 WriteJson(Safe(root,"outputs/launcher/state.json"),state);
                 string installedLauncher=Safe(root,"MiniMax-H3-Launcher.exe");
                 string self=Assembly.GetExecutingAssembly().Location;
@@ -438,6 +470,7 @@ namespace MiniMaxBootstrap {
                 }
                 Log("检查与修复完成，所选功能已通过校验。");
                 if(launch) Process.Start(new ProcessStartInfo(Safe(root,"MiniMax-H3-Workbench.exe")) {WorkingDirectory=root,UseShellExecute=true});
+              } finally {SetThreadExecutionState(0x80000000);}
             }
         }
     }

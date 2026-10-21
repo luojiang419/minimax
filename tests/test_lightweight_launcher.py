@@ -68,7 +68,7 @@ def server(payload=DATA):
             offset = int(self.headers.get("Range", "bytes=0-").split("=")[1].split("-")[0])
             content = b"x" * len(payload) if self.path == "/corrupt" else payload
             ranged = "Range" in self.headers and self.path != "/ignore"
-            self.send_response(206 if ranged else 200)
+            self.send_response(206 if ranged and self.path != '/range200' else 200)
             if ranged:
                 start = offset + 1 if self.path == "/bad-range" else offset
                 self.send_header("Content-Range", f"bytes {start}-{len(content)-1}/{len(content)}")
@@ -89,7 +89,7 @@ def server(payload=DATA):
         http.server_close()
 
 
-@pytest.mark.parametrize("endpoint", ["/ok", "/ignore"])
+@pytest.mark.parametrize("endpoint", ["/ok", "/ignore", "/range200"])
 def test_resume_or_server_ignores_range(engine, tmp_path, endpoint):
     with server() as (url, calls):
         spec = asset(url + endpoint)

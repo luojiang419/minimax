@@ -20,6 +20,7 @@ def render(manifest: Path, output: Path):
     command += ["/resource:" + str(file) + "," + name for file, name in (
         (manifest, "launcher.json"), (SOURCE / "repair_environment.py", "repair_environment.py"),
         (SOURCE / "assets/creation-flow.svg", "creation-flow.svg"), (SOURCE / "assets/disk-local.png", "disk-local.png"),
+        (SOURCE / "assets/celebration.svg", "celebration.svg"),
         (ROOT / "desktop-workbench/src-tauri/icons/128x128.png", "brand.png"))]
     command += [str(SOURCE / name) for name in (
         "Engine.cs", "Program.cs", "LauncherForm.cs", "FeatureDialog.cs", "StudioControls.cs", "SvgMotion.cs", "TestHarness.cs")]

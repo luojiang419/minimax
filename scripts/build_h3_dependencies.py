@@ -64,6 +64,68 @@ def build_background(output: Path, manifest: Path, version: str, repo: str) -> N
     print(f'透明背景完整依赖快照：{len(packages)} packages', flush=True)
 
 
+def build_launcher(output: Path, manifest: Path, version: str, repo: str, sam_archive: Path) -> None:
+    """补齐克隆／跟踪／超分的完整非 PyTorch 依赖闭包，固定官方 SAM2 源码。"""
+    import tempfile
+    from zipfile import ZipFile
+
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    if sys.platform != 'win32' or sys.version_info[:2] != (3, 12):
+        raise RuntimeError('完整安装依赖需要 Windows Python 3.12 构建')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', version):
+        raise ValueError('依赖版本非法')
+    if hashlib.sha256(sam_archive.read_bytes()).hexdigest() != 'fe93082a71a885a427894b1eab76341768781b6b58a298a0717e03862097d137':
+        raise ValueError('SAM2 官方源码快照校验不符')
+    site = ROOT / '.venv/Lib/site-packages'
+    distributions = {canonicalize_name(d.metadata['Name']): d for d in metadata.distributions(path=[str(site)])}
+    pending = [Requirement(name) for name in ('hydra-core==1.3.2', 'iopath==0.1.10', 'spandrel==0.4.2', 'easydict==1.13', 'numpy', 'pillow', 'tqdm')]
+    files, packages = {}, {}
+    while pending:
+        requirement = pending.pop()
+        if requirement.marker and not requirement.marker.evaluate({'extra': ''}):
+            continue
+        name = canonicalize_name(requirement.name)
+        if name in {'torch', 'torchvision'}:
+            continue
+        dist = distributions.get(name)
+        if dist is None or dist.version not in requirement.specifier:
+            raise RuntimeError(f'完整安装缺少依赖：{requirement}')
+        if name in packages:
+            continue
+        packages[name] = dist.version
+        pending.extend(Requirement(item) for item in dist.requires or [])
+        for item in dist.files or ():
+            source = Path(dist.locate_file(item)).resolve()
+            if source.is_file() and source.is_relative_to(site.resolve()) and '__pycache__' not in source.parts and source.suffix not in {'.pyc', '.pyo'}:
+                files['python/' + source.relative_to(site.resolve()).as_posix()] = source
+    output.mkdir(parents=True, exist_ok=True)
+    commit = '2b90b9f5ceec907a1c18123530e92e794ad901a4'
+    with tempfile.TemporaryDirectory(prefix='launcher-source-', dir=output) as temporary:
+        staging = Path(temporary)
+        with ZipFile(sam_archive) as archive:
+            prefix = f'sam2-{commit}/sam2/'
+            for info in archive.infolist():
+                if info.is_dir() or not info.filename.startswith(prefix) or ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                    continue
+                relative = info.filename[len(prefix):]
+                if '..' in relative.split('/') or ':' in relative or '\\' in relative:
+                    raise ValueError('SAM2 源码路径非法')
+                destination = staging / 'sam2' / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(archive.read(info))
+                files['python/sam2/' + relative] = destination
+            license_file = staging / 'SAM2-LICENSE'
+            license_file.write_bytes(archive.read(f'sam2-{commit}/LICENSE'))
+            files['python/sam2/LICENSE'] = license_file
+        spec = {'schema': 1, 'feature': 'launcher', 'version': version, 'python': '3.12', 'platform': 'win_amd64',
+                'base_packages': ['torch', 'torchvision'], 'packages': dict(sorted(packages.items())), 'sam2_commit': commit,
+                'archive': make_archive(output, 'launcher-python-win-py312.zip', files, version, repo)}
+        manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print(f'完整安装依赖：{len(packages)} 个包，{len(files)} 个文件', flush=True)
+
+
 def tree(source: Path, prefix: str) -> dict[str, Path]:
     return {f"{prefix}/{p.relative_to(source).as_posix()}": p for p in source.rglob("*")
             if p.is_file() and not EXCLUDED.intersection(p.relative_to(source).parts)
@@ -157,9 +219,16 @@ if __name__ == "__main__":
     parser.add_argument("--additional-package-site", type=Path, action="append", help="补充依赖来源，按固定版本选择")
     parser.add_argument('--background-only', action='store_true', help='构建透明背景独立 Python 完整依赖，不替换 PyTorch')
     parser.add_argument('--vsa', action='store_true', default=True, help='完整 Windows 快照持续包含 FastH3 VSA')
+    parser.add_argument('--launcher-only', action='store_true')
+    parser.add_argument('--sam-archive', type=Path)
     parser.add_argument('--linux', action='store_true', help='从已验证Linux节点构建独立完整兼容快照')
     args = parser.parse_args()
-    if args.linux:
+    if args.launcher_only:
+        if not args.sam_archive:
+            parser.error('--launcher-only 需要 --sam-archive')
+        build_launcher(args.output.resolve(), (args.manifest or ROOT / 'scripts/launcher-dependencies.json').resolve(),
+                       args.version or '20261020-launcher-1', args.repo, args.sam_archive.resolve())
+    elif args.linux:
         sys.path.insert(0,str(ROOT))
         from scripts.build_linux_dependencies import build
         build(args.output.resolve(),(args.manifest or ROOT/'scripts/h3-linux-dependencies.json').resolve(),

@@ -22,7 +22,7 @@ def test_native_views_and_svg_animation(tmp_path):
     renderer.render(manifest, tmp_path / "preview")
     outputs = tmp_path / "preview"
     for theme in ("dark", "light"):
-        for state in ("idle", "checking", "downloading", "paused", "ready", "error"):
+        for state in ("idle", "checking", "downloading", "paused", "ready", "celebrating", "error"):
             with Image.open(outputs / f"{state}-{theme}.png") as image:
                 assert image.size == (760, 860)
     with Image.open(outputs / "animation/000.png") as first, Image.open(outputs / "animation/012.png") as later:
@@ -31,3 +31,5 @@ def test_native_views_and_svg_animation(tmp_path):
         assert difference.getbbox() is not None, "SVG 图形没有随时间变化"
     with Image.open(outputs / "ready-dark.png") as ready, Image.open(outputs / "paused-dark.png") as paused:
         assert ImageChops.difference(ready.convert("RGB"), paused.convert("RGB")).getbbox() is not None
+    with Image.open(outputs / 'celebration/000.png') as first, Image.open(outputs / 'celebration/008.png') as later:
+        assert ImageChops.difference(first.convert('RGB'), later.convert('RGB')).getbbox() is not None

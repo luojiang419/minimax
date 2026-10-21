@@ -29,7 +29,7 @@ namespace MiniMaxBootstrap {
                 }
                 if(operation=="gallery") {
                     Application.EnableVisualStyles();Directory.CreateDirectory(args[1]);
-                    foreach(bool dark in new[]{true,false}) foreach(string state in new[]{"idle","checking","downloading","paused","ready","error"})
+                    foreach(bool dark in new[]{true,false}) foreach(string state in new[]{"idle","checking","downloading","paused","ready","celebrating","error"})
                         using(var form=new LauncherForm(Engine.Embedded(),false)) {
                             form.ShowInTaskbar=false;form.Opacity=0;form.Show();Application.DoEvents();form.SetPreviewTheme(dark);form.SetPreview(state,.42);form.ArtworkPreviewSeconds=2.4;
                             using(var bitmap=new Bitmap(form.Width,form.Height)) {form.DrawToBitmap(bitmap,form.ClientRectangle);bitmap.Save(Path.Combine(args[1],state+(dark?"-dark.png":"-light.png")));}
@@ -38,8 +38,16 @@ namespace MiniMaxBootstrap {
                     using(var form=new LauncherForm(Engine.Embedded(),false)) {
                         form.ShowInTaskbar=false;form.Opacity=0;form.Show();Application.DoEvents();
                         if(!form.IsAnimationRunning)throw new Exception("空闲动画未启动");
+                        if(!Engine.AllFeatures.All(f=>form.SelectedFeatures.Contains(f)))throw new Exception("默认没有选择完整创作环境");
                         form.SetPreview("paused",.42);if(form.IsAnimationRunning)throw new Exception("暂停未停止动画");
                         form.SetPreview("ready",1);if(form.IsAnimationRunning)throw new Exception("完成未停止动画");
+                        form.SetPreview("celebrating",1);if(!form.IsAnimationRunning)throw new Exception("完成后没有播放庆祝动画");
+                        var celebration=Path.Combine(args[1],"celebration");Directory.CreateDirectory(celebration);
+                        for(int i=0;i<24;i++) {
+                            form.ArtworkPreviewSeconds=i/4.0;
+                            using(var bitmap=new Bitmap(form.Width,form.Height)) {form.DrawToBitmap(bitmap,form.ClientRectangle);bitmap.Save(Path.Combine(celebration,i.ToString("000")+".png"));}
+                        }
+                        form.ArtworkPreviewSeconds=null;
                         form.SetPreview("downloading",.42);if(!form.IsAnimationRunning)throw new Exception("下载未恢复动画");
                         form.WindowState=FormWindowState.Minimized;Application.DoEvents();if(form.IsAnimationRunning)throw new Exception("最小化未停止动画");
                         form.WindowState=FormWindowState.Normal;Application.DoEvents();
@@ -70,9 +78,9 @@ namespace MiniMaxBootstrap {
                 if(operation=="lock") {using(Engine.Lock(args[1])) {using(Engine.Lock(args[1])) {}}return 0;}
                 if(operation=="validate") {Engine.Validate(Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[1])));return 0;}
                 if(operation=="stub-install") return 1;
-                if(operation=="maintain") {
+                if(operation=="maintain" || operation=="maintain-full" || operation=="maintain-daily") {
                     var manifest=Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[3]));
-                    Engine.Maintain(args[1],args[2],manifest,new string[0],false,false,CancellationToken.None);return 0;
+                    Engine.Maintain(args[1],args[2],manifest,operation!="maintain"?Engine.AllFeatures:new string[0],operation=="maintain-daily",false,CancellationToken.None);return 0;
                 }
                 if(operation=="inspect") {
                     Directory.CreateDirectory(args[2]);

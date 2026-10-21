@@ -5,7 +5,7 @@
 - 当前状态：所有本地分支已合入 `feat/workbench-unified`，无遗漏分支。统一功能已接入正常入口 `G:/app/minimax/MiniMax-H3-Workbench.exe` 及配套 G 盘源码；正常桌面启动链实际分配 Web 7860、ComfyUI 8188。外部模型管理、目录识别、组件下拉、保存与刷新保留已在该服务真实验证，不依赖临时 8786。
 - 下一步：本次正常启动集成与实际生成验收完成。后续发布新版本时继续使用标准构建/发布流程；同版本本地候选升级包已构建，尚未发布公网更新。共享 G 工作区原有改动已保留，统一 Git 代码位于 `D:/data/codex/work/h3-vsa/minimax`。
 - 最近验证：综合 pytest 228 passed、725 subtests passed；最后 H3 路径边界修复后定向复测通过（详见 `.tmp/unified-final-boundary-tests.log`）。Rust 助手 13 passed、1 个显式联网测试 ignored；JS 6 passed；cargo check、完整依赖发布约束、Web 同步检查通过。真实 H3 外部主模型/编码器/LoRA 生成成功，音视频完整解码退出 0。
-- Git：当前统一分支 `feat/workbench-unified`，已合入 VSA、外部模型、助手总开关、完整安装器、源码快照和发布历史；最终代码/记录随本地提交保存。2026-10-22 当日首次同步已完成，本阶段按规则不再自动 push。
+- Git：当前统一分支 `feat/workbench-unified`，代码提交 `d020c08`；已合入 VSA、外部模型、助手总开关、完整安装器、源码快照和发布历史。2026-10-22 当日首次同步已完成，本阶段按规则不再自动 push。
 - 限制：VSA 仅支持文生音视频，固定专用模型且不叠加自定义 LoRA；标准/Turbo 可使用外部 H3 LoRA。Krea2 工作流与入口已集成，未下载 Krea2 大型权重或声称其实际推理通过；完整安装器未做全新 Windows 全量实装。正式发布版本仍为 0.4.149；已构建本地候选升级包，未发布。
 
 ## 真实生成结果

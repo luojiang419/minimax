@@ -2595,6 +2595,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
       qs('.settings-service-state').textContent = transition.title;
       qs('.about-backend-state').textContent = transition.title;
       qs('.mini-status').title = `${transition.title} · ${transition.message}`;
+      qs('.mini-status').setAttribute('aria-label', transition.title);
       qs('.performance-settings-state').textContent = transition.title;
     }
     const metrics = qsa(".metric strong");
@@ -2764,6 +2765,7 @@ async function savePerformanceSetting(control, command, args) {
   try {
     renderPerformanceSettings(await invoke(command, args));
     if (accelerationChanged && !isNode() && runtime.serviceStatus?.running) {
+      runtime.serviceCommandError = '';
       runtime.overviewGeneration += 1;
       const pending = {state:'restarting',restarting:true,message:'加速方案已保存，正在请求重启 ComfyUI'};
       renderOverview(runtime.serviceStatus, {...runtime.apiStatus,backend_start:pending}, runtime.resources);

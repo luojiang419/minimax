@@ -3,10 +3,10 @@
 # FastH3 VSA 加速集成
 
 - 当前状态：工作流、模型校验、桌面/Web 下拉入口、异步安全重启和首页提示已实现；继续隔离分支 `feat/h3-vsa`（目录 `D:/data/codex/work/h3-vsa/minimax`，起点 `619993b`），共享工作区未修改。
-- 下一步：等待专用权重续传及 SHA-256 校验，完成 5 秒 608×352 标准 12 步与 VSA 四步的真实 GPU 对照；核验 VSA 内核日志与音视频流；完成依赖公开校验和 Git 交付。
-- TODO：真实生成与速度结果；依赖公开发布校验；最终 UI 截图；Git 提交。
-- 最近验证：69 个回归和 16 个子测试已通过；两项发布测试随 VSA 完整快照约束更新后，发布契约+VSA 测试 28 passed；新增 JS 状态测试 2 passed；`cargo check` 通过。真实网页已验证 VSA 下拉项、选择后等待切换提示，以及 ComfyUI 新进程就绪；运行服务 `8786`/后端 `8288`，Kitchen 0.2.39，ComfyUI 0.33.4。
-- Git：当天同步标记已存在，不自动 fetch/pull/push；本次代码在独立 feature branch 提交。
+- 下一步：已找到并固定魔塔同 SHA-256 的 Kijai 权重，改为国内源优先；完成整文件校验和 VSA 四步实测，再记录标准 249.295 秒的对照结果。
+- TODO：模型全文件校验；真实 VSA 生成与速度结果；清理本任务下载临时文件；最终 Git 提交。依赖公开发布校验与首页重启截图已完成。
+- 最近验证：组合回归 105 passed、1 个既有过期 OOM 测试排除、684 subtests passed；本轮国内源变更后 VSA+发布契约 29 passed；JS 状态测试 6 passed；`cargo check` 通过。真实网页已验证 VSA 下拉项、选择后等待切换提示，以及 ComfyUI 新进程就绪；运行服务 `8786`/后端 `8288`，Kitchen 0.2.39，ComfyUI 0.33.4。
+- Git：分支 `feat/h3-vsa`，实现提交 `ec945a8`；2026-10-22 当日首次 Git 操作已按协作规则检查并 push 此分支到 origin，标记已更新。之后仅本地提交。
 
 ## 实施约束与验收
 
@@ -33,3 +33,13 @@ VSA 单独标为实验文生音视频预览，固定四步和匹配的 FastH3 VS
 - 首页重启截图已保存 `outputs/vsa-validation-20261021/restarting-home.png`；观察到“ComfyUI 重启中”和“正在重启 ComfyUI 以应用加速方案，请稍候”，Web 状态请求全程在线。
 - 新增提交保护：重启切换期间拒绝新视频提交，避免新方案抢在重启前执行；原队列继续完成。
 - 扩大回归发现 `tests/test_h3_oom_retry.py::test_depth_generation_retries_same_job_with_smaller_chunks` 是既有失效断言：HEAD 代码已明确遇 OOM 不自动降档或重试，测试仍要求重试两次；本轮不改变该既有行为。该文件手工构造 manager 的另一 fixture 已补齐本轮新增的 `_comfy.startup_status` 依赖。
+
+## 模型校验修复中
+
+分段已全部下载并合并，但 SHA-256 为 `85fa021a847295cd3b776d25caae95bef48a16b38d0ea59c2e8b044af16c1c58`，与上游 LFS 的 `7221ae65d78780354d51e5048d29728d9f1f8fb9baf50b1dd3df85f5101413d3` 不同，严格未启用该文件。当前调用 `.tmp/vsa_spotcheck.py` 对照上游固定提交 `137541ff66fbe22d35beb73e09bca5d663b70cc5` 进行分段抽查，定位损坏段；保留所有下载段和 `.assembling`，不要盲目重下 23GB。模型清单 URL 已固定到该提交，避免未来 main 漂移。
+
+依赖 `20261021-vsa-2` 已通过规定发布脚本上传，并匿名完整下载验证成功（首次受远程清单短暂不可见影响失败，确认可见后复用版本完成校验，未覆盖内容）。凭据 `.tmp/vsa-dependencies-verified.json`。实现已提交 `ec945a8`，之后模型 URL 固定和此记录尚未提交。
+
+## 2026-10-22 国内源修正
+
+魔塔 `Kijai/MiniMax-H3-experimental` 存在完全相同的 `minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors`。API 返回 size=22898594920、SHA-256=`7221ae65d78780354d51e5048d29728d9f1f8fb9baf50b1dd3df85f5101413d3`，与 HF 一致。已将魔塔固定提交 `cf077746e92340c65cf13b54f6b4066b23a0b74b` 放在模型清单首选；16MiB Range 实测 2.0 秒。旧 HF 分段合并校验失败，官方 Xet 下载被中断后保留约 15.3GB 缓存；未把不合格文件提供给模型加载。当前国内源下载脚本 `.tmp/vsa_ms_download.py`，日志 `.tmp/vsa-ms-download.log`，整文件 SHA-256 通过后才移入 G 盘共享模型目录；其他服务只读复用。

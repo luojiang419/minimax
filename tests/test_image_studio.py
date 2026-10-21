@@ -46,6 +46,26 @@ def test_image_page_relative_assets_are_served_without_starting_gpu(studio, monk
     studio.execute.assert_not_called()
 
 
+def test_image_file_varies_origin_even_for_gallery_requests(studio, monkeypatch):
+    from fastapi.middleware.cors import CORSMiddleware
+
+    image_id = 'a' * 32
+    studio.save('images', {'id': image_id})
+    (studio.directory / f'{image_id}.png').write_bytes(png())
+    monkeypatch.setattr(module, 'ImageStudio', lambda _comfy: studio)
+    app = FastAPI()
+    app.add_middleware(CORSMiddleware, allow_origins=['http://tauri.localhost'])
+    module.install_routes(app, Mock())
+    with TestClient(app) as client:
+        path = f'/api/image-studio/images/{image_id}/file'
+        gallery = client.get(path)
+        imported = client.get(path, headers={'Origin':'http://tauri.localhost'})
+        assert gallery.status_code == imported.status_code == 200
+        assert 'origin' in gallery.headers['vary'].lower()
+        assert imported.headers['access-control-allow-origin'] == 'http://tauri.localhost'
+        assert gallery.content == imported.content == png()
+
+
 @pytest.fixture
 def studio(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "OUTPUT_DIR", tmp_path)

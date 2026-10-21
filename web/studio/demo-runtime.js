@@ -22,7 +22,7 @@ import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, Thumb
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
-import {readImageVideoFiles} from './image-video-import.js';
+import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];

@@ -660,7 +660,7 @@ def install_routes(app, jobs):
     @router.get("/api/image-studio/images/{image_id}/file")
     def file(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
         assert_visible(studio.get('images', image_id), principal)
-        return FileResponse(studio.image_path(image_id), media_type="image/png")
+        return FileResponse(studio.image_path(image_id), media_type="image/png", headers={"Vary": "Origin"})
 
     @router.delete("/api/image-studio/images/{image_id}")
     def delete_image(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):

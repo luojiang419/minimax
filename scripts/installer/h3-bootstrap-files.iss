@@ -1,5 +1,8 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
 ; 大型节点和 Python/ComfyUI 兼容依赖由该清单在启动时从魔塔补齐。
+Source: "{#ProjectRoot}\app\external_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\krea_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\comfy_extensions\minimax_external_models\__init__.py"; DestDir: "{app}\comfy_extensions\minimax_external_models"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\h3_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\clone_depth_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\process_lock.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

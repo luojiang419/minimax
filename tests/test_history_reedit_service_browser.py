@@ -24,7 +24,11 @@ class ReeditHandler(Handler):
         window.__starts=0;
         const reeditInvoke=window.__TAURI__.core.invoke;
         window.__TAURI__.core.invoke=async(command,args)=>{
-          if(command==='service_status')return {running:!window.__stopped,web_url:window.__apiBase};
+          if(command==='service_endpoint')return {web_url:window.__apiBase};
+          if(command==='service_status'){
+            await new Promise(resolve=>setTimeout(resolve,window.__statusDelay||0));
+            return {running:!window.__stopped,web_url:window.__apiBase};
+          }
           if(command==='start_aux_service'){
             window.__starts++;
             if(window.__startError)throw new Error('测试启动失败');

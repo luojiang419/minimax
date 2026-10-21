@@ -1,3 +1,4 @@
+import { bindExternalModelSettings } from './external-model-settings.js';
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
@@ -30,6 +31,7 @@ const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs(
 const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
+const externalModelSettingsUI = bindExternalModelSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
   qs('.hero-status p').textContent = runtime.serviceCommandError;
@@ -50,6 +52,7 @@ const SETTINGS_GROUP_PANES = {
   connection: ['service'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
+  'external-models': ['external-models'],
   files: ['storage'],
   app: ['window', 'appearance', 'update'],
   diagnostics: ['about'],
@@ -68,6 +71,7 @@ function showSettingsGroup(group, target) {
   if (group === 'files') loadStorageSettings();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
+  if (group === 'external-models') externalModelSettingsUI.load();
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -387,9 +391,16 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type !== 'image-studio-video') return;
+  if (imageVideoImporting) return;
+  imageVideoImporting = true;
+  const generate = qs('.generate');
+  const wasDisabled = generate.disabled;
   try {
     const imageIds=event.data.imageIds || (event.data.imageId?[event.data.imageId]:[]);
     if (imageIds.length) {
+      generate.disabled = true;
+      showPage('workbench');
+      qs('.workbench-subtitle').textContent = '正在导入图片参考素材…';
       await addImageVideoReferences(imageIds, event.data);
       assetPicker.setMode('references');
       updateCompiledState(); saveDraft();
@@ -397,6 +408,7 @@ window.addEventListener('message', async event => {
     }
     showPage('workbench');
   } catch (error) { notifyError(error); }
+  finally { imageVideoImporting = false; generate.disabled = wasDisabled; }
 });
 
 async function connectCloneFrame() {
@@ -423,9 +435,10 @@ async function connectCloneFrame() {
 }
 async function generationServiceAvailable() {
   try {
-    const service = isNode()
-      ? await probeNode(API).then(() => ({running:true}))
-      : await invoke('service_status');
+    await ensureLocalEndpoint(true);
+    const service = window.MinimaxBrowser
+      ? await invoke('service_status')
+      : await probeNode(API).then(() => ({running:true,web_url:API}));
     runtime.serviceStatus = service;
     syncLocalEndpoint(service);
     if (service?.running) return true;
@@ -682,7 +695,7 @@ let localEndpointCheckedAt = 0;
 async function ensureLocalEndpoint(force = false, localOnly = false) {
   if (isNode() && !localOnly) return API;
   if (!force && Date.now() - localEndpointCheckedAt < 1500) return API;
-  localEndpointRequest ||= invoke('service_status').then(service => {
+  localEndpointRequest ||= invoke(window.MinimaxBrowser ? 'service_status' : 'service_endpoint').then(service => {
     syncLocalEndpoint(service, true);
     localEndpointCheckedAt = Date.now();
   }).finally(() => { localEndpointRequest = null; });
@@ -3092,6 +3105,8 @@ function savedProviders() {
   } catch { return []; }
 }
 async function persistAssistantProviders(providers = savedProviders()) {
+  // 新配置目录没有本地助手时，启动同步不能清空主机已有共享配置。
+  if (arguments.length === 0 && !providers.length) return providers;
   if (window.MinimaxBrowser?.canManage === false) return providers;
   if (window.MinimaxBrowser && arguments.length === 0) return providers;
   if (window.MinimaxBrowser) return invoke('save_assistant_providers', {providers});
@@ -3461,11 +3476,9 @@ async function restoreSavedVideoState() {
 }
 
 let imageVideoService = null;
-async function prepareImageVideoService(recover) {
+let imageVideoImporting = false;
+async function prepareImageVideoService() {
   if (window.MinimaxBrowser || isNode()) return;
-  const service = await invoke('service_status');
-  syncLocalEndpoint(service, true);
-  if (service?.running && !recover) return;
   qs('.workbench-subtitle').textContent = '正在准备图片导入所需的本地服务…';
   // start_aux_service 会等待 Web API 就绪，不启动模型或提交生成。
   imageVideoService ||= invoke('start_aux_service').finally(() => { imageVideoService = null; });
@@ -3481,7 +3494,11 @@ async function addImageVideoReferences(ids, source = {}) {
     const origin = {apiBase:source.apiBase || API, endpointMode:source.endpointMode || (isNode()?'node':'local')};
     const files = await readImageVideoFiles(unique, {
       source:origin,
-      endpoint:async () => {await ensureLocalEndpoint(true);return {apiBase:API,endpointMode:isNode()?'node':'local'};},
+      endpoint:async () => {
+        if (window.MinimaxBrowser) await ensureLocalEndpoint(true);
+        else if (!isNode()) syncLocalEndpoint(await invoke('service_endpoint'), true);
+        return {apiBase:API,endpointMode:isNode()?'node':'local'};
+      },
       prepareLocal:window.MinimaxBrowser ? undefined : prepareImageVideoService,
     });
     checkCapacity();assetPicker.addFiles(files,{mode:'references'});

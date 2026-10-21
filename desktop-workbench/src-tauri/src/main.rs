@@ -13,6 +13,7 @@ mod remote_archive;
 mod video_names;
 mod video_index;
 mod image_works;
+mod external_models;
 mod updater;
 mod updater_session;
 mod service_diagnostics;
@@ -49,7 +50,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.147-history-endpoints-204";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.148-image-video-fast-207";
 
 struct ManagedService {
     child: Option<Child>,
@@ -691,6 +692,12 @@ async fn restart_service(
     })
     .await
     .map_err(|err| format!("重启任务异常结束：{err}"))?
+}
+
+#[tauri::command]
+fn service_endpoint() -> Value {
+    // 地址发现只读当前端口文件；图片读取不应等待端口归属和后端进程诊断。
+    serde_json::json!({"web_url": web_url()})
 }
 
 #[tauri::command]
@@ -2669,6 +2676,7 @@ fn main() {
             stop_service,
             restart_service,
             service_status,
+            service_endpoint,
             system_resources,
             api_status,
             free_backend_cache,
@@ -2725,6 +2733,10 @@ fn main() {
             install_aux_runtime,
             upscale_video,
             get_upscale_settings,
+            external_models::get_external_models,
+            external_models::scan_external_models,
+            external_models::save_external_models,
+            external_models::pick_external_model_path,
             save_upscale_settings,
             pick_topaz_directory,
             updater::get_update_settings,

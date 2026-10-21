@@ -20,6 +20,15 @@ BACKGROUND_FILES = (
     'third_party/birefnet/LICENSE', 'requirements-image.txt',
 )
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
+VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
+VOSR_SOURCE_FILES = (
+    'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',
+    'third_party/vosr2/tiled_vae.py', 'third_party/vosr2/color.py', 'third_party/vosr2/progress.py',
+    'third_party/vosr2/models/__init__.py', 'third_party/vosr2/models/dinov2.py',
+    'third_party/vosr2/models/lightningdit.py', 'third_party/vosr2/models/qwenimage_vae2d.py',
+    'third_party/vosr2/models/pos_embed.py', 'third_party/vosr2/models/rmsnorm.py',
+    'third_party/vosr2/models/swiglu_ffn.py', 'third_party/vosr2/LICENSE', 'third_party/vosr2/UPSTREAM.md',
+)
 BOOTSTRAP_FILES = (
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
@@ -33,7 +42,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES
 NODE_REQUIRED = {
     "custom_nodes/H3-Optimizations/__init__.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/memory_migration_node.py",
@@ -116,6 +125,9 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         if image_manifest["comfy_version"] != manifest["comfy_version"]:
             raise ValueError("图片兼容包必须基于现有 H3 核心，禁止静默替换到另一上游版本")
     background_manifests(root)
+    sys.path.insert(0, str(root))
+    from app.vosr_runtime import load_manifest as load_vosr_manifest
+    load_vosr_manifest(root)
     desktop = (root / DESKTOP_FILES[0]).read_text(encoding='utf-8')
     if not all(call in desktop for call in ('SourceSnapshot::capture(&root)', 'snapshot.installer_script(', 'snapshot.verify_and_cleanup(&root)')):
         raise ValueError('桌面辅助运行时安装未保留当前程序源码恢复保护')
@@ -138,10 +150,14 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     if '{#ProjectRoot}\\third_party\\qwen-image21\\*' not in bootstrap or 'recursesubdirs' not in next(
             (line for line in bootstrap.splitlines() if '{#ProjectRoot}\\third_party\\qwen-image21\\*' in line), ''):
         raise ValueError("升级包必须递归携带Qwen官方图片提示词模板")
+    if ('{#ProjectRoot}\\third_party\\vosr2\\*' not in bootstrap
+            or 'recursesubdirs' not in next((line for line in bootstrap.splitlines() if '\\vosr2\\*' in line), '')
+            or '"third_party/vosr2"' not in (root / DESKTOP_FILES[1]).read_text(encoding='utf-8')):
+        raise ValueError('升级包及旧辅助运行时源码恢复必须保留完整 VOSR2 推理源码')
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -197,6 +213,15 @@ def verify_background(root: Path) -> dict:
     result['model_version'] = model['version']
     result['model_files_verified'] = len(model['files'])
     return result
+
+
+def verify_vosr(root: Path) -> dict:
+    from app.vosr_runtime import load_manifest
+    manifest = load_manifest(root)
+    for name, spec in manifest['models'].items():
+        print(f'正在公开下载并校验 VOSR 2.0 模型：{name}', flush=True)
+        verify_remote_asset(spec)
+    return {'version': manifest['version'], 'model_files_verified': len(manifest['models'])}
 
 
 def _request(url: str):
@@ -306,6 +331,7 @@ def main() -> None:
         if not args.feature:
             result["image_remote"] = verify_remote(json.loads((root / "scripts/qwen21-dependencies.json").read_text(encoding="utf-8")))
             result['background_remote'] = verify_background(root)
+            result['vosr2_remote'] = verify_vosr(root)
             subprocess.run([sys.executable, str(root / "scripts/publish_qwen21_models.py"),
                             "--output", str(root / ".tmp/qwen21-models-verified.json")], check=True)
     if args.output:

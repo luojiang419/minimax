@@ -10,6 +10,14 @@ export function bindUpscaleSettings(root, invoke) {
   let busy = false;
   let ready = false;
   let detectedPath = null;
+  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0'}[engine.value] || 'Real-ESRGAN');
+  function showEngine() {
+    const info = qs('.vosr2-install-info');
+    if (info) info.hidden = engine.value !== 'vosr2';
+    for (const row of [qs('.topaz-path-row'), model.closest('.setting'), qs('.topaz-status-row')]) {
+      if (row) row.hidden = engine.value === 'vosr2';
+    }
+  }
   function render(data, restoreSettings = false) {
     const settings = data.settings;
     if (restoreSettings) { engine.value = settings.engine; path.value = settings.topaz_path; }
@@ -26,6 +34,8 @@ export function bindUpscaleSettings(root, invoke) {
       : data.topaz.error || '没有可用的经典模型';
     qs('.topaz-starlight').textContent = data.starlight.message;
     status.textContent = ready ? 'Topaz 已就绪' : 'Topaz 未就绪';
+    if (engine.value === 'vosr2') status.textContent = 'VOSR 2.0 · 使用时自动校验并补齐';
+    showEngine();
     loaded = true;
   }
   async function action(work) {
@@ -44,6 +54,7 @@ export function bindUpscaleSettings(root, invoke) {
     }
   }
   const detect = async () => render(await invoke('get_upscale_settings', {path: path.value.trim()}));
+  engine.addEventListener('change', showEngine);
   qs('.topaz-detect').addEventListener('click', () => action(detect));
   qs('.topaz-auto').addEventListener('click', () => action(async () => { path.value = ''; await detect(); }));
   qs('.topaz-pick').addEventListener('click', () => action(async () => {
@@ -58,7 +69,7 @@ export function bindUpscaleSettings(root, invoke) {
       engine: engine.value, topaz_path: path.value.trim(), topaz_model: model.value || 'prob-4',
     }});
     render(data, true);
-    status.textContent = `已保存 · ${engine.value === 'topaz' ? 'Topaz' : 'Real-ESRGAN'} 2×`;
+    status.textContent = `已保存 · ${engineLabel()} 2×`;
   }));
   return { load: () => loaded ? Promise.resolve() : action(async () => render(await invoke('get_upscale_settings', {path:null}), true)) };
 }

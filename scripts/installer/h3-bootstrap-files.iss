@@ -15,3 +15,8 @@ Source: "{#ProjectRoot}\scripts\qwen21-background-model.json"; DestDir: "{app}\s
 Source: "{#ProjectRoot}\scripts\qwen21-background-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\third_party\birefnet\LICENSE"; DestDir: "{app}\third_party\birefnet"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-image.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\vosr2-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\vosr_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\vosr_upscale.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\vosr_worker.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\vosr2\*"; DestDir: "{app}\third_party\vosr2"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall

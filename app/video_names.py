@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-_NAME = re.compile(r"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{8}-\d{6}(?:(?:-topaz-[a-z0-9-]+)?-2x)?\.mp4$", re.IGNORECASE)
+_NAME = re.compile(r"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{8}-\d{6}(?:(?:-topaz-[a-z0-9-]+|-vosr2)?-2x)?\.mp4$", re.IGNORECASE)
 
 
 def _next_number(directory: Path) -> int:

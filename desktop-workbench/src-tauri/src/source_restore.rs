@@ -16,6 +16,7 @@ const SOURCE_DIRS: &[&str] = &[
     "third_party/h3-fun-control",
     "third_party/qwen-image21",
     "third_party/birefnet",
+    "third_party/vosr2",
 ];
 const SOURCE_FILES: &[&str] = &[
     "README.md",

@@ -36,6 +36,9 @@ vendor/
 !desktop-workbench/src/clone-center/vendor/
 !desktop-workbench/src/clone-center/vendor/**
 models/
+!third_party/vosr2/models/
+third_party/vosr2/models/*
+!third_party/vosr2/models/*.py
 /runtime/music-python/
 /third_party/music/
 runtime/clone-depth/

@@ -32,6 +32,10 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
         if settings["engine"] == "topaz":
             from .topaz_upscale import run_topaz_upscale
             run_topaz_upscale(source, temporary, settings, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
+        elif settings["engine"] == "vosr2":
+            from .vosr_upscale import run_vosr_upscale
+            run_vosr_upscale(source, temporary, settings, root=root,
+                             emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         else:
             prepare_auxiliary(root, upscale=True, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
             from .clone_worker import upscale

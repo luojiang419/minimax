@@ -227,3 +227,73 @@ def test_external_qwen_does_not_download_even_if_components_missing(tmp_path, mo
     monkeypatch.setattr(qwen_dependencies, 'download_verified', download)
     assert qwen_dependencies.prepare_qwen_models(tmp_path, tmp_path / 'vendor/ComfyUI') is False
     download.assert_not_called()
+
+
+def test_h3_partial_encoder_and_multiple_loras_feed_real_model_chain(tmp_path):
+    from app.h3_workflow import build_prompt, sanitize_request
+    clip = weight(tmp_path / 'qwen3vl_32b_minimax_h3_int8.safetensors')
+    loras = [weight(tmp_path / f'h3_art_{i}.safetensors', {'diffusion_model.blocks.0.attn.qkv_proj.lora_A.weight': [1]}) for i in range(2)]
+    setting = {'components': {'clip':str(clip)}, 'loras':[{'path':str(p),'strength':v} for p,v in zip(loras,[.7,.25])]}
+    external.save_family('h3',setting,tmp_path)
+    graph = build_prompt(sanitize_request({'prompt':'Ocean','duration':1}),acceleration_mode='standard',nsfw_enabled=False)
+    external.apply_models(graph,'h3',tmp_path)
+    assert graph['6']['inputs']['unet_name'].startswith('minimax_h3_')
+    assert all(n['inputs']['clip_name'].startswith('external/') for n in graph.values() if n.get('class_type')=='CLIPLoader')
+    custom = [n for key,n in graph.items() if key.startswith('external_lora_')]
+    assert [n['inputs']['strength_model'] for n in custom] == [.7,.25]
+    assert custom[0]['inputs']['model'] == ['6',0]
+    assert custom[1]['inputs']['model'] == ['external_lora_6_0',0]
+    assert any(n.get('inputs',{}).get('model') == ['external_lora_6_1',0] for n in graph.values())
+
+
+def test_external_h3_settings_cannot_replace_vsa_model_or_add_lora(tmp_path):
+    from app.h3_workflow import build_prompt, sanitize_request
+    from app.h3_vsa import VSA_MODEL, validate_prompt
+    base = weight(tmp_path / 'minimax_h3_fl2va.safetensors')
+    graph = build_prompt(sanitize_request({'prompt':'Ocean','duration':1}),acceleration_mode='vsa_4step',nsfw_enabled=False)
+    external.apply_models(graph,'h3',tmp_path,settings={'components':{'model':str(base)}})
+    assert graph['6']['inputs']['unet_name'] == VSA_MODEL
+    validate_prompt(graph)
+    with pytest.raises(ValueError,match='VSA.*LoRA'):
+        external.apply_models(graph,'h3',tmp_path,settings={'loras':[{'path':str(base),'strength':1}]})
+
+
+def test_h3_jobs_capture_settings_before_queue_execution(tmp_path,monkeypatch):
+    import threading
+    from app import jobs
+    lora = weight(tmp_path / 'h3_art.safetensors',{'block.lora_A.weight':[1]})
+    external.save_family('h3',{'loras':[{'path':str(lora),'strength':.8}]},tmp_path)
+    monkeypatch.setattr(jobs,'ROOT_DIR',tmp_path)
+    monkeypatch.setattr(jobs,'gpu_memory_total_gb',lambda:24)
+    monkeypatch.setattr(jobs,'acceleration_mode',lambda:'standard')
+    monkeypatch.setattr(jobs,'nsfw_enabled',lambda:False)
+    monkeypatch.setattr(jobs,'reserve_video',Mock())
+    manager=jobs.JobManager.__new__(jobs.JobManager)
+    manager._comfy=Mock();manager._comfy.startup_status.return_value={}
+    manager._store=Mock();manager._lock=threading.Lock();manager._jobs={};manager._job_order={};manager._next_order=0;manager._executor=Mock()
+    first=manager.create({'prompt':'Ocean','duration':1})
+    external.save_family('h3',{},tmp_path)
+    second=manager.create({'prompt':'Ocean','duration':1})
+    assert first.external_models['loras'][0]['strength']==.8
+    assert second.external_models['loras']==[]
+
+
+def test_model_preparation_persists_percentage_and_clears_on_terminal_status(tmp_path):
+    import threading
+    from app.jobs import Job,JobManager
+    manager=JobManager.__new__(JobManager);manager._lock=threading.Lock();manager._store=Mock();manager._jobs={'test':Job(id='test',status='running')}
+    manager._model_progress('test','FastH3 VSA',37,'VSA 模型下载 · 37/100 MB')
+    assert manager._jobs['test'].model_preparation['phase']=='download'
+    assert manager._store.save.call_args[0][0]['model_preparation']['percent']==37
+    manager._model_progress('test','FastH3 VSA',65,'正在验证SHA-256')
+    assert manager._jobs['test'].model_preparation['phase']=='verify'
+    manager._update('test',status='error')
+    assert manager._jobs['test'].model_preparation is None
+
+
+def test_h3_explicit_missing_directory_cannot_silently_use_defaults(tmp_path):
+    setting={'path':str(tmp_path/'missing'),'components':{},'loras':[]}
+    with pytest.raises(ValueError,match='H3 未发现'):
+        external.save_family('h3',setting,tmp_path)
+    with pytest.raises(ValueError,match='H3 未发现'):
+        external.apply_models({},'h3',tmp_path,settings=setting)

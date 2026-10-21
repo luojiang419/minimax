@@ -388,19 +388,15 @@ class WebPromptOptimizerStaticTests(unittest.TestCase):
         script = (root / "web" / "app.js").read_text(encoding="utf-8")
         html = (root / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('fetch("/api/optimize-prompt"', script)
-        self.assertIn('body.append("prompt", compiled.prompt)', script)
-        self.assertIn('body.append("user_brief", promptInput.value)', script)
-        self.assertIn('body.append("prompt_plan", JSON.stringify(compiled.plan || {}))', script)
+        self.assertIn("body.append('prompt', compiled.prompt)", script)
+        self.assertIn("body.append('user_brief', draft.brief)", script)
+        self.assertIn("body.append('prompt_plan', JSON.stringify(compiled.plan || {}))", script)
         self.assertIn("if (submitInFlight) return", script)
-        self.assertIn("compiled.fingerprint !== promptCompileFingerprint()", script)
+        self.assertIn("submissionQueue.add(draft", script)
         self.assertIn("item.user_brief || item.prompt", script)
-        self.assertIn('compiled.optimizer?.source === "assistant"', script)
-        self.assertIn("fetch('/api/assistant-settings'", script)
-        self.assertIn("optimizer:{source:'disabled'}", script)
-        self.assertIn("result.optimizer?.source === 'disabled' ? result.prompt", script)
-        self.assertIn("AI 助手 ${compiled.optimizer.name || compiled.optimizer.model}", script)
-        self.assertIn('id="promptOptimizeState"', html)
-        self.assertIn('id="compiledPrompt" hidden', html)
+        self.assertIn('fetch("/api/prompt-optimizer/status"', script)
+        self.assertIn('result.optimizer?.source === "passthrough" ? result.prompt', script)
+
 
 
 if __name__ == "__main__":

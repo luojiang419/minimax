@@ -79,6 +79,8 @@ class Job:
     nsfw_profile: str | None = None
     progress: int = 0
     sampling_timing: dict | None = None
+    external_models: dict = field(default_factory=dict)
+    model_preparation: dict | None = None
 
 
 LONG_RUN_SECONDS = 20 * 60
@@ -120,10 +122,12 @@ class JobManager:
             f"显存保护：已从 {requested_resolution} 调整为 {req.resolution}，保留时长"
             if req.resolution != requested_resolution else ""
         )
+        from .external_models import load_settings
+        external_models = load_settings(ROOT_DIR)['h3']
         selected_mode = acceleration_mode()
         if selected_mode == "vsa_4step":
             from .h3_vsa import validate_request
-            validate_request(req, nsfw_enabled())
+            validate_request(req, nsfw_enabled() or bool(external_models.get('loras')))
         if req.mode == 'references' and selected_mode in {'turbo_8step','turbo_8step_sage'}:
             selected_mode = 'sage_attention' if selected_mode.endswith('sage') else 'standard'
         if memory_chunk_rows(req) and selected_mode != "vsa_4step":
@@ -174,6 +178,7 @@ class JobManager:
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
+            external_models=external_models,
         )
         from .config import OUTPUT_DIR
         self._store.save(asdict(job))
@@ -489,6 +494,11 @@ class JobManager:
         finally:
             finish_video(OUTPUT_DIR, job_id)
 
+    def _model_progress(self, job_id: str, model: str, percent: int, message: str) -> None:
+        phase = 'verify' if any(word in message for word in ('校验', '验证')) else 'download' if '下载' in message else 'prepare'
+        self._update(job_id, progress=percent, message=message, model_preparation={
+            'model': model, 'phase': phase, 'percent': max(0, min(100, percent)), 'message': message})
+
     def _run_locked(self, job_id: str, prompt: dict, req: H3Request) -> None:
         if self._is_canceled(job_id):
             return
@@ -521,17 +531,19 @@ class JobManager:
                 selected_nsfw_profile = self._jobs[job_id].nsfw_profile
             if selected_mode == "vsa_4step":
                 self._comfy.prepare_vsa_model(
-                    emit=lambda percent, message: self._update(job_id, progress=percent, message=message),
+                    emit=lambda percent, message: self._model_progress(job_id, 'FastH3 VSA', percent, message),
                     canceled=lambda: self._is_canceled(job_id),
                 )
                 if self._is_canceled(job_id):
                     return
                 self._update(job_id, progress=0, message="VSA 专用模型已就绪，正在启动四步生成")
+            self._update(job_id, model_preparation=None, progress=0)
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
             try:
                 output = self._comfy.run_prompt(
                     prompt,
                     timeout_seconds=6 * 3600 if memory_chunk_rows(req) else 7200,
+                    external_models=self._jobs[job_id].external_models,
                     expected_acceleration_mode=selected_mode,
                     expected_nsfw_enabled=selected_nsfw,
                     expected_nsfw_profile=selected_nsfw_profile,
@@ -627,6 +639,8 @@ class JobManager:
         self._update(job_id, message="H3 已接收任务，正在生成视频")
 
     def _update(self, job_id: str, **changes) -> None:
+        if changes.get('status') in {'done', 'error', 'canceled', 'failed'}:
+            changes['model_preparation'] = None
         with self._lock:
             job = self._jobs[job_id]
             if job.status == "canceled" and changes.get("status") != "canceled":

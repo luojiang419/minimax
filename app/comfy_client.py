@@ -266,7 +266,7 @@ class ComfyClient:
 
     def prepare_external_backend(self) -> None:
         """GPU 队列内安装轻量路径桥；旧后端仅在空闲且归本工作台管理时重启。"""
-        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or COMFY_DIR != ROOT_DIR / 'vendor/ComfyUI':
+        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or not (COMFY_DIR / 'main.py').is_file():
             raise ComfyError('外部权重路径属于服务主机，请在该主机工作台配置并使用托管后端')
         _install_external_models()
         if self._is_ready():
@@ -543,6 +543,7 @@ class ComfyClient:
         prompt: dict,
         timeout_seconds: int = 7200,
         *,
+        external_models: dict | None = None,
         expected_acceleration_mode: str | None = None,
         expected_nsfw_enabled: bool = False,
         expected_nsfw_profile: str | None = None,
@@ -561,9 +562,9 @@ class ComfyClient:
                 nsfw_profile=expected_nsfw_profile,
             )
         from .external_models import apply_models, load_settings
-        external = load_settings(ROOT_DIR)['h3']
+        external = external_models if external_models is not None else load_settings(ROOT_DIR)['h3']
         external_prompt = None
-        if external.get('path') or external.get('components'):
+        if external.get('path') or external.get('components') or external.get('loras'):
             # 先登记虚拟文件名，再读取后端节点枚举；加速验证仍针对原始图执行。
             external_prompt = apply_models(copy.deepcopy(prompt), 'h3', ROOT_DIR, settings=external)
             if any(str(path).lower().endswith('.gguf') for path in external.get('components', {}).values()):

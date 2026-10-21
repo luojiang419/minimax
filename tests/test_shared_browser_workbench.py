@@ -46,11 +46,15 @@ def install(studio,*,admin=True,compatibility=False,public=False):
             return route.fulfill(json={'authenticated':False})
         if path=='/api/public-release':
             return route.fulfill(json={'brand':'诗影 AI 工作台','assistantConfigured':False})
+        if path=='/api/assistant-settings':
+            return route.fulfill(json={'enabled':data.get('assistant_enabled',True)})
         if path=='/api/prompt-optimizer/status':
             return route.fulfill(json={'enabled':False})
         if path.startswith(('/api/workbench/command/','/api/public-settings/command/')):
             name=path.split('/')[-1];args=route.request.post_data_json
             data['commands'].append((name,args))
+            if name=='set_assistant_enabled':
+                data['assistant_enabled']=args['enabled'];return route.fulfill(json={'enabled':args['enabled']})
             if name=='get_upscale_settings':
                 return route.fulfill(json={'settings':{'engine':'realesrgan','topaz_path':'','topaz_model':'prob-4'},
                                           'topaz':{'ready':False,'error':'未安装'},'models':[],
@@ -342,3 +346,23 @@ def test_existing_web_draft_migrates_without_erasing_saved_modes_or_tasks(studio
     assert json.loads(page.evaluate('localStorage.getItem("minimax-cloud-h3-tasks")'))==[{'id':'old-cloud-task','status':'running'}]
     assert not errors,errors
     assert not dialogs,dialogs
+
+
+def test_model_provisioning_and_verification_percentage_in_center(studio):
+    page,base,data,errors,_=install(studio)
+    job={'id':'browser-job','status':'running','message':'VSA 模型下载 · 37/100 MB','created_at':time.time(),
+         'resolution':SPEC,'duration':5,'steps':4,'progress':37,
+         'model_preparation':{'model':'FastH3 VSA','phase':'download','percent':37,'message':'VSA 模型下载 · 37/100 MB'}}
+    data['jobs']=[job]
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('.task-card[data-job-id="browser-job"]').click()
+    expect(page.locator('.preview-title')).to_have_text('正在补齐生成模型')
+    expect(page.locator('.preview-sampling-label')).to_be_visible()
+    expect(page.locator('.preview-sampling-label')).to_have_text('补齐 37%')
+    expect(page.locator('.preview-message')).to_contain_text('37/100 MB')
+    job['model_preparation']={'model':'FastH3 VSA','phase':'verify','percent':65,'message':'正在验证SHA-256'}
+    job['message']='正在验证SHA-256';job['progress']=65
+    expect(page.locator('.preview-title')).to_have_text('正在校验生成模型',timeout=30000)
+    expect(page.locator('.preview-sampling-label')).to_have_text('校验 65%')
+    OUT.mkdir(exist_ok=True,parents=True);page.screenshot(path=str(OUT/'model-provisioning-fixture.png'))
+    assert not errors,errors

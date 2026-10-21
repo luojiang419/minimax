@@ -26,3 +26,4 @@ Source: "{#ProjectRoot}\third_party\vosr2\*"; DestDir: "{app}\third_party\vosr2"
 
 Source: "{#ProjectRoot}\app\h3_vsa.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\h3-vsa-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\assistant_settings.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

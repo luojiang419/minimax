@@ -1,12 +1,12 @@
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-# FastH3 VSA 加速集成
+# 工作台统一分支集成与 FastH3 VSA
 
-- 当前状态：实现及验收完成。新增 FastH3 VSA 四步方案、严格权重校验、切换方案自动安全重启、首页等待/重启/失败提示；真实 GPU 出片、速度对照及成片解码检查通过。
-- 下一步：本任务无必需未完成项。代码在独立工作树 `D:/data/codex/work/h3-vsa/minimax`；共享 `G:/app/minimax` 源码未合并，保留其他开发中的改动。后续应用发布仍须走既有构建和发布脚本。
-- 最近验证：组合回归 105 passed、684 subtests passed；排除 1 个既有过期 OOM 测试。国内源修改后 VSA+发布契约 29 passed，JS 6 passed，cargo check 通过。真实模型 SHA-256 与 50 层 gates 均通过，VSA 200 次内核调用、0 dense 回退、0 错误，成片完整解码成功。
-- Git：分支 `feat/h3-vsa`，起点 `619993b`；实现 `ec945a8`，国内源与提示修正 `53aed48`，验收记录随最后本地提交保存。2026-10-22 当日首次检查已将 `ec945a8` push 到明确的 origin 同名分支，之后按规则仅本地提交。
-- 限制：当前 FastH3 预览仅支持文生音视频；拒绝首尾帧、多参考、深度控制和额外 LoRA。未构建或发布应用升级包，正式版本保持 0.4.149。
+- 当前状态：所有本地分支已合入 `feat/workbench-unified`，无遗漏分支。8786 已运行统一源码，外部模型管理入口真实可见；H3 主模型/编码器/多 LoRA 与强度、队列配置快照、补齐/校验进度、助手总开关均已集成并验证。
+- 下一步：本次代码开发与验收完成。后续若发布新安装包，使用既有标准构建/发布流程；尚未发布新版本。共享 G 工作区保留原有改动，统一代码位于 `D:/data/codex/work/h3-vsa/minimax`。
+- 最近验证：综合 pytest 228 passed、725 subtests passed；最后 H3 路径边界修复后定向复测通过（详见 `.tmp/unified-final-boundary-tests.log`）。Rust 助手 13 passed、1 个显式联网测试 ignored；JS 6 passed；cargo check、完整依赖发布约束、Web 同步检查通过。真实 H3 外部主模型/编码器/LoRA 生成成功，音视频完整解码退出 0。
+- Git：当前统一分支 `feat/workbench-unified`，已合入 VSA、外部模型、助手总开关、完整安装器、源码快照和发布历史；最终代码/记录随本地提交保存。2026-10-22 当日首次同步已完成，本阶段按规则不再自动 push。
+- 限制：VSA 仅支持文生音视频，固定专用模型且不叠加自定义 LoRA；标准/Turbo 可使用外部 H3 LoRA。Krea2 工作流与入口已集成，未下载 Krea2 大型权重或声称其实际推理通过；完整安装器未做全新 Windows 全量实装。正式发布版本仍为 0.4.149，本阶段未构建/发布新安装包。
 
 ## 真实生成结果
 
@@ -46,3 +46,19 @@ RTX 4070 Ti SUPER 16GB，Torch 2.11.0+cu128，ComfyUI 0.33.4，Kitchen 0.2.39；
 初次恢复发现 KJ SageAttention 注册节点遗漏，已修复完整快照。模拟 0.20.0 缺插件环境真实启动，六类必需节点全部注册；第二次检查禁止联网仍通过。按规定发布脚本上传后，匿名完整回下载 SHA-256 校验通过，凭据 `.tmp/vsa-dependencies-verified.json` 的 public_manifest_matches/nodes_verified/backend_verified 均为 true。没有覆盖已发布版本或发布应用。
 
 既有排除项 `tests/test_h3_oom_retry.py::test_depth_generation_retries_same_job_with_smaller_chunks` 要求自动重试，但 HEAD 已明确遇 OOM 不自动降档或重试；本轮不改变该既有行为。
+
+## 统一集成阶段（2026-10-22）
+
+用户明确授权合并所有分支。盘点只有 5 个本地分支存在独立提交：assistant-master-toggle、complete-one-click-installer、krea2-external-models、release/workbench-0.4.148-modelscope、sync/source-20261021，现均已合入统一分支。保留当前 0.4.149 和较新的异步提交队列、源视频编辑行为，避免旧分支覆盖；新增旧分支有效功能仍需集成测试。共享 G 目录的用户未提交修改及运行数据保持原样，不混入凭据/运行配置。
+
+## 统一集成最终验收
+
+- 全部本地分支祖先检查通过，证据 `outputs/unified-validation-20261022/branch-integration.json`。较旧分支只带入有效新增功能：保留当前版本、异步提交队列和源视频编辑行为，未复活已移除的本地 Qwen 自动优化流程。
+- 已将外部模型设置前后端真正合入当前 Web/桌面唯一源码及静态副本。模型路径原位复用；H3 可分别替换主模型、Ref2VA、文本编码器、视频/音频 VAE、Turbo，额外多个 LoRA 可分别设置强度。未指定 H3 组件沿用默认，明确无效的外部路径报错；VSA 专用主模型不被普通模型配置覆盖。
+- H3 任务提交时保存外部模型配置快照，后续改设置不改变已排队任务。专用补齐状态随任务保存，中心弹窗显示下载/校验百分比与后端 MB 信息，结束/失败后清除补齐状态；修复旧 CSS 只在采样 ETA 存在时才显示百分比的问题。
+- 助手总开关已接入 Web 设置命令、原生命令和真实提交快照；实际关闭、刷新保持、恢复开启均通过。补齐源码加入安装入口与发布约束，完整安装器资源目录也包含当前 VSA 专用模型。
+- 公开风格 LoRA：`fal/MiniMax-H3-Realism-People-LoRA`，魔塔固定 revision `00d43365ffe58def49f6ba7ec9db8f1f49b01ee6`，文件 `h3-realism-people-t2v-i2v-r2v.safetensors`，131229656 字节，SHA-256 `acc529601d2da117fb81179e76c56e488a3beab1171659d305f04fa3655b787e`，触发词 `r34l1sm`，强度 1.0。
+- LoRA 安装在 `D:/data/codex/runtime/h3-external-loras/`，通过真实设置页识别并保存，再从 API 提交 5 秒、608×352、12 步、seed=20261022 的咖啡馆人像视频。任务 `6286cc59-09f3-4368-82b1-7e744d2070b4`，运行 339.620 秒；后端 104 项补丁实际加载，内嵌图确认外部主模型、编码器和 LoRA 虚拟路径均在采样链内。
+- 成片 `public-style-lora.mp4`：H.264/AAC，124 帧、5.167 秒；ffmpeg 完整解码成功，抽帧已检查。早期验证脚本在成功出片后用了错误的 CLIP 节点编号，已独立从真实图按加载器类型核验通过，无需重跑生成；这不是推理失败。
+- 验证结束恢复原 VSA 模式和默认组件，公开 LoRA 文件及识别路径保留，用户可在外部模型管理中添加；不让测试 LoRA 与 VSA 产生冲突。未改共享 G 服务设置。
+- 主要证据位于 `outputs/unified-validation-20261022/`：公开模型来源/哈希、保存的配置、任务、成片、ffprobe、真实工作流、`lora-verification.json`、`external-models-live.png`。补齐进度浏览器夹具截图 `outputs/shared-browser-workbench/model-provisioning-fixture.png`（明确为 UI 回归夹具，不冒充真实 23GB 下载）。

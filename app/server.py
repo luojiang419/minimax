@@ -214,7 +214,7 @@ def runtime_health() -> dict:
 @app.get("/api/prompt-optimizer/status")
 def prompt_optimizer_status() -> dict:
     try:
-        return {"enabled": bool(load_assistant_providers())}
+        return {"enabled": load_assistant_settings()["enabled"] and bool(load_assistant_providers())}
     except ValueError as exc:
         return {"enabled": False, "warning": str(exc)}
 

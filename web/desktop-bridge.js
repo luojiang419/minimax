@@ -74,9 +74,11 @@ async function invoke(name,args={}) {
     localStorage.setItem('minimax-browser-preferences',JSON.stringify(preferences));
     return settings();
   }
-  if (boot.canManage && (name.startsWith('set_') || ['get_upscale_settings','save_upscale_settings','get_external_models','scan_external_models','save_external_models',
+  if (name === 'get_assistant_settings') return request('/api/assistant-settings');
+  if (boot.canManage && (name.startsWith('set_') || ['get_assistant_settings','get_upscale_settings','save_upscale_settings','get_external_models','scan_external_models','save_external_models',
     'save_assistant_providers','fetch_assistant_models','chat_assistant_api','storage_paths'].includes(name))) {
     const result = await command(name,args);
+    if (name === 'set_assistant_enabled') return result;
     if (name.startsWith('set_')) {boot.settings=result;return settings();}
     if (name === 'save_assistant_providers') boot.providers=result;
     return result;

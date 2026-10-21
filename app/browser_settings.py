@@ -173,6 +173,15 @@ def assistant_request(command: str, args: dict, root: Path):
 
 
 def execute(command: str, args: dict, root: Path):
+    if command in {'get_assistant_settings', 'set_assistant_enabled'}:
+        from .assistant_settings import load_assistant_settings
+        from .external_models import atomic_json
+        path = root / 'config/assistant-settings.json'
+        if command == 'set_assistant_enabled':
+            if not isinstance(args.get('enabled'), bool):
+                raise ValueError('AI 助手开关必须为布尔值')
+            atomic_json(path, {'enabled': args['enabled']})
+        return load_assistant_settings(path)
     if command in SETTING_COMMANDS:
         field, argument, choices = SETTING_COMMANDS[command]
         value = args.get(argument)

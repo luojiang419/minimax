@@ -112,6 +112,8 @@ def identify(path: Path, family: str):
     elif 'video_patch_proj.weight' in keys and 'audio_patch_proj.weight' in keys:
         detected = 'h3'
     if detected:
+        if detected == 'h3' and 'to_gate_compress' in keys:
+            return []  # learned VSA 专用权重由对应加速方案严格管理。
         if detected != family:
             return []
         return ['ref_model' if family == 'h3' and 'ref2va' in name else 'model']
@@ -226,6 +228,8 @@ def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True):
         elif len(items) > 1:
             ambiguous.append(role)
     missing = [r for r in FAMILIES[family]['roles'] if r not in components and r not in {'turbo', 'style'}]
+    if family == 'h3':
+        missing = []  # H3 未覆盖的组件沿用默认，可单独替换编码器/VAE。
     configured = bool(settings.get('path') or settings.get('components'))
     detected = any(items for role, items in candidates.items() if role != 'lora')
     message = ('发现多个候选，请选择具体组件' if ambiguous else
@@ -250,18 +254,19 @@ def save_family(family: str, settings: dict, root: Path = ROOT):
         if role not in identify(path, family):
             raise ValueError('组件不兼容：' + path.name)
         data['components'][role] = str(path)
-    if family != 'h3':
-        for item in settings.get('loras', []):
-            path = Path(clean_path(item['path'])).expanduser().resolve()
-            strength = float(item.get('strength', 1))
-            if not math.isfinite(strength) or not -2 <= strength <= 2:
-                raise ValueError('LoRA 强度需为 -2～2')
-            if 'lora' not in identify(path, family):
-                raise ValueError('未识别为 LoRA：' + path.name)
-            data['loras'].append({'path': str(path), 'strength': strength})
+    for item in settings.get('loras', []):
+        path = Path(clean_path(item['path'])).expanduser().resolve()
+        strength = float(item.get('strength', 1))
+        if not math.isfinite(strength) or not -2 <= strength <= 2:
+            raise ValueError('LoRA 强度需为 -2～2')
+        if 'lora' not in identify(path, family):
+            raise ValueError('未识别为 LoRA：' + path.name)
+        data['loras'].append({'path': str(path), 'strength': strength})
     result = inspect_family(family, data, root)
     if result['ambiguous']:
         raise ValueError('存在多个模型候选，请先选择组件')
+    if family == 'h3' and data['path'] and not result['settings']['components']:
+        raise ValueError('H3 未发现可用模型组件，请检查路径；LoRA 请在 LoRA 地址中单独配置')
     data['components'] = result['settings']['components']
     from .process_lock import InterProcessLock
     with InterProcessLock(root / 'outputs/runtime/external-model-settings.lock', 30):
@@ -290,8 +295,13 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
     """图仅替换本模型家族的组件；H3 根据当前模式只校验实际用到的组件。"""
     settings = settings if settings is not None else load_settings(root)[family]
     configured = bool(settings.get('path') or settings.get('components'))
+    if family == 'h3' and settings.get('path') and not settings.get('components'):
+        raise ValueError('H3 未发现模型组件，请重新识别外部模型路径')
     if family == 'krea2' and not configured:
         raise ValueError('Krea2 未发现模型，请在设置 → 外部模型管理中指定本地权重')
+    vsa = family == 'h3' and any(n.get('class_type') == 'FastH3VSAPatch' for n in graph.values())
+    if vsa and settings.get('loras'):
+        raise ValueError('FastH3 VSA 四步不支持自定义 LoRA，请切换标准或 Turbo 方案')
     for node in list(graph.values()):
         inputs = node.get('inputs', {})
         for field, role in [('unet_name', 'model'), ('clip_name', 'clip'), ('vae_name', 'vae'), ('lora_name', 'turbo')]:
@@ -299,6 +309,8 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
                 continue
             original = inputs[field].lower()
             if family == 'h3':
+                if vsa and field in {'unet_name', 'lora_name'}:
+                    continue  # VSA 固定匹配的专用蒸馏主模型。
                 if field == 'unet_name' and 'ref2va' in original:
                     role = 'ref_model'
                 if field == 'vae_name' and 'audio' in original:
@@ -310,6 +322,8 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
             if not configured:
                 continue
             path = settings['components'].get(role)
+            if family == 'h3' and not path:
+                continue  # H3 允许仅覆盖一个组件，其余继续使用工作台默认值。
             if role == 'turbo' and not path:
                 continue  # 未指定外部 Turbo 时沿用已有加速配置，不下载替代权重。
             if not path or not Path(path).is_file():
@@ -323,6 +337,23 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
                     inputs.pop('weight_dtype', None)
             if field == 'clip_name':
                 node['class_type'] = 'CLIPLoaderGGUF' if path.lower().endswith('.gguf') else 'CLIPLoader'
+    if family == 'h3' and settings.get('loras'):
+        bases = [key for key, node in graph.items() if node.get('class_type') in {'UNETLoader', 'UnetLoaderGGUF'}]
+        for base in bases:
+            link = [base, 0]
+            additions = {}
+            for index, item in enumerate(settings['loras']):
+                if not Path(item['path']).is_file():
+                    raise ValueError('H3 LoRA 文件已丢失：' + item['path'])
+                key = f'external_lora_{base}_{index}'
+                additions[key] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {
+                    'model': link, 'lora_name': alias_path('loras', item['path'], root), 'strength_model': item['strength']}}
+                link = [key, 0]
+            for node in graph.values():
+                for field, value in node.get('inputs', {}).items():
+                    if value == [base, 0]:
+                        node['inputs'][field] = link
+            graph.update(additions)
     if family != 'h3' and settings.get('loras'):
         model_link = ['1', 0]
         for index, item in enumerate(settings['loras']):

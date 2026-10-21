@@ -94,3 +94,7 @@ android-app/local.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Per-machine external weights and auxiliary installer locks
+config/external-models.json
+runtime/clone-aux-install.lock

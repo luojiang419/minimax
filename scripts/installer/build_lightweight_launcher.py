@@ -154,6 +154,9 @@ def full_catalog(manifest: dict, source: Path):
         spec = {"size": extra[prefix + "_SIZE"], "sha256": extra[prefix + "_SHA256"]}
         add(f"vendor/ComfyUI/models/{folder}/{name}", "h3", spec,
             [f"https://hf-mirror.com/{repo}/resolve/{extra[prefix + '_REVISION']}/{name}"])
+    if (source / 'scripts/h3-vsa-models.json').is_file():
+        vsa = read('scripts/h3-vsa-models.json')
+        add('vendor/ComfyUI/models/diffusion_models/' + vsa['filename'], 'h3', vsa)
     control = constants("app/clone_control_runtime.py")
     add("vendor/ComfyUI/models/controlnet/" + control["MODEL_NAME"], "clone",
         {"size": control["MODEL_SIZE"], "sha256": control["MODEL_SHA256"]},

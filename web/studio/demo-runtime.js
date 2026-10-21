@@ -775,6 +775,7 @@ function setPreview(title, message, progress = 0, options = {}) {
   runtime.previewEtaJob = loading ? options.job || null : null;
   globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);
   qs('.preview-copy').classList.toggle('has-generation-eta', !qs('.generation-eta').hidden);
+  qs('.preview-copy').classList.toggle('has-model-preparation', Boolean(loading && options.job?.model_preparation));
   globalThis.GenerationEta.renderPipeline(qs('.preview-generation-stages'), options.job);
   preview.classList.toggle("is-loading", loading);
   preview.classList.toggle("is-cloud", Boolean(options.job?.cloud));
@@ -796,7 +797,8 @@ function setPreview(title, message, progress = 0, options = {}) {
   tip.textContent = loading ? options.tip || currentH3Tip(`${title}${message || ""}`) : "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
   const timing = runtime.previewEtaJob?.sampling_timing;
-  qs('.preview-sampling-label').textContent = timing?.stage === 'sample'
+  const preparation = options.job?.model_preparation;
+  qs('.preview-sampling-label').textContent = preparation && loading ? `${preparation.phase === 'verify' ? '校验' : '补齐'} ${Math.round(preparation.percent)}%` : timing?.stage === 'sample'
     ? `${Math.round(progress)}%`
     : timing?.stage === 'decode' || timing?.stage === 'save' ? '处理中' : '';
   if (timing && loading) {
@@ -1017,6 +1019,7 @@ async function assistantImages(mode, source = assetPicker) {
 
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
+  if (assistantSettings.enabled === false) return [];
   return savedProviders().filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
@@ -1033,9 +1036,8 @@ function compileFingerprint() {
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
-    assistants:enabledPromptProviders(),
-    assistantEnabled:assistantSettings.enabled
-      .map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
+    assistantEnabled:assistantSettings.enabled,
+    assistants:enabledPromptProviders().map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
 function updateCompiledState() {
   if (!assetPicker) return;
@@ -1050,6 +1052,7 @@ function snapshotVideoDraft() {
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
+    assistantEnabled:assistantSettings.enabled,
     cached:compileState.optimized && compileState.fingerprint === compileFingerprint()
       ? {prompt:qs('.compiled-prompt').value, plan:compileState.plan} : null,
   };
@@ -1062,6 +1065,7 @@ async function compileVideoSnapshot(draft) {
     validateReferences(brief, mode, references, frames);
     return {prompt:brief, plan:{}, optimized:false, warning};
   };
+  if (draft.assistantEnabled === false) return original('AI 助手已关闭，直接使用原始提示词');
   if (!providers.length) return original('未启用 AI 助手，直接使用原始提示词');
   try {
     if (draft.cached?.prompt) return {...draft.cached, prompt:validateH3Prompt(draft.cached.prompt, mode, Number(duration), references, frames), optimized:true};
@@ -1230,6 +1234,8 @@ async function submitGeneration() {
   if (runtime.submitting) return;
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
+  await assistantSettings.ready;
+  if (assistantSettings.error) return setPreview('读取设置失败', assistantSettings.error);
   const draft = snapshotVideoDraft();
   if (!draft.brief.trim() && !assetManifest(draft.mode, draft.references, draft.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (draft.seed && (!/^-?\d+$/.test(draft.seed) || BigInt(draft.seed) > 9223372036854775807n)) return setPreview('无法提交', 'Seed 请输入不大于 9223372036854775807 的整数，留空或负数为随机');
@@ -1596,9 +1602,9 @@ function showTaskInPreview(job) {
     const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
     const loading = job.cloud ? !['failed','error','canceled'].includes(job.status) && cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
-      job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
+      job.model_preparation ? (job.model_preparation.phase === 'verify' ? '正在校验生成模型' : '正在补齐生成模型') : job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
       job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
-      job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
+      job.model_preparation ? job.model_preparation.percent : job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
       { loading, jobId: job.id, job }
     );
   }

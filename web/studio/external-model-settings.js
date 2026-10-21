@@ -97,14 +97,15 @@ export function bindExternalModelSettings(root, invoke) {
     button(tools,'目录',()=>pick('directory'));button(tools,'文件',()=>pick('file'));button(tools,'识别',scan);
     source.append(input,tools,el('small','递归查找子文件夹 · 直接复用原文件'));
     let loraInput=null,loraRows=null;
-    if(data.family!=='h3') {
+    {
       loraInput=el('input');loraInput.type='text';loraInput.placeholder='LoRA 目录或文件（可选）';
       loraInput.setAttribute('aria-label',`${data.name} LoRA 地址`);
       loraCell.append(loraInput);const loraTools=el('div',null,'external-path-tools');loraCell.append(loraTools);
       button(loraTools,'目录',()=>pick('directory',loraInput));button(loraTools,'文件',()=>pick('file',loraInput));button(loraTools,'识别',scan);
       loraRows=el('div');loraCell.append(loraRows);
       button(loraCell,'＋ 添加 LoRA',()=>{loraList.push({path:loraChoices[0]?.path || '',strength:1});renderLoras();});
-    } else loraCell.append(el('small','沿用 H3 加速与视频设置'));
+    }
+    if(data.family==='h3') loraCell.append(el('small','未指定组件沿用默认；VSA 固定专用主模型且不支持自定义 LoRA'));
     button(actionCell,'保存',async()=>{
       // 保存前重新识别，路径手动修改后不会沿用旧组件。
       const detected=await invoke('scan_external_models',{family:data.family,settings:values()});render(detected);

@@ -1334,14 +1334,14 @@
     #minimax-plan .preview-generation-stages .done { color:color-mix(in srgb,var(--mm-green) 60%,var(--mm-muted)); }
     #minimax-plan .preview-generation-stages .is-active { color:var(--mm-green); font-weight:500; }
     #minimax-plan .preview-sampling-label { display:none; color:var(--mm-green); font-size:26px; font-variant-numeric:tabular-nums; line-height:1.1; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:min(360px,90%); padding:14px 16px; text-align:center; background:color-mix(in srgb,var(--mm-surface) 94%,transparent); border:1px solid var(--mm-line); border-radius:6px; box-shadow:0 8px 28px #0005; backdrop-filter:blur(8px); }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-spinner { display:none; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-progress { display:block; width:100%; order:3; margin:7px 0; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-sampling-label { display:block; order:0; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:min(360px,90%); padding:14px 16px; text-align:center; background:color-mix(in srgb,var(--mm-surface) 94%,transparent); border:1px solid var(--mm-line); border-radius:6px; box-shadow:0 8px 28px #0005; backdrop-filter:blur(8px); }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .preview-spinner { display:none; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .preview-progress { display:block; width:100%; order:3; margin:7px 0; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .preview-sampling-label { display:block; order:0; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-title { display:none; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .generation-eta { order:2; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-message { display:none; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .generation-eta-meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; order:4; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .generation-eta-meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; order:4; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-tip { display:none; }
     #minimax-plan .preview-progress i {
       display: block;

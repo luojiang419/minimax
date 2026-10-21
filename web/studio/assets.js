@@ -234,6 +234,7 @@ export class AssetPicker {
     }
   }
   async restoreWork(work) {
+    const apiBase = typeof this.api === 'function' ? await this.api() : this.api;
     const mode = work.mode === 'references' ? 'references' : 'keyframes';
     const paths = mode === 'references'
       ? [...(work.reference_images || []).map(path => ({path, video:false})), ...(work.reference_videos || []).map(path => ({path, video:true})), ...(work.reference_audios || []).map(path => ({path, video:false, audio:true}))]
@@ -241,8 +242,12 @@ export class AssetPicker {
     // 顺序下载限制解码和网络占用；缺失时保留整个当前创作，避免悄悄错用素材。
     const restored = [];
     for (const entry of paths) {
-      const url = `${this.api}/api/reference-input/${entry.path.split('/').map(encodeURIComponent).join('/')}`;
-      const response = await fetch(url, {signal:AbortSignal.timeout(15000)});
+      const url = `${apiBase}/api/reference-input/${entry.path.split('/').map(encodeURIComponent).join('/')}`;
+      let response;
+      try { response = await fetch(url, {signal:AbortSignal.timeout(15000)}); }
+      catch (cause) {
+        throw new Error('无法连接历史参考素材服务，请检查服务连接后重试。当前创作已保留。', {cause});
+      }
       if (!response.ok) throw new Error(`参考素材不可用：${entry.path} (${response.status})，当前创作已保留`);
       const blob = await response.blob();
       restored.push({...entry, file:new File([blob], entry.path.split('/').pop(), {type:blob.type})});

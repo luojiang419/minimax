@@ -29,9 +29,10 @@ export function rebaseServiceUrl(value, previous, current) {
 }
 
 export function rebaseServiceMedia(root, previous, current) {
-  for (const element of root.querySelectorAll('img[src],video[src],audio[src],source[src],a[href]')) {
-    const attribute=element.tagName === 'A' ? 'href' : 'src';
-    const value=element.getAttribute(attribute), updated=rebaseServiceUrl(value,previous,current);
-    if (updated !== value) element.setAttribute(attribute,updated);
+  for (const element of root.querySelectorAll('img,video,audio,source,a,[data-src]')) {
+    for (const attribute of ['src','href','poster','data-src']) {
+      const value=element.getAttribute(attribute), updated=rebaseServiceUrl(value,previous,current);
+      if (updated !== value) element.setAttribute(attribute,updated);
+    }
   }
 }

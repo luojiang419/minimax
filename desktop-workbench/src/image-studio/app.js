@@ -2,7 +2,7 @@ import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
 import {installReferenceDrop} from './reference-drop.mjs';
-import {requestApiEndpoint,requestGenerationService} from '../generation-service.js';
+import {fetchApiResource,requestGenerationService} from '../generation-service.js';
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
 import {ImageConnection} from './browser-connection.js';
@@ -31,11 +31,18 @@ const initialApi = new URLSearchParams(location.search).get('apiBase');
 if(embedded&&normalizeApiBase(initialApi))API=normalizeApiBase(initialApi);
 const imageConnection = new ImageConnection({base:()=>API,connected:()=>Promise.all([refresh(),checkBackend()])});
 function notice(text, persistent=false) { $('notice').textContent=text; $('notice').hidden=false; clearTimeout(noticeTimer); if(!persistent) noticeTimer=setTimeout(()=>$('notice').hidden=true,6000); }
-async function api(path, options={}) {
-  const endpoint=await requestApiEndpoint(API,useWorkbenchServiceCheck);
-  API=normalizeApiBase(endpoint.apiBase)||API;
+function applyApiEndpoint(endpoint) {
+  const base=normalizeApiBase(endpoint.apiBase);
   endpointMode=endpoint.endpointMode||endpointMode;
-  const response = await fetch(API + path, options);
+  if(!base||base===API)return false;
+  const previous=API;API=base;
+  for(const image of [...state.images,...state.jobs.flatMap(job=>job.images||[]),...(state.selected?[state.selected]:[])])image.url=rebaseServiceUrl(image.url,previous,base);
+  for(const ref of state.references)ref.url=rebaseServiceUrl(ref.url,previous,base);
+  rebaseServiceMedia(document,previous,base);
+  return true;
+}
+async function api(path, options={}) {
+  const response = await fetchApiResource(API,path,options,useWorkbenchServiceCheck,applyApiEndpoint);
   const data = await response.json().catch(()=>({}));
   if(!response.ok) {
     if(response.status===401) imageConnection.required();
@@ -316,7 +323,7 @@ const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const previous=data.apiBase;
   data.apiBase=submissionBase(data,service);
   data.payload.image=(data.payload.image||[]).map(url=>rebaseServiceUrl(url,previous,data.apiBase));
-  API=data.apiBase;
+  applyApiEndpoint({...service,apiBase:data.apiBase});
   context.check();
   await context.submitting();
   return uploadJson(service.apiBase+'/api/image-studio/jobs',{
@@ -412,7 +419,10 @@ async function restoreSelectedImage(){
   try{
     const job=image.job_id ? await api(`/api/image-studio/jobs/${encodeURIComponent(image.job_id)}`) : {};
     const references=await Promise.all((job.references||[]).map(async(ref,index)=>{
-      const response=await fetch(new URL(ref.url,API));
+      const url=new URL(ref.url,API);
+      const response=url.origin===API
+        ? await fetchApiResource(API,url.pathname+url.search,{},useWorkbenchServiceCheck,applyApiEndpoint)
+        : await fetch(url);
       if(!response.ok)throw new Error(`原参考图 ${index+1} 读取失败，请重新添加`);
       return {name:ref.name||`参考图 ${index+1}.png`,url:await dataUrl(await response.blob())};
     }));
@@ -448,12 +458,7 @@ window.addEventListener('message',event=>{
   if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;
   useWorkbenchServiceCheck=event.data.serviceCheck===true;
   endpointMode=event.data.endpointMode || endpointMode;
-  const base=normalizeApiBase(event.data.apiBase);
-  if(base&&base!==API){
-    const previous=API;API=base;
-    for(const image of [...state.images,...state.jobs.flatMap(job=>job.images||[]),...(state.selected?[state.selected]:[])])image.url=rebaseServiceUrl(image.url,previous,base);
-    for(const ref of state.references)ref.url=rebaseServiceUrl(ref.url,previous,base);
-    rebaseServiceMedia(document,previous,base);
+  if(applyApiEndpoint(event.data)){
     refresh().catch(()=>{state.connectionFailed=true;});checkBackend();
   }
 });

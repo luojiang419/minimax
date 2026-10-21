@@ -1,12 +1,18 @@
 """端口发现、已打开功能页重连与三种生成提交；不调用 GPU。"""
+import io
 import json
 import threading
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import pytest
+from PIL import Image
 
 from tests.test_cloud_h3_browser import BRIDGE, ROOT, Handler, sync_playwright
+
+image_buffer=io.BytesIO()
+Image.new('RGB',(32,32),'#76b799').save(image_buffer,format='PNG')
+IMAGE=image_buffer.getvalue()
 
 FIRST = 'http://127.0.0.1:47231'
 SECOND = 'http://127.0.0.1:47232'
@@ -151,7 +157,7 @@ def test_reads_recover_after_port_change_but_mutations_are_never_replayed():
             requests,submissions,attempts=[],[],[]
             def route_api(route):
                 url=route.request.url
-                if url.endswith('/api/endpoint-read') or url.endswith('/api/endpoint-mutation'):
+                if url.endswith(('/api/endpoint-read','/api/endpoint-mutation')):
                     attempts.append((route.request.method,url))
                     if url.startswith(FIRST) or route.request.method=='POST':
                         route.abort('connectionrefused')
@@ -168,6 +174,63 @@ def test_reads_recover_after_port_change_but_mutations_are_never_replayed():
             assert page.evaluate("window.__endpointTools.api('/api/endpoint-mutation',{method:'POST'}).then(()=>false,()=>true)")
             assert attempts[-1]==('POST',SECOND+'/api/endpoint-mutation')
             assert sum(method=='POST' for method,_ in attempts)==1
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_all_open_pages_media_and_clone_upload_follow_new_port():
+    server=ThreadingHTTPServer(('127.0.0.1',0),EndpointHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel='msedge',headless=True)
+            page=browser.new_page(viewport={'width':1440,'height':1000})
+            requests,submissions,errors=[],[],[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.route('**/api/**',lambda route:api_fixture(route,requests,submissions))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('.dock [data-target="workbench"]').click()
+            page.locator('.reference-editor').fill('端口自动联动视频草稿')
+            page.locator('.dock [data-target="image"]').click()
+            image=page.frame_locator('.image-studio-frame')
+            image.locator('#prompt-editor').fill('端口自动联动图片草稿')
+            page.locator('.dock [data-target="clone"]').click()
+            clone=page.frame_locator('.clone-center-frame')
+            clone.locator('#supplement-editor').fill('端口自动联动克隆草稿')
+            frames=[page.locator(selector).element_handle().content_frame()
+                    for selector in ('.image-studio-frame','.clone-center-frame')]
+            frame_sources=[page.locator(selector).get_attribute('src')
+                           for selector in ('.image-studio-frame','.clone-center-frame')]
+            for surface in [page,*frames]:
+                surface.evaluate('''base=>{
+                  const box=document.createElement('div');box.id='endpoint-media';box.hidden=true;
+                  box.innerHTML=`<img data-src="${base}/api/lazy-thumbnail"><video poster="${base}/api/poster"></video><a href="${base}/api/download"></a>`;
+                  (document.querySelector('#minimax-plan')||document.body).append(box);
+                }''',FIRST)
+            page.evaluate('window.__apiBase='+json.dumps(SECOND))
+            page.evaluate("window.dispatchEvent(new Event('workbench-service-changed'))")
+            for surface in [page,*frames]:
+                surface.wait_for_function('''base=>{
+                  const box=document.querySelector('#endpoint-media');
+                  return box.querySelector('img').dataset.src===base+'/api/lazy-thumbnail'
+                    &&box.querySelector('video').poster===base+'/api/poster'
+                    &&box.querySelector('a').href===base+'/api/download';
+                }''',arg=SECOND)
+            # 再换一次端口，不广播，上传动作本身也必须重新发现地址。
+            page.evaluate('window.__apiBase='+json.dumps(FIRST))
+            with page.expect_response(FIRST+'/api/clone/assets'):
+                clone.locator('#backgroundImageFile').set_input_files(
+                    {'name':'background.png','mimeType':'image/png','buffer':IMAGE})
+            page.locator('.dock [data-target="image"]').click()
+            assert image.locator('#prompt').input_value()=='端口自动联动图片草稿'
+            page.locator('.dock [data-target="workbench"]').click()
+            assert page.locator('.work-prompt').input_value()=='端口自动联动视频草稿'
+            assert clone.locator('#supplement').input_value()=='端口自动联动克隆草稿'
+            assert frame_sources==[page.locator(selector).get_attribute('src')
+                                   for selector in ('.image-studio-frame','.clone-center-frame')]
+            assert all(not url.endswith('/generate-upload') for url,_ in submissions)
+            assert not errors,errors
             browser.close()
     finally:
         server.shutdown()

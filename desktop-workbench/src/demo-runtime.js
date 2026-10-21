@@ -440,7 +440,7 @@ window.addEventListener('message', async event => {
   if (!frame) return;
   if (event.data?.type === 'service-endpoint-check') {
     try {
-      await ensureLocalEndpoint();
+      await ensureLocalEndpoint(event.data.force === true);
       event.source.postMessage({type:'service-endpoint-result',nonce:event.data.nonce,apiBase:API,endpointMode:isNode()?'node':'local'},event.origin);
     } catch (error) {
       event.source.postMessage({type:'service-endpoint-result',nonce:event.data.nonce,error:String(error)},event.origin);
@@ -968,7 +968,10 @@ function updateSpecs() {
 
 let assetPicker;
 function installAssetPicker() {
-  assetPicker = new AssetPicker(root, API, mode => {
+  assetPicker = new AssetPicker(root, async () => {
+    await ensureLocalEndpoint(true);
+    return API;
+  }, mode => {
     runtime.mode = mode;
   }, updateCompiledState);
 }
@@ -1872,9 +1875,28 @@ async function toggleActivePlayback() {
   if (media === runtime.playerMedia) updatePlayerState();
 }
 
+let historyEditService = null;
+async function prepareHistoryEditService() {
+  if (window.MinimaxBrowser || isNode()) return;
+  try {
+    const service = await invoke('service_status');
+    syncLocalEndpoint(service);
+    if (service?.running) return;
+    qs('.workbench-subtitle').textContent = '正在准备历史编辑所需的本地服务…';
+    // 仅启动 Web API，ComfyUI 仍在用户提交生成后按需启动。
+    historyEditService ||= invoke('start_aux_service').finally(() => { historyEditService = null; });
+    const result = await historyEditService;
+    runtime.serviceStatus = result.status;
+    syncLocalEndpoint(result.status);
+  } catch (cause) {
+    throw new Error('历史编辑所需的本地服务无法启动，请在概览页检查服务状态后重试。当前创作已保留。', {cause});
+  }
+}
+
 async function editWork(work) {
   if (!work) return;
   if (isImageWork(work)) {
+    await prepareHistoryEditService();
     if (!await generationServiceAvailable()) return;
     runtime.imageEditId = work.id;
     runtime.imageEditSent = null;
@@ -1910,7 +1932,16 @@ async function editWork(work) {
     qs('.workbench-subtitle').textContent = '云端任务参数已载入；参考素材需重新选择';
     return;
   }
-  await loadConfig();
+  const hasReferences = work.first_frame || work.last_frame ||
+    ['reference_images', 'reference_videos', 'reference_audios'].some(key => work[key]?.length);
+  if (!isCloud() || hasReferences) await prepareHistoryEditService();
+  try { await loadConfig(); }
+  catch (cause) {
+    throw new Error(isNode()
+      ? '无法读取算力节点的历史编辑配置，请检查节点连接后重试。当前创作已保留。'
+      : '无法读取历史编辑配置，请在概览页检查本地服务后重试。当前创作已保留。', {cause});
+  }
+  // 地址可能已因服务重启或模式切换改变，不能使用素材选择器初始化时的旧值。
   await assetPicker.restoreWork(work);
   qs(".work-prompt").value = work.user_brief || work.prompt || "";
   qs('.compiled-prompt').value = work.user_brief ? work.prompt || '' : '';
@@ -1924,6 +1955,9 @@ async function editWork(work) {
   updateCompiledState();
   showPage("workbench");
   updateSpecs();
+  runtime.draftRestored = true;
+  saveDraft();
+  qs('.workbench-subtitle').textContent = '已恢复历史任务的提示词、参考素材和参数，可继续编辑';
 }
 
 async function editSelectedWork() {
@@ -3430,6 +3464,7 @@ async function addImageVideoReferences(ids) {
   const unique=[...new Set(ids)];
   const checkCapacity=()=>{if(assetPicker.references.filter(item=>!item.video&&!item.audio).length+unique.length>9)throw new Error('视频参考图片最多 9 张，请减少选择或移除已有参考图');};
   checkCapacity();
+  await ensureLocalEndpoint(true);
   const files=await Promise.all(unique.map(async id=>{
     const response=await fetch(`${API}/api/image-studio/images/${id}/file`);
     if(!response.ok)throw new Error('来源图片不可用，未添加本批图片');

@@ -4,7 +4,7 @@ import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-uplo
 import {cloudErrorText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
-import { requestApiEndpoint, requestGenerationService } from '../generation-service.js';
+import { requestApiEndpoint, fetchApiResource, requestGenerationService } from '../generation-service.js';
 import { normalizeApiBase, submissionBase, rebaseServiceMedia } from '../service-endpoint.js';
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences, enhanceReferenceInput } from './references.js';
@@ -112,11 +112,7 @@ window.addEventListener('message', event => {
       state.assistantRevision = data.assistantRevision;
       state.compiledMaterialDraft = null;
     }
-    const base = normalizeApiBase(data.apiBase);
-    const addressChanged = base && base !== API;
-    if (addressChanged) rebaseServiceMedia(document,API,base);
-    if (base) API = base;
-    endpointMode = data.endpointMode || endpointMode;
+    const addressChanged = applyApiEndpoint(data);
     generationEngine = data.engine;
     cloudReferenceType = data.referenceType === 'depth' ? 'depth' : 'source';
     // 引擎状态不改变当前创作目标，避免异步消息把人物替换切成原片参考。
@@ -197,10 +193,15 @@ function requestCloneCompareExport(job, variant = 'upscaled') {
     window.parent.postMessage({type:'clone-export-compare', nonce, taskId:job.id, cloud:Boolean(job.cloud), variant}, '*');
   });
 }
-const api = async (path, options = {}) => {
-  const endpoint = await requestApiEndpoint(API, useWorkbenchServiceCheck);
-  API = normalizeApiBase(endpoint.apiBase) || API;
+function applyApiEndpoint(endpoint) {
+  const base = normalizeApiBase(endpoint.apiBase);
   endpointMode = endpoint.endpointMode || endpointMode;
+  if (!base || base === API) return false;
+  rebaseServiceMedia(document,API,base);
+  API = base;
+  return true;
+}
+const api = async (path, options = {}) => {
   if (nativeMaterials && isCloudEngine()) {
     if (path.startsWith('/tasks?')) return {items:[],paused:false};
     const id = path.match(/^\/assets\/([^/]+)$/)?.[1];
@@ -220,10 +221,10 @@ const api = async (path, options = {}) => {
       window.parent.postMessage({type:'clone-material-prompt',nonce,request:JSON.parse(options.body)},'*');
     });
   }
-  const r = await fetch(API + "/api/clone" + path, {
+  const r = await fetchApiResource(API, "/api/clone" + path, {
     cache: "no-store",
     ...options,
-  });
+  }, useWorkbenchServiceCheck, applyApiEndpoint);
   const data = await r.json();
   if (!r.ok) throw Error(cloudErrorText(data.detail || "服务请求失败"));
   return data;
@@ -236,6 +237,7 @@ const post = (path, data) =>
   });
 async function upload(file, kind, options = {}) {
   if (nativeMaterials && isCloudEngine()) return saveNativeMaterial(file, kind);
+  applyApiEndpoint(await requestApiEndpoint(API, useWorkbenchServiceCheck, true));
   const body = new FormData();
   body.append('file', file);
   body.append('kind', kind);
@@ -1989,7 +1991,7 @@ async function prepareMaterialSnapshot(data,context){
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
   const base=service.apiBase,request=structuredClone(data.request);
   data.apiBase=submissionBase(data,service);
-  API=data.apiBase;
+  applyApiEndpoint({...service,apiBase:data.apiBase});
   if(data.sourceFile){
     if(data.native)request.source_id=(await saveNativeMaterial(data.sourceFile,'video')).id;
     else if(data.browserClip){
@@ -2096,7 +2098,7 @@ $("generate").onclick = async () => {
     const service = nativeMaterials && isCloudEngine()
       ? {allowed:true,apiBase:API} : await requestGenerationService(API, useWorkbenchServiceCheck);
     if (!service.allowed) return;
-    API = service.apiBase;
+    applyApiEndpoint(service);
     if (materialInput) p.prepare_prompt = true;
     let task;
     if (engine === 'local') task = await post(materialInput ? '/tasks/generate-prepared' : '/tasks/generate', p);

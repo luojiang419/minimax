@@ -1,5 +1,5 @@
 // 内嵌页面由工作台检查服务；独立 Web 页面直接检查当前 API。
-export async function requestApiEndpoint(apiBase, useWorkbenchBridge = false) {
+export async function requestApiEndpoint(apiBase, useWorkbenchBridge = false, force = false) {
   if (!useWorkbenchBridge || window.parent === window) return {apiBase};
   return new Promise((resolve,reject) => {
     const nonce=crypto.randomUUID();
@@ -7,8 +7,24 @@ export async function requestApiEndpoint(apiBase, useWorkbenchBridge = false) {
     const receive=event=>{if(event.source===window.parent&&event.data?.type==='service-endpoint-result'&&event.data.nonce===nonce)finish(event.data);};
     const timer=setTimeout(()=>finish({error:'无法读取服务地址，请检查工作台连接'}),10000);
     window.addEventListener('message',receive);
-    window.parent.postMessage({type:'service-endpoint-check',nonce},'*');
+    window.parent.postMessage({type:'service-endpoint-check',nonce,force},'*');
   });
+}
+
+// 功能页在每次请求前发现地址；仅本地只读请求允许换端口后重试一次。
+export async function fetchApiResource(apiBase, path, options = {}, useWorkbenchBridge = false, applyEndpoint = () => {}) {
+  const endpoint = await requestApiEndpoint(apiBase, useWorkbenchBridge, !['GET','HEAD'].includes(options.method || 'GET'));
+  applyEndpoint(endpoint);
+  const base = endpoint.apiBase;
+  try { return await fetch(base + path, options); }
+  catch (error) {
+    if (!useWorkbenchBridge || endpoint.endpointMode !== 'local' ||
+        !['GET','HEAD'].includes(options.method || 'GET') || options.signal?.aborted) throw error;
+    const next = await requestApiEndpoint(base, true, true);
+    if (next.endpointMode !== 'local' || next.apiBase === base) throw error;
+    applyEndpoint(next);
+    return fetch(next.apiBase + path, options);
+  }
 }
 
 export async function requestGenerationService(apiBase, useWorkbenchBridge = false) {

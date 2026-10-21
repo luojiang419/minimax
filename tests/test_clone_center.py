@@ -850,17 +850,16 @@ class CloneContractTests(unittest.TestCase):
                 self.manager.submit("generate", p)
         submit.assert_not_called()
 
-    def test_long_depth_clone_uses_same_aspect_safe_resolution_on_16gb_gpu(self):
+    def test_long_depth_clone_keeps_selected_resolution_on_16gb_gpu(self):
         p = copy.deepcopy(self.payload)
         p["resolution"] = "0.3MP 3:4 - 480x640"
         self.manager.tasks[self.depth]["result"]["duration"] = 8.916666666666666
         with patch("app.clone_center._gpu_memory_total_gb", return_value=16.0):
             self.manager.validate_generation(p)
-        self.assertEqual(p["requested_resolution"], "0.3MP 3:4 - 480x640")
-        self.assertEqual(p["resolution"], "0.2MP 3:4 - 384x512")
-        self.assertIn("保留原始时长", p["resolution_adjustment"])
+        self.assertEqual(p["resolution"], "0.3MP 3:4 - 480x640")
+        self.assertNotIn("resolution_adjustment", p)
 
-    def test_long_direct_source_clone_uses_low_vram_resolution(self):
+    def test_long_direct_source_clone_keeps_selected_resolution(self):
         source_id = "d" * 32
         self.manager.folder(source_id).mkdir()
         (self.manager.folder(source_id) / "asset.json").write_text(json.dumps({
@@ -875,9 +874,8 @@ class CloneContractTests(unittest.TestCase):
         request.pop("depth_id")
         with patch("app.clone_center._gpu_memory_total_gb", return_value=16.0):
             self.manager.validate_generation(request)
-        self.assertEqual(request["requested_resolution"], "0.4MP 4:3 - 768x576")
-        self.assertEqual(request["resolution"], "0.2MP 4:3 - 512x384")
-        self.assertIn("13.7 秒复刻", request["resolution_adjustment"])
+        self.assertEqual(request["resolution"], "0.4MP 4:3 - 768x576")
+        self.assertNotIn("resolution_adjustment", request)
 
     def test_source_aspect_matches_named_h3_ratio_without_exact_pixel_match(self):
         cases = [
@@ -898,7 +896,7 @@ class CloneContractTests(unittest.TestCase):
         )
         self.assertEqual(selected, "0.5MP 9:16 - 544x960")
 
-    def test_generation_corrects_wrong_aspect_and_keeps_low_vram_fallback_in_ratio(self):
+    def test_generation_corrects_wrong_aspect_without_vram_downgrade(self):
         source_id = "f" * 32
         self.manager.folder(source_id).mkdir()
         (self.manager.folder(source_id) / "asset.json").write_text(
@@ -914,7 +912,7 @@ class CloneContractTests(unittest.TestCase):
         self.assertIn("9:16", p["resolution_adjustment"])
         self.assertEqual(
             _compatible_clone_resolution("0.4MP 16:9 - 864x480", 7, 16.0),
-            "0.2MP 16:9 - 608x352",
+            "0.4MP 16:9 - 864x480",
         )
 
     def test_verified_six_second_depth_profiles_keep_requested_resolution(self):
@@ -925,7 +923,7 @@ class CloneContractTests(unittest.TestCase):
         ):
             with self.subTest(label=label):
                 self.assertEqual(_compatible_clone_resolution(label, 6.04, 16.0), label)
-                self.assertNotEqual(_compatible_clone_resolution(label, 7, 16.0), label)
+                self.assertEqual(_compatible_clone_resolution(label, 7, 16.0), label)
 
     def test_probe_uses_display_orientation_for_rotated_video(self):
         ffprobe_output = {"streams": [{"width": 1920, "height": 1080,

@@ -174,7 +174,7 @@ def walk_weights(value: str, warnings: list):
     if selected.is_file():
         # ComfyUI 的单文件选择同时查找同一 models 根下的编码器/VAE。
         for parent in selected.parents:
-            if parent.name.lower() == 'models':
+            if parent.name.lower() in {'model', 'models'}:
                 directory = parent
                 break
     found = []
@@ -192,13 +192,13 @@ def walk_weights(value: str, warnings: list):
     return found
 
 
-def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True):
+def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True, directory_files=None):
     if family not in FAMILIES:
         raise ValueError('不支持的模型类型')
     settings = settings or load_settings(root)[family]
     warnings, candidates = [], {role: [] for role in FAMILIES[family]['roles']}
     candidates['lora'] = []
-    paths = walk_weights(clean_path(settings.get('path', '')), warnings) if scan else []
+    paths = list(directory_files) if directory_files is not None else walk_weights(clean_path(settings.get('path', '')), warnings) if scan else []
     lora_paths = walk_weights(clean_path(settings.get('lora_path', '')), warnings) if scan else []
     paths = sorted(set(paths + lora_paths + [Path(p) for p in settings.get('components', {}).values() if p]
                        + [Path(item['path']) for item in settings.get('loras', [])]))
@@ -240,6 +240,26 @@ def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True):
             'settings': {**settings, 'components': components}, 'candidates': candidates,
             'missing': missing, 'ambiguous': ambiguous, 'ready': detected and not missing and not ambiguous,
             'message': message, 'warnings': warnings}
+
+
+def inspect_directory(value: str, root: Path = ROOT):
+    path = Path(clean_path(value)).expanduser().resolve()
+    if not clean_path(value) or not path.is_dir():
+        raise ValueError('请选择存在的模型目录（model/models 或其上级目录）')
+    warnings = []
+    files = walk_weights(str(path), warnings)
+    models, recognized = [], set()
+    for family in FAMILIES:
+        result = inspect_family(family, {'path': str(path), 'components': {}, 'lora_path': '', 'loras': []},
+                                root, directory_files=files)
+        component_paths = {item['path'] for role, items in result['candidates'].items() if role != 'lora' for item in items}
+        if component_paths:
+            models.append(result)
+            recognized.update(component_paths)
+    return {'path': str(path), 'models': models, 'component_count': len(recognized),
+            'file_count': len(files), 'warnings': warnings,
+            'message': ('已识别 ' + '、'.join(m['name'] for m in models) + f' · {len(recognized)} 个组件；单一候选已选中，多个候选请确认，保存后生效'
+                        if models else '未发现支持的主模型或配套组件；请检查目录与文件格式')}
 
 
 def save_family(family: str, settings: dict, root: Path = ROOT):
@@ -380,6 +400,8 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
 
 
 def command(command: str, args: dict, root: Path = ROOT):
+    if command == 'scan_external_model_directory':
+        return inspect_directory(args.get('path', ''), root)
     if command == 'get_external_models':
         return {'models': [inspect_family(f, root=root, scan=False) for f in FAMILIES]}
     if command == 'scan_external_models':

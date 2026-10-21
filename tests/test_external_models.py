@@ -297,3 +297,30 @@ def test_h3_explicit_missing_directory_cannot_silently_use_defaults(tmp_path):
         external.save_family('h3',setting,tmp_path)
     with pytest.raises(ValueError,match='H3 未发现'):
         external.apply_models({},'h3',tmp_path,settings=setting)
+
+
+def test_model_library_directory_discovers_supported_families_without_saving(tmp_path):
+    library=tmp_path/'model'
+    krea=assets(library,'krea2');qwen=assets(library,'qwen21')
+    h3=weight(library/'diffusion_models/nested/minimax_h3_fl2va_int8.safetensors')
+    weight(library/'other/unknown.safetensors')
+    result=external.command('scan_external_model_directory',{'path':str(library)},tmp_path)
+    found={m['family']:m for m in result['models']}
+    assert set(found)=={'h3','qwen21','krea2'}
+    assert found['krea2']['settings']['components']['model']==str(krea['model'])
+    assert found['qwen21']['settings']['components']['model']==str(qwen['model'])
+    assert found['h3']['settings']['components']['model']==str(h3)
+    assert not (tmp_path/'config/external-models.json').exists()
+    assert external.inspect_family('krea2',settings(krea['model']))['ready']
+
+
+def test_model_library_retains_multiple_candidates_and_rejects_missing_directory(tmp_path):
+    library=tmp_path/'models';assets(library,'krea2')
+    weight(library/'nested/krea2_turbo_bf16.safetensors')
+    result=external.inspect_directory(str(library),tmp_path)
+    model=next(m for m in result['models'] if m['family']=='krea2')
+    assert model['ambiguous']==['model']
+    assert 'model' not in model['settings']['components']
+    assert len(model['candidates']['model'])==2
+    with pytest.raises(ValueError,match='存在的模型目录'):
+        external.inspect_directory(str(tmp_path/'missing'),tmp_path)

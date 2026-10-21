@@ -94,6 +94,7 @@ export function bindExternalModelSettings(root, invoke) {
       else status.textContent='已取消选择';
     }
     input.oninput=()=>{current.components={};selects.forEach(s=>s.value='');status.textContent='路径已修改，请重新识别并保存';};
+    input.onchange=()=>run(scan);
     button(tools,'目录',()=>pick('directory'));button(tools,'文件',()=>pick('file'));button(tools,'识别',scan);
     source.append(input,tools,el('small','递归查找子文件夹 · 直接复用原文件'));
     let loraInput=null,loraRows=null;
@@ -117,7 +118,35 @@ export function bindExternalModelSettings(root, invoke) {
       render(await invoke('save_external_models',{family:data.family,settings:{path:'',components:{},lora_path:'',loras:[]}}));
       status.textContent='已清除外部配置 · 下一任务生效';
     });
-    actionCell.append(status,details);row.append(title,source,components,loraCell,actionCell);container.append(row);render(data);rows.set(data.family,{row});
+    actionCell.append(status,details);row.append(title,source,components,loraCell,actionCell);container.append(row);render(data);rows.set(data.family,{row,render});
+  }
+  const libraryPath = root.querySelector('.external-library-path');
+  const libraryStatus = root.querySelector('.external-library-status');
+  let scanRevision = 0, scanTimer;
+  async function discover() {
+    const path = libraryPath.value.trim();
+    const revision = ++scanRevision;
+    if (!path) { libraryStatus.textContent='请选择模型目录'; return; }
+    libraryStatus.textContent='正在递归识别模型与配套组件…';
+    try {
+      const result = await invoke('scan_external_model_directory',{path});
+      if (revision !== scanRevision || libraryPath.value.trim() !== path) return;
+      for (const model of result.models) rows.get(model.family)?.render(model);
+      libraryStatus.textContent=result.message;
+    } catch(error) {
+      if (revision === scanRevision) libraryStatus.textContent=String(error.message || error);
+    }
+  }
+  if (libraryPath) {
+    libraryPath.oninput=()=>{++scanRevision;clearTimeout(scanTimer);scanTimer=setTimeout(discover,600);};
+    libraryPath.onchange=()=>{clearTimeout(scanTimer);discover();};
+    root.querySelector('.external-library-scan').onclick=()=>{clearTimeout(scanTimer);discover();};
+    root.querySelector('.external-library-pick').onclick=async()=>{
+      try {
+        const path=await invoke('pick_external_model_path',{kind:'directory'});
+        if(path!==null){libraryPath.value=path;await discover();}
+      } catch(error) {libraryStatus.textContent=String(error.message || error);}
+    };
   }
   return {load:async()=>{
     if(loaded)return;

@@ -46,3 +46,8 @@ pub async fn pick_external_model_path(kind: String) -> Result<Option<String>, St
         Ok(path.map(|p| p.to_string_lossy().into_owned()))
     }).await.map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn scan_external_model_directory(path: String) -> Result<Value, String> {
+    execute("scan_external_model_directory", json!({"path":path})).await
+}

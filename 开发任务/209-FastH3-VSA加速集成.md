@@ -62,3 +62,9 @@ RTX 4070 Ti SUPER 16GB，Torch 2.11.0+cu128，ComfyUI 0.33.4，Kitchen 0.2.39；
 - 成片 `public-style-lora.mp4`：H.264/AAC，124 帧、5.167 秒；ffmpeg 完整解码成功，抽帧已检查。早期验证脚本在成功出片后用了错误的 CLIP 节点编号，已独立从真实图按加载器类型核验通过，无需重跑生成；这不是推理失败。
 - 验证结束恢复原 VSA 模式和默认组件，公开 LoRA 文件及识别路径保留，用户可在外部模型管理中添加；不让测试 LoRA 与 VSA 产生冲突。未改共享 G 服务设置。
 - 主要证据位于 `outputs/unified-validation-20261022/`：公开模型来源/哈希、保存的配置、任务、成片、ffprobe、真实工作流、`lora-verification.json`、`external-models-live.png`。补齐进度浏览器夹具截图 `outputs/shared-browser-workbench/model-provisioning-fixture.png`（明确为 UI 回归夹具，不冒充真实 23GB 下载）。
+
+## 模型库目录自动识别（2026-10-22）
+
+用户选择或粘贴 `model` / `models` 目录后自动递归识别支持的模型。设置页新增“模型库目录”，目录选择后立即扫描，粘贴路径自动扫描；结果分别填入 Qwen2.1、Krea2、H3 行。只有一个组件候选时自动选中，多个候选明确保留供用户选择；不自动保存或启用 LoRA。单文件识别同时支持查找名为 model 或 models 的配套根目录。扫描共用文件列表和头信息缓存，不加载 GPU 或复制权重；过期的异步扫描结果不覆盖新路径。
+
+实际 8786 扫描 `G:/app/minimax/vendor/ComfyUI/models`，18 个文件识别出 Qwen2.1、H3 共 10 个组件；Qwen 完整组件自动选中，H3 两个文本编码器报告多个候选。真实浏览器自动扫描及候选填入已验证，截图 `outputs/unified-validation-20261022/model-directory-auto.png`，完整结果 `model-directory-real-scan.json`。后端/浏览器/发布约束 46 项测试通过，cargo check、JS 语法和 Web 同步检查通过。当前 8786 已加载此功能；仍未发布新安装包。

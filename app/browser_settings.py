@@ -193,6 +193,9 @@ def execute(command: str, args: dict, root: Path):
         return assistant_request(command, args, root)
     if command == 'get_upscale_settings':
         return inspect_upscale_settings(args.get('path'), root)
+    if command in {'get_external_models', 'scan_external_models', 'save_external_models'}:
+        from .external_models import command as external_command
+        return external_command(command, args, root)
     if command == 'save_upscale_settings':
         with LOCK:
             save_upscale_settings(args.get('settings'), root)

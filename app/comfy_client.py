@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -263,6 +264,22 @@ class ComfyClient:
             with self._node_info_lock:
                 self._node_info_cache = None
 
+    def prepare_external_backend(self) -> None:
+        """GPU 队列内安装轻量路径桥；旧后端仅在空闲且归本工作台管理时重启。"""
+        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or COMFY_DIR != ROOT_DIR / 'vendor/ComfyUI':
+            raise ComfyError('外部权重路径属于服务主机，请在该主机工作台配置并使用托管后端')
+        _install_external_models()
+        if self._is_ready():
+            info = self._get_json('/object_info')
+            if 'MiniMaxExternalModels' not in info:
+                queue = self._get_json('/queue')
+                if queue.get('queue_running') or queue.get('queue_pending'):
+                    raise ComfyError('外部模型支持已准备；请等待现有后端任务结束后重试')
+                self._stop_exclusive_local_backend(source='external_model_bridge')
+        self.ensure_running()
+        with self._node_info_lock:
+            self._node_info_cache = None
+
     def _image_dependency_signature(self, *, models=False):
         """成功校验后仅检查文件属性，避免每次生图重复哈希数 GB 权重与依赖。"""
         from .h3_dependencies import load_manifest
@@ -424,6 +441,9 @@ class ComfyClient:
         require_depth_control: bool = False,
     ) -> dict:
         # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
+        from .external_models import alias_path, load_settings
+        external_turbo = load_settings(ROOT_DIR)['h3'].get('components', {}).get('turbo')
+        turbo_name = alias_path('loras', external_turbo, ROOT_DIR) if external_turbo and Path(external_turbo).is_file() else TURBO_LORA_MODEL
         if max_age <= 0:
             info = self._get_json("/object_info")
         else:
@@ -476,7 +496,7 @@ class ComfyClient:
             # may belong to a different ComfyUI installation.
             lora_names = info.get(TURBO_LORA_NODE_CLASS, {}).get("input", {}).get("required", {}).get("lora_name", [[]])[0]
         if acceleration_mode in {"turbo_8step", "turbo_8step_sage"}:
-            turbo_lora_ready = TURBO_LORA_MODEL in lora_names
+            turbo_lora_ready = turbo_name in lora_names
             if not turbo_lora_ready:
                 missing.append(f"Turbo LoRA 模型: {TURBO_LORA_MODEL}")
         if active_nsfw_profile:
@@ -540,6 +560,15 @@ class ComfyClient:
                 nsfw_enabled=expected_nsfw_enabled,
                 nsfw_profile=expected_nsfw_profile,
             )
+        from .external_models import apply_models, load_settings
+        external = load_settings(ROOT_DIR)['h3']
+        external_prompt = None
+        if external.get('path') or external.get('components'):
+            # 先登记虚拟文件名，再读取后端节点枚举；加速验证仍针对原始图执行。
+            external_prompt = apply_models(copy.deepcopy(prompt), 'h3', ROOT_DIR, settings=external)
+            if any(str(path).lower().endswith('.gguf') for path in external.get('components', {}).values()):
+                self.prepare_image_backend()
+            self.prepare_external_backend()
         self.ensure_running()
         self._ensure_generation_budget()
         prompt_uses_sage_attention = any(
@@ -599,6 +628,8 @@ class ComfyClient:
         if not node_check["ok"]:
             raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
 
+        if external_prompt is not None:
+            prompt = external_prompt
         started_at = time.time()
         client_id = str(uuid.uuid4())
         observer = None
@@ -926,6 +957,7 @@ def _stall_limit(name: str, default: int) -> int:
 
 def _install_h3_diagnostics() -> None:
     install_input_safety(COMFY_DIR)
+    _install_external_models()
     source = Path(__file__).resolve().parents[1] / "comfy_extensions/h3_generation_diagnostics/__init__.py"
     target = COMFY_DIR / "custom_nodes/h3_generation_diagnostics/__init__.py"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -933,8 +965,17 @@ def _install_h3_diagnostics() -> None:
         shutil.copy2(source, target)
 
 
+def _install_external_models() -> None:
+    source = ROOT_DIR / 'comfy_extensions/minimax_external_models/__init__.py'
+    target = COMFY_DIR / 'custom_nodes/minimax_external_models/__init__.py'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists() or target.read_bytes() != source.read_bytes():
+        shutil.copy2(source, target)
+
+
 def _clean_network_env() -> dict[str, str]:
     env = os.environ.copy()
+    env['MINIMAX_PROJECT_ROOT'] = str(ROOT_DIR)
     for key in [
         "HTTP_PROXY",
         "HTTPS_PROXY",

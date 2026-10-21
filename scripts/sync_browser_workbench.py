@@ -14,7 +14,7 @@ FILES = (
     'demo-runtime.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
-    'upscale-records.js', 'upscale-settings.js',
+    'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
 )
 

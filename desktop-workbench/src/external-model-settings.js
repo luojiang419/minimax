@@ -1,0 +1,129 @@
+// 外部模型采用同一行列结构；全部用户路径通过文本节点渲染。
+export function bindExternalModelSettings(root, invoke) {
+  const container = root.querySelector('.external-model-rows');
+  if (!container) return {load:async()=>{}};
+  let loaded = false;
+  const rows = new Map();
+  const el = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  function createRow(data) {
+    const row = el('tr'); row.dataset.modelFamily = data.family;
+    const title = el('td'); title.append(el('strong', data.name), el('small', data.family === 'h3' ? '视频模型' : '图片模型'));
+    const source = el('td');
+    const input = el('input'); input.type = 'text'; input.value = data.settings.path;
+    input.placeholder = '粘贴目录或模型文件完整路径'; input.setAttribute('aria-label',`${data.name} 模型地址`);
+    const tools = el('div', null, 'external-path-tools');
+    const components = el('td', null, 'external-components');
+    const loraCell = el('td', null, 'external-loras');
+    const actionCell = el('td');
+    const status = el('p', '', 'external-model-status'); status.setAttribute('role', 'status');
+    const details = el('details'); details.append(el('summary', '识别详情'));
+    const warning = el('p'); details.append(warning);
+    const selects = new Map();
+    let current = structuredClone(data.settings), busy = false, loraChoices = [], loraList = [];
+    const button = (parent, label, action, className) => {
+      const node = el('button',label,className || 'secondary');node.type='button';node.onclick=()=>run(action);parent.append(node);return node;
+    };
+    function values() {
+      return {...current, path:input.value.trim(), components:Object.fromEntries([...selects].filter(([,s])=>s.value).map(([key,s])=>[key,s.value])),
+        lora_path:loraInput?.value.trim() || '', loras:loraList.filter(item=>item.path).map(item=>({path:item.path,strength:item.strength}))};
+    }
+    async function run(action) {
+      if (busy) return;
+      busy = true;status.textContent='正在处理，请稍候…';
+      row.querySelectorAll('button,input,select').forEach(n=>n.disabled=true);
+      try { await action(); }
+      catch(error) { status.textContent=String(error.message || error); }
+      finally { busy=false;row.querySelectorAll('button,input,select').forEach(n=>n.disabled=false); }
+    }
+    function renderLoras() {
+      if (!loraRows) return;
+      loraRows.replaceChildren();
+      for (const item of loraList) {
+        const line=el('div',null,'external-lora-item');const select=el('select');
+        select.setAttribute('aria-label',`${data.name} LoRA`);select.add(new Option('不加载',''));
+        const choices=new Map(loraChoices.map(value=>[value.path,value.name]));
+        if(item.path&&!choices.has(item.path))choices.set(item.path,item.path.split(/[\\/]/).pop());
+        for(const [path,name] of choices)select.add(new Option(name,path));select.value=item.path;
+        select.onchange=()=>item.path=select.value;
+        const strength=el('input');strength.type='number';strength.min='-2';strength.max='2';strength.step='0.05';strength.value=item.strength;
+        strength.setAttribute('aria-label',`${data.name} LoRA 强度`);strength.oninput=()=>item.strength=Number(strength.value);
+        line.append(select,strength);button(line,'移除',()=>{loraList=loraList.filter(value=>value!==item);renderLoras();});loraRows.append(line);
+      }
+    }
+    function render(result) {
+      current=structuredClone(result.settings);input.value=current.path;
+      selects.clear();components.replaceChildren();
+      for(const [role,label] of Object.entries(result.roles)) {
+        const field=el('label',label),select=el('select');select.setAttribute('aria-label',`${data.name} ${label}`);
+        const defaultText=!current.path&&!Object.keys(current.components).length&&data.family!=='krea2'?'使用工作台默认组件':'未指定 / 未发现';
+        select.add(new Option(result.ambiguous.includes(role)?'多个候选 · 请选择':['style','turbo'].includes(role)?'未启用外部组件':defaultText,''));
+        for(const item of result.candidates[role] || []) {const option=new Option(item.name,item.path);option.title=item.path;select.add(option);}
+        select.value=current.components[role] || '';select.title=select.value;
+        select.onchange=()=>{select.title=select.value;};
+        const choice=el('div',null,'external-component-choice');choice.append(select);
+        const pickButton=button(choice,'…',async()=>{
+          const path=await invoke('pick_external_model_path',{kind:'file'});if(path===null){status.textContent='已取消选择';return;}
+          select.add(new Option(path.split(/[\\/]/).pop(),path));select.value=path;
+          const detected=await invoke('scan_external_models',{family:data.family,settings:values()});
+          render(detected);
+          if(detected.settings.components[role]!==path)throw Error(`所选文件不是可用的${label}，请检查模型格式或架构`);
+        },'secondary external-component-pick');pickButton.setAttribute('aria-label',`选择 ${data.name} ${label}文件`);
+        field.append(choice);components.append(field);selects.set(role,select);
+      }
+      loraChoices=result.candidates.lora || [];loraList=structuredClone(current.loras || []);
+      if(loraInput)loraInput.value=current.lora_path || '';
+      renderLoras();status.textContent=result.message;
+      warning.textContent=[...result.warnings,...Object.entries(current.components).map(([role,path])=>`${result.roles[role]}：${path}`)].join('\n') || '可指定上级目录递归查找；权重保留在原位置。';
+    }
+    async function scan() {
+      render(await invoke('scan_external_models',{family:data.family,settings:values()}));
+    }
+    async function pick(kind, target=input) {
+      const value=await invoke('pick_external_model_path',{kind});
+      if(value!==null) {
+        target.value=value;if(target===input){current.components={};selects.forEach(s=>s.value='');}await scan();
+        if(target===loraInput&&kind==='file'&&loraChoices.some(item=>item.path===value)&&!loraList.some(item=>item.path===value)) {
+          loraList.push({path:value,strength:1});renderLoras();status.textContent='LoRA 已选择，保存后下一任务生效';
+        }
+      }
+      else status.textContent='已取消选择';
+    }
+    input.oninput=()=>{current.components={};selects.forEach(s=>s.value='');status.textContent='路径已修改，请重新识别并保存';};
+    button(tools,'目录',()=>pick('directory'));button(tools,'文件',()=>pick('file'));button(tools,'识别',scan);
+    source.append(input,tools,el('small','递归查找子文件夹 · 直接复用原文件'));
+    let loraInput=null,loraRows=null;
+    if(data.family!=='h3') {
+      loraInput=el('input');loraInput.type='text';loraInput.placeholder='LoRA 目录或文件（可选）';
+      loraInput.setAttribute('aria-label',`${data.name} LoRA 地址`);
+      loraCell.append(loraInput);const loraTools=el('div',null,'external-path-tools');loraCell.append(loraTools);
+      button(loraTools,'目录',()=>pick('directory',loraInput));button(loraTools,'文件',()=>pick('file',loraInput));button(loraTools,'识别',scan);
+      loraRows=el('div');loraCell.append(loraRows);
+      button(loraCell,'＋ 添加 LoRA',()=>{loraList.push({path:loraChoices[0]?.path || '',strength:1});renderLoras();});
+    } else loraCell.append(el('small','沿用 H3 加速与视频设置'));
+    button(actionCell,'保存',async()=>{
+      // 保存前重新识别，路径手动修改后不会沿用旧组件。
+      const detected=await invoke('scan_external_models',{family:data.family,settings:values()});render(detected);
+      if(detected.ambiguous.length)throw Error('发现多个候选，请选择具体组件后保存');
+      const saved=await invoke('save_external_models',{family:data.family,settings:values()});render(saved);
+      status.textContent=`已保存 · ${saved.message} · 下一任务生效`;
+    },'primary');
+    button(actionCell,data.family==='krea2'?'清除配置':'恢复默认',async()=>{
+      render(await invoke('save_external_models',{family:data.family,settings:{path:'',components:{},lora_path:'',loras:[]}}));
+      status.textContent='已清除外部配置 · 下一任务生效';
+    });
+    actionCell.append(status,details);row.append(title,source,components,loraCell,actionCell);container.append(row);render(data);rows.set(data.family,{row});
+  }
+  return {load:async()=>{
+    if(loaded)return;
+    const status=root.querySelector('.external-models-state');
+    try {
+      status.textContent='正在读取…';const result=await invoke('get_external_models');container.replaceChildren();
+      result.models.forEach(createRow);loaded=true;status.textContent='本机权重 · 不复制、不下载';
+    } catch(error) {status.textContent=String(error.message || error);}
+  }};
+}

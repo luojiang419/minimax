@@ -13,6 +13,7 @@ mod remote_archive;
 mod video_names;
 mod video_index;
 mod image_works;
+mod external_models;
 mod updater;
 mod updater_session;
 mod service_diagnostics;
@@ -2740,6 +2741,10 @@ fn main() {
             install_aux_runtime,
             upscale_video,
             get_upscale_settings,
+            external_models::get_external_models,
+            external_models::scan_external_models,
+            external_models::save_external_models,
+            external_models::pick_external_model_path,
             save_upscale_settings,
             pick_topaz_directory,
             updater::get_update_settings,

@@ -1,3 +1,4 @@
+import { bindExternalModelSettings } from './external-model-settings.js';
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
@@ -31,6 +32,7 @@ const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs(
 const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
+const externalModelSettingsUI = bindExternalModelSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
   qs('.hero-status p').textContent = runtime.serviceCommandError;
@@ -51,6 +53,7 @@ const SETTINGS_GROUP_PANES = {
   connection: ['service'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
+  'external-models': ['external-models'],
   files: ['storage'],
   app: ['window', 'appearance', 'update'],
   diagnostics: ['about'],
@@ -69,6 +72,7 @@ function showSettingsGroup(group, target) {
   if (group === 'files') loadStorageSettings();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
+  if (group === 'external-models') externalModelSettingsUI.load();
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');

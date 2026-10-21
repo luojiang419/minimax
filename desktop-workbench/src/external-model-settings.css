@@ -29,3 +29,6 @@
 #minimax-plan .external-library-path{width:100%;min-width:0;padding:9px;border:1px solid var(--mm-line);border-radius:6px;background:var(--mm-surface);color:inherit}
 #minimax-plan .external-library-tools button{padding:9px 12px;border-radius:6px;cursor:pointer}
 #minimax-plan .external-library-status{flex-basis:100%;margin:3px 0;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+
+#minimax-plan .external-model-drop{transition:background .15s,outline-color .15s}
+#minimax-plan .external-model-drop.external-drop-active{outline:2px dashed var(--mm-green,#80c5a0);outline-offset:-3px;background:color-mix(in srgb,var(--mm-green,#80c5a0) 12%,transparent)}

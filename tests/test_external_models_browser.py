@@ -110,6 +110,45 @@ def test_external_model_grid_scan_candidates_save_lora_and_not_found(tmp_path):
             expect(krea.locator('.external-model-status')).to_contain_text('已保存')
             page.reload();page.wait_for_function('window.__ready')
             expect(page.get_by_label('Krea2 LoRA 强度', exact=True)).to_have_value('0.65')
+            # 外部拖入单个组件，不改其他组件；多目录候选保存和刷新后仍可切换。
+            alternate = assets(tmp_path / 'another-model-library')
+            dt = page.evaluate_handle("""path=>{const data=new DataTransfer();data.setData('text/uri-list',path);return data;}""", alternate['clip'].as_uri())
+            krea.get_by_label('Krea2 文本编码器',exact=True).locator('..').dispatch_event('drop',{'dataTransfer':dt})
+            expect(krea.get_by_label('Krea2 文本编码器',exact=True)).to_have_value(str(alternate['clip']))
+            expect(krea.get_by_label('Krea2 主模型',exact=True)).to_have_value(saved['components']['model'])
+            dt = page.evaluate_handle("""path=>{const data=new DataTransfer();data.setData('text/plain',path);return data;}""",str(alternate['model']))
+            krea.locator('.external-model-drop').first.dispatch_event('drop',{'dataTransfer':dt})
+            expect(krea.get_by_label('Krea2 主模型',exact=True).locator('option')).to_have_count(4)
+            krea.get_by_label('Krea2 主模型',exact=True).select_option(str(alternate['model']))
+            # 普通浏览器没有 File.path，按已登记模型库的文件头指纹定位原 LoRA。
+            dt = page.evaluate_handle("""args=>{const data=new DataTransfer();data.items.add(new File([new Uint8Array(args.bytes)],args.name));return data;}""",{'bytes':list(lora.read_bytes()),'name':lora.name})
+            krea.locator('.external-loras').dispatch_event('drop',{'dataTransfer':dt})
+            expect(krea.locator('.external-model-status')).to_contain_text('已引用并识别')
+            payload=page.evaluate('''async args=>{
+              const {externalDropPayload}=await import('/external-model-settings.js');
+              const file=new File([new Uint8Array(args.bytes)],args.name);
+              const child={isFile:true,file:resolve=>resolve(file)};let calls=0;
+              const folder={isDirectory:true,createReader:()=>({readEntries:resolve=>resolve(++calls===1?[child]:[])})};
+              return externalDropPayload({getData:()=>'',items:[{kind:'file',webkitGetAsEntry:()=>folder}]});
+            }''',{'bytes':list(lora.read_bytes()),'name':lora.name})
+            assert payload['files'][0]['name']==lora.name and len(payload['files'][0]['header_sha256'])==64
+            multi=page.evaluate('''async args=>{
+              const {externalDropPayload}=await import('/external-model-settings.js');
+              const file=new File([new Uint8Array(args.bytes)],args.name);let protectedMode=false;
+              const first={isFile:true,file:resolve=>queueMicrotask(()=>{protectedMode=true;resolve(file);})};
+              const second={isFile:true,file:resolve=>resolve(file)};
+              return externalDropPayload({getData:()=>'',items:[{kind:'file',webkitGetAsEntry:()=>first},
+                {kind:'file',webkitGetAsEntry:()=>{if(protectedMode)throw Error('drop data protected');return second;}}]});
+            }''',{'bytes':list(lora.read_bytes()),'name':lora.name})
+            assert len(multi['files'])==2
+
+            expect(krea.get_by_label('Krea2 LoRA',exact=True)).to_have_count(1)
+            krea.get_by_role('button',name='保存',exact=True).click()
+            expect(krea.locator('.external-model-status')).to_contain_text('已保存')
+            page.reload();page.wait_for_function('window.__ready')
+            expect(krea.get_by_label('Krea2 主模型',exact=True)).to_have_value(str(alternate['model']))
+            expect(krea.get_by_label('Krea2 文本编码器',exact=True)).to_have_value(str(alternate['clip']))
+            page.screenshot(path=str(output/'model-drop-reference.png'))
             assert not errors, errors
             browser.close()
     finally:

@@ -68,3 +68,11 @@ RTX 4070 Ti SUPER 16GB，Torch 2.11.0+cu128，ComfyUI 0.33.4，Kitchen 0.2.39；
 用户选择或粘贴 `model` / `models` 目录后自动递归识别支持的模型。设置页新增“模型库目录”，目录选择后立即扫描，粘贴路径自动扫描；结果分别填入 Qwen2.1、Krea2、H3 行。只有一个组件候选时自动选中，多个候选明确保留供用户选择；不自动保存或启用 LoRA。单文件识别同时支持查找名为 model 或 models 的配套根目录。扫描共用文件列表和头信息缓存，不加载 GPU 或复制权重；过期的异步扫描结果不覆盖新路径。
 
 实际 8786 扫描 `G:/app/minimax/vendor/ComfyUI/models`，18 个文件识别出 Qwen2.1、H3 共 10 个组件；Qwen 完整组件自动选中，H3 两个文本编码器报告多个候选。真实浏览器自动扫描及候选填入已验证，截图 `outputs/unified-validation-20261022/model-directory-auto.png`，完整结果 `model-directory-real-scan.json`。后端/浏览器/发布约束 46 项测试通过，cargo check、JS 语法和 Web 同步检查通过。当前 8786 已加载此功能；仍未发布新安装包。
+
+## 多候选组合与外部拖拽引用（2026-10-22）
+
+新增跨目录候选 sources 与 H3 显式 default_roles；重复识别新目录或拖入文件保留旧候选，保存/刷新后仍可逐组件下拉组合。相同文件名显示完整路径区分，H3 主模型/编码器/VAE 可分别选默认或外部组件。
+
+模型库区域、模型行、每个组件及 LoRA 区域接收外部目录、safetensors/GGUF 文件和 file URI/完整路径。直接路径引用服务主机原文件；普通浏览器 File 不提供绝对路径时，读取前 64KiB 指纹和文件大小，在用户已登记模型库中匹配原文件，不上传大权重。首次引用未登记目录或客户端文件不在服务主机上时明确提示登记主机目录，不伪造路径或悄悄复制/上传模型。目录拖入支持异步分批读取，过量文件提示使用目录扫描。
+
+本阶段完成：63 项相关测试通过，覆盖跨目录下拉组合、字段定向拖入、浏览器 File 指纹引用、目录分批遍历、多文件 drop 数据保护、保存后候选重现；cargo check、JS 语法和 Web 同步检查通过。8786 真实模型库显示两个 H3 编码器和默认组件下拉选项，131229656 字节公开 LoRA 通过文件头指纹成功定位原文件，未改变已保存配置。证据 `model-drop-real-api.json`、`model-combination-dropdown.png`，浏览器拖拽回归截图 `outputs/external-model-validation/model-drop-reference.png`。此实现保留 Tauri 原 dragDropEnabled=false，不抢占现有图片/视频素材拖入。

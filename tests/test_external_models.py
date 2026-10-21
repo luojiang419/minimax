@@ -324,3 +324,60 @@ def test_model_library_retains_multiple_candidates_and_rejects_missing_directory
     assert len(model['candidates']['model'])==2
     with pytest.raises(ValueError,match='存在的模型目录'):
         external.inspect_directory(str(tmp_path/'missing'),tmp_path)
+
+
+def test_imported_candidates_from_multiple_folders_remain_selectable(tmp_path):
+    one=weight(tmp_path/'a/minimax_h3_fl2va_int8.safetensors')
+    two=weight(tmp_path/'b/minimax_h3_fl2va_fp8.safetensors')
+    clip=weight(tmp_path/'text/qwen3vl_32b_minimax_h3_int8.safetensors')
+    configs=external.defaults()
+    first=external.import_model_paths({'paths':[str(one)],'family':'h3','role':'model','settings':configs},tmp_path)['models'][0]
+    configs['h3']=first['settings']
+    second=external.import_model_paths({'paths':[str(two),str(clip)],'family':'h3','settings':configs},tmp_path)['models'][0]
+    assert {c['path'] for c in second['candidates']['model']}=={str(one),str(two)}
+    assert second['settings']['components']['model']==str(one)
+    selected={**second['settings'],'components':{**second['settings']['components'],'model':str(two)}}
+    saved=external.save_family('h3',selected,tmp_path)
+    assert saved['settings']['components']['model']==str(two)
+    assert saved['settings']['components']['clip']==str(clip)
+    assert len(external.inspect_family('h3',root=tmp_path)['candidates']['model'])==2
+
+
+def test_h3_explicit_default_can_be_combined_with_external_components(tmp_path):
+    clip=weight(tmp_path/'qwen3vl_32b_minimax_h3_int8.safetensors')
+    base=weight(tmp_path/'minimax_h3_fl2va_int8.safetensors')
+    result=external.save_family('h3',{'path':str(tmp_path),'sources':[str(base)],'components':{'clip':str(clip)},'default_roles':['model']},tmp_path)
+    assert 'model' not in result['settings']['components']
+    assert result['settings']['components']['clip']==str(clip)
+    assert 'model' not in result['ambiguous']
+
+
+def test_browser_file_drop_resolves_registered_original_by_header_and_size(tmp_path):
+    import hashlib
+    lora=weight(tmp_path/'weights/Art.safetensors',{'blocks.0.lora_A.weight':[1]})
+    external.inspect_directory(str(lora.parent),tmp_path)
+    info={'name':lora.name,'size':lora.stat().st_size,'header_sha256':hashlib.sha256(lora.read_bytes()[:65536]).hexdigest()}
+    found=external.import_model_paths({'files':[info],'family':'h3','role':'lora','settings':external.defaults()},tmp_path)
+    assert found['models'][0]['settings']['loras']==[{'path':str(lora),'strength':1}]
+    assert not found['unresolved']
+    unknown=external.import_model_paths({'files':[{**info,'header_sha256':'0'*64}],'family':'h3','role':'lora'},tmp_path)
+    assert unknown['models']==[] and unknown['unresolved']==[lora.name]
+    assert '模型库目录' in unknown['message']
+    assert not (tmp_path/'config/external-models.json').exists()
+
+
+def test_component_drop_rejects_wrong_architecture_and_missing_paths(tmp_path):
+    wrong=weight(tmp_path/'qwen3vl_4b_fp8.safetensors')
+    with pytest.raises(ValueError,match='兼容'):
+        external.import_model_paths({'paths':[str(wrong)],'family':'h3','role':'clip'},tmp_path)
+    with pytest.raises(ValueError,match='引用路径不存在'):
+        external.import_model_paths({'paths':[str(tmp_path/'lost.safetensors')]},tmp_path)
+
+
+def test_saved_library_candidates_are_listed_again_after_reload(tmp_path):
+    one=weight(tmp_path/'models/diffusion_models/minimax_h3_fl2va_int8.safetensors')
+    two=weight(tmp_path/'models/diffusion_models/minimax_h3_fl2va_fp8.safetensors')
+    external.save_family('h3',{'path':str(tmp_path/'models'),'components':{'model':str(one)}},tmp_path)
+    result=external.command('get_external_models',{},tmp_path)
+    h3=next(m for m in result['models'] if m['family']=='h3')
+    assert {i['path'] for i in h3['candidates']['model']}=={str(one),str(two)}

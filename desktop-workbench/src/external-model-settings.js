@@ -1,3 +1,41 @@
+// 只传原路径或文件头指纹，不上传模型权重。
+export async function externalDropPayload(transfer) {
+  const paths = [];
+  for (const line of `${transfer.getData('text/uri-list')}\n${transfer.getData('text/plain')}`.split(/\r?\n/)) {
+    const value=line.trim().replace(/^"|"$/g,'');
+    if (!value || value.startsWith('#')) continue;
+    if (value.startsWith('file:')) {
+      const url=new URL(value);
+      paths.push(decodeURIComponent((url.hostname && url.hostname!=='localhost' ? '//'+url.hostname : '')+url.pathname).replace(/^\/(?=[A-Za-z]:)/,''));
+    } else if (/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(value)) paths.push(value);
+  }
+  const files = [];
+  async function collect(entry,depth=0) {
+    if(depth>16 || files.length>256) throw Error('一次最多拖入 256 个模型文件，较大的模型库请使用目录识别');
+    if(entry.isFile) files.push(await new Promise((resolve,reject)=>entry.file(resolve,reject)));
+    else if(entry.isDirectory) {
+      const reader=entry.createReader();let batch;
+      while((batch=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject))).length) for(const child of batch)await collect(child,depth+1);
+    }
+  }
+  // drop 返回后浏览器会保护 DataTransfer，先同步取得全部句柄再异步遍历。
+  const fallbackFiles=Array.from(transfer.files || []);
+  const items=Array.from(transfer.items || []).filter(item=>item.kind==='file')
+    .map(item=>({entry:item.webkitGetAsEntry?.(),file:item.getAsFile?.()}));
+  for (const {entry,file} of items) {
+    if(entry)await collect(entry);else if(file)files.push(file);
+  }
+  if(!files.length)files.push(...fallbackFiles);
+  const supported=files.filter(file=>/\.(safetensors|gguf)$/i.test(file.name));
+  if(supported.length>256)throw Error('一次最多拖入 256 个模型文件');
+  for(const file of supported)if(typeof file.path==='string' && file.path)paths.push(file.path);
+  if(paths.length)return {paths:[...new Set(paths)],files:[]};
+  if(!supported.length)throw Error('请拖入模型目录、safetensors/GGUF 文件或完整模型路径');
+  if(!globalThis.crypto?.subtle)throw Error('当前浏览器无法识别文件指纹，请粘贴模型完整路径或使用目录选择');
+  return {paths:[],files:await Promise.all(supported.map(async file=>({name:file.name,size:file.size,
+    header_sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.slice(0,65536).arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')})))};
+}
+
 // 外部模型采用同一行列结构；全部用户路径通过文本节点渲染。
 export function bindExternalModelSettings(root, invoke) {
   const container = root.querySelector('.external-model-rows');
@@ -29,7 +67,8 @@ export function bindExternalModelSettings(root, invoke) {
       const node = el('button',label,className || 'secondary');node.type='button';node.onclick=()=>run(action);parent.append(node);return node;
     };
     function values() {
-      return {...current, path:input.value.trim(), components:Object.fromEntries([...selects].filter(([,s])=>s.value).map(([key,s])=>[key,s.value])),
+      return {...current, path:input.value.trim(), components:Object.fromEntries([...selects].filter(([,s])=>s.value && s.value!=='__default__').map(([key,s])=>[key,s.value])),
+        default_roles:[...selects].filter(([,s])=>s.value==='__default__').map(([key])=>key),
         lora_path:loraInput?.value.trim() || '', loras:loraList.filter(item=>item.path).map(item=>({path:item.path,strength:item.strength}))};
     }
     async function run(action) {
@@ -48,7 +87,7 @@ export function bindExternalModelSettings(root, invoke) {
         select.setAttribute('aria-label',`${data.name} LoRA`);select.add(new Option('不加载',''));
         const choices=new Map(loraChoices.map(value=>[value.path,value.name]));
         if(item.path&&!choices.has(item.path))choices.set(item.path,item.path.split(/[\\/]/).pop());
-        for(const [path,name] of choices)select.add(new Option(name,path));select.value=item.path;
+        for(const [path,name] of choices){const option=new Option([...choices.values()].filter(v=>v===name).length>1?`${name} · ${path}`:name,path);option.title=path;select.add(option);}select.value=item.path;
         select.onchange=()=>item.path=select.value;
         const strength=el('input');strength.type='number';strength.min='-2';strength.max='2';strength.step='0.05';strength.value=item.strength;
         strength.setAttribute('aria-label',`${data.name} LoRA 强度`);strength.oninput=()=>item.strength=Number(strength.value);
@@ -61,10 +100,12 @@ export function bindExternalModelSettings(root, invoke) {
       for(const [role,label] of Object.entries(result.roles)) {
         const field=el('label',label),select=el('select');select.setAttribute('aria-label',`${data.name} ${label}`);
         const defaultText=!current.path&&!Object.keys(current.components).length&&data.family!=='krea2'?'使用工作台默认组件':'未指定 / 未发现';
-        select.add(new Option(result.ambiguous.includes(role)?'多个候选 · 请选择':['style','turbo'].includes(role)?'未启用外部组件':defaultText,''));
-        for(const item of result.candidates[role] || []) {const option=new Option(item.name,item.path);option.title=item.path;select.add(option);}
-        select.value=current.components[role] || '';select.title=select.value;
-        select.onchange=()=>{select.title=select.value;};
+        select.add(new Option(result.ambiguous.includes(role)?'多个候选 · 请选择':['style','turbo'].includes(role)?'未启用外部组件':data.family==='h3'?'自动识别 / 保持默认':defaultText,''));
+        if(data.family==='h3')select.add(new Option('使用工作台默认组件','__default__'));
+        const candidates=result.candidates[role] || [];
+        for(const item of candidates) {const option=new Option(candidates.filter(c=>c.name===item.name).length>1?`${item.name} · ${item.path}`:item.name,item.path);option.title=item.path;select.add(option);}
+        select.value=current.default_roles?.includes(role)?'__default__':current.components[role] || '';select.title=select.value;
+        select.onchange=()=>{select.title=select.value==='__default__'?'使用工作台默认组件':select.value;status.textContent='组件选择已调整，保存后生效';};
         const choice=el('div',null,'external-component-choice');choice.append(select);
         const pickButton=button(choice,'…',async()=>{
           const path=await invoke('pick_external_model_path',{kind:'file'});if(path===null){status.textContent='已取消选择';return;}
@@ -73,7 +114,7 @@ export function bindExternalModelSettings(root, invoke) {
           render(detected);
           if(detected.settings.components[role]!==path)throw Error(`所选文件不是可用的${label}，请检查模型格式或架构`);
         },'secondary external-component-pick');pickButton.setAttribute('aria-label',`选择 ${data.name} ${label}文件`);
-        field.append(choice);components.append(field);selects.set(role,select);
+        field.append(choice);bindDrop(field,data.family,role);components.append(field);selects.set(role,select);
       }
       loraChoices=result.candidates.lora || [];loraList=structuredClone(current.loras || []);
       if(loraInput)loraInput.value=current.lora_path || '';
@@ -118,7 +159,32 @@ export function bindExternalModelSettings(root, invoke) {
       render(await invoke('save_external_models',{family:data.family,settings:{path:'',components:{},lora_path:'',loras:[]}}));
       status.textContent='已清除外部配置 · 下一任务生效';
     });
-    actionCell.append(status,details);row.append(title,source,components,loraCell,actionCell);container.append(row);render(data);rows.set(data.family,{row,render});
+    actionCell.append(status,details);row.append(title,source,components,loraCell,actionCell);container.append(row);render(data);rows.set(data.family,{row,render,values});
+    bindDrop(source,data.family);bindDrop(loraCell,data.family,'lora');
+  }
+  let dropQueue=Promise.resolve();
+  function bindDrop(target,family=null,role=null) {
+    target.classList.add('external-model-drop');
+    target.title='可拖入模型文件、目录或完整路径进行引用';
+    target.addEventListener('dragover',event=>{event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='link';target.classList.add('external-drop-active');});
+    target.addEventListener('dragleave',event=>{if(!target.contains(event.relatedTarget))target.classList.remove('external-drop-active');});
+    target.addEventListener('drop',event=>{
+      event.preventDefault();event.stopPropagation();target.classList.remove('external-drop-active');
+      ++scanRevision;clearTimeout(scanTimer);
+      const payload=externalDropPayload(event.dataTransfer);
+      // 立即启动读取，串行应用结果，防止多次拖入覆盖其他组件选择。
+      payload.catch(()=>{});
+      dropQueue=dropQueue.then(async()=>{
+        const status=family?rows.get(family).row.querySelector('.external-model-status'):libraryStatus;
+        status.textContent='正在识别拖入的模型引用…';
+        try {
+          const result=await invoke('import_external_model_paths',{...await payload,family,role,
+            settings:Object.fromEntries([...rows].map(([key,item])=>[key,item.values()]))});
+          for(const model of result.models)rows.get(model.family)?.render(model);
+          status.textContent=result.message;
+        } catch(error) {status.textContent=String(error.message || error);}
+      });
+    });
   }
   const libraryPath = root.querySelector('.external-library-path');
   const libraryStatus = root.querySelector('.external-library-status');
@@ -129,7 +195,7 @@ export function bindExternalModelSettings(root, invoke) {
     if (!path) { libraryStatus.textContent='请选择模型目录'; return; }
     libraryStatus.textContent='正在递归识别模型与配套组件…';
     try {
-      const result = await invoke('scan_external_model_directory',{path});
+      const result = await invoke('scan_external_model_directory',{path,settings:Object.fromEntries([...rows].map(([key,item])=>[key,item.values()]))});
       if (revision !== scanRevision || libraryPath.value.trim() !== path) return;
       for (const model of result.models) rows.get(model.family)?.render(model);
       libraryStatus.textContent=result.message;
@@ -138,6 +204,7 @@ export function bindExternalModelSettings(root, invoke) {
     }
   }
   if (libraryPath) {
+    bindDrop(root.querySelector('.external-library-tools'));
     libraryPath.oninput=()=>{++scanRevision;clearTimeout(scanTimer);scanTimer=setTimeout(discover,600);};
     libraryPath.onchange=()=>{clearTimeout(scanTimer);discover();};
     root.querySelector('.external-library-scan').onclick=()=>{clearTimeout(scanTimer);discover();};

@@ -48,6 +48,11 @@ pub async fn pick_external_model_path(kind: String) -> Result<Option<String>, St
 }
 
 #[tauri::command]
-pub async fn scan_external_model_directory(path: String) -> Result<Value, String> {
-    execute("scan_external_model_directory", json!({"path":path})).await
+pub async fn scan_external_model_directory(path: String, settings: Option<Value>) -> Result<Value, String> {
+    execute("scan_external_model_directory", json!({"path":path,"settings":settings})).await
+}
+
+#[tauri::command]
+pub async fn import_external_model_paths(paths: Option<Vec<String>>, files: Option<Value>, family: Option<String>, role: Option<String>, settings: Value) -> Result<Value, String> {
+    execute("import_external_model_paths", json!({"paths":paths.unwrap_or_default(),"files":files.unwrap_or(json!([])),"family":family,"role":role,"settings":settings})).await
 }

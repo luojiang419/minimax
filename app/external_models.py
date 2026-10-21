@@ -41,7 +41,7 @@ def clean_path(value):
 
 
 def defaults():
-    return {family: {'path': '', 'components': {}, 'lora_path': '', 'loras': []} for family in FAMILIES}
+    return {family: {'path': '', 'components': {}, 'lora_path': '', 'loras': [], 'sources': [], 'default_roles': []} for family in FAMILIES}
 
 
 def load_settings(root: Path = ROOT):
@@ -200,6 +200,9 @@ def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True, 
     candidates['lora'] = []
     paths = list(directory_files) if directory_files is not None else walk_weights(clean_path(settings.get('path', '')), warnings) if scan else []
     lora_paths = walk_weights(clean_path(settings.get('lora_path', '')), warnings) if scan else []
+    for source in settings.get('sources', []):
+        source = Path(source)
+        paths.extend([source] if source.is_file() else walk_weights(str(source), warnings))
     paths = sorted(set(paths + lora_paths + [Path(p) for p in settings.get('components', {}).values() if p]
                        + [Path(item['path']) for item in settings.get('loras', [])]))
     for path in paths:
@@ -212,6 +215,8 @@ def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True, 
     components, ambiguous = {}, []
     for role, items in candidates.items():
         if role == 'lora':
+            continue
+        if role in settings.get('default_roles', []):
             continue
         selected = settings.get('components', {}).get(role)
         if not selected and settings.get('path'):
@@ -242,16 +247,118 @@ def inspect_family(family: str, settings=None, root: Path = ROOT, *, scan=True, 
             'message': message, 'warnings': warnings}
 
 
-def inspect_directory(value: str, root: Path = ROOT):
+def normalize_sources(values):
+    if not isinstance(values, list) or len(values) > 256:
+        raise ValueError('一次最多引用 256 个模型文件或目录')
+    return list(dict.fromkeys(str(Path(clean_path(value)).expanduser().resolve()) for value in values if clean_path(value)))
+
+
+def remember_library(path: Path, root: Path):
+    from .process_lock import InterProcessLock
+    file = root / 'outputs/runtime/external-model-libraries.json'
+    with InterProcessLock(file.with_suffix('.lock'), 30):
+        try:
+            paths = json.loads(file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            paths = []
+        value = str(path.resolve())
+        atomic_json(file, list(dict.fromkeys([value, *paths]))[:32])
+
+
+def resolve_dropped_files(files, root: Path):
+    if not isinstance(files, list) or len(files) > 256:
+        raise ValueError('一次最多拖入 256 个模型文件')
+    try:
+        libraries = json.loads((root / 'outputs/runtime/external-model-libraries.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        libraries = []
+    for setting in load_settings(root).values():
+        libraries.extend([setting.get('path', ''), setting.get('lora_path', ''), *setting.get('sources', []),
+                          *setting.get('components', {}).values(), *[l['path'] for l in setting.get('loras', [])]])
+    libraries.append(str(root / 'vendor/ComfyUI/models'))
+    indexed = set()
+    for source in set(libraries):
+        if source:
+            path = Path(source)
+            indexed.update([path.resolve()] if path.is_file() else walk_weights(source, []))
+    paths, unresolved = [], []
+    for file in files:
+        name, size, digest = file.get('name'), file.get('size'), file.get('header_sha256', '')
+        if not isinstance(name, str) or Path(name).name != name or not isinstance(size, int) or not re.fullmatch('[0-9a-f]{64}', digest):
+            raise ValueError('拖入文件的识别信息无效')
+        matches = []
+        for path in indexed:
+            if path.name == name and path.stat().st_size == size:
+                with path.open('rb') as stream:
+                    if hashlib.sha256(stream.read(65536)).hexdigest() == digest:
+                        matches.append(str(path))
+        if matches:
+            paths.extend(matches)
+        else:
+            unresolved.append(name)
+    return list(dict.fromkeys(paths)), unresolved
+
+
+def import_model_paths(args: dict, root: Path):
+    paths = normalize_sources(args.get('paths', []))
+    resolved, unresolved = resolve_dropped_files(args.get('files', []), root) if args.get('files') else ([], [])
+    paths = normalize_sources(paths + resolved)
+    if not paths:
+        return {'models':[], 'unresolved':unresolved, 'message':'无法定位原文件：' + '、'.join(unresolved) + '。请先选择或粘贴这些文件在服务主机上的模型库目录，再拖入引用'}
+    for value in paths:
+        if not Path(value).exists():
+            raise ValueError('引用路径不存在于服务主机：' + value)
+    family, role = args.get('family'), args.get('role')
+    if family is not None and family not in FAMILIES:
+        raise ValueError('不支持的模型类型')
+    if role is not None and role not in {**FAMILIES.get(family, {}).get('roles', {}), 'lora': 'LoRA'}:
+        raise ValueError('不支持的组件类型')
+    settings = args.get('settings') or load_settings(root)
+    models = []
+    incoming = set()
+    for path in paths:
+        source = Path(path)
+        incoming.update([source] if source.is_file() else walk_weights(path, []))
+        if source.is_dir():
+            remember_library(source, root)
+    for key in ([family] if family else FAMILIES):
+        old = settings.get(key, defaults()[key])
+        current = {**old, 'components': dict(old.get('components', {})),
+                   'sources': normalize_sources(old.get('sources', []) + paths)}
+        result = inspect_family(key, current, root)
+        accepted = {r: [f['path'] for f in items if Path(f['path']) in incoming] for r, items in result['candidates'].items()}
+        if family and role:
+            if not accepted[role] and paths:
+                raise ValueError('拖入文件不是兼容的' + (FAMILIES[key]['roles'].get(role) or 'LoRA'))
+            if role == 'lora':
+                current['loras'] = [*old.get('loras', [])]
+                existing = {l['path'] for l in current['loras']}
+                current['loras'] += [{'path':v, 'strength':1} for v in accepted[role] if v not in existing]
+            elif len(accepted[role]) == 1:
+                current['components'][role] = accepted[role][0]
+                current['default_roles'] = [r for r in current.get('default_roles', []) if r != role]
+            result = inspect_family(key, current, root)
+        if family or any(values for r, values in accepted.items() if r != 'lora'):
+            models.append(result)
+    message = ('已引用并识别，按组件下拉选择，保存后生效' if models else '未发现支持的组件；LoRA 请拖到对应模型的 LoRA 区域')
+    if unresolved:
+        message += '；无法定位：' + '、'.join(unresolved) + '。请先选择或粘贴这些文件在服务主机上的模型库目录，再拖入引用'
+    return {'models':models, 'unresolved':unresolved, 'message':message}
+
+
+def inspect_directory(value: str, root: Path = ROOT, settings=None):
     path = Path(clean_path(value)).expanduser().resolve()
     if not clean_path(value) or not path.is_dir():
         raise ValueError('请选择存在的模型目录（model/models 或其上级目录）')
+    remember_library(path, root)
     warnings = []
     files = walk_weights(str(path), warnings)
     models, recognized = [], set()
     for family in FAMILIES:
-        result = inspect_family(family, {'path': str(path), 'components': {}, 'lora_path': '', 'loras': []},
-                                root, directory_files=files)
+        previous = (settings or {}).get(family, defaults()[family])
+        config = {**previous, 'path': str(path), 'sources': normalize_sources([
+            *previous.get('sources', []), *([previous['path']] if previous.get('path') and Path(previous['path']).resolve()!=path else [])])}
+        result = inspect_family(family, config, root, directory_files=files)
         component_paths = {item['path'] for role, items in result['candidates'].items() if role != 'lora' for item in items}
         if component_paths:
             models.append(result)
@@ -282,10 +389,12 @@ def save_family(family: str, settings: dict, root: Path = ROOT):
         if 'lora' not in identify(path, family):
             raise ValueError('未识别为 LoRA：' + path.name)
         data['loras'].append({'path': str(path), 'strength': strength})
+    data['sources'] = normalize_sources(settings.get('sources', []))
+    data['default_roles'] = [role for role in settings.get('default_roles', []) if family == 'h3' and role in FAMILIES[family]['roles']]
     result = inspect_family(family, data, root)
     if result['ambiguous']:
         raise ValueError('存在多个模型候选，请先选择组件')
-    if family == 'h3' and data['path'] and not result['settings']['components']:
+    if family == 'h3' and data['path'] and not result['settings']['components'] and not data['default_roles']:
         raise ValueError('H3 未发现可用模型组件，请检查路径；LoRA 请在 LoRA 地址中单独配置')
     data['components'] = result['settings']['components']
     from .process_lock import InterProcessLock
@@ -315,7 +424,7 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
     """图仅替换本模型家族的组件；H3 根据当前模式只校验实际用到的组件。"""
     settings = settings if settings is not None else load_settings(root)[family]
     configured = bool(settings.get('path') or settings.get('components'))
-    if family == 'h3' and settings.get('path') and not settings.get('components'):
+    if family == 'h3' and settings.get('path') and not settings.get('components') and not settings.get('default_roles'):
         raise ValueError('H3 未发现模型组件，请重新识别外部模型路径')
     if family == 'krea2' and not configured:
         raise ValueError('Krea2 未发现模型，请在设置 → 外部模型管理中指定本地权重')
@@ -400,10 +509,12 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
 
 
 def command(command: str, args: dict, root: Path = ROOT):
+    if command == 'import_external_model_paths':
+        return import_model_paths(args, root)
     if command == 'scan_external_model_directory':
-        return inspect_directory(args.get('path', ''), root)
+        return inspect_directory(args.get('path', ''), root, args.get('settings'))
     if command == 'get_external_models':
-        return {'models': [inspect_family(f, root=root, scan=False) for f in FAMILIES]}
+        return {'models': [inspect_family(f, root=root) for f in FAMILIES]}
     if command == 'scan_external_models':
         return inspect_family(args['family'], args['settings'], root)
     if command == 'save_external_models':

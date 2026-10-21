@@ -2744,6 +2744,7 @@ fn main() {
             external_models::get_external_models,
             external_models::scan_external_models,
             external_models::scan_external_model_directory,
+            external_models::import_external_model_paths,
             external_models::save_external_models,
             external_models::pick_external_model_path,
             save_upscale_settings,

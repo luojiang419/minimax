@@ -34,11 +34,10 @@ from .image_processing import apply_mask, pack_references, validate_mask
 from .image_prompt_optimizer import available as image_optimizer_available
 from .image_prompt_optimizer import optimize_image_prompt
 from .qwen_keys import QwenKeys, QwenPrincipal, assert_visible
-from .qwen_node_profile import LOADER
+from .external_models import apply_models, load_settings as load_external_settings
+from .krea_workflow import comfy_prompt as krea_prompt
 from .qwen_workflow import (
-    CLIP,
     MODEL,
-    VAE,
     comfy_prompt,
     decode_reference,
     generation_size,
@@ -50,6 +49,18 @@ from .qwen_workflow import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def model_family(model):
+    if str(model).lower() in {'krea2', 'krea-2', 'krea-2-turbo', 'krea2-turbo'}:
+        return 'krea2'
+    validate_model(model)
+    return 'qwen21'
+
+
+def image_graph(family, *args, settings=None, **kwargs):
+    graph = (krea_prompt if family == 'krea2' else comfy_prompt)(*args, **kwargs)
+    return apply_models(graph, family, ROOT_DIR, settings=settings)
 
 
 class ImageRequest(BaseModel):
@@ -194,11 +205,14 @@ class ImageStudio:
             raise HTTPException(404, "原参考图文件已丢失，请重新添加")
         return path
 
-    def status(self):
-        required = {
-            node["class_type"]
-            for node in comfy_prompt("probe", 512, 512, 1, 1, []).values()
-        }
+    def status(self, model=MODEL, *, settings=None):
+        family = model_family(model)
+        try:
+            graph = image_graph(family, 'probe', 512, 512, 1, 1, [], settings=settings)
+        except (ValueError, OSError) as error:
+            return {'ready': False, 'model': 'krea2' if family == 'krea2' else MODEL,
+                    'backend_url': self.comfy.base_url, 'message': str(error)}
+        required = {node['class_type'] for node in graph.values()}
         try:
             info = self.comfy._get_json("/object_info", timeout=5)
         except (OSError, ValueError, ComfyError):
@@ -208,16 +222,10 @@ class ImageStudio:
                 "message": "生成后端尚未启动，提交任务时将自动准备共用后端与图片模型",
             }
         missing = sorted(required - info.keys())
-        if os.environ.get('MINIMAX_MANAGED_NODE') == '1':
-            from .config import COMFY_DIR
-            for category, filename in [('diffusion_models', MODEL), ('text_encoders', CLIP), ('vae', VAE)]:
-                if not (COMFY_DIR / 'models' / category / filename).is_file():
-                    missing.append(filename)
-        for node, field, name in [
-            (LOADER, "unet_name", MODEL),
-            ("CLIPLoader", "clip_name", CLIP),
-            ("VAELoader", "vae_name", VAE),
-        ]:
+        fields = [(node['class_type'], field, value) for node in graph.values()
+                  for field, value in node.get('inputs', {}).items()
+                  if field in {'unet_name', 'clip_name', 'vae_name', 'lora_name'}]
+        for node, field, name in fields:
             available = (
                 info.get(node, {})
                 .get("input", {})
@@ -230,22 +238,23 @@ class ImageStudio:
             "ready": not missing,
             "prompt_optimizer_available": image_optimizer_available(),
             "backend_url": self.comfy.base_url,
-            "model": MODEL,
+            "model": 'krea2' if family == 'krea2' else MODEL,
             "missing": missing,
             "message": "图片与视频共用 ComfyUI"
             if not missing
-            else "首次图片任务将自动补齐本机依赖；当前缺少：" + "、".join(missing),
+            else "环境依赖由魔塔补齐；外部权重请在外部模型管理中检查。当前缺少：" + "、".join(missing),
         }
 
     def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
-        validate_model(request.model)
+        family = model_family(request.model)
+        external_settings = load_external_settings(ROOT_DIR)[family]
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
         width, height = parse_size(request.size)
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
-        steps = steps_for_quality(request.quality, request.steps)
+        steps = 8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps)
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
         values = request.image or request.extra_body.get("image") or []
@@ -257,6 +266,16 @@ class ImageStudio:
         ):
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
+        if family == 'krea2':
+            if len(references) > 3:
+                raise HTTPException(422, 'Krea2 支持最多 3 张风格参考图')
+            if request.mask:
+                raise HTTPException(422, 'Krea2 当前支持文生图和风格参考，蒙版编辑请使用 Qwen2.1')
+        if family == 'krea2' or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
+            try:
+                image_graph(family, 'probe', 512, 512, steps, 1, ['probe.png'] * len(references), settings=external_settings)
+            except (ValueError, OSError) as error:
+                raise HTTPException(422, str(error)) from error
         mask = decode_reference(request.mask) if request.mask else None
         if mask and not references:
             raise HTTPException(422, "蒙版需要至少一张参考图")
@@ -281,6 +300,8 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
+            "model": 'krea2' if family == 'krea2' else 'qwen-image-2.1',
+            "loras": [{'name': Path(item['path']).name, 'strength': item['strength']} for item in external_settings.get('loras', [])],
             "raw_prompt": prompt,
             "optimize_prompt": optimize,
             "prompt_optimizer": {'source':'assistant','status':'pending'} if optimize else {'source':'original','status':'not_requested'},
@@ -299,21 +320,24 @@ class ImageStudio:
             "key_name": principal.name if principal and principal.role == 'api' else None,
         }
         self.save("jobs", job)
-        self.executor.submit(self.run, copy.deepcopy(job), references)
+        self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
         return job
 
-    def run(self, job, references):
+    def run(self, job, references, external_settings=None):
         try:
+            family = model_family(job.get('model', MODEL))
+            external_settings = external_settings if external_settings is not None else load_external_settings(ROOT_DIR)[family]
             job.update(phase="prompt", message="正在准备提示词")
             self.save("jobs", job)
             job["prompt"] = job["prompt"].strip()
             if job.get('optimize_prompt'):
-                job.update(message='AI助手正在按Qwen-Image 2.1官方规范优化需求')
+                job.update(message='AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
                 self.save('jobs',job)
                 width,height=parse_size(job['size'])
                 mask=(self.directory/'references'/job['id']/'mask.png').read_bytes() if job.get('mask') else None
                 optimized=optimize_image_prompt(job.get('raw_prompt',job['prompt']),references,width=width,height=height,
-                                                transparent=job.get('transparent',False),mask=mask)
+                                                transparent=job.get('transparent',False),mask=mask,
+                                                **({'model_family': 'krea2'} if family == 'krea2' else {}))
                 job.update(optimized_prompt=optimized['prompt'],prompt_optimizer=optimized['optimizer'],
                            prompt_reference_map=optimized['reference_map'])
                 self.save('jobs',job)
@@ -322,7 +346,7 @@ class ImageStudio:
                 job.update(phase="dependencies", message=message, dependency_progress=percent)
                 self.save("jobs", job)
             prepare = getattr(self.comfy, "prepare_image_models", None)
-            if prepare:
+            if prepare and family == 'qwen21' and not (external_settings.get('path') or external_settings.get('components')):
                 prepare(emit)
             if job.get("transparent"):
                 from .image_background import prepare_model
@@ -338,8 +362,12 @@ class ImageStudio:
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
                 if prepare_backend:
                     prepare_backend(emit)
+                # 预先登记文件名，路径桥在同一 GPU 队列内准备，不影响已有任务。
+                image_graph(family, 'probe', 512, 512, 1, 1, [], settings=external_settings)
+                if external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
+                    self.comfy.prepare_external_backend()
                 self.comfy.ensure_running()
-                state = self.status()
+                state = self.status(job.get('model', MODEL), settings=external_settings)
                 if not state["ready"]:
                     raise RuntimeError(state["message"])
                 mark_image_models(OUTPUT_DIR)
@@ -355,7 +383,7 @@ class ImageStudio:
                 sample_w, sample_h = generation_size(width, height, max_pixels=1024 * 1024, max_edge=1536) if mask else generation_size(width, height)
                 prepared, packed = pack_references(references, 15 if mask else 16)
                 aligned = False
-                if not mask:
+                if not mask and family == 'qwen21':
                     prepared, aligned = prepare_native_references(prepared, sample_w, sample_h)
                 prompt = job.get('optimized_prompt') or job["prompt"]
                 if packed:
@@ -376,8 +404,9 @@ class ImageStudio:
                 )
                 for index in range(job["total"]):
                     image_started_at = time.time()
-                    graph = comfy_prompt(
-                        prompt, sample_w, sample_h, job["steps"], seed + index, names, native_references=not bool(mask)
+                    graph = image_graph(
+                        family, prompt, sample_w, sample_h, job["steps"], seed + index, names,
+                        native_references=not bool(mask), settings=external_settings
                     )
                     raw = self.execute(graph, job)
                     if mask:
@@ -400,6 +429,8 @@ class ImageStudio:
                     item = {
                         "id": image_id,
                         "job_id": job["id"],
+                        "model": job.get('model', 'qwen-image-2.1'),
+                        "loras": job.get('loras', []),
                         "prompt": job["prompt"],
                         "raw_prompt": job.get('raw_prompt',job['prompt']),
                         "optimized_prompt": job.get('optimized_prompt'),
@@ -625,8 +656,8 @@ def install_routes(app, jobs):
         return FileResponse(WEB_DIR / "image-studio/index.html")
 
     @router.get("/api/image-studio/status")
-    def status(principal: QwenPrincipal = Depends(browser_session.principal)):
-        return {**studio.status(), 'browser_authenticated': principal.role == 'api'}
+    def status(model: str = MODEL, principal: QwenPrincipal = Depends(browser_session.principal)):
+        return {**studio.status(model), 'browser_authenticated': principal.role == 'api'}
 
     @router.post("/api/image-studio/jobs", status_code=202)
     def create(request: ImageRequest, principal: QwenPrincipal = Depends(browser_session.principal)):
@@ -707,6 +738,11 @@ def install_routes(app, jobs):
                 },
             },
         ]
+        items.insert(1, {'id': 'krea2', 'object': 'model', 'created': 0, 'owned_by': 'local',
+                         'type': 'image', 'display_name': 'Krea2 Turbo',
+                         'metadata': {'input_modalities': ['text', 'image'], 'output_modalities': ['image'],
+                                      'max_request_references': 3, 'external_weights_required': True,
+                                      'reference_mode': 'style', 'protocol': 'openai_images'}})
         return {
             "object": "list",
             "data": [item for item in items if model_type is None or item['type'] == model_type],

@@ -21,6 +21,8 @@ BACKGROUND_FILES = (
 )
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
+EXTERNAL_MODEL_FILES = ('app/external_models.py', 'app/krea_workflow.py',
+                        'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
     'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',
     'third_party/vosr2/tiled_vae.py', 'third_party/vosr2/color.py', 'third_party/vosr2/progress.py',
@@ -42,7 +44,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES
 NODE_REQUIRED = {
     "custom_nodes/H3-Optimizations/__init__.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/memory_migration_node.py",
@@ -85,6 +87,7 @@ def validate_manifest(manifest: dict) -> None:
             qwen_required = ({"custom_nodes/ComfyUI-GGUF/__init__.py"} if key == "nodes" else {
                 "comfy/comfy/ldm/qwen_image21/model.py", "comfy/comfy/ldm/qwen_image21/cache.py",
                 "comfy/comfy/text_encoders/qwen_image21.py", "comfy/comfy/ldm/wan/qwen21_vae.py",
+                "comfy/comfy/ldm/krea2/model.py", "comfy/comfy/text_encoders/krea2.py",
                 "python/gguf/__init__.py",
             })
             missing |= qwen_required - files.keys()
@@ -157,7 +160,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):

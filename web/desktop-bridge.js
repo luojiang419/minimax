@@ -73,13 +73,14 @@ async function invoke(name,args={}) {
     localStorage.setItem('minimax-browser-preferences',JSON.stringify(preferences));
     return settings();
   }
-  if (boot.canManage && (name.startsWith('set_') || ['get_upscale_settings','save_upscale_settings',
+  if (boot.canManage && (name.startsWith('set_') || ['get_upscale_settings','save_upscale_settings','get_external_models','scan_external_models','save_external_models',
     'save_assistant_providers','fetch_assistant_models','chat_assistant_api','storage_paths'].includes(name))) {
     const result = await command(name,args);
     if (name.startsWith('set_')) {boot.settings=result;return settings();}
     if (name === 'save_assistant_providers') boot.providers=result;
     return result;
   }
+  if (name === 'pick_external_model_path') throw new Error('浏览器请粘贴服务主机上的完整模型路径，再点击识别');
   if (name === 'install_directory_status') return {path:'',source:'server'};
   if (name === 'reference_image_cache_status') return {buckets:[]};
   if (name === 'get_upscale_settings') return {

@@ -313,3 +313,6 @@ body.embedded .page-head { align-items:flex-start; padding-top:0; }
 @media (max-width:700px), (max-width:1000px) and (max-height:500px) {
   body.embedded .page-head { padding:0 0 12px; min-height:48px; align-items:center; }
 }
+
+/* 模型选择与标题操作共用一行。 */
+.composer-head-actions select.model-badge{max-width:150px;min-width:0;padding:4px 20px 4px 6px;border:1px solid var(--line,#ffffff20);border-radius:6px;font:inherit;font-size:11px;color:inherit;background:var(--panel,#222);cursor:pointer}

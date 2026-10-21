@@ -1,0 +1,110 @@
+"""正式模型管理网格使用真实识别/保存后端；原生选择器以测试路径替代。"""
+import json
+import re
+import sys
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from app.external_models import command
+from tests.test_external_models import assets, weight
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
+from playwright.sync_api import expect, sync_playwright
+
+BRIDGE = '''<script type="module">
+import {bindExternalModelSettings} from '/external-model-settings.js';
+const root=document.querySelector('#minimax-plan');
+root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.dataset.page==='settings'));
+root.querySelectorAll('[data-setting-pane]').forEach(p=>p.classList.toggle('active',p.dataset.settingPane==='external-models'));
+root.querySelectorAll('[data-setting]').forEach(p=>p.classList.toggle('active',p.dataset.setting==='external-models'));
+const invoke=async(command,args={})=>{
+ const r=await fetch('/__external/'+command,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
+ const data=await r.json();if(!r.ok)throw Error(data.detail);return data;
+};
+await bindExternalModelSettings(root,invoke).load();window.__ready=true;
+</script>'''
+
+
+def test_external_model_grid_scan_candidates_save_lora_and_not_found(tmp_path):
+    library = tmp_path / 'existing library'
+    assets(library / 'models')
+    lora = weight(library / 'loras/Art.safetensors', {'transformer.lora_A.weight': [1]})
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(ROOT / 'desktop-workbench/src'), **kwargs)
+
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            if self.path != '/':
+                return super().do_GET()
+            html = (ROOT / 'desktop-workbench/src/index.html').read_text(encoding='utf-8')
+            html = re.sub(r'<script type="module" src="\./(?:demo-runtime|updater-ui)\.js[^>]*></script>', '', html)
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html;charset=utf-8')
+            self.end_headers()
+            self.wfile.write(html.replace('</body>', BRIDGE + '</body>').encode())
+
+        def do_POST(self):
+            name = self.path.removeprefix('/__external/')
+            args = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
+            try:
+                value = str(library) if name == 'pick_external_model_path' else command(name, args, tmp_path)
+                code = 200
+            except (ValueError, OSError) as error:
+                value, code = {'detail': str(error)}, 400
+            self.send_response(code)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(value).encode())
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    output = ROOT / 'outputs/external-model-validation'
+    output.mkdir(parents=True, exist_ok=True)
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel='msedge', headless=True)
+            page = browser.new_page(viewport={'width': 1440, 'height': 1050})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.wait_for_function('window.__ready')
+            expect(page.locator('.external-model-rows tr')).to_have_count(3)
+            krea = page.locator('[data-model-family="krea2"]')
+            krea.get_by_role('button', name='目录', exact=True).first.click()
+            expect(krea.locator('.external-model-status')).to_have_text('模型组件已就绪')
+            expect(krea.locator('.external-components select').first).to_have_value(re.compile('krea2_turbo'))
+            krea.get_by_role('button', name='＋ 添加 LoRA', exact=True).click()
+            krea.get_by_label('Krea2 LoRA', exact=True).select_option(str(lora))
+            krea.get_by_label('Krea2 LoRA 强度', exact=True).fill('0.65')
+            krea.get_by_role('button', name='保存', exact=True).click()
+            expect(krea.locator('.external-model-status')).to_contain_text('已保存')
+            saved = json.loads((tmp_path / 'config/external-models.json').read_text(encoding='utf-8'))['models']['krea2']
+            assert saved['loras'] == [{'path': str(lora), 'strength': .65}]
+            for width in [1440, 1024, 640]:
+                page.set_viewport_size({'width': width, 'height': 1050})
+                assert page.locator('[data-setting-pane="external-models"]').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                page.screenshot(path=str(output / f'models-{width}.png'))
+            krea.get_by_label('Krea2 模型地址', exact=True).fill(str(library / 'missing'))
+            krea.get_by_role('button', name='识别', exact=True).first.click()
+            expect(krea.locator('.external-model-status')).to_have_text('未发现模型')
+            # 新目录中出现多个候选后，不能静默改用任意一个。
+            weight(library / 'models/diffusion_models/krea2_turbo_bf16.safetensors')
+            krea.get_by_label('Krea2 模型地址', exact=True).fill(str(library))
+            krea.get_by_role('button', name='识别', exact=True).first.click()
+            expect(krea.locator('.external-model-status')).to_contain_text('多个候选')
+            krea.get_by_label('Krea2 主模型', exact=True).select_option(saved['components']['model'])
+            krea.get_by_role('button', name='保存', exact=True).click()
+            expect(krea.locator('.external-model-status')).to_contain_text('已保存')
+            page.reload();page.wait_for_function('window.__ready')
+            expect(page.get_by_label('Krea2 LoRA 强度', exact=True)).to_have_value('0.65')
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

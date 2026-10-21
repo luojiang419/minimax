@@ -3,10 +3,10 @@
 # 工作台统一分支集成与 FastH3 VSA
 
 - 当前状态：所有本地分支已合入 `feat/workbench-unified`，无遗漏分支。统一功能已接入正常入口 `G:/app/minimax/MiniMax-H3-Workbench.exe` 及配套 G 盘源码；正常桌面启动链实际分配 Web 7860、ComfyUI 8188。外部模型管理、目录识别、组件下拉、保存与刷新保留已在该服务真实验证，不依赖临时 8786。
-- 下一步：用户已授权发布到魔塔，正在构建并发布 0.4.150；复用完整依赖 20261021-vsa-2，经标准发布程序公开下载校验后上传安装包，最后更新 latest.json。正常启动与生成验收已完成。
+- 下一步：0.4.150 已正式发布到魔塔，公开安装包 SHA-256 与 latest.json 回读均通过，本次交付完成。可在工作台检查更新；本机 G 盘正在运行的同功能候选仍显示 0.4.149，未在发布任务中擅自安装升级包或重启用户工作台。
 - 最近验证：综合 pytest 228 passed、725 subtests passed；最后 H3 路径边界修复后定向复测通过（详见 `.tmp/unified-final-boundary-tests.log`）。Rust 助手 13 passed、1 个显式联网测试 ignored；JS 6 passed；cargo check、完整依赖发布约束、Web 同步检查通过。真实 H3 外部主模型/编码器/LoRA 生成成功，音视频完整解码退出 0。
-- Git：当前统一分支 `feat/workbench-unified`，代码提交 `d020c08`；已合入 VSA、外部模型、助手总开关、完整安装器、源码快照和发布历史。2026-10-22 当日首次同步已完成，本阶段按规则不再自动 push。
-- 限制：VSA 仅支持文生音视频，固定专用模型且不叠加自定义 LoRA；标准/Turbo 可使用外部 H3 LoRA。Krea2 工作流与入口已集成，未下载 Krea2 大型权重或声称其实际推理通过；完整安装器未做全新 Windows 全量实装。正式发布版本仍为 0.4.149；已构建本地候选升级包，未发布。
+- Git：当前统一分支 `feat/workbench-unified`，功能代码提交 `d020c08`，正式版本提交 `4ee1959`；已合入 VSA、外部模型、助手总开关、完整安装器、源码快照和发布历史。2026-10-22 当日首次同步已完成，本阶段按规则不再自动 push。
+- 限制：VSA 仅支持文生音视频，固定专用模型且不叠加自定义 LoRA；标准/Turbo 可使用外部 H3 LoRA。Krea2 工作流与入口已集成，未下载 Krea2 大型权重或声称其实际推理通过；完整安装器未做全新 Windows 全量实装。正式发布版本为 0.4.150；正常启动及 H3 生成已实测，保留上述未实测范围。
 
 ## 真实生成结果
 
@@ -92,3 +92,5 @@ RTX 4070 Ti SUPER 16GB，Torch 2.11.0+cu128，ComfyUI 0.33.4，Kitchen 0.2.39；
 ## 魔塔正式发布 0.4.150（2026-10-22）
 
 用户明确要求发布。已读取公开 updates/latest.json，当前为 0.4.149，因此递增至 0.4.150；新建 release/workbench-unified-0.4.150 构建目录，保留原同版本本地候选。使用标准构建与发布脚本，依赖清单未变，禁止覆盖已发布依赖版本。
+
+发布完成：标准 build_workbench.ps1 与 publish_modelscope_update.ps1 均成功。H3/Qwen 完整快照 20261021-vsa-2 公开下载整包校验通过；图片模型元数据及匿名 Range、透明背景依赖整包及 4 个模型文件完整校验通过。未覆盖或重复上传已有依赖。安装包 6745476 字节，SHA-256 `2fb29d5d063856bc70298e39c822a25492620814c03343df7feb1686ea762d36`，匿名整包回下载通过后才更新 updates/latest.json；最终公开 latest 与本地清单完全一致。相关发布/公开接口测试 28 passed。证据 `release/workbench-unified-0.4.150/` 下 h3-build-receipt.json、h3-dependencies-verification.json、public-installer-verification.json、publication-verification.json；日志 `.tmp/publish-0.4.150-{build,release,tests}.log`。

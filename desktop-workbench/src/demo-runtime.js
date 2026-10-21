@@ -31,6 +31,7 @@ const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
+const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 const externalModelSettingsUI = bindExternalModelSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
@@ -1032,7 +1033,8 @@ function compileFingerprint() {
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
-    assistants:enabledPromptProviders()
+    assistants:enabledPromptProviders(),
+    assistantEnabled:assistantSettings.enabled
       .map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
 function updateCompiledState() {
@@ -3243,6 +3245,36 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
+  const masterToggle = qs('.assistant-master-toggle');
+  const toggleState = qs('.assistant-toggle-state');
+  const renderMasterToggle = () => {
+    masterToggle.classList.toggle('off', !assistantSettings.enabled);
+    masterToggle.setAttribute('aria-checked', String(assistantSettings.enabled));
+    toggleState.textContent = assistantSettings.enabled ? '已开启 · 设置自动保存' : '已关闭 · 直接使用填写的提示词，设置自动保存';
+  };
+  assistantSettings.ready = invoke('get_assistant_settings').then(settings => {
+    if (typeof settings.enabled !== 'boolean') throw new Error('AI 助手开关状态无效');
+    assistantSettings.enabled = settings.enabled;
+    renderMasterToggle(); updateCompiledState();
+  }).catch(error => {
+    assistantSettings.error = `读取 AI 助手开关失败：${error}`;
+    toggleState.textContent = assistantSettings.error;
+  }).finally(() => { masterToggle.disabled = false; });
+  masterToggle.addEventListener('click', () => {
+    const enabled = !assistantSettings.enabled;
+    masterToggle.disabled = true;
+    toggleState.textContent = '保存中…';
+    assistantSettings.ready = invoke('set_assistant_enabled', {enabled}).then(settings => {
+      if (settings.enabled !== enabled) throw new Error('返回的 AI 助手开关状态不一致');
+      assistantSettings.enabled = enabled; assistantSettings.error = null;
+      compileState.fingerprint = ''; compileState.plan = null;
+      qs('.compiled-prompt').value = '';
+      renderMasterToggle(); updateCompiledState(); saveDraft();
+    }).catch(error => {
+      renderMasterToggle();
+      toggleState.textContent = `保存失败，开关未更改：${error}`;
+    }).finally(() => { masterToggle.disabled = false; });
+  });
   let activeId = '';
   const openChat = bindAssistantChat(root, invoke, savedProviders, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');

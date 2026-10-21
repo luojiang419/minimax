@@ -22,6 +22,7 @@ config/assistant-providers.json
 config/assistant-node.key
 config/node-reporter.json
 config/node-monitor.json
+config/assistant-settings.json
 data/cloud-service-objects/
 *.sqlite3
 *.sqlite3-*

@@ -2767,6 +2767,8 @@ fn main() {
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
             assistant::save_assistant_providers,
+            assistant::get_assistant_settings,
+            assistant::set_assistant_enabled,
             open_work_video_path,
             list_local_works,
             delete_local_image_work,

@@ -4,6 +4,44 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::time::Duration;
 
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct AssistantSettings {
+    enabled: bool,
+}
+
+impl Default for AssistantSettings {
+    fn default() -> Self { Self { enabled: true } }
+}
+
+fn load_assistant_settings_at(path: &std::path::Path) -> Result<AssistantSettings, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|error| format!("读取 AI 助手开关失败：{error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(AssistantSettings::default()),
+        Err(error) => Err(format!("读取 AI 助手开关失败：{error}")),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn get_assistant_settings() -> Result<AssistantSettings, String> {
+    load_assistant_settings_at(&super::project_root()?.join("config/assistant-settings.json"))
+}
+
+#[tauri::command]
+pub(crate) fn set_assistant_enabled(enabled: bool) -> Result<AssistantSettings, String> {
+    let settings = AssistantSettings { enabled };
+    let path = super::project_root()?.join("config/assistant-settings.json");
+    write_assistant_config(&path, &json!({"enabled":enabled}))?;
+    Ok(settings)
+}
+
+fn bypass_optimization(prompt: &str) -> Result<Option<OptimizeResult>, String> {
+    if get_assistant_settings()?.enabled { return Ok(None); }
+    if prompt.trim().is_empty() { return Err("AI 助手已关闭，请填写生成提示词".into()); }
+    Ok(Some(OptimizeResult { prompt: prompt.to_string(), plan: json!({}) }))
+}
+
+
 fn crypt_key(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN};
     let input = CRYPT_INTEGER_BLOB {cbData:bytes.len().try_into().map_err(|_| "API Key 过长")?, pbData:bytes.as_mut_ptr()};
@@ -66,9 +104,14 @@ pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String
     }
     let root = super::project_root()?;
     let path = root.join("config").join("assistant-providers.json");
+    write_assistant_config(&path, &json!(sanitized))?;
+    Ok(sanitized.len())
+}
+
+fn write_assistant_config(path: &std::path::Path, value: &Value) -> Result<(), String> {
     fs::create_dir_all(path.parent().unwrap()).map_err(|error| format!("创建 AI 助手配置目录失败：{error}"))?;
     let temporary = path.with_extension(format!("{}.tmp",std::process::id()));
-    let text = serde_json::to_string_pretty(&sanitized).map_err(|error| format!("序列化 AI 助手配置失败：{error}"))?;
+    let text = serde_json::to_string_pretty(value).map_err(|error| format!("序列化 AI 助手配置失败：{error}"))?;
     let result = (|| -> std::io::Result<()> {
         let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&temporary)?;
         file.write_all(text.as_bytes())?; file.sync_all()?; drop(file);
@@ -83,7 +126,7 @@ pub(crate) fn save_assistant_providers(providers: Value) -> Result<usize, String
     })();
     if result.is_err() { let _ = fs::remove_file(&temporary); }
     result.map_err(|error| format!("保存 AI 助手共享配置失败：{error}"))?;
-    Ok(sanitized.len())
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -482,6 +525,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
 
 #[tauri::command]
 pub async fn optimize_assistant_prompt(request: OptimizeRequest) -> Result<OptimizeResult, String> {
+    if let Some(result) = bypass_optimization(&request.prompt)? { return Ok(result); }
     tauri::async_runtime::spawn_blocking(move ||optimize(request)).await.map_err(|e|format!("优化任务异常：{e}"))?
 }
 
@@ -522,6 +566,21 @@ mod tests {
         let result = optimize(serde_json::from_value(request).unwrap()).unwrap();
         fs::write(root.join(".tmp/assistant-live-result.json"), serde_json::to_vec_pretty(&result).unwrap()).unwrap();
         println!("真实助手优化成功，{} 字符", result.prompt.chars().count());
+    }
+    #[test]
+    fn assistant_switch_defaults_on_and_persists_both_states() {
+        let directory = std::env::temp_dir().join(format!(
+            "minimax-assistant-settings-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let path = directory.join("assistant-settings.json");
+        assert!(load_assistant_settings_at(&path).unwrap().enabled);
+        write_assistant_config(&path, &json!({"enabled":false})).unwrap();
+        assert!(!load_assistant_settings_at(&path).unwrap().enabled);
+        write_assistant_config(&path, &json!({"enabled":true})).unwrap();
+        assert!(load_assistant_settings_at(&path).unwrap().enabled);
+        fs::remove_dir_all(directory).unwrap();
     }
     #[test]
     fn key_encryption_roundtrips_without_plaintext_storage() {
@@ -656,6 +715,16 @@ mod tests {
         let output=tauri::async_runtime::block_on(optimize_local_qwen_prompt(request)).unwrap();
         assert_eq!(output.prompt,"  一只猴子在吃香蕉\n");
         assert_eq!(output.plan,json!({}));
+    }
+    #[test]
+    fn text_only_quality_gate_rejects_phantom_assets() {
+        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let valid="integrated_multimodal_description: [Shot 1] A monkey peels a banana, then takes a bite as the camera pushes in, finally holding on its chewing face.\noverall_soundscape: Rustling peel.\nnon_diegetic_music: N/A";
+        assert!(prompt_issues(valid,&request).is_empty());
+        for tag in ["<Picture 1>", "<Video 1>", "<Audio 1>", "<Subject 1>"] {
+            let phantom = valid.replace("A monkey", &format!("A monkey from {tag}"));
+            assert!(!prompt_issues(&phantom,&request).is_empty(), "漏检虚构引用：{tag}");
+        }
     }
     #[test]
     fn director_quality_gate_requires_h3_structure_motion_and_limit() {

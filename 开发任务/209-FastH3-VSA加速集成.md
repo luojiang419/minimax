@@ -2,11 +2,11 @@
 
 # 工作台统一分支集成与 FastH3 VSA
 
-- 当前状态：所有本地分支已合入 `feat/workbench-unified`，无遗漏分支。8786 已运行统一源码，外部模型管理入口真实可见；H3 主模型/编码器/多 LoRA 与强度、队列配置快照、补齐/校验进度、助手总开关均已集成并验证。
-- 下一步：本次代码开发与验收完成。后续若发布新安装包，使用既有标准构建/发布流程；尚未发布新版本。共享 G 工作区保留原有改动，统一代码位于 `D:/data/codex/work/h3-vsa/minimax`。
+- 当前状态：所有本地分支已合入 `feat/workbench-unified`，无遗漏分支。统一功能已接入正常入口 `G:/app/minimax/MiniMax-H3-Workbench.exe` 及配套 G 盘源码；正常桌面启动链实际分配 Web 7860、ComfyUI 8188。外部模型管理、目录识别、组件下拉、保存与刷新保留已在该服务真实验证，不依赖临时 8786。
+- 下一步：本次正常启动集成与实际生成验收完成。后续发布新版本时继续使用标准构建/发布流程；同版本本地候选升级包已构建，尚未发布公网更新。共享 G 工作区原有改动已保留，统一 Git 代码位于 `D:/data/codex/work/h3-vsa/minimax`。
 - 最近验证：综合 pytest 228 passed、725 subtests passed；最后 H3 路径边界修复后定向复测通过（详见 `.tmp/unified-final-boundary-tests.log`）。Rust 助手 13 passed、1 个显式联网测试 ignored；JS 6 passed；cargo check、完整依赖发布约束、Web 同步检查通过。真实 H3 外部主模型/编码器/LoRA 生成成功，音视频完整解码退出 0。
 - Git：当前统一分支 `feat/workbench-unified`，已合入 VSA、外部模型、助手总开关、完整安装器、源码快照和发布历史；最终代码/记录随本地提交保存。2026-10-22 当日首次同步已完成，本阶段按规则不再自动 push。
-- 限制：VSA 仅支持文生音视频，固定专用模型且不叠加自定义 LoRA；标准/Turbo 可使用外部 H3 LoRA。Krea2 工作流与入口已集成，未下载 Krea2 大型权重或声称其实际推理通过；完整安装器未做全新 Windows 全量实装。正式发布版本仍为 0.4.149，本阶段未构建/发布新安装包。
+- 限制：VSA 仅支持文生音视频，固定专用模型且不叠加自定义 LoRA；标准/Turbo 可使用外部 H3 LoRA。Krea2 工作流与入口已集成，未下载 Krea2 大型权重或声称其实际推理通过；完整安装器未做全新 Windows 全量实装。正式发布版本仍为 0.4.149；已构建本地候选升级包，未发布。
 
 ## 真实生成结果
 
@@ -76,3 +76,15 @@ RTX 4070 Ti SUPER 16GB，Torch 2.11.0+cu128，ComfyUI 0.33.4，Kitchen 0.2.39；
 模型库区域、模型行、每个组件及 LoRA 区域接收外部目录、safetensors/GGUF 文件和 file URI/完整路径。直接路径引用服务主机原文件；普通浏览器 File 不提供绝对路径时，读取前 64KiB 指纹和文件大小，在用户已登记模型库中匹配原文件，不上传大权重。首次引用未登记目录或客户端文件不在服务主机上时明确提示登记主机目录，不伪造路径或悄悄复制/上传模型。目录拖入支持异步分批读取，过量文件提示使用目录扫描。
 
 本阶段完成：63 项相关测试通过，覆盖跨目录下拉组合、字段定向拖入、浏览器 File 指纹引用、目录分批遍历、多文件 drop 数据保护、保存后候选重现；cargo check、JS 语法和 Web 同步检查通过。8786 真实模型库显示两个 H3 编码器和默认组件下拉选项，131229656 字节公开 LoRA 通过文件头指纹成功定位原文件，未改变已保存配置。证据 `model-drop-real-api.json`、`model-combination-dropdown.png`，浏览器拖拽回归截图 `outputs/external-model-validation/model-drop-reference.png`。此实现保留 Tauri 原 dragDropEnabled=false，不抢占现有图片/视频素材拖入。
+
+## 正常工作台启动链路（2026-10-22）
+
+用户要求功能跟随正常工作台实际端口，不以临时 8786 为交付。根因为正常入口仍是旧二进制，且 G 目录 Web 源码未接入统一功能。通过 `scripts/installer/build_workbench.ps1` 成功构建，依赖发布约束通过；产物 `release/normal-launch-unified/MiniMax-H3-Workbench-Setup-0.4.149.exe`、`h3-build-receipt.json`。未递增正式版本或更新公网 latest.json。
+
+对 G 工作区逐文件进行三路合并和已知功能分支对照，保护原有修改，更新 75 个相关源码文件及工作台 EXE，再从保留的桌面源码同步 Web。原 EXE 与待更新源码备份于 `G:/app/minimax/backup/v055-normal-startup-unified/`，集成凭据 `outputs/unified-validation-20261022/normal-launch-integration.json`。G 盘 EXE 与本次构建结果 SHA-256 均为 `70e4b8794ea7e1f6e7187f729b1b86d958640f760be38b52604a298fce0f818d`。WebView 缓存标识及脚本版本已更新，避免旧资源残留。
+
+通过正常 EXE 自带 `--start-local-service` 入口调用同一 `start_service_blocking`，确认桌面父进程实际启动 G 目录 Python Web 服务，`service-endpoints.json` 分配 7860/8188。此前桌面截图工具报 `FrameArrived timed out`，因此保存原生可访问性树核对功能入口，并在正常 7860 页面验证界面与 API，不把临时服务当作正常启动验收。实际截图 `normal-launch-models.png`，原生入口树 `normal-launch-desktop-ax.txt`。
+
+7860 实际模型库扫描识别 10 个组件；H3 两个编码器均可下拉，保存明确组合后刷新候选和选择仍保留。正常服务实际任务 `0498368f-2430-4f54-8547-242fb2448ef2` 成功完成，使用外部模型配置快照，首次生成按需启动正常 8188 后端；未改变原 SageAttention 设置。608×352、请求 2 秒、8 步，总运行 159.254 秒（包含首次后端启动与加载），成片 56 帧、2.333 秒，H.264/AAC。完整 ffmpeg 解码退出 0，抽帧为正常水面帆船。内嵌 prompt 图确认主模型、文本编码器、视频 VAE、音频 VAE 四个外部虚拟路径实际进入加载器；证据 `normal-launch-verification.json`、`normal-launch-workflow.json`、`normal-launch-video.mp4`、`normal-launch-models-h3.png`。验证脚本最初 ffprobe 编码及元数据字段读取不匹配，修正为 UTF-8 / prompt 后直接复核同一成功成片，未重复生成。
+
+端口发现、端口切换后重连、视频/图片/克隆生成及共享 Web 浏览器回归共 25 passed（88.35 秒）。修正旧测试夹具，补齐实际使用的 service_endpoint、助手开关和 node-info 响应；生成提交不再被夹具的连接探测误阻断。完整依赖约束、Web 同步检查和 git diff --check 均通过。业务源码无 8786/8767 硬编码。

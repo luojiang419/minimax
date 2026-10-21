@@ -14,9 +14,10 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
         def do_GET(self):
             if self.path == "/":
                 bridge = BRIDGE + """<script>
+                window.__serviceRunning=true;
                 const originalInvoke=window.__TAURI__.core.invoke;
                 window.__TAURI__.core.invoke=async(command,args={}) => {
-                  if(command==='service_status') return {running:true,web_url:ADDRESS,message:'临时端口服务'};
+                  if(command==='service_status' || command==='service_endpoint') return {running:true,web_url:ADDRESS,message:'临时端口服务'};
                   return originalInvoke(command,args);
                 };</script>""".replace("ADDRESS", json.dumps(address))
                 data = (ROOT / "desktop-workbench/src/index.html").read_text(encoding="utf-8").replace("<head>", "<head>" + bridge, 1).encode()
@@ -40,7 +41,9 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
                 requests.append(route.request.url)
                 assert route.request.url.startswith(address + "/"), route.request.url
                 path = urlparse(route.request.url).path
-                if path == "/api/config":
+                if path == "/api/node-info":
+                    data = {"api": "minimax-compute-node", "version": 1}
+                elif path == "/api/config":
                     data = {"resolutions": ["0.2MP 16:9 - 608x352"], "defaults": {"resolution": "0.2MP 16:9 - 608x352", "duration": 2, "steps": 8}, "acceleration_mode": "standard"}
                 elif path == "/api/status":
                     data = {"ready": True, "h3_nodes": {"ok": True}, "queue": {}, "works_count": 0}
@@ -58,6 +61,8 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
             page.wait_for_function("document.querySelector('.settings-service-address').textContent.includes('47231')")
             page.locator('.dock [data-target="workbench"]').click()
             page.locator('.reference-editor').fill("一只猫走向窗边")
+            page.locator('.duration-input').fill('4')
+            page.locator('.steps-input').fill('8')
             with page.expect_response('**/api/generate-upload'):
                 page.locator('.generate').click()
             assert submissions and "一只猫走向窗边".encode() in submissions[0]

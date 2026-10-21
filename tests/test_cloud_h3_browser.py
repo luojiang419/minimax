@@ -12,6 +12,7 @@ BRIDGE = """<script>
 window.__engine = 'local'; window.__referenceType='source'; window.__submitted = null; window.__cloudDone = false; window.__upscaled = false; window.__upscaleSource = null; window.__serviceRunning=false; window.__commands=[]; window.__downloadUrls=[]; window.__downloadBytes=0;
 window.__TAURI__ = {core:{invoke:async (command,args={}) => {
   window.__commands.push(command);
+  if(command==='get_assistant_settings') return {enabled:true};
   if (command === 'get_panel_settings' || command === 'set_generation_engine' || command === 'set_cloud_clone_reference_type') {
     if (command === 'set_generation_engine') window.__engine=args.engine;
     if (command === 'set_cloud_clone_reference_type') window.__referenceType=args.referenceType;

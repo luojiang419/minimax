@@ -6,8 +6,7 @@ export async function readImageVideoFiles(ids, {source, endpoint, prepareLocal, 
     const current = await endpoint();
     return {...current, apiBase:submissionBase(source, current)};
   };
-  let current = await currentEndpoint();
-  if (current.endpointMode === 'local' && prepareLocal) await prepareLocal(false);
+  let current;
   for (let attempt = 0; attempt < 2; attempt++) {
     current = await currentEndpoint();
     const controller = new AbortController();

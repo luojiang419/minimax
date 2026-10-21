@@ -1,6 +1,7 @@
 """图片转视频的重启恢复、批次原子性与来源切换；不提交生成。"""
 import json
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -25,7 +26,7 @@ class HandoffHandler(ReeditHandler):
             source = (ROOT / 'desktop-workbench/src/demo-runtime.js').read_text(encoding='utf-8')
             source += '''\nwindow.__handoffTools={
               node(base){nodeEnabled=true;API=base;runtime.settings.generation_engine='local';},
-              theme:sendImageStudioTheme
+              theme:sendImageStudioTheme,persist:persistAssistantProviders
             };'''
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript; charset=utf-8')
@@ -37,7 +38,7 @@ class HandoffHandler(ReeditHandler):
 
 @pytest.mark.parametrize('scenario', [
     'stable', 'stopped', 'restart-port', 'restart-same-port', 'temporary-http',
-    'body-failed', 'missing', 'start-failed', 'unreachable', 'node-changed', 'mode-changed',
+    'body-failed', 'missing', 'start-failed', 'unreachable', 'node-changed', 'mode-changed', 'slow-status', 'pending',
 ])
 def test_image_video_import_recovery(scenario):
     server = ThreadingHTTPServer(('127.0.0.1', 0), HandoffHandler)
@@ -63,6 +64,8 @@ def test_image_video_import_recovery(scenario):
                 if path.startswith('/api/image-studio/images/') and path.endswith('/file'):
                     if active and request.resource_type == 'fetch':
                         reads.append(request.url)
+                        if scenario in ('stopped', 'start-failed') and page.evaluate('window.__stopped'):
+                            return route.abort('connectionrefused')
                         if scenario == 'missing' and IDS[1] in path:
                             return route.fulfill(status=404, json={'detail':'已删除'})
                         if scenario == 'node-changed' and len(reads) == 1:
@@ -86,6 +89,7 @@ def test_image_video_import_recovery(scenario):
             page.route('**/api/**', api)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.wait_for_function("typeof window.__handoffTools==='object'")
+            assert page.evaluate("window.__commands.filter(name=>name==='save_assistant_providers').length") == 0
             page.locator('.dock [data-target="workbench"]').click()
             page.locator('.reference-editor').fill('保留当前视频草稿')
             page.locator('.asset-file-input').set_input_files(
@@ -115,8 +119,28 @@ def test_image_video_import_recovery(scenario):
                     return response;
                   };
                 }''')
+            if scenario == 'slow-status':
+                # 模拟完整桌面诊断耗时；正常素材读取不应等待该诊断。
+                page.evaluate('window.__statusDelay=5000')
+            if scenario == 'pending':
+                page.evaluate('''() => {
+                  const original=window.fetch;window.__pendingReads=[];
+                  window.fetch=(url,options)=>String(url).includes('/images/')
+                    ? new Promise((resolve,reject)=>window.__pendingReads.push(()=>original(url,options).then(resolve,reject)))
+                    : original(url,options);
+                }''')
             active = True
+            started = time.perf_counter()
             frame.locator('#useVideo').click()
+            if scenario == 'pending':
+                page.wait_for_function('window.__pendingReads.length===2')
+                assert page.locator('[data-page="workbench"]').evaluate("el=>el.classList.contains('is-active') || el.classList.contains('active')")
+                assert page.locator('.generate').is_disabled()
+                assert page.locator('.reference-asset').count() == 1
+                frame.locator('#useVideo').evaluate('button=>button.click()')
+                page.wait_for_timeout(100)
+                assert page.evaluate('window.__pendingReads.length') == 2
+                page.evaluate('window.__pendingReads.forEach(release=>release())')
             failed = scenario in ('missing', 'start-failed', 'unreachable', 'node-changed', 'mode-changed')
             if failed:
                 page.wait_for_function("document.querySelector('.workbench-subtitle').textContent.includes('图片导入失败')")
@@ -126,7 +150,7 @@ def test_image_video_import_recovery(scenario):
                 if scenario == 'missing':
                     assert '不存在' in dialogs[0] and len(reads) == 2
                 if scenario == 'start-failed':
-                    assert not reads
+                    assert len(reads) == 2
                 if scenario == 'unreachable':
                     assert len(reads) == 4 and page.evaluate('window.__starts') == 1
                 if scenario in ('node-changed', 'mode-changed'):
@@ -135,7 +159,13 @@ def test_image_video_import_recovery(scenario):
                 page.wait_for_function("document.querySelectorAll('.reference-asset').length===3")
                 page.wait_for_function("[...document.querySelectorAll('.reference-asset img')].every(img=>img.naturalWidth>0)")
                 assert not dialogs, dialogs
-                assert page.evaluate('window.__starts') == (0 if scenario == 'stable' else 1)
+                assert page.evaluate('window.__starts') == (0 if scenario in ('stable', 'slow-status', 'pending') else 1)
+                assert page.locator('.generate').is_enabled()
+                if scenario == 'slow-status':
+                    assert time.perf_counter() - started < 2
+                    # 启动时不清空共享助手；用户显式清空仍可保存。
+                    page.evaluate('window.__handoffTools.persist([])')
+                    assert page.evaluate("window.__commands.filter(name=>name==='save_assistant_providers').length") == 1
                 if scenario in ('restart-port', 'body-failed', 'temporary-http', 'stopped'):
                     assert reads[-1].startswith(SECOND)
                 if scenario == 'restart-same-port':

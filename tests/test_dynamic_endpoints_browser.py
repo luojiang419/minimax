@@ -32,7 +32,7 @@ class EndpointHandler(Handler):
             window.__apiBase=FIRST;
             const endpointInvoke=window.__TAURI__.core.invoke;
             window.__TAURI__.core.invoke=async(command,args)=>{
-              if(command==='service_status'){
+              if(command==='service_endpoint' || command==='service_status'){
                 await new Promise(resolve=>setTimeout(resolve,150));
                 return {running:true,web_url:window.__apiBase};
               }
@@ -55,7 +55,9 @@ def api_fixture(route, requests, submissions):
     path = urlparse(request.url).path
     if request.method == 'POST':
         submissions.append((request.url, request.post_data_buffer))
-    if path == '/api/generate-upload':
+    if path == '/api/node-info':
+        data = {'api':'minimax-compute-node','version':1}
+    elif path == '/api/generate-upload':
         data = {'id':'endpoint-video','status':'queued'}
     elif path.endswith('/tasks/generate-prepared'):
         data = {'id':'endpoint-clone','status':'queued'}

@@ -22,6 +22,7 @@ import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, Thumb
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
+import {readImageVideoFiles} from './image-video-import.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -389,7 +390,7 @@ window.addEventListener('message', async event => {
   try {
     const imageIds=event.data.imageIds || (event.data.imageId?[event.data.imageId]:[]);
     if (imageIds.length) {
-      await addImageVideoReferences(imageIds);
+      await addImageVideoReferences(imageIds, event.data);
       assetPicker.setMode('references');
       updateCompiledState(); saveDraft();
       qs('.workbench-subtitle').textContent = '已添加图片创作参考图，可继续添加素材并描述视频内容';
@@ -3459,18 +3460,35 @@ async function restoreSavedVideoState() {
   } catch (error) { qs('.workbench-subtitle').textContent = `任务状态恢复失败：${error}`; }
 }
 
-async function addImageVideoReferences(ids) {
-  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)))throw new Error('来源图片 ID 无效');
-  const unique=[...new Set(ids)];
-  const checkCapacity=()=>{if(assetPicker.references.filter(item=>!item.video&&!item.audio).length+unique.length>9)throw new Error('视频参考图片最多 9 张，请减少选择或移除已有参考图');};
-  checkCapacity();
-  await ensureLocalEndpoint(true);
-  const files=await Promise.all(unique.map(async id=>{
-    const response=await fetch(`${API}/api/image-studio/images/${id}/file`);
-    if(!response.ok)throw new Error('来源图片不可用，未添加本批图片');
-    return new File([await response.blob()],`qwen-${id}.png`,{type:'image/png'});
-  }));
-  checkCapacity();assetPicker.addFiles(files,{mode:'references'});
+let imageVideoService = null;
+async function prepareImageVideoService(recover) {
+  if (window.MinimaxBrowser || isNode()) return;
+  const service = await invoke('service_status');
+  syncLocalEndpoint(service, true);
+  if (service?.running && !recover) return;
+  qs('.workbench-subtitle').textContent = '正在准备图片导入所需的本地服务…';
+  // start_aux_service 会等待 Web API 就绪，不启动模型或提交生成。
+  imageVideoService ||= invoke('start_aux_service').finally(() => { imageVideoService = null; });
+  const result = await imageVideoService;
+  syncLocalEndpoint(result.status, true);
+}
+async function addImageVideoReferences(ids, source = {}) {
+  try {
+    if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)))throw new Error('来源图片 ID 无效');
+    const unique=[...new Set(ids)];
+    const checkCapacity=()=>{if(assetPicker.references.filter(item=>!item.video&&!item.audio).length+unique.length>9)throw new Error('视频参考图片最多 9 张，请减少选择或移除已有参考图');};
+    checkCapacity();
+    const origin = {apiBase:source.apiBase || API, endpointMode:source.endpointMode || (isNode()?'node':'local')};
+    const files = await readImageVideoFiles(unique, {
+      source:origin,
+      endpoint:async () => {await ensureLocalEndpoint(true);return {apiBase:API,endpointMode:isNode()?'node':'local'};},
+      prepareLocal:window.MinimaxBrowser ? undefined : prepareImageVideoService,
+    });
+    checkCapacity();assetPicker.addFiles(files,{mode:'references'});
+  } catch (cause) {
+    const reason = /[\u3400-\u9fff]/.test(cause.message) ? cause.message : '无法读取来源图片，请确认图片服务已启动且连接正常后重试';
+    throw new Error(`图片导入失败：${reason}。当前创作和已有素材已保留，未提交视频生成任务。`, {cause});
+  }
 }
 async function restoreBrowserImageReference() {
   if (!window.MinimaxBrowser) return;

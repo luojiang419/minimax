@@ -445,7 +445,7 @@ async function restoreSelectedImage(){
 function goVideo(images) {
   const imageIds=(images||[]).map(image=>image.id);
   if(imageIds.length>9){notice('视频参考图片最多 9 张，请减少选择');return;}
-  if(embedded)parent.postMessage({type:'image-studio-video',imageIds},'*');
+  if(embedded)parent.postMessage({type:'image-studio-video',imageIds,apiBase:API,endpointMode},'*');
   else location.href=imageIds.length?'/?'+new URLSearchParams(imageIds.map(id=>['image_id',id])):'/';
 }
 $('useVideo').onclick=()=>goVideo([...state.selection].map(id=>state.images.find(image=>image.id===id)).filter(Boolean));

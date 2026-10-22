@@ -128,6 +128,8 @@ class ImageStudio:
         assert table in {"jobs", "images"}
         with closing(self.db()) as db:
             where = " WHERE json_extract(data,'$.key_id')=?" if key_id is not None else ''
+            if table == 'jobs':
+                where += (' AND ' if where else ' WHERE ') + "COALESCE(json_extract(data,'$.abnormal_cleared'),0)=0"
             params = (key_id, limit) if key_id is not None else (limit,)
             items = [
                 json.loads(row[0])
@@ -140,6 +142,32 @@ class ImageStudio:
                 for job in items:
                     job["images"] = [image for image in job.get("images", []) if image["id"] in image_ids]
             return items
+
+    def clear_abnormal_jobs(self, *, key_id=None):
+        removed = []
+        with closing(self.db()) as db:
+            db.execute('BEGIN IMMEDIATE')
+            valid_jobs = set()
+            for row in db.execute('SELECT id, data FROM images'):
+                image_id, data = row
+                if (len(image_id) == 32 and all(char in '0123456789abcdef' for char in image_id)
+                        and (self.directory / f'{image_id}.png').is_file()):
+                    valid_jobs.add(json.loads(data).get('job_id'))
+            for job_id, data in db.execute('SELECT id, data FROM jobs').fetchall():
+                job = json.loads(data)
+                if job.get('abnormal_cleared') or (key_id is not None and job.get('key_id') != key_id):
+                    continue
+                status = job.get('status')
+                if status not in {'failed', 'error', 'canceled', 'cancelled'} and not (
+                    status == 'completed' and job_id not in valid_jobs
+                ):
+                    continue
+                # 保留原任务元数据及参考图，部分成功的图片仍可继续编辑。
+                job['abnormal_cleared'] = True
+                db.execute('UPDATE jobs SET data=? WHERE id=?', (json.dumps(job, ensure_ascii=False), job_id))
+                removed.append(job_id)
+            db.commit()
+        return removed
 
     def image_path(self, image_id):
         self.get("images", image_id)
@@ -635,6 +663,11 @@ def install_routes(app, jobs):
     @router.get("/api/image-studio/jobs")
     def list_jobs(principal: QwenPrincipal = Depends(browser_session.principal)):
         return {"jobs": studio.list('jobs', key_id=principal.id if principal.role == 'api' else None)}
+
+    @router.post('/api/image-studio/jobs/clear-abnormal')
+    def clear_abnormal_jobs(principal: QwenPrincipal = Depends(browser_session.principal)):
+        removed = studio.clear_abnormal_jobs(key_id=principal.id if principal.role == 'api' else None)
+        return {'removed_ids': removed, 'removed_count': len(removed)}
 
     @router.get("/api/image-studio/jobs/{job_id}")
     def get_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):

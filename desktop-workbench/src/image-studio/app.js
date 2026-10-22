@@ -293,13 +293,13 @@ function renderProgress(job) {
   document.querySelectorAll('[data-job-id]').forEach(card=>card.classList.toggle('selected',state.progressVisible&&card.dataset.jobId===job.id));
 }
 $('closeProgress').onclick=()=>{state.progressVisible=false;$('progress').hidden=true;renderGallery();};
-let refreshing=false;
+let refreshing=false, refreshRevision=0, clearingAbnormal=false;
 async function refresh() {
-  if(refreshing)return;refreshing=true;
-  const base=API;
+  if(refreshing||clearingAbnormal)return;refreshing=true;
+  const base=API,revision=refreshRevision;
   try {
     const [jobs,gallery]=await Promise.all([api('/api/image-studio/jobs'),api('/api/image-studio/images')]);
-    if(base!==API)return;
+    if(base!==API||revision!==refreshRevision)return;
     const serverJobs=(jobs.jobs||[]).map(job=>normalizeJob(job));
     serverJobs.forEach(job=>recentSubmissions.delete(job.id));
     const nextJobs=[...(imageQueueReady?pendingQueue.rows().map(job=>normalizeJob(job)):[]),...recentSubmissions.values(),...serverJobs];
@@ -317,6 +317,34 @@ async function refresh() {
 }
 async function checkBackend() { try{const status=await api('/api/image-studio/status');imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
+$('clearAbnormal').onclick=async()=>{
+  if(clearingAbnormal)return;
+  clearingAbnormal=true;refreshRevision++;
+  const button=$('clearAbnormal'),base=API;
+  button.disabled=true;button.textContent='清理中…';
+  try{
+    const results=await Promise.allSettled([
+      api('/api/image-studio/jobs/clear-abnormal',{method:'POST'}),
+      pendingQueue.clearAbnormal(job=>['failed','error','canceled','cancelled'].includes(job.status)),
+    ]);
+    const removed=new Set([
+      ...(results[0].status==='fulfilled'?results[0].value.removed_ids:[]),
+      ...(results[1].status==='fulfilled'?results[1].value:[]),
+    ]);
+    if(base!==API)return;
+    refreshRevision++;
+    for(const id of removed)recentSubmissions.delete(id);
+    state.jobs=state.jobs.filter(job=>!removed.has(job.id));
+    if(removed.has(state.currentJob)){
+      state.currentJob='';state.progressVisible=false;$('progress').hidden=true;
+      uploadPanel.clear();saveDraft();
+    }
+    renderJobs();renderGallery();
+    const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason.message);
+    notice(errors.length?`已清理 ${removed.size} 个异常任务；部分清理失败：${errors.join('；')}`:removed.size?`已清理 ${removed.size} 个异常任务`:'没有需要清理的异常任务',errors.length>0);
+  }catch(error){notice(`清理失败：${error.message}`,true);}
+  finally{clearingAbnormal=false;button.disabled=false;button.textContent='清理异常';}
+};
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');

@@ -32,7 +32,7 @@
   "image-studio/submission-queue.js": "8ab2805faa15aee1d54a84c1d0580786d639d7ce94b21c0eed94ae285fe89c49",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
-  "index.html": "590622ebb86c4d3d1f15f8f15084b4cef42ea37851dee1416642b1c5a5e72416",
+  "index.html": "2678c47932776b60f8a29cb210df663d5940d6e3639516459261bb440af640f2",
   "motion.css": "541bcc795eb7ef427303b4c7795c26ce78711f325d14939217404e3f6eda08bf",
   "motion.js": "dfbb950983f725361cfaa80776a8dc3e5f8e546e0a6dcd7831bbf79bda5c98c6",
   "resolution-selectors.js": "6972d7092cec3475ecb8b116765dbe7066a75590ba20ae912c4317a6d0eef55b",
@@ -75,7 +75,7 @@
   "studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "studio/upscale-records.js": "e3b1d388948e8062a0fac11e39232082242d23bc675c04bf868da89c5ea9c23e",
   "studio/upscale-settings.js": "654d54e7394130389dc4c305c8081c743252df965172edcdfb2fe483fb425efd",
-  "studio/version.json": "2330f804217db402da87a572dadc6d6d71b366669a309a6d055a6d9446d36e60",
+  "studio/version.json": "9d95ea5873547a69d3edf77ac479e554673a7b763575b8be92748302f2123d51",
   "studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
   "submission-queue.js": "a1bc868fbbf0a8e181bd34763291c49f0445c21151943b859edb6298e3de6bdf",
   "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e"

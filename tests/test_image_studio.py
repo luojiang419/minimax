@@ -133,13 +133,56 @@ def test_assistant_optimization_is_saved_before_gpu_and_preserves_original(studi
 
 
 def test_optimizer_failure_never_prepares_models_or_calls_gpu(studio,monkeypatch):
-    def broken(*args,**kwargs):raise ValueError('请先在设置配置AI助手')
+    def broken(*args,**kwargs):raise ValueError('已配置的AI助手连接失败')
 
     monkeypatch.setattr(module,'optimize_image_prompt',broken)
     job=finished(studio,studio.create(ImageRequest(prompt='需要优化',size='512x512',optimize_prompt=True))['id'])
     assert job['status']=='failed' and job['phase']=='prompt_failed'
     assert job['raw_prompt']=='需要优化'
     studio.execute.assert_not_called();studio.upload.assert_not_called();studio.comfy.prepare_image_models.assert_not_called()
+
+
+@pytest.mark.parametrize('assistant_state',['missing','disabled','incomplete'])
+@pytest.mark.parametrize('editing',[False,True])
+def test_optional_assistant_submits_original_to_backend(studio,monkeypatch,tmp_path,assistant_state,editing):
+    import json
+    from app import image_prompt_optimizer as optimizer
+    from app.prompt_optimizer import load_assistant_providers
+
+    providers_file=tmp_path/'providers.json'
+    if assistant_state!='missing':
+        providers_file.write_text(json.dumps([{'id':'unused','baseUrl':'https://example.test/v1',
+            'defaultModel':'test','enabled':assistant_state!='disabled','encryptedKey':''}]),encoding='utf-8')
+    monkeypatch.setattr(optimizer,'load_assistant_settings',lambda:{'enabled':True})
+    monkeypatch.setattr(optimizer,'load_assistant_providers',lambda:load_assistant_providers(providers_file))
+    monkeypatch.setattr(optimizer,'_provider_completion',lambda *_:pytest.fail('不可调用未配置的助手'))
+    original='红色杯子，保持原有文字。'
+    reference='data:image/png;base64,'+base64.b64encode(png((512,512))).decode() if editing else None
+    monkeypatch.setattr(module,'ImageStudio',lambda _:studio)
+    app=FastAPI()
+    module.install_routes(app,Mock(_comfy=studio.comfy))
+    with TestClient(app) as client:
+        response=client.post('/api/image-studio/jobs',json={'prompt':original,'size':'512x512','steps':4,
+            'optimize_prompt':True,'image':reference})
+        assert response.status_code==202,response.text
+        job=finished(studio,response.json()['id'])
+    assert job['status']=='completed',job
+    assert job['raw_prompt']==job['generation_prompt']==original
+    assert job['optimized_prompt'] is None
+    assert job['prompt_optimizer']=={'source':'original','status':'not_configured'}
+    assert studio.execute.call_args.args[0]['4']['inputs']['prompt']==original
+    assert studio.upload.call_count==int(editing)
+    assert job['images'][0]['prompt_optimizer']['source']=='original'
+
+
+def test_generation_error_after_skipping_optimizer_is_not_prompt_failure(studio,monkeypatch):
+    from app import image_prompt_optimizer as optimizer
+    monkeypatch.setattr(optimizer,'load_assistant_settings',lambda:{'enabled':False})
+    studio.execute.side_effect=RuntimeError('测试后端生成失败')
+    job=finished(studio,studio.create(ImageRequest(prompt='杯子',size='512x512',optimize_prompt=True))['id'])
+    assert job['status']=='failed' and job['phase']=='failed'
+    assert job['prompt_optimizer']['status']=='disabled'
+    assert '测试后端生成失败' in job['error']
 
 
 @pytest.mark.parametrize('editing', [False, True])

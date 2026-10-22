@@ -27,10 +27,14 @@ def install_krea(studio, tmp_path, monkeypatch):
     return files, config
 
 
-def test_krea_job_and_work_keep_model_and_skip_model_download(studio, tmp_path, monkeypatch):
+@pytest.mark.parametrize('optimize',[False,True])
+def test_krea_job_and_work_keep_model_and_skip_model_download(studio, tmp_path, monkeypatch,optimize):
+    from app import image_prompt_optimizer as optimizer
+    monkeypatch.setattr(optimizer,'load_assistant_settings',lambda:{'enabled':True})
+    monkeypatch.setattr(optimizer,'load_assistant_providers',list)
     install_krea(studio, tmp_path, monkeypatch)
     studio.comfy.prepare_image_models = Mock(side_effect=AssertionError('Krea2 禁止下载权重'))
-    result = finished(studio, studio.create(module.ImageRequest(model='krea2', prompt='茶杯', size='512x512', seed=6))['id'])
+    result = finished(studio, studio.create(module.ImageRequest(model='krea2', prompt='茶杯', size='512x512', seed=6,optimize_prompt=optimize))['id'])
     assert result['status'] == 'completed', result
     assert result['model'] == result['images'][0]['model'] == 'krea2'
     assert result['steps'] == 8
@@ -38,6 +42,10 @@ def test_krea_job_and_work_keep_model_and_skip_model_download(studio, tmp_path, 
     assert graph['2']['inputs']['type'] == 'krea2'
     assert graph['4']['class_type'] == 'CLIPTextEncode'
     assert graph['6']['inputs']['steps'] == 8
+    assert graph['4']['inputs']['text']=='茶杯'
+    if optimize:
+        assert result['prompt_optimizer']=={'source':'original','status':'not_configured'}
+        assert result['optimized_prompt'] is None
     studio.comfy.prepare_image_models.assert_not_called()
     studio.comfy.prepare_image_backend.assert_called_once()
     studio.comfy.prepare_external_backend.assert_called_once()

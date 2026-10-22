@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from .image_processing import pack_references
+from .assistant_settings import load_assistant_settings
 from .prompt_optimizer import (
     AssistantRefusalError,
     _decrypt_assistant_key,
@@ -27,7 +28,7 @@ RGBA_END='The image has alpha channel and the background is transparent.'
 
 
 def available():
-    try:return bool(load_assistant_providers())
+    try:return load_assistant_settings()['enabled'] and bool(load_assistant_providers())
     except (OSError,ValueError):return False
 
 
@@ -107,8 +108,11 @@ def _safe_error(error,key):
 
 
 def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mask=None,model_family='qwen21'):
-    providers=load_assistant_providers()
-    if not providers:raise ValueError('请先在设置→AI助手中配置并启用助手；本次尚未开始图片生成')
+    enabled=load_assistant_settings()['enabled']
+    providers=load_assistant_providers() if enabled else []
+    if not providers:
+        return {'prompt':prompt,'optimizer':{'source':'original','status':'not_configured' if enabled else 'disabled'},
+                'reference_map':[]}
     started=time.monotonic();images,mapping=reference_inputs(references,mask)
     mode='edit' if references else 't2i'
     system=(PROMPTS/f'system_prompt_{mode}.txt').read_text(encoding='utf-8')

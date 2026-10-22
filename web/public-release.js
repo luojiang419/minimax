@@ -18,7 +18,7 @@ if (response.ok) {
   const home = root.querySelector('[data-page="overview"]');
   if (home) {
     const card=document.createElement('div');card.className='public-onboarding';
-    card.append(document.createTextNode(edition.assistantConfigured?`AI 助手已配置（${edition.assistantModel||'当前模型'}）`:'首次使用请配置你自己的 DeepSeek Flash Key'));
+    card.append(document.createTextNode(edition.assistantConfigured?`AI 助手已配置（${edition.assistantModel||'当前模型'}）`:'可直接开始创作；配置 AI 助手后自动优化提示词'));
     const setup=document.createElement('a');setup.href='/setup/';setup.textContent='AI 助手配置 →';card.append(setup);
     const credit=document.createElement('div');credit.className='public-credit';credit.textContent='视频创作 · 人物克隆 · Powered by MiniMax H3';card.append(credit);
     home.prepend(card);

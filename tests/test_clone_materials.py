@@ -100,7 +100,9 @@ def test_prepared_worker_persists_final_prompt_before_generation(material_case):
     assert 'prepare_prompt' not in result['request']
 
 
-def test_only_unconfigured_assistant_uses_neutral_template_without_decoding(material_case):
+@pytest.mark.parametrize('public',[False,True])
+def test_only_unconfigured_assistant_uses_neutral_template_without_decoding(material_case,monkeypatch,public):
+    monkeypatch.setattr('app.public_release.enabled',lambda:public)
     manager, request = material_case
     request['prompt'] = '  使用 <Picture 2> 修改 <Video 1> 的杯子。\n保留构图。  '
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[]), \
@@ -120,6 +122,17 @@ def test_only_unconfigured_assistant_uses_neutral_template_without_decoding(mate
     assert [item['tag'] for item in result['manifest']] == ['<Video 1>', '<Picture 1>', '<Picture 2>']
     visuals.assert_not_called()
     optimize.assert_not_called()
+
+
+def test_disabled_assistant_uses_template_without_loading_providers(material_case):
+    manager, request = material_case
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_settings',return_value={'enabled':False}), \
+         patch('app.clone_materials.prompt_optimizer.load_assistant_providers') as providers, \
+         patch('app.clone_materials._assistant_visuals') as visuals:
+        result=compile_material_prompt(manager,request)
+    assert result['optimizer']['source']=='template'
+    providers.assert_not_called()
+    visuals.assert_not_called()
 
 
 def test_configured_assistant_receives_real_manifest_and_preserves_original(material_case):

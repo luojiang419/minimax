@@ -1,9 +1,26 @@
 """图片页优化快照、阶段、提示词审阅与原文回填，不调用GPU。"""
 import time
+import pytest
 
 from tests.test_image_studio_viewer_browser import expect, open_page
 
 pytest_plugins=('tests.test_image_studio_viewer_browser',)
+
+
+@pytest.mark.parametrize('embedded',[False,True])
+@pytest.mark.parametrize('status',['not_configured','disabled'])
+def test_skipped_optimization_displays_original_prompt(studio,embedded,status):
+    _page,_base,data,errors=studio
+    original='红色杯子，保持文字。'
+    data['images'][0].update(raw_prompt=original,generation_prompt=original,optimize_prompt=True,
+        optimized_prompt=None,prompt_optimizer={'source':'original','status':status})
+    _page,frame,_,_=open_page(studio,embedded=embedded)
+    frame.locator('#viewPrompt').click()
+    expect(frame.locator('#optimizerInfo')).to_contain_text('使用原始提示词生成')
+    expect(frame.locator('#rawPromptView')).to_have_value(original)
+    expect(frame.locator('#generationPromptView')).to_have_value(original)
+    expect(frame.locator('[data-copy-prompt="optimizedPromptView"]')).to_be_disabled()
+    assert not errors,errors
 
 
 def test_official_prompt_details_and_raw_request_restoration(studio):

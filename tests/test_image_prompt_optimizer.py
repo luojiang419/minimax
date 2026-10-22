@@ -18,6 +18,7 @@ def png():
 
 @pytest.fixture(autouse=True)
 def providers(monkeypatch):
+    monkeypatch.setattr(module,'load_assistant_settings',lambda:{'enabled':True})
     monkeypatch.setattr(module,'load_assistant_providers',lambda:[dict(PROVIDER)])
     monkeypatch.setattr(module,'_decrypt_assistant_key',lambda _:KEY)
 
@@ -123,10 +124,24 @@ def test_invalid_output_fails_instead_of_silently_generating(monkeypatch,output)
         module.optimize_image_prompt('请写“春日限定”',[png()],width=512,height=512)
 
 
-def test_no_provider_and_provider_secret_errors_are_safe(monkeypatch):
+def test_no_provider_passes_through_without_processing_references(monkeypatch):
     monkeypatch.setattr(module,'load_assistant_providers',list)
-    with pytest.raises(ValueError,match='先在设置'):module.optimize_image_prompt('杯子',[],width=512,height=512)
-    monkeypatch.setattr(module,'load_assistant_providers',lambda:[PROVIDER])
+    monkeypatch.setattr(module,'reference_inputs',lambda *_:pytest.fail('未配置时不应预处理参考图'))
+    monkeypatch.setattr(module,'_provider_completion',lambda *_:pytest.fail('未配置时不应调用助手'))
+    result=module.optimize_image_prompt('  杯子\n',[b'not decoded'],width=512,height=512)
+    assert result=={'prompt':'  杯子\n','optimizer':{'source':'original','status':'not_configured'},'reference_map':[]}
+    assert module.available() is False
+
+
+def test_disabled_assistant_passes_through_without_loading_providers(monkeypatch):
+    monkeypatch.setattr(module,'load_assistant_settings',lambda:{'enabled':False})
+    monkeypatch.setattr(module,'load_assistant_providers',lambda:pytest.fail('关闭时不应读取助手'))
+    result=module.optimize_image_prompt('杯子',[],width=512,height=512)
+    assert result['prompt']=='杯子' and result['optimizer']['status']=='disabled'
+    assert module.available() is False
+
+
+def test_provider_secret_errors_are_safe(monkeypatch):
 
     def broken(*args):raise RuntimeError('AI 助手接口返回 HTTP 401：invalid key '+KEY)
 

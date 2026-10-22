@@ -366,7 +366,8 @@ class ImageStudio:
                 optimized=optimize_image_prompt(job.get('raw_prompt',job['prompt']),references,width=width,height=height,
                                                 transparent=job.get('transparent',False),mask=mask,
                                                 **({'model_family': 'krea2'} if family == 'krea2' else {}))
-                job.update(optimized_prompt=optimized['prompt'],prompt_optimizer=optimized['optimizer'],
+                job.update(optimized_prompt=optimized['prompt'] if optimized['optimizer']['source']=='assistant' else None,
+                           prompt_optimizer=optimized['optimizer'],
                            prompt_reference_map=optimized['reference_map'])
                 self.save('jobs',job)
             # 模型下载不持有 GPU 锁，H3 视频仍可运行；只在正式托管的本机后端补齐。
@@ -498,7 +499,7 @@ class ImageStudio:
             logger.exception("图片创作任务失败: %s", job["id"])
             job.update(
                 status="failed",
-                phase="prompt_failed" if job.get('optimize_prompt') and not job.get('optimized_prompt') else "failed",
+                phase="prompt_failed" if job.get('optimize_prompt') and job.get('phase')=='prompt' else "failed",
                 error=str(getattr(exc, "detail", exc)),
                 message="图片生成失败",
                 finished_at=time.time(),

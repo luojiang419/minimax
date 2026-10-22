@@ -444,7 +444,9 @@ function renderPromptInfo(){
   $('generationPromptView').value=record.generation_prompt||job?.generation_prompt||'尚未提交给图片生成模型';
   $('optimizerInfo').textContent=info?.status==='completed'
     ?`${info.name||'AI 助手'} · ${info.model||''} · ${info.rule_version==='krea2-pe-v1'?'Krea2 图片规范':`Qwen2.1 官方${info.task==='edit'?'编辑':'文生图'}规范`} · 优化耗时 ${durationText(info.elapsed_seconds)}${info.task==='edit'&&!info.vision?' · 依据文字需求优化，参考图由生成模型使用':''}`
-    :record.optimize_prompt||job?.optimize_prompt?(record.error||job?.error||'正在等待 AI 助手优化'):'历史任务或 API 原始提示词';
+    :info?.source==='original'&&['not_configured','disabled'].includes(info.status)
+      ?`${info.status==='disabled'?'AI 助手已关闭':'未配置可用的 AI 助手'}，使用原始提示词生成`
+      :record.optimize_prompt||job?.optimize_prompt?(record.error||job?.error||'正在等待 AI 助手优化'):'历史任务或 API 原始提示词';
   document.querySelectorAll('[data-copy-prompt]').forEach(button=>{button.disabled=!({rawPromptView:record.raw_prompt??job?.raw_prompt??record.prompt,optimizedPromptView:record.optimized_prompt||job?.optimized_prompt,generationPromptView:record.generation_prompt||job?.generation_prompt})[button.dataset.copyPrompt];});
 }
 $('viewPrompt').onclick=()=>{renderPromptInfo();$('promptDialog').showModal();};

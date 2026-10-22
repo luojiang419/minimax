@@ -160,13 +160,10 @@ def compile_material_prompt(manager, request: dict) -> dict:
     # 原文仍在 user_prompt；编译使用规范化引用，避免把“图片1”别名重新传给 H3。
     # 未配置助手时不解码素材、不启动模型。
     try:
-        enabled = bool(prompt_optimizer.load_assistant_providers())
+        enabled = prompt_optimizer.load_assistant_settings()['enabled'] and bool(prompt_optimizer.load_assistant_providers())
     except ValueError as exc:
         raise ValueError(f"AI 助手配置不可用，请修复配置后重试；未使用默认模板：{exc}") from exc
     if not enabled:
-        from .public_release import enabled as public_release_enabled
-        if public_release_enabled():
-            raise ValueError('请先在「AI 助手配置」中配置自己的 DeepSeek Flash Key，再生成克隆视频')
         return compile_material_template(request, manifest)
     try:
         prepared.update(_assistant_visuals(manager, request, manifest))

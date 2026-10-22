@@ -155,7 +155,7 @@ function renderEngineControls() {
   duration.disabled = false;
   qs('.steps-input').disabled = cloud || runtime.config?.acceleration_mode === 'vsa_4step' || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
-  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
+  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
     qs(selector).disabled = cloud || isNode();
   }
@@ -2728,7 +2728,7 @@ function renderPerformanceSettings(settings) {
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderSettingsMode();
   renderEngineControls();
-  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
+  for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
     '.performance-vram-reserve','.performance-nsfw-profile','.performance-free-cache','.performance-nsfw']) {
     qs(selector).disabled = isNode();
   }
@@ -2776,6 +2776,11 @@ async function savePerformanceSetting(control, command, args) {
   state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (command === 'set_default_steps' && !qs('.steps-input').disabled) {
+      qs('.steps-input').value = runtime.settings.default_steps;
+      saveDraft();
+      updateSpecs();
+    }
     if (accelerationChanged && !isNode() && runtime.serviceStatus?.running) {
       runtime.serviceCommandError = '';
       runtime.overviewGeneration += 1;
@@ -2841,6 +2846,7 @@ function bindPerformanceSettings() {
   const referenceModel = qs(".performance-reference-model");
   const cloudCloneReference = qs(".performance-cloud-clone-reference");
   const steps = qs(".performance-default-steps");
+  const stepPresets = qs(".performance-default-steps-preset");
   const vram = qs(".performance-vram-reserve");
   const freeCache = qs(".performance-free-cache");
   const nsfw = qs(".performance-nsfw");
@@ -2848,7 +2854,21 @@ function bindPerformanceSettings() {
   acceleration.addEventListener("change", () => savePerformanceSetting(acceleration, "set_acceleration_mode", { mode: acceleration.value }));
   referenceModel.addEventListener("change", () => savePerformanceSetting(referenceModel, "set_workbench_reference_model", { model: referenceModel.value }));
   cloudCloneReference.addEventListener("change", () => savePerformanceSetting(cloudCloneReference, "set_cloud_clone_reference_type", { referenceType: cloudCloneReference.value }));
-  steps.addEventListener("change", () => savePerformanceSetting(steps, "set_default_steps", { steps: Number(steps.value) }));
+  steps.addEventListener("change", () => {
+    if (!steps.checkValidity()) {
+      qs('.performance-settings-state').textContent = '请输入不小于 4 的整数步数';
+      steps.reportValidity();
+      return;
+    }
+    const saving = savePerformanceSetting(steps, "set_default_steps", { steps: Number(steps.value) });
+    stepPresets.disabled = true;
+    saving.finally(() => { stepPresets.disabled = steps.disabled; });
+  });
+  stepPresets.addEventListener("change", () => {
+    steps.value = stepPresets.value;
+    stepPresets.value = '';
+    steps.dispatchEvent(new Event('change'));
+  });
   vram.addEventListener("change", () => savePerformanceSetting(vram, "set_vram_reserve", { reserveGb: Number(vram.value) }));
   freeCache.addEventListener("click", () => savePerformanceSetting(freeCache, "set_free_gpu_cache_after_task", { enabled: freeCache.classList.contains("off") }));
   nsfw.addEventListener("click", () => savePerformanceSetting(nsfw, "set_nsfw_enabled", { enabled: nsfw.classList.contains("off") }));

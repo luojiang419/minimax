@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+from html.parser import HTMLParser
 import sys
 import types
 import unittest
@@ -46,10 +47,26 @@ class SamplingStepTests(unittest.TestCase):
         self.assertEqual(prompt["9"]["inputs"]["steps"], 8)
 
     def test_web_step_input_has_no_maximum(self) -> None:
-        html = (ROOT_DIR / "web" / "index.html").read_text(encoding="utf-8")
+        class Inputs(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.steps = []
 
-        self.assertIn('id="steps" type="number" min="4" step="1"', html)
-        self.assertNotIn('id="steps" type="number" min="4" max=', html)
+            def handle_starttag(self, tag, attrs):
+                attributes = dict(attrs)
+                if tag == 'input' and any(name in attributes.get('class', '').split()
+                                          for name in ('steps-input', 'performance-default-steps')):
+                    self.steps.append(attributes)
+
+        for name in ('web/index.html', 'desktop-workbench/src/index.html'):
+            parser = Inputs()
+            parser.feed((ROOT_DIR / name).read_text(encoding='utf-8'))
+            self.assertEqual(len(parser.steps), 2)
+            for attributes in parser.steps:
+                self.assertEqual(attributes['type'], 'number')
+                self.assertEqual(attributes['min'], '4')
+                self.assertEqual(attributes['step'], '1')
+                self.assertNotIn('max', attributes)
 
     def test_custom_scheduler_schema_has_no_maximum(self) -> None:
         fake_samplers = types.ModuleType("comfy.samplers")

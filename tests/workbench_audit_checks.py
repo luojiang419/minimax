@@ -17,7 +17,8 @@ def run_audit(page, fixture, reference):
     page.locator('.quick-performance').click()
     assert page.locator('[data-setting-pane="performance"]').is_visible()
     page.evaluate('window.__failSettings = true')
-    page.locator('.performance-default-steps').select_option('16')
+    page.locator('.performance-default-steps').fill('16')
+    page.locator('.performance-default-steps').press('Tab')
     page.wait_for_function("document.querySelector('.performance-settings-state').textContent.includes('测试保存失败')")
     result['quick_actions_and_setting_failure'] = True
 

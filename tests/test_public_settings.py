@@ -45,8 +45,8 @@ def test_owner_login_unlocks_settings_and_logout_revokes_access(instance):
         boot=client.get('/api/public-settings/bootstrap')
         assert boot.json()['canManage'] and boot.json()['managementPath']=='/api/public-settings'
         assert boot.headers['cache-control']=='no-store'
-        assert client.post('/api/public-settings/command/set_default_steps',json={'steps':16}).json()['default_steps']==16
-        assert json.loads(panel.read_text())['default_steps']==16
+        assert client.post('/api/public-settings/command/set_default_steps',json={'steps':50}).json()['default_steps']==50
+        assert json.loads(panel.read_text())['default_steps']==50
         assert client.post('/api/public-settings/command/unprotect_assistant_key',json={}).status_code==404
         assert client.post('/api/public-settings/logout').status_code==200
         assert not client.get('/api/public-settings/bootstrap').json()['canManage']

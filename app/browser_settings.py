@@ -22,7 +22,7 @@ from .upscale_settings import inspect_upscale_settings, save_upscale_settings
 LOCK = threading.RLock()
 SETTING_COMMANDS = {
     'set_acceleration_mode': ('acceleration_mode', 'mode', config.ACCELERATION_MODES),
-    'set_default_steps': ('default_steps', 'steps', (8, 12, 16)),
+    'set_default_steps': ('default_steps', 'steps', int),
     'set_workbench_reference_model': ('workbench_reference_model', 'model', ('fl2va', 'ref2va')),
     'set_cloud_clone_reference_type': ('cloud_clone_reference_type', 'referenceType', ('source', 'depth')),
     'set_vram_reserve': ('vram_reserve_gb', 'reserveGb', (0, 1, 2, 3, 4)),
@@ -185,8 +185,13 @@ def execute(command: str, args: dict, root: Path):
     if command in SETTING_COMMANDS:
         field, argument, choices = SETTING_COMMANDS[command]
         value = args.get(argument)
-        valid = type(value) is bool if choices is bool else (
-            not isinstance(value, bool) and value in choices)
+        if choices is int:
+            valid = type(value) is int and value >= 4
+            if not valid:
+                raise ValueError('默认采样步数必须是不小于 4 的整数')
+        else:
+            valid = type(value) is bool if choices is bool else (
+                not isinstance(value, bool) and value in choices)
         if not valid:
             raise ValueError('设置值无效')
         with LOCK:

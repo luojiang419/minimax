@@ -1883,7 +1883,8 @@
       font-size: 10px;
       line-height: 1.45;
     }
-    #minimax-plan .setting select {
+    #minimax-plan .setting select,
+    #minimax-plan .performance-default-steps {
       height: 34px;
       border: 1px solid var(--mm-line);
       border-radius: 5px;
@@ -1892,6 +1893,9 @@
       background: var(--mm-surface);
       font-size: 11px;
     }
+    #minimax-plan .performance-steps-control { display: flex; gap: 6px; min-width: 0; }
+    #minimax-plan .performance-default-steps { width: 0; min-width: 0; flex: 1; }
+    #minimax-plan .performance-default-steps-preset { width: 36px; padding: 0 4px; }
     #minimax-plan .task-variants { display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
     #minimax-plan .task-variants button { border:1px solid var(--mm-line); border-radius:4px; padding:3px 6px; color:var(--mm-text); background:var(--mm-surface); font-size:10px; cursor:pointer; }
     #minimax-plan .task-variants button:hover { border-color:var(--mm-green); }
@@ -2608,6 +2612,7 @@
         padding: 13px 0;
       }
       #minimax-plan .setting select,
+      #minimax-plan .performance-default-steps,
       #minimax-plan .provider-field input,
       #minimax-plan .provider-field select,
       #minimax-plan .install-directory-input,
@@ -2713,6 +2718,7 @@
       }
       #minimax-plan .settings-pane.active { padding: 15px 13px; }
       #minimax-plan .setting select,
+      #minimax-plan .performance-default-steps,
       #minimax-plan .toggle {
         justify-self: start;
       }
@@ -3358,11 +3364,20 @@
                   <strong>默认采样步数</strong
                   ><small>VSA 固定 4 步，首次使用需准备约 22.9 GB 专用模型；仅文生音视频，不支持参考素材或额外 LoRA。Turbo 固定 8 步</small>
                 </div>
-                <select class="performance-default-steps">
-                  <option value="12">12 Steps</option>
-                  <option value="8">8 Steps</option>
-                  <option value="16">16 Steps</option>
-                </select>
+                <div class="performance-steps-control">
+                  <input class="performance-default-steps" type="number" min="4" step="1" required
+                    aria-label="默认采样步数" placeholder="输入步数"
+                    title="输入不小于 4 的整数，或从右侧选择预设步数" />
+                  <select class="performance-default-steps-preset" aria-label="采样步数预设" title="选择预设步数">
+                    <option value="" disabled selected hidden></option>
+                    <option value="8">8 Steps</option>
+                    <option value="12">12 Steps</option>
+                    <option value="16">16 Steps</option>
+                    <option value="20">20 Steps</option>
+                    <option value="30">30 Steps</option>
+                    <option value="50">50 Steps</option>
+                  </select>
+                </div>
               </div>
 
             </section>

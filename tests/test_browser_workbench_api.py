@@ -76,6 +76,22 @@ def test_settings_validate_persist_and_protect_existing_fields(backend):
         assert client.post(path+'set_default_steps',json={'steps':12}).status_code==403
 
 
+def test_custom_default_steps_persist_and_invalid_values_leave_them_unchanged(backend):
+    app,settings,_=backend
+    with TestClient(app,client=('127.0.0.1',12345)) as client:
+        path='/api/workbench/command/set_default_steps'
+        for steps in (4,8,12,16,20,30,50,27,10001):
+            response=client.post(path,json={'steps':steps})
+            assert response.status_code==200,response.text
+            assert response.json()['default_steps']==steps
+            assert json.loads(settings.read_text())['default_steps']==steps
+            assert client.get('/api/workbench/bootstrap').json()['settings']['default_steps']==steps
+        for steps in (None,True,False,0,3,-1,16.5,16.0,'20',''):
+            response=client.post(path,json={'steps':steps})
+            assert response.status_code==400,response.text
+            assert json.loads(settings.read_text())['default_steps']==10001
+
+
 def test_assistant_key_is_encrypted_and_blank_edits_preserve_it(backend,tmp_path):
     from app.assistant_secrets import open_node_key
     from app.prompt_optimizer import _decrypt_assistant_key

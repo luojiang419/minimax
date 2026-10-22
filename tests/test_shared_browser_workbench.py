@@ -168,6 +168,60 @@ def test_generation_clear_and_fullscreen(studio):
     assert not dialogs,dialogs
 
 
+def test_custom_default_steps_save_reload_and_validate(studio):
+    page,_,data,errors,dialogs=install(studio)
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="generation"]').click()
+    steps=page.locator('.performance-default-steps')
+    presets=page.locator('.performance-default-steps-preset')
+    assert presets.locator('option').evaluate_all('(options) => options.filter(option => option.value).map(option => option.value)')==['8','12','16','20','30','50']
+    for value in ('8','12','16','20','30','50'):
+        presets.select_option(value)
+        expect(steps).to_have_value(value)
+        expect(presets).to_be_enabled()
+        assert data['settings']['default_steps']==int(value)
+    for value in ('27','50'):
+        steps.fill(value)
+        steps.press('Tab')
+        page.wait_for_function('(value) => document.querySelector(".performance-default-steps").value === value && document.querySelector(".performance-settings-state").textContent.includes("已保存")',arg=value)
+        assert data['settings']['default_steps']==int(value)
+        expect(page.locator('.steps-input')).to_have_value(value)
+        page.reload()
+        expect(steps).to_have_value(value)
+    commands=len(data['commands'])
+    for value in ('','3','12.5'):
+        steps.fill(value)
+        steps.press('Tab')
+        expect(page.locator('.performance-settings-state')).to_have_text('请输入不小于 4 的整数步数')
+        assert len(data['commands'])==commands
+        assert data['settings']['default_steps']==50
+    steps.fill('50')
+    OUT.mkdir(parents=True,exist_ok=True)
+    steps.locator('..').locator('..').screenshot(path=str(OUT/'default-sampling-steps.png'))
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
+@pytest.mark.parametrize('mode,fixed_steps',[('vsa_4step','4'),('turbo_8step','8')])
+def test_default_steps_presets_preserve_fixed_acceleration(studio,mode,fixed_steps):
+    page,_,data,errors,dialogs=install(studio)
+    data['settings']['acceleration_mode']=mode
+    page.route('**/api/config',lambda route:route.fulfill(json={
+        'resolutions':[SPEC],'defaults':{'resolution':SPEC,'duration':2,'steps':12},'acceleration_mode':mode}))
+    page.reload()
+    page.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('[data-setting="generation"]').click()
+    preset=page.locator('.performance-default-steps-preset')
+    preset.select_option('50')
+    expect(preset).to_be_enabled()
+    assert data['settings']['default_steps']==50
+    expect(page.locator('.steps-input')).to_have_value(fixed_steps)
+    expect(page.locator('.steps-input')).to_be_disabled()
+    assert not errors,errors
+    assert not dialogs,dialogs
+
+
 def test_server_settings_save_reload_and_assistant_edit_without_key_echo(studio):
     page,_,data,errors,dialogs=install(studio)
     page.locator('.dock [data-target="settings"]').click()
@@ -176,7 +230,8 @@ def test_server_settings_save_reload_and_assistant_edit_without_key_echo(studio)
     page.locator('.appearance-reduce-motion').click()
     expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
     page.locator('[data-setting="generation"]').click()
-    page.locator('.performance-default-steps').select_option('16')
+    page.locator('.performance-default-steps').fill('16')
+    page.locator('.performance-default-steps').press('Tab')
     page.wait_for_function('document.querySelector(".performance-settings-state").textContent.includes("已保存")')
     assert data['settings']['default_steps']==16
     expect(page.locator('.appearance-reduce-motion')).to_have_attribute('aria-pressed','true')
@@ -234,7 +289,8 @@ def test_public_owner_unlocks_full_settings_and_can_log_out(studio):
     expect(page.locator('.settings-search-results')).to_contain_text('没有找到设置项')
     page.locator('.settings-search').fill('')
     expect(page.locator('.performance-default-steps')).to_be_visible()
-    page.locator('.performance-default-steps').select_option('16')
+    page.locator('.performance-default-steps').fill('16')
+    page.locator('.performance-default-steps').press('Tab')
     page.wait_for_function('document.querySelector(".performance-settings-state").textContent.includes("已保存")')
     assert data['settings']['default_steps']==16
     assert 'fixture-owner-code' not in page.evaluate('JSON.stringify(localStorage)')

@@ -1093,8 +1093,8 @@ fn set_default_steps(
     steps: u32,
     settings: tauri::State<SettingsState>,
 ) -> Result<PanelSettings, String> {
-    if !matches!(steps, 8 | 12 | 16) {
-        return Err("默认采样步数仅支持 8、12 或 16".to_string());
+    if steps < 4 {
+        return Err("默认采样步数必须是不小于 4 的整数".to_string());
     }
     update_settings(settings, |next| next.default_steps = steps)
 }
@@ -2426,7 +2426,7 @@ fn load_settings() -> PanelSettings {
     if !valid_vram_reserve(settings.vram_reserve_gb) {
         settings.vram_reserve_gb = PanelSettings::default().vram_reserve_gb;
     }
-    if !matches!(settings.default_steps, 8 | 12 | 16) {
+    if settings.default_steps < 4 {
         settings.default_steps = PanelSettings::default().default_steps;
     }
     if !valid_nsfw_profile(&settings.nsfw_profile) {
@@ -3066,7 +3066,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         let mut settings = PanelSettings::default();
-        settings.default_steps = 16;
+        settings.default_steps = 27;
         settings.workbench_reference_model = "ref2va".to_string();
         settings.cloud_clone_reference_type = "depth".to_string();
         settings.preflight_enabled = false;
@@ -3092,7 +3092,7 @@ mod tests {
         let saved: PanelSettings =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved.acceleration_mode, "turbo_8step_sage");
-        assert_eq!(saved.default_steps, 16);
+        assert_eq!(saved.default_steps, 27);
         assert_eq!(saved.workbench_reference_model, "ref2va");
         assert_eq!(saved.cloud_clone_reference_type, "depth");
         assert!(!saved.preflight_enabled);

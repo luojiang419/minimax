@@ -205,6 +205,13 @@ function showJob(job) {
   else renderProgress(job);
 }
 let gallerySignature='';
+let galleryPress=null;
+$('gallery').addEventListener('pointerdown',event=>{
+  const card=event.target.closest('[data-image-id]');
+  galleryPress=event.button===0&&card?{id:card.dataset.imageId,additive:event.ctrlKey||event.metaKey,range:event.shiftKey}:null;
+});
+$('gallery').addEventListener('pointercancel',()=>{galleryPress=null;});
+window.addEventListener('blur',()=>{galleryPress=null;});
 function renderGallery() {
   const tasks=state.jobs.filter(job=>isActive(job)||['failed','error','canceled'].includes(job.status)||!job.images.length&&job.status==='completed');
   $('historyCount').textContent=`${state.images.length} 张${tasks.filter(isActive).length?` · ${tasks.filter(isActive).length} 个生成中`:''}`;
@@ -218,7 +225,14 @@ function renderGallery() {
       button.dataset.imageId=image.id;button.classList.toggle('selected',state.selection.has(image.id));button.setAttribute('aria-pressed',String(state.selection.has(image.id)));
       button.title=image.prompt;button.setAttribute('aria-label',`查看图片：${image.prompt}`);
       if(!button.firstChild){const img=document.createElement('img');img.src=image.url;img.alt=image.prompt;img.loading='lazy';button.append(img);}
-      button.onclick=event=>selectImage(state.images.find(item=>item.id===image.id)||image,{additive:event.ctrlKey||event.metaKey,range:event.shiftKey});
+      button.onclick=event=>{
+        // 鼠标按下时的组合键保留到 click；提前松开 Ctrl 或期间轮询也不丢失加选。
+        const pressed=event.detail>0&&galleryPress?.id===image.id?galleryPress:null;
+        galleryPress=null;
+        selectImage(state.images.find(item=>item.id===image.id)||image,{
+          additive:event.ctrlKey||event.metaKey||pressed?.additive,range:event.shiftKey||pressed?.range,
+        });
+      };
     } else {
       button.dataset.jobId=job.id;button.className=`gallery-task ${job.status}`;
       button.classList.toggle('selected',state.progressVisible&&state.currentJob===job.id);

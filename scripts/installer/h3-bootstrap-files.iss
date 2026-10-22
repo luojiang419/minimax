@@ -1,5 +1,8 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
 ; 大型节点和 Python/ComfyUI 兼容依赖由该清单在启动时从魔塔补齐。
+Source: "{#ProjectRoot}\app\external_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\krea_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\comfy_extensions\minimax_external_models\__init__.py"; DestDir: "{app}\comfy_extensions\minimax_external_models"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\h3_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\clone_depth_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\process_lock.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
@@ -20,3 +23,7 @@ Source: "{#ProjectRoot}\app\vosr_runtime.py"; DestDir: "{app}\app"; Flags: ignor
 Source: "{#ProjectRoot}\app\vosr_upscale.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\vosr_worker.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\third_party\vosr2\*"; DestDir: "{app}\third_party\vosr2"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+
+Source: "{#ProjectRoot}\app\h3_vsa.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\h3-vsa-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\assistant_settings.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

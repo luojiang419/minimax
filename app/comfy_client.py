@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -73,6 +74,7 @@ class ComfyClient:
         self._dependency_future: Future | None = None
         self._startup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="comfy-start")
         self._startup_future: Future | None = None
+        self._restart_future: Future | None = None
         self._startup_attempt = 0
         self._startup_state = {
             "state": "stopped",
@@ -86,6 +88,8 @@ class ComfyClient:
 
     def request_start(self) -> dict:
         with self._startup_lock:
+            if self._restart_future is not None and not self._restart_future.done():
+                return dict(self._startup_state)
             if self._startup_future is not None and not self._startup_future.done():
                 return dict(self._startup_state)
 
@@ -105,6 +109,58 @@ class ComfyClient:
     def startup_status(self) -> dict:
         with self._startup_lock:
             return dict(self._startup_state)
+
+    def request_restart(self) -> dict:
+        """切换加速后异步重启本项目后端，Web 和任务记录保持在线。"""
+        if COMFY_HOST not in {"localhost", "127.0.0.1", "::1"}:
+            raise ComfyError("远端 ComfyUI 请在算力节点主机切换加速并重启")
+        with self._startup_lock:
+            if self._restart_future is not None and not self._restart_future.done():
+                return dict(self._startup_state)
+            self._startup_attempt += 1
+            self._startup_state = {
+                "state": "waiting_restart", "restarting": True,
+                "message": "加速方案已保存，等待生成队列空闲后自动重启 ComfyUI",
+                "attempt": self._startup_attempt, "started_at": time.time(),
+                "completed_at": None, "error": None, "h3_nodes": None,
+            }
+            self._restart_future = self._startup_executor.submit(self._restart_in_background)
+            return dict(self._startup_state)
+
+    def _restart_in_background(self) -> None:
+        try:
+            from .gpu_scheduler import videos_pending
+            deadline = time.monotonic() + 6 * 3600
+            while True:
+                if time.monotonic() >= deadline:
+                    raise ComfyError("等待生成队列空闲超时，请在任务完成后重新切换加速方案")
+                if videos_pending(ROOT_DIR / "outputs"):
+                    time.sleep(0.5)
+                    continue
+                # 与图片、视频和克隆任务共用执行锁，防止加载模型期间被终止。
+                with InterProcessLock(RUNTIME_DIR / "clone-gpu.lock", timeout_seconds=6 * 3600):
+                    if videos_pending(ROOT_DIR / "outputs"):
+                        continue
+                    if _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
+                        queue = self._get_json("/queue", timeout=5)
+                        if queue.get("queue_running") or queue.get("queue_pending"):
+                            time.sleep(0.5)
+                            continue
+                    self._update_startup_state(state="restarting", message="正在重启 ComfyUI 以应用加速方案，请稍候")
+                    with self._lock:
+                        with InterProcessLock(RUNTIME_DIR / "comfy-start.lock", timeout_seconds=185):
+                            if _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
+                                self._stop_exclusive_local_backend(source="acceleration_mode_changed")
+                            with self._node_info_lock:
+                                self._node_info_cache = None
+                    for kind in ("image", "video"):
+                        (RUNTIME_DIR / f"{kind}-model-resident.json").unlink(missing_ok=True)
+                    self._start_in_background()
+                    return
+        except Exception as exc:
+            self._update_startup_state(state="failed", message="ComfyUI 重启失败", error=str(exc), completed_at=time.time())
+        finally:
+            self._update_startup_state(restarting=False)
 
     def _start_in_background(self) -> None:
         try:
@@ -186,6 +242,14 @@ class ComfyClient:
             except TimeoutError as exc:
                 raise ComfyError("等待其他进程启动 ComfyUI 超时，请查看后端状态") from exc
 
+    def prepare_vsa_model(self, emit=lambda *_: None, canceled=lambda: False) -> None:
+        if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or COMFY_DIR != ROOT_DIR / "vendor/ComfyUI":
+            return  # 自定义/远程节点由其所有者管理，实际模型目录仍由节点检查验证。
+        from .h3_vsa import prepare_model
+        prepare_model(ROOT_DIR, COMFY_DIR, emit, canceled)
+        with self._node_info_lock:
+            self._node_info_cache = None
+
     def prepare_image_models(self, emit=lambda *_: None) -> None:
         if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
             return
@@ -199,6 +263,22 @@ class ComfyClient:
             self._image_models_signature = self._image_dependency_signature(models=True)
             with self._node_info_lock:
                 self._node_info_cache = None
+
+    def prepare_external_backend(self) -> None:
+        """GPU 队列内安装轻量路径桥；旧后端仅在空闲且归本工作台管理时重启。"""
+        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or not (COMFY_DIR / 'main.py').is_file():
+            raise ComfyError('外部权重路径属于服务主机，请在该主机工作台配置并使用托管后端')
+        _install_external_models()
+        if self._is_ready():
+            info = self._get_json('/object_info')
+            if 'MiniMaxExternalModels' not in info:
+                queue = self._get_json('/queue')
+                if queue.get('queue_running') or queue.get('queue_pending'):
+                    raise ComfyError('外部模型支持已准备；请等待现有后端任务结束后重试')
+                self._stop_exclusive_local_backend(source='external_model_bridge')
+        self.ensure_running()
+        with self._node_info_lock:
+            self._node_info_cache = None
 
     def _image_dependency_signature(self, *, models=False):
         """成功校验后仅检查文件属性，避免每次生图重复哈希数 GB 权重与依赖。"""
@@ -361,6 +441,9 @@ class ComfyClient:
         require_depth_control: bool = False,
     ) -> dict:
         # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
+        from .external_models import alias_path, load_settings
+        external_turbo = load_settings(ROOT_DIR)['h3'].get('components', {}).get('turbo')
+        turbo_name = alias_path('loras', external_turbo, ROOT_DIR) if external_turbo and Path(external_turbo).is_file() else TURBO_LORA_MODEL
         if max_age <= 0:
             info = self._get_json("/object_info")
         else:
@@ -396,6 +479,14 @@ class ComfyClient:
             raise ValueError(f"不支持的 NSFW 方案: {active_nsfw_profile}")
         require_sage_attention = acceleration_mode in {"sage_attention", "turbo_8step_sage"}
         missing = []
+        vsa_model_ready = True
+        if acceleration_mode == "vsa_4step":
+            from .h3_vsa import VSA_NODE, VSA_MODEL
+            required.append(VSA_NODE)
+            if active_nsfw_profile:
+                missing.append("VSA 四步预览不可叠加额外 LoRA")
+            names = info.get("UNETLoader", {}).get("input", {}).get("required", {}).get("unet_name", [[]])[0]
+            vsa_model_ready = VSA_MODEL in names
         turbo_lora_ready = True
         nsfw_lora_ready = True
         heretic_text_encoder_ready = True
@@ -405,7 +496,7 @@ class ComfyClient:
             # may belong to a different ComfyUI installation.
             lora_names = info.get(TURBO_LORA_NODE_CLASS, {}).get("input", {}).get("required", {}).get("lora_name", [[]])[0]
         if acceleration_mode in {"turbo_8step", "turbo_8step_sage"}:
-            turbo_lora_ready = TURBO_LORA_MODEL in lora_names
+            turbo_lora_ready = turbo_name in lora_names
             if not turbo_lora_ready:
                 missing.append(f"Turbo LoRA 模型: {TURBO_LORA_MODEL}")
         if active_nsfw_profile:
@@ -434,6 +525,7 @@ class ComfyClient:
         missing.extend(name for name in required if name not in info)
         return {
             "ok": not missing,
+            "vsa_model_ready": vsa_model_ready,
             "missing": missing,
             "acceleration_mode": acceleration_mode,
             "sage_attention_enabled": require_sage_attention,
@@ -451,6 +543,7 @@ class ComfyClient:
         prompt: dict,
         timeout_seconds: int = 7200,
         *,
+        external_models: dict | None = None,
         expected_acceleration_mode: str | None = None,
         expected_nsfw_enabled: bool = False,
         expected_nsfw_profile: str | None = None,
@@ -468,6 +561,15 @@ class ComfyClient:
                 nsfw_enabled=expected_nsfw_enabled,
                 nsfw_profile=expected_nsfw_profile,
             )
+        from .external_models import apply_models, load_settings
+        external = external_models if external_models is not None else load_settings(ROOT_DIR)['h3']
+        external_prompt = None
+        if external.get('path') or external.get('components') or external.get('loras'):
+            # 先登记虚拟文件名，再读取后端节点枚举；加速验证仍针对原始图执行。
+            external_prompt = apply_models(copy.deepcopy(prompt), 'h3', ROOT_DIR, settings=external)
+            if any(str(path).lower().endswith('.gguf') for path in external.get('components', {}).values()):
+                self.prepare_image_backend()
+            self.prepare_external_backend()
         self.ensure_running()
         self._ensure_generation_budget()
         prompt_uses_sage_attention = any(
@@ -508,6 +610,8 @@ class ComfyClient:
             if prompt_uses_sage_attention
             else "standard"
         )
+        if any(node.get("class_type") == "FastH3VSAPatch" for node in prompt.values()):
+            selected_mode = "vsa_4step"
         selected_mode = expected_acceleration_mode or selected_mode
         node_check = self.check_h3_nodes(
             acceleration_mode=selected_mode,
@@ -525,6 +629,8 @@ class ComfyClient:
         if not node_check["ok"]:
             raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
 
+        if external_prompt is not None:
+            prompt = external_prompt
         started_at = time.time()
         client_id = str(uuid.uuid4())
         observer = None
@@ -852,6 +958,7 @@ def _stall_limit(name: str, default: int) -> int:
 
 def _install_h3_diagnostics() -> None:
     install_input_safety(COMFY_DIR)
+    _install_external_models()
     source = Path(__file__).resolve().parents[1] / "comfy_extensions/h3_generation_diagnostics/__init__.py"
     target = COMFY_DIR / "custom_nodes/h3_generation_diagnostics/__init__.py"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -859,8 +966,17 @@ def _install_h3_diagnostics() -> None:
         shutil.copy2(source, target)
 
 
+def _install_external_models() -> None:
+    source = ROOT_DIR / 'comfy_extensions/minimax_external_models/__init__.py'
+    target = COMFY_DIR / 'custom_nodes/minimax_external_models/__init__.py'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists() or target.read_bytes() != source.read_bytes():
+        shutil.copy2(source, target)
+
+
 def _clean_network_env() -> dict[str, str]:
     env = os.environ.copy()
+    env['MINIMAX_PROJECT_ROOT'] = str(ROOT_DIR)
     for key in [
         "HTTP_PROXY",
         "HTTPS_PROXY",
@@ -913,6 +1029,7 @@ def _acceleration_label(mode: str) -> str:
     return {
         "standard": "标准",
         "sage_attention": "SageAttention ",
+        "vsa_4step": "FastH3 VSA 四步预览",
         "turbo_8step": "Turbo 8-step LoRA ",
         "turbo_8step_sage": "Turbo 8-step + SageAttention ",
     }.get(mode, "加速 ")

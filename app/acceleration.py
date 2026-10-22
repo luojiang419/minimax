@@ -25,6 +25,12 @@ def validate_acceleration_prompt(
 ) -> None:
     if mode not in ACCELERATION_MODES:
         raise ValueError(f"不支持的生成加速方案: {mode}")
+    if mode == "vsa_4step":
+        from .h3_vsa import validate_prompt
+        if nsfw_enabled or nsfw_profile is not None:
+            raise ValueError("VSA 四步预览不可叠加额外 LoRA")
+        validate_prompt(prompt)
+        return
     if nsfw_enabled and nsfw_profile is None:
         nsfw_profile = AFTERMIDNIGHT_PROFILE
     if nsfw_profile is not None and nsfw_profile not in NSFW_PROFILES:

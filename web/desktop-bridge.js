@@ -56,6 +56,7 @@ async function upscale(filename) {
   }
 }
 async function invoke(name,args={}) {
+  if (name === 'request_comfy_restart') return request('/api/comfy/restart',{method:'POST',body:'{}'});
   if (name === 'service_status') return browserServiceStatus();
   if (name === 'start_service') {
     const status = await browserServiceStatus(true);
@@ -73,13 +74,16 @@ async function invoke(name,args={}) {
     localStorage.setItem('minimax-browser-preferences',JSON.stringify(preferences));
     return settings();
   }
-  if (boot.canManage && (name.startsWith('set_') || ['get_upscale_settings','save_upscale_settings',
+  if (name === 'get_assistant_settings') return request('/api/assistant-settings');
+  if (boot.canManage && (name.startsWith('set_') || ['get_assistant_settings','get_upscale_settings','save_upscale_settings','get_external_models','scan_external_models','scan_external_model_directory','import_external_model_paths','save_external_models','reset_external_models',
     'save_assistant_providers','fetch_assistant_models','chat_assistant_api','storage_paths'].includes(name))) {
     const result = await command(name,args);
+    if (name === 'set_assistant_enabled') return result;
     if (name.startsWith('set_')) {boot.settings=result;return settings();}
     if (name === 'save_assistant_providers') boot.providers=result;
     return result;
   }
+  if (name === 'pick_external_model_path') throw new Error('浏览器请粘贴服务主机上的完整模型路径，再点击识别');
   if (name === 'install_directory_status') return {path:'',source:'server'};
   if (name === 'reference_image_cache_status') return {buckets:[]};
   if (name === 'get_upscale_settings') return {

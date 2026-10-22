@@ -51,6 +51,7 @@ RUNTIME_DIR = OUTPUT_DIR / "runtime"
 COMFY_INPUT_DIR = _path_env("MINIMAX_COMFY_INPUT_DIR", COMFY_DIR / "input")
 CONTROL_PANEL_SETTINGS_FILE = ROOT_DIR / "config" / "control-panel-settings.json"
 ASSISTANT_PROVIDERS_FILE = ROOT_DIR / "config" / "assistant-providers.json"
+ASSISTANT_SETTINGS_FILE = ROOT_DIR / "config" / "assistant-settings.json"
 
 COMFY_HOST = _string_env("MINIMAX_COMFY_HOST", "127.0.0.1")
 COMFY_PORT = _port_env("MINIMAX_COMFY_PORT", 8188)
@@ -110,7 +111,7 @@ HERETIC_TEXT_ENCODER_MODEL = _string_env(
 )
 HERETIC_TEXT_ENCODER_REVISION = "2814607c9e6034e2cf2c76da82f996d179567551"
 HERETIC_TEXT_ENCODER_SHA256 = "a166c7bbbe66a22065159e478335fee4a633c4a3e3bb34c8e8ac4cc91bf4996f"
-ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage")
+ACCELERATION_MODES = ("standard", "sage_attention", "turbo_8step", "turbo_8step_sage", "vsa_4step")
 DEFAULT_ACCELERATION_MODE = "sage_attention"
 
 

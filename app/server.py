@@ -47,6 +47,7 @@ from .h3_workflow import RESOLUTION_PRESETS
 from .jobs import JobManager
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .public_release import enabled as public_release_enabled
+from .assistant_settings import load_assistant_settings
 from .thumbnails import video_thumbnail
 from .web_assets import WorkbenchAssetCache
 
@@ -213,7 +214,7 @@ def runtime_health() -> dict:
 @app.get("/api/prompt-optimizer/status")
 def prompt_optimizer_status() -> dict:
     try:
-        return {"enabled": bool(load_assistant_providers())}
+        return {"enabled": load_assistant_settings()["enabled"] and bool(load_assistant_providers())}
     except ValueError as exc:
         return {"enabled": False, "warning": str(exc)}
 
@@ -227,6 +228,14 @@ async def optimize_prompt(request: dict) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"自动优化提示词失败：{exc}") from exc
+
+
+@app.get("/api/assistant-settings")
+def assistant_settings() -> dict:
+    try:
+        return load_assistant_settings()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/resources")
@@ -257,6 +266,16 @@ def start_comfy() -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/comfy/restart")
+def restart_comfy(request: Request) -> dict:
+    from .qwen_keys import check_management_request
+    check_management_request(request)
+    try:
+        return jobs.request_backend_restart()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/generate")

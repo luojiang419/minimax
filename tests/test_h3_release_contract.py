@@ -205,8 +205,15 @@ class H3ReleaseContractTests(unittest.TestCase):
         gguf = comfy / 'custom_nodes/ComfyUI-GGUF'
         gguf.mkdir(parents=True)
         (gguf / '__init__.py').write_text('# verified GGUF node')
+        kj = comfy / 'custom_nodes/ComfyUI-KJNodes'
+        kj.mkdir(parents=True)
+        (kj / '__init__.py').write_text('# SageAttention registry')
         (plugin / '.minimax-commit').write_text(builder.H3_COMMIT)
         (comfy / 'comfyui_version.py').write_text(f'__version__ = "{builder.COMFY_VERSION}"')
+        for relative in ('comfy/ldm/minimax/model.py', 'comfy/model_detection.py'):
+            source = comfy / relative
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('# gate_compress compatibility snapshot')
         output = self.root / 'new-bundles'
         manifest = self.root / 'new-manifest.json'
         with patch.object(builder, 'ROOT', self.root), \

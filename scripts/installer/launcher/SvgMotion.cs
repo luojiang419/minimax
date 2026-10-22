@@ -16,10 +16,12 @@ namespace MiniMaxBootstrap {
         readonly XDocument document;
         readonly Dictionary<string,GraphicsPath> paths=new Dictionary<string,GraphicsPath>();
         readonly Dictionary<string,XElement> gradients;
-        public SvgMotion() {
-            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("creation-flow.svg"))
+        readonly float canvasWidth,canvasHeight;
+        public SvgMotion(string resource="creation-flow.svg") {
+            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
             using(var reader=XmlReader.Create(stream,new XmlReaderSettings {DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null})) document=XDocument.Load(reader);
             gradients=document.Descendants().Where(e=>e.Name.LocalName.EndsWith("Gradient")).ToDictionary(e=>(string)e.Attribute("id"));
+            var viewBox=Numbers((string)document.Root.Attribute("viewBox"));canvasWidth=viewBox[2];canvasHeight=viewBox[3];
         }
         static float Number(string text,float fallback=0) {float result;return Single.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out result)?result:fallback;}
         static float[] Numbers(string text) {return Regex.Matches(text??"",@"[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?").Cast<Match>().Select(m=>Number(m.Value)).ToArray();}
@@ -136,7 +138,7 @@ namespace MiniMaxBootstrap {
             g.Restore(saved);
         }
         public void Draw(Graphics g,RectangleF target,double seconds,bool dark,string state) {
-            var saved=g.Save();g.SetClip(target);g.TranslateTransform(target.X,target.Y);g.ScaleTransform(target.Width/320,target.Height/220);
+            var saved=g.Save();g.SetClip(target);g.TranslateTransform(target.X,target.Y);g.ScaleTransform(target.Width/canvasWidth,target.Height/canvasHeight);
             Element(g,document.Root,seconds,dark,state,1,"#000000","none",1);g.Restore(saved);
         }
         public void Dispose() {foreach(var path in paths.Values)path.Dispose();paths.Clear();}

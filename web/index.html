@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.149"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.149"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -1334,14 +1334,14 @@
     #minimax-plan .preview-generation-stages .done { color:color-mix(in srgb,var(--mm-green) 60%,var(--mm-muted)); }
     #minimax-plan .preview-generation-stages .is-active { color:var(--mm-green); font-weight:500; }
     #minimax-plan .preview-sampling-label { display:none; color:var(--mm-green); font-size:26px; font-variant-numeric:tabular-nums; line-height:1.1; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:min(360px,90%); padding:14px 16px; text-align:center; background:color-mix(in srgb,var(--mm-surface) 94%,transparent); border:1px solid var(--mm-line); border-radius:6px; box-shadow:0 8px 28px #0005; backdrop-filter:blur(8px); }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-spinner { display:none; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-progress { display:block; width:100%; order:3; margin:7px 0; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-sampling-label { display:block; order:0; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:min(360px,90%); padding:14px 16px; text-align:center; background:color-mix(in srgb,var(--mm-surface) 94%,transparent); border:1px solid var(--mm-line); border-radius:6px; box-shadow:0 8px 28px #0005; backdrop-filter:blur(8px); }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .preview-spinner { display:none; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .preview-progress { display:block; width:100%; order:3; margin:7px 0; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .preview-sampling-label { display:block; order:0; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-title { display:none; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .generation-eta { order:2; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-message { display:none; }
-    #minimax-plan .preview-copy.is-loading.has-generation-eta .generation-eta-meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; order:4; }
+    #minimax-plan .preview-copy.is-loading:is(.has-generation-eta,.has-model-preparation) .generation-eta-meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; order:4; }
     #minimax-plan .preview-copy.is-loading.has-generation-eta .preview-tip { display:none; }
     #minimax-plan .preview-progress i {
       display: block;
@@ -3199,6 +3199,7 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="assistant">AI 助手</button>
+          <button type="button" data-setting="external-models">外部模型管理</button>
           <button type="button" data-setting="qwen-api">API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
           <button type="button" data-setting="app">应用偏好</button>
@@ -3262,6 +3263,18 @@
             </section>
           </div>
 
+          <div class="settings-pane" data-setting-pane="external-models">
+            <div class="settings-pane-head"><div><h2>外部模型管理</h2><p>复用已有 Qwen2.1、Krea2 和 H3 权重，支持目录或单个模型文件。</p></div><span class="badge external-models-state" role="status">尚未读取</span></div>
+            <div class="external-library-tools">
+              <label>模型库目录<input class="external-library-path" aria-label="模型库目录" placeholder="选择或粘贴 model / models 文件夹路径，自动识别支持的模型"></label>
+              <button class="secondary external-library-pick" type="button">选择模型目录</button>
+              <button class="secondary external-library-scan" type="button">重新识别目录</button>
+              <button class="secondary external-models-reset" type="button" disabled title="清空所有外部模型路径、组件和 LoRA，恢复工作台默认模型">恢复默认使用</button>
+              <p class="external-library-status" role="status" aria-live="polite">可拖入模型文件、目录或完整路径；逐组件下拉选择，自由组合。浏览器首次引用新目录，请先登记模型库路径。</p>
+            </div>
+            <div class="external-model-table-wrap"><table class="external-model-table" aria-label="外部模型配置"><thead><tr><th>模型</th><th>模型地址</th><th>识别组件</th><th>LoRA 加载 / 强度</th><th>操作与状态</th></tr></thead><tbody class="external-model-rows"></tbody></table></div>
+            <p class="external-model-tip">支持递归查找全部子文件夹；多个候选可分别选择。不复制、不下载模型权重，环境依赖仍由魔塔自动补齐。Krea2 风格参考最多 3 张图片，需配套 style-reference LoRA。LoRA 请使用对应模型架构的版本。</p>
+          </div>
           <div class="settings-pane" data-setting-pane="qwen-api">
             <div class="settings-pane-head"><div><h2>API Key</h2><p>MiniMax H3 视频与 Qwen 2.1 图片共用密钥，可分配给应用或开发者；已有 Key 继续有效。</p></div><button class="primary qwen-key-new" type="button">创建密钥</button></div>
             <div class="qwen-keys-summary"><div><span>启用的密钥</span><strong class="qwen-active-total">0</strong></div><div><span>今日调用</span><strong class="qwen-calls-total">0</strong></div><div><span>API 图片</span><strong class="qwen-images-total">0</strong></div></div>
@@ -3329,10 +3342,11 @@
                 <div>
                   <strong>加速方案</strong
                   ><small
-                    >新提交任务使用所选方案，已排队任务保留提交时配置</small
+                    >切换后自动重启 ComfyUI；有任务时等待队列空闲，首页显示进度。VSA 仅支持文生音视频</small
                   >
                 </div>
                 <select class="performance-acceleration">
+                  <option value="vsa_4step">FastH3 VSA 四步预览 · 仅文生视频</option>
                   <option value="turbo_8step_sage">Turbo 8-step + SageAttention</option>
                   <option value="turbo_8step">Turbo 8-step LoRA</option>
                   <option value="sage_attention">SageAttention</option>
@@ -3342,7 +3356,7 @@
               <div class="setting">
                 <div>
                   <strong>默认采样步数</strong
-                  ><small>Turbo 固定 8 步；其他方案作为工作台默认值</small>
+                  ><small>VSA 固定 4 步，首次使用需准备约 22.9 GB 专用模型；仅文生音视频，不支持参考素材或额外 LoRA。Turbo 固定 8 步</small>
                 </div>
                 <select class="performance-default-steps">
                   <option value="12">12 Steps</option>
@@ -3438,6 +3452,10 @@
                 <p>管理用于提示词优化的 OpenAI 兼容接口与模型</p>
               </div>
               <span class="badge assistant-global-state">未配置</span>
+            </div>
+            <div class="setting">
+              <div><strong>启用 AI 助手与提示词优化</strong><small>关闭后直接使用你填写的提示词，不调用 AI 助手或本地 Qwen；适用于使用 Codex 等工具自行编写提示词。</small><small class="assistant-toggle-state" role="status">正在读取开关状态…</small></div>
+              <button class="toggle assistant-master-toggle" type="button" role="switch" aria-label="启用 AI 助手与提示词优化" aria-checked="true" disabled></button>
             </div>
             <div class="provider-toolbar">
               <div>

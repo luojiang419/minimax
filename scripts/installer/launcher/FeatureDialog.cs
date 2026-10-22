@@ -17,8 +17,8 @@ namespace MiniMaxBootstrap {
             BackColor=dark?Color.FromArgb(27,27,27):Color.FromArgb(247,248,246);ForeColor=dark?Color.FromArgb(240,238,233):Color.FromArgb(34,43,38);
             using(var path=LauncherForm.Round(new RectangleF(0,0,664,650),20))Region=new Region(path);
             Text="选择创作功能";AccessibleName=Text;
-            string[] titles={"本地 H3 视频生成","参考视频 Ref2VA","本地 Qwen 图片创作","图片透明背景处理","深度预处理与 2× 超分"};
-            string[] descriptions={"视频模型约 52 GiB，需要兼容的 NVIDIA 显卡。","在本地视频基础上，额外下载约 20 GiB 参考模型。","按需下载图片模型，支持本地生图与图片编辑。","自动准备隔离环境与抠图模型。","为云端或本地作品补齐深度与超分辅助资源。"};
+            string[] titles={"本地 H3 视频与全部模型变体","参考视频 Ref2VA","本地 Qwen 图片创作","图片透明背景处理","完整克隆分析与超分"};
+            string[] descriptions={"包含基础模型、Turbo、扩展 LoRA 与编码器。","完整准备参考视频生成模型。","完整准备图片生成与编辑模型。","自动准备隔离环境与抠图模型。","包括语义分析、深度、质量分割、SAM2 跟踪与超分。"};
             switches=new GlowSwitch[Keys.Length];
             for(int i=0;i<Keys.Length;i++) {
                 var toggle=new GlowSwitch {Text=titles[i],Dark=dark,BackColor=BackColor,Checked=selected.Contains(Keys[i]),Name="feature-"+Keys[i]};

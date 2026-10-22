@@ -173,6 +173,15 @@ def assistant_request(command: str, args: dict, root: Path):
 
 
 def execute(command: str, args: dict, root: Path):
+    if command in {'get_assistant_settings', 'set_assistant_enabled'}:
+        from .assistant_settings import load_assistant_settings
+        from .external_models import atomic_json
+        path = root / 'config/assistant-settings.json'
+        if command == 'set_assistant_enabled':
+            if not isinstance(args.get('enabled'), bool):
+                raise ValueError('AI 助手开关必须为布尔值')
+            atomic_json(path, {'enabled': args['enabled']})
+        return load_assistant_settings(path)
     if command in SETTING_COMMANDS:
         field, argument, choices = SETTING_COMMANDS[command]
         value = args.get(argument)
@@ -193,6 +202,9 @@ def execute(command: str, args: dict, root: Path):
         return assistant_request(command, args, root)
     if command == 'get_upscale_settings':
         return inspect_upscale_settings(args.get('path'), root)
+    if command in {'get_external_models', 'scan_external_models', 'scan_external_model_directory','import_external_model_paths', 'save_external_models', 'reset_external_models'}:
+        from .external_models import command as external_command
+        return external_command(command, args, root)
     if command == 'save_upscale_settings':
         with LOCK:
             save_upscale_settings(args.get('settings'), root)

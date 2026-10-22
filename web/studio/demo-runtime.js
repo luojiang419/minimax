@@ -1,3 +1,4 @@
+import { bindExternalModelSettings } from './external-model-settings.js';
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
@@ -23,13 +24,16 @@ import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress,
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
+import {backendTransition} from './acceleration-status.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
+const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
+const externalModelSettingsUI = bindExternalModelSettings(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
   qs('.hero-status p').textContent = runtime.serviceCommandError;
@@ -50,6 +54,7 @@ const SETTINGS_GROUP_PANES = {
   connection: ['service'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
+  'external-models': ['external-models'],
   files: ['storage'],
   app: ['window', 'appearance', 'update'],
   diagnostics: ['about'],
@@ -68,6 +73,7 @@ function showSettingsGroup(group, target) {
   if (group === 'files') loadStorageSettings();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
+  if (group === 'external-models') externalModelSettingsUI.load();
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -147,7 +153,7 @@ function renderEngineControls() {
   duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
   if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
   duration.disabled = false;
-  qs('.steps-input').disabled = cloud || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
+  qs('.steps-input').disabled = cloud || runtime.config?.acceleration_mode === 'vsa_4step' || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
@@ -769,6 +775,7 @@ function setPreview(title, message, progress = 0, options = {}) {
   runtime.previewEtaJob = loading ? options.job || null : null;
   globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);
   qs('.preview-copy').classList.toggle('has-generation-eta', !qs('.generation-eta').hidden);
+  qs('.preview-copy').classList.toggle('has-model-preparation', Boolean(loading && options.job?.model_preparation));
   globalThis.GenerationEta.renderPipeline(qs('.preview-generation-stages'), options.job);
   preview.classList.toggle("is-loading", loading);
   preview.classList.toggle("is-cloud", Boolean(options.job?.cloud));
@@ -790,7 +797,8 @@ function setPreview(title, message, progress = 0, options = {}) {
   tip.textContent = loading ? options.tip || currentH3Tip(`${title}${message || ""}`) : "";
   qs(".preview-progress i").style.width = `${Math.max(0, Math.min(100, progress))}%`;
   const timing = runtime.previewEtaJob?.sampling_timing;
-  qs('.preview-sampling-label').textContent = timing?.stage === 'sample'
+  const preparation = options.job?.model_preparation;
+  qs('.preview-sampling-label').textContent = preparation && loading ? `${preparation.phase === 'verify' ? '校验' : '补齐'} ${Math.round(preparation.percent)}%` : timing?.stage === 'sample'
     ? `${Math.round(progress)}%`
     : timing?.stage === 'decode' || timing?.stage === 'save' ? '处理中' : '';
   if (timing && loading) {
@@ -873,8 +881,9 @@ async function applyConfig() {
     qs(".duration-input").value = config.defaults.duration;
     qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
+  if (config.acceleration_mode === "vsa_4step") qs(".steps-input").value = 4;
   if (config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
-  qs(".steps-input").disabled = config.acceleration_mode.startsWith("turbo");
+  qs(".steps-input").disabled = config.acceleration_mode === "vsa_4step" || config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
   qs('.preflight-state').hidden = true;
@@ -1010,6 +1019,7 @@ async function assistantImages(mode, source = assetPicker) {
 
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
+  if (assistantSettings.enabled === false) return [];
   return savedProviders().filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
@@ -1026,8 +1036,8 @@ function compileFingerprint() {
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
-    assistants:enabledPromptProviders()
-      .map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
+    assistantEnabled:assistantSettings.enabled,
+    assistants:enabledPromptProviders().map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
 function updateCompiledState() {
   if (!assetPicker) return;
@@ -1042,6 +1052,7 @@ function snapshotVideoDraft() {
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
+    assistantEnabled:assistantSettings.enabled,
     cached:compileState.optimized && compileState.fingerprint === compileFingerprint()
       ? {prompt:qs('.compiled-prompt').value, plan:compileState.plan} : null,
   };
@@ -1054,6 +1065,7 @@ async function compileVideoSnapshot(draft) {
     validateReferences(brief, mode, references, frames);
     return {prompt:brief, plan:{}, optimized:false, warning};
   };
+  if (draft.assistantEnabled === false) return original('AI 助手已关闭，直接使用原始提示词');
   if (!providers.length) return original('未启用 AI 助手，直接使用原始提示词');
   try {
     if (draft.cached?.prompt) return {...draft.cached, prompt:validateH3Prompt(draft.cached.prompt, mode, Number(duration), references, frames), optimized:true};
@@ -1222,6 +1234,8 @@ async function submitGeneration() {
   if (runtime.submitting) return;
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
+  await assistantSettings.ready;
+  if (assistantSettings.error) return setPreview('读取设置失败', assistantSettings.error);
   const draft = snapshotVideoDraft();
   if (!draft.brief.trim() && !assetManifest(draft.mode, draft.references, draft.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (draft.seed && (!/^-?\d+$/.test(draft.seed) || BigInt(draft.seed) > 9223372036854775807n)) return setPreview('无法提交', 'Seed 请输入不大于 9223372036854775807 的整数，留空或负数为随机');
@@ -1588,9 +1602,9 @@ function showTaskInPreview(job) {
     const titles = {queued: '任务排队中', running: '正在生成', failed: '生成失败', canceled: '任务已取消', error: '生成失败'};
     const loading = job.cloud ? !['failed','error','canceled'].includes(job.status) && cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status);
     setPreview(
-      job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
+      job.model_preparation ? (job.model_preparation.phase === 'verify' ? '正在校验生成模型' : '正在补齐生成模型') : job.phase === 'prompt' && job.status === 'running' ? '准备提示词' : job.cloud && job.status === 'done' && !job.output ? '正在获取视频地址' : titles[job.status] || job.status,
       job.error || `${job.message || ''}${job.run_seconds != null ? ` · 已用${formatUsedSeconds(job.run_seconds)}` : ''}`,
-      job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
+      job.model_preparation ? job.model_preparation.percent : job.sampling_timing?.total_steps > 0 ? 100 * job.sampling_timing.completed_steps / job.sampling_timing.total_steps : 0,
       { loading, jobId: job.id, job }
     );
   }
@@ -2552,9 +2566,10 @@ function renderOverview(service, apiStatus = null, resources = null) {
     sendImageStudioTheme();
     runtime.resources = resources;
     const running = Boolean(service?.running);
+    const transition = backendTransition(apiStatus);
     const dependencyPreparing = apiStatus?.backend_start?.state === 'preparing_dependencies';
     const dependencyFailed = apiStatus?.backend_start?.state === 'failed';
-    const ready = Boolean(running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
+    const ready = Boolean(!transition && running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
     const auxiliaryReady = running && isCloud();
     const onDemand = running && !apiStatus?.ready && !['starting','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
     qs(".start-service").textContent = isNode() ? '节点管理' : running ? "运行中" : "启动服务";
@@ -2583,6 +2598,18 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
       ? apiStatus.backend_start.error || apiStatus.backend_start.message
       : service?.message) || "服务未运行";
+    if (transition) {
+      qs('.hero-status strong').textContent = transition.title;
+      qs('.hero-status p').textContent = transition.message;
+      qs('.hero-status').setAttribute('role','status');
+      qs('.hero-status').setAttribute('aria-live','polite');
+      qs('.service-panel .badge').textContent = transition.title;
+      qs('.settings-service-state').textContent = transition.title;
+      qs('.about-backend-state').textContent = transition.title;
+      qs('.mini-status').title = `${transition.title} · ${transition.message}`;
+      qs('.mini-status').setAttribute('aria-label', transition.title);
+      qs('.performance-settings-state').textContent = transition.title;
+    }
     const metrics = qsa(".metric strong");
     const gpu = resources?.gpu?.[0];
     metrics[0].textContent = gpu ? `${gpu.memory_used_gb} / ${gpu.memory_total_gb} GB` : "-";
@@ -2693,9 +2720,10 @@ function renderPerformanceSettings(settings) {
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
   qs('.performance-nsfw-profile').closest('.setting').hidden = !settings.nsfw_enabled;
+  const vsa = (runtime.config?.acceleration_mode || settings.acceleration_mode) === "vsa_4step";
   const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
-  qs(".steps-input").disabled = turbo;
-  if (turbo || !runtime.config) qs(".steps-input").value = turbo ? 8 : settings.default_steps;
+  qs(".steps-input").disabled = turbo || vsa;
+  if (vsa || turbo || !runtime.config) qs(".steps-input").value = vsa ? 4 : turbo ? 8 : settings.default_steps;
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderSettingsMode();
@@ -2741,12 +2769,34 @@ async function loadPerformanceSettings() {
 }
 
 async function savePerformanceSetting(control, command, args) {
+  const accelerationChanged = command === 'set_acceleration_mode' && args.mode !== runtime.settings?.acceleration_mode;
   control.disabled = true;
   const state = control.classList.contains('performance-cloud-clone-reference')
     ? qs('.engine-settings-state') : qs('.performance-settings-state');
   state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
+    if (accelerationChanged && !isNode() && runtime.serviceStatus?.running) {
+      runtime.serviceCommandError = '';
+      runtime.overviewGeneration += 1;
+      const pending = {state:'restarting',restarting:true,message:'加速方案已保存，正在请求重启 ComfyUI'};
+      renderOverview(runtime.serviceStatus, {...runtime.apiStatus,backend_start:pending}, runtime.resources);
+      try {
+        const result = await invoke('request_comfy_restart');
+        renderOverview(runtime.serviceStatus, {...runtime.apiStatus,ready:false,backend_start:result.backend_start}, runtime.resources);
+        state.textContent = result.message;
+      } catch (error) {
+        state.textContent = `方案已保存，自动重启失败：${error.message || error}`;
+        runtime.serviceCommandError = state.textContent;
+        qs('.hero-status p').textContent = state.textContent;
+      }
+      await loadConfig();
+      if (runtime.config?.acceleration_mode && runtime.config.acceleration_mode !== runtime.settings.acceleration_mode) {
+        state.textContent = '方案已保存但未生效：服务配置被环境变量覆盖';
+        runtime.serviceCommandError = state.textContent;
+      }
+      return;
+    }
     if (control.classList.contains('performance-cloud-clone-reference')) state.textContent = '已保存';
     if (runtime.serviceStatus?.running && !isCloud()) {
       try {
@@ -3201,6 +3251,36 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
+  const masterToggle = qs('.assistant-master-toggle');
+  const toggleState = qs('.assistant-toggle-state');
+  const renderMasterToggle = () => {
+    masterToggle.classList.toggle('off', !assistantSettings.enabled);
+    masterToggle.setAttribute('aria-checked', String(assistantSettings.enabled));
+    toggleState.textContent = assistantSettings.enabled ? '已开启 · 设置自动保存' : '已关闭 · 直接使用填写的提示词，设置自动保存';
+  };
+  assistantSettings.ready = invoke('get_assistant_settings').then(settings => {
+    if (typeof settings.enabled !== 'boolean') throw new Error('AI 助手开关状态无效');
+    assistantSettings.enabled = settings.enabled;
+    renderMasterToggle(); updateCompiledState();
+  }).catch(error => {
+    assistantSettings.error = `读取 AI 助手开关失败：${error}`;
+    toggleState.textContent = assistantSettings.error;
+  }).finally(() => { masterToggle.disabled = false; });
+  masterToggle.addEventListener('click', () => {
+    const enabled = !assistantSettings.enabled;
+    masterToggle.disabled = true;
+    toggleState.textContent = '保存中…';
+    assistantSettings.ready = invoke('set_assistant_enabled', {enabled}).then(settings => {
+      if (settings.enabled !== enabled) throw new Error('返回的 AI 助手开关状态不一致');
+      assistantSettings.enabled = enabled; assistantSettings.error = null;
+      compileState.fingerprint = ''; compileState.plan = null;
+      qs('.compiled-prompt').value = '';
+      renderMasterToggle(); updateCompiledState(); saveDraft();
+    }).catch(error => {
+      renderMasterToggle();
+      toggleState.textContent = `保存失败，开关未更改：${error}`;
+    }).finally(() => { masterToggle.disabled = false; });
+  });
   let activeId = '';
   const openChat = bindAssistantChat(root, invoke, savedProviders, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');

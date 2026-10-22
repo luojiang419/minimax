@@ -615,6 +615,7 @@ function classifyGenerationStage(data) {
 }
 
 function actualGenerationProgress(data, stageIndex) {
+  if (data.model_preparation) return data.model_preparation.percent;
   const timing = data.sampling_timing;
   if (stageIndex === 3 && timing?.stage === 'sample' && timing.total_steps > 0) {
     return Math.round(100 * timing.completed_steps / timing.total_steps);

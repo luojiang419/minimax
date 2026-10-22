@@ -33,6 +33,11 @@ def load_models(root: Path) -> dict:
 
 def prepare_qwen_models(root: Path, comfy_dir: Path, emit=lambda *_: None) -> bool:
     root, comfy_dir = root.resolve(), comfy_dir.resolve()
+    from .external_models import load_settings
+    external = load_settings(root)['qwen21']
+    if external.get('path') or external.get('components'):
+        emit(100, '使用已配置的外部 Qwen2.1 权重，不下载模型')
+        return False
     if os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1':
         from .linux_native import prepare_managed_qwen
         return prepare_managed_qwen(root, emit)

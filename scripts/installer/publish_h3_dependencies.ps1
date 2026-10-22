@@ -2,7 +2,7 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen', 'qwen-background','linux')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +18,7 @@ if ($Feature -eq 'linux') {
     if ($LASTEXITCODE -ne 0) { throw 'Linux依赖发布或匿名校验失败' }
     return
 }
-$ManifestFile = if ($Feature -eq 'qwen-background') { 'scripts/qwen21-background-dependencies.json' } elseif ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
+$ManifestFile = if ($Feature -eq 'launcher') { 'scripts/launcher-dependencies.json' } elseif ($Feature -eq 'qwen-background') { 'scripts/qwen21-background-dependencies.json' } elseif ($Feature -eq 'qwen') { 'scripts/qwen21-dependencies.json' } else { 'scripts/h3-dependencies.json' }
 $FeatureArgs = if ($Feature -ne 'h3') { @('--feature', $Feature) } else { @() }
 $Manifest = Get-Content (Join-Path $Root $ManifestFile) -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $BundlePath) { $BundlePath = Join-Path $Root "release/h3-deps/$($Manifest.version)" }

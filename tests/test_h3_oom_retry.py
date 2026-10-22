@@ -18,6 +18,8 @@ class H3OOMRetryTests(unittest.TestCase):
         manager._prompt_ids = {}
         manager._store = Mock()
         manager._executor = Mock()
+        manager._comfy = Mock()
+        manager._comfy.startup_status.return_value = {'restarting': False}
         with patch("app.jobs.acceleration_mode", return_value="turbo_8step_sage"), \
                 patch("app.jobs.nsfw_enabled", return_value=False):
             job = manager.create({

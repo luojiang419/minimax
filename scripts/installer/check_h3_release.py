@@ -21,6 +21,8 @@ BACKGROUND_FILES = (
 )
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
+EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
+                        'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
     'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',
     'third_party/vosr2/tiled_vae.py', 'third_party/vosr2/color.py', 'third_party/vosr2/progress.py',
@@ -30,6 +32,7 @@ VOSR_SOURCE_FILES = (
     'third_party/vosr2/models/swiglu_ffn.py', 'third_party/vosr2/LICENSE', 'third_party/vosr2/UPSTREAM.md',
 )
 BOOTSTRAP_FILES = (
+    "app/h3_vsa.py", "scripts/h3-vsa-models.json",
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
     "app/process_diagnostics.py",
@@ -42,8 +45,10 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES
 NODE_REQUIRED = {
+    "custom_nodes/ComfyUI-KJNodes/__init__.py",
+    "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
     "custom_nodes/H3-Optimizations/__init__.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/memory_migration_node.py",
     "custom_nodes/H3-Optimizations/h3_optimizations/aimdo_limiter.py",
@@ -85,11 +90,18 @@ def validate_manifest(manifest: dict) -> None:
             qwen_required = ({"custom_nodes/ComfyUI-GGUF/__init__.py"} if key == "nodes" else {
                 "comfy/comfy/ldm/qwen_image21/model.py", "comfy/comfy/ldm/qwen_image21/cache.py",
                 "comfy/comfy/text_encoders/qwen_image21.py", "comfy/comfy/ldm/wan/qwen21_vae.py",
+                "comfy/comfy/ldm/krea2/model.py", "comfy/comfy/text_encoders/krea2.py",
                 "python/gguf/__init__.py",
             })
             missing |= qwen_required - files.keys()
             if not manifest.get("backend_revision") or manifest["packages"].get("gguf") != "0.19.0":
                 raise ValueError("Qwen 定向兼容快照缺少核心补丁标记或 GGUF Python 包")
+        if "fasth3-vsa" in manifest.get("features", []):
+            vsa_required = ({"custom_nodes/minimax_fasth3_vsa/__init__.py", "custom_nodes/minimax_fasth3_vsa/vsa.py", "custom_nodes/minimax_fasth3_vsa/LICENSE"}
+                            if key == "nodes" else {"comfy/comfy/ldm/minimax/model.py", "comfy/comfy/model_detection.py"})
+            missing |= vsa_required - files.keys()
+            if manifest["packages"].get("comfy-kitchen") != "0.2.39":
+                raise ValueError("VSA 缺少已验证的 Kitchen 0.2.39 完整兼容快照")
         if missing:
             raise ValueError(f"{key} 不是完整快照，缺少：{', '.join(sorted(missing))}；禁止依赖中间版本")
         for name, digest in files.items():
@@ -118,10 +130,14 @@ def _has_call(path: Path, function: str, call: str) -> bool:
 def validate_source(root: Path, stage: Path | None = None) -> dict:
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
+    if 'fasth3-vsa' not in manifest.get('features', []):
+        raise ValueError('当前工作台必须持续包含 FastH3 VSA 完整依赖，禁止回退为旧清单')
     feature = root / "scripts/qwen21-dependencies.json"
     if feature.is_file():
         image_manifest = json.loads(feature.read_text(encoding="utf-8"))
         validate_manifest(image_manifest)
+        if 'fasth3-vsa' not in image_manifest.get('features', []):
+            raise ValueError('图片兼容快照必须保留 FastH3 VSA，禁止覆盖为旧内核')
         if image_manifest["comfy_version"] != manifest["comfy_version"]:
             raise ValueError("图片兼容包必须基于现有 H3 核心，禁止静默替换到另一上游版本")
     background_manifests(root)
@@ -157,7 +173,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -174,6 +190,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
 
 def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
     built = json.loads(receipt.read_text(encoding="utf-8"))
+    if built.get('manifest_sha256') != sha256(manifest_path(root)):
+        raise ValueError('构建后依赖清单已变化，请重新构建')
     current = validate_source(root)
     for name, value in current.items():
         if built.get(name) != value:
@@ -184,7 +202,7 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 
 
 def public_manifest_url(manifest: dict) -> str:
-    asset = manifest['archive'] if manifest.get('feature') == 'qwen-background' else manifest['nodes']
+    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher'} else manifest['nodes']
     return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
 
 
@@ -199,7 +217,7 @@ def background_manifests(root: Path) -> tuple[dict, dict]:
 
 
 def archive_items(manifest: dict):
-    keys = ('archive',) if manifest.get('feature') == 'qwen-background' else ('nodes', 'backend')
+    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher'} else ('nodes', 'backend')
     return [(key, manifest[key]) for key in keys]
 
 
@@ -262,7 +280,7 @@ def verify_remote(manifest: dict) -> dict:
     for key, spec in archive_items(manifest):
         print(f"正在公开下载并校验 {key} 依赖包", flush=True)
         verify_remote_asset(spec)
-    if manifest.get('feature') == 'qwen-background':
+    if manifest.get('feature') in {'qwen-background', 'launcher'}:
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
             "nodes_verified": True, "backend_verified": True}
@@ -271,7 +289,9 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if manifest.get('feature') == 'qwen-background':
+    if manifest.get('feature') == 'launcher':
+        validate_launcher_manifest(manifest)
+    elif manifest.get('feature') == 'qwen-background':
         background_manifests(root)
     else:
         validate_manifest(manifest)
@@ -303,6 +323,29 @@ def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: 
     return verify_remote(manifest)
 
 
+def validate_launcher_manifest(manifest: dict) -> None:
+    if (manifest.get('schema') != 1 or manifest.get('feature') != 'launcher' or manifest.get('python') != '3.12'
+            or manifest.get('platform') != 'win_amd64' or manifest.get('base_packages') != ['torch', 'torchvision']
+            or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', manifest.get('version', ''))):
+        raise ValueError('完整安装依赖清单无效')
+    spec = manifest['archive']
+    if not isinstance(spec.get('size'), int) or spec['size'] <= 0 or not re.fullmatch(r'[0-9a-f]{64}', spec.get('sha256', '')):
+        raise ValueError('完整安装依赖缺少哈希／大小')
+    if not {'hydra-core', 'iopath', 'spandrel', 'easydict', 'omegaconf'} <= manifest.get('packages', {}).keys():
+        raise ValueError('完整安装依赖闭包不完整')
+    files = spec.get('files', {})
+    if not {'python/sam2/__init__.py', 'python/sam2/build_sam.py', 'python/spandrel/__init__.py', 'python/hydra/__init__.py'} <= files.keys():
+        raise ValueError('完整安装依赖缺少必要文件')
+    for name, digest in files.items():
+        if not name.startswith('python/') or ':' in name or '\\' in name or '..' in name.split('/') or name.startswith(('python/torch/', 'python/torchvision/')) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+            raise ValueError('完整安装依赖文件路径或哈希非法')
+    for url in spec.get('urls', []):
+        if not url.startswith('https://modelscope.cn/models/') or f'/resolve/master/h3-deps/{manifest["version"]}/' not in url:
+            raise ValueError('完整安装依赖必须使用固定魔塔版本目录')
+    if not spec.get('urls'):
+        raise ValueError('完整安装依赖缺少下载地址')
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -314,13 +357,13 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen", "qwen-background"], help="单独发布/核验按需图片兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher"], help="单独发布/核验完整兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
     if args.installer and not args.receipt:
         result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
-    selected_manifest = (root / ('scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
+    selected_manifest = (root / ('scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
                                 else 'scripts/qwen21-dependencies.json')) if args.feature else manifest_path(root)
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.publish_dependencies:

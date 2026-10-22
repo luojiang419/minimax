@@ -1,4 +1,4 @@
-import { accelerationSaveFeedback } from "./acceleration-status.js";
+import { accelerationSaveFeedback, backendTransition } from "./acceleration-status.js";
 
 const invoke = window.__TAURI__.core.invoke;
 
@@ -71,7 +71,8 @@ function setBusy(busy) {
 function syncServiceButtons() {
   const running = Boolean(latestStatus?.running);
   const backendState = latestApiStatus?.backend_start?.state;
-  const backendStarting = ["starting", "checking_nodes", "preparing_dependencies"].includes(backendState);
+  const transition = backendTransition(apiStatus);
+  const backendStarting = Boolean(backendStart?.restarting || ["starting", "checking_nodes", "preparing_dependencies", "waiting_restart", "restarting"].includes(backendState));
   const backendReady = Boolean(latestApiStatus?.ready);
   const backendFailed = backendState === "failed";
   const backendNeedsStart = running && !backendReady && !backendStarting;
@@ -130,6 +131,7 @@ function vramReserveLabel(value) {
 
 function accelerationLabel(mode) {
   return {
+    vsa_4step: "FastH3 VSA 四步预览",
     standard: "标准 Attention",
     sage_attention: "SageAttention",
     turbo_8step: "Turbo 8-step LoRA",
@@ -174,6 +176,7 @@ function renderStatus(status) {
         : apiStatus?.ready
           ? "服务运行中"
           : "Web 已运行";
+  if (transition) els.statusPill.textContent = transition.title;
   els.statusPill.classList.toggle("running", status.running);
   document.querySelector(".service-indicator")?.classList.toggle("running", status.running);
   document.querySelector(".dock")?.classList.toggle("running", status.running);
@@ -590,6 +593,17 @@ els.accelerationModeSelect.addEventListener("change", async () => {
   try {
     const settings = await invoke("set_acceleration_mode", { mode });
     els.accelerationModeSelect.value = settings.acceleration_mode;
+    if (latestStatus?.running) {
+      els.accelerationSettingsState.textContent = "ComfyUI 重启中";
+      els.messageText.textContent = "正在重启 ComfyUI 以应用加速方案，请稍候";
+      try {
+        const result = await invoke("request_comfy_restart");
+        latestApiStatus = {...latestApiStatus,ready:false,backend_start:result.backend_start};
+        renderStatus(latestStatus);
+      } catch (error) {
+        throw new Error(`方案已保存，自动重启失败：${error}`);
+      }
+    }
     // Read the running service directly. A periodic refresh may already be in
     // flight and must not turn a stale status into a false success message.
     let actual = null;

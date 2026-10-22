@@ -13,6 +13,7 @@ mod remote_archive;
 mod video_names;
 mod video_index;
 mod image_works;
+mod external_models;
 mod updater;
 mod updater_session;
 mod service_diagnostics;
@@ -49,7 +50,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.149-image-video-cors-207";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.149-unified-models-20261022";
 
 struct ManagedService {
     child: Option<Child>,
@@ -749,6 +750,13 @@ async fn request_comfy_start() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| post_json("/api/comfy/start", "{}"))
         .await
         .map_err(|err| format!("后端启动请求异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn request_comfy_restart() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| post_json("/api/comfy/restart", "{}"))
+        .await
+        .map_err(|err| format!("后端重启请求异常结束：{err}"))?
 }
 
 #[tauri::command]
@@ -2441,7 +2449,7 @@ fn valid_vram_reserve(value: f64) -> bool {
 fn valid_acceleration_mode(value: &str) -> bool {
     matches!(
         value,
-        "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage"
+        "standard" | "sage_attention" | "turbo_8step" | "turbo_8step_sage" | "vsa_4step"
     )
 }
 
@@ -2680,6 +2688,7 @@ fn main() {
             api_status,
             free_backend_cache,
             request_comfy_start,
+            request_comfy_restart,
             reference_image_cache_status,
             clear_reference_image_cache,
             open_workbench,
@@ -2732,6 +2741,13 @@ fn main() {
             install_aux_runtime,
             upscale_video,
             get_upscale_settings,
+            external_models::get_external_models,
+            external_models::reset_external_models,
+            external_models::scan_external_models,
+            external_models::scan_external_model_directory,
+            external_models::import_external_model_paths,
+            external_models::save_external_models,
+            external_models::pick_external_model_path,
             save_upscale_settings,
             pick_topaz_directory,
             updater::get_update_settings,
@@ -2754,6 +2770,8 @@ fn main() {
             assistant::protect_assistant_key,
             assistant::unprotect_assistant_key,
             assistant::save_assistant_providers,
+            assistant::get_assistant_settings,
+            assistant::set_assistant_enabled,
             open_work_video_path,
             list_local_works,
             delete_local_image_work,

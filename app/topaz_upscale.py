@@ -6,6 +6,8 @@ from collections import deque
 from dataclasses import replace
 from pathlib import Path
 
+from .topaz_parameters import validate_topaz_parameters
+
 from .topaz_video import (
     TopazUpscaleSettings,
     available_topaz_models,
@@ -28,7 +30,9 @@ def run_topaz_upscale(source: Path, target: Path, settings: dict, emit=lambda *_
     models = available_topaz_models(installation.model_dir)
     if not models:
         raise RuntimeError("没有可自动调用的经典 Topaz 模型")
-    options = TopazUpscaleSettings(model=settings["topaz_model"]).validated(available_models=[m["id"] for m in models])
+    options = TopazUpscaleSettings(
+        model=settings["topaz_model"], **validate_topaz_parameters(settings.get("topaz_parameters", {})),
+    ).validated(available_models=[m["id"] for m in models])
     info = probe_video(installation, source)
     width, height = resolve_target_dimensions(info["width"], info["height"], "2x")
     options = replace(options, output_width=width, output_height=height)
@@ -40,7 +44,8 @@ def run_topaz_upscale(source: Path, target: Path, settings: dict, emit=lambda *_
     process = None
     tail = deque(maxlen=80)
     try:
-        emit(0, f"Topaz {options.model} · 正在加载模型，缺失权重由 Topaz 自动下载")
+        emit(0, f"Topaz {options.model} · 正在加载模型"
+             + ("，缺失权重由 Topaz 自动下载" if options.download_models else "，已关闭自动下载"))
         process = subprocess.Popen(command, cwd=installation.install_dir, env=topaz_child_environment(installation),
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                    encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

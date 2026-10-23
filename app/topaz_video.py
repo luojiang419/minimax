@@ -137,6 +137,8 @@ class TopazUpscaleSettings:
     blend: float = 0.0
     grain: float = 0.0
     grain_size: float = 0.0
+    grain_type: str = ""
+    grain_sigma: float = 0.0
     device: str = "-2"
     vram: float = 1.0
     instances: int = 0
@@ -174,10 +176,14 @@ class TopazUpscaleSettings:
             raise TopazVideoError("预加噪必须位于 0 到 0.1")
         if not 0.0 <= float(self.blend) <= 1.0:
             raise TopazVideoError("原始细节混合必须位于 0 到 1")
-        if not 0.0 <= float(self.grain) <= 0.1:
-            raise TopazVideoError("胶片颗粒必须位于 0 到 0.1")
+        if not 0.0 <= float(self.grain) <= 1.0:
+            raise TopazVideoError("胶片颗粒必须位于 0 到 1")
         if not 0.0 <= float(self.grain_size) <= 5.0:
             raise TopazVideoError("颗粒尺寸必须位于 0 到 5")
+        if self.grain_type not in {"", "silver_rich", "gaussian", "grey"}:
+            raise TopazVideoError("颗粒类型无效")
+        if not 0.0 <= float(self.grain_sigma) <= 1.0:
+            raise TopazVideoError("颗粒粗糙度必须位于 0 到 1")
         if not re.fullmatch(r"(?:-2|-1|\d+(?:\.\d+)*)", str(self.device)):
             raise TopazVideoError("Topaz 计算设备格式不正确")
         if not 0.1 <= float(self.vram) <= 1.0:
@@ -474,6 +480,14 @@ def topaz_filter_expression(settings: TopazUpscaleSettings) -> str:
             ("kcolor", "1" if settings.color_correction else "0"),
         )
     )
+    parameters = []
+    if settings.grain_type:
+        parameters.append(f"grain_type={settings.grain_type}")
+    if settings.grain_sigma:
+        parameters.append(f"grain_sigma={settings.grain_sigma:g}")
+    if parameters:
+        # FFmpeg 的字典参数需要保留内部冒号，经过滤镜图与选项两层解析。
+        values.append(("parameters", "'" + "\\:".join(parameters) + "'"))
     return TOPAZ_UPSCALE_FILTER + "=" + ":".join(f"{key}={value}" for key, value in values)
 
 

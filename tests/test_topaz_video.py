@@ -165,6 +165,15 @@ class TopazVideoTests(unittest.TestCase):
         with self.assertRaises(TopazVideoError):
             TopazUpscaleSettings(encoder="libx264").validated()
 
+    def test_grain_dictionary_preserves_nested_separator_and_full_strength_range(self):
+        expression = topaz_filter_expression(TopazUpscaleSettings(
+            grain=0.8, grain_type="grey", grain_sigma=0.4,
+        ))
+        self.assertIn(":grain=0.8:", expression)
+        self.assertIn(":parameters='grain_type=grey\\:grain_sigma=0.4'", expression)
+        # 默认命令继续让 Topaz 自行选择颗粒类型。
+        self.assertNotIn(":parameters=", topaz_filter_expression(TopazUpscaleSettings()))
+
     def test_auto_encoder_uses_hevc_for_dimensions_above_h264_limit(self):
         self.assertEqual(
             resolve_topaz_output_encoder(

@@ -4,16 +4,20 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 
+from .topaz_parameters import TOPAZ_PARAMETER_DEFAULTS, TOPAZ_PARAMETER_FIELDS, validate_topaz_parameters
+
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULTS = {"engine": "realesrgan", "topaz_path": "", "topaz_model": "prob-4"}
+DEFAULTS = {"engine": "realesrgan", "topaz_path": "", "topaz_model": "prob-4",
+            "topaz_parameters": TOPAZ_PARAMETER_DEFAULTS.copy()}
 
 
 def load_upscale_settings(root: Path = ROOT) -> dict:
     path = root / "config/upscale-settings.json"
     if not path.exists():
-        return DEFAULTS.copy()
+        return deepcopy(DEFAULTS)
     data = json.loads(path.read_text(encoding="utf-8"))
     return validate_upscale_settings(data)
 
@@ -29,6 +33,7 @@ def validate_upscale_settings(data: dict) -> dict:
     if not isinstance(result["topaz_path"], str) or not isinstance(result["topaz_model"], str):
         raise TypeError("Topaz 路径和模型必须是文本")
     result["topaz_path"] = result["topaz_path"].strip().strip('"')
+    result["topaz_parameters"] = validate_topaz_parameters(result["topaz_parameters"])
     TopazUpscaleSettings(model=result["topaz_model"]).validated()
     return result
 
@@ -81,6 +86,7 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
             except (OSError, ValueError):
                 continue
     return {"settings": settings, "topaz": installation.public(), "models": models,
+            "parameter_fields": TOPAZ_PARAMETER_FIELDS, "parameter_defaults": TOPAZ_PARAMETER_DEFAULTS.copy(),
             "preferred_model": preferred_topaz_model(models),
             "starlight": {"detected": starlight, "supported": False,
                           "message": ("已检测到星光 2.6 定义。" if starlight else "未检测到星光 2.6 定义。")

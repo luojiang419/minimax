@@ -1857,6 +1857,33 @@
     #minimax-plan .topaz-controls .topaz-path { flex: 1 1 260px; min-width: 0; height: 34px; padding: 0 9px; border: 1px solid var(--mm-line); border-radius: 5px; color: var(--mm-text); background: var(--mm-field); font-size: 11px; }
     #minimax-plan .topaz-controls button, #minimax-plan .upscale-actions button { flex: 0 0 auto; white-space: nowrap; }
     #minimax-plan .upscale-actions small { color: var(--mm-muted); }
+    #minimax-plan .topaz-parameters-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box; padding: 0; overflow: auto; border: 1px solid var(--mm-line); border-radius: 12px; background: var(--mm-bg); color: var(--mm-text); box-shadow: 0 24px 80px #0008; }
+    #minimax-plan .topaz-parameters-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--mm-line); background: var(--mm-bg); }
+    #minimax-plan .topaz-parameters-head h2 { margin: 0; font-size: 18px; }
+    #minimax-plan .topaz-parameters-body { padding: 0 22px 12px; }
+    #minimax-plan .topaz-parameters-note { color: var(--mm-muted); font-size: 12px; line-height: 1.7; }
+    #minimax-plan .topaz-parameter-groups fieldset { min-width: 0; margin: 18px 0 0; padding: 12px 16px; border: 1px solid var(--mm-line); border-radius: 8px; }
+    #minimax-plan .topaz-parameter-groups legend { padding: 0 8px; font-size: 14px; font-weight: 600; }
+    #minimax-plan .topaz-parameter-field { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr); gap: 8px 18px; align-items: center; padding: 12px 0; }
+    #minimax-plan .topaz-parameter-field + .topaz-parameter-field { border-top: 1px solid var(--mm-line); }
+    #minimax-plan .topaz-parameter-field label { font-size: 13px; }
+    #minimax-plan .topaz-parameter-field small { grid-column: 1 / -1; color: var(--mm-muted); font-size: 11px; line-height: 1.6; }
+    #minimax-plan .topaz-parameter-inputs { min-width: 0; display: flex; gap: 12px; align-items: center; }
+    #minimax-plan .topaz-parameter-inputs input:not([type="range"]):not([type="checkbox"]), #minimax-plan .topaz-parameter-field select { box-sizing: border-box; min-width: 0; width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--mm-line); border-radius: 5px; background: var(--mm-field); color: var(--mm-text); font: inherit; font-size: 12px; }
+    #minimax-plan .topaz-parameter-inputs input[type="number"] { flex: 0 0 90px; max-width: 90px; }
+    #minimax-plan .topaz-parameter-inputs input[type="range"] { width: 100%; min-width: 0; flex: 1 1 auto; accent-color: var(--mm-accent, #7fb6ad); }
+    #minimax-plan .topaz-parameter-inputs input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--mm-accent, #7fb6ad); }
+    #minimax-plan .topaz-parameters-actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--mm-line); background: var(--mm-bg); }
+    #minimax-plan .topaz-parameters-state { flex: 1 1 100%; margin: 0; color: var(--mm-muted); font-size: 12px; overflow-wrap: anywhere; }
+    #minimax-plan .topaz-parameters-state:empty { display: none; }
+    #minimax-plan .topaz-parameters-reset { margin-right: auto; }
+    @media (max-width: 600px) {
+      #minimax-plan .topaz-parameters-dialog { max-height: calc(100dvh - 24px); }
+      #minimax-plan .topaz-parameters-head, #minimax-plan .topaz-parameters-actions { padding: 14px; }
+      #minimax-plan .topaz-parameters-body { padding: 0 14px 10px; }
+      #minimax-plan .topaz-parameter-field { grid-template-columns: minmax(0, 1fr); }
+      #minimax-plan .topaz-parameter-groups fieldset { padding: 8px 12px; }
+    }
     #minimax-plan [data-setting-pane="upscale"] select { min-width: 0; width: 100%; max-width: 100%; }
     #minimax-plan [data-setting-pane="upscale"] .settings-pane-head { flex-wrap: wrap; }
     #minimax-plan [data-setting-pane="upscale"] .settings-pane-head > div { min-width: 0; }
@@ -3456,7 +3483,18 @@
               <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
               <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
               <div class="setting vosr2-install-info" hidden><div><strong>VOSR 2.0 · 单步细节修复</strong><p class="subtitle">首次使用从魔塔自动下载约 6.49 GiB 配套模型，校验并修复缺失文件；已有模型不重复下载。使用 NVIDIA CUDA，512px 分块逐帧超分，保留原片与音频。该模型不提供多帧时序修复。</p></div></div>
-              <div class="upscale-actions"><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
+              <div class="upscale-actions"><button type="button" class="secondary topaz-parameters-open" hidden>默认超分参数设置</button><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
+              <dialog class="topaz-parameters-dialog" aria-labelledby="topaz-parameters-title" aria-describedby="topaz-parameters-note">
+                <form class="topaz-parameters-form">
+                  <div class="topaz-parameters-head"><h2 id="topaz-parameters-title">Topaz 默认超分参数设置</h2><button type="button" class="secondary" data-topaz-parameters-close aria-label="关闭默认超分参数设置">关闭</button></div>
+                  <div class="topaz-parameters-body">
+                    <p class="topaz-parameters-note" id="topaz-parameters-note">用于后续本机作品超分与本地克隆生成后超分。输出为原片的 2 倍，宽高自动计算，保留原片与已有版本。以下为经典超分接口支持的参数，所选模型仅应用其支持的调节项；自动分析开启时，增强参数由模型估算。星光请在 Topaz 客户端中处理。</p>
+                    <div class="topaz-parameter-field"><label for="topaz-parameter-model">超分模型</label><select class="topaz-parameter-model" id="topaz-parameter-model" aria-label="默认参数超分模型"></select></div>
+                    <div class="topaz-parameter-groups"></div>
+                  </div>
+                  <div class="topaz-parameters-actions"><p class="topaz-parameters-state" role="status"></p><button type="button" class="secondary topaz-parameters-reset">恢复默认</button><button type="button" class="secondary" data-topaz-parameters-close>取消</button><button type="submit" class="primary topaz-parameters-save">保存默认参数</button></div>
+                </form>
+              </dialog>
             </section>
           </div>
           <div class="settings-pane active" data-setting-pane="clone"><div class="settings-pane-head"><div><h2>深度视频</h2><p>默认模式、Qwen 人物解析与生成后超分继续在深度视频功能页管理</p></div></div><button type="button" class="open-clone-settings">打开深度视频设置</button></div>

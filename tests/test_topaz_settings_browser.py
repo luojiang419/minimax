@@ -6,21 +6,28 @@ import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from app.topaz_parameters import TOPAZ_PARAMETER_DEFAULTS, TOPAZ_PARAMETER_FIELDS
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect, sync_playwright  # noqa: E402 -- 兼容独立界面测试依赖目录
 
 BRIDGE = '''<script type="module">
 import {bindUpscaleSettings} from '/upscale-settings.js';
 const root=document.querySelector('#minimax-plan');
 window.__commands=[];window.__saved=null;window.__pick='D:/Topaz';
-const settings={engine:'realesrgan',topaz_path:'',topaz_model:'prob-4'};
+const parameterDefaults=__TOPAZ_PARAMETER_DEFAULTS__;
+const parameterFields=__TOPAZ_PARAMETER_FIELDS__;
+const settings={engine:'realesrgan',topaz_path:'',topaz_model:'prob-4',topaz_parameters:{...parameterDefaults}};
 const invoke=async(command,args={})=>{
   window.__commands.push(command);
   if(command==='pick_topaz_directory') return window.__pick;
-  if(command==='save_upscale_settings') { Object.assign(settings,args.settings); window.__saved={...settings}; }
+  if(command==='save_upscale_settings') {
+    if(window.__saveError) throw new Error('测试：配置暂时无法写入');
+    Object.assign(settings,args.settings); window.__saved=structuredClone(settings);
+  }
   const invalid=(args.path??settings.topaz_path).includes('missing');
-  return {settings:{...settings},topaz:{ready:!invalid,version:'1.7.1',install_dir:'D:/Topaz',error:invalid?'未检测到 Topaz Video AI':''},
+  return {settings:{...settings},parameter_fields:parameterFields,parameter_defaults:parameterDefaults,topaz:{ready:!invalid,version:'1.7.1',install_dir:'D:/Topaz',error:invalid?'未检测到 Topaz Video AI':''},
     models:invalid?[]:[{id:'prob-4',name:'Proteus 4',description:'通用精细增强'},{id:'amq-13',name:'Artemis MQ 13',description:'中等质量素材'}],preferred_model:'prob-4',
     starlight:{detected:true,supported:false,message:'已检测到星光 2.6 定义。星光使用独立 NeuroServer 流程，当前适配仅支持经典模型；星光请在 Topaz 客户端中处理。'}};
 };
@@ -28,6 +35,8 @@ root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.dataset.
 root.querySelectorAll('[data-setting-pane]').forEach(p=>p.classList.toggle('active',p.dataset.settingPane==='upscale'));
 const ui=bindUpscaleSettings(root,invoke); await ui.load();window.__ready=true;
 </script>'''
+BRIDGE = BRIDGE.replace('__TOPAZ_PARAMETER_DEFAULTS__', json.dumps(TOPAZ_PARAMETER_DEFAULTS, ensure_ascii=False)).replace(
+    '__TOPAZ_PARAMETER_FIELDS__', json.dumps(TOPAZ_PARAMETER_FIELDS, ensure_ascii=False))
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -71,13 +80,43 @@ def test_topaz_settings_browser():
             page.locator('.topaz-model').select_option('amq-13')
             page.locator('.upscale-save').click()
             expect(page.locator('.upscale-settings-state')).to_have_text('已保存 · Topaz 2×')
-            assert page.evaluate('window.__saved') == {'engine': 'topaz', 'topaz_path': 'D:/Topaz', 'topaz_model': 'amq-13'}
+            assert page.evaluate('window.__saved') == {'engine': 'topaz', 'topaz_path': 'D:/Topaz', 'topaz_model': 'amq-13', 'topaz_parameters': TOPAZ_PARAMETER_DEFAULTS}
+            page.locator('.topaz-parameters-open').click()
+            dialog = page.locator('.topaz-parameters-dialog')
+            expect(dialog).to_be_visible()
+            assert dialog.locator('[data-topaz-parameter]').count() == len(TOPAZ_PARAMETER_FIELDS)
+            dialog.get_by_label('降噪', exact=True).fill('0.35')
+            dialog.get_by_label('颗粒类型', exact=True).select_option('grey')
+            dialog.get_by_label('音频处理', exact=True).select_option('copy')
+            expect(dialog.get_by_label('音频码率（千比特／秒）', exact=True)).to_be_disabled()
+            dialog.get_by_role('button', name='保存默认参数', exact=True).click()
+            expect(dialog).not_to_be_visible()
+            assert page.evaluate('window.__saved.topaz_parameters.noise') == 0.35
+            page.locator('.topaz-parameters-open').click()
+            expect(dialog.get_by_label('降噪', exact=True)).to_have_value('0.35')
+            dialog.get_by_label('降噪', exact=True).fill('0.77')
+            dialog.get_by_role('button', name='取消', exact=True).click()
+            page.locator('.topaz-parameters-open').click()
+            expect(dialog.get_by_label('降噪', exact=True)).to_have_value('0.35')
+            dialog.get_by_role('button', name='恢复默认', exact=True).click()
+            expect(dialog.get_by_label('降噪', exact=True)).to_have_value('0')
+            # 恢复默认仍是草稿，取消不影响已保存配置。
+            dialog.press('Escape')
+            assert page.evaluate('window.__saved.topaz_parameters.noise') == 0.35
+            page.locator('.topaz-parameters-open').click()
+            page.evaluate('window.__saveError=true')
+            dialog.get_by_role('button', name='保存默认参数', exact=True).click()
+            expect(dialog.locator('.topaz-parameters-state')).to_contain_text('配置暂时无法写入')
+            expect(dialog.get_by_label('降噪', exact=True)).to_be_enabled()
+            page.evaluate('window.__saveError=false')
+            dialog.get_by_role('button', name='关闭默认超分参数设置', exact=True).click()
             page.screenshot(path=str(output / 'settings-desktop.png'))
             page.locator('.topaz-path').fill('D:/missing')
             page.locator('.upscale-save').click()
             expect(page.locator('.upscale-settings-state')).to_contain_text('请先选择并检测可用')
             assert page.evaluate('window.__saved.topaz_path') == 'D:/Topaz'
             page.locator('.upscale-engine').select_option('realesrgan')
+            expect(page.locator('.topaz-parameters-open')).not_to_be_visible()
             page.locator('.upscale-save').click()
             expect(page.locator('.upscale-settings-state')).to_have_text('已保存 · Real-ESRGAN 2×')
             page.locator('.topaz-auto').click()

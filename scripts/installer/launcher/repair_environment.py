@@ -99,10 +99,8 @@ def clone_environment(root: Path, resources: dict, repair: bool):
         _prepare_tracking_source,
     )
     from app.clone_depth_runtime import (
-        download_verified,
         matches,
         prepare_depth,
-        safe_extract,
     )
     from app.h3_dependencies import _copy_verified, _paths
     manifest = resources.get("support", {}).get("clone") or json.loads((root / "scripts/clone-models.json").read_text(encoding="utf-8"))
@@ -110,21 +108,9 @@ def clone_environment(root: Path, resources: dict, repair: bool):
         if not matches(root / "models/clone" / key, spec):
             raise RuntimeError("克隆模型缺失或损坏：" + key)
     if repair:
-        # ready 标记不能证明 DLL 完整；用已校验的原始包逐文件核对。
-        damaged = False
-        for name, spec in manifest["llama_archives"].items():
-            archive = download_verified(spec["urls"], root / "vendor/clone-downloads" / name, spec, emit)
-            damaged = not verify_archive(archive, root / "vendor/clone-llama") or damaged
-        if damaged:
-            (root / "vendor/clone-llama/ready.json").unlink(missing_ok=True)
+        # 已有运行环境通过实际导入/执行检查，不重新下载并解压归档逐文件比对。
         _install_llama(root, manifest, emit, lambda: False)
         prepare_depth(root, remove_background=True, emit=emit, person_mask_model="lite")
-        quality = manifest["quality_python_dependencies"]
-        archive = download_verified(quality["urls"], root / "outputs/runtime/clone-quality-downloads/clone-quality-python-1.0.0-win-py312.zip", quality, emit)
-        quality_target = root / "outputs/runtime/clone-quality-pydeps" / quality["version"]
-        if not verify_archive(archive, quality_target):
-            safe_extract(archive, quality_target, emit, lambda: False)
-            (quality_target / "ready.json").unlink(missing_ok=True)
         prepare_depth(root, remove_background=True, emit=emit, person_mask_model="quality")
         full = resources["support"]["launcher"]
         overlay = root / "outputs/runtime/launcher-python" / full["version"]
@@ -295,7 +281,7 @@ def verify_models(root: Path, resources: dict, features: set[str]):
             continue
         path = root / model["path"]
         emit(0, "最终模型验收：" + path.name)
-        if not matches(path, model, emit=emit):
+        if not matches(path, model, emit=emit, verify_hash=True):
             raise RuntimeError("模型最终验收失败：" + model["path"])
         if path.suffix == ".safetensors":
             from safetensors import safe_open

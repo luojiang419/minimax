@@ -7,6 +7,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -134,6 +135,10 @@ def full_catalog(manifest: dict, source: Path):
         return result
 
     def add(path, feature, spec, urls=None):
+        urls = [url for url in (urls or spec['urls'])
+                if urllib.parse.urlsplit(url).hostname in {'modelscope.cn', 'hf-mirror.com'}]
+        if not urls:
+            raise ValueError('缺少启动器支持的国内模型源：' + path)
         model = {"path": path, "feature": feature, "size": spec["size"], "sha256": spec["sha256"],
                  "parts": [asset(Path(path).name, spec, urls)]}
         previous = next((m for m in manifest["models"] if m["path"] == path), None)
@@ -192,6 +197,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--source-root", type=Path, help="与 h3-build-receipt.json 完全匹配的源码；默认 source/")
     parser.add_argument("--asset-snapshot", type=Path, help="仅重做界面时，复用已验证快照内的固定资源与公开验证凭据")
+    parser.add_argument('--bundle-application', action='store_true', help='内嵌本次标准构建应用包；无需先公开发布应用，远程依赖仍需公开核验')
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists():
@@ -203,9 +209,20 @@ def main():
         receipt = json.loads((previous / "launcher-build-receipt.json").read_text(encoding="utf-8"))
         if receipt["manifest_sha256"] != digest(previous / "launcher.json") or receipt["launcher_sha256"] != digest(previous / "MiniMax-H3-Launcher.exe"):
             raise ValueError("复用快照的启动器或资源清单与凭据不一致")
-        if receipt["application_receipt_sha256"] != digest(args.application_release / "h3-build-receipt.json"):
+        if not args.bundle_application and receipt["application_receipt_sha256"] != digest(args.application_release / "h3-build-receipt.json"):
             raise ValueError("复用资源快照与应用构建凭据不一致")
         manifest = json.loads((previous / "launcher.json").read_text(encoding="utf-8"))
+        if args.bundle_application:
+            latest = json.loads((args.application_release / 'latest.json').read_text(encoding='utf-8-sig'))
+            app = latest['asset']
+            manifest.update(version=latest['version'], application=asset(app['name'], app, [app['url']]), applicationEmbedded=True)
+            # 从当前完整清单重建基础模型，避免旧启动器快照阻止固定 revision 更新。
+            manifest['models'] = []
+            for filename, feature in [('h3-models.json', 'h3'), ('qwen21-models.json', 'image')]:
+                for path, spec in json.loads((source / 'scripts' / filename).read_text(encoding='utf-8'))['models'].items():
+                    manifest['models'].append({'path': 'vendor/ComfyUI/models/' + path, 'feature': 'reference' if 'ref2va' in path else feature,
+                        'size': spec['size'], 'sha256': spec['sha256'],
+                        'parts': [asset(p.get('name', Path(path).name), p) for p in spec.get('parts', [spec])]})
         sys.path.insert(0, str(Path(__file__).parent))
         from check_h3_release import check_receipt
         built = check_receipt(source, args.application_release / "h3-build-receipt.json", args.application_release / manifest["application"]["name"])
@@ -215,6 +232,8 @@ def main():
         if manifest["version"] != built["app_version"]:
             raise ValueError("复用资源的应用版本不一致")
     else:
+        if args.bundle_application:
+            raise ValueError('内嵌应用构建必须提供已验证 --asset-snapshot，以复用固定基础运行时')
         manifest, built = create_lock(args.application_release.resolve(), source)
     old_checks = checks or []
     old_assets = [manifest["application"], *manifest["runtime"], *(p for m in manifest["models"] for p in m["parts"])]
@@ -222,15 +241,24 @@ def main():
     old_verified = {(a["urls"][0], a["size"], a["sha256"]) for a in old_assets
                     if any(c["url"] in a["urls"] and c["size"] == a["size"] for c in old_checks)}
     manifest = full_catalog(manifest, source)
+    if args.bundle_application:
+        # 应用可以本地内嵌；依赖仍必须是已公开的完整快照，禁止绕过发布约束。
+        from check_h3_release import public_manifest_url
+        for name in ('h3-dependencies.json', 'qwen21-dependencies.json', 'qwen21-background-dependencies.json', 'launcher-dependencies.json'):
+            expected = json.loads((source / 'scripts' / name).read_text(encoding='utf-8'))
+            if read_remote(public_manifest_url(expected)) != expected:
+                raise ValueError('公开依赖清单与本次构建不一致：' + name)
     # 依赖公开验证证明必须来自同一标准发行目录，完整快照由标准发布器维护。
     proofs = ["h3-dependencies-verification.json", "qwen-dependencies-verification.json",
               "background-dependencies-verification.json", "qwen-models-verification.json", "publication-verification.json"]
     for name in proofs:
-        if not (args.application_release / name).is_file():
+        if not args.bundle_application and not (args.application_release / name).is_file():
             raise ValueError(f"缺少标准发布验证凭据：{name}")
     checks = list(old_checks)
     for spec in [manifest["application"], *manifest["runtime"],
                  *(part for model in manifest["models"] for part in model["parts"]), *manifest["support"]["assets"]]:
+        if args.bundle_application and spec is manifest['application']:
+            continue
         if (spec["urls"][0], spec["size"], spec["sha256"]) in old_verified:
             continue
         checks.append(public_probe(spec))
@@ -239,6 +267,14 @@ def main():
     lock = output / "launcher.json"
     lock.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     csc = Path("C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
+    # 与用户运行相同的原生清单门禁，构建阶段发现不支持的备用下载域名等问题。
+    with tempfile.TemporaryDirectory(prefix='minimax-launcher-check-') as temporary:
+        validator = Path(temporary) / 'ValidateManifest.exe'
+        subprocess.run([str(csc), '/nologo', '/platform:x64', '/main:MiniMaxBootstrap.TestHarness',
+                        '/out:' + str(validator), '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
+                        '/reference:System.Management.dll', '/reference:System.Web.Extensions.dll',
+                        str(SOURCE / 'Engine.cs'), str(SOURCE / 'TestHarness.cs')], check=True)
+        subprocess.run([str(validator), 'validate', str(lock)], check=True)
     exe = output / "MiniMax-H3-Launcher.exe"
     command = [str(csc), "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/utf8output",
                "/out:" + str(exe), "/win32manifest:" + str(SOURCE / "app.manifest"),
@@ -251,6 +287,8 @@ def main():
                "/resource:" + str(ROOT / "desktop-workbench/src-tauri/icons/128x128.png") + ",brand.png"]
     command += ["/reference:" + name + ".dll" for name in (
         "System.Windows.Forms", "System.Drawing", "System.Web.Extensions", "System.Management", "Microsoft.CSharp", "System.Xml.Linq", "Accessibility")]
+    if args.bundle_application:
+        command.append('/resource:' + str(args.application_release / manifest['application']['name']) + ',application.exe')
     sources = ("Engine.cs", "Program.cs", "LauncherForm.cs", "FeatureDialog.cs", "StudioControls.cs", "SvgMotion.cs", "repair_environment.py", "app.manifest", "assets/creation-flow.svg", "assets/celebration.svg", "assets/disk-local.png")
     command += [str(SOURCE / name) for name in sources if name.endswith(".cs")]
     subprocess.run(command, check=True)
@@ -260,7 +298,7 @@ def main():
                "application_receipt_sha256": digest(args.application_release / "h3-build-receipt.json"),
                "dependency_version": built["dependency_version"], "anonymous_download_checks": checks,
                "asset_verification_reused_from": str(args.asset_snapshot.resolve()) if args.asset_snapshot else None,
-               "published": False}
+               "application_embedded": args.bundle_application, "published": False}
     (output / "launcher-build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(f"轻量启动器已构建（未发布）：{exe}，{exe.stat().st_size:,} 字节", flush=True)
 

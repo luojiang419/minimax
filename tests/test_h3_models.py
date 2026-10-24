@@ -114,9 +114,9 @@ def test_missing_downloads_then_reuses_without_network_or_rehash(models, monkeyp
     assert {name for name, _ in state['requests']} == set(expected)
     for name in expected:
         assert (comfy / 'models' / name).read_bytes() == blobs[name]
-    assert progress[-1] == (100, 'H3 基础模型已就绪，正在继续生成')
+    assert progress[-1] == (100, 'H3 基础模型已齐全，正在继续生成')
     state['requests'].clear()
-    monkeypatch.setattr(h3_models, 'matches', Mock(side_effect=AssertionError('重复哈希')))
+    monkeypatch.setattr('app.clone_depth_runtime.hashlib.sha256', Mock(side_effect=AssertionError('重复哈希')))
     assert not h3_models.prepare_models(root, comfy, graph())
     assert state['requests'] == []
 
@@ -151,7 +151,7 @@ def test_wrong_range_preserves_original_and_does_not_mark_verified(models):
     assert not (root / 'outputs/runtime/h3-models-verified.json').exists()
 
 
-def test_same_size_corruption_is_repaired_and_bad_download_preserves_old_file(models):
+def test_existing_model_is_reused_by_size_and_bad_download_preserves_old_file(models):
     root, comfy, manifest, blobs, state = models
     prompt = graph()
     h3_models.prepare_models(root, comfy, prompt)
@@ -159,10 +159,13 @@ def test_same_size_corruption_is_repaired_and_bad_download_preserves_old_file(mo
     target = comfy / 'models' / name
     target.write_bytes(b'x' * len(blobs[name]))
     state['requests'].clear()
+    assert not h3_models.prepare_models(root, comfy, prompt)
+    assert not state['requests']
+    target.write_bytes(b'old-model')
     state['corrupt'] = True
     with pytest.raises(RuntimeError, match='校验失败'):
         h3_models.prepare_models(root, comfy, prompt)
-    assert target.read_bytes() == b'x' * len(blobs[name])
+    assert target.read_bytes() == b'old-model'
     state['corrupt'] = False
     h3_models.prepare_models(root, comfy, prompt)
     assert target.read_bytes() == blobs[name]

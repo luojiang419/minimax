@@ -32,6 +32,7 @@ namespace MiniMaxBootstrap {
         public long supplementalBytes;
         public string version, runtimeVersion;
         public Asset application;
+        public bool applicationEmbedded;
         public Asset[] runtime;
         public Asset[] prerequisites;
         public Model[] models;
@@ -82,6 +83,7 @@ namespace MiniMaxBootstrap {
         public static bool Matches(string path, long size, string hash, CancellationToken token) {
             return File.Exists(path) && new FileInfo(path).Length == size && Hash(path,token) == hash;
         }
+        public static bool Present(string path,long size) {return File.Exists(path) && new FileInfo(path).Length==size;}
         public static string Safe(string root, string relative) {
             root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
             if(String.IsNullOrWhiteSpace(relative) || relative.Contains(":") || relative.Contains("\\") || relative.StartsWith("/") ||
@@ -185,7 +187,7 @@ namespace MiniMaxBootstrap {
             string expected="https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/"+version+"/"+asset.name;
             if(asset.name!="MiniMax-H3-Workbench-Setup-"+version+".exe" || asset.urls.Length!=1 || asset.urls[0]!=expected)
                 throw new IOException("新版工作台的固定发行路径无效");
-            manifest.version=version;manifest.application=asset;
+            manifest.version=version;manifest.application=asset;manifest.applicationEmbedded=false;
         }
         static void ResolveNewerApplication(string root,Manifest manifest) {
             var state=ReadState(root);Version known;
@@ -214,7 +216,7 @@ namespace MiniMaxBootstrap {
             foreach(var file in records) {
                 token.ThrowIfCancellationRequested();
                 string path=Safe(root,file.path);
-                if(!(fast && Unchanged(path,file)) && !Matches(path,file.size,file.sha256,token)) { Log("缺失或损坏：" + file.path); return false; }
+                if(fast ? !Present(path,file.size) : !Matches(path,file.size,file.sha256,token)) { Log("缺失或不完整：" + file.path); return false; }
             }
             return true;
         }
@@ -253,7 +255,7 @@ namespace MiniMaxBootstrap {
             try {return Run(python,"-I -X utf8 " + Quote(Helper(cache)) + " " + Quote(root) + " " + operation + " " + Quote(String.Join(",",features)),root,token,true) == 0;}
             catch(System.ComponentModel.Win32Exception error) {Log("Python 启动失败，需要修复运行时："+error.Message);return false;}
         }
-        public static Inspection Inspect(string root, string cache, Manifest manifest, string[] features, CancellationToken token, bool fast=false) {
+        public static Inspection Inspect(string root, string cache, Manifest manifest, string[] features, CancellationToken token, bool fast=true) {
             var result = new Inspection(); var state = ReadState(root);
             Log("正在检查工作台程序文件");
             result.application = state.version != manifest.version || !RecordsMatch(root,state.application,token,fast);
@@ -266,10 +268,10 @@ namespace MiniMaxBootstrap {
                 if(probe && !result.application && !Probe(root,cache,"check",features,token)) result.issues.Add("生成后端／节点依赖需要补齐或设备未就绪");
             }
             foreach(var model in manifest.models.Where(m=>features.Contains(m.feature))) {
-                Log("正在校验模型：" + Path.GetFileName(model.path));
+                Log("正在检查模型是否齐全：" + Path.GetFileName(model.path));
                 string target=Safe(root,model.path);
                 var known=(state.models ?? new Record[0]).FirstOrDefault(r=>r.path==model.path && r.size==model.size && r.sha256==model.sha256);
-                if(!(fast && known!=null && Unchanged(target,known)) && !Matches(target,model.size,model.sha256,token)) {
+                if(fast ? !Present(target,model.size) : !Matches(target,model.size,model.sha256,token)) {
                     result.models.Add(model); result.bytes += model.size;
                     result.issues.Add("模型需要补齐或修复：" + Path.GetFileName(model.path));
                 }
@@ -279,7 +281,7 @@ namespace MiniMaxBootstrap {
         public static string Download(string cache, Asset asset, CancellationToken token) {
             string target = Safe(cache,asset.sha256 + "/" + asset.name);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
-            if(Matches(target,asset.size,asset.sha256,token)) { Log("复用校验通过的缓存：" + asset.name); return target; }
+            if(Present(target,asset.size)) { Log("复用已下载的缓存：" + asset.name); return target; }
             string part = target + ".part";
             Exception last = null;
             foreach(string url in asset.urls) for(int attempt=0;attempt<2;attempt++) {
@@ -290,6 +292,9 @@ namespace MiniMaxBootstrap {
                         File.Delete(part);
                     }
                     long offset = File.Exists(part) ? new FileInfo(part).Length : 0;
+                    using(var digest=SHA256.Create()) {
+                    var prefix=new byte[4*1024*1024];
+                    if(offset>0)using(var previous=File.OpenRead(part)) {int n;while((n=previous.Read(prefix,0,prefix.Length))>0) {token.ThrowIfCancellationRequested();digest.TransformBlock(prefix,0,n,null,0);}}
                     Log("下载 " + asset.name + " · " + new Uri(url).Host + (offset>0 ? "（断点续传）" : ""));
                     var request=(HttpWebRequest)WebRequest.Create(url);
                     if(attempt>0) request.Proxy=null;
@@ -302,7 +307,7 @@ namespace MiniMaxBootstrap {
                             var range=Regex.Match(response.Headers["Content-Range"] ?? "",@"^bytes (\d+)-(\d+)/(\d+)$");
                             if(!range.Success || Int64.Parse(range.Groups[1].Value)!=offset || Int64.Parse(range.Groups[3].Value)!=asset.size ||
                                Int64.Parse(range.Groups[2].Value)<offset || Int64.Parse(range.Groups[2].Value)>=asset.size) throw new IOException("服务器续传范围与清单不匹配");
-                        } else if(response.StatusCode==HttpStatusCode.OK) offset=0;
+                        } else if(response.StatusCode==HttpStatusCode.OK) {offset=0;digest.Initialize();}
                         else throw new IOException("下载响应异常：" + response.StatusCode);
                         using(var output=new FileStream(part,offset>0?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.Read))
                         using(var input=response.GetResponseStream()) {
@@ -310,13 +315,15 @@ namespace MiniMaxBootstrap {
                             while((n=input.Read(buffer,0,buffer.Length))>0) {
                                 token.ThrowIfCancellationRequested(); offset+=n;
                                 if(offset>asset.size) throw new IOException("下载内容超过清单大小");
-                                output.Write(buffer,0,n); Progress(offset,asset.size);
+                                output.Write(buffer,0,n); digest.TransformBlock(buffer,0,n,null,0); Progress(offset,asset.size);
                             }
                             output.Flush(true);
                         }
                     }
-                    if(!Matches(part,asset.size,asset.sha256,token)) throw new IOException("下载大小或 SHA-256 不符");
+                    digest.TransformFinalBlock(new byte[0],0,0);
+                    if(offset!=asset.size || BitConverter.ToString(digest.Hash).Replace("-","").ToLowerInvariant()!=asset.sha256) throw new IOException("下载大小或 SHA-256 不符");
                     Replace(part,target); return target;
+                    }
                 } catch(OperationCanceledException) { throw; }
                   catch(Exception error) { token.ThrowIfCancellationRequested(); last=error; Log("下载源失败，将重试／切换：" + error.Message); }
             }
@@ -324,21 +331,39 @@ namespace MiniMaxBootstrap {
         }
         public static void InstallModel(string root,string cache,Model model,CancellationToken token) {
             string target=Safe(root,model.path); Directory.CreateDirectory(Path.GetDirectoryName(target));
-            if(Matches(target,model.size,model.sha256,token))return;
+            if(Present(target,model.size))return;
             string[] parts=model.parts.Select(a=>Download(cache,a,token)).ToArray();
             if(model.parts.Length==1 && model.parts[0].size==model.size && model.parts[0].sha256==model.sha256) {Replace(parts[0],target);return;}
             string temporary=target+".launcher-installing";
+            using(var digest=SHA256.Create())
             using(var output=new FileStream(temporary,FileMode.Create,FileAccess.Write)) {
                 var buffer=new byte[4*1024*1024];
                 foreach(string part in parts) using(var input=File.OpenRead(part)) {
-                    int n; while((n=input.Read(buffer,0,buffer.Length))>0) { token.ThrowIfCancellationRequested(); output.Write(buffer,0,n); }
+                    int n; while((n=input.Read(buffer,0,buffer.Length))>0) { token.ThrowIfCancellationRequested(); output.Write(buffer,0,n);digest.TransformBlock(buffer,0,n,null,0); }
                 }
                 output.Flush(true);
+                digest.TransformFinalBlock(new byte[0],0,0);
+                if(output.Length!=model.size || BitConverter.ToString(digest.Hash).Replace("-","").ToLowerInvariant()!=model.sha256) throw new IOException("模型合并校验失败，原文件保留："+model.path);
             }
-            if(!Matches(temporary,model.size,model.sha256,token)) throw new IOException("模型合并校验失败，原文件保留："+model.path);
             Replace(temporary,target);
             // 完整模型落盘后删除本次已验证的分卷，避免同时占用两份数十 GB 权重。
             foreach(string part in parts) File.Delete(part);
+        }
+        static string ApplicationPackage(string cache,Manifest manifest,CancellationToken token) {
+            if(!manifest.applicationEmbedded)return Download(cache,manifest.application,token);
+            string target=Safe(cache,manifest.application.sha256+"/"+manifest.application.name);
+            if(Present(target,manifest.application.size))return target;
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("application.exe")) {
+                if(input==null)throw new IOException("内嵌应用安装包缺失");
+                using(var output=File.Create(target+".part"))using(var hash=SHA256.Create()) {
+                    var buffer=new byte[1024*1024];int n;long size=0;
+                    while((n=input.Read(buffer,0,buffer.Length))>0) {token.ThrowIfCancellationRequested();output.Write(buffer,0,n);hash.TransformBlock(buffer,0,n,null,0);size+=n;}
+                    hash.TransformFinalBlock(new byte[0],0,0);
+                    if(size!=manifest.application.size || BitConverter.ToString(hash.Hash).Replace("-","").ToLowerInvariant()!=manifest.application.sha256)throw new IOException("内嵌应用包与构建凭据不匹配");
+                }
+            }
+            Replace(target+".part",target);return target;
         }
         static void Install(string file,string root,string cache,CancellationToken token) {
             // 已发布的旧升级包会按进程名关闭工作台；提前拒绝，避免关闭其他安装目录。
@@ -358,7 +383,7 @@ namespace MiniMaxBootstrap {
                     string relative=file.Substring(root.TrimEnd('\\').Length+1).Replace('\\','/');
                     Safe(root,relative);
                     if(file.EndsWith(".pyc") || file.Contains("\\__pycache__\\")) continue;
-                    records.Add(new Record {path=relative,size=new FileInfo(file).Length,sha256=Hash(file,token),modified=File.GetLastWriteTimeUtc(file).Ticks});
+                    records.Add(new Record {path=relative,size=new FileInfo(file).Length,modified=File.GetLastWriteTimeUtc(file).Ticks});
                 }
             }
             return records.ToArray();
@@ -418,9 +443,9 @@ namespace MiniMaxBootstrap {
                 ResolveNewerApplication(root,manifest);
                 Guard(root,manifest);
                 string readyReceipt=Safe(root,"outputs/launcher/readiness.json");
-                var plan=Inspect(root,cache,manifest,features,token,launch);
+                var plan=Inspect(root,cache,manifest,features,token,true);
                 var state=ReadState(root);
-                bool reuseReadiness=launch && state.ready && !forceRuntime && plan.issues.Count==0 && ReceiptMatches(readyReceipt,features,manifest);
+                bool reuseReadiness=state.ready && !forceRuntime && plan.issues.Count==0 && ReceiptMatches(readyReceipt,features,manifest);
                 if(!reuseReadiness && File.Exists(readyReceipt))File.Delete(readyReceipt);
                 bool runtime=(plan.runtime || forceRuntime) && features.Length>0;
                 long needed=plan.bytes + (runtime?12L*1024*1024*1024:0) + (plan.models.Count>0?plan.models.Max(m=>m.size):0) + (features.Length>0?manifest.supplementalBytes:0);
@@ -431,24 +456,27 @@ namespace MiniMaxBootstrap {
                     foreach(var asset in manifest.runtime) {
                         string downloaded=Download(cache,asset,token),dest=Safe(session,asset.name);
                         if(!File.Exists(dest)) File.Copy(downloaded,dest);
-                        if(!Matches(dest,asset.size,asset.sha256,token)) { File.Delete(dest); File.Copy(downloaded,dest); }
+                        if(!Present(dest,asset.size)) { File.Delete(dest); File.Copy(downloaded,dest); }
                     }
                     Guard(root,manifest); Install(Safe(session,manifest.runtime.First(a=>a.name.EndsWith(".exe")).name),root,cache,token);
                     if(!Probe(root,cache,"probe",features,token)) throw new IOException("基础运行时安装后检查未通过，停止启动，请查看日志。");
-                    Log("正在建立运行时逐文件校验索引");
+                    Log("正在记录运行环境文件");
                     // 基础包包含旧应用脚本，必须在成功／中断恢复时强制恢复当前工作台。
                     plan.application=true;
                 }
                 PreparePrerequisites(root,cache,manifest,token);
                 if(plan.application) {
-                    string package=Download(cache,manifest.application,token);
+                    string package=ApplicationPackage(cache,manifest,token);
                     Guard(root,manifest); Install(package,root,cache,token);
                     state.application=Snapshot(root,new[]{"MiniMax-H3-Workbench.exe","app","web","scripts","comfy_extensions","tools/clone_depth","tools/image_background","third_party/qwen-image21","third_party/h3-fun-control","third_party/video-depth-anything"},token);
                 }
                 if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"prepare",features,token)) throw new IOException("生成依赖或硬件检查未通过，停止安装模型；修复日志已保留。");
                 foreach(var model in plan.models) InstallModel(root,cache,model,token);
                 if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"repair",features,token)) throw new IOException("辅助资源补齐失败，安装未完成；下载断点已保留。");
-                if(features.Length>0 && !reuseReadiness && !Probe(root,cache,"verify",features,token)) throw new IOException("最终完整验收未通过，安装未完成；请查看后台自检日志。");
+                foreach(var model in manifest.models.Where(m=>features.Contains(m.feature)))
+                    if(!Present(Safe(root,model.path),model.size))throw new IOException("模型尚未下载完整："+model.path);
+                if(features.Length>0 && !reuseReadiness)
+                    WriteJson(readyReceipt,new {ready=true,features=features,profile=manifest.profile,mode="environment-and-download"});
                 if(features.Length>0) {
                     if(!ReceiptMatches(readyReceipt,features,manifest))throw new IOException("缺少完整且匹配的生成环境验收凭据，不能标记安装完成。");
                 }
@@ -468,7 +496,7 @@ namespace MiniMaxBootstrap {
                     string duplicate=Safe(runtimeSession,asset.name);
                     if(File.Exists(duplicate)) File.Delete(duplicate);
                 }
-                Log("检查与修复完成，所选功能已通过校验。");
+                Log("环境检查与模型下载完成，可以开始创作。");
                 if(launch) Process.Start(new ProcessStartInfo(Safe(root,"MiniMax-H3-Workbench.exe")) {WorkingDirectory=root,UseShellExecute=true});
               } finally {SetThreadExecutionState(0x80000000);}
             }

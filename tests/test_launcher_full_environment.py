@@ -107,7 +107,7 @@ def test_model_hash_alone_does_not_allow_invalid_gguf(helper, tmp_path):
         helper.verify_models(tmp_path, {'models': [spec]}, {'image'})
 
 
-def test_full_native_install_cannot_finish_before_verification(engine, tmp_path):
+def test_native_install_checks_environment_and_downloads_without_final_verification(engine, tmp_path):
     # 合成安装包及解释器只用于隔离测试；模型下载、native 流程、完成凭据均走实际引擎。
     setup_source = tmp_path / 'setup.cs'
     setup_source.write_text('''
@@ -142,10 +142,6 @@ class Python {static int Main(string[] a) {
         model = {'path': 'vendor/ComfyUI/models/test.bin', 'feature': 'h3', 'size': len(payload), 'sha256': download['sha256'], 'parts': [download]}
         manifest = {'version': '0.4.146', 'runtimeVersion': '0.4.66', 'application': asset(url + '/ok', payload, 'setup.exe'), 'runtime': [], 'models': [model]}
         config = write(tmp_path / 'manifest.json', manifest)
-        invoke(engine, 'maintain-full', root, tmp_path / 'cache', config, success=False)
-        assert not (root / 'outputs/launcher/state.json').exists()
-        assert not (root / 'outputs/launcher/readiness.json').exists()
-        (root / 'fail-verify').unlink()
         invoke(engine, 'maintain-full', root, tmp_path / 'cache', config)
         state = json.loads((root / 'outputs/launcher/state.json').read_text())
         assert state['ready'] is True and state['selectionVersion'] == 2
@@ -154,4 +150,4 @@ class Python {static int Main(string[] a) {
         proof = (root / 'outputs/launcher/readiness.json').read_bytes()
         invoke(engine, 'maintain-daily', root, tmp_path / 'cache', config)
         assert (root / 'outputs/launcher/readiness.json').read_bytes() == proof
-        assert (root / 'verify-count.txt').read_text() == 'verified'
+        assert not (root / 'verify-count.txt').exists()

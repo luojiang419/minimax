@@ -60,12 +60,6 @@ def required_models(prompt: dict, manifest: dict) -> list[str]:
     return sorted(names)
 
 
-def _signature(target: Path, spec: dict) -> dict:
-    stat = target.stat()
-    return {'path': str(target.resolve()), 'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns,
-            'ctime_ns': stat.st_ctime_ns, 'inode': stat.st_ino, 'sha256': spec['sha256']}
-
-
 def prepare_models(root: Path, comfy_dir: Path, prompt: dict, emit=lambda *_: None,
                    canceled=lambda: False) -> bool:
     """调用方确认后端归属；未知/外部模型不从默认清单下载替代品。"""
@@ -74,7 +68,6 @@ def prepare_models(root: Path, comfy_dir: Path, prompt: dict, emit=lambda *_: No
     if not names:
         return False
     runtime = root / 'outputs/runtime'
-    marker = runtime / 'h3-models-verified.json'
     while True:
         check_canceled(canceled)
         lock = InterProcessLock(runtime / 'h3-models.lock', timeout_seconds=1)
@@ -82,15 +75,9 @@ def prepare_models(root: Path, comfy_dir: Path, prompt: dict, emit=lambda *_: No
             lock.__enter__()
             break
         except TimeoutError:
-            emit(0, '等待其他任务校验或补齐 H3 基础模型')
+            emit(0, '等待其他任务补齐 H3 基础模型')
     changed = False
     try:
-        try:
-            verified = json.loads(marker.read_text(encoding='utf-8'))
-            if not isinstance(verified, dict):
-                verified = {}
-        except (OSError, ValueError):
-            verified = {}
         model_root = (comfy_dir / 'models').resolve()
         for index, name in enumerate(names):
             check_canceled(canceled)
@@ -102,11 +89,6 @@ def prepare_models(root: Path, comfy_dir: Path, prompt: dict, emit=lambda *_: No
             def progress(percent, message, index=index):
                 emit(round((index * 100 + percent) / len(names)), message)
 
-            signature = _signature(target, spec) if target.is_file() else None
-            if signature and signature['size'] == spec['size'] and verified.get(name) == signature:
-                progress(100, '已校验，复用 H3 模型：' + target.name)
-                continue
-            before = signature
             if not matches(target, spec, canceled, progress):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 part = target.with_name(target.name + '.part')
@@ -116,17 +98,8 @@ def prepare_models(root: Path, comfy_dir: Path, prompt: dict, emit=lambda *_: No
                 progress(0, '正在从魔塔补齐 H3 模型：' + target.name)
                 download_verified(spec['urls'], target, spec, progress, canceled)
                 changed = True
-                before = _signature(target, spec)
-            after = _signature(target, spec)
-            if before != after:
-                raise RuntimeError('校验期间模型被其他程序修改，请重试：' + target.name)
-            verified[name] = after
-            # 每个成功文件立即保存，取消下一文件后仍能复用此前的校验结果。
-            temporary = marker.with_suffix('.tmp')
-            temporary.write_text(json.dumps(verified, ensure_ascii=False), encoding='utf-8')
-            temporary.replace(marker)
         check_canceled(canceled)
-        emit(100, 'H3 基础模型已就绪，正在继续生成')
+        emit(100, 'H3 基础模型已齐全，正在继续生成')
         return changed
     finally:
         lock.__exit__(None, None, None)

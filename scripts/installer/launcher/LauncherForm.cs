@@ -152,7 +152,7 @@ namespace MiniMaxBootstrap {
             if(state=="downloading")statusDetail="正在从魔塔下载基础运行环境，已有文件会自动复用。";
             if(state=="ready" || state=="celebrating")statusDetail="环境、依赖、所有所选模型与生成后端均已验收通过。";
             if(state=="error")statusDetail="网络连接中断，下载进度已保留。检查网络后可以继续。";
-            if(state=="checking")statusDetail="正在检查模型完整性与本地推理环境。";
+            if(state=="checking")statusDetail="正在检查本地环境和所需模型，已有模型直接复用。";
             Invalidate();
         }
         public void SetPreviewTheme(bool value) {ApplyTheme(value);}

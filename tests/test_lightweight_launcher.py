@@ -173,6 +173,43 @@ def test_same_directory_mutual_exclusion(engine, tmp_path):
     invoke(engine, "lock", tmp_path, success=False)
 
 
+def test_existing_native_model_is_reused_without_reading_hash(engine, tmp_path):
+    root = tmp_path / 'customer'
+    target = root / 'vendor/ComfyUI/models/model.safetensors'
+    target.parent.mkdir(parents=True)
+    target.write_bytes(DATA)
+    model = {'path': 'vendor/ComfyUI/models/model.safetensors', 'size': len(DATA),
+             'sha256': '0' * 64, 'parts': []}
+    invoke(engine, 'model', root, tmp_path / 'cache', write(tmp_path / 'model.json', model))
+    assert target.read_bytes() == DATA
+
+
+@pytest.mark.parametrize('wrong_hash', [False, True])
+def test_bundled_application_installs_without_remote_download(engine, tmp_path, wrong_hash):
+    source = tmp_path / 'setup.cs'
+    source.write_text('''using System;using System.IO;using System.Linq;
+class Setup {static void Main(string[] a) {string r=a.First(x=>x.StartsWith("/DIR=")).Substring(5);
+Directory.CreateDirectory(Path.Combine(r,"app"));File.WriteAllText(Path.Combine(r,"app/server.py"),"bundled-source");
+File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,Path.Combine(r,"MiniMax-H3-Workbench.exe"),true);}}''', encoding='utf-8')
+    setup = tmp_path / 'setup.exe'
+    subprocess.run([str(CSC), '/nologo', '/out:' + str(setup), str(source)], check=True, capture_output=True)
+    bundled = tmp_path / 'bundled-harness.exe'
+    subprocess.run([str(CSC), '/nologo', '/platform:x64', '/main:MiniMaxBootstrap.TestHarness', '/out:' + str(bundled),
+                    '/resource:' + str(setup) + ',application.exe',
+                    '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
+                    '/reference:System.Web.Extensions.dll', '/reference:System.Management.dll',
+                    str(SOURCE / 'Engine.cs'), str(SOURCE / 'TestHarness.cs')], check=True, capture_output=True)
+    spec = asset('https://modelscope.cn/unpublished/no-network.exe', setup.read_bytes(), 'setup.exe')
+    if wrong_hash:
+        spec['sha256'] = '0' * 64
+    manifest = {'version': '0.4.153', 'application': spec, 'applicationEmbedded': True, 'runtime': [], 'models': []}
+    root = tmp_path / 'customer'
+    invoke(bundled, 'maintain', root, tmp_path / 'cache', write(tmp_path / 'manifest.json', manifest), success=not wrong_hash)
+    assert (root / 'outputs/launcher/state.json').exists() is not wrong_hash
+    if not wrong_hash:
+        assert (root / 'app/server.py').read_text() == 'bundled-source'
+
+
 def test_failed_cloud_install_never_records_success(engine, tmp_path):
     # 已验证的下载也可能不是可执行安装包；必须失败，不能登记完成或启动。
     with server() as (url, _):
@@ -191,6 +228,13 @@ def minimal_manifest():
     return {"schema": 1, "version": "0.4.146", "runtimeVersion": "0.4.66", "application": spec("app.exe"),
             "runtime": [spec(base + extension) for extension in (".exe", "-1.bin", "-2.bin", "-3.bin")],
             "prerequisites": [spec(name) for name in ("VC_redist.x64.exe", "MicrosoftEdgeWebview2Setup.exe")], "models": []}
+
+
+def test_complete_catalog_passes_native_download_domain_rules(engine, tmp_path, monkeypatch):
+    from scripts.installer import build_lightweight_launcher as builder
+    monkeypatch.syspath_prepend(str(ROOT / 'scripts/installer'))
+    manifest = builder.full_catalog(minimal_manifest(), ROOT)
+    invoke(engine, 'validate', write(tmp_path / 'manifest.json', manifest))
 
 
 @pytest.mark.parametrize("mutation", ["missing-volume", "duplicate-volume", "untrusted-host", "missing-system-runtime", "invalid-hash"])
@@ -253,6 +297,9 @@ class InstallerStub {
         assert json.loads((root / "outputs/launcher/state.json").read_text())["version"] == "0.4.146"
         assert (root / "install-count.txt").read_text() == "1"
         (root / "app/server.py").write_text("x" * len("verified-source"), encoding="utf-8")
+        invoke(engine, "maintain", root, cache, config)
+        assert (root / "install-count.txt").read_text() == "1"
+        (root / "app/server.py").unlink()
         invoke(engine, "maintain", root, cache, config)
         assert (root / "app/server.py").read_text() == "verified-source"
         assert (root / "install-count.txt").read_text() == "2"

@@ -38,9 +38,13 @@ def check_canceled(canceled):
         raise InterruptedError("资源准备已取消，下载进度已保留")
 
 
-def matches(path, spec, canceled=lambda: False, emit=None):
+def matches(path, spec, canceled=lambda: False, emit=None, *, verify_hash=False):
     if not path.is_file() or path.stat().st_size != spec["size"]:
         return False
+    # 日常使用仅检查模型是否齐全；新下载在写入时校验，不重复扫描大权重。
+    if not verify_hash and path.suffix.lower() in {'.safetensors', '.gguf', '.pth', '.pt', '.onnx'}:
+        check_canceled(canceled)
+        return True
     digest = hashlib.sha256()
     checked = 0
     last = 0.0
@@ -70,12 +74,18 @@ def download_verified(urls, target, spec, emit=lambda *_: None, canceled=lambda:
         for attempt in range(2):
             check_canceled(canceled)
             if part.exists() and part.stat().st_size >= spec["size"]:
-                if matches(part, spec, canceled, emit):
+                if matches(part, spec, canceled, emit, verify_hash=True):
                     part.replace(target)
                     return target
                 emit(0, f"下载断点校验未通过，重新下载 {target.name}")
                 part.unlink()
             offset = part.stat().st_size if part.exists() else 0
+            digest = hashlib.sha256()
+            if offset:
+                with part.open('rb') as previous:
+                    for block in iter(lambda: previous.read(8 * 1024 * 1024), b''):
+                        check_canceled(canceled)
+                        digest.update(block)
             headers = {"User-Agent": "MiniMax-H3-depth/1.0"}
             if offset:
                 headers["Range"] = f"bytes={offset}-"
@@ -88,6 +98,7 @@ def download_verified(urls, target, spec, emit=lambda *_: None, canceled=lambda:
                             raise ValueError("下载断点响应不匹配")
                     elif response.status == 200:
                         offset = 0
+                        digest = hashlib.sha256()
                     else:
                         raise ValueError(f"下载失败 HTTP {response.status}")
                     last = 0.0
@@ -98,14 +109,15 @@ def download_verified(urls, target, spec, emit=lambda *_: None, canceled=lambda:
                             if not block:
                                 break
                             stream.write(block)
+                            digest.update(block)
                             offset += len(block)
                             if offset > spec["size"]:
                                 raise ValueError("下载文件超过清单大小")
                             if time.monotonic() - last >= 0.4:
                                 emit(round(offset * 100 / spec["size"]), f"魔搭下载 {target.name} · {offset / 1048576:.1f}/{spec['size'] / 1048576:.1f} MB")
                                 last = time.monotonic()
-                emit(99, f"正在验证SHA-256：{target.name}")
-                if not matches(part, spec, canceled, emit):
+                check_canceled(canceled)
+                if offset != spec['size'] or digest.hexdigest() != spec['sha256'].lower():
                     # 已完成但校验不符不能继续拼接到坏断点。
                     if part.stat().st_size >= spec["size"]:
                         part.unlink()

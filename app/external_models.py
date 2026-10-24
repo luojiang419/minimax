@@ -509,13 +509,6 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
 
 
 def command(command: str, args: dict, root: Path = ROOT):
-    if command == 'reset_external_models':
-        from .process_lock import InterProcessLock
-        models = defaults()
-        with InterProcessLock(root / 'outputs/runtime/external-model-settings.lock', 30):
-            atomic_json(root / 'config/external-models.json', {'schema': 1, 'models': models})
-        # 保留已提交任务的路径别名；新任务只读取重置后的空配置。
-        return {'models': [inspect_family(f, models[f], root) for f in FAMILIES]}
     if command == 'import_external_model_paths':
         return import_model_paths(args, root)
     if command == 'scan_external_model_directory':

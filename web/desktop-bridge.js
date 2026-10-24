@@ -75,7 +75,7 @@ async function invoke(name,args={}) {
     return settings();
   }
   if (name === 'get_assistant_settings') return request('/api/assistant-settings');
-  if (boot.canManage && (name.startsWith('set_') || ['get_assistant_settings','get_upscale_settings','save_upscale_settings','get_external_models','scan_external_models','scan_external_model_directory','import_external_model_paths','save_external_models','reset_external_models',
+  if (boot.canManage && (name.startsWith('set_') || ['get_assistant_settings','get_upscale_settings','save_upscale_settings','get_external_models','scan_external_models','scan_external_model_directory','import_external_model_paths','save_external_models',
     'save_assistant_providers','fetch_assistant_models','chat_assistant_api','storage_paths'].includes(name))) {
     const result = await command(name,args);
     if (name === 'set_assistant_enabled') return result;

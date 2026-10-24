@@ -13,8 +13,6 @@ from urllib.parse import unquote
 from .acceleration import validate_acceleration_prompt
 from .comfy_client import ComfyClient, ComfyError
 from .config import (
-    COMFY_DIR,
-    REFERENCE_DIFFUSION_MODEL,
     ROOT_DIR,
     WEB_OUTPUT_DIR,
     acceleration_mode,
@@ -511,20 +509,6 @@ class JobManager:
         try:
             from .config import OUTPUT_DIR
             release_image_models(OUTPUT_DIR, self._comfy)
-            if req.mode == "references" and req.reference_model == "ref2va":
-                model_path = COMFY_DIR / "models/diffusion_models" / REFERENCE_DIFFUSION_MODEL
-                if not model_path.is_file():
-                    from .clone_aux_runtime import prepare_auxiliary
-
-                    self._update(job_id, message="正在补齐 Ref2VA 权重")
-                    prepare_auxiliary(
-                        ROOT_DIR, reference=True, comfy_dir=COMFY_DIR,
-                        emit=lambda percent, message: self._update(job_id, progress=percent, message=message),
-                        canceled=lambda: self._is_canceled(job_id),
-                    )
-                    if self._is_canceled(job_id):
-                        return
-                    self._update(job_id, progress=0, message="Ref2VA 权重已就绪，正在启动生成")
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
@@ -547,6 +531,8 @@ class JobManager:
                     expected_acceleration_mode=selected_mode,
                     expected_nsfw_enabled=selected_nsfw,
                     expected_nsfw_profile=selected_nsfw_profile,
+                    on_model_preparation=lambda percent, message: self._model_progress(job_id, 'H3 基础模型', percent, message),
+                    canceled=lambda: self._is_canceled(job_id),
                     on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
                     on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
                     on_timing=lambda timing, reference_model=req.reference_model: self._update(
@@ -636,7 +622,7 @@ class JobManager:
         if canceled:
             self._comfy.cancel_prompt(prompt_id)
             return
-        self._update(job_id, message="H3 已接收任务，正在生成视频")
+        self._update(job_id, message="H3 已接收任务，正在生成视频", model_preparation=None, progress=0)
 
     def _update(self, job_id: str, **changes) -> None:
         if changes.get('status') in {'done', 'error', 'canceled', 'failed'}:

@@ -52,6 +52,26 @@ class H3ReleaseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '缺少跨版本'):
             release.validate_source(self.root)
 
+    def test_h3_models_require_complete_catalog_and_execution_hook(self):
+        manifest = self.root / 'scripts/h3-models.json'
+        value = json.loads(manifest.read_text(encoding='utf-8'))
+        value['models'].pop(next(iter(value['models'])))
+        manifest.write_text(json.dumps(value), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '完整的基础权重快照'):
+            release.validate_source(self.root)
+        shutil.copy2(ROOT / 'scripts/h3-models.json', manifest)
+        client = self.root / 'app/comfy_client.py'
+        client.write_text(client.read_text(encoding='utf-8').replace('self.prepare_h3_models(', 'self.missing_h3_models('), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '基础模型检查'):
+            release.validate_source(self.root)
+
+    def test_h3_model_manifest_must_ship_in_upgrade(self):
+        path = self.root / 'scripts/installer/h3-bootstrap-files.iss'
+        path.write_text('\n'.join(line for line in path.read_text(encoding='utf-8').splitlines()
+                                  if 'h3-models.json' not in line), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '升级包遗漏'):
+            release.validate_source(self.root)
+
     def test_official_image_prompt_templates_are_required_in_recursive_upgrade(self):
         path=self.root/'scripts/installer/h3-bootstrap-files.iss'
         path.write_text(path.read_text(encoding='utf-8').replace(

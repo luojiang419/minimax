@@ -20,7 +20,7 @@ from app.linux_updates import (
     version,
 )
 
-REQUIRED={'app/server.py','app/comfy_client.py','app/h3_dependencies.py','app/linux_dependencies.py','app/linux_updates.py',
+REQUIRED={'app/server.py','app/comfy_client.py','app/h3_dependencies.py','app/h3_models.py','scripts/h3-models.json','app/linux_dependencies.py','app/linux_updates.py',
           'app/linux_update_api.py','deployment/run_service.py','deployment/linux_updater.py','scripts/h3-dependencies.json',
           'scripts/h3-linux-dependencies.json','web/index.html','web/server-updates.js','linux-version.json',
           'app/image_prompt_optimizer.py','third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt',

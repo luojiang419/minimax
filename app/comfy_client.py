@@ -250,6 +250,14 @@ class ComfyClient:
         with self._node_info_lock:
             self._node_info_cache = None
 
+    def prepare_h3_models(self, prompt: dict, emit=lambda *_: None, canceled=lambda: False) -> None:
+        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or COMFY_DIR != ROOT_DIR / 'vendor/ComfyUI':
+            return  # 自定义/远程后端的模型目录由其所有者管理。
+        from .h3_models import prepare_models
+        if prepare_models(ROOT_DIR, COMFY_DIR, prompt, emit, canceled):
+            with self._node_info_lock:
+                self._node_info_cache = None
+
     def prepare_image_models(self, emit=lambda *_: None) -> None:
         if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
             return
@@ -551,6 +559,8 @@ class ComfyClient:
         on_progress: Callable[[int, str], None] | None = None,
         on_timing: Callable[[dict], None] | None = None,
         tail_seconds: float | None = None,
+        on_model_preparation: Callable[[int, str], None] | None = None,
+        canceled: Callable[[], bool] = lambda: False,
     ) -> Path:
         if expected_nsfw_enabled and expected_nsfw_profile is None:
             expected_nsfw_profile = AFTERMIDNIGHT_PROFILE
@@ -567,10 +577,19 @@ class ComfyClient:
         if external.get('path') or external.get('components') or external.get('loras'):
             # 先登记虚拟文件名，再读取后端节点枚举；加速验证仍针对原始图执行。
             external_prompt = apply_models(copy.deepcopy(prompt), 'h3', ROOT_DIR, settings=external)
+        from .clone_depth_runtime import check_canceled
+        check_canceled(canceled)
+        self.prepare_h3_models(
+            external_prompt if external_prompt is not None else prompt,
+            on_model_preparation or on_progress or (lambda *_: None), canceled,
+        )
+        check_canceled(canceled)
+        if external_prompt is not None:
             if any(str(path).lower().endswith('.gguf') for path in external.get('components', {}).values()):
                 self.prepare_image_backend()
             self.prepare_external_backend()
         self.ensure_running()
+        check_canceled(canceled)
         self._ensure_generation_budget()
         prompt_uses_sage_attention = any(
             node.get("class_type") == SAGE_ATTENTION_NODE_CLASS for node in prompt.values()
@@ -641,6 +660,7 @@ class ComfyClient:
                 on_progress or (lambda *_: None), on_timing=on_timing, tail_seconds=tail_seconds,
             )
         try:
+            check_canceled(canceled)
             payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
             response = self._post_json("/prompt", payload)
             prompt_id = response.get("prompt_id")

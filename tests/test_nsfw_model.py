@@ -303,6 +303,7 @@ class NsfwWorkflowTests(unittest.TestCase):
         )
         client = ComfyClient()
         with (
+            patch.object(client, "prepare_h3_models"),
             patch.object(client, "ensure_running"),
             patch.object(client, "_ensure_generation_budget"),
             patch.object(

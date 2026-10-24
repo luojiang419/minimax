@@ -1065,7 +1065,7 @@ class CloneManager:
                 upscale_settings = load_upscale_settings(ROOT_DIR) if p.get("upscale") else {"engine": "realesrgan"}
                 self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
                 prepare_auxiliary(
-                    ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")) and upscale_settings["engine"] == "realesrgan", reference=True,
+                    ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")) and upscale_settings["engine"] == "realesrgan", reference=False,
                     comfy_dir=COMFY_DIR,
                     emit=lambda percent, message: self.update(id, percent=percent, message=message),
                     canceled=lambda: self.canceled(id),

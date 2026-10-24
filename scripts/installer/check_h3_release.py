@@ -21,6 +21,7 @@ BACKGROUND_FILES = (
 )
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
+H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py')
 EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
                         'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
@@ -45,7 +46,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES
 NODE_REQUIRED = {
     "custom_nodes/ComfyUI-KJNodes/__init__.py",
     "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
@@ -155,10 +156,14 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         sources[name] = sha256(path)
         if stage and (not (stage / name).is_file() or sha256(stage / name) != sources[name]):
             raise ValueError(f"暂存目录的自动补齐文件缺失或过期：{name}；请重新暂存当前版本")
+    from app.h3_models import load_manifest as load_h3_models
+    load_h3_models(root)
     if not _has_call(root / "app/server.py", "main", "jobs._comfy.request_dependency_prepare"):
         raise ValueError("Web 启动入口未保留自动补齐检查")
     if not _has_call(root / "app/comfy_client.py", "ensure_running", "self._prepare_dependencies"):
         raise ValueError("生成后端启动前未保留依赖检查")
+    if not _has_call(root / 'app/comfy_client.py', 'run_prompt', 'self.prepare_h3_models'):
+        raise ValueError('H3 任务执行前未保留基础模型检查')
     installer = (root / "scripts/installer/workbench-upgrade.iss").read_text(encoding="utf-8")
     bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
     if '#include "h3-bootstrap-files.iss"' not in installer:
@@ -173,7 +178,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2]:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):

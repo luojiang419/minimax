@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.152"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.149"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -1910,7 +1910,8 @@
       font-size: 10px;
       line-height: 1.45;
     }
-    #minimax-plan .setting select {
+    #minimax-plan .setting select,
+    #minimax-plan .performance-default-steps {
       height: 34px;
       border: 1px solid var(--mm-line);
       border-radius: 5px;
@@ -1919,6 +1920,9 @@
       background: var(--mm-surface);
       font-size: 11px;
     }
+    #minimax-plan .performance-steps-control { display: flex; gap: 6px; min-width: 0; }
+    #minimax-plan .performance-default-steps { width: 0; min-width: 0; flex: 1; }
+    #minimax-plan .performance-default-steps-preset { width: 36px; padding: 0 4px; }
     #minimax-plan .task-variants { display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
     #minimax-plan .task-variants button { border:1px solid var(--mm-line); border-radius:4px; padding:3px 6px; color:var(--mm-text); background:var(--mm-surface); font-size:10px; cursor:pointer; }
     #minimax-plan .task-variants button:hover { border-color:var(--mm-green); }
@@ -2635,6 +2639,7 @@
         padding: 13px 0;
       }
       #minimax-plan .setting select,
+      #minimax-plan .performance-default-steps,
       #minimax-plan .provider-field input,
       #minimax-plan .provider-field select,
       #minimax-plan .install-directory-input,
@@ -2740,6 +2745,7 @@
       }
       #minimax-plan .settings-pane.active { padding: 15px 13px; }
       #minimax-plan .setting select,
+      #minimax-plan .performance-default-steps,
       #minimax-plan .toggle {
         justify-self: start;
       }
@@ -2829,7 +2835,7 @@
   <div class="app">
     <header class="titlebar">
       <div class="brand">
-        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.152</span
+        <span class="brand-mark">H3</span><span>MiniMax Studio</span><span class="brand-version">v0.4.149</span
         ><button class="title-update-check" type="button" aria-label="检查更新" title="检查更新">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
         </button>
@@ -3296,6 +3302,7 @@
               <label>模型库目录<input class="external-library-path" aria-label="模型库目录" placeholder="选择或粘贴 model / models 文件夹路径，自动识别支持的模型"></label>
               <button class="secondary external-library-pick" type="button">选择模型目录</button>
               <button class="secondary external-library-scan" type="button">重新识别目录</button>
+              <button class="secondary external-models-reset" type="button" disabled title="清空所有外部模型路径、组件和 LoRA，恢复工作台默认模型">恢复默认使用</button>
               <p class="external-library-status" role="status" aria-live="polite">可拖入模型文件、目录或完整路径；逐组件下拉选择，自由组合。浏览器首次引用新目录，请先登记模型库路径。</p>
             </div>
             <div class="external-model-table-wrap"><table class="external-model-table" aria-label="外部模型配置"><thead><tr><th>模型</th><th>模型地址</th><th>识别组件</th><th>LoRA 加载 / 强度</th><th>操作与状态</th></tr></thead><tbody class="external-model-rows"></tbody></table></div>
@@ -3384,11 +3391,20 @@
                   <strong>默认采样步数</strong
                   ><small>VSA 固定 4 步，首次使用需准备约 22.9 GB 专用模型；仅文生音视频，不支持参考素材或额外 LoRA。Turbo 固定 8 步</small>
                 </div>
-                <select class="performance-default-steps">
-                  <option value="12">12 Steps</option>
-                  <option value="8">8 Steps</option>
-                  <option value="16">16 Steps</option>
-                </select>
+                <div class="performance-steps-control">
+                  <input class="performance-default-steps" type="number" min="4" step="1" required
+                    aria-label="默认采样步数" placeholder="输入步数"
+                    title="输入不小于 4 的整数，或从右侧选择预设步数" />
+                  <select class="performance-default-steps-preset" aria-label="采样步数预设" title="选择预设步数">
+                    <option value="" disabled selected hidden></option>
+                    <option value="8">8 Steps</option>
+                    <option value="12">12 Steps</option>
+                    <option value="16">16 Steps</option>
+                    <option value="20">20 Steps</option>
+                    <option value="30">30 Steps</option>
+                    <option value="50">50 Steps</option>
+                  </select>
+                </div>
               </div>
 
             </section>
@@ -3786,7 +3802,7 @@
               <div class="setting"><div><strong>下载网络</strong></div><select id="updateNetworkMode"><option value="direct">直连</option><option value="manualProxy">手动代理</option></select></div>
               <div class="setting settings-proxy-setting" hidden><div><strong>手动代理地址</strong></div><input id="updateManualProxy" type="url" placeholder="http://127.0.0.1:7890"></div>
             </section>
-            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.152</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
+            <section class="settings-section"><h2>版本</h2><div class="setting"><div><strong class="update-version">当前版本 0.4.149</strong><small class="update-notes"></small></div><button class="secondary update-check" type="button">检查更新</button></div><div class="setting"><div><strong class="update-result">尚未检查</strong></div><button class="secondary update-install" type="button" hidden>立即更新</button></div></section>
           </div>
 
           <div class="settings-pane" data-setting-pane="about">
@@ -3800,7 +3816,7 @@
               <div class="about-logo">H3</div>
               <div>
                 <h2>MiniMax Studio</h2>
-                <p class="subtitle">桌面端 0.4.152 · Windows x64</p>
+                <p class="subtitle">桌面端 0.4.149 · Windows x64</p>
               </div>
             </div>
             <section class="settings-section">
@@ -3938,7 +3954,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="/assets/desktop-bridge.js?v=0.4.152"></script>
+  <script type="module" src="/assets/desktop-bridge.js?v=0.4.149"></script>
 
 </div>
 </body></html>

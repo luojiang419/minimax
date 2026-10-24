@@ -4,12 +4,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .config import ASSISTANT_SETTINGS_FILE
-
-
 def load_assistant_settings(path: Path | None = None) -> dict:
+    if path is None:
+        from .config import ASSISTANT_SETTINGS_FILE
+        path = ASSISTANT_SETTINGS_FILE
     try:
-        settings = json.loads((path or ASSISTANT_SETTINGS_FILE).read_text(encoding="utf-8"))
+        settings = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {"enabled": True}
     except (OSError, ValueError) as exc:

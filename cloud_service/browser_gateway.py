@@ -40,7 +40,8 @@ class UploadSlots:
 
 def create_gateway(*, upstream: str | None = None, origin: str | None = None,
                    transport: httpx.AsyncBaseTransport | None = None,
-                   secure: bool = True) -> FastAPI:
+                   secure: bool = True, state_dir: Path | None = None,
+                   assistant_transport: httpx.BaseTransport | None = None) -> FastAPI:
     upstream = (upstream or os.environ['CLOUD_PORTAL_UPSTREAM']).rstrip('/')
     origin = (origin or os.environ['CLOUD_PORTAL_ORIGIN']).rstrip('/')
     if secure and (not upstream.startswith('https://') or not origin.startswith('https://')):
@@ -64,14 +65,147 @@ def create_gateway(*, upstream: str | None = None, origin: str | None = None,
     app = FastAPI(title='MiniMax Cloud Browser', docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=lifespan)
     app.add_middleware(UploadSlots)
+    from .browser_assistant import AssistantStore, PersonalAssistant
+    store = AssistantStore(state_dir or Path(os.getenv('CLOUD_PORTAL_STATE_DIR', str(Path(__file__).resolve().parents[1] / 'data/cloud-browser'))))
+    assistant = PersonalAssistant(store, transport=assistant_transport)
+    assistant_slots = asyncio.Semaphore(2)
+    app.state.portal_store = store
+
+    async def owner(request: Request) -> str:
+        if getattr(request.state, 'portal_owner', None):
+            return request.state.portal_owner
+        authorization = request.headers.get('authorization', '')
+        if not authorization.startswith('Bearer '):
+            raise HTTPException(401, '请先登录云端账号')
+        try:
+            result = await client.get('/me', headers={'Authorization': authorization})
+        except httpx.HTTPError:
+            raise HTTPException(503, '暂时无法核验账号，请稍后重试') from None
+        if result.status_code != 200:
+            raise HTTPException(401, '云端登录已失效，请重新登录')
+        request.state.portal_owner = str(result.json()['id'])
+        return request.state.portal_owner
+
+    app.state.portal_origin = origin
+    from .browser_materials import install_routes as install_material_routes
+    install_material_routes(app, store, owner, client)
+
+    @app.get('/portal/bootstrap')
+    async def portal_bootstrap(request: Request):
+        user_id = await owner(request)
+        return {'providers': store.public(user_id), 'assistant': store.enabled(user_id),
+                'state': {'cloudTasks': store.state(user_id, 'cloud-tasks'), 'upscales': store.state(user_id, 'upscales')},
+                'preferences': store.state(user_id, 'preferences')}
+
+    @app.post('/portal/command/{command}')
+    async def portal_command(command: str, request: Request):
+        if request.headers.get('origin') != origin:
+            raise HTTPException(403, '请求来源不匹配')
+        user_id = await owner(request)
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > 24 * 1024 * 1024:
+                raise HTTPException(413, '助手素材或状态超过容量限制')
+        try:
+            args = json.loads(raw or b'{}')
+            if not isinstance(args, dict):
+                raise ValueError('请求格式无效')
+            if command == 'persist_workbench_state':
+                store.state(user_id, args.get('kind'), args.get('data'), save=True)
+                return {'ok': True}
+            if command == 'upsert_workbench_task':
+                store.upsert_task(user_id, args.get('kind'), args.get('task'))
+                return {'ok': True}
+            if command == 'hide_cloud_work':
+                jobs = await client.get('/jobs', headers={'Authorization': request.headers['authorization']})
+                if jobs.status_code != 200 or not any(row['id'] == args.get('id') for row in jobs.json()):
+                    raise HTTPException(404, '作品不存在')
+                hidden = set(store.state(user_id, 'hidden-works'))
+                hidden.add(args['id'])
+                store.state(user_id, 'hidden-works', sorted(hidden), save=True)
+                return {'ok': True}
+            async with assistant_slots:
+                return await asyncio.to_thread(assistant.run, user_id, command, args)
+        except (ValueError, KeyError, TypeError) as error:
+            raise HTTPException(400, str(error)) from None
+
+    @app.get('/api/status')
+    async def workbench_status(request: Request):
+        await owner(request)
+        result = await client.get('/jobs', headers={'Authorization': request.headers['authorization']})
+        if result.status_code != 200:
+            raise HTTPException(503, '云端任务服务暂不可用')
+        jobs = result.json()
+        return {'ready': True, 'engine': 'platform_h3', 'works_count': sum(row['status'] == 'succeeded' for row in jobs),
+                'queue': {'running_count': sum(row['status'] in {'running','submitting'} for row in jobs),
+                          'queued_count': sum(row['status'] == 'queued' for row in jobs)}}
+
+    @app.get('/api/resources')
+    async def workbench_resources(request: Request):
+        await owner(request)
+        return {'gpu': [], 'memory': None, 'managed': False}
+
+    @app.get('/api/assistant-settings')
+    async def workbench_assistant(request: Request):
+        return store.enabled(await owner(request))
+
+    @app.get('/api/clone/config')
+    async def clone_config(request: Request):
+        await owner(request)
+        resolutions = ['0.6MP 16:9 - 1024x576', '0.6MP 9:16 - 576x1024', '0.6MP 1:1 - 768x768',
+                       '0.6MP 4:3 - 896x672', '0.6MP 3:4 - 672x896', '0.6MP 21:9 - 1176x504']
+        return {'resolutions': resolutions, 'models': {}, 'depth_models': [], 'settings': {
+            'depth_mode': 'professional', 'depth_model': 'small', 'reference_mode': 'prompt_video',
+            'upscale': False, 'steps': 12, 'seed': '', 'resolution': resolutions[0]}}
+
+    @app.get('/api/clone/tasks')
+    async def clone_tasks(request: Request):
+        await owner(request)
+        # 云端生成任务由同一工作台的账号任务通道提供；这里没有本地深度推理任务。
+        return {'items': [], 'paused': False}
+
+    @app.get('/api/works/page')
+    async def workbench_works(request: Request, offset: int = 0, limit: int = 24, query: str = '', order: str = 'desc', media_type: str = 'all'):
+        user_id = await owner(request)
+        if offset < 0 or not 1 <= limit <= 200 or order not in {'asc','desc'} or media_type not in {'all','video','image'}:
+            raise HTTPException(422, '分页或过滤参数无效')
+        result = await client.get('/jobs', headers={'Authorization': request.headers['authorization']})
+        if result.status_code != 200:
+            raise HTTPException(503, '暂时无法读取云端作品')
+        from datetime import datetime
+        hidden = set(store.state(user_id, 'hidden-works'))
+        metadata = {row['id']: row for row in store.state(user_id, 'cloud-tasks') if isinstance(row, dict) and row.get('id')}
+        works = []
+        for job in result.json():
+            if job['status'] != 'succeeded' or job['id'] in hidden or media_type == 'image':
+                continue
+            saved = metadata.get(job['id'], {})
+            name = f"优云H3-{job['id']}.mp4"
+            if query.casefold() not in (name+' '+str(saved.get('prompt',''))).casefold():
+                continue
+            works.append({**saved, 'id': job['id'], 'filename': name, 'output': job['result_url'] or '',
+                          'localPath': '', 'cloud': True, 'provider': 'platform', 'ownerId': user_id, 'status': 'done',
+                          'media_type': 'video', 'resolution': job['resolution'], 'ratio': job['ratio'], 'duration': job['duration'],
+                          'created_at': datetime.fromisoformat(job['created_at']).timestamp(), 'prompt': saved.get('prompt','')})
+        works.sort(key=lambda row: row['created_at'], reverse=order == 'desc')
+        return {'items': works[offset:offset+limit], 'total': len(works), 'offset': offset, 'limit': limit}
 
     @app.middleware('http')
     async def headers(request, call_next):
+        if request.url.path == '/portal/materials':
+            # 在 multipart 解析／临时文件落盘前核验身份，拒绝匿名大文件上传。
+            try:
+                await owner(request)
+                if request.method == 'POST' and request.headers.get('origin') != origin:
+                    return JSONResponse({'detail': '请求来源不匹配'}, status_code=403)
+            except HTTPException as error:
+                return JSONResponse({'detail': error.detail}, status_code=error.status_code)
         response = await call_next(request)
         response.headers.update({
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-            'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-            'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; media-src https: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+            'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN',
+            'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; media-src 'self' https: blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
         })
         return response
 
@@ -138,5 +272,9 @@ def create_gateway(*, upstream: str | None = None, origin: str | None = None,
     def index():
         return FileResponse(assets / 'index.html')
 
+    if (assets / 'studio').is_dir():
+        app.mount('/assets', StaticFiles(directory=assets), name='cloud-workbench-assets')
+        for folder in ('clone-center', 'image-studio'):
+            app.mount('/'+folder, StaticFiles(directory=assets / folder, html=True), name='cloud-'+folder)
     app.mount('/', StaticFiles(directory=assets), name='cloud-browser-assets')
     return app

@@ -58,6 +58,7 @@
     transition.updateCallbackDone.catch(() => {});
   });
   function install() {
+    if(!document.body)return;
     updatePreference();
     document.querySelectorAll('[data-motion-initial]').forEach(element => enter(element));
     document.querySelectorAll('#regionOptions, #depthExtractionOptions, #cloudDepthOptions, #backgroundImageDetails, #personPicker, #peopleTools, #lightweightPromptPreview')

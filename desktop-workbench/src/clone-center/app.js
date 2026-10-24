@@ -203,7 +203,16 @@ function applyApiEndpoint(endpoint) {
 }
 const api = async (path, options = {}) => {
   if (nativeMaterials && isCloudEngine()) {
-    if (path.startsWith('/tasks?')) return {items:[],paused:false};
+    if (path.startsWith('/tasks?')) return {items:[],paused:Boolean(window.parent.MinimaxCloud?.clonePaused)};
+    if(window.MinimaxCloudPortal&&path==='/queue'){
+      const result=await window.parent.MinimaxCloud.setClonePaused(JSON.parse(options.body).paused);
+      cloneQueue.drain();return result;
+    }
+    if(window.MinimaxCloudPortal&&path==='/tasks/cleanup'){
+      const prepared=await cloneQueue.clearAbnormal(row=>['error','failed','cancelled','canceled'].includes(row.status));
+      const result=await window.parent.MinimaxCloud.cleanCloneTasks();
+      return {...result,cleaned:result.cleaned+prepared.length};
+    }
     const id = path.match(/^\/assets\/([^/]+)$/)?.[1];
     if (id && isNativeMaterial(id)) {
       const asset = await readNativeMaterial(id);
@@ -1987,6 +1996,7 @@ async function prepareCloneAsset(file,kind,base,context){
   return asset.id;
 }
 async function prepareMaterialSnapshot(data,context){
+  if(window.MinimaxCloudPortal&&data.ownerId!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化，请重新提交');
   const service=data.native?{allowed:true,apiBase:data.apiBase}:await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
   const base=service.apiBase,request=structuredClone(data.request);
@@ -2013,7 +2023,7 @@ async function prepareMaterialSnapshot(data,context){
   return {base,request};
 }
 function materialSnapshot(){
-  return {request:materialRequest(),apiBase:API,endpointMode,engine:generationEngine,native:nativeMaterials&&isCloudEngine(),
+  return {request:materialRequest(),apiBase:API,endpointMode,engine:generationEngine,ownerId:sessionStorage.getItem('minimax-platform-user-id'),native:nativeMaterials&&isCloudEngine(),
     serviceCheck:useWorkbenchServiceCheck,sourceFile:state.sourceFile,
     browserClip:/^https?:$/.test(location.protocol)&&!location.hostname.endsWith('tauri.localhost'),
     images:state.materials.map(item=>({id:item.id,file:item.file,name:item.name}))};
@@ -2065,6 +2075,7 @@ cloneQueue.progressed=job=>{
   if(card){const meta=card.card.querySelector('.job-meta');if(meta)meta.textContent=uploadText(job.upload);if(card.progressBar)card.progressBar.value=job.upload.percent||0;}
   if(state.selectedJobId===job.id)showPreparation(job);
 };
+cloneQueue.canRun=data=>!window.MinimaxCloudPortal||(data.ownerId===sessionStorage.getItem('minimax-platform-user-id')&&!window.parent.MinimaxCloud?.clonePaused);
 cloneQueue.ready.then(()=>{cloneQueueReady=true;return cloneQueue.start();}).catch(error=>toast(error.message));
 let submittingGeneration = false;
 $("generate").onclick = async () => {
@@ -2507,6 +2518,7 @@ function openTaskMenu(job, trigger) {
     { label: "对比视频", disabled: !job.result?.video || (!(job.request?.depth_id || job.request?.source_id)), run: () => openVideoCompare(job) },
   ];
   for (const item of actions) {
+    if(window.MinimaxCloudPortal&&item.label.includes('超分'))continue;
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = item.label;

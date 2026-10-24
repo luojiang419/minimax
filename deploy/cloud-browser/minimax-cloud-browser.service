@@ -16,7 +16,8 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-MemoryMax=384M
+ReadWritePaths=/opt/minimaxvideo/shared/users
+MemoryMax=512M
 UMask=0077
 
 [Install]

@@ -1,20 +1,22 @@
 import {cloudErrorText} from './cloud-error-zh.js';
-const browserPortal = Boolean(window.MinimaxCloudPortal);
-const invoke = window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke || (browserPortal ? async (name,args={}) => {
+const browserPortal = Boolean(window.MinimaxCloudPortal || window.parent?.MinimaxCloudPortal);
+const invoke = browserPortal ? async (name,args={}) => {
   if(name==='platform_service_config')return {base_url:'/api'};
   // 刷新令牌由同源网关的 HttpOnly Cookie 保存，前端仅使用占位值。
   if(name==='platform_load_refresh_token')return 'cookie';
   if(name==='platform_load_login')return JSON.parse(localStorage.getItem('minimax-cloud-browser-login')||'null');
   if(name==='platform_save_login')localStorage.setItem('minimax-cloud-browser-login',JSON.stringify({username:args.username}));
   if(name==='platform_clear_login')localStorage.removeItem('minimax-cloud-browser-login');
-} : undefined);
+} : (window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke);
 const ACCESS_KEY = 'minimax-platform-access';
 const AUTO_KEY = 'minimax-platform-auto-login';
 const USER_KEY = 'minimax-platform-user-id';
 let basePromise;
 const BROWSER_AUTH_KEY='minimax-cloud-browser-auth';
+const browserTab=browserPortal?(window.top.MinimaxCloudPortalTab ||= crypto.randomUUID()):'';
 if(browserPortal)window.addEventListener('storage',event=>{
   if(event.key!==BROWSER_AUTH_KEY)return;
+  if(event.newValue?.startsWith(browserTab+':'))return;
   sessionStorage.removeItem(ACCESS_KEY);sessionStorage.removeItem(USER_KEY);
   identityChanged();location.reload();
 });
@@ -104,7 +106,7 @@ async function loginUnlocked(username,password,autoLogin,totpCode) {
   sessionStorage.setItem(USER_KEY,data.user.id);
   identityChanged();
   localStorage.setItem(AUTO_KEY,autoLogin?'true':'false');
-  if(browserPortal)localStorage.setItem(BROWSER_AUTH_KEY,crypto.randomUUID());
+  if(browserPortal)localStorage.setItem(BROWSER_AUTH_KEY,browserTab+':'+crypto.randomUUID());
   return data;
 }
 
@@ -126,7 +128,7 @@ async function logout() {
   const access=sessionStorage.getItem(ACCESS_KEY);
   sessionStorage.removeItem(ACCESS_KEY);sessionStorage.removeItem(USER_KEY);identityChanged();
   localStorage.setItem(AUTO_KEY,'false');
-  if(browserPortal)localStorage.setItem(BROWSER_AUTH_KEY,crypto.randomUUID());
+  if(browserPortal)localStorage.setItem(BROWSER_AUTH_KEY,browserTab+':'+crypto.randomUUID());
   await authExclusive(async()=>{
     const token=await invoke('platform_load_refresh_token').catch(()=>null);
     if(token&&access)await raw('/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${access}`},body:JSON.stringify({refresh_token:token})}).catch(()=>{});
@@ -136,6 +138,13 @@ async function logout() {
 
 async function bootstrap() {
   if (localStorage.getItem(AUTO_KEY)!=='true' && !sessionStorage.getItem(ACCESS_KEY))return null;
+  if(browserPortal&&sessionStorage.getItem(ACCESS_KEY)&&sessionStorage.getItem(USER_KEY)){
+    try{
+      const member=await request('/me');
+      if(member.id!==sessionStorage.getItem(USER_KEY)){sessionStorage.setItem(USER_KEY,member.id);identityChanged()}
+      return member;
+    }catch{return null}
+  }
   sessionStorage.removeItem(USER_KEY);identityChanged();
   const identity=requestIdentity();
   try {

@@ -2,7 +2,8 @@ import {cloudErrorText} from './cloud-error-zh.js';
 // IndexedDB 保留 File/Blob 快照；准备与提交串行，生成交给各引擎已有队列。
 export class SubmissionQueue {
   constructor(name, run, changed = () => {}, submitted = () => {}) {
-    this.name = name;
+    this.name = window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal
+      ? `${name}-${sessionStorage.getItem('minimax-platform-user-id')||'signed-out'}` : name;
     this.run = run;
     this.changed = changed;
     this.submitted = submitted;

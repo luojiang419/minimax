@@ -41,6 +41,8 @@ export function bindExternalModelSettings(root, invoke) {
   const container = root.querySelector('.external-model-rows');
   if (!container) return {load:async()=>{}};
   let loaded = false;
+  let resetting = false, resetRevision = 0;
+  const pendingActions = new Set();
   const rows = new Map();
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -72,12 +74,14 @@ export function bindExternalModelSettings(root, invoke) {
         lora_path:loraInput?.value.trim() || '', loras:loraList.filter(item=>item.path).map(item=>({path:item.path,strength:item.strength}))};
     }
     async function run(action) {
-      if (busy) return;
+      if (busy || resetting) return;
       busy = true;status.textContent='正在处理，请稍候…';
       row.querySelectorAll('button,input,select').forEach(n=>n.disabled=true);
-      try { await action(); }
+      const pending = Promise.resolve().then(action);
+      pendingActions.add(pending);
+      try { await pending; }
       catch(error) { status.textContent=String(error.message || error); }
-      finally { busy=false;row.querySelectorAll('button,input,select').forEach(n=>n.disabled=false); }
+      finally { pendingActions.delete(pending);busy=false;row.querySelectorAll('button,input,select').forEach(n=>n.disabled=resetting); }
     }
     function renderLoras() {
       if (!loraRows) return;
@@ -170,16 +174,20 @@ export function bindExternalModelSettings(root, invoke) {
     target.addEventListener('dragleave',event=>{if(!target.contains(event.relatedTarget))target.classList.remove('external-drop-active');});
     target.addEventListener('drop',event=>{
       event.preventDefault();event.stopPropagation();target.classList.remove('external-drop-active');
+      if(resetting)return;
+      const revision=resetRevision;
       ++scanRevision;clearTimeout(scanTimer);
       const payload=externalDropPayload(event.dataTransfer);
       // 立即启动读取，串行应用结果，防止多次拖入覆盖其他组件选择。
       payload.catch(()=>{});
       dropQueue=dropQueue.then(async()=>{
+        if(revision!==resetRevision)return;
         const status=family?rows.get(family).row.querySelector('.external-model-status'):libraryStatus;
         status.textContent='正在识别拖入的模型引用…';
         try {
           const result=await invoke('import_external_model_paths',{...await payload,family,role,
             settings:Object.fromEntries([...rows].map(([key,item])=>[key,item.values()]))});
+          if(revision!==resetRevision)return;
           for(const model of result.models)rows.get(model.family)?.render(model);
           status.textContent=result.message;
         } catch(error) {status.textContent=String(error.message || error);}
@@ -190,6 +198,7 @@ export function bindExternalModelSettings(root, invoke) {
   const libraryStatus = root.querySelector('.external-library-status');
   let scanRevision = 0, scanTimer;
   async function discover() {
+    if(resetting)return;
     const path = libraryPath.value.trim();
     const revision = ++scanRevision;
     if (!path) { libraryStatus.textContent='请选择模型目录'; return; }
@@ -209,18 +218,46 @@ export function bindExternalModelSettings(root, invoke) {
     libraryPath.onchange=()=>{clearTimeout(scanTimer);discover();};
     root.querySelector('.external-library-scan').onclick=()=>{clearTimeout(scanTimer);discover();};
     root.querySelector('.external-library-pick').onclick=async()=>{
+      const revision=resetRevision;
       try {
         const path=await invoke('pick_external_model_path',{kind:'directory'});
+        if(resetting || revision!==resetRevision)return;
         if(path!==null){libraryPath.value=path;await discover();}
-      } catch(error) {libraryStatus.textContent=String(error.message || error);}
+      } catch(error) {if(revision===resetRevision)libraryStatus.textContent=String(error.message || error);}
     };
   }
+  const resetButton=root.querySelector('.external-models-reset');
+  if(resetButton)resetButton.onclick=async()=>{
+    if(!loaded || resetting)return;
+    resetting=true;++resetRevision;++scanRevision;clearTimeout(scanTimer);
+    const controls=[...root.querySelectorAll('[data-setting-pane="external-models"] button,[data-setting-pane="external-models"] input,[data-setting-pane="external-models"] select')];
+    controls.forEach(node=>node.disabled=true);
+    libraryStatus.textContent='正在恢复默认模型…';
+    try {
+      // 等待先前保存完成，再一次写入全部默认值，避免旧请求覆盖重置。
+      await Promise.allSettled([...pendingActions,dropQueue]);
+      const result=await invoke('reset_external_models');
+      for(const model of result.models)rows.get(model.family)?.render(model);
+      libraryPath.value='';
+      try {
+        const key='minimax-image-studio-draft-v1';
+        const draft=JSON.parse(localStorage.getItem(key)||'{}');
+        localStorage.setItem(key,JSON.stringify({...draft,imageModel:'qwen-image-2.1',steps:20}));
+      } catch {}
+      root.querySelector('.image-studio-frame')?.contentWindow?.postMessage({type:'image-studio-default-model'},'*');
+      libraryStatus.textContent='已清空所有外部模型及 LoRA 配置，恢复工作台默认模型 · 下一次生成生效';
+    } catch(error) {libraryStatus.textContent=String(error.message || error);}
+    finally {
+      resetting=false;controls.filter(node=>node.isConnected).forEach(node=>node.disabled=false);
+      container.querySelectorAll('button,input,select').forEach(node=>node.disabled=false);
+    }
+  };
   return {load:async()=>{
     if(loaded)return;
     const status=root.querySelector('.external-models-state');
     try {
       status.textContent='正在读取…';const result=await invoke('get_external_models');container.replaceChildren();
-      result.models.forEach(createRow);loaded=true;status.textContent='本机权重 · 不复制、不下载';
+      result.models.forEach(createRow);loaded=true;if(resetButton)resetButton.disabled=false;status.textContent='本机权重 · 不复制、不下载';
     } catch(error) {status.textContent=String(error.message || error);}
   }};
 }

@@ -1,0 +1,23 @@
+#cloud-login{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:100;background:#1b1b1b}
+.cloud-boot-error{position:fixed;inset:30%;color:#f0eee9}
+body.cloud-workbench[data-browser-workbench] #minimax-plan .platform-shell:not([hidden]){display:block!important}
+body.cloud-workbench #minimax-plan [hidden]{display:none!important}
+body.cloud-workbench .dock [data-target="image"],body.cloud-workbench [data-page="image"],
+body.cloud-workbench [data-setting-pane="engine"],body.cloud-workbench [data-setting-pane="performance"],
+body.cloud-workbench [data-setting-pane="service"],body.cloud-workbench [data-setting-pane="qwen-api"],
+body.cloud-workbench [data-setting-pane="external-models"],body.cloud-workbench [data-setting-pane="upscale"],
+body.cloud-workbench [data-setting-pane="update"],body.cloud-workbench [data-setting-pane="storage"],
+body.cloud-workbench [data-setting="connection"],body.cloud-workbench [data-setting="qwen-api"],
+body.cloud-workbench [data-setting="external-models"],body.cloud-workbench [data-setting="files"],
+body.cloud-workbench [data-setting="generation"],body.cloud-workbench .platform-run-options,
+body.cloud-workbench .cloud-h3-settings,body.cloud-workbench .install-directory-setting,
+body.cloud-workbench .aux-runtime-install,body.cloud-workbench .window-close-behavior,
+body.cloud-workbench .storage-download-mode,body.cloud-workbench .settings-update-check,
+body.cloud-workbench .service-control-actions,body.cloud-workbench .title-update-check,
+body.cloud-workbench .title-update-install,body.cloud-workbench .quick-performance,
+body.cloud-workbench .work-upscale,body.cloud-workbench .preview-upscale{display:none!important}
+body.cloud-workbench #upscale,body.cloud-workbench label:has(>#upscale),body.cloud-workbench [data-action="upscale"],
+body.cloud-workbench [data-works-type="image"],body.cloud-workbench .clone-upscale{display:none!important}
+body.cloud-workbench .task-variants button:not(:first-child),body.cloud-workbench #settingsDialog,
+body.cloud-workbench #settingsOpen{display:none!important}
+body.cloud-workbench .job-variants button:not(:first-child),body.cloud-workbench #pipeSr{display:none!important}

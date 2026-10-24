@@ -10,7 +10,7 @@ import { bindResolutionSelectors } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
-import { ASSISTANT_PRESETS, normalizedAssistantUrl } from "./assistant-providers.js";
+import { ASSISTANT_PRESETS, normalizedAssistantUrl, preferredAssistantModel } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks, allCloudTasks } from "./cloud-h3.js";
@@ -45,7 +45,7 @@ let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
 const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
-let nativeCloneAvailable = false;
+let nativeCloneAvailable = Boolean(window.MinimaxCloudPortal);
 const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('cloud_clone_capabilities').then(result => {
   nativeCloneAvailable = result?.native_materials === true;
 }).catch(() => {});
@@ -220,7 +220,7 @@ const runtime = {
 
 function syncPlatformShell() {
   const frame = qs('.platform-shell');
-  const active = isPlatform() && ['overview','settings'].includes(runtime.page);
+  const active = isPlatform() && runtime.page === 'overview';
   root.classList.toggle('platform-shell-active', active);
   root.classList.toggle('platform-recharge-active', active && runtime.platformPage === 'recharge');
   if (active && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
@@ -302,7 +302,7 @@ qsa('[data-run-mode]').forEach(button => button.addEventListener('click', () => 
 window.addEventListener('message', event => {
   if (event.source !== qs('.platform-shell')?.contentWindow) return;
   if (event.data?.type === 'platform-page') { runtime.platformPage = event.data.page; syncPlatformShell(); }
-  if (event.data?.type === 'platform-open' && ['workbench','clone','works'].includes(event.data.page)) showPage(event.data.page);
+  if (event.data?.type === 'platform-open' && ['workbench','clone','works','assistant'].includes(event.data.page)){showPage(event.data.page==='assistant'?'settings':event.data.page);if(event.data.page==='assistant')showSettingsGroup('assistant');}
   if (event.data?.type === 'platform-open-task' && isPlatform() && typeof event.data.jobId === 'string') {
     openPlatformRecentTask(event.data.jobId).catch(notifyError);
   }
@@ -640,7 +640,7 @@ window.addEventListener('message', async event => {
       const resultVideo = variant === 'original' ? originalVideo : (upscaledVideo || originalVideo);
       if (!job || job.status !== 'done' || !(depthId || sourceId) || !resultVideo) throw new Error('原视频或克隆视频不可用，无法导出对比');
       let sourceDataUrl = null;
-      if (isNativeMaterial(sourceId)) {
+      if (isNativeMaterial(sourceId)&&!window.MinimaxCloudPortal) {
         const references = await nativeCloneReferences({...request,reference_images:[]},API);
         sourceDataUrl = await fileDataUrl(references[0].file);
       }
@@ -1086,7 +1086,7 @@ async function compileVideoSnapshot(draft) {
       try {
         const apiKey = provider.serverManaged ? '' : provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
         const result = provider.serverManaged
-          ? await invoke('optimize_server_prompt', {request})
+          ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
         const prompt = typeof result === 'string' ? result : result.prompt;
         validateH3Prompt(prompt, mode, Number(duration), references, frames);
@@ -1117,10 +1117,16 @@ async function nativeCloneReferences(request, base) {
   }
   let file;
   if (isNativeMaterial(request.source_id)) {
-    const asset = await readNativeMaterial(request.source_id,'video');
-    const result = await invoke('cloud_h3_clip_video',{dataUrl:await fileDataUrl(asset.file),start:request.start,end:request.end});
-    const response = await fetch(result.data_url);
-    file = new File([await response.blob()],asset.name,{type:'video/mp4'});
+    if(window.MinimaxCloudPortal){
+      const response=await fetch(`/portal/materials/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}`);
+      if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||'云端参考视频裁切失败')}
+      file=new File([await response.blob()],'reference.mp4',{type:'video/mp4'});
+    }else{
+      const asset = await readNativeMaterial(request.source_id,'video');
+      const result = await invoke('cloud_h3_clip_video',{dataUrl:await fileDataUrl(asset.file),start:request.start,end:request.end});
+      const response = await fetch(result.data_url);
+      file = new File([await response.blob()],asset.name,{type:'video/mp4'});
+    }
   } else {
     const response = await fetch(`${base}/api/clone/assets/${encodeURIComponent(request.source_id)}/clip?start=${request.start}&end=${request.end}&cloud=true`);
     if (!response.ok) throw new Error('原参考视频不可用，请在云端模式重新添加');
@@ -1227,8 +1233,17 @@ submissionQueue.progressed = job => {
   if (job && runtime.previewJobId === job.id) showTaskInPreview(job);
 };
 submissionQueue.canRun=draft=>draft.engine==='platform_h3'
-  ? Boolean(draft.ownerId && draft.ownerId===platformApi.userId())
+  ? Boolean(draft.ownerId && draft.ownerId===platformApi.userId() && (!draft.cloneRequest || !window.MinimaxCloud?.clonePaused))
   : draft.engine==='compshare_h3' ? Boolean(draft.personalScope && draft.personalScope===sessionStorage.getItem('minimax-personal-cloud-scope') && (draft.ownerId||'')===(platformApi.userId()||'')) : true;
+if(window.MinimaxCloudPortal){
+  window.addEventListener('cloud-clone-pause',()=>{submissionQueue.drain();sendCloneState()});
+  window.MinimaxCloud.cleanCloneTasks=async()=>{
+    let cleaned=0;
+    for(const row of savedCloudTasks().filter(item=>item.clone&&abnormalTask(item))){saveCloudTask({...row,historyHidden:true});cleaned++}
+    cleaned+=(await submissionQueue.clearAbnormal(row=>row.clone&&abnormalTask(row))).length;
+    await flushCloudTasks();sendCloneState();return {cleaned,deferred:0};
+  };
+}
 
 async function submitGeneration() {
   if (runtime.submitting) return;
@@ -1285,6 +1300,7 @@ function cachedTaskItems(){
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
+  if(window.MinimaxCloudPortal)return;
   if(!cloudTaskVisible(row)||row.status!=='done'||!row.output||row.localPath)return;
   resultSaves.add(`cloud:${row.provider}:${row.id}`,async()=>{
     try {
@@ -2469,7 +2485,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       info.append(title, meta);
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work) ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
+      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
       for (const [label, action] of workActions) {
         const button = document.createElement("button");
         button.type = "button";
@@ -3239,7 +3255,7 @@ function renderAssistantModels(modelIds, selected = "") {
     els.models.append(label);
     els.defaultModel.add(new Option(id, id));
   }
-  els.defaultModel.value = modelIds.includes(selected) ? selected : modelIds[0];
+  els.defaultModel.value = preferredAssistantModel(modelIds,els.baseUrl.value,els.autoModels.checked?'':selected);
 }
 
 async function runAssistantRequest(command, button) {
@@ -3381,14 +3397,14 @@ function bindAssistantSettings() {
   updateChoices();
   };
   const presetSelect = qs('.provider-preset');
-  ASSISTANT_PRESETS.forEach((preset,index) => presetSelect.add(new Option(preset.name,String(index))));
+  ASSISTANT_PRESETS.forEach((preset,index) => {if(!window.MinimaxCloudPortal||!preset.url.startsWith('http://'))presetSelect.add(new Option(preset.name,String(index)))});
   presetSelect.addEventListener('change', () => {
     const preset = ASSISTANT_PRESETS[Number(presetSelect.value)];
     els.baseUrl.value = preset.url;
     els.name.value = preset.name;
     els.apiType.value = preset.apiType || 'OpenAI Chat Completions API';
+    els.autoModels.checked = true;
     renderAssistantModels(preset.model ? [preset.model] : []);
-    els.autoModels.checked = !preset.model;
     updatePreview();
   });
   displayProvider(savedProviders()[0]);
@@ -3418,6 +3434,14 @@ function bindAssistantSettings() {
     presetSelect.focus();
   });
   qs(".fetch-models").addEventListener("click", () => runAssistantRequest("fetch_assistant_models", qs(".fetch-models")).catch(() => {}));
+  let discoveryTimer;
+  const discover=()=>{
+    clearTimeout(discoveryTimer);
+    if(!els.autoModels.checked||els.apiKey.value.trim().length<8||!els.baseUrl.value.trim())return;
+    discoveryTimer=setTimeout(()=>runAssistantRequest('fetch_assistant_models',qs('.fetch-models')).catch(()=>{}),900);
+  };
+  els.apiKey.addEventListener('input',discover);
+  els.defaultModel.addEventListener('change',()=>{els.autoModels.checked=false});
   qs('.add-model').addEventListener('click', () => {
     const id = qs('.manual-model').value.trim();
     if (!id) { els.state.textContent = '请填写模型 ID'; return; }
@@ -3676,6 +3700,7 @@ async function deleteLibraryWork(work) {
 }
 
 async function downloadWork(work) {
+  if(window.MinimaxCloudPortal&&work.cloud)return invoke('cloud_h3_browser_download',{taskId:work.id});
   if(work.remoteNode && work.localPath){
     await invoke('download_work',{sourceFilename:work.filename,suggestedFilename:work.filename});
     return;

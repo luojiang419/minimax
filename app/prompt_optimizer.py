@@ -20,7 +20,6 @@ from .clone_edit_contract import (
     replacement_prompt_issues,
     replacement_rules,
 )
-from .config import ASSISTANT_PROVIDERS_FILE
 from .assistant_settings import load_assistant_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,7 +66,10 @@ def _decrypt_assistant_key(encrypted: str) -> str:
         kernel32.LocalFree(output_blob.pbData)
 
 
-def load_assistant_providers(path: Path = ASSISTANT_PROVIDERS_FILE) -> list[dict]:
+def load_assistant_providers(path: Path | None = None) -> list[dict]:
+    if path is None:
+        from .config import ASSISTANT_PROVIDERS_FILE
+        path = ASSISTANT_PROVIDERS_FILE
     for attempt in range(3):
         try:
             value = json.loads(path.read_text(encoding="utf-8"))

@@ -107,3 +107,10 @@ config/installer-source.ini
 /DOC/ssh*.txt
 /generated-images/
 /backup/v055-normal-startup-unified/
+
+# 云端工作台的浏览器裁切库来自已跟踪的共享界面，不属于推理运行时。
+!/cloud_service/browser_web/clone-center/vendor/
+/cloud_service/browser_web/clone-center/vendor/*
+!/cloud_service/browser_web/clone-center/vendor/mediabunny.js
+!/cloud_service/browser_web/clone-center/vendor/LICENSE
+!/cloud_service/browser_web/clone-center/vendor/README.md

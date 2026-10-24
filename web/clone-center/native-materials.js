@@ -12,6 +12,7 @@ async function db() {
   return database;
 }
 export async function saveNativeMaterial(file, kind) {
+  const owner=sessionStorage.getItem('minimax-platform-user-id');
   if (!['image','video'].includes(kind) || !file?.size) throw new Error('请选择有效的参考素材');
   if (file.size > (kind === 'image' ? 128 : 384) * 1024 * 1024)
     throw new Error(kind === 'image' ? '工作台最多处理 128 MiB 的原始参考图' : '云端参考视频最大 384 MiB');
@@ -20,6 +21,12 @@ export async function saveNativeMaterial(file, kind) {
     try { bitmap = await createImageBitmap(file); }
     catch { throw new Error('无法读取参考图片，请使用 PNG、JPG 或 WebP 图片'); }
     finally { bitmap?.close(); }
+  }
+  if(window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal){
+    if(owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化，请重新添加素材');
+    const body=new FormData();body.append('file',file);body.append('kind',kind);
+    const response=await fetch('/portal/materials',{method:'POST',body});const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||'素材保存失败');return data;
   }
   const asset = {id:PREFIX + crypto.randomUUID(), kind, name:file.name, file};
   const connection = await db();
@@ -32,7 +39,14 @@ export async function saveNativeMaterial(file, kind) {
   return {id:asset.id,name:asset.name,kind};
 }
 export async function readNativeMaterial(id, kind) {
+  const owner=sessionStorage.getItem('minimax-platform-user-id');
   if (!isNativeMaterial(id)) throw new Error('不是桌面云端素材');
+  if(window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal){
+    const response=await fetch('/portal/materials/'+encodeURIComponent(id));
+    if(!response.ok)throw new Error('当前账号的参考素材不可用，请重新添加');
+    const blob=await response.blob();if(owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化');const file=new File([blob],id+(blob.type.startsWith('image/')?'.png':'.mp4'),{type:blob.type});
+    return {id,kind:blob.type.startsWith('image/')?'image':'video',name:file.name,file};
+  }
   const connection = await db();
   const asset = await new Promise((resolve,reject) => {
     const request = connection.transaction('assets').objectStore('assets').get(id);

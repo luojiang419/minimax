@@ -12,7 +12,7 @@ export function flushCloudTasks() { return diskWrites; }
 function persistTasks(rows, task) {
   fallbackTasks = rows;
   try {localStorage.setItem(TASKS_KEY, JSON.stringify(rows));fallbackTasks=null;} catch {}
-  if (!window.__TAURI__ || window.MinimaxBrowser) return;
+  if (!window.__TAURI__ || (window.MinimaxBrowser && !window.MinimaxCloudPortal)) return;
   diskWrites = diskWrites.catch(() => {}).then(() => task
     ? window.__TAURI__.core.invoke('upsert_workbench_task', {kind:'cloud-tasks',task})
     : window.__TAURI__.core.invoke('persist_workbench_state', {kind:'cloud-tasks',data:rows}));

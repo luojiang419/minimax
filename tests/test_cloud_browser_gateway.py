@@ -22,7 +22,8 @@ class BrowserGatewayTest(unittest.TestCase):
                         root/'objects', False, (), '', '', 587, '', '', '')
         self.backend = create_app(config, FakeUpstream())
         gateway = create_gateway(upstream='https://cloud.test', origin='https://portal.test',
-                                 transport=httpx.ASGITransport(app=self.backend))
+                                 transport=httpx.ASGITransport(app=self.backend), state_dir=root/'portal',
+                                 assistant_transport=getattr(self, 'llm_transport', None))
         self.client = TestClient(gateway, base_url='https://portal.test')
         self.client.__enter__()
 

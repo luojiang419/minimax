@@ -107,7 +107,7 @@ class BrowserGatewayTest(unittest.TestCase):
         async def fail(request):
             calls.append(request.url.path)
             raise httpx.ConnectError('fixture',request=request)
-        gateway=create_gateway(upstream='https://offline.test',origin='https://portal.test',transport=httpx.MockTransport(fail))
+        gateway=create_gateway(upstream='https://offline.test',origin='https://portal.test',transport=httpx.MockTransport(fail),state_dir=Path(self.tmp.name)/'offline-portal')
         with TestClient(gateway,base_url='https://portal.test') as client:
             response=client.post('/api/jobs',headers={'Origin':'https://portal.test'},json={})
             self.assertEqual(response.status_code,502)

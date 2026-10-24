@@ -5,6 +5,9 @@ from threading import Lock
 from time import monotonic
 from copy import deepcopy
 import httpx
+import re
+
+from .submission_media import prepare_submission, SubmissionRejected
 
 BASE = "https://cp.compshare.cn/minimax/v2"
 
@@ -43,26 +46,40 @@ class Upstream:
         self._packages_lock = Lock()
         self._packages_cache: tuple[float, dict] | None = None
 
-    def _request(self, method: str, path: str, json_body: dict | None = None) -> dict:
+    def _request(self, method: str, path: str, json_body: dict | None = None, *, idempotency_key: str | None = None) -> dict:
         if self.mode != "real" and not (self.balance_mode == "real" and method == "GET" and path in {"/query/point_usage_summary", "/query/point_packages"}):
             raise RuntimeError("mock 模式不发送网络请求")
         with httpx.Client(timeout=httpx.Timeout(120, connect=15)) as client:
-            response = client.request(method, BASE + path, headers={"Authorization": f"Bearer {self.key}", "Accept": "application/json"}, json=json_body)
-            if response.is_error:
-                try:
-                    data = response.json()
-                    error = data.get("error", {})
-                    detail = error.get("message") if isinstance(error, dict) else error
-                    detail = detail or data.get("message") or data.get("detail")
-                except ValueError:
-                    detail = None
-                if isinstance(detail, str) and detail:
-                    raise RuntimeError(f"优云智算 HTTP {response.status_code}：{detail}")
+            headers = {"Authorization": f"Bearer {self.key}", "Accept": "application/json"}
+            if idempotency_key:
+                headers["Idempotency-Key"] = idempotency_key
+            response = client.request(method, BASE + path, headers=headers, json=json_body)
+            try:
+                data = response.json()
+            except ValueError:
+                response.raise_for_status()
+                raise RuntimeError("优云智算返回了无效 JSON") from None
+            if not isinstance(data, dict):
+                raise RuntimeError("优云智算返回了无效的响应结构")
+            error = data.get("error", {})
+            detail = error.get("message") if isinstance(error, dict) else error
+            detail = detail or data.get("Message") or data.get("message") or data.get("detail")
+            retcode = data.get("RetCode", 0)
+            business_error = retcode not in (0, "0", None)
+            if response.is_error or data.get("type") == "error" or business_error:
+                # 参数/鉴权/限流拒绝可确定未受理；超时和服务内部异常仍需核对，不能一概退款。
+                task = data.get("task")
+                accepted_id = data.get("task_id") or (task.get("id") if isinstance(task, dict) else None)
+                definite = response.status_code in {400, 401, 403, 404, 413, 415, 422, 429}
+                definite |= isinstance(error, dict) and error.get("type") in {"bad_request_error", "invalid_request_error", "authentication_error", "permission_error", "rate_limit_error"}
+                definite |= str(retcode) in {"220", "230"} and isinstance(detail, str) and bool(re.match(r"Params \[[^\]]+\]", detail))
+                kind = SubmissionRejected if definite and not accepted_id else RuntimeError
+                code = str(retcode) if business_error else str(response.status_code)
+                request_id = data.get("request_uuid") or data.get("request_id")
+                suffix = f"（请求 {request_id}）" if isinstance(request_id, str) and len(request_id) <= 128 else ""
+                message = detail if isinstance(detail, str) and detail else "请求失败"
+                raise kind(f"优云智算 {code}：{message}{suffix}")
             response.raise_for_status()
-            data = response.json()
-            if data.get("type") == "error":
-                error = data.get("error", {})
-                raise RuntimeError(error.get("message", "优云智算请求失败") if isinstance(error, dict) else str(error))
             return data
 
     def balance(self, fresh: bool = False) -> dict:
@@ -79,12 +96,12 @@ class Upstream:
             self._balance_cache = (monotonic(), result)
             return dict(result)
 
-    def submit(self, payload: dict) -> dict:
+    def submit(self, payload: dict, *, idempotency_key: str | None = None) -> dict:
         if self.mode == "mock":
             task_id = str(uuid4())
             self.mock_tasks[task_id] = {"id": task_id, "status": "queued", "resolution": payload["resolution"], "duration": payload["duration"]}
             return {"task_id": task_id}
-        return self._request("POST", "/video_generation", payload)
+        return self._request("POST", "/video_generation", prepare_submission(payload), idempotency_key=idempotency_key)
 
     def point_packages(self) -> dict:
         if self.balance_mode == "mock":

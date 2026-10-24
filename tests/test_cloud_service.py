@@ -1,6 +1,9 @@
 """Cloud platform account, payment, generation and support integration checks."""
 from io import BytesIO
 import base64
+import shutil
+import subprocess
+import httpx
 from datetime import timedelta
 from pathlib import Path
 import tempfile
@@ -18,6 +21,7 @@ from cloud_service.db import Audit, PasswordReset, User, Wallet, WalletEntry, ma
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
 from cloud_service.worker import run_once
+from cloud_service.submission_media import SubmissionRejected
 
 
 class FakeUpstream(Upstream):
@@ -30,6 +34,63 @@ class FakeUpstream(Upstream):
 
 
 class CloudServiceTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'needs FFmpeg')
+    def test_mislabeled_audio_submission_and_billing_round_trip(self):
+        source=Path(self.tmp.name)/'voice.m4a'
+        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','sine=frequency=440:duration=1.2',
+                        '-c:a','aac',str(source)],check=True,capture_output=True)
+        audio='data:audio/mpeg;base64,'+base64.b64encode(source.read_bytes()).decode()
+        self._gift(points=200)
+        payload={'model':'MiniMax-H3','content':[{'type':'text','text':'参考音频测试'},
+            {'type':'image_url','image_url':{'url':'https://example.com/person.png'},'role':'reference_image'},
+            {'type':'audio_url','audio_url':{'url':audio},'role':'reference_audio'}],
+            'resolution':'480P','ratio':'16:9','duration':5}
+        created=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'mislabeled-audio'},json={'payload':payload})
+        self.assertEqual(created.status_code,200,created.text)
+        job=created.json()
+        self.app.state.upstream=Upstream('test-secret','real',0)
+        with patch('cloud_service.upstream.httpx.Client') as client:
+            request=client.return_value.__enter__.return_value.request
+            request.return_value=httpx.Response(200,json={'task_id':'fixture-audio-task'},
+                request=httpx.Request('POST','https://example.test/video_generation'))
+            self.assertTrue(run_once(self.app.state.sessions,self.app.state.config.object_dir,self.app.state.upstream))
+            converted=request.call_args.kwargs['json']['content'][2]['audio_url']['url']
+            self.assertNotEqual(converted,audio)
+            self.assertTrue(base64.b64decode(converted.split(',',1)[1]).startswith(b'ID3'))
+        self.app.state.upstream.task=lambda _id:{'task':{'id':_id,'status':'succeeded','resolution':'480P',
+            'usage':{'total_seconds':5},'content':{'url':'https://example.com/audio-video.mp4'}}}
+        self.assertTrue(run_once(self.app.state.sessions,self.app.state.config.object_dir,self.app.state.upstream))
+        final=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual((final['status'],final['charged_points']),('succeeded',50))
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':150,'reserved':0})
+
+    def test_definite_submission_rejection_releases_only_once(self):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"提交错误测试"}],"resolution":"480P","ratio":"16:9","duration":5}
+        headers={**self.user,'Idempotency-Key':'submission-rejected'}
+        job=self.client.post('/jobs',headers=headers,json={'payload':payload}).json()
+        reason='优云智算 220：Params [Duration], should be in [1, 86400]'
+        with patch.object(self.app.state.upstream,'submit',side_effect=SubmissionRejected(reason)) as submit:
+            self.assertTrue(run_once(self.app.state.sessions,self.app.state.config.object_dir,self.app.state.upstream))
+            submit.assert_called_once_with(payload,idempotency_key=f"cloud-job-{job['id']}")
+        result=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual((result['status'],result['error'],result['charged_points']),('failed',reason,0))
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':200,'reserved':0})
+        self.assertFalse(run_once(self.app.state.sessions,self.app.state.config.object_dir,self.app.state.upstream))
+        self.assertEqual(self.client.post('/jobs',headers=headers,json={'payload':payload}).json()['id'],job['id'])
+        with self.app.state.sessions() as session:
+            self.assertEqual(session.query(WalletEntry).filter_by(kind='release',source_id=job['id']).count(),1)
+
+    def test_missing_submission_receipt_stays_reserved(self):
+        self._gift(points=200)
+        payload={"model":"MiniMax-H3","content":[{"type":"text","text":"缺失回执测试"}],"resolution":"480P","ratio":"16:9","duration":5}
+        job=self.client.post('/jobs',headers={**self.user,'Idempotency-Key':'submission-missing'},json={'payload':payload}).json()
+        with patch.object(self.app.state.upstream,'submit',return_value={}):
+            self.assertTrue(run_once(self.app.state.sessions,self.app.state.config.object_dir,self.app.state.upstream))
+        result=self.client.get(f"/jobs/{job['id']}",headers=self.user).json()
+        self.assertEqual(result['status'],'needs_review')
+        self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':150,'reserved':50})
+
     def _check_blocked_failure(self, cancel):
         self._gift(points=200)
         payload={"model":"MiniMax-H3","content":[{"type":"text","text":"测试审核终态"}],"resolution":"480P","ratio":"16:9","duration":4}
@@ -473,7 +534,7 @@ class CloudServiceTest(unittest.TestCase):
                    "resolution": "480P", "ratio": "16:9", "duration": 4}
         job = self.client.post("/jobs", headers={**self.user, "Idempotency-Key": "generate-ambiguous"},
                                json={"payload": payload}).json()
-        self.app.state.upstream.submit = lambda _: (_ for _ in ()).throw(RuntimeError("上游响应不明"))
+        self.app.state.upstream.submit = lambda _, **kwargs: (_ for _ in ()).throw(RuntimeError("上游响应不明"))
         with patch("cloud_service.worker.log.exception"):
             run_once(self.app.state.sessions, self.app.state.config.object_dir, self.app.state.upstream)
         review = self.client.get("/admin/jobs/needs-review", headers=self.admin).json()

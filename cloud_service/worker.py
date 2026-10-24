@@ -11,6 +11,7 @@ from .app import RATES, wallet_entry
 from .config import Config
 from .db import CloudJob, Wallet, make_session_factory, utcnow
 from .upstream import Upstream, normalize_task, estimated_remaining
+from .submission_media import SubmissionRejected
 
 log = logging.getLogger(__name__)
 
@@ -62,10 +63,19 @@ def run_once(factory, object_dir, upstream: Upstream) -> bool:
     if job_id:
         try:
             payload = json.loads((object_dir / ref).read_text(encoding="utf-8"))
-            result = upstream.submit(payload)
+            result = upstream.submit(payload, idempotency_key=f"cloud-job-{job_id}")
             upstream_id = result.get("task_id") or result.get("task", {}).get("id")
             if not upstream_id:
                 raise ValueError("上游未返回 task_id")
+        except SubmissionRejected as error:
+            with factory() as session:
+                job = session.scalar(select(CloudJob).where(CloudJob.id == job_id).with_for_update())
+                if job.status in {"submitting", "cancel_requested"}:
+                    release(session, job, "failed")
+                    job.error = str(error)
+                session.commit()
+            log.warning("cloud task submission rejected: %s", job_id)
+            return True
         except Exception as error:
             with factory() as session:
                 job = session.get(CloudJob, job_id)

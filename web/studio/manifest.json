@@ -61,7 +61,7 @@
   "studio/motion.js": "01819c8315dbd435d830db95f773dc9b1ff1435db264dfe096f731f7c2bfe52d",
   "studio/page-layout.css": "467b9fbaaeeeab17fd08dd433c6d3ecc9a36ce2ae71c1a581d5dba0d4c7b0d28",
   "studio/performance.js": "fa837d518160cb8fdb965e784560514382fb7aa13163bf7273401754082ec069",
-  "studio/platform-api.js": "fd7672e21dd4fdd14a4a7db4277a81d19c0f75545a29ce1aab0f469d00ad327e",
+  "studio/platform-api.js": "1984d350cd8faddecc620574d52f955eb4633b16bd1c7b862a9e5d01cd81d753",
   "studio/platform-mode.css": "95931e18f76af494ebfe9f0737aba18a81836423a41be89102b43c25c73cf504",
   "studio/prompt-format.js": "349b7361042eafd619cfc7a7dd39f97d76a270b5df4e8dfc109f0a9aa76ee6e8",
   "studio/qwen-key-settings.js": "966fbd8370120d65be660824c32d1fb3b0fed6488fd1bf7296478505a419d686",
@@ -78,5 +78,10 @@
   "studio/version.json": "9d95ea5873547a69d3edf77ac479e554673a7b763575b8be92748302f2123d51",
   "studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
   "submission-queue.js": "8ab2805faa15aee1d54a84c1d0580786d639d7ce94b21c0eed94ae285fe89c49",
-  "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e"
+  "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
+  "studio/cloud-mode/index.html": "c4f71ad69df151d5f9b446622af6619885489ab670f40f531bdf3c1084336c0a",
+  "studio/cloud-mode/main.js": "a51437ea608a8ffa3b1e2af4e6dee1f41018f2463574987cec94f32b43cdb9f8",
+  "studio/cloud-mode/style.css": "b92820cb125f4a64abeaa030af95e0fb73e4cf989fe1eac5b90949e2edf32a95",
+  "studio/cloud-mode/browser-views.js": "c61419980aa4906d67321ed0ebe19588e98a6440b275fbee564f4297fc13e418",
+  "studio/cloud-mode/browser.css": "08d1c47e3d970b1ef5fb83c4b978f10904fbadf3b98cf172e31a4d84eecec07e"
 }

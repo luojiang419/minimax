@@ -1,0 +1,16 @@
+{
+  "sha256": {
+    "platform-api.js": "1984d350cd8faddecc620574d52f955eb4633b16bd1c7b862a9e5d01cd81d753",
+    "cloud-error-zh.js": "9246baacad30bb0d617b27348cd8c34ddbf5a6d5c2ba7b7cb919dc8d47897d7e",
+    "cloud-h3.js": "70da4807199d0a5db57c09104ca9c3694eeb2b0089777231913bc9c399e231b7",
+    "cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
+    "clone-center/cloud-source-prompt.js": "0d7e7e302bfbe67d9de7b32702bc3ebdd9366acf91c6d5dfff1797bb98ea3682",
+    "motion.js": "01819c8315dbd435d830db95f773dc9b1ff1435db264dfe096f731f7c2bfe52d",
+    "motion.css": "329709f2f8dd611962cc9a98cba7d03876b54f6cf182ec7b152b9d54e14aff00",
+    "cloud-mode/main.js": "a51437ea608a8ffa3b1e2af4e6dee1f41018f2463574987cec94f32b43cdb9f8",
+    "cloud-mode/style.css": "b92820cb125f4a64abeaa030af95e0fb73e4cf989fe1eac5b90949e2edf32a95",
+    "cloud-mode/browser-views.js": "c61419980aa4906d67321ed0ebe19588e98a6440b275fbee564f4297fc13e418",
+    "cloud-mode/browser.css": "08d1c47e3d970b1ef5fb83c4b978f10904fbadf3b98cf172e31a4d84eecec07e",
+    "index.html": "73b67d925df0ba53abda439707e8a0cc07bc59e9063ba845bed753514f46c0bc"
+  }
+}

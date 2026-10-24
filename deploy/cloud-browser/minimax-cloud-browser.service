@@ -1,0 +1,23 @@
+[Unit]
+Description=MiniMax pure cloud user portal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=minimaxvideo
+Group=minimaxvideo
+WorkingDirectory=/opt/minimaxvideo/current
+EnvironmentFile=/opt/minimaxvideo/shared/portal.env
+ExecStart=/opt/minimaxvideo/venv/bin/uvicorn cloud_service.browser_gateway:create_gateway --factory --host 127.0.0.1 --port 8788 --workers 1 --no-proxy-headers --no-access-log
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryMax=384M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

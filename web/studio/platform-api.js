@@ -1,9 +1,23 @@
 import {cloudErrorText} from './cloud-error-zh.js';
-const invoke = window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke;
+const browserPortal = Boolean(window.MinimaxCloudPortal);
+const invoke = window.__TAURI__?.core?.invoke || window.parent?.__TAURI__?.core?.invoke || (browserPortal ? async (name,args={}) => {
+  if(name==='platform_service_config')return {base_url:'/api'};
+  // 刷新令牌由同源网关的 HttpOnly Cookie 保存，前端仅使用占位值。
+  if(name==='platform_load_refresh_token')return 'cookie';
+  if(name==='platform_load_login')return JSON.parse(localStorage.getItem('minimax-cloud-browser-login')||'null');
+  if(name==='platform_save_login')localStorage.setItem('minimax-cloud-browser-login',JSON.stringify({username:args.username}));
+  if(name==='platform_clear_login')localStorage.removeItem('minimax-cloud-browser-login');
+} : undefined);
 const ACCESS_KEY = 'minimax-platform-access';
 const AUTO_KEY = 'minimax-platform-auto-login';
 const USER_KEY = 'minimax-platform-user-id';
 let basePromise;
+const BROWSER_AUTH_KEY='minimax-cloud-browser-auth';
+if(browserPortal)window.addEventListener('storage',event=>{
+  if(event.key!==BROWSER_AUTH_KEY)return;
+  sessionStorage.removeItem(ACCESS_KEY);sessionStorage.removeItem(USER_KEY);
+  identityChanged();location.reload();
+});
 
 const SESSION_KEY='minimax-platform-session-generation';
 function identityChanged(){
@@ -24,7 +38,7 @@ async function baseUrl() {
 async function raw(path, options = {}) {
   const base = await baseUrl();
   const headers = {...(options.headers || {})};
-  if (base.startsWith('https://')) {
+  if (base.startsWith('https://') && !browserPortal) {
     let body = options.body || null;
     if (body instanceof FormData) {
       const image = body.get('image');
@@ -54,7 +68,7 @@ async function refreshUnlocked() {
   const identity=requestIdentity();
   const token = await invoke('platform_load_refresh_token');
   if (!token) throw new Error('请先登录云端账号');
-  const data = await raw('/auth/refresh', {method:'POST',body:JSON.stringify({refresh_token:token})});
+  const data = await raw('/auth/refresh', {method:'POST',headers:browserPortal?{'X-Auto-Login':localStorage.getItem(AUTO_KEY)==='true'?'1':'0'}:{},body:JSON.stringify({refresh_token:token})});
   assertIdentity(identity);
   await invoke('platform_save_refresh_token', {token:data.refresh_token});
   assertIdentity(identity);
@@ -82,7 +96,7 @@ async function request(path, options = {}) {
 
 async function loginUnlocked(username,password,autoLogin,totpCode) {
   const identity=requestIdentity();
-  const data = await raw('/auth/login',{method:'POST',body:JSON.stringify({username,password,totp_code:totpCode||null})});
+  const data = await raw('/auth/login',{method:'POST',headers:browserPortal?{'X-Auto-Login':autoLogin?'1':'0'}:{},body:JSON.stringify({username,password,totp_code:totpCode||null})});
   assertIdentity(identity);
   await invoke('platform_save_refresh_token',{token:data.refresh_token});
   assertIdentity(identity);
@@ -90,6 +104,7 @@ async function loginUnlocked(username,password,autoLogin,totpCode) {
   sessionStorage.setItem(USER_KEY,data.user.id);
   identityChanged();
   localStorage.setItem(AUTO_KEY,autoLogin?'true':'false');
+  if(browserPortal)localStorage.setItem(BROWSER_AUTH_KEY,crypto.randomUUID());
   return data;
 }
 
@@ -102,10 +117,16 @@ async function rememberLogin(username,password,remember) {
 
 async function rememberedLogin() { return invoke('platform_load_login'); }
 
+async function setAutoLogin(enabled) {
+  localStorage.setItem(AUTO_KEY,enabled?'true':'false');
+  if(browserPortal)await refresh();
+}
+
 async function logout() {
   const access=sessionStorage.getItem(ACCESS_KEY);
   sessionStorage.removeItem(ACCESS_KEY);sessionStorage.removeItem(USER_KEY);identityChanged();
   localStorage.setItem(AUTO_KEY,'false');
+  if(browserPortal)localStorage.setItem(BROWSER_AUTH_KEY,crypto.randomUUID());
   await authExclusive(async()=>{
     const token=await invoke('platform_load_refresh_token').catch(()=>null);
     if(token&&access)await raw('/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${access}`},body:JSON.stringify({refresh_token:token})}).catch(()=>{});
@@ -139,4 +160,4 @@ async function task(taskId) {
 async function cancel(taskId) { return request(`/jobs/${encodeURIComponent(taskId)}/cancel`,{method:'POST'}); }
 async function balance() { const wallet=await request('/wallet');return {available_points:wallet.available,reserved_points:wallet.reserved,total_points:wallet.available+wallet.reserved}; }
 
-export const platformApi={baseUrl,raw,request,login,logout,bootstrap,rememberLogin,rememberedLogin,submit,task,cancel,balance,userId:()=>sessionStorage.getItem(USER_KEY)};
+export const platformApi={baseUrl,raw,request,login,logout,bootstrap,rememberLogin,rememberedLogin,setAutoLogin,submit,task,cancel,balance,userId:()=>sessionStorage.getItem(USER_KEY)};

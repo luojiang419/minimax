@@ -1,5 +1,7 @@
 # MiniMax Studio 云服务
 
+纯云端用户网页已部署到 [ai.ee2x.cn](https://ai.ee2x.cn)，网页目录 `/opt/minimaxvideo`，内部独立端口 `8788`。浏览器直接注册、充值、提交 H3 视频和查看作品；与桌面端共用现有正式云账号／积分／任务，用户数据保存在主服务 PostgreSQL 及私有素材目录。部署、更新和恢复方式见 [纯云端网页运维说明](../deploy/cloud-browser/README.md)。
+
 云端账号、积分、人工核对订单、H3 任务和客服消息统一保存在服务端数据库。桌面客户端通过 HTTPS API 与 WebSocket 通信；优云主 Key 只在服务端使用。服务器使用隔离的 Docker Compose 项目，不修改本地 H3 推理服务或服务器已有容器。
 
 ## 当前功能

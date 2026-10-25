@@ -1,4 +1,4 @@
-import {cloudErrorText} from '../desktop-workbench/src/cloud-error-zh.js';
+import {cloudErrorText, cloudErrorRaw} from '../desktop-workbench/src/cloud-error-zh.js';
 import assert from 'node:assert/strict';
 import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, cloudSourcePrompt, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
 
@@ -82,8 +82,8 @@ assert.equal(cloudTaskNeedsRefresh({...successful,localPath:'C:/video.mp4'}),fal
 const blocked=normalizeCloudTask({task:{status:'blocked',created_at:100,updated_at:125,
   error:{code:'generation_failed',message:'未通过平台内容审查，原因：full upstream reason'}}},moderating);
 assert.equal(blocked.status,'failed');
-assert.equal(blocked.error,cloudErrorText('未通过平台内容审查，原因：full upstream reason',{code:'generation_failed'}));
-assert.equal(blocked.error_raw,'未通过平台内容审查，原因：full upstream reason');
+assert.equal(blocked.error,cloudErrorText({message:'未通过平台内容审查，原因：full upstream reason',code:'generation_failed'}));
+assert.equal(blocked.error_raw,cloudErrorRaw({message:'未通过平台内容审查，原因：full upstream reason',code:'generation_failed'}));
 assert.equal(blocked.completed_at,125);
 assert.equal(blocked.elapsed_seconds,25);
 assert.equal(cloudTaskNeedsRefresh(blocked),false);
@@ -109,6 +109,12 @@ globalThis.sessionStorage={getItem:key=>key==='minimax-personal-cloud-scope'?'te
 saveCloudTask({id:'clone-a',cloud:true,provider:'personal',localReceipt:true,personalScope:'test-key',filename:'clone.mp4',localPath:'C:/works/clone.mp4'});
 assert.equal(savedCloudTasks()[0].clone,true);
 assert.equal(savedCloudTasks()[0].cloneRequest.depth_id,'depth-a');
+saveCloudTask({id:'old-failure',cloud:true,provider:'personal',localReceipt:true,personalScope:'test-key',status:'failed',error:'平台返回了未收录的错误',error_raw:'CUDA out of memory. Tried to allocate 2.00 GiB'});
+assert.match(savedCloudTasks().find(row=>row.id==='old-failure').error,/CUDA out of memory/);
+const detailed=normalizeCloudTask({status:'failed',detail:{message:'Params [FileName] invalid',code:230},request_uuid:'fixture-request'},{id:'structured',status:'running'});
+assert.match(detailed.error,/Params \[FileName\] invalid/);
+assert.equal(detailed.request_id,'fixture-request');
+assert.match(normalizeCloudTask({status:'failed'},detailed).error,/Params \[FileName\] invalid/);
 
 const estimate=normalizeCloudTask({task:{status:'running',estimated_remaining_seconds:180,eta_updated_at:1000}},{id:'eta',cloud:true});
 assert.equal(estimate.estimated_remaining_seconds,180);

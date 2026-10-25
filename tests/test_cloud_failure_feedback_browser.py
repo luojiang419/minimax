@@ -64,6 +64,9 @@ class Handler(SimpleHTTPRequestHandler):
 @pytest.mark.parametrize('engine',['compshare_h3','platform_h3'])
 def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
     Handler.engine=engine
+    raw=REASON+('\ncode: generation_failed' if engine=='compshare_h3' else '')
+    error_text=ZH+'\n\n原始错误：\n'+raw
+    detail=error_text+'\n任务编号：fixture-error'
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
@@ -103,30 +106,32 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             page.evaluate('async()=>{window.upstreamStatus="blocked";await window.__failureTest.loadTasks()}')
             preview=page.locator('.preview')
             expect(preview).to_have_class(re.compile(r'.*is-failed.*'))
-            expect(page.locator('.preview-message')).to_have_text(ZH)
+            expect(page.locator('.preview-message')).to_have_text(detail)
+            expect(page.locator('.preview-message')).to_be_visible()
+            assert page.locator('.preview-message').evaluate('node=>node.clientHeight>40')
             expect(page.locator('.cloud-error-dialog')).to_have_count(0)
             assert page.evaluate('window.injected') is None
             assert page.evaluate('window.__failureTest.timer') is None
             expect(preview).not_to_have_class(re.compile(r'.*is-loading.*'))
             preview.get_by_role('button',name='复制原因').click()
             page.wait_for_function('window.copied')
-            assert page.evaluate('window.copied')==ZH
+            assert page.evaluate('window.copied')==detail
             # 后台失败及历史恢复均不能抢焦点、切任务或打开对话框。
             page.evaluate("()=>window.__failureTest.showTaskInPreview({id:'draft-view',status:'queued',message:'正在查看其他任务'})")
-            prompt=page.locator('.work-prompt')
+            prompt=page.locator('#creation-prompt-editor')
             prompt.fill('继续编辑下一次创作')
             prompt.focus()
             queries=page.evaluate('window.queryCount')
             page.evaluate('()=>window.__failureTest.loadTasks()')
             expect(prompt).to_be_focused()
-            expect(prompt).to_have_value('继续编辑下一次创作')
+            expect(prompt).to_have_text('继续编辑下一次创作')
             expect(page.locator('.preview-message')).to_have_text('正在查看其他任务')
             expect(page.locator('dialog[open]')).to_have_count(0)
             assert page.evaluate('window.queryCount')==queries
             row=page.evaluate('JSON.parse(localStorage.getItem("minimax-cloud-h3-tasks"))[0]')
-            assert row['status']=='failed' and row['error']==ZH and row['error_raw']==REASON and row['elapsed_seconds']==50
+            assert row['status']=='failed' and row['error']==error_text and row['error_raw']==raw and row['elapsed_seconds']==50
             page.locator('.task-card').first.click()
-            expect(page.locator('.preview-message')).to_have_text(ZH)
+            expect(page.locator('.preview-message')).to_have_text(detail)
             page.evaluate("()=>window.__failureTest.showTaskInPreview({id:'long-failure',status:'failed',error:'平台返回的中文失败原因。'.repeat(1500)})")
             assert page.locator('.preview-message').evaluate('node=>node.scrollHeight>node.clientHeight')
             expect(page.locator('.preview-copy-error')).to_be_visible()
@@ -134,7 +139,14 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             # 键盘也能选择失败卡片查看，不弹窗。
             page.locator('.task-card').first.focus()
             page.keyboard.press('Enter')
-            expect(page.locator('.preview-message')).to_have_text(ZH)
+            expect(page.locator('.preview-message')).to_have_text(detail)
+            # 本地技术错误及旧记录的原文都直接展示，并逐字复制。
+            page.evaluate("()=>window.__failureTest.showTaskInPreview({id:'local-error',status:'failed',error:'旧版无效提示',error_raw:'RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB',error_code:'oom',request_id:'fixture-request'})")
+            expect(page.locator('.preview-message')).to_contain_text('CUDA out of memory. Tried to allocate 2.00 GiB')
+            expect(page.locator('.preview-message')).to_contain_text('fixture-request')
+            page.locator('.preview-copy-error').click()
+            assert page.evaluate('window.copied')==page.locator('.preview-message').text_content()
+            page.locator('.task-card').first.click()
             assert not errors,errors
             out=ROOT/'outputs/cloud-error-feedback-inline'
             out.mkdir(parents=True,exist_ok=True)
@@ -145,14 +157,14 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             expect(frame.locator('#queue .job')).to_have_count(1)
             frame.locator('#queue .job').first.click()
             expect(frame.locator('.processing.is-failed')).to_be_visible()
-            expect(frame.locator('#progressDetail')).to_have_text(ZH)
+            expect(frame.locator('#progressDetail')).to_have_text(detail)
             expect(frame.locator('#generationEta')).not_to_be_visible()
             frame.locator('#copyFailure').click()
-            assert frame.locator('body').evaluate('()=>window.copied')==ZH
+            assert frame.locator('body').evaluate('()=>window.copied')==detail
             frame.locator('#supplement-editor').fill('继续编辑克隆需求')
             frame.locator('#supplement-editor').focus()
             page.wait_for_timeout(600)
-            expect(frame.locator('#supplement')).to_be_focused()
+            expect(frame.locator('#supplement-editor')).to_be_focused()
             expect(frame.locator('#supplement')).to_have_value('继续编辑克隆需求')
             expect(page.locator('dialog[open]')).to_have_count(0)
             page.screenshot(path=str(out/f'{engine}-clone.png'))
@@ -160,7 +172,7 @@ def test_cloud_failure_is_centered_complete_and_stops_waiting(engine):
             frame.locator('body').evaluate('()=>window.__failureClone.poll()')
             expect(frame.locator('.processing')).not_to_be_visible()
             frame.locator('#queue .job').first.click()
-            expect(frame.locator('#progressDetail')).to_have_text(ZH)
+            expect(frame.locator('#progressDetail')).to_have_text(detail)
             assert not errors,errors
             browser.close()
     finally:

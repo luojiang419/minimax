@@ -1,6 +1,6 @@
 import { bindExternalModelSettings } from './external-model-settings.js';
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
-import {cloudErrorText} from './cloud-error-zh.js';
+import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
@@ -484,7 +484,7 @@ function sendCloneState() {
       started_at:row.started_at,running_at:row.running_at,completed_at:row.completed_at,elapsed_seconds:row.elapsed_seconds,
       estimated_remaining_seconds:row.estimated_remaining_seconds,eta_updated_at:row.eta_updated_at,
       phase:row.phase,pendingSubmission:row.pendingSubmission,resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : ['failed','error'].includes(row.status) ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
-      percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
+      percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',error:row.error,error_raw:row.error_raw,error_code:row.error_code,request_id:row.request_id,request:row.cloneRequest,
       result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
         original_video:row.localPath ? localWorkUrl(row) : row.output,
         upscaled_video:upscaleRecord(row.id)?.status === 'done' ? localWorkUrl({localPath:upscaleRecord(row.id).path}) : ''} : null}))}, '*');
@@ -719,7 +719,7 @@ async function api(path, options = {}) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.detail || `请求失败 (${response.status})`);
+    const error = new Error(cloudErrorText(data, {status:response.status}));
     error.status = response.status;
     throw error;
   }
@@ -763,7 +763,7 @@ function formatUsedSeconds(seconds) {
 }
 
 function setPreview(title, message, progress = 0, options = {}) {
-  if (/失败|错误|无法/.test(title) && message) message=cloudErrorText(message);
+  if (/失败|错误|无法/.test(title) && !options.loading) message=taskFailureText(options.job, message);
   const media = qs(".preview-media");
   resetMediaView(qs(".preview"));
   if (media.getAttribute('src')) releaseMedia(media);
@@ -913,7 +913,7 @@ async function upscaleWork(job) {
       const request = async (path, options = {}) => {
         const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || `节点请求失败 (${response.status})`);
+        if (!response.ok) throw new Error(cloudErrorText(data, {status:response.status}));
         return data;
       };
       const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});

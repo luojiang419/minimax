@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workbench/src/remote-tasks.js';
-import {CLOUD_ERROR_CATALOG,cloudErrorText} from '../desktop-workbench/src/cloud-error-zh.js';
+import {CLOUD_ERROR_CATALOG,cloudErrorText,taskFailureText} from '../desktop-workbench/src/cloud-error-zh.js';
 import {abnormalTask} from '../desktop-workbench/src/task-cleanup.js';
 const tick=()=>new Promise(setImmediate);
 function storage(){const rows=new Map();globalThis.localStorage={getItem:k=>rows.get(k)||null,setItem:(k,v)=>rows.set(k,v)};}
@@ -26,14 +26,25 @@ test('清理远程异常记录，重复同步、旧快照和重启不复活，�
   assert.equal(abnormalTask({status:'done',output:'/outputs/video.mp4',archiveError:'下载失败'}),false);
   assert.equal(abnormalTask({status:'done',localPath:'C:/saved.mp4'}),false);
 });
-test('公开错误码、未知英文、审核理由均为内置中文，不依赖网络',()=>{
+test('错误保留内置中文说明及完整原文，不依赖网络',()=>{
   assert.equal(CLOUD_ERROR_CATALOG.length,30);
   for(const row of CLOUD_ERROR_CATALOG){assert.match(cloudErrorText({code:row.code}),/[\u3400-\u9fff]/);assert(!cloudErrorText({code:row.code}).includes('undefined'));}
-  assert.match(cloudErrorText('A previously unseen failure with dynamic details'),/未收录/);
-  assert.doesNotMatch(cloudErrorText('未通过审核：An unknown dynamic upstream reason'),/unknown/);
+  assert.match(cloudErrorText('A previously unseen failure with dynamic details'),/原始错误：\nA previously unseen failure with dynamic details/);
+  assert.match(cloudErrorText('未通过审核：An unknown dynamic upstream reason'),/An unknown dynamic upstream reason/);
   const translated=cloudErrorText('sexualized non-consensual intimate imagery of a real person Picture 2');
   assert.equal(cloudErrorText(translated,{code:'generation_failed'}),translated);
   assert.match(cloudErrorText('sexualized non-consensual intimate imagery of a real person Picture 2'),/参考图片 2.*非自愿亲密影像/);
+});
+
+test('结构化错误、HTTP 响应和历史原文提供可复制诊断，重复读取不丢失',()=>{
+  const value={RetCode:220,Message:'Params [Duration], should be in [1, 86400]',request_uuid:'request-fixture',api_key:'must-not-copy'};
+  const text=cloudErrorText(Object.assign(new Error('请求失败'),{raw:value}),{status:400});
+  assert.match(text,/Params \[Duration\].*\nRetCode: 220\nrequest_uuid: request-fixture/);
+  assert.doesNotMatch(text,/must-not-copy|\[object Object\]/);
+  assert.equal(cloudErrorText(text),text);
+  assert.match(cloudErrorText({detail:[{loc:['body','duration'],msg:'Input should be greater than 0'}]}),/body.duration：Input should be greater than 0/);
+  const detail=taskFailureText({id:'failed-fixture',error:'旧泛化提示',error_raw:'CUDA out of memory. Tried to allocate 2.00 GiB',error_code:'oom',request_id:'request-fixture'});
+  assert.match(detail,/CUDA out of memory/);assert.match(detail,/错误码：oom/);assert.match(detail,/请求标识：request-fixture/);assert.match(detail,/任务编号：failed-fixture/);
 });
 test('节点来源隔离、重启恢复、离线保留与限并发下载不阻塞任务状态',async()=>{
   storage();const calls=[];let finish;

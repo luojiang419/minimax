@@ -1,7 +1,7 @@
 import {SubmissionQueue} from './submission-queue.js';
 import {clipVideo} from './browser-clip.js';
 import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-upload.js';
-import {cloudErrorText} from '../cloud-error-zh.js';
+import {cloudErrorText, taskFailureText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
 import { requestApiEndpoint, fetchApiResource, requestGenerationService } from '../generation-service.js';
@@ -235,7 +235,7 @@ const api = async (path, options = {}) => {
     ...options,
   }, useWorkbenchServiceCheck, applyApiEndpoint);
   const data = await r.json();
-  if (!r.ok) throw Error(cloudErrorText(data.detail || "服务请求失败"));
+  if (!r.ok) throw Error(cloudErrorText(data, {status:r.status}));
   return data;
 };
 const post = (path, data) =>
@@ -2036,7 +2036,7 @@ const cloneQueue=new SubmissionQueue('clone-materials',async(data,context)=>{
     await context.submitting();
     const response=await fetch(base+'/api/clone/tasks/generate-prepared',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
     const task=await response.json();
-    if(!response.ok)throw new Error(typeof task.detail==='string'?task.detail:'克隆生成提交失败');
+    if(!response.ok)throw new Error(cloudErrorText(task,{status:response.status}));
     return {task,base};
   }
   // 父队列使用当前引擎；切换后先停止，避免将旧快照交给另一引擎。
@@ -2181,10 +2181,11 @@ function generationPhaseLabel(job) {
 function showFailedJob(job) {
   state.selectedJobId=job.id;state.generationSelectionExplicit=true;
   sourceView();video.pause();
-  progress('生成失败',cloudErrorText(job.error || job.message || '生成失败，平台未返回具体原因'),0);
+  progress('生成失败',taskFailureText(job),0);
   processing.dataset.taskId=job.id;
   processing.classList.add('is-failed');processing.classList.remove('cloud-active');
   processing.hidden=false;renderQueue();
+  $('copyFailure').textContent='复制原因';
 }
 $('copyFailure').onclick=async()=>{
   try{await navigator.clipboard.writeText($('progressDetail').textContent);$('copyFailure').textContent='已复制';}

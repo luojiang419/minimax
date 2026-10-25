@@ -1,5 +1,5 @@
 import {cloudTaskVisible, currentCloudScope} from './cloud-scope.js';
-import {cloudErrorText} from './cloud-error-zh.js';
+import {cloudErrorText, cloudErrorRaw} from './cloud-error-zh.js';
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
 export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
@@ -145,7 +145,7 @@ export function savedCloudTasks(allEngines = false) {
     if (!allEngines && engine === 'platform_h3') return row.provider === 'platform';
     if (!allEngines && engine === 'compshare_h3') return row.provider !== 'platform';
     return true;
-  }).map(row=>({...row,error:row.error?cloudErrorText(row.error,{code:row.error_code}):row.error,message:row.message?cloudErrorText(row.message,{code:row.error_code}):row.message}));
+  }).map(row=>({...row,error:row.error_raw || row.error ? cloudErrorText(row.error_raw || row.error,{code:row.error_code}):row.error}));
 }
 
 export function mergeCloudTasks(disk, local) {
@@ -195,7 +195,7 @@ export function normalizeCloudTask(result, previous) {
   const status = ({succeeded:'done',done:'done',failed:'failed',blocked:'failed',rejected:'failed',terminated:'failed',error:'failed',aborted:'failed',timed_out:'failed',needs_review:'error',cancelled:'canceled',canceled:'canceled',queued:'queued'})[rawStatus]
     || (task.status ? 'running' : previous.status);
   const output = task.content?.url || previous.output || '';
-  const error = typeof task.error === 'string' ? task.error : task.error?.message || task.error?.reason || task.error?.detail || '';
+  const error = cloudErrorRaw(task.error) || (['failed','error'].includes(status) ? cloudErrorRaw(task.reason || task.detail || task.message) || previous.error_raw || previous.error : '');
   const failureRaw = error || (['failed','error'].includes(status) ? (rawStatus === 'blocked' ? '未通过平台内容审查' : '云端任务已终止') : '');
   const failure = failureRaw ? cloudErrorText(failureRaw,{code:task.error?.code}) : '';
   const terminal = ['done','failed','error','canceled'].includes(status);
@@ -204,7 +204,7 @@ export function normalizeCloudTask(result, previous) {
   const started = time(task.created_at) || previous.created_at;
   const estimate=Number.isInteger(task.estimated_remaining_seconds) && task.estimated_remaining_seconds>=0 ? task.estimated_remaining_seconds : null;
   const estimateAt=estimate!==null ? time(task.eta_updated_at) || Date.now()/1000 : null;
-  return {...previous, status, output, estimated_remaining_seconds:terminal?null:estimate,eta_updated_at:terminal?null:estimateAt, output_available:!!output, error:failure, error_raw:error || previous.error_raw, error_code:task.error?.code || previous.error_code, updated_at:Date.now()/1000,
+  return {...previous, status, output, estimated_remaining_seconds:terminal?null:estimate,eta_updated_at:terminal?null:estimateAt, output_available:!!output, error:failure, error_raw:error || previous.error_raw, error_code:task.error?.code || previous.error_code, request_id:task.request_id || task.request_uuid || task.error?.request_id || previous.request_id, updated_at:Date.now()/1000,
     running_at:status === 'running' ? (previous.running_at || Date.now() / 1000) : previous.running_at,
     cloudStatus:task.status || previous.cloudStatus,
     message:failure || (status==='done' ? (previous.localPath?'已自动保存到本机':previous.archiveError || '') : '') || (estimate!==null && estimate>0 && !terminal ? `平台预计剩余 ${estimate} 秒` : ''),

@@ -1,4 +1,4 @@
-import {cloudErrorText} from './cloud-error-zh.js';
+import {cloudErrorText,cloudErrorRaw} from './cloud-error-zh.js';
 // IndexedDB 保留 File/Blob 快照；准备与提交串行，生成交给各引擎已有队列。
 export class SubmissionQueue {
   constructor(name, run, changed = () => {}, submitted = () => {}) {
@@ -162,7 +162,7 @@ export class SubmissionQueue {
           this.items = this.items.filter(row => row !== item);
 
         } catch (error) {
-          if (item.status !== 'canceled') Object.assign(item, {status:'error', completed_at:Date.now()/1000, error_raw:String(error.message || error), error:cloudErrorText(error), message:cloudErrorText(error)});
+          if (item.status !== 'canceled') Object.assign(item, {status:'error', completed_at:Date.now()/1000, error_raw:cloudErrorRaw(error), error:cloudErrorText(error), message:cloudErrorText(error)});
           // 不让单个任务的错误或取消阻塞后续任务。
           await this.write(item);
         } finally {

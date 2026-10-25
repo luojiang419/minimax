@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import {cloudErrorText} from "../desktop-workbench/src/cloud-error-zh.js";
+import {cloudErrorText,taskFailureText} from "../desktop-workbench/src/cloud-error-zh.js";
 
 test('克隆画幅匹配识别带768P或实验标记的尺寸', async () => {
   const ui = boot();
@@ -103,7 +103,7 @@ function boot(settings = {}, storage = new Map(), materialWorkflow = false) {
   }
   const parent = { postMessage(message) { parentMessages.push(message); } };
   let task = { id: "depth-test", kind: "depth", status: "running", percent: 36, message: "加载深度模型权重", request: { source_id: "source-test" } };
-  const context = vm.createContext({cloudErrorText,
+  const context = vm.createContext({cloudErrorText,taskFailureText,
     document: { body: element(), getElementById: (id) => elements.get(id) || null, querySelector: () => overlay, querySelectorAll: selector => selector === '[data-depth-control]' ? depthControls : [], createElement: (tag) => { const item = element(); item.tagName = tag; created.push(item); return item; }, addEventListener(name, fn, capture) { documentListeners.push({name, fn, capture}); } },
     HTMLElement: HTMLElementMock,
     window: { parent, addEventListener(name, fn) { (windowListeners[name] ||= []).push(fn); } }, parent, location: { hostname: "127.0.0.1", port: "7860", origin: "http://127.0.0.1:7860" },

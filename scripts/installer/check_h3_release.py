@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 BACKGROUND_FILES = (
     'app/image_background.py', 'app/image_background_runtime.py', 'tools/image_background/worker.py',
     'scripts/qwen21-background-model.json', 'scripts/qwen21-background-dependencies.json',
@@ -133,6 +134,13 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     validate_manifest(manifest)
     if 'fasth3-vsa' not in manifest.get('features', []):
         raise ValueError('当前工作台必须持续包含 FastH3 VSA 完整依赖，禁止回退为旧清单')
+    from scripts.apply_h3_turing_compat import PATCHES
+    for name in ('scripts/h3-dependencies.json', 'scripts/qwen21-dependencies.json'):
+        snapshot = json.loads((root / name).read_text(encoding='utf-8'))
+        if ('h3-turing-fp32-fallback' not in snapshot.get('features', [])
+                or any(snapshot['backend' if path.startswith('comfy/') else 'nodes']['files'].get(path) != spec['after_sha256']
+                       for path, spec in PATCHES.items())):
+            raise ValueError('H3/Qwen 完整依赖清单缺少已验证的 RTX 20 系 FP32 兼容快照')
     feature = root / "scripts/qwen21-dependencies.json"
     if feature.is_file():
         image_manifest = json.loads(feature.read_text(encoding="utf-8"))

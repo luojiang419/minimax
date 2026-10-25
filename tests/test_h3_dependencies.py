@@ -171,6 +171,7 @@ class H3NodeCheckTests(unittest.TestCase):
         self.assertEqual(result["missing"], ["MiniMaxCloneDepthControlApply"])
 
     def test_run_prompt_passes_separate_requirements(self):
+        self.client.prepare_h3_models = Mock()
         self.client.ensure_running = Mock()
         self.client._ensure_generation_budget = Mock()
         self.client.check_h3_nodes = Mock(side_effect=RuntimeError("checked"))
@@ -179,7 +180,7 @@ class H3NodeCheckTests(unittest.TestCase):
             if depth:
                 graph["2"] = {"class_type": "MiniMaxCloneDepthControlApply"}
             with self.assertRaisesRegex(RuntimeError, "checked"):
-                self.client.run_prompt(graph)
+                self.client.run_prompt(graph, external_models={})
             args = self.client.check_h3_nodes.call_args.kwargs
             self.assertTrue(args["require_memory_optimization"])
             self.assertEqual(args["require_depth_control"], depth)

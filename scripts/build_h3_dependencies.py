@@ -12,7 +12,9 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "20261021-vsa-2"
+sys.path.insert(0, str(ROOT))
+from scripts.apply_h3_turing_compat import validate_compat_source
+VERSION = "20261025-turing-1"
 BACKGROUND_VERSION = '20261017-background-2'
 COMFY_VERSION = "0.33.4"
 H3_COMMIT = "2c5b1a1176d9ad0e39f5112b7246b7c5ba2254b0"
@@ -161,6 +163,7 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
         raise RuntimeError("H3 插件版本与固定提交不一致")
     if f'"{COMFY_VERSION}"' not in (comfy / "comfyui_version.py").read_text(encoding="utf-8"):
         raise RuntimeError("ComfyUI 版本与已验证版本不一致")
+    validate_compat_source(comfy)
     nodes = tree(plugin, "custom_nodes/H3-Optimizations")
     gguf = comfy / "custom_nodes/ComfyUI-GGUF"
     if not (gguf / "__init__.py").is_file():
@@ -200,8 +203,8 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
                 backend[f"python/{source.relative_to(selected_site).as_posix()}"] = source
     output.mkdir(parents=True, exist_ok=True)
     spec = {"schema": 1, "version": version, "comfy_version": COMFY_VERSION,
-            "backend_revision": "h3-0.33.4-qwen21-vsa.1" if vsa else "h3-0.33.4-qwen21.1",
-            "features": ["h3", "qwen-image-2.1"] + (["fasth3-vsa"] if vsa else []),
+            "backend_revision": "h3-0.33.4-qwen21-vsa-turing.1" if vsa else "h3-0.33.4-qwen21-turing.1",
+            "features": ["h3", "qwen-image-2.1", "h3-turing-fp32-fallback"] + (["fasth3-vsa"] if vsa else []),
             "h3_commit": H3_COMMIT, "python": "3.12", "platform": "win_amd64", "packages": packages,
             "nodes": make_archive(output, "h3-nodes.zip", nodes, version, repo),
             "backend": make_archive(output, "h3-backend-win-py312.zip", backend, version, repo)}

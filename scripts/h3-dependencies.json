@@ -1,11 +1,12 @@
 {
   "schema": 1,
-  "version": "20261021-vsa-2",
+  "version": "20261025-turing-1",
   "comfy_version": "0.33.4",
-  "backend_revision": "h3-0.33.4-qwen21-vsa.1",
+  "backend_revision": "h3-0.33.4-qwen21-vsa-turing.1",
   "features": [
     "h3",
     "qwen-image-2.1",
+    "h3-turing-fp32-fallback",
     "fasth3-vsa"
   ],
   "h3_commit": "2c5b1a1176d9ad0e39f5112b7246b7c5ba2254b0",
@@ -20,10 +21,10 @@
   },
   "nodes": {
     "urls": [
-      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261021-vsa-2/h3-nodes.zip"
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261025-turing-1/h3-nodes.zip"
     ],
-    "size": 22251322,
-    "sha256": "aaec9f66db35fecdb77e80688d2750cd90052ce11f2447c8447a7b0bb435b2a9",
+    "size": 22251502,
+    "sha256": "31b73515ada9bfb6eb7160bb413bb05c8860ed180c0844225be443159979c84f",
     "files": {
       "custom_nodes/ComfyUI-GGUF/.gitignore": "6fbf041853cbfbb9b3c5cc3cd515dddb73f264213aaded533f1cd49a88274983",
       "custom_nodes/ComfyUI-GGUF/LICENSE": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
@@ -119,7 +120,7 @@
       "custom_nodes/H3-Optimizations/h3_optimizations/__init__.py": "d0ae5eded3b488d7923282af4c3e64cceb45eb2b673751f836b90173d089051a",
       "custom_nodes/H3-Optimizations/h3_optimizations/aimdo_limiter.py": "78ea62b3585dfaf449db3437ceb0cde3ecec721459518d0b610335b28c847f94",
       "custom_nodes/H3-Optimizations/h3_optimizations/amd_policy.py": "e58ab2aab7fe6699214fe651ceeeca5e52e5fe4828283ee5c1912426433be8a8",
-      "custom_nodes/H3-Optimizations/h3_optimizations/apply.py": "e3b5a00dd0260554b267b42b5d068b6619356d3030bc555fc9a6c108f0206307",
+      "custom_nodes/H3-Optimizations/h3_optimizations/apply.py": "a12113f9598bc9f76ecfb22d735b4bd1acda2af701f3f366a52352f6877ebffd",
       "custom_nodes/H3-Optimizations/h3_optimizations/apply_policy.py": "f1b203eeabd5cf0c71aa3525ee2b4ef8bd6192e979a0bc522efaf41dcb320225",
       "custom_nodes/H3-Optimizations/h3_optimizations/attention/__init__.py": "6d9e15f0457cae744b0bb417f5991c256e95171e4702e74fbe1f6c7fc118e3e5",
       "custom_nodes/H3-Optimizations/h3_optimizations/attention/sage_arch/__init__.py": "10321600581d6ebaffb49e42b70a908c6e53f7ec63c79c32cce7e2f498af638f",
@@ -168,7 +169,7 @@
       "custom_nodes/H3-Optimizations/h3_optimizations/diagnostics.py": "93a8e23b4e38ac1dbfb0e4d51f630e5fcf2cd486b4a435133b9a4817f90f5ab0",
       "custom_nodes/H3-Optimizations/h3_optimizations/environment.py": "fe29e0e53e53df5da5b846ad162740a72587c08270e4f6ee5ea92d789c16c192",
       "custom_nodes/H3-Optimizations/h3_optimizations/external_consumer.py": "f9c85c291ba2610886c1969d5cf0361e4c9f5dc062b9004e048f2626acd2b212",
-      "custom_nodes/H3-Optimizations/h3_optimizations/kitchen_qkv.py": "eefacd603287462e55cbbf6b4b24fc22d431d93a3107f4fc4c343bb0e8749d36",
+      "custom_nodes/H3-Optimizations/h3_optimizations/kitchen_qkv.py": "a4d68ea0679f59fa453413765737f36c69d65ee8da8682d960dfa7a499bf3098",
       "custom_nodes/H3-Optimizations/h3_optimizations/memory/__init__.py": "3b7b9723dbcc25e20b2407ec36ea922ded2587e3c5c4a87950e6e3e0f1757148",
       "custom_nodes/H3-Optimizations/h3_optimizations/memory/chunks.py": "ace55d248ffaff180b0063322e1290001b35da148084c637496d340232447009",
       "custom_nodes/H3-Optimizations/h3_optimizations/memory/config.py": "9b644ac6f93ef362d54003968add79dab48285cb88a705915b5da7512df99e8d",
@@ -1116,10 +1117,10 @@
   },
   "backend": {
     "urls": [
-      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261021-vsa-2/h3-backend-win-py312.zip"
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261025-turing-1/h3-backend-win-py312.zip"
     ],
     "size": 74548461,
-    "sha256": "5cd0df4d14663a6b84f29f6edb531e22eac3a6b4461254f5d07934dc133cea42",
+    "sha256": "f7b29455ecaf64a041b4079d3306d3aef327a229d023510a9f42ee1a04763f16",
     "files": {
       "comfy/LICENSE": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
       "comfy/README.md": "a527b540c4aaf078bdcfe601fcebca28e1fa6a2c0de3c89ed7e5782b010b45b8",

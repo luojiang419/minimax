@@ -42,6 +42,18 @@ class H3ReleaseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '不是完整快照'):
             release.validate_manifest(self.manifest)
 
+    def test_turing_patch_cannot_disappear_from_either_snapshot(self):
+        for name in ('h3-dependencies.json', 'qwen21-dependencies.json'):
+            target = self.root / 'scripts' / name
+            original = target.read_bytes()
+            value = json.loads(original)
+            from scripts.apply_h3_turing_compat import PATCHES
+            value['nodes']['files'][next(iter(PATCHES))] = '0' * 64
+            target.write_text(json.dumps(value), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'RTX 20'):
+                release.validate_source(self.root)
+            target.write_bytes(original)
+
     def test_mutable_or_previous_installer_url_is_rejected(self):
         self.manifest['nodes']['urls'] = ['https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json']
         with self.assertRaisesRegex(ValueError, '固定版本'):
@@ -237,6 +249,7 @@ class H3ReleaseContractTests(unittest.TestCase):
         output = self.root / 'new-bundles'
         manifest = self.root / 'new-manifest.json'
         with patch.object(builder, 'ROOT', self.root), \
+                patch.object(builder, 'validate_compat_source'), \
                 patch.object(builder.sys, 'platform', 'win32'), \
                 patch.object(builder.sys, 'version_info', (3, 12, 0)), \
                 patch.object(builder.platform, 'machine', return_value='AMD64'), \

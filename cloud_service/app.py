@@ -80,7 +80,7 @@ class OrderCreate(BaseModel):
 
 
 class ConfirmPayment(BaseModel):
-    payment_reference: str = Field(min_length=6, max_length=100)
+    payment_reference: str | None = Field(default=None, min_length=6, max_length=100)
 
 
 class GiftPoints(BaseModel):
@@ -147,6 +147,7 @@ def public_order(order: RechargeOrder) -> dict:
     return {"id": order.id, "user_id": order.user_id, "amount_yuan": order.amount_cents / 100,
             "amount_cents": order.amount_cents,
             "points": order.points, "method": order.method, "status": order.status,
+            "record_no": "RC-" + order.id.replace("-", "").upper(),
             "created_at": order.created_at.isoformat(), "reviewed_at": order.reviewed_at.isoformat() if order.reviewed_at else None}
 
 
@@ -210,6 +211,10 @@ def wallet_entry(session: Session, user_id: str, kind: str, source_id: str, avai
 
 
 def wallet_sum(session: Session, field) -> int:
+    # 追回后形成的欠额不能抵消其他用户权益、虚增可分配额度。
+    if field is Wallet.available:
+        from sqlalchemy import case
+        field = case((Wallet.available > 0, Wallet.available), else_=0)
     return int(session.scalar(select(func.coalesce(func.sum(field), 0))) or 0)
 
 
@@ -415,6 +420,9 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             session.commit()
         return {"ok": True}
 
+    from .operator_session import install_operator_sessions
+    install_operator_sessions(app, db, login, Login, config.jwt_secret)
+
     @app.get("/me")
     def me(current: User = Depends(user)):
         return public_user(current)
@@ -447,6 +455,12 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         if body.method not in {"wechat", "alipay"}:
             raise HTTPException(422, "收款方式无效")
         amount_cents = int(body.amount_yuan * 100)
+        # 所有发分和收回共用池锁，防止跨请求重复预分配或超发。
+        try:
+            balance = upstream.balance(fresh=True)
+        except Exception:
+            balance = None
+        session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
         existing = session.scalar(select(RechargeOrder).where(RechargeOrder.user_id == current.id, RechargeOrder.request_key == idempotency_key))
         if existing:
             if existing.amount_cents != amount_cents or existing.method != body.method:
@@ -455,8 +469,24 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         if amount_cents > config.max_recharge_yuan * 100:
             raise HTTPException(422, f"当前单笔充值上限为 {config.max_recharge_yuan} 元")
         points = recharge_points(amount_cents)
-        order = RechargeOrder(id=uid(), user_id=current.id, request_key=idempotency_key, amount_cents=amount_cents,
-                              points=points, method=body.method, status="pending_review")
+        if balance is None:
+            raise HTTPException(503, "暂时无法查询积分池，请稍后重试本次充值申报")
+        outstanding = session.scalar(select(RechargeOrder.id).where(
+            RechargeOrder.user_id == current.id, RechargeOrder.status == "preallocated"))
+        if outstanding:
+            raise HTTPException(409, "已有一笔预分配充值待核对，请先等待管理员处理，勿重复申报")
+        require_pool_coverage(session, balance, points)
+        wallet = session.scalar(select(Wallet).where(Wallet.user_id == current.id).with_for_update())
+        if wallet.available < 0:
+            raise HTTPException(409, "账号存在已收回积分欠额，请联系管理员核实收款后充值")
+        if wallet.available + points > 2_147_483_647:
+            raise HTTPException(409, "充值后余额超过上限")
+        order_id = uid()
+        order = RechargeOrder(id=order_id, user_id=current.id, request_key=idempotency_key, amount_cents=amount_cents,
+                              points=points, method=body.method, status="preallocated",
+                              payment_reference="RC-" + order_id.replace("-", "").upper())
+        wallet.available += points
+        wallet_entry(session, current.id, "recharge_provisional", order.id, points, 0)
         session.add(order)
         try:
             session.commit()
@@ -486,7 +516,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     def admin_overview(_: User = Depends(admin), session: Session = Depends(db)):
         balance = upstream.balance()
         available, reserved = wallet_sum(session, Wallet.available), wallet_sum(session, Wallet.reserved)
-        pending = session.scalars(select(RechargeOrder).where(RechargeOrder.status == "pending_review").order_by(RechargeOrder.created_at.desc()).limit(50)).all()
+        pending = session.scalars(select(RechargeOrder).where(RechargeOrder.status.in_(["pending_review", "preallocated"])).order_by(RechargeOrder.created_at.desc()).limit(50)).all()
         return {"pending_orders": [admin_order(session, x) for x in pending], "upstream": balance,
                 "wallet_available": available, "wallet_reserved": reserved,
                 "allocatable_user_points": allocatable_points(balance, available, reserved),
@@ -668,9 +698,10 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
     @app.post("/admin/users/{user_id}/recharge")
     def manual_recharge(user_id: str, body: ManualRecharge, idempotency_key: str = Header(..., min_length=8, max_length=100),
                         current: User = Depends(admin), session: Session = Depends(db)):
-        reference = body.payment_reference.strip()
+        request_id = str(uuid5(NAMESPACE_URL, f"minimax:manual-recharge:{current.id}:{idempotency_key}"))
+        reference = body.payment_reference.strip() if body.payment_reference else "RC-" + request_id.replace("-", "").upper()
         if body.method not in {"wechat", "alipay"} or len(reference) < 6:
-            raise HTTPException(422, "请填写有效付款方式和至少 6 位真实交易流水号")
+            raise HTTPException(422, "请填写有效付款方式和记账编号")
         amount_cents = int(body.amount_yuan * 100)
         if amount_cents > config.max_recharge_yuan * 100:
             raise HTTPException(422, f"当前单笔充值上限为 {config.max_recharge_yuan} 元")
@@ -698,30 +729,32 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
             order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == body.order_id).with_for_update())
             if not order or (order.user_id, order.amount_cents, order.method) != (user_id, amount_cents, body.method):
                 raise HTTPException(409, "所选订单与用户、金额或付款方式不一致")
-            if order.status not in {"pending_review", "unpaid"}:
+            if order.status not in {"pending_review", "preallocated", "unpaid"}:
                 raise HTTPException(409, "所选订单已处理")
         else:
             matches = session.scalars(select(RechargeOrder).where(RechargeOrder.user_id == user_id,
                 RechargeOrder.amount_cents == amount_cents, RechargeOrder.method == body.method,
-                RechargeOrder.status.in_(["pending_review", "unpaid"])).with_for_update()).all()
+                RechargeOrder.status.in_(["pending_review", "preallocated", "unpaid"])).with_for_update()).all()
             if len(matches) > 1:
                 raise HTTPException(409, "存在多笔同金额待处理订单，请选择对应订单后补录")
             order = matches[0] if matches else None
-        try:
-            balance = upstream.balance(fresh=True)
-        except Exception:
-            raise HTTPException(503, "暂时无法查询积分池，未充值，请稍后重试") from None
-        require_pool_coverage(session, balance, points)
+        credit = 0 if order is not None and order.status == "preallocated" else points
+        if credit:
+            try:
+                balance = upstream.balance(fresh=True)
+            except Exception:
+                raise HTTPException(503, "暂时无法查询积分池，未充值，请稍后重试") from None
+            require_pool_coverage(session, balance, credit)
         wallet = session.scalar(select(Wallet).where(Wallet.user_id == user_id).with_for_update())
-        if wallet.available + points > 2_147_483_647:
+        if wallet.available + credit > 2_147_483_647:
             raise HTTPException(409, "充值后余额超过上限")
         if order is None:
             order = RechargeOrder(id=uid(), user_id=user_id, request_key=f"manual:{request_id}",
                                   amount_cents=amount_cents, points=points, method=body.method)
             session.add(order)
         order.status, order.payment_reference, order.reviewed_by, order.reviewed_at = "confirmed", reference, current.id, utcnow()
-        wallet.available += order.points
-        wallet_entry(session, user_id, "recharge", order.id, order.points, 0)
+        wallet.available += credit
+        wallet_entry(session, user_id, "recharge", order.id, credit, 0)
         session.add(Audit(id=request_id, admin_id=current.id, action="manual_recharge", target_id=order.id, detail=detail))
         try:
             session.commit()
@@ -784,25 +817,36 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
         return public_job(job)
 
     @app.post("/admin/recharge-orders/{order_id}/confirm")
-    def confirm_order(order_id: str, body: ConfirmPayment, current: User = Depends(admin), session: Session = Depends(db)):
-        balance = upstream.balance(fresh=True)
+    def confirm_order(order_id: str, body: ConfirmPayment = ConfirmPayment(), current: User = Depends(admin), session: Session = Depends(db)):
         session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
         order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id).with_for_update())
         if not order:
             raise HTTPException(404, "订单不存在")
+        reference = body.payment_reference.strip() if body.payment_reference else order.payment_reference or "RC-" + order.id.replace("-", "").upper()
+        if len(reference) < 6:
+            raise HTTPException(422, "记账编号至少需要 6 位")
         if order.status == "confirmed":
-            if order.payment_reference != body.payment_reference.strip():
+            if order.payment_reference != reference:
                 raise HTTPException(409, "订单已用另一付款流水号确认")
             return public_order(order)
-        if order.status != "pending_review":
+        if order.status not in {"pending_review", "preallocated"}:
             raise HTTPException(409, "订单尚未重新提交核对")
-        require_pool_coverage(session, balance, order.points)
+        credit = 0 if order.status == "preallocated" else order.points
+        if credit:
+            try:
+                balance = upstream.balance(fresh=True)
+            except Exception:
+                raise HTTPException(503, "暂时无法查询积分池，请稍后重试") from None
+            require_pool_coverage(session, balance, credit)
         wallet = session.scalar(select(Wallet).where(Wallet.user_id == order.user_id).with_for_update())
-        order.status, order.payment_reference, order.reviewed_by, order.reviewed_at = "confirmed", body.payment_reference.strip(), current.id, utcnow()
-        wallet.available += order.points
-        wallet_entry(session, order.user_id, "recharge", order.id, order.points, 0)
+        if wallet.available + credit > 2_147_483_647:
+            raise HTTPException(409, "充值后余额超过上限")
+        order.status, order.payment_reference, order.reviewed_by, order.reviewed_at = "confirmed", reference, current.id, utcnow()
+        wallet.available += credit
+        wallet_entry(session, order.user_id, "recharge", order.id, credit, 0)
         session.add(Audit(id=uid(), admin_id=current.id, action="confirm_recharge", target_id=order.id,
-                          detail={"amount_cents": order.amount_cents, "points": order.points, "payment_reference": order.payment_reference}))
+                          detail={"amount_cents": order.amount_cents, "points": order.points, "credited_points": credit,
+                                  "payment_reference": order.payment_reference}))
         try:
             session.commit()
         except IntegrityError:
@@ -812,12 +856,22 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
 
     @app.post("/admin/recharge-orders/{order_id}/mark-unpaid")
     def mark_unpaid(order_id: str, current: User = Depends(admin), session: Session = Depends(db)):
+        session.execute(select(PoolGuard).where(PoolGuard.id == 1).with_for_update()).scalar_one()
         order = session.scalar(select(RechargeOrder).where(RechargeOrder.id == order_id).with_for_update())
         if not order:
             raise HTTPException(404, "订单不存在")
-        if order.status == "pending_review":
+        if order.status == "confirmed":
+            raise HTTPException(409, "订单已确认实收，不能作为未付款收回")
+        if order.status in {"pending_review", "preallocated"}:
+            reclaimed = order.points if order.status == "preallocated" else 0
+            if reclaimed:
+                wallet = session.scalar(select(Wallet).where(Wallet.user_id == order.user_id).with_for_update())
+                # 已消费部分保留负余额，不能误动其他订单预占；后续入账优先抵扣欠额。
+                wallet.available -= reclaimed
+                wallet_entry(session, order.user_id, "recharge_revoke", order.id, -reclaimed, 0)
             order.status, order.reviewed_by, order.reviewed_at = "unpaid", current.id, utcnow()
-            session.add(Audit(id=uid(), admin_id=current.id, action="mark_unpaid", target_id=order.id, detail={}))
+            session.add(Audit(id=uid(), admin_id=current.id, action="mark_unpaid", target_id=order.id,
+                              detail={"reclaimed_points": reclaimed}))
             session.commit()
         return public_order(order)
 
@@ -1010,7 +1064,7 @@ def create_app(config: Config | None = None, upstream: Upstream | None = None) -
                         await ws.close(code=4401)
                         return
                     if current.role == "admin":
-                        pending = session.scalar(select(func.count()).select_from(RechargeOrder).where(RechargeOrder.status == "pending_review"))
+                        pending = session.scalar(select(func.count()).select_from(RechargeOrder).where(RechargeOrder.status.in_(["pending_review", "preallocated"])))
                         messages = session.scalar(select(func.count()).select_from(Message))
                         snapshot = f"{pending}:{messages}"
                     else:

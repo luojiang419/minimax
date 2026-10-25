@@ -78,7 +78,8 @@ class BrowserGatewayTest(unittest.TestCase):
         auth = {'Authorization':'Bearer '+data['access_token']}
         order = self.post('/recharge-orders', headers={**auth,'Idempotency-Key':'portal-order'},json={'amount_yuan':9.9,'method':'wechat'})
         self.assertEqual(order.status_code,200,order.text)
-        self.assertEqual(order.json()['status'],'pending_review')
+        self.assertEqual(order.json()['status'],'preallocated')
+        self.assertEqual(self.client.get('/api/wallet',headers=auth).json()['available'],500)
         user_id = data['user']['id']
         with self.backend.state.sessions() as db:
             db.get(Wallet,user_id).available=1000

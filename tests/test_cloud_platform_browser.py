@@ -169,6 +169,7 @@ def main():
                     if(name==='platform_save_login'){{sessionStorage.setItem('test-login',JSON.stringify(args));return}}
                     if(name==='platform_load_login')return JSON.parse(sessionStorage.getItem('test-login')||'null');
                     if(name==='platform_clear_login')return sessionStorage.removeItem('test-login');
+                    if(name==='operator_http'){{const response=await fetch('{api_url}'+args.path,{{method:args.method,headers:args.headers,body:args.body}});return {{status:response.status,body:await response.json()}}}}
                     if(name==='operator_notify'){{window.__notifications=(window.__notifications||0)+1;return}}
                     if(name==='operator_save_session'){{localStorage.setItem('test-operator-session',JSON.stringify({{base_url:args.baseUrl,refresh_token:args.refreshToken}}));return}}
                     if(name==='operator_load_session')return JSON.parse(localStorage.getItem('test-operator-session')||'null');
@@ -194,7 +195,7 @@ def main():
                 operator = context.new_page()
                 operator.on("pageerror", lambda error: errors.append(f"operator: {error}"))
                 operator.goto(static_url + "/cloud-operator/src/index.html")
-                operator.locator('input[name="server"]').fill(api_url)
+                assert operator.locator('input[name="server"]').get_attribute('readonly') is not None
                 operator.locator('input[name="username"]').fill("rootadmin")
                 operator.locator('input[name="password"]').fill("operator-pass-123")
                 operator.get_by_role("button", name="登录管理端").click()
@@ -250,6 +251,7 @@ def main():
                 client.locator('[data-action="submit-order"]').click()
                 client.get_by_role("dialog").get_by_role("heading", name="充值中心").wait_for()
                 assert client.get_by_role("heading", name="云端概览").is_visible()
+                client.get_by_text("已预分配 · 待核对",exact=True).wait_for()
                 operator.locator('#dock [data-page="pool"]').click()
                 operator.get_by_role("heading", name="积分池",exact=True).wait_for()
                 assert operator.get_by_text("模拟环境",exact=True).is_visible()
@@ -257,8 +259,7 @@ def main():
                 operator.screenshot(path=str(ROOT / ".tmp/operator-real.png"), full_page=True)
                 operator.locator('#dock [data-page="orders"]').click()
                 operator.locator('[data-confirm]').first.click()
-                operator.locator('#paymentReference').fill("WX-TEST-00001")
-                operator.locator('[data-confirm-submit]').click()
+                operator.locator("#main").get_by_text("已确认实收",exact=True).wait_for()
                 client.locator('.list-modal [data-close]').click()
                 client.locator('#dock [data-page="overview"]').click()
                 client.wait_for_function("document.querySelector('.balance-card .value')?.textContent.includes('500')")
@@ -296,6 +297,9 @@ def main():
                 }""")
                 client.locator('#pastePreview').get_by_text("已粘贴截图", exact=False).wait_for()
                 client.locator('#chatText').fill("联调客服消息")
+                client.wait_for_timeout(3000)
+                assert client.locator('#chatText').input_value()=="联调客服消息"
+                assert client.locator('#pastePreview').inner_text()
                 client.locator('[data-action="send-chat"]').click()
                 client.locator('.chat-body').get_by_text("联调客服消息").wait_for()
                 operator.wait_for_function("window.__notifications >= 1")
@@ -306,6 +310,11 @@ def main():
                 operator.locator('[data-action="reply"]').click()
                 operator.get_by_text("已经收到").wait_for()
                 client.get_by_text("已经收到").wait_for()
+                if "--billing-and-support-only" in sys.argv:
+                    assert not errors,errors
+                    print("PASS: real desktop cloud UI registration/reset, instant preallocation, one-click confirm, review, support image/message and draft across refresh")
+                    browser.close()
+                    return
                 host = context.new_page()
                 host.on("pageerror", lambda error: errors.append(f"host: {error}"))
                 host.goto(static_url + "/desktop-workbench/src/index.html")

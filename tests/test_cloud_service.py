@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from cloud_service.app import create_app
 from cloud_service.config import Config
-from cloud_service.db import Audit, PasswordReset, User, Wallet, WalletEntry, make_session_factory, utcnow
+from cloud_service.db import Audit, PasswordReset, RechargeOrder, User, Wallet, WalletEntry, make_session_factory, utcnow
 from cloud_service.security import hash_password
 from cloud_service.upstream import Upstream
 from cloud_service.worker import run_once
@@ -318,7 +318,14 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(self.client.post(f"/admin/recharge-orders/{order['id']}/confirm",headers=self.admin,
                          json={'payment_reference':'WX-MANUAL-001'}).status_code,200)
         self.assertEqual(self.client.get('/wallet',headers=self.user).json()['available'],500)
-        first,second=create('manual-pending-02'),create('manual-pending-03')
+        # 历史版本允许多笔未发分申报，迁移后仍须拒绝模糊匹配。
+        first,second={'id':str(uuid4())},{'id':str(uuid4())}
+        user_id=self.client.get('/me',headers=self.user).json()['id']
+        with self.app.state.sessions() as db:
+            for item in (first,second):
+                db.add(RechargeOrder(id=item['id'],user_id=user_id,request_key=item['id'],amount_cents=1000,
+                                     points=500,method='wechat',status='pending_review'))
+            db.commit()
         self.assertEqual(self._manual_recharge(reference='WX-MANUAL-002',key='manual-request-002').status_code,409)
         chosen=self._manual_recharge(reference='WX-MANUAL-002',key='manual-request-002',order_id=second['id'])
         self.assertEqual(chosen.status_code,200,chosen.text)
@@ -379,9 +386,9 @@ class CloudServiceTest(unittest.TestCase):
             self._gift(points=100).raise_for_status()
             balance.assert_called_with(fresh=True)
             order = self.client.post('/recharge-orders', headers={**self.user, 'Idempotency-Key': 'gift-recharge-01'},
-                                     json={'amount_yuan': 1, 'method': 'wechat'}).json()
-            self.assertEqual(self.client.post(f"/admin/recharge-orders/{order['id']}/confirm", headers=self.admin,
-                             json={'payment_reference': 'AFTER-GIFT-001'}).status_code, 409)
+                                     json={'amount_yuan': 1, 'method': 'wechat'})
+            self.assertEqual(order.status_code, 409)
+            self.assertEqual(self.client.get('/wallet',headers=self.user).json(),{'available':100,'reserved':100})
 
     def test_recharge_cap_limits_new_orders_before_real_payment_review(self):
         object.__setattr__(self.app.state.config, "max_recharge_yuan", 1)
@@ -393,7 +400,7 @@ class CloudServiceTest(unittest.TestCase):
                                    json={"amount_yuan": 1, "method": "wechat"})
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.json()["points"], 50)
-        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 0, "reserved": 0})
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 50, "reserved": 0})
 
     def test_recharge_packages_use_exact_cents_and_points(self):
         object.__setattr__(self.app.state.config, "max_recharge_yuan", 3419)
@@ -401,6 +408,7 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual([(item["amount_cents"], item["points"]) for item in packages],
                          [(990, 500), (1880, 1100), (7410, 4500), (18810, 12000), (37810, 25000),
                           (151810, 105000), (341810, 238000)])
+        self.app.state.upstream.mock_points = 200000
         for index, package in enumerate(packages):
             key = f"recharge-package-{index}"
             response = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": key},
@@ -411,6 +419,8 @@ class CloudServiceTest(unittest.TestCase):
             duplicate = self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": key},
                                          json={"amount_yuan": package["amount_yuan"], "method": "alipay"})
             self.assertEqual(duplicate.json()["id"], response.json()["id"])
+            self.assertEqual(self.client.get("/wallet",headers=self.user).json()["available"],package["points"])
+            self.client.post(f"/admin/recharge-orders/{response.json()['id']}/mark-unpaid",headers=self.admin).raise_for_status()
         self.assertEqual(self.client.get("/wallet", headers=self.user).json(), {"available": 0, "reserved": 0})
         oversized = self.client.post(f"/admin/recharge-orders/{response.json()['id']}/confirm", headers=self.admin,
                                      json={"payment_reference": "ALIPAY-POOL-CHECK-001"})
@@ -431,7 +441,7 @@ class CloudServiceTest(unittest.TestCase):
         self.assertEqual(duplicate.json()["id"], order_id)
         self.assertEqual(self.client.post("/recharge-orders", headers={**self.user, "Idempotency-Key": "recharge-001"},
                                           json={"amount_yuan": 20, "method": "wechat"}).status_code, 409)
-        self.assertEqual(self.client.get("/wallet", headers=self.user).json()["available"], 0)
+        self.assertEqual(self.client.get("/wallet", headers=self.user).json()["available"], 500)
         self.assertEqual(len(self.client.get("/admin/overview", headers=self.admin).json()["pending_orders"]), 1)
         confirm = self.client.post(f"/admin/recharge-orders/{order_id}/confirm", headers=self.admin,
                                    json={"payment_reference": "WX-REAL-0001"})

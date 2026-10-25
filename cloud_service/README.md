@@ -8,14 +8,14 @@
 
 - 用户名＋密码＋邮箱直接注册；密码至少 4 位，Argon2id 哈希存储。登录使用用户名，邮箱只用于后续找回密码。
 - 找回密码须输入用户名和登记邮箱提交申请；管理员通过独立渠道人工核验身份、记录依据后核发一次性 6 位验证码，10 分钟内有效，旧刷新令牌作废。系统不发送找回邮件，SMTP 可留空；仅凭用户名和邮箱不能直接重置。
-- 自动登录使用可撤销刷新令牌，普通用户余额和任务积分由数据库事务处理。充值申报 `pending_review` → 管理员对照实际收款流水确认 `confirmed` → 发积分；查无款项可标记 `unpaid`，用户补付后重新提交核对。
-- 充值套餐由 `/pricing.recharge_packages` 返回并由服务端按金额分精确匹配：¥9.90→500 积分；优云文档截图六档的积分数保持不变、售价按截图价格乘 2。自定义整数金额为 ¥1–500，每元 50 平台积分；其他小数金额拒绝。生产 `CLOUD_MAX_RECHARGE_YUAN` 必须覆盖最高套餐，订单只在人工核实收款且优云池覆盖充足后入账。
+- 自动登录使用可撤销刷新令牌，普通用户余额和任务积分由数据库事务处理。充值申报即 `preallocated` 并写入 `recharge_provisional` 流水，用户立即可用；管理员核实后空请求体 `POST /admin/recharge-orders/{id}/confirm` 确认为 `confirmed`，只记确认、不重复发分。无需填写付款流水号，返回 `record_no` 为自动生成的唯一内部记账编号；它不代表支付平台回执。查无实收调用 `mark-unpaid` 收回全部预分配并写 `recharge_revoke` 和审计；已使用部分形成负余额，不能继续消费，也不抵消其他用户的池内权益。补付后 `recheck` 只恢复待核对，实收确认时再恢复积分。旧 `pending_review` 订单保留原余额，只在实收确认时发分。
+- 充值套餐由 `/pricing.recharge_packages` 返回并由服务端按金额分精确匹配：¥9.90→500 积分；优云文档截图六档的积分数保持不变、售价按截图价格乘 2。自定义整数金额为 ¥1–500，每元 50 平台积分；其他小数金额拒绝。生产 `CLOUD_MAX_RECHARGE_YUAN` 必须覆盖最高套餐，申报时即实时验证优云池覆盖并预分配；每账号最多一笔未核对预分配，欠额账号须联系管理员核实收款。上游不可用或额度不足时不发分。
 - 算力池是平台配置的优云智算 API Key 所属账号积分：`total_points` 为有效剩余总积分（含预占），`available_points` 为当前可新建任务的积分。管理页的用户积分是平台内部账本，不代表为每个用户在优云开了独立子池。本地 mock 默认展示 10,000 模拟积分，不会查询真实 API。
-- staging 可设置 `CLOUD_BALANCE_MODE=real` 单独读取真实优云积分池，同时保持 `CLOUD_UPSTREAM_MODE=mock` 以禁止真实视频提交；管理概览余额缓存 30 秒，充值确认与新任务创建强制读取最新余额。生产模式要求两个模式均为 `real`。
+- staging 可设置 `CLOUD_BALANCE_MODE=real` 单独读取真实优云积分池，同时保持 `CLOUD_UPSTREAM_MODE=mock` 以禁止真实视频提交；管理概览余额缓存 30 秒，充值预分配、历史订单实收发分与新任务创建强制读取最新余额；已预分配订单的实收确认无需再次依赖上游。生产模式要求两个模式均为 `real`。
 - 用户管理：`GET /admin/users?q=&offset=0&limit=4` 查询注册普通用户及钱包，支持用户名／邮箱搜索与服务端分页；`GET /admin/users/{id}/wallet-entries` 返回最近 100 条流水，赠送流水附操作人和原因。
 - 工作台充值记录通过 `GET /wallet/entries?kind=gift` 同步当前用户最近 100 条赠送到账流水，与充值订单按时间合并展示。“赠送”只显示积分、时间和到账状态，不显示付款金额或内部审计原因。类型过滤在取前 100 条之前执行，避免生成任务流水挤掉赠送消息；不传 `kind` 时保持原有全部流水接口行为。
 - 手动赠送：管理员调用 `POST /admin/users/{id}/gift-points`，请求头必须带 `Idempotency-Key`，请求体为 `{"points":101,"reason":"活动奖励"}`。仅允许正常普通用户及正整数积分。复用池锁、钱包锁与原子事务，同时写 `gift` 流水和 `gift_points` 审计；同一管理员的同一请求编号重试不重复入账，改变用户、积分或原因返回 409，无需数据库结构迁移。
-- 人工充值补录：管理员调用 `POST /admin/users/{id}/recharge`，携带 `Idempotency-Key`，提交 `amount_yuan`、`method`、`payment_reference` 和可选 `order_id`。仅用于核实真实收款；金额按现行套餐／整数自定义金额规则兑换积分，并受单笔上限与积分池覆盖约束。自动匹配同用户、金额和付款方式的待核对／未支付订单，无匹配时新建已确认订单，多笔匹配须明确选择；交易流水号全局唯一，同付款和同请求重试不重复入账。记账类型为 `recharge`，审计为 `manual_recharge`，与赠送区分。无数据库结构变化。
+- 人工充值补录：管理员调用 `POST /admin/users/{id}/recharge`，携带 `Idempotency-Key`，提交 `amount_yuan`、`method` 和可选 `order_id`；`payment_reference` 可省略，系统自动生成。仅用于核实真实收款；金额按现行套餐／整数自定义金额规则兑换积分，并受单笔上限与积分池覆盖约束。自动匹配同用户、金额和付款方式的待核对／已预分配／未支付订单，无匹配时新建已确认订单，多笔匹配须明确选择；已有预分配只确认、不重复发分；传入的旧交易流水号仍全局唯一，同付款和同请求重试不重复入账。记账类型为 `recharge`，审计为 `manual_recharge`，与赠送区分。无数据库结构变化。
 - 新账号管理：仅功能上线后注册的用户具有 `managed_account` 资格。管理员可通过 `POST /admin/users/{id}/credentials|reset-password|status` 主动查看账号密码、重置密码、禁用／恢复，须填写原因并记录审计；已有用户迁移后为 false，不能使用这些新增入口，原充值／赠送保持。密码用 Argon2 验证登录，新增加密副本用独立 `CLOUD_ACCOUNT_PASSWORD_KEY`（Fernet）保护；生产必须配置并加密备份该密钥，不随 JWT 密钥轮换，也不在日志／审计保存明文密码。敏感响应不缓存。
 - 新旧用户视频审核：`GET /admin/users/{id}/jobs?offset=0&limit=4` 分页返回该用户全部生成任务；`POST /admin/users/{id}/jobs/{job}/playback` 校验普通用户目标和任务归属、刷新上游 HTTPS 播放地址并审计，不修改任务／计费。仅管理员可调用，旧账号无需转换资格；密码、重置及禁用仍保留原资格限制。
 - 运营 Web 管理：先执行 `python scripts/sync_cloud_operator_web.py` 同步唯一前端源，Docker 构建包含 `cloud_service/operator_web`。生产启动核对资源哈希，在同源 `/admin/` 提供管理页；桌面运营端沿用固定 CA Rust 通道，浏览器使用同源 HTTPS。浏览器需信任现有私有 CA，登录需管理员密码及 TOTP，不持久保存登录令牌。
@@ -25,6 +25,8 @@
 - H3 任务先预占用户积分，由独立 Worker 向优云提交并查询。失败／取消释放积分；1080P、2K、4K 如降级到 768P，按实际档位扣费并返还差额。上游提交结果不确定时保持预占并进入人工核对，不盲目重试。
 - 任务成功后 Worker 保存优云任务 ID、实际规格、积分结算和结果 URL 等元数据，**不在平台服务器保存成片**。`GET /jobs/{id}` 只向任务所属用户返回结果；服务端会按优云任务 ID 查询最新结果 URL，桌面端直接从该 HTTPS 地址下载到用户电脑。服务端主 Key 不发送给用户。
 - 客服会话、文字、粘贴截图持久化在服务端，图片只通过鉴权接口读取。桌面端通过 WebSocket 增量提醒，断线后 REST 拉取。
+
+运营网页 `/admin/` 的 `/admin/session/login|refresh|logout` 使用专属 HttpOnly / Secure / SameSite=Strict Cookie，仅接受精确同源 POST；与桌面及其他浏览器会话独立。反向代理必须以 `$http_host` 保留端口，并把 `/admin/session/login` 纳入认证限流。前端合并并发刷新，同浏览器多标签页通过 Web Locks 串行轮换，避免互踢。
 
 ## 本机开发
 

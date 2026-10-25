@@ -94,7 +94,7 @@ export function createUserTools({root,request,esc,date,toast,getUsers,reload,pag
   document.addEventListener('submit',event=>{if(event.target.id==='userToolForm'){event.preventDefault();void submitAccount(event.target)}},true);
   document.addEventListener('click',async event=>{
     const button=event.target.closest('button');if(!button)return;
-    const key=Object.keys(button.dataset).find(key=>key.startsWith('userTool')||key.startsWith('review')||key==='toggleAccountPassword');
+    const key=['userTool','userToolClose','toggleAccountPassword','reviewPage','reviewPlay','reviewRefresh','reviewToggle','reviewMute','reviewFit','reviewFullscreen'].find(key=>key in button.dataset);
     if(!key)return;event.stopImmediatePropagation();
     try{
       if(button.hasAttribute('data-user-tool-close'))return close();

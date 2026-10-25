@@ -70,7 +70,27 @@ def main():
                     (gift,{'points':50,'reason':'并发额度校验'},'pg-gift-002')])
                 assert sorted(r.status_code for r in results)==[200,409,409],[(r.status_code,r.text) for r in results]
                 assert client.get('/wallet',headers=user_auth).json()=={'available':101,'reserved':0}
-                assert len(client.get('/wallet/entries',headers=user_auth).json())==3
+                assert len(client.get('/wallet/entries',headers=user_auth).json())==4
+                upstream.mock_points=10000
+                def declare(_):
+                    return client.post('/recharge-orders',headers={**user_auth,'Idempotency-Key':'pg-provisional-retry'},
+                                       json={'amount_yuan':1,'method':'alipay'})
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    declared=list(pool.map(declare,range(8)))
+                assert all(r.status_code==200 for r in declared),[(r.status_code,r.text) for r in declared]
+                assert len({r.json()['id'] for r in declared})==1
+                assert client.get('/wallet',headers=user_auth).json()['available']==151
+                provisional=declared[0].json()['id']
+                results=parallel([(f'/admin/recharge-orders/{provisional}/confirm',{},'pg-confirm-race'),
+                                  (f'/admin/recharge-orders/{provisional}/mark-unpaid',{},'pg-revoke-race')])
+                assert sorted(r.status_code for r in results)==[200,409],[(r.status_code,r.text) for r in results]
+                winner=next(r.json()['status'] for r in results if r.status_code==200)
+                expected=151 if winner=='confirmed' else 101
+                assert client.get('/wallet',headers=user_auth).json()['available']==expected
+                if winner=='unpaid':
+                    results=parallel([(f'/admin/recharge-orders/{provisional}/mark-unpaid',{},'pg-revoke-repeat')]*8)
+                    assert all(r.status_code==200 for r in results)
+                    assert client.get('/wallet',headers=user_auth).json()['available']==101
                 # 密码重置与刷新同时到达时，不能留下仍有效的旧会话。
                 refresh=client.post('/auth/login',json={'username':'test-user','password':'test-password'}).json()['refresh_token']
                 barrier=Barrier(2)
@@ -92,7 +112,7 @@ def main():
                     assert client.post('/auth/refresh',json={'refresh_token':refresh_result.json()['refresh_token']}).status_code==401
                 assert client.get('/wallet',headers=user_auth).status_code==401
                 assert client.post('/auth/login',json={'username':'test-user','password':'new-test-password'}).status_code==200
-            print('PASS: PostgreSQL 8-way recharge retries + 8-way gift retries + mixed pool race; wallet=101; no duplicate/overissue')
+            print('PASS: PostgreSQL 8-way recharge/gift/provisional retries, pool race and confirm/revoke race; no duplicate/overissue')
             print('PASS: PostgreSQL password reset/refresh race invalidates all previous sessions')
     finally:
         clients.close()

@@ -1,5 +1,6 @@
+import {preserveForm} from './screen-layout.js?v=screen-217';
 // 营收金额由服务端聚合；前端仅负责范围、明细分页和图表展示。
-export function createRevenue({root, request, esc, fmt, date, isActive}) {
+export function createRevenue({root, request, esc, fmt, date, isActive, pageSize}) {
   let data=null, revision=0, fetchedAt=0, offset=0, packagePage=0, tab='orders', range='7';
   let start='', end='', query='', pending=false;
   let chartObserver=null;
@@ -14,10 +15,12 @@ export function createRevenue({root, request, esc, fmt, date, isActive}) {
   async function load(){
     if(!isActive())return;
     const current=++revision, selected=dates();pending=true;
-    const params=new URLSearchParams({start_date:selected.start,end_date:selected.end,offset:String(offset),limit:'3',q:query});
+    const params=new URLSearchParams({start_date:selected.start,end_date:selected.end,offset:String(offset),limit:String(pageSize('revenueOrders')),q:query});
     try{
       const result=await request('/admin/revenue?'+params);
       if(current!==revision||!isActive())return;
+      const limit=pageSize('revenueOrders'),last=Math.max(0,Math.ceil(result.details.total/limit)-1)*limit;
+      if(offset>last){offset=last;return load()}
       data=result;fetchedAt=Date.now();pending=false;render();
     }catch(error){
       if(current!==revision||!isActive())return;
@@ -65,14 +68,17 @@ export function createRevenue({root, request, esc, fmt, date, isActive}) {
   }
   function detailView(){
     if(tab==='packages'){
-      const packages=data.pool.packages, shown=packages.slice(packagePage*3,packagePage*3+3);
-      return `<div class="table-wrap"><table class="table rev-table"><thead><tr><th>积分包 / 状态</th><th>采购实付</th><th>初始积分</th><th>实际已扣</th><th>剩余积分</th><th>消耗成本</th></tr></thead><tbody>${shown.map(p=>`<tr><td><strong title="${esc(p.name)}">${esc(p.name)}</strong><small>${({active:'生效中',exhausted:'已用完',expired:'已过期'})[p.status]||esc(p.status)}</small></td><td>${money(p.purchase_cents)}</td><td>${fmt(p.total_points)}</td><td>${fmt(p.consumed_points)}</td><td>${fmt(p.remaining_points)}</td><td>${money(p.consumed_cost_cents)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">暂无已激活积分包</td></tr>'}</tbody></table></div>${pager(packagePage,packages.length,'packages')}`;
+      const limit=pageSize('revenuePackages'),packages=data.pool.packages;
+      packagePage=Math.min(packagePage,Math.max(0,Math.ceil(packages.length/limit)-1));
+      const shown=packages.slice(packagePage*limit,(packagePage+1)*limit);
+      return `<div class="table-wrap" data-fit-list="revenuePackages" data-fit-max="50" data-fit-row-height="34"><table class="table rev-table"><thead><tr><th>积分包 / 状态</th><th>采购实付</th><th>初始积分</th><th>实际已扣</th><th>剩余积分</th><th>消耗成本</th></tr></thead><tbody>${shown.map(p=>`<tr><td><strong title="${esc(p.name)}">${esc(p.name)}</strong><small>${({active:'生效中',exhausted:'已用完',expired:'已过期'})[p.status]||esc(p.status)}</small></td><td>${money(p.purchase_cents)}</td><td>${fmt(p.total_points)}</td><td>${fmt(p.consumed_points)}</td><td>${fmt(p.remaining_points)}</td><td>${money(p.consumed_cost_cents)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">暂无已激活积分包</td></tr>'}</tbody></table></div>${pager(packagePage,packages.length,'packages')}`;
     }
     const details=data.details;
-    return `<div class="table-wrap"><table class="table rev-table"><thead><tr><th>到账时间</th><th>用户 / 邮箱</th><th>充值金额</th><th>获得积分</th><th>收款方式</th></tr></thead><tbody>${details.items.map(order=>`<tr><td title="${esc(order.id)}">${esc(date(order.paid_at))}</td><td><strong>${esc(order.user_name)}</strong><small title="${esc(order.user_email)}">${esc(order.user_email)}</small></td><td class="rev-income">${money(order.amount_cents)}</td><td>${fmt(order.points)}</td><td>${order.method==='wechat'?'微信':'支付宝'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">当前日期或搜索范围内暂无到账充值</td></tr>'}</tbody></table></div>${pager(Math.floor(offset/3),details.total,'orders')}`;
+    return `<div class="table-wrap" data-fit-list="revenueOrders" data-fit-max="50" data-fit-row-height="34"><table class="table rev-table"><thead><tr><th>到账时间</th><th>用户 / 邮箱</th><th>充值金额</th><th>获得积分</th><th>收款方式</th></tr></thead><tbody>${details.items.map(order=>`<tr><td title="${esc(order.id)}">${esc(date(order.paid_at))}</td><td><strong>${esc(order.user_name)}</strong><small title="${esc(order.user_email)}">${esc(order.user_email)}</small></td><td class="rev-income">${money(order.amount_cents)}</td><td>${fmt(order.points)}</td><td>${order.method==='wechat'?'微信':'支付宝'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">当前日期或搜索范围内暂无到账充值</td></tr>'}</tbody></table></div>${pager(Math.floor(offset/pageSize('revenueOrders')),details.total,'orders')}`;
   }
   function pager(index,total,kind){
-    return `<div class="pager rev-pager"><span>第 ${index+1} / ${Math.max(1,Math.ceil(total/3))} 页 · ${total} 条</span><button class="btn small" data-revenue-page="-1" data-kind="${kind}" ${index<=0?'disabled':''}>上一页</button><button class="btn small" data-revenue-page="1" data-kind="${kind}" ${(index+1)*3>=total?'disabled':''}>下一页</button></div>`;
+    const size=pageSize(kind==='packages'?'revenuePackages':'revenueOrders');
+    return `<div class="pager rev-pager"><span>第 ${index+1} / ${Math.max(1,Math.ceil(total/size))} 页 · ${total} 条</span><button class="btn small" data-revenue-page="-1" data-kind="${kind}" ${index<=0?'disabled':''}>上一页</button><button class="btn small" data-revenue-page="1" data-kind="${kind}" ${(index+1)*size>=total?'disabled':''}>下一页</button></div>`;
   }
   function render(){
     chartObserver?.disconnect();
@@ -80,7 +86,7 @@ export function createRevenue({root, request, esc, fmt, date, isActive}) {
     if(!data){root.innerHTML=header+'<section class="panel" data-revenue-view><p id="revenueStatus" role="status">正在读取到账记录与优云积分包…</p></section>';return;}
     const {totals,pool,period}=data;
     const controls=[['today','今天'],['yesterday','昨天'],['7','7天'],['30','30天'],['custom','自定义']].map(([value,label])=>`<button class="btn small ${range===value?'primary':'ghost'}" data-revenue-range="${value}">${label}</button>`).join('');
-    root.innerHTML=`${header}<section class="rev-dashboard" data-revenue-view>
+    preserveForm(root,()=>{root.innerHTML=`${header}<section class="rev-dashboard" data-revenue-view>
       <div class="grid four rev-metrics">
         ${metric('累计充值总金额',money(totals.recharge_cents),`${fmt(totals.order_count)} 笔已核对到账`, 'rev-income')}
         ${metric('累计消耗总金额',money(pool.consumed_cost_cents),'按每个积分包实付成本折算')}
@@ -96,7 +102,7 @@ export function createRevenue({root, request, esc, fmt, date, isActive}) {
       <section class="panel rev-details"><div class="rev-panel-head"><div class="button-row"><button class="btn small ${tab==='orders'?'primary':'ghost'}" data-revenue-tab="orders">用户充值明细</button><button class="btn small ${tab==='packages'?'primary':'ghost'}" data-revenue-tab="packages">积分包成本明细</button></div>${tab==='orders'?`<form id="revenueSearch" class="button-row"><input aria-label="搜索营收用户或订单" name="query" placeholder="用户名 / 邮箱 / 订单号" maxlength="100" value="${esc(query)}"><button class="btn small">搜索</button></form>`:'<small>全部已激活积分包 · 不受日期筛选影响</small>'}</div>
       ${tab==='orders'?`<small class="rev-period">明细日期 ${period.start_date} 至 ${period.end_date} · 到账 ${money(period.recharge_cents)} · 获得 ${fmt(period.recharge_points)} 积分</small>`:''}${detailView()}</section></div>
       <p id="revenueStatus" class="rev-footnote" role="status">${!pool.available?esc(pool.error):pool.missing_price_count?`${pool.missing_price_count} 个积分包缺少实付金额，成本与收益待核对。`:'优云积分包由同组织全部任务共享；免费包成本为零，待核对充值不计收入。'} 累计指标不受日期筛选影响 · 积分包缓存 30 秒 · ${esc(date(data.as_of))}</p>
-    </section>`;
+    </section>`;});
     const svg=root.querySelector('.rev-chart');
     chartObserver=new ResizeObserver(()=>{
       if(!isActive()||!svg.isConnected)return;
@@ -120,7 +126,7 @@ export function createRevenue({root, request, esc, fmt, date, isActive}) {
     if(button.dataset.revenuePage){
       const step=Number(button.dataset.revenuePage);
       if(button.dataset.kind==='packages'){packagePage+=step;render();}
-      else{offset+=step*3;void load();}
+      else{offset+=step*pageSize('revenueOrders');void load();}
     }
   });
   root.addEventListener('submit',event=>{
@@ -132,5 +138,10 @@ export function createRevenue({root, request, esc, fmt, date, isActive}) {
       event.preventDefault();query=String(new FormData(event.target).get('query')||'').trim();offset=0;void load();
     }
   });
-  return {mount,reset};
+  function resize(key,before,after){
+    if(!data||!isActive())return;
+    if(key==='revenuePackages'){packagePage=Math.floor(packagePage*before/after);render()}
+    else{offset=Math.floor(offset/after)*after;void load()}
+  }
+  return {mount,reset,resize};
 }

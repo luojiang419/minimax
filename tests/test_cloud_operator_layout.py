@@ -34,7 +34,7 @@ responses['/admin/revenue']={'as_of':'2026-10-20T00:00:00Z','totals':{'recharge_
 for offset in (0,4,8):
     responses[f'/admin/users?q=&offset={offset}&limit=4']={'items':users[offset:offset+4],'total':len(users)}
 for user in users:
-    responses[f'/admin/users/{user["id"]}/wallet-entries']=[{'kind':'gift','available_delta':101,'reserved_delta':0,'created_at':'2026-09-25T12:00:00Z','reason':'活动奖励：注册用户首批体验积分赠送','operator_name':'jiang'} for _ in range(10)]
+    responses[f'/admin/users/{user["id"]}/wallet-entries']=[{'kind':'gift','available_delta':101,'reserved_delta':0,'created_at':'2026-09-25T12:00:00Z','reason':'活动奖励：注册用户首批体验积分赠送','operator_name':'jiang'} for _ in range(60)]
 for ticket in tickets:
     responses[f'/support/tickets/{ticket["id"]}/messages']=messages
 
@@ -69,6 +69,12 @@ def main():
                 context.add_init_script(f'''window.__TAURI__={{core:{{invoke:async(name,args={{}})=>{{
                   if(name==='operator_get_close_behavior')return 'tray';
                   if(name==='operator_load_session')return {{base_url:'https://115.231.35.105:8443',refresh_token:'saved'}};
+                  if(name==='operator_http'&&args.path.startsWith('/admin/users?')){{
+                    const params=new URLSearchParams(args.path.split('?')[1]);
+                    const offset=Number(params.get('offset')||0),limit=Number(params.get('limit')||4);
+                    const rows={json.dumps(users,ensure_ascii=False)};
+                    return {{status:200,body:{{items:rows.slice(offset,offset+limit),total:rows.length}}}};
+                  }}
                   if(name==='operator_http')return {{status:200,body:({payload})[args.path]||({payload})[args.path.split('?')[0]]||{{}}}};
                   return null;
                 }}}}}};''')
@@ -86,7 +92,9 @@ def main():
                     if name=='users':
                         page.locator('[data-gift-user]').first.wait_for()
                         assert page.locator('thead th').all_text_contents()==['用户 / 邮箱','注册时间','可用积分','预占积分','生成数量','状态','操作']
-                        assert page.locator('[data-generated-count]').all_text_contents()==['0','1,234','2,468','3,702']
+                        first_count=page.locator('[data-generated-count]').count()
+                        assert first_count>4
+                        assert page.locator('[data-generated-count]').all_text_contents()==[f'{i*1234:,}' for i in range(first_count)]
                         assert page.locator('th').filter(has_text='生成数量').evaluate('el=>el.scrollWidth<=el.clientWidth')
                         assert all(cell.evaluate('el=>el.scrollWidth<=el.clientWidth') for cell in page.locator('[data-generated-count]').all())
                         (ROOT/'outputs/user-video-count-199').mkdir(parents=True,exist_ok=True)
@@ -102,7 +110,8 @@ def main():
                         pager.click()
                         page.wait_for_function("document.querySelector('.pager')?.textContent.includes('第 2 /')")
                     if name=='users':
-                        assert page.locator('[data-generated-count]').all_text_contents()==['4,936','6,170','7,404','8,638']
+                        assert page.locator('[data-generated-count]').all_text_contents()==[f'{i*1234:,}' for i in range(first_count,len(users))]
+                        current_name=page.locator('tbody tr strong').first.inner_text()
                         page.locator('[data-manual-recharge-user]').first.click()
                         page.get_by_role('heading',name='人工充值入账').wait_for()
                         assert page.locator('#modalRoot .modal').evaluate('el=>el.scrollHeight<=el.clientHeight+1'),(width,height,'manual clipped')
@@ -113,15 +122,15 @@ def main():
                         page.screenshot(path=str(ROOT/f'.tmp/operator-users-gift-{width}.png'))
                         page.locator('[data-close]').first.click()
                         page.locator('[data-user-history]').first.click()
-                        page.get_by_role('heading',name='用户4 · 积分流水').wait_for()
+                        page.get_by_role('heading',name=current_name+' · 积分流水').wait_for()
                         assert page.locator('#modalRoot .modal').evaluate('el => el.scrollHeight <= el.clientHeight + 1')
                         page.locator('#modalRoot [data-list-page="userHistory"][data-step="1"]').click()
                         assert '第 2 /' in page.locator('#modalRoot .pager').inner_text()
                         page.locator('[data-close]').first.click()
                     if name=='support':
-                        assert page.locator('#messagePager [data-list-page="messages"][data-step="-1"]').count()==1
-                        page.locator('#messagePager [data-list-page="messages"][data-step="-1"]').click()
-                        page.get_by_text('客服消息 6',exact=False).wait_for()
+                        assert page.locator('#chatBody .bubble').count()==len(messages)
+                        assert page.locator('#messagePager').count()==0
+                        assert page.locator('#chatBody').evaluate('el=>el.scrollHeight>el.clientHeight')
                 assert not errors,errors
                 if (width,height)==(1220,800):
                     page.locator('#dock [data-page="revenue"]').click()

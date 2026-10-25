@@ -1,6 +1,6 @@
 // 桌面与同源 Web 管理端共用的账号操作、任务审核及播放器。
-export function createUserTools({root,request,esc,date,toast,getUsers,reload}){
-  let owner=null,items=[],total=0,index=0,revision=0,video=null,scale=1,endPan=null,pan={x:0,y:0};
+export function createUserTools({root,request,esc,date,toast,getUsers,reload,pageSize}){
+  let owner=null,items=[],total=0,index=0,revision=0,listRevision=0,video=null,scale=1,endPan=null,pan={x:0,y:0};
   const time=value=>`${Math.floor((value||0)/60).toString().padStart(2,'0')}:${Math.floor((value||0)%60).toString().padStart(2,'0')}`;
   const labels={queued:'排队中',submitting:'提交中',running:'生成中',succeeded:'已完成',failed:'失败',cancelled:'已取消',cancel_requested:'取消中',needs_review:'待人工核对'};
   function actions(user){
@@ -10,7 +10,7 @@ export function createUserTools({root,request,esc,date,toast,getUsers,reload}){
   }
   root.addEventListener('click',event=>{if(event.target.classList.contains('modal-backdrop')&&root.querySelector('[data-user-tool-panel]'))close()});
   function stopVideo(){endPan?.();if(video){video.pause();video.removeAttribute('src');video.load();video=null}scale=1;pan={x:0,y:0}}
-  function close(){revision++;stopVideo();if(root.querySelector('[data-user-tool-panel]'))root.innerHTML='';owner=null;items=[]}
+  function close(){revision++;listRevision++;stopVideo();if(root.querySelector('[data-user-tool-panel]'))root.innerHTML='';owner=null;items=[]}
   function shell(title,body,className=''){
     stopVideo();root.innerHTML=`<div class="modal-backdrop"><section class="modal user-tool-panel ${className}" role="dialog" aria-modal="true" data-user-tool-panel><div class="modal-head"><div><h2>${esc(title)}</h2><p class="subtext section-gap">${esc(owner.name)} · ${esc(owner.email)}</p></div><button class="icon-btn" data-user-tool-close aria-label="关闭用户管理">×</button></div>${body}</section></div>`;
   }
@@ -35,15 +35,22 @@ export function createUserTools({root,request,esc,date,toast,getUsers,reload}){
     }catch(error){if(current===revision&&form.isConnected){button.disabled=false;form.querySelector('#userToolError').textContent=error.message}}
   }
   async function showTasks(){
-    const current=++revision,member=owner;
-    shell('用户生成视频',`<div class="review-layout"><aside class="review-tasks"><div class="panel-head"><h3>生成任务</h3><button class="btn small" data-review-refresh>刷新</button></div><div id="reviewTaskRows" role="status">正在加载…</div><div id="reviewTaskPager"></div></aside><section class="review-player"><div id="reviewPlayerInfo" class="subtext">选择已完成的任务开始播放，可检查该用户生成的内容。</div><div class="review-stage" id="reviewStage"><span class="empty">尚未选择视频</span></div><div id="reviewControls"></div><p id="reviewPlaybackError" class="subtext" role="status"></p></section></div>`,'user-video-review');
+    revision++;
+    shell('用户生成视频',`<div class="review-layout"><aside class="review-tasks"><div class="panel-head"><h3>生成任务</h3><button class="btn small" data-review-refresh>刷新</button></div><div id="reviewTaskRows" role="status" data-fit-list="reviewTasks" data-fit-max="50" data-fit-row-height="116">正在加载…</div><div id="reviewTaskPager"></div></aside><section class="review-player"><div id="reviewPlayerInfo" class="subtext">选择已完成的任务开始播放，可检查该用户生成的内容。</div><div class="review-stage" id="reviewStage"><span class="empty">尚未选择视频</span></div><div id="reviewControls"></div><p id="reviewPlaybackError" class="subtext" role="status"></p></section></div>`,'user-video-review');
+    return loadTaskRows();
+  }
+  async function loadTaskRows(){
+    const current=++listRevision,member=owner,limit=pageSize('reviewTasks');
+    if(!member||!root.querySelector('.user-video-review'))return;
     try{
-      const result=await request(`/admin/users/${encodeURIComponent(member.id)}/jobs?offset=${index*4}&limit=4`);
-      if(current!==revision||!root.querySelector('.user-video-review'))return;
+      const result=await request(`/admin/users/${encodeURIComponent(member.id)}/jobs?offset=${index*limit}&limit=${limit}`);
+      if(current!==listRevision||owner?.id!==member.id||!root.querySelector('.user-video-review'))return;
+      const last=Math.max(0,Math.ceil(result.total/limit)-1);
+      if(index>last){index=last;return loadTaskRows()}
       items=result.items;total=result.total;
       root.querySelector('#reviewTaskRows').innerHTML=items.map(job=>`<article class="review-task"><strong>${esc(labels[job.status]||job.status)} · ${esc(job.resolution)} · ${job.duration} 秒</strong><small>${date(job.created_at)}</small><small title="${esc(job.id)}">${esc(job.id)}</small><small>${job.charged_points??job.quoted_points} 积分${job.error?' · '+esc(job.error):''}</small><button class="btn small ${job.status==='succeeded'?'primary':''}" data-review-play="${esc(job.id)}" ${job.status==='succeeded'?'':'disabled'}>${job.status==='succeeded'?'播放视频':'暂无视频'}</button></article>`).join('')||'<div class="empty">该用户暂无生成任务</div>';
-      root.querySelector('#reviewTaskPager').innerHTML=`<div class="pager"><span>第 ${index+1} / ${Math.max(1,Math.ceil(total/4))} 页 · ${total} 条</span><button class="btn small" data-review-page="-1" ${index===0?'disabled':''}>上一页</button><button class="btn small" data-review-page="1" ${(index+1)*4>=total?'disabled':''}>下一页</button></div>`;
-    }catch(error){if(current===revision&&root.querySelector('#reviewTaskRows'))root.querySelector('#reviewTaskRows').textContent=error.message}
+      root.querySelector('#reviewTaskPager').innerHTML=`<div class="pager"><span>第 ${index+1} / ${Math.max(1,Math.ceil(total/limit))} 页 · ${total} 条</span><button class="btn small" data-review-page="-1" ${index===0?'disabled':''}>上一页</button><button class="btn small" data-review-page="1" ${(index+1)*limit>=total?'disabled':''}>下一页</button></div>`;
+    }catch(error){if(current===listRevision&&root.querySelector('#reviewTaskRows'))root.querySelector('#reviewTaskRows').textContent=error.message}
   }
   function mediaView(){if(video)video.style.transform=`translate(${pan.x}px,${pan.y}px) scale(${scale})`}
   function updateControls(){
@@ -118,5 +125,5 @@ export function createUserTools({root,request,esc,date,toast,getUsers,reload}){
     if(event.key.toLowerCase()==='m'){video.muted=!video.muted;updateControls()}
     if(event.key.toLowerCase()==='f')fullscreen().catch(error=>toast(error.message));
   });
-  return {actions,close};
+  return {resize(before,after){if(!owner||!root.querySelector('.user-video-review'))return;index=Math.floor(index*before/after);return loadTaskRows()},actions,close};
 }

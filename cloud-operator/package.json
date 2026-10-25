@@ -1,1 +1,1 @@
-{"name":"minimax-cloud-operator","version":"0.1.5","private":true,"type":"module","scripts":{"dev":"tauri dev","build":"tauri build"},"devDependencies":{"@tauri-apps/cli":"^2.9.0"}}
+{"name":"minimax-cloud-operator","version":"0.1.7","private":true,"type":"module","scripts":{"dev":"tauri dev","build":"tauri build"},"devDependencies":{"@tauri-apps/cli":"^2.9.0"}}

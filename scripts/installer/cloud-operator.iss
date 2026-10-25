@@ -5,7 +5,7 @@
   #define OutputPath "..\..\release\cloud-operator-setup"
 #endif
 #ifndef SetupVersion
-  #define SetupVersion "0.1.4"
+  #define SetupVersion "0.1.7"
 #endif
 
 [Setup]
@@ -43,5 +43,24 @@ Name: "{autodesktop}\MiniMax Studio 运营客服端"; Filename: "{app}\minimax-c
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项："
 
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MiniMaxStudioCloudOperator"; ValueData: """{app}\minimax-cloud-operator.exe"" --autostart"; Flags: uninsdeletevalue; Check: HasOperatorAutostart
+
 [Run]
 Filename: "{app}\minimax-cloud-operator.exe"; Description: "启动运营客服端"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function HasOperatorAutostart: Boolean;
+begin
+  Result := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MiniMaxStudioCloudOperator');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  StartupCommand: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MiniMaxStudioCloudOperator', StartupCommand) then
+      if CompareText(StartupCommand, ExpandConstant('"{app}\minimax-cloud-operator.exe" --autostart')) = 0 then
+        RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MiniMaxStudioCloudOperator');
+end;

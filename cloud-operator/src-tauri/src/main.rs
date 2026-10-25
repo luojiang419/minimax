@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod session;
+mod autostart;
+mod updater;
+mod update_helper;
 
 use tauri::{Manager, menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
 use std::collections::HashMap;
@@ -35,8 +38,11 @@ async fn operator_http(
 }
 
 fn main() {
+    if let Some(code) = update_helper::run_from_args() { std::process::exit(code); }
+    let autostart = std::env::args().any(|arg| arg == "--autostart");
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if args.iter().any(|arg| arg == "--autostart") { return; }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.unminimize();
@@ -45,11 +51,15 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![operator_notify, operator_http,
             session::operator_save_session, session::operator_load_session, session::operator_clear_session,
-            session::operator_get_close_behavior, session::operator_set_close_behavior])
-        .setup(|app| {
+            session::operator_get_close_behavior, session::operator_set_close_behavior,
+            autostart::operator_set_autostart, updater::operator_get_maintenance_settings,
+            updater::operator_set_auto_check, updater::operator_check_update,
+            updater::operator_prepare_update, updater::operator_install_update])
+        .setup(move |app| {
             let icon = app.default_window_icon().expect("operator icon missing").clone();
             if let Some(window) = app.get_webview_window("main") {
                 window.set_icon(icon.clone())?;
+                if !autostart { window.show()?; }
             }
             let show = MenuItem::with_id(app, "show", "打开客服端", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;

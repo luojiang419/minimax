@@ -33,11 +33,25 @@ Web 管理与桌面共用前端源，入口为生产服务 `/admin/`；本机开
 在仓库根目录构建 Windows 程序和 Inno Setup 安装包：
 
 ```powershell
-python scripts/sync_cloud_operator_web.py
-cargo build --release --manifest-path cloud-operator/src-tauri/Cargo.toml
-ISCC.exe scripts\installer\cloud-operator.iss
+.\scripts\installer\build_cloud_operator.ps1 -OutputPath release/cloud-operator-0.1.7
+.\scripts\installer\publish_cloud_operator.ps1 -OutputPath release/cloud-operator-0.1.7
 ```
 
-没有真实收款流水时不要点击“确认到账”。
+核实真实收款后再点击“确认到账”。
 
 当前桌面版本直接固定连接新服务器，不读取旧服务器偏好来决定生产地址；安装更新保留 Windows DPAPI 加密登录令牌。旧版本仍可通过原地址兼容代理使用同一新数据库。
+
+
+## 开机自启与软件更新
+
+自 0.1.6 起，Windows 管理端“设置”支持当前用户开机自启，默认关闭。启用后登录 Windows 时以 `--autostart` 驻留托盘；普通打开或更新重启会显示窗口。勾选登录页“记住并自动登录”才能同时恢复账号。安装升级保留启动项与原设置，卸载清理本安装目录对应的启动项。
+
+管理端固定使用[魔塔稳定版更新源](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/cloud-operator/latest.json)，与工作台发布通道独立。默认启动时和每 30 分钟检查；登录前也能从标题栏检查或看到新版提醒。设置中可关闭自动检查，手动检查继续可用。新版本提供发布说明，用户点击下载后校验大小、MZ 与 SHA-256，再点击“安装更新并重启”。不会在后台强制安装或替换版本。
+
+独立更新器在旧进程退出后以当前用户权限安装到原目录并重启；安装失败记录日志并恢复启动，登录与关闭行为等数据保存在原用户目录。安装时锁定用户选择的版本，不随 latest 变化切换到另一安装包；检查、下载和安装互斥。仅复用校验通过的缓存，损坏缓存重新下载，失败不覆盖原缓存。
+
+**0.1.5 及更早版本需先手动安装一次 0.1.7**，之后即可在软件内接收更新。浏览器管理页随服务器发布，不提供 Windows 启动项或安装按钮。
+
+后续发布按语义版本递增，并同步 package、Cargo 与 Tauri 版本；标准构建生成安装包、专用 latest 清单和 `operator-build-receipt.json`。发布脚本检查构建凭据与源文件哈希，先上传并匿名完整下载校验安装包，再更新 latest。已发布版本包不覆盖；配置和登录凭据不加入更新包。
+
+验证入口：`cargo test --manifest-path cloud-operator/src-tauri/Cargo.toml`、`python tests/test_cloud_operator_maintenance_browser.py`；原生独立更新器检查见 `tests/test_cloud_operator_native.py`，该检查要求用其指定的隔离应用标识构建 Debug 副本，不能直接使用正式安装程序。

@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 import zipfile
 from pathlib import Path
 
@@ -86,6 +87,27 @@ def test_verifier_rejects_missing_or_partial_models(tmp_path):
     (tmp_path / 'models/a.bin').write_bytes(b'1')
     with pytest.raises(RuntimeError, match='资源缺失'):
         verifier.check_files(tmp_path, manifest)
+
+
+def test_existing_probe_repairs_only_failed_component(tmp_path, monkeypatch):
+    def import_module(name):
+        if name == 'numpy':
+            raise ImportError('broken numpy')
+        return object()
+    monkeypatch.setattr(verifier.importlib, 'import_module', import_module)
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(__version__='2.11.0+cu128', cuda=SimpleNamespace(is_available=lambda: False)))
+    result = verifier.probe_existing(tmp_path, {'dependency_version': 'fixture', 'profile': 'h3', 'environment': {'torch': '2.11.0+cu128'}})
+    assert result['repair_prefixes']
+    assert all('/numpy' in path for path in result['repair_prefixes'])
+    assert result['hardware_error']
+
+
+def test_driver_problem_does_not_trigger_runtime_reinstall(tmp_path, monkeypatch):
+    monkeypatch.setattr(verifier.importlib, 'import_module', lambda name: object())
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(__version__='2.11.0+cu128', cuda=SimpleNamespace(is_available=lambda: False)))
+    result = verifier.probe_existing(tmp_path, {'dependency_version': 'fixture', 'profile': 'h3', 'environment': {'torch': '2.11.0+cu128'}})
+    assert result['repair_prefixes'] == []
+    assert result['hardware_error']
 
 
 def test_media_layout_supports_cross_volume_offsets(tmp_path):

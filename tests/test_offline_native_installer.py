@@ -37,6 +37,9 @@ if(args.Length>1){string d=Path.Combine(args[args.Length-1],"outputs/offline-res
     files = [dict(source=str(model), path='models/' + name, size=4, model=True, sha256=b.digest(model))
              for name in ('keep.bin', 'new.bin', 'partial.bin')]
     files.append(dict(source=str(python), path='runtime/python/python.exe', size=python.stat().st_size, model=False, sha256=b.digest(python)))
+    runtime_text = source / 'runtime-license.txt'
+    runtime_text.write_bytes(b'RUNTIME COMPLETE')
+    files.append(dict(source=str(runtime_text), path='runtime/ffmpeg/license.txt', size=runtime_text.stat().st_size, model=False, sha256=b.digest(runtime_text)))
     manifest = dict(schema=1, application_version='0.4.155', profile='complete', dependency_version='fixture',
                     files=[{k: v for k, v in f.items() if k != 'source'} for f in files])
     original_writer = b.MediaWriter
@@ -239,3 +242,68 @@ def test_complete_refuses_unrelated_nonempty_directory(native, complete, tmp_pat
                             capture_output=True, timeout=20)
     assert result.returncode != 0
     assert list(root.iterdir()) == [root / 'important.txt']
+
+
+def test_smart_repair_changes_only_missing_or_bad_files(native, complete, tmp_path):
+    root = tmp_path / 'smart'
+    command = [str(native['harness']), 'maintain', str(root), str(complete), str(native['output'])]
+    installed = subprocess.run(command, capture_output=True, timeout=90)
+    assert installed.returncode == 0, installed.stderr
+    kept = [root / p for p in ('MiniMax-H3-Workbench.exe', 'runtime/python/python.exe', 'models/new.bin')]
+    before = {str(p): p.stat().st_mtime_ns for p in kept}
+    (root / 'runtime/ffmpeg/license.txt').unlink()
+    (root / 'web/index.html').unlink()
+    server = root / 'app/server.py'
+    server.write_bytes(b'X' * server.stat().st_size)
+    # Existing installations from other installers do not have our markers.
+    (root / 'outputs/offline-resources/runtime-ready.json').unlink()
+    (root / 'outputs/offline-resources/application-ready.json').unlink()
+    checked = subprocess.run([str(native['harness']), 'inspect', str(root), str(complete), str(native['output'])], capture_output=True, timeout=90)
+    assert checked.returncode == 0, checked.stderr
+    plan = json.loads(checked.stdout.splitlines()[-1].decode('utf-8', errors='replace'))
+    assert [f['path'] for f in plan['runtimeFiles']] == ['runtime/ffmpeg/license.txt']
+    assert {f['path'] for f in plan['applicationFiles']} == {'app/server.py', 'web/index.html'}
+    assert plan['models'] == []
+    repaired = subprocess.run(command, capture_output=True, timeout=90)
+    assert repaired.returncode == 0, repaired.stderr
+    assert (root / 'runtime/ffmpeg/license.txt').read_bytes() == b'RUNTIME COMPLETE'
+    assert server.read_bytes() == b'# full snapshot'
+    assert {str(p): p.stat().st_mtime_ns for p in kept} == before
+    machine = b.read(root / 'outputs/launcher/cache/machine.json')
+    assert machine['cpu'] and machine['memory_gib'] > 0 and machine['gpus']
+
+
+def test_ready_install_without_markers_does_not_close_or_need_media(native, complete, tmp_path):
+    root = tmp_path / 'ready'
+    command = [str(native['harness']), 'maintain', str(root), str(complete), str(native['output'])]
+    installed = subprocess.run(command, capture_output=True, timeout=90)
+    assert installed.returncode == 0, installed.stderr
+    for name in ('runtime-ready.json', 'application-ready.json'):
+        (root / 'outputs/offline-resources' / name).unlink()
+    paths = [root / 'runtime/python/python.exe', root / 'MiniMax-H3-Workbench.exe']
+    before = [p.stat().st_mtime_ns for p in paths]
+    media = []
+    for p in native['output'].glob('*.bin'):
+        renamed = p.with_suffix('.unavailable')
+        p.rename(renamed)
+        media.append((p, renamed))
+    process = subprocess.Popen([str(root / 'MiniMax-H3-Workbench.exe')], creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        checked = subprocess.run(command, capture_output=True, timeout=90)
+        assert checked.returncode == 0, checked.stderr
+        assert process.poll() is None
+        assert [p.stat().st_mtime_ns for p in paths] == before
+    finally:
+        for p, renamed in media:
+            renamed.rename(p)
+        process.terminate()
+        process.wait(timeout=5)
+
+
+def test_existing_install_automatically_inspects_when_form_opens(native, complete, tmp_path):
+    root = tmp_path / 'auto-detect'
+    installed = subprocess.run([str(native['harness']), 'maintain', str(root), str(complete), str(native['output'])], capture_output=True, timeout=90)
+    assert installed.returncode == 0, installed.stderr
+    result = subprocess.run([str(native['harness']), 'auto-inspect', str(root), str(complete), str(native['output'])], capture_output=True, timeout=60)
+    assert result.returncode == 0, result.stderr.decode(errors='replace')
+    assert (root / 'outputs/launcher/cache/machine.json').is_file()

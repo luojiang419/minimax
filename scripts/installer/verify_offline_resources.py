@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import importlib
+import io
 import json
 import os
 import socket
@@ -33,7 +34,7 @@ def check_files(root: Path, manifest: dict):
         if not path.is_file() or path.stat().st_size != item['size']:
             raise RuntimeError('资源缺失或大小不完整：' + item['path'])
     # Only hash the small managed compatibility trees; models and base runtime
-    # were checked while building and protected by Inno payload checksums.
+    # were verified in the installer's write loop before atomic replacement.
     for name in ('h3-dependencies.json', 'qwen21-dependencies.json'):
         dependency = json.loads((root / 'scripts' / name).read_text(encoding='utf-8'))
         if 'h3-turing-fp32-fallback' not in dependency['features']:
@@ -89,8 +90,67 @@ def check_environment(root: Path, manifest: dict):
     return {'torch': torch.__version__, 'cuda': torch.version.cuda, 'architectures': architectures, 'devices': devices}
 
 
+def probe_existing(root: Path, spec: dict) -> dict:
+    """只检测现有环境，返回需要修复的组件前缀；不改安装状态。"""
+    overlay = root / 'outputs/runtime/h3-python' / spec['dependency_version']
+    sys.path.insert(0, str(overlay))
+    modules = ['fastapi', 'uvicorn', 'numpy', 'PIL', 'cv2', 'safetensors', 'torch', 'torchvision',
+               'torchaudio', 'transformers', 'sentencepiece', 'triton', 'sageattention', 'aiohttp',
+               'requests', 'einops', 'gguf', 'comfy_kitchen', 'comfy_aimdo']
+    if spec.get('profile') == 'complete':
+        modules += ['hydra', 'iopath', 'spandrel', 'easydict', 'sam2.build_sam']
+    aliases = {'PIL': ['PIL', 'pillow'], 'cv2': ['cv2', 'opencv'], 'hydra': ['hydra', 'hydra_core'],
+               'torch': ['torch', 'torchgen', 'functorch', 'torchaudio', 'torchvision', 'triton', 'sageattention']}
+    prefixes, errors = set(), {}
+    bases = ['runtime/python/Lib/site-packages/', f'outputs/runtime/h3-python/{spec["dependency_version"]}/']
+    launcher = root / 'scripts/launcher-dependencies.json'
+    if launcher.is_file():
+        try:
+            version = json.loads(launcher.read_text(encoding='utf-8'))['version']
+            bases.append(f'outputs/runtime/launcher-python/{version}/')
+        except (ValueError, KeyError):
+            pass
+    def broken(name, error):
+        errors[name] = str(error)
+        for base in bases:
+            for package in aliases.get(name, [name.split('.')[0]]):
+                prefixes.add(base + package)
+    if sys.version_info[:2] != (3, 12):
+        prefixes.add('runtime/python/')
+    for name in modules:
+        try:
+            importlib.import_module(name)
+        except Exception as error:
+            broken(name, error)
+    hardware_error = ''
+    torch = sys.modules.get('torch')
+    if torch is not None and 'torch' not in errors:
+        expected = spec.get('environment', {})
+        if expected.get('torch') and torch.__version__ != expected['torch']:
+            broken('torch', f'运行时版本不匹配：{torch.__version__} / {expected["torch"]}')
+        elif not torch.cuda.is_available():
+            hardware_error = '没有可用 CUDA 设备，请检查 NVIDIA 显卡和驱动。'
+        else:
+            try:
+                if torch.ones(16, device='cuda').sum().item() != 16:
+                    raise RuntimeError('CUDA 小运算结果异常')
+            except Exception as error:
+                hardware_error = str(error)
+    return {'repair_prefixes': sorted(prefixes), 'module_errors': errors, 'hardware_error': hardware_error}
+
+
 def main() -> int:
     root = Path(sys.argv[1]).resolve()
+    if len(sys.argv) > 2 and sys.argv[2] == '--probe':
+        socket.create_connection = no_network
+        socket.socket.connect = no_network
+        os.environ['HF_HUB_OFFLINE'] = '1'
+        os.environ['TRANSFORMERS_OFFLINE'] = '1'
+        spec = json.loads(Path(sys.argv[3]).read_text(encoding='utf-8'))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            result = probe_existing(root, spec)
+        Path(sys.argv[4]).write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+        return 0
     runtime = root / 'outputs/offline-resources'
     ready = runtime / 'ready.json'
     ready.unlink(missing_ok=True)

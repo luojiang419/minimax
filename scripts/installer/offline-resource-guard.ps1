@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('Detect', 'Prepare')][string]$Action = 'Detect',
+    [ValidateSet('Detect', 'Prepare', 'Machine')][string]$Action = 'Detect',
     [string]$Root,
     [string]$Adjacent,
     [string]$ResultFile,
@@ -131,6 +131,30 @@ function Stop-TargetWorkbench([string]$InstallRoot) {
 }
 
 try {
+    if ($Action -eq 'Machine') {
+        $system = Get-CimInstance Win32_ComputerSystem
+        $processor = Get-CimInstance Win32_Processor | Select-Object -First 1
+        $operatingSystem = Get-CimInstance Win32_OperatingSystem
+        $gpus = @()
+        $smi = Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
+        if ($smi) {
+            $rows = @(& $smi.Source --query-gpu=name,memory.total,compute_cap,driver_version --format=csv,noheader,nounits 2>$null)
+            if ($LASTEXITCODE -eq 0) {
+                foreach ($row in $rows) {
+                    $columns = $row -split ','
+                    if ($columns.Count -ge 4) { $gpus += [pscustomobject]@{ name=$columns[0].Trim(); vram_mib=$columns[1].Trim(); compute_cap=$columns[2].Trim(); driver=$columns[3].Trim() } }
+                }
+            }
+        }
+        if (-not $gpus.Count) {
+            $gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomobject]@{ name=$_.Name; vram_mib='unknown'; compute_cap='unknown'; driver=$_.DriverVersion } })
+        }
+        $gpuText = ($gpus | ForEach-Object { "$($_.name) / $($_.vram_mib) MiB / SM $($_.compute_cap)" }) -join '; '
+        $memoryGiB = [Math]::Round($system.TotalPhysicalMemory / 1GB, 1)
+        $data = @{ cpu=$processor.Name; memory_gib=$memoryGiB; os=$operatingSystem.Caption; gpus=@($gpus); summary="GPU: $gpuText; RAM: $memoryGiB GiB; CPU: $($processor.Name)" }
+        [IO.File]::WriteAllText($ResultFile, ($data | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        exit 0
+    }
     if ($Action -eq 'Detect') {
         $roots = @(Get-DetectedRoots)
         if ($ResultFile) {

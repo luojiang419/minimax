@@ -52,7 +52,7 @@ namespace MiniMaxBootstrap {
             if(d<=0) {path.AddRectangle(rect);return path;}
             path.AddArc(rect.X,rect.Y,d,d,180,90);path.AddArc(rect.Right-d,rect.Y,d,d,270,90);path.AddArc(rect.Right-d,rect.Bottom-d,d,d,0,90);path.AddArc(rect.X,rect.Bottom-d,d,d,90,90);path.CloseFigure();return path;
         }
-        public LauncherForm(Manifest value,bool launch) {
+        public LauncherForm(Manifest value,bool launch,bool automaticInspection=true) {
             manifest=value;autoStart=launch;
             Text="MiniMax H3 · 安装与修复";ClientSize=new Size(760,860);FormBorderStyle=FormBorderStyle.None;
 #if OFFLINE_RESOURCES
@@ -94,7 +94,11 @@ namespace MiniMaxBootstrap {
                 if(view=="celebrating") {if(!ArtworkPreviewSeconds.HasValue && celebrationClock.Elapsed.TotalSeconds>=12)SetView("ready");Invalidate();}
                 else {Invalidate(new Rectangle(445,86,285,184));if(running)Invalidate(new Rectangle(42,578,676,138));}
             };
-            Shown+=(s,e)=> {directory.DeselectAll();run.Focus();clock.Start();SyncAnimation();if(autoStart)Begin(true,false);};
+            Shown+=(s,e)=> {directory.DeselectAll();run.Focus();clock.Start();SyncAnimation();if(autoStart)Begin(true,false);
+#if OFFLINE_RESOURCES
+                else if(automaticInspection && File.Exists(Path.Combine(directory.Text,"MiniMax-H3-Workbench.exe")))Begin(false,true);
+#endif
+            };
             Resize+=(s,e)=>SyncAnimation();
             FormClosing+=(s,e)=> {if(running) {e.Cancel=true;Append("请先暂停，等待当前安装阶段结束后关闭。");}};
             ApplyTheme(true);LoadFeatures();
@@ -188,6 +192,7 @@ namespace MiniMaxBootstrap {
             if(value=="repair-needed")run.Text="开始离线补齐 →";
             if(manifest.applicationArchive!=null && value=="idle"){statusTitle="完整工作台，一次准备好。";statusDetail="应用、运行时与全部模型均来自本地分卷，无需联网下载。";run.Text="完整离线安装 →";}
             if(manifest.applicationArchive!=null && (value=="repair-needed" || (value=="ready" && completedRoot==null)))run.Text="完整离线安装 →";
+            if(File.Exists(Path.Combine(directory.Text,"MiniMax-H3-Workbench.exe")) && (value=="idle" || value=="repair-needed"))run.Text="自动补齐缺项 →";
 #endif
             SyncAnimation();Invalidate();
         }
@@ -309,7 +314,7 @@ namespace MiniMaxBootstrap {
                     catch(Exception error) {Append("离线补齐已完成；桌面入口未创建，可直接运行工作台主程序。"+error.Message);}
                 }
 #endif
-                if(!inspectOnly && !launch)completedRoot=root;
+                if((!inspectOnly && !launch) || (inspectOnly && inspectionIssues==0))completedRoot=root;
                 SetView(inspectOnly?(inspectionIssues>0?"repair-needed":"ready"):"celebrating");if(launch) {running=false;Close();}
             } catch(OperationCanceledException) {SetView("paused");}
               catch(Exception error) {statusDetail=error.Message;SetView("error");}

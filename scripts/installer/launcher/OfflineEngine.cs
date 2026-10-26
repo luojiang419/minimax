@@ -18,15 +18,15 @@ using Microsoft.Win32;
 namespace MiniMaxBootstrap {
     public sealed class Asset { public string name,sha256; public long size,offset; }
     public sealed class Model { public string path,sha256,feature; public long size; public Asset[] parts; }
-    public sealed class ManagedFile { public string path,sha256; public long size; public bool model; }
+    public sealed class ManagedFile { public string path,sha256; public long size; public bool model,application; }
     public sealed class Manifest {
         public int schema; public string version,profile,application_version,dependency_version,source_commit,vc_sha256;
-        public long supplementalBytes,runtimeBytes; public Model[] models; public Model runtimeArchive;
-        public ManagedFile[] files; public Asset[] volumes;
+        public long supplementalBytes,runtimeBytes,applicationBytes; public Model[] models; public Model runtimeArchive,applicationArchive,webviewArchive;
+        public ManagedFile[] files,applicationFiles; public Asset[] volumes;
     }
     public sealed class State { public int selectionVersion; public string[] features; public bool ready; }
     public sealed class Inspection {
-        public bool runtime; public long bytes; public List<Model> models=new List<Model>(); public List<string> issues=new List<string>();
+        public bool runtime,application; public long bytes; public List<Model> models=new List<Model>(); public List<string> issues=new List<string>();
     }
     // The same seekable reader serves models and ZIP64 runtime archives spread
     // across 2 GB media files. No joined archive or second model copy is needed.
@@ -60,10 +60,12 @@ namespace MiniMaxBootstrap {
         [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool MoveFileEx(string existing,string destination,uint flags);
         public static string PackageDirectory = AppDomain.CurrentDomain.BaseDirectory;
-        public static string Safe(string root,string relative) {
-            root=Path.GetFullPath(root).TrimEnd('\\');
+        static void Relative(string relative){
             if(String.IsNullOrWhiteSpace(relative) || relative.Contains(":") || relative.Contains("\\") || relative.StartsWith("/") || relative.Split('/').Any(p=>p==".." || p=="." || p.Length==0 || p.EndsWith(".") || p.EndsWith(" ")))
                 throw new IOException("离线清单路径无效："+relative);
+        }
+        public static string Safe(string root,string relative) {
+            root=Path.GetFullPath(root).TrimEnd('\\');Relative(relative);
             string path=Path.GetFullPath(root+"\\"+relative.Replace('/',Path.DirectorySeparatorChar));
             if(!path.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase))throw new IOException("资源超出工作台目录");
             for(string current=path;current!=null;current=Path.GetDirectoryName(current))
@@ -78,12 +80,15 @@ namespace MiniMaxBootstrap {
             foreach(var part in blob.parts){Asset volume;if(!volumes.TryGetValue(part.name,out volume) || part.offset<0 || part.size<=0 || part.offset>volume.size || part.size>volume.size-part.offset)throw new IOException("资源分卷范围无效");}
         }
         public static void Validate(Manifest m) {
-            Version v;if(m==null || m.schema!=3 || !Version.TryParse(m.version,out v) || m.files==null || m.models==null || m.volumes==null)throw new IOException("离线资源清单版本无效");
+            Version v;if(m==null || (m.schema!=3 && m.schema!=4) || !Version.TryParse(m.version,out v) || m.files==null || m.models==null || m.volumes==null)throw new IOException("离线资源清单版本无效");
             var volumes=new Dictionary<string,Asset>(StringComparer.OrdinalIgnoreCase);
-            foreach(var volume in m.volumes){if(volume.name!=Path.GetFileName(volume.name) || !volume.name.EndsWith(".bin") || volume.size<=0)throw new IOException("分卷名称无效");Safe(Path.GetTempPath(),volume.name);volumes.Add(volume.name,volume);}
+            foreach(var volume in m.volumes){if(volume.name!=Path.GetFileName(volume.name) || !volume.name.EndsWith(".bin") || volume.size<=0)throw new IOException("分卷名称无效");Relative(volume.name);volumes.Add(volume.name,volume);}
             ValidateBlob(m.runtimeArchive,volumes);var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach(var file in m.files){Safe(Path.GetTempPath(),file.path);if(file.size<0 || !paths.Add(file.path))throw new IOException("重复资源路径");}
-            foreach(var model in m.models){Safe(Path.GetTempPath(),model.path);if(!AllFeatures.Contains(model.feature) || !m.files.Any(f=>f.model && f.path==model.path && f.size==model.size && f.sha256==model.sha256))throw new IOException("模型清单不一致");ValidateBlob(model,volumes);}
+            foreach(var file in m.files){Relative(file.path);if(file.size<0 || !paths.Add(file.path))throw new IOException("重复资源路径");}
+            foreach(var model in m.models){Relative(model.path);if(!AllFeatures.Contains(model.feature) || !m.files.Any(f=>f.model && f.path==model.path && f.size==model.size && f.sha256==model.sha256))throw new IOException("模型清单不一致");ValidateBlob(model,volumes);}
+            if(m.applicationArchive!=null){ValidateBlob(m.applicationArchive,volumes);if(m.applicationFiles==null || !m.applicationFiles.Any(f=>f.path=="MiniMax-H3-Workbench.exe") || !m.applicationFiles.Any(f=>f.path=="app/server.py"))throw new IOException("完整工作台快照缺失");var applicationPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var file in m.applicationFiles){Relative(file.path);if(!file.application || file.model || file.size<0 || !applicationPaths.Add(file.path))throw new IOException("应用快照无效");}}
+            if(m.webviewArchive!=null)ValidateBlob(m.webviewArchive,volumes);
+            if(m.schema==4 && (m.applicationArchive==null || m.webviewArchive==null))throw new IOException("完整离线安装包缺少应用或 WebView2");
         }
         public static Manifest Embedded(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("offline.json.gz"))using(var zip=new GZipStream(stream,CompressionMode.Decompress))using(var reader=new StreamReader(zip,Encoding.UTF8)){var value=Json.Deserialize<Manifest>(reader.ReadToEnd());Validate(value);return value;}}
         public static void Resource(string name,string path){Directory.CreateDirectory(Path.GetDirectoryName(path));using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(name))using(var output=File.Create(path)){if(input==null)throw new IOException("安装器资源缺失："+name);input.CopyTo(output);}}
@@ -92,23 +97,31 @@ namespace MiniMaxBootstrap {
         public static State ReadState(string root){if(String.IsNullOrWhiteSpace(root))return new State();try{string path=Safe(root,"outputs/offline-resources/state.json");return File.Exists(path)?Json.Deserialize<State>(File.ReadAllText(path,Encoding.UTF8)):new State();}catch{return new State();}}
         public static void Guard(string root,Manifest m){
             if(Directory.Exists(Path.Combine(root,".git")) || File.Exists(Path.Combine(root,".git")) || root.TrimEnd('\\')==Path.GetPathRoot(root).TrimEnd('\\'))throw new IOException("请选择已安装工作台的文件夹，不能使用源码仓库或磁盘根目录。");
-            if(!File.Exists(Safe(root,"MiniMax-H3-Workbench.exe")) || !File.Exists(Safe(root,"app/server.py")))throw new IOException("未找到已安装工作台，请选择包含 MiniMax-H3-Workbench.exe 的原安装文件夹。");
-            Version installed;var raw=FileVersionInfo.GetVersionInfo(Safe(root,"MiniMax-H3-Workbench.exe")).FileVersion;
-            if(Version.TryParse(raw,out installed) && new Version(installed.Major,installed.Minor,Math.Max(0,installed.Build))>new Version(m.version))throw new IOException("工作台比此资源包更新，请使用配套新版离线包。");
+            bool installed=File.Exists(Safe(root,"MiniMax-H3-Workbench.exe")) && File.Exists(Safe(root,"app/server.py"));
+            if(!installed){
+                if(m.applicationArchive==null)throw new IOException("未找到已安装工作台，请选择包含 MiniMax-H3-Workbench.exe 的原安装文件夹。");
+                string marker=Safe(root,"outputs/offline-resources/install-target.json");bool resumed=File.Exists(marker) && File.ReadAllText(marker)==m.applicationArchive.sha256;
+                if(Directory.Exists(root) && !resumed && Directory.EnumerateFileSystemEntries(root).Any(p=>Path.GetFileName(p)!="outputs" && Path.GetFileName(p)!="logs"))throw new IOException("请选择空文件夹或已有工作台，避免覆盖其他文件。");
+            }
+            Version installedVersion;var raw=File.Exists(Safe(root,"MiniMax-H3-Workbench.exe"))?FileVersionInfo.GetVersionInfo(Safe(root,"MiniMax-H3-Workbench.exe")).FileVersion:null;
+            if(Version.TryParse(raw,out installedVersion) && new Version(installedVersion.Major,installedVersion.Minor,Math.Max(0,installedVersion.Build))>new Version(m.version))throw new IOException("工作台比此资源包更新，请使用配套新版离线包。");
         }
         public static FileStream Lock(string root){string path=Safe(root,"outputs/launcher/maintenance.lock");Directory.CreateDirectory(Path.GetDirectoryName(path));try{return new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}catch(IOException){throw new IOException("另一个维护程序正在操作此工作台，请等待完成。");}}
-        static ManagedFile[] SelectedFiles(Manifest m,string[] features){var models=new HashSet<string>(m.models.Where(x=>features.Contains(x.feature)).Select(x=>x.path),StringComparer.OrdinalIgnoreCase);return m.files.Where(f=>!f.model || models.Contains(f.path)).ToArray();}
+        public static void ReserveTarget(string root,Manifest m){Guard(root,m);if(m.applicationArchive!=null){string marker=Safe(root,"outputs/offline-resources/install-target.json");Directory.CreateDirectory(Path.GetDirectoryName(marker));File.WriteAllText(marker,m.applicationArchive.sha256);}}
+        static ManagedFile[] SelectedFiles(Manifest m,string[] features){var models=new HashSet<string>(m.models.Where(x=>features.Contains(x.feature)).Select(x=>x.path),StringComparer.OrdinalIgnoreCase);var overrides=new HashSet<string>((m.applicationFiles??new ManagedFile[0]).Select(f=>f.path),StringComparer.OrdinalIgnoreCase);return m.files.Where(f=>(!f.model || models.Contains(f.path)) && !overrides.Contains(f.path)).Concat(m.applicationFiles??new ManagedFile[0]).ToArray();}
         static bool RuntimePresent(string root,Manifest m){
             string path=Safe(root,"outputs/offline-resources/runtime-ready.json");
             try{if(!File.Exists(path) || File.ReadAllText(path)!=m.runtimeArchive.sha256)return false;}catch(IOException){return false;}
-            return m.files.Where(f=>!f.model).All(f=>Present(Safe(root,f.path),f.size));
+            var overrides=new HashSet<string>((m.applicationFiles??new ManagedFile[0]).Select(f=>f.path),StringComparer.OrdinalIgnoreCase);return m.files.Where(f=>!f.model && !overrides.Contains(f.path)).All(f=>Present(Safe(root,f.path),f.size));
         }
+        static bool ApplicationPresent(string root,Manifest m){if(m.applicationArchive==null)return true;string marker=Safe(root,"outputs/offline-resources/application-ready.json");return File.Exists(marker) && File.ReadAllText(marker)==m.applicationArchive.sha256 && m.applicationFiles.All(f=>Present(Safe(root,f.path),f.size));}
         public static Inspection Inspect(string root,string cache,Manifest m,string[] features,CancellationToken token){
             Guard(root,m);var result=new Inspection();Log("正在检查现有模型，完整模型直接复用。");
             foreach(var model in m.models.Where(x=>features.Contains(x.feature))){token.ThrowIfCancellationRequested();if(!Present(Safe(root,model.path),model.size)){result.models.Add(model);result.bytes+=model.size;result.issues.Add("需补齐："+Path.GetFileName(model.path));}}
-            result.runtime=!RuntimePresent(root,m);if(result.runtime){result.bytes+=m.runtimeBytes;result.issues.Add("需补齐配套运行环境及兼容节点");}return result;
+            result.runtime=!RuntimePresent(root,m);if(result.runtime){result.bytes+=m.runtimeBytes;result.issues.Add("需补齐配套运行环境及兼容节点");}
+            result.application=!ApplicationPresent(root,m);if(result.application){result.bytes+=m.applicationBytes;result.issues.Add("需安装完整工作台 "+m.version);}return result;
         }
-        public static long RequiredSpace(string root,Manifest m,string[] features){try{string marker=Safe(root,"outputs/offline-resources/runtime-ready.json");bool reuse=File.Exists(marker) && File.ReadAllText(marker)==m.runtimeArchive.sha256;return (reuse?0:m.runtimeBytes)+512L*1024*1024+m.models.Where(x=>features.Contains(x.feature) && !Present(Safe(root,x.path),x.size)).Sum(x=>x.size);}catch{return m.runtimeBytes+m.models.Sum(x=>x.size);}}
+        public static long RequiredSpace(string root,Manifest m,string[] features){try{string marker=Safe(root,"outputs/offline-resources/runtime-ready.json");bool reuse=File.Exists(marker) && File.ReadAllText(marker)==m.runtimeArchive.sha256;return (reuse?0:m.runtimeBytes)+m.applicationBytes+512L*1024*1024+m.models.Where(x=>features.Contains(x.feature) && !Present(Safe(root,x.path),x.size)).Sum(x=>x.size);}catch{return m.runtimeBytes+m.applicationBytes+m.models.Sum(x=>x.size);}}
         static int Run(string executable,string arguments,string directory,CancellationToken token,bool cancelable=true){
             var start=new ProcessStartInfo(executable,arguments){WorkingDirectory=directory,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             using(var process=Process.Start(start)){process.OutputDataReceived+=(s,e)=>{if(e.Data!=null)Log(e.Data);};process.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)Log(e.Data);};process.BeginOutputReadLine();process.BeginErrorReadLine();
@@ -120,7 +133,7 @@ namespace MiniMaxBootstrap {
             var users=new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid,null);
             string format=new DriveInfo(Path.GetPathRoot(root)).DriveFormat;
             bool supportsAcl=format.Equals("NTFS",StringComparison.OrdinalIgnoreCase) || format.Equals("ReFS",StringComparison.OrdinalIgnoreCase);
-            foreach(string relative in new[]{"runtime","vendor/ComfyUI","vendor/clone-llama","models","outputs","scripts","logs"}){
+            foreach(string relative in new[]{"runtime","vendor/ComfyUI","vendor/clone-llama","models","outputs","scripts","logs","config","generated-images"}){
                 string path=Safe(root,relative);Directory.CreateDirectory(path);if(!supportsAcl)continue;var security=Directory.GetAccessControl(path);
                 security.AddAccessRule(new FileSystemAccessRule(users,FileSystemRights.Modify,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));Directory.SetAccessControl(path,security);
             }
@@ -128,8 +141,9 @@ namespace MiniMaxBootstrap {
         public static string Detect(){string temp=Path.Combine(Path.GetTempPath(),"MiniMaxOffline-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);try{string script=Path.Combine(temp,"guard.ps1"),result=Path.Combine(temp,"root.txt");Resource("offline-guard.ps1",script);Run(PS,"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "+Quote(script)+" -Action Detect -Adjacent "+Quote(PackageDirectory.TrimEnd('\\'))+" -ResultFile "+Quote(result),temp,CancellationToken.None);return File.Exists(result)?File.ReadAllText(result,Encoding.UTF8).Trim():"";}finally{Directory.Delete(temp,true);}}
         static void CheckMedia(Manifest m){foreach(var volume in m.volumes){if(!Present(Safe(PackageDirectory,volume.name),volume.size))throw new IOException("缺少或损坏离线分卷："+volume.name+"。请将 EXE 和全部 BIN 放在同一文件夹。");}}
         static void CopyVerified(Stream source,string destination,long size,string expected,CancellationToken token,ref long done,long total){
-            string part=destination+".offline-installing";Safe(Path.GetDirectoryName(destination),Path.GetFileName(part));Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            try{using(var output=new FileStream(part,FileMode.Create,FileAccess.Write,FileShare.None))using(var hash=SHA256.Create()){
+            // Keep the temporary name short even for long CUDA header/model names.
+            string part=Path.Combine(Path.GetDirectoryName(destination),".mmh3-"+Guid.NewGuid().ToString("N").Substring(0,12)+".tmp");Safe(Path.GetDirectoryName(destination),Path.GetFileName(part));Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            try{using(var output=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None))using(var hash=SHA256.Create()){
                 var buffer=new byte[4*1024*1024];long copied=0;int n;while((n=source.Read(buffer,0,buffer.Length))>0){token.ThrowIfCancellationRequested();if(n>size-copied)throw new IOException("离线资源长度不匹配");output.Write(buffer,0,n);hash.TransformBlock(buffer,0,n,null,0);copied+=n;done+=n;Progress(done,total);}hash.TransformFinalBlock(new byte[0],0,0);if(copied!=size || Hex(hash.Hash)!=expected)throw new IOException("离线资源校验失败："+Path.GetFileName(destination));}
                 Replace(part,destination);
             }catch{if(File.Exists(part))File.Delete(part);throw;}
@@ -143,22 +157,32 @@ namespace MiniMaxBootstrap {
             }
             string marker=Safe(root,"outputs/offline-resources/runtime-ready.json");Directory.CreateDirectory(Path.GetDirectoryName(marker));File.WriteAllText(marker,m.runtimeArchive.sha256);
         }
+        static void InstallApplication(string root,Manifest m,CancellationToken token,ref long done,long total){
+            Log("正在安装完整工作台 "+m.version+"，保留用户配置和作品。");var expected=m.applicationFiles.ToDictionary(f=>f.path,StringComparer.OrdinalIgnoreCase);
+            using(var stream=new VolumeStream(PackageDirectory,m.applicationArchive.parts))using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
+                var entries=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var entry in zip.Entries){token.ThrowIfCancellationRequested();ManagedFile file;if(!expected.TryGetValue(entry.FullName,out file) || !entries.Add(entry.FullName) || entry.Length!=file.size)throw new IOException("应用归档无效："+entry.FullName);using(var input=entry.Open())CopyVerified(input,Safe(root,file.path),file.size,file.sha256,token,ref done,total);}if(entries.Count!=expected.Count)throw new IOException("应用归档缺少文件");
+            }
+            File.WriteAllText(Safe(root,"outputs/offline-resources/application-ready.json"),m.applicationArchive.sha256);
+        }
+        static bool WebViewInstalled(){foreach(var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine})foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64})using(var registry=RegistryKey.OpenBaseKey(hive,view))using(var key=registry.OpenSubKey(@"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}")){string version=key==null?null:key.GetValue("pv") as string;if(!String.IsNullOrEmpty(version) && version!="0.0.0.0")return true;}return false;}
+        static void WebView(string cache,Manifest m,CancellationToken token){if(m.webviewArchive==null || WebViewInstalled())return;Log("正在安装离线 WebView2 桌面运行库。");string file=Path.Combine(cache,"MicrosoftEdgeWebView2RuntimeInstallerX64.exe");long done=0;using(var source=new VolumeStream(PackageDirectory,m.webviewArchive.parts))CopyVerified(source,file,m.webviewArchive.size,m.webviewArchive.sha256,token,ref done,m.webviewArchive.size);int code=Run(file,"/silent /install",cache,token,false);if((code!=0 && code!=3010) || !WebViewInstalled())throw new IOException("WebView2 离线安装未通过，退出码："+code);}
         static void Prerequisites(string cache,Manifest manifest,CancellationToken token){
             using(var registry=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64))using(var key=registry.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"))
                 if(key!=null && Convert.ToInt32(key.GetValue("Installed",0))==1 && (Convert.ToInt32(key.GetValue("Major",0))>14 || Convert.ToInt32(key.GetValue("Minor",0))>=44))return;
             string file=Path.Combine(cache,"vc_redist.x64.exe");Resource("vc_redist.exe",file);if(Hash(file,token)!=manifest.vc_sha256)throw new IOException("内置 Visual C++ 运行库校验失败");Log("正在安装离线 Microsoft Visual C++ 运行库。");int code=Run(file,"/install /quiet /norestart",cache,token,false);if(code!=0 && code!=1638 && code!=3010)throw new IOException("Visual C++ 运行库安装失败："+code);if(code==3010)Log("系统运行库建议稍后重启，将继续实际 CUDA 检查。");
         }
         public static void Maintain(string root,string cache,Manifest m,string[] features,bool launch,bool forceRuntime,CancellationToken token){
-            Validate(m);Guard(root,m);using(Lock(root)){SetThreadExecutionState(0x80000001);try{
+            Validate(m);Guard(root,m);ReserveTarget(root,m);using(Lock(root)){SetThreadExecutionState(0x80000001);try{
                 CheckMedia(m);var plan=Inspect(root,cache,m,features,token);if(forceRuntime)plan.runtime=true;
-                long total=plan.models.Sum(x=>x.size)+(plan.runtime?m.runtimeBytes:0),done=0;
+                long total=plan.models.Sum(x=>x.size)+(plan.runtime?m.runtimeBytes:0)+(plan.application?m.applicationBytes:0),done=0;
                 if(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace<total+512L*1024*1024)throw new IOException("安装盘空间不足，请查看所需空间并释放后重试。");
                 var files=SelectedFiles(m,features);foreach(var file in files){token.ThrowIfCancellationRequested();Safe(root,file.path);}
                 Directory.CreateDirectory(cache);string guard=Path.Combine(cache,"offline-guard.ps1"),manifest=Path.Combine(cache,"guard-manifest.json");Resource("offline-guard.ps1",guard);
-                WriteJson(manifest,new{schema=1,application_version=m.version,files=files.Select(f=>new{path=f.path,size=f.size,model=f.model,skip=!f.model && !plan.runtime}).ToArray()});Log("正在关闭所选工作台及其生成后端；其他目录的实例保留。");
-                if(Run(PS,"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "+Quote(guard)+" -Action Prepare -Root "+Quote(root)+" -Manifest "+Quote(manifest),root,token,false)!=0)throw new IOException("无法关闭工作台或安装位置检查失败，请查看详情及 logs/offline-resources-guard.log。");
-                token.ThrowIfCancellationRequested();WritableDirectories(root);Prerequisites(cache,m,token);
+                WriteJson(manifest,new{schema=1,application_version=m.version,files=files.Select(f=>new{path=f.path,size=f.size,model=f.model,skip=f.application?!plan.application:(!f.model && !plan.runtime)}).ToArray()});Log("正在关闭所选工作台及其生成后端；其他目录的实例保留。");
+                if(Run(PS,"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "+Quote(guard)+" -Action Prepare -Root "+Quote(root)+" -Manifest "+Quote(manifest)+(m.applicationArchive!=null?" -AllowFresh":""),root,token,false)!=0)throw new IOException("无法关闭工作台或安装位置检查失败，请查看详情及 logs/offline-resources-guard.log。");
+                token.ThrowIfCancellationRequested();WritableDirectories(root);Prerequisites(cache,m,token);WebView(cache,m,token);
                 if(plan.runtime)InstallRuntime(root,m,token,ref done,total);
+                if(plan.application)InstallApplication(root,m,token,ref done,total);
                 foreach(var model in plan.models){token.ThrowIfCancellationRequested();Log("正在补齐模型："+Path.GetFileName(model.path));using(var source=new VolumeStream(PackageDirectory,model.parts))CopyVerified(source,Safe(root,model.path),model.size,model.sha256,token,ref done,total);}
                 var active=new{schema=1,application_version=m.version,profile=m.profile,dependency_version=m.dependency_version,files=files};
                 string folder=Safe(root,"outputs/offline-resources");WriteJson(Path.Combine(folder,"manifest.json"),active);string verify=Path.Combine(folder,"verify.py");Resource("offline-verify.py",verify);

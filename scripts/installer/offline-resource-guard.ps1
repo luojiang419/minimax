@@ -4,6 +4,7 @@
     [string]$Adjacent,
     [string]$ResultFile,
     [string]$Manifest,
+    [switch]$AllowFresh,
     [int]$GraceSeconds = 5
 )
 $ErrorActionPreference = 'Stop'
@@ -138,11 +139,13 @@ try {
         } else { $roots }
         exit 0
     }
-    if (-not (Test-WorkbenchRoot $Root)) { throw '目录不是已安装工作台，或是开发源码仓库。' }
+    if ((Test-Path -LiteralPath (Join-Path $Root '.git')) -or (-not (Test-WorkbenchRoot $Root) -and -not $AllowFresh)) { throw '目录不是已安装工作台，或是开发源码仓库。' }
     $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+    if ($Root -eq [IO.Path]::GetPathRoot($Root).TrimEnd('\')) { throw '不能安装到磁盘根目录。' }
     $plan = Get-Content -LiteralPath $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($plan.schema -ne 1) { throw '不支持的离线安装清单。' }
-    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $Root 'MiniMax-H3-Workbench.exe')).FileVersion
+    $exe = Join-Path $Root 'MiniMax-H3-Workbench.exe'
+    $version = if (Test-Path -LiteralPath $exe) { [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion } else { '' }
     if ($version -match '^(\d+\.\d+\.\d+)') {
         if ([version]$Matches[1] -gt [version]$plan.application_version) { throw '工作台版本高于资源包，请使用配套新版离线包，避免依赖降级。' }
     }

@@ -56,7 +56,7 @@ namespace MiniMaxBootstrap {
             manifest=value;autoStart=launch;
             Text="MiniMax H3 · 安装与修复";ClientSize=new Size(760,860);FormBorderStyle=FormBorderStyle.None;
 #if OFFLINE_RESOURCES
-            Text="MiniMax H3 · 离线模型补齐";
+            Text=manifest.applicationArchive==null?"MiniMax H3 · 离线模型补齐":"MiniMax H3 · 完整离线安装";
 #endif
             StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;
             Font=new Font("Microsoft YaHei UI",10);BackColor=Paper;AccessibleName="MiniMax H3 安装与修复";
@@ -77,7 +77,7 @@ namespace MiniMaxBootstrap {
             close.Click+=(s,e)=>Close();minimize.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
             theme.Click+=(s,e)=>ApplyTheme(!dark);
 #if OFFLINE_RESOURCES
-            browse.Click+=(s,e)=> {using(var dialog=new FolderBrowserDialog {Description="选择已有工作台所在目录",ShowNewFolderButton=false,SelectedPath=directory.Text}) if(dialog.ShowDialog(this)==DialogResult.OK) {directory.Text=dialog.SelectedPath;LoadFeatures();SurveyDrives();}};
+            browse.Click+=(s,e)=> {using(var dialog=new FolderBrowserDialog {Description=manifest.applicationArchive==null?"选择已有工作台所在目录":"选择空文件夹或已有工作台目录",ShowNewFolderButton=manifest.applicationArchive!=null,SelectedPath=directory.Text}) if(dialog.ShowDialog(this)==DialogResult.OK) {directory.Text=dialog.SelectedPath;LoadFeatures();SurveyDrives();}};
 #else
             browse.Click+=(s,e)=> {using(var dialog=new FolderBrowserDialog {Description="选择安装或修复目录",ShowNewFolderButton=true,SelectedPath=directory.Text}) if(dialog.ShowDialog(this)==DialogResult.OK) {directory.Text=dialog.SelectedPath;LoadFeatures();SurveyDrives();}};
 #endif
@@ -102,6 +102,12 @@ namespace MiniMaxBootstrap {
             if(!File.Exists(Path.Combine(directory.Text,"MiniMax-H3-Workbench.exe"))) {
                 var candidate=DriveInfo.GetDrives().Where(d=>d.IsReady && d.DriveType==DriveType.Fixed && d.AvailableFreeSpace>=RequiredSpace()).OrderBy(d=>d.Name.StartsWith("C:")?1:0).ThenByDescending(d=>d.AvailableFreeSpace).FirstOrDefault();
                 if(candidate!=null)directory.Text=Path.Combine(candidate.RootDirectory.FullName,"MiniMax H3");
+            }
+#endif
+#if OFFLINE_RESOURCES
+            if(manifest.applicationArchive!=null && String.IsNullOrWhiteSpace(directory.Text)) {
+                var target=DriveInfo.GetDrives().Where(d=>d.IsReady && d.DriveType==DriveType.Fixed && d.AvailableFreeSpace>=RequiredSpace()).OrderBy(d=>d.Name.StartsWith("C:")?1:0).ThenByDescending(d=>d.AvailableFreeSpace).FirstOrDefault();
+                if(target!=null)directory.Text=Path.Combine(target.RootDirectory.FullName,"MiniMax H3");
             }
 #endif
             SurveyDrives();SetView("idle");
@@ -133,8 +139,8 @@ namespace MiniMaxBootstrap {
                 var data=new InstallDrive {root=drive.RootDirectory.FullName,free=drive.AvailableFreeSpace,ready=true};
                 var card=new DiskCard(data,diskIcon,dark,(data.free/1073741824.0).ToString("F1")+" GiB 可用") {Size=new Size(156,130),Margin=new Padding(0,0,12,0)};
 #if OFFLINE_RESOURCES
-                card.Enabled=true;
-                card.Click+=(s,e)=> {statusDetail="请通过“更改”选择已安装的工作台目录；安装盘需预留约 "+(RequiredSpace()/1073741824.0).ToString("F1")+" GiB。";Invalidate();};
+                card.Enabled=manifest.applicationArchive==null || data.free>=RequiredSpace();
+                card.Click+=(s,e)=> {if(manifest.applicationArchive!=null){directory.Text=Path.Combine(data.root,"MiniMax H3");LoadFeatures();SyncSelection();}else{statusDetail="请通过“更改”选择已安装的工作台目录；安装盘需预留约 "+(RequiredSpace()/1073741824.0).ToString("F1")+" GiB。";Invalidate();}};
 #else
                 card.Enabled=data.free>=RequiredSpace();
                 card.Click+=(s,e)=> {directory.Text=Path.Combine(data.root,"MiniMax H3");SyncSelection();};
@@ -180,6 +186,8 @@ namespace MiniMaxBootstrap {
             if(value=="celebrating")statusDetail="离线模型与配套环境已补齐，CUDA 小运算检查通过。";
             if(value=="error")run.Text="重试离线补齐 →";
             if(value=="repair-needed")run.Text="开始离线补齐 →";
+            if(manifest.applicationArchive!=null && value=="idle"){statusTitle="完整工作台，一次准备好。";statusDetail="应用、运行时与全部模型均来自本地分卷，无需联网下载。";run.Text="完整离线安装 →";}
+            if(manifest.applicationArchive!=null && (value=="repair-needed" || (value=="ready" && completedRoot==null)))run.Text="完整离线安装 →";
 #endif
             SyncAnimation();Invalidate();
         }
@@ -212,7 +220,7 @@ namespace MiniMaxBootstrap {
             TextAt(g,finished?"创作之旅，现在启程。":"让灵感，即刻发生。",30,Ink,42,128,430);
             string subtitle=finished?"你的完整创作环境，已经准备就绪。":"一键准备完整环境，回来就能开始创作。";
 #if OFFLINE_RESOURCES
-            subtitle=finished?"你的离线创作资源，已经准备就绪。":"为工作台，补齐全部离线资源。";
+            subtitle=finished?"你的离线创作资源，已经准备就绪。":manifest.applicationArchive!=null?"程序、运行时和全部模型，一次安装就绪。":"为工作台，补齐全部离线资源。";
 #endif
             TextAt(g,subtitle,13,Muted,45,176,400);
             artwork.Draw(g,new RectangleF(452,77,276,190),ArtworkPreviewSeconds??clock.Elapsed.TotalSeconds,dark,finished?"ready":view);
@@ -223,7 +231,7 @@ namespace MiniMaxBootstrap {
 #endif
             TextAt(g,"已有目录可直接检查与修复",11,Muted,507,406,220);
 #if OFFLINE_RESOURCES
-            TextAt(g,String.IsNullOrWhiteSpace(directory.Text)?"请选择已有工作台安装目录":"已识别的工作台安装目录",11,Muted,44,406,360);
+            TextAt(g,manifest.applicationArchive!=null?"完整工作台安装位置":String.IsNullOrWhiteSpace(directory.Text)?"请选择已有工作台安装目录":"已识别的工作台安装目录",11,Muted,44,406,360);
 #else
             TextAt(g,"安装到专用应用文件夹",11,Muted,44,406,360);
 #endif
@@ -295,6 +303,12 @@ namespace MiniMaxBootstrap {
                         finally {Engine.Log=delegate {};Engine.Progress=delegate {};}
                     }
                 });
+#if OFFLINE_RESOURCES
+                if(!inspectOnly) {
+                    try {string shortcut=Program.CreateOfflineShortcut(root);Append("已创建桌面入口："+Path.GetFileNameWithoutExtension(shortcut));}
+                    catch(Exception error) {Append("离线补齐已完成；桌面入口未创建，可直接运行工作台主程序。"+error.Message);}
+                }
+#endif
                 if(!inspectOnly && !launch)completedRoot=root;
                 SetView(inspectOnly?(inspectionIssues>0?"repair-needed":"ready"):"celebrating");if(launch) {running=false;Close();}
             } catch(OperationCanceledException) {SetView("paused");}

@@ -20,6 +20,8 @@ namespace MiniMaxBootstrap {
             }
             var manifest=Engine.Json.Deserialize<Manifest>(File.ReadAllText(args[2]));Engine.Validate(manifest);
             Engine.PackageDirectory=args.Length>3?args[3]:Path.GetDirectoryName(args[2]);
+            if(args[0]=="reserve"){Engine.ReserveTarget(args[1],manifest);return 0;}
+            if(args[0]=="shortcut"){Console.WriteLine(Program.CreateOfflineShortcut(args[1],args[4]));return 0;}
             if(args[0]=="validate")return 0;
             if(args[0]=="maintain"){Engine.Maintain(args[1],Engine.Safe(args[1],"outputs/launcher/cache"),manifest,Engine.AllFeatures,false,false,CancellationToken.None);return 0;}
             if(args[0]=="read"){

@@ -262,8 +262,8 @@ def collect_runtime(root: Path, snapshot: Path, stage: Path, payload: Payload, p
 
 class MediaWriter:
     """固定大小介质分卷；索引支持单个模型跨卷与 ZIP64 随机读取。"""
-    def __init__(self, output: Path, limit=2_000_000_000):
-        self.output, self.limit = output, limit
+    def __init__(self, output: Path, limit=2_000_000_000, prefix='MiniMax-H3-Offline-Resources'):
+        self.output, self.limit, self.prefix = output, limit, prefix
         self.stream = None
         self.volumes = []
         self.hash = None
@@ -281,7 +281,7 @@ class MediaWriter:
             while remaining:
                 if self.stream is None or self.volumes[-1]['size'] >= self.limit:
                     self.close_volume()
-                    name = f'MiniMax-H3-Offline-Resources-{len(self.volumes) + 1:03d}.bin'
+                    name = f'{self.prefix}-{len(self.volumes) + 1:03d}.bin'
                     self.stream = (self.output / name).open('xb')
                     self.hash = hashlib.sha256()
                     self.volumes.append({'name': name, 'size': 0})

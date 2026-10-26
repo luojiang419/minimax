@@ -126,7 +126,7 @@ def test_native_corrupt_media_preserves_target_model(native, tmp_path):
         assert result.returncode != 0
         assert (root / 'models/keep.bin').read_bytes() == b'OLD'
         assert not (root / 'outputs/offline-resources/state.json').exists()
-        assert not list(root.rglob('*.offline-installing'))
+        assert not list(root.rglob('.*.tmp'))
     finally:
         path.write_bytes(original)
 
@@ -136,3 +136,106 @@ def test_native_ui_themes_states_and_animation(native):
     result = subprocess.run([str(native['harness']), 'preview', str(preview)], capture_output=True, timeout=60)
     assert result.returncode == 0, result.stderr.decode(errors='replace')
     assert len(list(preview.glob('*.png'))) == 14
+
+
+def test_direct_offline_shortcuts_preserve_other_installation(native, tmp_path):
+    desktop = tmp_path / '桌面'
+    first = root_fixture(tmp_path / 'first', native)
+    second = root_fixture(tmp_path / 'second', native)
+    def create(root):
+        result = subprocess.run([str(native['harness']), 'shortcut', str(root), str(native['manifest']),
+                                 str(native['output']), str(desktop)], capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr.decode(errors='replace')
+    create(first)
+    original = next(desktop.glob('*.lnk'))
+    original_bytes = original.read_bytes()
+    create(second)
+    assert len(list(desktop.glob('*.lnk'))) == 2
+    assert original.read_bytes() == original_bytes
+    create(first)
+    assert len(list(desktop.glob('*.lnk'))) == 2
+
+
+def test_native_long_filename_uses_short_atomic_temporary(native):
+    import uuid
+    base = ROOT / '.tmp' / ('offline-long-' + uuid.uuid4().hex[:8])
+    # An ordinary destination below 260 characters must not fail solely because
+    # an installer appends a long suffix to the file name.
+    root = base / ('r' * max(1, 58-len(str(base))-1))
+    root_fixture(root, native)
+    relative = 'models/' + ('d' * 65) + '/' + ('x' * 105) + '.bin'
+    manifest = b.read(native['manifest'])
+    previous = manifest['models'][0]['path']
+    manifest['models'][0]['path'] = relative
+    next(f for f in manifest['files'] if f['path'] == previous)['path'] = relative
+    path = base / 'long-manifest.json'
+    b.write(path, manifest)
+    try:
+        result = subprocess.run([str(native['harness']), 'maintain', str(root), str(path), str(native['output'])],
+                                capture_output=True, timeout=90)
+        assert result.returncode == 0, result.stderr.decode(errors='replace')
+        assert (root / relative).read_bytes() == b'DATA'
+        assert not list(root.rglob('.*.tmp'))
+    finally:
+        assert base.resolve().is_relative_to((ROOT / '.tmp').resolve())
+        shutil.rmtree(base)
+
+
+@pytest.fixture(scope='module')
+def complete(native):
+    import zipfile
+    files = []
+    archive = native['stage'] / 'application.zip'
+    payload = {'MiniMax-H3-Workbench.exe': native['python'].read_bytes(), 'app/server.py': b'# full snapshot',
+               'web/index.html': b'<html>offline</html>', 'runtime/python/python.exe': native['python'].read_bytes()}
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as zipped:
+        for relative, data in payload.items():
+            import hashlib
+            zipped.writestr(relative, data)
+            files.append(dict(path=relative, size=len(data), sha256=hashlib.sha256(data).hexdigest(), model=False, application=True))
+    writer = b.MediaWriter(native['output'], limit=512, prefix='application-fixture')
+    asset = writer.add(archive, b.digest(archive))
+    writer.close_volume()
+    manifest = b.read(native['manifest'])
+    manifest.update(applicationArchive=asset, applicationFiles=files, applicationBytes=sum(f['size'] for f in files),
+                    volumes=manifest['volumes']+writer.volumes)
+    path = native['stage'] / 'complete.json'
+    b.write(path, manifest)
+    return path
+
+
+def test_complete_install_into_empty_directory(native, complete, tmp_path):
+    root = tmp_path / '全新工作台'
+    result = subprocess.run([str(native['harness']), 'maintain', str(root), str(complete), str(native['output'])],
+                            capture_output=True, timeout=90)
+    assert result.returncode == 0, result.stderr.decode(errors='replace')
+    assert (root / 'MiniMax-H3-Workbench.exe').is_file()
+    assert (root / 'app/server.py').read_bytes() == b'# full snapshot'
+    assert (root / 'web/index.html').read_bytes() == b'<html>offline</html>'
+    assert (root / 'models/new.bin').read_bytes() == b'DATA'
+    assert (root / 'config').is_dir()
+    assert json.loads((root / 'outputs/offline-resources/state.json').read_text())['ready']
+
+
+def test_complete_update_preserves_user_settings(native, complete, tmp_path):
+    root = root_fixture(tmp_path / 'existing', native)
+    (root / 'config').mkdir()
+    (root / 'config/settings.json').write_text('USER SETTINGS')
+    (root / 'outputs').mkdir()
+    (root / 'outputs/user-video.mp4').write_bytes(b'USER VIDEO')
+    result = subprocess.run([str(native['harness']), 'maintain', str(root), str(complete), str(native['output'])],
+                            capture_output=True, timeout=90)
+    assert result.returncode == 0, result.stderr.decode(errors='replace')
+    assert (root / 'config/settings.json').read_text() == 'USER SETTINGS'
+    assert (root / 'outputs/user-video.mp4').read_bytes() == b'USER VIDEO'
+    assert (root / 'app/server.py').read_bytes() == b'# full snapshot'
+
+
+def test_complete_refuses_unrelated_nonempty_directory(native, complete, tmp_path):
+    root = tmp_path / 'unrelated'
+    root.mkdir()
+    (root / 'important.txt').write_text('KEEP')
+    result = subprocess.run([str(native['harness']), 'maintain', str(root), str(complete), str(native['output'])],
+                            capture_output=True, timeout=20)
+    assert result.returncode != 0
+    assert list(root.iterdir()) == [root / 'important.txt']

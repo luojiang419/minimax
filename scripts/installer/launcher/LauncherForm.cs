@@ -55,6 +55,9 @@ namespace MiniMaxBootstrap {
         public LauncherForm(Manifest value,bool launch) {
             manifest=value;autoStart=launch;
             Text="MiniMax H3 · 安装与修复";ClientSize=new Size(760,860);FormBorderStyle=FormBorderStyle.None;
+#if OFFLINE_RESOURCES
+            Text="MiniMax H3 · 离线模型补齐";
+#endif
             StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;
             Font=new Font("Microsoft YaHei UI",10);BackColor=Paper;AccessibleName="MiniMax H3 安装与修复";
             using(var shape=Round(new RectangleF(0,0,760,860),22))Region=new Region(shape);
@@ -73,7 +76,11 @@ namespace MiniMaxBootstrap {
             close.AccessibleName="关闭启动器";minimize.AccessibleName="最小化";theme.AccessibleName="切换明暗主题";
             close.Click+=(s,e)=>Close();minimize.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
             theme.Click+=(s,e)=>ApplyTheme(!dark);
+#if OFFLINE_RESOURCES
+            browse.Click+=(s,e)=> {using(var dialog=new FolderBrowserDialog {Description="选择已有工作台所在目录",ShowNewFolderButton=false,SelectedPath=directory.Text}) if(dialog.ShowDialog(this)==DialogResult.OK) {directory.Text=dialog.SelectedPath;LoadFeatures();SurveyDrives();}};
+#else
             browse.Click+=(s,e)=> {using(var dialog=new FolderBrowserDialog {Description="选择安装或修复目录",ShowNewFolderButton=true,SelectedPath=directory.Text}) if(dialog.ShowDialog(this)==DialogResult.OK) {directory.Text=dialog.SelectedPath;LoadFeatures();SurveyDrives();}};
+#endif
             configure.Click+=(s,e)=> {using(var dialog=new FeatureDialog(features,forceRuntime,dark,manifest)) if(dialog.ShowDialog(this)==DialogResult.OK) {features=dialog.Features;forceRuntime=dialog.ForceRuntime;completedRoot=null;SurveyDrives();SetView("idle");}};
             check.Click+=(s,e)=>Begin(false,true);
             run.Click+=(s,e)=> {
@@ -91,10 +98,12 @@ namespace MiniMaxBootstrap {
             Resize+=(s,e)=>SyncAnimation();
             FormClosing+=(s,e)=> {if(running) {e.Cancel=true;Append("请先暂停，等待当前安装阶段结束后关闭。");}};
             ApplyTheme(true);LoadFeatures();
+#if !OFFLINE_RESOURCES
             if(!File.Exists(Path.Combine(directory.Text,"MiniMax-H3-Workbench.exe"))) {
                 var candidate=DriveInfo.GetDrives().Where(d=>d.IsReady && d.DriveType==DriveType.Fixed && d.AvailableFreeSpace>=RequiredSpace()).OrderBy(d=>d.Name.StartsWith("C:")?1:0).ThenByDescending(d=>d.AvailableFreeSpace).FirstOrDefault();
                 if(candidate!=null)directory.Text=Path.Combine(candidate.RootDirectory.FullName,"MiniMax H3");
             }
+#endif
             SurveyDrives();SetView("idle");
         }
         void Add(SoftButton button,string text,int x,int y,int width,int height) {button.Text=text;button.SetBounds(x,y,width,height);Controls.Add(button);}
@@ -104,18 +113,33 @@ namespace MiniMaxBootstrap {
             configure.BackColor=Panel;
             theme.Glyph=dark?ButtonGlyph.Sun:ButtonGlyph.Moon;disks.SetTheme(dark);Invalidate();
         }
-        void LoadFeatures() {try {var state=Engine.ReadState(directory.Text);features=state.selectionVersion>=2 && state.features!=null?state.features:(string[])Engine.AllFeatures.Clone();}catch(IOException) {features=(string[])Engine.AllFeatures.Clone();}}
+        void LoadFeatures() {try {var state=Engine.ReadState(directory.Text);features=state.selectionVersion>=2 && state.features!=null?state.features:(string[])Engine.AllFeatures.Clone();}catch(IOException) {features=(string[])Engine.AllFeatures.Clone();}
+#if OFFLINE_RESOURCES
+            features=features.Where(f=>manifest.models.Any(m=>m.feature==f)).ToArray();
+#endif
+        }
         long RequiredSpace() {
+#if OFFLINE_RESOURCES
+            return Engine.RequiredSpace(directory.Text,manifest,features);
+#else
             long weights=manifest.models.Where(m=>features.Contains(m.feature)).Sum(m=>m.size);
             long largest=manifest.models.Where(m=>features.Contains(m.feature)).Select(m=>m.size).DefaultIfEmpty(0).Max();
             return features.Length==0?512L*1024*1024:weights+largest+16L*1024*1024*1024+manifest.supplementalBytes;
+#endif
         }
         void SurveyDrives() {
             foreach(Control control in disks.Controls.Cast<Control>().ToArray())control.Dispose();disks.Controls.Clear();
             foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed && d.IsReady)) {
                 var data=new InstallDrive {root=drive.RootDirectory.FullName,free=drive.AvailableFreeSpace,ready=true};
-                var card=new DiskCard(data,diskIcon,dark,(data.free/1073741824.0).ToString("F1")+" GiB 可用") {Size=new Size(156,130),Margin=new Padding(0,0,12,0),Enabled=data.free>=RequiredSpace()};
-                card.Click+=(s,e)=> {directory.Text=Path.Combine(data.root,"MiniMax H3");SyncSelection();};disks.Controls.Add(card);
+                var card=new DiskCard(data,diskIcon,dark,(data.free/1073741824.0).ToString("F1")+" GiB 可用") {Size=new Size(156,130),Margin=new Padding(0,0,12,0)};
+#if OFFLINE_RESOURCES
+                card.Enabled=true;
+                card.Click+=(s,e)=> {statusDetail="请通过“更改”选择已安装的工作台目录；安装盘需预留约 "+(RequiredSpace()/1073741824.0).ToString("F1")+" GiB。";Invalidate();};
+#else
+                card.Enabled=data.free>=RequiredSpace();
+                card.Click+=(s,e)=> {directory.Text=Path.Combine(data.root,"MiniMax H3");SyncSelection();};
+#endif
+                disks.Controls.Add(card);
             }
             SyncSelection();
         }
@@ -125,10 +149,14 @@ namespace MiniMaxBootstrap {
             Invalidate();
         }
         string FeatureSummary() {
+#if OFFLINE_RESOURCES
+            return "离线资源 · RTX 20–50 系运行时 · 约 "+(manifest.models.Where(m=>features.Contains(m.feature)).Sum(m=>m.size)/1073741824.0).ToString("F1")+" GiB 模型";
+#else
             if(features.Length==0)return "纯云端创作 · 不下载大型模型";
             if(Engine.AllFeatures.All(f=>features.Contains(f)))return "全部本地功能 · 约 "+(manifest.models.Sum(m=>m.size)/1073741824.0).ToString("F1")+" GiB 模型 · 自动补齐环境";
             string text=String.Join(" · ",features.Select(f=>f=="h3"?"本地视频":f=="reference"?"参考视频":f=="image"?"图片创作":f=="clone"?"深度与超分":"透明背景"));
             return text+(forceRuntime?" · 重装环境":"");
+#endif
         }
         void SyncAnimation() {
             bool moving=WindowState!=FormWindowState.Minimized && new[]{"idle","checking","working","downloading","celebrating"}.Contains(view);
@@ -145,6 +173,14 @@ namespace MiniMaxBootstrap {
             else if(value=="celebrating") {statusTitle="尽情享受创作之旅吧～";statusDetail="环境、依赖、所有所选模型与生成后端均已验收通过。";phase=2;fraction=1;run.Text="开始创作  →";celebrationClock.Restart();}
             else if(value=="error") {statusTitle="暂时未能完成准备。";run.Text="重试并运行  →";}
             else if(value=="repair-needed") {statusTitle="已完成检查，有资源需要补齐。";run.Text="修复并运行  →";phase=0;}
+#if OFFLINE_RESOURCES
+            if(value=="idle") {statusDetail=String.IsNullOrWhiteSpace(directory.Text)?"尚未识别安装路径，点击“更改”选择已有工作台。":"核对原安装目录，开始后自动关闭工作台并离线补齐。";run.Text="离线补齐  →";}
+            if(value=="paused") {statusDetail="已完成文件会保留，继续后补齐剩余资源。";run.Text="继续离线补齐 →";}
+            if(value=="ready" && completedRoot==null)run.Text="离线补齐  →";
+            if(value=="celebrating")statusDetail="离线模型与配套环境已补齐，CUDA 小运算检查通过。";
+            if(value=="error")run.Text="重试离线补齐 →";
+            if(value=="repair-needed")run.Text="开始离线补齐 →";
+#endif
             SyncAnimation();Invalidate();
         }
         public void SetPreview(string state,double progress=0) {
@@ -153,6 +189,11 @@ namespace MiniMaxBootstrap {
             if(state=="ready" || state=="celebrating")statusDetail="环境、依赖、所有所选模型与生成后端均已验收通过。";
             if(state=="error")statusDetail="网络连接中断，下载进度已保留。检查网络后可以继续。";
             if(state=="checking")statusDetail="正在检查本地环境和所需模型，已有模型直接复用。";
+#if OFFLINE_RESOURCES
+            if(state=="downloading")statusDetail="正在从本地离线分卷安装模型，已有完整模型直接复用。";
+            if(state=="error")statusDetail="离线分卷缺失或不完整，请确认所有 BIN 与 EXE 放在一起。";
+            if(state=="ready" || state=="celebrating")statusDetail="离线模型与配套环境已补齐，CUDA 小运算检查通过。";
+#endif
             Invalidate();
         }
         public void SetPreviewTheme(bool value) {ApplyTheme(value);}
@@ -169,11 +210,23 @@ namespace MiniMaxBootstrap {
             TextAt(g,"v"+manifest.version,11,Muted,500,39,100);
             bool finished=view=="celebrating" || (view=="ready" && completedRoot!=null);
             TextAt(g,finished?"创作之旅，现在启程。":"让灵感，即刻发生。",30,Ink,42,128,430);
-            TextAt(g,finished?"你的完整创作环境，已经准备就绪。":"一键准备完整环境，回来就能开始创作。",13,Muted,45,176,400);
+            string subtitle=finished?"你的完整创作环境，已经准备就绪。":"一键准备完整环境，回来就能开始创作。";
+#if OFFLINE_RESOURCES
+            subtitle=finished?"你的离线创作资源，已经准备就绪。":"为工作台，补齐全部离线资源。";
+#endif
+            TextAt(g,subtitle,13,Muted,45,176,400);
             artwork.Draw(g,new RectangleF(452,77,276,190),ArtworkPreviewSeconds??clock.Elapsed.TotalSeconds,dark,finished?"ready":view);
+#if OFFLINE_RESOURCES
+            TextAt(g,"本地磁盘容量",12,Muted,44,230,220);
+#else
             TextAt(g,"选择安装位置",12,Muted,44,230,220);
+#endif
             TextAt(g,"已有目录可直接检查与修复",11,Muted,507,406,220);
+#if OFFLINE_RESOURCES
+            TextAt(g,String.IsNullOrWhiteSpace(directory.Text)?"请选择已有工作台安装目录":"已识别的工作台安装目录",11,Muted,44,406,360);
+#else
             TextAt(g,"安装到专用应用文件夹",11,Muted,44,406,360);
+#endif
             using(var shape=Round(new RectangleF(42,430,676,50),12))using(var pen=new Pen(Edge))g.DrawPath(pen,shape);
             using(var shape=Round(new RectangleF(42,494,676,66),13))using(var fill=new SolidBrush(Panel))g.FillPath(fill,shape);
             TextAt(g,"完整创作套件",13,Ink,61,505,480,true);TextAt(g,FeatureSummary(),11,Muted,new RectangleF(61,533,513,18));
@@ -187,8 +240,14 @@ namespace MiniMaxBootstrap {
             if(fraction>.001)using(var shape=Round(new RectangleF(62,679,(float)(636*fraction),4),2))using(var brush=new SolidBrush(Accent))g.FillPath(brush,shape);
             if(total==0 && running) {float x=62+(float)((clock.Elapsed.TotalSeconds*.22)%1)*554;using(var shape=Round(new RectangleF(x,679,82,4),2))using(var brush=new SolidBrush(Accent))g.FillPath(brush,shape);}
             string foot=total>0 && view=="downloading"?(downloaded/1048576.0).ToString("F1")+" / "+(total/1048576.0).ToString("F1")+" MiB · 支持断点续传":"魔塔与国内镜像 · 按需补齐，已有资源直接复用";
+#if OFFLINE_RESOURCES
+            foot=total>0?(downloaded/1048576.0).ToString("F1")+" / "+(total/1048576.0).ToString("F1")+" MiB · 从本地分卷安装":"完整离线 · 自动关闭目标工作台 · 已有模型直接复用";
+#endif
             TextAt(g,foot,10,Muted,62,694,636);
             string[] labels={"检查环境","准备资源","开始创作"};
+#if OFFLINE_RESOURCES
+            labels=new[]{"识别安装","离线补齐","开始创作"};
+#endif
             for(int i=0;i<3;i++) {
                 float x=46+i*229;bool active=i<=phase;using(var fill=new SolidBrush(active?Accent:Edge))g.FillEllipse(fill,x,740,19,19);
                 TextAt(g,(i+1).ToString(),10,active?Paper:Muted,x+6,743,18);TextAt(g,labels[i],11,active?Ink:Muted,x+30,742,122);
@@ -212,6 +271,9 @@ namespace MiniMaxBootstrap {
             try {root=Path.GetFullPath(directory.Text).TrimEnd('\\');cache=Engine.Safe(root,"outputs/launcher/cache");}
             catch(Exception error) {statusDetail=error.Message;SetView("error");return;}
             if(root==Path.GetPathRoot(root).TrimEnd('\\') || Directory.Exists(Path.Combine(root,".git"))) {statusDetail="请选择独立安装目录，不能覆盖源码仓库或磁盘根目录。";SetView("error");return;}
+#if OFFLINE_RESOURCES
+            try {Engine.Guard(root,manifest);}catch(Exception error){statusDetail=error.Message;SetView("error");return;}
+#endif
             running=true;cancellation=new CancellationTokenSource();total=0;fraction=0;SetView("checking");
             foreach(Control control in new Control[]{directory,browse,configure,check,run,disks})control.Enabled=false;
             pause.Text="暂停";pause.Visible=true;pause.Enabled=true;
@@ -227,7 +289,7 @@ namespace MiniMaxBootstrap {
                             if(inspectOnly)using(Engine.Lock(root)) {
                                 var result=Engine.Inspect(root,cache,manifest,features,cancellation.Token);foreach(string issue in result.issues)Engine.Log(issue);
                                 inspectionIssues=result.issues.Count;
-                                Engine.Log(result.issues.Count==0?"所选功能检查通过，无需修复。":"检查完成，需补齐约 "+(result.bytes/1073741824.0).ToString("F2")+" GiB。点击“安装并运行”自动修复。");
+                                Engine.Log(result.issues.Count==0?"所选功能检查通过，无需修复。":"检查完成，需补齐约 "+(result.bytes/1073741824.0).ToString("F2")+" GiB。点击右侧按钮自动补齐。");
                             } else Engine.Maintain(root,cache,manifest,features,launch,forceRuntime,cancellation.Token);
                         } catch(Exception error) {Engine.Log(error.ToString());throw;}
                         finally {Engine.Log=delegate {};Engine.Progress=delegate {};}

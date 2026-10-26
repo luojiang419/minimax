@@ -19,9 +19,15 @@ namespace MiniMaxBootstrap {
             Text="选择创作功能";AccessibleName=Text;
             string[] titles={"本地 H3 视频与全部模型变体","参考视频 Ref2VA","本地 Qwen 图片创作","图片透明背景处理","完整克隆分析与超分"};
             string[] descriptions={"包含基础模型、Turbo、扩展 LoRA 与编码器。","完整准备参考视频生成模型。","完整准备图片生成与编辑模型。","自动准备隔离环境与抠图模型。","包括语义分析、深度、质量分割、SAM2 跟踪与超分。"};
+#if OFFLINE_RESOURCES
+            descriptions=new[]{"标准、Turbo、VSA 与扩展权重，均从本地安装。","Ref2VA 权重从离线分卷补齐。","图片生成与编辑模型离线补齐。","从本地补齐隔离环境与抠图模型。","语义分析、深度、跟踪、Real-ESRGAN 与 VOSR2。"};
+#endif
             switches=new GlowSwitch[Keys.Length];
             for(int i=0;i<Keys.Length;i++) {
                 var toggle=new GlowSwitch {Text=titles[i],Dark=dark,BackColor=BackColor,Checked=selected.Contains(Keys[i]),Name="feature-"+Keys[i]};
+#if OFFLINE_RESOURCES
+                toggle.Enabled=manifest.models.Any(m=>m.feature==Keys[i]);if(!toggle.Enabled)toggle.Checked=false;
+#endif
                 toggle.SetBounds(38,110+i*64,586,40);switches[i]=toggle;Controls.Add(toggle);
                 var label=new Label {Text=descriptions[i],ForeColor=dark?Color.FromArgb(167,166,162):Color.FromArgb(110,119,113),Font=new Font("Microsoft YaHei UI",9),AutoSize=false};label.SetBounds(103,146+i*64,510,23);Controls.Add(label);
             }
@@ -41,8 +47,13 @@ namespace MiniMaxBootstrap {
             using(var path=LauncherForm.Round(new RectangleF(.5f,.5f,663,649),20))using(var pen=new Pen(dark?Color.FromArgb(57,62,58):Color.FromArgb(216,226,218)))g.DrawPath(pen,path);
             using(var font=new Font("Microsoft YaHei UI",23,FontStyle.Regular,GraphicsUnit.Pixel))using(var brush=new SolidBrush(ForeColor))g.DrawString("为你的创作，准备刚好所需。",font,brush,38,28);
             using(var font=new Font("Microsoft YaHei UI",12,GraphicsUnit.Pixel))using(var brush=new SolidBrush(muted)) {
+#if OFFLINE_RESOURCES
+                g.DrawString("选择本次补齐的功能；资源全部来自随附的本地分卷。",font,brush,40,75);
+                g.DrawString("自动关闭所选工作台，保留用户配置和作品。",font,brush,42,541);
+#else
                 g.DrawString("云端创作始终可用，本地功能可以现在选择，也可以以后补齐。",font,brush,40,75);
                 g.DrawString("首次启用本地功能，另需约 4 GB 基础运行时。",font,brush,42,541);
+#endif
             }
         }
     }

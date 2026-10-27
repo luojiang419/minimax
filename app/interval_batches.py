@@ -19,6 +19,7 @@ from .video_names import reserve_video_name
 
 FPS=24
 LIMIT_FRAMES=15*FPS
+EXECUTION_SCHEMA='studio.interval-execution/v2'
 FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0
 
 
@@ -31,7 +32,7 @@ def execution_plan(segments, duration):
              for index,start in enumerate(range(0,total,LIMIT_FRAMES))]
     if not isinstance(segments,list) or not segments:
         raise ValueError('请添加至少一个编辑区间')
-    seen=set();jobs=[]
+    seen=set();edits=[]
     for segment in segments:
         if not isinstance(segment,dict) or not isinstance(segment.get('id'),str) or segment['id'] in seen:
             raise ValueError('区间编号无效或重复')
@@ -46,20 +47,24 @@ def execution_plan(segments, duration):
             a,b=max(first,window['start_frame']),min(last,window['end_frame'])
             if b<=a:
                 continue
-            ca,cb=a,b
-            if b-a<2*FPS:
-                ca=max(window['start_frame'],min(a,window['end_frame']-2*FPS))
-                cb=min(window['end_frame'],max(b,ca+2*FPS))
-            frames=max(2*FPS,cb-ca)
-            jobs.append({'segment_id':segment['id'],'segment_name':str(segment.get('name','')),
+            edits.append({'segment_id':segment['id'],'segment_name':str(segment.get('name','')),
                          'window_index':window['index'],'start_frame':a,'end_frame':b,'start':a/FPS,'end':b/FPS,
-                         'clip_start_frame':ca,'clip_end_frame':cb,'clip_start':ca/FPS,'clip_end':cb/FPS,
-                         'generation_frames':frames,'generation_duration':frames/FPS,
-                         'pad_frames':frames-(cb-ca),'trim_start_frame':a-ca,'trim_frames':b-a})
-    jobs.sort(key=lambda row:row['start_frame'])
-    if any(b['start_frame']<a['end_frame'] for a,b in zip(jobs,jobs[1:])):
+                         'local_start':(a-window['start_frame'])/FPS,'local_end':(b-window['start_frame'])/FPS,
+                         'trim_start_frame':a-window['start_frame'],'trim_frames':b-a})
+    edits.sort(key=lambda row:row['start_frame'])
+    if any(b['start_frame']<a['end_frame'] for a,b in zip(edits,edits[1:])):
         raise ValueError('编辑区间不能重叠')
-    return {'fps':FPS,'total_frames':total,'duration':total/FPS,'limit_seconds':15,'windows':windows,'jobs':jobs}
+    jobs=[]
+    for window in windows:
+        spans=[edit for edit in edits if edit['window_index']==window['index']]
+        if not spans:
+            continue
+        actual=window['end_frame']-window['start_frame'];frames=max(2*FPS,actual)
+        jobs.append({**window,'window_index':window['index'],'segment_name':' / '.join(edit['segment_name'] for edit in spans),
+                     'clip_start_frame':window['start_frame'],'clip_end_frame':window['end_frame'],
+                     'clip_start':window['start'],'clip_end':window['end'],
+                     'generation_frames':frames,'generation_duration':frames/FPS,'pad_frames':frames-actual,'edits':spans})
+    return {'schema':EXECUTION_SCHEMA,'fps':FPS,'total_frames':total,'duration':total/FPS,'limit_seconds':15,'windows':windows,'jobs':jobs}
 
 
 class IntervalBatchService:
@@ -72,6 +77,8 @@ class IntervalBatchService:
         self.running=set()
 
     def submit(self,payload):
+        if payload.get('execution_schema',EXECUTION_SCHEMA)!=EXECUTION_SCHEMA:
+            raise ValueError('分段执行协议不兼容，请更新工作台与算力节点')
         source=self.manager.asset(payload.get('source_id'),'video')
         request=copy.deepcopy(payload)
         plan=execution_plan(request.get('segments'),source['duration'])
@@ -93,8 +100,7 @@ class IntervalBatchService:
             raise ValueError('缺少生成参数')
         # 在裁切或提交任何子任务前验证整批要求与素材映射。
         for job in plan['jobs']:
-            segment=next(s for s in request['segments'] if s['id']==job['segment_id'])
-            self.child_request(request,segment,job,'0'*32)
+            self.child_request(request,request['segments'],job,'0'*32)
         token=request.get('request_id')
         if not isinstance(token,str) or not 8<=len(token)<=160:
             raise ValueError('缺少有效批次请求编号')
@@ -130,37 +136,69 @@ class IntervalBatchService:
 
     @staticmethod
     def child_request(request,segment,job,clip_id):
-        text=segment.get('compiled_instruction') or segment.get('instruction','')
-        if not isinstance(text,str) or not text.strip() or '[已移除素材：' in text:
-            raise ValueError('每个编辑区间都需要有效的生成要求')
-        refs=segment.get('refs',[])
-        if not isinstance(refs,list) or any(not isinstance(key,str) for key in refs):
-            raise ValueError('区间素材绑定无效')
+        # 已持久化的 v1 批次仍按原单区间切片和局部起点重试，不重新分组。
+        segments=[segment] if isinstance(segment,dict) else segment
+        spans=job.get('edits',[job])
+        by_id={row['id']:row for row in segments}
+        rows=[by_id[span['segment_id']] for span in spans]
+        for row in rows:
+            text=row.get('compiled_instruction') or row.get('instruction','')
+            if not isinstance(text,str) or not text.strip() or '[已移除素材：' in text:
+                raise ValueError('每个编辑区间都需要有效的生成要求')
+            refs=row.get('refs',[])
+            if not isinstance(refs,list) or any(not isinstance(key,str) for key in refs):
+                raise ValueError('区间素材绑定无效')
+            if not isinstance(row.get('target',''),str) or not isinstance(row.get('preserve',[]),list) or any(not isinstance(value,str) for value in row.get('preserve',[])):
+                raise ValueError('区间对象或保留要求无效')
+        refs=set(key for row in rows for key in row.get('refs',[]))
         images=request.get('image_assets',[])
         selected=[item for item in images if item['key'] in refs]
-        if len({item['key'] for item in selected})!=len(set(refs)):
+        if len({item['key'] for item in selected})!=len(refs):
             raise ValueError('区间引用的图片不存在')
         mapping={index+1:selected.index(image)+1 for index,image in enumerate(images) if image in selected}
-        def replace(match):
-            kind,number=match[1].capitalize(),int(match[2])
-            if kind=='Video' and number==1:
-                return '<Video 1>'
-            if kind!='Picture' or number not in mapping:
-                raise ValueError('分段生成仅支持一个主源视频和本段绑定的图片，请检查 @ 引用')
-            return f'<Picture {mapping[number]}>'
-        text=re.sub(r'<(Picture|Video|Audio)\s+(\d+)>',replace,text,flags=re.I)
-        target=segment.get('target','')
-        preserve='、'.join(segment.get('preserve',[]))
-        prompt=(f'编辑 <Video 1>。作用对象：{target}。本段要求：{text}\n希望保留：{preserve}。\n'
-                f'本次参考视频已从原片 {job["clip_start"]:.3f}–{job["clip_end"]:.3f} 秒裁切，'
-                f'输入素材的时间从 0 秒开始，总长 {job["generation_duration"]:.3f} 秒；'
-                '仅按当前要求处理本次片段，不引用其他片段的替换要求。')
+        instructions=[];timed_edits=[]
+        for span,row in zip(spans,rows):
+            allowed=set(row.get('refs',[]))
+            def remap(text):
+                def replace(match):
+                    kind,number=match[1].capitalize(),int(match[2])
+                    if kind=='Video' and number==1:
+                        return '<Video 1>'
+                    if kind!='Picture' or number not in mapping or images[number-1]['key'] not in allowed:
+                        raise ValueError('分段生成仅支持一个主源视频和本段绑定的图片，请检查 @ 引用')
+                    return f'<Picture {mapping[number]}>'
+                return re.sub(r'<(Picture|Video|Audio)\s+(\d+)>',replace,text,flags=re.I)
+            start=span['trim_start_frame']/FPS;end=start+span['trim_frames']/FPS
+            bound='、'.join(f'<Picture {index+1}>' for index,image in enumerate(selected) if image['key'] in allowed) or '无'
+            timed_edits.append({'start_frame':span['trim_start_frame'],'end_frame':span['trim_start_frame']+span['trim_frames'],
+                                'target':remap(row.get('target','')),'instruction':remap(row.get('compiled_instruction') or row['instruction']),
+                                'preserve':[remap(value) for value in row.get('preserve',[])],
+                                'pictures':[f'<Picture {index+1}>' for index,image in enumerate(selected) if image['key'] in allowed]})
+            instructions.append(f'区间 {len(instructions)+1}：本次视频 {start:.6f}–{end:.6f} 秒，按 [起点,终点) 执行。\n'
+                                f'作用对象：{remap(row.get("target",""))}。本区间绑定图片：{bound}。\n'
+                                f'本区间要求：{remap(row.get("compiled_instruction") or row["instruction"])}\n'
+                                f'希望保留：{remap("、".join(row.get("preserve",[])))}。')
+        prompt=(f'编辑 <Video 1>。本次是一个生成请求，包含 {len(spans)} 个独立编辑区间。\n'
+                f'参考视频来自原片 {job["clip_start"]:.6f}–{job["clip_end"]:.6f} 秒；'
+                f'本次输入时间从 0 秒开始，总长 {job["generation_duration"]:.6f} 秒。\n'
+                '以下时间均相对此次输入视频，不是原片绝对时间。严格按区间切换要求和绑定图片，禁止把一个区间的要求或图片应用到其他区间。'
+                '未列出的时段保持参考视频原样；保持原片镜头、动作、位置及连续性，不增加转场。\n'
+                +'\n'.join(instructions))
+        if len(prompt)>7000:
+            raise ValueError('同一生成窗口的要求合计超过 7000 字符，请缩短该窗口的区间描述；未截断要求')
         settings=request['settings']
-        return {'input_mode':'materials','reference_mode':'prompt_video','source_id':clip_id,
+        payload={'input_mode':'materials','reference_mode':'prompt_video','source_id':clip_id,
                 'start':0,'end':job['generation_duration'],'reference_images':[item['asset_id'] for item in selected],
                 'user_prompt':prompt,'prompt':prompt,'prepare_prompt':True,'manual_prompt':True,'auto_prompt':False,
-                'source_name':f'{segment.get("name","")} · {job["start"]:.2f}–{job["end"]:.2f}s',
+                **({'interval_edit_plan':{'schema':'studio.interval-window/v1','fps':FPS,'generation_frames':job['generation_frames'],'edits':timed_edits}} if 'edits' in job else {}),
+                'source_name':f'{job.get("segment_name","")} · {job["start"]:.2f}–{job["end"]:.2f}s',
                 **{key:settings[key] for key in ('resolution','steps','seed','upscale') if key in settings}}
+        if 'interval_edit_plan' in payload:
+            from .clone_materials import compile_interval_window_prompt
+            manifest=[{'kind':'Video','tag':'<Video 1>'}]+[{'kind':'Picture','tag':f'<Picture {index+1}>','number':index+1} for index in range(len(selected))]
+            # 整批先编译检查长度和时间契约，避免前几个窗口已入队才发现后续窗口不可用。
+            compile_interval_window_prompt(payload,manifest)
+        return payload
 
     def command(self,batch_id,args):
         if self.manager.get(batch_id)['status']=='canceled':
@@ -210,8 +248,7 @@ class IntervalBatchService:
             children=copy.deepcopy(batch.get('children',[]))
             for index,job in enumerate(plan['jobs']):
                 clip_id=self.cut(batch_id,index,job,source)
-                segment=next(s for s in request['segments'] if s['id']==job['segment_id'])
-                payload=self.child_request(request,segment,job,clip_id)
+                payload=self.child_request(request,request['segments'],job,clip_id)
                 payload.update(interval_batch_id=batch_id,interval_job_index=index)
                 self.manager.validate_generation(payload)
                 existing=next((row for row in children if row['index']==index),None)
@@ -273,14 +310,16 @@ class IntervalBatchService:
         from .clone_center import probe
         first_path=self.result_path(first['result']['video'])
         info=probe(first_path);width,height=info['width'],info['height']
-        parts=[];cursor=0
+        parts=[];selected_spans=[];cursor=0
         for child in children:
             job=child['job']
-            if request['output']=='full' and job['start_frame']>cursor:
-                parts.append((original,cursor,job['start_frame']-cursor))
             output=self.manager.get(child['task_id'])['result']['video']
-            parts.append((self.result_path(output),job['trim_start_frame'],job['trim_frames']))
-            cursor=job['end_frame']
+            for span in job.get('edits',[job]):
+                if request['output']=='full' and span['start_frame']>cursor:
+                    parts.append((original,cursor,span['start_frame']-cursor))
+                parts.append((self.result_path(output),span['trim_start_frame'],span['trim_frames']))
+                selected_spans.append(span)
+                cursor=span['end_frame']
         if request['output']=='full' and cursor<plan['total_frames']:
             parts.append((original,cursor,plan['total_frames']-cursor))
         clips=[]
@@ -302,8 +341,8 @@ class IntervalBatchService:
             self.command(batch_id,['-i',joined,'-i',original,'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-t',plan['duration'],'-movflags','+faststart',temporary])
         else:
             filters=[];labels=[]
-            for index,job in enumerate(plan['jobs']):
-                filters.append(f'[1:a:0]atrim=start={job["start"]}:end={job["end"]},asetpts=PTS-STARTPTS[a{index}]');labels.append(f'[a{index}]')
+            for index,span in enumerate(selected_spans):
+                filters.append(f'[1:a:0]atrim=start={span["start"]}:end={span["end"]},asetpts=PTS-STARTPTS[a{index}]');labels.append(f'[a{index}]')
             filters.append(''.join(labels)+f'concat=n={len(labels)}:v=0:a=1[audio]')
             self.command(batch_id,['-i',joined,'-i',original,'-filter_complex',';'.join(filters),'-map','0:v:0','-map','[audio]','-c:v','copy','-c:a','aac','-movflags','+faststart',temporary])
         duration=sum(frames for _,_,frames in parts)/FPS

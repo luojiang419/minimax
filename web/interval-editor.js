@@ -346,7 +346,7 @@ export class IntervalEditor {
     this.dialog.querySelectorAll('[data-ie-close]').forEach(button=>button.onclick=()=>this.dialog.close());
     this.dialog.querySelector('.ie-dialog-foot > span').textContent=window.MinimaxSegmentDemo?'隔离演示验证真实裁切及提交参数，不调用 H3。':'确认后按所列片段裁切提交，完成后按输出范围回拼。';
     const execution=document.createElement('section');execution.className='ie-execution-plan';
-    execution.innerHTML=`<strong>H3 提交片段 · 每条不超过 15 秒</strong><p>${snapshot.execution.windows.map(window=>`${time(window.start)}–${time(window.end)}s`).join(' / ')}</p><ol>${snapshot.execution.jobs.map(job=>`<li><strong>${escape(job.segment_name)} · ${time(job.start)}–${time(job.end)}s</strong><span>提交 ${time(job.generation_duration)} 秒${job.trim_frames!==job.generation_frames?'，结果裁回 '+time(job.trim_frames/FPS)+' 秒':''}</span></li>`).join('')}</ol>`;
+    execution.innerHTML=`<strong>H3 生成请求 · ${snapshot.execution.jobs.length} 次 · 每次不超过 15 秒</strong><p>同一窗口内的多个编辑区间合并为一次生成；未编辑窗口不提交。</p><ol>${snapshot.execution.jobs.map(job=>`<li data-ie-window="${job.window_index}"><strong>原片 ${time(job.start)}–${time(job.end)}s · 提交 ${time(job.generation_duration)} 秒</strong><div><b>${job.edits.length} 个编辑区间</b>${job.edits.map(edit=>`<p data-ie-window-edit>${escape(edit.segment_name)} · 原片 ${time(edit.start)}–${time(edit.end)}s → 请求内 ${time(edit.local_start)}–${time(edit.local_end)}s</p>`).join('')}${job.pad_frames?`<p>尾部补帧 ${time(job.pad_frames/FPS)} 秒，回拼时移除</p>`:''}</div></li>`).join('')}</ol>`;
     this.dialog.querySelector('.ie-dialog-foot').before(execution);
     const progress=document.createElement('div');progress.className='ie-batch-status';progress.setAttribute('aria-live','polite');this.dialog.querySelector('.ie-dialog-foot').before(progress);
     if(generationSnapshot){
@@ -383,7 +383,7 @@ export class IntervalEditor {
       }
       return;
     }
-    if(batch){const title=document.createElement('strong');title.textContent=`已提交批次 · ${batch.plan?.jobs.length||0} 个片段`;element.prepend(title);}
+    if(batch){const title=document.createElement('strong');title.textContent=`已提交批次 · ${batch.plan?.jobs.length||0} 个生成请求`;element.prepend(title);}
     if(batch?.result?.prepare_only){
       const clips=document.createElement('div');clips.className='ie-prepared-clips';element.append(clips);
       for(const child of batch.children||[]){const link=document.createElement('a');link.href=`${client.receipt.base}/api/clone/assets/${child.source_id}/media`;link.target='_blank';link.textContent=`${child.job.segment_name} 段 ${time(child.job.start)}–${time(child.job.end)}s · 输入 ${time(child.job.generation_duration)}s`;clips.append(link);}

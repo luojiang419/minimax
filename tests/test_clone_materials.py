@@ -240,11 +240,45 @@ def test_template_checks_final_cloud_limit_without_truncating_user_request(mater
             manager.validate_generation({**request,'prompt':result['prompt']})
 
 
+def interval_request(request, image_count=2):
+    from app.interval_batches import IntervalBatchService,execution_plan
+    rows=[]
+    for index,(start,end) in enumerate(((1,2),(3,4))):
+        rows.append({'id':str(index),'name':str(index),'start':start,'end':end,'target':'前景物体',
+                     'instruction':f'物体改为 <Picture {index+1}> 的外观。' if image_count else '物体改成水彩风格。',
+                     'refs':[str(index)] if image_count else [],'preserve':['动作','镜头']})
+    parent={'settings':request,'image_assets':[{'key':str(index),'asset_id':aid} for index,aid in enumerate(request['reference_images'])]}
+    return IntervalBatchService.child_request(parent,rows,execution_plan(rows,6)['jobs'][0],request['source_id'])
+
+
+def test_window_contract_keeps_timing_and_references_with_assistant_enabled(material_case):
+    manager,request=material_case
+    child=interval_request(request)
+    with patch('app.clone_materials.prompt_optimizer.load_assistant_settings',side_effect=AssertionError('窗口不能进入自由改写')), \
+         patch('app.clone_materials._assistant_visuals') as visuals:
+        result=compile_material_prompt(manager,child)
+    sections=split_prompt(result['prompt'])
+    assert len(sections)==6
+    assert 'At 00:01.000, through 00:02.000' in sections['detailed_description']
+    assert 'At 00:03.000, through 00:04.000' in sections['detailed_description']
+    assert '<Picture 1>' in sections['detailed_description'] and '<Picture 2>' in sections['detailed_description']
+    assert '物体改为 <Picture 1> 的外观。' in result['prompt']
+    assert result['optimizer']['source']=='interval-contract'
+    manager.validate_generation({**child,'prompt':result['prompt']})
+    visuals.assert_not_called()
+    child['interval_edit_plan']['edits'][0]['instruction']='越界使用 <Picture 2>'
+    with pytest.raises(ValueError,match='没有对应'):
+        compile_material_prompt(manager,child)
+
+
 @pytest.mark.parametrize('image_count', [0, 2])
-def test_material_pipeline_submits_exact_prompt_and_order_and_retries_snapshot(material_case, tmp_path, image_count):
+@pytest.mark.parametrize('interval', [False,True])
+def test_material_pipeline_submits_exact_prompt_and_order_and_retries_snapshot(material_case, tmp_path, image_count,interval):
     manager, request = material_case
     if not image_count:
         request.update(reference_images=[], prompt='保持 <Video 1> 的动作，改为水彩风格。')
+    if interval:
+        request=interval_request(request,image_count)
     request['user_prompt'] = request['prompt']
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers',return_value=[]):
         request['prompt'] = compile_material_prompt(manager, request)['prompt']

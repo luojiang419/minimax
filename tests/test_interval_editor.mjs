@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {intervalErrors,intervalPlan,assignIntervalColors,intervalColor} from '../desktop-workbench/src/interval-editor.js';
 import {classifyMixedFiles} from '../desktop-workbench/src/clone-center/mixed-input.js';
 import {intervalExecutionPlan} from '../desktop-workbench/src/interval-plan.js';
+import {IntervalBatchClient} from '../desktop-workbench/src/interval-submission.js';
 
 const context={duration:12,sourceId:'source',materials:[{id:'person'},{id:'outfit'}],globalPrompt:''};
 const segments=()=>[
@@ -93,13 +94,35 @@ test('一分钟按四个15秒限位，55秒尾段保持10秒，长区间自动�
   assert.equal(intervalExecutionPlan([{...rows[0],end:60}],60).windows.length,4);
   assert.deepEqual(intervalErrors(rows,{...context,duration:55}),[]);
 });
-test('跨界1秒片段生成2秒上下文，末尾实际不足2秒只补帧且准确裁回',()=>{
+test('跨界编辑合并进完整窗口，末尾不足2秒只补帧且准确裁回',()=>{
   const plan=intervalExecutionPlan([{id:'a',name:'A',start:44,end:46}],46);
-  assert.deepEqual(plan.jobs.map(j=>j.generation_duration),[2,2]);
-  assert.deepEqual(plan.jobs.map(j=>j.trim_frames),[24,24]);
+  assert.deepEqual(plan.jobs.map(j=>j.generation_duration),[15,2]);
+  assert.deepEqual(plan.jobs.flatMap(j=>j.edits.map(edit=>edit.trim_frames)),[24,24]);
   assert.equal(plan.jobs[1].pad_frames,24);
   assert.equal(plan.jobs[0].clip_end,45);assert.equal(plan.jobs[1].clip_end,46);
   assert.deepEqual(intervalErrors([{...segments()[0],start:45,end:46}],{...context,duration:46}),[]);
   assert.equal(intervalExecutionPlan([{id:'a',start:45,end:46}],46).jobs[0].pad_frames,24);
   assert.ok(intervalExecutionPlan([{id:'a',start:0,end:55.03}],55.03).jobs.every(j=>j.generation_duration<=15));
+});
+
+test('同一15秒窗口的多区间只提交一次，跨窗使用各自局部时间且跳过空窗',()=>{
+  const rows=[{id:'b',name:'B',start:4,end:6},{id:'a',name:'A',start:1,end:3},{id:'c',name:'C',start:44,end:46}];
+  const plan=intervalExecutionPlan(rows,55);
+  assert.deepEqual(plan.jobs.map(job=>[job.window_index,job.generation_duration]),[[0,15],[2,15],[3,10]]);
+  assert.deepEqual(plan.jobs[0].edits.map(edit=>[edit.segment_id,edit.local_start,edit.local_end]),[['a',1,3],['b',4,6]]);
+  assert.deepEqual(plan.jobs.slice(1).map(job=>job.edits.map(edit=>[edit.local_start,edit.local_end])),[[[14,15]],[[0,1]]]);
+  assert.equal(plan.jobs[0].edits[1].trim_start_frame,4*24);
+});
+
+test('旧节点未支持窗口多区间时，在上传和创建任务前拒绝执行',async()=>{
+  const originalFetch=globalThis.fetch;
+  try{
+    for(const result of [{ok:false},{ok:true,json:async()=>({execution_schema:'studio.interval-execution/v1'})}]){
+      const calls=[];
+      globalThis.fetch=async(url,options)=>{calls.push([url,options?.method||'GET']);return result;};
+      const client=Object.create(IntervalBatchClient.prototype);
+      await assert.rejects(client.submit({prepareOnly:true,apiBase:'http://node'},{check(){}}),/更新工作台服务或算力节点/);
+      assert.deepEqual(calls,[['http://node/api/clone/interval-batches/capabilities','GET']]);
+    }
+  }finally{globalThis.fetch=originalFetch;}
 });

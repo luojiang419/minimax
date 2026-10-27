@@ -57,10 +57,23 @@ def test_production_mode_submits_and_restores_completed_video(runtime):
                 choosing.value.set_files(input_path)
                 expect(view.locator('.ie-subtitle')).to_contain_text('20.00 秒')
                 view.locator('[data-ie-mode=segments]').click()
-                view.locator('[data-ie-end]').fill('20')
+                view.locator('[data-ie-start]').fill('1')
+                view.locator('[data-ie-end]').fill('3')
                 view.locator('.ie-prompt-label .reference-editor').fill('保持 <Video 1> 的动作与场景，按本段要求生成。')
+                view.locator('[data-ie-add]').click()
+                view.locator('[data-ie-start]').fill('4');view.locator('[data-ie-end]').fill('6')
+                view.locator('.ie-prompt-label .reference-editor').fill('仅在本区间改变服装，保持 <Video 1> 的镜头。')
+                view.locator('[data-ie-add]').click()
+                view.locator('[data-ie-start]').fill('17');view.locator('[data-ie-end]').fill('20')
+                view.locator('.ie-prompt-label .reference-editor').fill('第三段保留 <Video 1> 的动作。')
                 view.locator('[data-ie-plan]').click()
+                expect(view.locator('.ie-execution-plan > ol > li')).to_have_count(2)
+                expect(view.locator('[data-ie-window="0"] [data-ie-window-edit]')).to_have_count(2)
+                expect(view.locator('[data-ie-window="1"]')).to_contain_text('请求内 2.00–5.00s')
                 expect(view.locator('.ie-start-batch')).to_have_text('开始分段生成')
+                plan_out=ROOT/'.tmp/interval-app';plan_out.mkdir(parents=True,exist_ok=True)
+                view.locator('.interval-plan-dialog').evaluate('el=>{el.scrollTop=el.scrollHeight;}')
+                view.locator('.interval-plan-dialog').screenshot(path=str(plan_out/f'{scope}-window-plan.png'))
                 view.locator('.ie-start-batch').click()
                 expect(view.locator('.ie-batch-status')).to_contain_text('分段生成与回拼完成',timeout=60000)
                 expect(view.locator('.ie-batch-result')).to_be_visible()
@@ -70,6 +83,10 @@ def test_production_mode_submits_and_restores_completed_video(runtime):
                 assert abs(duration-20)<.1
                 assert submissions[-1]['prepare_only'] is False
                 assert len(calls)==2*(1 if scope=='video' else 2)
+                assert [row['request']['end'] for row in calls[-2:]]==[15,5]
+                assert '包含 2 个独立编辑区间' in calls[-2]['request']['prompt']
+                assert '1.000000–3.000000 秒' in calls[-2]['request']['prompt']
+                assert '4.000000–6.000000 秒' in calls[-2]['request']['prompt']
                 view.locator('.interval-plan-dialog [data-ie-close]').last.click()
                 before=len(submissions)
                 page.reload()

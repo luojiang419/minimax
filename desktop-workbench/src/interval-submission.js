@@ -1,6 +1,7 @@
 import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson} from './media-upload.js';
 import {requestGenerationService} from './generation-service.js';
+import {INTERVAL_EXECUTION_SCHEMA} from './interval-plan.js';
 
 export class IntervalBatchClient {
   constructor(scope,changed,endpoint=()=>null) {
@@ -36,6 +37,11 @@ export class IntervalBatchClient {
     if(!service.allowed)throw new Error('生成服务尚未就绪');
     const base=service.apiBase;context.check();
     data.actualApiBase=base;
+    const capabilityResponse=await fetch(base+'/api/clone/interval-batches/capabilities',{cache:'no-store',signal:context.signal});
+    if(!capabilityResponse.ok)throw new Error('当前服务尚未支持单请求多区间编辑，请更新工作台服务或算力节点后重试。');
+    const capabilities=await capabilityResponse.json();context.check();
+    if(capabilities.execution_schema!==INTERVAL_EXECUTION_SCHEMA)
+      throw new Error('当前服务尚未支持单请求多区间编辑，请更新工作台服务或算力节点后重试。');
     if(!data.uploadedSourceId){
       if(data.sourceId)data.uploadedSourceId=data.sourceId;
       else{
@@ -57,7 +63,7 @@ export class IntervalBatchClient {
     }
     await context.submitting();
     const response=await fetch(base+'/api/clone/interval-batches',{method:'POST',headers:{'Content-Type':'application/json'},signal:context.signal,
-      body:JSON.stringify({request_id:context.requestId,source_id:data.uploadedSourceId,image_assets:images,
+      body:JSON.stringify({request_id:context.requestId,execution_schema:INTERVAL_EXECUTION_SCHEMA,source_id:data.uploadedSourceId,image_assets:images,
         segments:data.segments,settings:data.settings,output:data.output,prepare_only:data.prepareOnly===true})});
     const batch=await response.json();
     if(!response.ok)throw new Error(batch.detail||'分段批次提交失败');

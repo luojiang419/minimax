@@ -1517,7 +1517,7 @@ class CloneManager:
 
 def install_routes(app, jobs, archive, *, manager=None, interval_generation=True, interval_output_dir=None):
     manager = manager or CloneManager(jobs, archive)
-    from .interval_batches import IntervalBatchService
+    from .interval_batches import EXECUTION_SCHEMA, IntervalBatchService
     manager.interval_batches=IntervalBatchService(manager,allow_generation=interval_generation,output_dir=interval_output_dir)
     router = APIRouter(prefix="/api/clone")
 
@@ -1766,6 +1766,10 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
     @router.post("/interval-batches")
     def create_interval_batch(data: dict):
         return action(lambda:manager.interval_batches.submit(data))
+
+    @router.get('/interval-batches/capabilities')
+    def interval_batch_capabilities():
+        return {'execution_schema':EXECUTION_SCHEMA,'limit_seconds':15,'fps':24,'multiple_edits_per_request':True}
 
     @router.get("/interval-batches/{id}")
     def interval_batch(id: str):

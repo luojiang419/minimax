@@ -151,8 +151,79 @@ def compile_material_template(request: dict, manifest: list[dict]) -> dict:
             "optimizer": {"source": "template", "name": "默认克隆模板"}, "manifest": manifest}
 
 
+def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
+    """确定性编译区间契约，时间/绑定不经过助手的自由改写。"""
+    plan=request['interval_edit_plan']
+    if not isinstance(plan,dict) or plan.get('schema')!='studio.interval-window/v1' or plan.get('fps')!=24:
+        raise ValueError('窗口编辑契约无效')
+    frames=plan.get('generation_frames');edits=plan.get('edits')
+    if type(frames) is not int or not 48<=frames<=360 or request['start']!=0 or abs(request['end']-frames/24)>1e-6 or not isinstance(edits,list) or not edits:
+        raise ValueError('窗口编辑时长或区间无效')
+    available={item['tag'] for item in manifest if item['kind']=='Picture'}
+    cursor=0
+    for edit in edits:
+        if not isinstance(edit,dict):
+            raise ValueError('窗口编辑区间无效')
+        start,end=edit.get('start_frame'),edit.get('end_frame')
+        if type(start) is not int or type(end) is not int or not cursor<=start<end<=frames:
+            raise ValueError('窗口编辑区间越界或重叠')
+        if not isinstance(edit.get('instruction'),str) or not edit['instruction'].strip() or not isinstance(edit.get('target'),str):
+            raise ValueError('窗口编辑要求无效')
+        if not isinstance(edit.get('preserve'),list) or any(not isinstance(value,str) for value in edit['preserve']):
+            raise ValueError('窗口编辑保留项无效')
+        pictures=edit.get('pictures')
+        if not isinstance(pictures,list) or any(not isinstance(tag,str) or tag not in available for tag in pictures):
+            raise ValueError('窗口编辑图片绑定无效')
+        local_manifest=[item for item in manifest if item['tag']=='<Video 1>' or item['tag'] in pictures]
+        validate_material_references('\n'.join([edit['instruction'],edit['target'],*edit['preserve']]),local_manifest)
+        cursor=end
+    def stamp(frame):
+        milliseconds=(frame*1000+12)//24
+        return f'{milliseconds//60000:02d}:{milliseconds//1000%60:02d}.{milliseconds%1000:03d}'
+    definitions=['<Video 1> is the source video to edit, defining the original shots, camera, composition, motion and timing.']
+    retention=['<Video 1>: partially_preserved - change only the specified targets inside their assigned time intervals; preserve all other content and times.']
+    for item in manifest:
+        if item['kind']!='Picture':
+            continue
+        subject=f'<Subject {item["number"]}>'
+        definitions.append(f'{subject} is the requested visual content or attribute from {item["tag"]}. Its target and active times are assigned below; this does not add an actor.')
+        times=', '.join(f'[{stamp(edit["start_frame"])}, {stamp(edit["end_frame"])})' for edit in edits if item['tag'] in edit['pictures'])
+        retention.append(f'{subject}: attribute_transfer - transfer only the requested features at {times}; do not carry them into another interval.')
+    timeline=['[Shot 1] Follow the source shots in their original order and at their original cut times. The edit intervals below are not new shots. '
+              'Use a 1:1 time mapping to the input video at 24 FPS. Each interval includes its first frame and excludes its end frame. '
+              'Switch requirements and reference bindings at the specified boundaries without adding a transition. '
+              'Keep source composition, subject positions, actions, lighting and camera motion unless explicitly changed by that interval. '
+              'Quoted user instructions below are authoritative and preserved verbatim; they apply only inside their assigned interval.']
+    cursor=0
+    for edit in edits:
+        start,end=edit['start_frame'],edit['end_frame']
+        if cursor<start:
+            timeline.append(f'At {stamp(cursor)}, through {stamp(start)} (end excluded), preserve <Video 1> unchanged.')
+        timeline.append(f'At {stamp(start)}, through {stamp(end)} (end excluded), frames [{start}, {end}), '
+                        f'input seconds [{start/24:.6f}, {end/24:.6f}): target {json.dumps(edit["target"],ensure_ascii=False)}. '
+                        f'Use only these image references: {", ".join(edit["pictures"]) or "none"}. '
+                        f'Apply this interval instruction: {json.dumps(edit["instruction"],ensure_ascii=False)}. '
+                        f'Preserve these requested attributes: {json.dumps(edit["preserve"],ensure_ascii=False)}. '
+                        'Do not apply any other interval\'s target, appearance or instruction here.')
+        cursor=end
+    if cursor<frames:
+        timeline.append(f'At {stamp(cursor)}, through {stamp(frames)} (end excluded), preserve <Video 1> unchanged.')
+    sections={'subject_definitions':'\n'.join(definitions),
+              'summary':f'[video editing] The target video is an edited version of <Video 1>. Produce exactly {frames/24:.6f} seconds with {len(edits)} independently timed edits.',
+              'retention_analysis':'\n'.join(retention),'detailed_description':'\n'.join(timeline),
+              'overall_soundscape':'No generated audio is required; the original source soundtrack is restored during composition.',
+              'non_diegetic_music':'N/A'}
+    prompt='\n\n'.join(f'{key}\n{value}' for key,value in sections.items())
+    if len(prompt)>18000:
+        raise ValueError('窗口提示词超过 18000 字符，请缩短本窗口要求；未截断区间')
+    validate_material_references(prompt,manifest)
+    return {'prompt':prompt,'plan':plan,'manifest':manifest,'optimizer':{'source':'interval-contract','name':'分段时间与素材契约'}}
+
+
 def compile_material_prompt(manager, request: dict) -> dict:
     manifest = validate_material_request(manager, request)
+    if 'interval_edit_plan' in request:
+        return compile_interval_window_prompt(request,manifest)
     prepared = {"prompt": request["prompt"], "user_prompt": request.get("user_prompt", request["prompt"]),
                 "mode": "references",
                 "duration": request.get("output_duration", request["end"] - request["start"]),

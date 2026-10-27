@@ -21,6 +21,10 @@ BACKGROUND_FILES = (
     'third_party/birefnet/LICENSE', 'requirements-image.txt',
 )
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
+PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
+NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench/src/remote-tasks.js',
+                     'desktop-workbench/src/status-refresh.js', 'desktop-workbench/src-tauri/src/remote_archive.rs',
+                     'web/studio/demo-runtime.js', 'web/studio/remote-tasks.js', 'web/studio/status-refresh.js')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
 H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py')
 SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
@@ -49,7 +53,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES + SHOT_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES + SHOT_FILES + PROMPT_INTENT_FILES
 NODE_REQUIRED = {
     "custom_nodes/ComfyUI-KJNodes/__init__.py",
     "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
@@ -189,6 +193,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
     if '#include "h3-bootstrap-files.iss"' not in installer:
         raise ValueError("升级安装器没有包含固定引导文件清单")
+    if not any('{#ProjectRoot}\\web\\*' in line and 'recursesubdirs' in line for line in installer.splitlines()):
+        raise ValueError('升级包必须递归携带Web工作台与节点进度模块')
     if '{#ProjectRoot}\\third_party\\qwen-image21\\*' not in bootstrap or 'recursesubdirs' not in next(
             (line for line in bootstrap.splitlines() if '{#ProjectRoot}\\third_party\\qwen-image21\\*' in line), ''):
         raise ValueError("升级包必须递归携带Qwen官方图片提示词模板")
@@ -199,7 +205,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2] + SHOT_FILES:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2] + SHOT_FILES + PROMPT_INTENT_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -211,6 +217,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
                                          for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss')},
             'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
+            'node_client_sources_sha256': {name: sha256(root / name) for name in NODE_CLIENT_FILES},
             'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},
             "bootstrap_sha256": sources, "complete_snapshot": True}
 

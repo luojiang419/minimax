@@ -1,4 +1,6 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
+Source: "{#ProjectRoot}\app\prompt_intent.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\prompt_rules\user-intent.json"; DestDir: "{app}\app\prompt_rules"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\shot-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\shot_dependencies.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\h3_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

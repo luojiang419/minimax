@@ -21,7 +21,7 @@ class H3ReleaseContractTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + (
+        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + release.NODE_CLIENT_FILES + (
                 'scripts/installer/workbench-upgrade.iss', 'scripts/installer/h3-bootstrap-files.iss',
                 'desktop-workbench/src-tauri/tauri.conf.json'):
             target = self.root / relative
@@ -36,6 +36,26 @@ class H3ReleaseContractTests(unittest.TestCase):
         result = release.validate_source(self.root)
         self.assertTrue(result['complete_snapshot'])
         self.assertEqual(set(result['bootstrap_sha256']), set(release.BOOTSTRAP_FILES))
+        self.assertEqual(set(result['node_client_sources_sha256']),set(release.NODE_CLIENT_FILES))
+
+    def test_node_progress_sources_and_shared_rules_cannot_disappear_from_upgrade(self):
+        script=self.root/'scripts/installer/h3-bootstrap-files.iss'
+        script.write_text('\n'.join(line for line in script.read_text(encoding='utf-8').splitlines() if 'user-intent.json' not in line),encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'升级包遗漏'):
+            release.validate_source(self.root)
+
+    def test_node_progress_changed_after_build_requires_new_receipt(self):
+        receipt,installer=self.receipt()
+        module=self.root/'desktop-workbench/src/remote-tasks.js'
+        module.write_text(module.read_text(encoding='utf-8')+'\n// another revision\n',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'node_client_sources_sha256'):
+            release.check_receipt(self.root,receipt,installer)
+
+    def test_web_progress_modules_must_be_packaged_recursively(self):
+        script=self.root/'scripts/installer/workbench-upgrade.iss'
+        script.write_text('\n'.join(line for line in script.read_text(encoding='utf-8').splitlines() if '{#ProjectRoot}\\web\\*' not in line),encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'递归携带Web'):
+            release.validate_source(self.root)
 
     def test_shot_manifest_must_be_complete_and_generated_client_must_match(self):
         path=self.root/'scripts/shot-dependencies.json'

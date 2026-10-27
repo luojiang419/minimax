@@ -201,7 +201,9 @@ fn character_count(text: &str) -> usize { text.chars().count() }
 
 fn duration_directing_plan(duration: f64, image_count: usize) -> String {
     let shots = "未指定镜头时可按内容合理规划；只锁定用户明确要求的部分，其余可自由创作";
-    let image_rule = if image_count == 1 { "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。" } else { "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。" };
+    let image_rule = if image_count == 1 { "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。" }
+        else if image_count>1 { "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。" }
+        else { "本次未提供图片，不得假设存在参考图；依据用户文字创作。" };
     format!("目标时长为 {duration} 秒：{shots}。{image_rule} 所有 H3 时间点、首尾帧对齐和切镜必须落在该总时长内。")
 }
 
@@ -552,7 +554,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     } else {
         "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
     };
-    let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) } else { duration_directing_plan(request.duration,request.images.len()) };
+    let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) } else { duration_directing_plan(request.duration,request.images.len().max(request.manifest.iter().filter(|asset|asset.kind=="Picture").count())) };
     let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
     let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}\n\n本次素材约束：{asset_rule}");
     let system = format!("{system}\n{}",user_intent_rules(&request));

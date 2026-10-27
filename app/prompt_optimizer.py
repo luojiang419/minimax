@@ -301,7 +301,8 @@ def _duration_directing_plan(duration: float, image_count: int, brief: str = '')
     image_rule = (
         "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。"
         if image_count == 1 else
-        "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。"
+        "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。" if image_count > 1 else
+        "本次未提供图片，不得假设存在参考图；依据用户文字创作。"
     )
     return f"目标时长为 {duration:g} 秒：{shots}。{image_rule} 所有 H3 时间点、首尾帧对齐和切镜必须落在该总时长内。"
 
@@ -679,7 +680,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         + edit_rules if edit_source else ""
     )
     directing_plan = (f"目标时长为 {request['duration']:g} 秒。{source_rules}" if edit_source
-                      else _duration_directing_plan(request["duration"], len(request["images"]), request['prompt']))
+                      else _duration_directing_plan(request["duration"], max(len(request["images"]), sum(asset['kind']=='Picture' for asset in request['manifest'])), request['prompt']))
     asset_rule = (
         "本次没有上传任何参考素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始。"
         if not request["manifest"] else

@@ -33,6 +33,8 @@ def test_unspecified_camera_allows_creative_choices_and_empty_brief_allows_multi
     assert intent.issues('[Shot 1] Static camera. [Shot 2] At 00:03.000, the camera pans.', '一只猫在窗边') == []
     assert intent.issues('[Shot 1] Static camera. [Shot 2] At 00:03.000, the camera pans.', '') == []
     assert '自由创作' in optimizer._duration_directing_plan(15,1,'')
+    assert '未提供图片' in optimizer._duration_directing_plan(15,0,'猫走路')
+    assert '多张图片' not in optimizer._duration_directing_plan(15,0,'猫走路')
 
 
 def test_dialogue_and_negative_output_are_not_camera_movement():

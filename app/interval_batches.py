@@ -187,9 +187,9 @@ class IntervalBatchService:
                 pass
         if not cached:
             original=self.manager.folder(source['id'])/source['file']
-            filters=f'fps={FPS},tpad=stop_mode=clone:stop_duration=2'
+            filters=f'fps={FPS},scale=ceil(iw/2)*2:ceil(ih/2)*2,tpad=stop_mode=clone:stop_duration=2'
             self.command(batch_id,['-ss',job['clip_start'],'-i',original,'-vf',filters,
-                                  '-frames:v',job['generation_frames'],'-an','-c:v','libx264','-preset','fast','-crf','18',temporary])
+                                  '-frames:v',job['generation_frames'],'-an','-c:v','libx264','-pix_fmt','yuv420p','-preset','fast','-crf','18',temporary])
             from .clone_center import probe
             info=probe(temporary)
             if info['duration']>15.000001 or abs(info['duration']-job['generation_duration'])>1/FPS+.001:
@@ -287,7 +287,7 @@ class IntervalBatchService:
         for index,(path,start,frames) in enumerate(parts):
             clip=folder/f'compose-{index}.mp4'
             vf=f'fps={FPS},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=2'
-            self.command(batch_id,['-ss',start/FPS,'-i',path,'-vf',vf,'-frames:v',frames,'-an','-c:v','libx264','-preset','fast','-crf','18',clip])
+            self.command(batch_id,['-ss',start/FPS,'-i',path,'-vf',vf,'-frames:v',frames,'-an','-c:v','libx264','-pix_fmt','yuv420p','-preset','fast','-crf','18',clip])
             clips.append(clip)
         listing=folder/'concat.txt'
         listing.write_text(''.join(f"file '{path.name}'\n" for path in clips),encoding='utf-8')

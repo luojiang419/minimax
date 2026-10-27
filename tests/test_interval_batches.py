@@ -176,3 +176,16 @@ def test_retry_keeps_successful_children_and_only_resubmits_failed_piece(runtime
     result=wait(client,batch_id)
     assert len(calls)==4
     assert all(child['task_id']==successful[child['index']] for child in result['children'] if child['index'] in successful)
+
+
+def test_high_bit_depth_odd_source_is_normalized_for_h3_and_playback(runtime):
+    manager,client,_source,output,_calls=runtime
+    aid=uuid4().hex;folder=manager.folder(aid);folder.mkdir();path=folder/'source.mp4'
+    subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-f','lavfi','-i','testsrc=size=95x63:rate=24:duration=4',
+                    '-vf','format=yuv444p10le','-c:v','ffv1','-f','matroska',str(path)],check=True,capture_output=True)
+    (folder/'asset.json').write_text(json.dumps({'id':aid,'kind':'video','file':path.name,'name':'10bit.mkv',**probe(path)}),encoding='utf-8')
+    row=wait(client,client.post('/api/clone/interval-batches',json=payload(aid,[segment(0,4)])).json()['id'])
+    final=output/Path(row['result']['video']).name
+    report=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height,pix_fmt','-of','json',str(final)],check=True,capture_output=True,text=True)
+    stream=json.loads(report.stdout)['streams'][0]
+    assert (stream['width'],stream['height'],stream['pix_fmt'])==(96,64,'yuv420p')

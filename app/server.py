@@ -179,6 +179,7 @@ def shared_references_script() -> FileResponse:
 
 
 @app.get('/interval-plan.js', include_in_schema=False)
+@app.get('/shot-detection.js', include_in_schema=False)
 @app.get('/interval-submission.js', include_in_schema=False)
 @app.get('/submission-queue.js', include_in_schema=False)
 @app.get('/media-upload.js', include_in_schema=False)

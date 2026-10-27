@@ -108,7 +108,7 @@ def test_real_workbench_interval_editing():
                 media.evaluate('el=>el.pause()')
                 assert media.evaluate('el=>el.currentTime') >= 1
                 editor.locator('[data-ie-plan]').click()
-                dialog = view.locator('.interval-plan-dialog')
+                dialog = view.locator('.ie-generation-dialog')
                 expect(dialog).to_be_visible()
                 expect(dialog.locator(':scope > ol > li')).to_have_count(5)
                 expect(dialog).to_contain_text('保留原片')
@@ -283,7 +283,7 @@ def test_interval_mentions_are_scoped_and_follow_material_ids():
                 expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 1> ')
                 expect(surface.locator('.reference-token').last).to_have_attribute('data-asset-id',picture_id)
                 editor.locator('[data-ie-plan]').click()
-                dialog=view.locator('.interval-plan-dialog')
+                dialog=view.locator('.ie-generation-dialog')
                 expect(dialog).to_contain_text('视频1')
                 assert '<Picture' not in dialog.inner_text()
                 dialog.locator('[data-ie-close]').last.click()

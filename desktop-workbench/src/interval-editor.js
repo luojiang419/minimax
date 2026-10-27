@@ -2,6 +2,7 @@
 import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,normalizeUserReferences,remapReferences} from './references.js';
 import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
+import {detectVideoShots,shotIntervals} from './shot-detection.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
@@ -30,6 +31,7 @@ export function intervalErrors(segments, context, output = 'full') {
       errors.push(`${prefix}超出时间轴范围，请输入有效的起止时间。`);
     else if (segment.end - segment.start < 1/FPS - 1e-6)
       errors.push(`${prefix}至少需要 1 帧；执行时自动补足 H3 上下文并按 15 秒限位拆分。`);
+    if(segment.edit_enabled===false)continue;
     if (!segment.target.trim() || !segment.instruction.trim()) errors.push(`${prefix}请填写作用对象与要求。`);
     if (segment.refs.some(ref => !materials.has(ref))) errors.push(`${prefix}引用的图片已移除，请重新绑定。`);
     if (segment.operation !== '自定义' && !segment.refs.length) errors.push(`${prefix}请选择参考图片。`);
@@ -48,15 +50,16 @@ export function intervalErrors(segments, context, output = 'full') {
     if (segments[a].start < segments[b].end && segments[b].start < segments[a].end)
       errors.push(`${segments[a].name} 段与 ${segments[b].name} 段重叠，请调整时间。`);
   if (!segments.length) errors.push('请添加至少一个区间。');
+  else if(!segments.some(segment=>segment.edit_enabled!==false))errors.push('镜头区间已就绪，请选择需要修改的镜头并填写本段要求；其余镜头保留原片。');
   if (!context.duration) errors.push('请先导入源视频，或设置创作总时长。');
-  const used = segments.reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
+  const used = segments.filter(s=>s.edit_enabled!==false).reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
   if (!context.sourceId && output === 'full' && used < context.duration - 1e-6 && !context.globalPrompt.trim())
     errors.push('空白时段需要全局创作需求，请在参考素材面板补充描述。');
   return errors;
 }
 
 export function intervalPlan(segments, context, output = 'full') {
-  const ordered = structuredClone(segments).sort((a,b) => a.start-b.start);
+  const ordered = structuredClone(segments).filter(s=>s.edit_enabled!==false).sort((a,b) => a.start-b.start);
   const parts = []; let cursor = 0;
   for (const segment of ordered) {
     if (output === 'full' && cursor < segment.start) parts.push({start:cursor,end:segment.start,kind:context.sourceId?'preserve':'global',instruction:context.globalPrompt});
@@ -91,6 +94,13 @@ export class IntervalEditor {
     this.host.innerHTML = `<div class="ie-head"><strong>分段编辑</strong><span class="ie-subtitle" data-ie-source></span><span class="ie-head-hint">各段独立设置 · 区间外保留原片</span></div>
       <div class="ie-body" hidden><div class="ie-overview"><div class="ie-toolbar"><strong>时间轴</strong><span data-ie-position>0.00 秒</span><button type="button" data-ie-play>播放本段</button><button type="button" data-ie-add>＋ 添加区间</button></div><div class="ie-ticks"></div><div class="ie-track" aria-label="分段时间轴"></div><div class="ie-track-hint"><span class="ie-mouse-hint">拖动边缘调整，方向键逐帧微调</span><span class="ie-touch-hint">点击区间后输入起止时间</span><span data-ie-gap></span></div><div class="ie-list" aria-label="编辑区间列表"></div><div class="ie-bottom"><button type="button" data-ie-copy>复制设置</button><button type="button" data-ie-delete>删除本段</button><label>输出<select data-ie-output><option value="full">完整视频</option><option value="selected">仅所选片段</option></select></label><button type="button" class="ie-primary" data-ie-plan>预览执行方案</button></div><p class="ie-error" data-ie-errors role="alert" hidden></p><p class="ie-status" data-ie-status aria-live="polite"></p></div>
       <div class="ie-detail"><div class="ie-detail-head"><strong data-ie-title>区间设置</strong><span>修改仅作用于当前区间</span></div><div class="ie-fields"><label>开始 / 秒<input type="number" min="0" step="0.0416666667" data-ie-start /></label><label>结束 / 秒<input type="number" min="0" step="0.0416666667" data-ie-end /></label><label>本段操作<select data-ie-operation><option value="人物">替换人物</option><option value="服装">替换服装</option><option value="背景">替换背景</option><option value="自定义">自定义创作</option></select></label><label>作用对象<input type="text" data-ie-target placeholder="例如：前景人物" /></label></div><div class="ie-material-row"><span>参考素材</span><div class="ie-materials"></div></div><label class="ie-prompt-label">本段要求<textarea data-ie-instruction placeholder="描述本段克隆、替换和保留的内容"></textarea></label><div class="ie-preserve"><span>希望保留</span>${['动作','镜头','构图'].map(value=>`<label><input type="checkbox" value="${value}" data-ie-preserve />${value}</label>`).join('')}<span class="ie-preserve-note">精确局部保留需另选区域</span></div></div></div>`;
+    this.detectButton=document.createElement('button');this.detectButton.type='button';this.detectButton.dataset.ieDetectShots='';
+    this.detectButton.onclick=()=>this.shotRun?this.cancelShotDetection():this.detectShots();
+    this.$('[data-ie-play]').after(this.detectButton);
+    this.shotProgress=document.createElement('span');this.shotProgress.className='ie-shot-progress';this.shotProgress.setAttribute('aria-live','polite');
+    this.undoShotsButton=document.createElement('button');this.undoShotsButton.type='button';this.undoShotsButton.dataset.ieUndoShots='';this.undoShotsButton.textContent='撤销自动分段';this.undoShotsButton.onclick=()=>this.undoShotDetection();
+    this.detectButton.after(this.shotProgress,this.undoShotsButton);
+    this.$('.ie-detail-head').insertAdjacentHTML('beforeend','<label class="ie-edit-toggle"><input type="checkbox" data-ie-edit-enabled>编辑本段</label>');
     this.toolbar = document.createElement('div');this.toolbar.className='ie-page-toolbar';
     this.toolbar.innerHTML='<span>编辑模式</span><div class="ie-mode" aria-label="编辑模式"><button type="button" data-ie-mode="single" aria-pressed="true">简洁</button><button type="button" data-ie-mode="segments" aria-pressed="false">进阶编辑</button></div>';
     this.batchButton=document.createElement('button');this.batchButton.type='button';this.batchButton.className='ie-recent-batch';this.batchButton.textContent='分段任务';this.batchButton.hidden=true;
@@ -120,9 +130,10 @@ export class IntervalEditor {
       this.assetsHeading=this.assetsPanel.querySelector('h2');this.assetsHeadingText=this.assetsHeading?.textContent;
     }
     if(this.taskPanel){this.tasksAnchor=document.createComment('generation-tasks-original-position');this.taskPanel.before(this.tasksAnchor);}
-    this.dialog = document.createElement('dialog');this.dialog.className = 'interval-plan-dialog';
+    this.dialog = document.createElement('dialog');this.dialog.className = 'interval-plan-dialog ie-generation-dialog';
     this.dialog.setAttribute('aria-label','分段执行方案');
     document.body.append(this.dialog);
+    this.shotDialog=document.createElement('dialog');this.shotDialog.className='interval-plan-dialog ie-shot-dialog';this.shotDialog.setAttribute('aria-label','镜头探测结果');document.body.append(this.shotDialog);
     this.dialog.addEventListener('close',()=>this.dialog.querySelectorAll('.ie-batch-status video').forEach(media=>media.pause()));
     const instruction=this.$('[data-ie-instruction]');
     instruction.id=`ie-${options.scope}-instruction`;instruction.setAttribute('aria-label','本段要求');
@@ -163,7 +174,7 @@ export class IntervalEditor {
     const signature=rows=>JSON.stringify(rows.map(item=>[item.id,item.tag,item.file.name]));
     let edited=false;
     if(previous.length&&signature(previous)!==signature(entries)){
-      for(const segment of this.segments){const text=remapReferences(segment.instruction,previous,entries);edited ||= text!==segment.instruction;segment.instruction=text;}
+      for(const segment of [...this.segments,...(this.shotUndo?.segments||[])]){const text=remapReferences(segment.instruction,previous,entries);edited ||= text!==segment.instruction;segment.instruction=text;}
       this.referenceMenu?.close();this.referenceMenu?.closePreview?.();
     }
     this.previousReferences=entries;
@@ -201,7 +212,7 @@ export class IntervalEditor {
   operation(value) { return value === '自定义' ? '自定义创作' : `${this.context.sourceId?'替换':'设定'}${value}`; }
   storageKey() { return `minimax.intervals.v1.${this.options.scope}.${this.context.sourceKey || 'new'}`; }
   persist() {
-    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,
+    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,shotUndo:this.shotUndo,
       references:(this.previousReferences || []).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))})); }
     catch { this.status('浏览器未能保存草稿，请暂时保留当前页面。'); }
   }
@@ -210,6 +221,7 @@ export class IntervalEditor {
       const saved = JSON.parse(localStorage.getItem(this.storageKey()) || 'null');
       if (!saved || saved.version!==1 || !Array.isArray(saved.segments) || !saved.segments.every(s=>typeof s.id==='string'&&typeof s.name==='string'&&typeof s.target==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))) return false;
       this.segments = saved.segments;this.selected = saved.selected;this.enabled = this.modePreference ? this.modePreference==='advanced' : saved.enabled === true;this.output = saved.output==='selected'?'selected':'full';
+      this.shotUndo=saved.shotUndo?.sourceKey===this.context.sourceKey&&Array.isArray(saved.shotUndo.segments)&&saved.shotUndo.segments.every(s=>typeof s.id==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))?saved.shotUndo:null;
       if (!this.current()) this.selected = this.segments[0]?.id || null;
       this.previousReferences=Array.isArray(saved.references)&&saved.references.every(item=>typeof item.id==='string'&&typeof item.tag==='string'&&typeof item.file?.name==='string')?saved.references:[];
       return true;
@@ -220,6 +232,7 @@ export class IntervalEditor {
     const changed = next.sourceKey !== this.context.sourceKey;
     this.context = {...this.context,...next};
     if (changed) {
+      this.cancelShotDetection(false);this.shotDialog.close();this.shotUndo=null;
       this.segments = [];this.selected = null;this.output = 'full';
       this.previousReferences=[];
       this.hasSaved = this.restore();
@@ -244,6 +257,7 @@ export class IntervalEditor {
     this.selected = this.segments[0].id;
   }
   setEnabled(value) {
+    if(!value){this.cancelShotDetection(false);this.shotDialog.close();}
     this.enabled = value;
     this.modePreference=value?'advanced':'simple';
     try {localStorage.setItem(`minimax.editor-mode.v1.${this.options.scope}`,this.modePreference);}catch { /* 草稿保存仍会显示错误状态。 */ }
@@ -252,6 +266,56 @@ export class IntervalEditor {
     this.render();this.persist();
   }
   status(text) { this.$('[data-ie-status]').textContent = text; }
+  renderShotControls(){
+    this.detectButton.disabled=!this.context.sourceId||!Number.isFinite(this.context.duration)||this.context.duration<1/FPS;
+    this.detectButton.textContent=this.shotRun?'取消探测':'自动探测镜头';
+    this.detectButton.title=this.context.sourceId?'识别真实切镜并建立可编辑区间':'请先导入主源视频';
+    this.undoShotsButton.hidden=!this.shotUndo;
+    this.shotProgress.hidden=!this.shotRun;
+  }
+  cancelShotDetection(showStatus=true){
+    const run=this.shotRun;this.shotRun=null;run?.controller.abort();
+    if(this.detectButton)this.renderShotControls();
+    if(run&&showStatus)this.status('已取消镜头探测，原有区间保持不变。');
+  }
+  async detectShots(){
+    if(this.shotRun||!this.context.sourceId)return;
+    const sourceKey=this.context.sourceKey,duration=this.context.duration;
+    const run={controller:new AbortController()};this.shotRun=run;this.shotProgress.textContent='读取视频…';this.renderShotControls();
+    try{
+      const source=this.options.getDetectionSource?.()||{url:this.context.sourceUrl};
+      const result=await detectVideoShots({...source,duration},{signal:run.controller.signal,onProgress:value=>{
+        if(this.shotRun===run)this.shotProgress.textContent=`探测 ${Math.floor(value)}%`;
+      }});
+      if(this.shotRun!==run||this.context.sourceKey!==sourceKey||this.context.duration!==duration)return;
+      if(!this.segments.length)this.applyDetectedShots(result.shots,sourceKey);
+      else this.showDetectedShots(result.shots,sourceKey);
+    }catch(error){if(this.shotRun===run)this.status(error.name==='AbortError'?'已取消镜头探测。':`镜头探测失败：${error.message} 原有区间未改动。`);}
+    finally{if(this.shotRun===run)this.shotRun=null;this.renderShotControls();}
+  }
+  showDetectedShots(shots,sourceKey){
+    this.shotDialog.innerHTML=`<div class="ie-dialog-head"><h2>检测到 ${shots.length} 个镜头</h2><button type="button" data-shot-close aria-label="关闭">×</button></div><p>已有区间和要求已保留。可以按镜头拆分并继承设置，或重新建立空白镜头区间。检测以画面切换为依据，结果仍可手动调整。</p><ol>${shots.map((shot,index)=>`<li><strong>镜头 ${index+1}</strong><span>${time(shot.start)}–${time(shot.end)} 秒</span></li>`).join('')}</ol><p data-shot-error role="alert"></p><div class="ie-dialog-foot"><button type="button" data-shot-close>取消</button><button type="button" data-shot-apply="replace">重新建立空白区间</button><button type="button" data-shot-apply="preserve">按镜头拆分并保留设置</button></div>`;
+    this.shotDialog.querySelectorAll('[data-shot-close]').forEach(button=>button.onclick=()=>this.shotDialog.close());
+    this.shotDialog.querySelectorAll('[data-shot-apply]').forEach(button=>button.onclick=()=>{
+      try{this.applyDetectedShots(shots,sourceKey,button.dataset.shotApply==='replace');this.shotDialog.close();}
+      catch(error){this.shotDialog.querySelector('[data-shot-error]').textContent=error.message;}
+    });
+    this.shotDialog.showModal();
+  }
+  applyDetectedShots(shots,sourceKey,replace=false){
+    if(sourceKey!==this.context.sourceKey)throw new Error('主源视频已变化，请重新探测。');
+    const next=shotIntervals(this.segments,shots,{replace});
+    this.shotUndo={sourceKey,segments:structuredClone(this.segments),selected:this.selected,output:this.output};
+    this.segments=next;this.selected=next.find(segment=>segment.edit_enabled!==false)?.id||next[0]?.id;
+    this.render();this.shotUndo.after=JSON.stringify(this.segments);this.persist();this.options.onSelect?.(this.current());
+    this.status(`已识别 ${shots.length} 个镜头，建立 ${next.length} 个区间。填写本段要求即可启用编辑，其余镜头保留原片；可撤销本次自动分段。`);
+  }
+  undoShotDetection(){
+    if(!this.shotUndo||this.shotUndo.sourceKey!==this.context.sourceKey)return;
+    if(this.shotUndo.after!==JSON.stringify(this.segments)&&!window.confirm('撤销将恢复自动分段前的区间，并移除分段后新增的修改。继续撤销吗？'))return;
+    this.segments=structuredClone(this.shotUndo.segments);this.selected=this.shotUndo.selected;this.output=this.shotUndo.output;
+    this.shotUndo=null;this.render();this.persist();this.options.onSelect?.(this.current());this.status('已恢复自动分段前的区间与设置。');
+  }
   select(value) {
     this.referenceMenu.close();this.referenceMenu.closePreview?.();
     this.selected = value;this.render();this.options.onSelect?.(this.current());this.persist();
@@ -316,9 +380,10 @@ export class IntervalEditor {
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';
     this.$('[data-ie-gap]').textContent = this.context.sourceId?'空白保留原片与原声':'空白按全局创作需求生成';
     const selected = this.current();
+    this.$('[data-ie-edit-enabled]').checked=!!selected&&selected.edit_enabled!==false;
     this.$('[data-ie-title]').textContent = selected ? `${selected.name} 段 · ${time(selected.start)}–${time(selected.end)} 秒` : '请选择或添加区间';
     this.$('.ie-detail').style.setProperty('--ie-segment-color',selected?intervalColor(selected.colorIndex):'var(--ie-green)');
-    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<button type="button" data-ie-select="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)}" aria-pressed="${s.id===this.selected}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
+    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<button type="button" data-ie-select="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)}" aria-pressed="${s.id===this.selected}" data-ie-editing="${s.edit_enabled!==false}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${s.edit_enabled===false?'保留原片':this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
     if (track) this.timeline();
     if (fields) { this.form();this.$('[data-ie-output]').value=this.output; }
     this.highlightAssets();
@@ -327,6 +392,7 @@ export class IntervalEditor {
     this.$('[data-ie-errors]').hidden = !errors.length;this.$('[data-ie-errors]').textContent = errors.join(' ');
     this.$('[data-ie-plan]').disabled = !!errors.length;
     this.options.onUpdate?.(this);
+    this.renderShotControls();
   }
   syncButton(button) {
     if (!button || !this.enabled) return;
@@ -429,6 +495,7 @@ export class IntervalEditor {
       }
       if(changed){
         if(el.hasAttribute('data-ie-instruction')){
+          if(s.origin==='shot-detection')s.edit_enabled=!!s.instruction.trim();
           for(const match of s.instruction.matchAll(/<Picture\s+(\d+)>/gi)){
             const item=this.references().find(item=>item.tag===`<Picture ${Number(match[1])}>`);
             if(item&&!s.refs.includes(item.id))s.refs.push(item.id);
@@ -440,6 +507,7 @@ export class IntervalEditor {
     this.host.addEventListener('change',event=>{
       const el=event.target,s=this.current();
       if(el.hasAttribute('data-ie-output'))this.output=el.value;
+      else if(el.hasAttribute('data-ie-edit-enabled')&&s)s.edit_enabled=el.checked;
       else if(el.hasAttribute('data-ie-operation')&&s)s.operation=el.value;
       else if(el.hasAttribute('data-ie-reference')&&s)s.refs=this.all('[data-ie-reference]:checked').map(item=>item.value);
       else if(el.hasAttribute('data-ie-preserve')&&s)s.preserve=this.all('[data-ie-preserve]:checked').map(item=>item.value);

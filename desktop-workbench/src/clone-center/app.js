@@ -2878,6 +2878,7 @@ cloneMixedInput = new CloneMixedInput({
 });
 cloneIntervals = new IntervalEditor($('cloneLayout'),{
   scope:'clone',
+  getDetectionSource:()=>({file:state.sourceFile,url:state.url}),
   assetsPanel:$('assetsPanel'),taskPanel:$('queuePanel'),modeContainer:document.querySelector('.pagehead'),
   getReferences:()=>materialEntries().map(item=>item.video?{...item,id:`interval-source:${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`}:item),
   getBatchEndpoint:()=>({apiBase:API,endpointMode}),

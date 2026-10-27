@@ -9,6 +9,14 @@ TODO：无。保留验收小型示例供用户查看；不清理用户任务、�
 Branch/Commit：feat/video-interval-application；功能c70ea51、Blackwell原生分配器7324a81、辅助首次部署82c83bf。最终308文件构建凭据source_commit=82c83bf，文档另作本地提交。2026-10-27当日同步已检查，无重复push；保护用户原THIRD_PARTY_NOTICES.md与223文档修改。
 阻塞：无。
 
+## 追加本地算力节点接入验收（2026-10-27）
+
+- 用户询问本地工作台填入地址后能否正常生成。本轮未修改用户正在运行的软件配置；在隔离的桌面同源前端中以http://tauri.localhost运行现有界面，手工输入真实节点地址并切换“算力节点”。本地设置IPC用隔离桥接，上传/轮询/视频读取均直连真实服务器，不伪造节点响应。
+- 完整链路通过：真实/api/node-info识别→地址保存→PNG首帧上传→/api/generate-upload接受→/api/jobs/{id}轮询→浏览器跨域取回MP4。任务3ddaabc6-7843-4f5b-989d-1881bdadf383已done，普通Sage/8步/608×352/请求2秒，未启动本机生成后端。
+- 视频浏览器读取HTTP200、87671字节、ftyp有效；下载后完整解码通过；页面脚本错误0。节点相关JS4项与Rust3项地址/原生下载测试通过。没有以此宣称已控制或修改用户实际Tauri窗口，也没有重新覆盖其节点地址。
+- 第一次隔离桥遗漏AI助手enabled布尔值，导致测试界面阻止提交；补齐测试桥后真实链路通过，首次未产生GPU任务。属于验收夹具问题，未修改产品代码或用户助手开关。
+- 证据outputs/node229-local-client/{verification,browser-events,submitted}.json、node-connected.jpg、generation-complete.jpg、node-client-result.mp4。当前服务器为Linux0.1.9，地址仍为https://uu825539-79311431a50d.westd.seetacloud.com:8443，端口不可省略。
+
 ## 范围
 
 - 用户要求按原方法部署新服务器，包含当前最新版工作台及Web功能，使用完整自用模式（含图片、视频、克隆、分段编辑和镜头检测）。不上传平台镜像或发布远程更新。

@@ -28,4 +28,5 @@ else:
  from app.comfy_client import _install_h3_diagnostics
  _install_h3_diagnostics()
  c=Path(env['MINIMAX_COMFY_DIR']);os.chdir(c)
- os.execv(selected_python,[selected_python,str(c/'main.py'),'--listen','127.0.0.1','--port','8188',*comfy_args(gpu_info(runtime_env)),'--disable-auto-launch','--output-directory',str(c/'output')])
+ allocator_args=['--disable-cuda-malloc'] if env.get('MINIMAX_CUDA_ALLOCATOR')=='native' else []
+ os.execv(selected_python,[selected_python,str(c/'main.py'),'--listen','127.0.0.1','--port','8188',*comfy_args(gpu_info(runtime_env)),*allocator_args,'--disable-auto-launch','--output-directory',str(c/'output')])

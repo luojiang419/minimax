@@ -29,6 +29,7 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.add('web/studio/status-refresh.js')
+REQUIRED.add('app/camera_guide.py')
 
 
 def validate_dependencies(manifest):

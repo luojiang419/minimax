@@ -15,7 +15,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 
-def check(video: Path, regions: list[list[float]], output: Path) -> dict:
+def check(video: Path, regions: list[list[float]], output: Path, *, quality_level=.015) -> dict:
+    if not 0 < quality_level <= 1:
+        raise ValueError('特征质量阈值必须在0到1之间')
     output.mkdir(parents=True, exist_ok=True)
     capture = cv2.VideoCapture(str(video))
     ok, first = capture.read()
@@ -30,7 +32,7 @@ def check(video: Path, regions: list[list[float]], output: Path) -> dict:
         if not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1-x and 0 < h <= 1-y):
             raise ValueError('背景区域必须落在画面内')
         mask[int(y*height):int((y+h)*height), int(x*width):int((x+w)*width)] = 255
-    points = cv2.goodFeaturesToTrack(gray, 600, .015, 8, mask=mask)
+    points = cv2.goodFeaturesToTrack(gray, 600, quality_level, 8, mask=mask)
     if points is None or len(points) < 20:
         raise ValueError('所选背景缺少可用锚点')
     corners = np.float32([[0, 0], [width, 0], [width, height], [0, height]])
@@ -90,6 +92,7 @@ def check(video: Path, regions: list[list[float]], output: Path) -> dict:
     maxima = {key: max(abs(row.get(key, 0)) for row in rows) for key in limits}
     report = {'video': str(video.resolve()), 'width': width, 'height': height, 'fps': fps,
               'decoded_frames': len(rows), 'expected_frames': count, 'regions': regions,
+              'feature_quality_level': quality_level, 'initial_feature_count': len(points),
               'thresholds': limits, 'maxima': maxima,
               'unreliable_frames': [r['frame'] for r in rows if not r['registration_reliable']],
               'flagged_frames': flagged, 'automated_background_check_passed': not flagged and len(rows) == count,
@@ -107,11 +110,12 @@ def main():
     parser.add_argument('video', type=Path)
     parser.add_argument('--region', action='append', required=True)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--quality-level', type=float, default=.015)
     args = parser.parse_args()
     regions = [list(map(float, value.split(','))) for value in args.region]
     if any(len(region) != 4 for region in regions):
         parser.error('region格式必须为x,y,width,height')
-    result = check(args.video, regions, args.output or args.video.parent)
+    result = check(args.video, regions, args.output or args.video.parent, quality_level=args.quality_level)
     for key in ['unreliable_frames', 'flagged_frames']:
         result[key+'_count'] = len(result[key])
         result[key] = result[key][:10]

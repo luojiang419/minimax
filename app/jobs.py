@@ -143,8 +143,16 @@ class JobManager:
             req = replace(req, steps=4, memory_chunk_rows=None)
         if selected_mode in {"turbo_8step", "turbo_8step_sage"}:
             req = replace(req, steps=8)
+        from .camera_guide import prepare as prepare_camera_guide
+        from .config import COMFY_INPUT_DIR
+        user_brief = str(data.get("user_brief") or "")[:10000]
+        prompt_plan = data.get("prompt_plan") if isinstance(data.get("prompt_plan"), dict) else {}
+        render_req, prompt_plan = prepare_camera_guide(
+            req, user_brief or req.prompt, prompt_plan, ROOT_DIR, COMFY_INPUT_DIR,
+            acceleration_mode=selected_mode,
+        )
         prompt = build_prompt(
-            req,
+            render_req,
             acceleration_mode=selected_mode,
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
@@ -159,8 +167,8 @@ class JobManager:
             id=str(uuid.uuid4()),
             mode=req.mode,
             prompt=req.prompt,
-            user_brief=str(data.get("user_brief") or "")[:10000],
-            prompt_plan=data.get("prompt_plan") if isinstance(data.get("prompt_plan"), dict) else {},
+            user_brief=user_brief,
+            prompt_plan=prompt_plan,
             resolution=req.resolution,
             requested_resolution=requested_resolution,
             resolution_adjustment=adjustment,

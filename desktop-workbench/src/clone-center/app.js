@@ -1070,12 +1070,10 @@ video.addEventListener("timeupdate", () => {
   $("seek").value = video.currentTime;
   $("playtime").textContent =
     `${fmt(video.currentTime)} / ${fmt(state.duration)}`;
-  if (
-    !video.paused &&
-    $("loop").getAttribute("aria-pressed") === "true" &&
-    video.currentTime >= state.end
-  )
-    video.currentTime = state.start;
+  if (!video.paused && video.currentTime >= state.end) {
+    if($("loop").getAttribute("aria-pressed")==="true")video.currentTime=state.start;
+    else if(cloneIntervals?.enabled)video.pause();
+  }
 });
 video.onplay = () => {
   $("play").textContent = "暂停";
@@ -2895,8 +2893,15 @@ cloneIntervals = new IntervalEditor($('cloneLayout'),{
   },
   onRange:segment=>{if(segment.start>=0&&segment.end<=state.duration&&segment.end>segment.start){state.start=segment.start;state.end=segment.end;}},
   onPlay:segment=>{if(!segment)return;state.start=segment.start;state.end=segment.end;sourceView();video.currentTime=segment.start;video.play().catch(()=>{});},
+  onTogglePlayback:segment=>{
+    if(!video.paused){video.pause();return;}
+    state.start=segment.start;state.end=segment.end;sourceView();
+    if(video.currentTime<segment.start||video.currentTime>=segment.end-1/24)video.currentTime=segment.start;
+    video.play().catch(()=>{});
+  },
   onMode:enabled=>{if(!enabled)update();},
   onUpdate:editor=>{
+    window.parent.postMessage({type:'clone-interval-playback-available',available:!!(editor.enabled&&editor.context.sourceId&&editor.current())},'*');
     cloneMixedInput.sync(editor.enabled);
     editor.syncButton($('generate'));
     if(editor.enabled){$('generateHint').hidden=true;$('supplementState').textContent='分段模式：下方每段独立设置素材与要求，未选时段保留原片。';}
@@ -2925,6 +2930,7 @@ window.addEventListener("message", (e) => {
   if (e.source !== parent) return;
   if (e.data?.type === "clone-settings") openSettings();
   if (e.data?.type === "clone-toggle-result-playback") toggleResultPlayback();
+  if (e.data?.type === 'clone-toggle-interval-playback')cloneIntervals.togglePlayback();
   if (e.data?.type === "clone-hidden") {
     video.pause();
     depthVideo.pause();
@@ -2932,5 +2938,5 @@ window.addEventListener("message", (e) => {
   }
 });
 // 父页面可能在 iframe 脚本注册监听前发过状态；加载就绪后主动补取一次。
-window.parent.postMessage({ type: "clone-ready" }, "*");
+window.parent.postMessage({ type: "clone-ready",intervalPlaybackAvailable:!!(cloneIntervals.enabled&&cloneIntervals.context.sourceId&&cloneIntervals.current()) }, "*");
 reportResultPlaybackAvailable(false);

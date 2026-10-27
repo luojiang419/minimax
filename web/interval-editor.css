@@ -206,6 +206,25 @@
 .ie-detail-head{flex-wrap:wrap;gap:4px}
 .ie-edit-toggle{display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap;font-size:11px;color:var(--ie-green)}
 .ie-list [data-ie-editing=false]{opacity:.65}
+.ie-overview>.ie-timeline-scroll{flex:none;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:0 0 2px}
+.ie-timeline-scroll::-webkit-scrollbar{display:none}
+.ie-overview>.ie-scrollbar{flex:none;position:relative;height:12px;margin:2px 0;background:var(--ie-field);border-radius:6px;touch-action:none;cursor:pointer}
+.ie-scrollbar-thumb{position:absolute;top:1px;height:10px;min-width:0;background:#727d72;border-radius:5px;touch-action:none;cursor:grab}
+.ie-scrollbar-thumb:hover,.ie-scrollbar-thumb:focus-visible{background:#a0b2a0;outline:1px solid var(--ie-green)}
+.ie-scrollbar-thumb[aria-disabled=true]{opacity:.35;cursor:default}
+.ie-timeline-canvas{min-width:100%}
+.ie-timeline-canvas,.ie-scrollbar-thumb,.ie-ticks>span,.ie-timeline-canvas .ie-block{transition:none!important;animation:none!important}
+.ie-timeline-canvas .ie-block{overflow:hidden}
+.ie-timeline-canvas>.ie-ticks{position:relative;display:block;height:15px;margin:4px 0 3px;overflow:hidden}
+.ie-timeline-canvas>.ie-ticks>span{position:absolute;top:0;white-space:nowrap;pointer-events:none}
+.ie-timeline-canvas>.ie-track{touch-action:pan-x}
+.ie-timeline-canvas .ie-edge{touch-action:none}
+.ie-track-hint:has(.ie-zoom-controls){align-items:center;gap:6px;min-height:25px}
+.ie-zoom-controls{display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0}
+.interval-editor .ie-zoom-controls button{padding:2px 6px;min-height:23px;font-size:10px}
+.interval-editor .ie-zoom-controls input[type=range]{width:85px;height:22px;min-width:40px;padding:0;accent-color:var(--ie-green);background:transparent;border:0}
+.ie-zoom-controls>[data-ie-zoom-label]{min-width:32px;font-variant-numeric:tabular-nums}
+@media(max-width:1180px){.ie-track-hint:has(.ie-zoom-controls)>[data-ie-gap]{display:none}}
 .ie-shot-dialog [data-shot-error]:empty{display:none}
 @media(min-width:701px){
  .ie-overview>.ie-list{flex:1 1 auto;height:70px;max-height:96px}

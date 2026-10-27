@@ -3,11 +3,18 @@ import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,norma
 import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals} from './shot-detection.js';
+import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id = () => crypto.randomUUID();
+export function isIntervalPlaybackKey(event){
+  if((event.code!=='Space'&&event.key!==' ')||event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return false;
+  const field=event.target?.closest?.('input,textarea,select,[contenteditable]');
+  if(!field)return true;
+  return !field.isContentEditable&&field.tagName!=='TEXTAREA'&&!(field.tagName==='INPUT'&&['text','search','email','url','tel','password'].includes(field.type));
+}
 const INTERVAL_COLORS = ['#79c99e','#e8bd72','#80b8f3','#e99cba','#b6a1ef','#70cbd0','#eda070','#b3cb7c'];
 export const intervalColor = index => INTERVAL_COLORS[index] || `hsl(${Math.round(index * 137.508) % 360} 65% 68%)`;
 export function assignIntervalColors(segments) {
@@ -78,6 +85,7 @@ export class IntervalEditor {
   segments = [];
   selected = null;
   output = 'full';
+  viewState={scale:'auto',start:0};
   context = {duration:0,sourceId:null,sourceKey:'',materials:[],globalPrompt:''};
   constructor(container, options) {
     this.options = options;
@@ -100,6 +108,57 @@ export class IntervalEditor {
     this.shotProgress=document.createElement('span');this.shotProgress.className='ie-shot-progress';this.shotProgress.setAttribute('aria-live','polite');
     this.undoShotsButton=document.createElement('button');this.undoShotsButton.type='button';this.undoShotsButton.dataset.ieUndoShots='';this.undoShotsButton.textContent='撤销自动分段';this.undoShotsButton.onclick=()=>this.undoShotDetection();
     this.detectButton.after(this.shotProgress,this.undoShotsButton);
+    this.timelineScroll=document.createElement('div');this.timelineScroll.className='ie-timeline-scroll';this.timelineScroll.tabIndex=0;this.timelineScroll.setAttribute('aria-label','可缩放时间轴');
+    this.timelineCanvas=document.createElement('div');this.timelineCanvas.className='ie-timeline-canvas';
+    this.$('.ie-ticks').before(this.timelineScroll);this.timelineScroll.append(this.timelineCanvas);
+    this.timelineCanvas.append(this.$('.ie-ticks'),this.$('.ie-track'));
+    this.timelineScroll.id=`ie-${options.scope}-timeline`;
+    this.scrollbar=document.createElement('div');this.scrollbar.className='ie-scrollbar';
+    this.scrollbar.innerHTML=`<div class="ie-scrollbar-thumb" tabindex="0" role="scrollbar" aria-label="时间轴横向滚动" aria-orientation="horizontal" aria-controls="${this.timelineScroll.id}" aria-valuemin="0"></div>`;
+    this.timelineScroll.after(this.scrollbar);
+    const scrollThumb=this.scrollbar.firstElementChild;
+    const scrollToPointer=(x,offset)=>{
+      const width=this.scrollbar.clientWidth,thumbWidth=scrollThumb.getBoundingClientRect().width,travel=width-thumbWidth;
+      if(travel<=0)return;
+      this.timelineScroll.scrollLeft=Math.max(0,Math.min(travel,x-this.scrollbar.getBoundingClientRect().left-offset))/travel*(this.timelineScroll.scrollWidth-this.timelineScroll.clientWidth);
+      this.renderScrollbar();
+    };
+    this.scrollbar.onpointerdown=event=>{
+      if(event.button!==0)return;event.preventDefault();
+      const thumb=scrollThumb.getBoundingClientRect();
+      if(event.target!==scrollThumb){scrollToPointer(event.clientX,thumb.width/2);return;}
+      this.scrollbarDrag=event.clientX-thumb.left;scrollThumb.setPointerCapture(event.pointerId);
+    };
+    this.scrollbar.onpointermove=event=>{if(this.scrollbarDrag!==undefined)scrollToPointer(event.clientX,this.scrollbarDrag);};
+    this.scrollbar.onpointerup=this.scrollbar.onpointercancel=()=>{this.scrollbarDrag=undefined;};
+    scrollThumb.onkeydown=event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      event.preventDefault();event.stopPropagation();
+      this.timelineScroll.scrollLeft=event.key==='Home'?0:event.key==='End'?this.timelineScroll.scrollWidth:this.timelineScroll.scrollLeft+(event.key==='ArrowRight'?1:-1)*this.timelineScroll.clientWidth*.25;
+    };
+    this.zoomControls=document.createElement('div');this.zoomControls.className='ie-zoom-controls';
+    this.zoomControls.innerHTML='<span>缩放</span><button type="button" data-ie-zoom-out aria-label="缩小时间轴">−</button><input type="range" min="0" max="100" step="1" value="0" data-ie-zoom aria-label="时间轴缩放"><button type="button" data-ie-zoom-in aria-label="放大时间轴">＋</button><span data-ie-zoom-label></span><button type="button" data-ie-zoom-fit>全片</button><button type="button" data-ie-locate>定位本段</button>';
+    this.$('.ie-track-hint').prepend(this.zoomControls);
+    this.$('.ie-mouse-hint').hidden=true;this.$('.ie-touch-hint').hidden=true;
+    this.$('.ie-track').title='拖动边缘调整时间，方向键逐帧微调；Ctrl + 滚轮缩放，Shift + 滚轮横向浏览';
+    this.zoomControls.onclick=event=>{
+      if(event.target.closest('[data-ie-zoom-in]'))this.setTimelineZoom(this.timelineGeometry.pixelsPerSecond*1.5);
+      if(event.target.closest('[data-ie-zoom-out]'))this.setTimelineZoom(this.timelineGeometry.pixelsPerSecond/1.5);
+      if(event.target.closest('[data-ie-zoom-fit]')){this.viewState={scale:'fit',start:0};this.renderTimelineView();this.persist();}
+      if(event.target.closest('[data-ie-locate]'))this.locateSelection(true);
+    };
+    this.$('[data-ie-zoom]').oninput=event=>this.setTimelineZoom(timelineScaleAt(this.timelineGeometry,Number(event.target.value)));
+    this.timelineScroll.addEventListener('scroll',()=>{
+      if(!this.timelineGeometry||!this.timelineScroll.clientWidth||!this.context.duration)return;
+      this.viewState.start=this.timelineScroll.scrollLeft/this.timelineGeometry.pixelsPerSecond;
+      this.timelineGeometry=timelineLayout(this.context.duration,this.timelineScroll.clientWidth,this.viewState);this.renderTimelineTicks();this.renderScrollbar();
+      clearTimeout(this.viewSaveTimer);this.viewSaveTimer=setTimeout(()=>this.persist(),160);
+    });
+    this.timelineScroll.addEventListener('wheel',event=>{
+      if(event.ctrlKey){event.preventDefault();this.setTimelineZoom(this.timelineGeometry.pixelsPerSecond*Math.exp(-event.deltaY*.002),event.clientX-this.timelineScroll.getBoundingClientRect().left);}
+      else if(event.shiftKey){event.preventDefault();this.timelineScroll.scrollLeft+=event.deltaY||event.deltaX;}
+    },{passive:false});
+    if(globalThis.ResizeObserver){this.timelineResize=new ResizeObserver(()=>{cancelAnimationFrame(this.viewResizeFrame);this.viewResizeFrame=requestAnimationFrame(()=>this.renderTimelineView());});this.timelineResize.observe(this.timelineScroll);}
     this.$('.ie-detail-head').insertAdjacentHTML('beforeend','<label class="ie-edit-toggle"><input type="checkbox" data-ie-edit-enabled>编辑本段</label>');
     this.toolbar = document.createElement('div');this.toolbar.className='ie-page-toolbar';
     this.toolbar.innerHTML='<span>编辑模式</span><div class="ie-mode" aria-label="编辑模式"><button type="button" data-ie-mode="single" aria-pressed="true">简洁</button><button type="button" data-ie-mode="segments" aria-pressed="false">进阶编辑</button></div>';
@@ -141,6 +200,7 @@ export class IntervalEditor {
     this.$('.ie-prompt-label').firstChild.textContent='本段要求 · 输入 @ 调用素材';
     this.referenceMenu=enhanceReferenceInput(instruction,()=>this.references());
     this.bind();
+    window.addEventListener('keydown',event=>this.handlePlaybackKey(event),true);
     this.sync();
     try{if(localStorage.getItem(`minimax.interval-receipt.${options.scope}`)||localStorage.getItem(`minimax.interval-queue.${options.scope}`))this.ensureBatchClient();}catch{}
   }
@@ -212,7 +272,7 @@ export class IntervalEditor {
   operation(value) { return value === '自定义' ? '自定义创作' : `${this.context.sourceId?'替换':'设定'}${value}`; }
   storageKey() { return `minimax.intervals.v1.${this.options.scope}.${this.context.sourceKey || 'new'}`; }
   persist() {
-    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,shotUndo:this.shotUndo,
+    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,shotUndo:this.shotUndo,timelineView:this.viewState,
       references:(this.previousReferences || []).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))})); }
     catch { this.status('浏览器未能保存草稿，请暂时保留当前页面。'); }
   }
@@ -221,6 +281,7 @@ export class IntervalEditor {
       const saved = JSON.parse(localStorage.getItem(this.storageKey()) || 'null');
       if (!saved || saved.version!==1 || !Array.isArray(saved.segments) || !saved.segments.every(s=>typeof s.id==='string'&&typeof s.name==='string'&&typeof s.target==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))) return false;
       this.segments = saved.segments;this.selected = saved.selected;this.enabled = this.modePreference ? this.modePreference==='advanced' : saved.enabled === true;this.output = saved.output==='selected'?'selected':'full';
+      if(saved.timelineView&&Number.isFinite(saved.timelineView.start)&&saved.timelineView.start>=0&&(['auto','fit'].includes(saved.timelineView.scale)||Number.isFinite(saved.timelineView.scale)&&saved.timelineView.scale>0))this.viewState={...saved.timelineView};
       this.shotUndo=saved.shotUndo?.sourceKey===this.context.sourceKey&&Array.isArray(saved.shotUndo.segments)&&saved.shotUndo.segments.every(s=>typeof s.id==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))?saved.shotUndo:null;
       if (!this.current()) this.selected = this.segments[0]?.id || null;
       this.previousReferences=Array.isArray(saved.references)&&saved.references.every(item=>typeof item.id==='string'&&typeof item.tag==='string'&&typeof item.file?.name==='string')?saved.references:[];
@@ -232,6 +293,7 @@ export class IntervalEditor {
     const changed = next.sourceKey !== this.context.sourceKey;
     this.context = {...this.context,...next};
     if (changed) {
+      clearTimeout(this.viewSaveTimer);this.viewState={scale:'auto',start:0};
       this.cancelShotDetection(false);this.shotDialog.close();this.shotUndo=null;
       this.segments = [];this.selected = null;this.output = 'full';
       this.previousReferences=[];
@@ -266,6 +328,55 @@ export class IntervalEditor {
     this.render();this.persist();
   }
   status(text) { this.$('[data-ie-status]').textContent = text; }
+  canTogglePlayback(){
+    const s=this.current();
+    return this.enabled&&!this.host.hidden&&this.host.getClientRects().length>0&&this.context.sourceId&&s&&Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.end>s.start&&s.end<=this.context.duration+1e-6&&!document.querySelector('dialog[open],.player-modal.open,.prompt-dialog.open')&&this.options.isPlaybackActive?.()!==false;
+  }
+  togglePlayback(){
+    if(!this.canTogglePlayback())return false;
+    this.options.onTogglePlayback?.(this.current());return true;
+  }
+  handlePlaybackKey(event){
+    if(!isIntervalPlaybackKey(event)||!this.canTogglePlayback())return false;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!event.repeat)this.togglePlayback();return true;
+  }
+  renderTimelineTicks(){
+    if(!this.timelineGeometry)return;
+    this.$('.ie-ticks').innerHTML=timelineTicks(this.timelineGeometry).map(tick=>`<span style="left:${tick.left}px">${tick.label}</span>`).join('');
+  }
+  renderScrollbar(){
+    if(!this.timelineGeometry)return;
+    const width=this.scrollbar.clientWidth,maxScroll=this.timelineScroll.scrollWidth-this.timelineScroll.clientWidth;
+    const thumbWidth=Math.min(width,Math.max(24,width*this.timelineScroll.clientWidth/Math.max(1,this.timelineScroll.scrollWidth)));
+    const thumb=this.scrollbar.firstElementChild;
+    thumb.style.width=`${thumbWidth}px`;thumb.style.left=`${maxScroll>0?this.timelineScroll.scrollLeft/maxScroll*(width-thumbWidth):0}px`;
+    thumb.setAttribute('aria-valuemax',String(Math.max(0,maxScroll)/this.timelineGeometry.pixelsPerSecond));
+    thumb.setAttribute('aria-valuenow',String(this.timelineScroll.scrollLeft/this.timelineGeometry.pixelsPerSecond));
+    thumb.setAttribute('aria-disabled',String(maxScroll<=0));
+  }
+  renderTimelineView(){
+    this.zoomControls.querySelectorAll('button,input').forEach(el=>el.disabled=!this.context.duration);
+    if(!this.context.duration)return;
+    if(!this.timelineScroll.clientWidth)return;
+    const layout=timelineLayout(this.context.duration,this.timelineScroll.clientWidth,this.viewState);this.timelineGeometry=layout;
+    this.timelineCanvas.style.width=`${layout.contentWidth}px`;
+    // 先更新浏览器的可滚动范围，再定位；否则放大时可能被旧范围截到原片末端。
+    void this.timelineScroll.scrollWidth;
+    this.timelineScroll.scrollLeft=layout.scrollLeft;
+    this.viewState.start=layout.start;this.$('[data-ie-zoom]').value=String(layout.percent);
+    this.$('[data-ie-zoom-label]').textContent=`${(layout.pixelsPerSecond/layout.fit).toFixed(1)}×`;
+    this.$('[data-ie-locate]').disabled=!this.current();this.renderTimelineTicks();this.renderScrollbar();
+  }
+  setTimelineZoom(scale,anchorX){
+    if(!this.timelineGeometry)return;
+    if(anchorX===undefined){const s=this.current(),mid=s?(s.start+s.end)/2:NaN;anchorX=mid>=this.timelineGeometry.start&&mid<=this.timelineGeometry.end?(mid-this.timelineGeometry.start)*this.timelineGeometry.pixelsPerSecond:this.timelineGeometry.width/2;}
+    this.viewState=zoomTimeline(this.timelineGeometry,scale,anchorX);this.renderTimelineView();this.persist();
+  }
+  locateSelection(center=false){
+    const s=this.current(),layout=this.timelineGeometry;if(!s||!layout)return;
+    if(center||s.start<layout.start||s.end>layout.end){this.viewState.start=Math.max(0,(center?(s.start+s.end)/2:s.start)-(layout.end-layout.start)*(center ? .5 : .1));this.renderTimelineView();this.persist();}
+  }
   renderShotControls(){
     this.detectButton.disabled=!this.context.sourceId||!Number.isFinite(this.context.duration)||this.context.duration<1/FPS;
     this.detectButton.textContent=this.shotRun?'取消探测':'自动探测镜头';
@@ -318,7 +429,7 @@ export class IntervalEditor {
   }
   select(value) {
     this.referenceMenu.close();this.referenceMenu.closePreview?.();
-    this.selected = value;this.render();this.options.onSelect?.(this.current());this.persist();
+    this.selected = value;this.render();this.locateSelection();this.options.onSelect?.(this.current());this.persist();
   }
   findSpace(length) {
     let cursor = 0;
@@ -358,7 +469,7 @@ export class IntervalEditor {
     this.$('[data-ie-play]').disabled = !s || !this.context.sourceId;
   }
   timeline() {
-    this.$('.ie-ticks').innerHTML = Array.from({length:7},(_,i)=>`<span>${time(this.context.duration*i/6)}s</span>`).join('');
+    this.renderTimelineView();
     const windows=this.context.duration*FPS>=1?intervalExecutionPlan([],this.context.duration).windows:[];
     this.$('.ie-track').innerHTML = windows.slice(1).map(window=>`<span class="ie-limit-marker" style="left:${window.start/this.context.duration*100}%" title="15 秒限位：${time(window.start)} 秒"></span>`).join('')+this.segments.map(s=>{
       const start = Number.isFinite(s.start)?Math.max(0,Math.min(s.start,this.context.duration)):0;
@@ -517,12 +628,14 @@ export class IntervalEditor {
     this.host.addEventListener('pointerdown',event=>{
       const edge=event.target.closest('[data-ie-edge]');if(!edge)return;
       const s=this.segments.find(item=>item.id===edge.closest('[data-ie-id]').dataset.ieId);
-      this.selected=s.id;this.drag={edge:edge.dataset.ieEdge,initial:s[edge.dataset.ieEdge],x:event.clientX,width:this.$('.ie-track').getBoundingClientRect().width,element:edge};
+      const pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
+      this.selected=s.id;this.drag={edge:edge.dataset.ieEdge,offset:s[edge.dataset.ieEdge]-pointerTime,element:edge};
       edge.setPointerCapture(event.pointerId);event.preventDefault();this.form();
     });
     this.host.addEventListener('pointermove',event=>{
       if(!this.drag)return;
-      const s=this.current(),d=this.drag,value=Math.max(0,Math.min(Math.floor(this.context.duration*FPS+1e-6)/FPS,snap(d.initial+(event.clientX-d.x)/d.width*this.context.duration)));
+      const s=this.current(),d=this.drag,pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
+      const value=Math.max(0,Math.min(Math.floor(this.context.duration*FPS+1e-6)/FPS,snap(pointerTime+d.offset)));
       s[d.edge]=d.edge==='start'?Math.min(s.end-1/FPS,value):Math.max(s.start+1/FPS,value);
       const block=d.element.closest('.ie-block');block.style.left=`${s.start/this.context.duration*100}%`;block.style.width=`${(s.end-s.start)/this.context.duration*100}%`;
       this.$('[data-ie-start]').value=time(s.start);this.$('[data-ie-end]').value=time(s.end);this.render(false,false);this.options.onRange?.(s);

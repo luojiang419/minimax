@@ -25,7 +25,7 @@ import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 import {backendTransition} from './acceleration-status.js';
-import {IntervalEditor} from './interval-editor.js';
+import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -597,7 +597,8 @@ window.addEventListener('message', async event => {
     runtime.cloneResultPlaybackAvailable = Boolean(event.data.available);
     return;
   }
-  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false; sendCloneState(); updateCloudPointBadges(); return; }
+  if (event.data?.type === 'clone-interval-playback-available') {runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.available);return;}
+  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false;runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.intervalPlaybackAvailable);sendCloneState(); updateCloudPointBadges(); return; }
   if (event.data?.type === 'clone-cloud-cancel') {
     try {
       if (event.data.taskId.startsWith('prepare-')) await submissionQueue.cancel(event.data.taskId);
@@ -1045,6 +1046,13 @@ function installVideoIntervals() {
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
       globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),
     onSelect:segment=>previewInterval(segment),onPlay:segment=>previewInterval(segment,true),
+    isPlaybackActive:()=>runtime.page==='workbench',
+    onTogglePlayback:segment=>{
+      const media=qs('.preview-media');
+      if(!media.paused){media.pause();return;}
+      if(media.getAttribute('src')!==intervalSourceUrl||media.currentTime<segment.start||media.currentTime>=segment.end-1/24)previewInterval(segment,true);
+      else media.play().catch(()=>{});
+    },
     onMode:enabled=>{
       qs('.generate').textContent=enabled?'预览分段生成方案':'开始生成';
       if(!enabled&&intervalDurationBefore!==null){qs('.duration-input').value=intervalDurationBefore;qs('.duration-input').disabled=false;qs('.duration-input').max='15';qs('.duration-input').closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;}
@@ -2260,6 +2268,11 @@ function bindWorkViewer() {
     }
     const target = event.target;
     const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+    if(isIntervalPlaybackKey(event)&&runtime.page==='clone'&&runtime.cloneIntervalPlaybackAvailable&&!document.querySelector('dialog[open],.player-modal.open,.prompt-dialog.open')){
+      event.preventDefault();event.stopImmediatePropagation();
+      if(!event.repeat)qs('.clone-center-frame')?.contentWindow?.postMessage({type:'clone-toggle-interval-playback'},'*');
+      return;
+    }
     if (event.code === "Space" && !event.repeat && !editing && runtime.page === "clone" && runtime.cloneResultPlaybackAvailable) {
       event.preventDefault();
       event.stopImmediatePropagation();

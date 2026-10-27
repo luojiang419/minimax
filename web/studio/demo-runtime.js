@@ -1029,7 +1029,7 @@ function previewInterval(segment, play = false) {
 function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
-    assetsPanel:qs('.workbench > .rail:first-child'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
+    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
     getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
       globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),

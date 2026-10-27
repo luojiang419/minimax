@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {intervalErrors,intervalPlan,assignIntervalColors,intervalColor} from '../desktop-workbench/src/interval-editor.js';
+import {classifyMixedFiles} from '../desktop-workbench/src/clone-center/mixed-input.js';
 
 const context={duration:12,sourceId:'source',materials:[{id:'person'},{id:'outfit'}],globalPrompt:''};
 const segments=()=>[
@@ -57,4 +58,15 @@ test('删除或重排区间不改变已有颜色，长视频颜色不循环复�
   rows.splice(0,1);rows.reverse();assignIntervalColors(rows);
   assert.equal(rows.find(s=>s.id==='3').colorIndex,existing);
   assert.equal(new Set(rows.map(s=>intervalColor(s.colorIndex))).size,19);
+});
+test('混合输入同时识别主源视频和图片，保留选择的图片顺序',()=>{
+  const files=[{name:'a.png',type:'image/png'},{name:'source.mp4',type:'video/mp4'},{name:'b.jfif',type:''}];
+  const batch=classifyMixedFiles(files,2);
+  assert.equal(batch.video,files[1]);assert.deepEqual(batch.images,[files[0],files[2]]);
+});
+test('混合批次整体校验多个主源、图片容量和不支持文件',()=>{
+  const video={name:'source.mp4',type:'video/mp4'},image={name:'person.jpg',type:'image/jpeg'};
+  assert.throws(()=>classifyMixedFiles([video,video,image]),/一个主源视频/);
+  assert.throws(()=>classifyMixedFiles([video,image],9),/9 张/);
+  assert.throws(()=>classifyMixedFiles([image,{name:'notes.txt',type:'text/plain'}]),/视频或图片/);
 });

@@ -82,11 +82,26 @@ export class IntervalEditor {
     this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button)this.setEnabled(button.dataset.ieMode==='segments');});
     this.assetsPanel=options.assetsPanel;
     this.assetsDock=document.createElement('div');this.assetsDock.className='ie-assets-dock';this.assetsDock.setAttribute('aria-label','参考素材池');
-    this.$('.ie-body').append(this.assetsDock);
+    this.taskPanel=options.taskPanel;
+    this.sidePanel=document.createElement('section');this.sidePanel.className='ie-side-tabs';this.sidePanel.setAttribute('aria-label','创作素材与任务');
+    const prefix=`ie-${options.scope}`;
+    this.sidePanel.innerHTML=`<div class="ie-side-tabbar" role="tablist" aria-label="素材和任务"><button type="button" role="tab" id="${prefix}-assets-tab" aria-controls="${prefix}-assets-pane" data-ie-panel="assets">参考素材</button><button type="button" role="tab" id="${prefix}-tasks-tab" aria-controls="${prefix}-tasks-pane" data-ie-panel="tasks">生成任务</button></div>`;
+    this.assetsDock.id=`${prefix}-assets-pane`;this.assetsDock.setAttribute('role','tabpanel');this.assetsDock.setAttribute('aria-labelledby',`${prefix}-assets-tab`);
+    this.tasksDock=document.createElement('div');this.tasksDock.className='ie-tasks-dock';this.tasksDock.id=`${prefix}-tasks-pane`;this.tasksDock.setAttribute('role','tabpanel');this.tasksDock.setAttribute('aria-labelledby',`${prefix}-tasks-tab`);
+    this.sidePanel.append(this.assetsDock,this.tasksDock);container.insertBefore(this.sidePanel,this.host);
+    this.activePanel='assets';
+    try{if(localStorage.getItem(`minimax.editor-panel.v1.${options.scope}`)==='tasks')this.activePanel='tasks';}catch{}
+    this.sidePanel.querySelector('.ie-side-tabbar').addEventListener('click',event=>{const button=event.target.closest('[data-ie-panel]');if(button)this.setPanel(button.dataset.iePanel,true);});
+    this.sidePanel.querySelector('.ie-side-tabbar').addEventListener('keydown',event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      event.preventDefault();const panel=event.key==='Home'?'assets':event.key==='End'?'tasks':this.activePanel==='assets'?'tasks':'assets';
+      this.setPanel(panel,true);this.sidePanel.querySelector(`[data-ie-panel="${panel}"]`).focus();
+    });
     if(this.assetsPanel){
       this.assetsAnchor=document.createComment('reference-assets-original-position');this.assetsPanel.before(this.assetsAnchor);
       this.assetsHeading=this.assetsPanel.querySelector('h2');this.assetsHeadingText=this.assetsHeading?.textContent;
     }
+    if(this.taskPanel){this.tasksAnchor=document.createComment('generation-tasks-original-position');this.taskPanel.before(this.tasksAnchor);}
     this.dialog = document.createElement('dialog');this.dialog.className = 'interval-plan-dialog';
     this.dialog.setAttribute('aria-label','分段执行方案');
     document.body.append(this.dialog);
@@ -96,11 +111,22 @@ export class IntervalEditor {
   $ = selector => this.host.querySelector(selector);
   all = selector => [...this.host.querySelectorAll(selector)];
   current() { return this.segments.find(segment => segment.id === this.selected); }
+  setPanel(panel,persist=false) {
+    this.activePanel=panel==='tasks'?'tasks':'assets';
+    this.assetsDock.hidden=this.activePanel!=='assets';this.tasksDock.hidden=this.activePanel!=='tasks';
+    this.sidePanel.querySelectorAll('[data-ie-panel]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.iePanel===this.activePanel)));
+    if(persist)try{localStorage.setItem(`minimax.editor-panel.v1.${this.options.scope}`,this.activePanel);}catch{}
+  }
   moveAssets() {
     if(!this.assetsPanel)return;
     if(this.enabled&&this.assetsPanel.parentElement!==this.assetsDock)this.assetsDock.append(this.assetsPanel);
     if(!this.enabled&&this.assetsPanel.parentElement===this.assetsDock)this.assetsAnchor.after(this.assetsPanel);
     if(this.assetsHeading)this.assetsHeading.textContent=this.enabled?'参考素材':this.assetsHeadingText;
+    if(this.taskPanel){
+      if(this.enabled&&this.taskPanel.parentElement!==this.tasksDock)this.tasksDock.append(this.taskPanel);
+      if(!this.enabled&&this.taskPanel.parentElement===this.tasksDock)this.tasksAnchor.after(this.taskPanel);
+    }
+    this.sidePanel.hidden=!this.enabled;this.setPanel(this.activePanel);
   }
   highlightAssets() {
     const current=this.current();

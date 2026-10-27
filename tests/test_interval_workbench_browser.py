@@ -41,6 +41,15 @@ def test_real_workbench_interval_editing():
                 panel = view.locator('#assetsPanel' if scope == 'clone' else '.ie-assets-dock > .rail')
                 panel_handle = panel.element_handle()
                 assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
+                task_panel=view.locator('#queuePanel' if scope=='clone' else '.ie-tasks-dock > .rail')
+                task_handle=task_panel.element_handle()
+                view.locator('[data-ie-panel=tasks]').click()
+                expect(panel).to_be_hidden()
+                expect(task_panel).to_be_visible()
+                assert task_handle.evaluate('el=>!!el.closest(".ie-tasks-dock")')
+                page.screenshot(path=str(OUT/f'{scope}-tasks-tab.png'))
+                view.locator('[data-ie-panel=assets]').click()
+                expect(panel).to_be_visible()
                 original_colors = rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))')
                 editor.locator('[data-ie-add]').click()
                 expect(rows).to_have_count(3)
@@ -115,6 +124,8 @@ def test_real_workbench_interval_editing():
                 expect(editor.locator('.ie-body')).to_be_hidden()
                 expect(editor).to_be_hidden()
                 assert not panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
+                assert not task_handle.evaluate('el=>!!el.closest(".ie-tasks-dock")')
+                expect(view.locator('.ie-side-tabs')).to_be_hidden()
                 page.screenshot(path=str(OUT / f'{scope}-simple.png'))
                 if scope == 'clone':
                     expect(view.locator('#materialEditor')).to_be_visible()
@@ -134,9 +145,13 @@ def test_real_workbench_interval_editing():
                     assert not data['clips'], data
                     assert data['scroll'] <= data['width'], data
                     assert data['bottom'] <= data['height'] + 1, data
-                    pool = editor.locator('.ie-assets-dock').bounding_box()
+                    pool = view.locator('.ie-side-tabs').bounding_box()
                     detail = editor.locator('.ie-detail').bounding_box()
-                    assert pool['x'] > detail['x'] and pool['y'] >= data['height'] / 2 - 100
+                    timeline=editor.locator('.ie-overview').bounding_box()
+                    preview=view.locator('.workspace' if scope=='clone' else '.workbench > .canvas').bounding_box()
+                    assert pool['x']+pool['width'] <= preview['x']+1
+                    assert pool['y'] < timeline['y'] and timeline['width'] > detail['width']
+                    assert pool['width'] >= 290
                     if scope == 'clone':
                         # 两张参考图和移除/排序操作须完整可见，不再被生成按钮遮住。
                         guide = panel.locator('.guide-scroll').bounding_box()
@@ -161,6 +176,11 @@ def test_real_workbench_interval_editing():
             expect(page.locator('.ie-list button')).to_have_count(2)
             page.locator('.ie-list button').nth(1).click()
             assert page.locator('[data-ie-instruction]').input_value().startswith('B段单独要求')
+            page.locator('[data-ie-panel=tasks]').click()
+            page.reload()
+            expect(page.locator('[data-ie-panel=tasks]')).to_have_attribute('aria-selected','true')
+            expect(page.locator('.ie-tasks-dock > .rail')).to_be_visible()
+            page.locator('[data-ie-panel=assets]').click()
             page.locator('[data-ie-mode=single]').click()
             page.reload()
             expect(page.locator('.ie-subtitle')).to_contain_text('露营动作.mp4')
@@ -168,6 +188,48 @@ def test_real_workbench_interval_editing():
             expect(page.locator('[data-ie-mode=single]')).to_have_attribute('aria-pressed','true')
             expect(page.locator('.workbench > .rail:first-child .asset-grid')).to_be_visible()
             (OUT / 'verification.json').write_text(json.dumps({'errors': errors, 'writes': writes, 'layout': evidence, 'source': str(ROOT)}, ensure_ascii=False, indent=2), encoding='utf-8')
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_clone_mixed_selection_and_nested_drop():
+    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='msedge',headless=True)
+            page=browser.new_page(viewport={'width':1280,'height':850})
+            errors=[];writes=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.on('request',lambda req:writes.append(req.url) if req.method!='GET' else None)
+            page.goto(f'http://127.0.0.1:{server.server_port}/?page=clone')
+            view=page.frame_locator('.clone-center-frame')
+            expect(view.locator('.clone-mixed-input')).to_be_visible()
+            video_handle=view.locator('#uploadVideo').element_handle()
+            with page.expect_file_chooser() as choosing:
+                view.locator('[data-mixed-add]').click()
+            choosing.value.set_files([ROOT/'prototypes/clone-center/assets/sample.mp4',ROOT/'prototypes/clone-center/assets/reference-example.jpg'])
+            expect(view.locator('[data-mixed-count]')).to_have_text('视频 1 · 图片 3/9')
+            expect(view.locator('[data-mixed-replace]')).to_have_text('sample.mp4')
+            # 拖到混合区内原视频按钮上也必须接收图片，不能落入旧的仅视频处理器。
+            view.locator('#uploadVideo').evaluate('''el=>{const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));const transfer=new DataTransfer();transfer.items.add(new File([bytes],'dropped.png',{type:'image/png'}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));}''')
+            expect(view.locator('[data-mixed-count]')).to_have_text('视频 1 · 图片 4/9')
+            expect(view.locator('[data-mixed-replace]')).to_have_text('sample.mp4')
+            view.locator('[data-ie-mode=single]').click()
+            expect(view.locator('.clone-mixed-input')).to_be_hidden()
+            assert video_handle.evaluate('el=>!!el.closest(".video-reference")')
+            expect(view.locator('.reference-assets #materialSlots .material-card')).to_have_count(4)
+            view.locator('[data-ie-mode=segments]').click()
+            assert video_handle.evaluate('el=>!!el.closest(".clone-mixed-grid")')
+            video_bytes=(ROOT/'prototypes/clone-center/assets/sample.mp4').read_bytes()
+            view.locator('[data-mixed-files]').set_input_files([{'name':name,'mimeType':'video/mp4','buffer':video_bytes} for name in ('one.mp4','two.mp4')])
+            expect(view.locator('#toast')).to_contain_text('一个主源视频')
+            expect(view.locator('[data-mixed-replace]')).to_have_text('sample.mp4')
+            expect(view.locator('[data-mixed-count]')).to_have_text('视频 1 · 图片 4/9')
+            assert not errors,errors
+            assert not writes,writes
+            page.screenshot(path=str(OUT/'clone-mixed-selection.png'))
             browser.close()
     finally:
         server.shutdown()

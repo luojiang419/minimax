@@ -10,6 +10,7 @@ import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences, enhanceReferenceInput } from './references.js';
 import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
 import {IntervalEditor} from '../interval-editor.js';
+import {CloneMixedInput} from './mixed-input.js';
 
 // HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
 // 同时供素材标识、云端消息及 generation-service 的服务检查使用。
@@ -315,6 +316,7 @@ const state = {
 };
 const positionNames = ["左侧", "中间", "右侧"];
 let cloneIntervals;
+let cloneMixedInput;
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
 function clearCreationInput() {
   sourceUploadController?.abort();
@@ -1581,7 +1583,7 @@ $("personCount").onchange = () => {
   toast("人数已修正，请检查各人物位置与参考图。");
 };
 function isImageFile(file) {
-  return file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name);
+  return file.type.startsWith("image/") || /\.(png|jpe?g|webp|jfif)$/i.test(file.name);
 }
 function bindImageDrop(element, receive) {
   bindFileDrop(element,receive);
@@ -2867,9 +2869,15 @@ async function loadCloneConfig() {
     update();
   }
 }
+cloneMixedInput = new CloneMixedInput({
+  panel:$('assetsPanel'),video:$('uploadVideo'),images:$('materialSlots'),videoInput:$('videoFile'),
+  errors:[$('sourceUploadError'),$('retryVideoUpload'),$('materialUploadError')],
+  getState:()=>({url:state.url,name:state.name,imageCount:state.materials.length}),
+  importVideo,importImages:importMaterials,notify:toast,bindDrop:bindFileDrop,
+});
 cloneIntervals = new IntervalEditor($('cloneLayout'),{
   scope:'clone',
-  assetsPanel:$('assetsPanel'),modeContainer:document.querySelector('.pagehead'),
+  assetsPanel:$('assetsPanel'),taskPanel:$('queuePanel'),modeContainer:document.querySelector('.pagehead'),
   getContext:()=>({sourceId:state.url?state.sourceId||state.name:null,sourceKey:state.url?`${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`:'empty',
     sourceName:state.name,sourceUrl:state.url,duration:state.duration,globalPrompt:$('supplement').value,
     materials:state.materials.map(item=>({id:item.key,name:item.name,url:item.url}))}),
@@ -2881,6 +2889,7 @@ cloneIntervals = new IntervalEditor($('cloneLayout'),{
   onPlay:segment=>{if(!segment)return;state.start=segment.start;state.end=segment.end;sourceView();video.currentTime=segment.start;video.play().catch(()=>{});},
   onMode:enabled=>{if(!enabled)update();},
   onUpdate:editor=>{
+    cloneMixedInput.sync(editor.enabled);
     editor.syncButton($('generate'));
     if(editor.enabled){$('generateHint').hidden=true;$('supplementState').textContent='分段模式：下方每段独立设置素材与要求，未选时段保留原片。';}
   },

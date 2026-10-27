@@ -1,5 +1,5 @@
 """Build the pinned official release against this node's glibc/CUDA."""
-import hashlib,os,subprocess,tarfile,sys,json,re,shutil
+import hashlib,os,subprocess,tarfile,sys,json,re,shutil,urllib.request
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 from gpu_runtime import gpu_info,llama_target,storage_root
@@ -13,17 +13,28 @@ if Path(nvcc).exists():
  if match:toolkit,toolkit_minor=map(int,match.groups())
 gpu=gpu_info(env);target=llama_target(gpu,toolkit,toolkit_minor)
 a=r/'deployment/llama-source.tar.gz'
+if not a.is_file():
+ a=r/'outputs/runtime/llama-downloads/llama-source-b11100.tar.gz'
+ a.parent.mkdir(parents=True,exist_ok=True)
+ if not a.is_file():
+  temporary=a.with_suffix('.downloading')
+  with urllib.request.urlopen('https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/b11100',timeout=90) as response,temporary.open('wb') as output:
+   shutil.copyfileobj(response,output,1024*1024)
+  if hashlib.file_digest(temporary.open('rb'),'sha256').hexdigest()!='bd1e58d041817cd2a010bd341bcccdd22960d0c51b9c214b6b835c33deb7ac73':
+   temporary.unlink();raise ValueError('Pinned llama source hash mismatch')
+  temporary.replace(a)
 assert hashlib.file_digest(a.open('rb'),'sha256').hexdigest()=='bd1e58d041817cd2a010bd341bcccdd22960d0c51b9c214b6b835c33deb7ac73'
 src=r/'vendor/llama-source'
-src.mkdir(exist_ok=True)
+src.mkdir(parents=True,exist_ok=True)
 with tarfile.open(a) as t:t.extractall(src,filter='data')
 s=src/'llama.cpp-b11100'
 b=storage_root(env,required_bytes=2*1024**3)/('llama-b11100-'+target+'-cuda'+str(toolkit)+'.'+str(toolkit_minor))
 env.update(PATH=str(Path(nvcc).parent)+':'+os.environ['PATH'])
 if target!='cpu':env['CUDACXX']=nvcc
 cuda_args=['-DGGML_CUDA=OFF'] if target=='cpu' else ['-DGGML_CUDA=ON','-DCMAKE_CUDA_ARCHITECTURES='+target]
-subprocess.run(['cmake','-S',str(s),'-B',str(b),*cuda_args,'-DGGML_NATIVE=OFF','-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_CURL=OFF','-DCMAKE_BUILD_TYPE=Release'],env=env,check=True)
-subprocess.run(['cmake','--build',str(b),'--config','Release','--target','llama-server','-j','6'],env=env,check=True)
+subprocess.run(['cmake','-S',str(s),'-B',str(b),*cuda_args,'-DGGML_NATIVE=OFF','-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_UI=OFF','-DLLAMA_USE_PREBUILT_UI=OFF','-DLLAMA_CURL=OFF','-DCMAKE_BUILD_TYPE=Release'],env=env,check=True)
+jobs=max(1,min(24,int(env.get('MINIMAX_BUILD_JOBS','6'))))
+subprocess.run(['cmake','--build',str(b),'--config','Release','--target','llama-server','-j',str(jobs)],env=env,check=True)
 dest=r/'vendor/clone-llama';dest.mkdir(exist_ok=True)
 for p in (b/'bin').iterdir():
  if p.is_file() or p.is_symlink():

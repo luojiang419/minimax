@@ -38,6 +38,12 @@ def test_real_workbench_interval_editing():
                 else:
                     view = page
                 editor = view.locator('.interval-editor')
+                mode=page.locator(f'.editor-mode-slot [data-ie-scope="{scope}"]')
+                expect(mode).to_be_visible()
+                bounds=mode.bounding_box();run=page.locator('.platform-run-switch').bounding_box()
+                assert bounds['x']+bounds['width']<=run['x']+1
+                assert abs(bounds['y']+bounds['height']/2-run['y']-run['height']/2)<2
+                expect(view.locator('.pagehead > .ie-page-toolbar' if scope=='clone' else '[data-page=workbench] > .ie-page-toolbar')).to_have_count(0)
                 rows = editor.locator('.ie-list button')
                 panel = view.locator('#assetsPanel' if scope == 'clone' else '.ie-assets-dock > .rail')
                 panel_handle = panel.element_handle()
@@ -121,7 +127,7 @@ def test_real_workbench_interval_editing():
                 dialog.locator('[data-ie-close]').last.click()
                 editor.locator('[data-ie-output]').select_option('full')
                 # 原整段入口及原有参数仍能恢复。
-                view.locator('[data-ie-mode=single]').click()
+                mode.locator('[data-ie-mode=single]').click()
                 expect(editor.locator('.ie-body')).to_be_hidden()
                 expect(editor).to_be_hidden()
                 assert not panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
@@ -134,7 +140,7 @@ def test_real_workbench_interval_editing():
                 else:
                     expect(view.locator('.duration-input')).to_be_enabled()
                     assert view.locator('.duration-input').input_value() == '12'
-                view.locator('[data-ie-mode=segments]').click()
+                mode.locator('[data-ie-mode=segments]').click()
                 expect(editor.locator('.ie-body')).to_be_visible()
                 assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
                 assert rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))') == original_colors
@@ -182,11 +188,11 @@ def test_real_workbench_interval_editing():
             expect(page.locator('[data-ie-panel=tasks]')).to_have_attribute('aria-selected','true')
             expect(page.locator('.ie-tasks-dock > .rail')).to_be_visible()
             page.locator('[data-ie-panel=assets]').click()
-            page.locator('[data-ie-mode=single]').click()
+            page.locator('.editor-mode-slot [data-ie-scope=video] [data-ie-mode=single]').click()
             page.reload()
             expect(page.locator('.ie-subtitle')).to_contain_text('露营动作.mp4')
             expect(page.locator('.interval-editor')).to_be_hidden()
-            expect(page.locator('[data-ie-mode=single]')).to_have_attribute('aria-pressed','true')
+            expect(page.locator('.editor-mode-slot [data-ie-scope=video] [data-ie-mode=single]')).to_have_attribute('aria-pressed','true')
             expect(page.locator('.workbench > .rail:first-child .asset-grid')).to_be_visible()
             (OUT / 'verification.json').write_text(json.dumps({'errors': errors, 'writes': writes, 'layout': evidence, 'source': str(ROOT)}, ensure_ascii=False, indent=2), encoding='utf-8')
             browser.close()
@@ -217,11 +223,11 @@ def test_clone_mixed_selection_and_nested_drop():
             view.locator('#uploadVideo').evaluate('''el=>{const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));const transfer=new DataTransfer();transfer.items.add(new File([bytes],'dropped.png',{type:'image/png'}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));}''')
             expect(view.locator('[data-mixed-count]')).to_have_text('视频 1 · 图片 4/9')
             expect(view.locator('[data-mixed-replace]')).to_have_text('sample.mp4')
-            view.locator('[data-ie-mode=single]').click()
+            page.locator('.editor-mode-slot [data-ie-scope=clone] [data-ie-mode=single]').click()
             expect(view.locator('.clone-mixed-input')).to_be_hidden()
             assert video_handle.evaluate('el=>!!el.closest(".video-reference")')
             expect(view.locator('.reference-assets #materialSlots .material-card')).to_have_count(4)
-            view.locator('[data-ie-mode=segments]').click()
+            page.locator('.editor-mode-slot [data-ie-scope=clone] [data-ie-mode=segments]').click()
             assert video_handle.evaluate('el=>!!el.closest(".clone-mixed-grid")')
             video_bytes=(ROOT/'prototypes/clone-center/assets/sample.mp4').read_bytes()
             view.locator('[data-mixed-files]').set_input_files([{'name':name,'mimeType':'video/mp4','buffer':video_bytes} for name in ('one.mp4','two.mp4')])
@@ -363,8 +369,9 @@ def test_long_source_executes_real_cut_preparation_in_both_pages(tmp_path):
                 assert len(batch_posts)==1
                 page.screenshot(path=str(OUT/f'{scope}-long-source-prepared.png'))
                 page.reload()
-                expect(view.locator('.ie-recent-batch')).to_be_visible()
-                view.locator('.ie-recent-batch').click()
+                recent=page.locator(f'.editor-mode-slot [data-ie-scope="{scope}"] .ie-recent-batch')
+                expect(recent).to_be_visible()
+                recent.click()
                 expect(view.locator('.ie-batch-status')).to_contain_text('未调用 H3',timeout=15000)
                 expect(view.locator('.ie-batch-status a')).to_have_count(4)
                 assert len(batch_posts)==1,'恢复批次只读状态，不得重复创建生成批次'

@@ -160,7 +160,7 @@ export class IntervalEditor {
     },{passive:false});
     if(globalThis.ResizeObserver){this.timelineResize=new ResizeObserver(()=>{cancelAnimationFrame(this.viewResizeFrame);this.viewResizeFrame=requestAnimationFrame(()=>this.renderTimelineView());});this.timelineResize.observe(this.timelineScroll);}
     this.$('.ie-detail-head').insertAdjacentHTML('beforeend','<label class="ie-edit-toggle"><input type="checkbox" data-ie-edit-enabled>编辑本段</label>');
-    this.toolbar = document.createElement('div');this.toolbar.className='ie-page-toolbar';
+    this.toolbar = document.createElement('div');this.toolbar.className='ie-page-toolbar';this.toolbar.dataset.ieScope=options.scope;
     this.toolbar.innerHTML='<span>编辑模式</span><div class="ie-mode" aria-label="编辑模式"><button type="button" data-ie-mode="single" aria-pressed="true">简洁</button><button type="button" data-ie-mode="segments" aria-pressed="false">进阶编辑</button></div>';
     this.batchButton=document.createElement('button');this.batchButton.type='button';this.batchButton.className='ie-recent-batch';this.batchButton.textContent='分段任务';this.batchButton.hidden=true;
     this.batchButton.onclick=()=>this.openBatchStatus();this.toolbar.prepend(this.batchButton);

@@ -315,6 +315,20 @@ window.addEventListener('message', event => {
 const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
+function syncEditorModeToolbar(){
+  const slot=qs('.editor-mode-slot');if(!slot)return;
+  const scope=runtime.page==='workbench'?'video':runtime.page==='clone'?'clone':null;
+  let visible=false;
+  for(const toolbar of slot.children){toolbar.hidden=toolbar.dataset.ieScope!==scope;visible ||= !toolbar.hidden;}
+  slot.hidden=!visible;
+}
+function mountCloneEditorModeToolbar(){
+  const toolbar=qs('.clone-center-frame')?.contentDocument?.querySelector('.ie-page-toolbar[data-ie-scope="clone"]');
+  if(!toolbar)return;
+  const slot=qs('.editor-mode-slot');
+  slot.querySelectorAll('[data-ie-scope="clone"]').forEach(old=>old.remove());
+  slot.append(toolbar);syncEditorModeToolbar();
+}
 function showPage(name) {
   if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
@@ -324,6 +338,7 @@ function showPage(name) {
   }
   const changed = runtime.page !== name;
   runtime.page = name;
+  syncEditorModeToolbar();
   if (name === 'image') connectImageStudio().catch(notifyError);
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
@@ -598,7 +613,7 @@ window.addEventListener('message', async event => {
     return;
   }
   if (event.data?.type === 'clone-interval-playback-available') {runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.available);return;}
-  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false;runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.intervalPlaybackAvailable);sendCloneState(); updateCloudPointBadges(); return; }
+  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false;runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.intervalPlaybackAvailable);mountCloneEditorModeToolbar();sendCloneState(); updateCloudPointBadges(); return; }
   if (event.data?.type === 'clone-cloud-cancel') {
     try {
       if (event.data.taskId.startsWith('prepare-')) await submissionQueue.cancel(event.data.taskId);
@@ -1032,7 +1047,7 @@ function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
     getDetectionSource:()=>({file:intervalSource?.file,url:intervalSourceUrl}),
-    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
+    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('.editor-mode-slot'),
     getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
     getBatchEndpoint:()=>({apiBase:API,endpointMode:isNode()?'node':'local'}),
     getGenerationSnapshot:()=>{
@@ -1072,6 +1087,7 @@ function installVideoIntervals() {
       if(editor.enabled && intervalSourceUrl && (qs('.preview-media').hidden || qs('.preview-media').getAttribute('src') !== intervalSourceUrl))previewInterval(editor.current());
     },
   });
+  syncEditorModeToolbar();
   qs('.preview-media').addEventListener('timeupdate',()=>{
     if(!videoIntervals.enabled)return;
     const media=qs('.preview-media'),segment=videoIntervals.current();

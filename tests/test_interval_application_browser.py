@@ -49,14 +49,15 @@ def test_production_mode_submits_and_restores_completed_video(runtime):
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
                 page.locator(f'.dock [data-target={"clone" if scope=="clone" else "workbench"}]').click()
                 view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
-                expect(view.locator('[data-ie-mode=segments]')).to_be_visible()
+                mode=page.locator(f'.editor-mode-slot [data-ie-scope="{scope}"]')
+                expect(mode.locator('[data-ie-mode=segments]')).to_be_visible()
                 if scope=='clone':
                     with page.expect_file_chooser() as choosing:view.locator('#uploadVideo').click()
                 else:
                     with page.expect_file_chooser() as choosing:page.locator('.add-asset').click()
                 choosing.value.set_files(input_path)
                 expect(view.locator('.ie-subtitle')).to_contain_text('20.00 秒')
-                view.locator('[data-ie-mode=segments]').click()
+                mode.locator('[data-ie-mode=segments]').click()
                 view.locator('[data-ie-start]').fill('1')
                 view.locator('[data-ie-end]').fill('3')
                 view.locator('.ie-prompt-label .reference-editor').fill('保持 <Video 1> 的动作与场景，按本段要求生成。')
@@ -91,8 +92,8 @@ def test_production_mode_submits_and_restores_completed_video(runtime):
                 before=len(submissions)
                 page.reload()
                 page.locator(f'.dock [data-target={"clone" if scope=="clone" else "workbench"}]').click()
-                expect(view.locator('.ie-recent-batch')).to_be_visible()
-                view.locator('.ie-recent-batch').click()
+                expect(mode.locator('.ie-recent-batch')).to_be_visible()
+                mode.locator('.ie-recent-batch').click()
                 expect(view.locator('.ie-batch-result')).to_be_visible(timeout=15000)
                 assert len(submissions)==before
                 assert not errors,errors

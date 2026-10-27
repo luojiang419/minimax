@@ -17,6 +17,11 @@
 .ie-page-toolbar button{font:inherit;color:var(--mm-text,var(--text,#eee));border:1px solid transparent;border-radius:5px;background:transparent;padding:5px 13px;cursor:pointer;white-space:nowrap}
 .ie-page-toolbar button[aria-pressed=true]{color:var(--mm-green,var(--green,#79c99e));background:color-mix(in srgb,var(--mm-green,var(--green,#79c99e)) 13%,transparent);border-color:color-mix(in srgb,var(--mm-green,var(--green,#79c99e)) 40%,transparent)}
 .pagehead>.ie-page-toolbar{margin:0 0 0 auto;align-self:center}
+#minimax-plan .editor-mode-slot{display:flex;align-items:center;flex:none;min-width:0}
+#minimax-plan .editor-mode-slot[hidden],#minimax-plan .editor-mode-slot .ie-page-toolbar[hidden]{display:none!important}
+#minimax-plan .editor-mode-slot>.ie-page-toolbar{margin:0;align-self:center;gap:7px;white-space:nowrap}
+#minimax-plan .editor-mode-slot .ie-mode button{height:27px;padding:0 10px}
+@media(max-width:700px){#minimax-plan .editor-mode-slot .ie-page-toolbar>span{display:none}#minimax-plan .editor-mode-slot .ie-mode button{padding:0 7px}}
 .interval-editor .ie-block{color:var(--ie-text);background:color-mix(in srgb,var(--ie-segment-color) 25%,var(--ie-field));border-bottom:3px solid var(--ie-segment-color)}
 .interval-editor .ie-block.is-selected{outline-color:var(--ie-segment-color)}
 .interval-editor .ie-list button{border-left:4px solid var(--ie-segment-color)}
@@ -180,7 +185,7 @@
  .ie-side-tabbar button{padding:4px 8px;min-height:0}
  .ie-side-tabs>.ie-assets-dock,.ie-side-tabs>.ie-tasks-dock{padding:6px}
  .ie-side-tabs .ie-assets-dock>#assetsPanel>.panelhead{padding-bottom:0;min-height:24px}
- .pagehead:has([data-ie-mode=segments][aria-pressed=true]) p{display:none}
+ .pagehead:has([data-ie-mode=segments][aria-pressed=true]) p,body:has(.layout.intervals-active) .pagehead p{display:none}
  .ie-side-tabs .clone-mixed-hint{display:none}
  .ie-side-tabs .clone-mixed-grid{grid-auto-rows:90px;min-height:100px}
  .ie-side-tabs .clone-mixed-grid .material-card,.ie-side-tabs .clone-mixed-video{height:90px}

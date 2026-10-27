@@ -200,3 +200,13 @@
 .ie-prompt-label .reference-input-wrap>.mention-menu.open,#minimax-plan .ie-prompt-label .reference-input-wrap>.mention-menu.open{display:grid;gap:3px}
 .ie-prompt-label .mention-menu>button,#minimax-plan .ie-prompt-label .mention-menu>button{justify-content:flex-start;min-height:44px;font-size:12px}
 @media(max-width:700px){.ie-prompt-label>.reference-input-wrap>.reference-editor,#minimax-plan .ie-prompt-label>.reference-input-wrap>.reference-editor{min-height:90px;font-size:16px}}
+.ie-limit-marker{position:absolute;inset-block:0;width:1px;border-left:1px dashed var(--ie-muted);opacity:.7;pointer-events:none;z-index:1}
+.interval-editor .ie-block{z-index:2}
+.ie-execution-plan{border-top:1px solid var(--ie-line,#7775);padding-top:12px;margin:14px 0}
+.ie-execution-plan>p{font-variant-numeric:tabular-nums;font-size:11px;opacity:.8}
+.ie-batch-status{padding:10px 0;overflow-wrap:anywhere}
+.ie-batch-status a{display:block;margin:5px 0;color:inherit}
+.ie-dialog-foot .ie-start-batch{background:var(--mm-green,var(--green,#79c99e));color:var(--mm-field,var(--field,#171717));border-color:transparent}
+.interval-plan-dialog .ie-dialog-foot{position:sticky;bottom:-20px;z-index:2;background:var(--ip-bg);padding-bottom:10px}
+.ie-prepared-clips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px}
+@media(max-width:600px){.ie-prepared-clips{grid-template-columns:minmax(0,1fr)}}

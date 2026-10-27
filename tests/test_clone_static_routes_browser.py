@@ -36,7 +36,7 @@ def test_shared_eta_route():
 
 def test_reference_assets_through_production_routes():
     client=TestClient(app)
-    for filename in ('interval-editor.js','interval-editor.css','references.js'):
+    for filename in ('interval-editor.js','interval-editor.css','references.js','interval-plan.js','interval-submission.js','submission-queue.js','media-upload.js'):
         response=client.get(f'/{filename}')
         assert response.status_code==200,filename
         expected=ROOT/'desktop-workbench/src'/filename

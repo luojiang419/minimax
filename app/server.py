@@ -178,6 +178,14 @@ def shared_references_script() -> FileResponse:
     return FileResponse(WEB_DIR / "references.js", media_type="text/javascript")
 
 
+@app.get('/interval-plan.js', include_in_schema=False)
+@app.get('/interval-submission.js', include_in_schema=False)
+@app.get('/submission-queue.js', include_in_schema=False)
+@app.get('/media-upload.js', include_in_schema=False)
+def interval_support_script(request: Request) -> FileResponse:
+    return FileResponse(WEB_DIR / request.url.path.lstrip('/'),media_type='text/javascript')
+
+
 @app.get("/resolution-selectors.js", include_in_schema=False)
 def resolution_selectors_script() -> FileResponse:
     return FileResponse(WEB_DIR / "resolution-selectors.js", media_type="text/javascript")

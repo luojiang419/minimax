@@ -1032,6 +1032,13 @@ function installVideoIntervals() {
     scope:'video',
     assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
     getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
+    getGenerationSnapshot:()=>{
+      if(!intervalSource)throw new Error('长视频分段生成需要主源视频');
+      return {engine:runtime.settings?.generation_engine||'local',apiBase:API,serviceCheck:false,
+        sourceFile:intervalSource.file,sourceName:intervalSource.file.name,
+        materials:assetPicker.references.filter(item=>!item.video&&!item.audio).map(item=>({key:item.id,file:item.file,name:item.file.name,url:item.url})),
+        settings:{resolution:qs('.resolution-select').value,steps:Number(qs('.steps-input').value),seed:qs('.seed-input').value,upscale:false}};
+    },
     getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
       globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),

@@ -1,6 +1,7 @@
 """在隔离服务运行真实桌面源码，核验两个页面的分段编辑，不启动模型。"""
 import json
 import threading
+import subprocess
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -80,8 +81,8 @@ def test_real_workbench_interval_editing():
                 expect(editor.locator('[data-ie-errors]')).to_contain_text('重叠')
                 expect(editor.locator('[data-ie-plan]')).to_be_disabled()
                 editor.locator('[data-ie-start]').fill('4')
-                editor.locator('[data-ie-end]').fill('5')
-                expect(editor.locator('[data-ie-errors]')).to_contain_text('2–15 秒')
+                editor.locator('[data-ie-end]').fill('4')
+                expect(editor.locator('[data-ie-errors]')).to_contain_text('有效的起止时间')
                 editor.locator('[data-ie-end]').fill('6')
                 editor.locator('[data-ie-copy]').click()
                 expect(rows).to_have_count(3)
@@ -109,13 +110,13 @@ def test_real_workbench_interval_editing():
                 editor.locator('[data-ie-plan]').click()
                 dialog = view.locator('.interval-plan-dialog')
                 expect(dialog).to_be_visible()
-                expect(dialog.locator('li')).to_have_count(5)
+                expect(dialog.locator(':scope > ol > li')).to_have_count(5)
                 expect(dialog).to_contain_text('保留原片')
                 page.screenshot(path=str(OUT / f'{scope}-plan.png'))
                 dialog.locator('[data-ie-close]').last.click()
                 editor.locator('[data-ie-output]').select_option('selected')
                 editor.locator('[data-ie-plan]').click()
-                expect(dialog.locator('li')).to_have_count(2)
+                expect(dialog.locator(':scope > ol > li')).to_have_count(2)
                 expect(dialog).to_contain_text('4.00 秒')
                 dialog.locator('[data-ie-close]').last.click()
                 editor.locator('[data-ie-output]').select_option('full')
@@ -297,6 +298,47 @@ def test_interval_mentions_are_scoped_and_follow_material_ids():
                 expect(editor.locator('[data-ie-plan]')).to_be_disabled()
                 expect(surface.locator('.reference-token.is-missing')).to_have_count(1)
                 assert not errors,errors
+                page.close()
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_long_source_executes_real_cut_preparation_in_both_pages(tmp_path):
+    source=tmp_path/'long-55s.mp4'
+    subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-f','lavfi','-i','testsrc2=size=96x64:rate=24:duration=55','-an','-c:v','libx264','-preset','ultrafast',str(source)],check=True,capture_output=True)
+    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='msedge',headless=True)
+            for scope in ('video','clone'):
+                page=browser.new_page(viewport={'width':1280,'height':900})
+                page.goto(f'http://127.0.0.1:{server.server_port}/'+('?page=clone' if scope=='clone' else ''))
+                view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
+                expect(view.locator('.ie-list button')).to_have_count(2)
+                with page.expect_file_chooser() as choosing:
+                    if scope=='clone':view.locator('[data-mixed-add]').click()
+                    else:view.locator('.ie-side-tabs .asset-preview').first.click()
+                choosing.value.set_files(source)
+                expect(view.locator('.ie-subtitle')).to_contain_text('55.00 秒')
+                expect(view.locator('.ie-list button')).to_have_count(0)
+                view.locator('[data-ie-add]').click()
+                view.locator('[data-ie-start]').fill('0');view.locator('[data-ie-end]').fill('55')
+                view.locator('.ie-prompt-label .reference-editor').fill('保留 <Video 1> 的动作，按照本段要求修改画面。')
+                expect(view.locator('[data-ie-plan]')).to_be_enabled()
+                expect(view.locator('.ie-limit-marker')).to_have_count(3)
+                view.locator('[data-ie-plan]').click()
+                expect(view.locator('.ie-execution-plan')).to_contain_text('45.00–55.00s')
+                view.locator('.ie-start-batch').click()
+                expect(view.locator('.ie-batch-status')).to_contain_text('未调用 H3',timeout=60000)
+                expect(view.locator('.ie-batch-status a')).to_have_count(4)
+                rows=view.locator('.ie-batch-status a')
+                first=rows.first.get_attribute('href')
+                response=page.request.get(first,headers={'Range':'bytes=0-15'})
+                assert response.status in (200,206)
+                assert 'video/mp4' in response.headers['content-type']
+                page.screenshot(path=str(OUT/f'{scope}-long-source-prepared.png'))
                 page.close()
             browser.close()
     finally:

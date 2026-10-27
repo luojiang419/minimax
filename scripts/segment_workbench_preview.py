@@ -5,6 +5,7 @@ import argparse
 import json
 import mimetypes
 import re
+import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -12,6 +13,30 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'desktop-workbench/src'
 FIXTURES = ROOT / 'prototypes/clone-center/assets'
+_interval_clients = {}
+_interval_lock = threading.Lock()
+
+
+def interval_client(port):
+    with _interval_lock:
+        if port not in _interval_clients:
+            import sys
+            sys.path.insert(0,str(ROOT))
+            from fastapi import FastAPI
+            from fastapi.testclient import TestClient
+            from app.clone_center import CloneManager, install_routes
+
+            class NoGeneration:
+                def create(self, *_args, **_kwargs):
+                    raise RuntimeError('隔离切片验证不执行 H3')
+
+            # 自动化测试端口与用户正在操作的演示端口不能共用任务数据库。
+            runtime=ROOT/'.tmp/interval-workbench/runtime'/str(port)
+            manager=CloneManager(NoGeneration(),lambda value:value,root=runtime/'clone')
+            api=FastAPI()
+            install_routes(api,manager.jobs,lambda value:value,manager=manager,interval_generation=False,interval_output_dir=runtime/'outputs')
+            _interval_clients[port]=TestClient(api)
+        return _interval_clients[port]
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
@@ -62,6 +87,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
+        if path.startswith('/api/clone/interval-batches/') or re.fullmatch(r'/api/clone/assets/[a-f0-9]{32}/media',path):
+            return self.interval_api()
         if path == '/_segment-demo/bridge.js':
             return self.file(ROOT / 'scripts/segment-workbench-preview-bridge.js')
         if path == '/_segment-demo/info':
@@ -89,7 +116,20 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         return self.send_data({'detail': '未找到预览资源'}, status=404)
 
     def do_POST(self):
+        path=urlsplit(self.path).path
+        if path=='/api/clone/assets' or path.startswith('/api/clone/interval-batches'):
+            return self.interval_api()
         self.send_data({'detail': '隔离界面预览未连接生成服务，请使用“预览分段生成方案”检查各段设置。'}, status=409)
+
+    def interval_api(self):
+        length=int(self.headers.get('Content-Length','0'))
+        if length>1024*1024*1024:
+            return self.send_data({'detail':'视频最大 1GB'},status=413)
+        body=self.rfile.read(length) if length else None
+        headers={key:self.headers[key] for key in ('Content-Type','Range') if self.headers.get(key)}
+        response=interval_client(self.server.server_port).request(self.command,self.path,content=body,headers=headers)
+        return self.send_data(response.content,response.headers.get('content-type','application/json'),response.status_code,
+                              {key:value for key,value in response.headers.items() if key.lower() in ('content-range','accept-ranges')})
 
     do_PUT = do_POST
     do_DELETE = do_POST

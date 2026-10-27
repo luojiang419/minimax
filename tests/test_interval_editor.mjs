@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {intervalErrors,intervalPlan,assignIntervalColors,intervalColor} from '../desktop-workbench/src/interval-editor.js';
 import {classifyMixedFiles} from '../desktop-workbench/src/clone-center/mixed-input.js';
+import {intervalExecutionPlan} from '../desktop-workbench/src/interval-plan.js';
 
 const context={duration:12,sourceId:'source',materials:[{id:'person'},{id:'outfit'}],globalPrompt:''};
 const segments=()=>[
@@ -25,7 +26,7 @@ test('相邻区间允许共享边界，重叠必须拦截',()=>{
   assert.ok(intervalErrors(rows,context).some(s=>s.includes('重叠')));
 });
 test('丢失素材、非数字、越界和过短区间均明确报错',()=>{
-  for(const patch of [{refs:['removed']},{start:NaN},{start:-1},{end:14},{end:2}]){
+  for(const patch of [{refs:['removed']},{start:NaN},{start:-1},{end:14},{end:1}]){
     const rows=segments();Object.assign(rows[0],patch);
     assert.ok(intervalErrors(rows,context).length);
   }
@@ -84,4 +85,21 @@ test('无效、已移除或未绑定的段内引用禁止预览执行',()=>{
     const rows=segments();rows[0].instruction=instruction;
     assert.ok(intervalErrors(rows,ctx).some(error=>error.startsWith('A 段')));
   }
+});
+test('一分钟按四个15秒限位，55秒尾段保持10秒，长区间自动拆分',()=>{
+  const rows=[{...segments()[0],start:0,end:55}];
+  assert.deepEqual(intervalExecutionPlan(rows,55).windows.map(w=>[w.start,w.end]),[[0,15],[15,30],[30,45],[45,55]]);
+  assert.deepEqual(intervalExecutionPlan(rows,55).jobs.map(j=>j.generation_duration),[15,15,15,10]);
+  assert.equal(intervalExecutionPlan([{...rows[0],end:60}],60).windows.length,4);
+  assert.deepEqual(intervalErrors(rows,{...context,duration:55}),[]);
+});
+test('跨界1秒片段生成2秒上下文，末尾实际不足2秒只补帧且准确裁回',()=>{
+  const plan=intervalExecutionPlan([{id:'a',name:'A',start:44,end:46}],46);
+  assert.deepEqual(plan.jobs.map(j=>j.generation_duration),[2,2]);
+  assert.deepEqual(plan.jobs.map(j=>j.trim_frames),[24,24]);
+  assert.equal(plan.jobs[1].pad_frames,24);
+  assert.equal(plan.jobs[0].clip_end,45);assert.equal(plan.jobs[1].clip_end,46);
+  assert.deepEqual(intervalErrors([{...segments()[0],start:45,end:46}],{...context,duration:46}),[]);
+  assert.equal(intervalExecutionPlan([{id:'a',start:45,end:46}],46).jobs[0].pad_frames,24);
+  assert.ok(intervalExecutionPlan([{id:'a',start:0,end:55.03}],55.03).jobs.every(j=>j.generation_duration<=15));
 });

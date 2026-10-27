@@ -593,6 +593,9 @@ class CloneManager:
                 "updated_at": now,
                 "request": payload,
             }
+            if payload.get('interval_batch_id'):
+                task['interval_batch_id']=payload['interval_batch_id']
+                task['interval_job_index']=payload.get('interval_job_index')
             self.store.save(task)
             self.tasks[id] = task
             self.in_flight.add(id)
@@ -1512,8 +1515,10 @@ class CloneManager:
         return {"cleaned": sum(reasons.values()), "deferred": deferred, "by_reason": reasons}
 
 
-def install_routes(app, jobs, archive, *, manager=None):
+def install_routes(app, jobs, archive, *, manager=None, interval_generation=True, interval_output_dir=None):
     manager = manager or CloneManager(jobs, archive)
+    from .interval_batches import IntervalBatchService
+    manager.interval_batches=IntervalBatchService(manager,allow_generation=interval_generation,output_dir=interval_output_dir)
     router = APIRouter(prefix="/api/clone")
 
     def action(fn):
@@ -1574,6 +1579,8 @@ def install_routes(app, jobs, archive, *, manager=None):
             "min_duration": 2,
             "max_duration": 15,
             "max_images": 9,
+            "interval_batches": True,
+            "interval_limit_seconds": 15,
         }
 
     @router.post("/settings")
@@ -1755,6 +1762,28 @@ def install_routes(app, jobs, archive, *, manager=None):
         if process.returncode or not isinstance(result, dict):
             raise HTTPException(502, "Qwen未能返回有效的引用规划")
         return action(lambda: compile_depth_plan(request, result, context["duration"]))
+
+    @router.post("/interval-batches")
+    def create_interval_batch(data: dict):
+        return action(lambda:manager.interval_batches.submit(data))
+
+    @router.get("/interval-batches/{id}")
+    def interval_batch(id: str):
+        task=action(lambda:manager.get(id))
+        if task.get('kind')!='interval-batch':
+            raise HTTPException(404,'分段批次不存在')
+        return task_response(task)
+
+    @router.post("/interval-batches/{id}/retry")
+    def retry_interval_batch(id: str):
+        return action(lambda:manager.interval_batches.retry(id))
+
+    @router.delete("/interval-batches/{id}")
+    def cancel_interval_batch(id: str):
+        task=action(lambda:manager.get(id))
+        if task.get('kind')!='interval-batch':
+            raise HTTPException(404,'分段批次不存在')
+        return action(lambda:manager.cancel(id))
 
     @router.get("/tasks")
     def tasks():

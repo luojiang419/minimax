@@ -25,6 +25,7 @@ import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 import {backendTransition} from './acceleration-status.js';
+import {IntervalEditor} from './interval-editor.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -763,6 +764,8 @@ function formatUsedSeconds(seconds) {
 }
 
 function setPreview(title, message, progress = 0, options = {}) {
+  if (videoIntervals?.enabled && intervalSourceUrl && title === 'Minimax H3 导演工作台' && !options.loading)
+    return previewInterval(videoIntervals.current());
   if (/失败|错误|无法/.test(title) && !options.loading) message=taskFailureText(options.job, message);
   const media = qs(".preview-media");
   resetMediaView(qs(".preview"));
@@ -986,6 +989,76 @@ function updateSpecs() {
 }
 
 let assetPicker;
+let videoIntervals;
+let intervalSource = null;
+let intervalSourceDuration = 0;
+let intervalSourceUrl = '';
+let intervalDurationBefore = null;
+function syncVideoIntervals() {
+  if (!videoIntervals) return;
+  const source = assetPicker.mode === 'references' ? assetPicker.references.find(item=>item.video) : null;
+  if (source !== intervalSource) {
+    intervalSource = source;intervalSourceDuration = 0;
+    if (intervalSourceUrl) URL.revokeObjectURL(intervalSourceUrl);
+    intervalSourceUrl = source ? URL.createObjectURL(source.file) : '';
+    if (source) {
+      const probe = document.createElement('video');const token = source;
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = () => {
+        if (intervalSource === token) { intervalSourceDuration = probe.duration;videoIntervals.sync();if(videoIntervals.enabled)previewInterval(videoIntervals.current()); }
+        probe.removeAttribute('src');probe.load();
+      };
+      probe.onerror = () => {if(intervalSource===token)videoIntervals.status('源视频时长读取失败，请更换可播放的视频。');};
+      probe.src = intervalSourceUrl;
+    } else if (videoIntervals.enabled) {
+      qs('.preview-media').pause();qs('.preview-media').hidden=true;qs('.preview-copy').hidden=false;
+    }
+  }
+  videoIntervals.sync();
+}
+function previewInterval(segment, play = false) {
+  if (!segment || !intervalSourceUrl) return;
+  const media = qs('.preview-media');
+  if (media.getAttribute('src') !== intervalSourceUrl) media.src=intervalSourceUrl;
+  media.hidden=false;qs('.preview-copy').hidden=true;
+  qs('.preview').classList.remove('is-welcome','is-loading','is-failed');
+  const seek=()=>{media.currentTime=Math.max(0,Math.min(segment.start,media.duration||0));if(play)media.play().catch(()=>{});};
+  if (media.readyState >= 1) seek();else media.addEventListener('loadedmetadata',seek,{once:true});
+  qs('.preview-spec').textContent=`源片预览 · ${segment.name} 段 ${segment.start.toFixed(2)}–${segment.end.toFixed(2)} 秒`;
+}
+function installVideoIntervals() {
+  videoIntervals=new IntervalEditor(qs('.workbench'),{
+    scope:'video',
+    getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
+      sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
+      globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),
+    onSelect:segment=>previewInterval(segment),onPlay:segment=>previewInterval(segment,true),
+    onMode:enabled=>{
+      qs('.generate').textContent=enabled?'预览分段生成方案':'开始生成';
+      if(!enabled&&intervalDurationBefore!==null){qs('.duration-input').value=intervalDurationBefore;qs('.duration-input').disabled=false;qs('.duration-input').max='15';qs('.duration-input').closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;}
+      qs('.workbench-subtitle').textContent=enabled?'分段编辑：各段独立绑定素材，未选区间保留源片。':'';
+      if(enabled)previewInterval(videoIntervals.current());
+      else {qs('.preview-media').pause();setPreview('Minimax H3 导演工作台','开始创造你的想法');}
+    },
+    onUpdate:editor=>{
+      editor.syncButton(qs('.generate'));
+      if(editor.enabled&&intervalSource&&intervalSourceDuration){
+        if(intervalDurationBefore===null)intervalDurationBefore=qs('.duration-input').value;
+        const input=qs('.duration-input');input.disabled=true;input.max=intervalSourceDuration.toFixed(2);input.value=intervalSourceDuration.toFixed(2);input.closest('label').querySelector('span').textContent='全片时长';
+      }
+      if(editor.enabled&&!intervalSource&&intervalDurationBefore!==null){
+        const input=qs('.duration-input');input.value=intervalDurationBefore;input.disabled=false;input.max='15';input.closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;editor.context.duration=Number(input.value);
+      }
+      if(editor.enabled && intervalSourceUrl && (qs('.preview-media').hidden || qs('.preview-media').getAttribute('src') !== intervalSourceUrl))previewInterval(editor.current());
+    },
+  });
+  qs('.preview-media').addEventListener('timeupdate',()=>{
+    if(!videoIntervals.enabled)return;
+    const media=qs('.preview-media'),segment=videoIntervals.current();
+    videoIntervals.$('[data-ie-position]').textContent=`${media.currentTime.toFixed(2)} 秒`;
+    if(segment&&!media.paused&&media.currentTime>=segment.end){media.pause();media.currentTime=segment.start;}
+  });
+}
 function installAssetPicker() {
   assetPicker = new AssetPicker(root, async () => {
     await ensureLocalEndpoint(true);
@@ -1041,6 +1114,7 @@ function compileFingerprint() {
 }
 function updateCompiledState() {
   if (!assetPicker) return;
+  syncVideoIntervals();
   if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
 function snapshotVideoDraft() {
@@ -1246,6 +1320,7 @@ if(window.MinimaxCloudPortal){
 }
 
 async function submitGeneration() {
+  if (videoIntervals?.enabled) return videoIntervals.preview();
   if (runtime.submitting) return;
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
@@ -3556,6 +3631,7 @@ intercept(qs(".clear-failed-tasks"), async () => {
   }
 });
 installAssetPicker();
+installVideoIntervals();
 bindDesktopCommands();
 bindWorksPagination();
 bindInterface();
@@ -3644,6 +3720,16 @@ const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageRef
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
+if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
+  const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
+  const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));
+  assetPicker.addFiles(files);
+  assetPicker.references.forEach((item,index)=>item.id=`segment-demo-${index}`);
+  assetPicker.render();
+  qs('.work-prompt').value='按各区间要求克隆和替换，保留源片动作与镜头；未选时段保持原片。';
+  qs('.work-prompt').dispatchEvent(new Event('input',{bubbles:true}));
+  showPage(new URLSearchParams(location.search).get('page')==='clone'?'clone':'workbench');
+}).catch(error=>{qs('.workbench-subtitle').textContent=`演示素材读取失败：${error.message}`;});
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;

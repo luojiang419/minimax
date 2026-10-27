@@ -9,6 +9,7 @@ import { normalizeApiBase, submissionBase, rebaseServiceMedia } from '../service
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences, enhanceReferenceInput } from './references.js';
 import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
+import {IntervalEditor} from '../interval-editor.js';
 
 // HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
 // 同时供素材标识、云端消息及 generation-service 的服务检查使用。
@@ -313,6 +314,7 @@ const state = {
   pollFailures: 0,
 };
 const positionNames = ["左侧", "中间", "右侧"];
+let cloneIntervals;
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
 function clearCreationInput() {
   sourceUploadController?.abort();
@@ -663,6 +665,7 @@ function update() {
       cloud ? Number($('cloudDuration').value) : length, request.supplement);
   }
   if (state.materialWorkflow) updateMaterialControls();
+  cloneIntervals?.sync();
 }
 
 function materialEntries() {
@@ -2079,6 +2082,7 @@ cloneQueue.canRun=data=>!window.MinimaxCloudPortal||(data.ownerId===sessionStora
 cloneQueue.ready.then(()=>{cloneQueueReady=true;return cloneQueue.start();}).catch(error=>toast(error.message));
 let submittingGeneration = false;
 $("generate").onclick = async () => {
+  if (cloneIntervals?.enabled) return cloneIntervals.preview();
   if ($("generate").disabled || submittingGeneration) return;
   if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
   if (!isCloudEngine() && !$('steps').reportValidity()) return;
@@ -2862,6 +2866,34 @@ async function loadCloneConfig() {
     configLoading = false;
     update();
   }
+}
+cloneIntervals = new IntervalEditor($('cloneLayout'),{
+  scope:'clone',
+  getContext:()=>({sourceId:state.url?state.sourceId||state.name:null,sourceKey:state.url?`${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`:'empty',
+    sourceName:state.name,sourceUrl:state.url,duration:state.duration,globalPrompt:$('supplement').value,
+    materials:state.materials.map(item=>({id:item.key,name:item.name,url:item.url}))}),
+  onSelect:segment=>{
+    if(!segment||!Number.isFinite(segment.start)||segment.start<0||segment.end>state.duration)return;
+    state.start=segment.start;state.end=segment.end;video.currentTime=segment.start;update();
+  },
+  onRange:segment=>{if(segment.start>=0&&segment.end<=state.duration&&segment.end>segment.start){state.start=segment.start;state.end=segment.end;}},
+  onPlay:segment=>{if(!segment)return;state.start=segment.start;state.end=segment.end;sourceView();video.currentTime=segment.start;video.play().catch(()=>{});},
+  onMode:enabled=>{if(!enabled)update();},
+  onUpdate:editor=>{
+    editor.syncButton($('generate'));
+    if(editor.enabled){$('generateHint').hidden=true;$('supplementState').textContent='分段模式：下方每段独立设置素材与要求，未选时段保留原片。';}
+  },
+});
+video.addEventListener('timeupdate',()=>{
+  if(cloneIntervals.enabled)cloneIntervals.$('[data-ie-position]').textContent=`${video.currentTime.toFixed(2)} 秒`;
+});
+if(window.MinimaxSegmentDemo){
+  loadVideo('/_segment-demo/source.mp4','露营动作.mp4');state.sourceId='segment-demo-source';
+  state.materials=[{id:'segment-demo-person',key:'segment-demo-person',name:'人物参考.jpg',url:'/_segment-demo/person.jpg'},
+    {id:'segment-demo-outfit',key:'segment-demo-outfit',name:'服装参考.jpg',url:'/_segment-demo/outfit.jpg'}];
+  $('supplement').value='按各区间要求克隆和替换，未选时段保留原片。';
+  renderMaterials();
+  document.body.dataset.cloneMobileView='workspace';
 }
 (() => {
   loadCloneConfig();

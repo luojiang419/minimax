@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {intervalErrors,intervalPlan} from '../desktop-workbench/src/interval-editor.js';
+
+const context={duration:12,sourceId:'source',materials:[{id:'person'},{id:'outfit'}],globalPrompt:''};
+const segments=()=>[
+  {id:'a',name:'A',start:1,end:3,operation:'人物',refs:['person'],target:'前景人物',instruction:'替换人物',preserve:['动作']},
+  {id:'b',name:'B',start:4,end:6,operation:'服装',refs:['outfit'],target:'人物服装',instruction:'只换服装',preserve:['镜头']},
+];
+test('完整输出明确保留所有未选区间',()=>{
+  const plan=intervalPlan(segments(),context);
+  assert.deepEqual(plan.parts.map(s=>[s.start,s.end,s.kind]),[[0,1,'preserve'],[1,3,'edit'],[3,4,'preserve'],[4,6,'edit'],[6,12,'preserve']]);
+  assert.equal(plan.duration,12);
+});
+test('所选片段输出移除空白且不改变源片绝对时间',()=>{
+  const plan=intervalPlan(segments(),context,'selected');
+  assert.equal(plan.duration,4);
+  assert.deepEqual(plan.parts.map(s=>s.start),[1,4]);
+});
+test('相邻区间允许共享边界，重叠必须拦截',()=>{
+  const rows=segments();rows[1].start=3;
+  assert.deepEqual(intervalErrors(rows,context),[]);
+  rows[1].start=2.5;
+  assert.ok(intervalErrors(rows,context).some(s=>s.includes('重叠')));
+});
+test('丢失素材、非数字、越界和过短区间均明确报错',()=>{
+  for(const patch of [{refs:['removed']},{start:NaN},{start:-1},{end:14},{end:2}]){
+    const rows=segments();Object.assign(rows[0],patch);
+    assert.ok(intervalErrors(rows,context).length);
+  }
+});
+test('执行快照独立于继续编辑的草稿，边界按24FPS记录',()=>{
+  const rows=segments(),plan=intervalPlan(rows,context);
+  rows[0].instruction='新草稿';rows[0].refs.push('outfit');
+  assert.equal(plan.parts[1].instruction,'替换人物');
+  assert.deepEqual(plan.parts[1].refs,['person']);
+  assert.equal(plan.parts[1].start_frame,24);assert.equal(plan.parts[1].end_frame,72);
+});
+test('从零创作空白时段须有全局要求，不能误标保留原片',()=>{
+  const ctx={...context,sourceId:null};
+  assert.ok(intervalErrors(segments(),ctx).some(s=>s.includes('全局')));
+  ctx.globalPrompt='露营场景';
+  assert.deepEqual(intervalErrors(segments(),ctx),[]);
+  assert.equal(intervalPlan(segments(),ctx).parts[0].kind,'global');
+});

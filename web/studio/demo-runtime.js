@@ -1,7 +1,7 @@
 import { bindExternalModelSettings } from './external-model-settings.js';
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
-import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
+import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-node-progress';
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
@@ -199,7 +199,8 @@ const runtime = {
   playerMedia: null,
   previewWork: null,
   mediaViews: new WeakMap(),
-  previewJobId: "",
+  previewJobId: localStorage.getItem("minimax-current-job") || "",
+  previewTaskKey: '',
   taskSignature: "",
   tasksLoading: false,
   worksLoading: false,
@@ -362,7 +363,11 @@ function showPage(name) {
   if (name === 'settings') upscaleSettingsUI.load();
   if (name === "works") loadWorks({background:Boolean(runtime.worksSignature)}).catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
-  if (name === "workbench") requestAnimationFrame(fitCenterPreview);
+  if (name === "workbench") {
+    requestAnimationFrame(fitCenterPreview);
+    // 首次打开工作台时轮询器可能尚未定义，微任务会在模块初始化后运行。
+    queueMicrotask(()=>previewPoller.wake());
+  }
   syncPlatformShell();
   if (isPlatform() && ['overview','settings'].includes(name)) {
     qs('.platform-shell').contentWindow?.postMessage({type:'platform-navigate',page:name}, '*');
@@ -810,6 +815,7 @@ function setPreview(title, message, progress = 0, options = {}) {
   preview.style.width = "";
   preview.style.aspectRatio = "";
   runtime.previewJobId = options.jobId || "";
+  runtime.previewTaskKey = options.job?.archiveKey || '';
   qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === runtime.previewJobId));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
@@ -848,6 +854,7 @@ function playTaskInPreview(job) {
   const media = qs(".preview-media");
   const src = mediaUrl(job);
   runtime.previewJobId = job.id;
+  runtime.previewTaskKey = job.archiveKey || '';
   runtime.previewWork = job;
   resetMediaView(qs(".preview"));
   qs(".preview").classList.remove("is-loading", "is-welcome");
@@ -1370,7 +1377,7 @@ async function executeSubmission(draft, context) {
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
     await context.submitting();
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
-    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',job);}
+    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId});}
   }
   return job;
 }
@@ -1750,8 +1757,36 @@ function updateCurrentTask(items) {
   renderCurrentTaskTimer();
   const job = items.find(job => job.id === runtime.previewJobId);
   if (!job || runtime.page !== 'workbench' || runtime.submitting) return;
-  if (job.output && job.output_available !== false && !qs('.preview-media').hidden) return;
+  if(runtime.previewTaskKey && job.archiveKey && runtime.previewTaskKey!==job.archiveKey)return;
+  if (job.status==='done' && job.output && job.output_available !== false && !qs('.preview-media').hidden
+      && qs('.preview-copy').hidden && runtime.previewWork?.id===job.id) return;
   showTaskInPreview(job);
+}
+
+// 当前节点任务独立轮询，不能被别的引擎历史、图片列表或本机归档阻塞。
+const previewTaskRefresh = new StatusRefresh();
+async function refreshNodeTaskPreview({force=false}={}) {
+  if(!taskStateReady || !isNode() || runtime.page!=='workbench' || runtime.submitting)return;
+  const id=runtime.previewJobId||runtime.currentJob;
+  if(!id||id.startsWith('prepare-'))return;
+  const row=remoteArchive.rows().find(item=>item.id===id && (runtime.previewTaskKey?item.archiveKey===runtime.previewTaskKey:item.sourceBase===API));
+  if(!row||!['video','clone'].includes(row.kind))return;
+  if(['done','failed','error','canceled'].includes(row.status)) {
+    updateCurrentTask(cachedTaskItems());
+    return;
+  }
+  const selected=()=>runtime.page==='workbench' && runtime.previewJobId===id && (!runtime.previewTaskKey||runtime.previewTaskKey===row.archiveKey);
+  return previewTaskRefresh.run(row.archiveKey,async request=>{
+    try {
+      const path=`/api/${row.kind==='clone'?'clone/tasks':'jobs'}/${encodeURIComponent(id)}`;
+      const raw=await fetchStatusJson(row.sourceBase,path,request.signal);
+      if(!request.current()||!selected())return;
+      await boundedStatus(remoteArchive.remember(row.sourceBase,row.kind,raw),request.signal);
+      if(request.current()&&selected())renderCachedTasks();
+    }catch(error){
+      if(request.current()&&selected())qs('.workbench-subtitle').textContent=`节点任务进度读取失败，将自动重试：${error.message||error}`;
+    }
+  },{force});
 }
 
 function showTaskInPreview(job) {
@@ -3738,7 +3773,7 @@ qs(".duration-input").addEventListener("input", updateCompiledState, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);
 qs(".resolution-select").addEventListener("change", updateCompiledState, true);
 intercept(qs(".generate"), submitGeneration);
-intercept(qs(".refresh-tasks"), loadTasks);
+intercept(qs(".refresh-tasks"), () => Promise.allSettled([loadTasks(),refreshNodeTaskPreview({force:true})]));
 intercept(qs(".clear-failed-tasks"), async () => {
   const button = qs(".clear-failed-tasks");
   const status = qs(".task-cleanup-status");
@@ -3869,8 +3904,10 @@ const settingsStartup = loadPerformanceSettings().then(() => ensureLocalEndpoint
 const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageReference)
   .catch(error => {qs('.preflight-state').textContent=cloudErrorText(error);})
   .then(()=>{
-    taskStateReady=true;renderCachedTasks();
-    submissionQueue.reconcile(savedCloudTasks(true)).then(()=>submissionQueue.start())
+    taskStateReady=true;
+    if(!runtime.previewJobId&&runtime.currentJob)runtime.previewJobId=runtime.currentJob;
+    renderCachedTasks();
+    submissionQueue.reconcile([...savedCloudTasks(true),...remoteArchive.rows(true)]).then(()=>submissionQueue.start())
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
@@ -3894,11 +3931,12 @@ const tasksPoller = createPoller(async()=>{
   remoteArchive.sync().catch(()=>{});
   await loadTasks();
 }, () => runtime.activeJobIds.size ? 3000 : 15000, () => true);
+const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);
 const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 5000 ? loadWorks({ background: true }) : Promise.resolve(), () => 5000, () => !document.hidden && runtime.page === "works");
 let statsLoadedAt = 0;
 const statsPoller = createPoller(async () => { if (Date.now() - statsLoadedAt < 60000) return; await loadTodayCompleted(); statsLoadedAt = Date.now(); }, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
-const pollers = [overviewPoller, tasksPoller, worksPoller, statsPoller];
+const pollers = [overviewPoller, tasksPoller, previewPoller, worksPoller, statsPoller];
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { pollers.filter(poller=>poller!==tasksPoller).forEach((poller) => poller.pause()); tasksPoller.wake(); qs(".preview-media").pause(); closePlayer(); }
   else pollers.forEach((poller) => poller.wake());

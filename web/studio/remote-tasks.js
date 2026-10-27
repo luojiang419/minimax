@@ -63,6 +63,11 @@ export class RemoteTaskArchive {
     base=nodeSource(base); const archiveKey=`${base}|${kind}|${raw.id}`;
     const previous=this.tasks.get(archiveKey)||{};
     const status=({completed:'done',succeeded:'done',failed:'failed',blocked:'failed',cancelled:'canceled'})[raw.status]||raw.status||previous.status||'queued';
+    const terminal=['done','failed','error','canceled'];
+    // 任务ID不可变；并行历史读取的旧快照不能把终态退回排队/生成中。
+    if(terminal.includes(previous.status) && ['queued','running','pending','preparing'].includes(status))return previous;
+    const remoteTime=raw.updated_at == null ? null : typeof raw.updated_at==='number' ? raw.updated_at : Date.parse(raw.updated_at)/1000;
+    if(Number.isFinite(remoteTime)&&Number.isFinite(previous.remote_updated_at)&&remoteTime<previous.remote_updated_at)return previous;
     let output=raw.output||raw.result?.original_video||raw.result?.video||previous.output||'';
     if(kind==='image')output=`/api/image-studio/images/${raw.id}/file`;
     if(output.startsWith(base+'/'))output=output.slice(base.length);
@@ -73,22 +78,39 @@ export class RemoteTaskArchive {
       prompt:raw.prompt||raw.request?.prompt||previous.prompt||'',userBrief:raw.userBrief||raw.user_brief||previous.userBrief,
       resolution:raw.resolution||raw.request?.resolution||previous.resolution,
       duration:raw.duration||raw.request?.output_duration||previous.duration,
+      steps:raw.steps??raw.request?.steps??previous.steps,seed:raw.seed??raw.request?.seed??previous.seed,
+      requestId:raw.requestId||previous.requestId,
+      phase:Object.hasOwn(raw,'phase')?raw.phase:previous.phase,message:raw.message??previous.message,
+      progress:raw.progress??raw.percent??previous.progress,
+      sampling_timing:Object.hasOwn(raw,'sampling_timing')?raw.sampling_timing:previous.sampling_timing,
+      model_preparation:Object.hasOwn(raw,'model_preparation')?raw.model_preparation:previous.model_preparation,
+      started_at:raw.started_at??previous.started_at,completed_at:raw.completed_at??previous.completed_at,
+      elapsed_seconds:raw.elapsed_seconds??previous.elapsed_seconds,
+      run_seconds:raw.run_seconds??previous.run_seconds,running_at:raw.running_at??previous.running_at,
+      jobs_ahead:raw.jobs_ahead??previous.jobs_ahead,
+      remote_updated_at:Number.isFinite(remoteTime)?remoteTime:previous.remote_updated_at,
       created_at:seconds(raw.created_at||previous.created_at),output,
-      externalUrl:output?base+output:'', output_available:!!output||!!previous.localPath,
+      externalUrl:output?base+output:'', output_available:!!previous.localPath||!!output&&raw.output_available!==false,
       error_raw:raw.error||previous.error_raw, error:raw.error?cloudErrorText(raw.error):previous.error,
       updated_at:Date.now()/1000};
     if(JSON.stringify({...previous,updated_at:0})===JSON.stringify({...row,updated_at:0})){this.schedule(previous);return previous;}
     this.tasks.set(archiveKey,row);this.cache();
+    // 先让已返回的真实状态更新画面；落盘/下载不能挡住成片展示。
+    this.changed();
     await this.invoke('upsert_workbench_task',{kind:'remote-tasks',task:row});
     this.schedule(row);return row;
   }
   schedule(row){
-    if(row.historyHidden||row.status!=='done'||!row.output||row.localPath||row.archivedDeleted)return;
+    if(row.historyHidden||row.status!=='done'||!row.output||row.localPath&&row.downloadPath||row.archivedDeleted)return;
     this.queue.add(row.archiveKey,async()=>{
       try {
         const result=await this.invoke('archive_node_work',{task:this.tasks.get(row.archiveKey)||row});
         const current=this.tasks.get(row.archiveKey);
-        this.tasks.set(row.archiveKey,{...current,...result,historyHidden:Boolean(current?.historyHidden||result.historyHidden)});this.cache();this.changed();
+        const saved={...current,localPath:result.localPath||current?.localPath,filename:result.filename||current?.filename,
+          downloadPath:result.downloadPath||result.localPath||current?.downloadPath||current?.localPath,
+          offline:result.offline??current?.offline,archiveError:'',output_available:!!(result.localPath||current?.localPath||current?.output),
+          historyHidden:Boolean(current?.historyHidden||result.historyHidden)};
+        this.tasks.set(row.archiveKey,saved);this.cache();this.changed();
       }catch(error){
         const next={...this.tasks.get(row.archiveKey),archiveError:cloudErrorText(error)};
         this.tasks.set(row.archiveKey,next);this.cache();this.changed();throw error;

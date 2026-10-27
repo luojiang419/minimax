@@ -45,15 +45,44 @@ fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Res
     Ok(destination.to_string_lossy().into())
 }
 
+// 内部归档保持作品库可用；另按用户设置导出到下载目录。未设置时使用默认归档目录。
+fn export_download(path: &Path, directory: &str) -> Result<String,String> {
+    if directory.trim().is_empty() {return Ok(path.to_string_lossy().into());}
+    let folder=std::path::PathBuf::from(directory);
+    fs::create_dir_all(&folder).map_err(|e|format!("创建自动下载目录失败：{e}"))?;
+    let filename=path.file_name().ok_or("自动下载文件名无效")?.to_string_lossy();
+    let requested=folder.join(filename.as_ref());
+    if requested==path {return Ok(requested.to_string_lossy().into());}
+    // 相同成片重试不产生重复副本，也不覆盖目录内用户自己的文件。
+    let digest=|p:&Path| -> Result<Vec<u8>,String> {
+        let mut file=fs::File::open(p).map_err(|e|e.to_string())?;
+        let mut hash=Sha256::new();let mut buffer=[0u8;64*1024];
+        loop {let n=file.read(&mut buffer).map_err(|e|e.to_string())?;if n==0{break;}hash.update(&buffer[..n]);}
+        Ok(hash.finalize().to_vec())
+    };
+    if requested.is_file() && digest(&requested)?==digest(path)? {return Ok(requested.to_string_lossy().into());}
+    let destination=super::available_download_path(&folder,&filename);
+    let temporary=destination.with_extension(format!("{}.auto-download",super::now_ms()));
+    let result=(|| -> Result<(),String> {
+        fs::copy(path,&temporary).map_err(|e|format!("自动保存到下载目录失败：{e}"))?;
+        fs::rename(&temporary,&destination).map_err(|e|format!("完成自动下载失败：{e}"))?;Ok(())
+    })();
+    if result.is_err(){let _=fs::remove_file(&temporary);}result?;
+    Ok(destination.to_string_lossy().into())
+}
+
 #[tauri::command]
-pub async fn archive_node_work(mut task: Value) -> Result<Value,String> {
+pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super::SettingsState>) -> Result<Value,String> {
+    let directory=settings.lock().map_err(|_|"无法读取工作台下载目录")?.download_directory.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let base=task["sourceBase"].as_str().ok_or("缺少作品来源节点")?;
         let output=task["output"].as_str().ok_or("缺少作品路径")?;
         let key=task["archiveKey"].as_str().filter(|s|!s.is_empty() && s.len()<2048).ok_or("作品编号无效")?;
         let path=archive(&super::project_root()?,base,output,key,task["media_type"]=="image")?;
+        let download=export_download(Path::new(&path),&directory)?;
         task["filename"]=json!(Path::new(&path).file_name().unwrap().to_string_lossy());
         task["localPath"]=json!(path); task["output_available"]=json!(true);
+        task["downloadPath"]=json!(download);
         task["archiveError"]=json!(""); task["offline"]=json!(true);
         super::state_store::upsert_workbench_task("remote-tasks".into(),task)
     }).await.map_err(|e|format!("本机归档任务异常：{e}"))?
@@ -62,6 +91,33 @@ pub async fn archive_node_work(mut task: Value) -> Result<Value,String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_download_honors_directory_and_preserves_existing_files() {
+        let root=std::env::temp_dir().join(format!("minimax-auto-export-{}",super::super::now_ms()));
+        fs::create_dir_all(root.join("internal")).unwrap();let source=root.join("internal/node-fixture.mp4");
+        fs::write(&source,b"\0\0\0\x18ftypisom-video").unwrap();
+        assert_eq!(export_download(&source,"").unwrap(),source.to_string_lossy());
+        let folder=root.join("downloads");let saved=export_download(&source,&folder.to_string_lossy()).unwrap();
+        assert_eq!(fs::read(&saved).unwrap(),fs::read(&source).unwrap());
+        assert_eq!(export_download(&source,&folder.to_string_lossy()).unwrap(),saved);
+        fs::write(&saved,b"user file").unwrap();let another=export_download(&source,&folder.to_string_lossy()).unwrap();
+        assert_ne!(saved,another);assert_eq!(fs::read(&saved).unwrap(),b"user file");
+        assert_eq!(fs::read(&another).unwrap(),fs::read(&source).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    #[ignore = "显式传入隔离目录与已有节点成片，仅验证真实下载，不提交生成"]
+    fn live_node_download_to_configured_directory() {
+        let spec=std::env::var("MINIMAX_LIVE_NODE_DOWNLOAD_SPEC").expect("缺少隔离验收清单");
+        let input:Value=serde_json::from_str(&fs::read_to_string(spec).unwrap()).unwrap();
+        let root=std::path::PathBuf::from(input["root"].as_str().unwrap());
+        let internal=archive(&root,input["base"].as_str().unwrap(),input["output"].as_str().unwrap(),input["archiveKey"].as_str().unwrap(),false).unwrap();
+        let folder=root.join("configured-downloads");let download=export_download(Path::new(&internal),&folder.to_string_lossy()).unwrap();
+        assert!(Path::new(&download).starts_with(&folder));
+        assert_eq!(fs::read(&internal).unwrap(),fs::read(&download).unwrap());
+        let report=json!({"localPath":internal,"downloadPath":download,"bytes":fs::metadata(&download).unwrap().len(),"native_rust_download":true,"real_cloud_media":true});
+        fs::write(root.join("verification.json"),serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+    }
     #[test]
     fn rejects_invalid_media_and_validates_source_paths() {
         assert!(!valid_header(b"<html>error</html>",false));

@@ -85,3 +85,42 @@ test('跨节点轮询保留活动任务，已完成图片批次独立保存每�
   await archive.watch('http://node:7890');await archive.sync();await tick();await tick();
   assert.equal(archived.length,2);assert.equal(archive.rows().find(row=>row.id==='batch').status,'done');
 });
+
+test('节点任务保留采样阶段百分比和步数，模型准备结束可清空旧状态',async()=>{
+  storage();const archive=new RemoteTaskArchive(async(_c,args)=>args.task,async()=>({items:[]}),()=>{},{add(){}});
+  await archive.remember('https://node:8443','video',{id:'live',status:'running',steps:8,model_preparation:{phase:'verify',percent:25}});
+  const timing={stage:'sample',completed_steps:7,total_steps:8,estimated_completion_at:123};
+  const row=await archive.remember('https://node:8443','video',{id:'live',status:'running',message:'H3当前阶段 7/8',progress:88,steps:8,seed:17,model_preparation:null,sampling_timing:timing,elapsed_seconds:107,started_at:1});
+  assert.equal(row.message,'H3当前阶段 7/8');assert.equal(row.progress,88);assert.equal(row.steps,8);
+  assert.deepEqual(row.sampling_timing,timing);assert.equal(row.model_preparation,null);assert.equal(row.elapsed_seconds,107);
+});
+
+test('任务完成先更新UI，不等待落盘或下载',async()=>{
+  storage();let persist,changed=0;
+  const archive=new RemoteTaskArchive(()=>new Promise(resolve=>{persist=resolve}),async()=>({items:[]}),()=>{changed++;},{add(){}});
+  const waiting=archive.remember('https://node:8443','video',{id:'done',status:'done',output:'/outputs/result.mp4'});
+  assert.equal(archive.rows()[0].status,'done');assert.equal(changed,1);
+  persist({});await waiting;
+});
+
+test('并行旧历史响应不能把完成任务退回生成中，较旧阶段快照不回退进度',async()=>{
+  storage();const archive=new RemoteTaskArchive(async(_c,args)=>args.task,async()=>({items:[]}),()=>{},{add(){}});
+  await archive.remember('https://node:8443','video',{id:'a',status:'running',updated_at:2,progress:88});
+  await archive.remember('https://node:8443','video',{id:'a',status:'running',updated_at:1,progress:12});
+  assert.equal(archive.rows()[0].progress,88);
+  await archive.remember('https://node:8443','video',{id:'a',status:'done',updated_at:3,output:'/outputs/a.mp4'});
+  await archive.remember('https://node:8443','video',{id:'a',status:'running',updated_at:4,progress:12});
+  assert.equal(archive.rows()[0].status,'done');assert.equal(archive.rows()[0].output,'/outputs/a.mp4');
+});
+
+test('下载完成的旧快照只补充文件，不覆盖最新任务状态，并记录下载目录',async()=>{
+  storage();let finish;
+  const archive=new RemoteTaskArchive(async(command,args)=>command==='archive_node_work'
+    ? new Promise(resolve=>{finish=()=>resolve({...args.task,status:'running',message:'旧消息',localPath:'C:/internal/node.mp4',downloadPath:'D:/downloads/node.mp4'});})
+    : args.task,async()=>({items:[]}));
+  await archive.remember('https://node:8443','video',{id:'a',status:'done',message:'完成',updated_at:2,output:'/outputs/a.mp4'});
+  await tick();await archive.remember('https://node:8443','video',{id:'a',status:'done',message:'完成并已保存',updated_at:3,output:'/outputs/a.mp4'});
+  finish();await tick();await tick();
+  assert.equal(archive.rows()[0].status,'done');assert.equal(archive.rows()[0].message,'完成并已保存');
+  assert.equal(archive.rows()[0].downloadPath,'D:/downloads/node.mp4');
+});

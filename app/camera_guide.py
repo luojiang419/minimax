@@ -1,4 +1,4 @@
-"""为明确原地口播的单图Ref2VA任务准备时序构图参考；默认不启用。"""
+"""为单图Ref2VA准备固定机位或已校验动作参考；默认不启用。"""
 from __future__ import annotations
 
 import copy
@@ -89,9 +89,14 @@ def left_to_right_walk_requested(brief: str) -> bool:
         return False
     clauses = _visual_clauses(brief)
     # 已校验模板不能覆盖用户更具体的步数、速度、坐标、折返或表演要求。
-    forbidden = (r'\d+\s*%|百分之|分之|(?:前|第|约)\d+\s*秒|\d+\s*秒内|'
-                 r'(?:\d|一|两|二|三|四|五)\s*步|快速|快步|慢慢|缓慢|奔跑|跑步|'
-                 r'倒退|倒着|跳舞|折返|往返|来回|返回|回到|看向镜头|看着镜头|面向镜头')
+    number = r'(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万半]+)'
+    forbidden = (rf'{number}\s*%|百分之|分之|(?:前|第|约){number}\s*秒|{number}\s*秒内|'
+                 rf'{number}\s*步|快速|快步|慢慢|缓慢|奔跑|跑步|'
+                 r'倒退|倒着|跳舞|折返|往返|来回|返回|回到|看向镜头|看着镜头|面向镜头|'
+                 r'\b(?:fast|quick\w*|slow\w*|run\w*|backward\w*|return\w*|danc\w*|jump\w*|halfway)\b|'
+                 r'\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:steps?|strides?|seconds?)\b|'
+                 r'\b(?:look\w*\s+at|fac\w*|eye\s+contact\s+with)\s+(?:the\s+)?camera\b|'
+                 r'\b(?:x|y)\s*[:=]\s*\d')
     if any(re.search(forbidden, part) for part in clauses):
         return False
     return any(re.search(r'走|迈步|\bwalk\w*\b', part)

@@ -162,10 +162,21 @@ def test_registered_motion_matches_only_the_requested_natural_direction(brief):
 @pytest.mark.parametrize('brief', [
     '固定镜头，人物从右走到左。',
     '固定镜头，人物从左往右走一步。',
+    '固定镜头，人物从左往右走六步。',
+    '固定镜头，人物从左往右走十五步。',
+    '固定镜头，人物前五秒从左往右走到右侧停下。',
     '固定镜头，人物从左往右走到75%的位置。',
     '固定镜头，人物快速从左往右走。',
     '固定镜头，人物从左往右走后折返。',
     '固定镜头，人物从左往右走且全程看向镜头。',
+    'Fixed camera, she walks from left to right quickly.',
+    'Fixed camera, she walks from left to right slowly.',
+    'Fixed camera, she walks from left to right for one step.',
+    'Fixed camera, she walks from left to right in two seconds.',
+    'Fixed camera, she walks from left to right then returns.',
+    'Fixed camera, she walks from left to right while facing the camera.',
+    'Fixed camera, she walks from left to right with eye contact with the camera.',
+    'Fixed camera, she walks from left to right and stops at x=0.7.',
 ])
 def test_registered_motion_does_not_override_more_specific_instructions(brief):
     assert not guide.left_to_right_walk_requested(brief)

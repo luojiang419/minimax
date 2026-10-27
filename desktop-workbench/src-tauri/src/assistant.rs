@@ -200,23 +200,72 @@ const H3_PROMPT_MAX_CHARS: usize = 7000;
 fn character_count(text: &str) -> usize { text.chars().count() }
 
 fn duration_directing_plan(duration: f64, image_count: usize) -> String {
-    let shots = if duration <= 3.5 { "一个连续镜头，禁止无依据切镜" }
-        else if duration <= 7.5 { "一到两个镜头，默认优先一个连续镜头" }
-        else if duration <= 11.5 { "两到三个镜头，按动作转折或空间揭示切换" }
-        else { "最多三个镜头，保留开场、发展和收束" };
+    let shots = "未指定镜头时可按内容合理规划；只锁定用户明确要求的部分，其余可自由创作";
     let image_rule = if image_count == 1 { "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。" } else { "多张图片按顺序建立连续关系，但不能机械按图片数量切镜。" };
     format!("目标时长为 {duration} 秒：{shots}。{image_rule} 所有 H3 时间点、首尾帧对齐和切镜必须落在该总时长内。")
 }
 
 fn has_explicit_static_request(text: &str) -> bool {
-    ["static shot", "static camera", "locked camera", "fixed camera", "no camera movement", "静止机位", "固定机位", "镜头不动"].iter().any(|term| text.to_lowercase().contains(&term.to_lowercase()))
+    let mut text = intent_visual_text(text);
+    for term in intent_policy()["static_negated"].as_array().unwrap() {
+        text = text.replace(term.as_str().unwrap(), "");
+    }
+    intent_contains(&text,"static") && !intent_positive_clauses(&text).iter().any(|part|intent_contains(part,"motion_output"))
 }
 
-fn has_dynamic_direction(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    let camera = ["camera", "push", "pull", "pan", "tilt", "track", "dolly", "truck", "arc", "orbit", "handheld", "镜头", "运镜", "前推", "后拉", "横移", "环绕", "跟随"].iter().any(|term| lower.contains(term));
-    let progression = ["then", "followed", "finally", "before", "after", "随后", "紧接着", "最后", "先", "同时"].iter().any(|term| lower.contains(term));
-    camera && progression
+fn intent_policy() -> &'static Value {
+    static POLICY: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    POLICY.get_or_init(|| serde_json::from_str(include_str!("../../../app/prompt_rules/user-intent.json")).expect("用户指令策略必须有效"))
+}
+
+fn intent_visual_text(text: &str) -> String {
+    let mut result = String::new();
+    let mut remaining = text;
+    while let Some(start) = remaining.find("<d>") {
+        result.push_str(&remaining[..start]);
+        let Some(end) = remaining[start..].find("</d>") else { return result.to_lowercase(); };
+        remaining = &remaining[start+end+4..];
+    }
+    result.push_str(remaining);
+    result.to_lowercase()
+}
+
+fn intent_contains(text: &str, key: &str) -> bool {
+    intent_policy()[key].as_array().unwrap().iter().any(|term|text.contains(term.as_str().unwrap()))
+}
+
+fn intent_positive_clauses(text: &str) -> Vec<String> {
+    intent_visual_text(text).split(['.',',',';','!','?','，','。','；','！','？','\n']).filter(|part| {
+        !part.split_whitespace().any(|word|["no","not","never","without"].contains(&word))
+            && !["不要","禁止","不得","不切"].iter().any(|word|part.contains(word))
+    }).map(str::to_string).collect()
+}
+
+fn intent_single_shot(text: &str, source_edit: bool) -> bool {
+    let mut raw = intent_visual_text(text);
+    for term in intent_policy()["single_negated"].as_array().unwrap() {raw=raw.replace(term.as_str().unwrap(),"");}
+    intent_contains(&raw,"single") || (!source_edit && has_explicit_static_request(text)
+        && !intent_positive_clauses(text).iter().any(|part|intent_contains(part,"cuts")))
+}
+
+fn user_intent_rules(request: &OptimizeRequest) -> String {
+    format!("{}\n{}\n{}",intent_policy()["rules"].as_str().unwrap(),
+        if has_explicit_static_request(&request.prompt) {"本次最终正文必须明确全程固定机位、固定构图，不得增加相机运动。"} else {""},
+        if intent_single_shot(&request.prompt,is_source_edit(request)) {"本次只允许连续[Shot 1]，不得新增切镜、产品特写、反打或转场。"} else {""})
+}
+
+fn user_intent_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
+    let mut issues=Vec::new();
+    let clauses=intent_positive_clauses(text);
+    if has_explicit_static_request(&request.prompt) {
+        if !has_explicit_static_request(text) {issues.push("未落实用户固定拍摄要求".into());}
+        if clauses.iter().any(|part|intent_contains(part,"motion_output")) {issues.push("固定拍摄要求被新增运镜覆盖".into());}
+    }
+    if intent_single_shot(&request.prompt,is_source_edit(request)) &&
+        (text.split("[Shot ").skip(1).any(|part|!part.starts_with("1]")) || clauses.iter().any(|part|intent_contains(part,"cuts_output"))) {
+        issues.push("连续单镜头要求被新增切镜或转场覆盖".into());
+    }
+    issues
 }
 
 fn required_sections(mode: &str) -> &'static [&'static str] {
@@ -339,8 +388,7 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
             }
         }
     }
-    if !is_source_edit(request) && !has_explicit_static_request(&request.prompt) && has_explicit_static_request(text) { issues.push("包含静止机位，但用户未要求固定镜头".into()); }
-    if !is_source_edit(request) && !has_explicit_static_request(&request.prompt) && !has_dynamic_direction(text) { issues.push("缺少可执行的主导运镜或连续动作节拍".into()); }
+    issues.extend(user_intent_issues(text,request));
     issues
 }
 
@@ -431,6 +479,7 @@ fn parse_reference_plan(raw: &str, request: &OptimizeRequest) -> Result<Value, S
         return Ok(plan);
     }
     let shots = plan.get("shot_plan").and_then(Value::as_array).ok_or("引用规划缺少 shot_plan")?;
+    if intent_single_shot(&request.prompt,false) && shots.len()>1 {return Err("引用规划违反用户连续单镜头要求".into());}
     let mut last = -1.0;
     for shot in shots {
         let start = shot.get("start_seconds").and_then(Value::as_f64).ok_or("镜头计划缺少时间")?;
@@ -479,6 +528,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let director_rules = if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
     let plan = if request.manifest.is_empty() { Value::Null } else {
         let planning_system = "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown：{\"asset_roles\":[{\"tag\":\"<Picture 1>\",\"role\":\"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途\",\"observed\":\"可见事实或未观察到\",\"target_use\":\"目标画面中如何使用\"}],\"subjects\":[{\"label\":\"<Subject 1>\",\"sources\":[\"<Picture 1>\"],\"identity\":\"可见身份特征与用途\"}],\"task_types\":[\"reference generation\"],\"story_goal\":\"用户目标\",\"shot_plan\":[{\"start_seconds\":0,\"action\":\"可执行动作与镜头\"}]}。asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。";
+        let planning_system = format!("{planning_system}\n{}",user_intent_rules(&request));
         let planning_input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户原始需求：\n{}", request.mode, request.duration, request.assets, request.prompt);
         // 克隆只解析素材用途，移除创作页使用的动作/镜头规划字段。
         let planning_system = if is_source_edit(&request) {
@@ -505,6 +555,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) } else { duration_directing_plan(request.duration,request.images.len()) };
     let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
     let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}\n\n本次素材约束：{asset_rule}");
+    let system = format!("{system}\n{}",user_intent_rules(&request));
     let prompt = if creative { "（空，由你根据图片序列智能创作）" } else { request.prompt.trim() };
     let visual_note = if has_reference_assets(&request) { "素材仅以本次清单及实际视觉输入为准，顺序与 Picture/Video 编号严格一致。" } else { TEXT_ONLY_RULE };
     let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n{visual_note}",request.mode,request.duration,request.assets,prompt);
@@ -514,6 +565,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     issues.extend(plan_prompt_issues(&text,&plan));
     if !issues.is_empty() {
         let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}\n\n本次素材约束：{asset_rule}");
+        let repair_system = format!("{repair_system}\n{}",user_intent_rules(&request));
         let repair_input = format!("目标时长：{} 秒。{}\n\n用户原始需求：{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,request.prompt,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
         text = normalize_text_only_prompt(&request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?,&request);
     }
@@ -541,6 +593,17 @@ pub async fn optimize_local_qwen_prompt(request: OptimizeRequest) -> Result<Opti
 mod tests {
     use super::*;
     #[test]
+    fn user_camera_constraints_allow_free_unspecified_choices() {
+        assert!(has_explicit_static_request("固定拍摄，轻微动作"));
+        assert!(!has_explicit_static_request("不要固定拍摄，镜头前推"));
+        assert!(intent_single_shot("固定拍摄，轻微动作",false));
+        assert!(!intent_single_shot("固定机位，两个镜头，3秒切到特写",false));
+        assert!(!intent_single_shot("随意创作",false));
+        assert!(!intent_single_shot("固定机位，保留源片切镜",true));
+        assert!(!intent_contains("static camera, no cuts","cuts_output"));
+        assert!(intent_positive_clauses("no camera pans. The camera pans.").iter().any(|p|intent_contains(p,"motion_output")));
+    }
+    #[test]
     fn source_edit_accepts_static_pose_without_inventing_motion() {
         let mut request = OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"只调整光线，保留源视频动作和机位".into(),mode:"references".into(),duration:4.0,assets:"<Video 1> source.mp4".into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"source".into(),tag:"<Video 1>".into(),kind:"Video".into(),name:"source.mp4".into(),role:Some("edit_source".into()),duration:Some(4.0)}]};
         let prompt = "subject_definitions:\n<Subject 1> is the person in <Video 1>.\nsummary:\n[video editing] Adjust the lighting of <Video 1>.\nretention_analysis:\n<Subject 1>: fully_preserved - preserve identity.\n<Video 1>: partially_preserved - change only lighting.\ndetailed_description:\n[Shot 1] <Subject 1> holds the source pose while the static camera holds the source framing.\noverall_soundscape:\nN/A\nnon_diegetic_music:\nN/A";
@@ -551,7 +614,7 @@ mod tests {
         assert_eq!(plan["motion_policy"],json!("preserve_source"));
         request.manifest[0].role = None;
         assert!(parse_reference_plan(raw,&request).is_err());
-        assert!(prompt_issues(prompt,&request).iter().any(|issue|issue.contains("静止机位")));
+        assert!(!prompt_issues(prompt,&request).iter().any(|issue|issue.contains("静止机位")));
     }
     #[test]
     #[ignore = "使用本机真实助手，需要显式执行"]
@@ -727,13 +790,13 @@ mod tests {
         }
     }
     #[test]
-    fn director_quality_gate_requires_h3_structure_motion_and_limit() {
+    fn director_quality_gate_requires_structure_and_limit_but_allows_unspecified_camera() {
         let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let valid="integrated_multimodal_description: [Shot 1] A woman shifts her weight, then turns toward the door while the camera pushes in slowly, finally settling as her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A";
         assert!(prompt_issues(valid,&request).is_empty());
-        assert!(prompt_issues("integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",&request).iter().any(|issue|issue.contains("运镜")));
+        assert!(prompt_issues("integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",&request).iter().any(|issue|issue.contains("[Shot 1]")));
         let static_camera=valid.replace("camera pushes in slowly","static camera holds");
-        assert!(prompt_issues(&static_camera,&request).iter().any(|issue|issue.contains("静止机位")));
+        assert!(prompt_issues(&static_camera,&request).is_empty());
         let oversized=format!("{}{}",valid,"x".repeat(H3_PROMPT_MAX_CHARS));
         assert!(prompt_issues(&oversized,&request).iter().any(|issue|issue.contains("超过")));
     }

@@ -21,6 +21,7 @@ from .clone_edit_contract import (
     replacement_rules,
 )
 from .assistant_settings import load_assistant_settings
+from . import prompt_intent
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
@@ -273,11 +274,7 @@ def _normalize_model_prompt(text: str, request: dict) -> str:
 
 
 def _has_static_request(text: str) -> bool:
-    lower = text.casefold()
-    return any(term in lower for term in (
-        "static shot", "static camera", "locked camera", "fixed camera", "no camera movement",
-        "静止机位", "固定机位", "镜头不动",
-    ))
+    return prompt_intent.static_requested(text)
 
 
 def _edit_source_tag(request: dict) -> str:
@@ -297,15 +294,10 @@ def _has_dynamic_direction(text: str) -> bool:
     return camera and progression
 
 
-def _duration_directing_plan(duration: float, image_count: int) -> str:
-    if duration <= 3.5:
-        shots = "一个连续镜头，禁止无依据切镜"
-    elif duration <= 7.5:
-        shots = "一到两个镜头，默认优先一个连续镜头"
-    elif duration <= 11.5:
-        shots = "两到三个镜头，按动作转折或空间揭示切换"
-    else:
-        shots = "最多三个镜头，保留开场、发展和收束"
+def _duration_directing_plan(duration: float, image_count: int, brief: str = '') -> str:
+    shots = '未指定镜头时可按内容合理规划；只锁定用户明确要求的部分，其余可自由创作'
+    if prompt_intent.single_requested(brief):
+        shots = '全片只允许一个连续镜头[Shot 1]，固定拍摄要求不得被时长或素材数量覆盖'
     image_rule = (
         "仅一张图片时保持同一主体、空间和时间的连续动作，不得无依据改变机位、地点或时段。"
         if image_count == 1 else
@@ -415,10 +407,7 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
             issues.append(f"镜头 {index} 的编号或切换时间无效")
             break
         previous = seconds
-    if not _edit_source_tag(request) and not _has_static_request(request["prompt"]) and _has_static_request(text):
-        issues.append("包含静止机位，但用户未要求固定镜头")
-    if not _edit_source_tag(request) and not _has_static_request(request["prompt"]) and not _has_dynamic_direction(text):
-        issues.append("缺少可执行的主导运镜或连续动作节拍")
+    issues.extend(prompt_intent.issues(text, request['prompt'], source_edit=bool(_edit_source_tag(request))))
     return list(dict.fromkeys(issues))
 
 
@@ -490,6 +479,8 @@ def _parse_reference_plan(raw: str, request: dict) -> dict:
         last = start_seconds
     if not _edit_source_tag(request) and (not shots or shots[0]["start_seconds"] != 0):
         shots = [{"start_seconds": 0.0, "action": request["prompt"].strip() or "依据实际素材创作连续动作与镜头"}]
+    if prompt_intent.single_requested(request['prompt'], source_edit=bool(_edit_source_tag(request))) and len(shots) > 1:
+        raise ValueError('引用规划违反用户连续单镜头要求，不得新增切镜')
     plan["shot_plan"] = shots
     if _edit_source_tag(request):
         plan["motion_policy"] = "preserve_source"
@@ -627,12 +618,16 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     request.setdefault("manifest", [])
     _validate_request(request)
     edit_rules = replacement_rules(replacement_contract(request)) if _edit_source_tag(request) else ""
+    intent_rules = prompt_intent.rules(request['prompt'], source_edit=bool(_edit_source_tag(request)))
     text_only_rules = (
         "本次仅优化文字指令，没有向助手发送图片、视频或抽帧。素材清单只表示H3生成时的引用绑定，"
         "文件名不构成视觉证据。禁止猜测人物长相、衣着、场景、动作、切镜或时间点；禁止声称已看到素材。"
         "人物外观直接引用对应Picture，动作、场景、机位与切镜直接引用源Video，只有用户明确要求才改变。"
         "detailed_description只用一个[Shot 1]表达覆盖全片的编辑要求，正文保留源视频全部切镜，"
         "不把这一个编辑段落解释为强制单镜头；不要另写[Shot 2]或推断切镜时刻。"
+        if request.get('text_only') and _edit_source_tag(request) else
+        "本次只优化文字和素材引用关系，助手未收到图片、视频或抽帧，禁止猜测外貌和场景。"
+        "素材标签供H3生成时读取，首帧角色仍按Picture原图保留；不能声称已看过素材，也不能新增不存在的Video引用。"
         if request.get('text_only') else ""
     )
     guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"
@@ -652,7 +647,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
             + timeline_schema + '}。'
             "asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。"
         )
-        planning_system += edit_rules + text_only_rules
+        planning_system += edit_rules + text_only_rules + '\n' + intent_rules
         if _edit_source_tag(request):
             planning_system += "\n克隆中心只识别素材用途和编辑需求，不规划新的运镜、动作或镜头。动作、运镜及切镜沿用原视频。\n" + director_rules
         planning_input = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户原始需求：\n{request['prompt']}"
@@ -684,7 +679,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         + edit_rules if edit_source else ""
     )
     directing_plan = (f"目标时长为 {request['duration']:g} 秒。{source_rules}" if edit_source
-                      else _duration_directing_plan(request["duration"], len(request["images"])))
+                      else _duration_directing_plan(request["duration"], len(request["images"]), request['prompt']))
     asset_rule = (
         "本次没有上传任何参考素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始。"
         if not request["manifest"] else
@@ -696,7 +691,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         f"视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{asset_rule} {directing_plan}\n\n"
         f"已核对的结构化引用规划：\n{plan_json}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n{source_rules}\n\n遵循以下完整 H3 指南：\n{guide}"
     )
-    system += '\n' + text_only_rules
+    system += '\n' + text_only_rules + '\n' + intent_rules
     prompt = "（空，由你根据图片序列智能创作）" if creative else request["prompt"].strip()
     visual_note = text_only_rules or (
         "以下图片是本次提交的真实视觉输入，顺序与 Picture/Video 编号严格一致。"
@@ -711,11 +706,17 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         if label and label not in text:
             issues.append(f"引用规划中的 {label} 未出现在最终提示词")
     if issues:
-        motion_rule = "遵循用户和源视频的动作与机位，不强加动作节拍或 camera 运镜。" if edit_source else "每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。"
+        motion_rule = ("遵循用户和源视频的动作与机位，不强加动作节拍或 camera 运镜。" if edit_source
+                       else "保持用户固定机位，只润色用户要求的主体动作，不增加运镜或切镜。" if _has_static_request(request['prompt'])
+                       else "只补充用户未指定的动作衔接，不得改变用户已有的机位与镜头要求。")
         repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} {motion_rule} 引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}\n{text_only_rules}"
+        repair_system += '\n' + intent_rules
         repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n用户原始需求：{request['prompt']}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
         text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
     final_issues = _prompt_issues(text, request)
+    intent_issues = prompt_intent.issues(text, request['prompt'], source_edit=bool(edit_source))
+    if intent_issues:
+        raise ValueError('优化结果违反用户需求，未提交生成：' + '；'.join(intent_issues))
     if final_issues:
         text = _fallback_h3_prompt(request, plan)
         fallback_issues = _prompt_issues(text, request)

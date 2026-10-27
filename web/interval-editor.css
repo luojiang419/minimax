@@ -21,7 +21,11 @@
 #minimax-plan .editor-mode-slot[hidden],#minimax-plan .editor-mode-slot .ie-page-toolbar[hidden]{display:none!important}
 #minimax-plan .editor-mode-slot>.ie-page-toolbar{margin:0;align-self:center;gap:7px;white-space:nowrap}
 #minimax-plan .editor-mode-slot .ie-mode button{height:27px;padding:0 10px}
-#minimax-plan .ie-input-tabs{display:flex;flex:none;gap:4px;margin:0 0 5px}
+#minimax-plan .ie-input-head{display:flex;flex:none;align-items:center;gap:8px;margin:0 0 5px;min-width:0}
+#minimax-plan .ie-input-tabs{display:flex;flex:none;gap:4px;margin:0}
+#minimax-plan .ie-input-head>.ie-preserve{flex:none;flex-wrap:nowrap;min-width:0;margin:0;gap:5px;font-size:10px;white-space:nowrap}
+#minimax-plan .ie-creation-merged .ie-preserve-note{display:none}
+@media(max-width:1180px){#minimax-plan .ie-input-head:has(.ie-input-tabs:not([hidden]))>.ie-preserve>span:first-child{display:none}}
 #minimax-plan .ie-input-tabs button{padding:3px 9px;font-size:11px}
 #minimax-plan .ie-input-tabs [aria-selected=true]{color:var(--ie-green);border-color:var(--ie-green);background:color-mix(in srgb,var(--ie-green) 12%,var(--ie-field))}
 #minimax-plan .ie-global-inputs{display:flex;flex-direction:column;flex:1;min-height:80px;gap:4px}
@@ -32,11 +36,8 @@
 #minimax-plan .ie-global-inputs>.field-label{font-size:10px;margin:0}
 #minimax-plan .ie-global-inputs>.inline{flex:none;margin-top:0!important}
 #minimax-plan .ie-input-actions{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid var(--ie-line)}
-#minimax-plan .ie-input-actions>.ie-preserve{flex:1;min-width:170px;margin:0;gap:6px}
-#minimax-plan .ie-input-actions .ie-preserve-note{display:none}
-#minimax-plan .ie-input-actions>.workbench-generate-footer{position:static;flex:0 0 152px;width:152px;max-width:100%;margin:0 0 0 auto;padding:0;border:0;background:transparent;box-shadow:none}
+#minimax-plan .ie-input-actions>.workbench-generate-footer{position:static;flex:1;width:auto;max-width:100%;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
 #minimax-plan .ie-input-actions .generate{width:100%;min-width:136px;height:32px;min-height:32px;margin:0;padding:5px 9px;font-size:11px}
-#minimax-plan .ie-input-actions:has(.ie-preserve[hidden])>.workbench-generate-footer{flex:1}
 #minimax-plan .ie-creation-merged>.ie-body>.ie-detail>.ie-material-row{margin:5px 0}
 #minimax-plan .ie-creation-merged [data-ie-plan]{background:var(--ie-field);color:var(--ie-text);border-color:var(--ie-line)}
 @media(max-width:700px){#minimax-plan .editor-mode-slot .ie-page-toolbar>span{display:none}#minimax-plan .editor-mode-slot .ie-mode button{padding:0 7px}}

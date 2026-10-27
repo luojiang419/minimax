@@ -1048,25 +1048,25 @@ function syncVideoCreationInputs(editor){
   if(!controls){
     const prompt=qs('.prompt-editor-wrap'),label=prompt.previousElementSibling,counter=prompt.nextElementSibling,footer=qs('.workbench-generate-footer');
     const nodes=[label,prompt,counter,footer].map(node=>{const anchor=document.createComment('creation-input-original-position');node.before(anchor);return {node,anchor};});
-    const detail=editor.$('.ie-detail'),global=document.createElement('div'),tabs=document.createElement('div'),bottom=document.createElement('div');
-    global.className='ie-global-inputs';tabs.className='ie-input-tabs';bottom.className='ie-input-actions';
+    const detail=editor.$('.ie-detail'),global=document.createElement('div'),tabs=document.createElement('div'),bottom=document.createElement('div'),head=document.createElement('div');
+    global.className='ie-global-inputs';tabs.className='ie-input-tabs';bottom.className='ie-input-actions';head.className='ie-input-head';
     tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','创作要求');
     tabs.innerHTML='<button type="button" role="tab" data-ie-input-tab="segment">本段要求</button><button type="button" role="tab" data-ie-input-tab="global">全局需求</button>';
     const local=[editor.$('.ie-fields'),editor.$('.ie-material-row'),editor.$('.ie-prompt-label')],preserve=editor.$('.ie-preserve');
-    detail.insertBefore(tabs,local[2]);local[2].after(global);detail.append(bottom);
-    controls=editor.creationInputs={nodes,global,tabs,bottom,local,preserve,detail,label,originalLabel:label.textContent,active:'segment'};
+    head.append(tabs);detail.insertBefore(head,local[2]);local[2].after(global);detail.append(bottom);
+    controls=editor.creationInputs={nodes,global,tabs,bottom,head,local,preserve,detail,label,originalLabel:label.textContent,active:'segment'};
     tabs.onclick=event=>{const button=event.target.closest('[data-ie-input-tab]');if(button){controls.active=button.dataset.ieInputTab;editor.referenceMenu.close();editor.render();}};
   }
-  const {nodes,global,tabs,bottom,local,preserve,detail,label}=controls;
+  const {nodes,global,tabs,bottom,head,local,preserve,detail,label}=controls;
   editor.host.classList.toggle('ie-creation-merged',editor.enabled);
   if(editor.enabled){
     for(const {node} of nodes.slice(0,3))if(node.parentElement!==global)global.append(node);
-    if(preserve.parentElement!==bottom)bottom.append(preserve);
+    if(preserve.parentElement!==head)head.append(preserve);
     if(nodes[3].node.parentElement!==bottom)bottom.append(nodes[3].node);
     if(editor.context.sourceId)controls.active='segment';
     else if(!editor.current())controls.active='global';
     const isGlobal=controls.active==='global';
-    tabs.hidden=!!editor.context.sourceId;bottom.hidden=false;global.hidden=!isGlobal;
+    tabs.hidden=!!editor.context.sourceId;head.hidden=false;bottom.hidden=false;global.hidden=!isGlobal;
     tabs.querySelector('[data-ie-input-tab=global]').hidden=!!editor.context.sourceId;
     tabs.querySelector('[data-ie-input-tab=segment]').disabled=!editor.current();
     tabs.querySelectorAll('[data-ie-input-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.ieInputTab===controls.active)));
@@ -1077,8 +1077,8 @@ function syncVideoCreationInputs(editor){
     label.textContent='全局需求 · 输入 @ 引用素材，空白时段按此创作';
   }else{
     for(const {node,anchor} of nodes)if(node.parentNode!==anchor.parentNode)anchor.after(node);
-    if(preserve.parentElement===bottom)bottom.before(preserve);
-    tabs.hidden=true;global.hidden=true;bottom.hidden=true;local.forEach(node=>node.hidden=false);preserve.hidden=false;
+    if(preserve.parentElement===head)bottom.before(preserve);
+    head.hidden=true;tabs.hidden=true;global.hidden=true;bottom.hidden=true;local.forEach(node=>node.hidden=false);preserve.hidden=false;
     detail.querySelector('.ie-detail-head>span').hidden=false;detail.querySelector('.ie-edit-toggle').hidden=false;
     label.textContent=controls.originalLabel;
   }

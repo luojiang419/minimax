@@ -61,7 +61,7 @@ export function intervalErrors(segments, context, output = 'full') {
   if (!context.duration) errors.push('请先导入源视频，或设置创作总时长。');
   const used = segments.filter(s=>s.edit_enabled!==false).reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
   if (!context.sourceId && output === 'full' && used < context.duration - 1e-6 && !context.globalPrompt.trim())
-    errors.push('空白时段需要全局创作需求，请在参考素材面板补充描述。');
+    errors.push('空白时段需要全局创作需求，请在“全局需求”中补充描述。');
   return errors;
 }
 

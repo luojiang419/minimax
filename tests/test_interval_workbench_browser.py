@@ -12,6 +12,73 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '.tmp/interval-workbench'
 
 
+def test_video_advanced_creation_inputs_share_detail_panel():
+    OUT.mkdir(parents=True,exist_ok=True)
+    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='msedge',headless=True)
+            page=browser.new_page(viewport={'width':1280,'height':900});errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            expect(page.locator('.ie-list button')).to_have_count(2)
+            original_prompt=page.locator('.work-prompt').element_handle();original_button=page.locator('.generate').element_handle()
+            expect(page.locator('.ie-detail .generate')).to_be_visible()
+            assert original_button.evaluate('el=>!!el.closest(".ie-input-actions")')
+            expect(page.locator('.ie-assets-dock .work-prompt,.ie-assets-dock .generate')).to_have_count(0)
+            # 用户截图对应的无主源状态，仍需提供全局需求，但编辑器只在右下出现。
+            page.locator('.clear-creation-input').click()
+            expect(page.locator('.ie-subtitle')).to_contain_text('从零创作')
+            expect(page.locator('[data-ie-input-tab=global]')).to_be_visible()
+            expect(page.locator('.ie-global-inputs .reference-editor')).to_be_visible()
+            page.locator('.ie-global-inputs .reference-editor').fill('全局场景与动作要求')
+            page.locator('[data-ie-add]').click()
+            expect(page.locator('.ie-prompt-label .reference-editor')).to_be_visible()
+            page.locator('.ie-prompt-label .reference-editor').fill('只对当前区间修改服装')
+            page.locator('[data-ie-input-tab=global]').click()
+            expect(page.locator('.ie-global-inputs .work-prompt')).to_have_value('全局场景与动作要求')
+            expect(page.locator('.ie-prompt-label')).to_be_hidden()
+            page.locator('[data-ie-input-tab=segment]').click()
+            expect(page.locator('[data-ie-instruction]')).to_have_value('只对当前区间修改服装')
+            expect(page.locator('[data-ie-title]')).to_contain_text('A 段')
+            page.locator('.ie-detail .generate').click()
+            expect(page.locator('.ie-generation-dialog')).to_be_visible()
+            expect(page.locator('.ie-generation-dialog')).to_contain_text('全局创作')
+            page.locator('.ie-generation-dialog [data-ie-close]').last.click()
+            with page.expect_file_chooser() as choosing:page.locator('.ie-assets-dock .add-asset').click()
+            choosing.value.set_files(ROOT/'prototypes/clone-center/assets/reference-example.jpg')
+            page.locator('[data-ie-input-tab=global]').click()
+            page.locator('.ie-global-inputs .reference-editor').fill('全局场景与动作要求 @')
+            expect(page.locator('.ie-global-inputs .mention-menu.open')).to_be_visible()
+            page.locator('.ie-global-inputs .mention-menu button').first.click()
+            global_text=page.locator('.work-prompt').input_value()
+            assert '<Picture 1>' in global_text
+            expect(page.locator('[data-ie-instruction]')).to_have_value('只对当前区间修改服装')
+            mode=page.locator('.editor-mode-slot [data-ie-scope=video]')
+            mode.locator('[data-ie-mode=single]').click()
+            expect(page.locator('.workbench > .rail:first-child .prompt-editor-wrap .reference-editor')).to_be_visible()
+            expect(page.locator('.workbench > .rail:first-child .generate')).to_be_visible()
+            assert original_prompt.evaluate('el=>el===document.querySelector(".work-prompt")')
+            assert original_button.evaluate('el=>el===document.querySelector(".generate")')
+            expect(page.locator('.work-prompt')).to_have_value(global_text)
+            mode.locator('[data-ie-mode=segments]').click()
+            expect(page.locator('.ie-detail .generate')).to_be_visible()
+            expect(page.locator('.ie-assets-dock .work-prompt,.ie-assets-dock .generate')).to_have_count(0)
+            for width,height in ((1440,900),(1280,720),(872,894)):
+                page.set_viewport_size({'width':width,'height':height})
+                page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                for tab in ('global','segment'):
+                    page.locator(f'[data-ie-input-tab={tab}]').click()
+                    data=page.locator('.interval-editor').evaluate('''el=>{const b=el.getBoundingClientRect();const button=el.querySelector('.generate').getBoundingClientRect();return {bottom:b.bottom,height:innerHeight,right:button.right,limit:b.right,buttonBottom:button.bottom}}''')
+                    assert data['bottom']<=data['height']+1 and data['right']<=data['limit']+1 and data['buttonBottom']<=data['bottom']+1,data
+                    if tab=='global':page.screenshot(path=str(OUT/f'video-global-inputs-{width}-{height}.png'))
+                page.screenshot(path=str(OUT/f'video-merged-inputs-{width}-{height}.png'))
+            assert not errors,errors
+            browser.close()
+    finally:server.shutdown()
+
+
 def test_real_workbench_interval_editing():
     OUT.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(('127.0.0.1', 0), PreviewHandler)

@@ -1043,6 +1043,48 @@ function previewInterval(segment, play = false) {
   if (media.readyState >= 1) seek();else media.addEventListener('loadedmetadata',seek,{once:true});
   qs('.preview-spec').textContent=`源片预览 · ${segment.name} 段 ${segment.start.toFixed(2)}–${segment.end.toFixed(2)} 秒`;
 }
+function syncVideoCreationInputs(editor){
+  let controls=editor.creationInputs;
+  if(!controls){
+    const prompt=qs('.prompt-editor-wrap'),label=prompt.previousElementSibling,counter=prompt.nextElementSibling,footer=qs('.workbench-generate-footer');
+    const nodes=[label,prompt,counter,footer].map(node=>{const anchor=document.createComment('creation-input-original-position');node.before(anchor);return {node,anchor};});
+    const detail=editor.$('.ie-detail'),global=document.createElement('div'),tabs=document.createElement('div'),bottom=document.createElement('div');
+    global.className='ie-global-inputs';tabs.className='ie-input-tabs';bottom.className='ie-input-actions';
+    tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','创作要求');
+    tabs.innerHTML='<button type="button" role="tab" data-ie-input-tab="segment">本段要求</button><button type="button" role="tab" data-ie-input-tab="global">全局需求</button>';
+    const local=[editor.$('.ie-fields'),editor.$('.ie-material-row'),editor.$('.ie-prompt-label')],preserve=editor.$('.ie-preserve');
+    detail.insertBefore(tabs,local[2]);local[2].after(global);detail.append(bottom);
+    controls=editor.creationInputs={nodes,global,tabs,bottom,local,preserve,detail,label,originalLabel:label.textContent,active:'segment'};
+    tabs.onclick=event=>{const button=event.target.closest('[data-ie-input-tab]');if(button){controls.active=button.dataset.ieInputTab;editor.referenceMenu.close();editor.render();}};
+  }
+  const {nodes,global,tabs,bottom,local,preserve,detail,label}=controls;
+  editor.host.classList.toggle('ie-creation-merged',editor.enabled);
+  if(editor.enabled){
+    for(const {node} of nodes.slice(0,3))if(node.parentElement!==global)global.append(node);
+    if(preserve.parentElement!==bottom)bottom.append(preserve);
+    if(nodes[3].node.parentElement!==bottom)bottom.append(nodes[3].node);
+    if(editor.context.sourceId)controls.active='segment';
+    else if(!editor.current())controls.active='global';
+    const isGlobal=controls.active==='global';
+    tabs.hidden=!!editor.context.sourceId;bottom.hidden=false;global.hidden=!isGlobal;
+    tabs.querySelector('[data-ie-input-tab=global]').hidden=!!editor.context.sourceId;
+    tabs.querySelector('[data-ie-input-tab=segment]').disabled=!editor.current();
+    tabs.querySelectorAll('[data-ie-input-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.ieInputTab===controls.active)));
+    local.forEach(node=>node.hidden=isGlobal);preserve.hidden=isGlobal;
+    detail.querySelector('.ie-detail-head>span').hidden=isGlobal;detail.querySelector('.ie-edit-toggle').hidden=isGlobal;
+    const segment=editor.current(),format=value=>Number.isFinite(value)?value.toFixed(2):'—';
+    editor.$('[data-ie-title]').textContent=isGlobal?'全局需求 · 用于未分配区间':segment?`${segment.name} 段 · ${format(segment.start)}–${format(segment.end)} 秒`:'请选择或添加区间';
+    label.textContent='全局需求 · 输入 @ 引用素材，空白时段按此创作';
+  }else{
+    for(const {node,anchor} of nodes)if(node.parentNode!==anchor.parentNode)anchor.after(node);
+    if(preserve.parentElement===bottom)bottom.before(preserve);
+    tabs.hidden=true;global.hidden=true;bottom.hidden=true;local.forEach(node=>node.hidden=false);preserve.hidden=false;
+    detail.querySelector('.ie-detail-head>span').hidden=false;detail.querySelector('.ie-edit-toggle').hidden=false;
+    label.textContent=controls.originalLabel;
+  }
+  // 全局输入不依赖当前是否选中了某个区间，空时间轴下也能继续编辑。
+  qs('.work-prompt').disabled=false;
+}
 function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
@@ -1060,7 +1102,7 @@ function installVideoIntervals() {
     getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
       globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),
-    onSelect:segment=>previewInterval(segment),onPlay:segment=>previewInterval(segment,true),
+    onSelect:segment=>{if(videoIntervals?.creationInputs){videoIntervals.creationInputs.active='segment';syncVideoCreationInputs(videoIntervals);}previewInterval(segment);},onPlay:segment=>previewInterval(segment,true),
     isPlaybackActive:()=>runtime.page==='workbench',
     onTogglePlayback:segment=>{
       const media=qs('.preview-media');
@@ -1076,6 +1118,7 @@ function installVideoIntervals() {
       else {qs('.preview-media').pause();setPreview('Minimax H3 导演工作台','开始创造你的想法');}
     },
     onUpdate:editor=>{
+      syncVideoCreationInputs(editor);
       editor.syncButton(qs('.generate'));
       if(editor.enabled&&intervalSource&&intervalSourceDuration){
         if(intervalDurationBefore===null)intervalDurationBefore=qs('.duration-input').value;

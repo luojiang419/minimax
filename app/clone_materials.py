@@ -227,7 +227,8 @@ def compile_material_prompt(manager, request: dict) -> dict:
     prepared = {"prompt": request["prompt"], "user_prompt": request.get("user_prompt", request["prompt"]),
                 "mode": "references",
                 "duration": request.get("output_duration", request["end"] - request["start"]),
-                "manifest": manifest, "assets": "\n".join(f"{item['tag']}：{item['name']}" for item in manifest)}
+                "manifest": manifest, "assets": "\n".join(f"{item['tag']}：{item['name']}" for item in manifest),
+                "text_only": True, "images": [], "videoFrames": []}
     # 原文仍在 user_prompt；编译使用规范化引用，避免把“图片1”别名重新传给 H3。
     # 未配置助手时不解码素材、不启动模型。
     try:
@@ -237,7 +238,6 @@ def compile_material_prompt(manager, request: dict) -> dict:
     if not enabled:
         return compile_material_template(request, manifest)
     try:
-        prepared.update(_assistant_visuals(manager, request, manifest))
         result = prompt_optimizer.optimize_preferred_prompt(prepared)
         if result.get("plan", {}).get("prompt_fallback"):
             raise ValueError("AI 助手提示词未通过质检")

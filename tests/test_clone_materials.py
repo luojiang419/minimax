@@ -140,13 +140,17 @@ def test_configured_assistant_receives_real_manifest_and_preserves_original(mate
     original = request['prompt']
     optimized = '<Video 1> uses the colors of <Picture 1> and the cup from <Picture 2>.'
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
-         patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
+         patch('app.clone_materials._assistant_visuals', side_effect=AssertionError('不应读取视觉素材')) as visuals, \
          patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
              'prompt': optimized, 'optimizer': {'source': 'assistant', 'name': '测试助手'}}) as optimize:
         result = compile_material_prompt(manager, request)
     assert result['prompt'] == optimized
     assert optimize.call_args.args[0]['prompt'] == original
     assert len(optimize.call_args.args[0]['manifest']) == 3
+    assert optimize.call_args.args[0]['text_only'] is True
+    assert optimize.call_args.args[0]['images'] == []
+    assert optimize.call_args.args[0]['videoFrames'] == []
+    visuals.assert_not_called()
     assert request['prompt'] == original
 
 
@@ -180,12 +184,13 @@ def test_normalized_duck_edit_is_used_while_original_aliases_are_preserved(mater
         optimize.assert_not_called()
 
 
-def test_bad_assistant_or_media_stops_without_template_or_overwriting_user_text(material_case):
+def test_assistant_failure_stops_without_template_or_overwriting_user_text(material_case):
     manager, request = material_case
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
          patch('app.clone_materials._assistant_visuals', side_effect=ValueError('视频暂不可解码')), \
+         patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt',side_effect=RuntimeError('接口不可用')), \
          patch('app.clone_materials.compile_material_template') as template:
-        with pytest.raises(ValueError,match='视频暂不可解码'):
+        with pytest.raises(ValueError,match='接口不可用'):
             compile_material_prompt(manager, request)
         template.assert_not_called()
 

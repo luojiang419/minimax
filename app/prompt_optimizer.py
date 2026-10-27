@@ -144,6 +144,8 @@ def _provider_completion(provider: dict, api_key: str) -> Completion:
 
     def complete(_stage: str, body: dict, _multimodal: bool) -> str:
         request_body = _responses_body(body, provider["defaultModel"]) if responses else {**body, "model": provider["defaultModel"]}
+        if not responses and urlsplit(endpoint).hostname == 'api.siliconflow.cn' and provider['defaultModel'].startswith('deepseek-ai/DeepSeek-V4.1-Flash'):
+            request_body['enable_thinking'] = False
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if api_key.strip():
             headers["Authorization"] = f"Bearer {api_key.strip()}"
@@ -592,6 +594,8 @@ def _fallback_h3_prompt(request: dict, plan: dict) -> str:
 
 
 def _multimodal_body(request: dict, system: str, input_text: str) -> dict:
+    if request.get('text_only'):
+        return _text_body(system, input_text)
     content: list[dict] = [{"type": "text", "text": input_text}]
     for image in request["images"]:
         content.extend([
@@ -619,6 +623,12 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     request.setdefault("manifest", [])
     _validate_request(request)
     edit_rules = replacement_rules(replacement_contract(request)) if _edit_source_tag(request) else ""
+    text_only_rules = (
+        "本次仅优化文字指令，没有向助手发送图片、视频或抽帧。素材清单只表示H3生成时的引用绑定，"
+        "文件名不构成视觉证据。禁止猜测人物长相、衣着、场景、动作、切镜或时间点；禁止声称已看到素材。"
+        "人物外观直接引用对应Picture，动作、场景、机位与切镜直接引用源Video，只有用户明确要求才改变。"
+        if request.get('text_only') else ""
+    )
     guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"
     try:
         guide = (PROMPT_DIR / guide_name).read_text(encoding="utf-8")
@@ -636,7 +646,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
             + timeline_schema + '}。'
             "asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。"
         )
-        planning_system += edit_rules
+        planning_system += edit_rules + text_only_rules
         if _edit_source_tag(request):
             planning_system += "\n克隆中心只识别素材用途和编辑需求，不规划新的运镜、动作或镜头。动作、运镜及切镜沿用原视频。\n" + director_rules
         planning_input = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户原始需求：\n{request['prompt']}"
@@ -680,8 +690,9 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         f"视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{asset_rule} {directing_plan}\n\n"
         f"已核对的结构化引用规划：\n{plan_json}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n{source_rules}\n\n遵循以下完整 H3 指南：\n{guide}"
     )
+    system += '\n' + text_only_rules
     prompt = "（空，由你根据图片序列智能创作）" if creative else request["prompt"].strip()
-    visual_note = (
+    visual_note = text_only_rules or (
         "以下图片是本次提交的真实视觉输入，顺序与 Picture/Video 编号严格一致。"
         if request["images"] or request["videoFrames"] else
         "本次没有上传任何视觉或音频素材；不得假设存在 Picture、Video、Audio 或 Subject。"
@@ -695,7 +706,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
             issues.append(f"引用规划中的 {label} 未出现在最终提示词")
     if issues:
         motion_rule = "遵循用户和源视频的动作与机位，不强加动作节拍或 camera 运镜。" if edit_source else "每个动态镜头都要明确写出 camera 运镜，并用 then/followed by/finally 组织连续动作。"
-        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} {motion_rule} 引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}"
+        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} {motion_rule} 引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}\n{text_only_rules}"
         repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n用户原始需求：{request['prompt']}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
         text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
     final_issues = _prompt_issues(text, request)
@@ -745,12 +756,29 @@ def optimize_preferred_prompt(request: dict) -> dict:
     _validate_request(prepared)
 
     failures = []
+    attempted = set()
     for provider in providers:
         try:
             api_key = _decrypt_assistant_key(provider["encryptedKey"])
-            result = optimize_prompt(prepared, _provider_completion(provider, api_key))
+            identity = (_normalize_provider_base_url(provider['baseUrl']), provider['apiType'], provider['defaultModel'], api_key)
+            if identity in attempted:
+                continue
+            attempted.add(identity)
+            completion = _provider_completion(provider, api_key)
+            timings = []
+
+            def timed_complete(stage, body, multimodal):
+                start = time.monotonic()
+                try:
+                    return completion(stage, body, multimodal)
+                finally:
+                    timings.append({'stage': stage, 'seconds': round(time.monotonic() - start, 3)})
+
+            result = optimize_prompt(prepared, timed_complete)
             return {**result, "optimizer": {
                 "source": "assistant", "id": provider["id"], "name": provider["name"], "model": provider["defaultModel"],
+                "input_mode": 'text_only' if prepared.get('text_only') else 'multimodal',
+                "stages": timings,
             }}
         except Exception as exc:
             failures.append(f"{provider['name']}：{exc}")

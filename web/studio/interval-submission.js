@@ -3,13 +3,15 @@ import {uploadJson} from './media-upload.js';
 import {requestGenerationService} from './generation-service.js';
 
 export class IntervalBatchClient {
-  constructor(scope,changed) {
-    this.changed=changed;this.scope=scope;
+  constructor(scope,changed,endpoint=()=>null) {
+    this.changed=changed;this.scope=scope;this.endpoint=endpoint;
     try{this.receipt=JSON.parse(localStorage.getItem(`minimax.interval-receipt.${scope}`)||'null');}catch{}
     this.queue=new SubmissionQueue(`interval-batches-${scope}`,(data,context)=>this.submit(data,context),()=>this.changed(this),async(_item,receipt)=>{
-      this.receipt=receipt;localStorage.setItem(`minimax.interval-receipt.${scope}`,JSON.stringify(receipt));await this.poll();
+      this.receipt=receipt;
+      try{localStorage.setItem(`minimax.interval-receipt.${scope}`,JSON.stringify(receipt));}catch{this.storageWarning='结果记录无法保存到此浏览器，请保留服务端批次编号。';}
+      await this.poll();
     });
-    this.queue.ready.then(()=>this.queue.start()).catch(error=>{this.error=error.message;});
+    this.queue.ready.then(async()=>{if(this.receipt)await this.queue.reconcile([this.receipt]);await this.queue.start();}).catch(error=>{this.error=error.message;this.changed(this);});
     this.timer=setInterval(()=>{if(this.receipt&&(!this.batch||!['done','error','canceled'].includes(this.batch.status)))this.poll().catch(error=>{this.error=error.message;this.changed(this);});},1000);
     if(this.receipt)this.poll().catch(()=>{});
   }
@@ -19,6 +21,7 @@ export class IntervalBatchClient {
       throw new Error('本次分段生成使用一个主源视频和图片，请移除额外视频或音频引用。');
     if(!data.sourceFile&&!data.sourceId&&!data.sourceUrl)throw new Error('请先添加主源视频');
     this.error='';
+    try{localStorage.setItem(`minimax.interval-queue.${this.scope}`,'1');}catch{}
     await this.queue.add(data,{kind:'interval-batch',prompt:'长视频分段准备',duration:data.duration});
     this.changed(this);
   }
@@ -32,6 +35,7 @@ export class IntervalBatchClient {
     const service=data.prepareOnly?{allowed:true,apiBase:data.apiBase}:await requestGenerationService(data.apiBase,data.serviceCheck);
     if(!service.allowed)throw new Error('生成服务尚未就绪');
     const base=service.apiBase;context.check();
+    data.actualApiBase=base;
     if(!data.uploadedSourceId){
       if(data.sourceId)data.uploadedSourceId=data.sourceId;
       else{
@@ -67,6 +71,22 @@ export class IntervalBatchClient {
       const batch=await response.json();if(!response.ok)throw new Error(batch.detail||'批次状态读取失败');
       this.batch=batch;this.error='';this.changed(this);
     }finally{this.polling=false;}
+  }
+  async recoverSubmission(requestId) {
+    await this.queue.ready;
+    const item=this.queue.items.find(row=>row.id===requestId);
+    if(!item||item.phase!=='submitting')return;
+    const endpoint=this.endpoint();
+    const base=item.data.endpointMode==='local'&&endpoint?.endpointMode==='local'?endpoint.apiBase:item.data.actualApiBase||item.data.apiBase;
+    const response=await fetch(`${base}/api/clone/interval-batches/request/${encodeURIComponent(requestId)}`,{cache:'no-store'});
+    const batch=await response.json();
+    if(response.status===404){
+      item.phase='prepared';item.message='服务端尚未创建批次，可重试准备或移除此准备记录';item.error=item.message;
+      await this.queue.write(item);this.changed(this);return;
+    }
+    if(!response.ok)throw new Error(batch.detail||'提交结果查询失败');
+    const receipt={id:batch.id,base,requestId,created_at:Date.now()/1000};
+    await this.queue.reconcile([receipt]);this.changed(this);
   }
   async action(action) {
     const url=`${this.receipt.base}/api/clone/interval-batches/${encodeURIComponent(this.receipt.id)}`+(action==='retry'?'/retry':'');

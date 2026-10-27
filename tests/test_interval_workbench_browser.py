@@ -314,6 +314,8 @@ def test_long_source_executes_real_cut_preparation_in_both_pages(tmp_path):
             browser=p.chromium.launch(channel='msedge',headless=True)
             for scope in ('video','clone'):
                 page=browser.new_page(viewport={'width':1280,'height':900})
+                batch_posts=[]
+                page.on('request',lambda request:batch_posts.append(request.url) if request.method=='POST' and request.url.endswith('/interval-batches') else None)
                 page.goto(f'http://127.0.0.1:{server.server_port}/'+('?page=clone' if scope=='clone' else ''))
                 view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
                 expect(view.locator('.ie-list button')).to_have_count(2)
@@ -326,11 +328,26 @@ def test_long_source_executes_real_cut_preparation_in_both_pages(tmp_path):
                 view.locator('[data-ie-add]').click()
                 view.locator('[data-ie-start]').fill('0');view.locator('[data-ie-end]').fill('55')
                 view.locator('.ie-prompt-label .reference-editor').fill('保留 <Video 1> 的动作，按照本段要求修改画面。')
+                if scope=='clone':view.locator('#parametersToggle').click()
+                view.locator('#steps' if scope=='clone' else '.steps-input').fill('12')
+                if scope=='clone':view.locator('#parametersToggle').click()
+                view.locator('[data-ie-output]').select_option('selected')
                 expect(view.locator('[data-ie-plan]')).to_be_enabled()
                 expect(view.locator('.ie-limit-marker')).to_have_count(3)
                 view.locator('[data-ie-plan]').click()
                 expect(view.locator('.ie-execution-plan')).to_contain_text('45.00–55.00s')
+                # 确认窗口已经打开时异步回填了另一源片/参数，已确认方案仍须使用旧快照。
+                view.locator('#videoFile' if scope=='clone' else '.asset-file-input').set_input_files(ROOT/'prototypes/clone-center/assets/sample.mp4')
+                view.locator('#steps' if scope=='clone' else '.steps-input').evaluate("el=>{el.value='40';el.dispatchEvent(new Event('input',{bubbles:true}));}")
+                # 服务端已接受请求但响应丢失：只能查回原批次，不得直接再创建一次。
+                def lose_batch_response(route):
+                    accepted=route.fetch()
+                    assert accepted.status==200
+                    route.abort('failed')
+                page.route('**/api/clone/interval-batches',lose_batch_response)
                 view.locator('.ie-start-batch').click()
+                expect(view.locator('[data-ie-recover-submission]')).to_be_visible(timeout=30000)
+                view.locator('[data-ie-recover-submission]').click()
                 expect(view.locator('.ie-batch-status')).to_contain_text('未调用 H3',timeout=60000)
                 expect(view.locator('.ie-batch-status a')).to_have_count(4)
                 rows=view.locator('.ie-batch-status a')
@@ -338,7 +355,19 @@ def test_long_source_executes_real_cut_preparation_in_both_pages(tmp_path):
                 response=page.request.get(first,headers={'Range':'bytes=0-15'})
                 assert response.status in (200,206)
                 assert 'video/mp4' in response.headers['content-type']
+                receipt=page.evaluate("scope=>JSON.parse(localStorage.getItem('minimax.interval-receipt.'+scope))",scope)
+                batch=page.request.get(receipt['base']+'/api/clone/interval-batches/'+receipt['id']).json()
+                assert batch['plan']['duration']==55
+                assert batch['request']['settings']['steps']==12
+                assert batch['request']['output']=='selected'
+                assert len(batch_posts)==1
                 page.screenshot(path=str(OUT/f'{scope}-long-source-prepared.png'))
+                page.reload()
+                expect(view.locator('.ie-recent-batch')).to_be_visible()
+                view.locator('.ie-recent-batch').click()
+                expect(view.locator('.ie-batch-status')).to_contain_text('未调用 H3',timeout=15000)
+                expect(view.locator('.ie-batch-status a')).to_have_count(4)
+                assert len(batch_posts)==1,'恢复批次只读状态，不得重复创建生成批次'
                 page.close()
             browser.close()
     finally:

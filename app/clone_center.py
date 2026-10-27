@@ -1774,6 +1774,20 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
             raise HTTPException(404,'分段批次不存在')
         return task_response(task)
 
+    @router.get('/interval-batches/request/{request_id}')
+    def interval_batch_by_request(request_id: str):
+        import hashlib
+        if not 8<=len(request_id)<=160:
+            raise HTTPException(400,'请求编号无效')
+        batch_id=hashlib.sha256(request_id.encode()).hexdigest()[:32]
+        try:
+            task=manager.get(batch_id)
+        except ValueError as error:
+            raise HTTPException(404,'此请求尚未创建批次') from error
+        if task.get('kind')!='interval-batch':
+            raise HTTPException(404,'分段批次不存在')
+        return task_response(task)
+
     @router.post("/interval-batches/{id}/retry")
     def retry_interval_batch(id: str):
         return action(lambda:manager.interval_batches.retry(id))

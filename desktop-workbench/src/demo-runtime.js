@@ -1032,9 +1032,10 @@ function installVideoIntervals() {
     scope:'video',
     assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
     getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
+    getBatchEndpoint:()=>({apiBase:API,endpointMode:isNode()?'node':'local'}),
     getGenerationSnapshot:()=>{
       if(!intervalSource)throw new Error('长视频分段生成需要主源视频');
-      return {engine:runtime.settings?.generation_engine||'local',apiBase:API,serviceCheck:false,
+      return {engine:runtime.settings?.generation_engine||'local',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:false,
         sourceFile:intervalSource.file,sourceName:intervalSource.file.name,
         materials:assetPicker.references.filter(item=>!item.video&&!item.audio).map(item=>({key:item.id,file:item.file,name:item.file.name,url:item.url})),
         settings:{resolution:qs('.resolution-select').value,steps:Number(qs('.steps-input').value),seed:qs('.seed-input').value,upscale:false}};

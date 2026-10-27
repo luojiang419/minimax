@@ -93,6 +93,8 @@ export class IntervalEditor {
       <div class="ie-detail"><div class="ie-detail-head"><strong data-ie-title>区间设置</strong><span>修改仅作用于当前区间</span></div><div class="ie-fields"><label>开始 / 秒<input type="number" min="0" step="0.0416666667" data-ie-start /></label><label>结束 / 秒<input type="number" min="0" step="0.0416666667" data-ie-end /></label><label>本段操作<select data-ie-operation><option value="人物">替换人物</option><option value="服装">替换服装</option><option value="背景">替换背景</option><option value="自定义">自定义创作</option></select></label><label>作用对象<input type="text" data-ie-target placeholder="例如：前景人物" /></label></div><div class="ie-material-row"><span>参考素材</span><div class="ie-materials"></div></div><label class="ie-prompt-label">本段要求<textarea data-ie-instruction placeholder="描述本段克隆、替换和保留的内容"></textarea></label><div class="ie-preserve"><span>希望保留</span>${['动作','镜头','构图'].map(value=>`<label><input type="checkbox" value="${value}" data-ie-preserve />${value}</label>`).join('')}<span class="ie-preserve-note">精确局部保留需另选区域</span></div></div></div>`;
     this.toolbar = document.createElement('div');this.toolbar.className='ie-page-toolbar';
     this.toolbar.innerHTML='<span>编辑模式</span><div class="ie-mode" aria-label="编辑模式"><button type="button" data-ie-mode="single" aria-pressed="true">简洁</button><button type="button" data-ie-mode="segments" aria-pressed="false">进阶编辑</button></div>';
+    this.batchButton=document.createElement('button');this.batchButton.type='button';this.batchButton.className='ie-recent-batch';this.batchButton.textContent='分段任务';this.batchButton.hidden=true;
+    this.batchButton.onclick=()=>this.openBatchStatus();this.toolbar.prepend(this.batchButton);
     const toolbarParent=options.modeContainer || container.parentElement;
     toolbarParent.insertBefore(this.toolbar,options.modeBefore || null);
     this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button)this.setEnabled(button.dataset.ieMode==='segments');});
@@ -121,6 +123,7 @@ export class IntervalEditor {
     this.dialog = document.createElement('dialog');this.dialog.className = 'interval-plan-dialog';
     this.dialog.setAttribute('aria-label','分段执行方案');
     document.body.append(this.dialog);
+    this.dialog.addEventListener('close',()=>this.dialog.querySelectorAll('.ie-batch-status video').forEach(media=>media.pause()));
     const instruction=this.$('[data-ie-instruction]');
     instruction.id=`ie-${options.scope}-instruction`;instruction.setAttribute('aria-label','本段要求');
     instruction.placeholder='描述本段克隆、替换和保留的内容，输入 @ 调用素材';
@@ -128,10 +131,21 @@ export class IntervalEditor {
     this.referenceMenu=enhanceReferenceInput(instruction,()=>this.references());
     this.bind();
     this.sync();
+    try{if(localStorage.getItem(`minimax.interval-receipt.${options.scope}`)||localStorage.getItem(`minimax.interval-queue.${options.scope}`))this.ensureBatchClient();}catch{}
   }
   $ = selector => this.host.querySelector(selector);
   all = selector => [...this.host.querySelectorAll(selector)];
   current() { return this.segments.find(segment => segment.id === this.selected); }
+  ensureBatchClient() {
+    this.batchButton.hidden=false;
+    return this.batchClient ||= new IntervalBatchClient(this.options.scope,client=>this.renderBatchStatus(client),this.options.getBatchEndpoint);
+  }
+  openBatchStatus() {
+    const client=this.ensureBatchClient();
+    this.dialog.innerHTML='<div class="ie-dialog-head"><h2>分段任务</h2><button type="button" data-ie-close aria-label="关闭">×</button></div><div class="ie-batch-status" aria-live="polite"></div><div class="ie-dialog-foot"><span>已提交任务独立于当前编辑草稿</span><button type="button" data-ie-close>返回编辑</button></div>';
+    this.dialog.querySelectorAll('[data-ie-close]').forEach(button=>button.onclick=()=>this.dialog.close());
+    this.renderBatchStatus(client);if(!this.dialog.open)this.dialog.showModal();client.poll().catch(error=>{client.error=error.message;this.renderBatchStatus(client);});
+  }
   references() {
     const items=this.options.getReferences?.() || [
       ...(this.context.sourceId?[{id:`interval-source:${this.context.sourceKey}`,video:true,file:{name:this.context.sourceName},previewUrl:this.context.sourceUrl}]:[]),
@@ -324,6 +338,8 @@ export class IntervalEditor {
     const errors = intervalErrors(this.segments,this.referenceContext(),this.output);
     if (errors.length) {this.status(errors[0]);return;}
     const context = structuredClone(this.referenceContext()), snapshot = intervalPlan(this.segments,context,this.output);
+    let generationSnapshot,generationError;
+    try{if(this.options.getGenerationSnapshot&&context.sourceId)generationSnapshot=structuredClone(this.options.getGenerationSnapshot());}catch(error){generationError=error.message;}
     this.lastPlan = snapshot;
     const references = refs => refs.map(ref=>{const index=context.materials.findIndex(item=>item.id===ref);return index<0?'素材缺失':`图片 ${index+1}`;}).join('、');
     this.dialog.innerHTML = `<div class="ie-dialog-head"><div><h2>分段执行方案</h2><p>${snapshot.parts.filter(p=>p.kind==='edit').length} 个区间 · 输出 ${time(snapshot.duration)} 秒 · ${context.sourceId?'保留原片连续原声':'默认静音'}</p></div><button type="button" data-ie-close aria-label="关闭方案">×</button></div><ol>${snapshot.parts.map(p=>`<li><strong>${time(p.start)}–${time(p.end)} 秒</strong><div>${p.kind==='edit'?`<b>${escape(p.name)} 段 · ${this.operation(p.operation)}</b><span>${escape(p.target)} · ${escape(references(p.refs)||'文字描述')}</span><p>${escape(this.displayReferences(p.instruction))}</p>`:p.kind==='preserve'?'<b>保留原片</b><span>画面与原声音轨沿用源片</span>':`<b>全局创作</b><span>${escape(p.instruction)}</span>`}</div></li>`).join('')}</ol><div class="ie-dialog-foot"><span>界面演示阶段，尚未提交 AI 生成。</span><button type="button" data-ie-close>返回编辑</button></div>`;
@@ -333,30 +349,38 @@ export class IntervalEditor {
     execution.innerHTML=`<strong>H3 提交片段 · 每条不超过 15 秒</strong><p>${snapshot.execution.windows.map(window=>`${time(window.start)}–${time(window.end)}s`).join(' / ')}</p><ol>${snapshot.execution.jobs.map(job=>`<li><strong>${escape(job.segment_name)} · ${time(job.start)}–${time(job.end)}s</strong><span>提交 ${time(job.generation_duration)} 秒${job.trim_frames!==job.generation_frames?'，结果裁回 '+time(job.trim_frames/FPS)+' 秒':''}</span></li>`).join('')}</ol>`;
     this.dialog.querySelector('.ie-dialog-foot').before(execution);
     const progress=document.createElement('div');progress.className='ie-batch-status';progress.setAttribute('aria-live','polite');this.dialog.querySelector('.ie-dialog-foot').before(progress);
-    if(this.options.getGenerationSnapshot&&this.context.sourceId){
+    if(generationSnapshot){
       const button=document.createElement('button');button.type='button';button.className='ie-start-batch';button.textContent=window.MinimaxSegmentDemo?'验证裁切与提交参数':'开始分段生成';
       button.onclick=async()=>{
         button.disabled=true;
         try{
-          this.batchClient ||= new IntervalBatchClient(this.options.scope,client=>this.renderBatchStatus(client));
-          const data=this.options.getGenerationSnapshot();
-          await this.batchClient.enqueue({...data,segments:snapshot.parts.filter(part=>part.kind==='edit'),duration:this.context.duration,output:this.output,prepareOnly:window.MinimaxSegmentDemo===true});
+          const client=this.ensureBatchClient();
+          await client.enqueue({...generationSnapshot,segments:snapshot.parts.filter(part=>part.kind==='edit'),duration:context.duration,output:snapshot.output,prepareOnly:window.MinimaxSegmentDemo===true});
         }catch(error){progress.textContent=error.message;}finally{button.disabled=false;}
       };
       this.dialog.querySelector('.ie-dialog-foot').append(button);
     }
+    if(generationError)progress.textContent=generationError;
     if(this.batchClient)this.renderBatchStatus(this.batchClient);
     if (!this.dialog.open) this.dialog.showModal();
   }
   renderBatchStatus(client) {
+    this.batchButton.hidden=false;
+    this.batchButton.textContent=client.batch?.status==='done'?'分段任务 · 已完成':client.batch?.status==='error'?'分段任务 · 失败':'分段任务';
     const element=this.dialog.querySelector('.ie-batch-status');if(!element)return;
     const preparing=client.queue.rows().slice().reverse().find(row=>['queued','running','error'].includes(row.status)&&row.id!==client.receipt?.requestId&&row.created_at>(client.receipt?.created_at||0));
-    element.replaceChildren();
+    const currentVideo=element.querySelector('.ie-batch-result');element.replaceChildren();
     const text=document.createElement('p');text.textContent=client.error||preparing?.error||preparing?.message||client.batch?.message||'等待提交';element.append(text);
     const batch=client.batch;
+    if(client.storageWarning){const warning=document.createElement('p');warning.textContent=`${client.storageWarning} ${client.receipt?.id||''}`;element.append(warning);}
     if(preparing){
-      const button=document.createElement('button');button.type='button';button.textContent=preparing.status==='error'?'重试准备':'取消准备';
-      button.onclick=()=>Promise.resolve(preparing.status==='error'?client.queue.retry(preparing.id):client.queue.cancel(preparing.id)).catch(error=>{text.textContent=error.message;});element.append(button);
+      const unknown=preparing.status==='error'&&preparing.phase==='submitting';
+      const button=document.createElement('button');button.type='button';button.textContent=unknown?'检查提交结果':preparing.status==='error'?'重试准备':'取消准备';
+      if(unknown)button.dataset.ieRecoverSubmission='';
+      button.onclick=()=>Promise.resolve(unknown?client.recoverSubmission(preparing.id):preparing.status==='error'?client.queue.retry(preparing.id):client.queue.cancel(preparing.id)).catch(error=>{text.textContent=error.message;});element.append(button);
+      if(preparing.status==='error'&&!unknown){
+        const remove=document.createElement('button');remove.type='button';remove.textContent='移除准备记录';remove.onclick=()=>client.queue.remove(preparing.id).catch(error=>{text.textContent=error.message;});element.append(remove);
+      }
       return;
     }
     if(batch){const title=document.createElement('strong');title.textContent=`已提交批次 · ${batch.plan?.jobs.length||0} 个片段`;element.prepend(title);}
@@ -364,6 +388,9 @@ export class IntervalEditor {
       const clips=document.createElement('div');clips.className='ie-prepared-clips';element.append(clips);
       for(const child of batch.children||[]){const link=document.createElement('a');link.href=`${client.receipt.base}/api/clone/assets/${child.source_id}/media`;link.target='_blank';link.textContent=`${child.job.segment_name} 段 ${time(child.job.start)}–${time(child.job.end)}s · 输入 ${time(child.job.generation_duration)}s`;clips.append(link);}
     }else if(batch?.status==='done'&&batch.result?.video){
+      const url=client.receipt.base+batch.result.video;
+      const media=currentVideo?.getAttribute('src')===url?currentVideo:document.createElement('video');
+      media.className='ie-batch-result';media.controls=true;media.playsInline=true;media.preload='metadata';if(media.getAttribute('src')!==url)media.src=url;element.append(media);
       const link=document.createElement('a');link.href=client.receipt.base+batch.result.video;link.target='_blank';link.textContent='查看生成成片';element.append(link);
     }
     if(batch&&['queued','running','error','canceled'].includes(batch.status)){

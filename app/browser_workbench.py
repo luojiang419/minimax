@@ -69,6 +69,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         upscale = load_upscale_settings(root)
         from .linux_update_api import supported
         return {'settings':panel_settings(),'providers':providers,'canManage':can_manage,'version':version,
+                'serviceControl':bool(getattr(app.state,'managed_service',None)),
                 'serverUpdates':{'supported':supported(root),'version':read_json(root/'linux-version.json',{'version':'0.0.0'})['version']},
                 **({'publicRelease':{'enabled':True}} if public_edition else {}),
                 'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model']}}
@@ -85,7 +86,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
                 from .public_settings import is_owner
                 if not is_owner(request, root):
                     raise HTTPException(401, '请先使用实例管理码解锁设置')
-            result = browser_settings.execute(command, args, root)
+            result = browser_settings.execute(command, args, root,service_control=getattr(app.state,'managed_service',None))
             return panel_settings() if command in browser_settings.SETTING_COMMANDS else result
         except KeyError as error:
             raise HTTPException(404,'接口不存在') from error

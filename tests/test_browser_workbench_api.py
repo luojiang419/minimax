@@ -120,6 +120,23 @@ def test_assistant_key_is_encrypted_and_blank_edits_preserve_it(backend,tmp_path
         assert client.post(path,json={'providers':[]}).json()==[]
 
 
+def test_acceleration_change_restarts_managed_backend_once_and_respects_manual_stop(backend,tmp_path):
+    from types import SimpleNamespace
+    app,settings,_=backend;calls=[]
+    app.state.managed_service=SimpleNamespace(state={},request=lambda action:calls.append(action))
+    with TestClient(app,client=('127.0.0.1',123)) as client:
+        assert client.get('/api/workbench/bootstrap').json()['serviceControl']
+        path='/api/workbench/command/set_acceleration_mode'
+        assert client.post(path,json={'mode':'sage_attention'}).status_code==200
+        assert calls==['restart']
+        assert client.post(path,json={'mode':'sage_attention'}).status_code==200
+        assert calls==['restart']
+        (tmp_path/'config').mkdir()
+        (tmp_path/'config/backend-service.json').write_text('{"desired":"stopped"}')
+        assert client.post(path,json={'mode':'standard'}).status_code==200
+        assert calls==['restart']
+
+
 def test_saved_assistant_models_and_responses_chat_use_server_key_and_full_history(backend,monkeypatch):
     import io
     from app import browser_settings

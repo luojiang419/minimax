@@ -287,7 +287,9 @@ def free_comfy_cache() -> dict:
 
 
 @app.post("/api/comfy/start")
-def start_comfy() -> dict:
+def start_comfy(request: Request) -> dict:
+    if getattr(jobs._comfy,'_managed_service',None):
+        jobs._comfy._managed_service.authorize(request)
     try:
         return jobs.request_backend_start()
     except RuntimeError as exc:
@@ -300,6 +302,7 @@ def start_comfy() -> dict:
 def restart_comfy(request: Request) -> dict:
     from .qwen_keys import check_management_request
     check_management_request(request)
+    if getattr(jobs._comfy,'_managed_service',None):jobs._comfy._managed_service.authorize(request)
     try:
         return jobs.request_backend_restart()
     except RuntimeError as exc:
@@ -1372,6 +1375,8 @@ from .browser_workbench import install_routes as install_browser_routes
 image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
+from .managed_service import install_routes as install_managed_service
+install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
 
 if __name__ == "__main__":

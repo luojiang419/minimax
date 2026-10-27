@@ -172,7 +172,7 @@ def assistant_request(command: str, args: dict, root: Path):
         raise ValueError('助手连接或响应失败，请检查地址、Key、模型和 API 类型') from error
 
 
-def execute(command: str, args: dict, root: Path):
+def execute(command: str, args: dict, root: Path, *, service_control=None):
     if command in {'get_assistant_settings', 'set_assistant_enabled'}:
         from .assistant_settings import load_assistant_settings
         from .external_models import atomic_json
@@ -191,10 +191,14 @@ def execute(command: str, args: dict, root: Path):
             raise ValueError('设置值无效')
         with LOCK:
             data = read_json(config.CONTROL_PANEL_SETTINGS_FILE, {})
+            previous=data.get(field,config.DEFAULT_ACCELERATION_MODE) if field=='acceleration_mode' else None
             data[field] = value
             if field == 'acceleration_mode':
                 data['sage_attention_enabled'] = value in ('sage_attention', 'turbo_8step_sage')
             write_json(config.CONTROL_PANEL_SETTINGS_FILE, data)
+        if field=='acceleration_mode' and previous!=value and service_control:
+            from .managed_service import manually_stopped
+            if not manually_stopped(root) and service_control.state.get('action')!='stop':service_control.request('restart')
         return True
     if command == 'save_assistant_providers':
         return save_providers(args.get('providers'), root)

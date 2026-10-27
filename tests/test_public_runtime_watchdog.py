@@ -47,3 +47,21 @@ def test_full_edition_still_checks_image_jobs(watchdog,monkeypatch):
     monkeypatch.setattr(watchdog,'get',lambda path,port:
         {'jobs':[{'status':'queued'}]} if path=='/api/image-studio/jobs' else {})
     assert not watchdog.idle()
+
+
+def test_watchdog_does_not_restart_intentionally_stopped_comfy(watchdog,monkeypatch):
+    from app.managed_service import write_json
+    write_json(watchdog.ROOT/'config/backend-service.json',{'desired':'stopped'})
+    class Lock:
+        def flock(self,*args):pass
+        LOCK_EX=1
+        LOCK_NB=2
+    monkeypatch.setattr(watchdog,'fcntl',Lock())
+    (watchdog.ROOT/'deployment').mkdir();(watchdog.ROOT/'deployment/node-env.json').write_text('{}')
+    (watchdog.ROOT/'outputs/runtime').mkdir(parents=True)
+    monkeypatch.setattr(watchdog,'idle',lambda:True)
+    roles=[];monkeypatch.setattr(watchdog,'ensure_runtime',lambda env,role:(roles.append(role) or {'ready':True,'python':'python'}))
+    monkeypatch.setattr(watchdog,'get',lambda *args:{})
+    monkeypatch.setattr(watchdog.subprocess,'run',lambda *args,**kwargs:SimpleNamespace(stdout='0'))
+    watchdog.check()
+    assert roles==['api']

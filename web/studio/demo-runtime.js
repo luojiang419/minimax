@@ -2751,6 +2751,14 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".start-service").disabled = isNode() || runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = isNode() || runtime.serviceCommandRunning || !(running || service?.backend_running);
     qs(".restart-service").disabled = isNode() || runtime.serviceCommandRunning || !running;
+    if (window.MinimaxBrowser?.serviceControl) {
+      const changing=Boolean(apiStatus?.backend_start?.restarting||service?.backend_transitioning);
+      const backendRunning=Boolean(apiStatus?.backend?.ready ?? service?.backend_running);
+      qs('.start-service').textContent='启动服务';
+      qs('.start-service').disabled=runtime.serviceCommandRunning||changing||backendRunning;
+      qs('.stop-service').disabled=runtime.serviceCommandRunning||changing||!backendRunning;
+      qs('.restart-service').disabled=runtime.serviceCommandRunning||changing||!running;
+    }
     for (const selector of ['.settings-stop-service','.settings-restart-service','.settings-open-canvas']) {
       qs(selector).disabled = isNode();
     }
@@ -2773,6 +2781,13 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
       ? apiStatus.backend_start.error || apiStatus.backend_start.message
       : service?.message) || "服务未运行";
+    if (window.MinimaxBrowser?.serviceControl) {
+      if (apiStatus?.backend_start?.state==='stopped' && service?.manually_stopped) {
+        qs('.hero-status strong').textContent='生成服务已停止';
+        qs('.service-panel .badge').textContent='已停止';
+      }
+      if (apiStatus?.backend_start?.restarting || service?.backend_transitioning || service?.manually_stopped) qs('.hero-status p').textContent=apiStatus?.backend_start?.message||service.message;
+    }
     if (transition) {
       qs('.hero-status strong').textContent = transition.title;
       qs('.hero-status p').textContent = transition.message;
@@ -2955,6 +2970,13 @@ async function savePerformanceSetting(control, command, args) {
       qs('.steps-input').value = runtime.settings.default_steps;
       saveDraft();
       updateSpecs();
+    }
+    if (accelerationChanged && window.MinimaxBrowser?.serviceControl) {
+      await refreshOverview();
+      state.textContent=runtime.apiStatus?.backend_start?.restarting
+        ? '加速方案已保存，'+runtime.apiStatus.backend_start.message : runtime.serviceStatus?.manually_stopped
+          ? '方案已保存，启动生成服务后生效' : '加速方案已保存，生成服务正在应用配置';
+      return;
     }
     if (accelerationChanged && !isNode() && runtime.serviceStatus?.running) {
       runtime.serviceCommandError = '';

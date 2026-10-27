@@ -87,6 +87,7 @@ class ComfyClient:
         }
 
     def request_start(self) -> dict:
+        if getattr(self,'_managed_service',None):return self._managed_service.request('start')
         with self._startup_lock:
             if self._restart_future is not None and not self._restart_future.done():
                 return dict(self._startup_state)
@@ -107,10 +108,12 @@ class ComfyClient:
             return dict(self._startup_state)
 
     def startup_status(self) -> dict:
+        if getattr(self,'_managed_service',None):return self._managed_service.status()
         with self._startup_lock:
             return dict(self._startup_state)
 
     def request_restart(self) -> dict:
+        if getattr(self,'_managed_service',None):return self._managed_service.request('restart')
         """切换加速后异步重启本项目后端，Web 和任务记录保持在线。"""
         if COMFY_HOST not in {"localhost", "127.0.0.1", "::1"}:
             raise ComfyError("远端 ComfyUI 请在算力节点主机切换加速并重启")
@@ -193,6 +196,9 @@ class ComfyClient:
 
     def request_dependency_prepare(self) -> None:
         """Web 服务启动后只检查并补齐依赖，不启动后端或加载模型。"""
+        # 托管入口run_service.py已经逐文件校验完整Linux快照。
+        # API不再重复覆盖启动后安装的运行适配，也不自行结束Supervisor子进程。
+        if getattr(self,'_managed_service',None):return
         with self._startup_lock:
             if self._dependency_future is None:
                 self._dependency_future = self._startup_executor.submit(self._prepare_only_in_background)
@@ -231,6 +237,8 @@ class ComfyClient:
             self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
 
     def ensure_running(self) -> None:
+        if getattr(self,'_managed_service',None):
+            self._managed_service.ensure_running();return
         self._prepare_dependencies()
         if self._is_ready():
             return
@@ -760,6 +768,8 @@ class ComfyClient:
         self.ensure_running()
 
     def _stop_exclusive_local_backend(self, *, source="exclusive_backend_recovery") -> None:
+        if getattr(self,'_managed_service',None):
+            self._managed_service.stop_for_repair();self._process=None;self._node_info_cache=None;return
         if COMFY_HOST not in {"127.0.0.1", "localhost", "::1"}:
             raise ComfyError("远端 ComfyUI 未响应取消，请在算力节点重启生成服务")
         expected = str((COMFY_DIR / "main.py").resolve()).lower()

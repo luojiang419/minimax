@@ -75,7 +75,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR) -> None:
     def command_route(command: str, args: dict, request: Request):
         require_owner(request)
         try:
-            result = browser_settings.execute(command, args, root)
+            result = browser_settings.execute(command, args, root,service_control=getattr(app.state,'managed_service',None))
             return panel_settings() if command in browser_settings.SETTING_COMMANDS else result
         except KeyError as error:
             raise HTTPException(404, '接口不存在') from error

@@ -14,7 +14,7 @@ OUT=Path(__file__).resolve().parents[1]/'outputs/shared-browser-workbench'
 SPEC='0.2MP 16:9 - 608x352'
 
 
-def install(studio,*,admin=True,compatibility=False,public=False):
+def install(studio,*,admin=True,compatibility=False,public=False,managed=False):
     page,base,_,errors=studio
     page.emulate_media(reduced_motion='reduce')
     items=[{'id':f'{index:032x}','filename':f'{index:032x}.png' if index%2==0 else f'clip-{index}.mp4',
@@ -23,6 +23,7 @@ def install(studio,*,admin=True,compatibility=False,public=False):
             'steps':12,'seed':0,'created_at':index,'duration':5,'job_id':'original-job'} for index in range(230)]
     data={'items':items,'submitted':[],'commands':[],'settings':dict(DEFAULTS,acceleration_mode='standard'),
           'jobs':[],'providers':[],'requests':[],'owner':False}
+    data.update(backend_running=True,service_actions=[])
     dialogs=[]
     page.on('dialog',lambda dialog:(dialogs.append(dialog.message),dialog.dismiss()))
 
@@ -31,7 +32,7 @@ def install(studio,*,admin=True,compatibility=False,public=False):
         if path=='/api/workbench/bootstrap':
             if compatibility:
                 return route.fulfill(status=404,json={'detail':'Not Found'})
-            return route.fulfill(json={'canManage':admin and not public,'settings':data['settings'],'providers':data['providers'],'version':'0.4.131',
+            return route.fulfill(json={'canManage':admin and not public,'serviceControl':managed,'settings':data['settings'],'providers':data['providers'],'version':'0.4.131',
                                        **({'publicRelease':{'enabled':True}} if public else {})})
         if path=='/api/public-settings/bootstrap':
             return route.fulfill(json={'canManage':data['owner'],'publicOwner':data['owner'],
@@ -62,6 +63,10 @@ def install(studio,*,admin=True,compatibility=False,public=False):
             if name=='set_default_steps':
                 data['settings']['default_steps']=args['steps']
                 return route.fulfill(json=data['settings'])
+            if name=='set_acceleration_mode':
+                data['settings']['acceleration_mode']=args['mode']
+                if managed:data['service_actions'].append('restart')
+                return route.fulfill(json=data['settings'])
             if name=='save_assistant_providers':
                 data['providers']=[{**{key:value for key,value in item.items() if key not in ('apiKey','encryptedKey')},
                                     'hasKey':True,'serverManaged':True} for item in args['providers']]
@@ -75,10 +80,19 @@ def install(studio,*,admin=True,compatibility=False,public=False):
             if name=='reference_image_cache_status':
                 return route.fulfill(json={'buckets':[]})
             return route.fulfill(json={})
+        if managed and path.startswith('/api/comfy/'):
+            action=path.split('/')[-1]
+            if action!='control':
+                data['service_actions'].append(action);data['backend_running']=action!='stop'
+            state={'state':'ready' if data['backend_running'] else 'stopped','backend_running':data['backend_running'],
+                   'manually_stopped':not data['backend_running'],'message':'生成服务运行正常' if data['backend_running'] else '生成服务已停止，网页保持在线','restarting':False}
+            return route.fulfill(json=state if action=='control' else {'ok':True,'message':state['message'],'backend_start':state})
         if path=='/api/config':
             return route.fulfill(json={'resolutions':[SPEC],'defaults':{'resolution':SPEC,'duration':2,'steps':12},'acceleration_mode':'standard'})
         if path=='/api/status':
-            return route.fulfill(json={'ready':True,'h3_nodes':{'ok':True,'missing':[]},'queue':{},'works_count':230})
+            return route.fulfill(json={'ready':data['backend_running'],'backend':{'ready':data['backend_running']},
+                                      'backend_start':{'state':'ready' if data['backend_running'] else 'stopped','restarting':False},
+                                      'h3_nodes':{'ok':True,'missing':[]},'queue':{},'works_count':230})
         if path=='/api/works/page':
             params=parse_qs(urlparse(route.request.url).query);data['requests'].append(params)
             kind=params.get('media_type',['all'])[0];query=params.get('query',[''])[0]
@@ -140,6 +154,30 @@ def test_shared_navigation_theme_iframes_and_startup_preserves_providers(studio)
     expect(page.locator('#minimax-plan')).to_have_class('theme-ivory')
     assert not errors,errors
     assert not dialogs,dialogs
+
+
+def test_managed_home_buttons_and_server_side_acceleration_restart(studio):
+    page,_,data,errors,dialogs=install(studio,managed=True)
+    expect(page.locator('.start-service')).to_be_disabled()
+    expect(page.locator('.stop-service')).to_be_enabled()
+    expect(page.locator('.restart-service')).to_be_enabled()
+    page.locator('.stop-service').click()
+    expect(page.locator('.start-service')).to_be_enabled()
+    expect(page.locator('.stop-service')).to_be_disabled()
+    expect(page.locator('.hero-status strong')).to_have_text('生成服务已停止')
+    page.locator('.start-service').click()
+    expect(page.locator('.stop-service')).to_be_enabled()
+    page.locator('.restart-service').click()
+    page.wait_for_function('!document.querySelector(".restart-service").disabled')
+    assert data['service_actions']==['stop','start','restart']
+    page.locator('.dock [data-target=settings]').click()
+    page.locator('[data-setting=generation]').click()
+    page.locator('.performance-acceleration').select_option('sage_attention')
+    expect(page.locator('.performance-settings-state')).to_contain_text('已保存')
+    assert data['service_actions']==['stop','start','restart','restart']
+    assert not errors and not dialogs,{'errors':errors,'dialogs':dialogs}
+    OUT.mkdir(exist_ok=True,parents=True);page.locator('.dock [data-target=overview]').click()
+    page.screenshot(path=str(OUT/'managed-service-home.png'))
 
 
 def test_generation_clear_and_fullscreen(studio):

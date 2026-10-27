@@ -40,6 +40,18 @@ class ComfySingleInstanceTests(unittest.TestCase):
         ensure.assert_called_once_with()
         self.assertEqual(client.startup_status()["state"], "ready")
 
+    def test_managed_node_uses_controller_without_spawning_competing_child(self) -> None:
+        client=ComfyClient();control=MagicMock();client._managed_service=control
+        control.status.return_value={'state':'ready','restarting':False}
+        with patch('app.comfy_client.subprocess.Popen') as spawn:
+            client.ensure_running();client.request_start();client.request_restart()
+            client._stop_exclusive_local_backend();client.request_dependency_prepare()
+            self.assertEqual(client.startup_status()['state'],'ready')
+        control.ensure_running.assert_called_once()
+        self.assertEqual([call.args[0] for call in control.request.call_args_list],['start','restart'])
+        control.stop_for_repair.assert_called_once();spawn.assert_not_called()
+        self.assertIsNone(client._dependency_future)
+
     def test_background_start_failure_is_reported_without_raising_to_caller(self) -> None:
         client = ComfyClient()
         with patch.object(client, "ensure_running", side_effect=ComfyError("port busy")):

@@ -57,7 +57,18 @@ async function upscale(filename) {
 }
 async function invoke(name,args={}) {
   if (name === 'request_comfy_restart') return request('/api/comfy/restart',{method:'POST',body:'{}'});
-  if (name === 'service_status') return browserServiceStatus();
+  if (name === 'service_status') {
+    const service=await browserServiceStatus();
+    if (service.running && boot.serviceControl && boot.canManage) {
+      const control=await request('/api/comfy/control');
+      return {...service,managed:true,backend_running:control.backend_running,backend_transitioning:control.restarting,manually_stopped:control.manually_stopped,message:control.message};
+    }
+    return service;
+  }
+  if (['start_service','stop_service','restart_service'].includes(name) && boot.serviceControl && boot.canManage) {
+    const result=await request('/api/comfy/'+({start_service:'start',stop_service:'stop',restart_service:'restart'}[name]),{method:'POST',body:'{}'});
+    return {...result,status:await invoke('service_status')};
+  }
   if (name === 'start_service') {
     const status = await browserServiceStatus(true);
     if (!status.running) throw new Error('当前服务未连接，请在主机启动工作台，并检查手机与主机的网络连接后重试');
@@ -133,9 +144,9 @@ window.__TAURI__ = {
 
 function browserControls() {
   const reconnect = query('.start-service');
-  if (reconnect && !reconnect.disabled) reconnect.textContent = '重新连接';
+  if (reconnect && !reconnect.disabled && !boot.serviceControl) reconnect.textContent = '重新连接';
   // 浏览器使用同一个后端与桌面界面，隐藏系统窗口/进程/安装器专有操作。
-  for (const selector of ['.stop-service','.restart-service']) {
+  for (const selector of boot.serviceControl && boot.canManage ? [] : ['.stop-service','.restart-service']) {
     root.querySelectorAll(selector).forEach(element => {element.disabled=true;element.title='服务进程由服务器进程管理器托管';});
   }
   for (const selector of ['.aux-runtime-install',
@@ -148,8 +159,10 @@ function browserControls() {
     root.querySelectorAll(selector).forEach(element=>element.dataset.browserUnavailable='true');
   }
   query('.topaz-pick').dataset.browserUnavailable='true';
-  query('.settings-stop-service').dataset.browserUnavailable='true';
-  query('.settings-restart-service').dataset.browserUnavailable='true';
+  if (!boot.serviceControl || !boot.canManage) {
+    query('.settings-stop-service').dataset.browserUnavailable='true';
+    query('.settings-restart-service').dataset.browserUnavailable='true';
+  }
   query('.settings-open-canvas').textContent='API 文档';
   query('[data-setting-pane="service"] .settings-section').dataset.browserUnavailable='true';
   query('[data-setting-pane="about"] .settings-section .setting').dataset.browserUnavailable='true';
@@ -176,7 +189,7 @@ function browserControls() {
   if (canvasButton) canvasButton.textContent='API 文档';
   query('.brand-version').textContent=boot.serverUpdates?.supported?`Linux v${boot.serverUpdates.version} · Web`:`v${boot.version} · Web`;
   query('.aux-runtime-state').textContent='由服务主机自动管理';
-  root.querySelectorAll('.start-service').forEach(element=>element.title='Web 服务已连接');
+  root.querySelectorAll('.start-service').forEach(element=>element.title=boot.serviceControl?'启动当前服务器的生成后端，网页保持在线':'Web 服务已连接');
 }
 
 try {
@@ -204,7 +217,7 @@ try {
   for (const [source,target] of [['minimax-web-video-draft-v1','minimax-workbench-draft'],['minimax-web-works-page-size','minimax-works-size']]) {
     if (!localStorage.getItem(target) && localStorage.getItem(source)) localStorage.setItem(target,localStorage.getItem(source));
   }
-  window.MinimaxBrowser={canManage:boot.canManage,compatibility:Boolean(boot.compatibility),version:boot.version,openPage};
+  window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
   if (!boot.canManage) {
     for (const selector of ['.dock [data-target="settings"]','.page[data-page="settings"]']) {

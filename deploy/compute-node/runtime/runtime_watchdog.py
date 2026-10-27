@@ -1,5 +1,5 @@
 """Repair idle GPU services; leave active or queued user jobs alone."""
-import fcntl,json,os,subprocess,time,urllib.request
+import fcntl,json,os,subprocess,sys,time,urllib.request
 from pathlib import Path
 from gpu_runtime import ROOT,ensure_runtime
 
@@ -41,6 +41,10 @@ def check():
         if not idle():return
         ctl=['/root/miniconda3/bin/supervisorctl','-c',str(ROOT/'deployment/supervisord.ini')]
         for role,name,port,path in [('comfy','minimax-comfy',8188,'/system_stats'),('api','minimax-api',7890,'/api/status')]:
+            if role=='comfy':
+                sys.path.insert(0,str(ROOT))
+                from app.managed_service import manually_stopped,control_pending
+                if manually_stopped(ROOT) or control_pending(ROOT):continue
             before=subprocess.run(ctl+['pid',name],capture_output=True,text=True,timeout=10).stdout.strip()
             result=ensure_runtime(env,role)
             if not result['ready']:

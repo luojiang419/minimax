@@ -63,6 +63,19 @@ class ComfyInputSafetyTests(unittest.TestCase):
                 install_input_safety(comfy)
             self.assertFalse((comfy / "minimax_input_safety.py").exists())
 
+    def test_new_kj_restricted_snapshot_entry_is_supported(self):
+        with tempfile.TemporaryDirectory() as root:
+            comfy = Path(root)
+            target = comfy / 'custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py'
+            target.parent.mkdir(parents=True)
+            target.write_text('snapshot = _safe_load_cuda_snapshot(f)\n', encoding='utf-8')
+            install_input_safety(comfy)
+            self.assertIn('from minimax_input_safety import load_snapshot', target.read_text())
+            self.assertIn('snapshot = load_snapshot(f)', target.read_text())
+            first = target.read_bytes()
+            install_input_safety(comfy)
+            self.assertEqual(first, target.read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()

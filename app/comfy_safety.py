@@ -20,6 +20,9 @@ def install_input_safety(comfy_dir: Path) -> None:
         text = target.read_text(encoding="utf-8")
         if original in text:
             text = text.replace(original, replacement)
+        elif original == 'snapshot = pickle.load(f)' and 'snapshot = _safe_load_cuda_snapshot(f)' in text:
+            # 新版 KJNodes 已换为受限加载入口，仍统一到本项目校验过的实现。
+            text = text.replace('snapshot = _safe_load_cuda_snapshot(f)', replacement)
         elif replacement not in text:
             raise RuntimeError(f"无法安装 ComfyUI 输入限制，请检查节点实现：{relative}")
         if import_line not in text:

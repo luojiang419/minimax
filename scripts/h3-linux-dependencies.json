@@ -1,13 +1,14 @@
 {
   "schema": 1,
-  "version": "20261018-linux-1",
+  "version": "20261027-linux-2",
   "platform": "linux_x86_64",
   "python": "3.12",
   "comfy_version": "0.39.0",
   "backend_revision": "linux-managed-20261018-linux-1",
   "features": [
     "h3",
-    "qwen-image-2.1"
+    "qwen-image-2.1",
+    "fasth3-vsa"
   ],
   "packages": {
     "comfy-kitchen": "0.2.37",
@@ -2137,6 +2138,23 @@
       "python/simpleeval-1.0.7.dist-info/direct_url.json": "3daae3fe03223b73495402581c03dce051578a6daae4de62cf5c94af0ece93ad",
       "python/simpleeval-1.0.7.dist-info/licenses/LICENCE": "482b4c83a3f019088cf3739351565dccd6d475fce224eecccd0344bbd0b770dd",
       "python/simpleeval.py": "0e35857d21ebf64510ee04fc048e9940ba3b7dbdc04d5d0060b2a04eed629f61"
+    }
+  },
+  "portable_nodes": {
+    "urls": [
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261025-turing-1/h3-nodes.zip"
+    ],
+    "size": 22251502,
+    "sha256": "31b73515ada9bfb6eb7160bb413bb05c8860ed180c0844225be443159979c84f",
+    "files": {
+      "custom_nodes/minimax_fasth3_vsa/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "custom_nodes/minimax_fasth3_vsa/NOTICE": "c4a158738d83f870372a2759f76038a333c11b3614ef328a71d7f401c52e0038",
+      "custom_nodes/minimax_fasth3_vsa/README.md": "9509bd0ccd3d3999995631890c83164a0e2c58ab82a377d7f37c90a834ec5f71",
+      "custom_nodes/minimax_fasth3_vsa/UPSTREAM.md": "95b55a5c95cb066d02c869e1b42371e62e081f4530ee4243a088b00e1210fbd5",
+      "custom_nodes/minimax_fasth3_vsa/__init__.py": "4c0f96b0f0006df5a559d09d44b8d521a32d7992383223310b5ba2a3f88e3e42",
+      "custom_nodes/minimax_fasth3_vsa/nodes.py": "6efe80a054b316afa2e558d7372b340db9e1f9f8e1749fab81ca3c6003f67452",
+      "custom_nodes/minimax_fasth3_vsa/patches/comfyui-0.33.1-fasth3-gates.patch": "14369a0ff359cdb7002e4bd2cd4a1b23b2bfc55fe5ddec6191311db719a6c715",
+      "custom_nodes/minimax_fasth3_vsa/vsa.py": "65f940f99f7c3e57bd5316f7ed4e89d17ffbcf8be99042038b9940580301c038"
     }
   }
 }

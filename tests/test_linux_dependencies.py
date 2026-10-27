@@ -57,3 +57,21 @@ def test_dependency_manifest_rejects_traversal(dependencies):
     path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text())
     manifest['nodes']['files']={'../outside':'0'*64};path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError,match='路径非法'):dependency_plan(root,comfy,site)
+
+
+def test_portable_node_supplement_is_verified_repaired_and_reused(dependencies):
+    root,comfy,site,downloads,archives=dependencies
+    name='custom_nodes/minimax_fasth3_vsa/__init__.py';content=b'portable-source'
+    archive=root/'portable.zip'
+    with zipfile.ZipFile(archive,'w') as output:output.writestr(name,content)
+    archives['portable_nodes']=archive
+    path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text())
+    manifest['portable_nodes']={'files':{name:hashlib.sha256(content).hexdigest()},
+        'urls':['portable_nodes'],'size':archive.stat().st_size,'sha256':hashlib.sha256(archive.read_bytes()).hexdigest()}
+    path.write_text(json.dumps(manifest))
+    assert prepare_linux_dependencies(root,comfy,site=site)
+    assert (comfy/name).read_bytes()==content
+    downloads.clear();assert not prepare_linux_dependencies(root,comfy,site=site);assert not downloads
+    (comfy/name).write_bytes(b'broken')
+    assert prepare_linux_dependencies(root,comfy,site=site)
+    assert downloads==['portable_nodes'] and (comfy/name).read_bytes()==content

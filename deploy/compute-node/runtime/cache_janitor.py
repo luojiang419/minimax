@@ -188,4 +188,8 @@ if __name__=='__main__':
             print('CACHE_CLEANUP_ERROR '+str(error),flush=True)
             if not args.watch:raise
         if not args.watch:break
-        time.sleep(60)
+        try:
+            interval=int(json.loads(POLICY.read_text()).get('check_interval_seconds',60))
+        except (OSError,ValueError,TypeError):
+            interval=60
+        time.sleep(max(60,interval))

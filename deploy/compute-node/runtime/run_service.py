@@ -25,5 +25,7 @@ if sys.argv[1]=='api':
  public=marker.is_file() and json.loads(marker.read_text()).get('edition')=='video-clone'
  os.chdir(r);os.execv(selected_python,[selected_python,'-m','app.public_server' if public else 'app.server'])
 else:
+ from app.comfy_client import _install_h3_diagnostics
+ _install_h3_diagnostics()
  c=Path(env['MINIMAX_COMFY_DIR']);os.chdir(c)
  os.execv(selected_python,[selected_python,str(c/'main.py'),'--listen','127.0.0.1','--port','8188',*comfy_args(gpu_info(runtime_env)),'--disable-auto-launch','--output-directory',str(c/'output')])

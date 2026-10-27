@@ -64,6 +64,9 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
     for path in (root/'deploy/compute-node/runtime').iterdir():
         name='deployment/'+path.name
         if path.is_file() and managed_path(name):files[name]=path.read_bytes()
+    # 完整自用节点保留图片与各加速档模型，不能复用视频公开版的精简清单。
+    full_models=root/'deploy/compute-node/full-models.json'
+    if full_models.is_file():files['deployment/models.json']=full_models.read_bytes()
     for name in ['gateway.cjs','platform-origin.cjs','start-node.sh']:
         files['deployment/'+name]=(root/'deploy/compute-node'/name).read_bytes()
     files['linux-version.json']=(json.dumps({'version':release_version,'platform':'linux_x86_64','updater_protocol':1})+'\n').encode()

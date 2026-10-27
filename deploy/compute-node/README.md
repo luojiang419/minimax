@@ -1,5 +1,13 @@
 # AutoDL 算力节点访问网关
 
+## 新完整节点部署
+
+完整自用节点使用 `full-models.json`，包括 H3 基础/多参考、Turbo、VSA、Qwen 图片及透明背景模型。优先对 AutoDL 公共模型逐文件校验后建立链接；`public_only` 权重缺失时明确提示挂载，禁止把数十 GB 权重重复下载到系统盘。公开视频版继续使用自己的精简清单。
+
+先用标准构建入口生成当前 Linux 完整应用包。新机器还需单独安装 `runtime/supervisord.ini`、`gateway-supervisord.ini`、`repair-node.py`、`cache-policy.json` 等初始托管配置、`node_monitor/` 的动态地址读取模块和 `gateway-runtime/` 锁定依赖；升级包不会覆盖这些主机配置。部署后设置 `deployment/node-env.json`、独立 Python 及 ComfyUI 目录，以完整依赖清单校验并补齐后再启动。
+
+Linux 依赖清单的 `portable_nodes` 可引用已有校验包中的平台无关 Python 节点子集，VSA 只安装列出的源码与许可，不混用 Windows 后端或二进制。启动后端前同步应用自带输入限制、诊断和外部模型桥接；每次重启仍保留当前功能。缓存清理器支持 `check_interval_seconds`，新节点采用 21600 秒，跳过运行中任务、安装器、模型、用户素材、结果及打开的文件。
+
 `gateway.cjs` 对应节点系统盘 `/root/minimax-node/deployment/gateway.cjs`，由现有 `gateway-supervisord.ini` 管理，接收平台应用入口并转发到本地 API 7890。公开版使用独立 `gateway-runtime` 中锁定的 `http-proxy-middleware`；旧私用镜像兼容复用原底座依赖。
 
 必须保留 `changeOrigin:false`。浏览器的 Origin 为当前公网域名，若把 Host 改成内部 `127.0.0.1:7890`，图片创作的来源保护会拒绝正常请求。AutoDL 还可能省略 Host 的公网端口；`platform-origin.cjs` 通过上报模块读取当前实例平台地址，仅为相同域名恢复平台指定端口。每分钟重新读取，域名变化时不复用旧地址。不移除或改写 Origin、不信任请求中的任意转发域名、不写死实例地址。

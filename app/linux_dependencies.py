@@ -25,13 +25,15 @@ def dependency_plan(root: Path, comfy: Path, site: Path | None = None) -> tuple[
     site=site or Path(sysconfig.get_paths()['purelib'])
     sites=list(dict.fromkeys([site,*[Path(path) for path in sys.path if path.endswith('site-packages')]]))
     targets={}
-    for bundle in ('nodes','backend'):
+    bundles=['nodes','backend']
+    if manifest.get('portable_nodes'):bundles.append('portable_nodes')
+    for bundle in bundles:
         missing=[]
         for name,expected in manifest[bundle]['files'].items():
             relative=Path(name)
             if relative.is_absolute() or '..' in relative.parts or '\\' in name or ':' in name:
                 raise ValueError('依赖快照路径非法')
-            if bundle=='nodes' and name.startswith('custom_nodes/'):
+            if bundle in {'nodes','portable_nodes'} and name.startswith('custom_nodes/'):
                 path=comfy/relative
             elif bundle=='backend' and name.startswith('comfy/'):
                 path=comfy/Path(*relative.parts[1:])

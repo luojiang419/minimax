@@ -28,6 +28,7 @@ REQUIRED={'app/server.py','app/comfy_client.py','app/managed_service.py','app/h3
 REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py','web/shot-model.js','web/shot-model-worker.js',
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
+REQUIRED.add('web/studio/status-refresh.js')
 
 
 def validate_dependencies(manifest):

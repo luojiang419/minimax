@@ -21,6 +21,7 @@ import { assetManifest, normalizeUserReferences, validateReferences } from "./re
 import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
+import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
@@ -43,7 +44,7 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
-const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
+const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
 let nativeCloneAvailable = Boolean(window.MinimaxCloudPortal);
@@ -202,7 +203,6 @@ const runtime = {
   taskSignature: "",
   tasksLoading: false,
   worksLoading: false,
-  overviewRefreshInFlight: false,
   serviceCommandRunning: false,
   serviceCommandError: "",
   overviewGeneration: 0,
@@ -267,6 +267,7 @@ async function activateRunMode(mode, verifiedAddress) {
     localStorage.setItem(NODE_MODE_KEY, String(nodeEnabled));
     if (mode === 'node') localStorage.setItem(NODE_STORAGE_KEY, API);
     renderPerformanceSettings(settings);
+    renderServiceAddress();
   } catch (error) {
     nodeEnabled = previousMode.nodeEnabled;
     API = previousMode.api;
@@ -279,6 +280,7 @@ async function activateRunMode(mode, verifiedAddress) {
   runtime.overviewGeneration += 1;
   worksRequest.cancel();
   runtime.serviceStatus = null; runtime.apiStatus = null; runtime.worksLoadedAt = 0; runtime.tasksLoadedAt = 0;
+  runtime.resources = null;
   runtime.taskSignature = ''; runtime.worksSignature = ''; runtime.activeSignature = ''; runtime.taskItems = [];
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
   const frame = qs('.clone-center-frame');
@@ -287,7 +289,7 @@ async function activateRunMode(mode, verifiedAddress) {
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
-  await refreshOverview().catch(notifyError);
+  await refreshOverview({force:true}).catch(notifyError);
   await loadTasks().catch(notifyError);
   if (isCloud()) await refreshCloudBalance();
   if (isPlatform()) qs('.platform-shell').contentWindow?.postMessage({type:'platform-sync'}, '*');
@@ -714,7 +716,7 @@ let localEndpointCheckedAt = 0;
 async function ensureLocalEndpoint(force = false, localOnly = false) {
   if (isNode() && !localOnly) return API;
   if (!force && Date.now() - localEndpointCheckedAt < 1500) return API;
-  localEndpointRequest ||= invoke(window.MinimaxBrowser ? 'service_status' : 'service_endpoint').then(service => {
+  localEndpointRequest ||= boundedStatus(invoke(window.MinimaxBrowser ? 'service_status' : 'service_endpoint')).then(service => {
     syncLocalEndpoint(service, true);
     localEndpointCheckedAt = Date.now();
   }).finally(() => { localEndpointRequest = null; });
@@ -2586,7 +2588,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   try {
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
-    const service = await invoke("service_status").catch(() => runtime.serviceStatus);
+    const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
     let data = offline
       ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
@@ -2726,11 +2728,19 @@ function syncLocalEndpoint(service, localOnly = false) {
   if (changed) {
     if (!isNode()) rebaseServiceMedia(root,previous,base);
     runtime.worksSignature = ''; runtime.taskSignature = ''; runtime.tasksLoadedAt = 0;
-    qs('.settings-service-address').textContent = LOCAL_API;
-    qs('.settings-service-address').title = LOCAL_API;
-    qs('.about-api-address').textContent = `Python API · ${LOCAL_API}`;
+    renderServiceAddress();
     sendCloneState(); sendImageStudioTheme();
   }
+}
+function renderServiceAddress() {
+  const address = isNode() ? API : LOCAL_API;
+  const label = isNode() ? '节点 API' : '本地 API';
+  qs('.settings-service-address').textContent = address;
+  qs('.settings-service-address').title = address;
+  qs('.service-api-label').textContent = label;
+  qs('.service-api-connection').setAttribute('aria-label', `${label} 地址`);
+  qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
+  qs('.about-api-address').textContent = `Python API · ${address}`;
 }
 function renderOverview(service, apiStatus = null, resources = null) {
     syncLocalEndpoint(service);
@@ -2767,9 +2777,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     }
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
-    qs('.settings-service-address').textContent = LOCAL_API;
-    qs('.settings-service-address').title = LOCAL_API;
-    qs('.about-api-address').textContent = `Python API · ${LOCAL_API}`;
+    renderServiceAddress();
     qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
     qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
@@ -2814,40 +2822,67 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
     if (runningJobs) renderCurrentTaskTimer();
     qs(".queue-main > span").textContent = `队列 ${queued}`;
+    if (service?.status_error) {
+      const message = service.message;
+      qs('.hero-status strong').textContent = isNode() ? '节点状态读取失败' : '服务状态读取失败';
+      qs('.hero-status p').textContent = message;
+      qs('.service-panel .badge').textContent = '读取失败';
+      qs('.settings-service-state').textContent = message;
+      qs('.about-backend-state').textContent = '状态未知';
+      qs('.mini-status').title = message;
+      qs('.mini-status').setAttribute('aria-label', message);
+      qs('.queue .badge').textContent = '状态未知';
+      qs('.queue-main strong').textContent = '状态未知';
+      qs('.queue-main > span').textContent = '请刷新重试';
+    }
     if (running && !wasRunning) {
       runtime.tasksLoadedAt = 0;
       Promise.allSettled([runtime.page === "works" ? loadWorks() : Promise.resolve(), loadTasks(), loadTodayCompleted(), loadConfig()]);
     }
 }
 
-async function refreshOverview() {
-  if (runtime.overviewRefreshInFlight || runtime.serviceCommandRunning) return;
+const overviewRefresh = new StatusRefresh();
+async function refreshOverview({force = false} = {}) {
+  if (runtime.serviceCommandRunning) return;
   const generation = runtime.overviewGeneration;
-  runtime.overviewRefreshInFlight = true;
-  try {
-    const service = isNode()
-      ? await probeNode(API).then(() => ({running:true,web_url:API,message:`已连接算力节点 ${API}`,managed:false})).catch(error => ({running:false,web_url:API,message:String(error),managed:false}))
-      : await invoke("service_status");
+  const node = isNode();
+  const base = node ? API : LOCAL_API;
+  const currentSource = () => generation === runtime.overviewGeneration && node === isNode() && (!node || API === base);
+  return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
+   qs('.refresh-service-status').setAttribute('aria-busy', 'true');
+   qs('.service-refresh-state').textContent = '正在刷新…';
+   try {
+    const service = node
+      ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:AbortSignal.any([request.signal, options.signal])})), request.signal)
+          .then(() => ({running:true,web_url:base,message:`已连接算力节点 ${base}`,managed:false}))
+      : await boundedStatus(invoke('service_status'), request.signal);
+    if (!request.current() || !currentSource()) return;
     syncLocalEndpoint(service);
     let apiStatus = null;
     let resources = runtime.resources;
     if (service.running) {
+      const target = node ? base : normalizeApiBase(service.web_url) || API;
       [apiStatus, resources] = await Promise.all([
-        api("/api/status"),
-        runtime.page === "overview" ? api("/api/resources", { signal: AbortSignal.timeout(5000) }).catch(() => runtime.resources) : Promise.resolve(resources),
+        fetchStatusJson(target, '/api/status', request.signal),
+        runtime.page === 'overview' || force ? fetchStatusJson(target, '/api/resources', request.signal, 5000).catch(() => null) : Promise.resolve(resources),
       ]);
+      if (typeof apiStatus?.ready !== 'boolean') throw new Error('服务状态响应不完整，请检查节点地址');
     } else {
       const works = isNode() ? null : await invoke('list_local_works', {offset:0,limit:1,order:'desc',query:''}).catch(() => null);
       apiStatus = {works_count:works?.total || 0,queue:{}};
     }
-    if (generation === runtime.overviewGeneration && !runtime.serviceCommandRunning) {
+    if (request.current() && currentSource() && !runtime.serviceCommandRunning) {
       renderOverview(service, apiStatus, resources);
+      qs('.service-refresh-state').textContent = `更新于 ${new Date().toLocaleTimeString()}`;
     }
   } catch (error) {
-    qs('.mini-status').title = `服务状态读取失败 · ${error.message || error}`;
+    if (!request.current() || !currentSource()) return;
+    renderOverview({running:false,web_url:base,status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
+    qs('.service-refresh-state').textContent = '刷新失败，可重试';
   } finally {
-    runtime.overviewRefreshInFlight = false;
+    if (request.current()) qs('.refresh-service-status').setAttribute('aria-busy', 'false');
   }
+  }, {force});
 }
 
 async function runServiceCommand(command, pendingLabel) {
@@ -2883,6 +2918,7 @@ async function runServiceCommand(command, pendingLabel) {
 }
 
 function bindDesktopCommands() {
+  qs('.refresh-service-status').addEventListener('click', () => refreshOverview({force:true}));
   const serviceButtons = qsa(".service-panel button");
   intercept(qs(".start-service"), () => runServiceCommand("start_service", "启动中"));
   intercept(qs(".stop-service"), () => runServiceCommand("stop_service"));
@@ -2940,6 +2976,7 @@ function renderGeneralSettings(settings) {
 
 async function loadPerformanceSettings() {
   try {
+    const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
     if (!window.MinimaxBrowser) {
       if (settings.compute_node_enabled == null) {
@@ -2956,6 +2993,12 @@ async function loadPerformanceSettings() {
       qs('.compute-node-state').textContent = address ? `${nodeEnabled ? '使用中' : '已保存'} · ${address}` : '尚未配置';
     }
     renderPerformanceSettings(settings);
+    renderServiceAddress();
+    if (previousSource !== `${isNode()}:${API}`) {
+      runtime.overviewGeneration += 1;
+      runtime.resources = null;
+      refreshOverview({force:true}).catch(() => {});
+    }
   } catch (error) {
     qs(".performance-settings-state").textContent = "读取失败";
   }
@@ -3231,13 +3274,13 @@ function bindRemainingSettings() {
   let copyAddressTimer;
   qs(".service-copy-address").addEventListener("click", async () => {
     const status=qs('.service-copy-status');
-    try { await navigator.clipboard.writeText(LOCAL_API); status.textContent='已复制'; }
+    try { await navigator.clipboard.writeText(isNode() ? API : LOCAL_API); status.textContent='已复制'; }
     catch { status.textContent='复制失败，请选择地址后按 Ctrl+C'; }
     clearTimeout(copyAddressTimer);copyAddressTimer=setTimeout(()=>{status.textContent='';},3000);
   });
   qs(".settings-stop-service").addEventListener("click", () => runServiceCommand("stop_service"));
   qs(".settings-restart-service").addEventListener("click", () => runServiceCommand("restart_service"));
-  qs(".settings-diagnose-service").addEventListener("click", refreshOverview);
+  qs(".settings-diagnose-service").addEventListener("click", () => refreshOverview({force:true}));
   qs(".settings-open-canvas").addEventListener("click", () => invoke("open_canvas").catch((error) => { qs(".settings-service-state").textContent = String(error); }));
   qs(".settings-view-addresses").addEventListener("click", async () => {
     const addresses = isNode() ? [API] : await invoke("copyable_addresses");
@@ -3821,7 +3864,8 @@ async function restoreBrowserImageReference() {
   assetPicker.setMode('references');showPage('workbench');
   const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
 }
-const settingsStartup = ensureLocalEndpoint().catch(() => {}).then(restoreSavedVideoState).then(refreshPersonalIdentity).then(loadPerformanceSettings);
+// 先读磁盘选择，再决定是否需要本机端点；节点用户不能被本地Python探测挡住启动。
+const settingsStartup = loadPerformanceSettings().then(() => ensureLocalEndpoint().catch(() => {})).then(restoreSavedVideoState).then(refreshPersonalIdentity);
 const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageReference)
   .catch(error => {qs('.preflight-state').textContent=cloudErrorText(error);})
   .then(()=>{

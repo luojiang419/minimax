@@ -310,8 +310,10 @@
     #minimax-plan .service-control-actions {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
     }
+    #minimax-plan .service-refresh-state { flex-basis:100%; text-align:right; font-size:11px; color:var(--mm-muted); }
     #minimax-plan .hero-status strong {
       display: block;
       margin-bottom: 5px;
@@ -2877,6 +2879,8 @@
               <button class="primary start-service" type="button">启动服务</button>
               <button class="secondary stop-service" type="button">停止服务</button>
               <button class="secondary restart-service" type="button">重启服务</button>
+              <button class="secondary refresh-service-status" type="button" aria-busy="false">刷新状态</button>
+              <span class="service-refresh-state" aria-live="off"></span>
             </div>
           </div>
           <div class="service-actions">

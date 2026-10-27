@@ -1089,7 +1089,7 @@ function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
     getDetectionSource:()=>({file:intervalSource?.file,url:intervalSourceUrl}),
-    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('.editor-mode-slot'),
+    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('.editor-mode-slot'),parametersPanel:qs('.canvas-controls'),
     getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
     getBatchEndpoint:()=>({apiBase:API,endpointMode:isNode()?'node':'local'}),
     getGenerationSnapshot:()=>{

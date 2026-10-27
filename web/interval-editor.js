@@ -174,6 +174,12 @@ export class IntervalEditor {
     toolbarParent.insertBefore(this.toolbar,options.modeBefore || null);
     this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button)this.setEnabled(button.dataset.ieMode==='segments');});
     this.assetsPanel=options.assetsPanel;
+    this.parametersPanel=options.parametersPanel;
+    if(this.parametersPanel){
+      this.parametersAnchor=document.createComment('generation-parameters-original-position');this.parametersPanel.before(this.parametersAnchor);
+      this.parametersDock=document.createElement('div');this.parametersDock.className='ie-parameters-dock';this.parametersDock.setAttribute('aria-label','全片生成参数');
+      this.$('.ie-bottom').before(this.parametersDock);
+    }
     this.assetsDock=document.createElement('div');this.assetsDock.className='ie-assets-dock';this.assetsDock.setAttribute('aria-label','参考素材池');
     this.taskPanel=options.taskPanel;
     this.sidePanel=document.createElement('section');this.sidePanel.className='ie-side-tabs';this.sidePanel.setAttribute('aria-label','创作素材与任务');
@@ -253,6 +259,10 @@ export class IntervalEditor {
     if(persist)try{localStorage.setItem(`minimax.editor-panel.v1.${this.options.scope}`,this.activePanel);}catch{}
   }
   moveAssets() {
+    if(this.parametersPanel){
+      if(this.enabled&&this.parametersPanel.parentElement!==this.parametersDock)this.parametersDock.append(this.parametersPanel);
+      if(!this.enabled&&this.parametersPanel.parentElement===this.parametersDock)this.parametersAnchor.after(this.parametersPanel);
+    }
     if(!this.assetsPanel)return;
     if(this.enabled&&this.assetsPanel.parentElement!==this.assetsDock)this.assetsDock.append(this.assetsPanel);
     if(!this.enabled&&this.assetsPanel.parentElement===this.assetsDock)this.assetsAnchor.after(this.assetsPanel);
@@ -364,7 +374,15 @@ export class IntervalEditor {
   }
   renderTimelineTicks(){
     if(!this.timelineGeometry)return;
-    this.$('.ie-ticks').innerHTML=timelineTicks(this.timelineGeometry).map(tick=>`<span style="left:${tick.left}px">${tick.label}</span>`).join('');
+    const {scrollLeft,width}=this.timelineGeometry;
+    const visible=timelineTicks(this.timelineGeometry).filter(tick=>tick.left>=scrollLeft-1&&tick.left<=scrollLeft+width+1);
+    this.$('.ie-ticks').innerHTML=visible.map(tick=>`<span class="ie-tick" style="left:${tick.left}px"><span class="ie-tick-label">${tick.label}</span></span>`).join('');
+    const labels=this.all('.ie-tick-label');const widths=labels.map(label=>label.getBoundingClientRect().width);
+    labels.forEach((label,index)=>{
+      const tick=visible[index],labelWidth=widths[index];
+      const left=Math.max(scrollLeft+2,Math.min(tick.left-labelWidth/2,scrollLeft+width-labelWidth-2));
+      label.style.transform=`translateX(${left-tick.left}px)`;
+    });
   }
   renderScrollbar(){
     if(!this.timelineGeometry)return;

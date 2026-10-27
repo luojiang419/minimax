@@ -241,10 +241,12 @@
 .ie-scrollbar-thumb:hover,.ie-scrollbar-thumb:focus-visible{background:#a0b2a0;outline:1px solid var(--ie-green)}
 .ie-scrollbar-thumb[aria-disabled=true]{opacity:.35;cursor:default}
 .ie-timeline-canvas{min-width:100%}
-.ie-timeline-canvas,.ie-scrollbar-thumb,.ie-ticks>span,.ie-timeline-canvas .ie-block{transition:none!important;animation:none!important}
+.ie-timeline-canvas,.ie-scrollbar-thumb,.ie-ticks>span,.ie-tick-label,.ie-timeline-canvas .ie-block{transition:none!important;animation:none!important}
 .ie-timeline-canvas .ie-block{overflow:hidden}
-.ie-timeline-canvas>.ie-ticks{position:relative;display:block;height:15px;margin:4px 0 3px;overflow:hidden}
-.ie-timeline-canvas>.ie-ticks>span{position:absolute;top:0;white-space:nowrap;pointer-events:none}
+.ie-timeline-canvas>.ie-ticks{position:relative;display:block;height:26px;min-height:26px;margin:6px 0 4px;overflow:hidden;font-size:11px;line-height:20px;font-variant-numeric:tabular-nums}
+.ie-timeline-canvas>.ie-ticks>.ie-tick{position:absolute;top:0;width:0;height:26px;white-space:nowrap;pointer-events:none}
+.ie-tick::after{content:'';position:absolute;left:0;bottom:0;width:1px;height:4px;background:var(--ie-muted);opacity:.55}
+.ie-tick-label{position:absolute;top:0;display:block;white-space:nowrap;line-height:20px}
 .ie-timeline-canvas>.ie-track{touch-action:pan-x}
 .ie-timeline-canvas .ie-edge{touch-action:none}
 .ie-track-hint:has(.ie-zoom-controls){align-items:center;gap:6px;min-height:25px}
@@ -254,12 +256,18 @@
 .ie-zoom-controls>[data-ie-zoom-label]{min-width:32px;font-variant-numeric:tabular-nums}
 @media(max-width:1180px){.ie-track-hint:has(.ie-zoom-controls)>[data-ie-gap]{display:none}}
 .ie-shot-dialog [data-shot-error]:empty{display:none}
+.ie-parameters-dock{flex:none;order:1;min-width:0;margin-top:8px}
+#minimax-plan .ie-parameters-dock>.canvas-controls{width:100%;margin:0;padding:8px;box-shadow:none;background:var(--ie-field)}
+#minimax-plan .ie-parameters-dock .canvas-parameter-grid{width:100%;gap:8px;grid-template-columns:minmax(68px,.65fr) minmax(160px,1.5fr) minmax(66px,.65fr) minmax(66px,.65fr)}
+#minimax-plan .ie-parameters-dock .canvas-parameter>span{font-size:11px;line-height:16px}
+#minimax-plan .ie-parameters-dock .canvas-parameter :is(input,select){height:32px;font-size:11px;padding:0 7px}
+@container(max-width:540px){#minimax-plan .ie-parameters-dock .canvas-parameter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:701px){
  .ie-overview>.ie-list{flex:1 1 auto;height:70px;max-height:96px}
  .ie-overview>.ie-status{max-height:30px}
  .ie-overview>.ie-error{max-height:32px}
 }
-@media(min-width:701px) and (max-height:760px){.ie-overview>.ie-list{height:36px;max-height:60px}}
+@media(min-width:701px) and (max-height:760px){.ie-overview>.ie-list{height:36px;max-height:60px;margin-block:6px}}
 .interval-editor .ie-block{z-index:2}
 .ie-execution-plan{border-top:1px solid var(--ie-line,#7775);padding-top:12px;margin:14px 0}
 .ie-execution-plan>p{font-variant-numeric:tabular-nums;font-size:11px;opacity:.8}

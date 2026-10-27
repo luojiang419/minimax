@@ -71,7 +71,7 @@ def test_real_workbench_interval_editing():
                 rows.nth(1).click()
                 assert editor.locator('[data-ie-operation]').input_value() == '服装'
                 expect(editor.locator('[data-ie-reference]').nth(1)).to_be_checked()
-                editor.locator('[data-ie-instruction]').fill('B段单独要求：参考图片2，只修改外套。')
+                editor.locator('.ie-prompt-label .reference-editor').fill('B段单独要求：参考图片2，只修改外套。')
                 rows.nth(0).click()
                 assert '图片 1' in editor.locator('[data-ie-instruction]').input_value()
                 rows.nth(1).click()
@@ -168,7 +168,7 @@ def test_real_workbench_interval_editing():
                     editor.locator('[data-ie-add]').click()
                     expect(rows).to_have_count(1)
                     expect(editor.locator('[data-ie-plan]')).to_be_disabled()
-                    editor.locator('[data-ie-instruction]').fill('新段：保持镜头动作，按描述创作。')
+                    editor.locator('.ie-prompt-label .reference-editor').fill('新段：保持镜头动作，按描述创作。')
                     expect(editor.locator('[data-ie-plan]')).to_be_enabled()
             assert not errors, errors
             assert not writes, writes
@@ -230,6 +230,74 @@ def test_clone_mixed_selection_and_nested_drop():
             assert not errors,errors
             assert not writes,writes
             page.screenshot(path=str(OUT/'clone-mixed-selection.png'))
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_interval_mentions_are_scoped_and_follow_material_ids():
+    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='msedge',headless=True)
+            for scope in ('video','clone'):
+                page=browser.new_page(viewport={'width':1280,'height':850})
+                errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(f'http://127.0.0.1:{server.server_port}/'+('?page=clone' if scope=='clone' else ''))
+                view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
+                editor=view.locator('.interval-editor')
+                expect(editor.locator('.ie-list button')).to_have_count(2)
+                surface=editor.locator('.ie-prompt-label .reference-editor')
+                protocol=editor.locator('[data-ie-instruction]')
+                menu=editor.locator('.ie-prompt-label .mention-menu')
+                global_prompt=view.locator('#supplement' if scope=='clone' else '.work-prompt').input_value()
+                editor.locator('[data-ie-reference]').first.uncheck()
+                surface.fill('将@视频')
+                expect(menu.locator('[role=option]')).to_have_count(1)
+                surface.press('Enter')
+                expect(protocol).to_have_value('将<Video 1> ')
+                surface.press('End');page.keyboard.insert_text('的人物换成@服装')
+                expect(menu.locator('[role=option]')).to_have_count(1)
+                page.screenshot(path=str(OUT/f'{scope}-mention-menu.png'))
+                surface.press('Enter')
+                expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 2> ')
+                expect(editor.locator('[data-ie-reference]').nth(1)).to_be_checked()
+                expect(surface.locator('.reference-token')).to_have_count(2)
+                picture_id=surface.locator('.reference-token').last.get_attribute('data-asset-id')
+                surface.locator('.reference-token').last.click()
+                expect(editor.locator('.reference-preview')).to_be_visible()
+                editor.locator('.reference-preview button').click()
+                editor.locator('.ie-list button').nth(1).click()
+                assert '换成<Picture 2>' not in protocol.input_value()
+                editor.locator('.ie-list button').nth(0).click()
+                expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 2> ')
+                assert view.locator('#supplement' if scope=='clone' else '.work-prompt').input_value()==global_prompt
+                # 改变素材编号后，文字和卡片仍绑定原来的资产。
+                if scope=='clone':
+                    view.locator('[data-material-move$=":1"]').first.click()
+                else:
+                    cards=view.locator('.ie-side-tabs [data-asset-id]')
+                    cards.nth(1).drag_to(cards.nth(2))
+                expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 1> ')
+                expect(surface.locator('.reference-token').last).to_have_attribute('data-asset-id',picture_id)
+                editor.locator('[data-ie-plan]').click()
+                dialog=view.locator('.interval-plan-dialog')
+                expect(dialog).to_contain_text('视频1')
+                assert '<Picture' not in dialog.inner_text()
+                dialog.locator('[data-ie-close]').last.click()
+                # 演示素材恢复默认顺序，持久清单仍能按资产 ID 恢复正确引用。
+                page.reload()
+                expect(editor.locator('.ie-list button')).to_have_count(2)
+                expect(surface.locator('.reference-token').last).to_have_attribute('data-asset-id',picture_id)
+                expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 2> ')
+                if scope=='clone':view.locator(f'[data-material-remove="{picture_id}"]').click()
+                else:view.locator(f'[data-asset-id="{picture_id}"] .asset-remove').click()
+                expect(protocol).to_have_value('将<Video 1> 的人物换成[已移除素材：服装参考.jpg] ')
+                expect(editor.locator('[data-ie-plan]')).to_be_disabled()
+                expect(surface.locator('.reference-token.is-missing')).to_have_count(1)
+                assert not errors,errors
+                page.close()
             browser.close()
     finally:
         server.shutdown()

@@ -36,6 +36,11 @@ def test_shared_eta_route():
 
 def test_reference_assets_through_production_routes():
     client=TestClient(app)
+    for filename in ('interval-editor.js','interval-editor.css','references.js'):
+        response=client.get(f'/{filename}')
+        assert response.status_code==200,filename
+        expected=ROOT/'desktop-workbench/src'/filename
+        assert response.content.replace(b'\r\n',b'\n')==expected.read_bytes().replace(b'\r\n',b'\n')
     for surface in ('clone-center','image-studio','assets/studio','assets/clone-center','assets/image-studio'):
         for filename in ('references.js','references.css'):
             response=client.get(f'/{surface}/{filename}')

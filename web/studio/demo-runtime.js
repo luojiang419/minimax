@@ -994,8 +994,9 @@ let intervalSource = null;
 let intervalSourceDuration = 0;
 let intervalSourceUrl = '';
 let intervalDurationBefore = null;
+let loadingIntervalDemo = false;
 function syncVideoIntervals() {
-  if (!videoIntervals) return;
+  if (!videoIntervals || loadingIntervalDemo) return;
   const source = assetPicker.mode === 'references' ? assetPicker.references.find(item=>item.video) : null;
   if (source !== intervalSource) {
     intervalSource = source;intervalSourceDuration = 0;
@@ -1030,6 +1031,7 @@ function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
     assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
+    getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
     getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
       globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),
@@ -3724,8 +3726,11 @@ const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageRef
 if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
   const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
   const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));
-  assetPicker.addFiles(files);
-  assetPicker.references.forEach((item,index)=>item.id=`segment-demo-${index}`);
+  loadingIntervalDemo=true;
+  try{
+    assetPicker.addFiles(files);
+    assetPicker.references.forEach((item,index)=>item.id=`segment-demo-${index}`);
+  }finally{loadingIntervalDemo=false;}
   assetPicker.render();
   qs('.work-prompt').value='按各区间要求克隆和替换，保留源片动作与镜头；未选时段保持原片。';
   qs('.work-prompt').dispatchEvent(new Event('input',{bubbles:true}));

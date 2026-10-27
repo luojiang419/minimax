@@ -70,3 +70,18 @@ test('混合批次整体校验多个主源、图片容量和不支持文件',()=
   assert.throws(()=>classifyMixedFiles([video,image],9),/9 张/);
   assert.throws(()=>classifyMixedFiles([image,{name:'notes.txt',type:'text/plain'}]),/视频或图片/);
 });
+test('区间执行快照包含归一化素材标签和精确资产绑定',()=>{
+  const ctx={...context,referenceManifest:[{id:'source',tag:'<Video 1>',kind:'Video',name:'source.mp4'},{id:'person',tag:'<Picture 1>',kind:'Picture',name:'person.jpg'},{id:'outfit',tag:'<Picture 2>',kind:'Picture',name:'outfit.jpg'}]};
+  const rows=segments();rows[0].instruction='参考<Video 1>的动作，替换为<Picture 1>。';
+  assert.deepEqual(intervalErrors(rows,ctx),[]);
+  const edit=intervalPlan(rows,ctx).parts[1];
+  assert.equal(edit.compiled_instruction,'参考<Video 1>的动作，替换为<Picture 1>。');
+  assert.deepEqual(edit.reference_bindings.map(binding=>binding.assetId),['source','person']);
+});
+test('无效、已移除或未绑定的段内引用禁止预览执行',()=>{
+  const ctx={...context,referenceManifest:[{id:'person',tag:'<Picture 1>',kind:'Picture',name:'person.jpg'},{id:'outfit',tag:'<Picture 2>',kind:'Picture',name:'outfit.jpg'}]};
+  for(const instruction of ['引用<Picture 9>','引用[已移除素材：person.jpg]','引用<Picture 2>']){
+    const rows=segments();rows[0].instruction=instruction;
+    assert.ok(intervalErrors(rows,ctx).some(error=>error.startsWith('A 段')));
+  }
+});

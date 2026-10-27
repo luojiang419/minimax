@@ -317,6 +317,7 @@ const state = {
 const positionNames = ["左侧", "中间", "右侧"];
 let cloneIntervals;
 let cloneMixedInput;
+let loadingIntervalDemo = false;
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
 function clearCreationInput() {
   sourceUploadController?.abort();
@@ -667,7 +668,7 @@ function update() {
       cloud ? Number($('cloudDuration').value) : length, request.supplement);
   }
   if (state.materialWorkflow) updateMaterialControls();
-  cloneIntervals?.sync();
+  if(!loadingIntervalDemo)cloneIntervals?.sync();
 }
 
 function materialEntries() {
@@ -2878,6 +2879,7 @@ cloneMixedInput = new CloneMixedInput({
 cloneIntervals = new IntervalEditor($('cloneLayout'),{
   scope:'clone',
   assetsPanel:$('assetsPanel'),taskPanel:$('queuePanel'),modeContainer:document.querySelector('.pagehead'),
+  getReferences:()=>materialEntries().map(item=>item.video?{...item,id:`interval-source:${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`}:item),
   getContext:()=>({sourceId:state.url?state.sourceId||state.name:null,sourceKey:state.url?`${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`:'empty',
     sourceName:state.name,sourceUrl:state.url,duration:state.duration,globalPrompt:$('supplement').value,
     materials:state.materials.map(item=>({id:item.key,name:item.name,url:item.url}))}),
@@ -2898,10 +2900,12 @@ video.addEventListener('timeupdate',()=>{
   if(cloneIntervals.enabled)cloneIntervals.$('[data-ie-position]').textContent=`${video.currentTime.toFixed(2)} 秒`;
 });
 if(window.MinimaxSegmentDemo){
+  loadingIntervalDemo=true;
   loadVideo('/_segment-demo/source.mp4','露营动作.mp4');state.sourceId='segment-demo-source';
   state.materials=[{id:'segment-demo-person',key:'segment-demo-person',name:'人物参考.jpg',url:'/_segment-demo/person.jpg'},
     {id:'segment-demo-outfit',key:'segment-demo-outfit',name:'服装参考.jpg',url:'/_segment-demo/outfit.jpg'}];
   $('supplement').value='按各区间要求克隆和替换，未选时段保留原片。';
+  loadingIntervalDemo=false;
   renderMaterials();
   document.body.dataset.cloneMobileView='workspace';
 }

@@ -163,6 +163,21 @@ def service_endpoint_script() -> FileResponse:
     return FileResponse(WEB_DIR / "service-endpoint.js", media_type="text/javascript")
 
 
+@app.get("/interval-editor.js", include_in_schema=False)
+def interval_editor_script() -> FileResponse:
+    return FileResponse(WEB_DIR / "interval-editor.js", media_type="text/javascript")
+
+
+@app.get("/interval-editor.css", include_in_schema=False)
+def interval_editor_style() -> FileResponse:
+    return FileResponse(WEB_DIR / "interval-editor.css", media_type="text/css")
+
+
+@app.get("/references.js", include_in_schema=False)
+def shared_references_script() -> FileResponse:
+    return FileResponse(WEB_DIR / "references.js", media_type="text/javascript")
+
+
 @app.get("/resolution-selectors.js", include_in_schema=False)
 def resolution_selectors_script() -> FileResponse:
     return FileResponse(WEB_DIR / "resolution-selectors.js", media_type="text/javascript")

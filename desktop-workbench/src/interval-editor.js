@@ -1,4 +1,5 @@
 // 视频创作和克隆中心共用的分段草稿与交互。生成入口在演示阶段展示冻结的执行方案。
+import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,normalizeUserReferences,remapReferences} from './references.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
@@ -30,6 +31,16 @@ export function intervalErrors(segments, context, output = 'full') {
     if (!segment.target.trim() || !segment.instruction.trim()) errors.push(`${prefix}请填写作用对象与要求。`);
     if (segment.refs.some(ref => !materials.has(ref))) errors.push(`${prefix}引用的图片已移除，请重新绑定。`);
     if (segment.operation !== '自定义' && !segment.refs.length) errors.push(`${prefix}请选择参考图片。`);
+    if(context.referenceManifest){
+      try{
+        if(segment.instruction.includes('[已移除素材：'))throw new Error('要求中包含已移除素材，请删除失效引用或重新选择。');
+        const normalized=normalizeUserReferences(segment.instruction,context.referenceManifest);
+        for(const binding of normalized.bindings){
+          if(binding.kind==='Picture'&&segment.instruction.includes(binding.tag)&&!segment.refs.includes(binding.assetId))
+            errors.push(`${prefix}的 ${binding.tag} 尚未绑定，请勾选对应图片或删除该引用。`);
+        }
+      }catch(error){errors.push(`${prefix}：${error.message}`);}
+    }
   }
   for (let a = 0; a < segments.length; a++) for (let b = a + 1; b < segments.length; b++)
     if (segments[a].start < segments[b].end && segments[b].start < segments[a].end)
@@ -47,7 +58,9 @@ export function intervalPlan(segments, context, output = 'full') {
   const parts = []; let cursor = 0;
   for (const segment of ordered) {
     if (output === 'full' && cursor < segment.start) parts.push({start:cursor,end:segment.start,kind:context.sourceId?'preserve':'global',instruction:context.globalPrompt});
-    parts.push({...segment,kind:'edit',start_frame:Math.round(segment.start*FPS),end_frame:Math.round(segment.end*FPS)});
+    const reference=context.referenceManifest?normalizeUserReferences(segment.instruction,context.referenceManifest):null;
+    parts.push({...segment,kind:'edit',start_frame:Math.round(segment.start*FPS),end_frame:Math.round(segment.end*FPS),
+      ...(reference?{compiled_instruction:reference.text,reference_bindings:reference.bindings}:{})});
     cursor = segment.end;
   }
   if (output === 'full' && cursor < context.duration) parts.push({start:cursor,end:context.duration,kind:context.sourceId?'preserve':'global',instruction:context.globalPrompt});
@@ -105,12 +118,40 @@ export class IntervalEditor {
     this.dialog = document.createElement('dialog');this.dialog.className = 'interval-plan-dialog';
     this.dialog.setAttribute('aria-label','分段执行方案');
     document.body.append(this.dialog);
+    const instruction=this.$('[data-ie-instruction]');
+    instruction.id=`ie-${options.scope}-instruction`;instruction.setAttribute('aria-label','本段要求');
+    instruction.placeholder='描述本段克隆、替换和保留的内容，输入 @ 调用素材';
+    this.$('.ie-prompt-label').firstChild.textContent='本段要求 · 输入 @ 调用素材';
+    this.referenceMenu=enhanceReferenceInput(instruction,()=>this.references());
     this.bind();
     this.sync();
   }
   $ = selector => this.host.querySelector(selector);
   all = selector => [...this.host.querySelectorAll(selector)];
   current() { return this.segments.find(segment => segment.id === this.selected); }
+  references() {
+    const items=this.options.getReferences?.() || [
+      ...(this.context.sourceId?[{id:`interval-source:${this.context.sourceKey}`,video:true,file:{name:this.context.sourceName},previewUrl:this.context.sourceUrl}]:[]),
+      ...this.context.materials.map(item=>({...item,file:{name:item.name}})),
+    ];
+    return referenceEntries(items);
+  }
+  referenceContext() {return {...this.context,referenceManifest:assetManifest('references',this.references())};}
+  displayReferences(text) {
+    const entries=new Map(this.references().map(item=>[item.tag,referenceName(item)]));
+    return text.replace(/<(Picture|Video|Audio)\s+(\d+)>/g,(_,kind,number)=>entries.get(`<${kind} ${number}>`) || `<${kind} ${number}>`);
+  }
+  refreshReferenceAssets(sourceChanged) {
+    const entries=this.references(),previous=this.previousReferences || [];
+    const signature=rows=>JSON.stringify(rows.map(item=>[item.id,item.tag,item.file.name]));
+    let edited=false;
+    if(previous.length&&signature(previous)!==signature(entries)){
+      for(const segment of this.segments){const text=remapReferences(segment.instruction,previous,entries);edited ||= text!==segment.instruction;segment.instruction=text;}
+      this.referenceMenu?.close();this.referenceMenu?.closePreview?.();
+    }
+    this.previousReferences=entries;
+    if(edited&&!sourceChanged)this.persist();
+  }
   setPanel(panel,persist=false) {
     this.activePanel=panel==='tasks'?'tasks':'assets';
     this.assetsDock.hidden=this.activePanel!=='assets';this.tasksDock.hidden=this.activePanel!=='tasks';
@@ -143,7 +184,8 @@ export class IntervalEditor {
   operation(value) { return value === '自定义' ? '自定义创作' : `${this.context.sourceId?'替换':'设定'}${value}`; }
   storageKey() { return `minimax.intervals.v1.${this.options.scope}.${this.context.sourceKey || 'new'}`; }
   persist() {
-    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output})); }
+    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,
+      references:(this.previousReferences || []).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))})); }
     catch { this.status('浏览器未能保存草稿，请暂时保留当前页面。'); }
   }
   restore() {
@@ -152,6 +194,7 @@ export class IntervalEditor {
       if (!saved || saved.version!==1 || !Array.isArray(saved.segments) || !saved.segments.every(s=>typeof s.id==='string'&&typeof s.name==='string'&&typeof s.target==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))) return false;
       this.segments = saved.segments;this.selected = saved.selected;this.enabled = this.modePreference ? this.modePreference==='advanced' : saved.enabled === true;this.output = saved.output==='selected'?'selected':'full';
       if (!this.current()) this.selected = this.segments[0]?.id || null;
+      this.previousReferences=Array.isArray(saved.references)&&saved.references.every(item=>typeof item.id==='string'&&typeof item.tag==='string'&&typeof item.file?.name==='string')?saved.references:[];
       return true;
     } catch { return false; }
   }
@@ -161,8 +204,10 @@ export class IntervalEditor {
     this.context = {...this.context,...next};
     if (changed) {
       this.segments = [];this.selected = null;this.output = 'full';
+      this.previousReferences=[];
       this.hasSaved = this.restore();
     }
+    this.refreshReferenceAssets(changed);
     if (window.MinimaxSegmentDemo && this.context.duration >= 6 && this.context.materials.length >= 2 && !this.demoSeeded) {
       this.demoSeeded = true;
       if (!this.hasSaved) {this.example();this.enabled = this.modePreference!=='simple';}
@@ -191,6 +236,7 @@ export class IntervalEditor {
   }
   status(text) { this.$('[data-ie-status]').textContent = text; }
   select(value) {
+    this.referenceMenu.close();this.referenceMenu.closePreview?.();
     this.selected = value;this.render();this.options.onSelect?.(this.current());this.persist();
   }
   findSpace(length) {
@@ -254,7 +300,8 @@ export class IntervalEditor {
     if (track) this.timeline();
     if (fields) { this.form();this.$('[data-ie-output]').value=this.output; }
     this.highlightAssets();
-    const errors = intervalErrors(this.segments,this.context,this.output);
+    this.all('[data-ie-reference]').forEach(el=>el.checked=!!this.current()?.refs.includes(el.value));
+    const errors = intervalErrors(this.segments,this.referenceContext(),this.output);
     this.$('[data-ie-errors]').hidden = !errors.length;this.$('[data-ie-errors]').textContent = errors.join(' ');
     this.$('[data-ie-plan]').disabled = !!errors.length;
     this.options.onUpdate?.(this);
@@ -262,16 +309,16 @@ export class IntervalEditor {
   syncButton(button) {
     if (!button || !this.enabled) return;
     button.textContent = '预览分段生成方案';
-    button.disabled = !!intervalErrors(this.segments,this.context,this.output).length;
+    button.disabled = !!intervalErrors(this.segments,this.referenceContext(),this.output).length;
     button.title = '确认每段要求与输出范围';
   }
   preview() {
-    const errors = intervalErrors(this.segments,this.context,this.output);
+    const errors = intervalErrors(this.segments,this.referenceContext(),this.output);
     if (errors.length) {this.status(errors[0]);return;}
-    const context = structuredClone(this.context), snapshot = intervalPlan(this.segments,context,this.output);
+    const context = structuredClone(this.referenceContext()), snapshot = intervalPlan(this.segments,context,this.output);
     this.lastPlan = snapshot;
     const references = refs => refs.map(ref=>{const index=context.materials.findIndex(item=>item.id===ref);return index<0?'素材缺失':`图片 ${index+1}`;}).join('、');
-    this.dialog.innerHTML = `<div class="ie-dialog-head"><div><h2>分段执行方案</h2><p>${snapshot.parts.filter(p=>p.kind==='edit').length} 个区间 · 输出 ${time(snapshot.duration)} 秒 · ${context.sourceId?'保留原片连续原声':'默认静音'}</p></div><button type="button" data-ie-close aria-label="关闭方案">×</button></div><ol>${snapshot.parts.map(p=>`<li><strong>${time(p.start)}–${time(p.end)} 秒</strong><div>${p.kind==='edit'?`<b>${escape(p.name)} 段 · ${this.operation(p.operation)}</b><span>${escape(p.target)} · ${escape(references(p.refs)||'文字描述')}</span><p>${escape(p.instruction)}</p>`:p.kind==='preserve'?'<b>保留原片</b><span>画面与原声音轨沿用源片</span>':`<b>全局创作</b><span>${escape(p.instruction)}</span>`}</div></li>`).join('')}</ol><div class="ie-dialog-foot"><span>界面演示阶段，尚未提交 AI 生成。</span><button type="button" data-ie-close>返回编辑</button></div>`;
+    this.dialog.innerHTML = `<div class="ie-dialog-head"><div><h2>分段执行方案</h2><p>${snapshot.parts.filter(p=>p.kind==='edit').length} 个区间 · 输出 ${time(snapshot.duration)} 秒 · ${context.sourceId?'保留原片连续原声':'默认静音'}</p></div><button type="button" data-ie-close aria-label="关闭方案">×</button></div><ol>${snapshot.parts.map(p=>`<li><strong>${time(p.start)}–${time(p.end)} 秒</strong><div>${p.kind==='edit'?`<b>${escape(p.name)} 段 · ${this.operation(p.operation)}</b><span>${escape(p.target)} · ${escape(references(p.refs)||'文字描述')}</span><p>${escape(this.displayReferences(p.instruction))}</p>`:p.kind==='preserve'?'<b>保留原片</b><span>画面与原声音轨沿用源片</span>':`<b>全局创作</b><span>${escape(p.instruction)}</span>`}</div></li>`).join('')}</ol><div class="ie-dialog-foot"><span>界面演示阶段，尚未提交 AI 生成。</span><button type="button" data-ie-close>返回编辑</button></div>`;
     this.dialog.querySelectorAll('[data-ie-close]').forEach(button=>button.onclick=()=>this.dialog.close());
     if (!this.dialog.open) this.dialog.showModal();
   }
@@ -300,7 +347,15 @@ export class IntervalEditor {
       const el = event.target,s=this.current();if(!s)return;
       let changed=false;
       for(const key of ['start','end','target','instruction'])if(el.hasAttribute(`data-ie-${key}`)){s[key]=['start','end'].includes(key)?el.value===''?NaN:snap(el.value):el.value;changed=true;}
-      if(changed){this.render(false);this.persist();this.options.onRange?.(s);}
+      if(changed){
+        if(el.hasAttribute('data-ie-instruction')){
+          for(const match of s.instruction.matchAll(/<Picture\s+(\d+)>/gi)){
+            const item=this.references().find(item=>item.tag===`<Picture ${Number(match[1])}>`);
+            if(item&&!s.refs.includes(item.id))s.refs.push(item.id);
+          }
+        }
+        this.render(false);this.persist();this.options.onRange?.(s);
+      }
     });
     this.host.addEventListener('change',event=>{
       const el=event.target,s=this.current();

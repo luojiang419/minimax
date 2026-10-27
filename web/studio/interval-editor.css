@@ -179,6 +179,7 @@
  .ie-side-tabbar{padding:3px}
  .ie-side-tabbar button{padding:4px 8px;min-height:0}
  .ie-side-tabs>.ie-assets-dock,.ie-side-tabs>.ie-tasks-dock{padding:6px}
+ .ie-side-tabs .ie-assets-dock>#assetsPanel>.panelhead{padding-bottom:0;min-height:24px}
  .pagehead:has([data-ie-mode=segments][aria-pressed=true]) p{display:none}
  .ie-side-tabs .clone-mixed-hint{display:none}
  .ie-side-tabs .clone-mixed-grid{grid-auto-rows:90px;min-height:100px}
@@ -190,3 +191,12 @@
  .intervals-active>.interval-editor{order:2}
  .ie-side-tabs .ie-assets-dock{height:auto;min-height:0;padding:8px}
 }
+
+/* 本段要求沿用工作台的 @ 引用卡片和键盘选择，菜单可浮到预览区上方。 */
+.interval-editor{position:relative;overflow:visible;z-index:3}
+.ie-prompt-label>.reference-input-wrap{display:flex;flex-direction:column;flex:1;min-height:60px;min-width:0}
+.ie-prompt-label>.reference-input-wrap>.reference-editor,#minimax-plan .ie-prompt-label>.reference-input-wrap>.reference-editor{flex:1;height:0;min-height:60px;max-height:none;padding:8px;font-size:12px;line-height:1.7;background:var(--ie-field);color:var(--ie-text);border-color:var(--ie-line)}
+.ie-prompt-label .reference-input-wrap>.mention-menu,#minimax-plan .ie-prompt-label .reference-input-wrap>.mention-menu{left:0;right:0;bottom:calc(100% + 4px);top:auto;z-index:100;max-height:min(240px,38dvh);overflow:auto;background:var(--ie-bg);border-color:var(--ie-line)}
+.ie-prompt-label .reference-input-wrap>.mention-menu.open,#minimax-plan .ie-prompt-label .reference-input-wrap>.mention-menu.open{display:grid;gap:3px}
+.ie-prompt-label .mention-menu>button,#minimax-plan .ie-prompt-label .mention-menu>button{justify-content:flex-start;min-height:44px;font-size:12px}
+@media(max-width:700px){.ie-prompt-label>.reference-input-wrap>.reference-editor,#minimax-plan .ie-prompt-label>.reference-input-wrap>.reference-editor{min-height:90px;font-size:16px}}

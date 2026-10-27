@@ -21,7 +21,7 @@ class H3ReleaseContractTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + (
+        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + (
                 'scripts/installer/workbench-upgrade.iss', 'scripts/installer/h3-bootstrap-files.iss',
                 'desktop-workbench/src-tauri/tauri.conf.json'):
             target = self.root / relative
@@ -36,6 +36,37 @@ class H3ReleaseContractTests(unittest.TestCase):
         result = release.validate_source(self.root)
         self.assertTrue(result['complete_snapshot'])
         self.assertEqual(set(result['bootstrap_sha256']), set(release.BOOTSTRAP_FILES))
+
+    def test_shot_manifest_must_be_complete_and_generated_client_must_match(self):
+        path=self.root/'scripts/shot-dependencies.json'
+        original=path.read_bytes();value=json.loads(original)
+        del value['assets']['wasm'];path.write_text(json.dumps(value),encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'完整模型'):
+            release.validate_source(self.root)
+        path.write_bytes(original)
+        client=self.root/'desktop-workbench/src/shot-model-manifest.js'
+        client.write_text('old release only contains one model',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'客户端清单'):
+            release.validate_source(self.root)
+
+    def test_shot_bootstrap_cannot_be_omitted_or_changed_after_build(self):
+        receipt,installer=self.receipt()
+        manifest=self.root/'scripts/shot-dependencies.json'
+        manifest.write_text(manifest.read_text(encoding='utf-8')+'\n',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'构建后'):
+            release.check_receipt(self.root,receipt,installer)
+        shutil.copy2(ROOT/'scripts/shot-dependencies.json',manifest)
+        path=self.root/'scripts/installer/h3-bootstrap-files.iss'
+        path.write_text('\n'.join(line for line in path.read_text(encoding='utf-8').splitlines() if 'shot-dependencies.json' not in line),encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'升级包遗漏'):
+            release.validate_source(self.root)
+
+    def test_shot_large_runtime_cannot_enter_lightweight_web_resources(self):
+        path=self.root/'web/clone-center/vendor/ort'
+        path.mkdir(parents=True)
+        (path/'runtime.wasm').write_bytes(b'not allowed in light upgrade')
+        with self.assertRaisesRegex(ValueError,'不得夹带'):
+            release.validate_source(self.root)
 
     def test_delta_snapshot_is_rejected(self):
         del self.manifest['nodes']['files']['custom_nodes/H3-Optimizations/h3_optimizations/aimdo_limiter.py']
@@ -224,6 +255,7 @@ class H3ReleaseContractTests(unittest.TestCase):
         script = script[script.index('if (-not $OutputPath) { $OutputPath = Join-Path $Root'):]
         self.assertLess(script.index('--receipt'), script.index('publish_h3_dependencies.ps1'))
         self.assertLess(script.index('publish_h3_dependencies.ps1'), script.index('& modelscope upload'))
+        self.assertLess(script.index('-Feature shot'),script.index('& modelscope upload'))
         self.assertLess(script.index('Invoke-WebRequest'), script.index('& modelscope upload $RepoId $ManifestPath'))
         self.assertIn('$PublicSize -ne $ActualSize -or $PublicHash -ne $ActualHash', script)
         build = (ROOT / 'scripts/installer/build_workbench.ps1').read_text(encoding='utf-8')

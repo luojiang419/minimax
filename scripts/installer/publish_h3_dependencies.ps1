@@ -2,13 +2,22 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+if ($Feature -eq 'shot') {
+    if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw '镜头依赖通道固定为 jiangjiang419/minimaxh3' }
+    $ShotManifest=Get-Content (Join-Path $Root 'scripts/shot-dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $BundlePath) { $BundlePath=Join-Path $Root "release/shot-deps/$($ShotManifest.version)" }
+    if (-not $VerificationPath) { $VerificationPath=Join-Path $Root '.tmp/shot-dependencies-verified.json' }
+    & $Python (Join-Path $Root 'scripts/shot_dependencies.py') --publish --bundle $BundlePath --output $VerificationPath
+    if ($LASTEXITCODE -ne 0) { throw '镜头依赖发布或公开完整下载校验失败，禁止发布应用更新' }
+    return
+}
 if ($Feature -eq 'linux') {
     if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw 'Linux通道当前固定为jiangjiang419/minimaxh3' }
     $LinuxManifest=Get-Content (Join-Path $Root 'scripts/h3-linux-dependencies.json') -Raw | ConvertFrom-Json

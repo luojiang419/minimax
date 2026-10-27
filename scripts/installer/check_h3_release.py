@@ -23,6 +23,8 @@ BACKGROUND_FILES = (
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
 H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py')
+SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
+SHOT_CLIENT_FILES=('desktop-workbench/src/shot-model.js','desktop-workbench/src/shot-model-manifest.js','desktop-workbench/src/shot-model-worker.js')
 EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
                         'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
@@ -47,7 +49,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES + SHOT_FILES
 NODE_REQUIRED = {
     "custom_nodes/ComfyUI-KJNodes/__init__.py",
     "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
@@ -166,6 +168,17 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             raise ValueError(f"暂存目录的自动补齐文件缺失或过期：{name}；请重新暂存当前版本")
     from app.h3_models import load_manifest as load_h3_models
     load_h3_models(root)
+    from scripts.shot_dependencies import load_manifest as load_shot_manifest,client_manifest
+    shot=load_shot_manifest(root)
+    for name in SHOT_CLIENT_FILES:
+        if not (root/name).is_file():raise ValueError('缺少镜头自动补齐客户端：'+name)
+    if (root/SHOT_CLIENT_FILES[1]).read_bytes()!=client_manifest(shot):
+        raise ValueError('镜头客户端清单与完整依赖清单不一致，请重新同步')
+    if "from './shot-model-manifest.js'" not in (root/SHOT_CLIENT_FILES[0]).read_text(encoding='utf-8'):
+        raise ValueError('镜头客户端没有使用完整魔塔依赖清单')
+    for folder in ('desktop-workbench/src/clone-center/vendor','web/clone-center/vendor'):
+        if (root/folder).exists() and any(path.suffix.lower() in {'.onnx','.wasm'} for path in (root/folder).rglob('*') if path.is_file()):
+            raise ValueError('轻量升级资源不得夹带镜头模型或 WASM 大文件，请使用魔塔自动补齐')
     if not _has_call(root / "app/server.py", "main", "jobs._comfy.request_dependency_prepare"):
         raise ValueError("Web 启动入口未保留自动补齐检查")
     if not _has_call(root / "app/comfy_client.py", "ensure_running", "self._prepare_dependencies"):
@@ -186,7 +199,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2]:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2] + SHOT_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -198,6 +211,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
                                          for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss')},
             'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
+            'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},
             "bootstrap_sha256": sources, "complete_snapshot": True}
 
 
@@ -385,6 +399,8 @@ def main() -> None:
     elif args.verify_remote:
         result['remote'] = verify_background(root) if args.feature == 'qwen-background' else verify_remote(manifest)
         if not args.feature:
+            from scripts.shot_dependencies import load_manifest as load_shot_manifest,verify_remote as verify_shot_remote
+            result['shot_remote']=verify_shot_remote(load_shot_manifest(root))
             result["image_remote"] = verify_remote(json.loads((root / "scripts/qwen21-dependencies.json").read_text(encoding="utf-8")))
             result['background_remote'] = verify_background(root)
             result['vosr2_remote'] = verify_vosr(root)

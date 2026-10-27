@@ -5,9 +5,12 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0,str(ROOT))
 FILES = (
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
@@ -17,7 +20,7 @@ FILES = (
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css',
     'interval-editor.js', 'interval-editor.css',
-    'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'interval-timeline.js',
+    'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
 )
 
@@ -31,6 +34,8 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     data[source / 'clone-center/references.css'] = (source / 'references.css').read_bytes()
     for name in ('references.js', 'references.css'):
         data[source / 'image-studio' / name] = (source / name).read_bytes()
+    from scripts.shot_dependencies import load_manifest,client_manifest
+    data[source/'shot-model-manifest.js']=client_manifest(load_manifest(root))
     data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
     return data
 
@@ -38,15 +43,17 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
 def outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     web = root / 'web'
-    data = {web / 'studio' / name: (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
+    from scripts.shot_dependencies import load_manifest,client_manifest
+    generated=client_manifest(load_manifest(root))
+    data = {web / 'studio' / name: generated if name=='shot-model-manifest.js' else (source / name).read_text(encoding='utf-8').encode('utf-8') for name in FILES}
     # 所有创作页以桌面源码为准，防止构建时旧 Web 副本反向覆盖新功能。
     for folder in ('clone-center', 'image-studio'):
         for path in sorted((source / folder).rglob('*')):
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
     for name in ('generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
-                 'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'interval-timeline.js', 'media-upload.js'):
-        data[web / name] = (source / name).read_bytes()
+                 'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
+        data[web / name] = generated if name=='shot-model-manifest.js' else (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()
         data[web / name / 'media-upload.js'] = (source / 'media-upload.js').read_text(encoding='utf-8').encode('utf-8')

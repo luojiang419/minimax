@@ -25,6 +25,8 @@ REQUIRED={'app/server.py','app/comfy_client.py','app/h3_dependencies.py','app/h3
           'scripts/h3-linux-dependencies.json','web/index.html','web/server-updates.js','linux-version.json',
           'app/image_prompt_optimizer.py','third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt',
           'third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt'}
+REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py','web/shot-model.js','web/shot-model-worker.js',
+                 'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 
 
 def validate_dependencies(manifest):
@@ -44,13 +46,17 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
     version(release_version)
     if output.exists():raise FileExistsError('禁止复用Linux发布暂存目录：'+str(output))
     dependency=validate_dependencies(json.loads((root/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8')))
+    from scripts.shot_dependencies import load_manifest as load_shot_manifest,client_manifest
+    shot=load_shot_manifest(root)
+    if (root/'web/shot-model-manifest.js').read_bytes()!=client_manifest(shot):
+        raise ValueError('Linux镜头客户端清单与依赖不一致，请先同步')
     tracked=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard'],cwd=root,text=True).splitlines()
     files={}
     for name in tracked:
         if not name.startswith(('app/','web/','comfy_extensions/','third_party/','tools/image_background/','scripts/')):continue
         if name.startswith('scripts/') and not (name.endswith('.json') or name in {
             'scripts/clone_model_download.py','scripts/validate_h3_dependencies.py','scripts/installer/check_h3_release.py',
-            'scripts/build_h3_dependencies.py','scripts/build_linux_dependencies.py'}):continue
+            'scripts/build_h3_dependencies.py','scripts/build_linux_dependencies.py','scripts/shot_dependencies.py'}):continue
         if not managed_path(name):continue
         path=root/name
         if path.is_symlink() or not path.is_file():continue

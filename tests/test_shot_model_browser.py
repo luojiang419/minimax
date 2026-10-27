@@ -30,8 +30,8 @@ def test_real_model_both_pages_cache_repair_and_timing(tmp_path):
                 def serve_asset(route):
                     name='transnetv2.onnx' if 'transnetv2.onnx' in route.request.url else 'ort-wasm-simd-threaded.wasm'
                     downloads.append(name);route.fulfill(path=weights/name,content_type='application/octet-stream',headers={'Access-Control-Allow-Origin':'*'})
-                page.route('https://huggingface.co/**/transnetv2.onnx',serve_asset)
-                page.route('https://cdn.jsdelivr.net/**/ort-wasm-simd-threaded.wasm',serve_asset)
+                page.route('https://modelscope.cn/**/transnetv2.onnx',serve_asset)
+                page.route('https://modelscope.cn/**/ort-wasm-simd-threaded.wasm',serve_asset)
                 page.goto(f'http://127.0.0.1:{server.server_port}/'+('?page=clone' if scope=='clone' else ''))
                 view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
                 expect(view.locator('[data-ie-detect-shots]')).to_be_visible()

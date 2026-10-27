@@ -39,7 +39,7 @@ def test_reference_assets_through_production_routes():
     for path in ('/assets/studio/shot-detection.js','/assets/studio/shot-model.js','/assets/studio/shot-model-worker.js','/assets/studio/interval-timeline.js','/clone-center/vendor/mediabunny.js','/assets/clone-center/vendor/mediabunny.js','/clone-center/vendor/ort/ort.wasm.min.mjs','/assets/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'):
         response=client.get(path)
         assert response.status_code==200,path
-    for filename in ('interval-editor.js','interval-editor.css','references.js','interval-plan.js','interval-submission.js','shot-detection.js','shot-model.js','shot-model-worker.js','interval-timeline.js','submission-queue.js','media-upload.js'):
+    for filename in ('interval-editor.js','interval-editor.css','references.js','interval-plan.js','interval-submission.js','shot-detection.js','shot-model.js','shot-model-worker.js','shot-model-manifest.js','interval-timeline.js','submission-queue.js','media-upload.js'):
         response=client.get(f'/{filename}')
         assert response.status_code==200,filename
         expected=ROOT/'desktop-workbench/src'/filename

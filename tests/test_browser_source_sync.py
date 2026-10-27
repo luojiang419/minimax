@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_path):
     shutil.copytree(ROOT/'desktop-workbench/src', tmp_path/'desktop-workbench/src')
     shutil.copy2(ROOT/'desktop-workbench/package.json', tmp_path/'desktop-workbench/package.json')
+    (tmp_path/'scripts').mkdir()
+    shutil.copy2(ROOT/'scripts/shot-dependencies.json',tmp_path/'scripts/shot-dependencies.json')
     source = tmp_path/'desktop-workbench/src'
     canonical = (source/'submission-queue.js').read_bytes()
     (tmp_path/'web').mkdir()

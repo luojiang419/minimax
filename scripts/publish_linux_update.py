@@ -67,7 +67,7 @@ def publish(output: Path,dependency_verification: Path | None=None):
     if json.loads((output/'linux-build-receipt.json').read_text(encoding='utf-8'))!=build_receipt:raise ValueError('Linux构建凭据与包内快照不一致')
     with zipfile.ZipFile(target) as archive:
         for name in ['scripts/h3-dependencies.json','scripts/h3-linux-dependencies.json','app/linux_dependencies.py','app/h3_dependencies.py',
-                     'app/server.py','app/comfy_client.py','app/linux_updates.py']:
+                     'app/server.py','app/comfy_client.py','app/linux_updates.py','scripts/shot-dependencies.json','web/shot-model-manifest.js','web/studio/shot-model-manifest.js']:
             if archive.read(name)!=(ROOT/name).read_bytes():raise ValueError('构建后启动文件或依赖清单已改变：'+name)
     dependency_manifest=json.loads((ROOT/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8'))
     if dependency_verification:
@@ -80,6 +80,9 @@ def publish(output: Path,dependency_verification: Path | None=None):
             if not any(row.get('verified') and row['url']==spec['urls'][0] and row['sha256']==spec['sha256'] and row['size']==spec['size'] for row in receipt):
                 raise ValueError('依赖公开校验凭据与本次清单不一致')
     else:dependencies(ROOT/'release/h3-deps'/dependency_manifest['version'],output/'dependency-verification.json')
+    from scripts.shot_dependencies import load_manifest as load_shot_manifest,verify_remote as verify_shot_remote
+    shot_verification=verify_shot_remote(load_shot_manifest(ROOT))
+    (output/'shot-dependencies-verification.json').write_text(json.dumps(shot_verification,indent=2)+'\n',encoding='utf-8')
     known={item['Path']:item for item in remote_files(REPO)}
     results=[upload(target,f"updates/linux/releases/{manifest['version']}/{target.name}",known)]
     results.append(upload(output/'latest.json','updates/linux/latest.json',known,immutable=False))

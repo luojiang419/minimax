@@ -1,10 +1,6 @@
 // 可选模型/推理运行时只下载到浏览器缓存，不进入工作台升级包。
-export const SHOT_ASSETS={
-  model:{name:'TransNet V2',size:31250929,sha256:'c4d54a682bace32f25136ef83ca2c9d403e8f8193775efeb995172a0d95a8e0c',
-    urls:['https://huggingface.co/elya5/transnetv2/resolve/e1cfcb717af91e41ffb84b5fd851505682c576ee/transnetv2.onnx','https://hf-mirror.com/elya5/transnetv2/resolve/e1cfcb717af91e41ffb84b5fd851505682c576ee/transnetv2.onnx']},
-  wasm:{name:'ONNX Runtime 1.22',size:11210254,sha256:'71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4',
-    urls:['https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm','https://unpkg.com/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm']},
-};
+import {SHOT_ASSETS} from './shot-model-manifest.js';
+export {SHOT_ASSETS} from './shot-model-manifest.js';
 const abortError=()=>new DOMException('已取消精准探测','AbortError');
 export async function verifyShotAsset(buffer,spec){
   if(buffer.byteLength!==spec.size)throw new Error(`${spec.name} 文件大小不符`);

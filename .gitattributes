@@ -17,6 +17,9 @@ web/clone-center/vendor/** text eol=lf
 desktop-workbench/src/task-time.js text eol=lf
 desktop-workbench/src/clone-center/browser-clip.js text eol=lf
 desktop-workbench/src/clone-center/vendor/** text eol=lf
+# ONNX Runtime 上游胶水保持原始字节，含其发布文件中的空白行。
+desktop-workbench/src/clone-center/vendor/ort/*.mjs -whitespace
+web/clone-center/vendor/ort/*.mjs -whitespace
 web/clone-center/submission-queue.js text eol=lf
 web/clone-center/cloud-error-zh.js text eol=lf
 web/image-studio/submission-queue.js text eol=lf

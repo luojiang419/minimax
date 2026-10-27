@@ -49,6 +49,8 @@ def execution_plan(segments, duration):
                 continue
             edits.append({'segment_id':segment['id'],'segment_name':str(segment.get('name','')),
                          'window_index':window['index'],'start_frame':a,'end_frame':b,'start':a/FPS,'end':b/FPS,
+                         'source_start':max(start,window['start']),'source_end':min(end,window['end']),
+                         'alignment_start_ms':(a/FPS-max(start,window['start']))*1000,'alignment_end_ms':(b/FPS-min(end,window['end']))*1000,
                          'local_start':(a-window['start_frame'])/FPS,'local_end':(b-window['start_frame'])/FPS,
                          'trim_start_frame':a-window['start_frame'],'trim_frames':b-a})
     edits.sort(key=lambda row:row['start_frame'])

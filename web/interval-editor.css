@@ -226,6 +226,10 @@
 @media(max-width:700px){.ie-prompt-label>.reference-input-wrap>.reference-editor,#minimax-plan .ie-prompt-label>.reference-input-wrap>.reference-editor{min-height:90px;font-size:16px}}
 .ie-limit-marker{position:absolute;inset-block:0;width:1px;border-left:1px dashed var(--ie-muted);opacity:.7;pointer-events:none;z-index:1}
 .ie-toolbar{flex-wrap:wrap}
+.interval-editor .ie-toolbar [data-ie-shot-mode]{width:auto;max-width:142px;padding:4px;font-size:10px}
+.ie-source-clock .ie-fields input[type=number]{font-size:10px;font-variant-numeric:tabular-nums;padding-inline:3px;appearance:textfield;-moz-appearance:textfield}
+.ie-source-clock .ie-fields input[type=number]::-webkit-inner-spin-button,.ie-source-clock .ie-fields input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+.ie-time-mapping{font-size:11px;overflow-wrap:anywhere;color:var(--ie-amber,#e8bd72)}
 .ie-toolbar .ie-shot-progress{margin-left:0;font-size:11px;color:var(--ie-green);white-space:nowrap}
 .ie-detail-head{flex-wrap:wrap;gap:4px}
 .ie-edit-toggle{display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap;font-size:11px;color:var(--ie-green)}

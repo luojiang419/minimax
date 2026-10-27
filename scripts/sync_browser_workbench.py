@@ -17,7 +17,7 @@ FILES = (
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css',
     'interval-editor.js', 'interval-editor.css',
-    'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'interval-timeline.js',
+    'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'interval-timeline.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
 )
 
@@ -45,7 +45,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
     for name in ('generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
-                 'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'interval-timeline.js', 'media-upload.js'):
+                 'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'interval-timeline.js', 'media-upload.js'):
         data[web / name] = (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()

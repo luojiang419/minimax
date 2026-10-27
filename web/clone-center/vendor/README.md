@@ -6,3 +6,6 @@ mediabunny 1.61.6（MPL-2.0），完整原始源码：https://registry.npmjs.org
 依赖随工作台静态文件发布，运行时不访问 CDN，不需要安装本地 Python 或 ffmpeg。
 
 同一模块也导出 VideoSampleSink 与 UrlSource，供自动探测镜头按时间顺序解码源视频。镜头检测不上传本地文件，不需要启动生成服务。
+
+精准镜头检测：ONNX Runtime Web 1.22.0（MIT，`ort/LICENSE`）的 JS 胶水随页面发布，WASM 11,210,254 字节及 TransNet V2 ONNX 31,250,929 字节按需下载、SHA-256 校验并存于浏览器 IndexedDB；不随升级包携带模型或 WASM 大文件。
+模型固定来源 `elya5/transnetv2@e1cfcb717af91e41ffb84b5fd851505682c576ee`，SHA-256 `c4d54a682bace32f25136ef83ca2c9d403e8f8193775efeb995172a0d95a8e0c`；原作 https://github.com/soCzech/TransNetV2 ，MIT 见 `TRANSNET-LICENSE`。模型输入 float32 RGB `[1,100,27,48,3]`，像素值 0–255；重叠 25 帧上下文、每次保留中间 50 帧。精确文件来源、大小与哈希在共享 `shot-model.js`，运行时不上传用户视频。

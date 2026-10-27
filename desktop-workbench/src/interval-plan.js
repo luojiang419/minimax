@@ -17,6 +17,8 @@ export function intervalExecutionPlan(segments,duration) {
       if(end<=start)continue;
       edits.push({segment_id:segment.id,segment_name:segment.name,window_index:window.index,
         start_frame:start,end_frame:end,start:start/fps,end:end/fps,
+        source_start:Math.max(segment.start,window.start),source_end:Math.min(segment.end,window.end),
+        alignment_start_ms:(start/fps-Math.max(segment.start,window.start))*1000,alignment_end_ms:(end/fps-Math.min(segment.end,window.end))*1000,
         local_start:(start-window.start_frame)/fps,local_end:(end-window.start_frame)/fps,
         trim_start_frame:start-window.start_frame,trim_frames:end-start});
     }

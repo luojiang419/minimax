@@ -2,7 +2,7 @@
 import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,normalizeUserReferences,remapReferences} from './references.js';
 import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
-import {detectVideoShots,shotIntervals} from './shot-detection.js';
+import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
 import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
@@ -36,8 +36,8 @@ export function intervalErrors(segments, context, output = 'full') {
     const prefix = `${segment.name} 段`;
     if (![segment.start,segment.end].every(Number.isFinite) || segment.start < 0 || segment.end > context.duration + 1e-6 || segment.end <= segment.start)
       errors.push(`${prefix}超出时间轴范围，请输入有效的起止时间。`);
-    else if (segment.end - segment.start < 1/FPS - 1e-6)
-      errors.push(`${prefix}至少需要 1 帧；执行时自动补足 H3 上下文并按 15 秒限位拆分。`);
+    else if (segment.edit_enabled!==false&&segment.end - segment.start < 1/FPS - 1e-6)
+      errors.push(`${prefix}短于当前 H3 的 1/24 秒生成帧，请扩大编辑范围或保留原片；源镜头边界仍保留。`);
     if(segment.edit_enabled===false)continue;
     if (!segment.target.trim() || !segment.instruction.trim()) errors.push(`${prefix}请填写作用对象与要求。`);
     if (segment.refs.some(ref => !materials.has(ref))) errors.push(`${prefix}引用的图片已移除，请重新绑定。`);
@@ -105,9 +105,15 @@ export class IntervalEditor {
     this.detectButton=document.createElement('button');this.detectButton.type='button';this.detectButton.dataset.ieDetectShots='';
     this.detectButton.onclick=()=>this.shotRun?this.cancelShotDetection():this.detectShots();
     this.$('[data-ie-play]').after(this.detectButton);
+    this.shotMode=document.createElement('select');this.shotMode.dataset.ieShotMode='';this.shotMode.setAttribute('aria-label','镜头检测方式');
+    this.shotMode.innerHTML='<option value="fast">快速</option><option value="precise">精准 · TransNet V2</option>';
+    this.shotMode.title='两档均按原片逐帧读取；精准档首次下载约 41 MiB 依赖并本机缓存，推理较慢，不上传视频';
+    try{this.shotMode.value=localStorage.getItem('minimax.shot-mode.v1')==='precise'?'precise':'fast';}catch{}
+    this.shotMode.onchange=()=>{try{localStorage.setItem('minimax.shot-mode.v1',this.shotMode.value);}catch{}};
+    this.detectButton.after(this.shotMode);
     this.shotProgress=document.createElement('span');this.shotProgress.className='ie-shot-progress';this.shotProgress.setAttribute('aria-live','polite');
     this.undoShotsButton=document.createElement('button');this.undoShotsButton.type='button';this.undoShotsButton.dataset.ieUndoShots='';this.undoShotsButton.textContent='撤销自动分段';this.undoShotsButton.onclick=()=>this.undoShotDetection();
-    this.detectButton.after(this.shotProgress,this.undoShotsButton);
+    this.shotMode.after(this.shotProgress,this.undoShotsButton);
     this.timelineScroll=document.createElement('div');this.timelineScroll.className='ie-timeline-scroll';this.timelineScroll.tabIndex=0;this.timelineScroll.setAttribute('aria-label','可缩放时间轴');
     this.timelineCanvas=document.createElement('div');this.timelineCanvas.className='ie-timeline-canvas';
     this.$('.ie-ticks').before(this.timelineScroll);this.timelineScroll.append(this.timelineCanvas);
@@ -272,7 +278,7 @@ export class IntervalEditor {
   operation(value) { return value === '自定义' ? '自定义创作' : `${this.context.sourceId?'替换':'设定'}${value}`; }
   storageKey() { return `minimax.intervals.v1.${this.options.scope}.${this.context.sourceKey || 'new'}`; }
   persist() {
-    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,shotUndo:this.shotUndo,timelineView:this.viewState,
+    try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,shotUndo:this.shotUndo,timelineView:this.viewState,sourceClock:this.sourceClock,
       references:(this.previousReferences || []).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))})); }
     catch { this.status('浏览器未能保存草稿，请暂时保留当前页面。'); }
   }
@@ -281,6 +287,7 @@ export class IntervalEditor {
       const saved = JSON.parse(localStorage.getItem(this.storageKey()) || 'null');
       if (!saved || saved.version!==1 || !Array.isArray(saved.segments) || !saved.segments.every(s=>typeof s.id==='string'&&typeof s.name==='string'&&typeof s.target==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))) return false;
       this.segments = saved.segments;this.selected = saved.selected;this.enabled = this.modePreference ? this.modePreference==='advanced' : saved.enabled === true;this.output = saved.output==='selected'?'selected':'full';
+      if(saved.sourceClock&&Number.isFinite(saved.sourceClock.fps)&&saved.sourceClock.fps>0)this.sourceClock=saved.sourceClock;
       if(saved.timelineView&&Number.isFinite(saved.timelineView.start)&&saved.timelineView.start>=0&&(['auto','fit'].includes(saved.timelineView.scale)||Number.isFinite(saved.timelineView.scale)&&saved.timelineView.scale>0))this.viewState={...saved.timelineView};
       this.shotUndo=saved.shotUndo?.sourceKey===this.context.sourceKey&&Array.isArray(saved.shotUndo.segments)&&saved.shotUndo.segments.every(s=>typeof s.id==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))?saved.shotUndo:null;
       if (!this.current()) this.selected = this.segments[0]?.id || null;
@@ -293,11 +300,12 @@ export class IntervalEditor {
     const changed = next.sourceKey !== this.context.sourceKey;
     this.context = {...this.context,...next};
     if (changed) {
-      clearTimeout(this.viewSaveTimer);this.viewState={scale:'auto',start:0};
+      clearTimeout(this.viewSaveTimer);this.viewState={scale:'auto',start:0};this.sourceClock=null;this.sourceFrameTimes=null;
       this.cancelShotDetection(false);this.shotDialog.close();this.shotUndo=null;
       this.segments = [];this.selected = null;this.output = 'full';
       this.previousReferences=[];
       this.hasSaved = this.restore();
+      if(this.sourceClock){const sourceKey=this.context.sourceKey;sourceFrameCache(sourceKey).then(times=>{if(this.context.sourceKey===sourceKey&&times?.length)this.sourceFrameTimes=times;}).catch(()=>{});}
     }
     this.refreshReferenceAssets(changed);
     if (window.MinimaxSegmentDemo && this.context.duration >= 6 && this.context.materials.length >= 2 && !this.demoSeeded) {
@@ -328,6 +336,19 @@ export class IntervalEditor {
     this.render();this.persist();
   }
   status(text) { this.$('[data-ie-status]').textContent = text; }
+  snapSourceTime(value){
+    value=Number(value);if(!Number.isFinite(value))return NaN;
+    if(!this.sourceClock)return snap(value);
+    const times=this.sourceFrameTimes;
+    if(times?.length){
+      let first=0,last=times.length;
+      while(first<last){const mid=(first+last)>>1;if(times[mid]<value)first=mid+1;else last=mid;}
+      const a=times[Math.max(0,first-1)],b=first<times.length?times[first]:this.context.duration;
+      return Math.abs(value-a)<=Math.abs(value-b)?a:b;
+    }
+    return this.sourceClock.variable?Math.max(0,Math.min(this.context.duration,value)):Math.round(value*this.sourceClock.fps)/this.sourceClock.fps;
+  }
+  formatInputTime(value){return this.sourceClock&&Number.isFinite(value)?value.toFixed(6):time(value);}
   canTogglePlayback(){
     const s=this.current();
     return this.enabled&&!this.host.hidden&&this.host.getClientRects().length>0&&this.context.sourceId&&s&&Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.end>s.start&&s.end<=this.context.duration+1e-6&&!document.querySelector('dialog[open],.player-modal.open,.prompt-dialog.open')&&this.options.isPlaybackActive?.()!==false;
@@ -383,6 +404,7 @@ export class IntervalEditor {
     this.detectButton.title=this.context.sourceId?'识别真实切镜并建立可编辑区间':'请先导入主源视频';
     this.undoShotsButton.hidden=!this.shotUndo;
     this.shotProgress.hidden=!this.shotRun;
+    this.shotMode.disabled=!!this.shotRun;
   }
   cancelShotDetection(showStatus=true){
     const run=this.shotRun;this.shotRun=null;run?.controller.abort();
@@ -395,17 +417,20 @@ export class IntervalEditor {
     const run={controller:new AbortController()};this.shotRun=run;this.shotProgress.textContent='读取视频…';this.renderShotControls();
     try{
       const source=this.options.getDetectionSource?.()||{url:this.context.sourceUrl};
-      const result=await detectVideoShots({...source,duration},{signal:run.controller.signal,onProgress:value=>{
+      const result=await detectVideoShots({...source,duration},{mode:this.shotMode.value,signal:run.controller.signal,onStatus:message=>{if(this.shotRun===run)this.shotProgress.textContent=message;},onProgress:value=>{
         if(this.shotRun===run)this.shotProgress.textContent=`探测 ${Math.floor(value)}%`;
       }});
       if(this.shotRun!==run||this.context.sourceKey!==sourceKey||this.context.duration!==duration)return;
+      this.sourceClock=result.clock;this.sourceFrameTimes=result.frame_times;
+      sourceFrameCache(sourceKey,result.frame_times).catch(()=>{});
       if(!this.segments.length)this.applyDetectedShots(result.shots,sourceKey);
       else this.showDetectedShots(result.shots,sourceKey);
+      this.persist();
     }catch(error){if(this.shotRun===run)this.status(error.name==='AbortError'?'已取消镜头探测。':`镜头探测失败：${error.message} 原有区间未改动。`);}
     finally{if(this.shotRun===run)this.shotRun=null;this.renderShotControls();}
   }
   showDetectedShots(shots,sourceKey){
-    this.shotDialog.innerHTML=`<div class="ie-dialog-head"><h2>检测到 ${shots.length} 个镜头</h2><button type="button" data-shot-close aria-label="关闭">×</button></div><p>已有区间和要求已保留。可以按镜头拆分并继承设置，或重新建立空白镜头区间。检测以画面切换为依据，结果仍可手动调整。</p><ol>${shots.map((shot,index)=>`<li><strong>镜头 ${index+1}</strong><span>${time(shot.start)}–${time(shot.end)} 秒</span></li>`).join('')}</ol><p data-shot-error role="alert"></p><div class="ie-dialog-foot"><button type="button" data-shot-close>取消</button><button type="button" data-shot-apply="replace">重新建立空白区间</button><button type="button" data-shot-apply="preserve">按镜头拆分并保留设置</button></div>`;
+    this.shotDialog.innerHTML=`<div class="ie-dialog-head"><h2>检测到 ${shots.length} 个镜头</h2><button type="button" data-shot-close aria-label="关闭">×</button></div><p>已有区间和要求已保留。可以按镜头拆分并继承设置，或重新建立空白镜头区间。源片 ${this.sourceClock?.fps.toFixed(3)||'—'} FPS${this.sourceClock?.variable?' · 可变帧率':''}，按真实帧时间检测。当前 H3 生成与回拼仍为 24 FPS，提交方案会显示对齐差异。</p><ol>${shots.map((shot,index)=>`<li><strong>镜头 ${index+1}</strong><span>${shot.start.toFixed(6)}–${shot.end.toFixed(6)} 秒</span></li>`).join('')}</ol><p data-shot-error role="alert"></p><div class="ie-dialog-foot"><button type="button" data-shot-close>取消</button><button type="button" data-shot-apply="replace">重新建立空白区间</button><button type="button" data-shot-apply="preserve">按镜头拆分并保留设置</button></div>`;
     this.shotDialog.querySelectorAll('[data-shot-close]').forEach(button=>button.onclick=()=>this.shotDialog.close());
     this.shotDialog.querySelectorAll('[data-shot-apply]').forEach(button=>button.onclick=()=>{
       try{this.applyDetectedShots(shots,sourceKey,button.dataset.shotApply==='replace');this.shotDialog.close();}
@@ -419,7 +444,8 @@ export class IntervalEditor {
     this.shotUndo={sourceKey,segments:structuredClone(this.segments),selected:this.selected,output:this.output};
     this.segments=next;this.selected=next.find(segment=>segment.edit_enabled!==false)?.id||next[0]?.id;
     this.render();this.shotUndo.after=JSON.stringify(this.segments);this.persist();this.options.onSelect?.(this.current());
-    this.status(`已识别 ${shots.length} 个镜头，建立 ${next.length} 个区间。填写本段要求即可启用编辑，其余镜头保留原片；可撤销本次自动分段。`);
+    const clock=this.sourceClock?`源片 ${this.sourceClock.fps.toFixed(3)} FPS${this.sourceClock.variable?'（可变帧率）':''}，保留真实帧时间；`:'';
+    this.status(`已识别 ${shots.length} 个镜头，建立 ${next.length} 个区间。${clock}填写本段要求即可启用编辑，其余镜头保留原片；可撤销本次自动分段。`);
   }
   undoShotDetection(){
     if(!this.shotUndo||this.shotUndo.sourceKey!==this.context.sourceKey)return;
@@ -460,7 +486,8 @@ export class IntervalEditor {
     this.$('[data-ie-title]').textContent = s ? `${s.name} 段 · ${time(s.start)}–${time(s.end)} 秒` : '请选择或添加区间';
     this.all('.ie-detail input,.ie-detail select,.ie-detail textarea').forEach(el=>el.disabled=!s);
     for (const key of ['start','end','operation','target','instruction']) {
-      const el = this.$(`[data-ie-${key}]`);el.value = s ? ['start','end'].includes(key)?time(s[key]):s[key] : '';
+      const el = this.$(`[data-ie-${key}]`);el.value = s ? ['start','end'].includes(key)?this.formatInputTime(s[key]):s[key] : '';
+      if(['start','end'].includes(key)){el.step=this.sourceClock?'any':String(1/FPS);el.title=this.sourceClock?'源片真实时间：'+el.value+' 秒':'';}
     }
     this.all('[data-ie-operation] option').forEach(option=>option.textContent=this.operation(option.value));
     this.$('.ie-materials').innerHTML = this.context.materials.map((item,index)=>`<label><input type="checkbox" data-ie-reference value="${escape(item.id)}" ${s?.refs.includes(item.id)?'checked':''} ${!s?'disabled':''}/><img src="${escape(item.url)}" alt=""/><span>图片 ${index+1}<small>${escape(item.name)}</small></span></label>`).join('') || '<span class="ie-material-empty">在素材池添加参考图片</span>';
@@ -482,6 +509,7 @@ export class IntervalEditor {
     this.host.hidden=!this.enabled;
     this.host.parentElement.classList.toggle('has-interval-editor',this.enabled);
     this.host.classList.toggle('ie-enabled',this.enabled);
+    this.host.classList.toggle('ie-source-clock',!!this.sourceClock);
     this.host.parentElement.classList.toggle('intervals-active',this.enabled);
     this.host.parentElement.classList.toggle('intervals-source',this.enabled&&!!this.context.sourceId);
     this.$('.ie-body').hidden = !this.enabled;
@@ -524,6 +552,12 @@ export class IntervalEditor {
     this.dialog.querySelector('.ie-dialog-foot > span').textContent=window.MinimaxSegmentDemo?'隔离演示验证真实裁切及提交参数，不调用 H3。':'确认后按所列片段裁切提交，完成后按输出范围回拼。';
     const execution=document.createElement('section');execution.className='ie-execution-plan';
     execution.innerHTML=`<strong>H3 生成请求 · ${snapshot.execution.jobs.length} 次 · 每次不超过 15 秒</strong><p>同一窗口内的多个编辑区间合并为一次生成；未编辑窗口不提交。</p><ol>${snapshot.execution.jobs.map(job=>`<li data-ie-window="${job.window_index}"><strong>原片 ${time(job.start)}–${time(job.end)}s · 提交 ${time(job.generation_duration)} 秒</strong><div><b>${job.edits.length} 个编辑区间</b>${job.edits.map(edit=>`<p data-ie-window-edit>${escape(edit.segment_name)} · 原片 ${time(edit.start)}–${time(edit.end)}s → 请求内 ${time(edit.local_start)}–${time(edit.local_end)}s</p>`).join('')}${job.pad_frames?`<p>尾部补帧 ${time(job.pad_frames/FPS)} 秒，回拼时移除</p>`:''}</div></li>`).join('')}</ol>`;
+    const mapped=snapshot.execution.jobs.flatMap(job=>job.edits).filter(edit=>Math.abs(edit.alignment_start_ms)>.001||Math.abs(edit.alignment_end_ms)>.001);
+    if(mapped.length){
+      const note=document.createElement('p');note.className='ie-time-mapping';
+      note.textContent=`检测/草稿保留源帧时间。当前 H3 生成与回拼为 24 FPS，以下区间将在提交时对齐：${mapped.map(edit=>`${edit.segment_name} 源片 ${edit.source_start.toFixed(6)}–${edit.source_end.toFixed(6)}s → 生成 ${edit.start.toFixed(6)}–${edit.end.toFixed(6)}s（起点 ${edit.alignment_start_ms.toFixed(2)}ms，终点 ${edit.alignment_end_ms.toFixed(2)}ms）`).join('；')}。`;
+      execution.append(note);
+    }
     this.dialog.querySelector('.ie-dialog-foot').before(execution);
     const progress=document.createElement('div');progress.className='ie-batch-status';progress.setAttribute('aria-live','polite');this.dialog.querySelector('.ie-dialog-foot').before(progress);
     if(generationSnapshot){
@@ -600,8 +634,8 @@ export class IntervalEditor {
       const el = event.target,s=this.current();if(!s)return;
       let changed=false;
       for(const key of ['start','end','target','instruction'])if(el.hasAttribute(`data-ie-${key}`)){
-        s[key]=['start','end'].includes(key)?el.value===''?NaN:snap(el.value):el.value;
-        if(key==='end'&&el.value!==''&&Number(el.value)<=this.context.duration+1e-6)s.end=Math.min(s.end,Math.floor(this.context.duration*FPS+1e-6)/FPS);
+        s[key]=['start','end'].includes(key)?el.value===''?NaN:this.snapSourceTime(el.value):el.value;
+        if(key==='end'&&el.value!==''&&Number(el.value)<=this.context.duration+1e-6)s.end=Math.min(s.end,this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS);
         changed=true;
       }
       if(changed){
@@ -635,17 +669,19 @@ export class IntervalEditor {
     this.host.addEventListener('pointermove',event=>{
       if(!this.drag)return;
       const s=this.current(),d=this.drag,pointerTime=timelinePointerTime(event.clientX,this.timelineScroll.getBoundingClientRect().left,this.timelineScroll.scrollLeft,this.timelineGeometry.pixelsPerSecond);
-      const value=Math.max(0,Math.min(Math.floor(this.context.duration*FPS+1e-6)/FPS,snap(pointerTime+d.offset)));
-      s[d.edge]=d.edge==='start'?Math.min(s.end-1/FPS,value):Math.max(s.start+1/FPS,value);
+      const frameDuration=1/(this.sourceClock?.fps||FPS),limit=this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS;
+      const value=Math.max(0,Math.min(limit,this.snapSourceTime(pointerTime+d.offset)));
+      s[d.edge]=d.edge==='start'?Math.min(s.end-frameDuration,value):Math.max(s.start+frameDuration,value);
       const block=d.element.closest('.ie-block');block.style.left=`${s.start/this.context.duration*100}%`;block.style.width=`${(s.end-s.start)/this.context.duration*100}%`;
-      this.$('[data-ie-start]').value=time(s.start);this.$('[data-ie-end]').value=time(s.end);this.render(false,false);this.options.onRange?.(s);
+      this.$('[data-ie-start]').value=this.formatInputTime(s.start);this.$('[data-ie-end]').value=this.formatInputTime(s.end);this.render(false,false);this.options.onRange?.(s);
     });
     const finish=()=>{if(!this.drag)return;this.drag=null;this.render();this.persist();};
     this.host.addEventListener('pointerup',finish);this.host.addEventListener('pointercancel',finish);
     this.host.addEventListener('keydown',event=>{
       const edge=event.target.closest('[data-ie-edge]');if(!edge||!['ArrowLeft','ArrowRight'].includes(event.key))return;
       event.preventDefault();this.selected=edge.closest('[data-ie-id]').dataset.ieId;const s=this.current(),key=edge.dataset.ieEdge;
-      s[key]=Math.min(Math.floor(this.context.duration*FPS+1e-6)/FPS,snap(Math.max(0,s[key]+(event.key==='ArrowRight'?1:-1)*(event.shiftKey?1:1/FPS))));
+      const direction=event.key==='ArrowRight'?1:-1;
+      s[key]=!event.shiftKey&&this.sourceFrameTimes?.length?sourceFrameStep(this.sourceFrameTimes,s[key],direction,this.context.duration):Math.min(this.sourceClock?this.context.duration:Math.floor(this.context.duration*FPS+1e-6)/FPS,this.snapSourceTime(Math.max(0,s[key]+direction*(event.shiftKey?1:1/(this.sourceClock?.fps||FPS)))));
       this.render();this.$(`[data-ie-id="${s.id}"] [data-ie-edge="${key}"]`)?.focus();this.persist();this.options.onRange?.(s);
     });
   }

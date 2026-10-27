@@ -41,6 +41,14 @@ def test_short_crossings_and_fractional_tail_never_exceed_limit():
         execution_plan([segment(0,float('nan'))],60)
 
 
+def test_source_pts_are_kept_separate_from_h3_frame_alignment():
+    request=segment(.4,.84)
+    edit=execution_plan([request],2)['jobs'][0]['edits'][0]
+    assert request['start']==.4 and edit['source_start']==.4 and edit['source_end']==.84
+    assert edit['start']==10/24 and edit['end']==20/24
+    assert abs(edit['alignment_start_ms']-16.6666666667)<1e-6
+
+
 @pytest.fixture
 def runtime(tmp_path,monkeypatch):
     manager=CloneManager(object(),lambda value:value,root=tmp_path/'clone')

@@ -180,6 +180,8 @@ def shared_references_script() -> FileResponse:
 
 @app.get('/interval-plan.js', include_in_schema=False)
 @app.get('/shot-detection.js', include_in_schema=False)
+@app.get('/shot-model.js', include_in_schema=False)
+@app.get('/shot-model-worker.js', include_in_schema=False)
 @app.get('/interval-timeline.js', include_in_schema=False)
 @app.get('/interval-submission.js', include_in_schema=False)
 @app.get('/submission-queue.js', include_in_schema=False)

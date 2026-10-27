@@ -1029,6 +1029,7 @@ function previewInterval(segment, play = false) {
 function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
+    assetsPanel:qs('.workbench > .rail:first-child'),modeContainer:qs('[data-page="workbench"]'),modeBefore:qs('.workbench'),
     getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
       globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),
@@ -1036,7 +1037,7 @@ function installVideoIntervals() {
     onMode:enabled=>{
       qs('.generate').textContent=enabled?'预览分段生成方案':'开始生成';
       if(!enabled&&intervalDurationBefore!==null){qs('.duration-input').value=intervalDurationBefore;qs('.duration-input').disabled=false;qs('.duration-input').max='15';qs('.duration-input').closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;}
-      qs('.workbench-subtitle').textContent=enabled?'分段编辑：各段独立绑定素材，未选区间保留源片。':'';
+      qs('.workbench-subtitle').textContent='';
       if(enabled)previewInterval(videoIntervals.current());
       else {qs('.preview-media').pause();setPreview('Minimax H3 导演工作台','开始创造你的想法');}
     },

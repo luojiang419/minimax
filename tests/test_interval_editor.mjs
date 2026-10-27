@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {intervalErrors,intervalPlan} from '../desktop-workbench/src/interval-editor.js';
+import {intervalErrors,intervalPlan,assignIntervalColors,intervalColor} from '../desktop-workbench/src/interval-editor.js';
 
 const context={duration:12,sourceId:'source',materials:[{id:'person'},{id:'outfit'}],globalPrompt:''};
 const segments=()=>[
@@ -42,4 +42,19 @@ test('从零创作空白时段须有全局要求，不能误标保留原片',()=
   ctx.globalPrompt='露营场景';
   assert.deepEqual(intervalErrors(segments(),ctx),[]);
   assert.equal(intervalPlan(segments(),ctx).parts[0].kind,'global');
+});
+test('旧草稿自动补色，新区间和复制区间都使用未占用颜色',()=>{
+  const rows=assignIntervalColors(segments());
+  assert.deepEqual(rows.map(s=>s.colorIndex),[0,1]);
+  rows.push({...structuredClone(rows[0]),id:'copy'});
+  assignIntervalColors(rows);
+  assert.deepEqual(rows.map(s=>s.colorIndex),[0,1,2]);
+  assert.equal(new Set(rows.map(s=>intervalColor(s.colorIndex))).size,3);
+});
+test('删除或重排区间不改变已有颜色，长视频颜色不循环复用',()=>{
+  const rows=assignIntervalColors(Array.from({length:20},(_,i)=>({id:String(i)})));
+  const existing=rows[3].colorIndex;
+  rows.splice(0,1);rows.reverse();assignIntervalColors(rows);
+  assert.equal(rows.find(s=>s.id==='3').colorIndex,existing);
+  assert.equal(new Set(rows.map(s=>intervalColor(s.colorIndex))).size,19);
 });

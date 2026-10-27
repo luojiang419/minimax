@@ -4,6 +4,19 @@ const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id = () => crypto.randomUUID();
+const INTERVAL_COLORS = ['#79c99e','#e8bd72','#80b8f3','#e99cba','#b6a1ef','#70cbd0','#eda070','#b3cb7c'];
+export const intervalColor = index => INTERVAL_COLORS[index] || `hsl(${Math.round(index * 137.508) % 360} 65% 68%)`;
+export function assignIntervalColors(segments) {
+  const used = new Set();
+  for (const segment of segments) {
+    if (!Number.isSafeInteger(segment.colorIndex) || segment.colorIndex < 0 || used.has(segment.colorIndex)) {
+      let next = 0;while (used.has(next)) next++;
+      segment.colorIndex = next;
+    }
+    used.add(segment.colorIndex);
+  }
+  return segments;
+}
 
 export function intervalErrors(segments, context, output = 'full') {
   const errors = [];
@@ -25,7 +38,7 @@ export function intervalErrors(segments, context, output = 'full') {
   if (!context.duration) errors.push('请先导入源视频，或设置创作总时长。');
   const used = segments.reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
   if (!context.sourceId && output === 'full' && used < context.duration - 1e-6 && !context.globalPrompt.trim())
-    errors.push('空白时段需要全局创作需求，请在左侧补充描述。');
+    errors.push('空白时段需要全局创作需求，请在参考素材面板补充描述。');
   return errors;
 }
 
@@ -49,18 +62,31 @@ export class IntervalEditor {
   context = {duration:0,sourceId:null,sourceKey:'',materials:[],globalPrompt:''};
   constructor(container, options) {
     this.options = options;
+    try {this.modePreference=localStorage.getItem(`minimax.editor-mode.v1.${options.scope}`);}catch {this.modePreference=null;}
+    this.enabled=this.modePreference==='advanced';
     this.host = document.createElement('section');
     this.host.className = 'interval-editor';
     this.host.setAttribute('aria-label','分段编辑');
     container.append(this.host);
-    container.classList.add('has-interval-editor');
     if (!document.querySelector('link[data-interval-style]')) {
       const link = document.createElement('link');link.rel = 'stylesheet';link.href = new URL('./interval-editor.css',import.meta.url).href;link.dataset.intervalStyle = '';
       document.head.append(link);
     }
-    this.host.innerHTML = `<div class="ie-head"><div class="ie-mode" aria-label="创作范围"><button type="button" data-ie-mode="single" aria-pressed="true">整段创作</button><button type="button" data-ie-mode="segments" aria-pressed="false">分段编辑</button></div><span class="ie-subtitle" data-ie-source></span><span class="ie-head-hint">各段独立设置 · 区间外保留原片</span></div>
+    this.host.innerHTML = `<div class="ie-head"><strong>分段编辑</strong><span class="ie-subtitle" data-ie-source></span><span class="ie-head-hint">各段独立设置 · 区间外保留原片</span></div>
       <div class="ie-body" hidden><div class="ie-overview"><div class="ie-toolbar"><strong>时间轴</strong><span data-ie-position>0.00 秒</span><button type="button" data-ie-play>播放本段</button><button type="button" data-ie-add>＋ 添加区间</button></div><div class="ie-ticks"></div><div class="ie-track" aria-label="分段时间轴"></div><div class="ie-track-hint"><span class="ie-mouse-hint">拖动边缘调整，方向键逐帧微调</span><span class="ie-touch-hint">点击区间后输入起止时间</span><span data-ie-gap></span></div><div class="ie-list" aria-label="编辑区间列表"></div><div class="ie-bottom"><button type="button" data-ie-copy>复制设置</button><button type="button" data-ie-delete>删除本段</button><label>输出<select data-ie-output><option value="full">完整视频</option><option value="selected">仅所选片段</option></select></label><button type="button" class="ie-primary" data-ie-plan>预览执行方案</button></div><p class="ie-error" data-ie-errors role="alert" hidden></p><p class="ie-status" data-ie-status aria-live="polite"></p></div>
       <div class="ie-detail"><div class="ie-detail-head"><strong data-ie-title>区间设置</strong><span>修改仅作用于当前区间</span></div><div class="ie-fields"><label>开始 / 秒<input type="number" min="0" step="0.0416666667" data-ie-start /></label><label>结束 / 秒<input type="number" min="0" step="0.0416666667" data-ie-end /></label><label>本段操作<select data-ie-operation><option value="人物">替换人物</option><option value="服装">替换服装</option><option value="背景">替换背景</option><option value="自定义">自定义创作</option></select></label><label>作用对象<input type="text" data-ie-target placeholder="例如：前景人物" /></label></div><div class="ie-material-row"><span>参考素材</span><div class="ie-materials"></div></div><label class="ie-prompt-label">本段要求<textarea data-ie-instruction placeholder="描述本段克隆、替换和保留的内容"></textarea></label><div class="ie-preserve"><span>希望保留</span>${['动作','镜头','构图'].map(value=>`<label><input type="checkbox" value="${value}" data-ie-preserve />${value}</label>`).join('')}<span class="ie-preserve-note">精确局部保留需另选区域</span></div></div></div>`;
+    this.toolbar = document.createElement('div');this.toolbar.className='ie-page-toolbar';
+    this.toolbar.innerHTML='<span>编辑模式</span><div class="ie-mode" aria-label="编辑模式"><button type="button" data-ie-mode="single" aria-pressed="true">简洁</button><button type="button" data-ie-mode="segments" aria-pressed="false">进阶编辑</button></div>';
+    const toolbarParent=options.modeContainer || container.parentElement;
+    toolbarParent.insertBefore(this.toolbar,options.modeBefore || null);
+    this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button)this.setEnabled(button.dataset.ieMode==='segments');});
+    this.assetsPanel=options.assetsPanel;
+    this.assetsDock=document.createElement('div');this.assetsDock.className='ie-assets-dock';this.assetsDock.setAttribute('aria-label','参考素材池');
+    this.$('.ie-body').append(this.assetsDock);
+    if(this.assetsPanel){
+      this.assetsAnchor=document.createComment('reference-assets-original-position');this.assetsPanel.before(this.assetsAnchor);
+      this.assetsHeading=this.assetsPanel.querySelector('h2');this.assetsHeadingText=this.assetsHeading?.textContent;
+    }
     this.dialog = document.createElement('dialog');this.dialog.className = 'interval-plan-dialog';
     this.dialog.setAttribute('aria-label','分段执行方案');
     document.body.append(this.dialog);
@@ -70,6 +96,24 @@ export class IntervalEditor {
   $ = selector => this.host.querySelector(selector);
   all = selector => [...this.host.querySelectorAll(selector)];
   current() { return this.segments.find(segment => segment.id === this.selected); }
+  moveAssets() {
+    if(!this.assetsPanel)return;
+    if(this.enabled&&this.assetsPanel.parentElement!==this.assetsDock)this.assetsDock.append(this.assetsPanel);
+    if(!this.enabled&&this.assetsPanel.parentElement===this.assetsDock)this.assetsAnchor.after(this.assetsPanel);
+    if(this.assetsHeading)this.assetsHeading.textContent=this.enabled?'参考素材':this.assetsHeadingText;
+  }
+  highlightAssets() {
+    const current=this.current();
+    this.assetsPanel?.querySelectorAll('[data-material-id],[data-asset-id]').forEach(card=>{
+      const key=card.dataset.materialId||card.dataset.assetId;
+      const image=this.context.materials.some(item=>item.id===key);
+      const bound=this.enabled&&image&&!!current?.refs.includes(key);
+      card.classList.toggle('ie-bound-asset',bound);
+      card.style.setProperty('--ie-segment-color',current?intervalColor(current.colorIndex):'var(--ie-green)');
+      const caption=card.querySelector('.material-reference,.asset-caption');
+      if(caption){if(this.enabled&&image)caption.setAttribute('aria-pressed',String(bound));else caption.removeAttribute('aria-pressed');}
+    });
+  }
   operation(value) { return value === '自定义' ? '自定义创作' : `${this.context.sourceId?'替换':'设定'}${value}`; }
   storageKey() { return `minimax.intervals.v1.${this.options.scope}.${this.context.sourceKey || 'new'}`; }
   persist() {
@@ -80,7 +124,7 @@ export class IntervalEditor {
     try {
       const saved = JSON.parse(localStorage.getItem(this.storageKey()) || 'null');
       if (!saved || saved.version!==1 || !Array.isArray(saved.segments) || !saved.segments.every(s=>typeof s.id==='string'&&typeof s.name==='string'&&typeof s.target==='string'&&typeof s.instruction==='string'&&Array.isArray(s.refs)&&Array.isArray(s.preserve)&&Number.isFinite(s.start)&&Number.isFinite(s.end))) return false;
-      this.segments = saved.segments;this.selected = saved.selected;this.enabled = saved.enabled === true;this.output = saved.output==='selected'?'selected':'full';
+      this.segments = saved.segments;this.selected = saved.selected;this.enabled = this.modePreference ? this.modePreference==='advanced' : saved.enabled === true;this.output = saved.output==='selected'?'selected':'full';
       if (!this.current()) this.selected = this.segments[0]?.id || null;
       return true;
     } catch { return false; }
@@ -95,7 +139,7 @@ export class IntervalEditor {
     }
     if (window.MinimaxSegmentDemo && this.context.duration >= 6 && this.context.materials.length >= 2 && !this.demoSeeded) {
       this.demoSeeded = true;
-      if (!this.hasSaved) {this.example();this.enabled = true;}
+      if (!this.hasSaved) {this.example();this.enabled = this.modePreference!=='simple';}
       this.render();
       this.options.onMode?.(this.enabled,this.current());
       if(this.enabled)this.options.onSelect?.(this.current());
@@ -113,6 +157,8 @@ export class IntervalEditor {
   }
   setEnabled(value) {
     this.enabled = value;
+    this.modePreference=value?'advanced':'simple';
+    try {localStorage.setItem(`minimax.editor-mode.v1.${this.options.scope}`,this.modePreference);}catch { /* 草稿保存仍会显示错误状态。 */ }
     if (value && !this.segments.length && this.context.duration >= 2) this.add();
     this.options.onMode?.(value,this.current());
     this.render();this.persist();
@@ -137,7 +183,8 @@ export class IntervalEditor {
     if (start === null) return this.status(`没有 ${time(length)} 秒的空白，请调整已有区间。`);
     const nameFor=number=>number<26?String.fromCharCode(65+number):String(number+1);
     let number = 0;while (this.segments.some(s=>s.name===nameFor(number))) number++;
-    const segment = {...structuredClone(previous || {operation:'自定义',target:'前景人物',refs:[],instruction:'',preserve:['动作','镜头','构图']}),id:id(),name:nameFor(number),start:snap(start),end:snap(start+length)};
+    const occupied=new Set(this.segments.map(s=>s.colorIndex));let colorIndex=0;while(occupied.has(colorIndex))colorIndex++;
+    const segment = {...structuredClone(previous || {operation:'自定义',target:'前景人物',refs:[],instruction:'',preserve:['动作','镜头','构图']}),id:id(),name:nameFor(number),start:snap(start),end:snap(start+length),colorIndex};
     this.segments.push(segment);this.select(segment.id);this.status(copy?'已复制，修改不会影响原区间。':'已添加区间，请配置本段要求。');
   }
   form() {
@@ -148,33 +195,39 @@ export class IntervalEditor {
       const el = this.$(`[data-ie-${key}]`);el.value = s ? ['start','end'].includes(key)?time(s[key]):s[key] : '';
     }
     this.all('[data-ie-operation] option').forEach(option=>option.textContent=this.operation(option.value));
-    this.$('.ie-materials').innerHTML = this.context.materials.map((item,index)=>`<label><input type="checkbox" data-ie-reference value="${escape(item.id)}" ${s?.refs.includes(item.id)?'checked':''} ${!s?'disabled':''}/><img src="${escape(item.url)}" alt=""/><span>图片 ${index+1}<small>${escape(item.name)}</small></span></label>`).join('') || '<span class="ie-material-empty">在左侧素材栏添加参考图片</span>';
+    this.$('.ie-materials').innerHTML = this.context.materials.map((item,index)=>`<label><input type="checkbox" data-ie-reference value="${escape(item.id)}" ${s?.refs.includes(item.id)?'checked':''} ${!s?'disabled':''}/><img src="${escape(item.url)}" alt=""/><span>图片 ${index+1}<small>${escape(item.name)}</small></span></label>`).join('') || '<span class="ie-material-empty">在素材池添加参考图片</span>';
     this.all('[data-ie-preserve]').forEach(el=>el.checked=!!s?.preserve.includes(el.value));
     this.$('[data-ie-copy]').disabled = !s;this.$('[data-ie-delete]').disabled = !s;
     this.$('[data-ie-play]').disabled = !s || !this.context.sourceId;
   }
   timeline() {
     this.$('.ie-ticks').innerHTML = Array.from({length:7},(_,i)=>`<span>${time(this.context.duration*i/6)}s</span>`).join('');
-    this.$('.ie-track').innerHTML = this.segments.map((s,index)=>{
+    this.$('.ie-track').innerHTML = this.segments.map(s=>{
       const start = Number.isFinite(s.start)?Math.max(0,Math.min(s.start,this.context.duration)):0;
       const end = Number.isFinite(s.end)?Math.max(start,Math.min(s.end,this.context.duration)):start;
-      return `<div class="ie-block ${index%2?'ie-alternate':''} ${s.id===this.selected?'is-selected':''}" data-ie-id="${escape(s.id)}" style="left:${this.context.duration?start/this.context.duration*100:0}%;width:${this.context.duration?(end-start)/this.context.duration*100:0}%" ${end-start<.1?'hidden':''}><button type="button" class="ie-edge" data-ie-edge="start" role="slider" aria-label="${escape(s.name)} 段开始" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${start}">┃</button><button type="button" class="ie-block-select" data-ie-select="${escape(s.id)}" aria-label="选择 ${escape(s.name)} 段">${escape(s.name)}</button><button type="button" class="ie-edge" data-ie-edge="end" role="slider" aria-label="${escape(s.name)} 段结束" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${end}">┃</button></div>`;
+      return `<div class="ie-block ${s.id===this.selected?'is-selected':''}" data-ie-id="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)};left:${this.context.duration?start/this.context.duration*100:0}%;width:${this.context.duration?(end-start)/this.context.duration*100:0}%" ${end-start<.1?'hidden':''}><button type="button" class="ie-edge" data-ie-edge="start" role="slider" aria-label="${escape(s.name)} 段开始" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${start}">┃</button><button type="button" class="ie-block-select" data-ie-select="${escape(s.id)}" aria-label="选择 ${escape(s.name)} 段">${escape(s.name)}</button><button type="button" class="ie-edge" data-ie-edge="end" role="slider" aria-label="${escape(s.name)} 段结束" aria-valuemin="0" aria-valuemax="${this.context.duration}" aria-valuenow="${end}">┃</button></div>`;
     }).join('');
   }
   render(fields = true, track = true) {
+    assignIntervalColors(this.segments);
+    this.host.hidden=!this.enabled;
+    this.host.parentElement.classList.toggle('has-interval-editor',this.enabled);
     this.host.classList.toggle('ie-enabled',this.enabled);
     this.host.parentElement.classList.toggle('intervals-active',this.enabled);
     this.host.parentElement.classList.toggle('intervals-source',this.enabled&&!!this.context.sourceId);
     this.$('.ie-body').hidden = !this.enabled;
-    this.all('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.ieMode==='segments')===this.enabled)));
+    this.toolbar.querySelectorAll('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.ieMode==='segments')===this.enabled)));
+    this.moveAssets();
     this.$('[data-ie-source]').textContent = this.context.sourceId ? `${this.context.sourceName} · ${time(this.context.duration)} 秒` : `从零创作 · ${time(this.context.duration)} 秒`;
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';
-    this.$('[data-ie-gap]').textContent = this.context.sourceId?'空白保留原片与原声':'空白按左侧全局需求生成';
+    this.$('[data-ie-gap]').textContent = this.context.sourceId?'空白保留原片与原声':'空白按全局创作需求生成';
     const selected = this.current();
     this.$('[data-ie-title]').textContent = selected ? `${selected.name} 段 · ${time(selected.start)}–${time(selected.end)} 秒` : '请选择或添加区间';
-    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<button type="button" data-ie-select="${escape(s.id)}" aria-pressed="${s.id===this.selected}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
+    this.$('.ie-detail').style.setProperty('--ie-segment-color',selected?intervalColor(selected.colorIndex):'var(--ie-green)');
+    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<button type="button" data-ie-select="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)}" aria-pressed="${s.id===this.selected}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
     if (track) this.timeline();
     if (fields) { this.form();this.$('[data-ie-output]').value=this.output; }
+    this.highlightAssets();
     const errors = intervalErrors(this.segments,this.context,this.output);
     this.$('[data-ie-errors]').hidden = !errors.length;this.$('[data-ie-errors]').textContent = errors.join(' ');
     this.$('[data-ie-plan]').disabled = !!errors.length;
@@ -197,6 +250,16 @@ export class IntervalEditor {
     if (!this.dialog.open) this.dialog.showModal();
   }
   bind() {
+    this.assetsDock.addEventListener('click',event=>{
+      if(!this.enabled)return;
+      const caption=event.target.closest('[data-material-reference],.asset-caption');
+      const key=caption?.dataset.materialReference||caption?.closest('[data-asset-id]')?.dataset.assetId;
+      const image=this.context.materials.find(item=>item.id===key),segment=this.current();
+      if(!image||!segment)return;
+      event.preventDefault();event.stopImmediatePropagation();
+      const bound=segment.refs.includes(key);segment.refs=bound?segment.refs.filter(ref=>ref!==key):[...segment.refs,key];
+      this.render();this.persist();this.status(`${segment.name} 段${bound?'已取消引用':'已绑定'}：${image.name}`);
+    },true);
     this.host.addEventListener('click',event=>{
       const button = event.target.closest('button');if(!button)return;
       if (button.dataset.ieMode) this.setEnabled(button.dataset.ieMode==='segments');

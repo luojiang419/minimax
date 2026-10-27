@@ -38,6 +38,27 @@ def test_real_workbench_interval_editing():
                     view = page
                 editor = view.locator('.interval-editor')
                 rows = editor.locator('.ie-list button')
+                panel = view.locator('#assetsPanel' if scope == 'clone' else '.ie-assets-dock > .rail')
+                panel_handle = panel.element_handle()
+                assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
+                original_colors = rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))')
+                editor.locator('[data-ie-add]').click()
+                expect(rows).to_have_count(3)
+                colors = rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))')
+                assert len(set(colors)) == 3
+                assert colors[:2] == original_colors
+                editor.locator('[data-ie-delete]').click()
+                expect(rows).to_have_count(2)
+                # 右下素材池中的图片名称直接绑定本段，不改写隐藏的全局要求。
+                global_input = view.locator('#supplement' if scope == 'clone' else '.work-prompt')
+                original_prompt = global_input.input_value()
+                caption = panel.locator('[data-material-reference]' if scope == 'clone' else '.asset-caption')
+                image_caption = caption.filter(has_text='图片1').first
+                image_caption.click()
+                expect(editor.locator('[data-ie-reference]').nth(0)).not_to_be_checked()
+                image_caption.click()
+                expect(editor.locator('[data-ie-reference]').nth(0)).to_be_checked()
+                assert global_input.input_value() == original_prompt
                 rows.nth(1).click()
                 assert editor.locator('[data-ie-operation]').input_value() == '服装'
                 expect(editor.locator('[data-ie-reference]').nth(1)).to_be_checked()
@@ -90,24 +111,37 @@ def test_real_workbench_interval_editing():
                 dialog.locator('[data-ie-close]').last.click()
                 editor.locator('[data-ie-output]').select_option('full')
                 # 原整段入口及原有参数仍能恢复。
-                editor.locator('[data-ie-mode=single]').click()
+                view.locator('[data-ie-mode=single]').click()
                 expect(editor.locator('.ie-body')).to_be_hidden()
+                expect(editor).to_be_hidden()
+                assert not panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
+                page.screenshot(path=str(OUT / f'{scope}-simple.png'))
                 if scope == 'clone':
                     expect(view.locator('#materialEditor')).to_be_visible()
                     expect(view.locator('.timelinewrap')).to_be_visible()
                 else:
                     expect(view.locator('.duration-input')).to_be_enabled()
                     assert view.locator('.duration-input').input_value() == '12'
-                editor.locator('[data-ie-mode=segments]').click()
+                view.locator('[data-ie-mode=segments]').click()
                 expect(editor.locator('.ie-body')).to_be_visible()
+                assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
+                assert rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))') == original_colors
                 # 覆盖常见桌面尺寸，检查按钮和素材引用完整地处于编辑器内。
-                for width, height in ((1440, 1000), (1440, 900), (1280, 800), (1152, 768)):
+                for width, height in ((1440, 1000), (1440, 900), (1280, 800), (1152, 768), (1280, 720), (872, 894)):
                     page.set_viewport_size({'width': width, 'height': height})
                     page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
                     data = editor.evaluate('''el=>{const b=el.getBoundingClientRect();return {width:innerWidth,height:innerHeight,bottom:b.bottom,scroll:document.documentElement.scrollWidth,clips:[...el.querySelectorAll('button,input,select,textarea')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>b.right+1||r.left<b.left-1||r.bottom>b.bottom+1)}).map(e=>e.outerHTML.slice(0,100))}}''')
                     assert not data['clips'], data
                     assert data['scroll'] <= data['width'], data
                     assert data['bottom'] <= data['height'] + 1, data
+                    pool = editor.locator('.ie-assets-dock').bounding_box()
+                    detail = editor.locator('.ie-detail').bounding_box()
+                    assert pool['x'] > detail['x'] and pool['y'] >= data['height'] / 2 - 100
+                    if scope == 'clone':
+                        # 两张参考图和移除/排序操作须完整可见，不再被生成按钮遮住。
+                        guide = panel.locator('.guide-scroll').bounding_box()
+                        last_action = panel.locator('[data-material-remove]').last.bounding_box()
+                        assert last_action['y'] + last_action['height'] <= guide['y'] + guide['height'] + 1
                     evidence.append({'scope': scope, 'viewport': [width, height], **data})
                     page.screenshot(path=str(OUT / f'{scope}-{width}-{height}.png'))
                 page.set_viewport_size({'width': 1440, 'height': 1000})
@@ -127,6 +161,12 @@ def test_real_workbench_interval_editing():
             expect(page.locator('.ie-list button')).to_have_count(2)
             page.locator('.ie-list button').nth(1).click()
             assert page.locator('[data-ie-instruction]').input_value().startswith('B段单独要求')
+            page.locator('[data-ie-mode=single]').click()
+            page.reload()
+            expect(page.locator('.ie-subtitle')).to_contain_text('露营动作.mp4')
+            expect(page.locator('.interval-editor')).to_be_hidden()
+            expect(page.locator('[data-ie-mode=single]')).to_have_attribute('aria-pressed','true')
+            expect(page.locator('.workbench > .rail:first-child .asset-grid')).to_be_visible()
             (OUT / 'verification.json').write_text(json.dumps({'errors': errors, 'writes': writes, 'layout': evidence, 'source': str(ROOT)}, ensure_ascii=False, indent=2), encoding='utf-8')
             browser.close()
     finally:

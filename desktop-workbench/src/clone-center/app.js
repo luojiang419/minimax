@@ -2869,6 +2869,7 @@ async function loadCloneConfig() {
 }
 cloneIntervals = new IntervalEditor($('cloneLayout'),{
   scope:'clone',
+  assetsPanel:$('assetsPanel'),modeContainer:document.querySelector('.pagehead'),
   getContext:()=>({sourceId:state.url?state.sourceId||state.name:null,sourceKey:state.url?`${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`:'empty',
     sourceName:state.name,sourceUrl:state.url,duration:state.duration,globalPrompt:$('supplement').value,
     materials:state.materials.map(item=>({id:item.key,name:item.name,url:item.url}))}),

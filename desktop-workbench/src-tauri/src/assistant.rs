@@ -251,8 +251,9 @@ fn intent_single_shot(text: &str, source_edit: bool) -> bool {
 }
 
 fn user_intent_rules(request: &OptimizeRequest) -> String {
-    format!("{}\n{}\n{}",intent_policy()["rules"].as_str().unwrap(),
+    format!("{}\n{}\n{}\n{}",intent_policy()["rules"].as_str().unwrap(),
         if has_explicit_static_request(&request.prompt) {"本次最终正文必须明确全程固定机位、固定构图，不得增加相机运动。"} else {""},
+        if has_explicit_static_request(&request.prompt) {intent_policy()["static_direction"].as_str().unwrap()} else {""},
         if intent_single_shot(&request.prompt,is_source_edit(request)) {"本次只允许连续[Shot 1]，不得新增切镜、产品特写、反打或转场。"} else {""})
 }
 
@@ -793,7 +794,14 @@ mod tests {
     }
     #[test]
     fn director_quality_gate_requires_structure_and_limit_but_allows_unspecified_camera() {
-        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let mut request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let direction=intent_policy()["static_direction"].as_str().unwrap();
+        assert!(!user_intent_rules(&request).contains(direction));
+        request.prompt="固定机位，轻微手势".into();
+        assert!(user_intent_rules(&request).contains(direction));
+        request.prompt="先固定机位，3秒后镜头推进".into();
+        assert!(!user_intent_rules(&request).contains(direction));
+        request.prompt=String::new();
         let valid="integrated_multimodal_description: [Shot 1] A woman shifts her weight, then turns toward the door while the camera pushes in slowly, finally settling as her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A";
         assert!(prompt_issues(valid,&request).is_empty());
         assert!(prompt_issues("integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",&request).iter().any(|issue|issue.contains("[Shot 1]")));

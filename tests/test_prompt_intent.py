@@ -43,6 +43,16 @@ def test_dialogue_and_negative_output_are_not_camera_movement():
                          'She says <d>[English] The camera pans.</d>',brief)==[]
 
 
+def test_fixed_direction_uses_visible_anchors_without_freezing_or_changing_reference_role():
+    direction = intent.policy()['static_direction']
+    assert direction in intent.rules('固定机位，轻微手势')
+    assert direction not in intent.rules('先固定机位，3秒后镜头推进')
+    assert direction not in intent.rules('女演员介绍商品')
+    for requirement in ['rigid tripod', '场景锚点', '位置和大小', '不只是人物身份',
+                        '不把普通参考图伪写成实际首帧', '不能用静帧', '对白逐字不变']:
+        assert requirement in direction
+
+
 def test_fixed_request_is_enforced_in_planning_generate_and_repair():
     request={'mode':'keyframes','duration':15,'prompt':'固定拍摄，女演员有轻微肢体动作。',
              'manifest':[{'tag':'<Picture 1>','kind':'Picture','role':'first_frame'}],'text_only':True}
@@ -55,6 +65,7 @@ def test_fixed_request_is_enforced_in_planning_generate_and_repair():
     def complete(stage,body,multi):
         calls.append(stage)
         assert '用户原文是最高约束' in body['messages'][0]['content']
+        assert intent.policy()['static_direction'] in body['messages'][0]['content']
         assert 'data:image' not in json.dumps(body)
         return json.dumps(plan) if stage=='planning' else invalid if stage=='generate' else valid
     result=optimizer.optimize_prompt(request,complete)

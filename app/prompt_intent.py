@@ -43,6 +43,7 @@ def rules(text: str, *, source_edit: bool = False) -> str:
     locks = []
     if static_requested(text):
         locks.append('本次用户要求固定拍摄：最终正文必须明确全程固定机位、固定构图，不得增加相机运动。')
+        locks.append(policy()['static_direction'])
     if single_requested(text, source_edit=source_edit):
         locks.append('本次只允许一个连续镜头[Shot 1]；不得添加[Shot 2]、产品插入特写、反打或转场。')
     return policy()['rules'] + '\n' + '\n'.join(locks)

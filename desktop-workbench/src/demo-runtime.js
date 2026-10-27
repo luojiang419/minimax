@@ -2786,7 +2786,10 @@ function renderOverview(service, apiStatus = null, resources = null) {
         qs('.hero-status strong').textContent='生成服务已停止';
         qs('.service-panel .badge').textContent='已停止';
       }
-      if (apiStatus?.backend_start?.restarting || service?.backend_transitioning || service?.manually_stopped) qs('.hero-status p').textContent=apiStatus?.backend_start?.message||service.message;
+      if (apiStatus?.backend_start?.restarting || service?.backend_transitioning || service?.manually_stopped) {
+        const phases={starting:'正在启动生成服务',stopping:'正在停止生成服务',restarting:'正在重启生成服务并应用当前配置'};
+        qs('.hero-status p').textContent=phases[apiStatus?.backend_start?.state]||apiStatus?.backend_start?.message||service.message;
+      }
     }
     if (transition) {
       qs('.hero-status strong').textContent = transition.title;
@@ -2973,8 +2976,9 @@ async function savePerformanceSetting(control, command, args) {
     }
     if (accelerationChanged && window.MinimaxBrowser?.serviceControl) {
       await refreshOverview();
+      const progress=runtime.apiStatus?.backend_start?.message||'正在应用生成配置';
       state.textContent=runtime.apiStatus?.backend_start?.restarting
-        ? '加速方案已保存，'+runtime.apiStatus.backend_start.message : runtime.serviceStatus?.manually_stopped
+        ? progress.includes('已保存')?progress:'加速方案已保存，'+progress : runtime.serviceStatus?.manually_stopped
           ? '方案已保存，启动生成服务后生效' : '加速方案已保存，生成服务正在应用配置';
       return;
     }

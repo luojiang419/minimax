@@ -105,7 +105,11 @@ class JobManager:
         self._store.fail_incomplete()
 
     def create(self, data: dict) -> Job:
-        if self._comfy.startup_status().get('restarting') is True:
+        startup=self._comfy.startup_status()
+        # 托管HTTP入口已经封住新提交；已接收的上传/克隆任务仍须完成内部H3入队，
+        # 否则“等待任务结束”的重启会反过来使这些准备中的任务失败。
+        draining=getattr(self._comfy,'_managed_service',None) and startup.get('state')=='waiting_idle'
+        if startup.get('restarting') is True and not draining:
             raise ValueError('正在切换加速方案并重启 ComfyUI，请等待首页显示就绪后再提交新任务')
         req = sanitize_request(data)
         requested_resolution = req.resolution

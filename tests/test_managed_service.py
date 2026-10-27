@@ -69,6 +69,17 @@ def test_stale_control_does_not_pause_watchdog(tmp_path):
     assert not module.control_pending(tmp_path)
 
 
+@pytest.mark.parametrize('managed,state,allowed',[(True,'waiting_idle',True),(True,'restarting',False),(False,'waiting_idle',False)])
+def test_accepted_clone_can_enqueue_h3_while_managed_restart_is_draining(monkeypatch,managed,state,allowed):
+    from app import jobs
+    manager=object.__new__(jobs.JobManager)
+    manager._comfy=SimpleNamespace(startup_status=lambda:{'state':state,'restarting':True},_managed_service=managed)
+    def reached(data):raise RuntimeError('reached request sanitizer')
+    monkeypatch.setattr(jobs,'sanitize_request',reached)
+    with pytest.raises(RuntimeError if allowed else ValueError,match='reached request sanitizer' if allowed else '正在切换加速'):
+        manager.create({})
+
+
 def test_routes_guard_generation_and_management_permissions(tmp_path,monkeypatch):
     monkeypatch.setattr(module,'supported',lambda root:True)
     comfy=Comfy();jobs=SimpleNamespace(_comfy=comfy,list_active_jobs=lambda:[])

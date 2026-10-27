@@ -69,6 +69,14 @@ def test_feature_defaults_off_and_does_not_change_request_or_plan(tmp_path):
     assert render is req and updated is plan
 
 
+def test_explicit_text_only_experiment_cannot_silently_add_auxiliary_assets(tmp_path):
+    enabled(tmp_path)
+    req = request()
+    plan = {'camera_guide_mode': 'text_only'}
+    render, actual_plan = guide.prepare(req, '固定拍摄，保持原地。', plan, tmp_path, tmp_path/'input')
+    assert render is req and actual_plan is plan and not render.reference_videos
+
+
 def enabled(tmp_path):
     (tmp_path/'config').mkdir()
     (tmp_path/'config/camera-guide.json').write_text('{"enabled":true}', encoding='utf-8')
@@ -140,6 +148,66 @@ def test_new_module_is_required_by_future_linux_upgrades():
     from scripts.build_linux_update import REQUIRED
     assert 'app/camera_guide.py' in REQUIRED
     assert Path('app/camera_guide.py').is_file()
+
+
+@pytest.mark.parametrize('brief', [
+    '固定镜头，人物从左往右走到右侧停下，不要折返。',
+    '固定机位，女演员从画面左侧经过中间走到画面右侧，不能来回走。',
+    'Fixed camera, the woman walks from left to right and stops.',
+])
+def test_registered_motion_matches_only_the_requested_natural_direction(brief):
+    assert guide.left_to_right_walk_requested(brief)
+
+
+@pytest.mark.parametrize('brief', [
+    '固定镜头，人物从右走到左。',
+    '固定镜头，人物从左往右走一步。',
+    '固定镜头，人物从左往右走到75%的位置。',
+    '固定镜头，人物快速从左往右走。',
+    '固定镜头，人物从左往右走后折返。',
+    '固定镜头，人物从左往右走且全程看向镜头。',
+])
+def test_registered_motion_does_not_override_more_specific_instructions(brief):
+    assert not guide.left_to_right_walk_requested(brief)
+
+
+def test_motion_registration_requires_same_photo_duration_and_valid_content(tmp_path):
+    import hashlib
+    enabled(tmp_path)
+    input_dir = tmp_path/'input'
+    (input_dir/'h3_refs').mkdir(parents=True)
+    image = input_dir/'h3_refs/person.png'
+    image.write_bytes(png())
+    video = input_dir/'h3_refs/motion.mp4'
+    video.write_bytes(b'only a file-integrity fixture; codec is verified by real generation')
+    entry = {'direction': 'left_to_right', 'image_sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
+             'video': 'h3_refs/motion.mp4', 'sha256': hashlib.sha256(video.read_bytes()).hexdigest(),
+             'duration': 2, 'source_job': 'verified-source'}
+    (tmp_path/'config/camera-guide.json').write_text(json.dumps({'enabled': True, 'motion_guides': [entry]}))
+    brief = '固定镜头，人物从左往右走到右侧停下，不要折返。'
+    req = request()
+    render, plan = guide.prepare(req, brief, {}, tmp_path, input_dir)
+    assert render.reference_videos == ('h3_refs/motion.mp4',)
+    assert plan['camera_guide']['identity']['profile'] == guide.MOTION_PROFILE
+    assert plan['camera_guide']['kind'] == 'motion_and_camera'
+    assert render.steps == req.steps and render.seed == req.seed
+    assert '<d>[Chinese]家里洗衣机该换了！</d>' in render.prompt
+    assert 'complete left-to-right path' in render.prompt
+    changed_duration = replace(req, duration=3)
+    assert guide.prepare(changed_duration, brief, {}, tmp_path, input_dir)[0] is changed_duration
+    image.write_bytes(png()+b'different photo')
+    assert guide.prepare(req, brief, {}, tmp_path, input_dir)[0] is req
+    image.write_bytes(png())
+    video.write_bytes(b'corrupted')
+    with pytest.raises(ValueError, match='校验失败'):
+        guide.prepare(req, brief, {}, tmp_path, input_dir)
+
+
+def test_explicit_appearance_or_scene_edit_is_not_overridden_by_rgb_guide(tmp_path):
+    enabled(tmp_path)
+    req = request()
+    for brief in ['固定镜头，保持原地，把毛衣换成红色。', '固定拍摄，保持原地，更换背景。']:
+        assert guide.prepare(req, brief, {}, tmp_path, tmp_path/'input')[0] is req
 
 
 @pytest.mark.skipif(not shutil.which('ffmpeg'), reason='需要FFmpeg真实编码')

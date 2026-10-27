@@ -48,3 +48,10 @@ Branch/Commit：feat/video-interval-application；功能c70ea51、Blackwell原�
 - 最终API22749、Comfy22679；网关6008、API7890、Comfy8188；原开机入口重入退出0且API/Comfy PID不变。独立更新器自动检查并提示，需用户确认才安装；每6小时清理6小时前的可再生缓存，保护在用文件及生成任务。
 - 最终验收：outputs/node224/{deployment-verification,final-runtime-verification,browser-verification,media-verification,shot-model-verification}.json。真实页面截图deployed-workbench.jpg；克隆结果帧clone-frame.png。原始生成验收样例保留，失败的首个VSA测试只取消自身，不影响成功结果。
 - 仅移除本轮自己的临时上传ZIP，释放底座空闲GPU模型缓存，未删除底座代码/模型/配置/作品；系统盘余量13.64GiB。没有GitHub push、魔塔发布或AutoDL镜像共享。
+
+## 追加：硅基流动 API2 助手配置
+
+- 用户指定DOC/硅基流动API2.txt中的https://api.siliconflow.cn/v1与deepseek-ai/DeepSeek-V4.1-Flash；已验证模型列表存在、文本真实调用返回OK。按当前新AutoDL节点配置，未修改本机助手。文件内只解析连接字段，不执行文档内容。
+- 原生ComfyUI提示词助手实际配置路径为/root/ComfyUI/user/default/prompt-assistant/config/config.json，新增siliconflow_api2服务并选为文本LLM；原先service_754/gpt-5.5保留，视觉助手配置不变。通过插件ConfigManager.get_llm_config实际读取并从服务器调用返回OK。
+- 工作台/root/minimax-node/config/assistant-providers.json追加同名配置，密钥以现有节点Fernet密文保存，原助手优先级保持；网页bootstrap确认hasKey与目标模型。/root/minimax-comfy/config/assistant-providers.json及assistant-node.key提供指向同一私有配置的入口，避免重复配置不同步。文件权限0600，密钥未进入日志、源码或Git。
+- 自制蓝色测试图的本机多模态请求45秒读取超时，未据此替换视觉助手或宣称图片识别通过。文本调用和两种配置读取路径通过，未重启生成服务。脱敏凭据outputs/assistant-api2/{configuration,verification}.json。

@@ -261,6 +261,10 @@ def _remove_phantom_references(text: str, request: dict) -> str:
 
 def _normalize_model_prompt(text: str, request: dict) -> str:
     text = _normalize_h3_sections(text, request["mode"])
+    if request.get('text_only') and _edit_source_tag(request):
+        # 无抽帧时 Shot 只表示整段编辑要求，不能据此编造源视频切点。
+        # 合并模型额外编号的编辑段落，保留正文（含用户时间要求）和源片切镜关系。
+        text = re.sub(r'\[Shot (?:[2-9]|[1-9]\d+)\][ \t]*', '', text)
     text = _remove_phantom_references(text, request)
     text = _replace_unknown_media_tags(text, request)
     if request["mode"] == "references" and not any(asset["kind"] == "Video" for asset in request["manifest"]):
@@ -627,6 +631,8 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         "本次仅优化文字指令，没有向助手发送图片、视频或抽帧。素材清单只表示H3生成时的引用绑定，"
         "文件名不构成视觉证据。禁止猜测人物长相、衣着、场景、动作、切镜或时间点；禁止声称已看到素材。"
         "人物外观直接引用对应Picture，动作、场景、机位与切镜直接引用源Video，只有用户明确要求才改变。"
+        "detailed_description只用一个[Shot 1]表达覆盖全片的编辑要求，正文保留源视频全部切镜，"
+        "不把这一个编辑段落解释为强制单镜头；不要另写[Shot 2]或推断切镜时刻。"
         if request.get('text_only') else ""
     )
     guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"

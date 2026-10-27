@@ -5,6 +5,16 @@ from unittest.mock import patch
 from app import prompt_optimizer as module
 
 
+def test_text_only_edit_merges_untimed_edit_paragraphs_without_changing_source_cuts():
+    request={'mode':'references','text_only':True,'manifest':[{'tag':'<Video 1>','kind':'Video','role':'edit_source'}]}
+    text='detailed_description:\n[Shot 1] Replace the person.\n[Shot 2] Preserve all source cuts and actions. At 2 seconds change the hat.'
+    normalized=module._normalize_model_prompt(text,request)
+    assert '[Shot 2]' not in normalized
+    assert '[Shot 1]' in normalized
+    assert 'Preserve all source cuts and actions. At 2 seconds change the hat.' in normalized
+    assert '[Shot 2]' in module._normalize_model_prompt(text,{**request,'text_only':False})
+
+
 def test_text_only_clone_never_sends_visuals_and_keeps_instruction_boundary():
     bodies=[]
     request={'mode':'references','duration':8.8,'prompt':'Replace the person in <Video 1> with <Picture 1>.',

@@ -2690,7 +2690,7 @@
         grid-template-columns: 240px minmax(440px, 1fr);
         overflow-x: auto;
       }
-      #minimax-plan .workbench > .rail:last-child {
+      #minimax-plan .workbench > .rail:last-of-type {
         display: none;
       }
       #minimax-plan .works-grid {
@@ -2782,7 +2782,7 @@
     .workbench-update-dialog button.primary { border-color: #609c9b; background: #357574; }
     .workbench-update-dialog button:disabled { opacity: .6; cursor: default; }
     #minimax-plan .workbench { --task-width:290px; grid-template-columns:278px minmax(0,1fr) var(--task-width); grid-template-rows:minmax(0,1fr); transition:grid-template-columns .36s cubic-bezier(.22,1,.36,1); }
-    #minimax-plan .workbench > .rail:last-child { display:flex; flex-direction:column; min-height:0; }
+    #minimax-plan .workbench > .rail:last-of-type { display:flex; flex-direction:column; min-height:0; }
     #minimax-plan .task-rail-head { flex:none; min-height:50px; height:auto; padding:12px; gap:8px; }
     #minimax-plan .task-rail-head h2 { white-space:nowrap; }
     #minimax-plan .task-rail-toggle { flex:none; width:28px; height:28px; padding:0; border:1px solid var(--mm-line); border-radius:6px; background:var(--mm-raised); color:var(--mm-text); font:inherit; font-size:10px; cursor:pointer; transition:transform .32s cubic-bezier(.22,1,.36,1); }
@@ -2795,7 +2795,7 @@
     #minimax-plan .tasks-collapsed .task-rail-toggle { transform:rotate(180deg); }
     @media(min-width:1800px) { #minimax-plan .workbench { grid-template-columns:360px minmax(720px,1fr) var(--task-width); --task-width:370px; } }
     @media(max-width:1180px) { #minimax-plan .workbench { grid-template-columns:240px minmax(0,1fr) var(--task-width); --task-width:240px; } }
-    @media(max-width:700px) { #minimax-plan .workbench { display:flex; flex-direction:column; overflow:visible; } #minimax-plan .workbench > .rail:last-child { min-height:48px; } #minimax-plan .tasks-collapsed #videoTaskBody { max-height:0; padding:0; } }
+    @media(max-width:700px) { #minimax-plan .workbench { display:flex; flex-direction:column; overflow:visible; } #minimax-plan .workbench > .rail:last-of-type { min-height:48px; } #minimax-plan .tasks-collapsed #videoTaskBody { max-height:0; padding:0; } }
     @media(prefers-reduced-motion:reduce) { #minimax-plan .workbench,#videoTaskBody,#minimax-plan .task-rail-toggle { transition:none; } }
 
 #minimax-plan .provider-picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }

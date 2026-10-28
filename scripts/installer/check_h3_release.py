@@ -21,6 +21,7 @@ BACKGROUND_FILES = (
     'third_party/birefnet/LICENSE', 'requirements-image.txt',
 )
 DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
+UPGRADE_FILES = ('scripts/installer/close-workbench.ps1', 'app/service_process.py')
 PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
 NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench/src/remote-tasks.js',
                      'desktop-workbench/src/status-refresh.js', 'desktop-workbench/src-tauri/src/remote_archive.rs',
@@ -193,6 +194,15 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     bootstrap = (root / "scripts/installer/h3-bootstrap-files.iss").read_text(encoding="utf-8")
     if '#include "h3-bootstrap-files.iss"' not in installer:
         raise ValueError("升级安装器没有包含固定引导文件清单")
+    if not all(token in installer for token in (
+            "ExtractTemporaryFile('close-workbench.ps1')", "ExtractTemporaryFile('service_process.py')",
+            '-InstallRoot "', '-ServiceInspector "', 'else if ExitCode <> 0 then')):
+        raise ValueError('升级安装器遗漏目标目录后台退出检查，禁止覆盖运行中的旧代码')
+    for name in UPGRADE_FILES:
+        if not (root / name).is_file():
+            raise ValueError(f'缺少跨版本后台退出工具：{name}')
+    if '--stop-for-upgrade' not in (root / UPGRADE_FILES[0]).read_text(encoding='utf-8-sig'):
+        raise ValueError('升级关闭程序未检查旧后台退出')
     if not any('{#ProjectRoot}\\web\\*' in line and 'recursesubdirs' in line for line in installer.splitlines()):
         raise ValueError('升级包必须递归携带Web工作台与节点进度模块')
     if '{#ProjectRoot}\\third_party\\qwen-image21\\*' not in bootstrap or 'recursesubdirs' not in next(
@@ -216,6 +226,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
                                          for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss')},
+            'upgrade_sources_sha256': {name: sha256(root / name) for name in UPGRADE_FILES},
             'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
             'node_client_sources_sha256': {name: sha256(root / name) for name in NODE_CLIENT_FILES},
             'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},

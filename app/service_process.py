@@ -1,4 +1,4 @@
-"""只读核验系统 Python 启动的本项目服务，不执行停止操作。"""
+"""核验系统 Python 服务归属；安装前可显式停止目标目录的旧后台。"""
 
 from __future__ import annotations
 
@@ -60,5 +60,66 @@ def inspect_service(pid, root, comfy_dir=None):
         return False
 
 
+def _upgrade_services(root):
+    """按入口与实际工作目录找服务，覆盖脱离桌面父进程的旧后台。"""
+    found = []
+    for process in psutil.process_iter(["name"]):
+        if not re.fullmatch(r"pythonw?(?:\d+(?:\.\d+)*)?(?:\.exe)?", process.info["name"] or "", re.IGNORECASE):
+            continue
+        try:
+            with process.oneshot():
+                if matches_service(process.exe(), process.cmdline(), process.cwd(), root):
+                    found.append(process)
+        except psutil.NoSuchProcess:
+            continue
+        except (psutil.AccessDenied, OSError) as exc:
+            # 不认领其他用户的进程，但目标运行时无法核验时不能继续覆盖。
+            try:
+                Path(process.exe()).resolve().relative_to(root)
+            except (psutil.Error, OSError, ValueError):
+                continue
+            raise RuntimeError(f"无法核验目标目录的 Python 进程 PID {process.pid}，升级已停止") from exc
+    return found
+
+
+def stop_for_upgrade(root, timeout=10):
+    """仅供安装前使用；确认归属后停止整棵服务树，并核验没有旧后台存活。"""
+    root = Path(root).resolve()
+    if not (root / "app/server.py").is_file() and not (root / "MiniMax-H3-Workbench.exe").is_file():
+        raise ValueError("升级目标不是工作台安装目录")
+    services = _upgrade_services(root)
+    processes = {}
+    for service in services:
+        try:
+            for process in [*service.children(recursive=True), service]:
+                if process.pid != os.getpid():
+                    processes[process.pid] = process
+        except psutil.NoSuchProcess:
+            continue
+    # 先退出服务入口，阻止它继续产生工作进程。psutil 核验创建时间，避免 PID 复用误杀。
+    ordered = services + [process for process in processes.values() if process not in services]
+    for process in ordered:
+        try:
+            process.terminate()
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.AccessDenied as exc:
+            raise RuntimeError(f"无法停止旧后台 PID {process.pid}，升级已停止") from exc
+    _, alive = psutil.wait_procs(list(processes.values()), timeout=timeout)
+    for process in alive:
+        try:
+            process.kill()
+        except psutil.NoSuchProcess:
+            pass
+    _, alive = psutil.wait_procs(alive, timeout=timeout)
+    remaining = sorted({process.pid for process in alive} | {process.pid for process in _upgrade_services(root)})
+    if remaining:
+        raise RuntimeError(f"旧后台仍在运行 PID {remaining}，升级已停止")
+    return {"root": str(root), "stopped": sorted(processes), "remaining": []}
+
+
 if __name__ == "__main__":
-    print(json.dumps({"pid": int(sys.argv[1]), "matches": inspect_service(int(sys.argv[1]), sys.argv[2])}))
+    if sys.argv[1] == "--stop-for-upgrade":
+        print(json.dumps(stop_for_upgrade(sys.argv[2]), ensure_ascii=False))
+    else:
+        print(json.dumps({"pid": int(sys.argv[1]), "matches": inspect_service(int(sys.argv[1]), sys.argv[2])}))

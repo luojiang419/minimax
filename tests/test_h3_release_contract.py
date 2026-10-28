@@ -21,7 +21,7 @@ class H3ReleaseContractTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + release.NODE_CLIENT_FILES + (
+        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + release.NODE_CLIENT_FILES + release.UPGRADE_FILES + (
                 'scripts/installer/workbench-upgrade.iss', 'scripts/installer/h3-bootstrap-files.iss',
                 'desktop-workbench/src-tauri/tauri.conf.json'):
             target = self.root / relative
@@ -37,6 +37,21 @@ class H3ReleaseContractTests(unittest.TestCase):
         self.assertTrue(result['complete_snapshot'])
         self.assertEqual(set(result['bootstrap_sha256']), set(release.BOOTSTRAP_FILES))
         self.assertEqual(set(result['node_client_sources_sha256']),set(release.NODE_CLIENT_FILES))
+
+    def test_upgrade_cannot_omit_backend_exit_guard(self):
+        script = self.root / 'scripts/installer/workbench-upgrade.iss'
+        script.write_text(script.read_text(encoding='utf-8').replace('-ServiceInspector "', ''), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '后台退出检查'):
+            release.validate_source(self.root)
+
+    def test_upgrade_tools_cannot_change_after_build(self):
+        for name in release.UPGRADE_FILES:
+            with self.subTest(name=name):
+                receipt, installer = self.receipt()
+                source = self.root / name
+                source.write_bytes(source.read_bytes() + b'\n# different revision\n')
+                with self.assertRaisesRegex(ValueError, 'upgrade_sources_sha256'):
+                    release.check_receipt(self.root, receipt, installer)
 
     def test_node_progress_sources_and_shared_rules_cannot_disappear_from_upgrade(self):
         script=self.root/'scripts/installer/h3-bootstrap-files.iss'

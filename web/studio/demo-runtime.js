@@ -140,7 +140,9 @@ function bindSettingsSearch() {
 const submitCloud = payload => isPlatform() ? platformApi.submit(payload) : invoke('cloud_h3_submit',{payload});
 const queryCloud = row => row.provider === 'platform' ? platformApi.task(row.id) : invoke('cloud_h3_task',{taskId:row.id});
 const cancelCloud = row => row.provider === 'platform' ? platformApi.cancel(row.id) : invoke('cloud_h3_cancel',{taskId:row.id});
-const mediaUrl = work => work.localPath ? localWorkUrl(work) : (work.externalUrl || (work.output?.startsWith('https://') ? work.output : `${API}${work.output || ''}`));
+const remoteMediaUrl = work => work.externalUrl || (/^https?:\/\//.test(work.output || '') ? work.output : `${work.sourceBase || API}${work.output || ''}`);
+const mediaUrl = work => work.localPath ? localWorkUrl(work) : remoteMediaUrl(work);
+const taskKey = job => job.archiveKey || job.id;
 let localResolutionOptions = null;
 function renderEngineControls() {
   const cloud = isCloud();
@@ -816,7 +818,7 @@ function setPreview(title, message, progress = 0, options = {}) {
   preview.style.aspectRatio = "";
   runtime.previewJobId = options.jobId || "";
   runtime.previewTaskKey = options.job?.archiveKey || '';
-  qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === runtime.previewJobId));
+  qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === runtime.previewJobId && (!runtime.previewTaskKey || card.dataset.taskKey === runtime.previewTaskKey)));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
   const tip = qs(".preview-tip");
@@ -870,7 +872,15 @@ function playTaskInPreview(job) {
   if (!media.dataset.playbackErrorBound) {
     media.dataset.playbackErrorBound = "1";
     media.addEventListener("error", () => {
-      if (runtime.previewJobId === runtime.previewWork?.id) {
+      const job = runtime.previewWork;
+      if (media.error && runtime.previewJobId === job?.id && media.getAttribute('src')) {
+        // 本机媒体读取失败时仍可读取原节点；不把完整成片直接当作丢失。
+        const fallback = job.localPath && job.output ? remoteMediaUrl(job) : '';
+        if (fallback && media.getAttribute('src') !== fallback) {
+          media.src = fallback;
+          media.play().catch(() => {});
+          return;
+        }
         setPreview("视频无法播放", "视频文件无法加载，可能已被移除或当前媒体格式无法解码。请刷新任务列表后重试。");
       }
     });
@@ -878,7 +888,7 @@ function playTaskInPreview(job) {
   if (media.readyState >= 1) fitCenterPreview();
   qs(".preview-spec").textContent = `历史任务 · ${job.resolution || "规格未知"}`;
   qs(".preview-time").textContent = `${job.duration || "--"} 秒`;
-  qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === job.id));
+  qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.taskKey === taskKey(job)));
   media.play().catch(() => {});
 }
 
@@ -1459,7 +1469,7 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
-  return [...new Map(rows.map(row=>[row.archiveKey||row.id,row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
+  return [...new Map(rows.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
@@ -1560,7 +1570,8 @@ async function loadTasks() {
     }
     if (!localItems) localItems = [];
     if (historyGeneration !== taskHistoryGeneration || source !== API || engine !== runtime.settings?.generation_engine) return;
-    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&saved.sourceBase===API));
+    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&saved.sourceBase===API))
+      .map(row=>isNode()?{...row,sourceBase:API,archiveKey:`${API}|video|${row.id}`} : row);
     data = {items:cachedTaskItems()};
   } finally {
     runtime.tasksLoading = false;
@@ -1573,16 +1584,16 @@ function updateTaskTimes() {
   for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
 }
 function renderTaskItems(items) {
-  taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(job.id,job));updateTaskTimes();
+  taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(taskKey(job),job));updateTaskTimes();
   updateCurrentTask(items);
-  const completedActive = items.some(job => runtime.activeJobIds.has(job.id) && (job.status === 'done' || job.status === 'succeeded'));
+  const completedActive = items.some(job => runtime.activeJobIds.has(taskKey(job)) && (job.status === 'done' || job.status === 'succeeded'));
   if (completedActive) {
     runtime.worksLoadedAt = 0;
     if (runtime.page === 'works') loadWorks({force:true,background:true}).catch(() => {});
   }
-  runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map((job) => job.id));
+  runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map(taskKey));
 
-  const signature = JSON.stringify(items.map((job) => [job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -1590,23 +1601,25 @@ function renderTaskItems(items) {
   if (signature === runtime.taskSignature) return;
   runtime.taskSignature = signature;
   const list = qs(".task-list");
-  const previous = new Map([...list.children].map((card) => [card.dataset.jobId, card]));
+  const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
     const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]);
-    const old = previous.get(job.id);
-    if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(job.id); continue; }
+    const key = taskKey(job);
+    const old = previous.get(key);
+    if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
     const card = document.createElement("article");
     const outputAvailable = Boolean(job.output) && job.output_available !== false;
     const selectable = job.pendingSubmission || outputAvailable || (job.cloud && ['failed','error'].includes(job.status)) || (job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)) || (job.status === "done" && Boolean(job.output));
     card.className = `task-card${job.status === "canceled" ? " is-cancelled" : ""}${selectable ? " can-preview" : ""}`;
     card.dataset.jobId = job.id;
+    card.dataset.taskKey = key;
     card.dataset.signature = cardSignature;
     if (selectable) {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
       card.setAttribute("aria-label", `在中心区域查看任务 ${job.id.replace(/^prepare-/, '').slice(0, 8)}`);
-      card.classList.toggle("selected", runtime.previewJobId === job.id);
+      card.classList.toggle("selected", runtime.previewJobId === job.id && (!runtime.previewTaskKey || runtime.previewTaskKey === key));
       card.addEventListener("click", (event) => {
         if (!event.target.closest("button")) {
           showTaskInPreview(job);
@@ -1634,7 +1647,7 @@ function renderTaskItems(items) {
     const meta = document.createElement("div");
     meta.className = "task-meta";
     const elapsed = document.createElement("div");
-    elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=job.id;elapsed.textContent=taskTimeLabel(job);
+    elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=key;elapsed.textContent=taskTimeLabel(job);
     meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : job.resolution_adjustment || "";
     meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
     if(job.remoteNode)meta.textContent += ` · 远程节点 · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
@@ -1678,14 +1691,14 @@ function renderTaskItems(items) {
     cards.push(card);
   }
   if (runtime.page === "workbench") {
-    for (const card of previous.values()) { thumbnails.release(card); card.remove(); }
+    for (const card of previous.values()) { releaseTaskMedia(card); card.remove(); }
     // insertBefore 只移动顺序有变化的卡片，保留焦点和已加载缩略图。
     cards.forEach((card, index) => { if (list.children[index] !== card) list.insertBefore(card, list.children[index] || null); });
   }
   const activity = qs(".activity");
   qs('.activity-empty').hidden = items.length > 0;
   qs('.activity-empty').textContent = '暂无任务';
-  thumbnails.release(activity);
+  releaseTaskMedia(activity);
   qsa(".activity-row").forEach((row) => row.remove());
   for (const job of items.slice(0, 3)) {
     const row = document.createElement("div");
@@ -1755,7 +1768,7 @@ function updateCurrentTask(items) {
   qs('.queue-main div span').textContent = detail;
   qs('.queue-main > span').textContent = `队列 ${items.filter(job => job.status === 'queued').length}`;
   renderCurrentTaskTimer();
-  const job = items.find(job => job.id === runtime.previewJobId);
+  const job = items.find(job => job.id === runtime.previewJobId && (!runtime.previewTaskKey || taskKey(job) === runtime.previewTaskKey));
   if (!job || runtime.page !== 'workbench' || runtime.submitting) return;
   if(runtime.previewTaskKey && job.archiveKey && runtime.previewTaskKey!==job.archiveKey)return;
   if (job.status==='done' && job.output && job.output_available !== false && !qs('.preview-media').hidden
@@ -1903,6 +1916,11 @@ function releaseMedia(media) {
   media.pause();
   media.removeAttribute("src");
   media.load();
+}
+
+function releaseTaskMedia(container) {
+  thumbnails.release(container);
+  container.querySelectorAll('video').forEach(releaseMedia);
 }
 
 function isImageWork(work) {

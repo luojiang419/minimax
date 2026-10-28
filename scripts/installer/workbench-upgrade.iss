@@ -48,6 +48,7 @@ Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "Sour
 
 [Files]
 Source: "{#ProjectRoot}\scripts\installer\close-workbench.ps1"; Flags: dontcopy noencryption
+Source: "{#ProjectRoot}\app\service_process.py"; Flags: dontcopy noencryption
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\scripts\start_compute_node.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 #include "h3-bootstrap-files.iss"
@@ -94,14 +95,16 @@ var
 begin
   Result := '';
   ExtractTemporaryFile('close-workbench.ps1');
+  ExtractTemporaryFile('service_process.py');
   Log('Closing old MiniMax H3 Workbench processes before installation');
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
-    ExpandConstant('{tmp}\close-workbench.ps1') + '"',
+    ExpandConstant('{tmp}\close-workbench.ps1') + '" -InstallRoot "' +
+    ExpandConstant('{app}') + '" -ServiceInspector "' + ExpandConstant('{tmp}\service_process.py') + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
     Result := '无法启动旧工作台关闭程序，安装已停止。'
   else if ExitCode <> 0 then
-    Result := Format('旧工作台无法自动关闭（错误码 %d），安装已停止，避免覆盖运行中的程序。', [ExitCode]);
+    Result := Format('旧工作台或后台服务无法退出（错误码 %d），安装已停止，避免混用新旧代码。', [ExitCode]);
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);

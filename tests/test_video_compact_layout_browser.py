@@ -31,14 +31,18 @@ def test_video_header_and_single_row_parameters_resize_without_losing_values():
                   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
                   const header=document.querySelector('.creation-head'),row=document.querySelector('.ie-bottom:has(.ie-parameters-dock)');
                   const controls=[...row.querySelectorAll('.canvas-parameter input,.canvas-parameter select,:scope>button,:scope>label>select')].filter(el=>el.getClientRects().length);
+                  const panelStyle=getComputedStyle(row),innerStyle=getComputedStyle(row.querySelector('.canvas-controls'));
                   return {header:rect(header),modes:[...header.querySelectorAll('button')].map(rect),row:rect(row),
+                    panelBorder:panelStyle.borderTopWidth,innerBorder:innerStyle.borderTopWidth,
                     controls:controls.map(rect),overflow:row.scrollWidth>row.clientWidth+1,
                     font:parseFloat(getComputedStyle(document.querySelector('.steps-input')).fontSize),
+                    outputFont:parseFloat(getComputedStyle(row.querySelector(':scope>label')).fontSize),
                     pageOverflow:document.documentElement.scrollWidth>innerWidth};
                 }''')
                 evidence.append({'viewport':[width,height],**geometry})
                 (out/'layouts.json').write_text(json.dumps(evidence,indent=2),encoding='utf-8')
                 assert len(geometry['controls'])==8,geometry
+                assert geometry['panelBorder']=='1px' and geometry['innerBorder']=='0px',geometry
                 assert not geometry['overflow'] and not geometry['pageOverflow'],geometry
                 for button in geometry['modes']:
                     assert button['left']>=geometry['header']['left'] and button['right']<=geometry['header']['right']+1,geometry
@@ -47,6 +51,8 @@ def test_video_header_and_single_row_parameters_resize_without_losing_values():
                     assert control['left']>=geometry['row']['left'] and control['right']<=geometry['row']['right']+1,geometry
                 if width>700:
                     assert geometry['header']['height']<=44,geometry
+                    assert geometry['font']==geometry['outputFont'],geometry
+                    assert max(c['bottom'] for c in geometry['controls'])-min(c['bottom'] for c in geometry['controls'])<=1,geometry
                     assert max(c['top'] for c in geometry['controls'])<min(c['bottom'] for c in geometry['controls']),geometry
                     assert geometry['controls'][1]['width']>=65,geometry
                 page.screenshot(path=str(out/f'advanced-{width}-{height}.png'),full_page=width<=700)

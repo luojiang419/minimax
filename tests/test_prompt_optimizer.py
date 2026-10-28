@@ -135,7 +135,7 @@ N/A"""
         self.assertNotIn("[video editing]", result["prompt"])
         self.assertEqual(stages, ["planning", "generate"])
 
-    def test_reference_planning_uses_safe_fallback_after_two_invalid_results(self) -> None:
+    def test_reference_planning_uses_metadata_fallback_without_model_repair(self) -> None:
         stages: list[str] = []
 
         def complete(stage: str, _body: dict, _multimodal: bool) -> str:
@@ -154,9 +154,9 @@ N/A"""
 
         self.assertTrue(result["plan"]["planning_fallback"])
         self.assertEqual(result["plan"]["asset_roles"][0]["tag"], "<Picture 1>")
-        self.assertEqual(stages, ["planning", "planning-repair", "generate"])
+        self.assertEqual(stages, ["planning", "generate"])
 
-    def test_invalid_model_prompt_uses_deterministic_h3_fallback(self) -> None:
+    def test_model_prompt_is_not_quality_checked_or_replaced(self) -> None:
         stages: list[str] = []
 
         def complete(stage: str, _body: dict, _multimodal: bool) -> str:
@@ -175,11 +175,11 @@ N/A"""
             "manifest": [{"id": "picture-1", "tag": "<Picture 1>", "kind": "Picture", "name": "cat.png"}],
         }, complete)
 
-        self.assertTrue(result["plan"]["prompt_fallback"])
+        self.assertNotIn("prompt_fallback", result["plan"])
         self.assertIn("subject_definitions:", result["prompt"])
-        self.assertIn("<Picture 1>", result["prompt"])
+        self.assertIn("invented content without the other required fields", result["prompt"])
         self.assertNotIn("<Video 1>", result["prompt"])
-        self.assertEqual(stages, ["planning", "generate", "prompt-repair"])
+        self.assertEqual(stages, ["planning", "generate"])
 
     def test_invalid_visual_payload_is_rejected_before_model_start(self) -> None:
         with self.assertRaisesRegex(ValueError, "参考图片数据无效"):

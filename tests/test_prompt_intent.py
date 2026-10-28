@@ -53,7 +53,7 @@ def test_fixed_direction_uses_visible_anchors_without_freezing_or_changing_refer
         assert requirement in direction
 
 
-def test_fixed_request_is_enforced_in_planning_generate_and_repair():
+def test_fixed_rules_are_sent_without_post_generation_quality_gate():
     request={'mode':'keyframes','duration':15,'prompt':'固定拍摄，女演员有轻微肢体动作。',
              'manifest':[{'tag':'<Picture 1>','kind':'Picture','role':'first_frame'}],'text_only':True}
     plan={'asset_roles':[{'tag':'<Picture 1>'}],'subjects':[{'label':'<Subject 1>','sources':['<Picture 1>']}],
@@ -69,11 +69,10 @@ def test_fixed_request_is_enforced_in_planning_generate_and_repair():
         assert 'data:image' not in json.dumps(body)
         return json.dumps(plan) if stage=='planning' else invalid if stage=='generate' else valid
     result=optimizer.optimize_prompt(request,complete)
-    assert calls==['planning','generate','prompt-repair']
-    assert result['prompt']==optimizer._normalize_model_prompt(valid,request)
+    assert calls==['planning','generate']
+    assert result['prompt']==optimizer._normalize_model_prompt(invalid,request)
     assert not result['plan'].get('prompt_fallback')
-    with pytest.raises(ValueError,match='违反用户需求'):
-        optimizer.optimize_prompt(request,lambda stage,*_:json.dumps(plan) if stage=='planning' else invalid)
+    assert optimizer.optimize_prompt(request,lambda stage,*_:json.dumps(plan) if stage=='planning' else invalid)['prompt']
 
 
 def test_planning_cannot_insert_cuts_to_fill_long_duration():
@@ -159,8 +158,8 @@ def test_walk_uses_general_guide_without_experimental_action_templates():
             assert intent.policy()['walking_ref_guide'] not in system
         return json.dumps(plan) if stage == 'planning' else invalid if stage == 'generate' else valid
     result = optimizer.optimize_prompt(request, complete)
-    assert calls == ['planning', 'generate', 'prompt-repair']
-    assert result['prompt'] == valid
+    assert calls == ['planning', 'generate']
+    assert result['prompt'] == invalid
     assert not result['plan'].get('prompt_fallback')
     assert not intent.compact_camera_issues(valid+'\n<d>[English] No pan or zoom.</d>')
     long = valid.replace('The window stays in place.', 'word '*181)

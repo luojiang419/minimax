@@ -18,7 +18,7 @@ import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
-import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
+import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
@@ -1230,9 +1230,9 @@ async function compileVideoSnapshot(draft) {
   if (draft.assistantEnabled === false) return original('AI 助手已关闭，直接使用原始提示词');
   if (!providers.length) return original('未启用 AI 助手，直接使用原始提示词');
   try {
-    if (draft.cached?.prompt) return {...draft.cached, prompt:validateH3Prompt(draft.cached.prompt, mode, Number(duration), references, frames), optimized:true};
+    if (draft.cached?.prompt) return {...draft.cached, prompt:assistantPromptText(draft.cached.prompt), optimized:true};
     const raw = brief.trim();
-    if (isH3Prompt(raw)) return {prompt:validateH3Prompt(raw, mode, Number(duration), references, frames), plan:{}, optimized:true};
+    if (isH3Prompt(raw)) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
     const manifest = assetManifest(mode, references, frames);
     if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
     const normalized = normalizeUserReferences(raw, manifest);
@@ -1250,13 +1250,15 @@ async function compileVideoSnapshot(draft) {
         const result = provider.serverManaged
           ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
+        if (['passthrough','disabled'].includes(result?.optimizer?.source))
+          throw new Error(result.optimizer.warning || '服务端未完成 AI 助手优化，请检查助手开关和接口配置');
         const prompt = typeof result === 'string' ? result : result.prompt;
-        validateH3Prompt(prompt, mode, Number(duration), references, frames);
+        assistantPromptText(prompt);
         return {prompt, plan:typeof result === 'string' ? {} : result.plan || {}, optimized:true};
       } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
     }
     throw new Error(failures.join('\n'));
-  } catch (error) { return original(`AI 助手暂不可用，已使用原始提示词：${error.message || error}`); }
+  } catch (error) { throw new Error(`AI 助手优化失败，尚未提交视频生成。${error.message || error}`); }
 }
 async function submissionApi(base, path, options = {}) {
   const response = await fetch(`${base}${path}`, options);

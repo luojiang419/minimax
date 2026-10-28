@@ -612,14 +612,6 @@ class CloneManager:
             from .clone_materials import validate_material_request
 
             manifest = validate_material_request(self, p)
-            from .clone_edit_contract import (
-                replacement_contract,
-                replacement_prompt_issues,
-            )
-
-            issues = replacement_prompt_issues(p["prompt"], replacement_contract(p))
-            if issues:
-                raise ValueError("；".join(issues) + "；请编辑原始需求后重新生成")
             context = self.resolve_reference(p)
             for key in ("people", "analysis_id", "supplement", "supplement_plan", "region_id"):
                 p.pop(key, None)

@@ -570,18 +570,6 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
     issues
 }
 
-fn plan_prompt_issues(text: &str, plan: &Value) -> Vec<String> {
-    plan.get("subjects").and_then(Value::as_array).into_iter().flatten().filter_map(|subject| {
-        let label = subject.get("label").and_then(Value::as_str)?;
-        (!text.contains(label)).then(|| format!("引用规划中的 {label} 未出现在最终提示词"))
-    }).collect()
-}
-
-fn text_only_body(request: &OptimizeRequest, responses: bool, system: &str, input: &str) -> Value {
-    if responses { json!({"model":request.model,"instructions":system,"input":input}) }
-    else { json!({"model":request.model,"messages":[{"role":"system","content":system},{"role":"user","content":input}]}) }
-}
-
 fn request_completion(base: &str, request: &OptimizeRequest, responses: bool, body: Value) -> Result<String, String> {
     let read_timeout = if request.model == "Qwen3-VL-4B-Q4_K_M" { 300 } else { 120 };
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(read_timeout)).timeout_write(Duration::from_secs(30)).build();
@@ -722,12 +710,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
         let raw = request_completion(&base, &request, responses, multimodal_body(&request, responses, &planning_system, &planning_input))?;
         match parse_reference_plan(&raw, &request) {
             Ok(plan) => plan,
-            Err(reason) => {
-                let timing_rule = if is_source_edit(&request) { "不输出运镜或动作规划，motion_policy 必须为 preserve_source。" } else { "shot_plan 是镜头起点，不是动作结束点：首项必须为 0，后续时间严格递增且小于总时长；每项必须含非空 action。" };
-                let repair_input = format!("以下 JSON 引用规划未通过检查：{reason}。目标总时长为 {} 秒。{timing_rule}保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{}\n用户需求：{}\n原规划：\n{raw}",request.duration,request.assets,request.prompt);
-                let repaired = request_completion(&base,&request,responses,multimodal_body(&request,responses,&planning_system,&repair_input))?;
-                parse_reference_plan(&repaired,&request).unwrap_or_else(|reason| fallback_reference_plan(&request,&reason))
-            }
+            Err(reason) => fallback_reference_plan(&request,&reason),
         }
     };
     let creative = request.prompt.trim().is_empty();
@@ -746,18 +729,8 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let visual_note = if has_reference_assets(&request) { "素材仅以本次清单及实际视觉输入为准，顺序与 Picture/Video 编号严格一致。" } else { TEXT_ONLY_RULE };
     let input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户提示词：\n{}\n\n{visual_note}",request.mode,request.duration,request.assets,prompt);
     let body = multimodal_body(&request,responses,&system,&input);
-    let mut text = normalize_text_only_prompt(&request_completion(&base,&request,responses,body)?,&request);
-    let mut issues = prompt_issues(&text,&request);
-    issues.extend(plan_prompt_issues(&text,&plan));
-    if !issues.is_empty() {
-        let repair_system = format!("你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。引用规划：\n{plan}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{guide}\n\n本次素材约束：{asset_rule}");
-        let repair_system = format!("{repair_system}\n{}",user_intent_rules(&request));
-        let repair_input = format!("目标时长：{} 秒。{}\n\n用户原始需求：{}\n\n质检发现：{}。\n\n请在不超过 {} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{}",request.duration,directing_plan,request.prompt,issues.join("；"),H3_PROMPT_MAX_CHARS,text);
-        text = normalize_text_only_prompt(&request_completion(&base,&request,responses,text_only_body(&request,responses,&repair_system,&repair_input))?,&request);
-    }
-    let mut final_issues = prompt_issues(&text,&request);
-    final_issues.extend(plan_prompt_issues(&text,&plan));
-    if !final_issues.is_empty() { return Err(format!("自动解析/润色结果未通过导演质检：{}。系统未写入无效提示词，请重试。",final_issues.join("；"))); }
+    // 用户关闭输出质检：保留助手正文，不发起返修或语义拦截。
+    let text = normalize_text_only_prompt(&request_completion(&base,&request,responses,body)?,&request);
     if presenter_camera_request(&request) {
         plan["camera_contract"]=json!({"version":intent_policy()["presenter_contract"]["version"],"scope":"stationary_full_body_on_camera","extra_visual_inputs":false});
     }
@@ -986,7 +959,6 @@ mod tests {
             if invalid_plan {
                 let invalid = r#"{"asset_roles":[{"tag":"<Picture 1>","role":"identity","target_use":"cat appearance"}],"subjects":[{"label":"<Subject 1>","sources":["<Picture 1>"],"identity":"black cat"}],"shot_plan":[{"start_seconds":0,"action":"start"},{"start_seconds":5,"action":"finish"}]}"#;
                 responses[0] = invalid;
-                responses.insert(1, invalid);
             }
             for content in responses {
                 let (mut stream,_)=server.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -1067,14 +1039,13 @@ mod tests {
         assert!(prompt_issues(&oversized,&request).iter().any(|issue|issue.contains("超过")));
     }
     #[test]
-    fn invalid_static_result_is_repaired_before_delivery() {
+    fn model_output_is_delivered_without_quality_repair() {
         use std::io::{Read,Write};
         let server=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address=server.local_addr().unwrap();
         let worker=std::thread::spawn(move || {
             for content in [
                 "integrated_multimodal_description: A woman stands still.\noverall_soundscape: N/A\nnon_diegetic_music: N/A",
-                "How the reference pictures align with the target video — <Picture 1> aligns with the 5.00-second mark.\n\nintegrated_multimodal_description: [Shot 1] A woman from <Picture 1> shifts her weight, then walks to the door as the camera tracks right, finally pausing when her hand reaches the handle.\noverall_soundscape: Footsteps and fabric movement.\nnon_diegetic_music: N/A",
             ] {
                 let (mut stream,_)=server.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let mut received=Vec::new(); let mut buf=[0u8;4096];
@@ -1086,6 +1057,7 @@ mod tests {
         let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
         assert!(output.prompt.starts_with("integrated_multimodal_description:"));
         assert!(media_tags(&output.prompt).is_empty());
-        assert!(output.prompt.contains("camera tracks right")); worker.join().unwrap();
+        assert!(output.prompt.contains("A woman stands still."));
+        assert!(!output.prompt.contains("[Shot 1]")); worker.join().unwrap();
     }
 }

@@ -40,7 +40,7 @@ def test_real_model_both_pages_cache_repair_and_timing(tmp_path):
                     with page.expect_file_chooser() as choosing:view.locator('.ie-side-tabs .asset-preview').first.click()
                     choosing.value.set_files(source)
                 expect(view.locator('.ie-subtitle')).to_contain_text('6.00 秒')
-                while view.locator('.ie-list button').count():view.locator('[data-ie-delete]').click()
+                while view.locator('.ie-list [data-ie-select]').count():view.locator('[data-ie-delete]').click()
                 # 预置损坏缓存，必须校验失败后重新下载，不能尝试加载损坏文件。
                 view.locator('[data-ie-shot-mode]').evaluate('''async el=>{
                   const module=await import(new URL('../shot-model.js',location.href).href);
@@ -52,9 +52,9 @@ def test_real_model_both_pages_cache_repair_and_timing(tmp_path):
                 view.locator('[data-ie-shot-mode]').select_option('precise');view.locator('[data-ie-detect-shots]').click()
                 expect(view.locator('.ie-status')).to_contain_text('已识别',timeout=60000)
                 assert 'transnetv2.onnx' in downloads and 'ort-wasm-simd-threaded.wasm' in downloads
-                count=view.locator('.ie-list button').count();assert count==3,(scope,count,view.locator('.ie-status').inner_text())
+                count=view.locator('.ie-list [data-ie-select]').count();assert count==3,(scope,count,view.locator('.ie-status').inner_text())
                 expect(view.locator('.ie-status')).to_contain_text('25.000 FPS')
-                view.locator('.ie-list button').nth(1).click()
+                view.locator('.ie-list [data-ie-select]').nth(1).click()
                 expect(view.locator('[data-ie-start]')).to_have_value('2.000000')
                 page.screenshot(path=str(out/f'{scope}-precise.png'))
                 # 缓存完整时再次探测无需下载，再取消/重新执行也不能串入旧结果。
@@ -62,7 +62,7 @@ def test_real_model_both_pages_cache_repair_and_timing(tmp_path):
                 expect(view.locator('.ie-shot-dialog')).to_be_visible(timeout=60000)
                 assert len(downloads)==before
                 view.locator('.ie-shot-dialog [data-shot-close]').last.click()
-                view.locator('.ie-list button').nth(1).click()
+                view.locator('.ie-list [data-ie-select]').nth(1).click()
                 # 源片25p按一帧键盘移动到2.04秒，不再跳到24p网格2.041667。
                 edge=view.locator('.ie-block.is-selected [data-ie-edge=start]');edge.focus();page.keyboard.press('ArrowRight')
                 expect(view.locator('[data-ie-start]')).to_have_value('2.040000')
@@ -80,12 +80,12 @@ def test_real_model_both_pages_cache_repair_and_timing(tmp_path):
                     choosing.value.set_files(source)
                 expect(view.locator('[data-ie-start]')).to_have_value('2.040000')
                 # Worker 推理时可取消，不覆盖刚恢复的源时间和区间。
-                before_rows=view.locator('.ie-list button > span:nth-child(2)').all_text_contents()
+                before_rows=view.locator('.ie-list [data-ie-select] > span:nth-child(2)').all_text_contents()
                 view.locator('[data-ie-detect-shots]').click()
                 expect(view.locator('.ie-shot-progress')).to_contain_text('分析',timeout=15000)
                 view.locator('[data-ie-detect-shots]').click()
                 expect(view.locator('.ie-status')).to_contain_text('已取消镜头探测')
-                assert view.locator('.ie-list button > span:nth-child(2)').all_text_contents()==before_rows
+                assert view.locator('.ie-list [data-ie-select] > span:nth-child(2)').all_text_contents()==before_rows
                 assert not errors,errors
                 assert not writes,writes
                 evidence.append({'scope':scope,'model':'TransNet V2 ONNX','shots':count,'source_fps':25,'source_frame_step':2.04,'cache_repair':True,'cache_reused':True,'mapping_shown':True,'writes':writes,'errors':errors})

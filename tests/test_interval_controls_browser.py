@@ -32,12 +32,12 @@ def test_interval_keyboard_zoom_scroll_and_restore(tmp_path):
                         choosing.value.set_files(source)
                     expect(view.locator('.ie-subtitle')).to_contain_text('3600.00 秒')
                 import_source()
-                while view.locator('.ie-list button').count():view.locator('[data-ie-delete]').click()
+                while view.locator('.ie-list [data-ie-select]').count():view.locator('[data-ie-delete]').click()
                 for start,end in ((5,8),(1800,1803),(3595,3599)):
                     view.locator('[data-ie-add]').click()
                     view.locator('[data-ie-start]').fill(str(start));view.locator('[data-ie-end]').fill(str(end))
                     view.locator('.ie-prompt-label .reference-editor').fill('编辑本区间并保留动作')
-                view.locator('.ie-list button').nth(1).click()
+                view.locator('.ie-list [data-ie-select]').nth(1).click()
                 media=view.locator('#video' if scope=='clone' else '.preview-media')
                 media.evaluate('el=>el.pause()')
                 expect(media).to_have_js_property('currentTime',1800)
@@ -80,7 +80,7 @@ def test_interval_keyboard_zoom_scroll_and_restore(tmp_path):
                 assert view.locator('[data-ie-end]').input_value()==before
                 pps=view.locator('.ie-track').evaluate('el=>el.getBoundingClientRect().width/3600')
                 assert pps>20,{'errors':errors,'geometry':viewport.evaluate("el=>[el,el.querySelector('.ie-timeline-canvas'),el.querySelector('.ie-track')].map(e=>({tag:e.className,width:e.getBoundingClientRect().width,style:e.getAttribute('style'),css:getComputedStyle(e).width,max:getComputedStyle(e).maxWidth}))")}
-                row_id=view.locator('.ie-list button').nth(1).get_attribute('data-ie-select')
+                row_id=view.locator('.ie-list [data-ie-select]').nth(1).get_attribute('data-ie-select')
                 edge=view.locator(f'.ie-block[data-ie-id="{row_id}"] [data-ie-edge=end]')
                 edge_box=edge.bounding_box()
                 port_box=viewport.bounding_box()
@@ -88,7 +88,7 @@ def test_interval_keyboard_zoom_scroll_and_restore(tmp_path):
                 page.mouse.move(edge_box['x']+edge_box['width']/2,edge_box['y']+edge_box['height']/2)
                 page.mouse.down();page.mouse.move(edge_box['x']+edge_box['width']/2+pps*.5,edge_box['y']+edge_box['height']/2,steps=8);page.mouse.up()
                 expect(view.locator('[data-ie-end]')).to_have_value('1803.50')
-                assert view.locator('.ie-list button > span:nth-child(2)').all_text_contents()==['5.00–8.00s','1800.00–1803.50s','3595.00–3599.00s']
+                assert view.locator('.ie-list [data-ie-select] > span:nth-child(2)').all_text_contents()==['5.00–8.00s','1800.00–1803.50s','3595.00–3599.00s']
                 # 刻度 DOM 只覆盖可视范围，而非一小时全片数十万个节点。
                 assert view.locator('.ie-ticks > span').count()<30
                 page.screenshot(path=str(out/f'{scope}-zoomed.png'))
@@ -113,7 +113,7 @@ def test_interval_keyboard_zoom_scroll_and_restore(tmp_path):
                 view.locator('[data-ie-locate]').click()
                 assert viewport.evaluate('el=>el.scrollLeft')>10000
                 page.reload();import_source()
-                expect(view.locator('.ie-list button')).to_have_count(3)
+                expect(view.locator('.ie-list [data-ie-select]')).to_have_count(3)
                 expect(view.locator('[data-ie-end]')).to_have_value('1803.50')
                 assert viewport.evaluate('el=>el.scrollLeft')>10000
                 # 窄、低窗口中的新控件仍可访问，页面不出现整体横向溢出。

@@ -114,7 +114,7 @@ export class IntervalEditor {
     this.shotProgress=document.createElement('span');this.shotProgress.className='ie-shot-progress';this.shotProgress.setAttribute('aria-live','polite');
     this.undoShotsButton=document.createElement('button');this.undoShotsButton.type='button';this.undoShotsButton.dataset.ieUndoShots='';this.undoShotsButton.textContent='撤销自动分段';this.undoShotsButton.onclick=()=>this.undoShotDetection();
     this.shotMode.after(this.shotProgress,this.undoShotsButton);
-    this.timelineScroll=document.createElement('div');this.timelineScroll.className='ie-timeline-scroll';this.timelineScroll.tabIndex=0;this.timelineScroll.setAttribute('aria-label','可缩放时间轴');
+    this.timelineScroll=document.createElement('div');this.timelineScroll.className='ie-timeline-scroll';this.timelineScroll.tabIndex=0;this.timelineScroll.setAttribute('aria-label','可缩放时间轴');this.timelineScroll.title='Alt + 滚轮缩放时间轴，Shift + 滚轮横向浏览';
     this.timelineCanvas=document.createElement('div');this.timelineCanvas.className='ie-timeline-canvas';
     this.$('.ie-ticks').before(this.timelineScroll);this.timelineScroll.append(this.timelineCanvas);
     this.timelineCanvas.append(this.$('.ie-ticks'),this.$('.ie-track'));
@@ -161,7 +161,7 @@ export class IntervalEditor {
       clearTimeout(this.viewSaveTimer);this.viewSaveTimer=setTimeout(()=>this.persist(),160);
     });
     this.timelineScroll.addEventListener('wheel',event=>{
-      if(event.ctrlKey){event.preventDefault();this.setTimelineZoom(this.timelineGeometry.pixelsPerSecond*Math.exp(-event.deltaY*.002),event.clientX-this.timelineScroll.getBoundingClientRect().left);}
+      if((event.altKey||event.ctrlKey)&&this.timelineGeometry){event.preventDefault();this.setTimelineZoom(this.timelineGeometry.pixelsPerSecond*Math.exp(-event.deltaY*.002),event.clientX-this.timelineScroll.getBoundingClientRect().left);}
       else if(event.shiftKey){event.preventDefault();this.timelineScroll.scrollLeft+=event.deltaY||event.deltaX;}
     },{passive:false});
     if(globalThis.ResizeObserver){this.timelineResize=new ResizeObserver(()=>{cancelAnimationFrame(this.viewResizeFrame);this.viewResizeFrame=requestAnimationFrame(()=>this.renderTimelineView());});this.timelineResize.observe(this.timelineScroll);}
@@ -475,6 +475,13 @@ export class IntervalEditor {
     this.referenceMenu.close();this.referenceMenu.closePreview?.();
     this.selected = value;this.render();this.locateSelection();this.options.onSelect?.(this.current());this.persist();
   }
+  remove(value=this.selected) {
+    const index=this.segments.findIndex(segment=>segment.id===value);if(index<0)return;
+    const [removed]=this.segments.splice(index,1);
+    if(this.selected===value)this.selected=this.segments[0]?.id||null;
+    this.referenceMenu.close();this.referenceMenu.closePreview?.();
+    this.render();this.persist();this.options.onSelect?.(this.current());this.status(`已移除 ${removed.name} 段。`);
+  }
   findSpace(length) {
     let cursor = 0;
     for (const s of this.segments.slice().sort((a,b)=>a.start-b.start)) {
@@ -540,7 +547,7 @@ export class IntervalEditor {
     this.$('[data-ie-edit-enabled]').checked=!!selected&&selected.edit_enabled!==false;
     this.$('[data-ie-title]').textContent = selected ? `${selected.name} 段 · ${time(selected.start)}–${time(selected.end)} 秒` : '请选择或添加区间';
     this.$('.ie-detail').style.setProperty('--ie-segment-color',selected?intervalColor(selected.colorIndex):'var(--ie-green)');
-    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<button type="button" data-ie-select="${escape(s.id)}" style="--ie-segment-color:${intervalColor(s.colorIndex)}" aria-pressed="${s.id===this.selected}" data-ie-editing="${s.edit_enabled!==false}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${s.edit_enabled===false?'保留原片':this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
+    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<div class="ie-segment-chip" style="--ie-segment-color:${intervalColor(s.colorIndex)}"><button type="button" data-ie-select="${escape(s.id)}" aria-pressed="${s.id===this.selected}" data-ie-editing="${s.edit_enabled!==false}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${s.edit_enabled===false?'保留原片':this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button><button type="button" class="ie-segment-remove" data-ie-remove="${escape(s.id)}" title="删除 ${escape(s.name)} 段" aria-label="删除 ${escape(s.name)} 段">×</button></div>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
     if (track) this.timeline();
     if (fields) { this.form();this.$('[data-ie-output]').value=this.output; }
     this.highlightAssets();
@@ -644,7 +651,8 @@ export class IntervalEditor {
       else if (button.dataset.ieSelect) this.select(button.dataset.ieSelect);
       else if (button.hasAttribute('data-ie-add')) this.add();
       else if (button.hasAttribute('data-ie-copy')) this.add(true);
-      else if (button.hasAttribute('data-ie-delete')) {this.segments=this.segments.filter(s=>s.id!==this.selected);this.selected=this.segments[0]?.id||null;this.render();this.persist();}
+      else if (button.hasAttribute('data-ie-remove')) this.remove(button.dataset.ieRemove);
+      else if (button.hasAttribute('data-ie-delete')) this.remove();
       else if (button.hasAttribute('data-ie-plan')) this.preview();
       else if (button.hasAttribute('data-ie-play')) this.options.onPlay?.(this.current());
     });

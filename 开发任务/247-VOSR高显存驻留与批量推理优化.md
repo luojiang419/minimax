@@ -6,7 +6,7 @@
 下一步：节点重启后先只读取回outputs/runtime/vosr247已有结果，确认是否已完成，再做画质/显存/速度判断；通过后才部署到生产入口。
 TODO：读取真实GPU对照结果；像素/视觉/帧率音轨检查；必要调优；补齐节点GPU交接；空闲时部署和正常入口回归；同步主目录源码。不要恢复已取消的solo191956全片计时。
 最近验证：python -X utf8 -m pytest tests/test_vosr_gpu_profile.py tests/test_vosr2.py -q →19 passed；Ruff通过。最后一次实际GPU状态为candidate 6/12帧、22.044秒、无其他VOSR进程；最终候选耗时、峰值显存及像素差异未读取，不能宣称实际加速已验证。
-Branch：perf/vosr-gpu-residency；隔离工作树D:/data/codex/work/node-upscale245/minimax；本地提交见本文所在提交，未推送。当日GitHub已检查，不重复fetch/push。
+Branch：perf/vosr-gpu-residency；隔离工作树D:/data/codex/work/node-upscale245/minimax；候选源码提交f74da27，后续接力说明见本分支HEAD，未推送。当日GitHub已检查，不重复fetch/push。
 阻塞：云节点公网404且SSH拒绝；用户答复“关机了，等下重启”。本轮源码未部署生产、未同步G:/app/minimax运行源码、未重建桌面EXE或发布升级包；G主目录仅同步本任务文档/恢复材料。
 
 ## 约束与验收

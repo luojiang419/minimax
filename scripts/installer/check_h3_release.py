@@ -20,7 +20,8 @@ BACKGROUND_FILES = (
     'scripts/qwen21-background-model.json', 'scripts/qwen21-background-dependencies.json',
     'third_party/birefnet/LICENSE', 'requirements-image.txt',
 )
-DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs')
+DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/src-tauri/src/source_restore.rs',
+                 'desktop-workbench/src-tauri/src/service_upgrade.rs')
 UPGRADE_FILES = ('scripts/installer/close-workbench.ps1', 'app/service_process.py')
 PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
 NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench/src/remote-tasks.js',
@@ -161,6 +162,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     from app.vosr_runtime import load_manifest as load_vosr_manifest
     load_vosr_manifest(root)
     desktop = (root / DESKTOP_FILES[0]).read_text(encoding='utf-8')
+    if not all(token in desktop for token in ('mod service_upgrade;', 'service_upgrade::pending(', 'service_upgrade::recover(')):
+        raise ValueError('桌面启动遗漏跨版本旧后台自动恢复')
     if not all(call in desktop for call in ('SourceSnapshot::capture(&root)', 'snapshot.installer_script(', 'snapshot.verify_and_cleanup(&root)')):
         raise ValueError('桌面辅助运行时安装未保留当前程序源码恢复保护')
     sources = {}

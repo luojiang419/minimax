@@ -27,7 +27,8 @@ def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_pa
     for relative in ('desktop-workbench/src/clone-center/submission-queue.js',
                      'web/submission-queue.js', 'web/clone-center/submission-queue.js',
                      'web/image-studio/submission-queue.js'):
-        assert (tmp_path/relative).read_bytes() == canonical
+        # 同步器按文本读取并输出 LF；Windows Git 检出可能使用 CRLF。
+        assert (tmp_path/relative).read_bytes().replace(b'\r\n', b'\n') == canonical.replace(b'\r\n', b'\n')
     manifest = json.loads((tmp_path/'web/studio/manifest.json').read_text())
     assert all(hashlib.sha256((tmp_path/'web'/name).read_bytes()).hexdigest() == expected
                for name, expected in manifest.items())

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use regex::Regex;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::time::Duration;
@@ -221,8 +222,9 @@ fn intent_policy() -> &'static Value {
 }
 
 fn intent_visual_text(text: &str) -> String {
+    let text = Regex::new(r"(?s)((?:口播文案|口播|台词|对白|文案)\s*[:：]\s*)【.*?】").unwrap().replace_all(text, "$1").into_owned();
     let mut result = String::new();
-    let mut remaining = text;
+    let mut remaining = text.as_str();
     while let Some(start) = remaining.find("<d>") {
         result.push_str(&remaining[..start]);
         let Some(end) = remaining[start..].find("</d>") else { return result.to_lowercase(); };
@@ -237,10 +239,19 @@ fn intent_contains(text: &str, key: &str) -> bool {
 }
 
 fn intent_positive_clauses(text: &str) -> Vec<String> {
-    intent_visual_text(text).split(['.',',',';','!','?','，','。','；','！','？','\n']).filter(|part| {
-        !part.split_whitespace().any(|word|["no","not","never","without"].contains(&word))
-            && !["不要","禁止","不得","不切"].iter().any(|word|part.contains(word))
-    }).map(str::to_string).collect()
+    let text=intent_visual_text(text);
+    let negative=Regex::new(r"\b(?:no|not|never|without)\b|不要|禁止|不得|不切").unwrap();
+    let item=Regex::new(&format!("^(?:{})$",intent_policy()["negative_camera_list_item"].as_str().unwrap())).unwrap();
+    let separator=Regex::new(r"[.,;!?，。；！？\n]").unwrap();
+    let mut result=Vec::new(); let mut cursor=0; let mut negative_list=false;
+    for end in separator.find_iter(&text).map(|m|(m.start(),m.end(),m.as_str())).chain(std::iter::once((text.len(),text.len(),""))) {
+        let part=&text[cursor..end.0];
+        if negative.is_match(part) { negative_list=true; }
+        else if !(negative_list && item.is_match(part.trim())) {result.push(part.to_string());negative_list=false;}
+        if ![",","，"].contains(&end.2) {negative_list=false;}
+        cursor=end.1;
+    }
+    result
 }
 
 fn intent_single_shot(text: &str, source_edit: bool) -> bool {
@@ -287,6 +298,94 @@ fn compact_stationary_request(request: &OptimizeRequest) -> bool {
         && clauses.iter().any(|part| intent_contains(part, "compact_stationary_terms"))
 }
 
+fn presenter_camera_request(request: &OptimizeRequest) -> bool {
+    if request.mode!="references" || request.manifest.len()!=1 {return false;}
+    let asset=&request.manifest[0];
+    if asset.kind!="Picture" || asset.tag!="<Picture 1>" || matches!(asset.role.as_deref(),Some("first_frame"|"last_frame"))
+        || !has_explicit_static_request(&request.prompt) || !intent_single_shot(&request.prompt,false) {return false;}
+    let brief = intent_visual_text(&request.prompt);
+    let clauses=intent_positive_clauses(&brief);
+    !clauses.iter().any(|part|intent_contains(part,"compact_stationary_motion")) && clauses.iter().any(|part|intent_contains(part,"compact_stationary_terms"))
+        && intent_contains(&brief,"presenter_on_camera_terms") && intent_contains(&brief,"presenter_full_body_terms")
+        && !intent_contains(&brief,"presenter_silent_terms")
+        && !intent_positive_clauses(&brief).iter().any(|part|intent_contains(part,"presenter_excluded_terms"))
+}
+
+fn outside_dialogue(text: &str, transform: impl Fn(&str) -> String) -> String {
+    let mut result=String::new(); let mut cursor=0;
+    for item in Regex::new(r"(?s)<d>.*?</d>").unwrap().find_iter(text) {
+        result.push_str(&transform(&text[cursor..item.start()]));
+        result.push_str(item.as_str()); cursor=item.end();
+    }
+    result.push_str(&transform(&text[cursor..])); result
+}
+
+fn compile_presenter_camera(text: &str, request: &OptimizeRequest) -> String {
+    if !presenter_camera_request(request) { return text.into(); }
+    let contract=&intent_policy()["presenter_contract"];
+    let fields=contract["fields"].as_array().unwrap();
+    let headers=Regex::new(r"(?m)^(subject_definitions|summary|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music):").unwrap();
+    let matches=headers.captures_iter(text).collect::<Vec<_>>();
+    if matches.len()!=fields.len() || matches.iter().zip(fields).any(|(m,name)| &m[1]!=name.as_str().unwrap())
+        || text.matches("<d>").count()!=text.matches("</d>").count() { return text.into(); }
+    let mut sections=matches.iter().enumerate().map(|(i,m)| {
+        text[m.get(0).unwrap().end()..matches.get(i+1).map(|n|n.get(0).unwrap().start()).unwrap_or(text.len())].to_string()
+    }).collect::<Vec<_>>();
+    if Regex::new(r"\[Shot (\d+)\]").unwrap().captures_iter(&sections[3]).any(|m|&m[1]!="1") { return text.into(); }
+    let brief=intent_visual_text(&request.prompt);
+    let mut pairs=contract["normalizations"].as_array().unwrap().clone();
+    if !intent_contains(&brief,"presenter_hand_terms") { pairs.extend(contract["hand_normalizations"].as_array().unwrap().clone()); }
+    if !intent_contains(&brief,"presenter_explicit_style_terms") { pairs.extend(contract["style_normalizations"].as_array().unwrap().clone()); }
+    for value in &mut sections {
+        *value=outside_dialogue(value,|part| {
+            let mut result=part.to_string();
+            for pair in &pairs { result=result.replace(pair[0].as_str().unwrap(),pair[1].as_str().unwrap()); }
+            result
+        }).trim().to_string();
+    }
+    let prefix=contract["prefix"].as_str().unwrap().replace("{duration}",&request.duration.to_string());
+    let footer=contract["footer"].as_str().unwrap();
+    let mut visual=sections[3].replace("[Shot 1]","").trim().to_string();
+    if visual.starts_with(&prefix) { visual=visual[prefix.len()..].to_string(); }
+    if visual.ends_with(footer) { visual.truncate(visual.len()-footer.len()); }
+    sections[3]=format!("[Shot 1] {prefix}{}{footer}",visual.trim());
+    if !sections[2].contains("<Subject 1>") {
+        sections[2]=format!("<Subject 1> (appears in [Shot 1]): fully_preserved - the referenced speaker identity and wardrobe.\n{}",sections[2]);
+    }
+    fields.iter().zip(sections).map(|(name,value)|format!("{}:\n{value}",name.as_str().unwrap())).collect::<Vec<_>>().join("\n\n")+"\n"
+}
+
+fn presenter_camera_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
+    let visual=text.split("detailed_description:").nth(1).unwrap_or("").split("overall_soundscape:").next().unwrap_or("");
+    let prose=intent_positive_clauses(text).join(" "); let mut issues=Vec::new();
+    if !prose.contains("the camera holds a static shot") || !visual.contains("(S1)") { issues.push("固定画内口播必须明确Static Shot与(S1)说话人".into()); }
+    if Regex::new(r"voice[ -]?over|off-screen narration").unwrap().is_match(&prose) { issues.push("用户要求画内嘴型口播，不能改成画外音".into()); }
+    if Regex::new(r"\(S[2-9]\d*\)").unwrap().is_match(visual) { issues.push("单人画内口播不能增加其他说话人".into()); }
+    if Regex::new(r"[A-Za-z]+(?:-[A-Za-z]+)*").unwrap().find_iter(&intent_visual_text(visual)).count() as u64 > intent_policy()["presenter_contract"]["word_limit"].as_u64().unwrap() {
+        issues.push("固定画内口播正文过长，保留原话并精简重复画面约束".into());
+    }
+    let spoken=Regex::new(r"(?s)<d>\[[^]]+\]\s*(.*?)</d>").unwrap().captures_iter(text).map(|m|m[1].trim().to_string()).collect::<Vec<_>>();
+    if spoken.is_empty() || text.matches("<d>").count()!=text.matches("</d>").count() { issues.push("画内口播必须使用闭合的<d>语言标签段".into()); }
+    else if let Some(expected)=Regex::new(r"(?s)(?:口播文案|口播|台词|对白|文案)\s*[:：]\s*【(.*?)】").unwrap().captures(&request.prompt) {
+        if spoken.join("")!=expected[1].trim() { issues.push("用户原始口播与标点必须逐字保留".into()); }
+    }
+    issues
+}
+
+fn camera_motion_issues(text:&str,request:&OptimizeRequest)->Vec<String> {
+    if has_explicit_static_request(&request.prompt) || is_source_edit(request) {return Vec::new();}
+    let clauses=intent_positive_clauses(&request.prompt);let prose=intent_positive_clauses(text).join(" ");
+    intent_policy()["camera_motion_contracts"].as_array().unwrap().iter().filter_map(|rule| {
+        let pattern=Regex::new(rule["request_pattern"].as_str().unwrap()).unwrap();
+        if clauses.iter().any(|part|pattern.is_match(part)) &&
+            (!Regex::new(rule["required_pattern"].as_str().unwrap()).unwrap().is_match(&prose)
+             || (Regex::new(rule["conflict_pattern"].as_str().unwrap()).unwrap().is_match(&prose)
+                 && !clauses.iter().any(|part|Regex::new(rule["allow_conflict_request_pattern"].as_str().unwrap()).unwrap().is_match(part)))) {
+            Some(rule["message"].as_str().unwrap().into())
+        } else {None}
+    }).collect()
+}
+
 fn compact_camera_issues(text: &str) -> Vec<String> {
     let visual = intent_visual_text(text.split("detailed_description:").nth(1).unwrap_or("").split("overall_soundscape:").next().unwrap_or(""));
     let summary = intent_visual_text(text.split("summary:").nth(1).unwrap_or("").split("retention_analysis:").next().unwrap_or(""));
@@ -319,7 +418,7 @@ fn compact_camera_issues(text: &str) -> Vec<String> {
 }
 
 fn user_intent_rules(request: &OptimizeRequest) -> String {
-    let direction = if compact_walking_request(request) {"walking_direction"}
+    let direction = if presenter_camera_request(request) {"presenter_direction"} else if compact_walking_request(request) {"walking_direction"}
         else if compact_stationary_request(request) {"stationary_direction"} else {"static_direction"};
     format!("{}\n{}\n{}\n{}",intent_policy()["rules"].as_str().unwrap(),
         if has_explicit_static_request(&request.prompt) {"本次最终正文必须明确全程固定机位、固定构图，不得增加相机运动。"} else {""},
@@ -381,7 +480,7 @@ const TEXT_ONLY_RULE: &str = "本次没有上传任何图片、视频或音频�
 
 fn normalize_text_only_prompt(text: &str, request: &OptimizeRequest) -> String {
     // 仅清理助手输出；兼容未传 manifest、但实际含 images 的旧请求。
-    if has_reference_assets(request) || request.mode == "references" { return text.trim().to_string(); }
+    if has_reference_assets(request) || request.mode == "references" { return compile_presenter_camera(text.trim(),request); }
     let body = text.find("integrated_multimodal_description:").map(|start| &text[start..]).unwrap_or(text);
     let mut normalized = body.to_string();
     for tag in media_tags(body).into_iter().chain(subject_tags(body)) {
@@ -462,7 +561,9 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
         }
     }
     issues.extend(user_intent_issues(text,request));
-    if compact_walking_request(request) || compact_stationary_request(request) { issues.extend(compact_camera_issues(text)); }
+    if presenter_camera_request(request) { issues.extend(presenter_camera_issues(text,request)); }
+    else if compact_walking_request(request) || compact_stationary_request(request) { issues.extend(compact_camera_issues(text)); }
+    issues.extend(camera_motion_issues(text,request));
     issues
 }
 
@@ -489,7 +590,13 @@ fn request_completion(base: &str, request: &OptimizeRequest, responses: bool, bo
         ureq::Error::Transport(_) => "优化接口连接失败或超时，原提示词已保留".to_string(),
     })?;
     let value: Value = result.into_json().map_err(|_|"优化接口返回了无效 JSON".to_string())?;
-    extract_text(&value,responses)
+    let text=extract_text(&value,responses);
+    #[cfg(test)]
+    if let (Ok(folder),Ok(output))=(std::env::var("MINIMAX_ASSISTANT_VALIDATION_DIR"),&text) {
+        let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let _=fs::write(std::path::Path::new(&folder).join(format!("raw-completion-{stamp}.txt")),output);
+    }
+    text
 }
 
 fn multimodal_body(request: &OptimizeRequest, responses: bool, system: &str, input: &str) -> Value {
@@ -600,9 +707,9 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let responses = request.api_type == "OpenAI Responses API";
     let compact_walk = compact_walking_request(&request);
     let compact_stationary = compact_stationary_request(&request);
-    let guide = if compact_walk || compact_stationary { intent_policy()[if compact_walk {"walking_ref_guide"} else {"stationary_ref_guide"}].as_str().unwrap() } else if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
+    let guide = if presenter_camera_request(&request) { intent_policy()["presenter_ref_guide"].as_str().unwrap() } else if compact_walk || compact_stationary { intent_policy()[if compact_walk {"walking_ref_guide"} else {"stationary_ref_guide"}].as_str().unwrap() } else if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
     let director_rules = if compact_walk || compact_stationary { intent_policy()["walking_director_rules"].as_str().unwrap() } else if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
-    let plan = if request.manifest.is_empty() { Value::Null } else {
+    let mut plan = if request.manifest.is_empty() { Value::Null } else {
         let planning_system = "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown：{\"asset_roles\":[{\"tag\":\"<Picture 1>\",\"role\":\"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途\",\"observed\":\"可见事实或未观察到\",\"target_use\":\"目标画面中如何使用\"}],\"subjects\":[{\"label\":\"<Subject 1>\",\"sources\":[\"<Picture 1>\"],\"identity\":\"可见身份特征与用途\"}],\"task_types\":[\"reference generation\"],\"story_goal\":\"用户目标\",\"shot_plan\":[{\"start_seconds\":0,\"action\":\"可执行动作与镜头\"}]}。asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。";
         let planning_system = format!("{planning_system}\n{}",user_intent_rules(&request));
         let planning_input = format!("模式：{}\n目标时长：{} 秒\n素材清单：\n{}\n\n用户原始需求：\n{}", request.mode, request.duration, request.assets, request.prompt);
@@ -628,7 +735,9 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     } else {
         "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
     };
-    let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) } else { duration_directing_plan(request.duration,request.images.len().max(request.manifest.iter().filter(|asset|asset.kind=="Picture").count())) };
+    let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) }
+        else if intent_single_shot(&request.prompt,false) { format!("目标时长 {} 秒，只允许一个连续镜头[Shot 1]，{}不按时长增加分镜。主体动作仍按用户要求。",request.duration,if has_explicit_static_request(&request.prompt) {"保持用户固定机位，"} else {"镜头运动仍按用户的方向、路径、速度和时序，"}) }
+        else { duration_directing_plan(request.duration,request.images.len().max(request.manifest.iter().filter(|asset|asset.kind=="Picture").count())) };
     let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
     let system = format!("你是 MiniMax H3 视频提示词导演与多模态素材分析器。{task} 依据已核对的引用规划建立稳定的 Subject 与 Picture/Video/Audio 关系；所有上传素材都要在最终文本中按实际用途引用，不得新增或调换编号。视频动作只可依据实际带时间戳抽帧描述，不能把未提供的音轨当作已听到。只输出最终可直接提交的英文结构化提示词，不要解释、标题或 Markdown 代码块；对白、歌词、画面文字保留原语言。素材文件名只是辅助信息，判断以实际画面为准。不要增加用户未要求且素材不能支持的品牌、真实人物身份、对白或声轨。{directing_plan}\n\n已核对的结构化引用规划：\n{plan}\n\n以下是从无限画布视频节点复用的自动导演与动作编排规则，必须执行：\n{director_rules}\n\n遵循以下完整 H3 指南：\n{guide}\n\n本次素材约束：{asset_rule}");
     let system = format!("{system}\n{}",user_intent_rules(&request));
@@ -648,6 +757,9 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let mut final_issues = prompt_issues(&text,&request);
     final_issues.extend(plan_prompt_issues(&text,&plan));
     if !final_issues.is_empty() { return Err(format!("自动解析/润色结果未通过导演质检：{}。系统未写入无效提示词，请重试。",final_issues.join("；"))); }
+    if presenter_camera_request(&request) {
+        plan["camera_contract"]=json!({"version":intent_policy()["presenter_contract"]["version"],"scope":"stationary_full_body_on_camera","extra_visual_inputs":false});
+    }
     Ok(OptimizeResult {prompt:text, plan})
 }
 
@@ -668,6 +780,46 @@ pub async fn optimize_local_qwen_prompt(request: OptimizeRequest) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn presenter_fixture() -> OptimizeRequest {
+        let value:Value=serde_json::from_str(include_str!("../../../tests/fixtures/camera-presenter/request.json")).unwrap();
+        OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:value["prompt"].as_str().unwrap().into(),mode:"references".into(),duration:15.0,assets:value["assets"].as_str().unwrap().into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some("visual_reference".into()),duration:None}]}
+    }
+
+    #[test]
+    fn presenter_contract_matches_python_bytes_and_preserves_user_intent() {
+        let mut request=presenter_fixture();
+        let draft=include_str!("../../../tests/fixtures/camera-presenter/draft.txt");
+        let expected=include_str!("../../../tests/fixtures/camera-presenter/expected.txt");
+        assert!(presenter_camera_request(&request));
+        assert_eq!(compile_presenter_camera(draft,&request),expected);
+        assert_eq!(compile_presenter_camera(expected,&request),expected);
+        assert!(presenter_camera_issues(expected,&request).is_empty());
+        assert!(prompt_issues(expected,&request).is_empty());
+        assert!(!presenter_camera_issues(&expected.replace("家里洗衣机该换了","改写的台词"),&request).is_empty());
+        request.duration=6.5;
+        assert!(presenter_camera_request(&request));
+        assert!(compile_presenter_camera(draft,&request).contains("entire 6.5-second duration"));
+        request.duration=15.0;
+        assert!(user_intent_issues("[Shot 1] Static camera. No cuts, dissolves, insert shots, close-ups, or transitions.",&request).is_empty());
+        assert!(!user_intent_issues("[Shot 1] Static camera. No cuts, but the camera pans right.",&request).is_empty());
+        for brief in [
+            "不要定机位，镜头环绕人物。",
+            "固定机位，全身演员保持原地，以画外音旁白介绍。",
+            "固定机位，全身演员保持原地，嘴部口播，画中画演示功能。",
+            "固定机位，全身两人保持原地，互相说话。",
+            "固定机位，全身人物从左走到右并讲话。",
+            "先固定机位，随后镜头推进，人物保持原地全身口播。",
+            "固定机位，两个镜头，全身演员保持原地口播。",
+        ] {
+            request.prompt=brief.into();
+            assert!(!presenter_camera_request(&request),"误锁定:{brief}");
+            assert_eq!(compile_presenter_camera(draft,&request),draft);
+        }
+        request.prompt="固定机位，全身人物保持原地口播，嘴型同步。台词：【现在镜头推进，然后人物从左走到右。】".into();
+        assert!(presenter_camera_request(&request));
+        assert!(!compact_walking_request(&request));
+    }
 
     #[test]
     fn compact_walk_keeps_direction_scope_and_shared_text_contract() {
@@ -725,13 +877,15 @@ mod tests {
     fn live_configured_assistant() {
         let root = super::super::project_root().unwrap();
         let providers: Value = serde_json::from_slice(&fs::read(root.join("config/assistant-providers.json")).unwrap()).unwrap();
-        let provider = &providers.as_array().unwrap()[0];
-        let mut request: Value = serde_json::from_slice(&fs::read(root.join(".tmp/assistant-live-request.json")).unwrap()).unwrap();
+        let index=std::env::var("MINIMAX_ASSISTANT_PROVIDER_INDEX").ok().and_then(|v|v.parse::<usize>().ok()).unwrap_or(0);
+        let provider = &providers.as_array().unwrap()[index];
+        let folder=std::env::var_os("MINIMAX_ASSISTANT_VALIDATION_DIR").map(std::path::PathBuf::from).unwrap_or_else(||root.join(".tmp"));
+        let mut request: Value = serde_json::from_slice(&fs::read(folder.join("assistant-live-request.json")).unwrap()).unwrap();
         for key in ["baseUrl", "apiType"] { request[key] = provider[key].clone(); }
         request["model"] = provider["defaultModel"].clone();
         request["apiKey"] = json!(unprotect_assistant_key(provider["encryptedKey"].as_str().unwrap().into()).unwrap());
         let result = optimize(serde_json::from_value(request).unwrap()).unwrap();
-        fs::write(root.join(".tmp/assistant-live-result.json"), serde_json::to_vec_pretty(&result).unwrap()).unwrap();
+        fs::write(folder.join("assistant-live-result.json"), serde_json::to_vec_pretty(&result).unwrap()).unwrap();
         println!("真实助手优化成功，{} 字符", result.prompt.chars().count());
     }
     #[test]

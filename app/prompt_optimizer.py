@@ -270,7 +270,7 @@ def _normalize_model_prompt(text: str, request: dict) -> str:
     text = _replace_unknown_media_tags(text, request)
     if request["mode"] == "references" and not any(asset["kind"] == "Video" for asset in request["manifest"]):
         text = re.sub(r"\[(?:video editing|video continuation)\b", "[reference generation", text, flags=re.IGNORECASE)
-    return _normalize_h3_sections(text, request["mode"])
+    return prompt_intent.compile_presenter_camera(_normalize_h3_sections(text, request["mode"]), request)
 
 
 def _has_static_request(text: str) -> bool:
@@ -409,7 +409,11 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
             break
         previous = seconds
     issues.extend(prompt_intent.issues(text, request['prompt'], source_edit=bool(_edit_source_tag(request))))
-    if prompt_intent.compact_camera_task(request):
+    if not _edit_source_tag(request):
+        issues.extend(prompt_intent.camera_motion_issues(text, request))
+    if prompt_intent.presenter_camera_request(request):
+        issues.extend(prompt_intent.presenter_camera_issues(text, request))
+    elif prompt_intent.compact_camera_task(request):
         issues.extend(prompt_intent.compact_camera_issues(text))
     return list(dict.fromkeys(issues))
 
@@ -730,6 +734,9 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         if fallback_issues:
             raise ValueError(f"自动解析/润色与本地保守编译均未通过导演质检：{'；'.join(fallback_issues)}。系统未写入无效提示词，请重试。")
         plan = {**plan, "prompt_fallback": True, "model_prompt_issues": final_issues}
+    if prompt_intent.presenter_camera_request(request):
+        plan = {**plan, "camera_contract": {"version": prompt_intent.policy()['presenter_contract']['version'],
+                                            "scope": "stationary_full_body_on_camera", "extra_visual_inputs": False}}
     return {"prompt": text, "plan": plan}
 
 

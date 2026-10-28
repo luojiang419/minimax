@@ -48,7 +48,7 @@ def test_fixed_direction_uses_visible_anchors_without_freezing_or_changing_refer
     assert direction in intent.rules('固定机位，轻微手势')
     assert direction not in intent.rules('先固定机位，3秒后镜头推进')
     assert direction not in intent.rules('女演员介绍商品')
-    for requirement in ['rigid tripod', '场景锚点', '位置和大小', '不只是人物身份',
+    for requirement in ['rigid tripod', '场景锚点', '位置和大小', '图片只作身份参考时不得锁定照片环境',
                         '不把普通参考图伪写成实际首帧', '不能用静帧', '对白逐字不变']:
         assert requirement in direction
 

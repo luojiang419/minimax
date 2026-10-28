@@ -138,7 +138,8 @@ def test_neuroserver_disabled_and_broken_definitions_not_offered(tmp_path, insta
     assert status['starlight']['detected'] and not status['starlight']['supported']
 
 
-def test_topaz_history_avoids_aux_runtime_and_model_outputs_do_not_collide(tmp_path):
+@patch('app.comfy_client.ComfyClient.probe', return_value={'ready': False, 'state': 'offline'})
+def test_topaz_history_avoids_aux_runtime_and_model_outputs_do_not_collide(_probe, tmp_path):
     folder = tmp_path / 'outputs/web'
     folder.mkdir(parents=True)
     (folder / 'clip.mp4').write_bytes(b'original')

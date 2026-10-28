@@ -2005,15 +2005,20 @@ async fn download_node_work(
         .await.map_err(|e| format!("节点下载任务异常结束：{e}"))?
 }
 
-fn auxiliary_cuda_python(root: &Path) -> Option<PathBuf> {
-    const PROBE: &str = "import torch; assert torch.cuda.is_available(); x=torch.ones((1,3,8,8),device='cuda'); y=torch.nn.Conv2d(3,3,3).cuda()(x); assert y.is_cuda; torch.cuda.synchronize()";
+fn auxiliary_cuda_python(root: &Path, probe_kernel: bool) -> Option<PathBuf> {
+    // 生成模型可能仍驻留显存；常规检查只确认 CUDA 能力，实际运算在 GPU 交接后执行。
+    let probe = if probe_kernel {
+        "import torch; assert torch.cuda.is_available(); x=torch.ones((1,3,8,8),device='cuda'); y=torch.nn.Conv2d(3,3,3).cuda()(x); assert y.is_cuda; torch.cuda.synchronize()"
+    } else {
+        "import torch; assert torch.version.cuda and torch.cuda.is_available()"
+    };
     auxiliary_python_candidates(root)
         .into_iter()
         .filter(|(path, site)| path.is_file() && ["torch/__init__.py", "cv2/__init__.py", "spandrel/__init__.py"]
             .iter().all(|name| site.join(name).is_file()))
         .find(|(path, _)| {
             let mut command = Command::new(path);
-            command.args(["-s", "-c", PROBE]).current_dir(root)
+            command.args(["-s", "-c", probe]).current_dir(root)
                 .stdout(Stdio::null()).stderr(Stdio::null());
             #[cfg(windows)] set_no_window(&mut command);
             command.status().is_ok_and(|status| status.success())
@@ -2040,7 +2045,7 @@ fn auxiliary_runtime_ready(root: &Path) -> bool {
 #[tauri::command]
 async fn aux_runtime_available() -> bool {
     tauri::async_runtime::spawn_blocking(|| {
-        project_root().ok().as_deref().is_some_and(|root| auxiliary_runtime_ready(root) && auxiliary_cuda_python(root).is_some())
+        project_root().ok().as_deref().is_some_and(|root| auxiliary_runtime_ready(root) && auxiliary_cuda_python(root, false).is_some())
     }).await.unwrap_or(false)
 }
 
@@ -2049,7 +2054,7 @@ fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bo
     let _install_guard = INSTALL_LOCK.lock().map_err(|_| "辅助运行时安装锁定失败".to_string())?;
     let root = project_root()?;
     let python_ready = auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file());
-    if python_ready && (!require_cuda || auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root).is_some()) { return Ok(true); }
+    if python_ready && (!require_cuda || auxiliary_runtime_ready(&root) && auxiliary_cuda_python(&root, false).is_some()) { return Ok(true); }
     let mut gpu_probe = Command::new("nvidia-smi");
     gpu_probe.arg("-L").stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)] set_no_window(&mut gpu_probe);
@@ -2083,7 +2088,7 @@ fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bo
         return Err(message);
     }
     let python_ready = auxiliary_python_candidates(&root).iter().any(|(path, _)| path.is_file());
-    if !python_ready || require_cuda && (!auxiliary_runtime_ready(&root) || auxiliary_cuda_python(&root).is_none()) {
+    if !python_ready || require_cuda && (!auxiliary_runtime_ready(&root) || auxiliary_cuda_python(&root, true).is_none()) {
         let message = format!("辅助运行时安装后 Python 或 CUDA 运算预检未通过；请检查运行时和显卡驱动；日志：{}", log.display());
         aux_runtime::trace(&message);
         return Err(message);
@@ -2127,7 +2132,7 @@ async fn pick_topaz_directory() -> Result<Option<String>, String> {
 fn run_upscale_command(root: &Path, args: &[String], require_cuda: bool) -> Result<Value, String> {
     let python = if require_cuda {
         if !auxiliary_runtime_ready(root) { return Err("请先安装可选辅助运行时".into()); }
-        auxiliary_cuda_python(root).ok_or("辅助 Python 无法执行 CUDA 运算，请检查显卡驱动或重新安装辅助运行时")?
+        auxiliary_cuda_python(root, false).ok_or("辅助 Python 无法使用 CUDA，请检查显卡驱动或重新安装辅助运行时")?
     } else {
         auxiliary_python_candidates(root).into_iter().map(|(path, _)| path)
             .find(|path| path.is_file()).unwrap_or_else(|| PathBuf::from("python"))

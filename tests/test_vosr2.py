@@ -82,7 +82,8 @@ def test_real_http_download_reuses_models_and_repairs_corruption(tmp_path):
         server.server_close()
 
 
-def test_vosr_settings_and_history_do_not_download_realesrgan(tmp_path):
+@patch("app.comfy_client.ComfyClient.probe", return_value={"ready": False, "state": "offline"})
+def test_vosr_settings_and_history_do_not_download_realesrgan(_probe, tmp_path):
     settings = {**DEFAULTS, "engine": "vosr2"}
     save_upscale_settings(settings, tmp_path)
     assert load_upscale_settings(tmp_path) == settings
@@ -166,7 +167,8 @@ def test_clone_worker_vosr_branch_uses_common_adapter(tmp_path):
     assert run.call_args.args[:2] == (Path(task["source"]), Path(task["output"]))
 
 
-def test_vosr_failed_history_preserves_original_and_no_partial(tmp_path):
+@patch("app.comfy_client.ComfyClient.probe", return_value={"ready": False, "state": "offline"})
+def test_vosr_failed_history_preserves_original_and_no_partial(_probe, tmp_path):
     folder = tmp_path / "outputs/web"
     folder.mkdir(parents=True)
     source = folder / "clip.mp4"

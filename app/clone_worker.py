@@ -703,6 +703,11 @@ def upscale(task):
         try:
             torch.ones(1, device="cuda").sum().item()
         except RuntimeError as error:
+            if "out of memory" in str(error).lower():
+                raise RuntimeError(
+                    "本地显卡空闲显存不足，超分尚未开始；算力节点下载的视频在本机执行超分，"
+                    "请关闭本机其他占用显存的程序后重试。原始错误：" + str(error)
+                ) from error
             raise RuntimeError(f"超分 CUDA 运算预检失败：{error}") from error
         torch.cuda.reset_peak_memory_stats()
     model = (

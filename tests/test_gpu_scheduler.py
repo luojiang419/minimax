@@ -13,6 +13,7 @@ from app.gpu_scheduler import (
     mark_image_models,
     mark_video_models,
     release_image_models,
+    release_local_models_for_auxiliary,
     video_gpu_slot,
     videos_pending,
 )
@@ -97,3 +98,49 @@ def test_image_timeout_does_not_leave_a_ticket_blocking_video(tmp_path):
     assert not list((tmp_path / 'runtime/image-priority').glob('*.json'))
     with video_gpu_slot(tmp_path, timeout=1):
         pass
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_auxiliary_cleanup_waits_for_confirmation_without_starting_backend(tmp_path, monkeypatch, marked):
+    monkeypatch.setattr("app.config.COMFY_HOST", "127.0.0.1")
+    comfy = Mock()
+    comfy.probe.return_value = {"ready": True}
+    if marked:
+        mark_video_models(tmp_path)
+    assert release_local_models_for_auxiliary(tmp_path, comfy)
+    comfy.release_models_for_switch.assert_called_once_with()
+    comfy.ensure_running.assert_not_called()
+    assert not (tmp_path / 'runtime/video-model-resident.json').exists()
+
+
+def test_auxiliary_cleanup_failure_keeps_residency(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.COMFY_HOST", "localhost")
+    mark_image_models(tmp_path)
+    comfy = Mock()
+    comfy.probe.return_value = {"ready": True}
+    comfy.release_models_for_switch.side_effect = RuntimeError("清理失败")
+    with pytest.raises(RuntimeError, match="清理失败"):
+        release_local_models_for_auxiliary(tmp_path, comfy)
+    assert (tmp_path / 'runtime/image-model-resident.json').exists()
+
+
+@pytest.mark.parametrize("host,state", [("127.0.0.1", "offline"), ("node.example.com", "ready")])
+def test_auxiliary_does_not_start_offline_or_release_remote_backend(tmp_path, monkeypatch, host, state):
+    monkeypatch.setattr("app.config.COMFY_HOST", host)
+    comfy = Mock()
+    comfy.probe.return_value = {"ready": state == "ready", "state": state}
+    assert not release_local_models_for_auxiliary(tmp_path, comfy)
+    comfy.release_models_for_switch.assert_not_called()
+    comfy.ensure_running.assert_not_called()
+    if host == "node.example.com":
+        comfy.probe.assert_not_called()
+
+
+@pytest.mark.parametrize("state", ["busy", "unknown"])
+def test_auxiliary_does_not_bypass_unresponsive_local_backend(tmp_path, monkeypatch, state):
+    monkeypatch.setattr("app.config.COMFY_HOST", "127.0.0.1")
+    comfy = Mock()
+    comfy.probe.return_value = {"ready": False, "state": state, "message": "后端忙"}
+    with pytest.raises(RuntimeError, match="后端忙"):
+        release_local_models_for_auxiliary(tmp_path, comfy)
+    comfy.release_models_for_switch.assert_not_called()

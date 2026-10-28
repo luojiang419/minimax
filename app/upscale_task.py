@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .clone_aux_runtime import prepare_auxiliary
 from .config import ROOT_DIR
+from .gpu_scheduler import release_local_models_for_auxiliary
+from .process_lock import InterProcessLock
 from .upscale_settings import load_upscale_settings, upscale_output_suffix
 
 
@@ -26,6 +28,24 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     target = source.with_name(f"{source.stem}{suffix}.mp4")
     if target.is_file() and target.stat().st_size > 0:
         return target
+    print("0% 等待其他模型任务释放显存", flush=True)
+    with InterProcessLock(root / "outputs/runtime/clone-gpu.lock", 6 * 3600):
+        # 等锁时另一个进程可能已完成同一视频，勿覆盖它的临时文件。
+        if target.is_file() and target.stat().st_size > 0:
+            return target
+        from .comfy_client import ComfyClient
+
+        comfy = ComfyClient()
+        try:
+            release_local_models_for_auxiliary(root / "outputs", comfy)
+        finally:
+            comfy._startup_executor.shutdown(wait=False)
+        return _upscale_locked(source, target, root, settings)
+
+
+def _upscale_locked(source: Path, target: Path, root: Path, settings: dict) -> Path:
+    """仅在已取得 GPU 锁并完成本地模型交接后调用。"""
+    suffix = upscale_output_suffix(settings)
     temporary = source.with_name(f"{source.stem}{suffix}.partial.mp4")
     temporary.unlink(missing_ok=True)
     try:

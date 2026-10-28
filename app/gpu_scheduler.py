@@ -124,6 +124,24 @@ def release_video_models(directory: Path, comfy) -> bool:
     return _release_models(directory, comfy, "video")
 
 
+def release_local_models_for_auxiliary(directory: Path, comfy) -> bool:
+    """调用方持有 GPU 锁；辅助推理前同步释放本机生成模型，不启动后端。"""
+    from .config import COMFY_HOST
+
+    if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+        return False
+    status = comfy.probe()
+    if not status["ready"]:
+        if status.get("state") == "offline":
+            return False
+        raise RuntimeError("无法确认本地生成后端空闲，暂不启动辅助推理：" + status.get("message", "后端未就绪"))
+    # 旧版本或其他进程的模型缓存可能没有驻留标记，仍须确认释放完成。
+    comfy.release_models_for_switch()
+    for kind in ("image", "video"):
+        (directory / f"runtime/{kind}-model-resident.json").unlink(missing_ok=True)
+    return True
+
+
 def _release_models(directory: Path, comfy, kind: str) -> bool:
     """调用方持有 GPU 锁；清理图 history 成功后才允许进入视频。"""
     marker = directory / f"runtime/{kind}-model-resident.json"

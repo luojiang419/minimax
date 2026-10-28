@@ -877,12 +877,13 @@ class CloneManager:
                 process.wait(timeout=15)
 
     def gpu_work(self, id, callback):
+        from .gpu_scheduler import release_local_models_for_auxiliary
+
         self.update(id, message="等待其他模型任务释放显存")
         with InterProcessLock(GPU_LOCK, 7200):
             if self.canceled(id):
                 return None
-            if self.jobs._comfy.probe()["ready"]:
-                self.jobs._comfy.free_memory()
+            release_local_models_for_auxiliary(OUTPUT_DIR, self.jobs._comfy)
             return callback()
 
     def run(self, id):

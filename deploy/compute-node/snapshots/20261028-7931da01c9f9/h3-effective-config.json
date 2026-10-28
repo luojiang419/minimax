@@ -1,0 +1,542 @@
+{
+  "/api/config": {
+    "resolutions": [
+      "0.2MP 21:9 - 672x288",
+      "0.3MP 21:9 - 896x384",
+      "0.4MP 21:9 - 960x416",
+      "0.5MP 21:9 - 1120x480",
+      "0.6MP 21:9 - 1184x512",
+      "0.7MP 21:9 - 1280x544",
+      "0.8MP 21:9 - 1376x576",
+      "0.9MP 21:9 - 1440x608",
+      "1.0MP 21:9 - 1536x640",
+      "1.2MP 21:9 - 1664x704",
+      "1.38MP 21:9 - 1792x768 (768P)",
+      "1.5MP 21:9 - 1856x800 (高显存实验)",
+      "1.8MP 21:9 - 2048x864 (高显存实验)",
+      "2.0MP 21:9 - 2176x928 (高显存实验)",
+      "0.2MP 16:9 - 608x352",
+      "0.3MP 16:9 - 736x416",
+      "0.4MP 16:9 - 864x480",
+      "0.5MP 16:9 - 960x544",
+      "0.6MP 16:9 - 1056x608",
+      "0.7MP 16:9 - 1152x640",
+      "0.8MP 16:9 - 1216x672",
+      "0.9MP 16:9 - 1280x736",
+      "0.98MP 16:9 - 1344x768 (H3 原生上限)",
+      "1.0MP 16:9 - 1376x768 (高显存实验)",
+      "1.2MP 16:9 - 1504x832 (高显存实验)",
+      "1.5MP 16:9 - 1664x928 (高显存实验)",
+      "1.8MP 16:9 - 1824x1024 (高显存实验)",
+      "2.0MP 16:9 - 1920x1088 (高显存实验)",
+      "0.2MP 4:3 - 512x384",
+      "0.3MP 4:3 - 640x480",
+      "0.4MP 4:3 - 768x576",
+      "0.5MP 4:3 - 832x608",
+      "0.6MP 4:3 - 896x672",
+      "0.7MP 4:3 - 960x736",
+      "0.8MP 4:3 - 1024x768 (768P)",
+      "0.9MP 4:3 - 1088x832 (高显存实验)",
+      "1.0MP 4:3 - 1152x864 (高显存实验)",
+      "1.2MP 4:3 - 1280x960 (高显存实验)",
+      "1.5MP 4:3 - 1408x1056 (高显存实验)",
+      "1.8MP 4:3 - 1536x1152 (高显存实验)",
+      "2.0MP 4:3 - 1632x1216 (高显存实验)",
+      "0.2MP 1:1 - 448x448",
+      "Square 512x512",
+      "0.3MP 1:1 - 544x544",
+      "0.4MP 1:1 - 640x640",
+      "0.5MP 1:1 - 704x704",
+      "0.6MP 1:1 - 768x768 (768P)",
+      "0.7MP 1:1 - 832x832 (高显存实验)",
+      "0.8MP 1:1 - 896x896 (高显存实验)",
+      "0.9MP 1:1 - 960x960 (高显存实验)",
+      "1.0MP 1:1 - 992x992 (高显存实验)",
+      "1.2MP 1:1 - 1088x1088 (高显存实验)",
+      "1.5MP 1:1 - 1216x1216 (高显存实验)",
+      "1.8MP 1:1 - 1344x1344 (高显存实验)",
+      "2.0MP 1:1 - 1408x1408 (高显存实验)",
+      "0.2MP 3:4 - 384x512",
+      "0.3MP 3:4 - 480x640",
+      "0.4MP 3:4 - 576x768",
+      "0.5MP 3:4 - 608x832",
+      "0.6MP 3:4 - 672x896",
+      "0.7MP 3:4 - 736x960",
+      "0.8MP 3:4 - 768x1024 (768P)",
+      "0.9MP 3:4 - 832x1088 (高显存实验)",
+      "1.0MP 3:4 - 864x1152 (高显存实验)",
+      "1.2MP 3:4 - 960x1280 (高显存实验)",
+      "1.5MP 3:4 - 1056x1408 (高显存实验)",
+      "1.8MP 3:4 - 1152x1536 (高显存实验)",
+      "2.0MP 3:4 - 1216x1632 (高显存实验)",
+      "0.2MP 9:16 - 352x608",
+      "0.3MP 9:16 - 416x736",
+      "0.4MP 9:16 - 480x864",
+      "0.5MP 9:16 - 544x960",
+      "0.6MP 9:16 - 608x1056",
+      "0.7MP 9:16 - 640x1152",
+      "0.8MP 9:16 - 672x1216",
+      "0.9MP 9:16 - 736x1280",
+      "1.03MP 9:16 - 768x1344 (768P)",
+      "1.0MP 9:16 - 768x1376 (高显存实验)",
+      "1.2MP 9:16 - 832x1504 (高显存实验)",
+      "1.5MP 9:16 - 928x1664 (高显存实验)",
+      "1.8MP 9:16 - 1024x1824 (高显存实验)",
+      "2.0MP 9:16 - 1088x1920 (高显存实验)"
+    ],
+    "defaults": {
+      "resolution": "0.2MP 16:9 - 608x352",
+      "duration": 2,
+      "steps": 12
+    },
+    "acceleration_mode": "sage_attention",
+    "vram_reserve_gb": 0.0,
+    "nsfw_enabled": false,
+    "nsfw_profile": "aftermidnight"
+  },
+  "/api/node-info": {
+    "api": "minimax-compute-node",
+    "version": 1,
+    "capabilities": [
+      "h3",
+      "clone",
+      "works",
+      "upscale",
+      "image-studio"
+    ]
+  },
+  "/api/server-updates/runtime": {
+    "version": "0.1.9",
+    "platform": "linux_x86_64"
+  },
+  "/api/prompt-optimizer/status": {
+    "enabled": true
+  },
+  "effective": {
+    "acceleration_mode": "sage_attention",
+    "sage_attention_enabled": true,
+    "vram_reserve_gb": 0.0,
+    "nsfw_enabled": false,
+    "nsfw_profile": "aftermidnight",
+    "free_gpu_cache_after_task": false,
+    "high_resolution_presets": true,
+    "comfy_args_on_next_start": [
+      "--lowvram",
+      "--reserve-vram",
+      "0.0"
+    ]
+  },
+  "constants": {
+    "DIFFUSION_MODEL": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+    "REFERENCE_DIFFUSION_MODEL": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+    "TEXT_ENCODER_MODEL": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+    "VIDEO_VAE_MODEL": "minimax_h3_video_vae_fp16.safetensors",
+    "AUDIO_VAE_MODEL": "minimax_h3_audio_vae_fp32.safetensors",
+    "SAGE_ATTENTION_NODE_CLASS": "PathchSageAttentionKJ",
+    "UNBOUNDED_SCHEDULER_NODE_CLASS": "MiniMaxUnboundedBasicScheduler",
+    "TURBO_LORA_MODEL": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+    "ACCELERATION_MODES": [
+      "standard",
+      "sage_attention",
+      "turbo_8step",
+      "turbo_8step_sage",
+      "vsa_4step"
+    ],
+    "NSFW_LORA_MODEL": "AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors",
+    "NAUGHTYTIMES_LORA_MODEL": "SexGod_NaughtyTimes_v3_rank64_pruned_NOADALN.safetensors",
+    "NAUGHTYTIMES_LORA_STRENGTH": 0.5,
+    "HERETIC_TEXT_ENCODER_MODEL": "qwen3vl_32b_heretic_minimax_h3_nvfp4.safetensors"
+  },
+  "resolutions": {
+    "0.2MP 21:9 - 672x288": [
+      672,
+      288
+    ],
+    "0.3MP 21:9 - 896x384": [
+      896,
+      384
+    ],
+    "0.4MP 21:9 - 960x416": [
+      960,
+      416
+    ],
+    "0.5MP 21:9 - 1120x480": [
+      1120,
+      480
+    ],
+    "0.6MP 21:9 - 1184x512": [
+      1184,
+      512
+    ],
+    "0.7MP 21:9 - 1280x544": [
+      1280,
+      544
+    ],
+    "0.8MP 21:9 - 1376x576": [
+      1376,
+      576
+    ],
+    "0.9MP 21:9 - 1440x608": [
+      1440,
+      608
+    ],
+    "1.0MP 21:9 - 1536x640": [
+      1536,
+      640
+    ],
+    "1.2MP 21:9 - 1664x704": [
+      1664,
+      704
+    ],
+    "1.38MP 21:9 - 1792x768 (768P)": [
+      1792,
+      768
+    ],
+    "1.5MP 21:9 - 1856x800 (高显存实验)": [
+      1856,
+      800
+    ],
+    "1.8MP 21:9 - 2048x864 (高显存实验)": [
+      2048,
+      864
+    ],
+    "2.0MP 21:9 - 2176x928 (高显存实验)": [
+      2176,
+      928
+    ],
+    "0.2MP 16:9 - 608x352": [
+      608,
+      352
+    ],
+    "0.3MP 16:9 - 736x416": [
+      736,
+      416
+    ],
+    "0.4MP 16:9 - 864x480": [
+      864,
+      480
+    ],
+    "0.5MP 16:9 - 960x544": [
+      960,
+      544
+    ],
+    "0.6MP 16:9 - 1056x608": [
+      1056,
+      608
+    ],
+    "0.7MP 16:9 - 1152x640": [
+      1152,
+      640
+    ],
+    "0.8MP 16:9 - 1216x672": [
+      1216,
+      672
+    ],
+    "0.9MP 16:9 - 1280x736": [
+      1280,
+      736
+    ],
+    "0.98MP 16:9 - 1344x768 (H3 原生上限)": [
+      1344,
+      768
+    ],
+    "1.0MP 16:9 - 1376x768 (高显存实验)": [
+      1376,
+      768
+    ],
+    "1.2MP 16:9 - 1504x832 (高显存实验)": [
+      1504,
+      832
+    ],
+    "1.5MP 16:9 - 1664x928 (高显存实验)": [
+      1664,
+      928
+    ],
+    "1.8MP 16:9 - 1824x1024 (高显存实验)": [
+      1824,
+      1024
+    ],
+    "2.0MP 16:9 - 1920x1088 (高显存实验)": [
+      1920,
+      1088
+    ],
+    "0.2MP 4:3 - 512x384": [
+      512,
+      384
+    ],
+    "0.3MP 4:3 - 640x480": [
+      640,
+      480
+    ],
+    "0.4MP 4:3 - 768x576": [
+      768,
+      576
+    ],
+    "0.5MP 4:3 - 832x608": [
+      832,
+      608
+    ],
+    "0.6MP 4:3 - 896x672": [
+      896,
+      672
+    ],
+    "0.7MP 4:3 - 960x736": [
+      960,
+      736
+    ],
+    "0.8MP 4:3 - 1024x768 (768P)": [
+      1024,
+      768
+    ],
+    "0.9MP 4:3 - 1088x832 (高显存实验)": [
+      1088,
+      832
+    ],
+    "1.0MP 4:3 - 1152x864 (高显存实验)": [
+      1152,
+      864
+    ],
+    "1.2MP 4:3 - 1280x960 (高显存实验)": [
+      1280,
+      960
+    ],
+    "1.5MP 4:3 - 1408x1056 (高显存实验)": [
+      1408,
+      1056
+    ],
+    "1.8MP 4:3 - 1536x1152 (高显存实验)": [
+      1536,
+      1152
+    ],
+    "2.0MP 4:3 - 1632x1216 (高显存实验)": [
+      1632,
+      1216
+    ],
+    "0.2MP 1:1 - 448x448": [
+      448,
+      448
+    ],
+    "Square 512x512": [
+      512,
+      512
+    ],
+    "0.3MP 1:1 - 544x544": [
+      544,
+      544
+    ],
+    "0.4MP 1:1 - 640x640": [
+      640,
+      640
+    ],
+    "0.5MP 1:1 - 704x704": [
+      704,
+      704
+    ],
+    "0.6MP 1:1 - 768x768 (768P)": [
+      768,
+      768
+    ],
+    "0.7MP 1:1 - 832x832 (高显存实验)": [
+      832,
+      832
+    ],
+    "0.8MP 1:1 - 896x896 (高显存实验)": [
+      896,
+      896
+    ],
+    "0.9MP 1:1 - 960x960 (高显存实验)": [
+      960,
+      960
+    ],
+    "1.0MP 1:1 - 992x992 (高显存实验)": [
+      992,
+      992
+    ],
+    "1.2MP 1:1 - 1088x1088 (高显存实验)": [
+      1088,
+      1088
+    ],
+    "1.5MP 1:1 - 1216x1216 (高显存实验)": [
+      1216,
+      1216
+    ],
+    "1.8MP 1:1 - 1344x1344 (高显存实验)": [
+      1344,
+      1344
+    ],
+    "2.0MP 1:1 - 1408x1408 (高显存实验)": [
+      1408,
+      1408
+    ],
+    "0.2MP 3:4 - 384x512": [
+      384,
+      512
+    ],
+    "0.3MP 3:4 - 480x640": [
+      480,
+      640
+    ],
+    "0.4MP 3:4 - 576x768": [
+      576,
+      768
+    ],
+    "0.5MP 3:4 - 608x832": [
+      608,
+      832
+    ],
+    "0.6MP 3:4 - 672x896": [
+      672,
+      896
+    ],
+    "0.7MP 3:4 - 736x960": [
+      736,
+      960
+    ],
+    "0.8MP 3:4 - 768x1024 (768P)": [
+      768,
+      1024
+    ],
+    "0.9MP 3:4 - 832x1088 (高显存实验)": [
+      832,
+      1088
+    ],
+    "1.0MP 3:4 - 864x1152 (高显存实验)": [
+      864,
+      1152
+    ],
+    "1.2MP 3:4 - 960x1280 (高显存实验)": [
+      960,
+      1280
+    ],
+    "1.5MP 3:4 - 1056x1408 (高显存实验)": [
+      1056,
+      1408
+    ],
+    "1.8MP 3:4 - 1152x1536 (高显存实验)": [
+      1152,
+      1536
+    ],
+    "2.0MP 3:4 - 1216x1632 (高显存实验)": [
+      1216,
+      1632
+    ],
+    "0.2MP 9:16 - 352x608": [
+      352,
+      608
+    ],
+    "0.3MP 9:16 - 416x736": [
+      416,
+      736
+    ],
+    "0.4MP 9:16 - 480x864": [
+      480,
+      864
+    ],
+    "0.5MP 9:16 - 544x960": [
+      544,
+      960
+    ],
+    "0.6MP 9:16 - 608x1056": [
+      608,
+      1056
+    ],
+    "0.7MP 9:16 - 640x1152": [
+      640,
+      1152
+    ],
+    "0.8MP 9:16 - 672x1216": [
+      672,
+      1216
+    ],
+    "0.9MP 9:16 - 736x1280": [
+      736,
+      1280
+    ],
+    "1.03MP 9:16 - 768x1344 (768P)": [
+      768,
+      1344
+    ],
+    "1.0MP 9:16 - 768x1376 (高显存实验)": [
+      768,
+      1376
+    ],
+    "1.2MP 9:16 - 832x1504 (高显存实验)": [
+      832,
+      1504
+    ],
+    "1.5MP 9:16 - 928x1664 (高显存实验)": [
+      928,
+      1664
+    ],
+    "1.8MP 9:16 - 1024x1824 (高显存实验)": [
+      1024,
+      1824
+    ],
+    "2.0MP 9:16 - 1088x1920 (高显存实验)": [
+      1088,
+      1920
+    ]
+  },
+  "processes": [
+    {
+      "pid": 1646,
+      "args": [
+        "/root/minimax-node/venv/bin/python",
+        "/root/minimax-comfy/main.py",
+        "--listen",
+        "127.0.0.1",
+        "--port",
+        "8188",
+        "--lowvram",
+        "--reserve-vram",
+        "0.0",
+        "--disable-cuda-malloc",
+        "--disable-auto-launch",
+        "--output-directory",
+        "/root/minimax-comfy/output"
+      ],
+      "env": {
+        "MINIMAX_CUDA_ALLOCATOR": "native",
+        "PYTORCH_CUDA_ALLOC_CONF": "backend:native",
+        "CUDA_CACHE_PATH": "/root/minimax-node/outputs/runtime/compiler-cache/sm-89-13.0/cuda",
+        "TORCHINDUCTOR_CACHE_DIR": "/root/minimax-node/outputs/runtime/compiler-cache/sm-89-13.0/inductor",
+        "TRITON_CACHE_DIR": "/root/minimax-node/outputs/runtime/compiler-cache/sm-89-13.0/triton"
+      }
+    },
+    {
+      "pid": 135000,
+      "args": [
+        "/root/minimax-node/venv/bin/python",
+        "-m",
+        "app.server"
+      ],
+      "env": {
+        "MINIMAX_CUDA_ALLOCATOR": "native",
+        "PYTORCH_CUDA_ALLOC_CONF": "backend:native",
+        "CUDA_CACHE_PATH": "/root/minimax-node/outputs/runtime/compiler-cache/sm-89-13.0/cuda",
+        "TORCHINDUCTOR_CACHE_DIR": "/root/minimax-node/outputs/runtime/compiler-cache/sm-89-13.0/inductor",
+        "TRITON_CACHE_DIR": "/root/minimax-node/outputs/runtime/compiler-cache/sm-89-13.0/triton"
+      }
+    }
+  ],
+  "assistant_providers_redacted": [
+    {
+      "id": "siliconflow_api2",
+      "baseUrl": "https://api.siliconflow.cn/v1",
+      "apiType": "OpenAI Chat Completions API",
+      "defaultModel": "deepseek-ai/DeepSeek-V3.2",
+      "enabled": true,
+      "autoModels": true,
+      "hasKey": true
+    },
+    {
+      "id": "8e1eeadb-c69c-409d-a174-17b27d4e366a",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "apiType": "OpenAI Chat Completions API",
+      "defaultModel": "deepseek-flash",
+      "enabled": true,
+      "autoModels": true,
+      "hasKey": true
+    }
+  ]
+}

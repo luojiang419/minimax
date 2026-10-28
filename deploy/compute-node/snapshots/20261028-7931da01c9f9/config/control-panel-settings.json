@@ -1,0 +1,10 @@
+{
+  "generation_engine": "local",
+  "workbench_reference_model": "ref2va",
+  "acceleration_mode": "sage_attention",
+  "sage_attention_enabled": true,
+  "default_steps": 8,
+  "nsfw_enabled": false,
+  "vram_reserve_gb": 0,
+  "free_gpu_cache_after_task": false
+}

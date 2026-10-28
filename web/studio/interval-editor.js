@@ -178,7 +178,7 @@ export class IntervalEditor {
     if(this.parametersPanel){
       this.parametersAnchor=document.createComment('generation-parameters-original-position');this.parametersPanel.before(this.parametersAnchor);
       this.parametersDock=document.createElement('div');this.parametersDock.className='ie-parameters-dock';this.parametersDock.setAttribute('aria-label','全片生成参数');
-      this.$('.ie-bottom').before(this.parametersDock);
+      this.$('.ie-bottom').prepend(this.parametersDock);
     }
     this.assetsDock=document.createElement('div');this.assetsDock.className='ie-assets-dock';this.assetsDock.setAttribute('aria-label','参考素材池');
     this.taskPanel=options.taskPanel;

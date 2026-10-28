@@ -59,6 +59,8 @@
 #minimax-plan .ie-assets-dock .rail-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:7px 0 0}
 #minimax-plan .ie-assets-dock .rail-body>*{flex-shrink:0}
 #minimax-plan .ie-assets-dock .mode{margin:0 0 6px}
+#minimax-plan .ie-side-tabs .ie-assets-dock .creation-head{height:auto;min-height:36px;padding:0 0 6px}
+#minimax-plan .ie-assets-dock .creation-head .input-mode{margin:0}
 #minimax-plan .ie-assets-dock .asset-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:5px}
 #minimax-plan .ie-assets-dock .asset-summary{margin:0 0 6px;font-size:10px}
 #minimax-plan .ie-assets-dock .workbench-generate-footer{margin-top:auto;padding-top:6px;position:sticky;bottom:0;background:var(--mm-surface);z-index:2}
@@ -256,12 +258,19 @@
 .ie-zoom-controls>[data-ie-zoom-label]{min-width:32px;font-variant-numeric:tabular-nums}
 @media(max-width:1180px){.ie-track-hint:has(.ie-zoom-controls)>[data-ie-gap]{display:none}}
 .ie-shot-dialog [data-shot-error]:empty{display:none}
-.ie-parameters-dock{flex:none;order:1;min-width:0;margin-top:8px}
-#minimax-plan .ie-parameters-dock>.canvas-controls{width:100%;margin:0;padding:8px;box-shadow:none;background:var(--ie-field)}
-#minimax-plan .ie-parameters-dock .canvas-parameter-grid{width:100%;gap:8px;grid-template-columns:minmax(68px,.65fr) minmax(160px,1.5fr) minmax(66px,.65fr) minmax(66px,.65fr)}
-#minimax-plan .ie-parameters-dock .canvas-parameter>span{font-size:11px;line-height:16px}
-#minimax-plan .ie-parameters-dock .canvas-parameter :is(input,select){height:32px;font-size:11px;padding:0 7px}
-@container(max-width:540px){#minimax-plan .ie-parameters-dock .canvas-parameter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ie-parameters-dock{min-width:0;margin:0}
+/* 参数和操作共享一排，按概览栏的可用宽度收紧，不受大屏全局字号覆盖。 */
+.ie-bottom:has(>.ie-parameters-dock){container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:end;gap:5px}
+.ie-bottom:has(>.ie-parameters-dock)>label{margin:0;gap:3px;align-self:end;font-size:clamp(9px,1.7cqw,11px)}
+.ie-bottom:has(>.ie-parameters-dock)>label>select{width:clamp(64px,13cqw,90px)}
+#minimax-plan .ie-parameters-dock>.canvas-controls{container-type:normal;width:100%;margin:0;padding:clamp(3px,.7cqw,7px);border-radius:clamp(3px,.7cqw,6px);box-shadow:none;background:var(--ie-field)}
+#minimax-plan .ie-parameters-dock .canvas-parameter-grid{width:100%;gap:clamp(3px,.65cqw,7px);grid-template-columns:minmax(0,.7fr) minmax(0,1.8fr) minmax(0,.55fr) minmax(0,.6fr)}
+#minimax-plan .ie-parameters-dock .canvas-parameter{gap:3px}
+#minimax-plan .ie-parameters-dock .canvas-parameter>span{font-size:clamp(9px,1.7cqw,11px);line-height:1.2}
+#minimax-plan .ie-parameters-dock .canvas-parameter :is(input,select){min-height:0;height:clamp(26px,5cqw,32px);font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(2px,.6cqw,6px);border-radius:clamp(3px,.6cqw,5px)}
+#minimax-plan .ie-bottom:has(>.ie-parameters-dock)>button,#minimax-plan .ie-bottom:has(>.ie-parameters-dock)>label>select{height:clamp(26px,5cqw,32px);min-height:0;font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(3px,.7cqw,7px)}
+@media(min-width:701px){.ie-overview:has(.ie-parameters-dock)>.ie-bottom{order:1}.ie-overview:has(.ie-parameters-dock)>:is(.ie-error,.ie-status){order:2}}
+@media(max-width:700px){.ie-bottom:has(>.ie-parameters-dock){grid-template-columns:repeat(4,auto);justify-content:stretch}.ie-bottom>.ie-parameters-dock{grid-column:1/-1}.ie-bottom:has(>.ie-parameters-dock)>label{justify-content:flex-end}.ie-bottom:has(>.ie-parameters-dock)>[data-ie-plan]{margin-left:0}}
 @media(min-width:701px){
  .ie-overview>.ie-list{flex:1 1 auto;height:70px;max-height:96px}
  .ie-overview>.ie-status{max-height:30px}

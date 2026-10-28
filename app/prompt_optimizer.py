@@ -409,6 +409,8 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
             break
         previous = seconds
     issues.extend(prompt_intent.issues(text, request['prompt'], source_edit=bool(_edit_source_tag(request))))
+    if prompt_intent.compact_camera_task(request):
+        issues.extend(prompt_intent.compact_camera_issues(text))
     return list(dict.fromkeys(issues))
 
 
@@ -619,7 +621,8 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     request.setdefault("manifest", [])
     _validate_request(request)
     edit_rules = replacement_rules(replacement_contract(request)) if _edit_source_tag(request) else ""
-    intent_rules = prompt_intent.rules(request['prompt'], source_edit=bool(_edit_source_tag(request)))
+    compact_task = prompt_intent.compact_camera_task(request)
+    intent_rules = prompt_intent.rules(request['prompt'], source_edit=bool(_edit_source_tag(request)), compact_task=compact_task)
     text_only_rules = (
         "本次仅优化文字指令，没有向助手发送图片、视频或抽帧。素材清单只表示H3生成时的引用绑定，"
         "文件名不构成视觉证据。禁止猜测人物长相、衣着、场景、动作、切镜或时间点；禁止声称已看到素材。"
@@ -637,6 +640,9 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         director_rules = (PROMPT_DIR / ("clone-cn.txt" if _edit_source_tag(request) else "director-cn.txt")).read_text(encoding="utf-8")
     except OSError as exc:
         raise RuntimeError("工作台 H3 提示词规范文件缺失，无法执行自动优化") from exc
+    if compact_task:
+        guide = prompt_intent.policy()[compact_task+'_ref_guide']
+        director_rules = prompt_intent.policy()['walking_director_rules']
 
     plan: dict = {}
     if request["manifest"]:

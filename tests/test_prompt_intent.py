@@ -93,3 +93,76 @@ def test_rule_file_is_required_in_linux_release():
     assert {'app/prompt_intent.py','app/prompt_rules/user-intent.json'}<=REQUIRED
     rust=Path('desktop-workbench/src-tauri/src/assistant.rs').read_text(encoding='utf-8')
     assert 'include_str!("../../../app/prompt_rules/user-intent.json")' in rust
+
+
+def walking_request(brief='固定机位，演员从画面左侧自然走到右侧后停住。'):
+    return {'mode': 'references', 'duration': 15, 'prompt': brief, 'text_only': True,
+            'manifest': [{'kind': 'Picture', 'tag': '<Picture 1>', 'role': 'visual_reference'}]}
+
+
+@pytest.mark.parametrize('brief', [
+    '固定机位，演员从画面左侧自然走到右侧后停住。',
+    'Static camera, the woman walks from screen-left to screen-right.',
+    'Fixed camera, she walks from the left side to the right side.',
+])
+def test_compact_walk_selects_only_explicit_forward_route(brief):
+    assert intent.compact_walking_request(walking_request(brief))
+
+
+@pytest.mark.parametrize('brief', [
+    '固定机位，演员用左右脚交替迈步从右侧走到左侧。',
+    '固定机位，演员用左右脚原地踏步。',
+    '固定机位，演员不要从左走到右。',
+    '固定机位，推着车从左走到右。',
+    '先固定机位，3秒后镜头推进，演员从左走到右。',
+    '固定机位，两个镜头，演员从左走到右。',
+])
+def test_compact_walk_does_not_reverse_or_simplify_other_requests(brief):
+    assert not intent.compact_walking_request(walking_request(brief))
+
+
+def test_compact_walk_does_not_replace_keyframes_multi_assets_or_other_durations():
+    request = walking_request()
+    for changed in [{'mode': 'keyframes'}, {'duration': 10},
+                    {'manifest': [{'kind': 'Picture', 'role': 'first_frame'}]},
+                    {'manifest': [*request['manifest'], {'kind': 'Video', 'tag': '<Video 1>', 'role': 'edit_source'}]}]:
+        assert not intent.compact_walking_request({**request, **changed})
+
+
+@pytest.mark.parametrize('phrase', ['固定镜头', '固定拍摄', '固定机位', '镜头不动', '定机位'])
+def test_stationary_camera_phrases_use_same_compact_contract(phrase):
+    request = walking_request(phrase+'，演员保持原地，用口型与小手势讲解。')
+    assert intent.compact_camera_task(request) == 'stationary'
+    assert intent.policy()['stationary_direction'] in intent.rules(request['prompt'], compact_task='stationary')
+    assert not intent.compact_stationary_request(walking_request(phrase+'，演员保持原地转身。'))
+
+
+def test_compact_walk_guide_is_used_in_generation_and_quality_repair():
+    request = walking_request()
+    plan = {'asset_roles': [{'tag': '<Picture 1>'}],
+            'subjects': [{'label': '<Subject 1>', 'sources': ['<Picture 1>']}],
+            'shot_plan': [{'start_seconds': 0, 'action': '自然走到右侧后停住'}]}
+    valid = ('subject_definitions:\n<Subject 1> is the woman from <Picture 1>.\n'
+             'summary:\n[reference generation] One continuous static-camera walk.\n'
+             'retention_analysis:\n<Subject 1>: fully_preserved - appearance.\n'
+             'detailed_description:\n[Shot 1] Static camera. <Subject 1> walks from left to right, '
+             'then stops there. The window stays in place.\n'
+             'overall_soundscape:\nQuiet footsteps.\nnon_diegetic_music:\nN/A')
+    invalid = valid.replace('Static camera.', 'Static camera, no pan.')
+    calls = []
+    def complete(stage, body, multimodal):
+        calls.append(stage)
+        system = body['messages'][0]['content']
+        assert intent.policy()['walking_direction'] in system
+        if stage != 'planning':
+            assert intent.policy()['walking_ref_guide'] in system
+            assert intent.policy()['walking_director_rules'] in system
+            assert '350–500' not in system
+        return json.dumps(plan) if stage == 'planning' else invalid if stage == 'generate' else valid
+    result = optimizer.optimize_prompt(request, complete)
+    assert calls == ['planning', 'generate', 'prompt-repair']
+    assert result['prompt'] == valid
+    assert not result['plan'].get('prompt_fallback')
+    assert not intent.compact_camera_issues(valid+'\n<d>[English] No pan or zoom.</d>')
+    long = valid.replace('The window stays in place.', 'word '*181)
+    assert any('180' in message for message in intent.compact_camera_issues(long))

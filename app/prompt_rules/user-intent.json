@@ -96,5 +96,124 @@
     "切换镜头",
     "切到特写",
     "反打镜头"
+  ],
+  "walking_direction": "固定机位约束目标视频从第一帧到最后一帧的相机位置、焦距、景别和画框，不把人物锁死。普通参考图片按真实角色提供身份、衣着、人体比例和环境，用户没有要求实际首帧时不锁照片站姿。先选择能完整容纳用户动作路径的开场全身画框，再固定到底；同一画框内左侧起点、中间路线、右侧终点从开场可见。用single continuous take, static camera, identical framing throughout正向表达。人物从左走右时真实交替迈步经过中部，到右侧后双脚停稳并保持至最后；用户未指定朝向时按自然前行处理，不额外要求回望镜头或最后转回照片站姿。用户给定的具体动作、速度、时间、朝向优先。两项真实背景锚点位置和大小全程相同。仅保留用户要求的表演，不为时长补走动、折返或结束表演，不用冻结整张图代替用户动作。",
+  "walking_ref_guide": "# 明确单镜头任务的全参考输出合约\n用户明确约束优先，素材只能提供已声明的参考内容。只输出六个英文标头，依次为subject_definitions:、summary:、retention_analysis:、detailed_description:、overall_soundscape:、non_diegetic_music:。\nsubject_definitions: 用<Subject 1>等定义实际复用主体，在定义中写真实来源<Picture 1>等。人物身份/衣着沿用图片。图片提供场景时用自然语言说明。不要把普通参考图写成实际首帧，不新增不存在的Video或Audio。\nsummary: 正文必须以任务类型标记[reference generation]开头，再一句话说明用户的动作、目标时长和相机约束。\nretention_analysis: 按Subject使用fully_preserved/partially_preserved/attribute_transfer标记，说明appearance/environment哪些内容沿用及在哪个Shot出现。用户要求的新动作优先于照片静止姿态。不要重复大段场景。\ndetailed_description: 风格用一个短句，再写唯一的[Shot 1]。本任务不按时长增加镜头。英文画面正文建议90至160词，不包括原文对白。主动作、相机不动、首中尾空间状态写得具体且简洁即可，不补剧情、不重复前面定义。主体一开始就出现在目标起点；人物动作遵循用户。固定机位写成single continuous take, static camera, identical framing throughout；把真实背景的两项锚点在画框的位置和大小保持恒定。用正向画面约束，不铺陈不希望出现的运镜词。\n有对白时，发声角色写(S1)，全部原文逐字置于一个<d>[Chinese] 原文</d>段落，原语言保留，不改标点/措辞、不编额外对白。用户有分段或多角色时优先遵循。没有对白时不写d标签。只需用户要求的动作，不额外增加反应/表情/视线变化。\noverall_soundscape: 仅说明用户要求的背景/物理声音，原文台词只在d内写一次。\nnon_diegetic_music: 用户不要配乐时写N/A。\n最终英文提示词保留真实引用标签并不超过7000字符。\n本次为正向相机约束对照实验：summary和detailed_description的英文里禁止出现pan, tilt, zoom, dolly, push, pull, cut, close-up, transition等运镜/剪辑词，即便前面有no也不要写。把同一含义写成static camera, single continuous take, identical framing throughout, the same window frame and machine outline stay at constant positions and size。detailed_description第一处演员必须直接引用<Subject 1>，不要只写代词。该字段排除d对白后最多180个英文词；不得为满足长度删除原文对白或用户动作要求。\n\n本次只编排一个明确的连续走动动作，禁止为了填满15秒重复走动或返回照片原位。用户未指定时间时：前约10秒从左经中部走到右侧，后约5秒保持右侧站立，双脚停稳，仅自然呼吸。整个路径和右侧终点从开场已经可见，相机始终固定。用户有具体步数/速度/时间/朝向时按用户原话，不强加这些默认值。人物停止后继续保持在右侧直到最后一帧，不增加回到起点、重新起步、转向镜头或收尾表演。正文简洁表达起点、真实交替步、右侧停止保持，以及两项背景锚点从开场到结尾位置大小相同。\n",
+  "walking_director_rules": "先读取用户全部明确要求，再组织可见结果。用户指定的相机、动作、起终点、声音、对白和禁止项必须落实。用户要求单镜头时只使用[Shot 1]；固定机位保持从开场到结尾的画框、焦距和静态背景位置恒定，主体可按要求运动。参考图只提供真实角色外貌/衣着和场景，照片中的静止姿势不能阻碍用户要求的动作。起点、主动作、终点连成一个自然动作链；不给未要求的多镜头、运镜、剧情或音轨。禁止为了时长、广告风格或字数要求增加镜头。",
+  "compact_walk_actions": [
+    "走",
+    "迈步",
+    "walk"
+  ],
+  "compact_walk_secondary_actions": [
+    "推着",
+    "拉着",
+    "拿着",
+    "抱着",
+    "跳",
+    "跑",
+    "倒退",
+    "骑",
+    "舞",
+    "扛",
+    "push",
+    "pull",
+    "carry",
+    "run",
+    "dance",
+    "jump",
+    "ride",
+    "backward"
+  ],
+  "compact_walk_disallowed_camera_words": [
+    "pan",
+    "tilt",
+    "zoom",
+    "dolly",
+    "push",
+    "pull",
+    "cut",
+    "close-up",
+    "transition"
+  ],
+  "compact_walk_visual_word_limit": 180,
+  "compact_walk_normalizations": [
+    [
+      "画面",
+      ""
+    ],
+    [
+      "屏幕",
+      ""
+    ],
+    [
+      "侧",
+      ""
+    ],
+    [
+      "边",
+      ""
+    ],
+    [
+      "最",
+      ""
+    ],
+    [
+      "screen-",
+      "screen "
+    ],
+    [
+      "from the left",
+      "from left"
+    ],
+    [
+      "to the right",
+      "to right"
+    ]
+  ],
+  "compact_walk_starts": [
+    "从左",
+    "from left",
+    "from screen left"
+  ],
+  "compact_walk_ends": [
+    "到右",
+    "往右",
+    "向右",
+    "至右",
+    "to right",
+    "to screen right"
+  ],
+  "stationary_direction": "固定摄影机先确定能容纳用户全程动作的开场画框，再锁定到最后一帧。普通参考图按真实角色提供身份、衣着、人体解剖比例和场景物体；只有用户要求原图构图或首帧时才锁定照片画框。人体比例不等于画面像素高度。人物原地介绍商品时，保留演员全身及旁边商品的稳定布局，只描述口型/微表情/小手势；人物走动时，开场全身位于左侧且左右行走空间可见，用真实交替步穿过中部到右侧，再保持右侧静止。原站姿扶台面等接触应自然解除以完成行走。背景两项真实锚点位置和大小全程相同，允许人物自然遮挡。不要把固定相机误解为固定人物，不要把走动改成摄影机跟拍。主画面正文只写一个[Shot 1]，用简洁正向的single continuous take, static camera, identical framing throughout表达约束。固定机位不能用静帧或取消用户动作来代替，原文对白逐字保留。",
+  "stationary_ref_guide": "# 明确单镜头任务的全参考输出合约\n用户明确约束优先，素材只能提供已声明的参考内容。只输出六个英文标头，依次为subject_definitions:、summary:、retention_analysis:、detailed_description:、overall_soundscape:、non_diegetic_music:。\nsubject_definitions: 用<Subject 1>等定义实际复用主体，在定义中写真实来源<Picture 1>等。人物身份/衣着沿用图片。图片提供场景时用自然语言说明。不要把普通参考图写成实际首帧，不新增不存在的Video或Audio。\nsummary: 正文必须以任务类型标记[reference generation]开头，再一句话说明用户的动作、目标时长和相机约束。\nretention_analysis: 按Subject使用fully_preserved/partially_preserved/attribute_transfer标记，说明appearance/environment哪些内容沿用及在哪个Shot出现。用户要求的新动作优先于照片静止姿态。不要重复大段场景。\ndetailed_description: 风格用一个短句，再写唯一的[Shot 1]。本任务不按时长增加镜头。英文画面正文建议90至160词，不包括原文对白。主动作、相机不动、首中尾空间状态写得具体且简洁即可，不补剧情、不重复前面定义。主体一开始就出现在目标起点；人物动作遵循用户。固定机位写成single continuous take, static camera, identical framing throughout；把真实背景的两项锚点在画框的位置和大小保持恒定。用正向画面约束，不铺陈不希望出现的运镜词。\n有对白时，发声角色写(S1)，全部原文逐字置于一个<d>[Chinese] 原文</d>段落，原语言保留，不改标点/措辞、不编额外对白。用户有分段或多角色时优先遵循。没有对白时不写d标签。只需用户要求的动作，不额外增加反应/表情/视线变化。\noverall_soundscape: 仅说明用户要求的背景/物理声音，原文台词只在d内写一次。\nnon_diegetic_music: 用户不要配乐时写N/A。\n最终英文提示词保留真实引用标签并不超过7000字符。\n本次为正向相机约束对照实验：summary和detailed_description的英文里禁止出现pan, tilt, zoom, dolly, push, pull, cut, close-up, transition等运镜/剪辑词，即便前面有no也不要写。把同一含义写成static camera, single continuous take, identical framing throughout, the same window frame and machine outline stay at constant positions and size。detailed_description第一处演员必须直接引用<Subject 1>，不要只写代词。该字段排除d对白后最多180个英文词；不得为满足长度删除原文对白或用户动作要求。\n",
+  "compact_stationary_terms": [
+    "原地静止",
+    "全程原地",
+    "站在原地",
+    "保持原地",
+    "站立不动",
+    "stands still",
+    "stand still",
+    "stays in place",
+    "stay in place",
+    "remains in place",
+    "remain in place"
+  ],
+  "compact_stationary_motion": [
+    "走动",
+    "走到",
+    "行走",
+    "迈步",
+    "跳舞",
+    "舞蹈",
+    "跳跃",
+    "起身",
+    "转身",
+    "walk",
+    "run",
+    "dance",
+    "jump",
+    "turn around",
+    "stand up"
   ]
 }

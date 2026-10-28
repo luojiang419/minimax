@@ -250,10 +250,80 @@ fn intent_single_shot(text: &str, source_edit: bool) -> bool {
         && !intent_positive_clauses(text).iter().any(|part|intent_contains(part,"cuts")))
 }
 
+fn compact_reference_request(request: &OptimizeRequest) -> bool {
+    if request.mode != "references" || request.duration != 15.0 || request.manifest.len() != 1 {
+        return false;
+    }
+    let asset = &request.manifest[0];
+    if asset.kind != "Picture" || matches!(asset.role.as_deref(), Some("first_frame" | "last_frame"))
+        || !has_explicit_static_request(&request.prompt) || !intent_single_shot(&request.prompt, false) {
+        return false;
+    }
+    true
+}
+
+fn compact_walking_request(request: &OptimizeRequest) -> bool {
+    if !compact_reference_request(request) { return false; }
+    let clauses = intent_positive_clauses(&request.prompt);
+    if clauses.iter().any(|part| intent_contains(part, "compact_walk_secondary_actions")) { return false; }
+    clauses.iter().any(|part| {
+        if !intent_contains(part, "compact_walk_actions") { return false; }
+        let mut route = part.clone();
+        for pair in intent_policy()["compact_walk_normalizations"].as_array().unwrap() {
+            route = route.replace(pair[0].as_str().unwrap(), pair[1].as_str().unwrap());
+        }
+        intent_policy()["compact_walk_starts"].as_array().unwrap().iter().any(|start| {
+            intent_policy()["compact_walk_ends"].as_array().unwrap().iter().any(|end| {
+                matches!((route.find(start.as_str().unwrap()), route.find(end.as_str().unwrap())), (Some(a), Some(b)) if a < b)
+            })
+        })
+    })
+}
+
+fn compact_stationary_request(request: &OptimizeRequest) -> bool {
+    if !compact_reference_request(request) { return false; }
+    let clauses = intent_positive_clauses(&request.prompt);
+    !clauses.iter().any(|part| intent_contains(part, "compact_stationary_motion"))
+        && clauses.iter().any(|part| intent_contains(part, "compact_stationary_terms"))
+}
+
+fn compact_camera_issues(text: &str) -> Vec<String> {
+    let visual = intent_visual_text(text.split("detailed_description:").nth(1).unwrap_or("").split("overall_soundscape:").next().unwrap_or(""));
+    let summary = intent_visual_text(text.split("summary:").nth(1).unwrap_or("").split("retention_analysis:").next().unwrap_or(""));
+    let prose = format!("{visual} {summary}");
+    let word_char = |c: char| c.is_alphanumeric() || c == '_';
+    let forbidden = intent_policy()["compact_walk_disallowed_camera_words"].as_array().unwrap().iter().any(|term| {
+        let term = term.as_str().unwrap();
+        prose.match_indices(term).any(|(start, _)| {
+            !prose[..start].chars().next_back().is_some_and(word_char)
+                && !prose[start+term.len()..].chars().next().is_some_and(word_char)
+        })
+    });
+    let mut issues = Vec::new();
+    if forbidden { issues.push("相机约束须正向表达静态机位，不重复否定运镜词列表".into()); }
+    let mut chars = visual.chars().peekable();
+    let (mut words, mut inside) = (0, false);
+    while let Some(c) = chars.next() {
+        if c.is_ascii_alphabetic() {
+            if !inside { words += 1; }
+            inside = true;
+        } else if !(c == '-' && inside && chars.peek().is_some_and(|next| next.is_ascii_alphabetic())) {
+            inside = false;
+        }
+    }
+    if words > intent_policy()["compact_walk_visual_word_limit"].as_u64().unwrap() {
+        issues.push("简单固定镜头画面正文不得超过180英文词，保留用户动作与全部对白".into());
+    }
+    if !visual.contains("<subject 1>") { issues.push("主画面演员首次出现必须引用<Subject 1>".into()); }
+    issues
+}
+
 fn user_intent_rules(request: &OptimizeRequest) -> String {
+    let direction = if compact_walking_request(request) {"walking_direction"}
+        else if compact_stationary_request(request) {"stationary_direction"} else {"static_direction"};
     format!("{}\n{}\n{}\n{}",intent_policy()["rules"].as_str().unwrap(),
         if has_explicit_static_request(&request.prompt) {"本次最终正文必须明确全程固定机位、固定构图，不得增加相机运动。"} else {""},
-        if has_explicit_static_request(&request.prompt) {intent_policy()["static_direction"].as_str().unwrap()} else {""},
+        if has_explicit_static_request(&request.prompt) {intent_policy()[direction].as_str().unwrap()} else {""},
         if intent_single_shot(&request.prompt,is_source_edit(request)) {"本次只允许连续[Shot 1]，不得新增切镜、产品特写、反打或转场。"} else {""})
 }
 
@@ -392,6 +462,7 @@ fn prompt_issues(text: &str, request: &OptimizeRequest) -> Vec<String> {
         }
     }
     issues.extend(user_intent_issues(text,request));
+    if compact_walking_request(request) || compact_stationary_request(request) { issues.extend(compact_camera_issues(text)); }
     issues
 }
 
@@ -527,8 +598,10 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     }
     let base = super::normalize_openai_base_url(&request.base_url)?;
     let responses = request.api_type == "OpenAI Responses API";
-    let guide = if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
-    let director_rules = if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
+    let compact_walk = compact_walking_request(&request);
+    let compact_stationary = compact_stationary_request(&request);
+    let guide = if compact_walk || compact_stationary { intent_policy()[if compact_walk {"walking_ref_guide"} else {"stationary_ref_guide"}].as_str().unwrap() } else if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
+    let director_rules = if compact_walk || compact_stationary { intent_policy()["walking_director_rules"].as_str().unwrap() } else if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
     let plan = if request.manifest.is_empty() { Value::Null } else {
         let planning_system = "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown：{\"asset_roles\":[{\"tag\":\"<Picture 1>\",\"role\":\"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途\",\"observed\":\"可见事实或未观察到\",\"target_use\":\"目标画面中如何使用\"}],\"subjects\":[{\"label\":\"<Subject 1>\",\"sources\":[\"<Picture 1>\"],\"identity\":\"可见身份特征与用途\"}],\"task_types\":[\"reference generation\"],\"story_goal\":\"用户目标\",\"shot_plan\":[{\"start_seconds\":0,\"action\":\"可执行动作与镜头\"}]}。asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。";
         let planning_system = format!("{planning_system}\n{}",user_intent_rules(&request));
@@ -595,6 +668,34 @@ pub async fn optimize_local_qwen_prompt(request: OptimizeRequest) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_walk_keeps_direction_scope_and_shared_text_contract() {
+        let mut request = OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"固定机位，演员从画面左侧走到右侧后停下。".into(),mode:"references".into(),duration:15.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some("visual_reference".into()),duration:None}]};
+        assert!(compact_walking_request(&request));
+        assert!(user_intent_rules(&request).contains(intent_policy()["walking_direction"].as_str().unwrap()));
+        for brief in ["固定机位，演员用左右脚交替迈步从右侧走到左侧。", "固定机位，左右脚原地踏步。", "固定机位，推着车从左走到右。", "固定机位，两个镜头，演员从左走到右。"] {
+            request.prompt=brief.into();
+            assert!(!compact_walking_request(&request), "误选简单向右行走：{brief}");
+        }
+        request.prompt="Static camera, she walks from screen-left to screen-right.".into();
+        assert!(compact_walking_request(&request));
+        request.duration=10.0;
+        assert!(!compact_walking_request(&request));
+        request.duration=15.0;
+        for phrase in ["固定镜头", "固定拍摄", "固定机位", "镜头不动", "定机位"] {
+            request.prompt=format!("{phrase}，演员保持原地，只用口型和小手势讲解。");
+            assert!(compact_stationary_request(&request));
+            assert!(user_intent_rules(&request).contains(intent_policy()["stationary_direction"].as_str().unwrap()));
+        }
+        request.prompt="固定机位，演员保持原地转身。".into();
+        assert!(!compact_stationary_request(&request));
+        let valid="summary:\n[reference generation] A static-camera walk.\ndetailed_description:\n[Shot 1] Static camera. <Subject 1> walks from left to right, then stops.\noverall_soundscape:\nQuiet.";
+        assert!(compact_camera_issues(valid).is_empty());
+        assert!(!compact_camera_issues(&valid.replace("Static camera.", "Static camera, no pan.")).is_empty());
+        assert!(compact_camera_issues(&format!("{valid}\n<d>[English] No pan or zoom.</d>")).is_empty());
+        assert!(compact_camera_issues(&valid.replace("then stops.", &"word ".repeat(181))).iter().any(|message| message.contains("180")));
+    }
     #[test]
     fn user_camera_constraints_allow_free_unspecified_choices() {
         assert!(has_explicit_static_request("固定拍摄，轻微动作"));

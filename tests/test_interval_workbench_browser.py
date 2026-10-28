@@ -22,7 +22,7 @@ def test_video_advanced_creation_inputs_share_detail_panel():
             page=browser.new_page(viewport={'width':1280,'height':900});errors=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/')
-            expect(page.locator('.ie-list button')).to_have_count(2)
+            expect(page.locator('.ie-list [data-ie-select]')).to_have_count(2)
             original_prompt=page.locator('.work-prompt').element_handle();original_button=page.locator('.generate').element_handle()
             expect(page.locator('.ie-detail .generate')).to_be_visible()
             assert original_button.evaluate('el=>!!el.closest(".ie-input-actions")')
@@ -104,7 +104,7 @@ def test_real_workbench_interval_editing():
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.on('request', lambda req: writes.append(req.url) if req.method != 'GET' else None)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
-            expect(page.locator('.ie-list button')).to_have_count(2)
+            expect(page.locator('.ie-list [data-ie-select]')).to_have_count(2)
             expect(page.locator('.preview-media')).to_be_visible()
             page.wait_for_function("document.querySelector('.preview-media').readyState>=2")
             assert float(page.locator('.duration-input').input_value()) > 15
@@ -112,7 +112,7 @@ def test_real_workbench_interval_editing():
                 if scope == 'clone':
                     page.locator('.dock [data-target=clone]').click()
                     view = page.frame_locator('.clone-center-frame')
-                    expect(view.locator('.ie-list button')).to_have_count(2)
+                    expect(view.locator('.ie-list [data-ie-select]')).to_have_count(2)
                 else:
                     view = page
                 editor = view.locator('.interval-editor')
@@ -122,7 +122,7 @@ def test_real_workbench_interval_editing():
                 assert bounds['x']+bounds['width']<=run['x']+1
                 assert abs(bounds['y']+bounds['height']/2-run['y']-run['height']/2)<2
                 expect(view.locator('.pagehead > .ie-page-toolbar' if scope=='clone' else '[data-page=workbench] > .ie-page-toolbar')).to_have_count(0)
-                rows = editor.locator('.ie-list button')
+                rows = editor.locator('.ie-list [data-ie-select]')
                 panel = view.locator('#assetsPanel' if scope == 'clone' else '.ie-assets-dock > .rail')
                 panel_handle = panel.element_handle()
                 assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
@@ -135,10 +135,10 @@ def test_real_workbench_interval_editing():
                 page.screenshot(path=str(OUT/f'{scope}-tasks-tab.png'))
                 view.locator('[data-ie-panel=assets]').click()
                 expect(panel).to_be_visible()
-                original_colors = rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))')
+                original_colors = rows.evaluate_all('els=>els.map(el=>getComputedStyle(el).getPropertyValue("--ie-segment-color"))')
                 editor.locator('[data-ie-add]').click()
                 expect(rows).to_have_count(3)
-                colors = rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))')
+                colors = rows.evaluate_all('els=>els.map(el=>getComputedStyle(el).getPropertyValue("--ie-segment-color"))')
                 assert len(set(colors)) == 3
                 assert colors[:2] == original_colors
                 editor.locator('[data-ie-delete]').click()
@@ -221,7 +221,7 @@ def test_real_workbench_interval_editing():
                 mode.locator('[data-ie-mode=segments]').click()
                 expect(editor.locator('.ie-body')).to_be_visible()
                 assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
-                assert rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))') == original_colors
+                assert rows.evaluate_all('els=>els.map(el=>getComputedStyle(el).getPropertyValue("--ie-segment-color"))') == original_colors
                 # 覆盖常见桌面尺寸，检查按钮和素材引用完整地处于编辑器内。
                 for width, height in ((1440, 1000), (1440, 900), (1280, 800), (1152, 768), (1280, 720), (872, 894)):
                     page.set_viewport_size({'width': width, 'height': height})
@@ -258,8 +258,8 @@ def test_real_workbench_interval_editing():
             assert not errors, errors
             assert not writes, writes
             page.reload()
-            expect(page.locator('.ie-list button')).to_have_count(2)
-            page.locator('.ie-list button').nth(1).click()
+            expect(page.locator('.ie-list [data-ie-select]')).to_have_count(2)
+            page.locator('.ie-list [data-ie-select]').nth(1).click()
             assert page.locator('[data-ie-instruction]').input_value().startswith('B段单独要求')
             page.locator('[data-ie-panel=tasks]').click()
             page.reload()
@@ -332,7 +332,7 @@ def test_interval_mentions_are_scoped_and_follow_material_ids():
                 page.goto(f'http://127.0.0.1:{server.server_port}/'+('?page=clone' if scope=='clone' else ''))
                 view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
                 editor=view.locator('.interval-editor')
-                expect(editor.locator('.ie-list button')).to_have_count(2)
+                expect(editor.locator('.ie-list [data-ie-select]')).to_have_count(2)
                 surface=editor.locator('.ie-prompt-label .reference-editor')
                 protocol=editor.locator('[data-ie-instruction]')
                 menu=editor.locator('.ie-prompt-label .mention-menu')
@@ -353,9 +353,9 @@ def test_interval_mentions_are_scoped_and_follow_material_ids():
                 surface.locator('.reference-token').last.click()
                 expect(editor.locator('.reference-preview')).to_be_visible()
                 editor.locator('.reference-preview button').click()
-                editor.locator('.ie-list button').nth(1).click()
+                editor.locator('.ie-list [data-ie-select]').nth(1).click()
                 assert '换成<Picture 2>' not in protocol.input_value()
-                editor.locator('.ie-list button').nth(0).click()
+                editor.locator('.ie-list [data-ie-select]').nth(0).click()
                 expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 2> ')
                 assert view.locator('#supplement' if scope=='clone' else '.work-prompt').input_value()==global_prompt
                 # 改变素材编号后，文字和卡片仍绑定原来的资产。
@@ -373,7 +373,7 @@ def test_interval_mentions_are_scoped_and_follow_material_ids():
                 dialog.locator('[data-ie-close]').last.click()
                 # 演示素材恢复默认顺序，持久清单仍能按资产 ID 恢复正确引用。
                 page.reload()
-                expect(editor.locator('.ie-list button')).to_have_count(2)
+                expect(editor.locator('.ie-list [data-ie-select]')).to_have_count(2)
                 expect(surface.locator('.reference-token').last).to_have_attribute('data-asset-id',picture_id)
                 expect(protocol).to_have_value('将<Video 1> 的人物换成<Picture 2> ')
                 if scope=='clone':view.locator(f'[data-material-remove="{picture_id}"]').click()
@@ -402,13 +402,13 @@ def test_long_source_executes_real_cut_preparation_in_both_pages(tmp_path):
                 page.on('request',lambda request:batch_posts.append(request.url) if request.method=='POST' and request.url.endswith('/interval-batches') else None)
                 page.goto(f'http://127.0.0.1:{server.server_port}/'+('?page=clone' if scope=='clone' else ''))
                 view=page.frame_locator('.clone-center-frame') if scope=='clone' else page
-                expect(view.locator('.ie-list button')).to_have_count(2)
+                expect(view.locator('.ie-list [data-ie-select]')).to_have_count(2)
                 with page.expect_file_chooser() as choosing:
                     if scope=='clone':view.locator('[data-mixed-add]').click()
                     else:view.locator('.ie-side-tabs .asset-preview').first.click()
                 choosing.value.set_files(source)
                 expect(view.locator('.ie-subtitle')).to_contain_text('55.00 秒')
-                expect(view.locator('.ie-list button')).to_have_count(0)
+                expect(view.locator('.ie-list [data-ie-select]')).to_have_count(0)
                 view.locator('[data-ie-add]').click()
                 view.locator('[data-ie-start]').fill('0');view.locator('[data-ie-end]').fill('55')
                 view.locator('.ie-prompt-label .reference-editor').fill('保留 <Video 1> 的动作，按照本段要求修改画面。')

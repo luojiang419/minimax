@@ -516,6 +516,13 @@
       height: 100%;
     }
     #minimax-plan .input-head-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+    #minimax-plan .rail-head.creation-head { container-type:inline-size; gap:6px; height:auto; min-height:44px; padding:6px 12px; }
+    #minimax-plan .creation-head h2,#minimax-plan .creation-head .input-save-state { display:none; }
+    #minimax-plan .creation-head .input-head-actions { width:100%; gap:6px; }
+    #minimax-plan .creation-head .input-mode { flex:1; min-width:0; margin:0; padding:2px; border-radius:5px; }
+    #minimax-plan .creation-head .input-mode button { min-width:0; min-height:28px; height:28px; padding:0 5px; font-size:clamp(10px,3cqw,12px); white-space:nowrap; }
+    #minimax-plan .creation-head .clear-creation-input { flex:none; }
+    @media(max-width:700px) { #minimax-plan .creation-head :is(.input-mode button,.clear-creation-input) { height:44px; min-height:44px; } }
     #minimax-plan .clear-creation-input { min-height:26px; padding:0 8px; font-size:11px; white-space:nowrap; border:1px solid var(--mm-line); border-radius:5px; background:var(--mm-surface); color:var(--mm-text); cursor:pointer; }
     #minimax-plan .clear-creation-input:hover { background:var(--mm-field); }
     @media(max-width:1120px) { #minimax-plan .input-head-actions .input-save-state { display:none; } }
@@ -2947,16 +2954,17 @@
       <p class="subtitle workbench-subtitle" role="status" aria-live="polite"></p>
       <div class="workbench">
         <aside class="rail">
-          <div class="rail-head">
+          <div class="rail-head creation-head">
             <h2>创作输入</h2>
-            <div class="input-head-actions"><span class="badge input-save-state">文本参数自动保存</span><button type="button" class="clear-creation-input">清空输入</button></div>
-          </div>
-          <div class="rail-body">
-            <div class="mode">
+            <div class="input-head-actions">
+            <div class="mode input-mode" aria-label="素材输入模式">
               <button class="active" type="button" data-work-mode="references">
                 多参考素材</button
               ><button type="button" data-work-mode="keyframes">首尾帧</button>
             </div>
+            <span class="badge input-save-state">文本参数自动保存</span><button type="button" class="clear-creation-input">清空输入</button></div>
+          </div>
+          <div class="rail-body">
             <span class="field-label asset-summary"
               >参考素材 · 图片 0/9 · 视频 0/3</span
             >
@@ -3959,7 +3967,7 @@
     </nav>
   </div>
   <iframe class="platform-shell" data-src="./cloud-mode/index.html?embedded=1" title="MiniMax Studio 云端模式" hidden></iframe>
-  <script type="module" src="./demo-runtime.js?v=20261028-node-progress"></script>
+  <script type="module" src="./demo-runtime.js?v=20261028-unified-editor"></script>
   <script type="module" src="./updater-ui.js?v=20261017-shared-motion"></script>
 </div>
 </body></html>

@@ -1,7 +1,7 @@
 import { bindExternalModelSettings } from './external-model-settings.js';
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
-import {cloudErrorText} from './cloud-error-zh.js';
-import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js';
+import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
+import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-node-progress';
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
@@ -21,10 +21,12 @@ import { assetManifest, normalizeUserReferences, validateReferences } from "./re
 import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
+import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 import {backendTransition} from './acceleration-status.js';
+import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -42,7 +44,7 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
-const isNode = () => nodeEnabled && runtime.settings?.generation_engine === 'local';
+const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
 let nativeCloneAvailable = Boolean(window.MinimaxCloudPortal);
@@ -197,11 +199,11 @@ const runtime = {
   playerMedia: null,
   previewWork: null,
   mediaViews: new WeakMap(),
-  previewJobId: "",
+  previewJobId: localStorage.getItem("minimax-current-job") || "",
+  previewTaskKey: '',
   taskSignature: "",
   tasksLoading: false,
   worksLoading: false,
-  overviewRefreshInFlight: false,
   serviceCommandRunning: false,
   serviceCommandError: "",
   overviewGeneration: 0,
@@ -266,6 +268,7 @@ async function activateRunMode(mode, verifiedAddress) {
     localStorage.setItem(NODE_MODE_KEY, String(nodeEnabled));
     if (mode === 'node') localStorage.setItem(NODE_STORAGE_KEY, API);
     renderPerformanceSettings(settings);
+    renderServiceAddress();
   } catch (error) {
     nodeEnabled = previousMode.nodeEnabled;
     API = previousMode.api;
@@ -278,6 +281,7 @@ async function activateRunMode(mode, verifiedAddress) {
   runtime.overviewGeneration += 1;
   worksRequest.cancel();
   runtime.serviceStatus = null; runtime.apiStatus = null; runtime.worksLoadedAt = 0; runtime.tasksLoadedAt = 0;
+  runtime.resources = null;
   runtime.taskSignature = ''; runtime.worksSignature = ''; runtime.activeSignature = ''; runtime.taskItems = [];
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
   const frame = qs('.clone-center-frame');
@@ -286,7 +290,7 @@ async function activateRunMode(mode, verifiedAddress) {
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
-  await refreshOverview().catch(notifyError);
+  await refreshOverview({force:true}).catch(notifyError);
   await loadTasks().catch(notifyError);
   if (isCloud()) await refreshCloudBalance();
   if (isPlatform()) qs('.platform-shell').contentWindow?.postMessage({type:'platform-sync'}, '*');
@@ -314,6 +318,20 @@ window.addEventListener('message', event => {
 const worksRequest = new LatestRequest();
 const thumbnails = new ThumbnailLoader(4);
 
+function syncEditorModeToolbar(){
+  const slot=qs('.editor-mode-slot');if(!slot)return;
+  const scope=runtime.page==='workbench'?'video':runtime.page==='clone'?'clone':null;
+  let visible=false;
+  for(const toolbar of slot.children){toolbar.hidden=toolbar.dataset.ieScope!==scope;visible ||= !toolbar.hidden;}
+  slot.hidden=!visible;
+}
+function mountCloneEditorModeToolbar(){
+  const toolbar=qs('.clone-center-frame')?.contentDocument?.querySelector('.ie-page-toolbar[data-ie-scope="clone"]');
+  if(!toolbar)return;
+  const slot=qs('.editor-mode-slot');
+  slot.querySelectorAll('[data-ie-scope="clone"]').forEach(old=>old.remove());
+  slot.append(toolbar);syncEditorModeToolbar();
+}
 function showPage(name) {
   if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
@@ -323,6 +341,7 @@ function showPage(name) {
   }
   const changed = runtime.page !== name;
   runtime.page = name;
+  syncEditorModeToolbar();
   if (name === 'image') connectImageStudio().catch(notifyError);
   qs(".app").classList.toggle("show-mode-titlebar", ['overview','workbench','clone'].includes(name) || (isPlatform() && name === 'settings'));
   const cloneFrame = qs('.clone-center-frame');
@@ -344,7 +363,11 @@ function showPage(name) {
   if (name === 'settings') upscaleSettingsUI.load();
   if (name === "works") loadWorks({background:Boolean(runtime.worksSignature)}).catch(() => {});
   if (name === "workbench" || name === "overview") { runtime.taskSignature = ""; loadTasks().catch(() => {}); }
-  if (name === "workbench") requestAnimationFrame(fitCenterPreview);
+  if (name === "workbench") {
+    requestAnimationFrame(fitCenterPreview);
+    // 首次打开工作台时轮询器可能尚未定义，微任务会在模块初始化后运行。
+    queueMicrotask(()=>previewPoller.wake());
+  }
   syncPlatformShell();
   if (isPlatform() && ['overview','settings'].includes(name)) {
     qs('.platform-shell').contentWindow?.postMessage({type:'platform-navigate',page:name}, '*');
@@ -484,7 +507,7 @@ function sendCloneState() {
       started_at:row.started_at,running_at:row.running_at,completed_at:row.completed_at,elapsed_seconds:row.elapsed_seconds,
       estimated_remaining_seconds:row.estimated_remaining_seconds,eta_updated_at:row.eta_updated_at,
       phase:row.phase,pendingSubmission:row.pendingSubmission,resolution:row.resolution,ratio:row.ratio,duration:row.duration,status:row.status === 'done' && row.output ? 'done' : ['failed','error'].includes(row.status) ? 'error' : cloudTaskNeedsRefresh(row) && row.status !== 'queued' ? 'running' : row.status,
-      percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',request:row.cloneRequest,
+      percent:row.status === 'done' ? 100 : 0,message:row.message || row.error || '',error:row.error,error_raw:row.error_raw,error_code:row.error_code,request_id:row.request_id,request:row.cloneRequest,
       result:row.output ? {video:row.localPath ? localWorkUrl(row) : row.output,
         original_video:row.localPath ? localWorkUrl(row) : row.output,
         upscaled_video:upscaleRecord(row.id)?.status === 'done' ? localWorkUrl({localPath:upscaleRecord(row.id).path}) : ''} : null}))}, '*');
@@ -596,7 +619,8 @@ window.addEventListener('message', async event => {
     runtime.cloneResultPlaybackAvailable = Boolean(event.data.available);
     return;
   }
-  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false; sendCloneState(); updateCloudPointBadges(); return; }
+  if (event.data?.type === 'clone-interval-playback-available') {runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.available);return;}
+  if (event.data?.type === 'clone-ready') { runtime.cloneResultPlaybackAvailable = false;runtime.cloneIntervalPlaybackAvailable=Boolean(event.data.intervalPlaybackAvailable);mountCloneEditorModeToolbar();sendCloneState(); updateCloudPointBadges(); return; }
   if (event.data?.type === 'clone-cloud-cancel') {
     try {
       if (event.data.taskId.startsWith('prepare-')) await submissionQueue.cancel(event.data.taskId);
@@ -697,7 +721,7 @@ let localEndpointCheckedAt = 0;
 async function ensureLocalEndpoint(force = false, localOnly = false) {
   if (isNode() && !localOnly) return API;
   if (!force && Date.now() - localEndpointCheckedAt < 1500) return API;
-  localEndpointRequest ||= invoke(window.MinimaxBrowser ? 'service_status' : 'service_endpoint').then(service => {
+  localEndpointRequest ||= boundedStatus(invoke(window.MinimaxBrowser ? 'service_status' : 'service_endpoint')).then(service => {
     syncLocalEndpoint(service, true);
     localEndpointCheckedAt = Date.now();
   }).finally(() => { localEndpointRequest = null; });
@@ -719,7 +743,7 @@ async function api(path, options = {}) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.detail || `请求失败 (${response.status})`);
+    const error = new Error(cloudErrorText(data, {status:response.status}));
     error.status = response.status;
     throw error;
   }
@@ -763,7 +787,9 @@ function formatUsedSeconds(seconds) {
 }
 
 function setPreview(title, message, progress = 0, options = {}) {
-  if (/失败|错误|无法/.test(title) && message) message=cloudErrorText(message);
+  if (videoIntervals?.enabled && intervalSourceUrl && title === 'Minimax H3 导演工作台' && !options.loading)
+    return previewInterval(videoIntervals.current());
+  if (/失败|错误|无法/.test(title) && !options.loading) message=taskFailureText(options.job, message);
   const media = qs(".preview-media");
   resetMediaView(qs(".preview"));
   if (media.getAttribute('src')) releaseMedia(media);
@@ -789,6 +815,7 @@ function setPreview(title, message, progress = 0, options = {}) {
   preview.style.width = "";
   preview.style.aspectRatio = "";
   runtime.previewJobId = options.jobId || "";
+  runtime.previewTaskKey = options.job?.archiveKey || '';
   qsa(".task-card").forEach((card) => card.classList.toggle("selected", card.dataset.jobId === runtime.previewJobId));
   qs(".preview-title").textContent = title;
   qs(".preview-message").textContent = message || "";
@@ -827,6 +854,7 @@ function playTaskInPreview(job) {
   const media = qs(".preview-media");
   const src = mediaUrl(job);
   runtime.previewJobId = job.id;
+  runtime.previewTaskKey = job.archiveKey || '';
   runtime.previewWork = job;
   resetMediaView(qs(".preview"));
   qs(".preview").classList.remove("is-loading", "is-welcome");
@@ -913,7 +941,7 @@ async function upscaleWork(job) {
       const request = async (path, options = {}) => {
         const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || `节点请求失败 (${response.status})`);
+        if (!response.ok) throw new Error(cloudErrorText(data, {status:response.status}));
         return data;
       };
       const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
@@ -986,6 +1014,139 @@ function updateSpecs() {
 }
 
 let assetPicker;
+let videoIntervals;
+let intervalSource = null;
+let intervalSourceDuration = 0;
+let intervalSourceUrl = '';
+let intervalDurationBefore = null;
+let loadingIntervalDemo = false;
+function syncVideoIntervals() {
+  if (!videoIntervals || loadingIntervalDemo) return;
+  const source = assetPicker.mode === 'references' ? assetPicker.references.find(item=>item.video) : null;
+  if (source !== intervalSource) {
+    intervalSource = source;intervalSourceDuration = 0;
+    if (intervalSourceUrl) URL.revokeObjectURL(intervalSourceUrl);
+    intervalSourceUrl = source ? URL.createObjectURL(source.file) : '';
+    if (source) {
+      const probe = document.createElement('video');const token = source;
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = () => {
+        if (intervalSource === token) { intervalSourceDuration = probe.duration;videoIntervals.sync();if(videoIntervals.enabled)previewInterval(videoIntervals.current()); }
+        probe.removeAttribute('src');probe.load();
+      };
+      probe.onerror = () => {if(intervalSource===token)videoIntervals.status('源视频时长读取失败，请更换可播放的视频。');};
+      probe.src = intervalSourceUrl;
+    } else if (videoIntervals.enabled) {
+      qs('.preview-media').pause();qs('.preview-media').hidden=true;qs('.preview-copy').hidden=false;
+    }
+  }
+  videoIntervals.sync();
+}
+function previewInterval(segment, play = false) {
+  if (!segment || !intervalSourceUrl) return;
+  const media = qs('.preview-media');
+  if (media.getAttribute('src') !== intervalSourceUrl) media.src=intervalSourceUrl;
+  media.hidden=false;qs('.preview-copy').hidden=true;
+  qs('.preview').classList.remove('is-welcome','is-loading','is-failed');
+  const seek=()=>{media.currentTime=Math.max(0,Math.min(segment.start,media.duration||0));if(play)media.play().catch(()=>{});};
+  if (media.readyState >= 1) seek();else media.addEventListener('loadedmetadata',seek,{once:true});
+  qs('.preview-spec').textContent=`源片预览 · ${segment.name} 段 ${segment.start.toFixed(2)}–${segment.end.toFixed(2)} 秒`;
+}
+function syncVideoCreationInputs(editor){
+  let controls=editor.creationInputs;
+  if(!controls){
+    const prompt=qs('.prompt-editor-wrap'),label=prompt.previousElementSibling,counter=prompt.nextElementSibling,footer=qs('.workbench-generate-footer');
+    const nodes=[label,prompt,counter,footer].map(node=>{const anchor=document.createComment('creation-input-original-position');node.before(anchor);return {node,anchor};});
+    const detail=editor.$('.ie-detail'),global=document.createElement('div'),tabs=document.createElement('div'),bottom=document.createElement('div'),head=document.createElement('div');
+    global.className='ie-global-inputs';tabs.className='ie-input-tabs';bottom.className='ie-input-actions';head.className='ie-input-head';
+    tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','创作要求');
+    tabs.innerHTML='<button type="button" role="tab" data-ie-input-tab="segment">本段要求</button><button type="button" role="tab" data-ie-input-tab="global">全局需求</button>';
+    const local=[editor.$('.ie-fields'),editor.$('.ie-material-row'),editor.$('.ie-prompt-label')],preserve=editor.$('.ie-preserve');
+    head.append(tabs);detail.insertBefore(head,local[2]);local[2].after(global);detail.append(bottom);
+    controls=editor.creationInputs={nodes,global,tabs,bottom,head,local,preserve,detail,label,originalLabel:label.textContent,active:'segment'};
+    tabs.onclick=event=>{const button=event.target.closest('[data-ie-input-tab]');if(button){controls.active=button.dataset.ieInputTab;editor.referenceMenu.close();editor.render();}};
+  }
+  const {nodes,global,tabs,bottom,head,local,preserve,detail,label}=controls;
+  editor.host.classList.toggle('ie-creation-merged',editor.enabled);
+  if(editor.enabled){
+    for(const {node} of nodes.slice(0,3))if(node.parentElement!==global)global.append(node);
+    if(preserve.parentElement!==head)head.append(preserve);
+    if(nodes[3].node.parentElement!==bottom)bottom.append(nodes[3].node);
+    if(editor.context.sourceId)controls.active='segment';
+    else if(!editor.current())controls.active='global';
+    const isGlobal=controls.active==='global';
+    tabs.hidden=!!editor.context.sourceId;head.hidden=false;bottom.hidden=false;global.hidden=!isGlobal;
+    tabs.querySelector('[data-ie-input-tab=global]').hidden=!!editor.context.sourceId;
+    tabs.querySelector('[data-ie-input-tab=segment]').disabled=!editor.current();
+    tabs.querySelectorAll('[data-ie-input-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.ieInputTab===controls.active)));
+    local.forEach(node=>node.hidden=isGlobal);preserve.hidden=isGlobal;
+    detail.querySelector('.ie-detail-head>span').hidden=isGlobal;detail.querySelector('.ie-edit-toggle').hidden=isGlobal;
+    const segment=editor.current(),format=value=>Number.isFinite(value)?value.toFixed(2):'—';
+    editor.$('[data-ie-title]').textContent=isGlobal?'全局需求 · 用于未分配区间':segment?`${segment.name} 段 · ${format(segment.start)}–${format(segment.end)} 秒`:'请选择或添加区间';
+    label.textContent='全局需求 · 输入 @ 引用素材，空白时段按此创作';
+  }else{
+    for(const {node,anchor} of nodes)if(node.parentNode!==anchor.parentNode)anchor.after(node);
+    if(preserve.parentElement===head)bottom.before(preserve);
+    head.hidden=true;tabs.hidden=true;global.hidden=true;bottom.hidden=true;local.forEach(node=>node.hidden=false);preserve.hidden=false;
+    detail.querySelector('.ie-detail-head>span').hidden=false;detail.querySelector('.ie-edit-toggle').hidden=false;
+    label.textContent=controls.originalLabel;
+  }
+  // 全局输入不依赖当前是否选中了某个区间，空时间轴下也能继续编辑。
+  qs('.work-prompt').disabled=false;
+}
+function installVideoIntervals() {
+  videoIntervals=new IntervalEditor(qs('.workbench'),{
+    scope:'video',
+    getDetectionSource:()=>({file:intervalSource?.file,url:intervalSourceUrl}),
+    assetsPanel:qs('.workbench > .rail:first-child'),taskPanel:qs('.workbench > .rail:last-of-type'),modeContainer:qs('.editor-mode-slot'),parametersPanel:qs('.canvas-controls'),
+    getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
+    getBatchEndpoint:()=>({apiBase:API,endpointMode:isNode()?'node':'local'}),
+    getGenerationSnapshot:()=>{
+      if(!intervalSource)throw new Error('长视频分段生成需要主源视频');
+      return {engine:runtime.settings?.generation_engine||'local',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:false,
+        sourceFile:intervalSource.file,sourceName:intervalSource.file.name,
+        materials:assetPicker.references.filter(item=>!item.video&&!item.audio).map(item=>({key:item.id,file:item.file,name:item.file.name,url:item.url})),
+        settings:{resolution:qs('.resolution-select').value,steps:Number(qs('.steps-input').value),seed:qs('.seed-input').value,upscale:false}};
+    },
+    getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
+      sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
+      globalPrompt:qs('.work-prompt').value,materials:assetPicker.references.filter(item=>!item.video&&!item.audio&&item.url).map(item=>({id:item.id,name:item.file.name,url:item.url}))}),
+    onSelect:segment=>{if(videoIntervals?.creationInputs){videoIntervals.creationInputs.active='segment';syncVideoCreationInputs(videoIntervals);}previewInterval(segment);},onPlay:segment=>previewInterval(segment,true),
+    isPlaybackActive:()=>runtime.page==='workbench',
+    onTogglePlayback:segment=>{
+      const media=qs('.preview-media');
+      if(!media.paused){media.pause();return;}
+      if(media.getAttribute('src')!==intervalSourceUrl||media.currentTime<segment.start||media.currentTime>=segment.end-1/24)previewInterval(segment,true);
+      else media.play().catch(()=>{});
+    },
+    onMode:enabled=>{
+      qs('.generate').textContent=enabled?'预览分段生成方案':'开始生成';
+      if(!enabled&&intervalDurationBefore!==null){qs('.duration-input').value=intervalDurationBefore;qs('.duration-input').disabled=false;qs('.duration-input').max='15';qs('.duration-input').closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;}
+      qs('.workbench-subtitle').textContent='';
+      if(enabled)previewInterval(videoIntervals.current());
+      else {qs('.preview-media').pause();setPreview('Minimax H3 导演工作台','开始创造你的想法');}
+    },
+    onUpdate:editor=>{
+      syncVideoCreationInputs(editor);
+      editor.syncButton(qs('.generate'));
+      if(editor.enabled&&intervalSource&&intervalSourceDuration){
+        if(intervalDurationBefore===null)intervalDurationBefore=qs('.duration-input').value;
+        const input=qs('.duration-input');input.disabled=true;input.max=intervalSourceDuration.toFixed(2);input.value=intervalSourceDuration.toFixed(2);input.closest('label').querySelector('span').textContent='全片时长';
+      }
+      if(editor.enabled&&!intervalSource&&intervalDurationBefore!==null){
+        const input=qs('.duration-input');input.value=intervalDurationBefore;input.disabled=false;input.max='15';input.closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;editor.context.duration=Number(input.value);
+      }
+      if(editor.enabled && intervalSourceUrl && (qs('.preview-media').hidden || qs('.preview-media').getAttribute('src') !== intervalSourceUrl))previewInterval(editor.current());
+    },
+  });
+  syncEditorModeToolbar();
+  qs('.preview-media').addEventListener('timeupdate',()=>{
+    if(!videoIntervals.enabled)return;
+    const media=qs('.preview-media'),segment=videoIntervals.current();
+    videoIntervals.$('[data-ie-position]').textContent=`${media.currentTime.toFixed(2)} 秒`;
+    if(segment&&!media.paused&&media.currentTime>=segment.end){media.pause();media.currentTime=segment.start;}
+  });
+}
 function installAssetPicker() {
   assetPicker = new AssetPicker(root, async () => {
     await ensureLocalEndpoint(true);
@@ -1041,6 +1202,7 @@ function compileFingerprint() {
 }
 function updateCompiledState() {
   if (!assetPicker) return;
+  syncVideoIntervals();
   if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
 function snapshotVideoDraft() {
@@ -1215,7 +1377,7 @@ async function executeSubmission(draft, context) {
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
     await context.submitting();
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
-    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',job);}
+    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId});}
   }
   return job;
 }
@@ -1246,6 +1408,7 @@ if(window.MinimaxCloudPortal){
 }
 
 async function submitGeneration() {
+  if (videoIntervals?.enabled) return videoIntervals.preview();
   if (runtime.submitting) return;
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
@@ -1594,8 +1757,36 @@ function updateCurrentTask(items) {
   renderCurrentTaskTimer();
   const job = items.find(job => job.id === runtime.previewJobId);
   if (!job || runtime.page !== 'workbench' || runtime.submitting) return;
-  if (job.output && job.output_available !== false && !qs('.preview-media').hidden) return;
+  if(runtime.previewTaskKey && job.archiveKey && runtime.previewTaskKey!==job.archiveKey)return;
+  if (job.status==='done' && job.output && job.output_available !== false && !qs('.preview-media').hidden
+      && qs('.preview-copy').hidden && runtime.previewWork?.id===job.id) return;
   showTaskInPreview(job);
+}
+
+// 当前节点任务独立轮询，不能被别的引擎历史、图片列表或本机归档阻塞。
+const previewTaskRefresh = new StatusRefresh();
+async function refreshNodeTaskPreview({force=false}={}) {
+  if(!taskStateReady || !isNode() || runtime.page!=='workbench' || runtime.submitting)return;
+  const id=runtime.previewJobId||runtime.currentJob;
+  if(!id||id.startsWith('prepare-'))return;
+  const row=remoteArchive.rows().find(item=>item.id===id && (runtime.previewTaskKey?item.archiveKey===runtime.previewTaskKey:item.sourceBase===API));
+  if(!row||!['video','clone'].includes(row.kind))return;
+  if(['done','failed','error','canceled'].includes(row.status)) {
+    updateCurrentTask(cachedTaskItems());
+    return;
+  }
+  const selected=()=>runtime.page==='workbench' && runtime.previewJobId===id && (!runtime.previewTaskKey||runtime.previewTaskKey===row.archiveKey);
+  return previewTaskRefresh.run(row.archiveKey,async request=>{
+    try {
+      const path=`/api/${row.kind==='clone'?'clone/tasks':'jobs'}/${encodeURIComponent(id)}`;
+      const raw=await fetchStatusJson(row.sourceBase,path,request.signal);
+      if(!request.current()||!selected())return;
+      await boundedStatus(remoteArchive.remember(row.sourceBase,row.kind,raw),request.signal);
+      if(request.current()&&selected())renderCachedTasks();
+    }catch(error){
+      if(request.current()&&selected())qs('.workbench-subtitle').textContent=`节点任务进度读取失败，将自动重试：${error.message||error}`;
+    }
+  },{force});
 }
 
 function showTaskInPreview(job) {
@@ -2173,6 +2364,11 @@ function bindWorkViewer() {
     }
     const target = event.target;
     const editing = target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+    if(isIntervalPlaybackKey(event)&&runtime.page==='clone'&&runtime.cloneIntervalPlaybackAvailable&&!document.querySelector('dialog[open],.player-modal.open,.prompt-dialog.open')){
+      event.preventDefault();event.stopImmediatePropagation();
+      if(!event.repeat)qs('.clone-center-frame')?.contentWindow?.postMessage({type:'clone-toggle-interval-playback'},'*');
+      return;
+    }
     if (event.code === "Space" && !event.repeat && !editing && runtime.page === "clone" && runtime.cloneResultPlaybackAvailable) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -2427,7 +2623,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   try {
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
-    const service = await invoke("service_status").catch(() => runtime.serviceStatus);
+    const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
     let data = offline
       ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
@@ -2567,11 +2763,19 @@ function syncLocalEndpoint(service, localOnly = false) {
   if (changed) {
     if (!isNode()) rebaseServiceMedia(root,previous,base);
     runtime.worksSignature = ''; runtime.taskSignature = ''; runtime.tasksLoadedAt = 0;
-    qs('.settings-service-address').textContent = LOCAL_API;
-    qs('.settings-service-address').title = LOCAL_API;
-    qs('.about-api-address').textContent = `Python API · ${LOCAL_API}`;
+    renderServiceAddress();
     sendCloneState(); sendImageStudioTheme();
   }
+}
+function renderServiceAddress() {
+  const address = isNode() ? API : LOCAL_API;
+  const label = isNode() ? '节点 API' : '本地 API';
+  qs('.settings-service-address').textContent = address;
+  qs('.settings-service-address').title = address;
+  qs('.service-api-label').textContent = label;
+  qs('.service-api-connection').setAttribute('aria-label', `${label} 地址`);
+  qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
+  qs('.about-api-address').textContent = `Python API · ${address}`;
 }
 function renderOverview(service, apiStatus = null, resources = null) {
     syncLocalEndpoint(service);
@@ -2592,6 +2796,14 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".start-service").disabled = isNode() || runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = isNode() || runtime.serviceCommandRunning || !(running || service?.backend_running);
     qs(".restart-service").disabled = isNode() || runtime.serviceCommandRunning || !running;
+    if (window.MinimaxBrowser?.serviceControl) {
+      const changing=Boolean(apiStatus?.backend_start?.restarting||service?.backend_transitioning);
+      const backendRunning=Boolean(apiStatus?.backend?.ready ?? service?.backend_running);
+      qs('.start-service').textContent='启动服务';
+      qs('.start-service').disabled=runtime.serviceCommandRunning||changing||backendRunning;
+      qs('.stop-service').disabled=runtime.serviceCommandRunning||changing||!backendRunning;
+      qs('.restart-service').disabled=runtime.serviceCommandRunning||changing||!running;
+    }
     for (const selector of ['.settings-stop-service','.settings-restart-service','.settings-open-canvas']) {
       qs(selector).disabled = isNode();
     }
@@ -2600,9 +2812,7 @@ function renderOverview(service, apiStatus = null, resources = null) {
     }
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
-    qs('.settings-service-address').textContent = LOCAL_API;
-    qs('.settings-service-address').title = LOCAL_API;
-    qs('.about-api-address').textContent = `Python API · ${LOCAL_API}`;
+    renderServiceAddress();
     qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
     qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
@@ -2614,6 +2824,16 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
       ? apiStatus.backend_start.error || apiStatus.backend_start.message
       : service?.message) || "服务未运行";
+    if (window.MinimaxBrowser?.serviceControl) {
+      if (apiStatus?.backend_start?.state==='stopped' && service?.manually_stopped) {
+        qs('.hero-status strong').textContent='生成服务已停止';
+        qs('.service-panel .badge').textContent='已停止';
+      }
+      if (apiStatus?.backend_start?.restarting || service?.backend_transitioning || service?.manually_stopped) {
+        const phases={starting:'正在启动生成服务',stopping:'正在停止生成服务',restarting:'正在重启生成服务并应用当前配置'};
+        qs('.hero-status p').textContent=phases[apiStatus?.backend_start?.state]||apiStatus?.backend_start?.message||service.message;
+      }
+    }
     if (transition) {
       qs('.hero-status strong').textContent = transition.title;
       qs('.hero-status p').textContent = transition.message;
@@ -2637,40 +2857,67 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs(".queue-main strong").textContent = runningJobs ? "运行中" : "空闲";
     if (runningJobs) renderCurrentTaskTimer();
     qs(".queue-main > span").textContent = `队列 ${queued}`;
+    if (service?.status_error) {
+      const message = service.message;
+      qs('.hero-status strong').textContent = isNode() ? '节点状态读取失败' : '服务状态读取失败';
+      qs('.hero-status p').textContent = message;
+      qs('.service-panel .badge').textContent = '读取失败';
+      qs('.settings-service-state').textContent = message;
+      qs('.about-backend-state').textContent = '状态未知';
+      qs('.mini-status').title = message;
+      qs('.mini-status').setAttribute('aria-label', message);
+      qs('.queue .badge').textContent = '状态未知';
+      qs('.queue-main strong').textContent = '状态未知';
+      qs('.queue-main > span').textContent = '请刷新重试';
+    }
     if (running && !wasRunning) {
       runtime.tasksLoadedAt = 0;
       Promise.allSettled([runtime.page === "works" ? loadWorks() : Promise.resolve(), loadTasks(), loadTodayCompleted(), loadConfig()]);
     }
 }
 
-async function refreshOverview() {
-  if (runtime.overviewRefreshInFlight || runtime.serviceCommandRunning) return;
+const overviewRefresh = new StatusRefresh();
+async function refreshOverview({force = false} = {}) {
+  if (runtime.serviceCommandRunning) return;
   const generation = runtime.overviewGeneration;
-  runtime.overviewRefreshInFlight = true;
-  try {
-    const service = isNode()
-      ? await probeNode(API).then(() => ({running:true,web_url:API,message:`已连接算力节点 ${API}`,managed:false})).catch(error => ({running:false,web_url:API,message:String(error),managed:false}))
-      : await invoke("service_status");
+  const node = isNode();
+  const base = node ? API : LOCAL_API;
+  const currentSource = () => generation === runtime.overviewGeneration && node === isNode() && (!node || API === base);
+  return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
+   qs('.refresh-service-status').setAttribute('aria-busy', 'true');
+   qs('.service-refresh-state').textContent = '正在刷新…';
+   try {
+    const service = node
+      ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:AbortSignal.any([request.signal, options.signal])})), request.signal)
+          .then(() => ({running:true,web_url:base,message:`已连接算力节点 ${base}`,managed:false}))
+      : await boundedStatus(invoke('service_status'), request.signal);
+    if (!request.current() || !currentSource()) return;
     syncLocalEndpoint(service);
     let apiStatus = null;
     let resources = runtime.resources;
     if (service.running) {
+      const target = node ? base : normalizeApiBase(service.web_url) || API;
       [apiStatus, resources] = await Promise.all([
-        api("/api/status"),
-        runtime.page === "overview" ? api("/api/resources", { signal: AbortSignal.timeout(5000) }).catch(() => runtime.resources) : Promise.resolve(resources),
+        fetchStatusJson(target, '/api/status', request.signal),
+        runtime.page === 'overview' || force ? fetchStatusJson(target, '/api/resources', request.signal, 5000).catch(() => null) : Promise.resolve(resources),
       ]);
+      if (typeof apiStatus?.ready !== 'boolean') throw new Error('服务状态响应不完整，请检查节点地址');
     } else {
       const works = isNode() ? null : await invoke('list_local_works', {offset:0,limit:1,order:'desc',query:''}).catch(() => null);
       apiStatus = {works_count:works?.total || 0,queue:{}};
     }
-    if (generation === runtime.overviewGeneration && !runtime.serviceCommandRunning) {
+    if (request.current() && currentSource() && !runtime.serviceCommandRunning) {
       renderOverview(service, apiStatus, resources);
+      qs('.service-refresh-state').textContent = `更新于 ${new Date().toLocaleTimeString()}`;
     }
   } catch (error) {
-    qs('.mini-status').title = `服务状态读取失败 · ${error.message || error}`;
+    if (!request.current() || !currentSource()) return;
+    renderOverview({running:false,web_url:base,status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
+    qs('.service-refresh-state').textContent = '刷新失败，可重试';
   } finally {
-    runtime.overviewRefreshInFlight = false;
+    if (request.current()) qs('.refresh-service-status').setAttribute('aria-busy', 'false');
   }
+  }, {force});
 }
 
 async function runServiceCommand(command, pendingLabel) {
@@ -2706,6 +2953,7 @@ async function runServiceCommand(command, pendingLabel) {
 }
 
 function bindDesktopCommands() {
+  qs('.refresh-service-status').addEventListener('click', () => refreshOverview({force:true}));
   const serviceButtons = qsa(".service-panel button");
   intercept(qs(".start-service"), () => runServiceCommand("start_service", "启动中"));
   intercept(qs(".stop-service"), () => runServiceCommand("stop_service"));
@@ -2763,6 +3011,7 @@ function renderGeneralSettings(settings) {
 
 async function loadPerformanceSettings() {
   try {
+    const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
     if (!window.MinimaxBrowser) {
       if (settings.compute_node_enabled == null) {
@@ -2779,6 +3028,12 @@ async function loadPerformanceSettings() {
       qs('.compute-node-state').textContent = address ? `${nodeEnabled ? '使用中' : '已保存'} · ${address}` : '尚未配置';
     }
     renderPerformanceSettings(settings);
+    renderServiceAddress();
+    if (previousSource !== `${isNode()}:${API}`) {
+      runtime.overviewGeneration += 1;
+      runtime.resources = null;
+      refreshOverview({force:true}).catch(() => {});
+    }
   } catch (error) {
     qs(".performance-settings-state").textContent = "读取失败";
   }
@@ -2796,6 +3051,14 @@ async function savePerformanceSetting(control, command, args) {
       qs('.steps-input').value = runtime.settings.default_steps;
       saveDraft();
       updateSpecs();
+    }
+    if (accelerationChanged && window.MinimaxBrowser?.serviceControl) {
+      await refreshOverview();
+      const progress=runtime.apiStatus?.backend_start?.message||'正在应用生成配置';
+      state.textContent=runtime.apiStatus?.backend_start?.restarting
+        ? progress.includes('已保存')?progress:'加速方案已保存，'+progress : runtime.serviceStatus?.manually_stopped
+          ? '方案已保存，启动生成服务后生效' : '加速方案已保存，生成服务正在应用配置';
+      return;
     }
     if (accelerationChanged && !isNode() && runtime.serviceStatus?.running) {
       runtime.serviceCommandError = '';
@@ -3046,13 +3309,13 @@ function bindRemainingSettings() {
   let copyAddressTimer;
   qs(".service-copy-address").addEventListener("click", async () => {
     const status=qs('.service-copy-status');
-    try { await navigator.clipboard.writeText(LOCAL_API); status.textContent='已复制'; }
+    try { await navigator.clipboard.writeText(isNode() ? API : LOCAL_API); status.textContent='已复制'; }
     catch { status.textContent='复制失败，请选择地址后按 Ctrl+C'; }
     clearTimeout(copyAddressTimer);copyAddressTimer=setTimeout(()=>{status.textContent='';},3000);
   });
   qs(".settings-stop-service").addEventListener("click", () => runServiceCommand("stop_service"));
   qs(".settings-restart-service").addEventListener("click", () => runServiceCommand("restart_service"));
-  qs(".settings-diagnose-service").addEventListener("click", refreshOverview);
+  qs(".settings-diagnose-service").addEventListener("click", () => refreshOverview({force:true}));
   qs(".settings-open-canvas").addEventListener("click", () => invoke("open_canvas").catch((error) => { qs(".settings-service-state").textContent = String(error); }));
   qs(".settings-view-addresses").addEventListener("click", async () => {
     const addresses = isNode() ? [API] : await invoke("copyable_addresses");
@@ -3510,7 +3773,7 @@ qs(".duration-input").addEventListener("input", updateCompiledState, true);
 qs(".resolution-select").addEventListener("change", updateSpecs, true);
 qs(".resolution-select").addEventListener("change", updateCompiledState, true);
 intercept(qs(".generate"), submitGeneration);
-intercept(qs(".refresh-tasks"), loadTasks);
+intercept(qs(".refresh-tasks"), () => Promise.allSettled([loadTasks(),refreshNodeTaskPreview({force:true})]));
 intercept(qs(".clear-failed-tasks"), async () => {
   const button = qs(".clear-failed-tasks");
   const status = qs(".task-cleanup-status");
@@ -3556,6 +3819,7 @@ intercept(qs(".clear-failed-tasks"), async () => {
   }
 });
 installAssetPicker();
+installVideoIntervals();
 bindDesktopCommands();
 bindWorksPagination();
 bindInterface();
@@ -3635,15 +3899,31 @@ async function restoreBrowserImageReference() {
   assetPicker.setMode('references');showPage('workbench');
   const url = new URL(location.href);url.searchParams.delete('image_id');history.replaceState(null,'',url);
 }
-const settingsStartup = ensureLocalEndpoint().catch(() => {}).then(restoreSavedVideoState).then(refreshPersonalIdentity).then(loadPerformanceSettings);
+// 先读磁盘选择，再决定是否需要本机端点；节点用户不能被本地Python探测挡住启动。
+const settingsStartup = loadPerformanceSettings().then(() => ensureLocalEndpoint().catch(() => {})).then(restoreSavedVideoState).then(refreshPersonalIdentity);
 const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageReference)
   .catch(error => {qs('.preflight-state').textContent=cloudErrorText(error);})
   .then(()=>{
-    taskStateReady=true;renderCachedTasks();
-    submissionQueue.reconcile(savedCloudTasks(true)).then(()=>submissionQueue.start())
+    taskStateReady=true;
+    if(!runtime.previewJobId&&runtime.currentJob)runtime.previewJobId=runtime.currentJob;
+    renderCachedTasks();
+    submissionQueue.reconcile([...savedCloudTasks(true),...remoteArchive.rows(true)]).then(()=>submissionQueue.start())
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
+if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
+  const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
+  const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));
+  loadingIntervalDemo=true;
+  try{
+    assetPicker.addFiles(files);
+    assetPicker.references.forEach((item,index)=>item.id=`segment-demo-${index}`);
+  }finally{loadingIntervalDemo=false;}
+  assetPicker.render();
+  qs('.work-prompt').value='按各区间要求克隆和替换，保留源片动作与镜头；未选时段保持原片。';
+  qs('.work-prompt').dispatchEvent(new Event('input',{bubbles:true}));
+  showPage(new URLSearchParams(location.search).get('page')==='clone'?'clone':'workbench');
+}).catch(error=>{qs('.workbench-subtitle').textContent=`演示素材读取失败：${error.message}`;});
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;
@@ -3651,11 +3931,12 @@ const tasksPoller = createPoller(async()=>{
   remoteArchive.sync().catch(()=>{});
   await loadTasks();
 }, () => runtime.activeJobIds.size ? 3000 : 15000, () => true);
+const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);
 const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 5000 ? loadWorks({ background: true }) : Promise.resolve(), () => 5000, () => !document.hidden && runtime.page === "works");
 let statsLoadedAt = 0;
 const statsPoller = createPoller(async () => { if (Date.now() - statsLoadedAt < 60000) return; await loadTodayCompleted(); statsLoadedAt = Date.now(); }, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
-const pollers = [overviewPoller, tasksPoller, worksPoller, statsPoller];
+const pollers = [overviewPoller, tasksPoller, previewPoller, worksPoller, statsPoller];
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { pollers.filter(poller=>poller!==tasksPoller).forEach((poller) => poller.pause()); tasksPoller.wake(); qs(".preview-media").pause(); closePlayer(); }
   else pollers.forEach((poller) => poller.wake());

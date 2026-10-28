@@ -1,7 +1,7 @@
 import {SubmissionQueue} from './submission-queue.js';
 import {clipVideo} from './browser-clip.js';
 import {bindFileDrop,uploadJson,uploadText,createUploadPanel} from './media-upload.js';
-import {cloudErrorText} from '../cloud-error-zh.js';
+import {cloudErrorText, taskFailureText} from '../cloud-error-zh.js';
 import { lightweightSourcePrompt } from './cloud-source-prompt.js';
 import { bindResolutionSelectors } from '../resolution-selectors.js';
 import { requestApiEndpoint, fetchApiResource, requestGenerationService } from '../generation-service.js';
@@ -9,6 +9,8 @@ import { normalizeApiBase, submissionBase, rebaseServiceMedia } from '../service
 import '../generation-eta.js';
 import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences, validateReferences, remapReferences, enhanceReferenceInput } from './references.js';
 import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
+import {IntervalEditor} from '../interval-editor.js';
+import {CloneMixedInput} from './mixed-input.js';
 
 // HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
 // 同时供素材标识、云端消息及 generation-service 的服务检查使用。
@@ -235,7 +237,7 @@ const api = async (path, options = {}) => {
     ...options,
   }, useWorkbenchServiceCheck, applyApiEndpoint);
   const data = await r.json();
-  if (!r.ok) throw Error(cloudErrorText(data.detail || "服务请求失败"));
+  if (!r.ok) throw Error(cloudErrorText(data, {status:r.status}));
   return data;
 };
 const post = (path, data) =>
@@ -313,6 +315,9 @@ const state = {
   pollFailures: 0,
 };
 const positionNames = ["左侧", "中间", "右侧"];
+let cloneIntervals;
+let cloneMixedInput;
+let loadingIntervalDemo = false;
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
 function clearCreationInput() {
   sourceUploadController?.abort();
@@ -663,6 +668,7 @@ function update() {
       cloud ? Number($('cloudDuration').value) : length, request.supplement);
   }
   if (state.materialWorkflow) updateMaterialControls();
+  if(!loadingIntervalDemo)cloneIntervals?.sync();
 }
 
 function materialEntries() {
@@ -1064,12 +1070,10 @@ video.addEventListener("timeupdate", () => {
   $("seek").value = video.currentTime;
   $("playtime").textContent =
     `${fmt(video.currentTime)} / ${fmt(state.duration)}`;
-  if (
-    !video.paused &&
-    $("loop").getAttribute("aria-pressed") === "true" &&
-    video.currentTime >= state.end
-  )
-    video.currentTime = state.start;
+  if (!video.paused && video.currentTime >= state.end) {
+    if($("loop").getAttribute("aria-pressed")==="true")video.currentTime=state.start;
+    else if(cloneIntervals?.enabled)video.pause();
+  }
 });
 video.onplay = () => {
   $("play").textContent = "暂停";
@@ -1578,7 +1582,7 @@ $("personCount").onchange = () => {
   toast("人数已修正，请检查各人物位置与参考图。");
 };
 function isImageFile(file) {
-  return file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name);
+  return file.type.startsWith("image/") || /\.(png|jpe?g|webp|jfif)$/i.test(file.name);
 }
 function bindImageDrop(element, receive) {
   bindFileDrop(element,receive);
@@ -2036,7 +2040,7 @@ const cloneQueue=new SubmissionQueue('clone-materials',async(data,context)=>{
     await context.submitting();
     const response=await fetch(base+'/api/clone/tasks/generate-prepared',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
     const task=await response.json();
-    if(!response.ok)throw new Error(typeof task.detail==='string'?task.detail:'克隆生成提交失败');
+    if(!response.ok)throw new Error(cloudErrorText(task,{status:response.status}));
     return {task,base};
   }
   // 父队列使用当前引擎；切换后先停止，避免将旧快照交给另一引擎。
@@ -2079,6 +2083,7 @@ cloneQueue.canRun=data=>!window.MinimaxCloudPortal||(data.ownerId===sessionStora
 cloneQueue.ready.then(()=>{cloneQueueReady=true;return cloneQueue.start();}).catch(error=>toast(error.message));
 let submittingGeneration = false;
 $("generate").onclick = async () => {
+  if (cloneIntervals?.enabled) return cloneIntervals.preview();
   if ($("generate").disabled || submittingGeneration) return;
   if (isCloudEngine() && !$('cloudDuration').reportValidity()) return;
   if (!isCloudEngine() && !$('steps').reportValidity()) return;
@@ -2181,10 +2186,11 @@ function generationPhaseLabel(job) {
 function showFailedJob(job) {
   state.selectedJobId=job.id;state.generationSelectionExplicit=true;
   sourceView();video.pause();
-  progress('生成失败',cloudErrorText(job.error || job.message || '生成失败，平台未返回具体原因'),0);
+  progress('生成失败',taskFailureText(job),0);
   processing.dataset.taskId=job.id;
   processing.classList.add('is-failed');processing.classList.remove('cloud-active');
   processing.hidden=false;renderQueue();
+  $('copyFailure').textContent='复制原因';
 }
 $('copyFailure').onclick=async()=>{
   try{await navigator.clipboard.writeText($('progressDetail').textContent);$('copyFailure').textContent='已复制';}
@@ -2862,6 +2868,58 @@ async function loadCloneConfig() {
     update();
   }
 }
+cloneMixedInput = new CloneMixedInput({
+  panel:$('assetsPanel'),video:$('uploadVideo'),images:$('materialSlots'),videoInput:$('videoFile'),
+  errors:[$('sourceUploadError'),$('retryVideoUpload'),$('materialUploadError')],
+  getState:()=>({url:state.url,name:state.name,imageCount:state.materials.length}),
+  importVideo,importImages:importMaterials,notify:toast,bindDrop:bindFileDrop,
+});
+cloneIntervals = new IntervalEditor($('cloneLayout'),{
+  scope:'clone',
+  getDetectionSource:()=>({file:state.sourceFile,url:state.url}),
+  assetsPanel:$('assetsPanel'),taskPanel:$('queuePanel'),modeContainer:document.querySelector('.pagehead'),
+  getReferences:()=>materialEntries().map(item=>item.video?{...item,id:`interval-source:${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`}:item),
+  getBatchEndpoint:()=>({apiBase:API,endpointMode}),
+  getGenerationSnapshot:()=>({engine:generationEngine,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck,
+    sourceId:window.MinimaxSegmentDemo?null:state.sourceId,sourceFile:state.sourceFile,sourceUrl:state.url,sourceName:state.name,
+    materials:state.materials.map(item=>({key:item.key,assetId:window.MinimaxSegmentDemo?null:item.id,file:item.file,name:item.name,url:item.url})),
+    settings:{resolution:$('resolution').value,steps:Number($('steps').value),seed:$('seed').value,upscale:$('upscale').checked}}),
+  getContext:()=>({sourceId:state.url?state.sourceId||state.name:null,sourceKey:state.url?`${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`:'empty',
+    sourceName:state.name,sourceUrl:state.url,duration:state.duration,globalPrompt:$('supplement').value,
+    materials:state.materials.map(item=>({id:item.key,name:item.name,url:item.url}))}),
+  onSelect:segment=>{
+    if(!segment||!Number.isFinite(segment.start)||segment.start<0||segment.end>state.duration)return;
+    state.start=segment.start;state.end=segment.end;video.currentTime=segment.start;update();
+  },
+  onRange:segment=>{if(segment.start>=0&&segment.end<=state.duration&&segment.end>segment.start){state.start=segment.start;state.end=segment.end;}},
+  onPlay:segment=>{if(!segment)return;state.start=segment.start;state.end=segment.end;sourceView();video.currentTime=segment.start;video.play().catch(()=>{});},
+  onTogglePlayback:segment=>{
+    if(!video.paused){video.pause();return;}
+    state.start=segment.start;state.end=segment.end;sourceView();
+    if(video.currentTime<segment.start||video.currentTime>=segment.end-1/24)video.currentTime=segment.start;
+    video.play().catch(()=>{});
+  },
+  onMode:enabled=>{if(!enabled)update();},
+  onUpdate:editor=>{
+    window.parent.postMessage({type:'clone-interval-playback-available',available:!!(editor.enabled&&editor.context.sourceId&&editor.current())},'*');
+    cloneMixedInput.sync(editor.enabled);
+    editor.syncButton($('generate'));
+    if(editor.enabled){$('generateHint').hidden=true;$('supplementState').textContent='分段模式：下方每段独立设置素材与要求，未选时段保留原片。';}
+  },
+});
+video.addEventListener('timeupdate',()=>{
+  if(cloneIntervals.enabled)cloneIntervals.$('[data-ie-position]').textContent=`${video.currentTime.toFixed(2)} 秒`;
+});
+if(window.MinimaxSegmentDemo){
+  loadingIntervalDemo=true;
+  loadVideo('/_segment-demo/source.mp4','露营动作.mp4');state.sourceId='segment-demo-source';
+  state.materials=[{id:'segment-demo-person',key:'segment-demo-person',name:'人物参考.jpg',url:'/_segment-demo/person.jpg'},
+    {id:'segment-demo-outfit',key:'segment-demo-outfit',name:'服装参考.jpg',url:'/_segment-demo/outfit.jpg'}];
+  $('supplement').value='按各区间要求克隆和替换，未选时段保留原片。';
+  loadingIntervalDemo=false;
+  renderMaterials();
+  document.body.dataset.cloneMobileView='workspace';
+}
 (() => {
   loadCloneConfig();
   renderPeople();
@@ -2872,6 +2930,7 @@ window.addEventListener("message", (e) => {
   if (e.source !== parent) return;
   if (e.data?.type === "clone-settings") openSettings();
   if (e.data?.type === "clone-toggle-result-playback") toggleResultPlayback();
+  if (e.data?.type === 'clone-toggle-interval-playback')cloneIntervals.togglePlayback();
   if (e.data?.type === "clone-hidden") {
     video.pause();
     depthVideo.pause();
@@ -2879,5 +2938,5 @@ window.addEventListener("message", (e) => {
   }
 });
 // 父页面可能在 iframe 脚本注册监听前发过状态；加载就绪后主动补取一次。
-window.parent.postMessage({ type: "clone-ready" }, "*");
+window.parent.postMessage({ type: "clone-ready",intervalPlaybackAvailable:!!(cloneIntervals.enabled&&cloneIntervals.context.sourceId&&cloneIntervals.current()) }, "*");
 reportResultPlaybackAvailable(false);

@@ -201,14 +201,54 @@ export const CLOUD_ERROR_CATALOG = Object.freeze([
   {
     "code": "generation_failed",
     "english": "",
-    "zh": "云端生成失败，平台未返回更具体的中文原因。",
+    "zh": "云端生成失败。",
     "source": "已验证的优云 H3 实际任务返回"
   }
 ]);
 
 
-// 原文只供诊断保存；未知动态英文也必须返回可读中文，绝不外发翻译。
+// 只提取错误字段，避免把响应里的素材、提示词或凭据复制到诊断文本。
+export function cloudErrorRaw(value) {
+  if (value == null) return '';
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (/^[\[{]/.test(text)) {
+      try { return cloudErrorRaw(JSON.parse(text)) || text; } catch {}
+    }
+    return text;
+  }
+  if (Array.isArray(value)) return value.map(item => {
+    if (item?.msg) return `${(item.loc || []).join('.')}：${item.msg}`;
+    return cloudErrorRaw(item);
+  }).filter(Boolean).join('\n');
+  if (typeof value !== 'object') return String(value);
+  const message = [value.raw, value.error, value.detail, value.message, value.reason, value.Message, value.msg].map(cloudErrorRaw).find(Boolean) || '';
+  const lines = [message];
+  for (const key of ['code', 'type', 'RetCode', 'request_id', 'request_uuid', 'trace_id']) {
+    const detail = value[key];
+    if (detail != null && ['string','number'].includes(typeof detail) && !message.includes(String(detail))) lines.push(`${key}: ${detail}`);
+  }
+  return lines.filter(Boolean).join('\n');
+}
+
+// 内置中文说明辅助阅读，原始技术信息必须保留，且重复读取不再包装。
 export function cloudErrorText(value, options = {}) {
+  const raw = cloudErrorRaw(value);
+  if (raw.includes('\n\n原始错误：\n')) return raw;
+  const summary = cloudErrorSummary(raw, {...options, code:options.code || value?.code || value?.error?.code});
+  return !raw || summary === raw ? summary : `${summary}\n\n原始错误：\n${raw}`;
+}
+
+export function taskFailureText(job = {}, fallback = '') {
+  const text = cloudErrorText(job.error_raw || job.error || fallback || job.message || '生成失败，服务未返回具体原因', {code:job.error_code});
+  const lines = [text];
+  for (const [label, value] of [['错误码',job.error_code],['请求标识',job.request_id || job.request_uuid],['任务编号',job.id]]) {
+    if (value && !text.includes(String(value))) lines.push(`${label}：${value}`);
+  }
+  return lines.join('\n');
+}
+
+function cloudErrorSummary(value, options = {}) {
   const raw = typeof value === 'string' ? value : value?.message || value?.reason || value?.detail || value?.error?.message || '';
   const text = String(raw || '').trim();
   const code = String(options.code || value?.code || value?.error?.code || '');
@@ -244,5 +284,5 @@ export function cloudErrorText(value, options = {}) {
   if (httpText[http]) return httpText[http];
   // 中文本地错误可保留技术标识；出现完整英文说明时使用中文兜底。
 
-  return '平台返回了未收录的错误，详细原文已保留在本机诊断记录中。请联系管理员核查任务，避免重复提交。';
+  return text ? '请求失败，具体原因见原始错误。' : '请求失败，服务未返回具体原因。';
 }

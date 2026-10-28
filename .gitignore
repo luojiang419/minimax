@@ -114,6 +114,12 @@ config/installer-source.ini
 !/cloud_service/browser_web/clone-center/vendor/mediabunny.js
 !/cloud_service/browser_web/clone-center/vendor/LICENSE
 !/cloud_service/browser_web/clone-center/vendor/README.md
+!/cloud_service/browser_web/clone-center/vendor/TRANSNET-LICENSE
+!/cloud_service/browser_web/clone-center/vendor/ort/
+/cloud_service/browser_web/clone-center/vendor/ort/*
+!/cloud_service/browser_web/clone-center/vendor/ort/LICENSE
+!/cloud_service/browser_web/clone-center/vendor/ort/ort.wasm.min.mjs
+!/cloud_service/browser_web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs
 
 # 纯云端入口本机调试的账号配置、助手主密钥和私有素材。
 /data/cloud-browser/

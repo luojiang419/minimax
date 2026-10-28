@@ -2,12 +2,12 @@
 
 # VOSR高显存驻留与批量推理优化
 
-状态：候选优化代码已完成，19项CPU/FFmpeg回归及Ruff通过；真实GPU短片对照尚未取回完整结果。用户确认云节点已关机，要求记录后续继续；当前不再启动GPU任务。
-下一步：节点重启后先只读取回outputs/runtime/vosr247已有结果，确认是否已完成，再做画质/显存/速度判断；通过后才部署到生产入口。
+状态：2026-10-29已恢复测试会话；新节点公网及GPU运行环境正常，候选19项回归通过。项目保存的两组旧SSH均连接超时，等待新节点SSH信息后取回旧结果、完成双引擎GPU实测与部署验收。
+下一步：用户更新DOC/服务器2.txt中的新节点SSH连接信息；先核对SSH目标与当前公网节点一致，再只读取回outputs/runtime/vosr247旧结果。完成Real-ESRGAN及VOSR同源短片的CUDA/GPU利用率/耗时验证，VOSR候选画质对照通过后部署。
 TODO：读取真实GPU对照结果；像素/视觉/帧率音轨检查；必要调优；补齐节点GPU交接；空闲时部署和正常入口回归；同步主目录源码。不要恢复已取消的solo191956全片计时。
 最近验证：python -X utf8 -m pytest tests/test_vosr_gpu_profile.py tests/test_vosr2.py -q →19 passed；Ruff通过。最后一次实际GPU状态为candidate 6/12帧、22.044秒、无其他VOSR进程；最终候选耗时、峰值显存及像素差异未读取，不能宣称实际加速已验证。
 Branch：perf/vosr-gpu-residency；隔离工作树D:/data/codex/work/node-upscale245/minimax；候选源码提交f74da27，后续接力说明见本分支HEAD，未推送。当日GitHub已检查，不重复fetch/push。
-阻塞：云节点公网404且SSH拒绝；用户答复“关机了，等下重启”。本轮源码未部署生产、未同步G:/app/minimax运行源码、未重建桌面EXE或发布升级包；G主目录仅同步本任务文档/恢复材料。
+阻塞：新公网可访问，但DOC/服务器2.txt与DOC/云服务器2 - 副本.txt中的两组SSH端口均超时；已请求新节点SSH连接信息。优化源码仍未部署生产、未同步G:/app/minimax运行源码、未重建桌面EXE或发布升级包。
 
 ## 约束与验收
 
@@ -77,3 +77,15 @@ python -X utf8 G:/app/minimax/outputs/vosr247/handoff_scripts/inspect-resume247.
 - 节点`app/clone_center.py`的gpu_work仍调用异步free_memory；需按当前仓库方法最小替换为共享同步交接，保留此前助手取消质检及其他节点差异。
 - 仅在用户队列全部空闲时重启minimax-api以加载交接函数；Comfy不用重启。正常HTTP超分入口补跑短片，确认输出profile为resident、无并行/无丢帧/OOM降尺寸，记录速度及峰值。已有超分成品缓存会直接返回，验证必须用独立短片文件名。
 - 确认后再以git apply --check方式同步G主目录本轮源码，保护其尚未提交的助手入口等改动。此时才可对用户报告云端优化已生效；目前仅候选代码完成，不应称已上线。
+
+## 2026-10-29 继续双引擎 GPU 验证
+
+- 用户指定当前入口：`https://uu825539-793130d90b2c.weste.seetacloud.com:8443/`。不沿用旧westd/westc实例域名作为当前目标。
+- 实际GET `/api/node-info`、`/api/status`、`/api/resources`、`/api/runtime-health`均200。节点RTX4090、48GB，驱动595.71.05；API/Comfy均Torch2.12.1+cu130、CUDA13.0、bf16=true。GPU UUID为GPU-99b7dbea-af95-392f-ed41-33767659828c。采样时GPU0%、显存约0.4GB，H3队列running/queued均0；这只证明环境可见和节点空闲，不代表两种超分已通过本轮GPU验收。
+- 公网接口证据保存在`outputs/vosr247/resume-20261029/`，未执行新的超分POST、切换默认引擎、部署源码或重启服务。`/api/upscale-settings`404，不能据此判断当前默认引擎。
+- 两组既有SSH入口TCP连接均超时，未尝试猜测端口、未输出凭据。旧基准结果尚未取回；不能把旧最后6/12帧进度当完成或本轮计时。
+- 已核对隔离工作树仍为`perf/vosr-gpu-residency`，HEAD原为fc55973（候选f74da27）。主工作区大量其他任务改动保持原样。
+- 候选定向回归最终19/19通过，5.67秒。初轮18/19，原因是desktop-workbench/src/shot-model-manifest.js为CRLF，而发布约束按生成器LF字节比对；确认只有换行差异后按既有生成器规范化，未修改清单内容/URL/哈希。误先处理的web同名文件已恢复原换行格式；无源码内容差异。
+- 扩展检查曾为27通过/3失败：上述清单换行1项（已解决）；Real-ESRGAN两项因本机全局Python缺少spandrel、在CUDA预检前导入失败。未安装本机额外依赖，不将其判为云节点GPU故障，也不声称这两项已通过。候选19项回归不依赖spandrel。
+- Real-ESRGAN现有实现128px分块，每块推理后将浮点结果传CPU再量化；VOSR旧实现有子模型卸载与CPU颜色对齐。均需新节点实际运行与利用率监测后判断瓶颈；显存占用或device字段不足以证明GPU持续高效工作。
+- Git当日检查：共享当前分支无upstream、无明确自动推送分支；不联网fetch/pull/push，已记录当日检查日期。下一轮继续本文件及已有候选分支；无需另开测试会话或恢复已取消solo全片。

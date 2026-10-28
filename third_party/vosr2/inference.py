@@ -16,7 +16,7 @@ import torch.nn.functional as F
 
 from .color import apply_color_alignment
 from .progress import ProgressBar
-from .tiled_vae import _gaussian_weights, _make_tile_grid
+from .tiled_vae import _gaussian_weights, _make_tile_grid, _tile_groups
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,8 @@ def _count_dit_tiles(h: int, w: int, tile_size: int, tile_overlap: int) -> int:
 
 
 def _run_tiled_single(model, resized01: torch.Tensor, seed: int, tile_size: int, tile_overlap: int,
-                       vae_tile_size: int, vae_tile_overlap: int, pbar: ProgressBar = None) -> torch.Tensor:
+                       vae_tile_size: int, vae_tile_overlap: int, pbar: ProgressBar = None,
+                       tile_batch_size: int = 1) -> torch.Tensor:
     """Latent-space tiled DiT inference for one image (B=1). Ported from VOSR's tiled_latent_inference."""
     _, _, h, w = resized01.shape
     padded01 = _pad_to_multiple(resized01, PAD_MULTIPLE)
@@ -120,24 +121,31 @@ def _run_tiled_single(model, resized01: torch.Tensor, seed: int, tile_size: int,
         w_pos = _make_tile_grid(lw, lt_size, lt_overlap)
         g_weight = _gaussian_weights(lt_size, lt_size, lc, lq_latent.device)
 
+        positions = [(hi, wi) for hi in h_pos for wi in w_pos]
         tile_venc = {}
-        for hi in h_pos:
-            for wi in w_pos:
-                ph_s, pw_s = hi * AE_FACTOR, wi * AE_FACTOR
-                ph_e = min((hi + lt_size) * AE_FACTOR, padded01.shape[2])
-                pw_e = min((wi + lt_size) * AE_FACTOR, padded01.shape[3])
-                tile_venc[(hi, wi)] = model.vision_features(padded01[:, :, ph_s:ph_e, pw_s:pw_e])
+        for group in _tile_groups(positions, tile_batch_size):
+            crops = torch.cat([padded01[:, :, hi * AE_FACTOR:(hi + lt_size) * AE_FACTOR,
+                                          wi * AE_FACTOR:(wi + lt_size) * AE_FACTOR]
+                               for hi, wi in group], dim=0)
+            features = model.vision_features(crops)
+            for index, position in enumerate(group):
+                tile_venc[position] = [feature[index:index + 1] for feature in features]
 
         noise = _generate_noise(lq_latent.shape[1:], seed, lq_latent.device, lq_latent.dtype).unsqueeze(0)
         z = noise
 
         u_acc = torch.zeros_like(lq_latent)
         w_acc = torch.zeros_like(lq_latent)
-        for hi in h_pos:
-            for wi in w_pos:
+        for group in _tile_groups(positions, tile_batch_size):
+            inp = torch.cat([torch.cat([lq_latent[:, :, hi:hi + lt_size, wi:wi + lt_size],
+                                       z[:, :, hi:hi + lt_size, wi:wi + lt_size]], dim=1)
+                             for hi, wi in group], dim=0)
+            features = [torch.cat([tile_venc[position][level] for position in group], dim=0)
+                        for level in range(len(tile_venc[group[0]]))]
+            predicted = model.dit_velocity(inp, 1.0, 0.0, features)
+            for index, (hi, wi) in enumerate(group):
                 he, we = hi + lt_size, wi + lt_size
-                inp = torch.cat([lq_latent[:, :, hi:he, wi:we], z[:, :, hi:he, wi:we]], dim=1)
-                u_tile = model.dit_velocity(inp, 1.0, 0.0, tile_venc[(hi, wi)])
+                u_tile = predicted[index:index + 1]
                 u_acc[:, :, hi:he, wi:we] += u_tile * g_weight
                 w_acc[:, :, hi:he, wi:we] += g_weight
                 if pbar is not None:
@@ -159,6 +167,8 @@ def run_vosr2(
     tile_overlap: int,
     vae_tile_size: int,
     vae_tile_overlap: int,
+    tile_batch_size: int = 1,
+    gpu_pipeline: bool = False,
 ) -> torch.Tensor:
     if images_bhwc01.shape[-1] != 3:
         raise ValueError(f"VOSR2Upscale expects a 3-channel RGB IMAGE, got {images_bhwc01.shape[-1]} channels.")
@@ -192,10 +202,10 @@ def run_vosr2(
         pbar = ProgressBar(total_tiles)
         # Tiling bounds peak VRAM per item, but a batch's items were still
         # accumulating on GPU here until the final cat -- peak VRAM grew with
-        # batch_size x output resolution regardless of tile_size, defeating
-        # the point for large multi-item batches. Move each item off the GPU
-        # as soon as it's decoded so only one item's output is ever GPU-
-        # resident at a time.
+        # batch_size x output resolution regardless of tile_size. The default
+        # compatibility path still moves decoded items to CPU. The high-memory
+        # video worker opts into gpu_pipeline for its single current frame,
+        # keeping color alignment and pixel quantization on GPU as well.
         #
         # Color alignment also has to happen per item here, not on the
         # concatenated batch afterward: wavelet/adain run a Gaussian blur
@@ -207,9 +217,14 @@ def run_vosr2(
         # size, matching the per-item VRAM bound above.
         aligned_items = []
         for i in range(b):
-            item_pm1 = _run_tiled_single(model, resized01[i:i + 1], seed + i, tile_size, tile_overlap, vae_tile_size, vae_tile_overlap, pbar=pbar).cpu()
+            item_pm1 = _run_tiled_single(model, resized01[i:i + 1], seed + i, tile_size, tile_overlap,
+                                         vae_tile_size, vae_tile_overlap, pbar=pbar,
+                                         tile_batch_size=tile_batch_size)
+            if not gpu_pipeline:
+                item_pm1 = item_pm1.cpu()
             item01 = (item_pm1.clamp(-1.0, 1.0) + 1.0) / 2.0
-            aligned_items.append(apply_color_alignment(item01, resized01[i:i + 1].cpu(), color_alignment))
+            reference = resized01[i:i + 1] if gpu_pipeline else resized01[i:i + 1].cpu()
+            aligned_items.append(apply_color_alignment(item01, reference, color_alignment))
         aligned01 = torch.cat(aligned_items, dim=0)
     else:
         outputs_pm1 = _run_untiled_batch(model, resized01, seed, vae_tile_size, vae_tile_overlap)

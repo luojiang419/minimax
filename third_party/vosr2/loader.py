@@ -124,16 +124,33 @@ class VOSR2Model:
     capabilities on the wrapped components.
     """
 
-    def __init__(self, dit_patcher, vae_patcher, vision_patcher, args: dict):
+    def __init__(self, dit_patcher, vae_patcher, vision_patcher, args: dict,
+                 keep_models_loaded: bool = False, vae_tile_batch_size: int = 1):
         self.dit_patcher = dit_patcher
         self.vae_patcher = vae_patcher
         self.vision_patcher = vision_patcher
         self._active = None
+        self.keep_models_loaded = keep_models_loaded
+        self.vae_tile_batch_size = vae_tile_batch_size
+        self._resident = set()
         self.args = args
         self.vision_layer_index = args["layer_dinov2b_list"][0]
         self.dinov2_size = args.get("dinov2_size", 448)
 
+    def use_low_memory(self):
+        self.keep_models_loaded = False
+        self._active = None
+        self._resident.clear()
+        for patcher in (self.dit_patcher, self.vae_patcher, self.vision_patcher):
+            patcher.model.to("cpu")
+        torch.cuda.empty_cache()
+
     def _load(self, patcher):
+        if self.keep_models_loaded:
+            if id(patcher) not in self._resident:
+                patcher.model.to(patcher.load_device)
+                self._resident.add(id(patcher))
+            return patcher.model, patcher.load_device
         if self._active is not patcher:
             if self._active is not None:
                 self._active.model.to("cpu")
@@ -173,7 +190,7 @@ class VOSR2Model:
 
         model, device = self._load(self.vae_patcher)
         return tiled_vae.encode_dispatch(
-            model, x_bchw_neg1_1.to(device), tile_size, tile_overlap
+            model, x_bchw_neg1_1.to(device), tile_size, tile_overlap, self.vae_tile_batch_size
         )
 
     def decode(self, latent: torch.Tensor, latents_mean, latents_std) -> torch.Tensor:
@@ -196,7 +213,8 @@ class VOSR2Model:
 
         model, device = self._load(self.vae_patcher)
         return tiled_vae.decode_dispatch(
-            model, latent.to(device), latents_mean, latents_std, tile_size, tile_overlap
+            model, latent.to(device), latents_mean, latents_std, tile_size, tile_overlap,
+            self.vae_tile_batch_size,
         )
 
     def dit_velocity(
@@ -224,7 +242,8 @@ class VOSR2Model:
         return z - u
 
 
-def load_vosr2(bundle_dir: Path, dtype: str = "fp16") -> VOSR2Model:
+def load_vosr2(bundle_dir: Path, dtype: str = "fp16", *,
+               keep_models_loaded: bool = False, vae_tile_batch_size: int = 1) -> VOSR2Model:
     args = _load_args_json(bundle_dir)
     dit_weight_path = bundle_dir / "checkpoints/ema_model.safetensors"
     vae_dir = bundle_dir / "Qwen-Image-vae-2d"
@@ -292,4 +311,4 @@ def load_vosr2(bundle_dir: Path, dtype: str = "fp16") -> VOSR2Model:
         SimpleNamespace(model=model, load_device=load_device)
         for model in (dit, vae, vision_encoder)
     ]
-    return VOSR2Model(*patchers, args)
+    return VOSR2Model(*patchers, args, keep_models_loaded, vae_tile_batch_size)

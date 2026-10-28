@@ -239,7 +239,8 @@ def test_isolated_worker_protocol_is_utf8_and_archives_only_success(tmp_path, fa
     assert not list((tmp_path / ".vosr2-tmp").iterdir())
 
 
-def test_streaming_video_preserves_frames_fps_audio_with_test_inference(tmp_path):
+@pytest.mark.parametrize("oom_failures", [0, 2, 5])
+def test_streaming_video_preserves_frames_fps_audio_with_test_inference(tmp_path, oom_failures):
     """真实 FFmpeg 管线，替换昂贵神经网络；真实权重推理另行记录。"""
     import subprocess
 
@@ -276,7 +277,16 @@ def test_streaming_video_preserves_frames_fps_audio_with_test_inference(tmp_path
     )
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
 
-    def render(_model, image, **_kwargs):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    model = SimpleNamespace(vae_tile_batch_size=4, use_low_memory=Mock())
+    calls = []
+
+    def render(_model, image, **kwargs):
+        calls.append({"image": image.clone(), **kwargs})
+        if len(calls) <= oom_failures:
+            raise __import__('torch').cuda.OutOfMemoryError('test allocation')
         return image.repeat_interleave(2, 1).repeat_interleave(2, 2)
 
     task = {
@@ -287,9 +297,12 @@ def test_streaming_video_preserves_frames_fps_audio_with_test_inference(tmp_path
         "ffprobe": ffprobe,
     }
     with (
-        patch("third_party.vosr2.loader.load_vosr2", return_value=object()),
+        patch("third_party.vosr2.loader.load_vosr2", return_value=model),
         patch("third_party.vosr2.inference.run_vosr2", side_effect=render),
         patch("torch.cuda.is_bf16_supported", return_value=False),
+        patch("torch.cuda.is_available", return_value=bool(oom_failures)),
+        patch("torch.cuda.mem_get_info", return_value=(40*1024**3, 48*1024**3)),
+        patch("torch.cuda.empty_cache"),
         patch("torch.cuda.reset_peak_memory_stats"),
         patch("torch.cuda.max_memory_allocated", return_value=0),
         patch("torch.cuda.max_memory_reserved", return_value=0),
@@ -304,6 +317,16 @@ def test_streaming_video_preserves_frames_fps_audio_with_test_inference(tmp_path
         info["audio"],
     ) == (128, 96, 3, "30000/1001", True)
     assert result["frames"] == 3
+    assert len(calls) == 3 + oom_failures
+    if oom_failures:
+        import torch
+        for call in calls[1:oom_failures+1]:
+            torch.testing.assert_close(calls[0]['image'], call['image'])
+        assert len(result['memory_fallbacks']) == oom_failures
+        assert all(event['frame'] == 1 for event in result['memory_fallbacks'])
+    if oom_failures == 5:
+        model.use_low_memory.assert_called_once()
+        assert result['runtime_profile']['mode'] == 'low_memory_fallback'
     assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
     subprocess.run(
         [ffmpeg, "-v", "error", "-i", str(target), "-f", "null", "-"], check=True

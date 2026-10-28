@@ -26,7 +26,7 @@ NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench
                      'desktop-workbench/src/status-refresh.js', 'desktop-workbench/src-tauri/src/remote_archive.rs',
                      'web/studio/demo-runtime.js', 'web/studio/remote-tasks.js', 'web/studio/status-refresh.js')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
-H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py')
+H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py', 'app/camera_guide.py')
 SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
 SHOT_CLIENT_FILES=('desktop-workbench/src/shot-model.js','desktop-workbench/src/shot-model-manifest.js','desktop-workbench/src/shot-model-worker.js')
 EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',

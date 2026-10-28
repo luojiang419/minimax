@@ -51,6 +51,16 @@ class H3ReleaseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'node_client_sources_sha256'):
             release.check_receipt(self.root,receipt,installer)
 
+    def test_camera_guide_cannot_disappear_or_change_after_build(self):
+        receipt,installer=self.receipt()
+        module=self.root/'app/camera_guide.py'
+        module.write_text(module.read_text(encoding='utf-8')+'\n# new camera constraints\n',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'构建后'):
+            release.check_receipt(self.root,receipt,installer)
+        module.unlink()
+        with self.assertRaisesRegex(ValueError,'camera_guide.py'):
+            release.validate_source(self.root)
+
     def test_web_progress_modules_must_be_packaged_recursively(self):
         script=self.root/'scripts/installer/workbench-upgrade.iss'
         script.write_text('\n'.join(line for line in script.read_text(encoding='utf-8').splitlines() if '{#ProjectRoot}\\web\\*' not in line),encoding='utf-8')

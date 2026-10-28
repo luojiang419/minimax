@@ -930,25 +930,38 @@ function displayVideoDuration(value) {
 async function upscaleWork(job) {
   if (runningUpscales.has(job.id) || !job.output) return;
   runningUpscales.add(job.id);
-  saveUpscaleRecord({sourceId:job.id,status:'running',createdAt:Date.now()});
+  const previous = (isNode() || globalThis.MinimaxBrowser) && !job.cloud ? upscaleRecord(job.id) : null;
+  saveUpscaleRecord({...previous,sourceId:job.id,status:'running',createdAt:previous?.createdAt || Date.now()});
   sendCloneState();
   runtime.taskSignature = '';
   loadTasks().catch(() => {});
   try {
-    if (isNode() && !job.cloud) {
+    if ((isNode() || globalThis.MinimaxBrowser) && !job.cloud) {
       const nodeBase = job.sourceBase || API;
       const sourceFilename = decodeURIComponent(String(job.output || '').split('/').pop());
       const request = async (path, options = {}) => {
         const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(cloudErrorText(data, {status:response.status}));
+        if (!response.ok) throw Object.assign(new Error(cloudErrorText(data, {status:response.status})),{status:response.status});
         return data;
       };
-      const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+      let taskId = previous?.status === 'running' && (!previous.nodeBase || previous.nodeBase === nodeBase) ? previous.taskId : null;
+      const start = async () => {
+        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+        taskId = started.task_id;
+        saveUpscaleRecord({sourceId:job.id,status:'running',nodeBase,sourceFilename,taskId,createdAt:previous?.createdAt || Date.now()});
+      };
+      if (!taskId) await start();
       let result;
       do {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        result = await request(`/api/upscale/${encodeURIComponent(started.task_id)}`);
+        try { result = await request(`/api/upscale/${encodeURIComponent(taskId)}`); }
+        catch (error) {
+          if (error.status !== 404) throw error;
+          // API重启丢失内存回执时重新关联；服务端会复用已有成品或去重运行任务。
+          await start();
+          result = {status:'running'};
+        }
+        if (result.status === 'running') await new Promise(resolve => setTimeout(resolve, 3000));
       } while (result.status === 'running');
       if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
       saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,createdAt:Date.now()});
@@ -1568,6 +1581,14 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
+  if (isNode() || globalThis.MinimaxBrowser) {
+    for (const job of data.items || []) {
+      const record = upscaleRecord(job.id);
+      if (!job.cloud && job.output && record?.status === 'running' && !runningUpscales.has(job.id)
+          && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)))
+        queueMicrotask(() => upscaleWork(job).catch(notifyError));
+    }
+  }
 }
 
 const taskTimeJobs = new Map();

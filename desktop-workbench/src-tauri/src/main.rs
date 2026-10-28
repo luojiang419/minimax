@@ -17,6 +17,7 @@ mod external_models;
 mod updater;
 mod updater_session;
 mod service_diagnostics;
+mod service_upgrade;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -553,6 +554,11 @@ fn start_service_blocking(
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
 
+    let root = project_root()?;
+    if service_upgrade::recover(&root, env!("CARGO_PKG_VERSION"))? {
+        reap_finished_child(&mut service);
+        service_diagnostics::record(&root, "upgrade_services_recovered", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}));
+    }
     if service.child.is_none() && !tcp_ready() {
         let root = project_root()?;
         let bundled_python = root.join("runtime").join("python").join("python.exe");
@@ -2664,11 +2670,30 @@ fn main() {
             }
             monitor_service(Arc::clone(app.state::<ServiceState>().inner()));
             setup_tray(app)?;
-            // 显式命令行入口便于无鼠标启动及诊断；普通启动仍保留原行为。
-            if std::env::args().any(|argument| argument == "--start-local-service") {
+            // 升级首次启动自动恢复；后续同版本启动维持原行为。
+            let upgrade_pending = project_root().ok().is_some_and(|root| service_upgrade::pending(&root, env!("CARGO_PKG_VERSION")));
+            if upgrade_pending || std::env::args().any(|argument| argument == "--start-local-service") {
                 let state = Arc::clone(app.state::<ServiceState>().inner());
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn_blocking(move || {
+                    let explicit_start = std::env::args().any(|argument| argument == "--start-local-service");
+                    let settings = load_settings();
+                    let local = settings.generation_engine == "local" && !settings.compute_node_enabled.unwrap_or(false);
+                    if !explicit_start && (!local || project_root().ok().and_then(|root| service_upgrade::python(&root)).is_none()) {
+                        let recovery = (|| {
+                            let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
+                            let root = project_root()?;
+                            service_upgrade::recover(&root, env!("CARGO_PKG_VERSION"))?;
+                            reap_finished_child(&mut service);
+                            Ok::<(), String>(())
+                        })();
+                        if let Err(error) = recovery {
+                            if let Ok(root) = project_root() {
+                                service_diagnostics::record(&root, "service_upgrade_failed", serde_json::json!({"error": error}));
+                            }
+                        }
+                        return;
+                    }
                     match start_service_blocking(&state) {
                         Ok(_) => load_live_clone_center(&handle),
                         Err(error) => {

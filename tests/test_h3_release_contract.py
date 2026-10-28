@@ -44,6 +44,12 @@ class H3ReleaseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '后台退出检查'):
             release.validate_source(self.root)
 
+    def test_upgrade_startup_recovery_cannot_disappear(self):
+        main = self.root / release.DESKTOP_FILES[0]
+        main.write_text(main.read_text(encoding='utf-8').replace('service_upgrade::pending(', 'removed_pending('), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '自动恢复'):
+            release.validate_source(self.root)
+
     def test_upgrade_tools_cannot_change_after_build(self):
         for name in release.UPGRADE_FILES:
             with self.subTest(name=name):

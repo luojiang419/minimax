@@ -209,3 +209,32 @@ def test_only_target_desktop_closes_even_when_other_install_has_same_name(tmp_pa
         assert processes[1].poll() is None
     finally:
         cleanup(processes)
+
+
+def test_startup_embedded_recovery_stops_legacy_once_and_keeps_current_service(deployment, tmp_path):
+    rustc = Path.home() / '.cargo/bin/rustc.exe'
+    if not rustc.is_file():
+        pytest.skip('Rust编译器不可用')
+    module = ROOT / 'desktop-workbench/src-tauri/src/service_upgrade.rs'
+    harness = tmp_path / 'recovery.rs'
+    harness.write_text(f'#[path = {json.dumps(module.as_posix())}] mod service_upgrade;\n'
+                       'fn main() { let args:Vec<String>=std::env::args().collect(); '
+                       'println!("{}",service_upgrade::recover(std::path::Path::new(&args[1]), &args[2]).unwrap()); }')
+    binary = tmp_path / 'recovery.exe'
+    subprocess.run([str(rustc), '--edition=2021', str(harness), '-o', str(binary)], capture_output=True, check=True)
+    old = start(['-m', 'app.server'], deployment)
+    current = None
+    try:
+        # 安装目录故意缺少新CLI，启动恢复必须使用EXE内嵌工具。
+        (deployment / 'app/service_process.py').write_text('raise RuntimeError("legacy inspector")')
+        time.sleep(.2)
+        repaired = subprocess.run([str(binary), str(deployment), '0.4.159'], capture_output=True, check=True, timeout=40)
+        assert repaired.stdout.strip() == b'true'
+        assert old.poll() is not None
+        assert (deployment / 'config/service-upgrade-version.txt').read_text() == '0.4.159'
+        current = start(['-m', 'app.server'], deployment)
+        reused = subprocess.run([str(binary), str(deployment), '0.4.159'], capture_output=True, check=True, timeout=10)
+        assert reused.stdout.strip() == b'false'
+        assert current.poll() is None
+    finally:
+        cleanup([old, *([current] if current else [])])

@@ -281,7 +281,17 @@
     "歌唱",
     "演唱",
     "singing",
-    "sings"
+    "sings",
+    "夫妻",
+    "夫妇",
+    "互相对话",
+    "分身",
+    "变身",
+    "变形",
+    "消失",
+    "变成",
+    "transform into",
+    "split into"
   ],
   "presenter_hand_terms": [
     "左手",
@@ -297,8 +307,8 @@
     "commercial",
     "advertisement"
   ],
-  "presenter_direction": "固定机位的原地全身画内口播采用详细单镜头合约：沿用原图人物身份、衣着、环境与构图规划，不把普通图写成实际首帧；按用户语言保留全部对白与标点，画内说话用<Subject 1> (S1) says directly to the camera，不能误写off-screen voiceover。自然英文Static Shot与单连续镜头同时表达，机身位置、镜头方向、焦距、全身边界、真实背景锚点全程不变。只描述用户允许的人物动作，不把台词里的产品功能演成特写、动画、图文卡片或插入画面。除用户明确要求外，不添加字幕/图文/第二画面；原图已有文字仍保留。画面左右按屏幕坐标，未明确指定解剖学左右手时用靠近物体的那只手/另一只手，避免观察文字导致翻转。风格由用户决定，未指定广告剪辑时不能因商品口播添加广告蒙太奇。不能用静帧冻结替代口型和手势。",
-  "presenter_ref_guide": "# 原地全身画内口播的全参考输出合约\n用户明确指令最高优先。英文六段按subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music顺序，真实素材标签与角色保留，不添加不存在的Video/Audio。\nsubject_definitions：<Subject 1>定义原图中的唯一出镜说话人、真实衣着、场景关系与位置，不猜测素材。只有原图实际提供构图/场景时，<Picture 1>独立作为[Shot 1]的composition planning anchor；只提供身份/服装时按对应用途引用，不强加照片环境或布局。先按用户的目标场景确定开场画框，再固定到最后。不要称普通参考图为实际首尾帧。其他已确立主体如有则保留并正确引用，不重复定义新的商品焦点主体。\nsummary：以[reference generation]开头，一句话说明原动作、全片时长、单连续固定全身镜头。\nretention_analysis：每个已定义引用项分别有fully_preserved等正确关系，保留原身份、衣着与构图，允许用户要求的人物动作。\ndetailed_description：唯一[Shot 1]，首句The camera holds a static shot。画面正文350至420英文词左右，不机械凑词或增加剧情；明确真实环境、原图左右布局、完整头脚边界和至少两处真实背景锚点，保持位置大小、机身位置、镜头方向和焦距至最后。普通照片不是指定实际首帧。不得按时长加分镜或补其他动作。\n口播是画内<Subject 1> (S1)说出：says directly to the camera，原文与标点逐字置于<d>[原语言标签] 原话</d>。不能写成画外音；不要擅自加速/删词。只有原文指定时才分段。只保留用户动作（如口型、微表情、小手势、原地站立）；全身不等于冻结人体，未要求的走动/表演不添加。手的解剖学左右仅在用户明确要求时指定，否则用the hand nearest the referenced object/her free hand等，不能靠文字观察误翻转原图布局。\n固定机位和剪辑分开约束：one continuous full-body take；no cuts, no dissolves, no insert shots, no close-ups, no reframing, no zooming or panning。不要反复堆砌多段列表。台词描述的功能仅是语言内容，可见画面始终只有同一说话人及原环境。用户未要求时不能把卖点变成新画面、图文叠层、演示动画或字幕；用户明确要求的文字/图形则保留，原图已有标签/文字保留。\n风格沿用用户与真实图片，不因口播商品自动加cinematic/commercial/advertisement蒙太奇风格；如果用户明确指定相关风格仍尊重，但不推导成切镜。若无风格说明，采用原图自然写实记录。\noverall_soundscape：仅实际用户允许的环境/物理声，画内声音同步嘴型；不要额外声源。non_diegetic_music：用户不要配乐时N/A，否则保留原要求。正文全部保留，最终总长度7000字符以内。",
+  "presenter_direction": "固定机位的原地全身画内口播采用详细单镜头合约：沿用原图人物身份、衣着、环境与构图规划，不把普通图写成实际首帧；按用户语言保留全部对白与标点，画内说话按用户原文的角色、视线和朝向编号(S1)等，对镜讲解才写says directly to the camera，不能误写off-screen voiceover。自然英文Static Shot与单连续镜头同时表达，机身位置、镜头方向、焦距、全身边界、真实背景锚点全程不变。只描述用户允许的人物动作，不把台词里的产品功能演成特写、动画、图文卡片或插入画面。除用户明确要求外，不添加字幕/图文/第二画面；原图已有文字仍保留。画面左右按屏幕坐标，未明确指定解剖学左右手时用靠近物体的那只手/另一只手，避免观察文字导致翻转。风格由用户决定，未指定广告剪辑时不能因商品口播添加广告蒙太奇。不能用静帧冻结替代口型和手势。",
+  "presenter_ref_guide": "# 原地全身画内口播的全参考输出合约\n用户明确指令最高优先。英文六段按subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music顺序，真实素材标签与角色保留，不添加不存在的Video/Audio。\nsubject_definitions：<Subject 1>定义原图中的用户要求的出镜说话人、真实衣着、场景关系与位置，不猜测素材。只有原图实际提供构图/场景时，<Picture 1>独立作为[Shot 1]的composition planning anchor；只提供身份/服装时按对应用途引用，不强加照片环境或布局。先按用户的目标场景确定开场画框，再固定到最后。不要称普通参考图为实际首尾帧。其他已确立主体如有则保留并正确引用，不重复定义新的商品焦点主体。\nsummary：以[reference generation]开头，一句话说明原动作、全片时长、单连续固定全身镜头。\nretention_analysis：每个已定义引用项分别有fully_preserved等正确关系，保留原身份、衣着与构图，允许用户要求的人物动作。\ndetailed_description：唯一[Shot 1]，首句The camera holds a static shot。画面正文350至420英文词左右，不机械凑词或增加剧情；明确真实环境、原图左右布局、完整头脚边界和至少两处真实背景锚点，保持位置大小、机身位置、镜头方向和焦距至最后。普通照片不是指定实际首帧。不得按时长加分镜或补其他动作。\n口播是画内<Subject 1> (S1)说出：says directly to the camera，原文与标点逐字置于<d>[原语言标签] 原话</d>。不能写成画外音；不要擅自加速/删词。只有原文指定时才分段。只保留用户动作（如口型、微表情、小手势、原地站立）；全身不等于冻结人体，未要求的走动/表演不添加。手的解剖学左右仅在用户明确要求时指定，否则用the hand nearest the referenced object/her free hand等，不能靠文字观察误翻转原图布局。\n固定机位和剪辑分开约束：one continuous full-body take；no cuts, no dissolves, no insert shots, no close-ups, no reframing, no zooming or panning。不要反复堆砌多段列表。台词描述的功能仅是语言内容，可见画面始终只有同一说话人及原环境。用户未要求时不能把卖点变成新画面、图文叠层、演示动画或字幕；用户明确要求的文字/图形则保留，原图已有标签/文字保留。\n风格沿用用户与真实图片，不因口播商品自动加cinematic/commercial/advertisement蒙太奇风格；如果用户明确指定相关风格仍尊重，但不推导成切镜。若无风格说明，采用原图自然写实记录。\noverall_soundscape：仅实际用户允许的环境/物理声，画内声音同步嘴型；不要额外声源。non_diegetic_music：用户不要配乐时N/A，否则保留原要求。正文全部保留，最终总长度7000字符以内。",
   "presenter_contract": {
     "version": "static-presenter-v2",
     "word_limit": 800,
@@ -353,5 +363,40 @@
     "no dialogue",
     "no speech",
     "silent mime"
+  ],
+  "presenter_single_subject_terms": [
+    "同一位",
+    "同一名",
+    "一位",
+    "一名",
+    "单人",
+    "单个主体",
+    "唯一",
+    "一个人",
+    "一个机器人",
+    "a single",
+    "one speaker",
+    "one presenter"
+  ],
+  "presenter_explicit_limit_terms": [
+    "只用",
+    "仅用",
+    "只允许",
+    "仅允许",
+    "仅限",
+    "只做",
+    "仅做",
+    "only",
+    "just"
+  ],
+  "presenter_micro_action_terms": [
+    "小手势",
+    "轻微手势",
+    "微表情",
+    "微动作",
+    "small gestures",
+    "small hand gestures",
+    "micro-expressions",
+    "subtle gestures"
   ]
 }

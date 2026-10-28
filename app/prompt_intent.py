@@ -94,10 +94,7 @@ def compact_stationary_request(request: dict) -> bool:
 def compact_camera_task(request: dict) -> str | None:
     if presenter_camera_request(request):
         return 'presenter'
-    if compact_walking_request(request):
-        return 'walking'
-    if compact_stationary_request(request):
-        return 'stationary'
+    # Experimental short walking/stationary templates are not production defaults.
     return None
 
 
@@ -109,6 +106,9 @@ def presenter_camera_request(request: dict) -> bool:
             and request['manifest'][0].get('tag') == '<Picture 1>'
             and contains(brief, 'presenter_on_camera_terms')
             and contains(brief, 'presenter_full_body_terms')
+            and contains(brief, 'presenter_single_subject_terms')
+            and contains(brief, 'presenter_explicit_limit_terms')
+            and contains(brief, 'presenter_micro_action_terms')
             and not contains(brief, 'presenter_silent_terms')
             and not any(contains(part, 'presenter_excluded_terms') for part in positive_clauses(brief)))
 

@@ -130,14 +130,14 @@ def test_compact_walk_does_not_replace_keyframes_multi_assets_or_other_durations
 
 
 @pytest.mark.parametrize('phrase', ['固定镜头', '固定拍摄', '固定机位', '镜头不动', '定机位'])
-def test_stationary_camera_phrases_use_same_compact_contract(phrase):
+def test_unrestricted_stationary_requests_use_general_camera_rules(phrase):
     request = walking_request(phrase+'，演员保持原地，用口型与小手势讲解。')
-    assert intent.compact_camera_task(request) == 'stationary'
-    assert intent.policy()['stationary_direction'] in intent.rules(request['prompt'], compact_task='stationary')
+    assert intent.compact_camera_task(request) is None
+    assert intent.policy()['static_direction'] in intent.rules(request['prompt'])
     assert not intent.compact_stationary_request(walking_request(phrase+'，演员保持原地转身。'))
 
 
-def test_compact_walk_guide_is_used_in_generation_and_quality_repair():
+def test_walk_uses_general_guide_without_experimental_action_templates():
     request = walking_request()
     plan = {'asset_roles': [{'tag': '<Picture 1>'}],
             'subjects': [{'label': '<Subject 1>', 'sources': ['<Picture 1>']}],
@@ -148,16 +148,15 @@ def test_compact_walk_guide_is_used_in_generation_and_quality_repair():
              'detailed_description:\n[Shot 1] Static camera. <Subject 1> walks from left to right, '
              'then stops there. The window stays in place.\n'
              'overall_soundscape:\nQuiet footsteps.\nnon_diegetic_music:\nN/A')
-    invalid = valid.replace('Static camera.', 'Static camera, no pan.')
+    invalid = valid.replace('Static camera.', 'The camera pans right.')
     calls = []
     def complete(stage, body, multimodal):
         calls.append(stage)
         system = body['messages'][0]['content']
-        assert intent.policy()['walking_direction'] in system
+        assert intent.policy()['static_direction'] in system
         if stage != 'planning':
-            assert intent.policy()['walking_ref_guide'] in system
-            assert intent.policy()['walking_director_rules'] in system
-            assert '350–500' not in system
+            assert (optimizer.PROMPT_DIR/'ref-cn.txt').read_text(encoding='utf-8') in system
+            assert intent.policy()['walking_ref_guide'] not in system
         return json.dumps(plan) if stage == 'planning' else invalid if stage == 'generate' else valid
     result = optimizer.optimize_prompt(request, complete)
     assert calls == ['planning', 'generate', 'prompt-repair']

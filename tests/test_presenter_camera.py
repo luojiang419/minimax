@@ -73,7 +73,7 @@ def test_no_scene_or_gender_is_embedded_in_policy_contract():
 def test_dialogue_describing_camera_or_walking_is_not_a_directing_instruction():
     req = {
         **request(),
-        "prompt": "固定机位，全身人物保持原地口播，嘴型同步。台词：【现在镜头推进，然后人物从左走到右。】",
+        "prompt": "固定机位，同一位全身人物保持原地口播，只用自然口型、微表情和小手势。台词：【现在镜头推进，然后人物从左走到右。】",
     }
     assert intent.presenter_camera_request(req)
     assert intent.static_requested(req["prompt"])
@@ -136,7 +136,7 @@ def test_real_pipeline_uses_generic_guide_and_records_contract():
 def test_other_topic_cannot_inherit_any_historical_scene():
     req = request()
     req["prompt"] = (
-        "固定拍摄，全身机器人站在原地，用自然口型讲话。台词：【欢迎看星空！】"
+        "固定拍摄，一个机器人全身站在原地，只用自然口型和小手势口播。台词：【欢迎看星空！】"
     )
     req["assets"] = "<Picture 1>：银色机器人，天文台，星空。"
     draft = (
@@ -225,3 +225,20 @@ def test_requested_translation_and_pan_sequence_is_preserved():
 )
 def test_silent_and_singing_performance_is_not_forced_into_spoken_presentation(brief):
     assert not intent.presenter_camera_request({**request(), "prompt": brief})
+
+
+@pytest.mark.parametrize(
+    "brief",
+    [
+        "固定机位，全身演员保持原地，举起杯子讲话。",
+        "固定机位，全身夫妇保持原地，互相对话。",
+        "固定机位，全身演员保持原地口播并变身巨人。",
+    ],
+)
+def test_unrestricted_or_complex_subject_actions_are_not_reduced_to_micro_gestures(
+    brief,
+):
+    req = {**request(), "prompt": brief}
+    draft = (FIXTURE / "draft.txt").read_text(encoding="utf-8")
+    assert not intent.presenter_camera_request(req)
+    assert intent.compile_presenter_camera(draft, req) == draft

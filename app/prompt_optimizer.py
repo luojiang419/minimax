@@ -413,8 +413,6 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
         issues.extend(prompt_intent.camera_motion_issues(text, request))
     if prompt_intent.presenter_camera_request(request):
         issues.extend(prompt_intent.presenter_camera_issues(text, request))
-    elif prompt_intent.compact_camera_task(request):
-        issues.extend(prompt_intent.compact_camera_issues(text))
     return list(dict.fromkeys(issues))
 
 

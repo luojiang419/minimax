@@ -299,6 +299,11 @@ def test_streaming_video_preserves_frames_fps_audio_with_test_inference(tmp_path
     with (
         patch("third_party.vosr2.loader.load_vosr2", return_value=model),
         patch("third_party.vosr2.inference.run_vosr2", side_effect=render),
+        # 显式从实验大批量开始，独立覆盖缩批和最终卸载；不依赖自动默认值。
+        patch("app.vosr_worker.select_runtime_profile", return_value={
+            "mode": "resident", "keep_models_loaded": True,
+            "tile_batch_size": 24, "vae_tile_batch_size": 4, "gpu_pipeline": True,
+        }),
         patch("torch.cuda.is_bf16_supported", return_value=False),
         patch("torch.cuda.is_available", return_value=bool(oom_failures)),
         patch("torch.cuda.mem_get_info", return_value=(40*1024**3, 48*1024**3)),

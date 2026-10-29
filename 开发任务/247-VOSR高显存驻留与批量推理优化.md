@@ -2,12 +2,12 @@
 
 # VOSR高显存驻留与批量推理优化
 
-状态：2026-10-29已恢复测试会话；新节点公网及GPU运行环境正常，候选19项回归通过。项目保存的两组旧SSH均连接超时，等待新节点SSH信息后取回旧结果、完成双引擎GPU实测与部署验收。
-下一步：用户更新DOC/服务器2.txt中的新节点SSH连接信息；先核对SSH目标与当前公网节点一致，再只读取回outputs/runtime/vosr247旧结果。完成Real-ESRGAN及VOSR同源短片的CUDA/GPU利用率/耗时验证，VOSR候选画质对照通过后部署。
-TODO：读取真实GPU对照结果；像素/视觉/帧率音轨检查；必要调优；补齐节点GPU交接；空闲时部署和正常入口回归；同步主目录源码。不要恢复已取消的solo191956全片计时。
-最近验证：python -X utf8 -m pytest tests/test_vosr_gpu_profile.py tests/test_vosr2.py -q →19 passed；Ruff通过。最后一次实际GPU状态为candidate 6/12帧、22.044秒、无其他VOSR进程；最终候选耗时、峰值显存及像素差异未读取，不能宣称实际加速已验证。
-Branch：perf/vosr-gpu-residency；隔离工作树D:/data/codex/work/node-upscale245/minimax；候选源码提交f74da27，后续接力说明见本分支HEAD，未推送。当日GitHub已检查，不重复fetch/push。
-阻塞：新公网可访问，但DOC/服务器2.txt与DOC/云服务器2 - 副本.txt中的两组SSH端口均超时；已请求新节点SSH连接信息。优化源码仍未部署生产、未同步G:/app/minimax运行源码、未重建桌面EXE或发布升级包。
+状态：已完成新节点双引擎GPU验证与优化上线。VOSR模型常驻/GPU管线、Real同形状批量/GPU量化及共享GPU锁交接均已生效；主目录源码同步完成。
+下一步：用户可在当前网页继续使用两种超分；没有待恢复的验证进程。完整15秒视频优化后耗时未重新计时，不恢复已取消的solo任务。
+TODO：全部验收项完成；未重建桌面EXE或发布升级包。
+最近验证：47项定向回归及改动文件Ruff通过；新节点同源12帧，Real旧39.586秒→正常入口11.239秒，VOSR旧61.810秒→正常HTTP入口39.190秒；两者CUDA峰值100%，尺寸/12帧/24fps/音轨/完整解码及画质门槛通过。
+Branch：perf/vosr-gpu-residency；隔离工作树D:/data/codex/work/node-upscale245/minimax；候选f74da27，最终提交见本文件所在提交。主目录9项源码/测试同步，未推送。
+阻塞：无。使用用户指定DOC/ssh - 副本.txt仅解析连接字段；节点hostname/GPU UUID均与新公网一致。未重建桌面EXE或发布升级包。
 
 ## 约束与验收
 
@@ -89,3 +89,25 @@ python -X utf8 G:/app/minimax/outputs/vosr247/handoff_scripts/inspect-resume247.
 - 扩展检查曾为27通过/3失败：上述清单换行1项（已解决）；Real-ESRGAN两项因本机全局Python缺少spandrel、在CUDA预检前导入失败。未安装本机额外依赖，不将其判为云节点GPU故障，也不声称这两项已通过。候选19项回归不依赖spandrel。
 - Real-ESRGAN现有实现128px分块，每块推理后将浮点结果传CPU再量化；VOSR旧实现有子模型卸载与CPU颜色对齐。均需新节点实际运行与利用率监测后判断瓶颈；显存占用或device字段不足以证明GPU持续高效工作。
 - Git当日检查：共享当前分支无upstream、无明确自动推送分支；不联网fetch/pull/push，已记录当日检查日期。下一轮继续本文件及已有候选分支；无需另开测试会话或恢复已取消solo全片。
+
+## 2026-10-29 双引擎实测与部署进行中
+
+- 已取回旧基准完整结果；旧baseline63.270秒、候选39.349秒。新节点重新验证baseline61.810秒、稳态4.5077秒/帧，不能混用不同节点总时长作为加速倍数。
+- 当前GPU UUID与公网一致，正常运行4090/48GB。VOSR单块常驻样本稳态2.5028秒/帧、峰值分配4546620416字节，CUDA采样99–100%、约400W。该轮总57.011秒包含第一次模型文件冷加载，首帧28.203秒；后续正式入口另外计时。
+- 原24/4批量候选脸部SSIM0.989875未达门槛；1/4方案0.990203达标但稳态2.5972秒/帧，没有优于1/1方案。因此自动模式采用1/1单块顺序，启用模型常驻、GPU颜色/量化，保留内部批处理能力及OOM回退。最终1/1相对当前baseline全画面PSNR48.171134dB/SSIM0.994004，脸部46.155512dB/0.993327。
+- Real旧版同源12帧39.586秒、GPU采样平均41.2%/峰值63%。新方案保持128px块/16px上下文及原裁边，按相同形状批量16推理、GPU量化/拼帧、只传回整帧8位像素；空闲显存不足减少批量，OOM仅缩批重试同一块。
+- Real候选12帧10.672秒，稳态0.5117秒/帧，CUDA峰值分配894907392字节，GPU峰值100%，无OOM回退；画面PSNR47.425199dB/SSIM0.992619，脸部45.402418dB/0.991457。总时长含加载，不把峰值或只采推理阶段的占用称整段平均。
+- 47项定向测试通过（包括Real裁边/像素/OOM、VOSR批处理/流式音轨与OOM、锁和CUDA拒绝CPU回退）；改动文件Ruff通过。此前扩大到第三方整个模型目录的Ruff发现原有swiglu_ffn.py未使用torch导入，未改无关上游文件。
+- 已最小化部署worker/loader/inference/tiled_vae和GPU交接三文件，随后单独部署Real helper及upscale函数；其余节点差异保留。备份及哈希位于outputs/runtime/vosr247/deployment-20261029和real-deployment-20261029。仅空闲时重启API两次，Comfy PID1711始终不变，默认engine=vosr2未修改。
+- 正常入口后台脚本normal-entry.py/PID8105：Real走upscale_saved_video显式引擎设置，VOSR走真实POST /api/upscale后轮询；独立样本gpu-validation247-20261029.mp4，不复用旧成品，完成后测试文件归档到runtime，不留用户作品列表。
+
+## 最终验收与交付
+
+- 正常入口全部完成，结果`outputs/vosr247/resume-20261029/normal-entry/result.json`；Real显式settings走`upscale_saved_video`，VOSR通过真实HTTP任务`a2ab981f-d724-47ea-ad65-fb9472035358`完成。GPU全阶段平均采样Real40.94%/VOSR74.08%，各自峰值100%；加载和编码包含在均值中，不声称全程100%。
+- 两成品与此前画质验收候选SHA完全一致。Real SHA `63863a16b26b68bda6b386f9baf8ed0ca0e19ad6ac0db5263ca7376f507dee0c`；VOSR SHA `3d4d7547bbca353b7a891c7dcab76e96d34eecc0c3b7f9e6c36994ad9389e3dc`。因此已测PSNR/SSIM也适用于正式入口成品，无需重复计算。
+- 12帧/24fps/0.5秒，原片768×1344，两成品1536×2688，音轨保留、FFmpeg全片解码成功。样本原有音轨仅0.096秒，输出保持该音轨长度；不把此样本描述为完整15秒音画同步验收。原片SHA前后不变。
+- 人工查看同帧全画面与脸部ROI四栏对照`normal-entry/visual-review.jpg`，无黑帧、错位、裁边或明显重绘。画质指标达到预设PSNR>=40dB/SSIM>=0.99；并不声称逐像素相同。
+- 主目录9项源码/测试已通过`git apply --check --ignore-space-change`后同步，并逐项按规范化文本核对与隔离候选完全一致。首次check因Windows工作树换行上下文失败，未修改文件；忽略上下文换行后检查/应用成功，保护其他用户改动。
+- 测试文件source/Real/VOSR已移动归档至远端`outputs/runtime/vosr247/normal-entry`，本机保留完整媒体与验证脚本；输出作品目录无gpu-validation247测试文件。未覆盖任何用户视频。
+- 收尾现场：无本次worker或验证脚本残留；Comfy执行与等待队列均空；GPU0%/396MiB；API8004、Comfy1711运行。公网/api/status返回200、ready=true，用户默认engine=vosr2保持。
+- 新增避坑条目记录搬运瓶颈、批量数值偏差、短样本计时和峰值/均值区别。未新增模型、Python运行库或发布依赖包；未改正式版本、EXE及更新通道。

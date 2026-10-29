@@ -17,7 +17,8 @@ def test_profile_uses_free_memory_and_keeps_small_cards_compatible():
     gib = 1024**3
     large = select_runtime_profile(48 * gib, 43 * gib)
     assert large["keep_models_loaded"] and large["gpu_pipeline"]
-    assert large["tile_batch_size"] == 24 and large["vae_tile_batch_size"] == 4
+    # 常驻负责消除搬运，默认不改变单块数值路径；批处理接口另作数学回归。
+    assert large["tile_batch_size"] == 1 and large["vae_tile_batch_size"] == 1
     for total, free in [(16, 14), (48, 8)]:
         profile = select_runtime_profile(total * gib, free * gib)
         assert not profile["keep_models_loaded"] and profile["tile_batch_size"] == 1

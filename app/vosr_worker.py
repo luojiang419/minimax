@@ -24,10 +24,11 @@ def select_runtime_profile(total_bytes: int, free_bytes: int, mode: str = "auto"
     resident = total_bytes >= 24 * gib and free_bytes >= 12 * gib and mode != "low_memory"
     if mode == "resident" and not resident:
         raise RuntimeError("VOSR GPU常驻模式至少需要24GB显卡和12GB空闲显存")
-    batch = 24 if free_bytes >= 32 * gib else 16 if free_bytes >= 24 * gib else 8 if free_bytes >= 16 * gib else 4
+    # 实机同片对照中，大批量未改善稳态速度，且放大了局部像素差异。
+    # 自动模式保留原单块计算顺序，只启用模型常驻和 GPU 颜色/量化管线。
     return {"mode": "resident" if resident else "low_memory",
-            "keep_models_loaded": resident, "tile_batch_size": batch if resident else 1,
-            "vae_tile_batch_size": 4 if resident and free_bytes >= 24 * gib else 2 if resident else 1,
+            "keep_models_loaded": resident, "tile_batch_size": 1,
+            "vae_tile_batch_size": 1,
             "gpu_pipeline": resident, "total_vram_bytes": total_bytes, "free_vram_bytes": free_bytes}
 
 

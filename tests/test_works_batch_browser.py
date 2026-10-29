@@ -86,9 +86,9 @@ def test_shift_range_automatically_adds_removes_reverses_and_restores(studio):
     expect(cards.nth(1).locator('.work-select')).not_to_be_checked()
     page.screenshot(path=str(OUT/'range-remove.png'))
     page.keyboard.press('Escape')
-    expect(page.locator('.work-select:checked')).to_have_count(7)
+    expect(page.locator('.work-select:checked')).to_have_count(0)
     cards.nth(6).hover()
-    expect(page.locator('.work-select:checked')).to_have_count(7)
+    expect(page.locator('.work-select:checked')).to_have_count(0)
     page.keyboard.up('Shift')
     page.locator('.works-selection-clear').click()
     cards.nth(5).locator('.work-select').check()
@@ -99,6 +99,33 @@ def test_shift_range_automatically_adds_removes_reverses_and_restores(studio):
     expect(page.locator('.work-select:checked')).to_have_count(4)
     expect(cards.nth(1).locator('.work-select')).not_to_be_checked()
     page.keyboard.up('Shift')
+    assert not errors,errors
+
+
+def test_escape_clears_mixed_cross_page_selection_and_respects_dialog(studio):
+    page, _, _, _, errors = install(studio)
+    page.locator('.works-multiselect').click()
+    page.locator('.work-select').nth(0).check()
+    page.locator('.work-select').nth(1).check()
+    page.locator('[data-works-page="next"]').click()
+    expect(page.locator('.works-page-info')).to_contain_text('第 2 /')
+    page.locator('.work-select').first.check()
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 3 个作品')
+    page.keyboard.press('Escape')
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 0 个作品')
+    expect(page.locator('.works-download-selected')).to_be_disabled()
+    expect(page.locator('.works-upscale-selected')).to_be_disabled()
+    page.locator('[data-works-page="previous"]').click()
+    expect(page.locator('.works-page-info')).to_contain_text('第 1 /')
+    expect(page.locator('.work-select:checked')).to_have_count(0)
+    page.locator('.work-select').first.check()
+    page.locator('.works-upscale-all').click()
+    expect(page.locator('.works-upscale-dialog')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('.works-upscale-dialog')).not_to_be_visible()
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 1 个作品')
+    page.keyboard.press('Escape')
+    expect(page.locator('.work-select:checked')).to_have_count(0)
     assert not errors,errors
 
 

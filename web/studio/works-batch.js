@@ -21,7 +21,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   selectionBar.innerHTML = `<span class="works-selection-count" role="status" aria-live="polite"></span>
     <button type="button" class="secondary works-select-page">选择本页</button>
     <button type="button" class="secondary works-selection-clear">清空选择</button>
-    <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择。</small>`;
+    <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择，Esc 清空。</small>`;
   $('.works-hint').after(selectionBar);
   const progress = document.createElement('p');
   progress.className = 'subtitle works-batch-progress';
@@ -177,8 +177,13 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Shift' && !event.repeat && !event.target.closest('input:not([type="checkbox"]),textarea,[contenteditable="true"]')) beginRange();
-    if (event.key === 'Escape' && range) { event.preventDefault(); finishRange(true); rangeCancelled = true; }
-  });
+    if (event.key === 'Escape' && page.classList.contains('active') && !root.querySelector('dialog[open],.modal-layer.open') && (selecting || range || selected.size)) {
+      event.preventDefault();
+      finishRange(true);
+      selected.clear(); anchor = -1; rangeCancelled = true;
+      sync();
+    }
+  }, true);
   document.addEventListener('keyup', event => { if (event.key === 'Shift') { finishRange(); rangeCancelled = false; } });
   grid.addEventListener('pointerdown', event => {
     if (!event.shiftKey || event.button !== 0 || busy) return;

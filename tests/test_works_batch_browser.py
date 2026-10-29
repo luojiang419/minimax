@@ -23,17 +23,15 @@ def test_selection_across_pages_shift_hover_and_batch_modes(studio):
     expect(page.locator('.work-card')).to_have_count(24)
     page.locator('.works-multiselect').click()
     page.locator('.work-card .work-select').nth(0).check()
-    expect(page.locator('.works-selection-count')).to_have_text('已选择 1 个视频')
-    first, last = page.locator('.work-card').nth(0).bounding_box(), page.locator('.work-card').nth(2).bounding_box()
-    page.mouse.move(last['x'] + last['width'] + 4, last['y'] + last['height'] + 4)
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 1 个作品')
     page.keyboard.down('Shift')
-    page.mouse.move(first['x'] + 2, first['y'] - 4)
+    page.locator('.work-card').nth(2).hover()
     page.keyboard.up('Shift')
-    expect(page.locator('.works-selection-count')).to_have_text('已选择 3 个视频')
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 3 个作品')
     page.locator('[data-works-page="next"]').click()
     expect(page.locator('.works-page-info')).to_contain_text('第 2 /')
     page.locator('.work-card .work-select').nth(0).check()
-    expect(page.locator('.works-selection-count')).to_have_text('已选择 4 个视频')
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 4 个作品')
     page.locator('[data-works-page="previous"]').click()
     expect(page.locator('.works-page-info')).to_contain_text('第 1 /')
     expect(page.locator('.work-select:checked')).to_have_count(3)
@@ -51,57 +49,128 @@ def test_selection_across_pages_shift_hover_and_batch_modes(studio):
     page.wait_for_function("document.querySelector('.works-batch-progress').textContent.includes('已完成 1')")
     assert calls[-1] == {'query': '', 'media_type': 'video', 'mode': 'all'}
     page.locator('.works-search').fill('clip-1')
-    expect(page.locator('.works-selection-count')).to_have_text('已选择 0 个视频')
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 0 个作品')
     assert not errors, errors
 
 
-def test_shift_rectangle_from_gaps_add_remove_shrink_and_scroll(studio):
+def test_shift_range_automatically_adds_removes_reverses_and_restores(studio):
     page, _, _, _, errors = install(studio)
     page.locator('[data-works-type="video"]').click()
     expect(page.locator('.work-card')).to_have_count(24)
     page.locator('.works-multiselect').click()
     cards = page.locator('.work-card')
-    first, second, third = [cards.nth(i).bounding_box() for i in range(3)]
-    start = {'x':third['x']+third['width']+4, 'y':third['y']+third['height']+4}
-    end = {'x':first['x']+2, 'y':first['y']-4}
-    assert page.evaluate('p=>!document.elementFromPoint(p.x,p.y)?.closest(".work-card")',start)
-    assert page.evaluate('p=>!document.elementFromPoint(p.x,p.y)?.closest(".work-card")',end)
-    page.mouse.move(**start)
+    assert page.locator('[data-selection-mode],.works-marquee').count() == 0
+    cards.nth(0).locator('.work-select').check()
     page.keyboard.down('Shift')
-    page.mouse.move(**end)
+    # 只跳到第二行终点，必须按列表补齐 0..6，不能变成矩形或逐个 hover。
+    cards.nth(6).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(7)
+    cards.nth(2).hover()
     expect(page.locator('.work-select:checked')).to_have_count(3)
-    expect(page.locator('.works-marquee')).to_be_visible()
-    # 缩小当前矩形应恢复离开范围的卡片，不能把经过的范围全部永久加选。
-    page.mouse.move(third['x']+2,third['y']+2)
-    expect(page.locator('.work-select:checked')).to_have_count(1)
-    page.mouse.move(**end)
-    expect(page.locator('.work-select:checked')).to_have_count(3)
+    cards.nth(6).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(7)
     OUT.mkdir(parents=True,exist_ok=True)
-    page.screenshot(path=str(OUT/'region-add.png'))
+    page.screenshot(path=str(OUT/'range-add.png'))
     page.keyboard.up('Shift')
-    page.locator('[data-selection-mode="remove"]').click()
-    page.mouse.move(second['x']+second['width']+4,second['y']+second['height']+4)
+    cards.nth(10).locator('.work-select').check()
+    cards.nth(2).locator('.work-select').uncheck()
     page.keyboard.down('Shift')
-    page.mouse.move(**end)
-    expect(page.locator('.work-select:checked')).to_have_count(1)
-    expect(cards.nth(2).locator('.work-select')).to_be_checked()
-    page.screenshot(path=str(OUT/'region-remove.png'))
-    page.keyboard.up('Shift')
-    # Escape 撤销本轮减选，保留开始前的选择。
-    page.mouse.move(**start)
-    page.keyboard.down('Shift')
-    page.mouse.move(**end)
-    expect(page.locator('.work-select:checked')).to_have_count(0)
+    cards.nth(5).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(4)
+    expect(cards.nth(10).locator('.work-select')).to_be_checked()
+    cards.nth(3).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(6)
+    expect(cards.nth(4).locator('.work-select')).to_be_checked()
+    cards.nth(0).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(5)
+    expect(cards.nth(1).locator('.work-select')).not_to_be_checked()
+    page.screenshot(path=str(OUT/'range-remove.png'))
     page.keyboard.press('Escape')
+    expect(page.locator('.work-select:checked')).to_have_count(7)
+    cards.nth(6).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(7)
     page.keyboard.up('Shift')
+    page.locator('.works-selection-clear').click()
+    cards.nth(5).locator('.work-select').check()
+    page.keyboard.down('Shift')
+    cards.nth(1).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(5)
+    cards.nth(8).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(4)
+    expect(cards.nth(1).locator('.work-select')).not_to_be_checked()
+    page.keyboard.up('Shift')
+    assert not errors,errors
+
+
+def test_shift_click_drag_and_edge_scroll_without_mode_switch(studio):
+    page, _, _, _, errors = install(studio)
+    page.locator('[data-works-type="video"]').click()
+    expect(page.locator('.work-card')).to_have_count(24)
+    cards = page.locator('.work-card')
+    # 普通浏览先点击作品，再按 Shift，也应自然进入区间多选。
+    cards.nth(1).click()
+    page.keyboard.down('Shift')
+    cards.nth(4).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(4)
+    page.keyboard.up('Shift')
+    page.locator('.works-multiselect').click()
+    # 不先点多选也可按 Shift 点击起点，然后松开鼠标滑到终点。
+    page.keyboard.down('Shift')
+    cards.nth(0).click()
     expect(page.locator('.work-select:checked')).to_have_count(1)
-    page.locator('[data-selection-mode="add"]').click()
-    page.mouse.move(**start)
+    cards.nth(6).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(7)
+    page.keyboard.up('Shift')
+    # 已选起点的 Shift 按下/拖动直接减选，鼠标抬起不能再次切换。
+    page.keyboard.down('Shift')
+    cards.nth(1).hover()
+    page.mouse.down()
+    cards.nth(5).hover()
+    expect(page.locator('.work-select:checked')).to_have_count(2)
+    page.mouse.up()
+    page.keyboard.up('Shift')
+    expect(page.locator('.work-select:checked')).to_have_count(2)
+    page.locator('.works-selection-clear').click()
+    cards.nth(0).locator('.work-select').check()
     page.keyboard.down('Shift')
     viewport = page.locator('[data-page="works"]').bounding_box()
-    page.mouse.move(first['x']+2,viewport['y']+viewport['height']-8)
+    first = cards.nth(0).bounding_box()
+    page.mouse.move(first['x']+20,viewport['y']+viewport['height']-8)
     page.wait_for_function('document.querySelector("[data-page=works]").scrollTop>0')
     page.keyboard.up('Shift')
+    assert not errors,errors
+
+
+def test_first_image_can_be_selected_downloaded_and_mixed_with_videos(studio):
+    page, _, works, _, errors = install(studio)
+    image = next(work for work in reversed(works) if work['media_type'] == 'image')
+    image['created_at'] = 999999
+    page.locator('.refresh-works').click()
+    first = page.locator('.work-card').first
+    expect(first).to_have_attribute('data-work-id', image['id'])
+    page.locator('.works-multiselect').click()
+    first.locator('.work-select').check()
+    expect(page.locator('.works-selection-count')).to_have_text('已选择 1 个作品')
+    expect(page.locator('.works-upscale-selected')).to_be_disabled()
+    page.locator('.works-download-selected').click()
+    page.wait_for_function("filename=>window.__mediaCommands.some(row=>row.command==='download_work'&&row.args.sourceFilename===filename)",arg=image['filename'])
+    expect(page.locator('.works-download-selected')).to_be_enabled()
+    video = next(work for work in reversed(works) if work['media_type'] == 'video')
+    video_card = page.locator(f'.work-card[data-work-id="{video["id"]}"]')
+    page.keyboard.down('Shift')
+    video_card.hover()
+    expect(page.locator('.work-select:checked')).to_have_count(2)
+    page.keyboard.up('Shift')
+    calls = []
+
+    def batch(route):
+        if route.request.method == 'POST':
+            calls.append(route.request.post_data_json)
+        route.fulfill(json={'batch_id':'mixed249','status':'done','total':1,'running':0,'done':1,'skipped':0,'failed':0,'items':[]})
+    page.route('**/api/upscale-batches**',batch)
+    page.locator('.works-upscale-selected').click()
+    expect(page.locator('.works-batch-progress')).to_contain_text('已完成 1')
+    assert calls == [{'filenames':[video['filename']],'mode':'skip'}]
     assert not errors,errors
 
 

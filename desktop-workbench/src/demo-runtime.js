@@ -2437,6 +2437,7 @@ function bindWorksPagination() {
   worksBatch = bindWorksBatch({root, api,
     context: () => ({base:API, type:runtime.worksType, query:runtime.worksQuery, total:runtime.worksTotal}),
     reload: () => loadWorks({force:true,background:true}),
+    downloadSingle: downloadWork,
   });
   for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
     runtime.worksType = button.dataset.worksType;

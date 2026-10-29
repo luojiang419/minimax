@@ -4,15 +4,6 @@
 #minimax-plan .works-selection-bar { opacity: 1; translate: 0 0; transition: opacity var(--motion-normal) var(--motion-ease), translate var(--motion-normal) var(--motion-ease), display var(--motion-normal) allow-discrete; }
 #minimax-plan .works-selection-bar[hidden] { opacity: 0; translate: 0 -6px; }
 #minimax-plan .works-multiselect[aria-pressed="true"] { border-color: var(--mm-green, #99cda9); color: var(--mm-green, #99cda9); }
-#minimax-plan .works-selection-modes { display: flex; gap: 4px; }
-#minimax-plan [data-selection-mode][aria-pressed="true"] { border-color: var(--mm-green, #99cda9); color: var(--mm-green, #99cda9); }
-#minimax-plan [data-selection-mode="remove"][aria-pressed="true"] { border-color: #ed9d93; color: #ed9d93; }
-#minimax-plan .works-marquee { position: fixed; z-index: 9000; pointer-events: none; box-sizing: border-box; border: 1px solid #83d4a1; background: #83d4a124; border-radius: 5px; box-shadow: 0 0 0 1px #0002; opacity: 1; transition: opacity var(--motion-fast) var(--motion-ease), display var(--motion-fast) allow-discrete; }
-#minimax-plan .works-marquee[hidden] { display: none; opacity: 0; }
-#minimax-plan .works-marquee[data-mode="remove"] { border-color: #ed9d93; background: #ed9d9324; }
-#minimax-plan .works-marquee span { position: absolute; top: 5px; left: 5px; padding: 3px 7px; border-radius: 4px; font-size: 11px; line-height: 18px; color: #e4ffed; background: #1d4635; white-space: nowrap; }
-#minimax-plan .works-marquee[data-mode="remove"] span { color: #ffe8e5; background: #6a302e; }
-@starting-style { #minimax-plan .works-marquee:not([hidden]) { opacity: 0; } }
 @starting-style { #minimax-plan .works-selection-bar:not([hidden]) { opacity: 0; translate: 0 -6px; } }
 #minimax-plan .works-selection-bar small { color: var(--mm-muted, #aaa); }
 #minimax-plan .work-card { position: relative; transition: border-color var(--motion-fast, 160ms) var(--motion-ease, cubic-bezier(.22,1,.36,1)), box-shadow var(--motion-normal, 240ms) var(--motion-ease, cubic-bezier(.22,1,.36,1)); }

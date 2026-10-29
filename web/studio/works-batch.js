@@ -1,17 +1,11 @@
 // 作品多选与批量操作。GPU 任务提交到服务端队列，离开页面不影响执行。
-export function bindWorksBatch({root, api, context, reload}) {
+export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
   let selecting = false, visible = [], scope = '', anchor = -1, busy = false, timer, receipt;
-  let selectionMode = 'add', region = null, pointer = null, paint = 0, suppressClick = false;
+  let anchorChecked = true, range = null, pointer = null, paint = 0, suppressClick = false, dragging = false, rangeCancelled = false;
   const grid = $('.works-grid');
   const page = $('[data-page="works"]');
-  const marquee = document.createElement('div');
-  marquee.className = 'works-marquee';
-  marquee.hidden = true;
-  marquee.setAttribute('aria-hidden', 'true');
-  marquee.innerHTML = '<span></span>';
-  root.append(marquee);
   const toolbar = $('.works-toolbar .filters');
   const controls = document.createElement('div');
   controls.className = 'works-batch-controls';
@@ -25,10 +19,9 @@ export function bindWorksBatch({root, api, context, reload}) {
   selectionBar.className = 'works-selection-bar';
   selectionBar.hidden = true;
   selectionBar.innerHTML = `<span class="works-selection-count" role="status" aria-live="polite"></span>
-    <button type="button" class="secondary works-select-page">选择本页视频</button>
+    <button type="button" class="secondary works-select-page">选择本页</button>
     <button type="button" class="secondary works-selection-clear">清空选择</button>
-    <div class="works-selection-modes" role="group" aria-label="区域框选模式"><button type="button" class="secondary" data-selection-mode="add" aria-pressed="true">加选</button><button type="button" class="secondary" data-selection-mode="remove" aria-pressed="false">减选</button></div>
-    <small>按住 Shift 移动或拖动鼠标框选范围；切换减选可移除范围内视频，翻页保留选择。</small>`;
+    <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择。</small>`;
   $('.works-hint').after(selectionBar);
   const progress = document.createElement('p');
   progress.className = 'subtitle works-batch-progress';
@@ -59,8 +52,7 @@ export function bindWorksBatch({root, api, context, reload}) {
     $('.works-multiselect').textContent = selecting ? '完成选择' : '多选';
     selectionBar.hidden = !selecting;
     $('.works-grid').classList.toggle('is-multiselect', selecting);
-    $('.works-selection-count').textContent = `已选择 ${selected.size} 个视频`;
-    selectionBar.querySelectorAll('[data-selection-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.selectionMode === selectionMode)));
+    $('.works-selection-count').textContent = `已选择 ${selected.size} 个作品`;
     $('.works-upscale-selected').disabled = busy || Boolean(receipt) || ![...selected.values()].some(original);
     $('.works-upscale-selected').textContent = selected.size ? `批量超分（${[...selected.values()].filter(original).length}）` : '批量超分';
     $('.works-upscale-all').disabled = busy || Boolean(receipt) || ['image', 'upscaled'].includes(ctx.type);
@@ -78,24 +70,27 @@ export function bindWorksBatch({root, api, context, reload}) {
   }
 
   function toggle(work, checked) {
-    if (!isVideo(work)) return;
     if (checked) selected.set(key(work), work); else selected.delete(key(work));
   }
 
   function choose(work, event) {
-    if (!selecting && !event.shiftKey) return false;
+    if (!selecting && !event.shiftKey) {
+      anchor = visible.indexOf(work);
+      anchorChecked = true;
+      return false;
+    }
+    finishRange();
     selecting = true;
-    const index = visible.indexOf(work);
-    if (event.shiftKey && anchor >= 0) {
-      visible.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).forEach(item => toggle(item, selectionMode === 'add'));
-    } else toggle(work, !selected.has(key(work)));
-    anchor = index;
+    anchor = visible.indexOf(work);
+    anchorChecked = !selected.has(key(work));
+    rangeCancelled = false;
+    toggle(work, anchorChecked);
     sync();
+    if (event.shiftKey) beginRange();
     return true;
   }
 
   function decorate(card, work) {
-    if (!isVideo(work)) return;
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'work-select';
@@ -116,7 +111,7 @@ export function bindWorksBatch({root, api, context, reload}) {
     });
   }
 
-  // 锚点保存在网格内容坐标中：滚动时矩形仍覆盖原来的范围，空隙也可以起选。
+  // 起点的一次点击决定本轮加/减选；端点只决定列表区间，不做空间矩形相交。
   function inGrid(point) {
     if (!point || busy || !page.classList.contains('active') || dialog.open) return false;
     const bounds = grid.getBoundingClientRect(), viewport = page.getBoundingClientRect();
@@ -124,97 +119,90 @@ export function bindWorksBatch({root, api, context, reload}) {
       && point.y <= Math.min(bounds.bottom, viewport.bottom);
   }
 
-  function beginRegion(point, dragging = false) {
-    if (!inGrid(point)) return;
-    finishRegion();
-    selecting = true;
-    sync();
-    const bounds = grid.getBoundingClientRect();
-    region = {x:point.x - bounds.left, y:point.y - bounds.top, point, start:point,
-      before:new Map(selected), mode:selectionMode, dragging, moved:false};
-    marquee.dataset.mode = selectionMode;
-    marquee.querySelector('span').textContent = selectionMode === 'remove' ? '− 减选' : '+ 加选';
+  function beginRange() {
+    if (range || rangeCancelled || anchor < 0 || !visible[anchor] || busy || !page.classList.contains('active') || dialog.open) return;
+    if (!selecting) { selecting = true; toggle(visible[anchor], anchorChecked); sync(); }
+    range = {start:anchor, end:anchor, checked:anchorChecked, before:new Map(selected), moved:false};
   }
 
-  function drawRegion() {
-    if (!region) return;
-    const bounds = grid.getBoundingClientRect(), viewport = page.getBoundingClientRect();
-    const end = region.point;
-    if (Math.hypot(end.x - region.start.x, end.y - region.start.y) > 4) region.moved = true;
-    if (!region.moved) return;
-    const startX = bounds.left + region.x, startY = bounds.top + region.y;
-    const left = Math.max(bounds.left, Math.min(startX, end.x));
-    const right = Math.min(bounds.right, Math.max(startX, end.x));
-    const top = Math.min(startY, end.y), bottom = Math.max(startY, end.y);
-    selected.clear();
-    for (const [id, work] of region.before) selected.set(id, work);
+  function drawRange() {
+    if (!range?.moved || !inGrid(pointer)) return;
+    let nearest = -1, distance = Infinity;
+    // 空隙按最近作品卡片定位终点，快速跨行跳到终点同样会补齐中间所有项。
     for (const card of grid.querySelectorAll('.work-card')) {
+      const index = visible.findIndex(item => item.id === card.dataset.workId);
+      if (index < 0) continue;
       const box = card.getBoundingClientRect();
-      if (box.right > left && box.left < right && box.bottom > top && box.top < bottom) {
-        const work = visible.find(item => item.id === card.dataset.workId);
-        if (work) toggle(work, region.mode === 'add');
-      }
+      const dx = Math.max(box.left - pointer.x, 0, pointer.x - box.right);
+      const dy = Math.max(box.top - pointer.y, 0, pointer.y - box.bottom);
+      const candidate = dx * dx + dy * dy;
+      if (candidate < distance) { distance = candidate; nearest = index; }
     }
-    const clippedTop = Math.max(top, bounds.top, viewport.top), clippedBottom = Math.min(bottom, bounds.bottom, viewport.bottom);
-    marquee.hidden = right <= left || clippedBottom <= clippedTop;
-    Object.assign(marquee.style, {left:`${left}px`, top:`${clippedTop}px`, width:`${Math.max(0, right-left)}px`, height:`${Math.max(0, clippedBottom-clippedTop)}px`});
+    if (nearest < 0) return;
+    range.end = nearest;
+    selected.clear();
+    for (const [id, work] of range.before) selected.set(id, work);
+    visible.slice(Math.min(range.start, nearest), Math.max(range.start, nearest) + 1).forEach(work => toggle(work, range.checked));
     sync();
   }
 
-  function queueRegionPaint() {
+  function queueRangePaint() {
     if (paint) return;
     paint = requestAnimationFrame(() => {
       paint = 0;
-      if (!region) return;
+      if (!range || !inGrid(pointer)) return;
       const viewport = page.getBoundingClientRect();
-      const delta = region.point.y < viewport.top + 36 ? -14 : region.point.y > viewport.bottom - 36 ? 14 : 0;
+      const delta = pointer.y < viewport.top + 36 ? -14 : pointer.y > viewport.bottom - 36 ? 14 : 0;
       const previous = page.scrollTop;
       if (delta) page.scrollTop += delta;
-      drawRegion();
-      if (page.scrollTop !== previous) queueRegionPaint();
+      drawRange();
+      if (page.scrollTop !== previous) queueRangePaint();
     });
   }
 
-  function finishRegion(cancel = false) {
-    if (!region) return;
-    if (cancel) { selected.clear(); for (const [id, work] of region.before) selected.set(id, work); }
-    else drawRegion();
-    region = null;
+  function finishRange(cancel = false) {
+    if (!range) return;
+    if (cancel) { selected.clear(); for (const [id, work] of range.before) selected.set(id, work); }
+    else drawRange();
+    range = null;
     cancelAnimationFrame(paint); paint = 0;
-    marquee.hidden = true;
     sync();
   }
 
   document.addEventListener('pointermove', event => {
     pointer = {x:event.clientX, y:event.clientY};
-    if (!event.shiftKey) { finishRegion(); return; }
-    if (!region) beginRegion(pointer, Boolean(event.buttons & 1));
-    if (region) { region.point = pointer; queueRegionPaint(); }
+    if (!event.shiftKey) { finishRange(); return; }
+    beginRange();
+    if (range) { range.moved = true; queueRangePaint(); }
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Shift' && !event.repeat && !event.target.closest('input:not([type="checkbox"]),textarea,[contenteditable="true"]')) beginRegion(pointer);
-    if (event.key === 'Escape' && region) { event.preventDefault(); finishRegion(true); }
+    if (event.key === 'Shift' && !event.repeat && !event.target.closest('input:not([type="checkbox"]),textarea,[contenteditable="true"]')) beginRange();
+    if (event.key === 'Escape' && range) { event.preventDefault(); finishRange(true); rangeCancelled = true; }
   });
-  document.addEventListener('keyup', event => { if (event.key === 'Shift') finishRegion(); });
+  document.addEventListener('keyup', event => { if (event.key === 'Shift') { finishRange(); rangeCancelled = false; } });
   grid.addEventListener('pointerdown', event => {
-    if (!event.shiftKey || event.button !== 0) return;
-    beginRegion({x:event.clientX,y:event.clientY}, true);
-    if (region) event.preventDefault();
+    if (!event.shiftKey || event.button !== 0 || busy) return;
+    const card = event.target.closest('.work-card');
+    if (!card || (event.target.closest('button,a,input') && !event.target.matches('.work-select'))) return;
+    const work = visible.find(item => item.id === card.dataset.workId);
+    if (!work) return;
+    pointer = {x:event.clientX,y:event.clientY};
+    event.preventDefault();
+    choose(work, event);
+    dragging = true;
   });
   document.addEventListener('pointerup', () => {
-    if (!region?.dragging) return;
-    suppressClick = region.moved;
-    finishRegion();
+    if (!dragging) return;
+    dragging = false;
+    suppressClick = true;
+    finishRange();
     setTimeout(() => { suppressClick = false; }, 0);
   });
   grid.addEventListener('click', event => {
     if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
-  page.addEventListener('scroll', () => { if (region) queueRegionPaint(); }, {passive:true});
-  window.addEventListener('blur', () => finishRegion());
-  selectionBar.querySelectorAll('[data-selection-mode]').forEach(button => button.onclick = () => {
-    finishRegion(); selectionMode = button.dataset.selectionMode; sync();
-  });
+  page.addEventListener('scroll', () => { if (range) queueRangePaint(); }, {passive:true});
+  window.addEventListener('blur', () => { finishRange(); pointer = null; });
 
   async function poll() {
     if (!receipt || receipt.base !== context().base) return;
@@ -252,21 +240,29 @@ export function bindWorksBatch({root, api, context, reload}) {
   async function download(all) {
     if (busy) return;
     busy = true; sync();
-    message('正在打包视频，请稍候…');
+    message('正在准备下载，请稍候…');
     try {
       const ctx = context();
-      const payload = all ? {query:ctx.query, media_type:'upscaled'} : {filenames:[...selected.values()].map(key)};
-      const data = await api('/api/works/download-batches', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-      const link = document.createElement('a'); link.href = `${ctx.base}${data.url}`; link.download = all ? '超分视频.zip' : '所选视频.zip';
-      document.body.append(link); link.click(); link.remove();
-      message(`已准备 ${data.total} 个视频，正在打包下载。`);
+      const works = [...selected.values()];
+      const images = all ? [] : works.filter(work => !isVideo(work));
+      for (const work of images) await downloadSingle(work);
+      const videos = works.filter(isVideo);
+      let total = images.length;
+      if (all || videos.length) {
+        const payload = all ? {query:ctx.query, media_type:'upscaled'} : {filenames:videos.map(key)};
+        const data = await api('/api/works/download-batches', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        const link = document.createElement('a'); link.href = `${ctx.base}${data.url}`; link.download = all ? '超分视频.zip' : '所选视频.zip';
+        document.body.append(link); link.click(); link.remove();
+        total += data.total;
+      }
+      message(`已准备 ${total} 个作品，正在下载。`);
     } catch (error) { message(`批量下载失败：${error.message || error}`); }
     finally { busy = false; sync(); }
   }
 
-  $('.works-multiselect').onclick = () => { finishRegion(); selecting = !selecting; if (!selecting) selected.clear(); sync(); };
-  $('.works-selection-clear').onclick = () => { finishRegion(); selected.clear(); anchor = -1; sync(); };
-  $('.works-select-page').onclick = () => { visible.forEach(work => toggle(work, true)); sync(); };
+  $('.works-multiselect').onclick = () => { finishRange(); selecting = !selecting; if (!selecting) { selected.clear(); anchor = -1; } sync(); };
+  $('.works-selection-clear').onclick = () => { finishRange(); selected.clear(); anchor = -1; sync(); };
+  $('.works-select-page').onclick = () => { finishRange(); visible.forEach(work => toggle(work, true)); anchor = -1; sync(); };
   $('.works-upscale-selected').onclick = () => start(false);
   $('.works-upscale-all').onclick = () => {
     $('.works-upscale-scope').textContent = context().query ? `搜索范围：${context().query}` : '范围：全部原视频（所有页）';
@@ -278,7 +274,7 @@ export function bindWorksBatch({root, api, context, reload}) {
   return {
     choose, decorate,
     update(items) {
-      finishRegion();
+      finishRange();
       const ctx = context();
       const nextScope = JSON.stringify([ctx.base, ctx.type, ctx.query]);
       if (scope !== nextScope) { selected.clear(); anchor = -1; scope = nextScope; }

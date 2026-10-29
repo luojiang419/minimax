@@ -1,6 +1,12 @@
 #minimax-plan .works-batch-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #minimax-plan .works-selection-actions { display: inline-flex; align-items: center; gap: 8px; }
 #minimax-plan .works-selection-actions[hidden] { display: none; }
+#minimax-plan .works-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 10px 0; }
+#minimax-plan .works-summary-info { display: flex; align-items: center; gap: 16px; min-width: 0; max-width: 100%; overflow-x: auto; }
+#minimax-plan .works-summary-info > * { flex: none; white-space: nowrap; }
+#minimax-plan .works-summary-info .works-status, #minimax-plan .works-summary-info .works-page-info { margin: 0; }
+#minimax-plan .works-summary-info .works-selection-bar { margin: 0; padding: 6px 10px; }
+#minimax-plan .works-summary .works-pagination { flex: none; flex-wrap: nowrap; width: auto; padding: 0; margin: 0 0 0 auto; }
 #minimax-plan .works-selection-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; margin: 10px 0; border: 1px solid var(--mm-border, #343434); border-radius: 10px; background: var(--mm-raised, #222); }
 #minimax-plan .works-selection-bar[hidden], #minimax-plan .works-batch-controls[hidden] { display: none; }
 #minimax-plan .works-selection-bar { opacity: 1; translate: 0 0; transition: opacity var(--motion-normal) var(--motion-ease), translate var(--motion-normal) var(--motion-ease), display var(--motion-normal) allow-discrete; }

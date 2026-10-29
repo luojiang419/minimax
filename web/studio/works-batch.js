@@ -35,6 +35,17 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   progress.setAttribute('aria-live', 'polite');
   progress.hidden = true;
   summary.after(progress);
+  const layout = $('.works-layout');
+  const inspectorLayout = new ResizeObserver(() => {
+    if (!page.classList.contains('active') || !page.clientHeight) return;
+    // 记录作品区在滚动内容中的自然位置，固定面板避开可换行的工具栏。
+    const top = layout.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+    const bottom = parseFloat(getComputedStyle(page).paddingBottom) || 0;
+    page.style.setProperty('--works-inspector-top', `${top}px`);
+    page.style.setProperty('--works-inspector-height', `${Math.max(0, page.clientHeight - top - bottom)}px`);
+  });
+  inspectorLayout.observe(page);
+  inspectorLayout.observe($('.works-toolbar'));
   const dialog = document.createElement('dialog');
   dialog.className = 'works-upscale-dialog';
   dialog.setAttribute('aria-labelledby', 'works-upscale-title');

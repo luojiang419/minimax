@@ -212,6 +212,35 @@ def test_first_image_can_be_selected_downloaded_and_mixed_with_videos(studio):
     assert not errors,errors
 
 
+def test_inspector_stays_fixed_and_scrolls_internally_on_short_screens(studio):
+    page, _, _, _, errors = install(studio)
+    page.locator('[data-works-type="video"]').click()
+    expect(page.locator('.work-card')).to_have_count(24)
+    page.locator('.work-card').first.click()
+    panel = page.locator('.works-layout > .inspector')
+    page.wait_for_function('parseFloat(getComputedStyle(document.querySelector("[data-page=works]")).getPropertyValue("--works-inspector-top"))>0')
+    before = panel.bounding_box()
+    grid = page.locator('.works-grid').bounding_box()
+    page.mouse.move(grid['x'] + 30, grid['y'] + 40)
+    page.mouse.wheel(0, 650)
+    page.wait_for_function('document.querySelector("[data-page=works]").scrollTop>500')
+    assert abs(panel.bounding_box()['y'] - before['y']) < 2
+    page.locator('[data-page="works"]').evaluate('(e)=>e.scrollTop=e.scrollHeight')
+    page.wait_for_function('(top)=>Math.abs(document.querySelector(".inspector").getBoundingClientRect().top-top)<2', arg=before['y'])
+    # 较矮窗口和工具栏变高时，面板仍在工具栏下方，操作区可内部滚动到达。
+    page.set_viewport_size({'width': 1280, 'height': 560})
+    page.locator('.works-multiselect').click()
+    page.wait_for_function('()=>{const e=document.querySelector(".inspector"),p=document.querySelector("[data-page=works]");return e.scrollHeight>e.clientHeight&&e.getBoundingClientRect().bottom<=p.getBoundingClientRect().bottom+1;}')
+    assert panel.bounding_box()['y'] >= page.locator('.works-toolbar').bounding_box()['y'] + page.locator('.works-toolbar').bounding_box()['height'] - 1
+    scroll = page.locator('[data-page="works"]').evaluate('(e)=>e.scrollTop')
+    panel.evaluate('(e)=>e.scrollTop=e.scrollHeight')
+    expect(page.locator('[data-inspector-action="delete"]')).to_be_in_viewport()
+    assert page.locator('[data-page="works"]').evaluate('(e)=>e.scrollTop') == scroll
+    OUT.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(OUT/'inspector-fixed-short.png'))
+    assert not errors,errors
+
+
 def test_upscaled_category_downloads_and_progress_survives_reload(studio):
     page, base, _, _, errors = install(studio)
     items = [dict(id=f'up-{i}',filename=f'clip-{i}-2x.mp4',output=f'/outputs/clip-{i}-2x.mp4',

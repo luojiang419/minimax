@@ -1,7 +1,7 @@
 // 作品多选与批量操作。GPU 任务提交到服务端队列，离开页面不影响执行。
 import {bindWorkRatings} from './works-ratings.js';
 import {bindWorkInspector} from './works-inspector.js';
-export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged}) {
+export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged, cacheRatings}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
   let selecting = false, visible = [], scope = '', anchor = -1, busy = false, timer, receipt;
@@ -322,7 +322,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
   dialog.addEventListener('close', () => { if (dialog.returnValue === 'confirm') start(true, dialog.querySelector('input:checked').value); });
   $('.works-download-selected').onclick = () => download(false);
   $('.works-download-all').onclick = () => download(true);
-  const ratings = bindWorkRatings({root, api, currentWork, playerWork, reload, filterChanged,
+  const ratings = bindWorkRatings({root, api, currentWork, playerWork, reload, filterChanged, cacheRatings,
     selectedWorks: () => [...selected.values()],
     rated: (names, rating) => {
       const filter = ratings.params().rating;

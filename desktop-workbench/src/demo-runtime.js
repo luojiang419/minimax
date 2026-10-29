@@ -2444,6 +2444,7 @@ function bindWorksPagination() {
     currentWork: () => runtime.selectedWork,
     playerWork: () => runtime.playerWork,
     filterChanged: () => loadWorks({offset:0,force:true}),
+    cacheRatings: (filenames,rating) => window.MinimaxBrowser || !isNode() ? Promise.resolve() : invoke('persist_work_ratings',{filenames,rating}),
   });
   for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
     runtime.worksType = button.dataset.worksType;
@@ -2658,14 +2659,14 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
     let data = offline
-      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
+      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
       : await api(`/api/works/page?${params}`, { signal });
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
       data = offline
-        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
+        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
         : await api(`/api/works/page?${params}`, { signal });
       if (!request.current()) return;
     }

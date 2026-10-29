@@ -1,5 +1,5 @@
 // 星级以当前服务的文件名为标识，数字快捷键优先标记全屏当前作品。
-export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWork, reload, filterChanged, rated}) {
+export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWork, reload, filterChanged, rated, cacheRatings = async () => {}}) {
   const $ = selector => root.querySelector(selector);
   const values = new Map(), confirmed = new Map(), pending = new Map(), overrides = new Map();
   let sequence = 0, saves = Promise.resolve(), noticeTimer;
@@ -80,13 +80,15 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
     saves = saves.catch(() => {}).then(async () => {
       try {
         await api('/api/works/ratings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({filenames:names, rating})});
+        let cacheError;
+        try { await cacheRatings(names, rating); } catch (error) { cacheError = error; }
         for (const name of names) {
           confirmed.set(name, rating);
           if (pending.get(name) === version) {
             pending.delete(name); values.set(name, rating); overrides.set(name, rating);
           }
         }
-        if (version === sequence) notify(rating ? `已将 ${names.length} 个作品标为 ${rating} 星` : `已清除 ${names.length} 个作品的星级`);
+        if (version === sequence) notify(cacheError ? `星级已保存，本机缓存更新失败：${cacheError.message || cacheError}` : rating ? `已将 ${names.length} 个作品标为 ${rating} 星` : `已清除 ${names.length} 个作品的星级`, Boolean(cacheError));
         rated(names, rating);
         await reload();
       } catch (error) {

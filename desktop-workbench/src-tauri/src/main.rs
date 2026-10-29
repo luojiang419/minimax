@@ -13,6 +13,7 @@ mod remote_archive;
 mod video_names;
 mod video_index;
 mod image_works;
+mod work_ratings;
 mod external_models;
 mod updater;
 mod updater_session;
@@ -51,7 +52,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.156-node-media-20261028";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.159-works-layout-20261029";
 
 struct ManagedService {
     child: Option<Child>,
@@ -399,10 +400,16 @@ fn shell_paths_use_drive_and_unc_syntax() {
     assert_eq!(display_install_path(PathBuf::from(r"\\?\UNC\server\share\视频.mp4")), PathBuf::from(r"\\server\share\视频.mp4"));
 }
 
+#[cfg(test)]
 fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query: &str, media_type: &str, cloud_scope: &Value) -> Result<Value, String> {
+    local_work_items_rated(root, offset, limit, order, query, media_type, cloud_scope, None)
+}
+
+fn local_work_items_rated(root: &Path, offset: usize, limit: usize, order: &str, query: &str, media_type: &str, cloud_scope: &Value, rating: Option<i32>) -> Result<Value, String> {
     if limit == 0 || limit > 200 { return Err("作品分页数量必须在 1 到 200 之间".to_string()); }
     if !matches!(order, "asc" | "desc") { return Err("作品排序只支持 asc 或 desc".to_string()); }
-    if !matches!(media_type, "all" | "video" | "image") { return Err("作品类型无效".into()); }
+    if !matches!(media_type, "all" | "video" | "image" | "upscaled") { return Err("作品类型无效".into()); }
+    if rating.is_some_and(|r| !(-1..=5).contains(&r)) { return Err("作品星级筛选无效".into()); }
 
     let output_dir = root.join("outputs").join("web");
     let mut metadata_by_filename = fs::read_to_string(root.join("outputs").join("works.json"))
@@ -468,6 +475,7 @@ fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query
     let query = query.trim().to_lowercase();
     let mut files = Vec::new();
     for (path,filename,modified_at) in if media_type == "image" { vec![] } else { video_index::files(&output_dir,false) } {
+        if media_type == "upscaled" && !path.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase().ends_with("-2x")) { continue; }
         let metadata=metadata_by_filename.get(&filename);
         if !cloud_scope::visible(&metadata.cloned().unwrap_or_else(||serde_json::json!({"filename":filename})),cloud_scope){continue;}
         let prompt=metadata.and_then(|v|v.get("prompt")).and_then(Value::as_str).unwrap_or("");
@@ -482,6 +490,7 @@ fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query
             .cloned()
             .unwrap_or_else(|| serde_json::json!({}));
         let mut item = metadata.as_object().cloned().unwrap_or_default();
+        item.insert("isUpscaleVariant".into(), Value::Bool(path.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase().ends_with("-2x"))));
         item.insert("id".to_string(), item.get("id").cloned().unwrap_or_else(|| Value::String(format!("file:{filename}"))));
         item.insert("filename".to_string(), Value::String(filename));
         item.insert("output".to_string(), Value::String(format!("/outputs/{}", path.file_name().unwrap().to_string_lossy())));
@@ -493,7 +502,7 @@ fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query
         item.entry("created_at".to_string()).or_insert_with(|| serde_json::json!(modified_at));
         Value::Object(item)
     }).collect::<Vec<_>>();
-    if media_type != "video" && cloud_scope["engine"]!="platform_h3" {
+    if matches!(media_type, "all" | "image") && cloud_scope["engine"]!="platform_h3" {
         items.extend(remote_tasks.into_iter().filter(|v| v["media_type"]=="image"
             && v["localPath"].as_str().is_some_and(|p|Path::new(p).is_file())
             && (query.is_empty() || ["filename","prompt","id"].iter().any(|key|v[*key].as_str().unwrap_or("").to_lowercase().contains(&query)))));
@@ -501,6 +510,12 @@ fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query
             query.is_empty() || ["filename", "prompt", "id", "job_id"].iter().any(|key| item[*key].as_str().unwrap_or("").to_lowercase().contains(&query))
         }));
     }
+    let ratings = work_ratings::snapshot(root)?;
+    for item in &mut items {
+        let value = ratings.get(item["filename"].as_str().unwrap_or("")).copied().unwrap_or(0);
+        item["rating"] = serde_json::json!(value);
+    }
+    if let Some(filter) = rating { items.retain(|item| { let value=item["rating"].as_i64().unwrap_or(0); if filter == -1 { value > 0 } else { value == filter as i64 } }); }
     items.sort_by(|left, right| {
         let timestamp = |item: &Value| item["sort_time"].as_f64().or_else(|| item["created_at"].as_f64()).unwrap_or(0.0);
         let comparison = timestamp(left).partial_cmp(&timestamp(right)).unwrap_or(std::cmp::Ordering::Equal)
@@ -513,12 +528,18 @@ fn local_work_items(root: &Path, offset: usize, limit: usize, order: &str, query
 }
 
 #[tauri::command]
-async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>, media_type: Option<String>, cloud_scope: Option<Value>) -> Result<Value, String> {
+async fn list_local_works(offset: usize, limit: usize, order: String, query: String, refresh: Option<bool>, media_type: Option<String>, cloud_scope: Option<Value>, rating: Option<i32>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if refresh.unwrap_or(false) { video_index::files(&project_root()?.join("outputs/web"),true); }
-        local_work_items(&project_root()?, offset, limit, &order, &query, media_type.as_deref().unwrap_or("video"), &cloud_scope.unwrap_or(Value::Null))
+        local_work_items_rated(&project_root()?, offset, limit, &order, &query, media_type.as_deref().unwrap_or("video"), &cloud_scope.unwrap_or(Value::Null), rating)
     })
         .await.map_err(|err| format!("读取本地作品异常结束：{err}"))?
+}
+
+#[tauri::command]
+async fn persist_work_ratings(filenames: Vec<String>, rating: u8) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || work_ratings::save(&project_root()?, &filenames, rating))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2804,6 +2825,7 @@ fn main() {
             assistant::set_assistant_enabled,
             open_work_video_path,
             list_local_works,
+            persist_work_ratings,
             delete_local_image_work,
             delete_unified_work,
             fetch_assistant_models,
@@ -2844,6 +2866,30 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_works_accepts_upscaled_and_rating_filters_before_pagination() {
+        let root = std::env::temp_dir().join(format!("minimax-local-ratings-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        std::fs::create_dir_all(root.join("outputs/web")).unwrap();
+        for name in ["a.mp4", "a-2x.mp4", "a-vosr2-2x.mp4", "b.mp4"] {
+            std::fs::write(root.join("outputs/web").join(name), b"video").unwrap();
+        }
+        work_ratings::save(&root, &["a.mp4".into(), "a-vosr2-2x.mp4".into()], 5).unwrap();
+        work_ratings::save(&root, &["b.mp4".into()], 4).unwrap();
+        let scope = serde_json::json!({"engine":"local"});
+        let variants = local_work_items_rated(&root,0,200,"desc","","upscaled",&scope,Some(5)).unwrap();
+        assert_eq!(variants["total"],1);
+        assert_eq!(variants["items"][0]["filename"],"a-vosr2-2x.mp4");
+        assert_eq!(variants["items"][0]["isUpscaleVariant"],true);
+        let first = local_work_items_rated(&root,0,1,"asc","","all",&scope,Some(5)).unwrap();
+        let next = local_work_items_rated(&root,1,1,"asc","","all",&scope,Some(5)).unwrap();
+        assert_eq!(first["total"],2);
+        assert_ne!(first["items"][0]["filename"],next["items"][0]["filename"]);
+        assert_eq!(local_work_items_rated(&root,0,200,"desc","","all",&scope,Some(0)).unwrap()["total"],1);
+        let target = root.canonicalize().unwrap();
+        assert!(target.starts_with(std::env::temp_dir().canonicalize().unwrap()));
+        std::fs::remove_dir_all(target).unwrap();
+    }
 
     #[test]
     fn runtime_mode_survives_settings_file_roundtrip_and_legacy_migration() {

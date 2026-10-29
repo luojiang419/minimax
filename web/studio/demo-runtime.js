@@ -2009,8 +2009,10 @@ function openPlayer(work = runtime.selectedWork) {
   resetMediaView(stage);
   stage.replaceChildren(media, qs(".player-stage-toggle"));
   runtime.playerMedia = media;
+  runtime.playerWork = work;
   qs(".player-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
   modal.classList.add("open");
+  worksBatch?.playerChanged(work);
   if (media instanceof HTMLVideoElement) {
     media.muted = false;
     media.addEventListener("loadedmetadata", () => {
@@ -2032,6 +2034,7 @@ function closePlayer() {
   const media = runtime.playerMedia;
   releaseMedia(media);
   runtime.playerMedia = null;
+  runtime.playerWork = null;
   qs(".player-modal").classList.remove("open");
   const stageToggle = qs(".player-stage-toggle");
   const stage = qs(".fullscreen-stage");
@@ -2438,6 +2441,9 @@ function bindWorksPagination() {
     context: () => ({base:API, type:runtime.worksType, query:runtime.worksQuery, total:runtime.worksTotal}),
     reload: () => loadWorks({force:true,background:true}),
     downloadSingle: downloadWork,
+    currentWork: () => runtime.selectedWork,
+    playerWork: () => runtime.playerWork,
+    filterChanged: () => loadWorks({offset:0,force:true}),
   });
   for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
     runtime.worksType = button.dataset.worksType;
@@ -2647,6 +2653,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   const mediaType = runtime.worksType;
   try {
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
+    for (const [name,value] of Object.entries(worksBatch.params())) params.set(name,value);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
     const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
@@ -2750,7 +2757,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
     if (!data.items?.length) {
       const empty = document.createElement("p");
       empty.className = "subtitle works-empty";
-      empty.textContent = query ? "没有匹配的作品，请调整搜索条件。" : "还没有作品，完成生成后会显示在这里。";
+      empty.textContent = query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
       fragment.append(empty);
     }
     grid.replaceChildren(fragment);

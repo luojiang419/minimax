@@ -70,7 +70,7 @@
   "studio/cloud-mode/style.css": "b92820cb125f4a64abeaa030af95e0fb73e4cf989fe1eac5b90949e2edf32a95",
   "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
   "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-  "studio/demo-runtime.js": "366e5c4e1b7fd52cf3c9558942d7df7dc22b90c95be8fa30c7e202c396dfdd36",
+  "studio/demo-runtime.js": "e17c6cf3d06baf60eb464f660706e6743ae88ff80c8aa8c424dc5bc7e2e34397",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -110,6 +110,7 @@
   "studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
   "submission-queue.js": "9a0bd8e63e8dc02268cdfe302c37fc5d8e0ff4d50f7a54649b6c5eca91cbcb71",
   "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
-  "studio/works-batch.js": "732d6575e5839980f18691af05da16024090542fd061fdaeca9ca5ed3e866c78",
-  "studio/works-batch.css": "533cad5d9c5c351e10da868ff4358194104c3f3aa0cafbc186d4e7f938744960"
+  "studio/works-batch.js": "a89a0fa1d380a9bd1b4664083e59f1e15703b7a27bda7c0b6ee72fd6477d9d46",
+  "studio/works-batch.css": "ee4bc2dbe1b268852a0e456ffaa6c9858e9ece1456dca1f05fbef4360b98658e",
+  "studio/works-ratings.js": "3c36dd896153be1e474936ef79b2a22fb0312002d31d42869bbf2ab880eac3a6"
 }

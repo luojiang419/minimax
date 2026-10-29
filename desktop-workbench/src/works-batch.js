@@ -1,5 +1,6 @@
 // 作品多选与批量操作。GPU 任务提交到服务端队列，离开页面不影响执行。
-export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
+import {bindWorkRatings} from './works-ratings.js';
+export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
   let selecting = false, visible = [], scope = '', anchor = -1, busy = false, timer, receipt;
@@ -75,7 +76,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   dialog.className = 'works-upscale-dialog';
   dialog.setAttribute('aria-labelledby', 'works-upscale-title');
   dialog.innerHTML = `<form method="dialog"><h3 id="works-upscale-title">全部超分</h3>
-    <p>处理当前搜索和分类下所有页的原视频，保留原片。任务将依次执行。</p>
+    <p>处理当前筛选结果中所有页的原视频，保留原片。任务将依次执行。</p>
     <label><input type="radio" name="upscale-mode" value="skip" checked> <span><strong>跳过已超分</strong><small>已有任一引擎超分成片的视频将跳过。</small></span></label>
     <label><input type="radio" name="upscale-mode" value="all"> <span><strong>全部超分</strong><small>用当前超分设置重新处理，成功后替换同引擎成片。</small></span></label>
     <p class="works-upscale-scope"></p><div class="works-dialog-actions"><button class="secondary" value="cancel">取消</button><button class="primary" value="confirm">开始超分</button></div></form>`;
@@ -133,6 +134,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   }
 
   function decorate(card, work) {
+    ratings.decorate(card, work);
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'work-select';
@@ -274,7 +276,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
     if (busy || receipt) { if (receipt) message('已有批量超分正在执行，请等待完成后再提交。'); return; }
     busy = true; sync();
     const ctx = context();
-    const payload = all ? {query:ctx.query, media_type:ctx.type} : {filenames:[...selected.values()].filter(original).map(key)};
+    const payload = all ? {query:ctx.query, media_type:ctx.type, ...ratings.params()} : {filenames:[...selected.values()].filter(original).map(key)};
     try {
       const data = await api('/api/upscale-batches', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...payload, mode})});
       receipt = {id:data.batch_id, base:ctx.base};
@@ -296,7 +298,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
       const videos = works.filter(isVideo);
       let total = images.length;
       if (all || videos.length) {
-        const payload = all ? {query:ctx.query, media_type:'upscaled'} : {filenames:videos.map(key)};
+        const payload = all ? {query:ctx.query, media_type:'upscaled', ...ratings.params()} : {filenames:videos.map(key)};
         const data = await api('/api/works/download-batches', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
         const link = document.createElement('a'); link.href = `${ctx.base}${data.url}`; link.download = all ? '超分视频.zip' : '所选视频.zip';
         document.body.append(link); link.click(); link.remove();
@@ -313,20 +315,32 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   $('.works-upscale-selected').onclick = () => start(false);
   $('.works-upscale-all').onclick = () => {
     $('.works-upscale-scope').textContent = context().query ? `搜索范围：${context().query}` : '范围：全部原视频（所有页）';
+    if (ratings.scopeLabel()) $('.works-upscale-scope').textContent += ` · 星级：${ratings.scopeLabel()}`;
     dialog.returnValue = ''; dialog.showModal();
   };
   dialog.addEventListener('close', () => { if (dialog.returnValue === 'confirm') start(true, dialog.querySelector('input:checked').value); });
   $('.works-download-selected').onclick = () => download(false);
   $('.works-download-all').onclick = () => download(true);
+  const ratings = bindWorkRatings({root, api, currentWork, playerWork, reload, filterChanged,
+    selectedWorks: () => [...selected.values()],
+    rated: (names, rating) => {
+      const filter = ratings.params().rating;
+      if (filter !== undefined && !(filter === -1 ? rating > 0 : rating === filter)) names.forEach(name => selected.delete(name));
+      sync();
+    },
+  });
   return {
     choose, decorate,
+    params: ratings.params,
+    playerChanged: ratings.playerChanged,
     update(items) {
       finishRange();
       const ctx = context();
-      const nextScope = JSON.stringify([ctx.base, ctx.type, ctx.query]);
+      const nextScope = JSON.stringify([ctx.base, ctx.type, ctx.query, ratings.scope()]);
       if (scope !== nextScope) { selected.clear(); anchor = -1; scope = nextScope; }
       if (visible.map(key).join('\n') !== items.map(key).join('\n')) anchor = -1;
       visible = items;
+      ratings.update(items);
       for (const work of items) if (selected.has(key(work))) selected.set(key(work), work);
       sync();
       if (!receipt) {

@@ -492,7 +492,7 @@ def videos(offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
 
 
 @app.get("/api/works/page")
-def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False, media_type: str = "video") -> dict:
+def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False, media_type: str = "video", rating: int | None = None) -> dict:
     try:
         if media_type not in {"all", "video", "image", "upscaled"}:
             raise ValueError("作品类型只支持 all、video、image 或 upscaled")
@@ -505,7 +505,8 @@ def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = 
             image_items = [item for item in image_studio.work_items() if principal.role != 'api' or item.get('key_id') == principal.id]
         return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
                                image_items=image_items,
-                               include_videos=media_type != "image", upscaled_only=media_type == "upscaled")
+                               include_videos=media_type != "image", upscaled_only=media_type == "upscaled",
+                               ratings=work_ratings.snapshot(), rating=rating)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1373,12 +1374,15 @@ from .clone_center import install_routes as install_clone_routes
 from .image_studio import install_routes as install_image_routes
 from .browser_workbench import install_routes as install_browser_routes
 from .works_batch import install_routes as install_works_batch
+from .work_ratings import WorkRatings, install_routes as install_rating_routes
+work_ratings = WorkRatings(ROOT_DIR / "config/work-ratings.sqlite3")
 image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
 from .managed_service import install_routes as install_managed_service
 install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
-install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status)
+install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status, work_ratings=work_ratings)
+install_rating_routes(app, work_ratings, WEB_OUTPUT_DIR, image_studio)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
 
 if __name__ == "__main__":

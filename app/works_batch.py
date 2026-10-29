@@ -12,13 +12,18 @@ from starlette.background import BackgroundTask
 from .library import VIDEO_SUFFIXES, is_upscaled_video
 
 
-def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status):
+def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *, work_ratings=None):
     router = APIRouter()
     batches = {}
     downloads = {}
     lock = Lock()
 
     def snapshot(payload):
+        from .work_ratings import validate_rating_filter
+        try:
+            rating = validate_rating_filter(payload.get("rating"))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         query = payload.get("query", "")
         kind = payload.get("media_type", "video")
         if not isinstance(query, str) or kind not in {"all", "video", "image", "upscaled"}:
@@ -26,9 +31,11 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status):
         if kind == "image":
             return []
         items, offset = [], 0
+        ratings = work_ratings.snapshot() if work_ratings is not None else None
         while True:
             page = jobs.page_works(offset=offset, limit=200, query=query.strip()[:200],
-                                   upscaled_only=kind == "upscaled")
+                                   upscaled_only=kind == "upscaled", rating=rating,
+                                   ratings=ratings)
             items.extend(page["items"])
             offset += len(page["items"])
             if offset >= page["total"] or not page["items"]:

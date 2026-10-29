@@ -107,10 +107,10 @@ class WorkLibrary:
         with self._lock:
             return self._read()
 
-    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "", extra_items: list[dict] | None = None, include_videos: bool = True, upscaled_only: bool = False) -> dict:
+    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "", extra_items: list[dict] | None = None, include_videos: bool = True, upscaled_only: bool = False, ratings: dict[str, int] | None = None, rating: int | None = None) -> dict:
         with self._lock:
             works = self._read()
-        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query, extra_items=extra_items, include_videos=include_videos, upscaled_only=upscaled_only)
+        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query, extra_items=extra_items, include_videos=include_videos, upscaled_only=upscaled_only, ratings=ratings, rating=rating)
 
     def count_videos(self) -> int:
         return count_video_files(WEB_OUTPUT_DIR)
@@ -174,7 +174,17 @@ def paginate_video_files(
     extra_items: list[dict] | None = None,
     include_videos: bool = True,
     upscaled_only: bool = False,
+    ratings: dict[str, int] | None = None,
+    rating: int | None = None,
 ) -> dict:
+    from .work_ratings import validate_rating_filter
+    validate_rating_filter(rating)
+    ratings = ratings or {}
+
+    def matches_rating(name):
+        value = ratings.get(name, 0)
+        return rating is None or (value > 0 if rating == -1 else value == rating)
+
     if offset < 0:
         raise ValueError("视频分页偏移不能小于 0")
     if limit < 1 or limit > 200:
@@ -198,6 +208,8 @@ def paginate_video_files(
             except OSError:
                 continue
     for path, modified_at in indexed:
+        if not matches_rating(path.name):
+            continue
         if path.stem.endswith(".partial") or (upscaled_only and not is_upscaled_video(path.name)):
             continue
         if (allowed_outputs is not None
@@ -209,6 +221,8 @@ def paginate_video_files(
     candidates = [(modified_at, path.name.casefold(), path) for path, modified_at in files]
     needle = query.casefold()
     for item in extra_items or []:
+        if not matches_rating(item["filename"]):
+            continue
         if needle and not any(needle in str(item.get(key, "")).casefold() for key in ("filename", "prompt", "id", "job_id")):
             continue
         candidates.append((item["created_at"], item["filename"].casefold(), item))
@@ -218,7 +232,7 @@ def paginate_video_files(
     items = []
     for modified_at, _, path in page:
         if isinstance(path, dict):
-            items.append(path)
+            items.append({**path, "rating": ratings.get(path["filename"], 0)})
             continue
         metadata = metadata_by_filename.get(path.name, {})
         completed_at = metadata.get("completed_at")
@@ -235,6 +249,7 @@ def paginate_video_files(
                 "media_type": "video",
                 "isUpscaleVariant": is_upscaled_video(path.name),
                 "has_upscaled": path.stem in upscaled_sources,
+                "rating": ratings.get(path.name, 0),
             }
         )
         items.append(item)

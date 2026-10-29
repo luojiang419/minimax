@@ -55,6 +55,7 @@ def test_single_batch_numpad_persistence_and_star_filters(studio):
     first.click()
     page.keyboard.press('3')
     expect(first.locator('.work-rating-badge')).to_have_attribute('data-rating','3')
+    expect(page.locator('.inspector-rating')).to_have_attribute('aria-label','3 星')
     page.wait_for_function('document.querySelector(".works-rating-notice").textContent.includes("3 星")')
     assert state['ratings'][video_name] == 3
     page.locator('[data-works-type="image"]').click()

@@ -83,7 +83,7 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     assert page.locator('.work-card button', has_text='2× 超分').count() == 0
     assert page.locator('.work-card video').count() == 0
     page.locator('.work-card').first.click()
-    expect(page.locator('[data-work-detail="spec"]')).to_have_text('512x768 · 图片')
+    expect(page.locator('[data-work-detail="spec"]')).to_have_text('512 × 768')
     page.locator('.work-card .work-image').first.dblclick()
     expect(page.locator('.player-modal')).to_have_class('modal-layer player-modal open')
     assert page.locator('.fullscreen-stage img').count() == 1

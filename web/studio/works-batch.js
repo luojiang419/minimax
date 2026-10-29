@@ -1,5 +1,6 @@
 // 作品多选与批量操作。GPU 任务提交到服务端队列，离开页面不影响执行。
 import {bindWorkRatings} from './works-ratings.js';
+import {bindWorkInspector} from './works-inspector.js';
 export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
@@ -329,6 +330,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
       sync();
     },
   });
+  bindWorkInspector({root, currentWork, changed:ratings.refresh});
   return {
     choose, decorate,
     params: ratings.params,

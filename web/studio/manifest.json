@@ -110,7 +110,8 @@
   "studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
   "submission-queue.js": "9a0bd8e63e8dc02268cdfe302c37fc5d8e0ff4d50f7a54649b6c5eca91cbcb71",
   "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
-  "studio/works-batch.js": "a89a0fa1d380a9bd1b4664083e59f1e15703b7a27bda7c0b6ee72fd6477d9d46",
-  "studio/works-batch.css": "ee4bc2dbe1b268852a0e456ffaa6c9858e9ece1456dca1f05fbef4360b98658e",
-  "studio/works-ratings.js": "3c36dd896153be1e474936ef79b2a22fb0312002d31d42869bbf2ab880eac3a6"
+  "studio/works-batch.js": "81bd22e65d4aba09145ba540b6d3140d4b1f9844d431dae83ffcf6c42acccb55",
+  "studio/works-batch.css": "a0fa88e5188c81f9c44ca29eaa0092e5c19129501617e43081df8b6b39284f5e",
+  "studio/works-ratings.js": "59af470bb5f4a81c9f316b8a464ff03232df309d21a177af9674c87d8a1bb15b",
+  "studio/works-inspector.js": "f9dbb43faf2240f5e92002a5b30fa51ee11edbd6d5b3bbabc117e22af16ec667"
 }

@@ -50,6 +50,13 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
     }
     const work = playerWork();
     if (work && $('.player-modal')?.classList.contains('open')) badge($('.fullscreen-stage'), filename(work), true);
+    const inspector = $('.inspector-rating'), selected = currentWork();
+    if (inspector) {
+      const value = selected ? values.get(filename(selected)) || 0 : 0;
+      inspector.hidden = !value;
+      inspector.textContent = '★'.repeat(value) + '☆'.repeat(5 - value);
+      inspector.setAttribute('aria-label', `${value} 星`);
+    }
   }
 
   function seed(work) {
@@ -111,6 +118,7 @@ export function bindWorkRatings({root, api, selectedWorks, currentWork, playerWo
   }, true);
 
   return {
+    refresh: paint,
     params: () => filter.value === '' ? {} : {rating:Number(filter.value)},
     scope: () => filter.value,
     scopeLabel: () => filter.value === '' ? '' : filter.selectedOptions[0].textContent,

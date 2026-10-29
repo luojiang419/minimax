@@ -230,7 +230,7 @@ def test_inspector_stays_fixed_and_scrolls_internally_on_short_screens(studio):
     # 较矮窗口和工具栏变高时，面板仍在工具栏下方，操作区可内部滚动到达。
     page.set_viewport_size({'width': 1280, 'height': 560})
     page.locator('.works-multiselect').click()
-    page.wait_for_function('()=>{const e=document.querySelector(".inspector"),p=document.querySelector("[data-page=works]");return e.scrollHeight>e.clientHeight&&e.getBoundingClientRect().bottom<=p.getBoundingClientRect().bottom+1;}')
+    page.wait_for_function('()=>{const e=document.querySelector(".inspector"),p=document.querySelector("[data-page=works]"),t=document.querySelector(".works-toolbar");return e.scrollHeight>e.clientHeight&&e.getBoundingClientRect().bottom<=p.getBoundingClientRect().bottom+1&&e.getBoundingClientRect().top>=t.getBoundingClientRect().bottom-1;}')
     assert panel.bounding_box()['y'] >= page.locator('.works-toolbar').bounding_box()['y'] + page.locator('.works-toolbar').bounding_box()['height'] - 1
     scroll = page.locator('[data-page="works"]').evaluate('(e)=>e.scrollTop')
     panel.evaluate('(e)=>e.scrollTop=e.scrollHeight')

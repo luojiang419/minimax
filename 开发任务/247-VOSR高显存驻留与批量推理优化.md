@@ -2,10 +2,10 @@
 
 # VOSR高显存驻留与批量推理优化
 
-状态：已完成新节点双引擎GPU验证与优化上线。VOSR模型常驻/GPU管线、Real同形状批量/GPU量化及共享GPU锁交接均已生效；主目录源码同步完成。
-下一步：用户可在当前网页继续使用两种超分；没有待恢复的验证进程。完整15秒视频优化后耗时未重新计时，不恢复已取消的solo任务。
-TODO：全部验收项完成；未重建桌面EXE或发布升级包。
-最近验证：47项定向回归及改动文件Ruff通过；新节点同源12帧，Real旧39.586秒→正常入口11.239秒，VOSR旧61.810秒→正常HTTP入口39.190秒；两者CUDA峰值100%，尺寸/12帧/24fps/音轨/完整解码及画质门槛通过。
+状态：已完成双引擎GPU优化上线、短片及最新H3-150全长实际生成验证。H3-150两种212帧完整成品均保留于服务器并下载本机，媒体/音轨/视觉/公网下载验收通过。
+下一步：用户可直接查看H3-150的Real和VOSR两份完整成片；无待运行任务，无需重复生成或恢复已取消的solo。
+TODO：全部完成；本轮未修改生产源码、默认引擎或重启服务，也未重建EXE/发布升级包。
+最近验证：同一H3-150（1344×768、212帧/24fps、8.833333秒），Real全片120.810秒、GPU采样均值69.35%；VOSR全片552.599秒、均值92.22%；峰值均100%、无并发污染/监控错误/OOM回退。两成片2688×1536、212帧、音轨/全片解码/同帧视觉/公网206通过。47项源码回归沿用前一轮，本轮只做完整生成验证。
 Branch：perf/vosr-gpu-residency；隔离工作树D:/data/codex/work/node-upscale245/minimax；候选f74da27，最终提交见本文件所在提交。主目录9项源码/测试同步，未推送。
 阻塞：无。使用用户指定DOC/ssh - 副本.txt仅解析连接字段；节点hostname/GPU UUID均与新公网一致。未重建桌面EXE或发布升级包。
 
@@ -111,3 +111,23 @@ python -X utf8 G:/app/minimax/outputs/vosr247/handoff_scripts/inspect-resume247.
 - 测试文件source/Real/VOSR已移动归档至远端`outputs/runtime/vosr247/normal-entry`，本机保留完整媒体与验证脚本；输出作品目录无gpu-validation247测试文件。未覆盖任何用户视频。
 - 收尾现场：无本次worker或验证脚本残留；Comfy执行与等待队列均空；GPU0%/396MiB；API8004、Comfy1711运行。公网/api/status返回200、ready=true，用户默认engine=vosr2保持。
 - 新增避坑条目记录搬运瓶颈、批量数值偏差、短样本计时和峰值/均值区别。未新增模型、Python运行库或发布依赖包；未改正式版本、EXE及更新通道。
+
+## 追加：最新H3-150完整实测
+
+用户要求使用最新生成的视频进行实际验证。固定最新clone任务e191c1e5907845e3859544899643fea8的final/original_video，即本地H3-150-LWai-20261029-093610.mp4；H3-149是同任务未裁剪的raw_h3_video，不作为本次原片。H3-150为1344×768、212帧/24fps、8.833333秒，原音轨8.8秒。源SHA及独立输出路径见outputs/vosr247/latest-h3-150-20261029/selection.json。开始时两种目标文件均不存在，禁止复用旧成品计时，也不随等待期间新任务改变原片。不会重生成H3，不恢复此前已取消solo全片。
+
+全长后台已启动：父进程23528，脚本/root/minimax-node/outputs/runtime/vosr247/run-full-h3-150-20261029.py；状态/各引擎结果/GPU采样保存在同层latest-h3-150-20261029目录。恢复只读status.json、realesrgan-result.json、vosr2-result.json和result.json；本地poll.py可安全读取并取回结果。不得重新启动同一路径或删除现场。最后观察Real171/212帧、97.037秒、并发污染/监控错误均0；此为中途数据。
+
+Real全片已完成：120.810111621秒，稳态0.520021147秒/帧，212帧、2688×1536、CUDA批量16、无OOM回退、decode_ok=true。成品已下载到outputs/vosr247/latest-h3-150-20261029/realesrgan-2x.mp4并核对远端SHA。VOSR最后32/212帧、100.838秒；监测GPU99%/6091MiB/413.42W，并发/监控错误0。此VOSR中途数据不作为完整耗时。
+
+## H3-150完整实测最终交付
+
+- 两引擎完整推理及成片验证完成，无缓存复用；Real120.810111621秒（2分0.81秒）、稳态0.520021147秒/帧；VOSR552.599396401秒（9分12.60秒）、稳态2.495549582秒/帧。总时间包含各自入口的导入、模型检查/加载、GPU锁/缓存交接、推理和编码，不含后续独立媒体验收；没有重生成H3，也不宣称这是另一份15秒视频的耗时。
+- Real GPU批量16/GPU量化，峰值分配894907392字节；VOSR为resident/keep_models_loaded=true、DiT/VAE批量1/1、gpu_pipeline=true，峰值分配4546620416字节。两者均无OOM回退。
+- GPU采样按各引擎started_at/finished_at窗口筛选：Real55个样本、均值69.35%、中位75%、峰值100%、峰值功耗310.95W；VOSR256个样本、均值92.22%、中位99%、峰值100%、峰值432.27W。采样包括加载和编码；非逐内核累计测量。Real阶段整卡显存峰值包含交接前Comfy缓存，不可称为Real模型峰值。
+- 监测并发污染0、监控错误0。完整记录在本机outputs/vosr247/latest-h3-150-20261029及远端outputs/runtime/vosr247/latest-h3-150-20261029；status/result、各引擎result、GPU采样、selection、launch、脚本均保留。
+- 原片SHA仍为f6acc69f8562aa17e26d8a7bce4b7c91d889596507abcdff21487e70df844d44。Real成品SHA b7a52314f979acca24b6bd1e42a369b74ec286328c23def805e9e767f9375d55，20137345字节；VOSR成品SHA e24c0c64060cf14833e7b859c412a3ac67f85c5b13408a924d50a659114081cc，18713548字节。本机下载后均与远端SHA一致。
+- 三路均212帧/24fps，视频8.833333秒；两超分2688×1536，原片1344×768。全片视频/音频解码通过，音轨长度保持在原片8.8秒±1帧。VOSR的AAC转ADTS后SHA与原片完全一致；Real按既有管线重编码AAC，不声称音轨码流完全一致。
+- 人工复核0/2/4/6/8.5秒全画面对照及2秒同源ROI，人物动作/场景切换对齐，无新增黑帧、裁边或时序错位。原片已有左右黑边保留；Real更强调轮廓，VOSR更平滑，未将模型结果说成逐像素保持原片。截图full-contact-sheet.jpg与detail-contact-sheet.jpg随证据保存。
+- 本机完整媒体original.mp4、realesrgan-2x.mp4、vosr2-2x.mp4均保留。服务器成品分别为原文件stem加-2x.mp4和-vosr2-2x.mp4，公开Range请求均206、video/mp4且ftyp正确，可直接播放/下载。
+- 收尾无本次worker/验证父进程残留，Comfy执行/等待队列为空，GPU0%/646MiB。原片和用户其他任务/配置保持；没有再次部署代码或重启服务。

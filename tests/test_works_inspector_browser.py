@@ -67,3 +67,46 @@ def test_long_filename_id_copy_and_existing_preview_actions(studio):
     OUT.mkdir(parents=True,exist_ok=True)
     panel.screenshot(path=str(OUT/'long-video-details.png'))
     assert not errors,errors
+
+
+def test_prompt_copy_preserves_full_text_stays_visible_and_reports_failures(studio):
+    page,_,works,_,errors = install(studio)
+    value = '\n中文提示词 <Subject 1> & "细节"\n' + ('完整内容与换行。\n' * 100) + '末尾内容\n'
+    works[-1]['prompt'] = value
+    page.locator('.refresh-works').click()
+    page.wait_for_function('!document.querySelector(".works-grid").getAttribute("aria-busy").includes("true")')
+    page.locator('.work-card').first.click()
+    page.locator('[data-inspector-action="prompt"]').click()
+    button = page.locator('.prompt-copy-button')
+    expect(button).to_have_text('复制提示词')
+    expect(button).to_be_enabled()
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__copiedPrompt=value}}})")
+    before = button.bounding_box()
+    assert page.locator('.prompt-dialog > p').evaluate('(e)=>e.scrollHeight>e.clientHeight')
+    page.locator('.prompt-dialog > p').evaluate('(e)=>e.scrollTop=e.scrollHeight')
+    assert abs(button.bounding_box()['y'] - before['y']) < 1
+    button.click()
+    expect(button).to_have_text('已复制')
+    assert page.evaluate('window.__copiedPrompt') == value
+    expect(page.locator('.prompt-modal')).to_have_class('modal-layer prompt-modal open')
+    page.locator('[aria-label="关闭提示词"]').click()
+    page.locator('[data-inspector-action="prompt"]').click()
+    expect(button).to_have_text('复制提示词')
+    page.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture permission denied')}}")
+    button.click()
+    expect(button).to_have_text('复制失败')
+    expect(button).to_be_enabled()
+    page.locator('[aria-label="关闭提示词"]').click()
+    page.locator('[data-inspector-action="prompt"]').click()
+    page.evaluate("()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});document.execCommand=command=>{window.__fallbackPrompt=document.body.lastElementChild.value;return command==='copy'}}")
+    button.click()
+    expect(button).to_have_text('已复制')
+    assert page.evaluate('window.__fallbackPrompt') == value
+    assert page.locator('body > textarea').count() == 0
+    page.locator('[aria-label="关闭提示词"]').click()
+    works[-1]['prompt'] = ''
+    page.locator('.refresh-works').click()
+    page.wait_for_function('!document.querySelector(".works-grid").getAttribute("aria-busy").includes("true")')
+    page.locator('[data-inspector-action="prompt"]').click()
+    expect(button).to_be_disabled()
+    assert not errors,errors

@@ -110,6 +110,15 @@
 #minimax-plan .works-inspector .inspector-danger button { width: 100%; min-height: 32px; border-color: transparent; color: var(--mm-red); background: transparent; }
 #minimax-plan .works-inspector .inspector-danger button:not(:disabled):hover { background: color-mix(in srgb,var(--mm-red) 8%,transparent); }
 #minimax-plan .works-inspector button:focus-visible { outline: 2px solid var(--inspector-accent); outline-offset: 2px; }
+#minimax-plan .prompt-modal .prompt-dialog { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+#minimax-plan .prompt-dialog-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #ffffff14; }
+#minimax-plan .prompt-modal .prompt-dialog-header h2 { margin: 0; line-height: 24px; }
+#minimax-plan .prompt-modal .prompt-dialog > p { min-height: 0; padding: 20px 24px; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; user-select: text; }
+#minimax-plan .prompt-dialog-header .prompt-copy-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 11px; border: 1px solid #ffffff24; border-radius: 7px; color: #f0eee9; background: #292c2a; font-size: 12px; white-space: nowrap; transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
+#minimax-plan .prompt-dialog-header .prompt-copy-button:not(:disabled):hover { border-color: #79c99e; background: #323a35; }
+#minimax-plan .prompt-copy-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#minimax-plan .prompt-copy-button:focus-visible { outline: 2px solid #79c99e; outline-offset: 2px; }
+@media (max-width: 700px) { #minimax-plan .prompt-dialog-header { gap: 10px; padding: 14px 16px; } #minimax-plan .prompt-modal .prompt-dialog > p { padding: 16px; } }
 #minimax-plan .works-selection-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; margin: 10px 0; border: 1px solid var(--mm-border, #343434); border-radius: 10px; background: var(--mm-raised, #222); }
 #minimax-plan .works-selection-bar[hidden], #minimax-plan .works-batch-controls[hidden] { display: none; }
 #minimax-plan .works-selection-bar { opacity: 1; translate: 0 0; transition: opacity var(--motion-normal) var(--motion-ease), translate var(--motion-normal) var(--motion-ease), display var(--motion-normal) allow-discrete; }

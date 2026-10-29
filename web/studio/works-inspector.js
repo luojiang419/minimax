@@ -94,5 +94,52 @@ export function bindWorkInspector({root, currentWork, changed}) {
       event.preventDefault(); event.stopImmediatePropagation(); preview.click();
     }
   }, true);
+  const prompt = root.querySelector('.prompt-dialog');
+  const promptText = prompt.querySelector('p');
+  const promptModal = prompt.closest('.prompt-modal');
+  const promptHeader = document.createElement('div');
+  promptHeader.className = 'prompt-dialog-header';
+  const promptTitle = prompt.querySelector('h2');
+  promptTitle.before(promptHeader);
+  const copyPrompt = document.createElement('button');
+  copyPrompt.type = 'button'; copyPrompt.className = 'secondary prompt-copy-button';
+  copyPrompt.innerHTML = icon + '<span aria-live="polite">复制提示词</span>';
+  promptHeader.append(promptTitle, copyPrompt);
+  const copyLabel = copyPrompt.querySelector('span');
+  let copyVersion = 0, copyTimer;
+  function resetPromptCopy() {
+    copyVersion++;
+    clearTimeout(copyTimer);
+    const value = promptText.textContent || '';
+    copyPrompt.disabled = !value.trim() || (['请选择作品后查看提示词。','此作品没有可用提示词。'].includes(value) && currentWork()?.prompt !== value);
+    copyLabel.textContent = '复制提示词'; copyPrompt.title = '复制完整提示词';
+  }
+  copyPrompt.addEventListener('click', async () => {
+    const value = promptText.textContent || '';
+    const version = ++copyVersion;
+    copyPrompt.disabled = true; copyLabel.textContent = '复制中…';
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else {
+        const input = document.createElement('textarea');
+        input.value = value; input.style.cssText = 'position:fixed;left:-9999px';
+        document.body.append(input); input.select();
+        try { if (!document.execCommand('copy')) throw new Error('浏览器未允许复制'); }
+        finally { input.remove(); copyPrompt.focus(); }
+      }
+      if (version === copyVersion) { copyLabel.textContent = '已复制'; copyPrompt.title = '完整提示词已复制'; }
+    } catch (error) {
+      if (version === copyVersion) { copyLabel.textContent = '复制失败'; copyPrompt.title = `${error.message || error}，请重试`; }
+    } finally {
+      if (version === copyVersion) {
+        copyPrompt.disabled = false;
+        copyTimer = setTimeout(resetPromptCopy, 2000);
+      }
+    }
+  });
+  const promptObserver = new MutationObserver(resetPromptCopy);
+  promptObserver.observe(promptText, {childList:true,subtree:true,characterData:true});
+  promptObserver.observe(promptModal, {attributes:true,attributeFilter:['class']});
+  resetPromptCopy();
   render();
 }

@@ -37,7 +37,7 @@
   "image-studio/submission-queue.js": "9a0bd8e63e8dc02268cdfe302c37fc5d8e0ff4d50f7a54649b6c5eca91cbcb71",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
-  "index.html": "069d323a685e339ae43877508ca158f4e8287375d28069c3381187cf4e43adb6",
+  "index.html": "1468cf27e10fdbf5cc0ce852259e7cdee4b0ca16605b3b66fde979345edac07a",
   "interval-editor.css": "7e767f72100f254f36bd3db77709ec4f49d0a95e5206bc5a5aadc465ba43e927",
   "interval-editor.js": "f2eaefa7dbdf8f64d73b9a11392cf2896f120acbbf87b7a9391fe6f31129cd78",
   "interval-plan.js": "fe7319ff6c02b397033b3ffcd6b60231da2c8157798d6d4910f71fc3707af0c6",
@@ -110,6 +110,6 @@
   "studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
   "submission-queue.js": "9a0bd8e63e8dc02268cdfe302c37fc5d8e0ff4d50f7a54649b6c5eca91cbcb71",
   "task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
-  "studio/works-batch.js": "cb872c8313349a8b496ba11161849c735df42ccaa4a814132b502758f7860b93",
+  "studio/works-batch.js": "de789a8fbcb91b0f2277dd0aba682c2855bbcaec80ecf0a824d1439dc8fb20d3",
   "studio/works-batch.css": "180c77c61994b2e3ca652354709b29586615627c7dc948406d0f2ef968464488"
 }

@@ -20,9 +20,8 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   const selectionBar = document.createElement('div');
   selectionBar.className = 'works-selection-bar';
   selectionBar.hidden = true;
-  selectionBar.innerHTML = `<span class="works-selection-count" role="status" aria-live="polite"></span>
-    <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择，Esc 清空并退出。</small>`;
-  $('.works-hint').after(selectionBar);
+  selectionBar.innerHTML = '<span class="works-selection-count" role="status" aria-live="polite"></span>';
+  $('.works-toolbar .page-head').after(selectionBar);
   const progress = document.createElement('p');
   progress.className = 'subtitle works-batch-progress';
   progress.setAttribute('role', 'status');

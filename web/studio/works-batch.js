@@ -12,15 +12,15 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   controls.innerHTML = `<button type="button" class="secondary works-multiselect" aria-pressed="false">多选</button>
     <button type="button" class="secondary works-upscale-selected" disabled>批量超分</button>
     <button type="button" class="secondary works-upscale-all">全部超分</button>
-    <button type="button" class="secondary works-download-selected" hidden disabled>下载所选</button>
+    <span class="works-selection-actions" hidden><button type="button" class="secondary works-download-selected" disabled>下载所选</button>
+    <button type="button" class="secondary works-select-page">选择本页</button>
+    <button type="button" class="secondary works-selection-clear">清空选择</button></span>
     <button type="button" class="secondary works-download-all" hidden>全部下载</button>`;
   toolbar.append(controls);
   const selectionBar = document.createElement('div');
   selectionBar.className = 'works-selection-bar';
   selectionBar.hidden = true;
   selectionBar.innerHTML = `<span class="works-selection-count" role="status" aria-live="polite"></span>
-    <button type="button" class="secondary works-select-page">选择本页</button>
-    <button type="button" class="secondary works-selection-clear">清空选择</button>
     <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择，Esc 清空。</small>`;
   $('.works-hint').after(selectionBar);
   const progress = document.createElement('p');
@@ -56,7 +56,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
     $('.works-upscale-selected').disabled = busy || Boolean(receipt) || ![...selected.values()].some(original);
     $('.works-upscale-selected').textContent = selected.size ? `批量超分（${[...selected.values()].filter(original).length}）` : '批量超分';
     $('.works-upscale-all').disabled = busy || Boolean(receipt) || ['image', 'upscaled'].includes(ctx.type);
-    $('.works-download-selected').hidden = !selecting;
+    $('.works-selection-actions').hidden = !selecting;
     $('.works-download-selected').disabled = busy || !selected.size;
     $('.works-download-all').hidden = ctx.type !== 'upscaled';
     $('.works-download-all').disabled = busy || !ctx.total;

@@ -21,7 +21,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
   selectionBar.className = 'works-selection-bar';
   selectionBar.hidden = true;
   selectionBar.innerHTML = `<span class="works-selection-count" role="status" aria-live="polite"></span>
-    <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择，Esc 清空。</small>`;
+    <small>点选起点，按住 Shift 滑到终点，自动加选或减选整个区间；翻页保留选择，Esc 清空并退出。</small>`;
   $('.works-hint').after(selectionBar);
   const progress = document.createElement('p');
   progress.className = 'subtitle works-batch-progress';
@@ -180,7 +180,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle}) {
     if (event.key === 'Escape' && page.classList.contains('active') && !root.querySelector('dialog[open],.modal-layer.open') && (selecting || range || selected.size)) {
       event.preventDefault();
       finishRange(true);
-      selected.clear(); anchor = -1; rangeCancelled = true;
+      selected.clear(); anchor = -1; rangeCancelled = true; selecting = false;
       sync();
     }
   }, true);

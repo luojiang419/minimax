@@ -1,0 +1,34 @@
+#minimax-plan .works-batch-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#minimax-plan .works-selection-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; margin: 10px 0; border: 1px solid var(--mm-border, #343434); border-radius: 10px; background: var(--mm-raised, #222); }
+#minimax-plan .works-selection-bar[hidden], #minimax-plan .works-batch-controls[hidden] { display: none; }
+#minimax-plan .works-selection-bar { opacity: 1; translate: 0 0; transition: opacity var(--motion-normal) var(--motion-ease), translate var(--motion-normal) var(--motion-ease), display var(--motion-normal) allow-discrete; }
+#minimax-plan .works-selection-bar[hidden] { opacity: 0; translate: 0 -6px; }
+#minimax-plan .works-multiselect[aria-pressed="true"] { border-color: var(--mm-green, #99cda9); color: var(--mm-green, #99cda9); }
+#minimax-plan .works-selection-modes { display: flex; gap: 4px; }
+#minimax-plan [data-selection-mode][aria-pressed="true"] { border-color: var(--mm-green, #99cda9); color: var(--mm-green, #99cda9); }
+#minimax-plan [data-selection-mode="remove"][aria-pressed="true"] { border-color: #ed9d93; color: #ed9d93; }
+#minimax-plan .works-marquee { position: fixed; z-index: 9000; pointer-events: none; box-sizing: border-box; border: 1px solid #83d4a1; background: #83d4a124; border-radius: 5px; box-shadow: 0 0 0 1px #0002; opacity: 1; transition: opacity var(--motion-fast) var(--motion-ease), display var(--motion-fast) allow-discrete; }
+#minimax-plan .works-marquee[hidden] { display: none; opacity: 0; }
+#minimax-plan .works-marquee[data-mode="remove"] { border-color: #ed9d93; background: #ed9d9324; }
+#minimax-plan .works-marquee span { position: absolute; top: 5px; left: 5px; padding: 3px 7px; border-radius: 4px; font-size: 11px; line-height: 18px; color: #e4ffed; background: #1d4635; white-space: nowrap; }
+#minimax-plan .works-marquee[data-mode="remove"] span { color: #ffe8e5; background: #6a302e; }
+@starting-style { #minimax-plan .works-marquee:not([hidden]) { opacity: 0; } }
+@starting-style { #minimax-plan .works-selection-bar:not([hidden]) { opacity: 0; translate: 0 -6px; } }
+#minimax-plan .works-selection-bar small { color: var(--mm-muted, #aaa); }
+#minimax-plan .work-card { position: relative; transition: border-color var(--motion-fast, 160ms) var(--motion-ease, cubic-bezier(.22,1,.36,1)), box-shadow var(--motion-normal, 240ms) var(--motion-ease, cubic-bezier(.22,1,.36,1)); }
+#minimax-plan .work-card.batch-selected { border-color: var(--mm-green, #99cda9); box-shadow: inset 0 0 0 2px var(--mm-green, #99cda9); }
+#minimax-plan .is-multiselect .work-card { user-select: none; }
+#minimax-plan .work-select { position: absolute; z-index: 3; top: 10px; left: 10px; width: 22px; height: 22px; cursor: pointer; accent-color: var(--mm-green, #99cda9); }
+#minimax-plan .work-upscale-badge { position: absolute; bottom: 8px; left: 8px; padding: 4px 7px; border-radius: 6px; color: #daf7e3; background: #163e2ee8; font-size: 11px; pointer-events: none; }
+#minimax-plan .work-image { position: relative; }
+#minimax-plan .works-batch-progress { overflow-wrap: anywhere; }
+#minimax-plan .works-upscale-dialog { width: min(480px, calc(100vw - 32px)); padding: 24px; color: var(--mm-text, #eee); background: var(--mm-surface, #1b1b1b); border: 1px solid var(--mm-border, #444); border-radius: 16px; }
+#minimax-plan .works-upscale-dialog::backdrop { background: #0009; }
+#minimax-plan .works-upscale-dialog h3 { margin: 0 0 14px; }
+#minimax-plan .works-upscale-dialog p { color: var(--mm-muted, #aaa); line-height: 1.7; }
+#minimax-plan .works-upscale-dialog label { display: flex; gap: 10px; padding: 14px 10px; margin: 10px 0; border: 1px solid var(--mm-border, #444); border-radius: 10px; cursor: pointer; transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
+#minimax-plan .works-upscale-dialog label:has(input:checked) { border-color: var(--mm-green, #99cda9); background: #73b68a12; }
+#minimax-plan .works-upscale-dialog small { display: block; color: var(--mm-muted, #aaa); margin-top: 6px; line-height: 1.5; }
+#minimax-plan .works-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+@media (prefers-reduced-motion: reduce) { #minimax-plan .work-card, #minimax-plan .works-upscale-dialog label { transition: none; } }
+#minimax-plan.reduce-motion .work-card, #minimax-plan.reduce-motion .works-upscale-dialog label { transition: none; }

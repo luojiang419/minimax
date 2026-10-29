@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -13,6 +14,12 @@ from .directory_watch import DirectoryWatch
 from .media_access import media_source_lock
 
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
+
+
+def is_upscaled_video(filename: str) -> bool:
+    return Path(filename).stem.casefold().endswith("-2x")
+
+
 _VIDEO_INDEX_LOCK = Lock()
 _VIDEO_INDEX: dict[str, tuple[tuple, float, tuple[tuple[Path, float], ...], DirectoryWatch]] = {}
 
@@ -100,10 +107,10 @@ class WorkLibrary:
         with self._lock:
             return self._read()
 
-    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "", extra_items: list[dict] | None = None, include_videos: bool = True) -> dict:
+    def list_videos(self, offset: int = 0, limit: int = 100, order: str = "desc", *, allowed_outputs: set[str] | None = None, query: str = "", extra_items: list[dict] | None = None, include_videos: bool = True, upscaled_only: bool = False) -> dict:
         with self._lock:
             works = self._read()
-        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query, extra_items=extra_items, include_videos=include_videos)
+        return paginate_video_files(WEB_OUTPUT_DIR, works, offset=offset, limit=limit, order=order, allowed_outputs=allowed_outputs, query=query, extra_items=extra_items, include_videos=include_videos, upscaled_only=upscaled_only)
 
     def count_videos(self) -> int:
         return count_video_files(WEB_OUTPUT_DIR)
@@ -166,6 +173,7 @@ def paginate_video_files(
     query: str = "",
     extra_items: list[dict] | None = None,
     include_videos: bool = True,
+    upscaled_only: bool = False,
 ) -> dict:
     if offset < 0:
         raise ValueError("视频分页偏移不能小于 0")
@@ -180,7 +188,18 @@ def paginate_video_files(
         if Path(str(item.get("filename", ""))).name
     }
     files: list[tuple[Path, float]] = []
-    for path, modified_at in (_indexed_video_files(output_dir) if include_videos else ()):
+    indexed = _indexed_video_files(output_dir) if include_videos else ()
+    upscaled_sources = set()
+    for path, _ in indexed:
+        if is_upscaled_video(path.name):
+            try:
+                if path.stat().st_size > 0:
+                    upscaled_sources.add(re.sub(r"(?:-vosr2|-topaz-.+)?-2x$", "", path.stem))
+            except OSError:
+                continue
+    for path, modified_at in indexed:
+        if path.stem.endswith(".partial") or (upscaled_only and not is_upscaled_video(path.name)):
+            continue
         if (allowed_outputs is not None
                 and f"/outputs/{quote(path.name)}" not in allowed_outputs
                 and f"/outputs/{path.name}" not in allowed_outputs
@@ -214,6 +233,8 @@ def paginate_video_files(
                 "thumbnail_version": str(modified_at),
                 "has_metadata": bool(metadata),
                 "media_type": "video",
+                "isUpscaleVariant": is_upscaled_video(path.name),
+                "has_upscaled": path.stem in upscaled_sources,
             }
         )
         items.append(item)

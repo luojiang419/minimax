@@ -13,7 +13,7 @@ from .process_lock import InterProcessLock
 from .upscale_settings import load_upscale_settings, upscale_output_suffix
 
 
-def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: dict | None = None) -> Path:
+def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: dict | None = None, force: bool = False) -> Path:
     if any(char in source_name for char in "/\\") or Path(source_name).name != source_name or not source_name.lower().endswith(".mp4"):
         raise ValueError("仅支持输出目录中的 MP4 原片")
     source = root / "outputs" / "web" / source_name
@@ -26,12 +26,12 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     settings = settings or load_upscale_settings(root)
     suffix = upscale_output_suffix(settings)
     target = source.with_name(f"{source.stem}{suffix}.mp4")
-    if target.is_file() and target.stat().st_size > 0:
+    if not force and target.is_file() and target.stat().st_size > 0:
         return target
     print("0% 等待其他模型任务释放显存", flush=True)
     with InterProcessLock(root / "outputs/runtime/clone-gpu.lock", 6 * 3600):
         # 等锁时另一个进程可能已完成同一视频，勿覆盖它的临时文件。
-        if target.is_file() and target.stat().st_size > 0:
+        if not force and target.is_file() and target.stat().st_size > 0:
             return target
         from .comfy_client import ComfyClient
 

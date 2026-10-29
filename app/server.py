@@ -97,7 +97,7 @@ def start_node_upscale(request: dict) -> dict:
             if source == filename and not future.done():
                 return {"task_id": task_id, "status": "running"}
         task_id = str(uuid4())
-        _upscale_tasks[task_id] = (filename, _upscale_executor.submit(upscale_saved_video, filename))
+        _upscale_tasks[task_id] = (filename, _upscale_executor.submit(upscale_saved_video, filename, force=request.get("force") is True))
     return {"task_id": task_id, "status": "running"}
 
 
@@ -494,18 +494,18 @@ def videos(offset: int = 0, limit: int = 100, order: str = "desc") -> dict:
 @app.get("/api/works/page")
 def works_page(request: Request, offset: int = 0, limit: int = 24, order: str = "desc", query: str = "", refresh: bool = False, media_type: str = "video") -> dict:
     try:
-        if media_type not in {"all", "video", "image"}:
-            raise ValueError("作品类型只支持 all、video 或 image")
+        if media_type not in {"all", "video", "image", "upscaled"}:
+            raise ValueError("作品类型只支持 all、video、image 或 upscaled")
         if refresh:
             from .library import invalidate_video_index
             invalidate_video_index(WEB_OUTPUT_DIR)
         image_items = None
-        if media_type != 'video' and image_studio is not None:
+        if media_type in {'all', 'image'} and image_studio is not None:
             principal = image_studio.keys.principal(request)
             image_items = [item for item in image_studio.work_items() if principal.role != 'api' or item.get('key_id') == principal.id]
         return jobs.page_works(offset=offset, limit=limit, order=order, query=query.strip()[:200],
                                image_items=image_items,
-                               include_videos=media_type != "image")
+                               include_videos=media_type != "image", upscaled_only=media_type == "upscaled")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1372,11 +1372,13 @@ def main() -> None:
 from .clone_center import install_routes as install_clone_routes
 from .image_studio import install_routes as install_image_routes
 from .browser_workbench import install_routes as install_browser_routes
+from .works_batch import install_routes as install_works_batch
 image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
 from .managed_service import install_routes as install_managed_service
 install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
+install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
 
 if __name__ == "__main__":

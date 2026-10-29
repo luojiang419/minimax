@@ -1,4 +1,6 @@
 import { bindExternalModelSettings } from './external-model-settings.js';
+import {bindWorksBatch} from './works-batch.js';
+let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-node-progress';
@@ -2432,6 +2434,10 @@ function updateWorksSearchClearVisibility() {
 }
 
 function bindWorksPagination() {
+  worksBatch = bindWorksBatch({root, api,
+    context: () => ({base:API, type:runtime.worksType, query:runtime.worksQuery, total:runtime.worksTotal}),
+    reload: () => loadWorks({force:true,background:true}),
+  });
   for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
     runtime.worksType = button.dataset.worksType;
     qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
@@ -2683,11 +2689,11 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const media = document.createElement("div");
       media.className = "work-image media-target";
       media.append(createThumbnail(work));
-      card.addEventListener("click", () => selectWork(work, card));
+      card.addEventListener("click", event => { if (!worksBatch.choose(work, event)) selectWork(work, card); });
       card.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && event.target === card) { selectWork(work, card); openPlayer(work); }
+        if (event.key === "Enter" && event.target === card) { if (!worksBatch.choose(work, event)) { selectWork(work, card); openPlayer(work); } }
       });
-      media.addEventListener("dblclick", () => { selectWork(work, card); openPlayer(work); });
+      media.addEventListener("dblclick", event => { if (!qs('.works-grid').classList.contains('is-multiselect') && !event.shiftKey) { selectWork(work, card); openPlayer(work); } });
       const info = document.createElement("div");
       info.className = "work-info";
       const title = document.createElement("strong");
@@ -2719,7 +2725,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
             if (action === "delete" && window.confirm("确定删除这个作品吗？")) {
               button.disabled = true;
               if (work.isUpscaleVariant) {
-                if (isNode() && !work.cloud) await api(`/api/works/${encodeURIComponent(`file:${work.filename}`)}`, {method:'DELETE'});
+                if ((isNode() || globalThis.MinimaxBrowser) && !work.cloud) await api(`/api/works/${encodeURIComponent(`file:${work.filename}`)}`, {method:'DELETE'});
                 else await invoke('delete_unified_work', {filename:work.filename});
                 removeUpscaleRecord(work.sourceId);
               }
@@ -2737,6 +2743,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         actions.append(button);
       }
       card.append(media, info, actions);
+      worksBatch.decorate(card, work);
       fragment.append(card);
     }
     if (!data.items?.length) {
@@ -2746,6 +2753,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       fragment.append(empty);
     }
     grid.replaceChildren(fragment);
+    worksBatch.update(data.items || []);
     if (runtime.selectedWork) {
       const selected = data.items.find((work) => work.id === runtime.selectedWork.id);
       const selectedCard = [...grid.children].find((card) => card.dataset.workId === runtime.selectedWork.id);

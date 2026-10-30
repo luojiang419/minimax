@@ -57,6 +57,7 @@
 #minimax-plan .bt-parameters label{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:11px}
 #minimax-plan .bt-parameters input,#minimax-plan .bt-parameters select{flex:1;width:0}
 #minimax-plan .bt-footer{border-top:1px solid var(--mm-line)}
+#minimax-plan .bt-footer[hidden]{display:none!important}
 #minimax-plan .bt-status{color:var(--mm-muted);min-width:0;max-height:48px;overflow:auto;overflow-wrap:anywhere;font-size:11px}
 #minimax-plan .batch-task-demo .bt-primary{background:color-mix(in srgb,var(--mm-green) 14%,var(--mm-field));color:var(--mm-green);border-color:color-mix(in srgb,var(--mm-green) 50%,var(--mm-line))}
 .bt-dialog{width:min(660px,calc(100vw - 40px));max-height:85vh;overflow:auto;margin:auto;padding:18px;border:1px solid var(--mm-line,#444);border-radius:9px;color:var(--mm-text,#f0eee9);background:var(--mm-surface,#1e1f1f);font:12px/1.6 'Microsoft YaHei UI','Segoe UI',sans-serif}

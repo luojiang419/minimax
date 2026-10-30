@@ -23,7 +23,7 @@ export class BatchTaskDemo {
       <div class="bt-table-scroll"><table><thead><tr><th>需求</th><th>参考图</th><th>原始需求</th><th>状态</th></tr></thead><tbody data-bt-rows></tbody></table><div class="bt-empty" data-bt-empty>由 AI 识别文档需求与图片分组<br><span class="bt-muted">如 1-1、1-2、1-3 可同属需求 1，以文档说明为准</span></div></div>
       <div class="bt-detail"><div class="bt-detail-tabs" role="tablist" aria-label="提示词详情"><button type="button" role="tab" aria-selected="true" aria-controls="bt-prompt-detail" id="bt-original-tab" data-bt-tab="original">原始需求</button><button type="button" role="tab" aria-selected="false" aria-controls="bt-prompt-detail" id="bt-optimized-tab" data-bt-tab="optimized">优化提示词</button><span class="bt-muted" data-bt-selected>未选择需求</span></div><div class="bt-bindings" data-bt-bindings aria-label="参考图用途与实际引用"></div><div class="bt-prompt-detail" id="bt-prompt-detail" role="tabpanel" aria-labelledby="bt-original-tab" data-bt-detail>匹配后可查看每张图片的用途和实际引用。</div></div></section></div>
       <div class="bt-parameters" aria-label="批次统一生成参数"><span class="bt-muted">统一参数</span><label>图片用途<select data-bt-kind><option value="reference">多参考素材</option><option value="first-frame">首帧（单图）</option></select></label><label>画幅<select data-bt-aspect></select></label><label>分辨率<select data-bt-resolution></select></label><label>时长 / 秒<input type="number" min="1" max="15" step="0.5" value="5" data-bt-duration></label><label>Steps<input type="number" min="4" step="1" value="20" data-bt-steps></label></div>
-      <footer class="bt-footer"><div class="bt-status" data-bt-status aria-live="polite">匹配和优化调用已配置的 AI 助手；视频生成与文件归档尚未接入。</div></footer>`;
+      <footer class="bt-footer" hidden><div class="bt-status" data-bt-status aria-live="polite"></div></footer>`;
     this.dialog=document.createElement('dialog');this.dialog.className='bt-dialog';this.dialog.setAttribute('aria-label','批量任务详情');document.querySelector('#minimax-plan').append(this.dialog);
     this.$('[data-bt-name]').oninput=()=>this.controls();
     this.$('[data-bt-images]').onchange=event=>this.importImages([...event.target.files]);
@@ -47,7 +47,7 @@ export class BatchTaskDemo {
   hide(){this.active=false;this.host.hidden=true;this.container.classList.remove('batch-task-active');this.dialog.close();}
   async importText(file){
     if(this.running||this.reading)return;this.reading=true;this.lock(true);this.message('正在读取需求文档…');
-    try{const doc=await readBatchDocument(file,text=>this.message(text));this.text=doc.text;this.textName=doc.name;this.documentFile=file;this.rebuild();this.message('文档读取完成，点击 AI匹配并优化。');}
+    try{const doc=await readBatchDocument(file,text=>this.message(text));this.text=doc.text;this.textName=doc.name;this.documentFile=file;this.rebuild();this.message('文档读取完成。');}
     catch(error){this.message(`读取文档失败：${error.message}`,true);}
     finally{this.reading=false;this.lock(false);this.$('[data-bt-text-file]').value='';this.controls();}
   }
@@ -84,7 +84,7 @@ export class BatchTaskDemo {
     this.$('[data-bt-bindings]').innerHTML=row?row.references.map(binding=>`<span><code>${escape(binding.tag)}</code> ${escape(binding.image.name)} · ${escape(binding.documentAlias)}：${escape(binding.purpose)}</span>`).join(''):'';
     this.$('[data-bt-detail]').textContent=row?(this.detailTab==='optimized'?(row.optimized||'尚未完成本条 AI 优化。'):row.prompt):'匹配后可查看每张图片的用途和实际引用。';this.syncTabs();
   }
-  message(text,error=false){const status=this.$('[data-bt-status]');status.textContent=text;status.classList.toggle('bt-error',error);}
+  message(text,error=false){const status=this.$('[data-bt-status]');status.textContent=text;status.classList.toggle('bt-error',error);status.closest('.bt-footer').hidden=!text;}
   lock(value){
     this.host.querySelectorAll('input,select,[data-bt-add-images],[data-bt-add-text],[data-bt-edit-text],[data-bt-example],[data-bt-remove],[data-bt-match],[data-bt-run]').forEach(node=>node.disabled=value);
     this.$('[data-bt-pause]').disabled=!this.running;this.$('[data-bt-stop]').disabled=!this.running;this.$('[data-bt-drop]').setAttribute('aria-disabled',String(value));if(!value)this.controls();
@@ -104,18 +104,18 @@ export class BatchTaskDemo {
         if(rows.some(row=>row.references.length>1))this.$('[data-bt-kind]').value='reference';
         this.$('[data-bt-validation]').textContent=`AI 已匹配 ${rows.length} 条需求，参考图片用途见下方详情。`;this.$('[data-bt-validation]').classList.remove('bt-error');this.render();
       }
-      if(planOnly){this.message('AI 匹配完成，可核对各图用途后点击 AI匹配并优化。');return;}
+      if(planOnly){this.message('AI 匹配完成。');return;}
       if(this.rows.some(row=>row.references.length>1))this.$('[data-bt-kind]').value='reference';
       this.snapshot=this.settings();
       for(const row of this.rows){
         await this.waitPaused(check);if(row.optimized)continue;this.selected=row.key;row.status='AI 优化中';this.detailTab='original';this.render();this.message(`AI 正在优化需求 ${row.label}，结合 ${row.references.length} 张参考图及其用途…`);
         const result=await this.assistant.optimize(row,this.snapshot,check);check();row.optimized=result.prompt;row.bindings=result.bindings;row.manifest=result.manifest;row.status='已优化';this.detailTab='optimized';this.render();
       }
-      await this.waitPaused(check);this.message('AI 匹配与逐条优化已完成，图片引用已校验。视频生成与目录保存待接入。');
+      await this.waitPaused(check);this.message('AI 匹配与逐条优化已完成，图片引用已校验。');
     }catch(error){if(error.name!=='AbortError'&&token===this.epoch){const row=this.rows.find(row=>row.status==='AI 优化中');if(row)row.status='优化失败';this.message(error.message||String(error),true);this.$('[data-bt-validation]').textContent=error.message||String(error);this.$('[data-bt-validation]').classList.add('bt-error');this.render();}}
     finally{if(token===this.epoch){this.running=false;this.paused=false;this.lock(false);}}
   }
-  stop(){this.running=false;this.paused=false;this.epoch++;this.resume?.();this.resume=null;this.rows.forEach(row=>{if(row.status==='AI 优化中')row.status='已停止';});this.lock(false);this.render();this.message('批次准备已停止；已返回的优化结果保留，迟到的 AI 响应将忽略。');}
+  stop(){this.running=false;this.paused=false;this.epoch++;this.resume?.();this.resume=null;this.rows.forEach(row=>{if(row.status==='AI 优化中')row.status='已停止';});this.lock(false);this.render();this.message('已停止，已完成的优化结果保留。');}
   syncTabs(){this.host.querySelectorAll('[data-bt-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.btTab===this.detailTab)));this.$('[data-bt-detail]').setAttribute('aria-labelledby',this.detailTab==='original'?'bt-original-tab':'bt-optimized-tab');}
   openText(){
     this.dialog.setAttribute('aria-label','编辑批量需求文本');this.dialog.innerHTML='<div class="bt-dialog-head"><strong>需求文档文字</strong><button type="button" data-close aria-label="关闭">×</button></div><p>保留需求、图片称谓和各图用途，AI 将结合全文判断，不需要固定编号格式。</p><textarea aria-label="批量需求文本" spellcheck="false"></textarea><div class="bt-dialog-actions"><button type="button" data-close>取消</button><button type="button" data-save>保存文档文字</button></div>';

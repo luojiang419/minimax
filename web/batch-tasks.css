@@ -9,8 +9,9 @@
 #minimax-plan .batch-task-demo label{display:grid;gap:5px;min-width:0;color:var(--mm-muted);margin:0}
 #minimax-plan .batch-task-demo strong{font-weight:600}
 #minimax-plan .bt-head,#minimax-plan .bt-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px}
-#minimax-plan .bt-head{border-bottom:1px solid var(--mm-line)}
-#minimax-plan .bt-head>div,#minimax-plan .bt-footer>div:last-child{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#minimax-plan .bt-head{border-bottom:1px solid var(--mm-line);flex-wrap:wrap}
+#minimax-plan .bt-head>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#minimax-plan .bt-head .bt-actions{margin-left:auto;justify-content:flex-end}
 #minimax-plan .bt-tag{padding:2px 7px;border-radius:4px;background:color-mix(in srgb,var(--mm-green) 12%,var(--mm-field));color:var(--mm-green);font-size:11px}
 #minimax-plan .bt-muted{color:var(--mm-muted);font-size:11px}
 #minimax-plan .bt-body{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0}

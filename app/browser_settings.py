@@ -146,7 +146,8 @@ def assistant_request(command: str, args: dict, root: Path):
         messages = request.get('messages')
         if not isinstance(model, str) or not model or not isinstance(messages, list) or not messages:
             raise ValueError('请选择模型并填写测试消息')
-        if len(messages) > 100 or len(json.dumps(messages)) > 100000:
+        message_limit = 1500000 if request.get('purpose') == 'batch-reference-plan' else 100000
+        if len(messages) > 100 or len(json.dumps(messages)) > message_limit:
             raise ValueError('测试对话过长，请重新打开测试窗口')
         if any(not isinstance(message, dict) or message.get('role') not in ('user', 'assistant', 'system', 'developer')
                or not isinstance(message.get('content'), str) for message in messages):

@@ -1,23 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseBatchRequirements,matchBatchInputs,batchNameError} from '../desktop-workbench/src/batch-tasks.js';
-
-test('编号文档支持 BOM、中文标题和多行需求，按数值编号匹配而非上传顺序',()=>{
-  const prompts=parseBatchRequirements('\uFEFF10、十号\r\n续行\r\n\r\n【02】二号\n\n01\n一号');
-  const result=matchBatchInputs([{name:'10.png'},{name:'1-主体.jpg'},{name:'002.webp'}],prompts);
-  assert.deepEqual(result.errors,[]);
-  assert.deepEqual(result.rows.map(row=>[row.label,row.image.name,row.prompt]),[['01','1-主体.jpg','一号'],['02','002.webp','二号'],['10','10.png','十号\n续行']]);
+import {batchNameError} from '../desktop-workbench/src/batch-tasks.js';
+import {validateBatchPlan,parseAssistantJson,checkedBatchPrompt,taskReferenceContext,batchPlanMessages,BatchAssistant} from '../desktop-workbench/src/batch-assistant.js';
+const images=[{id:'person',name:'1-1.png'},{id:'clothes',name:'1-2.png'},{id:'scene',name:'1-3.png'}];
+const source='需求1：图1使用1-3的背景，图2使用1-1的人物，图3使用1-2的服装，固定机位。';
+const plan=()=>({tasks:[{label:'1',sourceQuote:source,references:[{assetId:'scene',documentAlias:'图1',purpose:'背景'},{assetId:'person',documentAlias:'图2',purpose:'人物身份'},{assetId:'clothes',documentAlias:'图3',purpose:'服装'}]}],unmatchedAssetIds:[],issues:[]});
+test('由AI返回的稳定ID与语义顺序绑定多图，不使用文件名或上传顺序推断',()=>{
+  const row=validateBatchPlan(plan(),images,source)[0];
+  assert.deepEqual(row.references.map(r=>[r.tag,r.image.name,r.purpose]),[['<Picture 1>','1-3.png','背景'],['<Picture 2>','1-1.png','人物身份'],['<Picture 3>','1-2.png','服装']]);
+  assert.deepEqual(taskReferenceContext(row).manifest.map(r=>r.id),['scene','person','clothes']);
+  assert.equal(checkedBatchPrompt('场景<Picture 1>，人物<Picture 2>，服装<Picture 3>',row),'场景<Picture 1>，人物<Picture 2>，服装<Picture 3>');
+  assert.throws(()=>checkedBatchPrompt('错误 <Picture 123>',row),/没有对应素材/);
+  assert.throws(()=>checkedBatchPrompt('仅 <Picture 1>',row),/遗漏/);
 });
-test('重复、缺图、缺需求和未编号图片会阻止执行，不静默丢弃',()=>{
-  const result=matchBatchInputs([{name:'01.png'},{name:'1.jpg'},{name:'03.png'},{name:'未编号.jpg'}],parseBatchRequirements('01\n甲\n01\n乙\n02\n丙'));
-  assert.match(result.errors.join('；'),/未编号.jpg/);
-  assert.match(result.errors.join('；'),/图片编号重复/);
-  assert.match(result.errors.join('；'),/需求编号重复/);
-  assert.match(result.errors.join('；'),/02：缺少图片/);
-  assert.match(result.errors.join('；'),/03：缺少需求/);
-  assert.throws(()=>parseBatchRequirements('没有标题\n01\n需求'),/先写编号/);
+test('不接受未知ID、重复引用、无原文依据、遗漏素材及歧义匹配，不做规则兜底',()=>{
+  for(const change of [p=>p.tasks[0].references[0].assetId='unknown',p=>p.tasks[0].references[0].assetId='person',p=>p.tasks[0].sourceQuote='编造需求',p=>p.tasks[0].references.pop(),p=>p.issues.push('图123的背景用途不明确')]){const p=plan();change(p);assert.throws(()=>validateBatchPlan(p,images,source));}
+  assert.throws(()=>parseAssistantJson('不是JSON'),/不会使用文件名规则兜底/);
+  assert.deepEqual(parseAssistantJson('```json\n{"tasks":[]}\n```'),{tasks:[]});
 });
-test('批次名称可用作本地和服务器目录名',()=>{
-  for(const name of ['','../示例','CON','NUL.txt','测试.'])assert.ok(batchNameError(name),name);
-  assert.equal(batchNameError('秋日产品短片'), '');
+test('长文档按完整片段发送，不截断、不把片段边界当作任务边界',()=>{
+  const text='这是需求正文。'.repeat(4000);const messages=batchPlanMessages(text,images);
+  assert.ok(messages.length>3);assert.ok(messages.every(m=>Buffer.byteLength(m.content)<32000));
+  assert.equal(messages.filter(m=>m.content.startsWith('需求文档片段')).map(m=>m.content.slice(m.content.indexOf('\n')+1)).join(''),text);
 });
+test('未启用助手时禁止伪造匹配结果',async()=>{
+  const client=new BatchAssistant(async()=>({enabled:false}));await assert.rejects(client.plan(source,images),/不会退回硬编码规则/);
+});
+test('批次名称兼容本机和服务器目录',()=>{for(const name of ['','../示例','CON','NUL.txt','测试.'])assert.ok(batchNameError(name));assert.equal(batchNameError('多参考短片'),'');});

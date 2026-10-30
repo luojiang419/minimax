@@ -96,7 +96,10 @@ export class BatchAssistant {
     for(const provider of await this.providers()){
       check();let result;try{
         const request={...await this.credentials(provider),purpose:'batch-reference-plan',messages};check();
-        result=await this.invoke('chat_assistant_api',{request});check();
+        if(window.MinimaxBrowser&&provider.serverManaged){
+          const response=await fetch('/api/batch-tasks/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages})});
+          const data=await response.json();if(!response.ok)throw new Error(data.detail||'AI 匹配失败');result=data.text;
+        }else result=await this.invoke('chat_assistant_api',{request});check();
       }catch(error){check();failures.push(`${provider.name||provider.defaultModel}：${error.message||error}`);continue;}
       // 已识别的歧义与不完整绑定必须展示，不能换一个助手静默猜测。
       return validateBatchPlan(parseAssistantJson(result),images,text);

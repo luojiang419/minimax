@@ -117,7 +117,16 @@ def node_upscale_status(task_id: str) -> dict:
     return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
 
 app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
+app.mount('/vendor/batch-documents',StaticFiles(directory=str(WEB_DIR/'vendor/batch-documents')),name='batch-documents')
 app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")
+
+@app.get('/batch-tasks.js')
+@app.get('/batch-execution.js')
+@app.get('/batch-assistant.js')
+@app.get('/batch-documents.js')
+@app.get('/assistant-providers.js')
+def batch_support_script(request:Request):
+    return FileResponse(WEB_DIR/request.url.path.lstrip('/'),media_type='text/javascript')
 
 GPU_WARN_FREE_GB = 2.0
 GPU_DANGER_FREE_GB = 1.0
@@ -1379,6 +1388,8 @@ work_ratings = WorkRatings(ROOT_DIR / "config/work-ratings.sqlite3")
 image_studio = None if public_release_enabled() else install_image_routes(app, jobs)
 clone_manager = install_clone_routes(app, jobs, _archive_api_reference_payload)
 install_browser_routes(app, clone_manager=clone_manager)
+from .batch_tasks import install_routes as install_batch_routes
+batch_tasks = install_batch_routes(app,jobs,root=ROOT_DIR,output_dir=WEB_OUTPUT_DIR,input_dir=COMFY_INPUT_DIR)
 from .managed_service import install_routes as install_managed_service
 install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
 install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status, work_ratings=work_ratings)

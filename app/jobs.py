@@ -95,6 +95,7 @@ class JobManager:
         self._job_order: dict[str, int] = {}
         self._next_order = 0
         self._lock = Lock()
+        self._request_lock = Lock()
         self._prompt_ids: dict[str, str] = {}
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._comfy = ComfyClient()
@@ -104,7 +105,15 @@ class JobManager:
             self._migrate_legacy_history()
         self._store.fail_incomplete()
 
-    def create(self, data: dict) -> Job:
+    def create(self, data: dict, *, request_id: str | None = None) -> Job:
+        if request_id is not None:
+            identifier = str(uuid.UUID(request_id))
+            with self._request_lock:
+                existing = self.get(identifier)
+                return existing if existing is not None else self._create(data, identifier)
+        return self._create(data)
+
+    def _create(self, data: dict, request_id: str | None = None) -> Job:
         startup=self._comfy.startup_status()
         # 托管HTTP入口已经封住新提交；已接收的上传/克隆任务仍须完成内部H3入队，
         # 否则“等待任务结束”的重启会反过来使这些准备中的任务失败。
@@ -164,7 +173,7 @@ class JobManager:
             nsfw_profile=selected_nsfw_profile,
         )
         job = Job(
-            id=str(uuid.uuid4()),
+            id=request_id or str(uuid.uuid4()),
             mode=req.mode,
             prompt=req.prompt,
             user_brief=user_brief,

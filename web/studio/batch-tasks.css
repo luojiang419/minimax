@@ -12,6 +12,8 @@
 #minimax-plan .bt-head{border-bottom:1px solid var(--mm-line);flex-wrap:wrap}
 #minimax-plan .bt-head>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #minimax-plan .bt-head .bt-actions{margin-left:auto;justify-content:flex-end}
+#minimax-plan .batch-task-demo .bt-history{width:160px;max-width:160px;padding:4px 6px}
+.bt-archive-videos{display:grid;gap:12px}.bt-archive-videos video{display:block;width:100%;max-height:320px;margin-top:8px;background:#111}
 #minimax-plan .bt-tag{padding:2px 7px;border-radius:4px;background:color-mix(in srgb,var(--mm-green) 12%,var(--mm-field));color:var(--mm-green);font-size:11px}
 #minimax-plan .bt-muted{color:var(--mm-muted);font-size:11px}
 #minimax-plan .bt-body{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0}

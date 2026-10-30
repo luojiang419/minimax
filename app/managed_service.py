@@ -152,6 +152,8 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
 
     def busy():
         if jobs.list_active_jobs():return True
+        if (getattr(app.state,'batch_tasks',None) and app.state.batch_tasks.busy()
+                and getattr(app.state,'managed_service',None) and app.state.managed_service.state.get('action')!='start'):return True
         with clone_manager.lock:
             if any(t['status'] in ACTIVE for t in clone_manager.tasks.values()):return True
         if image_studio and any(j['status'] in ACTIVE for j in image_studio.list('jobs')):return True

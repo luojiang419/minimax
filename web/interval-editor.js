@@ -4,7 +4,7 @@ import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
 import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
-import {BatchTaskDemo} from './batch-tasks.js';
+import {BatchTasksPanel} from './batch-tasks.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
@@ -215,7 +215,7 @@ export class IntervalEditor {
     this.bind();
     window.addEventListener('keydown',event=>this.handlePlaybackKey(event),true);
     this.sync();
-    if(options.scope==='video')this.batchDemo=new BatchTaskDemo(this,container);
+    if(options.scope==='video')this.batchDemo=new BatchTasksPanel(this,container);
     try{if(localStorage.getItem(`minimax.interval-receipt.${options.scope}`)||localStorage.getItem(`minimax.interval-queue.${options.scope}`))this.ensureBatchClient();}catch{}
   }
   $ = selector => this.host.querySelector(selector);

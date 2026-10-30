@@ -8,6 +8,10 @@ from pathlib import Path
 
 from playwright.sync_api import expect,sync_playwright
 from scripts.segment_workbench_preview import PreviewHandler
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from app.batch_tasks import install_routes
+from tests.test_batch_tasks_backend import FakeJobs
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'outputs/batch-task-demo252'
@@ -30,9 +34,24 @@ def pdf_file():
     return data
 
 
-def test_batch_ai_documents_binding_and_queue():
+def test_batch_ai_documents_binding_and_queue(tmp_path):
     OUT.mkdir(parents=True,exist_ok=True)
-    server=ThreadingHTTPServer(('127.0.0.1',0),PreviewHandler);threading.Thread(target=server.serve_forever,daemon=True).start()
+    jobs=FakeJobs(tmp_path/'generated',auto=False);app=FastAPI()
+    manager=install_routes(app,jobs,root=tmp_path,output_dir=jobs.output,input_dir=tmp_path/'input',optimize=lambda request:{'prompt':'背景 <Picture 1>；人物 <Picture 2>；服装 <Picture 3>，固定机位。','optimizer':{'source':'assistant'}})
+    api=TestClient(app);api.__enter__()
+    class Handler(PreviewHandler):
+        def batch_request(self):
+            headers={key:self.headers[key] for key in ('Content-Type','Range') if self.headers.get(key)}
+            body=self.rfile.read(int(self.headers.get('Content-Length','0'))) if self.command=='POST' else None
+            response=api.request(self.command,self.path,content=body,headers=headers)
+            return self.send_data(response.content,response.headers.get('content-type','application/json'),response.status_code)
+        def do_GET(self):
+            if self.path.startswith('/api/batch-tasks'):return self.batch_request()
+            return super().do_GET()
+        def do_POST(self):
+            if self.path.startswith('/api/batch-tasks'):return self.batch_request()
+            return super().do_POST()
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='msedge',headless=True);page=browser.new_page(viewport={'width':1280,'height':720});errors=[]
@@ -51,7 +70,7 @@ def test_batch_ai_documents_binding_and_queue():
                   const byName=Object.fromEntries(list.map(i=>[i.filename,i.assetId]));
                   const raw=full.split('需求文档片段 1：\\n')[1].split('\\n文档已全部提供')[0];
                   if(window.batchAmbiguous)return JSON.stringify({tasks:[],issues:['图123的用途需要核对'],unmatchedAssetIds:[]});
-                  return JSON.stringify({tasks:[{label:'1',sourceQuote:raw.trim(),references:[{assetId:byName['1-3.svg'],documentAlias:'图1',purpose:'背景'},{assetId:byName['1-1.svg'],documentAlias:'图2',purpose:'人物身份'},{assetId:byName['1-2.svg'],documentAlias:'图3',purpose:'服装'}],reason:'以文档显式说明为准'}],issues:[],unmatchedAssetIds:list.filter(i=>i.filename==='2-1.svg').map(i=>i.assetId)});
+                  return JSON.stringify({tasks:[{label:'1',sourceQuote:raw.trim(),references:[{assetId:byName['1-3.png'],documentAlias:'图1',purpose:'背景'},{assetId:byName['1-1.png'],documentAlias:'图2',purpose:'人物身份'},{assetId:byName['1-2.png'],documentAlias:'图3',purpose:'服装'}],reason:'以文档显式说明为准'}],issues:[],unmatchedAssetIds:[]});
                 }
                 if(name==='optimize_assistant_prompt'){
                   window.batchCalls.push({name,args});await new Promise(resolve=>setTimeout(resolve,1000));
@@ -60,16 +79,18 @@ def test_batch_ai_documents_binding_and_queue():
                 return original(name,args);
               };
             }''')
-            host.locator('[data-bt-example]').click();expect(host.locator('tbody tr')).to_have_count(0)
-            host.get_by_role('button',name='移除 2-1.svg',exact=True).click()
+            host.locator('[data-bt-name]').fill('三参考图真实提交测试')
+            from PIL import Image
+            image=io.BytesIO();Image.new('RGB',(64,64),'green').save(image,format='PNG')
+            host.locator('[data-bt-images]').set_input_files([{'name':name,'mimeType':'image/png','buffer':image.getvalue()} for name in ('1-1.png','1-2.png','1-3.png')]);expect(host.locator('tbody tr')).to_have_count(0)
             document='需求一：图1使用1-3作为背景，图2使用1-1的人物，图3使用1-2的服装；保持固定机位。'
             # DOCX 不依赖 TXT 规则；文本顺序和图片用途均送入助手。
             word=office_file({'word/document.xml':f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{document}</w:t></w:r></w:p></w:body></w:document>'})
             host.locator('[data-bt-text-file]').set_input_files({'name':'需求.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':word})
             expect(host.locator('[data-bt-text-summary]')).to_contain_text('需求.docx')
             host.locator('[data-bt-match]').click();expect(host.locator('[data-bt-validation]')).to_contain_text('AI 已匹配 1 条')
-            expect(host.locator('[data-bt-bindings]')).to_contain_text('<Picture 1> 1-3.svg · 图1：背景')
-            expect(host.locator('[data-bt-bindings]')).to_contain_text('<Picture 2> 1-1.svg · 图2：人物身份')
+            expect(host.locator('[data-bt-bindings]')).to_contain_text('<Picture 1> 1-3.png · 图1：背景')
+            expect(host.locator('[data-bt-bindings]')).to_contain_text('<Picture 2> 1-1.png · 图2：人物身份')
             geometries=[]
             for width,height in ((1440,900),(1280,720),(872,680),(640,720)):
                 page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(70)
@@ -83,7 +104,7 @@ def test_batch_ai_documents_binding_and_queue():
             host.locator('[data-bt-pause]').click();expect(host.locator('[data-bt-pause]')).to_have_text('继续队列');host.locator('[data-bt-pause]').click()
             expect(host.locator('[data-bt-status]')).to_contain_text('逐条优化已完成',timeout=10000)
             calls=page.evaluate('window.batchCalls');optimized=next(c['args']['request'] for c in calls if c['name']=='optimize_assistant_prompt')
-            assert [image['name'] for image in optimized['images']]==['1-3.svg','1-1.svg','1-2.svg']
+            assert [image['name'] for image in optimized['images']]==['1-3.png','1-1.png','1-2.png']
             assert all(image['dataUrl'].startswith('data:image/jpeg;base64,') for image in optimized['images'])
             assert optimized['mode']=='references' and len(optimized['manifest'])==3
             assert '图123' in optimized['prompt'] and '用途：背景' in optimized['prompt']
@@ -104,8 +125,17 @@ def test_batch_ai_documents_binding_and_queue():
             expect(host.locator('[data-bt-text-summary]')).to_contain_text('需求.xlsx')
             host.locator('[data-bt-text-file]').set_input_files({'name':'需求.md','mimeType':'text/markdown','buffer':document.encode('gbk')});expect(host.locator('[data-bt-text-summary]')).to_contain_text('需求.md')
             page.evaluate('window.batchAmbiguous=true');host.locator('[data-bt-match]').click();expect(host.locator('[data-bt-status]')).to_contain_text('图123的用途需要核对')
+            page.evaluate('window.batchAmbiguous=false');host.locator('[data-bt-generate]').click()
+            expect(host.locator('[data-bt-progress]')).to_have_text('0 / 1 已生成',timeout=10000)
+            end=__import__('time').monotonic()+5
+            while not jobs.rows and __import__('time').monotonic()<end:page.wait_for_timeout(30)
+            assert len(jobs.calls)==1
+            jobs.finish(next(iter(jobs.rows)))
+            expect(host.locator('[data-bt-status]')).to_contain_text('已全部生成并归档',timeout=10000)
+            host.locator('[data-bt-archive]').click();expect(page.locator('.bt-dialog')).to_contain_text('视频/1.mp4');page.locator('.bt-dialog [data-close]').first.click()
+            page.reload();page.locator('[data-ie-scope=video] [data-ie-mode=batch]').click();expect(page.locator('[data-bt-progress]')).to_have_text('1 / 1 已生成',timeout=10000);assert len(jobs.calls)==1
             page.locator('[data-ie-scope=video] [data-ie-mode=single]').click();expect(host).to_be_hidden();page.locator('[data-ie-scope=video] [data-ie-mode=batch]').click();expect(host).to_be_visible()
             assert not errors,errors
             (OUT/'ai-browser-verification.json').write_text(json.dumps({'geometry':geometries,'pageErrors':errors,'assistantCalls':len(calls),'referenceOrder':[i['name'] for i in optimized['images']]},ensure_ascii=False,indent=2),encoding='utf-8')
             browser.close()
-    finally:server.shutdown()
+    finally:server.shutdown();api.__exit__(None,None,None)

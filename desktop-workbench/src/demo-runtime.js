@@ -1000,10 +1000,21 @@ async function upscaleWork(job) {
 
 let auxiliaryInstallPromise = null;
 async function ensureAuxRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
   if (await invoke('aux_runtime_available')) return true;
   if (!window.confirm('此功能需要可选辅助运行时（下载约 4 GB，安装后约 8 GB，不包含本地 H3 权重）。现在从魔塔下载并安装吗？')) return false;
   if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
   qs('.workbench-subtitle').textContent = '正在从魔塔下载并安装辅助运行环境…';
+  await auxiliaryInstallPromise;
+  return true;
+}
+
+async function ensureServiceRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
+  if (await invoke('service_runtime_available')) return true;
+  if (!window.confirm('本地服务尚未安装 Python 运行环境，需要从魔塔下载并安装运行时（约 4 GB，不包含 H3 模型权重）。现在安装吗？')) return false;
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_service_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  qs('.workbench-subtitle').textContent = '正在安装本地服务运行环境…';
   await auxiliaryInstallPromise;
   return true;
 }
@@ -2959,7 +2970,7 @@ async function runServiceCommand(command, pendingLabel) {
   if (isNode()) throw new Error('当前使用远端算力节点，请在节点主机管理服务');
   if (runtime.serviceCommandRunning) return;
   if (['start_service','start_aux_service','restart_service'].includes(command)) {
-    try { if (!(await ensureAuxRuntime())) return; }
+    try { if (!(await ensureServiceRuntime())) return; }
     catch (error) { notifyError(error); return; }
   }
   runtime.serviceCommandRunning = true;

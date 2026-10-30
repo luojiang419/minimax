@@ -4,6 +4,7 @@ import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
 import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
+import {BatchTaskDemo} from './batch-tasks.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
@@ -172,7 +173,7 @@ export class IntervalEditor {
     this.batchButton.onclick=()=>this.openBatchStatus();this.toolbar.prepend(this.batchButton);
     const toolbarParent=options.modeContainer || container.parentElement;
     toolbarParent.insertBefore(this.toolbar,options.modeBefore || null);
-    this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button)this.setEnabled(button.dataset.ieMode==='segments');});
+    this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button?.dataset.ieMode==='batch')this.batchDemo.show();else if(button)this.setEnabled(button.dataset.ieMode==='segments');});
     this.assetsPanel=options.assetsPanel;
     this.parametersPanel=options.parametersPanel;
     if(this.parametersPanel){
@@ -214,6 +215,7 @@ export class IntervalEditor {
     this.bind();
     window.addEventListener('keydown',event=>this.handlePlaybackKey(event),true);
     this.sync();
+    if(options.scope==='video')this.batchDemo=new BatchTaskDemo(this,container);
     try{if(localStorage.getItem(`minimax.interval-receipt.${options.scope}`)||localStorage.getItem(`minimax.interval-queue.${options.scope}`))this.ensureBatchClient();}catch{}
   }
   $ = selector => this.host.querySelector(selector);
@@ -337,6 +339,7 @@ export class IntervalEditor {
     this.selected = this.segments[0].id;
   }
   setEnabled(value) {
+    this.batchDemo?.hide();
     if(!value){this.cancelShotDetection(false);this.shotDialog.close();}
     this.enabled = value;
     this.modePreference=value?'advanced':'simple';
@@ -538,7 +541,7 @@ export class IntervalEditor {
     this.host.parentElement.classList.toggle('intervals-active',this.enabled);
     this.host.parentElement.classList.toggle('intervals-source',this.enabled&&!!this.context.sourceId);
     this.$('.ie-body').hidden = !this.enabled;
-    this.toolbar.querySelectorAll('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.ieMode==='segments')===this.enabled)));
+    this.toolbar.querySelectorAll('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.ieMode===(this.batchDemo?.active?'batch':this.enabled?'segments':'single'))));
     this.moveAssets();
     this.$('[data-ie-source]').textContent = this.context.sourceId ? `${this.context.sourceName} · ${time(this.context.duration)} 秒 · ${Math.ceil(this.context.duration/15)} 个限位段（≤15s）` : `从零创作 · ${time(this.context.duration)} 秒`;
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';

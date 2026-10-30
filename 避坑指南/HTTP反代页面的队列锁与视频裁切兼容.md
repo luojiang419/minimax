@@ -1,0 +1,11 @@
+# HTTP反代页面的队列锁与视频裁切兼容
+
+表现：localhost正常，公网HTTP提示“不支持后台任务锁”；修复队列锁后，克隆上传又提示需要HTTPS才能本地裁切。
+
+根因：浏览器将localhost视为安全上下文，但普通公网HTTP不是。Web Locks、crypto.randomUUID、WebCodecs等接口因此有差异，不能把接口缺失一律归因于浏览器版本过旧。iframe也有独立全局对象，不能假定继承主页面的UUID兼容实现。
+
+解决：原生Web Locks可用时继续使用；否则在已有IndexedDB的readwrite事务中实现租约及任务写入时的所有者核验，支持刷新释放、过期接管、File快照和提交不确定状态保护。不得直接去掉锁或只靠localStorage读写争锁，避免多窗口重复生成。pagehide异步删除可能来不及提交，需要可同步记录的释放提示，但抢占仍以IDB原子事务为准。
+
+克隆在HTTP无WebCodecs时上传原视频并保留选区，使用已有服务端裁切；HTTPS/localhost继续浏览器裁切后上传片段。反代验证必须使用非安全来源，检查API/素材/结果仍指向同一反代地址，不能用localhost冒充公网验收。
+
+验证：真实HTTP与localhost、多标签页、准备阶段和提交阶段的过期接管、刷新及存储失败均有回归；另覆盖HTTP图片排队及克隆真实文件上传。公网实际验收见 `开发任务/254-公网HTTP后台任务锁兼容修复.md`。Chromium可能不通过CDP返回文件上传的multipart body，应以服务端保存的素材和提交响应确认上传，不能误判并重复生成。

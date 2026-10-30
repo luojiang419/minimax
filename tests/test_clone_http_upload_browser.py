@@ -88,7 +88,9 @@ def test_http_iframe_uploads_references_and_submits_cloud_request(hostname, secu
             assert page.evaluate('({secure:isSecureContext,uuid:typeof crypto.randomUUID})') == {
                 'secure': secure, 'uuid': 'function' if secure else 'undefined'}
             frame.locator('#videoFile').set_input_files(str(ROOT / 'prototypes/clone-center/assets/sample.mp4'))
-            expect(frame.locator('#sourceReference')).to_contain_text('V1')
+            expect(frame.locator('#sourceReference')).to_contain_text('引用视频1')
+            frame.locator('#inTime').fill('1')
+            frame.locator('#outTime').fill('3')
             frame.locator('#supplement-editor').fill('将 <Video 1> 中的主体替换为 <Picture 2>，保留 <Picture 1> 的颜色')
             # 必须点击真实入口并完成文件选择，不能只注入 state 绕过上传路径。
             image = {'name': 'reference.png', 'mimeType': 'image/png',
@@ -109,7 +111,9 @@ def test_http_iframe_uploads_references_and_submits_cloud_request(hostname, secu
             page.wait_for_function('submissions.length===1')
             sent = page.evaluate('submissions[0]')
             assert sent['request']['source_id'] == 'video-1'
-            assert sent['request']['reference_images'] == ['image-3', 'image-2']
+            # 后台快照按当前排序上传，编号按实际上传顺序产生。
+            assert sent['request']['reference_images'] == ['image-2', 'image-3']
+            assert (sent['request']['start'],sent['request']['end']) == ((0,2) if secure else (1,3))
             assert sent['request']['input_mode'] == 'materials'
             assert page.evaluate('checks.length') == 1
             assert uploads == ['video', 'image', 'image']

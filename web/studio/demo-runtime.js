@@ -1,4 +1,5 @@
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
+import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
@@ -35,6 +36,13 @@ const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
+bindImageDownloads(root,{invoke,base:async()=>{await ensureLocalEndpoint();return API;},prepare:async()=>{
+  if(runtime.settings?.download_mode==='quick'&&!runtime.settings.download_directory){
+    renderDownloadSettings(await invoke('pick_download_directory'));
+    return Boolean(runtime.settings.download_directory);
+  }
+  return true;
+}});
 const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 const workflowCenterUI = bindWorkflowCenter(root, invoke);
@@ -398,7 +406,7 @@ function setTheme(name) {
 
 function sendImageStudioTheme() {
   const frame = qs('.image-studio-frame');
-  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true}, new URL(frame.src).origin);
+  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true,nativeDownload:!window.MinimaxBrowser}, new URL(frame.src).origin);
   if (runtime.imageEditId && runtime.imageEditSent !== runtime.imageEditId && frame?.hasAttribute('src')) {
     runtime.imageEditSent = runtime.imageEditId;
     frame.contentWindow?.postMessage({type:'image-studio-edit',imageId:runtime.imageEditId}, new URL(frame.src).origin);

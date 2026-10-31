@@ -53,7 +53,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.160-image-download-20261031";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.161-native-image-save-20261031";
 
 struct ManagedService {
     child: Option<Child>,
@@ -3075,6 +3075,39 @@ mod tests {
         server.join().unwrap();
         assert!(result.saved);
         assert_eq!(fs::read(result.path).unwrap(), b"video");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn image_download_saves_original_png_and_keeps_existing_files() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD,
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+        let expected = bytes.clone();
+        let image_id = "a".repeat(32);
+        let expected_path = format!("GET /api/image-studio/images/{image_id}/file ");
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let length = stream.read(&mut request).unwrap();
+            assert!(String::from_utf8_lossy(&request[..length]).starts_with(&expected_path));
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
+            stream.write_all(&bytes).unwrap();
+        });
+        let directory = std::env::temp_dir().join(format!("minimax-image-save-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("original.png"), b"user-file").unwrap();
+        let mut settings = PanelSettings::default();
+        settings.download_mode = DOWNLOAD_QUICK.into();
+        settings.download_directory = directory.to_string_lossy().into();
+        let result = download_node_work_blocking(format!("http://{address}"),
+            format!("/api/image-studio/images/{image_id}/file"), "original.png".into(), settings).unwrap();
+        thread.join().unwrap();
+        assert!(result.saved);
+        assert_eq!(fs::read(result.path).unwrap(), expected);
+        assert_eq!(fs::read(directory.join("original.png")).unwrap(), b"user-file");
         fs::remove_dir_all(directory).unwrap();
     }
 

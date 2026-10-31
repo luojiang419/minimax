@@ -25,6 +25,7 @@ DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/s
 UPGRADE_FILES = ('scripts/installer/close-workbench.ps1', 'app/service_process.py')
 PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
 NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench/src/remote-tasks.js',
+                     'desktop-workbench/src/image-download.js', 'web/studio/image-download.js',
                      'desktop-workbench/src/workflow-center.js', 'desktop-workbench/src/image-studio/app.js',
                      'desktop-workbench/src/image-studio/index.html', 'web/image-studio/app.js', 'web/image-studio/index.html',
                      'web/studio/workflow-center.js',

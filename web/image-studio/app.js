@@ -197,11 +197,30 @@ function selectImage(image, options={}) {
   document.querySelectorAll('[data-image-id]').forEach(button=>{button.classList.toggle('selected',state.selection.has(button.dataset.imageId));button.setAttribute('aria-pressed',String(state.selection.has(button.dataset.imageId)));});
 }
 let downloading=false;
+let nativeDownload=embedded&&location.hostname.endsWith('tauri.localhost');
+function saveOriginalNative(image,filename){
+  return new Promise((resolve,reject)=>{
+    const nonce=crypto.randomUUID();
+    const finish=data=>{clearTimeout(timer);window.removeEventListener('message',receive);data.error?reject(new Error(data.error)):resolve(data.result);};
+    const receive=event=>{if(event.source===parent&&event.data?.type==='image-studio-download-result'&&event.data.nonce===nonce)finish(event.data);};
+    const timer=setTimeout(()=>finish({error:'保存请求未完成，请检查保存窗口或重试'}),300000);
+    window.addEventListener('message',receive);
+    parent.postMessage({type:'image-studio-download',nonce,imageId:image.id,filename},'*');
+  });
+}
 $('download').onclick=async()=>{
   const image=state.selected;
   if(!image||downloading)return;
   const button=$('download');downloading=true;button.disabled=true;button.textContent='下载中…';
   try{
+    const filename=`${image.model==='krea2'?'krea2':'qwen'}-${image.id}.png`;
+    if(nativeDownload){
+      button.textContent='等待保存…';
+      const result=await saveOriginalNative(image,filename);
+      if(!result||typeof result.saved!=='boolean')throw new Error('保存接口未返回有效结果，请重试');
+      notice(result.saved?`原图已保存：${result.path}`:'已取消保存');
+      return;
+    }
     // 跨域原图的 download 属性会被浏览器忽略，先取原始字节再用同源 Blob 下载。
     const response=await fetch(image.url,{signal:AbortSignal.timeout(60000)});
     if(!response.ok){
@@ -209,7 +228,7 @@ $('download').onclick=async()=>{
       throw new Error(`无法读取原图（HTTP ${response.status}）`);
     }
     const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');
-    link.href=url;link.download=`${image.model==='krea2'?'krea2':'qwen'}-${image.id}.png`;link.hidden=true;
+    link.href=url;link.download=filename;link.hidden=true;
     document.body.append(link);
     try{link.click();}
     finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
@@ -545,6 +564,7 @@ window.addEventListener('message',event=>{
   if(['night','ivory','pure'].includes(theme))document.body.dataset.theme=theme;
   useWorkbenchServiceCheck=event.data.serviceCheck===true;
   endpointMode=event.data.endpointMode || endpointMode;
+  if(typeof event.data.nativeDownload==='boolean')nativeDownload=event.data.nativeDownload;
   if(applyApiEndpoint(event.data)){
     refresh().catch(()=>{state.connectionFailed=true;});checkBackend();
   }

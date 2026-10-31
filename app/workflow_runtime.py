@@ -18,10 +18,23 @@ from .process_lock import InterProcessLock
 
 
 def profile(root=ROOT):
+    root = Path(root)
     path = Path(root) / 'config/workflow-extensions.json'
-    if not path.is_file():
-        raise ValueError('缺少本机扩展工作流环境，请先登记已安装的扩展节点与 Python 环境')
-    data = json.loads(path.read_text(encoding='utf-8'))
+    if path.is_file():
+        try:
+            return validate_profile(json.loads(path.read_text(encoding='utf-8')))
+        except (ValueError, OSError):
+            pass
+    from .workflow_dependencies import destination, load_manifest, valid_tree
+    manifest = load_manifest(root)
+    directory = destination(root, manifest)
+    if not valid_tree(directory, manifest):
+        raise ValueError('缺少本机扩展工作流环境，请点击补齐资源自动安装')
+    python = next((p for p in (root / 'runtime/python/python.exe', root / '.venv/Scripts/python.exe', root / '.venv/bin/python') if p.is_file()), Path(sys.executable))
+    data = {'schema': 1, 'port': 18191, 'python': str(python), 'project_root': str(root.resolve()),
+            'custom_nodes': str(directory / 'custom_nodes'), 'python_packages': str(directory / 'python_packages'),
+            'models': str(root / 'vendor/ComfyUI/models'), 'dependency_version': manifest['version'],
+            'compatibility': str(root / 'outputs/runtime/h3-python' / manifest['base_dependency_version'])}
     return validate_profile(data)
 
 
@@ -29,7 +42,7 @@ def validate_profile(data):
     if data.get('schema') != 1 or not 1024 <= int(data.get('port', 0)) <= 65535:
         raise ValueError('扩展环境配置无效')
     for key in ('python', 'project_root', 'custom_nodes', 'python_packages', 'models', 'compatibility'):
-        if not Path(data.get(key, '')).is_absolute() or not Path(data[key]).exists():
+        if not Path(data.get(key, '')).is_absolute() or (key != 'compatibility' and not Path(data[key]).exists()):
             raise ValueError('扩展环境路径不存在：' + key)
     for name in ('rgthree-comfy/__init__.py', 'ComfyUI_UltimateSDUpscale/__init__.py', 'ComfyUI-Florence2/__init__.py'):
         if not (Path(data['custom_nodes']) / name).is_file():

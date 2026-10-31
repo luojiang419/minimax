@@ -134,6 +134,43 @@ def tree(source: Path, prefix: str) -> dict[str, Path]:
             and p.suffix not in {".pyc", ".pyo", ".log"}}
 
 
+def build_workflow(output: Path, manifest: Path, version: str, repo: str, source: Path) -> None:
+    """封装已实测扩展环境的完整快照，不携带模型、基础 Python 或 PyTorch。"""
+    import tempfile
+    from app.workflow_dependencies import validate_manifest
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', version):
+        raise ValueError('扩展依赖版本无效')
+    files = {}
+    code = (source / 'python_packages/diffusers/__init__.py').read_text(encoding='utf-8')
+    diffusers_version = re.search(r'__version__\s*=\s*[\'"]([^\'"]+)', code).group(1)
+    for folder in ('custom_nodes', 'python_packages'):
+        for name, path in tree(source / folder, folder).items():
+            parts = Path(name).parts
+            if (any(p in {'node_modules', 'torch', 'torchvision', 'torchaudio', 'bin', 'Scripts', 'include'} for p in parts)
+                    or path.name == 'direct_url.json' or path.suffix.lower() in {'.safetensors', '.gguf', '.pth', '.onnx'}):
+                continue
+            if any(p.startswith('diffusers-') and p.endswith('.dist-info') and p != f'diffusers-{diffusers_version}.dist-info' for p in parts):
+                continue
+            files[name] = path
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='workflow-package-') as temporary:
+        portable = Path(temporary) / 'config.yaml'
+        import yaml
+        config = yaml.safe_load((source / 'custom_nodes/ComfyUI-Frame-Interpolation/config.yaml').read_text(encoding='utf-8'))
+        config['ckpts_path'] = './ckpts'
+        portable.write_text(yaml.safe_dump(config), encoding='utf-8')
+        files['custom_nodes/ComfyUI-Frame-Interpolation/config.yaml'] = portable
+        impact = Path(temporary) / 'impact-pack.ini'
+        impact.write_text('[default]\nsam_editor_cpu = False\nsam_editor_model = sam_vit_b_01ec64.pth\n'
+                          'custom_wildcards =\ndisable_gpu_opencv = True\nwildcard_cache_limit_mb = 50\n', encoding='utf-8')
+        files['custom_nodes/ComfyUI-Impact-Pack/impact-pack.ini'] = impact
+        spec = {'schema': 1, 'feature': 'workflow', 'version': version, 'python': '3.12', 'platform': 'win_amd64',
+                'base_dependency_version': VERSION, 'base_packages': ['torch', 'torchvision'],
+                'archive': make_archive(output, 'workflow-extensions-win-py312.zip', files, version, repo)}
+    validate_manifest(spec)
+    manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
 def make_archive(output: Path, name: str, files: dict[str, Path], version: str = VERSION, repo: str = "jiangjiang419/minimaxh3") -> dict:
     target = output / name
     if target.exists():
@@ -225,8 +262,12 @@ if __name__ == "__main__":
     parser.add_argument('--launcher-only', action='store_true')
     parser.add_argument('--sam-archive', type=Path)
     parser.add_argument('--linux', action='store_true', help='从已验证Linux节点构建独立完整兼容快照')
+    parser.add_argument('--workflow-source', type=Path, help='构建已验证扩展目录中的完整节点与 Python 补充依赖')
     args = parser.parse_args()
-    if args.launcher_only:
+    if args.workflow_source:
+        build_workflow(args.output.resolve(), (args.manifest or ROOT / 'scripts/workflow-dependencies.json').resolve(),
+                       args.version or '20261031-workflow-2', args.repo, args.workflow_source.resolve())
+    elif args.launcher_only:
         if not args.sam_archive:
             parser.error('--launcher-only 需要 --sam-archive')
         build_launcher(args.output.resolve(), (args.manifest or ROOT / 'scripts/launcher-dependencies.json').resolve(),

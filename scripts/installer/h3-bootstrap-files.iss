@@ -6,6 +6,9 @@ Source: "{#ProjectRoot}\scripts\shot_dependencies.py"; DestDir: "{app}\scripts";
 Source: "{#ProjectRoot}\app\h3_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\h3-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 ; 大型节点和 Python/ComfyUI 兼容依赖由该清单在启动时从魔塔补齐。
+Source: "{#ProjectRoot}\app\workflow_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\model_download_network.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\workflow-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\external_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\workflow_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\job_store.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

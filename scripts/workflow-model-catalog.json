@@ -1034,8 +1034,13 @@
       "category_dir": "upscale_models",
       "version": "已实测配套",
       "bytes": 66961958,
-      "source": "本地配套",
-      "note": "已下载的多阶段工作流配套放大权重"
+      "source": "原站 / 用户代理",
+      "note": "已校验的多阶段配套模型，可自动下载",
+      "urls": [
+        "https://huggingface.co/Kim2091/UltraSharp/resolve/920fe218c211f831b43cb30327f203e2b59f5dab/4x-UltraSharp.pth"
+      ],
+      "sha256": "a5812231fc936b42af08a5edba784195495d303d5b3248c24489ef0c4021fe01",
+      "network": "proxy"
     },
     {
       "id": "upscale-nomos",
@@ -1046,8 +1051,13 @@
       "category_dir": "upscale_models",
       "version": "已实测配套",
       "bytes": 81689540,
-      "source": "本地配套",
-      "note": "已下载的多阶段工作流配套放大权重"
+      "source": "原站 / 用户代理",
+      "note": "已校验的多阶段配套模型，可自动下载",
+      "urls": [
+        "https://huggingface.co/Phips/4xNomos8k_atd_jpg/resolve/72164fb5f1195bfd146ebf8ffcf302e1e0e6b937/4xNomos8k_atd_jpg.safetensors"
+      ],
+      "sha256": "009671cec5a384db31052b52e344e5989b0c51a5ad4d25a8c2c629f658754d13",
+      "network": "proxy"
     },
     {
       "id": "florence-promptgen",
@@ -1065,8 +1075,103 @@
       "category": "自动描述模型",
       "category_dir": "LLM",
       "version": "Base v2.0",
-      "source": "本地配套",
-      "note": "图生图自动描述模型，整目录引用，不复制权重"
+      "source": "原站 / 用户代理",
+      "note": "自动下载并逐文件校验完整模型目录",
+      "files": {
+        "added_tokens.json": {
+          "size": 22410,
+          "sha256": "ba67457c577895525996e7a42d7da60a05856506ea4fd25ff9a023a64662f74b",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/added_tokens.json"
+          ]
+        },
+        "config.json": {
+          "size": 3827,
+          "sha256": "9fe6f2fd99b1386693e6cf35283d8b0a0ca89d610d5355a0bad54d551a5d397e",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/config.json"
+          ]
+        },
+        "configuration_florence2.py": {
+          "size": 15125,
+          "sha256": "653bafddc9651eaff1583a16db4a2bb27d33ec7d541dfab7201aaa4ecaa1cfbf",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/configuration_florence2.py"
+          ]
+        },
+        "generation_config.json": {
+          "size": 292,
+          "sha256": "021e952dfa5194ac92a0bcfca7216362a31ba3883e90de301100c132dfdcd217",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/generation_config.json"
+          ]
+        },
+        "merges.txt": {
+          "size": 456318,
+          "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/merges.txt"
+          ]
+        },
+        "model.safetensors": {
+          "size": 1083916964,
+          "sha256": "3858ba6adc5b02458015dc61d0f7a30a4fb351d2f23e4414a24d3a86c42b1100",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/model.safetensors"
+          ]
+        },
+        "modeling_florence2.py": {
+          "size": 127219,
+          "sha256": "fd86847d3b39cc084a43361d603343e1f189c17c1eb8a23426a496b50985b616",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/modeling_florence2.py"
+          ]
+        },
+        "preprocessor_config.json": {
+          "size": 603,
+          "sha256": "1396ec5a0a7adfe1c04fb777b09e8ba753be6dbb5868212ab3c3ef39d91fe031",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/preprocessor_config.json"
+          ]
+        },
+        "processing_florence2.py": {
+          "size": 46372,
+          "sha256": "4bd7158536cbf1c7891fc8efd94437d79fd09f07f539c7398fab8a885d7d8bca",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/processing_florence2.py"
+          ]
+        },
+        "special_tokens_map.json": {
+          "size": 146627,
+          "sha256": "72ff172dc769bc1551b1b4211628ce3271643bc60379e4da45d85a9be9332c39",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/special_tokens_map.json"
+          ]
+        },
+        "tokenizer.json": {
+          "size": 2297961,
+          "sha256": "d69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/tokenizer.json"
+          ]
+        },
+        "tokenizer_config.json": {
+          "size": 197658,
+          "sha256": "d8e64607233cb53b619fb46664f6cad08176c26e0e8735b2d30d888364f19600",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/tokenizer_config.json"
+          ]
+        },
+        "vocab.json": {
+          "size": 798293,
+          "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e",
+          "urls": [
+            "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/vocab.json"
+          ]
+        }
+      },
+      "bytes": 1088029669,
+      "network": "proxy"
     }
   ],
   "presets": [

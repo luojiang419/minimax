@@ -91,6 +91,22 @@ def test_no_image_disables_original_download(studio):
     assert not errors, errors
 
 
+def test_new_page_defaults_to_qwen_and_other_models_require_selection(studio):
+    page, base, _, errors = studio
+    page.add_init_script("localStorage.setItem('minimax-image-studio-draft-v1', JSON.stringify({imageModel:'krea2'}))")
+    page.route('**/api/image-studio/workflows', lambda route: route.fulfill(json={
+        'defaults': {'图片': '', '视频': ''}, 'workflows': []}))
+    page.goto(base + '/image-studio/')
+    expect(page.locator('#imageModel')).to_have_value('qwen-image-2.1')
+    expect(page.locator('#imageWorkflow option').first).to_have_text('默认：Qwen2.1')
+    expect(page.locator('#imageModel')).to_be_disabled()
+    page.locator('#imageWorkflow').select_option('__legacy__')
+    expect(page.locator('#imageModel')).to_be_enabled()
+    page.locator('#imageModel').select_option('krea2')
+    expect(page.locator('#imageModel')).to_have_value('krea2')
+    assert not errors, errors
+
+
 def test_pending_download_uses_clicked_image_and_prevents_duplicate_requests(studio):
     page, frame, _, errors = open_page(studio)
     source = frame.locator('#preview').get_attribute('src')

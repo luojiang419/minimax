@@ -25,6 +25,9 @@ DESKTOP_FILES = ('desktop-workbench/src-tauri/src/main.rs', 'desktop-workbench/s
 UPGRADE_FILES = ('scripts/installer/close-workbench.ps1', 'app/service_process.py')
 PROMPT_INTENT_FILES = ('app/prompt_intent.py', 'app/prompt_rules/user-intent.json')
 NODE_CLIENT_FILES = ('desktop-workbench/src/demo-runtime.js', 'desktop-workbench/src/remote-tasks.js',
+                     'desktop-workbench/src/workflow-center.js', 'desktop-workbench/src/image-studio/app.js',
+                     'desktop-workbench/src/image-studio/index.html', 'web/image-studio/app.js', 'web/image-studio/index.html',
+                     'web/studio/workflow-center.js',
                      'desktop-workbench/src/status-refresh.js', 'desktop-workbench/src-tauri/src/remote_archive.rs',
                      'web/studio/demo-runtime.js', 'web/studio/remote-tasks.js', 'web/studio/status-refresh.js')
 VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py', 'scripts/vosr2-models.json')
@@ -32,6 +35,7 @@ H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py', '
 SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
 SHOT_CLIENT_FILES=('desktop-workbench/src/shot-model.js','desktop-workbench/src/shot-model-manifest.js','desktop-workbench/src/shot-model-worker.js')
 EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
+                        'app/workflow_dependencies.py', 'app/model_download_network.py', 'scripts/workflow-dependencies.json',
                         'app/workflow_center.py', 'app/zimage_workflow.py', 'app/job_store.py', 'scripts/workflow-model-catalog.json',
                         'app/workflow_recipes.py', 'app/workflow_runtime.py', 'app/workflow_templates/krea.json',
                         'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json',
@@ -179,6 +183,10 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             raise ValueError(f"暂存目录的自动补齐文件缺失或过期：{name}；请重新暂存当前版本")
     from app.h3_models import load_manifest as load_h3_models
     load_h3_models(root)
+    from app.workflow_dependencies import load_manifest as load_workflow_dependencies
+    workflow_dependencies = load_workflow_dependencies(root)
+    if workflow_dependencies['base_dependency_version'] != manifest['version']:
+        raise ValueError('扩展工作流与核心依赖版本不兼容')
     from scripts.shot_dependencies import load_manifest as load_shot_manifest,client_manifest
     shot=load_shot_manifest(root)
     for name in SHOT_CLIENT_FILES:
@@ -253,7 +261,7 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 
 
 def public_manifest_url(manifest: dict) -> str:
-    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher'} else manifest['nodes']
+    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow'} else manifest['nodes']
     return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
 
 
@@ -268,7 +276,7 @@ def background_manifests(root: Path) -> tuple[dict, dict]:
 
 
 def archive_items(manifest: dict):
-    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher'} else ('nodes', 'backend')
+    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow'} else ('nodes', 'backend')
     return [(key, manifest[key]) for key in keys]
 
 
@@ -331,7 +339,7 @@ def verify_remote(manifest: dict) -> dict:
     for key, spec in archive_items(manifest):
         print(f"正在公开下载并校验 {key} 依赖包", flush=True)
         verify_remote_asset(spec)
-    if manifest.get('feature') in {'qwen-background', 'launcher'}:
+    if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow'}:
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
             "nodes_verified": True, "backend_verified": True}
@@ -340,7 +348,10 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if manifest.get('feature') == 'launcher':
+    if manifest.get('feature') == 'workflow':
+        from app.workflow_dependencies import validate_manifest as validate_workflow
+        validate_workflow(manifest)
+    elif manifest.get('feature') == 'launcher':
         validate_launcher_manifest(manifest)
     elif manifest.get('feature') == 'qwen-background':
         background_manifests(root)
@@ -408,13 +419,13 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher"], help="单独发布/核验完整兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow"], help="单独发布/核验完整兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
     if args.installer and not args.receipt:
         result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
-    selected_manifest = (root / ('scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
+    selected_manifest = (root / ('scripts/workflow-dependencies.json' if args.feature == 'workflow' else 'scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
                                 else 'scripts/qwen21-dependencies.json')) if args.feature else manifest_path(root)
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.publish_dependencies:

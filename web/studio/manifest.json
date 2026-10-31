@@ -114,10 +114,10 @@
   "studio/works-batch.css": "74e6312e5c3b20bfd17cf3b88f9202872d1f167ae3ac69c7ba150d665994fb7d",
   "studio/works-ratings.js": "ec4721ea764d50d75fba097fc88dce78778c74c2f266193fbf017fbb61c8b8ed",
   "studio/works-inspector.js": "9a59c21d738077785b98b4f4209aff1ab2baf56f0c9bc41378057f134d16e74f",
-  "batch-tasks.js": "3c610344712ce61ff34c29a311ec27e108a47bc11963ef652a5d01166be439c0",
-  "batch-tasks.css": "4ed24548cdd4cf64dc64dd5e6ec13764cd308a429a753363c80f0c0014f0613d",
-  "studio/batch-tasks.js": "3c610344712ce61ff34c29a311ec27e108a47bc11963ef652a5d01166be439c0",
-  "studio/batch-tasks.css": "9555effe964fe30c5cc2ba707b35f4309730db588d9eb3f431be1c14f8b9d81d",
+  "batch-tasks.js": "affb27a02372f672e7d741fed2b429bb312e6901dadc4211cd38bd57bcda320f",
+  "batch-tasks.css": "0b953d5347c2cd46fccc7fcc19280a59a047fed2467a4f1ff5edfb6e8f76eda0",
+  "studio/batch-tasks.js": "1b48173d773b9d76407b44d40f35c3bbf4158b2dc065f599ef89ea55c673529b",
+  "studio/batch-tasks.css": "b2e0993ee013b76a48e12b9caf4691c180a435a02e9202e459c6280767d55460",
   "assistant-providers.js": "55105799372ad3fa1401c0f8be6269db5532fb116d077d2c714b949c316bee68",
   "batch-assistant.js": "febcbc3e1b431a71ef7c5b24609d57eed87a1ffa8508b9e836cc207b62d7cf11",
   "batch-documents.js": "a3f969144b74ffea17e28b8d9ec5d3149a89407a2a5e3957c20b3121ad1d7a5a",
@@ -135,6 +135,8 @@
   "vendor/batch-documents/pdf.worker.mjs": "9536359f1b8367850d485731ca1d5e45c159a7b7a0912325e539937aa21ceb18",
   "vendor/batch-documents/PDFJS-LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
   "vendor/batch-documents/README.md": "4589db534d0f724099485bc416456fd2c15f3a3fc4e20141e4b237b8b0fd2e9f",
-  "batch-execution.js": "85056ab7a6cf8945d091b643647f30eb2d8b0e28704c95ffa707c89eed8b7c42",
-  "studio/batch-execution.js": "85056ab7a6cf8945d091b643647f30eb2d8b0e28704c95ffa707c89eed8b7c42"
+  "batch-execution.js": "05aa70aa71bad7072b3475874539ac6f0edcf7b4bf6f91c52dd9426b1236b098",
+  "studio/batch-execution.js": "05aa70aa71bad7072b3475874539ac6f0edcf7b4bf6f91c52dd9426b1236b098",
+  "batch-draft-store.js": "ab8e1ce2fde89e05e55fb2604e0efeeef505f6945a5e28b392071cabca35f90b",
+  "studio/batch-draft-store.js": "ab8e1ce2fde89e05e55fb2604e0efeeef505f6945a5e28b392071cabca35f90b"
 }

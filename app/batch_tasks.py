@@ -346,7 +346,8 @@ def install_routes(app,jobs,*,root,output_dir,input_dir,optimize=optimize_prefer
             control=getattr(comfy,'_managed_service',None)
             if control and control.state.get('action')=='start' and control.future and not control.future.done():control.future.result(timeout=700)
             comfy.ensure_running()
-    manager=BatchTasks(jobs,root=root,output_dir=output_dir,input_dir=input_dir,optimize=optimize,ensure_backend=ensure_backend,recover=False)
+    from .batch_versions import VersionedBatchTasks
+    manager=VersionedBatchTasks(jobs,root=root,output_dir=output_dir,input_dir=input_dir,optimize=optimize,ensure_backend=ensure_backend,recover=False)
     app.state.batch_tasks=manager
     def access(request):
         from .qwen_keys import public_request
@@ -357,7 +358,7 @@ def install_routes(app,jobs,*,root,output_dir,input_dir,optimize=optimize_prefer
         except (ValueError,TypeError,OSError) as error:raise HTTPException(400,str(error)) from error
 
     @app.get('/api/batch-tasks/capabilities')
-    def capabilities(request:Request):access(request);return {'schema':'studio.batch-tasks/v1','max_images_per_item':9,'persistent':True}
+    def capabilities(request:Request):access(request);return {'schema':'studio.batch-tasks/v1','max_images_per_item':9,'persistent':True,'versions':True,'drafts':True}
     @app.get('/api/batch-tasks')
     def listing(request:Request):access(request);return {'items':manager.list()}
     @app.post('/api/batch-tasks/plan')
@@ -379,10 +380,17 @@ def install_routes(app,jobs,*,root,output_dir,input_dir,optimize=optimize_prefer
     @app.get('/api/batch-tasks/by-request/{request_id}')
     def find(request_id:str,request:Request):access(request);return invoke(lambda:manager.find(request_id))
     @app.post('/api/batch-tasks')
-    def create(request:Request,metadata:str=Form(...),images:list[UploadFile]=File(...),document:UploadFile|None=File(None)):
+    def create(request:Request,metadata:str=Form(...),images:list[UploadFile]=File(default=[]),document:UploadFile|None=File(None)):
         access(request)
         if len(metadata)>4000000:raise HTTPException(413,'批次信息过大')
         return invoke(lambda:manager.create(json.loads(metadata),[image.file for image in images],(document.filename,document.file) if document and document.filename else None))
+    @app.post('/api/batch-tasks/{identifier}/draft')
+    def save_draft(identifier:str,request:Request,metadata:str=Form(...),images:list[UploadFile]=File(default=[]),document:UploadFile|None=File(None)):
+        access(request)
+        if len(metadata)>4000000:raise HTTPException(413,'批次信息过大')
+        return invoke(lambda:manager.save_draft(identifier,json.loads(metadata),[image.file for image in images],(document.filename,document.file) if document and document.filename else None))
+    @app.post('/api/batch-tasks/{identifier}/enqueue')
+    def enqueue(identifier:str,request:Request,payload:dict):access(request);return invoke(lambda:manager.enqueue(identifier,payload))
     @app.get('/api/batch-tasks/{identifier}')
     def status(identifier:str,request:Request):access(request);return invoke(lambda:manager.get(identifier))
     @app.post('/api/batch-tasks/{identifier}/{action}')

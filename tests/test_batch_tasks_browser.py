@@ -89,8 +89,8 @@ def test_batch_ai_documents_binding_and_queue(tmp_path):
             host.locator('[data-bt-text-file]').set_input_files({'name':'需求.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':word})
             expect(host.locator('[data-bt-text-summary]')).to_contain_text('需求.docx')
             host.locator('[data-bt-match]').click();expect(host.locator('[data-bt-validation]')).to_contain_text('AI 已匹配 1 条')
-            expect(host.locator('[data-bt-bindings]')).to_contain_text('<Picture 1> 1-3.png · 图1：背景')
-            expect(host.locator('[data-bt-bindings]')).to_contain_text('<Picture 2> 1-1.png · 图2：人物身份')
+            expect(host.locator('tbody img')).to_have_count(3)
+            assert host.locator('tbody img').evaluate_all('(items)=>items.map(i=>i.alt)')==['任务01-P1.png','任务01-P2.png','任务01-P3.png']
             geometries=[]
             for width,height in ((1440,900),(1280,720),(872,680),(640,720)):
                 page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(70)
@@ -104,7 +104,7 @@ def test_batch_ai_documents_binding_and_queue(tmp_path):
             host.locator('[data-bt-pause]').click();expect(host.locator('[data-bt-pause]')).to_have_text('继续队列');host.locator('[data-bt-pause]').click()
             expect(host.locator('[data-bt-status]')).to_contain_text('逐条优化已完成',timeout=10000)
             calls=page.evaluate('window.batchCalls');optimized=next(c['args']['request'] for c in calls if c['name']=='optimize_assistant_prompt')
-            assert [image['name'] for image in optimized['images']]==['1-3.png','1-1.png','1-2.png']
+            assert [image['name'] for image in optimized['images']]==['任务01-P1.png','任务01-P2.png','任务01-P3.png']
             assert all(image['dataUrl'].startswith('data:image/jpeg;base64,') for image in optimized['images'])
             assert optimized['mode']=='references' and len(optimized['manifest'])==3
             assert '图123' in optimized['prompt'] and '用途：背景' in optimized['prompt']
@@ -113,7 +113,7 @@ def test_batch_ai_documents_binding_and_queue(tmp_path):
             host.locator('[data-bt-duration]').fill('7');host.locator('[data-bt-duration]').dispatch_event('change');page.evaluate('window.batchMissingRef=true')
             host.locator('[data-bt-run]').click();expect(host.locator('[data-bt-status]')).to_contain_text('遗漏')
             page.evaluate('window.batchMissingRef=false');host.locator('[data-bt-run]').click();host.locator('[data-bt-stop]').click();page.wait_for_timeout(500)
-            expect(host.locator('[data-bt-status]')).to_contain_text('已停止');expect(host.locator('[data-bt-progress]')).to_have_text('0 / 1 已优化')
+            expect(host.locator('[data-bt-status]')).to_contain_text('已停止');expect(host.locator('[data-bt-progress]')).to_have_text('0 / 1 已生成')
             # PDF 实际 worker 解析；无固定数字格式的文档仍可导入。
             host.locator('[data-bt-text-file]').set_input_files({'name':'requirements.pdf','mimeType':'application/pdf','buffer':pdf_file()})
             expect(host.locator('[data-bt-text-summary]')).to_contain_text('requirements.pdf',timeout=10000)
@@ -131,8 +131,8 @@ def test_batch_ai_documents_binding_and_queue(tmp_path):
             while not jobs.rows and __import__('time').monotonic()<end:page.wait_for_timeout(30)
             assert len(jobs.calls)==1
             jobs.finish(next(iter(jobs.rows)))
-            expect(host.locator('[data-bt-status]')).to_contain_text('已全部生成并归档',timeout=10000)
-            host.locator('[data-bt-archive]').click();expect(page.locator('.bt-dialog')).to_contain_text('视频/1.mp4');page.locator('.bt-dialog [data-close]').first.click()
+            expect(host.locator('[data-bt-status]')).to_contain_text('已完成并归档',timeout=10000)
+            host.locator('[data-bt-archive]').click();expect(page.locator('.bt-dialog')).to_contain_text('任务01-P1-P3.mp4');page.locator('.bt-dialog [data-close]').first.click()
             page.reload();page.locator('[data-ie-scope=video] [data-ie-mode=batch]').click();expect(page.locator('[data-bt-progress]')).to_have_text('1 / 1 已生成',timeout=10000);assert len(jobs.calls)==1
             page.locator('[data-ie-scope=video] [data-ie-mode=single]').click();expect(host).to_be_hidden();page.locator('[data-ie-scope=video] [data-ie-mode=batch]').click();expect(host).to_be_visible()
             assert not errors,errors

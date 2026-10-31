@@ -120,3 +120,17 @@ def test_saving_legacy_view_does_not_invalidate_unchanged_completed_tasks(tmp_pa
         saved=service.save_draft(done['id'],metadata,[]);assert saved['completed']==2 and all(item['revision']==0 for item in saved['items'])
         enqueue(service,saved,[saved['items'][0]['key']]);done=wait(service,batch['id'],'completed');assert done['completed']==2 and len(jobs.calls)==3
     finally:service.close()
+
+
+def test_completed_results_survive_earlier_metadata_only_revision_changes(tmp_path):
+    service,jobs=manager(tmp_path)
+    try:
+        data,files=draft();batch=service.create(data,files);enqueue(service,batch,[batch['items'][0]['key']]);done=wait(service,batch['id'],'completed')
+        with service.lock:
+            stored=service._get(batch['id']);stored['items'][0]['revision']+=1;service._save(stored)
+        view=service.get(batch['id']);assert view['items'][0]['status']=='completed' and view['completed']==1
+        with service.lock:
+            stored=service._get(batch['id']);stored['items'][0]['prompt']='真正修改后的文案';service._save(stored)
+        view=service.get(batch['id']);assert view['items'][0]['status']=='pending' and len(view['items'][0]['versions'])==1
+        assert view['items'][0]['versions'][0]['artifacts']==done['items'][0]['versions'][0]['artifacts']
+    finally:service.close()

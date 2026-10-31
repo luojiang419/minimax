@@ -22,6 +22,20 @@ def video_stem(label,references):
     return label+(f'-P{min(slots)}'+(f'-P{max(slots)}' if min(slots)!=max(slots) else '') if slots else '')
 
 
+def draft_matches_version(item,version,settings):
+    """Compare meaningful inputs, not migration/view revision counters."""
+    snapshot=version['snapshot']
+    def references(values):
+        return [{key:ref.get(key) for key in ('assetId','slot','purpose','documentAlias')} for ref in values]
+    def parameters(value):
+        result={key:value.get(key) for key in ('resolution','duration','steps','imageMode')}
+        result['seed']='' if value.get('seed') in (None,'') else str(value['seed'])
+        return result
+    return (item['prompt']==snapshot['prompt'] and
+            references(item['references'])==references(snapshot['references']) and
+            parameters(item.get('settings',settings))==parameters(snapshot['settings']))
+
+
 class VersionedBatchTasks(BatchTasks):
     def _normalize(self,batch):
         """返回兼容视图；仅在保存草稿/追加版本时落盘升级。"""
@@ -59,7 +73,7 @@ class VersionedBatchTasks(BatchTasks):
                                 saved=next(v for i in current['items'] for v in i['versions'] if v['key']==version['key'])
                                 if saved['status'] not in ITEM_FINAL and version['progress']>saved.get('progress',0):saved['progress']=version['progress'];self._save(current)
             active=next((v for v in versions if v['status'] not in ITEM_FINAL),None)
-            current=[v for v in versions if v['snapshot'].get('revision',0)==item.get('revision',0)]
+            current=[v for v in versions if draft_matches_version(item,v,batch['settings'])]
             done=[v for v in current if v['status']=='completed']
             latest=active or (current[-1] if current else None)
             item['status']=active['status'] if active else 'completed' if done else latest['status'] if latest and latest['status'] in {'failed','canceled'} else 'pending'

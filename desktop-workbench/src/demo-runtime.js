@@ -73,7 +73,10 @@ function showSettingsGroup(group, target) {
   qsa('[data-setting]').forEach(button => {
     const active = button.dataset.setting === group;
     button.classList.toggle('active', active);
-    if (active) button.setAttribute('aria-current', 'page');
+    if (active) {
+      button.setAttribute('aria-current', 'page');
+      button.closest('.settings-nav-group')?.setAttribute('open', '');
+    }
     else button.removeAttribute('aria-current');
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
@@ -85,7 +88,10 @@ function showSettingsGroup(group, target) {
   if (target) {
     target.closest('details')?.setAttribute('open', '');
     requestAnimationFrame(() => target.scrollIntoView({block:'center'}));
-  } else page.scrollTop = 0;
+  } else {
+    page.scrollTop = 0;
+    qs('.settings-content').scrollTop = 0;
+  }
 }
 function renderSettingsMode() {
   const mode = isNode() ? 'node' : runtime.settings?.generation_engine || 'local';

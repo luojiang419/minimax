@@ -44,7 +44,7 @@
   #minimax-plan .work-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #minimax-plan .works-pagination,#minimax-plan .filters { width:100%; flex-wrap:wrap; }
   #minimax-plan .filter-input,#minimax-plan .works-search-field { width:100%; }
-  #minimax-plan .settings-layout { display:block; min-width:0; }
+  #minimax-plan .settings-layout { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); min-width:0; }
   #minimax-plan .settings-nav { display:flex; flex-direction:row; position:static; max-height:none; width:100%; overflow-x:auto; border-right:0; border-bottom:1px solid var(--mm-line); scroll-padding:10px; }
   #minimax-plan .settings-nav button { flex:none; width:auto; white-space:nowrap; }
   #minimax-plan .settings-pane.active { padding:16px 12px; min-width:0; }

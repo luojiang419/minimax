@@ -31,7 +31,7 @@ async function refreshWorkflows(){
     $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();
   }catch{}
 }
-function applyImageWorkflow(){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());$('imageModel').disabled=Boolean(w);$('steps').disabled=Boolean(w);$('steps').title=w?'使用工作流中的采样步数，可在模型管理中修改并保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');$('steps').value=w.steps;}renderReferences();}
+function applyImageWorkflow(){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());$('imageModel').disabled=Boolean(w);$('steps').disabled=Boolean(w);$('steps').title=w?'使用工作流中的采样步数，可在工作流编辑中修改并保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');$('steps').value=w.steps;}renderReferences();}
 $('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow();checkBackend();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);setTimeout(refreshWorkflows,1000);

@@ -137,7 +137,7 @@ export function bindWorkflowCenter(root,invoke){
 export function bindVideoWorkflowSelector(root,getBase){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[];
-  function apply(){const w=workflows.find(w=>w.id===(s.value||defaults));const steps=root.querySelector('.steps-input');if(steps){steps.disabled=Boolean(w);if(w)steps.value=w.steps;steps.title=w?'使用工作流中的采样步数，可在模型管理中修改并保存':'';}}
+  function apply(){const w=workflows.find(w=>w.id===(s.value||defaults));const steps=root.querySelector('.steps-input');if(steps){steps.disabled=Boolean(w);if(w)steps.value=w.steps;steps.title=w?'使用工作流中的采样步数，可在工作流编辑中修改并保存':'';}}
   async function refresh(){try{const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');const value=s.value;const def=workflows.find(w=>w.id===defaults);s.replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('沿用原有视频生成配置','__legacy__'));for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;s.add(o);}s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';apply();}catch{}}
   s.addEventListener('change',apply);
   window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);setTimeout(refresh,1000);

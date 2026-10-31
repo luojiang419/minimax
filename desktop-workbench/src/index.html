@@ -1721,7 +1721,16 @@
       font-size: 12px;
       text-align: center;
     }
+    #minimax-plan .page[data-page="settings"].active {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #minimax-plan .page[data-page="settings"] > .page-head { flex-shrink: 0; }
     #minimax-plan .settings-layout {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
       display: grid;
       grid-template-columns: 190px minmax(0, 1fr);
       gap: 18px;
@@ -1733,12 +1742,13 @@
       position: sticky;
       top: 0;
       align-self: start;
-      max-height: calc(100dvh - 150px);
+      max-height: 100%;
       overflow: auto;
       padding: 7px;
       border-right: 1px solid var(--mm-line);
     }
-    #minimax-plan .settings-nav button {
+    #minimax-plan .settings-nav button,
+    #minimax-plan .settings-nav summary {
       flex-shrink: 0;
       width: 100%;
       height: 38px;
@@ -1752,24 +1762,43 @@
       cursor: pointer;
       transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
     }
-    #minimax-plan .settings-nav button:hover {
+    #minimax-plan .settings-nav button:hover,
+    #minimax-plan .settings-nav summary:hover {
       color: var(--mm-text);
       border-color: color-mix(in srgb, var(--mm-muted) 45%, var(--mm-line));
       background: var(--mm-raised);
     }
-    #minimax-plan .settings-nav button.active {
+    #minimax-plan .settings-nav button.active,
+    #minimax-plan .settings-nav .settings-nav-group:has(button.active) > summary {
       color: var(--mm-green);
       border-color: color-mix(in srgb, var(--mm-green) 65%, var(--mm-line));
       background: color-mix(in srgb, var(--mm-green) 10%, var(--mm-surface));
       box-shadow: inset 3px 0 var(--mm-green);
     }
+    #minimax-plan .settings-nav-group { flex-shrink: 0; min-width: 0; }
+    #minimax-plan .settings-nav summary {
+      display: flex; align-items: center; justify-content: space-between;
+      list-style: none; gap: 10px;
+    }
+    #minimax-plan .settings-nav summary::-webkit-details-marker { display: none; }
+    #minimax-plan .settings-nav summary::after { content: '›'; font-size: 18px; }
+    #minimax-plan .settings-nav-group[open] > summary::after { transform: rotate(90deg); }
+    #minimax-plan .settings-subnav {
+      display: flex; flex-direction: column; gap: 7px;
+      margin: 7px 0 0 12px; padding-left: 8px; border-left: 1px solid var(--mm-line);
+    }
     #minimax-plan .settings-nav button:focus-visible,
+    #minimax-plan .settings-nav summary:focus-visible,
     #minimax-plan .settings-search:focus-visible,
     #minimax-plan .settings-search-results button:focus-visible {
       outline: 2px solid var(--mm-green);
       outline-offset: 2px;
     }
     #minimax-plan .settings-content {
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
       max-width: 1100px;
     }
     #minimax-plan .settings-pane {
@@ -2629,7 +2658,8 @@
       #minimax-plan .settings-nav {
         padding: 10px;
       }
-      #minimax-plan .settings-nav button {
+      #minimax-plan .settings-nav button,
+      #minimax-plan .settings-nav summary {
         height: 46px;
         padding: 0 14px;
         font-size: 15px;
@@ -2748,6 +2778,7 @@
       }
       #minimax-plan .settings-layout {
         grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
       }
       #minimax-plan .settings-nav {
         display: flex;
@@ -2758,10 +2789,13 @@
         border-right: 0;
         border-bottom: 1px solid var(--mm-line);
       }
-      #minimax-plan .settings-nav button {
+      #minimax-plan .settings-nav button,
+      #minimax-plan .settings-nav summary {
         width: auto;
         white-space: nowrap;
       }
+      #minimax-plan .settings-nav-group[open] { display: flex; align-items: start; gap: 7px; }
+      #minimax-plan .settings-subnav { flex-direction: row; margin: 0; }
       #minimax-plan .setting {
         grid-template-columns: 1fr;
       }
@@ -3262,9 +3296,14 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="assistant">AI 助手</button>
-          <button type="button" data-setting="workflows">自定义工作流</button>
-          <button type="button" data-setting="model-composer">模型管理</button>
-          <button type="button" data-setting="model-downloads">模型下载</button>
+          <details class="settings-nav-group">
+            <summary>工作流与模型</summary>
+            <div class="settings-subnav" role="group" aria-label="工作流与模型">
+              <button type="button" data-setting="workflows">工作流预设</button>
+              <button type="button" data-setting="model-composer">工作流编辑</button>
+              <button type="button" data-setting="model-downloads">模型资源</button>
+            </div>
+          </details>
           <button type="button" data-setting="qwen-api">API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
           <button type="button" data-setting="app">应用偏好</button>

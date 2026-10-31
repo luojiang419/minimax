@@ -30,6 +30,9 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.add('web/studio/status-refresh.js')
 REQUIRED.add('app/camera_guide.py')
+REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
+                 'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',
+                 'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json'})
 
 
 def validate_dependencies(manifest):

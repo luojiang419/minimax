@@ -17,6 +17,7 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -63,6 +64,9 @@ def model_family(model):
 
 
 def image_graph(family, *args, settings=None, **kwargs):
+    if settings and settings.get('recipe'):
+        from .workflow_recipes import build
+        return build(ROOT_DIR, settings, *args)
     from .zimage_workflow import comfy_prompt as zimage_prompt
     graph = ({'krea2': krea_prompt, 'zimage': zimage_prompt}.get(family, comfy_prompt))(*args, **kwargs)
     return apply_models(graph, family, ROOT_DIR, settings=settings)
@@ -240,6 +244,10 @@ class ImageStudio:
         return path
 
     def status(self, model=MODEL, *, settings=None):
+        if settings and settings.get('recipe') and not getattr(self, '_recipe_session', False):
+            from .workflow_runtime import RecipeClient
+            session = copy.copy(self); session.comfy = RecipeClient(ROOT_DIR); session._recipe_session = True
+            return session.status(model, settings=settings)
         family = model_family(model)
         try:
             graph = image_graph(family, 'probe', 512, 512, 1, 1, [], settings=settings)
@@ -311,6 +319,13 @@ class ImageStudio:
         ):
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
+        if external_settings.get('recipe'):
+            from .workflow_recipes import specification
+            spec = specification(external_settings['recipe'])
+            if not spec['min_references'] <= len(references) <= spec['max_references']:
+                raise HTTPException(422, '此工作流需要 1 张参考图' if spec['min_references'] else '此多阶段预设仅支持文生图，请移除参考图')
+            if request.mask:
+                raise HTTPException(422, '此多阶段预设不接收蒙版，蒙版编辑请使用 Qwen2.1')
         if family == 'krea2':
             if len(references) > 3:
                 raise HTTPException(422, 'Krea2 支持最多 3 张风格参考图')
@@ -372,6 +387,13 @@ class ImageStudio:
 
     def run(self, job, references, external_settings=None):
         try:
+            if external_settings and external_settings.get('recipe') and not getattr(self, '_recipe_session', False):
+                from .workflow_runtime import RecipeClient
+                session = copy.copy(self)
+                session.comfy = RecipeClient(ROOT_DIR)
+                session._recipe_session = True
+                session._primary_comfy = self.comfy
+                return session.run(job, references, external_settings)
             family = model_family(job.get('model', MODEL))
             external_settings = external_settings if external_settings is not None else load_external_settings(ROOT_DIR)[family]
             job.update(phase="prompt", message="正在准备提示词")
@@ -405,8 +427,9 @@ class ImageStudio:
                 job.update(phase="queued", message="等待视频任务完成后继续图片生成")
                 self.save("jobs", job)
 
-            with image_gpu_slot(OUTPUT_DIR, waiting_for_video):
-                release_video_models(OUTPUT_DIR, self.comfy)
+            with self.gpu_slot(waiting_for_video):
+                if not getattr(self, '_recipe_session', False):
+                    release_video_models(OUTPUT_DIR, self.comfy)
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
                 if prepare_backend:
                     prepare_backend(emit)
@@ -525,6 +548,22 @@ class ImageStudio:
                 finished_at=time.time(),
             )
             self.save("jobs", job)
+
+    @contextmanager
+    def gpu_slot(self, waiting):
+        with image_gpu_slot(OUTPUT_DIR, waiting):
+            if getattr(self, '_recipe_session', False):
+                from .gpu_scheduler import release_local_models_for_auxiliary
+                release_local_models_for_auxiliary(OUTPUT_DIR, self._primary_comfy)
+            try:
+                yield
+            finally:
+                if getattr(self, '_recipe_session', False):
+                    try:
+                        self.comfy.release_models_for_switch()
+                        (OUTPUT_DIR / 'runtime/image-model-resident.json').unlink(missing_ok=True)
+                    except Exception:
+                        logger.exception('多阶段后端释放缓存失败')
 
     def upload(self, raw):
         boundary = uuid.uuid4().hex

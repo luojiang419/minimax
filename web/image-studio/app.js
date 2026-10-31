@@ -21,7 +21,7 @@ let referenceSerial=0;
 const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
-const maxReferences = () => $('imageModel').value==='zimage'?0:$('imageModel').value==='krea2'?3:20;
+const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='zimage'?0:$('imageModel').value==='krea2'?3:20);
 let imageWorkflowDefault='',imageWorkflows=[];
 const selectedWorkflowId=()=>$('imageWorkflow').value||imageWorkflowDefault||'__legacy__';
 async function refreshWorkflows(){

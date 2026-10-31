@@ -17,7 +17,7 @@ from .external_models import ROOT, atomic_json, identify, load_settings, walk_we
 from .process_lock import InterProcessLock
 
 FAMILIES = {'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage'}
-FIELDS = {'main': 'model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
+FIELDS = {'main': 'model', 'base': 'base_model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
 
 
 def read(path, default):
@@ -79,7 +79,10 @@ class Center:
                     item['path'] = str(candidate)
             path = Path(item['path']) if item['path'] else None
             ready = bool(path and path.is_file() and not item.get('detached'))
-            if ready and item.get('bytes'):
+            if item.get('kind') == 'directory':
+                ready = bool(path and path.is_dir() and not item.get('detached') and
+                             all((path / name).is_file() for name in item.get('required_files', [])))
+            if ready and item.get('bytes') and item.get('kind') != 'directory':
                 ready = path.stat().st_size == item['bytes']
             item['ready'] = ready
             item['can_relink'] = bool(not ready and path and path.is_file())
@@ -103,6 +106,10 @@ class Center:
             ids = references(w)
             w['missing'] = [id for id in ids if not resources.get(id, {}).get('ready')]
             w['ready'] = not w['missing'] and w.get('supported', False)
+            if w.get('recipe'):
+                from .workflow_runtime import available
+                w['runtime_ready'] = available(self.root)
+                w['ready'] = w['ready'] and w['runtime_ready']
             w['default'] = w['id'] in data['defaults'].values()
         return workflows
 
@@ -123,20 +130,28 @@ class Center:
             self.change(lambda current: current.update(legacy_imported=True, migration_warnings=warnings))
             data = self.load()
         resources = self.resources(data)
+        from .workflow_runtime import available, profile
+        extensions = str(Path(profile(self.root)['custom_nodes']).parent) if available(self.root) else ''
         return {'resources': list(resources.values()), 'workflows': self.workflows(data, resources),
                 'defaults': data['defaults'], 'settings': data['settings'], 'model_root': str(self.model_root),
-                'migration_warnings': data.get('migration_warnings', [])}
+                'migration_warnings': data.get('migration_warnings', []), 'extensions_directory': extensions}
 
     def choices(self):
         data = self.load()
         return {'defaults': data['defaults'], 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported')} for w in self.workflows(data)]}
+            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references')} for w in self.workflows(data)]}
 
     def register(self, value, family=None, role=None):
         catalog = self.resources()
         known = {r.get('filename', '').lower(): r for r in catalog.values() if r.get('filename')}
         paths = walk_weights(str(value), []) if Path(value).is_dir() else [Path(value).expanduser().resolve()]
         if Path(value).is_dir():
+            for item in catalog.values():
+                if item.get('kind') == 'directory':
+                    for folder in Path(value).rglob(item['filename']):
+                        if folder.is_dir():
+                            self.change(lambda data, r=item, p=folder: data['resources'].__setitem__(r['id'],
+                                {'path': str(p.resolve()), 'external': True, 'managed': False, 'detached': False}))
             for current, dirs, files in os.walk(Path(value), followlinks=False):
                 dirs[:] = [name for name in dirs if not (Path(current) / name).is_symlink()
                            and not getattr(Path(current) / name, 'is_junction', lambda: False)()]
@@ -156,10 +171,12 @@ class Center:
                     match = None
                 detected = family or (match or {}).get('family') or next((f for f, roles in matches.items() if roles and roles != ['lora']), '待指定')
                 roles = matches.get(detected, [])
-                if family and role and role not in roles and not (role == 'lora' and 'turbo' in roles):
+                if role == 'base_model':
+                    detected = 'ZImageBase'; roles = matches.get('ZImage', [])
+                if family and role and ('model' if role == 'base_model' else role) not in roles and not (role == 'lora' and 'turbo' in roles):
                     raise ValueError('模型与此组件位置不兼容')
                 category = (match or {}).get('category') if (match or {}).get('category') != '待识别' else None
-                category = category or {'model': '视频主模型' if detected == 'H3' else '图片主模型',
+                category = category or {'model': '视频主模型' if detected == 'H3' else '图片主模型', 'base_model': '图片主模型',
                     'ref_model': '视频主模型', 'clip': '文本编码器', 'vae': 'VAE', 'audio_vae': '音频 VAE',
                     'lora': 'LoRA', 'turbo': 'LoRA', 'style': 'LoRA'}.get(role or next(iter(roles), ''), '待识别')
                 id = (match or {}).get('id')
@@ -190,6 +207,13 @@ class Center:
             raise ValueError('工作流名称须为 1～80 字')
         family = value['family']
         w = {key: copy.deepcopy(value[key]) for key in [*FIELDS, 'loras', 'route'] if key in value}
+        if value.get('recipe'):
+            from .workflow_recipes import specification
+            spec = specification(value['recipe'])
+            if family != spec['family']:
+                raise ValueError('多阶段工作流模板与所选模型架构不兼容')
+            w.update(recipe=value['recipe'], dependencies=[spec['upscale'][1]] + (['florence-promptgen'] if value['recipe'] == 'zit-i2i' else []),
+                     min_references=spec['min_references'], max_references=spec['max_references'])
         w.update(id='custom-' + uuid.uuid4().hex, name=name, family=family,
                  type='视频' if family == 'H3' else '图片', builtin=False, supported=True,
                  steps=int(value.get('steps', 20)), cfg=float(value.get('cfg', 1)), description=str(value.get('description', ''))[:500])
@@ -197,6 +221,8 @@ class Center:
             raise ValueError('采样步数或 CFG 超出范围')
         if family == 'H3' and w['steps'] < 4:
             raise ValueError('H3 采样步数须不少于 4')
+        if w.get('recipe') and w['steps'] < 4:
+            raise ValueError('多阶段工作流的采样步数须不少于 4')
         if family == 'H3' and w['cfg'] != 1:
             raise ValueError('H3 基础引导器的 CFG 固定为 1')
         if value.get('supported') is False:
@@ -205,6 +231,8 @@ class Center:
         required = ['main', 'encoder', 'vae'] + (['audio'] if family == 'H3' else [])
         if any(not w.get(key) for key in required):
             raise ValueError('请为所有必需组件选择模型；缺失文件可以保存为草稿')
+        if w.get('recipe') == 'zib-zit' and not w.get('base'):
+            raise ValueError('双阶段工作流必须选择独立的 Base 主模型')
         if len(w.get('loras', [])) > 32:
             raise ValueError('最多组合 32 个 LoRA')
         for lora in w.get('loras', []):
@@ -221,9 +249,9 @@ class Center:
         return w
 
     def check_component(self, item, family, role, route=None):
-        if not item or item.get('family') != family:
+        if not item or item.get('family') != ('ZImageBase' if role == 'base_model' else family):
             raise ValueError('组件架构与工作流不兼容')
-        category = {'model': ['图片主模型', '视频主模型'], 'clip': ['文本编码器'], 'vae': ['VAE'],
+        category = {'model': ['图片主模型', '视频主模型'], 'base_model': ['图片主模型'], 'clip': ['文本编码器'], 'vae': ['VAE'],
                     'audio_vae': ['音频 VAE'], 'style': ['LoRA'], 'lora': ['LoRA']}[role]
         if item.get('category') not in category:
             raise ValueError('组件类别不匹配')
@@ -231,6 +259,8 @@ class Center:
             raise ValueError('H3 FL2VA / REF2VA 组件不能混用')
         if item.get('ready'):
             roles = identify(Path(item['path']), FAMILIES[family])
+            if role == 'base_model':
+                role = 'model'
             if role == 'model' and route == 'REF2VA':
                 role = 'ref_model'
             if role not in roles and not (role == 'lora' and 'turbo' in roles):
@@ -249,10 +279,14 @@ class Center:
             raise ValueError('工作流不存在、类型不符或尚未适配')
         if w['missing']:
             raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
+        if w.get('recipe') and not w.get('runtime_ready'):
+            raise ValueError('缺少本机扩展工作流运行环境，请先登记已验证的节点与 Python 补充包')
         if kind == '视频' and mode and mode != 'references' and w.get('route') == 'REF2VA':
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
                     'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}
+        if w.get('recipe'):
+            settings.update(recipe=w['recipe'], recipe_resources={key: resources[key]['path'] for key in w.get('dependencies', [])})
         for key, role in FIELDS.items():
             if not w.get(key):
                 continue
@@ -382,6 +416,9 @@ class Center:
             self.change(lambda data: data['settings'].update({k: settings[k] for k in ('directory', 'network', 'proxy', 'auto_scan') if k in settings}))
             if settings.get('auto_scan'):
                 self.register(settings.get('directory') or str(self.model_root))
+        elif action == 'extensions':
+            from .workflow_runtime import register
+            register(self.root, request['directory'])
         elif action == 'location':
             self.change(lambda data: data['resources'].setdefault(request['id'], {}).update(directory=request.get('directory', '')))
         elif action == 'download':

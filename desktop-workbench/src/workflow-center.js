@@ -1,7 +1,7 @@
 import {externalDropPayload} from './external-model-settings.js';
 
 const families=['Qwen2.1','Krea2','ZImage','H3'];
-const fields=[['main','主模型',['图片主模型','视频主模型']],['encoder','文本编码器',['文本编码器']],['vae','VAE',['VAE']],['audio','音频 VAE',['音频 VAE']],['style','风格参考 LoRA',['LoRA']]];
+const fields=[['main','主模型',['图片主模型','视频主模型']],['base','Base 主模型',['图片主模型']],['encoder','文本编码器',['文本编码器']],['vae','VAE',['VAE']],['audio','音频 VAE',['音频 VAE']],['style','风格参考 LoRA',['LoRA']]];
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,action)=>{const n=el('button',text,'secondary');n.type='button';n.onclick=action;return n;};
 const input=(label,value='',type='text')=>{const n=el('input');n.type=type;n.value=value;n.setAttribute('aria-label',label);return n;};
@@ -37,7 +37,7 @@ export function bindWorkflowCenter(root,invoke){
   function renderWorkflowRows(body){
     body.replaceChildren();for(const w of state.workflows.filter(w=>`${w.name} ${w.family}`.toLowerCase().includes(workflowFilter.toLowerCase()))){
       const row=el('tr'), info=el('td');info.append(el('strong',w.name),el('small',`${w.type} · ${w.family}${w.builtin?' · 内置预设':' · 自定义'}${w.default?' · 当前默认':''}`));
-      const ready=el('td');ready.append(badge(w.ready?'资源齐全':w.missing.length?`缺少 ${w.missing.length} 项`:'待适配'));ready.append(el('small',w.supported?w.missing.map(id=>resource(id)?.name||id).join('、'):'原始多阶段 / 后处理预设，需完成节点及输入适配后应用'));
+      const ready=el('td');ready.append(badge(w.ready?'资源齐全':w.runtime_ready===false?'缺少扩展环境':w.missing.length?`缺少 ${w.missing.length} 项`:'待适配'));ready.append(el('small',w.supported?w.missing.map(id=>resource(id)?.name||id).join('、'):'原始多阶段 / 后处理预设，需完成节点及输入适配后应用'));
       const actions=el('td');const edit=btn('编辑组合',()=>{draft=structuredClone(w);changePage('model-composer');renderComposer();});edit.disabled=!families.includes(w.family);edit.title=edit.disabled?'此后处理预设尚未接入生成组合编辑器':'';actions.append(edit);
       if(w.missing.length)actions.append(btn('补齐资源',()=>run(async()=>{const r=await mutate({action:'replenish',id:w.id});status.textContent=r.warnings?.join('；')||'已开始下载缺失资源';filter='';category='';selected=new Set(w.missing);changePage('model-downloads');renderDownloads();})));
       if(w.ready&&['图片','视频'].includes(w.type))actions.append(btn('设为默认',()=>run(()=>mutate({action:'default',kind:w.type,id:w.id}))));
@@ -60,8 +60,8 @@ export function bindWorkflowCenter(root,invoke){
     })));
     const grid=el('div',null,'wc-composer');pane.append(grid);const component=el('section',null,'wc-components');grid.append(component);
     for(const [key,title,categories] of fields){
-      if(key==='audio'&&draft.family!=='H3'||key==='style'&&draft.family!=='Krea2')continue;
-      const row=el('div',null,'wc-component');const s=select(title,choices(draft.family,categories,draft[key]),draft[key]||'');s.onchange=()=>{draft[key]=s.value;renderComposer();};
+      if(key==='audio'&&draft.family!=='H3'||key==='style'&&(draft.family!=='Krea2'||draft.recipe)||key==='base'&&draft.recipe!=='zib-zit')continue;
+      const row=el('div',null,'wc-component');const s=select(title,choices(key==='base'?'ZImageBase':draft.family,categories,draft[key]),draft[key]||'');s.onchange=()=>{draft[key]=s.value;renderComposer();};
       row.append(label(title,s),el('small',resource(draft[key])?.path||'可拖入此组件对应的模型文件或完整路径'),btn('选择文件',()=>run(()=>pickModel(key))));
       drop(row,key);component.append(row);
     }
@@ -73,12 +73,12 @@ export function bindWorkflowCenter(root,invoke){
     }
     const add=btn('＋ 添加 LoRA / 拖入文件',()=>{draft.loras.push({id:'',strength:1,enabled:true});renderComposer();});drop(add,'lora');loras.append(add);
     if(draft.family==='H3'){const route=select('H3 路线',[['FL2VA','FL2VA 首尾帧 / 视频参考'],['REF2VA','REF2VA 参考素材']],draft.route||'FL2VA');route.onchange=()=>draft.route=route.value;loras.append(label('生成路线',route));}
-    const steps=input('工作流采样步数',draft.steps,'number');steps.min=draft.family==='H3'?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label('采样步数',steps));
-    const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=draft.family==='H3';cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':'CFG',cfg));
-    const check=el('p',null,'wc-note');const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
+    const steps=input('工作流采样步数',draft.steps,'number');steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'首阶段采样步数':'采样步数',steps));
+    const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=draft.family==='H3';cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
+    const check=el('p',null,'wc-note');if(draft.recipe)pane.append(el('p','此预设保留多阶段采样和放大；步数控制首阶段，后续按预设比例执行。','wc-note'));const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
   }
   async function importModel(path,key,index){
-    const result=await command({action:'import',path,family:draft.family,role:fields.find(([k])=>k===key)?.[0]==='main'&&draft.route==='REF2VA'?'ref_model':({main:'model',encoder:'clip',audio:'audio_vae'}[key]||key)});
+    const result=await command({action:'import',path,family:draft.family,role:fields.find(([k])=>k===key)?.[0]==='main'&&draft.route==='REF2VA'?'ref_model':({main:'model',base:'base_model',encoder:'clip',audio:'audio_vae'}[key]||key)});
     state=result.state;if(!result.ids.length)throw Error(result.warnings.join('；')||'未识别到兼容模型');
     if(key==='lora'){if(index!=null)draft.loras[index].id=result.ids[0];else draft.loras.push({id:result.ids[0],strength:1,enabled:true});}else draft[key]=result.ids[0];
     renderComposer();status.textContent=result.warnings.join('；')||'已引用原文件；保存工作流后应用';
@@ -125,7 +125,7 @@ export function bindWorkflowCenter(root,invoke){
     const {d,body,footer}=dialog('下载设置');const directory=input('默认下载位置',state.settings.directory);directory.placeholder='留空使用后端安装目录的 models 分类文件夹';const row=el('div',null,'wc-browse-tools');row.append(directory,btn('选择文件夹',async()=>{const path=await browse(directory.value);if(path)directory.value=path;}));
     const auto=input('自动识别目录','','checkbox');auto.checked=state.settings.auto_scan!==false;
     const network=select('下载路由',[['direct','直连（魔搭 / 国内镜像）'],['proxy','通过代理']],state.settings.network);const proxy=input('代理地址',state.settings.proxy);proxy.placeholder='http://127.0.0.1:7890';
-    const message=el('p');message.setAttribute('role','status');body.append(label('默认下载位置',row),el('small',`后端默认：${state.model_root}`),btn('使用后端默认',()=>directory.value=''),label('自动识别目录，登记目录内已有模型',auto),label('下载路由',network),label('代理地址',proxy),message);
+    const message=el('p');message.setAttribute('role','status');body.append(label('多阶段工作流扩展环境',el('small',state.extensions_directory||'尚未登记')),btn('选择扩展环境',async()=>{const path=await browse(state.extensions_directory||state.settings.directory||state.model_root);if(path){try{await mutate({action:'extensions',directory:path});message.textContent='扩展环境已登记，下一次生成时生效';}catch(e){message.textContent=e.message||String(e);}}}),el('small','选择包含 custom_nodes 和 python_packages 的已有扩展环境目录。')) ;body.append(label('默认下载位置',row),el('small',`后端默认：${state.model_root}`),btn('使用后端默认',()=>directory.value=''),label('自动识别目录，登记目录内已有模型',auto),label('下载路由',network),label('代理地址',proxy),message);
     footer.append(btn('取消',()=>d.close()),btn('识别目录',async()=>{try{const result=await command({action:'import',path:directory.value||state.model_root});state=result.state;message.textContent=`已登记 ${result.ids.length} 项。${result.warnings.join('；')}`;render();}catch(e){message.textContent=e.message||String(e);}}),btn('保存',async()=>{try{await mutate({action:'settings',settings:{directory:directory.value.trim(),auto_scan:auto.checked,network:network.value,proxy:proxy.value.trim()}});d.close();}catch(e){message.textContent=e.message||String(e);}}));
   }
   function render(){if(!state)return;if(active==='workflows')renderWorkflows();if(active==='model-composer')renderComposer();if(active==='model-downloads')renderDownloads();}

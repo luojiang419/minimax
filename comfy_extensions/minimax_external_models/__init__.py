@@ -56,4 +56,29 @@ class MiniMaxExternalModels:
         return ('1',)
 
 
-NODE_CLASS_MAPPINGS = {'MiniMaxExternalModels': MiniMaxExternalModels}
+class MiniMaxLocalFlorence2:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {'required': {'model_directory': ('STRING',), 'precision': (['fp16', 'bf16', 'fp32'],)}}
+
+    RETURN_TYPES = ('FL2MODEL',)
+    FUNCTION = 'load'
+    CATEGORY = 'MiniMax'
+
+    def load(self, model_directory, precision):
+        import importlib
+        import nodes
+        import torch
+        path = entries('llm_directories').get(model_directory)
+        if not path or not Path(path).is_dir() or not (Path(path) / 'model.safetensors').is_file():
+            raise ValueError('Florence 模型目录未登记或已失效，请重新识别原文件位置')
+        provider = nodes.NODE_CLASS_MAPPINGS.get('DownloadAndLoadFlorence2Model')
+        if provider is None:
+            raise ValueError('扩展环境缺少 Florence2 节点')
+        module = importlib.import_module(provider.__module__)
+        dtype = {'fp16': torch.float16, 'bf16': torch.bfloat16, 'fp32': torch.float32}[precision]
+        patcher, processor = module.load_florence2(str(path), dtype)
+        return ({'patcher': patcher, 'processor': processor, 'dtype': dtype},)
+
+
+NODE_CLASS_MAPPINGS = {'MiniMaxExternalModels': MiniMaxExternalModels, 'MiniMaxLocalFlorence2': MiniMaxLocalFlorence2}

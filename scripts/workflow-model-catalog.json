@@ -1024,6 +1024,49 @@
       "source": "原站 / 代理",
       "blocked": false,
       "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。"
+    },
+    {
+      "id": "upscale-ultrasharp",
+      "name": "4x-UltraSharp.pth",
+      "filename": "4x-UltraSharp.pth",
+      "family": "后处理",
+      "category": "后处理权重",
+      "category_dir": "upscale_models",
+      "version": "已实测配套",
+      "bytes": 66961958,
+      "source": "本地配套",
+      "note": "已下载的多阶段工作流配套放大权重"
+    },
+    {
+      "id": "upscale-nomos",
+      "name": "4xNomos8k_atd_jpg.safetensors",
+      "filename": "4xNomos8k_atd_jpg.safetensors",
+      "family": "后处理",
+      "category": "后处理权重",
+      "category_dir": "upscale_models",
+      "version": "已实测配套",
+      "bytes": 81689540,
+      "source": "本地配套",
+      "note": "已下载的多阶段工作流配套放大权重"
+    },
+    {
+      "id": "florence-promptgen",
+      "name": "Florence-2 PromptGen v2",
+      "filename": "Florence-2-base-PromptGen-v2.0",
+      "kind": "directory",
+      "required_files": [
+        "config.json",
+        "model.safetensors",
+        "tokenizer.json",
+        "modeling_florence2.py",
+        "processing_florence2.py"
+      ],
+      "family": "Florence2",
+      "category": "自动描述模型",
+      "category_dir": "LLM",
+      "version": "Base v2.0",
+      "source": "本地配套",
+      "note": "图生图自动描述模型，整目录引用，不复制权重"
     }
   ],
   "presets": [
@@ -1070,19 +1113,23 @@
       "name": "Moody Krea2 Simple V4",
       "type": "图片",
       "family": "Krea2",
-      "description": "双阶段采样、分块放大与局部修复。",
+      "description": "多阶段采样、颜色匹配与分块放大；使用已验证的默认生成链路。",
       "builtin": true,
       "loras": [],
-      "main": "krea9-fp8",
-      "encoder": "krea-enc-int8",
+      "main": "krea7",
+      "encoder": "krea-enc-fp8",
       "vae": "krea-vae",
       "steps": 8,
       "cfg": 1,
-      "review": true,
       "dependencies": [
-        "bbox-node"
+        "extra-0-4x-clearrealityv1"
       ],
-      "supported": false
+      "supported": true,
+      "recipe": "krea",
+      "min_references": 0,
+      "max_references": 0,
+      "verified_scope": "512×640 最小实际出图",
+      "verified_at": "2026-10-31"
     },
     {
       "id": "krea-basic",
@@ -1217,35 +1264,48 @@
       "name": "Moody ZIT · 图生图 V1",
       "type": "图片",
       "family": "ZImage",
-      "description": "扩展预设，需核对原工作流及输入接口。",
+      "description": "需要一张参考图，自动描述后执行双采样与分块放大。",
       "builtin": true,
       "loras": [],
-      "main": "pro-int8",
+      "main": "real7",
       "encoder": "z-enc",
       "vae": "z-vae",
       "steps": 9,
       "cfg": 1,
-      "review": true,
-      "supported": false
+      "supported": true,
+      "recipe": "zit-i2i",
+      "dependencies": [
+        "upscale-ultrasharp",
+        "florence-promptgen"
+      ],
+      "min_references": 1,
+      "max_references": 1,
+      "verified_scope": "512×640 最小实际出图",
+      "verified_at": "2026-10-31"
     },
     {
       "id": "zib-zit",
       "name": "Moody ZIB + ZIT",
       "type": "图片",
       "family": "ZImage",
-      "description": "Base + Turbo 双阶段；节点映射待核实。",
+      "description": "独立 Base 与 Turbo 主模型，双阶段采样后分块放大。",
       "builtin": true,
       "loras": [],
-      "main": "pro-int8",
+      "main": "real7",
       "encoder": "z-enc",
       "vae": "z-vae",
-      "steps": 9,
-      "cfg": 1,
-      "review": true,
+      "steps": 17,
+      "cfg": 3,
       "dependencies": [
-        "bbox-node"
+        "upscale-nomos"
       ],
-      "supported": false
+      "supported": true,
+      "recipe": "zib-zit",
+      "base": "wild",
+      "min_references": 0,
+      "max_references": 0,
+      "verified_scope": "512×640 最小实际出图",
+      "verified_at": "2026-10-31"
     }
   ]
 }

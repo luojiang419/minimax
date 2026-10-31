@@ -10,6 +10,11 @@ Source: "{#ProjectRoot}\app\external_models.py"; DestDir: "{app}\app"; Flags: ig
 Source: "{#ProjectRoot}\app\workflow_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\job_store.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\zimage_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_recipes.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\krea.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\zit-i2i.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\zib-zit.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\workflow-model-catalog.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\krea_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\comfy_extensions\minimax_external_models\__init__.py"; DestDir: "{app}\comfy_extensions\minimax_external_models"; Flags: ignoreversion uninsneveruninstall

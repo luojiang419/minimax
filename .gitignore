@@ -126,3 +126,4 @@ config/installer-source.ini
 config/work-ratings.sqlite3*
 config/workflow-center.json
 config/workflow-center.lock
+config/workflow-extensions.json

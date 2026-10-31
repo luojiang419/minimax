@@ -193,9 +193,29 @@ function selectImage(image, options={}) {
   viewer.setImage(image, {...options,direction});
   $('previewTag').textContent=`${image.model==='krea2'?'Krea2 · ':''}${image.width} × ${image.height}`;$('imageMeta').textContent=`${image.steps} steps · 耗时 ${imageDuration(image)} · ${image.legacy?'历史图片':image.native_resolution?'原生采样':'采样 '+image.sampling_size+' 后放大'}${image.transparent?' · 透明 PNG':''}`;
   $('imageMeta').title=$('imageMeta').textContent;
-  updateSelection();$('useReference').disabled=false;$('download').href=image.url;$('download').download=`${image.model==='krea2'?'krea2':'qwen'}-${image.id}.png`;$('download').removeAttribute('aria-disabled');
+  updateSelection();$('useReference').disabled=false;$('download').disabled=downloading;
   document.querySelectorAll('[data-image-id]').forEach(button=>{button.classList.toggle('selected',state.selection.has(button.dataset.imageId));button.setAttribute('aria-pressed',String(state.selection.has(button.dataset.imageId)));});
 }
+let downloading=false;
+$('download').onclick=async()=>{
+  const image=state.selected;
+  if(!image||downloading)return;
+  const button=$('download');downloading=true;button.disabled=true;button.textContent='下载中…';
+  try{
+    // 跨域原图的 download 属性会被浏览器忽略，先取原始字节再用同源 Blob 下载。
+    const response=await fetch(image.url,{signal:AbortSignal.timeout(60000)});
+    if(!response.ok){
+      if(response.status===401)imageConnection.required();
+      throw new Error(`无法读取原图（HTTP ${response.status}）`);
+    }
+    const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+    link.href=url;link.download=`${image.model==='krea2'?'krea2':'qwen'}-${image.id}.png`;link.hidden=true;
+    document.body.append(link);
+    try{link.click();}
+    finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+  }catch(error){notice(`原图下载失败：${error.message}`,true);}
+  finally{downloading=false;button.disabled=!state.selected;button.textContent='下载原图';}
+};
 function updateSelection(){
   const count=state.selection.size;
   $('selectionCount').textContent=`已选 ${count} / 9 张`;

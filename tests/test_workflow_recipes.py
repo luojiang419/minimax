@@ -59,6 +59,26 @@ def test_image_to_image_keeps_caption_encode_two_samplers_and_tiles(tmp_path, mo
     assert graph['170']['inputs']['tile_width'] == 768
 
 
+@pytest.mark.parametrize('recipe, sampler', [('krea', '599'), ('zit-i2i', '483'), ('zib-zit', '599')])
+@pytest.mark.parametrize('seed', [0, 1125899906842624, 6972407277605048, 2**53-1, 2**63-1])
+def test_large_seeds_reach_samplers_without_rgthree_limits(tmp_path, monkeypatch, recipe, sampler, seed):
+    import app.workflow_recipes as module
+    monkeypatch.setattr(module, 'alias_path', lambda category, path, root: path)
+    value = settings(tmp_path, recipe)
+    graph = build(ROOT, value, 'reproducible portrait', 512, 640, 8, seed, ['reference.png'])
+    assert graph[sampler]['inputs']['noise_seed'] == seed
+    assert not any(node['class_type'] == 'Seed (rgthree)' for node in graph.values())
+    for node in graph.values():
+        for item in node['inputs'].values():
+            if isinstance(item, list) and len(item) == 2 and isinstance(item[0], str):
+                assert item[0] in graph
+        if node['class_type'] == 'UltimateSDUpscale':
+            assert node['inputs']['seed'] == seed + 2
+    if recipe == 'zib-zit':
+        assert graph['638']['inputs']['noise_seed'] == seed + 1
+    assert graph == build(ROOT, value, 'reproducible portrait', 512, 640, 8, seed, ['reference.png'])
+
+
 def test_recipe_cannot_become_ready_without_registered_runtime(tmp_path):
     catalog = {'resources': [], 'presets': [{'id': 'r', 'name': 'Recipe', 'type': '图片', 'family': 'Krea2',
         'recipe': 'krea', 'supported': True, 'loras': []}]}

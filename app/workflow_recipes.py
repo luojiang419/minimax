@@ -103,4 +103,15 @@ def build(root, settings, prompt, width, height, steps, seed, references):
         if graph[key]['class_type'] == 'SaveImage':
             del graph[key]
     graph['8'] = {'class_type': 'SaveImage', 'inputs': {'images': final, 'filename_prefix': 'Workbench/' + settings['recipe']}}
+    # rgthree 的交互种子节点只接受 2^50；工作台允许更大的整数种子。
+    # API 图直接绑定其输出值，保留用户种子及分阶段偏移，不截断或取模。
+    seeds = {key: node['inputs']['seed'] for key, node in graph.items()
+             if node['class_type'] == 'Seed (rgthree)'}
+    for node in graph.values():
+        for field, value in node['inputs'].items():
+            if (isinstance(value, list) and len(value) == 2 and isinstance(value[0], str)
+                    and value[0] in seeds and value[1] == 0):
+                node['inputs'][field] = seeds[value[0]]
+    for key in seeds:
+        del graph[key]
     return graph

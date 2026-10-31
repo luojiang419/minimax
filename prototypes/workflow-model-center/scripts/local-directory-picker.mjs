@@ -1,8 +1,15 @@
 import { access, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, extname, join, parse } from 'node:path';
+import { basename, dirname, extname, join, parse, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const modelExtensions = new Set(['.safetensors', '.gguf', '.ckpt', '.pt', '.pth', '.bin']);
+
+export function backendModelDirectory(environment = process.env, root = fileURLToPath(new URL('../../../', import.meta.url))) {
+  let backend = environment.MINIMAX_COMFY_DIR?.trim() || join(root, 'vendor', 'ComfyUI');
+  if (backend === '~' || /^~[\\/]/.test(backend)) backend = join(homedir(), backend.slice(1));
+  return resolve(root, backend, 'models');
+}
 
 async function directoryRoots() {
   if (process.platform !== 'win32') return ['/'];
@@ -18,7 +25,7 @@ export function localDirectoryPicker() {
     configureServer(server) {
       server.middlewares.use('/api/demo', async (req, res, next) => {
         const action = req.url.split('?')[0];
-        if (!['/directories', '/inspect-model'].includes(action)) return next();
+        if (!['/directories', '/inspect-model', '/backend-defaults'].includes(action)) return next();
         const reply = (status, body) => {
           res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(JSON.stringify(body));
@@ -30,6 +37,10 @@ export function localDirectoryPicker() {
           try {
             if (new URL(req.headers.origin).host !== req.headers.host) return reply(403, { error: '不允许跨站调用。' });
           } catch { return reply(403, { error: '请求来源无效。' }); }
+        }
+        if (action === '/backend-defaults') {
+          if (req.method !== 'GET') return reply(405, { error: '请求方式无效。' });
+          return reply(200, { modelDirectory: backendModelDirectory() });
         }
         if (req.method !== 'POST') return reply(405, { error: '请使用选择文件夹按钮。' });
         let data;

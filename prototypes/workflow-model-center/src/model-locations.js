@@ -1,11 +1,16 @@
-export const defaultDownloadDirectory = 'G:\\app\\minimax\\models';
+export async function loadBackendModelDirectory() {
+  const response = await fetch('/api/demo/backend-defaults');
+  const result = await response.json();
+  if (!response.ok || !result.modelDirectory) throw new Error('无法获取后端默认模型目录，请重试或手动选择下载位置。');
+  return result.modelDirectory;
+}
 export const isAbsoluteModelPath = value => /^(?:[a-z]:[\\/]|\\\\[^\\]+\\|\/)/i.test(value || '');
 export const pathKey = value => /^[a-z]:|^\\\\/i.test(value || '') ? value.replaceAll('/', '\\').toLowerCase() : value;
 export function parentDirectory(value) {
   const index = Math.max((value || '').lastIndexOf('/'), (value || '').lastIndexOf('\\'));
   if (index === 0) return value[0];
   if (index === 2 && /^[a-z]:/i.test(value)) return value.slice(0, 3);
-  return index > 0 ? value.slice(0, index) : defaultDownloadDirectory;
+  return index > 0 ? value.slice(0, index) : '';
 }
 export const fileName = value => (value || '').split(/[\\/]/).pop();
 export function joinLocation(directory, name) {
@@ -16,9 +21,20 @@ export function modelFileName(model) {
   const extension = model.category === '节点依赖' ? '.zip' : model.category === '工作流文件' ? '.json' : model.category === '提示词资源' ? '.txt' : '.safetensors';
   return model.id + extension;
 }
-export function withInitialLocations(resources) {
-  return resources.map(model => ({ ...model, location: ['已下载', '下载中'].includes(model.state)
-    ? joinLocation(defaultDownloadDirectory, modelFileName(model)) : '', downloadDirectory: model.state === '下载中' ? defaultDownloadDirectory : '' }));
+export function downloadDirectoryFor(model, customDirectory, backendDirectory) {
+  if (model.downloadDirectory?.trim()) return model.downloadDirectory.trim();
+  if (customDirectory?.trim()) return customDirectory.trim();
+  if (!backendDirectory) throw new Error('后端默认模型目录尚未就绪。');
+  const subdirectories = {'图片主模型':'diffusion_models','视频主模型':'diffusion_models','超分模型':'diffusion_models',
+    '文本编码器':'text_encoders','VAE':'vae','音频 VAE':'vae','LoRA':'loras','工作流文件':'workflows','提示词资源':'prompts'};
+  return subdirectories[model.category] ? joinLocation(backendDirectory, subdirectories[model.category]) : backendDirectory;
+}
+export function withInitialLocations(resources, backendDirectory = '') {
+  return resources.map(model => {
+    const directory = backendDirectory && ['已下载','下载中'].includes(model.state) ? downloadDirectoryFor(model,'',backendDirectory) : '';
+    return {...model,location:model.location || (directory ? joinLocation(directory,modelFileName(model)) : ''),
+      downloadDirectory:model.downloadDirectory || (model.state==='下载中' ? directory : '')};
+  });
 }
 export const modelStatus = model => model.external ? (model.state === '已下载' ? '已引用' : '未引用') : model.state;
 

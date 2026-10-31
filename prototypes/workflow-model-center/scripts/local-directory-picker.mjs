@@ -1,6 +1,8 @@
 import { access, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, parse } from 'node:path';
+import { basename, dirname, extname, join, parse } from 'node:path';
+
+const modelExtensions = new Set(['.safetensors', '.gguf', '.ckpt', '.pt', '.pth', '.bin']);
 
 async function directoryRoots() {
   if (process.platform !== 'win32') return ['/'];
@@ -14,7 +16,9 @@ export function localDirectoryPicker() {
   return {
     name: 'local-model-directory-picker',
     configureServer(server) {
-      server.middlewares.use('/api/demo/directories', async (req, res) => {
+      server.middlewares.use('/api/demo', async (req, res, next) => {
+        const action = req.url.split('?')[0];
+        if (!['/directories', '/inspect-model'].includes(action)) return next();
         const reply = (status, body) => {
           res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(JSON.stringify(body));
@@ -42,15 +46,25 @@ export function localDirectoryPicker() {
         } catch { return reply(400, { error: '目录路径无效。' }); }
         try {
           const path = await realpath(data.path.trim() || homedir());
+          if (action === '/inspect-model') {
+            const details = await stat(path);
+            if (!details.isFile() || !modelExtensions.has(extname(path).toLowerCase())) {
+              return reply(400, { error: '请选择 safetensors、GGUF 或其他支持的模型文件。' });
+            }
+            return reply(200, { path, name: basename(path), size: details.size, modified: details.mtimeMs });
+          }
           if (!(await stat(path)).isDirectory()) return reply(400, { error: '请选择文件夹，不能选择文件。' });
           const entries = await readdir(path, { withFileTypes: true });
           const folders = entries.filter(entry => entry.isDirectory())
             .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
             .map(entry => ({ name: entry.name, path: join(path, entry.name) }));
-          reply(200, { path, parent: dirname(path), root: parse(path).root, roots: await directoryRoots(), folders });
+          const files = data.withModels ? entries.filter(entry => entry.isFile() && modelExtensions.has(extname(entry.name).toLowerCase()))
+            .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
+            .map(entry => ({ name: entry.name, path: join(path, entry.name) })) : [];
+          reply(200, { path, parent: dirname(path), root: parse(path).root, roots: await directoryRoots(), folders, files });
         } catch (error) {
-          reply(error.code === 'ENOENT' ? 404 : 400, { error: error.code === 'EACCES' || error.code === 'EPERM'
-            ? '没有权限读取该文件夹，请选择其他目录。' : '文件夹不存在或无法读取，请检查路径或选择其他目录。' });
+          reply(error.code === 'ENOENT' ? 404 : 400, { roots: await directoryRoots(), error: error.code === 'EACCES' || error.code === 'EPERM'
+            ? '没有权限读取该位置，请选择其他目录。' : '文件或文件夹不存在，请检查路径或选择其他位置。' });
         }
       });
     },

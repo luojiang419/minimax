@@ -52,6 +52,10 @@ logger = logging.getLogger(__name__)
 
 
 def model_family(model):
+    if str(model).lower() == 'qwen21':
+        return 'qwen21'
+    if str(model).lower() == 'zimage':
+        return 'zimage'
     if str(model).lower() in {'krea2', 'krea-2', 'krea-2-turbo', 'krea2-turbo'}:
         return 'krea2'
     validate_model(model)
@@ -59,11 +63,13 @@ def model_family(model):
 
 
 def image_graph(family, *args, settings=None, **kwargs):
-    graph = (krea_prompt if family == 'krea2' else comfy_prompt)(*args, **kwargs)
+    from .zimage_workflow import comfy_prompt as zimage_prompt
+    graph = ({'krea2': krea_prompt, 'zimage': zimage_prompt}.get(family, comfy_prompt))(*args, **kwargs)
     return apply_models(graph, family, ROOT_DIR, settings=settings)
 
 
 class ImageRequest(BaseModel):
+    workflow_id: str | None = None
     prompt: str = Field(min_length=1, max_length=12000)
     model: str = MODEL
     size: str = "1024x1024"
@@ -274,15 +280,26 @@ class ImageStudio:
         }
 
     def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
-        family = model_family(request.model)
-        external_settings = load_external_settings(ROOT_DIR)[family]
+        from .workflow_center import Center
+        try:
+            selected_workflow = request.workflow_id or request.extra_body.get('workflow_id')
+            # 既有 API 调用显式传 model 时继续遵守它；工作台显式发送 workflow_id。
+            if 'model' in request.model_fields_set and 'workflow_id' not in request.model_fields_set and 'workflow_id' not in request.extra_body:
+                selected_workflow = '__legacy__'
+            workflow = Center(ROOT_DIR).resolve(selected_workflow, '图片')
+        except (ValueError, OSError) as error:
+            raise HTTPException(422, str(error)) from error
+        family = workflow['family'] if workflow else model_family(request.model)
+        external_settings = workflow['settings'] if workflow else load_external_settings(ROOT_DIR)[family]
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
         width, height = parse_size(request.size)
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
-        steps = 8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps)
+        if family == 'zimage':
+            optimize = False  # 不套用 Qwen 图片编辑或 Krea 风格提示词规则。
+        steps = workflow['steps'] if workflow else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
         values = request.image or request.extra_body.get("image") or []
@@ -328,7 +345,9 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
-            "model": 'krea2' if family == 'krea2' else 'qwen-image-2.1',
+            "model": family if family in {'krea2', 'zimage'} else 'qwen-image-2.1',
+            "workflow": {k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
+            "workflow_settings": copy.deepcopy(external_settings) if workflow else None,
             "loras": [{'name': Path(item['path']).name, 'strength': item['strength']} for item in external_settings.get('loras', [])],
             "raw_prompt": prompt,
             "optimize_prompt": optimize,
@@ -459,6 +478,7 @@ class ImageStudio:
                         "id": image_id,
                         "job_id": job["id"],
                         "model": job.get('model', 'qwen-image-2.1'),
+                        "workflow": job.get('workflow'),
                         "loras": job.get('loras', []),
                         "prompt": job["prompt"],
                         "raw_prompt": job.get('raw_prompt',job['prompt']),
@@ -684,9 +704,20 @@ def install_routes(app, jobs):
     def page():
         return FileResponse(WEB_DIR / "image-studio/index.html")
 
+    @router.get('/api/image-studio/workflows')
+    def workflows(principal: QwenPrincipal = Depends(browser_session.principal)):
+        from .workflow_center import Center
+        return Center(ROOT_DIR).choices()
+
     @router.get("/api/image-studio/status")
-    def status(model: str = MODEL, principal: QwenPrincipal = Depends(browser_session.principal)):
-        return {**studio.status(model), 'browser_authenticated': principal.role == 'api'}
+    def status(model: str = MODEL, workflow_id: str = '', principal: QwenPrincipal = Depends(browser_session.principal)):
+        from .workflow_center import Center
+        try:
+            workflow = Center(ROOT_DIR).resolve(workflow_id, '图片')
+        except ValueError as error:
+            return {'ready': False, 'message': str(error), 'browser_authenticated': principal.role == 'api'}
+        return {**studio.status(workflow['family'] if workflow else model, settings=workflow['settings'] if workflow else None),
+                'browser_authenticated': principal.role == 'api'}
 
     @router.post("/api/image-studio/jobs", status_code=202)
     def create(request: ImageRequest, principal: QwenPrincipal = Depends(browser_session.principal)):

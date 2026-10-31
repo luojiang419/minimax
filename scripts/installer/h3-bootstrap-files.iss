@@ -7,6 +7,10 @@ Source: "{#ProjectRoot}\app\h3_models.py"; DestDir: "{app}\app"; Flags: ignoreve
 Source: "{#ProjectRoot}\scripts\h3-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 ; 大型节点和 Python/ComfyUI 兼容依赖由该清单在启动时从魔塔补齐。
 Source: "{#ProjectRoot}\app\external_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\job_store.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\zimage_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\workflow-model-catalog.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\krea_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\comfy_extensions\minimax_external_models\__init__.py"; DestDir: "{app}\comfy_extensions\minimax_external_models"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\h3_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

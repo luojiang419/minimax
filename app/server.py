@@ -371,6 +371,7 @@ async def generate_upload(
     duration: float = Form(2),
     steps: int = Form(12),
     seed: str = Form(""),
+    workflow_id: str = Form(""),
     first_frame: UploadFile | None = File(None),
     last_frame: UploadFile | None = File(None),
     reference_images: list[UploadFile] | None = File(None),
@@ -386,6 +387,7 @@ async def generate_upload(
         "duration": duration,
         "steps": steps,
         "seed": seed,
+        "workflow_id": workflow_id,
     }
     if prompt_plan:
         try:

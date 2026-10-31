@@ -9,7 +9,12 @@ async fn execute(command: &'static str, args: Value) -> Result<Value, String> {
         let python = auxiliary_python_candidates(&root).into_iter().map(|(path, _)| path)
             .find(|path| path.is_file()).unwrap_or_else(|| "python".into());
         let mut process = Command::new(python);
-        process.args(["-m", "app.external_models", command, &args.to_string()]).current_dir(&root)
+        if command == "workflow_center" {
+            process.args(["-m", "app.workflow_center", &args.to_string()]);
+        } else {
+            process.args(["-m", "app.external_models", command, &args.to_string()]);
+        }
+        process.current_dir(&root)
             .env("PYTHONUTF8", "1").env("PYTHONNOUSERSITE", "1")
             .stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)] super::set_no_window(&mut process);
@@ -23,6 +28,9 @@ async fn execute(command: &'static str, args: Value) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn get_external_models() -> Result<Value, String> { execute("get_external_models", json!({})).await }
+
+#[tauri::command]
+pub async fn workflow_center(request: Value) -> Result<Value, String> { execute("workflow_center", request).await }
 
 #[tauri::command]
 pub async fn reset_external_models() -> Result<Value, String> { execute("reset_external_models", json!({})).await }

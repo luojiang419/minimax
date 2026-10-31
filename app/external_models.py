@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = {
     'qwen21': {'name': 'Qwen2.1', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
+    'zimage': {'name': 'ZImage', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
     'krea2': {'name': 'Krea2', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE', 'style': '风格参考 LoRA（可选）'}},
     'h3': {'name': 'H3', 'roles': {'model': 'FL2VA 主模型', 'ref_model': 'Ref2VA 主模型', 'clip': '文本编码器',
                               'vae': '视频 VAE', 'audio_vae': '音频 VAE', 'turbo': 'Turbo LoRA'}},
@@ -107,6 +108,8 @@ def identify(path: Path, family: str):
     detected = None
     if 'txtfusion.projector.weight' in keys:
         detected = 'krea2'
+    elif 'cap_embedder.1.weight' in keys and 'context_refiner.0.attention' in keys:
+        detected = 'zimage'
     elif 'txt_in.text_norm.weight' in keys and 'transformer_blocks.0.attn.norm_q.weight' in keys:
         detected = 'qwen21'
     elif 'video_patch_proj.weight' in keys and 'audio_patch_proj.weight' in keys:
@@ -117,6 +120,16 @@ def identify(path: Path, family: str):
         if detected != family:
             return []
         return ['ref_model' if family == 'h3' and 'ref2va' in name else 'model']
+    if family == 'zimage':
+        if 'decoder.mid.attn_1.q.weight' in keys and 'encoder.down.0.block.0.conv1.weight' in keys:
+            return ['vae']
+        if 'z_image' in name or 'moody_pro' in name or 'moody_real' in name or 'moodypornmix' in name:
+            if not any(token in name for token in ('vae', 'qwen', 'text')):
+                return ['model']
+        if re.search(r'qwen_?3_?4b', name):
+            return ['clip']
+        if name == 'ae.safetensors':
+            return ['vae']
     vae_family, vae_role = None, 'vae'
     if 'decoder.upsamples.0.upsamples.0.residual.2.weight' in tensors:
         shape = tensors.get('decoder.head.2.weight', {}).get('shape', [])
@@ -158,7 +171,7 @@ def identify(path: Path, family: str):
     for key, value in tensors.items():
         if key.endswith(('embed_tokens.weight', 'token_embedding.weight')):
             shape = value['shape']
-            if len(shape) == 2 and shape[1] == {'krea2': 2560, 'qwen21': 4096, 'h3': 5120}[family]:
+            if len(shape) == 2 and shape[1] == {'krea2': 2560, 'qwen21': 4096, 'h3': 5120, 'zimage': 2560}[family]:
                 return ['clip']
     return []
 
@@ -423,11 +436,15 @@ def alias_path(category: str, path: str, root: Path = ROOT):
 def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
     """图仅替换本模型家族的组件；H3 根据当前模式只校验实际用到的组件。"""
     settings = settings if settings is not None else load_settings(root)[family]
+    if settings.get('workflow_cfg') is not None:
+        for node in graph.values():
+            if node.get('class_type') == 'KSampler':
+                node['inputs']['cfg'] = settings['workflow_cfg']
     configured = bool(settings.get('path') or settings.get('components'))
     if family == 'h3' and settings.get('path') and not settings.get('components') and not settings.get('default_roles'):
         raise ValueError('H3 未发现模型组件，请重新识别外部模型路径')
     if family == 'krea2' and not configured:
-        raise ValueError('Krea2 未发现模型，请在设置 → 外部模型管理中指定本地权重')
+        raise ValueError('Krea2 未发现模型，请在设置 → 模型管理中指定本地权重')
     vsa = family == 'h3' and any(n.get('class_type') == 'FastH3VSAPatch' for n in graph.values())
     if vsa and settings.get('loras'):
         raise ValueError('FastH3 VSA 四步不支持自定义 LoRA，请切换标准或 Turbo 方案')
@@ -495,12 +512,14 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
         # Qwen 缓存与 Krea 的采样器均在 LoRA 链之后。
         if family == 'qwen21':
             graph['9']['inputs']['model'] = model_link
+        elif family == 'zimage':
+            graph['11']['inputs']['model'] = model_link
         else:
             graph['12' if '12' in graph else '6']['inputs']['model'] = model_link
     if family == 'krea2' and '12' in graph:
         path = settings['components'].get('style')
         if not path or not Path(path).is_file():
-            raise ValueError('Krea2 风格参考需要 krea2_style_reference LoRA，请在外部模型管理中指定；也可移除参考图使用文生图')
+            raise ValueError('Krea2 风格参考需要 krea2_style_reference LoRA，请在模型管理中指定；也可移除参考图使用文生图')
         previous = graph['12']['inputs']['model']
         graph['899'] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {
             'model': previous, 'lora_name': alias_path('loras', path, root), 'strength_model': 1.0}}
@@ -509,6 +528,11 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
 
 
 def command(command: str, args: dict, root: Path = ROOT):
+    if command == 'reset_external_models':
+        from .process_lock import InterProcessLock
+        with InterProcessLock(root / 'outputs/runtime/external-model-settings.lock', 30):
+            atomic_json(root / 'config/external-models.json', {'schema': 1, 'models': defaults()})
+        return {'models': [inspect_family(f, settings=defaults()[f], root=root, scan=False) for f in FAMILIES]}
     if command == 'import_external_model_paths':
         return import_model_paths(args, root)
     if command == 'scan_external_model_directory':

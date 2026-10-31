@@ -93,6 +93,12 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         except (ValueError,TypeError,RuntimeError) as error:
             raise HTTPException(400,str(error)) from error
 
+    @router.get('/api/workflows')
+    def workflows(request: Request):
+        check_management_request(request)
+        from .workflow_center import Center
+        return Center(root).choices()
+
     @router.get('/api/workbench/log',response_class=PlainTextResponse)
     def service_log(request: Request):
         check_management_request(request)

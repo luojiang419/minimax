@@ -1,0 +1,287 @@
+"""工作流持久化、任意目录、任务快照与真实 HTTP 续传；不执行 GPU 推理。"""
+import copy
+import hashlib
+import json
+import struct
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from app import workflow_center as module
+from app.external_models import atomic_json, apply_models
+from app.workflow_center import Center, download_worker, read
+
+
+def weight(path, name, key='test.weight', payload=b'\0' * 4):
+    path = path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = json.dumps({key: {'dtype': 'F32', 'shape': [len(payload)//4], 'data_offsets': [0, len(payload)]}}).encode()
+    path.write_bytes(struct.pack('<Q', len(header)) + header + payload)
+    return path
+
+
+@pytest.fixture
+def center(tmp_path):
+    instance = Center(tmp_path, model_root=tmp_path / 'backend/models')
+    files = [weight(tmp_path/'external-main', 'krea2_turbo_fp8_scaled.safetensors', 'txtfusion.projector.weight'),
+             weight(tmp_path/'external-encoder', 'qwen3vl_4b_fp8_scaled.safetensors'),
+             weight(tmp_path/'external-vae', 'qwen_image_vae.safetensors')]
+    resources = [{'id': id, 'name': path.stem, 'filename': path.name, 'family': 'Krea2',
+                  'category': category, 'category_dir': directory, 'version': 'fixture',
+                  'bytes': path.stat().st_size, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                  'urls': ['https://example.invalid/fixture']}
+                 for id, path, category, directory in zip(['main', 'enc', 'vae'], files,
+                     ['图片主模型', '文本编码器', 'VAE'], ['diffusion_models', 'text_encoders', 'vae'])]
+    preset = {'id': 'preset', 'name': '基础', 'family': 'Krea2', 'type': '图片', 'supported': True,
+              'main': 'main', 'encoder': 'enc', 'vae': 'vae', 'loras': [], 'steps': 8, 'cfg': 1, 'builtin': True}
+    atomic_json(tmp_path/'scripts/workflow-model-catalog.json', {'resources': resources, 'presets': [preset]})
+    return instance, files, preset
+
+
+def import_all(center):
+    instance, files, _ = center
+    for path in files:
+        assert instance.register(path)['ids']
+    return instance
+
+
+def test_cross_directory_save_default_and_immutable_snapshot(center):
+    instance = import_all(center)
+    w = instance.save_workflow({**center[2], 'name': '跨目录组合', 'cfg': 1.3})
+    instance.command({'action': 'default', 'kind': '图片', 'id': w['id']})
+    snapshot = instance.resolve(None, '图片')
+    restarted = Center(instance.root, model_root=instance.model_root)
+    assert restarted.resolve(None, '图片') == snapshot
+    assert set(snapshot['settings']['components'].values()) == {str(path) for path in center[1]}
+    assert snapshot['cfg'] == 1.3
+    instance.command({'action': 'default', 'kind': '图片', 'id': ''})
+    assert instance.resolve(None, '图片') is None
+    assert snapshot['id'] == w['id']
+    graph = {'1': {'class_type': 'UNETLoader', 'inputs': {'unet_name': 'default'}},
+             '6': {'class_type': 'KSampler', 'inputs': {'cfg': 1.0}}}
+    result = apply_models(graph, 'krea2', instance.root, settings=snapshot['settings'])
+    assert result['1']['inputs']['unet_name'].startswith('external/')
+    assert result['6']['inputs']['cfg'] == 1.3
+
+
+def test_external_remove_preserves_original_and_restores_workflow(center):
+    instance = import_all(center)
+    before = center[1][0].read_bytes()
+    details = instance.remove('main')
+    assert details['confirmation'] and not details['delete_file'] and details['affected'] == ['基础']
+    instance.remove('main', confirmed=True)
+    assert center[1][0].read_bytes() == before
+    with pytest.raises(ValueError, match='资源缺失'):
+        instance.resolve('preset', '图片')
+    instance.register(center[1][0])
+    assert instance.resolve('preset', '图片')
+
+
+def test_same_filename_in_two_directories_does_not_retarget_saved_workflow(center):
+    instance = import_all(center)
+    snapshot = instance.resolve('preset', '图片')
+    second = instance.root/'another-disk'/center[1][0].name
+    second.parent.mkdir();second.write_bytes(center[1][0].read_bytes())
+    added = instance.register(second)
+    assert added['ids'][0] != 'main'
+    assert instance.resolve('preset', '图片') == snapshot
+    assert instance.resources()[added['ids'][0]]['path'] == str(second)
+    assert instance.register(second)['ids'] == added['ids']
+    instance.remove(added['ids'][0], confirmed=True)
+    assert instance.resolve('preset', '图片') == snapshot
+
+
+def test_drop_fingerprint_resolves_registered_original_without_upload(center):
+    instance = import_all(center)
+    path = center[1][0]
+    result = instance.command({'action': 'resolve_drop', 'files': [{'name': path.name, 'size': path.stat().st_size,
+        'header_sha256': hashlib.sha256(path.read_bytes()[:65536]).hexdigest()}]})
+    assert result['paths'] == [str(path)]
+
+
+def test_auto_scan_catalog_and_new_local_resource_without_copy(center):
+    instance, files, _ = center
+    extra = weight(instance.root/'library/nested', 'krea2_custom.safetensors', 'txtfusion.projector.weight')
+    result = instance.command({'action': 'settings', 'settings': {'directory': str(instance.root), 'auto_scan': True, 'network': 'direct', 'proxy': ''}})
+    found = [r for r in result['resources'] if r.get('path') == str(extra)]
+    assert found and found[0]['ready'] and found[0]['external']
+    assert not instance.model_root.exists()
+    assert instance.resolve('preset', '图片')
+
+
+def test_existing_external_settings_are_indexed_without_changing_them(center):
+    instance, files, _ = center
+    old = {'schema': 1, 'models': {'krea2': {'path': '', 'components': dict(zip(['model', 'clip', 'vae'], map(str, files))), 'loras': []}}}
+    path = instance.root/'config/external-models.json'
+    atomic_json(path, old)
+    before = path.read_bytes()
+    result = instance.state()
+    assert result['workflows'][0]['ready']
+    assert result['defaults'] == {'图片': '', '视频': ''}
+    assert path.read_bytes() == before
+    assert instance.load()['legacy_imported']
+
+
+def test_wrong_family_route_missing_file_and_strength_are_rejected(center):
+    instance = import_all(center)
+    w = copy.deepcopy(center[2])
+    w['family'] = 'Qwen2.1'
+    with pytest.raises(ValueError, match='架构'):
+        instance.save_workflow(w)
+    w = copy.deepcopy(center[2]);w['loras'] = [{'id': 'main', 'strength': float('nan')}]
+    with pytest.raises(ValueError, match='强度'):
+        instance.save_workflow(w)
+    center[1][1].unlink()
+    with pytest.raises(ValueError, match='资源缺失'):
+        instance.resolve('preset', '图片')
+    assert not instance.workflows()[0]['ready']
+    assert instance.resolve('__legacy__', '图片') is None
+    with pytest.raises(ValueError, match='FL2VA'):
+        instance.check_component({'family': 'H3', 'category': 'LoRA', 'route': 'REF2VA'}, 'H3', 'lora', 'FL2VA')
+
+
+def test_location_priority_and_queued_target_remain_fixed(center):
+    instance, _, _ = center
+    instance.start('main', spawn=False)
+    first = read(instance.task('main'), {})
+    assert Path(first['target']).parent == instance.model_root / 'diffusion_models'
+    instance.command({'action': 'settings', 'settings': {'directory': str(instance.root/'E-disk'), 'auto_scan': False, 'network': 'direct', 'proxy': ''}})
+    instance.start('enc', spawn=False)
+    assert Path(read(instance.task('enc'), {})['target']).parent == instance.root/'E-disk'
+    instance.command({'action': 'location', 'id': 'vae', 'directory': str(instance.root/'individual')})
+    instance.start('vae', spawn=False)
+    assert Path(read(instance.task('vae'), {})['target']).parent == instance.root/'individual'
+    assert read(instance.task('main'), {})['target'] == first['target']
+
+
+@pytest.fixture
+def http_weight(center):
+    instance, _, _ = center
+    payload = weight(instance.root/'http-source', 'krea2_http.safetensors', payload=b'\0' * (2 * 1024 * 1024)).read_bytes()
+    ranges = []
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+        def do_GET(self):
+            start = int(self.headers.get('Range', 'bytes=0-').split('=')[1].split('-')[0])
+            ranges.append(start)
+            self.send_response(206 if start else 200)
+            self.send_header('Content-Length', str(len(payload)-start))
+            if start:
+                self.send_header('Content-Range', f'bytes {start}-{len(payload)-1}/{len(payload)}')
+            self.end_headers();self.wfile.write(payload[start:])
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True);thread.start()
+    catalog = instance.catalog();item = catalog['resources'][0]
+    item.update(bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest(), urls=[f'http://127.0.0.1:{server.server_port}/model'])
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+    yield instance, payload, ranges
+    server.shutdown();thread.join()
+
+
+def test_real_http_resume_hash_registration_remove_and_redownload(http_weight):
+    instance, payload, ranges = http_weight
+    instance.start('main', spawn=False)
+    task = read(instance.task('main'), {})
+    partial = Path(task['target']+'.part');partial.write_bytes(payload[:65536])
+    download_worker(instance, 'main')
+    task = read(instance.task('main'), {})
+    assert task['state'] == 'completed' and ranges == [65536]
+    assert Path(task['target']).read_bytes() == payload
+    assert instance.resources()['main']['ready'] and instance.resources()['main']['managed']
+    assert instance.remove('main')['delete_file']
+    instance.remove('main', confirmed=True)
+    assert not Path(task['target']).exists()
+    instance.start('main', spawn=False);download_worker(instance, 'main')
+    assert ranges[-1] == 0 and instance.resources()['main']['ready']
+
+
+def test_pause_preserves_partial_and_bad_hash_never_registers(http_weight):
+    instance, payload, _ = http_weight
+    instance.start('main', spawn=False)
+    taskfile = instance.task('main');task = read(taskfile, {})
+    partial = Path(task['target']+'.part');partial.write_bytes(payload[:128])
+    task.update(pause_requested=True);atomic_json(taskfile, task)
+    download_worker(instance, 'main')
+    assert read(taskfile, {})['state'] == 'paused' and partial.stat().st_size == 128
+    catalog = instance.catalog();catalog['resources'][0]['sha256'] = '0' * 64
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+    instance.start('main', spawn=False);download_worker(instance, 'main')
+    assert read(taskfile, {})['state'] == 'failed'
+    assert not Path(task['target']).exists() and not partial.exists()
+    assert not instance.resources()['main']['ready']
+
+
+def test_download_process_survives_request_lifetime(http_weight):
+    instance, payload, _ = http_weight
+    instance.start('main')
+    deadline = time.monotonic()+20
+    while time.monotonic() < deadline:
+        task = read(instance.task('main'), {})
+        if task.get('state') in {'completed', 'failed'}:
+            break
+        time.sleep(.1)
+    assert task['state'] == 'completed', task
+    assert Path(task['target']).read_bytes() == payload
+
+
+def test_image_create_uses_saved_family_and_freezes_settings(center, monkeypatch):
+    import app.config as config
+    import app.image_studio as image_module
+    instance = import_all(center)
+    w = instance.save_workflow({**center[2], 'name': '图像任务组合'})
+    monkeypatch.setattr(config, 'COMFY_DIR', instance.model_root.parent)
+    monkeypatch.setattr(image_module, 'ROOT_DIR', instance.root)
+    studio = image_module.ImageStudio(Mock(), instance.root/'image-jobs')
+    studio.executor.shutdown();studio.executor = Mock()
+    job = studio.create(image_module.ImageRequest(prompt='森林小屋', workflow_id=w['id']))
+    snapshot = copy.deepcopy(job['workflow_settings'])
+    assert job['model'] == 'krea2' and job['steps'] == 8 and job['workflow']['id'] == w['id']
+    instance.remove('main', confirmed=True)
+    assert studio.get('jobs', job['id'])['workflow_settings'] == snapshot
+    assert studio.executor.submit.call_args.args[3] == snapshot
+
+
+def test_h3_submission_snapshots_components_loras_and_ignores_global_extra_models(center, monkeypatch):
+    import app.config as config
+    import app.jobs as jobs_module
+    from app.job_store import JobStore
+    instance, _, _ = center
+    names = {'main': ('minimax_h3_fl2va.safetensors', '视频主模型'),
+             'encoder': ('minimax_h3_text.safetensors', '文本编码器'),
+             'vae': ('minimax_h3_video_vae.safetensors', 'VAE'),
+             'audio': ('minimax_h3_audio_vae.safetensors', '音频 VAE'),
+             'lora': ('h3_lora.safetensors', 'LoRA')}
+    catalog = instance.catalog()
+    paths = {}
+    for role, (name, category) in names.items():
+        path = weight(instance.root/'video-weights', name)
+        paths[role] = path
+        catalog['resources'].append({'id': 'h3-'+role, 'name': name, 'filename': name, 'category': category,
+            'family': 'H3', 'category_dir': 'loras' if role == 'lora' else 'diffusion_models'})
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+    for role, path in paths.items():
+        assert instance.register(path)['ids'] == ['h3-'+role]
+    workflow = instance.save_workflow({'name': '视频组合', 'family': 'H3', 'main': 'h3-main', 'encoder': 'h3-encoder',
+        'vae': 'h3-vae', 'audio': 'h3-audio', 'loras': [{'id': 'h3-lora', 'strength': .65, 'enabled': True}],
+        'route': 'FL2VA', 'steps': 16, 'cfg': 1})
+    monkeypatch.setattr(config, 'COMFY_DIR', instance.model_root.parent)
+    monkeypatch.setattr(config, 'OUTPUT_DIR', instance.root/'outputs')
+    monkeypatch.setattr(jobs_module, 'ROOT_DIR', instance.root)
+    monkeypatch.setattr(jobs_module, 'acceleration_mode', lambda: 'turbo_8step_sage')
+    monkeypatch.setattr(jobs_module, 'nsfw_enabled', lambda: True)
+    monkeypatch.setattr(jobs_module, 'gpu_memory_total_gb', lambda: 32)
+    manager = jobs_module.JobManager(store=JobStore(instance.root/'jobs.sqlite3'), library=Mock(), migrate_legacy=False)
+    manager._comfy = Mock();manager._comfy.startup_status.return_value = {}
+    manager._executor.shutdown();manager._executor = Mock()
+    job = manager.create({'prompt': '风吹树林', 'duration': 2, 'steps': 4, 'workflow_id': workflow['id']})
+    assert job.steps == 16 and job.acceleration_mode == 'sage_attention'
+    assert not job.nsfw_enabled and job.workflow['id'] == workflow['id']
+    assert job.external_models['loras'] == [{'path': str(paths['lora']), 'strength': .65}]
+    assert job.external_models['components']['model'] == str(paths['main'])
+    instance.remove('h3-main', confirmed=True)
+    assert JobStore(instance.root/'jobs.sqlite3').get(job.id)['external_models'] == job.external_models

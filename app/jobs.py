@@ -78,6 +78,7 @@ class Job:
     progress: int = 0
     sampling_timing: dict | None = None
     external_models: dict = field(default_factory=dict)
+    workflow: dict | None = None
     model_preparation: dict | None = None
 
 
@@ -120,6 +121,12 @@ class JobManager:
         draining=getattr(self._comfy,'_managed_service',None) and startup.get('state')=='waiting_idle'
         if startup.get('restarting') is True and not draining:
             raise ValueError('正在切换加速方案并重启 ComfyUI，请等待首页显示就绪后再提交新任务')
+        from .workflow_center import Center
+        workflow = Center(ROOT_DIR).resolve(data.get('workflow_id'), '视频', mode=data.get('mode', 'keyframes'))
+        if workflow:
+            data = {**data, 'steps': workflow['steps']}
+            if data.get('mode') == 'references':
+                data['reference_model'] = 'ref2va' if workflow['settings'].get('workflow_route') == 'REF2VA' else 'fl2va'
         req = sanitize_request(data)
         requested_resolution = req.resolution
         capacity = gpu_memory_total_gb()
@@ -134,8 +141,10 @@ class JobManager:
             if req.resolution != requested_resolution else ""
         )
         from .external_models import load_settings
-        external_models = load_settings(ROOT_DIR)['h3']
+        external_models = workflow['settings'] if workflow else load_settings(ROOT_DIR)['h3']
         selected_mode = acceleration_mode()
+        if workflow:
+            selected_mode = 'sage_attention' if selected_mode in {'sage_attention', 'turbo_8step_sage'} else 'standard'
         if selected_mode == "vsa_4step":
             from .h3_vsa import validate_request
             validate_request(req, nsfw_enabled() or bool(external_models.get('loras')))
@@ -144,7 +153,7 @@ class JobManager:
         if memory_chunk_rows(req) and selected_mode != "vsa_4step":
             selected_mode = 'turbo_8step' if selected_mode.startswith('turbo_8step') else 'standard'
         selected_nsfw_profile = (
-            None if req.mode == "references" and req.reference_model == "fl2va"
+            None if workflow or (req.mode == "references" and req.reference_model == "fl2va")
             else resolve_nsfw_profile(req.mode, nsfw_enabled(), configured_nsfw_profile())
         )
         selected_nsfw = selected_nsfw_profile is not None
@@ -198,6 +207,7 @@ class JobManager:
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
             external_models=external_models,
+            workflow={k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
         )
         from .config import OUTPUT_DIR
         self._store.save(asdict(job))

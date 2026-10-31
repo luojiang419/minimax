@@ -124,3 +124,5 @@ config/installer-source.ini
 # 纯云端入口本机调试的账号配置、助手主密钥和私有素材。
 /data/cloud-browser/
 config/work-ratings.sqlite3*
+config/workflow-center.json
+config/workflow-center.lock

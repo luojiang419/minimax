@@ -1,0 +1,546 @@
+"""持久化工作流、跨目录资源引用及可恢复下载；不加载 GPU 权重。"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from .external_models import ROOT, atomic_json, identify, load_settings, walk_weights
+from .process_lock import InterProcessLock
+
+FAMILIES = {'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage'}
+FIELDS = {'main': 'model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
+
+
+def read(path, default):
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return copy.deepcopy(default)
+
+
+class Center:
+    def __init__(self, root=ROOT, *, model_root=None):
+        self.root = Path(root)
+        if model_root is None:
+            from .config import COMFY_DIR
+            model_root = COMFY_DIR / 'models'
+        self.model_root = Path(model_root)
+        self.file = self.root / 'config/workflow-center.json'
+        self.runtime = self.root / 'outputs/runtime/model-downloads'
+
+    def catalog(self):
+        data = read(self.root / 'scripts/workflow-model-catalog.json', {'resources': [], 'presets': []})
+        # 默认 Qwen 使用本机现有配置，不将另一精度伪装为已安装。
+        from .qwen_node_profile import MODEL, CLIP
+        VAE = 'qwen_image_2.1_vae_bf16.safetensors'
+        for id, name in [('qwen', MODEL), ('qwen-enc', CLIP), ('qwen-vae', VAE)]:
+            item = next((r for r in data['resources'] if r['id'] == id), None)
+            if item:
+                item['filename'] = name
+                manifest = read(self.root / 'scripts/qwen21-models.json', {'models': {}})['models']
+                entry = manifest.get(item['category_dir'] + '/' + name, {})
+                item.update(entry)
+                item['bytes'] = entry.get('size')
+                if entry.get('urls') or entry.get('parts'):
+                    item['source'] = '魔搭'
+        return data
+
+    def load(self):
+        return read(self.file, {'schema': 1, 'resources': {}, 'workflows': [],
+                                'defaults': {'图片': '', '视频': ''},
+                                'settings': {'directory': '', 'network': 'direct', 'proxy': '', 'auto_scan': True}})
+
+    def change(self, action):
+        with InterProcessLock(self.file.with_suffix('.lock'), 30):
+            data = self.load()
+            result = action(data)
+            atomic_json(self.file, data)
+            return result
+
+    def resources(self, data=None):
+        data = data or self.load()
+        items = {r['id']: r for r in self.catalog()['resources']}
+        for id, local in data['resources'].items():
+            items[id] = {**items.get(id, {}), **local, 'id': id}
+        for item in items.values():
+            item.setdefault('path', '')
+            if not item['path'] and item.get('filename'):
+                candidate = self.model_root / item['category_dir'] / item['filename']
+                if candidate.is_file() and not item.get('detached'):
+                    item['path'] = str(candidate)
+            path = Path(item['path']) if item['path'] else None
+            ready = bool(path and path.is_file() and not item.get('detached'))
+            if ready and item.get('bytes'):
+                ready = path.stat().st_size == item['bytes']
+            item['ready'] = ready
+            item['can_relink'] = bool(not ready and path and path.is_file())
+            task = read(self.runtime / (item['id'] + '.json'), {})
+            if task.get('state') in {'queued', 'downloading', 'verifying'}:
+                # 下载工作进程退出或主机重启后，保留续传文件并明确标为中断。
+                if time.time() - task.get('updated', 0) > 90:
+                    task.update(state='interrupted', speed=0, error='下载已中断，可继续下载')
+            item['task'] = task
+            item['state'] = ('已下载（外部引用）' if item.get('external') else '已下载') if ready else {
+                'queued': '排队中', 'downloading': '下载中', 'verifying': '校验中', 'paused': '已暂停',
+                'failed': '下载失败', 'interrupted': '已中断'}.get(task.get('state'), '未引用' if item.get('detached') else '未下载')
+            item['downloadable'] = bool((item.get('urls') or item.get('parts')) and item.get('sha256') and item.get('bytes') and not item.get('blocked'))
+        return items
+
+    def workflows(self, data=None, resources=None):
+        data = data or self.load()
+        resources = resources or self.resources(data)
+        workflows = self.catalog()['presets'] + data['workflows']
+        for w in workflows:
+            ids = references(w)
+            w['missing'] = [id for id in ids if not resources.get(id, {}).get('ready')]
+            w['ready'] = not w['missing'] and w.get('supported', False)
+            w['default'] = w['id'] in data['defaults'].values()
+        return workflows
+
+    def state(self):
+        data = self.load()
+        if not data.get('legacy_imported'):
+            # 升级后保留既有外部模型选择，并将实际文件加入新组合下拉。
+            warnings = []
+            for family, settings in load_settings(self.root).items():
+                display_family = next((name for name, code in FAMILIES.items() if code == family), None)
+                entries = [(path, role) for role, path in settings.get('components', {}).items() if path]
+                entries += [(item['path'], 'lora') for item in settings.get('loras', []) if item.get('path')]
+                if settings.get('path') and Path(settings['path']).is_file():
+                    entries.append((settings['path'], None))
+                for path, role in entries:
+                    result = self.register(path, display_family, role)
+                    warnings.extend(result['warnings'])
+            self.change(lambda current: current.update(legacy_imported=True, migration_warnings=warnings))
+            data = self.load()
+        resources = self.resources(data)
+        return {'resources': list(resources.values()), 'workflows': self.workflows(data, resources),
+                'defaults': data['defaults'], 'settings': data['settings'], 'model_root': str(self.model_root),
+                'migration_warnings': data.get('migration_warnings', [])}
+
+    def choices(self):
+        data = self.load()
+        return {'defaults': data['defaults'], 'workflows': [{k: w.get(k) for k in
+            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported')} for w in self.workflows(data)]}
+
+    def register(self, value, family=None, role=None):
+        catalog = self.resources()
+        known = {r.get('filename', '').lower(): r for r in catalog.values() if r.get('filename')}
+        paths = walk_weights(str(value), []) if Path(value).is_dir() else [Path(value).expanduser().resolve()]
+        if Path(value).is_dir():
+            for current, dirs, files in os.walk(Path(value), followlinks=False):
+                dirs[:] = [name for name in dirs if not (Path(current) / name).is_symlink()
+                           and not getattr(Path(current) / name, 'is_junction', lambda: False)()]
+                paths.extend(Path(current) / name for name in files if name.lower() in known and Path(name).suffix.lower() not in {'.safetensors', '.gguf'})
+        imported, warnings = [], []
+        for path in paths:
+            if path.suffix.lower() not in {'.safetensors', '.gguf'} and path.name.lower() not in known:
+                continue
+            try:
+                matches = {name: identify(path, code) for name, code in FAMILIES.items()} if path.suffix.lower() in {'.safetensors', '.gguf'} else {}
+                candidates = [r for r in catalog.values() if r.get('filename', '').lower() == path.name.lower()]
+                same_path = next((r for r in candidates if r.get('path') and os.path.normcase(str(Path(r['path']).resolve())) == os.path.normcase(str(path.resolve()))), None)
+                match = same_path or next((r for r in candidates if not r['id'].startswith('local-')), None) or known.get(path.name.lower())
+                size = path.stat().st_size
+                if match and match.get('bytes') and match['bytes'] != size:
+                    # 文件头已验证完整；同名不同版本保留为独立的本地资源。
+                    match = None
+                detected = family or (match or {}).get('family') or next((f for f, roles in matches.items() if roles and roles != ['lora']), '待指定')
+                roles = matches.get(detected, [])
+                if family and role and role not in roles and not (role == 'lora' and 'turbo' in roles):
+                    raise ValueError('模型与此组件位置不兼容')
+                category = (match or {}).get('category') if (match or {}).get('category') != '待识别' else None
+                category = category or {'model': '视频主模型' if detected == 'H3' else '图片主模型',
+                    'ref_model': '视频主模型', 'clip': '文本编码器', 'vae': 'VAE', 'audio_vae': '音频 VAE',
+                    'lora': 'LoRA', 'turbo': 'LoRA', 'style': 'LoRA'}.get(role or next(iter(roles), ''), '待识别')
+                id = (match or {}).get('id')
+                if not id or (not same_path and match.get('path')):
+                    id = 'local-' + hashlib.sha256(os.path.normcase(str(path)).encode()).hexdigest()[:20]
+                item = {**{key: match[key] for key in ('urls', 'parts', 'sha256', 'network', 'route', 'note', 'source_url', 'blocked') if match and key in match},
+                        'id': id, 'name': (match or {}).get('name', path.stem), 'filename': path.name, 'path': str(path),
+                        'family': detected, 'category': category, 'category_dir': (match or {}).get('category_dir', 'resources'),
+                        'version': (match or {}).get('version', '本地导入'), 'bytes': size,
+                        'external': True, 'managed': False, 'detached': False, 'source': (match or {}).get('source', '本地文件')}
+                imported.append(item)
+            except (ValueError, OSError, TypeError, KeyError) as error:
+                warnings.append(f'{path.name}：{error}')
+        def save(data):
+            for item in imported:
+                previous = data['resources'].get(item['id'], {})
+                if previous.get('managed') and previous.get('path') == item['path']:
+                    item.update(managed=True, external=False)
+                data['resources'][item['id']] = {**previous, **item}
+        self.change(save)
+        return {'ids': [r['id'] for r in imported], 'warnings': warnings}
+
+    def save_workflow(self, value):
+        if not isinstance(value, dict) or value.get('family') not in FAMILIES:
+            raise ValueError('请选择支持的生成模型架构')
+        name = str(value.get('name', '')).strip()
+        if not 1 <= len(name) <= 80:
+            raise ValueError('工作流名称须为 1～80 字')
+        family = value['family']
+        w = {key: copy.deepcopy(value[key]) for key in [*FIELDS, 'loras', 'route'] if key in value}
+        w.update(id='custom-' + uuid.uuid4().hex, name=name, family=family,
+                 type='视频' if family == 'H3' else '图片', builtin=False, supported=True,
+                 steps=int(value.get('steps', 20)), cfg=float(value.get('cfg', 1)), description=str(value.get('description', ''))[:500])
+        if not 1 <= w['steps'] <= 80 or not math.isfinite(w['cfg']) or not 0 <= w['cfg'] <= 30:
+            raise ValueError('采样步数或 CFG 超出范围')
+        if family == 'H3' and w['steps'] < 4:
+            raise ValueError('H3 采样步数须不少于 4')
+        if family == 'H3' and w['cfg'] != 1:
+            raise ValueError('H3 基础引导器的 CFG 固定为 1')
+        if value.get('supported') is False:
+            w['description'] = '基础生成组件组合；不包含原预设中的多阶段修复、放大或补帧节点'
+        resources = self.resources()
+        required = ['main', 'encoder', 'vae'] + (['audio'] if family == 'H3' else [])
+        if any(not w.get(key) for key in required):
+            raise ValueError('请为所有必需组件选择模型；缺失文件可以保存为草稿')
+        if len(w.get('loras', [])) > 32:
+            raise ValueError('最多组合 32 个 LoRA')
+        for lora in w.get('loras', []):
+            strength = float(lora.get('strength', 1))
+            if not math.isfinite(strength) or not -2 <= strength <= 2:
+                raise ValueError('LoRA 强度须为 -2～2')
+            lora['strength'] = strength
+        for key, role in FIELDS.items():
+            if w.get(key):
+                self.check_component(resources.get(w[key]), family, role, w.get('route'))
+        for lora in w.get('loras', []):
+            self.check_component(resources.get(lora['id']), family, 'lora', w.get('route'))
+        self.change(lambda data: data['workflows'].append(w))
+        return w
+
+    def check_component(self, item, family, role, route=None):
+        if not item or item.get('family') != family:
+            raise ValueError('组件架构与工作流不兼容')
+        category = {'model': ['图片主模型', '视频主模型'], 'clip': ['文本编码器'], 'vae': ['VAE'],
+                    'audio_vae': ['音频 VAE'], 'style': ['LoRA'], 'lora': ['LoRA']}[role]
+        if item.get('category') not in category:
+            raise ValueError('组件类别不匹配')
+        if family == 'H3' and route and item.get('route') and item['route'] != route:
+            raise ValueError('H3 FL2VA / REF2VA 组件不能混用')
+        if item.get('ready'):
+            roles = identify(Path(item['path']), FAMILIES[family])
+            if role == 'model' and route == 'REF2VA':
+                role = 'ref_model'
+            if role not in roles and not (role == 'lora' and 'turbo' in roles):
+                raise ValueError('文件头与所选组件不兼容：' + item['filename'])
+
+    def resolve(self, id, kind, *, mode=None):
+        data = self.load()
+        if id == '__legacy__':
+            return None
+        id = id or data['defaults'].get(kind)
+        if not id:
+            return None
+        resources = self.resources(data)
+        w = next((w for w in self.workflows(data, resources) if w['id'] == id), None)
+        if not w or w['type'] != kind or not w.get('supported'):
+            raise ValueError('工作流不存在、类型不符或尚未适配')
+        if w['missing']:
+            raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
+        if kind == '视频' and mode and mode != 'references' and w.get('route') == 'REF2VA':
+            raise ValueError('REF2VA 工作流仅适用于参考素材模式')
+        settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
+                    'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}
+        for key, role in FIELDS.items():
+            if not w.get(key):
+                continue
+            item = resources[w[key]]
+            self.check_component(item, w['family'], role, w.get('route'))
+            if role == 'model' and w.get('route') == 'REF2VA':
+                role = 'ref_model'
+            settings['components'][role] = item['path']
+        for lora in w.get('loras', []):
+            if lora.get('enabled', True):
+                item = resources[lora['id']]
+                self.check_component(item, w['family'], 'lora', w.get('route'))
+                settings['loras'].append({'path': item['path'], 'strength': float(lora['strength'])})
+        return {'id': id, 'name': w['name'], 'family': FAMILIES[w['family']], 'settings': settings, 'steps': w['steps'], 'cfg': w['cfg']}
+
+    def task(self, id):
+        if not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', id):
+            raise ValueError('资源 ID 无效')
+        return self.runtime / (id + '.json')
+
+    def start(self, id, directory='', *, spawn=True):
+        item = self.resources().get(id)
+        if not item:
+            raise ValueError('资源不存在')
+        if item['ready']:
+            return
+        if not item['downloadable']:
+            raise ValueError('此资源的下载地址或校验信息尚未核实，请导入已有文件')
+        path = self.task(id)
+        with InterProcessLock(path.with_suffix('.lock'), 30):
+            old = read(path, {})
+            if old.get('state') in {'queued', 'downloading', 'verifying'} and time.time() - old.get('updated', 0) < 90:
+                return
+            settings = self.load()['settings']
+            folder = str(directory or item.get('directory') or settings['directory']).strip()
+            target = (Path(folder).expanduser() if folder else self.model_root / item['category_dir']) / item['filename']
+            target = target.resolve()
+            if old.get('target') and Path(old['target'] + '.part').exists():
+                target = Path(old['target'])
+            if target.exists():
+                raise ValueError('目标文件已存在，请先识别目录复用，或选择其他位置；不会覆盖现有文件')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # 同一目标不允许两个不同资源同时写入。
+            for other in self.runtime.glob('*.json') if self.runtime.exists() else []:
+                task = read(other, {})
+                if task.get('id') != id and task.get('target') == str(target) and task.get('state') in {'queued', 'downloading', 'verifying'}:
+                    raise ValueError('此目标已有下载任务')
+            task = {'id': id, 'target': str(target), 'state': 'queued', 'downloaded': 0, 'speed': 0,
+                    'total': item['bytes'], 'updated': time.time(), 'error': '', 'network': settings['network'], 'proxy': settings['proxy']}
+            atomic_json(path, task)
+        if spawn:
+            try:
+                options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
+                subprocess.Popen([sys.executable, '-m', 'app.workflow_center', '--worker', id, str(self.root), str(self.model_root)],
+                                 cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+            except OSError as error:
+                task.update(state='failed', error=str(error)); atomic_json(path, task)
+                raise ValueError('无法启动下载进程') from error
+
+    def remove(self, id, *, confirmed=False):
+        item = self.resources().get(id)
+        if not item:
+            raise ValueError('资源不存在')
+        affected = [w['name'] for w in self.workflows() if id in references(w)]
+        if not confirmed:
+            return {'confirmation': True, 'affected': affected, 'delete_file': bool(item.get('managed')), 'path': item['path']}
+        taskfile = self.task(id)
+        with InterProcessLock(taskfile.with_suffix('.lock'), 30):
+            task = read(taskfile, {})
+            if task.get('state') in {'queued', 'downloading', 'verifying'}:
+                raise ValueError('请先暂停下载，等待停止后再移除')
+            path = Path(item['path']) if item['path'] else None
+            if item.get('managed') and path and path.is_file():
+                path.unlink()
+            if task.get('target'):
+                Path(task['target'] + '.part').unlink(missing_ok=True)
+            taskfile.unlink(missing_ok=True)
+            self.change(lambda data: data['resources'].__setitem__(id, {**data['resources'].get(id, {}),
+                'path': item['path'], 'managed': item.get('managed', False), 'external': item.get('external', False), 'detached': True}))
+        return {'removed': True, 'affected': affected}
+
+    def command(self, request):
+        action = request.get('action', 'state')
+        if action == 'state':
+            return self.state()
+        if action == 'import':
+            result = self.register(request['path'], request.get('family'), request.get('role'))
+            return {**result, 'state': self.state()}
+        if action == 'resolve_drop':
+            files = request.get('files', [])
+            if not isinstance(files, list) or len(files) > 256:
+                raise ValueError('一次最多拖入 256 个文件')
+            found = []
+            for file in files:
+                for item in self.resources().values():
+                    path = Path(item['path']) if item.get('path') else None
+                    if path and path.is_file() and path.name == file.get('name') and path.stat().st_size == file.get('size'):
+                        with path.open('rb') as stream:
+                            digest = hashlib.sha256(stream.read(65536)).hexdigest()
+                        if digest == file.get('header_sha256'):
+                            found.append(str(path))
+            if not found:
+                from .external_models import resolve_dropped_files
+                found, _ = resolve_dropped_files(files, self.root)
+            return {'paths': list(dict.fromkeys(found))}
+        if action == 'save':
+            return {'workflow': self.save_workflow(request['workflow']), 'state': self.state()}
+        if action == 'default':
+            kind, id = request['kind'], request.get('id', '')
+            if kind not in {'图片', '视频'}:
+                raise ValueError('默认类型无效')
+            if id:
+                self.resolve(id, kind)
+            self.change(lambda data: data['defaults'].__setitem__(kind, id))
+        elif action == 'delete_workflow':
+            id = request['id']
+            def delete(data):
+                data['workflows'] = [w for w in data['workflows'] if w['id'] != id]
+                data['defaults'] = {kind: '' if value == id else value for kind, value in data['defaults'].items()}
+            self.change(delete)
+        elif action == 'settings':
+            settings = request['settings']
+            if settings.get('network') not in {'direct', 'proxy'}:
+                raise ValueError('下载路由无效')
+            if settings['network'] == 'proxy' and not re.match(r'^https?://[^\s]+$', settings.get('proxy', '')):
+                raise ValueError('请填写 HTTP / HTTPS 代理地址')
+            self.change(lambda data: data['settings'].update({k: settings[k] for k in ('directory', 'network', 'proxy', 'auto_scan') if k in settings}))
+            if settings.get('auto_scan'):
+                self.register(settings.get('directory') or str(self.model_root))
+        elif action == 'location':
+            self.change(lambda data: data['resources'].setdefault(request['id'], {}).update(directory=request.get('directory', '')))
+        elif action == 'download':
+            self.start(request['id'], request.get('directory', ''))
+        elif action == 'pause':
+            path = self.task(request['id'])
+            with InterProcessLock(path.with_suffix('.lock'), 30):
+                task = read(path, {})
+                task.update(pause_requested=True)
+                atomic_json(path, task)
+        elif action == 'replenish':
+            w = next((w for w in self.workflows() if w['id'] == request['id']), None)
+            if not w:
+                raise ValueError('工作流不存在')
+            errors = []
+            for id in w['missing']:
+                try:
+                    self.start(id)
+                except (ValueError, OSError) as error:
+                    errors.append(f'{id}：{error}')
+            return {'state': self.state(), 'warnings': errors}
+        elif action == 'remove':
+            return self.remove(request['id'], confirmed=request.get('confirmed') is True)
+        elif action == 'browse':
+            value = request.get('path') or str(self.model_root)
+            path = Path(value).expanduser().resolve()
+            if not path.is_dir():
+                raise ValueError('目录不存在')
+            return {'path': str(path), 'parent': str(path.parent),
+                    'roots': [str(Path(f'{letter}:/')) for letter in 'CDEFGHIJKLMNOPQRSTUVWXYZ' if Path(f'{letter}:/').is_dir()] if os.name == 'nt' else ['/'],
+                    'directories': [p.name for p in path.iterdir() if p.is_dir()],
+                    'files': [p.name for p in path.iterdir() if p.suffix.lower() in {'.safetensors', '.gguf'} and p.is_file()]}
+        else:
+            raise ValueError('不支持的模型中心操作')
+        return self.state()
+
+
+def references(w):
+    return list(dict.fromkeys([w[k] for k in FIELDS if w.get(k)] +
+        [l['id'] for l in w.get('loras', []) if l.get('enabled', True)] + w.get('dependencies', [])))
+
+
+def download_worker(center, id):
+    """单资源进程锁覆盖写入和最终登记，UI 控制使用独立短锁。"""
+    import requests
+    taskfile = center.task(id)
+    with InterProcessLock(taskfile.with_suffix('.worker.lock'), 1):
+        task = read(taskfile, {})
+        item = center.resources()[id]
+        target = Path(task['target'])
+        partial = Path(str(target) + '.part')
+        session = requests.Session()
+        session.trust_env = False
+        if task.get('network') == 'proxy':
+            session.proxies.update({'http': task['proxy'], 'https': task['proxy']})
+        def update(**changes):
+            with InterProcessLock(taskfile.with_suffix('.lock'), 30):
+                control = read(taskfile, {})
+                task.update(changes, updated=time.time(), pause_requested=control.get('pause_requested', False))
+                atomic_json(taskfile, task)
+            return task.get('pause_requested')
+        try:
+            if partial.exists() and partial.stat().st_size > item['bytes']:
+                partial.unlink()
+            pieces = item.get('parts') or [{'size': item['bytes'], 'urls': item['urls']}]
+            offset = 0
+            for piece in pieces:
+                retries = 0
+                while (partial.stat().st_size if partial.exists() else 0) < offset + piece['size']:
+                    if update(state='downloading', speed=0):
+                        update(state='paused'); return
+                    current = partial.stat().st_size if partial.exists() else 0
+                    local = max(0, current - offset)
+                    url = piece['urls'][retries % len(piece['urls'])]
+                    try:
+                        headers = {'Accept-Encoding': 'identity'}
+                        if local:
+                            headers['Range'] = f'bytes={local}-'
+                        with session.get(url, headers=headers, stream=True, timeout=(15, 20)) as response:
+                            response.raise_for_status()
+                            if local and (response.status_code != 206 or not response.headers.get('Content-Range', '').startswith(f'bytes {local}-')):
+                                # 源不支持续传，回到当前分卷起点；绝不追加整文件造成损坏。
+                                with partial.open('r+b') as stream:
+                                    stream.truncate(offset)
+                                raise ValueError('下载源未正确响应续传，已重置当前分卷')
+                            start = time.monotonic(); tick = start; transferred = 0
+                            with partial.open('ab') as stream:
+                                for chunk in response.iter_content(1024 * 1024):
+                                    if not chunk:
+                                        continue
+                                    if stream.tell() + len(chunk) > offset + piece['size']:
+                                        raise ValueError('下载内容超过声明大小')
+                                    stream.write(chunk); transferred += len(chunk)
+                                    now = time.monotonic()
+                                    if now - tick >= .4:
+                                        tick = now
+                                        if update(downloaded=stream.tell(), speed=transferred / max(.01, now-start)):
+                                            update(state='paused', speed=0); return
+                        if partial.stat().st_size < offset + piece['size']:
+                            raise ValueError('连接提前结束，正在续传')
+                    except (requests.RequestException, ValueError) as error:
+                        retries += 1
+                        if retries >= 6:
+                            raise ValueError(f'下载失败，可继续重试：{type(error).__name__}') from error
+                        if update(error=f'连接中断，正在续传（{retries}/6）', speed=0):
+                            update(state='paused'); return
+                offset += piece['size']
+            if update(state='verifying', speed=0, downloaded=item['bytes']):
+                update(state='paused'); return
+            digest = hashlib.sha256()
+            tick = time.monotonic()
+            with partial.open('rb') as stream:
+                while chunk := stream.read(8 * 1024 * 1024):
+                    digest.update(chunk)
+                    if time.monotonic() - tick > 1:
+                        tick = time.monotonic()
+                        if update():
+                            update(state='paused'); return
+            if digest.hexdigest().lower() != item['sha256'].lower():
+                partial.unlink(missing_ok=True)
+                raise ValueError('SHA-256 校验失败，已清理损坏文件，请重新下载')
+            # 文件结构检查与完整哈希都通过，才转为可引用状态。
+            from .external_models import _header
+            stat = partial.stat()
+            # _header 依据扩展名区分 GGUF，暂用目标格式检查。
+            if target.suffix.lower() == '.safetensors':
+                _header(str(partial), stat.st_size, stat.st_mtime_ns)
+            elif target.suffix.lower() == '.gguf':
+                import struct
+                with partial.open('rb') as stream:
+                    prefix = stream.read(24)
+                if len(prefix) != 24 or prefix[:4] != b'GGUF' or struct.unpack('<I', prefix[4:8])[0] not in (2, 3) or struct.unpack('<Q', prefix[8:16])[0] == 0:
+                    raise ValueError('GGUF 文件结构无效')
+            with InterProcessLock(taskfile.with_suffix('.lock'), 30):
+                if read(taskfile, {}).get('pause_requested'):
+                    task.update(state='paused', speed=0); atomic_json(taskfile, task); return
+                if target.exists():
+                    raise ValueError('目标文件已存在，已保留原文件及下载分片')
+                if os.name == 'nt':
+                    partial.rename(target)  # Windows rename 遇到已有目标会失败。
+                else:
+                    os.link(partial, target)  # 原子创建，避免竞态覆盖已有模型。
+                    partial.unlink()
+                center.change(lambda data: data['resources'].__setitem__(id, {**data['resources'].get(id, {}),
+                    'path': str(target), 'managed': True, 'external': False, 'detached': False}))
+                task.update(state='completed', speed=0, error='', updated=time.time())
+                atomic_json(taskfile, task)
+        except Exception as error:
+            update(state='failed', error=str(error), speed=0)
+        finally:
+            session.close()
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == '--worker':
+        download_worker(Center(Path(sys.argv[3]), model_root=Path(sys.argv[4])), sys.argv[2])
+    else:
+        try:
+            print(json.dumps(Center().command(json.loads(sys.argv[1])), ensure_ascii=False))
+        except Exception as error:
+            print(str(error), file=sys.stderr)
+            raise SystemExit(1)

@@ -2795,6 +2795,7 @@ fn main() {
             upscale_video,
             get_upscale_settings,
             external_models::get_external_models,
+            external_models::workflow_center,
             external_models::reset_external_models,
             external_models::scan_external_models,
             external_models::scan_external_model_directory,

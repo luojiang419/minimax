@@ -32,6 +32,7 @@ H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py', '
 SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
 SHOT_CLIENT_FILES=('desktop-workbench/src/shot-model.js','desktop-workbench/src/shot-model-manifest.js','desktop-workbench/src/shot-model-worker.js')
 EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
+                        'app/workflow_center.py', 'app/zimage_workflow.py', 'app/job_store.py', 'scripts/workflow-model-catalog.json',
                         'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
     'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',

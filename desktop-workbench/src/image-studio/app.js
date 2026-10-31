@@ -21,7 +21,20 @@ let referenceSerial=0;
 const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
-const maxReferences = () => $('imageModel').value==='krea2'?3:20;
+const maxReferences = () => $('imageModel').value==='zimage'?0:$('imageModel').value==='krea2'?3:20;
+let imageWorkflowDefault='',imageWorkflows=[];
+const selectedWorkflowId=()=>$('imageWorkflow').value||imageWorkflowDefault||'__legacy__';
+async function refreshWorkflows(){
+  try{const data=await api('/api/image-studio/workflows');imageWorkflowDefault=data.defaults['图片'];imageWorkflows=data.workflows.filter(w=>w.type==='图片');const value=$('imageWorkflow').value;
+    const def=imageWorkflows.find(w=>w.id===imageWorkflowDefault);$('imageWorkflow').replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('手动选择原有模型','__legacy__'));
+    for(const w of imageWorkflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;$('imageWorkflow').add(o);}
+    $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();
+  }catch{}
+}
+function applyImageWorkflow(){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());$('imageModel').disabled=Boolean(w);$('steps').disabled=Boolean(w);$('steps').title=w?'使用工作流中的采样步数，可在模型管理中修改并保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');$('steps').value=w.steps;}renderReferences();}
+$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow();checkBackend();});
+window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
+window.addEventListener('focus',refreshWorkflows);setTimeout(refreshWorkflows,1000);
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
@@ -95,7 +108,7 @@ function renderReferences() {
   }
   $('referenceList').replaceChildren(...items);
   layoutReferences();
-  $('referenceCount').textContent=`${state.references.length} / ${$('imageModel').value==='krea2'?3:20}`;
+  $('referenceCount').textContent=`${state.references.length} / ${maxReferences()}`;
   $('clearRefs').disabled=state.references.length===0&&referencesLoading===0;
   promptReferences.refresh();updateReferenceLoading(0);
 }
@@ -331,7 +344,7 @@ async function refresh() {
     if(current?.status==='failed'&&previous?.status!=='failed')notice(current.error||'图片生成失败',true);
   }finally{refreshing=false;if(base!==API)queueMicrotask(()=>refresh().catch(()=>{state.connectionFailed=true;}));}
 }
-async function checkBackend() { try{const selected=$('imageModel').value;const status=await api('/api/image-studio/status?model='+encodeURIComponent(selected));if(selected!==$('imageModel').value)return;imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
+async function checkBackend() { try{const selected=$('imageModel').value;const status=await api('/api/image-studio/status?model='+encodeURIComponent(selected)+'&workflow_id='+encodeURIComponent(selectedWorkflowId()));if(selected!==$('imageModel').value)return;imageConnection.observe(status.browser_authenticated);$('backendStatus').textContent=status.ready?'模型已就绪':'等待模型就绪';$('backendDot').classList.toggle('ready',status.ready);$('backendAddress').textContent=status.backend_url||'';$('backendInfo').title=[status.message,status.backend_url].filter(Boolean).join('\n');}catch(error){$('backendStatus').textContent=imageConnection.requiredKey?'需要 API Key':'服务未连接';$('backendInfo').title='启动后端服务后即可生成图片';$('backendDot').classList.remove('ready');} }
 $('refresh').onclick=()=>Promise.all([refresh(),checkBackend()]).catch(error=>notice(error.message));
 $('clearAbnormal').onclick=async()=>{
   if(clearingAbnormal)return;
@@ -407,7 +420,7 @@ $('form').addEventListener('submit',async event=>{
     prompt=normalizeUserReferences($('prompt').value,imageReferenceEntries()).text.replace(/<Picture (\d+)>/g,'参考图$1').trim();
     if(!prompt)throw Error('请先描述想生成的画面');
   } catch(error) { notice(error.message);return; }
-  const payload={model:$('imageModel').value,optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
+  const payload={workflow_id:selectedWorkflowId(),model:$('imageModel').value,optimize_prompt:true,prompt,size:$('size').value,steps:Number($('steps').value),n:Number($('count').value),...(seed?{seed:Number(seed)}:{}),...($('transparent').checked?{transparent:true}:{}),image:state.references.map(ref=>ref.url)};
   state.submitting=true;$('generate').disabled=true;
   try {
     const item=await pendingQueue.add({payload,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck},
@@ -481,7 +494,9 @@ async function restoreSelectedImage(){
     // 历史任务的参考图必须先整体替换，不能按当前草稿的旧编号重映射。
     state.references=references.map(ref=>({...ref,id:referenceId()}));previousReferences=imageReferenceEntries();
     $('prompt').value=job.raw_prompt??job.prompt??image.raw_prompt??image.prompt??'';
-    sizeSelectors.setSize(size);$('imageModel').value=(job.model??image.model)==='krea2'?'krea2':'qwen-image-2.1';$('steps').value=job.steps??image.steps??20;
+    const previousWorkflow=job.workflow?.id||image.workflow?.id;
+    $('imageWorkflow').value=previousWorkflow&&imageWorkflows.some(w=>w.id===previousWorkflow)?previousWorkflow:'__legacy__';
+    sizeSelectors.setSize(size);$('imageModel').value=['krea2','zimage'].includes(job.model??image.model)?(job.model??image.model):'qwen-image-2.1';applyImageWorkflow();$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
     $('transparent').checked=(job.transparent??image.transparent)===true;
     renderReferences();updateFields();checkBackend();

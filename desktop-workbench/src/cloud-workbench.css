@@ -10,6 +10,8 @@ body.cloud-workbench [data-setting-pane="update"],body.cloud-workbench [data-set
 body.cloud-workbench [data-setting="connection"],body.cloud-workbench [data-setting="qwen-api"],
 body.cloud-workbench [data-setting="external-models"],body.cloud-workbench [data-setting="files"],
 body.cloud-workbench [data-setting="generation"],body.cloud-workbench .platform-run-options,
+body.cloud-workbench [data-setting="workflows"],body.cloud-workbench [data-setting="model-composer"],body.cloud-workbench [data-setting="model-downloads"],
+body.cloud-workbench [data-setting-pane="workflows"],body.cloud-workbench [data-setting-pane="model-composer"],body.cloud-workbench [data-setting-pane="model-downloads"],
 body.cloud-workbench .cloud-h3-settings,body.cloud-workbench .install-directory-setting,
 body.cloud-workbench .aux-runtime-install,body.cloud-workbench .window-close-behavior,
 body.cloud-workbench .storage-download-mode,body.cloud-workbench .settings-update-check,

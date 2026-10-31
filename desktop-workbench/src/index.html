@@ -1727,6 +1727,9 @@
       gap: 18px;
     }
     #minimax-plan .settings-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
       position: sticky;
       top: 0;
       align-self: start;
@@ -1736,20 +1739,29 @@
       border-right: 1px solid var(--mm-line);
     }
     #minimax-plan .settings-nav button {
+      flex-shrink: 0;
       width: 100%;
       height: 38px;
-      border: 0;
-      border-radius: 5px;
-      padding: 0 10px;
+      border: 1px solid var(--mm-line);
+      border-radius: 7px;
+      padding: 0 12px;
       text-align: left;
       color: var(--mm-muted);
-      background: transparent;
+      background: var(--mm-surface);
       font-size: 11px;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    #minimax-plan .settings-nav button:hover {
+      color: var(--mm-text);
+      border-color: color-mix(in srgb, var(--mm-muted) 45%, var(--mm-line));
+      background: var(--mm-raised);
     }
     #minimax-plan .settings-nav button.active {
-      color: var(--mm-text);
-      background: var(--mm-surface);
-      box-shadow: inset 2px 0 var(--mm-green);
+      color: var(--mm-green);
+      border-color: color-mix(in srgb, var(--mm-green) 65%, var(--mm-line));
+      background: color-mix(in srgb, var(--mm-green) 10%, var(--mm-surface));
+      box-shadow: inset 3px 0 var(--mm-green);
     }
     #minimax-plan .settings-nav button:focus-visible,
     #minimax-plan .settings-search:focus-visible,
@@ -2739,6 +2751,7 @@
       }
       #minimax-plan .settings-nav {
         display: flex;
+        flex-direction: row;
         position: static;
         max-height: none;
         overflow: auto;

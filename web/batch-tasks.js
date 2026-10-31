@@ -173,12 +173,14 @@ export class BatchTasksPanel {
   }
   syncTabs(){this.host.querySelectorAll('[data-bt-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.btTab===this.detailTab)));this.$('[data-bt-detail]').setAttribute('aria-labelledby',this.detailTab==='original'?'bt-original-tab':'bt-optimized-tab');}
   openText(){
+    this.dialog.classList.remove('bt-dialog-archive');
     this.dialog.setAttribute('aria-label','编辑批量需求文本');this.dialog.innerHTML='<div class="bt-dialog-head"><strong>需求文档文字</strong><button type="button" data-close aria-label="关闭">×</button></div><p>保留需求、图片称谓和各图用途，AI 将结合全文判断，不需要固定编号格式。</p><textarea aria-label="批量需求文本" spellcheck="false"></textarea><div class="bt-dialog-actions"><button type="button" data-close>取消</button><button type="button" data-save>保存文档文字</button></div>';
     this.dialog.querySelector('textarea').value=this.text;this.dialog.querySelector('[data-save]').onclick=()=>{this.text=this.dialog.querySelector('textarea').value;this.textName='已编辑需求';this.rebuild();this.dialog.close();};this.bindDialog();
   }
   openArchive(){
     if(!this.serverView){this.message('开始生成后可查看本批次归档。');return;}
-    this.dialog.setAttribute('aria-label','批次归档');this.dialog.innerHTML='<div class="bt-dialog-head"><strong>批次归档</strong><button type="button" data-close aria-label="关闭">×</button></div><pre></pre><div class="bt-archive-videos"></div><div class="bt-dialog-actions"><button type="button" data-download>下载整批文件</button><button type="button" data-close>返回批量任务</button></div>';
+    this.dialog.classList.add('bt-dialog-archive');
+    this.dialog.setAttribute('aria-label','批次归档');this.dialog.innerHTML='<div class="bt-dialog-head"><strong>批次归档</strong><button type="button" data-close aria-label="关闭">×</button></div><div class="bt-dialog-content"><pre></pre><div class="bt-archive-videos"></div></div><div class="bt-dialog-actions"><button type="button" data-download>下载整批文件</button><button type="button" data-close>返回批量任务</button></div>';
     const batch=this.serverBatch;
     this.dialog.querySelector('pre').textContent=(batch.local_directory||batch.directory)+'\n\n图片/\n文档/（原文与原始文件）\n提示词/（逐条需求与优化文案）\n视频/\n'+batch.items.filter(item=>item.artifacts.video).map(item=>'  '+item.artifacts.video).join('\n')+'\n批次信息.json';
     this.dialog.querySelector('.bt-archive-videos').innerHTML=batch.items.filter(item=>item.artifacts.video).map(item=>`<div><strong>需求 ${escape(item.label)}</strong><video controls preload="metadata" src="${escape(this.execution.file(item.artifacts.video))}" aria-label="需求 ${escape(item.label)} 成片"></video></div>`).join('');

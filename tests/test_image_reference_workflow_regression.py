@@ -80,7 +80,7 @@ def test_reference_submission_freezes_mode_style_and_exact_references(legacy_cen
     assert len(job['references']) == count
     settings = job['workflow_settings']
     assert settings['components']['style'].endswith('krea2_style_reference.safetensors')
-    graph = build(ROOT, settings, job['prompt'], 512, 512, 8, 42, ['ref.png']*count)
+    graph = build(legacy_center.root, settings, job['prompt'], 512, 512, 8, 42, ['ref.png']*count)
     assert ('workbench_reference_encode' in graph) == bool(count)
     if count:
         assert graph['599']['inputs']['model'] == ['workbench_reference_sampling', 0]

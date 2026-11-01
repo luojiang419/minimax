@@ -1,0 +1,1183 @@
+{
+  "complete": true,
+  "public_files": 9097,
+  "elapsed": 207.20444703102112,
+  "resources": [
+    {
+      "id": "qwen",
+      "name": "Qwen Image 2.1",
+      "filename": null,
+      "size": null,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "qwen-enc",
+      "name": "Qwen2.1 文本编码器",
+      "filename": null,
+      "size": null,
+      "sha256": null,
+      "category_dir": "text_encoders",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "qwen-vae",
+      "name": "Qwen2.1 VAE",
+      "filename": null,
+      "size": null,
+      "sha256": null,
+      "category_dir": "vae",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "h3-fl",
+      "name": "MiniMax H3 FL2VA",
+      "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "size": 20970379616,
+      "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a",
+      "category_dir": "diffusion_models",
+      "candidates": [
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "h3-ref",
+      "name": "MiniMax H3 REF2VA",
+      "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "size": 20970379616,
+      "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+      "category_dir": "diffusion_models",
+      "candidates": [
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "h3-enc",
+      "name": "Qwen3-VL 32B H3",
+      "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "size": 27141342152,
+      "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923",
+      "category_dir": "text_encoders",
+      "candidates": [
+        "/.autodl-model/data/21/d9/d0/21d9d0bb89a9024c7116926c6c9a64e0",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/21/d9/d0/21d9d0bb89a9024c7116926c6c9a64e0",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "h3-vae",
+      "name": "H3 Video VAE",
+      "filename": "minimax_h3_video_vae_fp16.safetensors",
+      "size": 5207808496,
+      "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+      "category_dir": "vae",
+      "candidates": [
+        "/.autodl-model/data/1e/e1/97/1ee197be90b5ed2b684d1f65ad1d9aa1",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/1e/e1/97/1ee197be90b5ed2b684d1f65ad1d9aa1",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "h3-audio",
+      "name": "H3 Audio VAE",
+      "filename": "minimax_h3_audio_vae_fp32.safetensors",
+      "size": 605254808,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+      "category_dir": "vae",
+      "candidates": [
+        "/.autodl-model/data/63/60/ff/6360ffe68680322ddcd0c0d0274d63c3",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/63/60/ff/6360ffe68680322ddcd0c0d0274d63c3",
+        "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "h3-turbo",
+      "name": "H3 FL2V Turbo",
+      "filename": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "size": 1956193000,
+      "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/6f/3e/07/6f3e07a52a1ab2ce9a525c31f3157a84",
+        "/.autodl-model/data/d4/d4/01/d4d40151d5f7d058295e80377dfb4179",
+        "/.autodl-model/data/e6/b6/5f/e6b65f6e55d02b74568202dd72ffaf51",
+        "/.autodl-model/data/5d/15/4f/5d154f81c058d6f4b84eb78895448c2a",
+        "/.autodl-model/data/4b/60/01/4b60019912eca2ffc6f95441c582c3f7",
+        "/.autodl-model/data/34/96/d1/3496d1ffa7bedbbb2513f541b94dfc27",
+        "/.autodl-model/data/07/a6/21/07a621b3fa21b234876f867f230dc9fd",
+        "/.autodl-model/data/77/0c/18/770c18b12a4560787c83d72aeea9b9d6",
+        "/.autodl-model/data/56/ef/64/56ef640f14bc718824f39ef65fb566ca"
+      ],
+      "matches": [
+        "/.autodl-model/data/34/96/d1/3496d1ffa7bedbbb2513f541b94dfc27"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "krea9-bf16",
+      "name": "Moody Krea 2 Mix",
+      "filename": null,
+      "size": 24.48,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "krea9-fp8",
+      "name": "Moody Krea 2 Mix",
+      "filename": "moodyKrea2MixV9IsHere_v91BF16FP8_3323589.safetensors",
+      "size": 13782043152,
+      "sha256": "632f5eb18280df5abdc0b235b585b595442c7327f9bdb83fa15d20efaab51675",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "krea9-int8",
+      "name": "Moody Krea 2 Mix",
+      "filename": null,
+      "size": 12.84,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "krea9-int4",
+      "name": "Moody Krea 2 Mix",
+      "filename": null,
+      "size": 7.02,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "krea9-nvfp4",
+      "name": "Moody Krea 2 Mix",
+      "filename": null,
+      "size": 7.74,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "krea7",
+      "name": "Moody Krea Mix",
+      "filename": "Moody-Krea-Mix-v7_00002__clean_fp8.safetensors",
+      "size": 14125457032,
+      "sha256": "405db6a1d060075d176c3578063b6fa2feb07b58bb61ddb403ddba0669a35a6d",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "pro-bf16",
+      "name": "Moody Pro Mix",
+      "filename": null,
+      "size": 11.46,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "pro-fp8",
+      "name": "Moody Pro Mix",
+      "filename": null,
+      "size": 5.73,
+      "sha256": null,
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "pro-int8",
+      "name": "Moody Pro Mix",
+      "filename": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
+      "size": 6156068464,
+      "sha256": "09f195d83732bbe22e1bc1eb73fd276a70744ea0c89055453029f573869fee21",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "real7",
+      "name": "Moody Real Mix",
+      "filename": "moody-real-V7Global_00004__fp8.safetensors",
+      "size": 6154968736,
+      "sha256": "8dc0b066fa5c0365bf5a5057511b996c76fc91c83d5a52e4ac2e0aa96d339289",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "krea-enc-bf16",
+      "name": "Qwen3-VL 4B Krea2",
+      "filename": null,
+      "size": 8.88,
+      "sha256": null,
+      "category_dir": "text_encoders",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "krea-enc-fp8",
+      "name": "Qwen3-VL 4B Krea2",
+      "filename": "qwen3vl_4b_fp8_scaled.safetensors",
+      "size": 5242467968,
+      "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+      "category_dir": "text_encoders",
+      "candidates": [
+        "/.autodl-model/data/e4/bb/7e/e4bb7e5518fec2f8e3fd21a7f30d32fd"
+      ],
+      "matches": [
+        "/.autodl-model/data/e4/bb/7e/e4bb7e5518fec2f8e3fd21a7f30d32fd"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "krea-enc-int8",
+      "name": "Qwen3-VL 4B Krea2",
+      "filename": null,
+      "size": 4.86,
+      "sha256": null,
+      "category_dir": "text_encoders",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "krea-vae",
+      "name": "qwen_image_vae",
+      "filename": "qwen_image_vae.safetensors",
+      "size": 253806246,
+      "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+      "category_dir": "vae",
+      "candidates": [
+        "/.autodl-model/data/5f/09/a1/5f09a128b4c05c9998b9f218dc137b7b",
+        "/.autodl-model/data/28/47/1d/28471d753433492c314dbe4ca40ed79e",
+        "/.autodl-model/data/49/ff/e8/49ffe834d7d74229190280b42f9b7259",
+        "/.autodl-model/data/circlestone-labs/Anima/split_files/vae/qwen_image_vae.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/5f/09/a1/5f09a128b4c05c9998b9f218dc137b7b",
+        "/.autodl-model/data/circlestone-labs/Anima/split_files/vae/qwen_image_vae.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "z-enc",
+      "name": "Qwen3 4B ZImage",
+      "filename": "qwen_3_4b_fp8_mixed.safetensors",
+      "size": 5631994051,
+      "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15",
+      "category_dir": "text_encoders",
+      "candidates": [
+        "/.autodl-model/data/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/Comfy-Org/z_image/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "z-enc-bf16",
+      "name": "Qwen3 4B ZImage",
+      "filename": null,
+      "size": 8.04,
+      "sha256": null,
+      "category_dir": "text_encoders",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "z-vae",
+      "name": "ae.safetensors",
+      "filename": "ae.safetensors",
+      "size": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+      "category_dir": "vae",
+      "candidates": [
+        "/.autodl-model/data/5c/8c/20/5c8c2087d13d0951b36be6dfbd3cd157",
+        "/.autodl-model/data/black-forest-labs/FLUX.1-dev/ae.safetensors",
+        "/.autodl-model/data/black-forest-labs/FLUX.1-Kontext-dev/ae.safetensors",
+        "/.autodl-model/data/Comfy-Org/z_image_turbo/split_files/vae/ae.safetensors",
+        "/.autodl-model/data/Comfy-Org/z_image/split_files/vae/ae.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/5c/8c/20/5c8c2087d13d0951b36be6dfbd3cd157",
+        "/.autodl-model/data/black-forest-labs/FLUX.1-dev/ae.safetensors",
+        "/.autodl-model/data/black-forest-labs/FLUX.1-Kontext-dev/ae.safetensors",
+        "/.autodl-model/data/Comfy-Org/z_image_turbo/split_files/vae/ae.safetensors",
+        "/.autodl-model/data/Comfy-Org/z_image/split_files/vae/ae.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "seed3fp8",
+      "name": "SeedVR2",
+      "filename": "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+      "size": 3391544696,
+      "sha256": "3bf1e43ebedd570e7e7a0b1b60d6a02e105978f505c8128a241cde99a8240cff",
+      "category_dir": "SEEDVR2",
+      "candidates": [
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/seedvr2_ema_3b_fp8_e4m3fn.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/seedvr2_ema_3b_fp8_e4m3fn.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "seed3fp16",
+      "name": "SeedVR2",
+      "filename": null,
+      "size": 6.78,
+      "sha256": null,
+      "category_dir": "SEEDVR2",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "seed7fp8",
+      "name": "SeedVR2",
+      "filename": "seedvr2_ema_7b_fp8_e4m3fn.safetensors",
+      "size": 8239729704,
+      "sha256": "1fdbf3877b7d1eb266038d3a165a977f17dbb4daa4a0f0d334d5461476963037",
+      "category_dir": "SEEDVR2",
+      "candidates": [
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/seedvr2_ema_7b_fp8_e4m3fn.safetensors",
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/seedvr2_ema_7b_sharp_fp8_e4m3fn.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/seedvr2_ema_7b_fp8_e4m3fn.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "seed7fp16",
+      "name": "SeedVR2",
+      "filename": null,
+      "size": 16.5,
+      "sha256": null,
+      "category_dir": "SEEDVR2",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "seed-vae",
+      "name": "SeedVR2 ema_vae",
+      "filename": "ema_vae_fp16.safetensors",
+      "size": 501324814,
+      "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+      "category_dir": "SEEDVR2",
+      "candidates": [
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/ema_vae_fp16.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/numz/SeedVR2_comfyUI/ema_vae_fp16.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "bounce",
+      "name": "slop bounce H3",
+      "filename": "slop_bounce_h3.safetensors",
+      "size": 310169992,
+      "sha256": "7d33bad138945f2b5daed83b692babb87b2f843a77d92bfc23d38bfe20eeedcf",
+      "category_dir": "loras",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "twerk",
+      "name": "slop twerk H3",
+      "filename": "slop_twerk_v02_e7.safetensors",
+      "size": 310170000,
+      "sha256": "e2f6170772da94d89177673be307757e7bc4f01647849ff11e9d3e07c7c11bd8",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/51/51/c1/5151c105de6f9cfef8a3196f93412a04"
+      ],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "mystic-fl",
+      "name": "Mystic H3",
+      "filename": "MysticXXX_MMH3-V5.safetensors",
+      "size": 298932824,
+      "sha256": "4168917daeb6e570a004bc6994f73d091b9f3e887f7e946bd00c0f2f7573e5f3",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/1f/ac/90/1fac90e05f9e3bc888e9105bb9d6b658"
+      ],
+      "matches": [
+        "/.autodl-model/data/1f/ac/90/1fac90e05f9e3bc888e9105bb9d6b658"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "mystic-ref",
+      "name": "Mystic H3",
+      "filename": "MysticXXX_MMH3-V5-ref2va.safetensors",
+      "size": 138339432,
+      "sha256": "f57c76e761f7a5113e541ad58e84c648a5fe4d3cfbc277d0c44ae9763da29afe",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/b6/45/fa/b645fabbc440a249d6281ec39d8f049f"
+      ],
+      "matches": [
+        "/.autodl-model/data/b6/45/fa/b645fabbc440a249d6281ec39d8f049f"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "special",
+      "name": "H3 专项动作 LoRA",
+      "filename": "fingering_pussy_v11.safetensors",
+      "size": 155110312,
+      "sha256": "8aeb24f44ec0648cc1cec654da0d0a48fe02eec5ac45e0d112796ec460a829f7",
+      "category_dir": "loras",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "wild",
+      "name": "Moody Wild Mix",
+      "filename": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
+      "size": 12309876384,
+      "sha256": "1fb8ea1a60e372d2223092d61db4f76e21f7cc001e7e6ca63e07d70886fca5b8",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "gufeng",
+      "name": "Moody Gufeng Mix",
+      "filename": "moodyGufengMixKrea2_v10_3235434.safetensors",
+      "size": 13789287384,
+      "sha256": "d6175f10d6a9a1f724e3d7ee4b2646c0332937a1fee661d236c3a75eea5bf81b",
+      "category_dir": "diffusion_models",
+      "candidates": [
+        "/.autodl-model/data/68/12/6a/68126a5c45aabab170955acd4c6e02c0",
+        "/.autodl-model/data/9c/5e/e8/9c5ee8ee1aaef38c1a810e8ba0d4eae7"
+      ],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "redcraft",
+      "name": "RedCraft / 红潮造相",
+      "filename": "redcraft_redzit222026HD.safetensors",
+      "size": 7183059059,
+      "sha256": "c10b4c614db9d90332eac41e2fd4abecd48e097901aececf54b4acb2e0b4371e",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "dori",
+      "name": "Moody Gal Dori",
+      "filename": "Dori-zib-v2_clean.safetensors",
+      "size": 170127808,
+      "sha256": "46fb1581bff27237240fcff0d472175bebc478e3783ec6d458dcfc192a010d4b",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/f9/f5/46/f9f546b6ad266a16338086fe3dfe9737",
+        "/.autodl-model/data/69/8f/9b/698f9bd5a69d080c723d9f31647c67b2",
+        "/.autodl-model/data/b8/65/34/b865348239fcef1e3ec0eae2713e7374",
+        "/.autodl-model/data/42/50/67/42506790dbf61710d8be3ff9ea08d32a"
+      ],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "detail",
+      "name": "DetailDeamonZ",
+      "filename": "REDZ15_DetailDaemonZ_lora_v1.1.safetensors",
+      "size": 140160128,
+      "sha256": "1ae0841fd86a1e95f2610f5ad3ede5c5b2dab4279eb7bbaa14df0a190b6d0dd9",
+      "category_dir": "loras",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "dpo",
+      "name": "ZImage DPO",
+      "filename": "zit_fdpo_v1.safetensors",
+      "size": 169691320,
+      "sha256": "1fd3c728ade7e1dec52f26ab5f860e7efd57abb06f740788f13b5b68bd94edc2",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/23/c8/05/23c80551708baaac0892d85b74be8992"
+      ],
+      "matches": [
+        "/.autodl-model/data/23/c8/05/23c80551708baaac0892d85b74be8992"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "lsp",
+      "name": "LSP",
+      "filename": "RedLSP_extracted_lora_full_rank.safetensors",
+      "size": 3719922296,
+      "sha256": "5dfa619a7260cd7048d883da356598a7cb5b0e88fff4d984272b66b2b4aa1c1a",
+      "category_dir": "loras",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "zitmystic",
+      "name": "ZIT Mystic",
+      "filename": "Mystic-XXX-ZIT-V7.safetensors",
+      "size": 207384968,
+      "sha256": "f764a428f0f6331eb70dd10ae6927d5366040eb0ceeeb10b1acf236ed11d27b3",
+      "category_dir": "loras",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "realism",
+      "name": "Realism Enhancer Krea2",
+      "filename": "SummerVibesHM_krea2_epoch8.safetensors",
+      "size": 228587200,
+      "sha256": "c6677a265f3e469a6e1521cf46ae66c9ae3b0f1569dfee13394a22f3cafcf791",
+      "category_dir": "loras",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "outfit",
+      "name": "Ancient Chinese Outfit Pro",
+      "filename": "yijinggufeng.safetensors",
+      "size": 228587720,
+      "sha256": "e753592644896cd54891f8f8981ad77e0e712d174e01e336f852cc3e1784a79d",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/41/50/6f/41506fe833f9d269aaf0cb8057c8eac0"
+      ],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "krea-style",
+      "name": "Krea2 Style Reference",
+      "filename": "krea2_style_reference.safetensors",
+      "size": 457111760,
+      "sha256": "f50df5a9e62e4be8aa926a63dd5bb1a64770c4004f763c1208007ae13daa82b8",
+      "category_dir": "loras",
+      "candidates": [
+        "/.autodl-model/data/13/62/0f/13620f1f6168828e2f933634293b488c"
+      ],
+      "matches": [
+        "/.autodl-model/data/13/62/0f/13620f1f6168828e2f933634293b488c"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "seed-node",
+      "name": "ComfyUI-SeedVR2_VideoUpscaler",
+      "filename": null,
+      "size": null,
+      "sha256": null,
+      "category_dir": "SEEDVR2",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "bbox-node",
+      "name": "BBox / 局部修复依赖",
+      "filename": null,
+      "size": null,
+      "sha256": null,
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "fps-node",
+      "name": "视频补帧依赖",
+      "filename": null,
+      "size": null,
+      "sha256": null,
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "workflow-krea",
+      "name": "Moody Krea2 Simple Workflow",
+      "filename": "moodyKrea2Simple_v40.json",
+      "size": 86796,
+      "sha256": "7d81ebe738b2a8ccdb6ea1c9abeb22332a83a95d41c2c643c7160e389f47a298",
+      "category_dir": "workflows",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "workflow-fps",
+      "name": "Moody Video Upscale + FPS Boost",
+      "filename": "moodyVideoUpscaleFPSBoost_v10.zip",
+      "size": 4352,
+      "sha256": "e8d450a4682f7a0ce965875833b7f43310207c26d5992809700b2530fb3cc783",
+      "category_dir": "workflows",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "workflow-mystic-fl",
+      "name": "Mystic FL2VA Workflow",
+      "filename": "WorkFlow.json",
+      "size": 40099,
+      "sha256": "b37b1bb67e040c594f8ec3f7d0a539d5b2bdad08dcd8a44c62ebd7468670d773",
+      "category_dir": "workflows",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "workflow-mystic-ref",
+      "name": "Mystic REF2VA Workflow",
+      "filename": "REF2VA-Workflow.json",
+      "size": 33739,
+      "sha256": "77b4b136c065ddfe49ea5a3e7f83687d66816fbbd80c1b425121e2a00c373783",
+      "category_dir": "workflows",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "skill-krea",
+      "name": "Moody Krea2 Prompt Writing Skill",
+      "filename": "moodyKrea2PromptWriting_v10.txt",
+      "size": 8056,
+      "sha256": "7dfb1ab8d45c8ac7b2ff7160fdf8d81534c08e5974260737758e1b49bdaad782",
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "skill-h3",
+      "name": "Moody MiniMax H3 Prompt Writing Skill",
+      "filename": "moodyMinimaxH3Prompt_v10.txt",
+      "size": 32358,
+      "sha256": "78b2095d6bee9d2ff22b49c4dd67e978c8b79921f6559dbb6e2b9a9c8020c2b1",
+      "category_dir": "resources",
+      "candidates": [
+        "/.autodl-model/data/users/9/98101/API-C18-豹豹喵呜制作-白玉AIO三采超高清写真生成.json"
+      ],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "wildcards",
+      "name": "Swarm Wildcards",
+      "filename": "swarmWildcardsGorgeous_v10.zip",
+      "size": 19930,
+      "sha256": "783ab34af0c8bb7eea956a410e0fec47f07b3ad5c98ea4a0850eac9692e1e1e2",
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "gguf-moody",
+      "name": "Moody V10 DPO GGUF",
+      "filename": "moodyPornMix_v10DPO_q6_k.gguf",
+      "size": 5910505536,
+      "sha256": "308789ea7149cf922223da66bbe63d5026def98e568e46ea4520321002472192",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "gguf-zimage",
+      "name": "Z-Image Turbo Finetune GGUFs",
+      "filename": "moodyPornMix_zitV9-Q6_K.gguf",
+      "size": 5910505536,
+      "sha256": "0437aa37fb621ee35f2a1e0ceb910bdfff02893f2b13ecae924dc783b7ec4b8f",
+      "category_dir": "diffusion_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "workflow-zit",
+      "name": "Moody Simple Zimage Turbo/Distilled Workflow v7.0 + SDA",
+      "filename": "moodySimpleZimageTurbo_v70SDA.zip",
+      "size": 22496,
+      "sha256": "61b4e9b821746e026a91448c63c0e0fe412b76dfb984d95794de42e8d3f7c881",
+      "category_dir": "upscale_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "workflow-zib-zit",
+      "name": "Moody ZIB (Zimage Base) + ZIT (Zimage Turbo) Simple Workflow v7.0 ZIB + ZIT",
+      "filename": "moodyZIBZimageBaseZIT_v70ZIBZIT.zip",
+      "size": 22247,
+      "sha256": "67b8bf4f60a1388558da01dc100cc5ab6bc72ded5df5718d1dcb9ec24f5c4dea",
+      "category_dir": "upscale_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "workflow-zit-i2i",
+      "name": "Moody i2i Image2Image ZIT (Zimage Turbo) Simple Workflow (LORA洗图流) V1.0 Dual Sampler",
+      "filename": "moodyI2iImage2imageZITZimage_v10DualSampler.zip",
+      "size": 14231,
+      "sha256": "c9d903f82e479c404537027b719ff2dd3802e28a43d59fbd56bb00e9f51312c6",
+      "category_dir": "upscale_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "extra-0-4x-clearrealityv1",
+      "name": "4x-ClearRealityV1.pth",
+      "filename": "4x-ClearRealityV1.pth",
+      "size": 9016074,
+      "sha256": "a4cd3a25b00e0be949d4302fc774eb4d7f2ed5f47cdb51551e2d75fa6562e51e",
+      "category_dir": "upscale_models",
+      "candidates": [
+        "/.autodl-model/data/81/f3/4b/81f34bbcb854bf005d734815a5b320f5"
+      ],
+      "matches": [
+        "/.autodl-model/data/81/f3/4b/81f34bbcb854bf005d734815a5b320f5"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "extra-1-1xskincontrast-high-superultracompact",
+      "name": "1xSkinContrast-High-SuperUltraCompact.pth",
+      "filename": "1xSkinContrast-High-SuperUltraCompact.pth",
+      "size": 181474,
+      "sha256": "7bbea62563203f099ea1cf60ce483ac60d22eb93d30f11be4cb1a229e3585e9e",
+      "category_dir": "upscale_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "extra-2-face_yolov8m",
+      "name": "face_yolov8m.pt",
+      "filename": "face_yolov8m.pt",
+      "size": 52026019,
+      "sha256": "717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f",
+      "category_dir": "upscale_models",
+      "candidates": [
+        "/.autodl-model/data/67/09/f8/6709f8f073346876b2f563d43ae08e7c"
+      ],
+      "matches": [
+        "/.autodl-model/data/67/09/f8/6709f8f073346876b2f563d43ae08e7c"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "upscale-ultrasharp",
+      "name": "4x-UltraSharp.pth",
+      "filename": "4x-UltraSharp.pth",
+      "size": 66961958,
+      "sha256": "a5812231fc936b42af08a5edba784195495d303d5b3248c24489ef0c4021fe01",
+      "category_dir": "upscale_models",
+      "candidates": [
+        "/.autodl-model/data/1a/85/2c/1a852c4132ff9b12fe91373277435392"
+      ],
+      "matches": [
+        "/.autodl-model/data/1a/85/2c/1a852c4132ff9b12fe91373277435392"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "upscale-nomos",
+      "name": "4xNomos8k_atd_jpg.safetensors",
+      "filename": "4xNomos8k_atd_jpg.safetensors",
+      "size": 81689540,
+      "sha256": "009671cec5a384db31052b52e344e5989b0c51a5ad4d25a8c2c629f658754d13",
+      "category_dir": "upscale_models",
+      "candidates": [],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "florence-promptgen/added_tokens.json",
+      "name": "Florence-2 PromptGen v2/added_tokens.json",
+      "filename": "added_tokens.json",
+      "size": 22410,
+      "sha256": "ba67457c577895525996e7a42d7da60a05856506ea4fd25ff9a023a64662f74b",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/added_tokens.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/added_tokens.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/config.json",
+      "name": "Florence-2 PromptGen v2/config.json",
+      "filename": "config.json",
+      "size": 3827,
+      "sha256": "9fe6f2fd99b1386693e6cf35283d8b0a0ca89d610d5355a0bad54d551a5d397e",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/config.json",
+        "/.autodl-model/data/maya-research/maya1/chat_template.jinja",
+        "/.autodl-model/data/maya-research/maya1/tokenizer/chat_template.jinja"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/config.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/configuration_florence2.py",
+      "name": "Florence-2 PromptGen v2/configuration_florence2.py",
+      "filename": "configuration_florence2.py",
+      "size": 15125,
+      "sha256": "653bafddc9651eaff1583a16db4a2bb27d33ec7d541dfab7201aaa4ecaa1cfbf",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/multimodalart/Florence-2-large-no-flash-attn/configuration_florence2.py",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/configuration_florence2.py"
+      ],
+      "matches": [
+        "/.autodl-model/data/multimodalart/Florence-2-large-no-flash-attn/configuration_florence2.py",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/configuration_florence2.py"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/generation_config.json",
+      "name": "Florence-2 PromptGen v2/generation_config.json",
+      "filename": "generation_config.json",
+      "size": 292,
+      "sha256": "021e952dfa5194ac92a0bcfca7216362a31ba3883e90de301100c132dfdcd217",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/generation_config.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/generation_config.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/merges.txt",
+      "name": "Florence-2 PromptGen v2/merges.txt",
+      "filename": "merges.txt",
+      "size": 456318,
+      "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/merges.txt"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/merges.txt"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/model.safetensors",
+      "name": "Florence-2 PromptGen v2/model.safetensors",
+      "filename": "model.safetensors",
+      "size": 1083916964,
+      "sha256": "3858ba6adc5b02458015dc61d0f7a30a4fb351d2f23e4414a24d3a86c42b1100",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/bc/66/1b/bc661b69917eb50d61f4b008243d6cb1",
+        "/.autodl-model/data/0e/db/ce/0edbce803ab800dbd31b222f613553c7",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/model.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/0e/db/ce/0edbce803ab800dbd31b222f613553c7",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/model.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/modeling_florence2.py",
+      "name": "Florence-2 PromptGen v2/modeling_florence2.py",
+      "filename": "modeling_florence2.py",
+      "size": 127219,
+      "sha256": "fd86847d3b39cc084a43361d603343e1f189c17c1eb8a23426a496b50985b616",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/modeling_florence2.py"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/modeling_florence2.py"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/preprocessor_config.json",
+      "name": "Florence-2 PromptGen v2/preprocessor_config.json",
+      "filename": "preprocessor_config.json",
+      "size": 603,
+      "sha256": "1396ec5a0a7adfe1c04fb777b09e8ba753be6dbb5868212ab3c3ef39d91fe031",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/preprocessor_config.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/preprocessor_config.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/processing_florence2.py",
+      "name": "Florence-2 PromptGen v2/processing_florence2.py",
+      "filename": "processing_florence2.py",
+      "size": 46372,
+      "sha256": "4bd7158536cbf1c7891fc8efd94437d79fd09f07f539c7398fab8a885d7d8bca",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/multimodalart/Florence-2-large-no-flash-attn/processing_florence2.py",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/processing_florence2.py"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/processing_florence2.py"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/special_tokens_map.json",
+      "name": "Florence-2 PromptGen v2/special_tokens_map.json",
+      "filename": "special_tokens_map.json",
+      "size": 146627,
+      "sha256": "72ff172dc769bc1551b1b4211628ce3271643bc60379e4da45d85a9be9332c39",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/special_tokens_map.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/special_tokens_map.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/tokenizer.json",
+      "name": "Florence-2 PromptGen v2/tokenizer.json",
+      "filename": "tokenizer.json",
+      "size": 2297961,
+      "sha256": "d69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/tokenizer.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/tokenizer.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/tokenizer_config.json",
+      "name": "Florence-2 PromptGen v2/tokenizer_config.json",
+      "filename": "tokenizer_config.json",
+      "size": 197658,
+      "sha256": "d8e64607233cb53b619fb46664f6cad08176c26e0e8735b2d30d888364f19600",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/tokenizer_config.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/tokenizer_config.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "florence-promptgen/vocab.json",
+      "name": "Florence-2 PromptGen v2/vocab.json",
+      "filename": "vocab.json",
+      "size": 798293,
+      "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e",
+      "directory": "florence-promptgen",
+      "candidates": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/vocab.json",
+        "/.autodl-model/data/szreaper/20260224-models/LLM/CogFlorence-2.1-Large/vocab.json"
+      ],
+      "matches": [
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/vocab.json",
+        "/.autodl-model/data/szreaper/20260224-models/LLM/CogFlorence-2.1-Large/vocab.json"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "local-f5b0a342b7a5c9145778",
+      "name": "redcraftHybridH3Krea2t_redcraft30Fixqw21t_fp8",
+      "filename": "redcraftHybridH3Krea2t_redcraft30Fixqw21t_fp8.safetensors",
+      "size": 7116801326,
+      "sha256": null,
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "local-180401dd3f8de8c28cbc",
+      "name": "texture_fix_vae_for_qwen_image_2.1_bf16",
+      "filename": "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors",
+      "size": 675509688,
+      "sha256": "36f56608b02077a50a08ea3dbcdb88351298ceba49948f41f9f87186378e6908",
+      "category_dir": "resources",
+      "candidates": [
+        "/.autodl-model/data/55/67/1d/55671dac8c6cd8c97971cb8f96d4b36d",
+        "/.autodl-model/data/c8/a3/7e/c8a37e6a779ac8d2eb7052ba3847a32f",
+        "/.autodl-model/data/e9/91/c8/e991c8302f76ed7491244e0a5f0b64db"
+      ],
+      "matches": [
+        "/.autodl-model/data/55/67/1d/55671dac8c6cd8c97971cb8f96d4b36d"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "local-3f397697fad41bd47950",
+      "name": "RedLSP_extracted_lora_full_rank",
+      "filename": "RedLSP_extracted_lora_full_rank.safetensors",
+      "size": 12309856888,
+      "sha256": null,
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "local-c910e6a966c63e47204c",
+      "name": "model",
+      "filename": "model.safetensors",
+      "size": 1083916964,
+      "sha256": "3858ba6adc5b02458015dc61d0f7a30a4fb351d2f23e4414a24d3a86c42b1100",
+      "category_dir": "resources",
+      "candidates": [
+        "/.autodl-model/data/bc/66/1b/bc661b69917eb50d61f4b008243d6cb1",
+        "/.autodl-model/data/0e/db/ce/0edbce803ab800dbd31b222f613553c7",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/model.safetensors"
+      ],
+      "matches": [
+        "/.autodl-model/data/0e/db/ce/0edbce803ab800dbd31b222f613553c7",
+        "/.autodl-model/data/MiaoshouAI/Florence-2-base-PromptGen-v2.0/model.safetensors"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "local-8f6185b3112e535c21a8",
+      "name": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16",
+      "filename": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+      "size": 314878200,
+      "sha256": "3a069f26fbc33f377a60dc72dd9e15f2aa42aa1d1b44915fded835716672dd36",
+      "category_dir": "resources",
+      "candidates": [
+        "/.autodl-model/data/fd/0a/c0/fd0ac071bfecc199412f5dea99c92e00"
+      ],
+      "matches": [
+        "/.autodl-model/data/fd/0a/c0/fd0ac071bfecc199412f5dea99c92e00"
+      ],
+      "status": "sha256-verified"
+    },
+    {
+      "id": "local-614948887e0f05ede519",
+      "name": "zit_sda_v1",
+      "filename": "zit_sda_v1.safetensors",
+      "size": 169691344,
+      "sha256": null,
+      "category_dir": "resources",
+      "candidates": [],
+      "matches": [],
+      "status": "specification-incomplete"
+    },
+    {
+      "id": "local-cda04957e62b684c7a50",
+      "name": "Moody-Krea2-Mix-V8SE_int8_convrot",
+      "filename": "Moody-Krea2-Mix-V8SE_int8_convrot.safetensors",
+      "size": 13789287384,
+      "sha256": "c1d4bc42a4b959d674c0243db82a2aa337ffe8ee498c4e2f8e195ba5b35be04a",
+      "category_dir": "resources",
+      "candidates": [
+        "/.autodl-model/data/68/12/6a/68126a5c45aabab170955acd4c6e02c0",
+        "/.autodl-model/data/9c/5e/e8/9c5ee8ee1aaef38c1a810e8ba0d4eae7"
+      ],
+      "matches": [],
+      "status": "not-found"
+    },
+    {
+      "id": "local-ec24d1ebff94b4f07b4f",
+      "name": "Moody-Krea2-Mix-V9.1_int8_convrot",
+      "filename": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors",
+      "size": 13789287384,
+      "sha256": "1a69116e8cc2c8ba4997e3ae5f006ae4f4f1dd754e06b2fdd23ac6b8fcdcdf9d",
+      "category_dir": "resources",
+      "candidates": [
+        "/.autodl-model/data/68/12/6a/68126a5c45aabab170955acd4c6e02c0",
+        "/.autodl-model/data/9c/5e/e8/9c5ee8ee1aaef38c1a810e8ba0d4eae7"
+      ],
+      "matches": [],
+      "status": "not-found"
+    }
+  ]
+}

@@ -53,6 +53,16 @@ FEATURES = {
     'service-runtime-separation': {
         'desktop-workbench/src-tauri/src/main.rs': ('fn service_runtime_available(', 'fn install_service_runtime('),
         'desktop-workbench/src/demo-runtime.js': ('service_runtime_available',),
+        'web/desktop-bridge.js': ('service_runtime_available',),
+    },
+    'assistant-failure-feedback': {
+        'app/prompt_optimizer.py': ('failed_attempts',),
+        'app/submission_prompt.py': ('def prepare_submission_prompt(',),
+        'desktop-workbench/src/demo-runtime.js': ("['passthrough','disabled'].includes", 'assistant_prepared:compiled.optimized'),
+    },
+    'gpu-upscale-residency': {
+        'app/vosr_worker.py': ('def select_runtime_profile(', 'keep_models_loaded', 'tile_batch_size'),
+        'third_party/vosr2/tiled_vae.py': ('batch_size',),
     },
 }
 FEATURE_FILES = tuple(sorted({name for files in FEATURES.values() for name in files}))

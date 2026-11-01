@@ -104,7 +104,7 @@ async function invoke(name,args={}) {
   };
   if (name === 'optimize_server_prompt') return boot.compatibility
     ? request('/api/optimize-prompt',{method:'POST',body:JSON.stringify(args.request)}) : command(name,args);
-  if (name === 'aux_runtime_available') return true; // 当前服务负责依赖补齐；浏览器不安装运行时。
+  if (['aux_runtime_available','service_runtime_available'].includes(name)) return true; // 当前服务负责依赖补齐；浏览器不安装运行时。
   if (name === 'restore_workbench_state') {
     return {cloudTasks:[],upscales:JSON.parse(localStorage.getItem('minimax-browser-upscales') || '[]')};
   }

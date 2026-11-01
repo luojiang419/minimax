@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import base64
 from io import BytesIO
-from pathlib import Path
 
 from PIL import Image, ImageOps
 
@@ -55,6 +54,10 @@ def prepare_submission_prompt(payload: dict) -> dict:
     request = {'prompt': prompt, 'mode': mode, 'duration': payload.get('duration', 2),
                'assets': '\n'.join(f"{item['tag']} ({item.get('role') or item['kind']})：{item['name']}" for item in manifest),
                'manifest': manifest, 'images': images, 'videoFrames': [], 'text_only': not images}
+    # 与正式提交采用同一工作流技巧，兼容旧客户端且不丢失作者规则/固定词库种子。
+    from .workflow_center import Center
+    request['workflow_id'] = payload.get('workflow_id') or Center().choices()['defaults']['视频']
+    request.update({key: payload[key] for key in ('workflow_skill_id', 'workflow_skill_sha256', 'seed') if key in payload})
     try:
         result = optimize_preferred_prompt(request)
     except (ValueError, RuntimeError, TimeoutError, OSError) as exc:

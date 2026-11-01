@@ -1,22 +1,22 @@
 {
-  "runtime": "0.1.14",
+  "runtime": "0.1.16",
   "bad_media_error_displayed": true,
   "valid_video_plays_after_error": true,
   "switch_cycles": [
     {
       "failed": false,
       "overlay": "none",
-      "time": 0.221229
+      "time": 0.211872
     },
     {
       "failed": false,
       "overlay": "none",
-      "time": 0.216016
+      "time": 0.210452
     },
     {
       "failed": false,
       "overlay": "none",
-      "time": 0.218289
+      "time": 0.224074
     }
   ],
   "page_errors": [],

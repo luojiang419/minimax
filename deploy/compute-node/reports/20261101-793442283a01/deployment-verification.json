@@ -1,6 +1,6 @@
 {
   "runtime": {
-    "version": "0.1.14",
+    "version": "0.1.16",
     "platform": "linux_x86_64"
   },
   "status": {
@@ -15,7 +15,9 @@
       "restarting": false,
       "message": "生成服务运行正常",
       "error": null,
-      "attempt": 0,
+      "attempt": 1,
+      "action": "restart",
+      "completed_at": 1793508812.4994593,
       "backend_running": true,
       "manually_stopped": false,
       "managed": true
@@ -43,7 +45,7 @@
       "running_count": 0,
       "unlimited_waiting": true
     },
-    "works_count": 18
+    "works_count": 19
   },
   "image_status": {
     "ready": true,
@@ -56,7 +58,7 @@
   },
   "files_verified": 361,
   "mismatches": [],
-  "source_commit": "33f99155c9bd4c615ad20fc6f255bdfb0de7b2f5",
+  "source_commit": "8057d7945ea8339cea6f32e22ca84d245e04961b",
   "dependency_version": "20261027-linux-2",
   "dependency_missing": {},
   "vsa_nodes": [
@@ -64,8 +66,8 @@
     "FastH3VSAInspect"
   ],
   "services": {
-    "supervisord.ini": "cache-janitor                    RUNNING   pid 15043, uptime 1:37:03\ngpu-runtime-watchdog             RUNNING   pid 1358, uptime 2:18:18\nlinux-updater                    RUNNING   pid 29560, uptime 0:01:25\nminimax-api                      RUNNING   pid 29501, uptime 0:01:34\nminimax-comfy                    RUNNING   pid 17045, uptime 1:32:45\n",
-    "gateway-supervisord.ini": "minimax-gateway                  RUNNING   pid 15033, uptime 1:37:04\n"
+    "supervisord.ini": "cache-janitor                    RUNNING   pid 15043, uptime 1:51:58\ngpu-runtime-watchdog             RUNNING   pid 1358, uptime 2:33:13\nlinux-updater                    RUNNING   pid 30417, uptime 0:04:26\nminimax-api                      RUNNING   pid 30358, uptime 0:04:34\nminimax-comfy                    RUNNING   pid 30448, uptime 0:03:51\n",
+    "gateway-supervisord.ini": "minimax-gateway                  RUNNING   pid 15033, uptime 1:51:59\n"
   },
   "core_model_audit": [
     {
@@ -177,7 +179,7 @@
     "min_age_seconds": 21600,
     "check_interval_seconds": 21600
   },
-  "processes": " 15033 /usr/local/bin/node /root/minimax-node/deployment/gateway.cjs\n 15043 /root/miniconda3/bin/python -u /root/minimax-node/deployment/cache_janitor.py --watch\n 17045 /root/miniconda3/bin/python /root/minimax-comfy/main.py --listen 127.0.0.1 --port 8188 --lowvram --reserve-vram 2.0 --disable-cuda-malloc --disable-auto-launch --output-directory /root/minimax-comfy/output\n 29501 /root/minimax-node/venv/bin/python -m app.server",
+  "processes": " 15033 /usr/local/bin/node /root/minimax-node/deployment/gateway.cjs\n 15043 /root/miniconda3/bin/python -u /root/minimax-node/deployment/cache_janitor.py --watch\n 30358 /root/minimax-node/venv/bin/python -m app.server\n 30448 /root/miniconda3/bin/python /root/minimax-comfy/main.py --listen 127.0.0.1 --port 8188 --lowvram --reserve-vram 2.0 --disable-cuda-malloc --disable-auto-launch --output-directory /root/minimax-comfy/output",
   "disk": "Filesystem      Size  Used Avail Use% Mounted on\noverlay          30G   19G   11G  64% /\n",
   "model_registration": {
     "registered": [

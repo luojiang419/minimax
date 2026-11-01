@@ -1,0 +1,10 @@
+{
+  "backend_project_root": "/root/minimax-node",
+  "private_override_absent": true,
+  "visible_registered_models": {
+    "diffusion_models": 2,
+    "text_encoders": 2,
+    "vae": 3
+  },
+  "all_registered_aliases_visible": true
+}

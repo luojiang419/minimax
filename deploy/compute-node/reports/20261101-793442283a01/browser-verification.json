@@ -4,12 +4,12 @@
   "video_page": true,
   "clone_page": true,
   "model_resources_page": true,
-  "asset_base": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/895a94781c96905dd6ea/",
+  "asset_base": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/6ab2d4d3f7172e061106/",
   "reference_urls": [
-    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/895a94781c96905dd6ea/studio/references.js",
-    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/895a94781c96905dd6ea/image-studio/references.js",
-    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/895a94781c96905dd6ea/clone-center/references.js",
-    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/895a94781c96905dd6ea/references.js"
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/6ab2d4d3f7172e061106/studio/references.js",
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/6ab2d4d3f7172e061106/image-studio/references.js",
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/6ab2d4d3f7172e061106/clone-center/references.js",
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/6ab2d4d3f7172e061106/references.js"
   ],
   "page_errors": [],
   "http_errors": []

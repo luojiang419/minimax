@@ -870,8 +870,9 @@ function playTaskInPreview(job) {
   runtime.previewTaskKey = job.archiveKey || '';
   runtime.previewWork = job;
   resetMediaView(qs(".preview"));
-  qs(".preview").classList.remove("is-loading", "is-welcome");
+  qs(".preview").classList.remove("is-loading", "is-welcome", "is-failed", "is-cloud");
   qs(".preview-copy").classList.remove("is-loading");
+  qs(".preview-copy-error").hidden = true;
   qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
   media.hidden = false;

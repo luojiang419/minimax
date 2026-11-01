@@ -58,6 +58,7 @@ const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
+root.addEventListener('video-workflow-selected',()=>renderVideoSteps());
 let nativeCloneAvailable = Boolean(window.MinimaxCloudPortal);
 const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('cloud_clone_capabilities').then(result => {
   nativeCloneAvailable = result?.native_materials === true;
@@ -163,6 +164,14 @@ const remoteMediaUrl = work => work.externalUrl || (/^https?:\/\//.test(work.out
 const mediaUrl = work => work.localPath ? localWorkUrl(work) : remoteMediaUrl(work);
 const taskKey = job => job.archiveKey || job.id;
 let localResolutionOptions = null;
+function renderVideoSteps() {
+  const workflow = videoWorkflowUI?.apply();
+  const mode = runtime.config?.acceleration_mode || runtime.settings?.acceleration_mode || '';
+  const fixed = mode === 'vsa_4step' ? 4 : mode.startsWith('turbo') ? 8 : null;
+  const steps = qs('.steps-input');
+  steps.disabled = isCloud() || (!workflow && fixed !== null);
+  if (!workflow && fixed !== null) steps.value = fixed;
+}
 function renderEngineControls() {
   const cloud = isCloud();
   const select = qs('.resolution-select');
@@ -176,7 +185,7 @@ function renderEngineControls() {
   duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
   if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
   duration.disabled = false;
-  qs('.steps-input').disabled = cloud || runtime.config?.acceleration_mode === 'vsa_4step' || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
+  renderVideoSteps();
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
@@ -936,11 +945,8 @@ async function applyConfig() {
   select.value = config.resolutions.includes(previous) ? previous : config.defaults.resolution;
   if (!runtime.config) {
     qs(".duration-input").value = config.defaults.duration;
-    qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
+    if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
-  if (config.acceleration_mode === "vsa_4step") qs(".steps-input").value = 4;
-  if (config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
-  qs(".steps-input").disabled = config.acceleration_mode === "vsa_4step" || config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
   qs('.preflight-state').hidden = true;
@@ -3036,10 +3042,7 @@ function renderPerformanceSettings(settings) {
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
   qs('.performance-nsfw-profile').closest('.setting').hidden = !settings.nsfw_enabled;
-  const vsa = (runtime.config?.acceleration_mode || settings.acceleration_mode) === "vsa_4step";
-  const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
-  qs(".steps-input").disabled = turbo || vsa;
-  if (vsa || turbo || !runtime.config) qs(".steps-input").value = vsa ? 4 : turbo ? 8 : settings.default_steps;
+  if (!videoWorkflowUI?.selected() && !runtime.config) qs(".steps-input").value = settings.default_steps;
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderSettingsMode();

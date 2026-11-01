@@ -37,3 +37,5 @@ deploy/compute-node/runtime/install_linux_updater.py text eol=lf
 
 web/submission-queue.js text eol=lf
 web/clone-center/app.js text eol=lf
+
+desktop-workbench/src/submission-queue.js text eol=lf

@@ -124,10 +124,12 @@ class JobManager:
         from .workflow_center import Center
         workflow = Center(ROOT_DIR).resolve(data.get('workflow_id'), '视频', mode=data.get('mode', 'keyframes'))
         if workflow:
-            data = {**data, 'steps': workflow['steps']}
+            data = {**data, 'steps': workflow['steps'] if data.get('steps') is None else data['steps']}
             if data.get('mode') == 'references':
                 data['reference_model'] = 'ref2va' if workflow['settings'].get('workflow_route') == 'REF2VA' else 'fl2va'
         req = sanitize_request(data)
+        if workflow:
+            workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps
         requested_resolution = req.resolution
         capacity = gpu_memory_total_gb()
         safe_resolution = compatible_resolution(

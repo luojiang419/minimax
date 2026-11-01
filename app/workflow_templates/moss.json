@@ -1,0 +1,144 @@
+{
+  "732": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "image/%date:yyyy-MM-dd%/MOSS-%date:hhmmss%",
+      "images": [
+        "829",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SaveImage"
+    }
+  },
+  "829": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "599",
+        0
+      ],
+      "vae": [
+        "757",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAEDecode"
+    }
+  },
+  "599": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": 20261101,
+      "steps": 25,
+      "cfg": 3,
+      "sampler_name": "er_sde",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": 25,
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "860",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "864",
+        0
+      ],
+      "latent_image": [
+        "698",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSamplerAdvanced"
+    }
+  },
+  "860": {
+    "class_type": "ModelAttentionBackend",
+    "inputs": {
+      "attention": "pytorch attention",
+      "model": [
+        "761",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ModelAttentionBackend"
+    }
+  },
+  "761": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ComfyUI\\starnodes-modelconverter\\Moody-Moss-Mix-V1-25STEPS-CFG3_00001__clean-fp8.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "UNETLoader"
+    }
+  },
+  "627": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "moodyrealism Photograph of an East Asian woman with fair skin and straight black hair with bangs, sitting in a grey chair. She has large, dark eyes with subtle eyeliner and light pink lipstick. She is wearing a black, fuzzy, long-sleeve sweater with white stripes on the sleeves and a silver, pentagram-shaped necklace. Her right arm is raised, holding the camera for a selfie. She is seated with her left leg crossed over her right. The background features a white curtain with soft, vertical stripes. The floor has a light-colored, patterned carpet. The overall lighting is warm, highlighting her gentle smile and relaxed posture.",
+      "clip": [
+        "755",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIPTextEncode"
+    }
+  },
+  "755": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "CLIPLoader"
+    }
+  },
+  "864": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "worst quality, low quality, bad anatomy, deformed hands, extra fingers, malformed limbs, distorted face, plastic skin, overly smooth skin, waxy skin, oversharpening, excessive skin retouching, blurry, jpeg artifacts, watermark, text, logo",
+      "clip": [
+        "755",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIP Text Encode (Prompt) Negative"
+    }
+  },
+  "698": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "Empty Latent Image (Base Dimensions) 初始大小"
+    }
+  },
+  "757": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "_meta": {
+      "title": "VAELoader"
+    }
+  }
+}

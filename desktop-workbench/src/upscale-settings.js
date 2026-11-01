@@ -18,13 +18,14 @@ export function bindUpscaleSettings(root, invoke) {
   let busy = false;
   let ready = false;
   let detectedPath = null;
-  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0'}[engine.value] || 'Real-ESRGAN');
+  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
     const info = qs('.vosr2-install-info');
     if (info) info.hidden = engine.value !== 'vosr2';
+    const moody=qs('.moody-fps-settings');if(moody)moody.hidden=engine.value!=='moody_fps';
     for (const row of [qs('.topaz-path-row'), model.closest('.setting'), qs('.topaz-status-row')]) {
-      if (row) row.hidden = engine.value === 'vosr2';
+      if (row) row.hidden = ['vosr2','moody_fps','seedvr2'].includes(engine.value);
     }
   }
   function render(data, restoreSettings = false) {
@@ -33,6 +34,7 @@ export function bindUpscaleSettings(root, invoke) {
     parameterDefaults = data.parameter_defaults || parameterDefaults;
     if (restoreSettings) parameters = {...parameterDefaults, ...settings.topaz_parameters};
     if (restoreSettings) { engine.value = settings.engine; path.value = settings.topaz_path; }
+    if(restoreSettings)for(const [key,value] of Object.entries(settings.moody_fps||{scale:1.75,multiplier:4,speed:1})) {const control=qs(`[data-moody-fps="${key}"]`);if(control)control.value=value;}
     const selected = restoreSettings ? settings.topaz_model : model.value || settings.topaz_model;
     model.replaceChildren();
     for (const item of data.models || []) model.add(new Option(`${item.name} · ${item.description}`, item.id));
@@ -47,6 +49,7 @@ export function bindUpscaleSettings(root, invoke) {
     qs('.topaz-starlight').textContent = data.starlight.message;
     status.textContent = ready ? 'Topaz 已就绪' : 'Topaz 未就绪';
     if (engine.value === 'vosr2') status.textContent = 'VOSR 2.0 · 使用时自动校验并补齐';
+    if (engine.value === 'moody_fps') status.textContent = 'Moody 原工作流 · Lanczos 放大 → RIFE 4.9 补帧 → 音轨同步';
     showEngine();
     loaded = true;
   }
@@ -87,9 +90,10 @@ export function bindUpscaleSettings(root, invoke) {
     const data = await invoke('save_upscale_settings', {settings: {
       engine: engine.value, topaz_path: path.value.trim(), topaz_model: nextModel || model.value || 'prob-4',
       topaz_parameters: nextParameters,
+      ...(engine.value==='moody_fps'?{moody_fps:Object.fromEntries([...root.querySelectorAll('[data-moody-fps]')].map(n=>[n.dataset.moodyFps,Number(n.value)]))}:{}),
     }});
     render(data, true);
-    status.textContent = `已保存 · ${engineLabel()} 2×`;
+    status.textContent = `已保存 · ${engineLabel()}${engine.value==='moody_fps'?'':' 2×'}`;
   }
   qs('.upscale-save').addEventListener('click', () => action(() => save()));
 

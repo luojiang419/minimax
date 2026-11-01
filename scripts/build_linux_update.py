@@ -30,6 +30,11 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.add('web/studio/status-refresh.js')
 REQUIRED.add('app/camera_guide.py')
+REQUIRED.update({'app/favorite_director.py','app/moss_runtime.py','app/moss_workflow.py','app/moss_dependencies.py','scripts/moss-dependencies.json','app/workflow_templates/moss.json','app/workflow_templates/moss-hd.json'})
+REQUIRED.update({'app/workflow_templates/krea-v5.json','app/workflow_templates/zit.json'})
+REQUIRED.update({'app/workflow_prompt_resources.py', 'app/moody_video.py', 'app/workflow_templates/moody-fps.json',
+                 'app/workflow_resources/manifest.json', 'app/workflow_resources/moodyKrea2PromptWriting_v10.txt',
+                 'app/workflow_resources/moodyMinimaxH3Prompt_v10.txt', 'app/workflow_resources/moodyMossPromptWriting_v40.txt'})
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
                  'app/workflow_dependencies.py', 'app/model_download_network.py', 'scripts/workflow-dependencies.json',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',

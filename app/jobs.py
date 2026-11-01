@@ -128,6 +128,12 @@ class JobManager:
             if data.get('mode') == 'references':
                 data['reference_model'] = 'ref2va' if workflow['settings'].get('workflow_route') == 'REF2VA' else 'fl2va'
         req = sanitize_request(data)
+        from .workflow_wildcards import expand
+        expanded, wildcard_plan = expand(req.prompt, req.seed, ROOT_DIR)
+        if wildcard_plan:
+            data = {**data, 'user_brief': data.get('user_brief') or req.prompt,
+                    'prompt_plan': {**(data.get('prompt_plan') or {}), 'wildcards': wildcard_plan}}
+            req = replace(req, prompt=expanded)
         if workflow:
             from .workflow_recipes import normalize_advanced
             workflow['settings']['advanced'] = normalize_advanced(workflow['settings'].get('advanced', {}),
@@ -148,6 +154,8 @@ class JobManager:
         from .external_models import load_settings
         external_models = workflow['settings'] if workflow else load_settings(ROOT_DIR)['h3']
         selected_mode = acceleration_mode()
+        if external_models.get('director'):
+            selected_mode = 'standard'
         if workflow:
             selected_mode = 'sage_attention' if selected_mode in {'sage_attention', 'turbo_8step_sage'} else 'standard'
         if selected_mode == "vsa_4step":
@@ -180,6 +188,9 @@ class JobManager:
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
         )
+        if external_models.get('director'):
+            from .favorite_director import adapt
+            prompt = adapt(prompt, render_req)
         validate_acceleration_prompt(
             prompt,
             selected_mode,
@@ -265,7 +276,7 @@ class JobManager:
         finish_video(OUTPUT_DIR, job_id)
         if prompt_id:
             try:
-                self._comfy.cancel_prompt(prompt_id)
+                self._client_for_job(job_id).cancel_prompt(prompt_id)
             except Exception:
                 logging.exception("Failed to cancel ComfyUI prompt %s for job %s", prompt_id, job_id)
         return job
@@ -542,9 +553,16 @@ class JobManager:
             message="正在准备 H3 生成任务",
             started_at=time(),
         )
+        comfy = self._client_for_job(job_id)
         try:
             from .config import OUTPUT_DIR
-            release_image_models(OUTPUT_DIR, self._comfy)
+            if self._jobs[job_id].external_models.get('director'):
+                from .gpu_scheduler import release_local_models_for_auxiliary
+                release_local_models_for_auxiliary(OUTPUT_DIR, self._comfy)
+                comfy.prepare_runtime()
+                comfy.ensure_running()
+                comfy.stage_inputs(req)
+            release_image_models(OUTPUT_DIR, comfy)
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
@@ -560,7 +578,7 @@ class JobManager:
             self._update(job_id, model_preparation=None, progress=0)
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
             try:
-                output = self._comfy.run_prompt(
+                output = comfy.run_prompt(
                     prompt,
                     timeout_seconds=6 * 3600 if memory_chunk_rows(req) else 7200,
                     external_models=self._jobs[job_id].external_models,
@@ -640,10 +658,16 @@ class JobManager:
             )
         finally:
             # 成功任务保留模型供连续视频复用；异常清理仍在 GPU 锁内执行。
+            if self._jobs[job_id].external_models.get('director'):
+                try:
+                    comfy.release_models_for_switch()
+                    (OUTPUT_DIR/'runtime/video-model-resident.json').unlink(missing_ok=True)
+                except Exception:
+                    logging.exception('Director backend cache cleanup failed')
             if (job_id in self._prompt_ids and self._jobs[job_id].status != "done"
                     and free_gpu_cache_after_task()):
                 try:
-                    self._comfy.release_cache_between_jobs()
+                    comfy.release_cache_between_jobs()
                 except Exception:
                     logging.exception("H3 cache cleanup failed for job %s", job_id)
             with self._lock:
@@ -656,9 +680,15 @@ class JobManager:
             self._prompt_ids[job_id] = prompt_id
             canceled = self._jobs[job_id].status == "canceled"
         if canceled:
-            self._comfy.cancel_prompt(prompt_id)
+            self._client_for_job(job_id).cancel_prompt(prompt_id)
             return
         self._update(job_id, message="H3 已接收任务，正在生成视频", model_preparation=None, progress=0)
+
+    def _client_for_job(self, job_id):
+        if self._jobs[job_id].external_models.get('director'):
+            from .favorite_director import FavoriteDirectorClient
+            return FavoriteDirectorClient(ROOT_DIR)
+        return self._comfy
 
     def _update(self, job_id: str, **changes) -> None:
         if changes.get('status') in {'done', 'error', 'canceled', 'failed'}:

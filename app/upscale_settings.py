@@ -28,8 +28,11 @@ def validate_upscale_settings(data: dict) -> dict:
     if not isinstance(data, dict):
         raise TypeError("超分设置必须是对象")
     result = {key: data.get(key, value) for key, value in DEFAULTS.items()}
-    if result["engine"] not in {"realesrgan", "topaz", "vosr2"}:
+    if result["engine"] not in {"realesrgan", "topaz", "vosr2", "moody_fps", "seedvr2"}:
         raise ValueError("不支持的超分引擎")
+    if result['engine'] == 'moody_fps':
+        from .moody_video import parameters
+        result['moody_fps'] = parameters(data.get('moody_fps'))
     if not isinstance(result["topaz_path"], str) or not isinstance(result["topaz_model"], str):
         raise TypeError("Topaz 路径和模型必须是文本")
     result["topaz_path"] = result["topaz_path"].strip().strip('"')
@@ -94,6 +97,12 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
 
 
 def upscale_output_suffix(settings: dict) -> str:
+    if settings['engine'] == 'seedvr2':
+        return '-seedvr2-2x'
+    if settings['engine'] == 'moody_fps':
+        from .moody_video import parameters
+        values = parameters(settings.get('moody_fps'))
+        return f"-moody-{values['scale']:g}x-{values['multiplier']}fps-s{values['speed']:g}"
     if settings["engine"] == "vosr2":
         return "-vosr2-2x"
     return f"-topaz-{settings['topaz_model']}-2x" if settings["engine"] == "topaz" else "-2x"

@@ -27,6 +27,7 @@ class H3ReleaseContractTests(unittest.TestCase):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / relative, target)
+        shutil.copytree(ROOT / 'app/workflow_resources', self.root / 'app/workflow_resources', dirs_exist_ok=True)
         self.manifest = json.loads(release.manifest_path(self.root).read_text(encoding='utf-8'))
 
     def save_manifest(self):
@@ -35,7 +36,8 @@ class H3ReleaseContractTests(unittest.TestCase):
     def test_current_source_preserves_complete_cross_version_contract(self):
         result = release.validate_source(self.root)
         self.assertTrue(result['complete_snapshot'])
-        self.assertEqual(set(result['bootstrap_sha256']), set(release.BOOTSTRAP_FILES))
+        self.assertTrue(set(release.BOOTSTRAP_FILES).issubset(result['bootstrap_sha256']))
+        self.assertIn('app/workflow_resources/moodyMossPromptWriting_v40.txt', result['bootstrap_sha256'])
         self.assertEqual(set(result['node_client_sources_sha256']),set(release.NODE_CLIENT_FILES))
 
     def test_upgrade_cannot_omit_backend_exit_guard(self):

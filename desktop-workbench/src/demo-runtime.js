@@ -1006,7 +1006,7 @@ async function upscaleWork(job) {
       return;
     }
     const upscaleSettings = await invoke('get_upscale_settings', {path:null});
-    if (upscaleSettings.settings.engine !== 'topaz' && !(await ensureAuxRuntime())) {
+    if (!['topaz','moody_fps','seedvr2'].includes(upscaleSettings.settings.engine) && !(await ensureAuxRuntime())) {
       saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
       return;
     }
@@ -1252,6 +1252,7 @@ function compileFingerprint() {
   const mode = runtime.mode;
   const assets = mode === 'references' ? assetPicker.references : [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
   return JSON.stringify({brief:qs('.work-prompt').value, mode,
+    workflow:videoWorkflowUI?.selected(),
     assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
@@ -1269,7 +1270,7 @@ function snapshotVideoDraft() {
     mode:runtime.mode, references:assetPicker.references.map(item => ({...item})), frames:{...assetPicker.frames},
     brief:qs('.work-prompt').value, fingerprint:compileFingerprint(),
     resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
-    steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(), workflowId:videoWorkflowUI?.id()||'',
+    steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(), workflowId:videoWorkflowUI?.id()||'', workflowProfile:structuredClone(videoWorkflowUI?.selected()||null),
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
@@ -1291,7 +1292,7 @@ async function compileVideoSnapshot(draft) {
   try {
     if (draft.cached?.prompt) return {...draft.cached, prompt:assistantPromptText(draft.cached.prompt), optimized:true};
     const raw = brief.trim();
-    if (isH3Prompt(raw)) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
+    if (isH3Prompt(raw) && !draft.workflowProfile?.prompt_skill) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
     const manifest = assetManifest(mode, references, frames);
     if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
     const normalized = normalizeUserReferences(raw, manifest);
@@ -1300,7 +1301,7 @@ async function compileVideoSnapshot(draft) {
     const video = await assistantVideoFrames(mode, draft);
     const durations = {...video.durations, ...await assistantAudioDurations(mode, draft)};
     const assets = `目标画幅与分辨率：${draft.resolution}\n` + manifest.map(item => `${item.tag} (${item.role || item.kind})：${item.name}${durations[item.id] ? `，${durations[item.id].toFixed(2)} 秒` : ''}`).join('\n') + (draft.cloneRules ? `\n克隆编辑约束（显式用户编辑优先）：\n${draft.cloneRules}` : '');
-    const request = {prompt:normalized.text, mode, duration:Number(duration), assets, images,
+    const request = {prompt:normalized.text, mode, duration:Number(duration), assets, images, seed:draft.seed||null, workflowId:draft.workflowId||'__legacy__', workflowSkillId:draft.workflowProfile?.prompt_skill||'', workflowSkillSha256:draft.workflowProfile?.prompt_profile?.sha256||'',
       videoFrames:video.frames, manifest:manifest.map(item => ({...item, duration:durations[item.id] || null}))};
     const failures = [];
     for (const provider of providers) {
@@ -1474,6 +1475,8 @@ async function submitGeneration() {
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
   await assistantSettings.ready;
+  await videoWorkflowUI?.ready();
+  if (runtime.submitting) return;
   if (assistantSettings.error) return setPreview('读取设置失败', assistantSettings.error);
   const draft = snapshotVideoDraft();
   if (!draft.brief.trim() && !assetManifest(draft.mode, draft.references, draft.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');

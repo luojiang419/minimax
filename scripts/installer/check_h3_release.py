@@ -40,6 +40,10 @@ EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', '
                         'app/workflow_center.py', 'app/zimage_workflow.py', 'app/job_store.py', 'scripts/workflow-model-catalog.json',
                         'app/workflow_recipes.py', 'app/workflow_runtime.py', 'app/workflow_templates/krea.json',
                         'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json',
+                        'app/workflow_templates/krea-v5.json', 'app/workflow_templates/zit.json', 'app/workflow_templates/moody-fps.json',
+                        'app/workflow_prompt_resources.py', 'app/moody_video.py', 'app/workflow_resources/manifest.json',
+                        'app/seedvr_video.py', 'app/favorite_director.py', 'app/workflow_wildcards.py', 'app/moss_workflow.py', 'app/moss_runtime.py', 'app/moss_dependencies.py',
+                        'app/workflow_templates/moss.json', 'app/workflow_templates/moss-hd.json', 'scripts/moss-dependencies.json',
                         'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
     'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',
@@ -265,6 +269,14 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         normalized = source.replace("\\", "/").lower()
         if any(part in normalized for part in ("/vendor/comfyui", "/.venv/", "/runtime/python")) or normalized.endswith((".zip", ".whl", ".safetensors", ".bin")):
             raise ValueError(f"轻量升级包不得包含大型依赖或模型：{source}")
+    from app.workflow_prompt_resources import catalog, resource_content
+    resource_root = root / 'app/workflow_resources'
+    if not resource_root.is_dir():
+        raise ValueError('升级包遗漏工作流配套技巧与原图资源')
+    for ident in catalog(root):
+        resource_content(ident, root)
+    sources.update({str(path.relative_to(root)).replace('\\', '/'): sha256(path)
+                    for path in resource_root.rglob('*') if path.is_file()})
     return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
@@ -468,6 +480,8 @@ def main() -> None:
             result["image_remote"] = verify_remote(json.loads((root / "scripts/qwen21-dependencies.json").read_text(encoding="utf-8")))
             result['background_remote'] = verify_background(root)
             result['vosr2_remote'] = verify_vosr(root)
+            from app.moss_dependencies import verify_remote as verify_moss_remote
+            result['moss_remote'] = verify_moss_remote(root)
             subprocess.run([sys.executable, str(root / "scripts/publish_qwen21_models.py"),
                             "--output", str(root / ".tmp/qwen21-models-verified.json")], check=True)
     if args.output:

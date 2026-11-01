@@ -81,4 +81,37 @@ class MiniMaxLocalFlorence2:
         return ({'patcher': patcher, 'processor': processor, 'dtype': dtype},)
 
 
-NODE_CLASS_MAPPINGS = {'MiniMaxExternalModels': MiniMaxExternalModels, 'MiniMaxLocalFlorence2': MiniMaxLocalFlorence2}
+class MiniMaxLocalRIFE:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {'required': {'model_alias': ('STRING',), 'frames': ('IMAGE',),
+                'ckpt_name': (['rife49.pth'],), 'multiplier': ('INT', {'default': 4, 'min': 2, 'max': 8}),
+                'clear_cache_after_n_frames': ('INT', {'default': 10}), 'fast_mode': ('BOOLEAN', {'default': True}),
+                'ensemble': ('BOOLEAN', {'default': True}), 'scale_factor': ([1.0],),
+                'dtype': (['float32'],), 'torch_compile': ('BOOLEAN', {'default': False}),
+                'batch_size': ('INT', {'default': 1})}}
+
+    RETURN_TYPES = ('IMAGE',)
+    FUNCTION = 'interpolate'
+    CATEGORY = 'MiniMax'
+
+    def interpolate(self, model_alias, **inputs):
+        import nodes
+        path = entries('rife').get(model_alias)
+        if not path or not Path(path).is_file():
+            raise ValueError('RIFE 权重未登记或已丢失')
+        provider = nodes.NODE_CLASS_MAPPINGS.get('RIFE VFI')
+        if provider is None:
+            raise ValueError('缺少 RIFE VFI 节点')
+        # ComfyUI 顺序执行节点；仅将原节点的下载解析器绑定到已登记权重，结束后还原。
+        namespace = provider.vfi.__globals__
+        original = namespace['load_file_from_github_release']
+        try:
+            namespace['load_file_from_github_release'] = lambda *_args, **_kwargs: path
+            return provider().vfi(**inputs)
+        finally:
+            namespace['load_file_from_github_release'] = original
+
+
+NODE_CLASS_MAPPINGS = {'MiniMaxExternalModels': MiniMaxExternalModels, 'MiniMaxLocalFlorence2': MiniMaxLocalFlorence2,
+                       'MiniMaxLocalRIFE': MiniMaxLocalRIFE}

@@ -9,6 +9,10 @@ from pathlib import Path
 from .external_models import alias_path
 
 RECIPES = {
+    'zit': {'family': 'ZImage', 'template': 'zit', 'model': '761', 'clip': '755', 'vae': '757', 'prompt': '627',
+            'seed': '649', 'latent': '698', 'sampler': '599', 'output': '732',
+            'upscale': ('644', 'upscale-nomos'), 'extra_upscales': [('702', 'extra-1-1xskincontrast-high-superultracompact')],
+            'min_references': 0, 'max_references': 1},
     'krea': {'family': 'Krea2', 'template': 'krea', 'model': '761', 'clip': '755', 'vae': '757', 'prompt': '627',
              'seed': '649', 'latent': '698', 'sampler': '599', 'output': '732',
              'upscale': ('644', 'extra-0-4x-clearrealityv1'), 'min_references': 0, 'max_references': 3},
@@ -20,7 +24,11 @@ RECIPES = {
                 'upscale': ('644', 'upscale-nomos'), 'min_references': 0, 'max_references': 1},
 }
 
-SAMPLERS = ('euler', 'euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'res_multistep')
+RECIPES['krea-v5'] = {**RECIPES['krea'], 'template': 'krea-v5', 'model': '865', 'clip': '866', 'vae': '869', 'upscale': ('644', 'upscale-nomos')}
+RECIPES['moss-hd'] = {'family': 'MOSS', 'template': 'moss-hd', 'upscale': ('864', 'clear-soft'),
+                      'dependencies': ['seed7mixed', 'seed-vae', 'moss-runtime'], 'min_references': 0, 'max_references': 0}
+
+SAMPLERS = ('euler', 'euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'res_multistep', 'er_sde')
 SCHEDULERS = ('simple', 'beta', 'sgm_uniform', 'normal', 'karras', 'exponential')
 
 
@@ -30,19 +38,19 @@ def normalize_advanced(value, *, family, recipe=None, default_h3=False, steps=20
         raise ValueError('高级采样设置必须为对象')
     if default_h3 and value:
         raise ValueError('默认 H3 工作流不支持高级采样设置')
-    stages = {'main', 'secondary', 'upscale'} if recipe else {'main'}
+    stages = {'main', 'secondary'} if recipe == 'moss-hd' else {'main', 'secondary', 'upscale'} if recipe else {'main'}
     result = {}
     for stage, fields in value.items():
         if stage not in stages or not isinstance(fields, dict):
             raise ValueError('此工作流不存在对应的高级采样阶段')
         allowed = {'sampler_name', 'scheduler'}
-        if not recipe or stage == 'upscale' or stage == 'secondary' and recipe == 'krea':
+        if not recipe or stage == 'upscale' or stage == 'secondary' and recipe in {'krea', 'krea-v5'}:
             allowed.add('denoise')
         if family != 'H3':
             allowed.add('cfg')
         if stage != 'main':
             allowed.add('steps')
-        if recipe and (stage == 'main' or stage == 'secondary' and recipe != 'krea'):
+        if recipe and (stage == 'main' or stage == 'secondary' and recipe not in {'krea', 'krea-v5'}):
             allowed.update(('start_at_step', 'end_at_step'))
         clean = {}
         for key, raw in fields.items():
@@ -70,7 +78,7 @@ def normalize_advanced(value, *, family, recipe=None, default_h3=False, steps=20
             if not math.isfinite(number) or not minimum <= number <= maximum or integer and not number.is_integer():
                 raise ValueError('高级采样参数超出范围：' + key)
             clean[key] = int(number) if integer else number
-        auto_steps = (max(1, round(steps / 2)) if recipe == 'krea' else
+        auto_steps = (max(1, round(steps / 2)) if recipe in {'krea', 'krea-v5'} else
                       max(2, round(steps * 11 / 17)) if recipe == 'zib-zit' else steps)
         count = clean.get('steps', auto_steps if stage == 'secondary' else 4 if stage == 'upscale' else steps)
         default_start, default_end = 0, count
@@ -192,6 +200,11 @@ def build(root, settings, prompt, width, height, steps, seed, references):
     if not path or not Path(path).is_file():
         raise ValueError('多阶段工作流缺少放大模型：' + resource)
     graph[upscale_node]['inputs']['model_name'] = alias_path('upscale_models', path, root)
+    for node_id, resource_id in spec.get('extra_upscales', []):
+        extra_path = settings.get('recipe_resources', {}).get(resource_id)
+        if not extra_path or not Path(extra_path).is_file():
+            raise ValueError('多阶段工作流缺少放大模型：' + resource_id)
+        graph[node_id]['inputs']['model_name'] = alias_path('upscale_models', extra_path, root)
     prompt_field = 'value' if graph[spec['prompt']]['class_type'] == 'PrimitiveStringMultiline' else 'text'
     graph[spec['prompt']]['inputs'][prompt_field] = prompt
     graph[spec['seed']]['inputs']['seed'] = seed
@@ -200,7 +213,7 @@ def build(root, settings, prompt, width, height, steps, seed, references):
     if 'latent' in spec:
         latent = graph[spec['latent']]['inputs']
         latent.update(width=width, height=height)
-        if settings['recipe'] == 'krea':
+        if settings['recipe'] in {'krea', 'krea-v5'}:
             graph.pop('850', None)  # 尺寸来自任务画幅，替换原固定分辨率选择器。
     if settings['recipe'] == 'zit-i2i' and references:
         directory = settings.get('recipe_resources', {}).get('florence-promptgen')
@@ -225,18 +238,27 @@ def build(root, settings, prompt, width, height, steps, seed, references):
                                       end_at_step=round(steps * 7 / 9), latent_image=['workbench_text_latent', 0])
         graph['484']['inputs'].update(steps=steps, cfg=settings.get('workflow_cfg', 1),
                                       start_at_step=round(steps * 4 / 9), end_at_step=steps)
-    elif settings['recipe'] == 'krea':
+    elif settings['recipe'] in {'krea', 'krea-v5'}:
         sampler['end_at_step'] = steps
         graph['842']['inputs'].update(steps=max(1, round(steps / 2)), cfg=settings.get('workflow_cfg', 1))
+    elif settings['recipe'] == 'zit':
+        sampler['end_at_step'] = max(1, round(steps * 7 / 9))
+        graph['638']['inputs'].update(steps=steps, noise_seed=seed + 1, cfg=settings.get('workflow_cfg', 1),
+                                      start_at_step=round(steps * 4 / 9))
+        graph['635']['inputs']['value'] = prompt
+        graph['730']['inputs']['text'] = prompt
+        for key in ('771', '729'):
+            if key in graph and graph[key]['class_type'] == 'Seed (rgthree)':
+                graph[key]['inputs']['seed'] = seed + 2
     else:
         sampler['end_at_step'] = max(1, round(steps * 12 / 17))
         graph['638']['inputs'].update(steps=max(2, round(steps * 11 / 17)), noise_seed=seed + 1,
                                        start_at_step=max(0, round(steps * 5 / 17)))
         graph['695']['inputs']['seed'] = seed + 2
         graph['635']['inputs']['value'] = prompt
-    if settings['recipe'] == 'krea':
+    if settings['recipe'] in {'krea', 'krea-v5'}:
         apply_krea_references(graph, spec, settings, prompt, width, height, references, root)
-    elif settings['recipe'] == 'zib-zit':
+    elif settings['recipe'] in {'zib-zit', 'zit'}:
         apply_zib_zit_reference(graph, spec, width, height, steps, references)
     for node in graph.values():
         if node['class_type'] == 'UltimateSDUpscale':
@@ -246,7 +268,7 @@ def build(root, settings, prompt, width, height, steps, seed, references):
     advanced = settings.get('advanced', {})
     # 起止步数随各自阶段的总步数缩放，显式设置优先于自动比例。
     for stage, key in [('main', spec['sampler']),
-                       ('secondary', '842' if settings['recipe'] == 'krea' else '484' if settings['recipe'] == 'zit-i2i' else '638')]:
+                       ('secondary', '842' if settings['recipe'] in {'krea', 'krea-v5'} else '484' if settings['recipe'] == 'zit-i2i' else '638')]:
         inputs = graph[key]['inputs']
         custom = advanced.get(stage, {})
         original_steps = inputs['steps']

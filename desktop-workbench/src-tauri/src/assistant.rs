@@ -156,6 +156,12 @@ pub struct AssistantAsset {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OptimizeRequest {
+    #[serde(default)]
+    workflow_id: String,
+    #[serde(default)]
+    workflow_skill_id: String,
+    #[serde(default)]
+    workflow_skill_sha256: String,
     base_url: String,
     api_key: String,
     model: String,
@@ -685,6 +691,24 @@ fn fallback_reference_plan(request: &OptimizeRequest, reason: &str) -> Value {
     plan
 }
 
+fn workflow_prompt_resource(request: &OptimizeRequest) -> Result<Option<(String, Value)>, String> {
+    if request.workflow_skill_id.is_empty() { return Ok(None); }
+    if request.workflow_skill_id != "skill-h3" { return Err("提示词技巧与视频工作流架构不兼容".into()); }
+    use sha2::{Digest, Sha256};
+    let manifest: Value = serde_json::from_str(include_str!("../../../app/workflow_resources/manifest.json")).map_err(|e|e.to_string())?;
+    let raw = include_str!("../../../app/workflow_resources/moodyMinimaxH3Prompt_v10.txt");
+    let mut metadata = manifest["skill-h3"].clone();
+    let digest = format!("{:x}", Sha256::digest(raw.as_bytes()));
+    if metadata["sha256"].as_str() != Some(&digest) { return Err("工作流配套技巧 SHA-256 校验失败".into()); }
+    if !request.workflow_skill_sha256.is_empty() && request.workflow_skill_sha256 != digest { return Err("队列中的工作流提示词技巧版本已变化，请重新提交".into()); }
+    let contract = if request.mode == "references" { include_str!("../../../app/workflow_resources/h3-references-contract.txt") }
+        else { include_str!("../../../app/workflow_resources/h3-keyframes-contract.txt") };
+    metadata["id"] = json!(request.workflow_skill_id);
+    metadata["workflow_id"] = json!(request.workflow_id);
+    metadata["adapter_version"] = json!("workflow-encoder-v1");
+    Ok(Some((format!("{raw}\n\n工作台编码器适配契约（优先于原资源的输出格式示例）：\n{contract}"), metadata)))
+}
+
 fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     if request.model.trim().is_empty() { return Err("请选择优化模型".into()); }
     if request.prompt.trim().is_empty() && request.images.is_empty() && request.video_frames.is_empty() { return Err("智能创作至少需要一张可解析的图片或视频".into()); }
@@ -696,8 +720,9 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     }
     let base = super::normalize_openai_base_url(&request.base_url)?;
     let responses = request.api_type == "OpenAI Responses API";
-    let guide = if presenter_camera_request(&request) { intent_policy()["presenter_ref_guide"].as_str().unwrap() } else if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
-    let director_rules = if presenter_camera_request(&request) { intent_policy()["walking_director_rules"].as_str().unwrap() } else if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
+    let workflow_resource = workflow_prompt_resource(&request)?;
+    let guide = if let Some((guide, _)) = &workflow_resource { guide.as_str() } else if presenter_camera_request(&request) { intent_policy()["presenter_ref_guide"].as_str().unwrap() } else if request.mode == "references" { include_str!("../prompts/ref-cn.txt") } else { include_str!("../prompts/base-cn.txt") };
+    let director_rules = if workflow_resource.is_some() { "遵循本工作流配套技巧的连续性与空间规则，保留用户明确动作和机位。" } else if presenter_camera_request(&request) { intent_policy()["walking_director_rules"].as_str().unwrap() } else if is_source_edit(&request) { include_str!("../prompts/clone-cn.txt") } else { include_str!("../prompts/director-cn.txt") };
     let mut plan = if request.manifest.is_empty() { Value::Null } else {
         let planning_system = "你是 MiniMax H3 素材引用规划器。先依据用户原话和真实图片/带时间戳视频抽帧，按实际用途建立主体与引用关系。只输出 JSON 对象，不要 Markdown：{\"asset_roles\":[{\"tag\":\"<Picture 1>\",\"role\":\"identity/wardrobe/environment/first_frame/last_frame/motion/edit_source/continuation/audio_reference 等具体用途\",\"observed\":\"可见事实或未观察到\",\"target_use\":\"目标画面中如何使用\"}],\"subjects\":[{\"label\":\"<Subject 1>\",\"sources\":[\"<Picture 1>\"],\"identity\":\"可见身份特征与用途\"}],\"task_types\":[\"reference generation\"],\"story_goal\":\"用户目标\",\"shot_plan\":[{\"start_seconds\":0,\"action\":\"可执行动作与镜头\"}]}。asset_roles 必须按素材清单为每个实际素材恰好一项，禁止新增不存在的标签；同一个人物的多图可合并为一个 Subject，但必须有用户说明或可见证据。视频只能根据收到的抽帧推断动作顺序，不得虚构未观察的片段；音频未提供可听内容，不得臆造台词或音色。图片仅提供外观时写入 Subject 来源，仅作为实际帧锚点时单独使用 Picture。用户明确要求优先，保留原文对白和否定约束。";
         let planning_system = format!("{planning_system}\n{}",user_intent_rules(&request));
@@ -720,6 +745,7 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
         "用户提示词是最高优先级的导演意图。先理解用户明确要求，再用图片中实际可见的信息补足主体外观、场景、动作衔接、镜头和声音；图片与用户意图有歧义时保留用户意图，不擅自改写核心剧情、对白或风格。"
     };
     let directing_plan = if is_source_edit(&request) { format!("目标时长 {} 秒。用户明确要求优先，未指定改变的动作、机位与镜头沿用源视频，不添加创作节拍。",request.duration) }
+        else if workflow_resource.is_some() { format!("目标时长 {} 秒。遵循本工作流配套技巧的连续动作、镜头与声音规则；不按固定时长自动增加切镜。",request.duration) }
         else if intent_single_shot(&request.prompt,false) { format!("目标时长 {} 秒，只允许一个连续镜头[Shot 1]，{}不按时长增加分镜。主体动作仍按用户要求。",request.duration,if has_explicit_static_request(&request.prompt) {"保持用户固定机位，"} else {"镜头运动仍按用户的方向、路径、速度和时序，"}) }
         else { duration_directing_plan(request.duration,request.images.len().max(request.manifest.iter().filter(|asset|asset.kind=="Picture").count())) };
     let asset_rule = if has_reference_assets(&request) { "仅可使用实际上传素材的标签，禁止新增素材编号。" } else { TEXT_ONLY_RULE };
@@ -731,6 +757,10 @@ fn optimize(request: OptimizeRequest) -> Result<OptimizeResult, String> {
     let body = multimodal_body(&request,responses,&system,&input);
     // 用户关闭输出质检：保留助手正文，不发起返修或语义拦截。
     let text = normalize_text_only_prompt(&request_completion(&base,&request,responses,body)?,&request);
+    if let Some((_, metadata)) = workflow_resource {
+        if plan.is_null() { plan = json!({}); }
+        plan["workflow_prompt"] = metadata;
+    }
     if presenter_camera_request(&request) {
         plan["camera_contract"]=json!({"version":intent_policy()["presenter_contract"]["version"],"scope":"stationary_full_body_on_camera","extra_visual_inputs":false});
     }
@@ -757,7 +787,7 @@ mod tests {
 
     fn presenter_fixture() -> OptimizeRequest {
         let value:Value=serde_json::from_str(include_str!("../../../tests/fixtures/camera-presenter/request.json")).unwrap();
-        OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:value["prompt"].as_str().unwrap().into(),mode:"references".into(),duration:15.0,assets:value["assets"].as_str().unwrap().into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some("visual_reference".into()),duration:None}]}
+        OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:value["prompt"].as_str().unwrap().into(),mode:"references".into(),duration:15.0,assets:value["assets"].as_str().unwrap().into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some("visual_reference".into()),duration:None}]}
     }
 
     #[test]
@@ -797,7 +827,7 @@ mod tests {
 
     #[test]
     fn compact_walk_keeps_direction_scope_and_shared_text_contract() {
-        let mut request = OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"固定机位，演员从画面左侧走到右侧后停下。".into(),mode:"references".into(),duration:15.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some("visual_reference".into()),duration:None}]};
+        let mut request = OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"固定机位，演员从画面左侧走到右侧后停下。".into(),mode:"references".into(),duration:15.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:Some("visual_reference".into()),duration:None}]};
         assert!(compact_walking_request(&request));
         assert!(user_intent_rules(&request).contains(intent_policy()["static_direction"].as_str().unwrap()));
         for brief in ["固定机位，演员用左右脚交替迈步从右侧走到左侧。", "固定机位，左右脚原地踏步。", "固定机位，推着车从左走到右。", "固定机位，两个镜头，演员从左走到右。"] {
@@ -835,7 +865,7 @@ mod tests {
     }
     #[test]
     fn source_edit_accepts_static_pose_without_inventing_motion() {
-        let mut request = OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"只调整光线，保留源视频动作和机位".into(),mode:"references".into(),duration:4.0,assets:"<Video 1> source.mp4".into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"source".into(),tag:"<Video 1>".into(),kind:"Video".into(),name:"source.mp4".into(),role:Some("edit_source".into()),duration:Some(4.0)}]};
+        let mut request = OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:"http://localhost".into(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"只调整光线，保留源视频动作和机位".into(),mode:"references".into(),duration:4.0,assets:"<Video 1> source.mp4".into(),images:Vec::new(),video_frames:Vec::new(),manifest:vec![AssistantAsset {id:"source".into(),tag:"<Video 1>".into(),kind:"Video".into(),name:"source.mp4".into(),role:Some("edit_source".into()),duration:Some(4.0)}]};
         let prompt = "subject_definitions:\n<Subject 1> is the person in <Video 1>.\nsummary:\n[video editing] Adjust the lighting of <Video 1>.\nretention_analysis:\n<Subject 1>: fully_preserved - preserve identity.\n<Video 1>: partially_preserved - change only lighting.\ndetailed_description:\n[Shot 1] <Subject 1> holds the source pose while the static camera holds the source framing.\noverall_soundscape:\nN/A\nnon_diegetic_music:\nN/A";
         assert!(prompt_issues(prompt,&request).is_empty());
         let raw = r#"{"asset_roles":[{"tag":"<Video 1>","role":"edit_source","target_use":"source edit"}],"subjects":[{"label":"<Subject 1>","sources":["<Video 1>"],"identity":"source actor"}],"motion_policy":"preserve_source"}"#;
@@ -914,7 +944,7 @@ mod tests {
             let body=r#"{"choices":[{"message":{"content":"For the target video, at 0.00 seconds into the target video, <Picture 1> is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] A cat from <Subject 1> lowers its shoulders, then steps toward the window as the camera tracks left at a slow pace, finally holding on its alert gaze.\noverall_soundscape: Soft pawsteps and a quiet room tone.\nnon_diegetic_music: N/A"}}]}"#;
             write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         });
-        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猫走过".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        let output=optimize(OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猫走过".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
         assert!(output.prompt.starts_with("integrated_multimodal_description:"));
         assert!(media_tags(&output.prompt).is_empty());
         assert!(subject_tags(&output.prompt).is_empty());
@@ -922,7 +952,7 @@ mod tests {
     }
     #[test]
     fn builds_multimodal_payloads_for_both_protocols() {
-        let request=OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: one.jpg".into(),images:vec![AssistantImage {tag:"<Picture 1>".into(),name:"one.jpg".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:None}],video_frames:Vec::new(),manifest:Vec::new()};
+        let request=OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: one.jpg".into(),images:vec![AssistantImage {tag:"<Picture 1>".into(),name:"one.jpg".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:None}],video_frames:Vec::new(),manifest:Vec::new()};
         let chat=multimodal_body(&request,false,"system","input");
         assert_eq!(chat.pointer("/messages/1/content/2/type").and_then(Value::as_str),Some("image_url"));
         assert_eq!(chat.pointer("/messages/1/content/2/image_url/url").and_then(Value::as_str),Some("data:image/jpeg;base64,AAAA"));
@@ -933,7 +963,7 @@ mod tests {
     }
     #[test]
     fn video_frames_and_reference_plan_keep_asset_bindings() {
-        let request=OptimizeRequest {base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:"图1的人参考视频1动作".into(),mode:"references".into(),duration:5.0,assets:"<Picture 1> person; <Video 1> walk".into(),images:Vec::new(),
+        let request=OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:"http://localhost".into(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:"图1的人参考视频1动作".into(),mode:"references".into(),duration:5.0,assets:"<Picture 1> person; <Video 1> walk".into(),images:Vec::new(),
             video_frames:vec![AssistantImage {tag:"<Video 1>".into(),name:"walk.mp4".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:Some(2.5)}],
             manifest:vec![AssistantAsset {id:"p".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"p.png".into(),role:None,duration:None},
                 AssistantAsset {id:"v".into(),tag:"<Video 1>".into(),kind:"Video".into(),name:"walk.mp4".into(),role:None,duration:Some(5.0)}]};
@@ -969,7 +999,7 @@ mod tests {
                 write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
             }
         });
-        let result=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"图1的猫走向窗边".into(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: cat.png".into(),
+        let result=optimize(OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"图1的猫走向窗边".into(),mode:"references".into(),duration:5.0,assets:"<Picture 1>: cat.png".into(),
             images:vec![AssistantImage {tag:"<Picture 1>".into(),name:"cat.png".into(),data_url:"data:image/jpeg;base64,AAAA".into(),time_seconds:None}],video_frames:Vec::new(),
             manifest:vec![AssistantAsset {id:"cat".into(),tag:"<Picture 1>".into(),kind:"Picture".into(),name:"cat.png".into(),role:None,duration:None}]}).unwrap();
         assert!(result.prompt.starts_with("subject_definitions:"));
@@ -980,7 +1010,7 @@ mod tests {
     }
     #[test]
     fn text_only_phantoms_are_normalized_but_real_assets_are_preserved() {
-        let mut request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let mut request=OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let valid="integrated_multimodal_description: [Shot 1] A monkey peels a banana, then takes a bite as the camera pushes in, finally holding on its chewing face.\noverall_soundscape: Rustling peel.\nnon_diegetic_music: N/A";
         assert!(prompt_issues(valid,&request).is_empty());
         for tag in ["<Picture 1>", "<Video 1>", "<Audio 1>", "<Subject 1>"] {
@@ -1005,14 +1035,14 @@ mod tests {
     }
     #[test]
     fn legacy_qwen_command_returns_raw_prompt_without_runtime() {
-        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:String::new(),api_type:String::new(),prompt:"  一只猴子在吃香蕉\n".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let request=OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:String::new(),api_key:String::new(),model:String::new(),api_type:String::new(),prompt:"  一只猴子在吃香蕉\n".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let output=tauri::async_runtime::block_on(optimize_local_qwen_prompt(request)).unwrap();
         assert_eq!(output.prompt,"  一只猴子在吃香蕉\n");
         assert_eq!(output.plan,json!({}));
     }
     #[test]
     fn text_only_quality_gate_rejects_phantom_assets() {
-        let request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let request=OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:String::new(),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"一只猴子在吃香蕉".into(),mode:"keyframes".into(),duration:3.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let valid="integrated_multimodal_description: [Shot 1] A monkey peels a banana, then takes a bite as the camera pushes in, finally holding on its chewing face.\noverall_soundscape: Rustling peel.\nnon_diegetic_music: N/A";
         assert!(prompt_issues(valid,&request).is_empty());
         for tag in ["<Picture 1>", "<Video 1>", "<Audio 1>", "<Subject 1>"] {
@@ -1022,7 +1052,7 @@ mod tests {
     }
     #[test]
     fn director_quality_gate_requires_structure_and_limit_but_allows_unspecified_camera() {
-        let mut request=OptimizeRequest {base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
+        let mut request=OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:String::new(),api_key:String::new(),model:"vision".into(),api_type:"Chat".into(),prompt:String::new(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()};
         let direction=intent_policy()["static_direction"].as_str().unwrap();
         assert!(!user_intent_rules(&request).contains(direction));
         request.prompt="固定机位，轻微手势".into();
@@ -1054,7 +1084,7 @@ mod tests {
                 write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
             }
         });
-        let output=optimize(OptimizeRequest {base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
+        let output=optimize(OptimizeRequest {workflow_id:String::new(),workflow_skill_id:String::new(),workflow_skill_sha256:String::new(),base_url:format!("http://{address}"),api_key:String::new(),model:"fixture".into(),api_type:"Chat".into(),prompt:"让她走向门口".into(),mode:"keyframes".into(),duration:5.0,assets:String::new(),images:Vec::new(),video_frames:Vec::new(),manifest:Vec::new()}).unwrap();
         assert!(output.prompt.starts_with("integrated_multimodal_description:"));
         assert!(media_tags(&output.prompt).is_empty());
         assert!(output.prompt.contains("A woman stands still."));

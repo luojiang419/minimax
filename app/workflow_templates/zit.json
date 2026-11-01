@@ -1,0 +1,682 @@
+{
+  "732": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "zit/732",
+      "images": [
+        "711",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SaveImage"
+    }
+  },
+  "711": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "blend_factor": 0.4,
+      "blend_mode": "normal",
+      "image1": [
+        "734",
+        0
+      ],
+      "image2": [
+        "703",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Intensity - 强度"
+    }
+  },
+  "734": {
+    "class_type": "DetailerForEach",
+    "inputs": {
+      "guide_size": 512,
+      "guide_size_for": true,
+      "max_size": 640,
+      "seed": [
+        "729",
+        0
+      ],
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "denoise": 0.5,
+      "feather": 100,
+      "noise_mask": true,
+      "force_inpaint": true,
+      "wildcard": "",
+      "cycle": 1,
+      "inpaint_model": false,
+      "noise_mask_feather": 20,
+      "tiled_encode": false,
+      "tiled_decode": false,
+      "image": [
+        "735",
+        0
+      ],
+      "segs": [
+        "731",
+        0
+      ],
+      "model": [
+        "709",
+        0
+      ],
+      "clip": [
+        "707",
+        1
+      ],
+      "vae": [
+        "757",
+        0
+      ],
+      "positive": [
+        "730",
+        0
+      ],
+      "negative": [
+        "746",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "DetailerForEach"
+    }
+  },
+  "735": {
+    "class_type": "PreviewBridge",
+    "inputs": {
+      "image": "$735-0",
+      "block": false,
+      "restore_mask": "if_same_size",
+      "images": [
+        "663",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Mask Inpaint Area 涂抹重绘区域"
+    }
+  },
+  "663": {
+    "class_type": "UltimateSDUpscale",
+    "inputs": {
+      "upscale_by": [
+        "637",
+        0
+      ],
+      "seed": [
+        "774",
+        0
+      ],
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "denoise": 0.23,
+      "mode_type": "Linear",
+      "tile_width": [
+        "631",
+        0
+      ],
+      "tile_height": [
+        "630",
+        0
+      ],
+      "mask_blur": 64,
+      "tile_padding": 32,
+      "seam_fix_mode": "None",
+      "seam_fix_denoise": 1,
+      "seam_fix_width": 64,
+      "seam_fix_mask_blur": 8,
+      "seam_fix_padding": 16,
+      "force_uniform_tiles": true,
+      "tiled_decode": false,
+      "batch_size": 1,
+      "image": [
+        "610",
+        0
+      ],
+      "model": [
+        "756",
+        0
+      ],
+      "positive": [
+        "608",
+        0
+      ],
+      "negative": [
+        "619",
+        0
+      ],
+      "vae": [
+        "757",
+        0
+      ],
+      "upscale_model": [
+        "644",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "UltimateSDUpscale"
+    }
+  },
+  "610": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "638",
+        0
+      ],
+      "vae": [
+        "757",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAEDecode"
+    }
+  },
+  "638": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "771",
+        0
+      ],
+      "steps": 9,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "start_at_step": 4,
+      "end_at_step": 999,
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "756",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "627",
+        0
+      ],
+      "latent_image": [
+        "647",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSamplerAdvanced"
+    }
+  },
+  "756": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3,
+      "model": [
+        "822",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ModelSamplingAuraFlow"
+    }
+  },
+  "822": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "model": [
+        "761",
+        0
+      ],
+      "clip": [
+        "755",
+        0
+      ]
+    }
+  },
+  "761": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "z_image\\moody-real-V7Global_00004__fp8.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "UNETLoader"
+    }
+  },
+  "755": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "z_image\\qwen_3_4b_fp8_mixed.safetensors",
+      "type": "lumina2",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "CLIPLoader"
+    }
+  },
+  "627": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "A natural editorial portrait of an adult Chinese woman, age 30, wearing a fully buttoned ivory linen shirt and a blue jacket, seated beside a wooden table in a sunlit tea house. Upper body, face clearly visible, realistic skin texture, soft window light, green plants in the background, calm expression, tasteful photography, no text.",
+      "clip": [
+        "755",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIPTextEncode"
+    }
+  },
+  "647": {
+    "class_type": "LatentUpscaleBy",
+    "inputs": {
+      "upscale_method": "bislerp",
+      "scale_by": 1.125,
+      "samples": [
+        "599",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "LatentUpscaleBy"
+    }
+  },
+  "599": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "649",
+        0
+      ],
+      "steps": 9,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "beta",
+      "start_at_step": 0,
+      "end_at_step": 7,
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "760",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "763",
+        0
+      ],
+      "latent_image": [
+        "698",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSamplerAdvanced"
+    }
+  },
+  "760": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3,
+      "model": [
+        "822",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ModelSamplingAuraFlow"
+    }
+  },
+  "763": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "627",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ConditioningZeroOut"
+    }
+  },
+  "698": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 640,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "Empty Latent Image (Base Dimensions) 初始大小"
+    }
+  },
+  "649": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 20261031
+    },
+    "_meta": {
+      "title": "Seed (1ST)"
+    }
+  },
+  "771": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a+b",
+      "a": [
+        "649",
+        0
+      ],
+      "b": [
+        "773",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "773": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Seed (2ND) - Keep 0 by default"
+    }
+  },
+  "757": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "z_image\\ae.safetensors"
+    },
+    "_meta": {
+      "title": "VAELoader"
+    }
+  },
+  "608": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": [
+        "652",
+        0
+      ],
+      "on_true": [
+        "620",
+        0
+      ],
+      "on_false": [
+        "627",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ComfySwitchNode"
+    }
+  },
+  "620": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": [
+        "635",
+        0
+      ],
+      "clip": [
+        "755",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Clip from additional prompts"
+    }
+  },
+  "635": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "A natural editorial portrait of an adult Chinese woman, age 30, wearing a fully buttoned ivory linen shirt and a blue jacket, seated beside a wooden table in a sunlit tea house. Upper body, face clearly visible, realistic skin texture, soft window light, green plants in the background, calm expression, tasteful photography, no text."
+    },
+    "_meta": {
+      "title": "SD UPSCALE Custom Prompt 自定义提示词"
+    }
+  },
+  "652": {
+    "class_type": "PrimitiveBoolean",
+    "inputs": {
+      "value": false
+    },
+    "_meta": {
+      "title": "Use custom prompts？用自定义提示词？"
+    }
+  },
+  "619": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "608",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ConditioningZeroOut"
+    }
+  },
+  "644": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4xNomosWebPhoto_RealPLKSR.pth"
+    },
+    "_meta": {
+      "title": "UpscaleModelLoader"
+    }
+  },
+  "637": {
+    "class_type": "FloatConstant",
+    "inputs": {
+      "value": 1.25
+    },
+    "_meta": {
+      "title": "SD Upscale Factor (放大大小）"
+    }
+  },
+  "774": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a+b",
+      "a": [
+        "775",
+        0
+      ],
+      "b": [
+        "771",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "775": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Seed (SD) - Keep 0 by default"
+    }
+  },
+  "631": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (96 * 2))/2",
+      "a": [
+        "618",
+        0
+      ],
+      "b": [
+        "637",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Calculate optimized width"
+    }
+  },
+  "618": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "610",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "GetImageSize"
+    }
+  },
+  "630": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (96 * 2))/2",
+      "a": [
+        "618",
+        1
+      ],
+      "b": [
+        "637",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Calculate optimized height"
+    }
+  },
+  "731": {
+    "class_type": "MaskToSEGS",
+    "inputs": {
+      "combined": false,
+      "crop_factor": 3.5,
+      "bbox_fill": false,
+      "drop_size": 10,
+      "contour_fill": true,
+      "mask": [
+        "718",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "MaskToSEGS"
+    }
+  },
+  "718": {
+    "class_type": "ImpactDilateMask",
+    "inputs": {
+      "dilation": 8,
+      "mask": [
+        "735",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "Dilate Mask 扩展涂抹区域"
+    }
+  },
+  "709": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3,
+      "model": [
+        "707",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ModelSamplingAuraFlow"
+    }
+  },
+  "707": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "model": [
+        "761",
+        0
+      ],
+      "clip": [
+        "755",
+        0
+      ]
+    }
+  },
+  "730": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "A natural editorial portrait of an adult Chinese woman, age 30, wearing a fully buttoned ivory linen shirt and a blue jacket, seated beside a wooden table in a sunlit tea house. Upper body, face clearly visible, realistic skin texture, soft window light, green plants in the background, calm expression, tasteful photography, no text.",
+      "clip": [
+        "707",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "Detailer CLIP Text Encode (Positive Prompt)"
+    }
+  },
+  "746": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "730",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ConditioningZeroOut"
+    }
+  },
+  "729": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 20261031
+    },
+    "_meta": {
+      "title": "Seed (rgthree)"
+    }
+  },
+  "703": {
+    "class_type": "ImageUpscaleWithModel",
+    "inputs": {
+      "upscale_model": [
+        "702",
+        0
+      ],
+      "image": [
+        "734",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ImageUpscaleWithModel"
+    }
+  },
+  "702": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "1xSkinContrast-High-SuperUltraCompact.pth"
+    },
+    "_meta": {
+      "title": "UpscaleModelLoader"
+    }
+  }
+}

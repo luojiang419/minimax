@@ -15,6 +15,8 @@ OUT = Path(__file__).resolve().parents[1] / 'outputs/workflow-controls-validatio
 @pytest.fixture
 def sampling_center(center, monkeypatch):
     instance = import_all(center)
+    import shutil
+    shutil.copytree(Path(__file__).resolve().parents[1]/'app/workflow_resources', instance.root/'app/workflow_resources', dirs_exist_ok=True)
     monkeypatch.setattr('app.workflow_runtime.available', lambda *_: True)
     monkeypatch.setattr('app.workflow_runtime.profile', lambda *_: {'custom_nodes': str(instance.root/'nodes')})
     catalog = instance.catalog()

@@ -19,6 +19,7 @@ FAMILIES = {
     'krea2': {'name': 'Krea2', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE', 'style': '风格参考 LoRA（可选）'}},
     'h3': {'name': 'H3', 'roles': {'model': 'FL2VA 主模型', 'ref_model': 'Ref2VA 主模型', 'clip': '文本编码器',
                               'vae': '视频 VAE', 'audio_vae': '音频 VAE', 'turbo': 'Turbo LoRA'}},
+    'moss': {'name': 'MOSS', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
 }
 CATEGORIES = {'model': 'diffusion_models', 'ref_model': 'diffusion_models', 'clip': 'text_encoders',
               'vae': 'vae', 'audio_vae': 'vae', 'turbo': 'loras', 'lora': 'loras', 'style': 'loras'}
@@ -95,6 +96,7 @@ def identify(path: Path, family: str):
     lora = any(token in keys.lower() for token in ('lora_a', 'lora_b', 'lora_down', 'lora_up')) or 'lora' in metadata
     if lora or 'lora' in name or ('h3' in name and 'turbo' in name):
         known_family = ('h3' if 'h3' in name or 'minimax' in name else
+                        'moss' if 'moss' in name else
                         'krea2' if re.search(r'krea_?2', name) else
                         'qwen21' if 'qwen_image' in name or 'qwen-image' in metadata else None)
         if known_family and known_family != family:
@@ -105,6 +107,20 @@ def identify(path: Path, family: str):
             return ['turbo']
         # LoRA 目录允许自定义名称，架构兼容性由所选模型的原生加载器检查。
         return ['lora']
+    if 'linear_attn' in keys and family != 'moss':
+        return []  # Qwen3.5 9B 不得按嵌入宽度误认作 Qwen2.1 的 8B 编码器。
+    if family == 'moss':
+        if re.search(r'qwen3[._]5.*9b', name):
+            return ['clip']
+        if name.startswith('flux2') and 'vae' in name:
+            return ['vae']
+        if 'moss' in name and not any(token in name for token in ('vae', 'clip', 'text', 'lora')):
+            return ['model']
+        if 'final_linear_video.weight' in keys and 'text_embedder.blocks.0' in keys:
+            return ['model']
+        if 'linear_attn' in keys:
+            return ['clip']
+        return []
     detected = None
     if 'txtfusion.projector.weight' in keys:
         detected = 'krea2'
@@ -171,7 +187,7 @@ def identify(path: Path, family: str):
     for key, value in tensors.items():
         if key.endswith(('embed_tokens.weight', 'token_embedding.weight')):
             shape = value['shape']
-            if len(shape) == 2 and shape[1] == {'krea2': 2560, 'qwen21': 4096, 'h3': 5120, 'zimage': 2560}[family]:
+            if len(shape) == 2 and shape[1] == {'krea2': 2560, 'qwen21': 4096, 'h3': 5120, 'zimage': 2560, 'moss': 4096}[family]:
                 return ['clip']
     return []
 

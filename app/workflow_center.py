@@ -37,6 +37,24 @@ class Center:
         self.file = self.root / 'config/workflow-center.json'
         self.runtime = self.root / 'outputs/runtime/model-downloads'
 
+    def policy(self):
+        return read(self.root / 'config/workflow-policy.json', {})
+
+    def allowed(self, workflow):
+        policy = self.policy()
+        return (not policy.get('allowed_families') or workflow.get('family') in policy['allowed_families']) and not any(
+            word.lower() in str(workflow.get('name', '')).lower() for word in policy.get('excluded_names', []))
+
+    def visible_defaults(self, data, workflows):
+        if not self.policy():
+            return data['defaults']
+        ids = {w['id'] for w in workflows}
+        return {kind: id if id in ids else '' for kind, id in data['defaults'].items()}
+
+    def check_family(self, family):
+        if not self.allowed({'family': family}):
+            raise ValueError('此节点未开放该模型架构，请选择节点提供的可用工作流')
+
     def catalog(self):
         data = read(self.root / 'scripts/workflow-model-catalog.json', {'resources': [], 'presets': []})
         # 默认 Qwen 使用本机现有配置，不将另一精度伪装为已安装。
@@ -116,7 +134,7 @@ class Center:
     def workflows(self, data=None, resources=None):
         data = data or self.load()
         resources = resources or self.resources(data)
-        workflows = self.catalog()['presets'] + data['workflows']
+        workflows = [w for w in self.catalog()['presets'] + data['workflows'] if self.allowed(w)]
         for w in workflows:
             if w.get('recipe') and 'workflow-runtime' in resources:
                 w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
@@ -128,7 +146,7 @@ class Center:
                 w['runtime_ready'] = resources['workflow-runtime']['ready'] if 'workflow-runtime' in resources else available(self.root)
                 w['ready'] = w['ready'] and w['runtime_ready']
             w['default'] = w['id'] in data['defaults'].values()
-        return workflows
+        return [w for w in workflows if w['ready']] if self.policy().get('ready_only') else workflows
 
     def state(self):
         data = self.load()
@@ -149,14 +167,18 @@ class Center:
         resources = self.resources(data)
         from .workflow_runtime import available, profile
         extensions = str(Path(profile(self.root)['custom_nodes']).parent) if available(self.root) else ''
-        return {'resources': list(resources.values()), 'workflows': self.workflows(data, resources),
-                'defaults': data['defaults'], 'settings': data['settings'], 'model_root': str(self.model_root),
+        workflows = self.workflows(data, resources)
+        return {'resources': list(resources.values()), 'workflows': workflows,
+                'defaults': self.visible_defaults(data, workflows), 'settings': data['settings'], 'model_root': str(self.model_root),
+                **({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
                 'migration_warnings': data.get('migration_warnings', []), 'extensions_directory': extensions}
 
     def choices(self):
         data = self.load()
-        return {'defaults': data['defaults'], 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references')} for w in self.workflows(data)]}
+        workflows = self.workflows(data)
+        return {**({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
+                'defaults': self.visible_defaults(data, workflows), 'workflows': [{k: w.get(k) for k in
+            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references')} for w in workflows]}
 
     def register(self, value, family=None, role=None):
         catalog = self.resources()
@@ -220,6 +242,8 @@ class Center:
         if not isinstance(value, dict) or value.get('family') not in FAMILIES:
             raise ValueError('请选择支持的生成模型架构')
         name = str(value.get('name', '')).strip()
+        if not self.allowed(value):
+            raise ValueError('此节点未开放该工作流，请选择节点提供的可用工作流')
         if not 1 <= len(name) <= 80:
             raise ValueError('工作流名称须为 1～80 字')
         family = value['family']
@@ -285,6 +309,7 @@ class Center:
 
     def resolve(self, id, kind, *, mode=None):
         data = self.load()
+        explicit = bool(id)
         if id == '__legacy__':
             return None
         id = id or data['defaults'].get(kind)
@@ -292,6 +317,8 @@ class Center:
             return None
         resources = self.resources(data)
         w = next((w for w in self.workflows(data, resources) if w['id'] == id), None)
+        if not w and not explicit and self.policy():
+            return None
         if not w or w['type'] != kind or not w.get('supported'):
             raise ValueError('工作流不存在、类型不符或尚未适配')
         if w['missing']:

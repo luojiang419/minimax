@@ -34,5 +34,6 @@ desktop-workbench/src/image-studio/submission-queue.js text eol=lf
 desktop-workbench/src/image-studio/cloud-error-zh.js text eol=lf
 desktop-workbench/src/image-studio/task-time.js text eol=lf
 scripts/h3-linux-dependencies.json text eol=lf
+desktop-workbench/src/submission-queue.js text eol=lf
 deploy/compute-node/runtime/linux_updater.py text eol=lf
 deploy/compute-node/runtime/install_linux_updater.py text eol=lf

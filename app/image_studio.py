@@ -298,6 +298,10 @@ class ImageStudio:
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error)) from error
         family = workflow['family'] if workflow else model_family(request.model)
+        try:
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage'}[family])
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         external_settings = workflow['settings'] if workflow else load_external_settings(ROOT_DIR)[family]
         prompt = request.prompt.strip()
         if not prompt:
@@ -753,6 +757,8 @@ def install_routes(app, jobs):
         from .workflow_center import Center
         try:
             workflow = Center(ROOT_DIR).resolve(workflow_id, '图片')
+            family=workflow['family'] if workflow else model_family(model)
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1','krea2':'Krea2','zimage':'ZImage'}[family])
         except ValueError as error:
             return {'ready': False, 'message': str(error), 'browser_authenticated': principal.role == 'api'}
         return {**studio.status(workflow['family'] if workflow else model, settings=workflow['settings'] if workflow else None),

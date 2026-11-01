@@ -26,6 +26,8 @@ let imageWorkflowDefault='',imageWorkflows=[];
 const selectedWorkflowId=()=>$('imageWorkflow').value||imageWorkflowDefault||'__legacy__';
 async function refreshWorkflows(){
   try{const data=await api('/api/image-studio/workflows');imageWorkflowDefault=data.defaults['图片'];imageWorkflows=data.workflows.filter(w=>w.type==='图片');const value=$('imageWorkflow').value;
+    for(const option of $('imageModel').options){const family=({'krea2':'Krea2','zimage':'ZImage'}[option.value]||'Qwen2.1');option.disabled=option.hidden=Boolean(data.allowed_families&&!data.allowed_families.includes(family));}
+    if($('imageModel').selectedOptions[0]?.disabled)$('imageModel').value=[...$('imageModel').options].find(o=>!o.disabled)?.value||'';
     const def=imageWorkflows.find(w=>w.id===imageWorkflowDefault);$('imageWorkflow').replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('手动选择原有模型','__legacy__'));
     for(const w of imageWorkflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;$('imageWorkflow').add(o);}
     $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();

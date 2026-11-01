@@ -55,5 +55,3 @@ def test_served_http_queues_match_canonical_source_and_manifest():
         path = ROOT/'web'/relative
         assert path.read_text(encoding='utf-8') == canonical, relative
         assert hashlib.sha256(path.read_bytes()).hexdigest() == manifest[relative], relative
-
-

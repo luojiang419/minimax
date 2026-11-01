@@ -2,15 +2,15 @@
   "schema": 1,
   "platform": "linux_x86_64",
   "channel": "linux",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "updater_protocol": 1,
   "edition": "full",
   "python": "3.12",
-  "notes": "云节点按独立策略隐藏Moody及不可用工作流，基础Qwen/H3保持可用，本地完整工作流不受影响",
+  "notes": "修复错误视频切换到正常视频后失败叠加层持续显示，清理播放器失败状态并约束隐藏层样式",
   "asset": {
-    "name": "minimax-server-linux-0.1.13.zip",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.13/minimax-server-linux-0.1.13.zip",
-    "size": 3417991,
-    "sha256": "156090afdcbabbe38d28ab4bdf2494268f0c27e5f432006636ee15daa3654d2a"
+    "name": "minimax-server-linux-0.1.14.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.14/minimax-server-linux-0.1.14.zip",
+    "size": 3418019,
+    "sha256": "45063f5f5fcac6d16f975a134fd9c861a4104554876620a3530cc148623728e4"
   }
 }

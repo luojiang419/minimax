@@ -116,6 +116,11 @@ def node_upscale_status(task_id: str) -> dict:
         return {"task_id": task_id, "status": "failed", "error": str(exc)}
     return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
 
+from .browser_assets import asset_prefix, entry_html
+from fastapi.responses import HTMLResponse
+
+BROWSER_ASSET_PREFIX = asset_prefix(WEB_DIR)
+app.mount(BROWSER_ASSET_PREFIX, StaticFiles(directory=str(WEB_DIR)), name="revision-assets")
 app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
 app.mount('/vendor/batch-documents',StaticFiles(directory=str(WEB_DIR/'vendor/batch-documents')),name='batch-documents')
 app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")
@@ -148,8 +153,8 @@ COMPETITION_PROCESS_HINTS = {
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(WEB_DIR / "index.html")
+def index() -> HTMLResponse:
+    return HTMLResponse(entry_html(WEB_DIR, BROWSER_ASSET_PREFIX), headers={'Cache-Control':'no-store'})
 
 
 @app.get("/generation-eta.js", include_in_schema=False)

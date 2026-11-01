@@ -2,13 +2,23 @@
     [string]$RepoId = 'jiangjiang419/minimaxh3',
     [string]$BundlePath = '',
     [string]$VerificationPath = '',
-    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot')][string]$Feature = 'h3'
+    [ValidateSet('h3', 'qwen', 'qwen-background','launcher','linux','shot','moss')][string]$Feature = 'h3'
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+if ($Feature -eq 'moss') {
+    $MossManifest=Get-Content (Join-Path $Root 'scripts/moss-dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $BundlePath) { $BundlePath=Join-Path $Root "outputs/runtime/moss-downloads/$($MossManifest.version)" }
+    if (-not $VerificationPath) { $VerificationPath=Join-Path $Root '.tmp/moss-dependencies-verified.json' }
+    Push-Location $Root
+    try { & $Python -m app.moss_dependencies --root $Root --publish --bundle-dir $BundlePath --repo $RepoId --output $VerificationPath }
+    finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'MOSS 独立依赖发布或公开完整下载校验失败，禁止发布工作台更新' }
+    return
+}
 if ($Feature -eq 'shot') {
     if ($RepoId -ne 'jiangjiang419/minimaxh3') { throw '镜头依赖通道固定为 jiangjiang419/minimaxh3' }
     $ShotManifest=Get-Content (Join-Path $Root 'scripts/shot-dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json

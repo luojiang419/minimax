@@ -1,6 +1,6 @@
 import {externalDropPayload} from './external-model-settings.js';
 
-const families=['Qwen2.1','Krea2','ZImage','H3'];
+const families=['Qwen2.1','Krea2','ZImage','H3','MOSS'];
 const fields=[['main','主模型',['图片主模型','视频主模型']],['base','Base 主模型',['图片主模型']],['encoder','文本编码器',['文本编码器']],['vae','VAE',['VAE']],['audio','音频 VAE',['音频 VAE']],['style','风格参考 LoRA',['LoRA']]];
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,action)=>{const n=el('button',text,'secondary');n.type='button';n.onclick=action;return n;};
@@ -39,6 +39,7 @@ export function bindWorkflowCenter(root,invoke){
       const row=el('tr'), info=el('td');info.append(el('strong',w.name),el('small',`${w.type} · ${w.family}${w.builtin?' · 内置预设':' · 自定义'}${w.default?' · 当前默认':''}`));
       const ready=el('td');ready.append(badge(w.ready?'资源齐全':w.runtime_ready===false?'缺少扩展环境':w.missing.length?`缺少 ${w.missing.length} 项`:'待适配'));ready.append(el('small',w.supported?w.missing.map(id=>resource(id)?.name||id).join('、'):'原始多阶段 / 后处理预设，需完成节点及输入适配后应用'));
       const actions=el('td');const edit=btn('编辑组合',()=>{draft=structuredClone(w);changePage('model-composer');renderComposer();});edit.disabled=!families.includes(w.family);edit.title=edit.disabled?'此后处理预设尚未接入生成组合编辑器':'';actions.append(edit);
+      if(['moody_fps','seedvr2'].includes(w.postprocess))actions.append(btn('用于视频后处理',()=>run(async()=>{const data=await invoke('get_upscale_settings',{path:null});await invoke('save_upscale_settings',{settings:{...data.settings,engine:w.postprocess,moody_fps:data.settings.moody_fps||{scale:1.75,multiplier:4,speed:1}}});status.textContent='已选择 '+w.name+'；作品中的超分操作将使用此独立链路';})));
       if(w.missing.length)actions.append(btn('补齐资源',()=>run(async()=>{const r=await mutate({action:'replenish',id:w.id});status.textContent=r.warnings?.join('；')||'已开始下载缺失资源';filter='';category='';selected=new Set(w.missing);changePage('model-downloads');renderDownloads();})));
       if(w.ready&&['图片','视频'].includes(w.type))actions.append(btn('设为默认',()=>run(()=>mutate({action:'default',kind:w.type,id:w.id}))));
       if(!w.builtin)actions.append(btn('删除工作流',()=>run(async()=>{if(await confirmDialog('删除工作流',`删除“${w.name}”配置，模型文件保留。`))await mutate({action:'delete_workflow',id:w.id});})));
@@ -81,6 +82,13 @@ export function bindWorkflowCenter(root,invoke){
     const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'主采样步数':'采样步数',steps));
     const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=draft.family==='H3';cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
     renderAdvanced(pane);
+    const skills=state.resources.filter(r=>r.category==='提示词资源'&&r.family===draft.family&&r.bundled);
+    if(draft.family==='MOSS'&&!draft.prompt_skill)draft.prompt_skill='skill-moss';
+    const technique=select('配套提示词技巧',[...(draft.family==='MOSS'?[]:[['','工作台默认规范']]),...skills.map(r=>[r.id,r.name])],draft.prompt_skill||'');
+    technique.onchange=()=>draft.prompt_skill=technique.value;
+    pane.append(label('提示词技巧',technique));
+    const related=(draft.companion_resources||[]).map(id=>resource(id)).filter(Boolean);
+    if(related.length){const group=el('div',null,'wc-note');group.append(el('strong','配套资源'));for(const r of related){const line=el('p',r.name);if(['工作流文件','提示词资源'].includes(r.category))line.append(btn('查看原始资源',()=>run(async()=>{const data=await command({action:'resource_content',id:r.id});const {body,footer,d}=dialog(r.name);const text=el('textarea');text.readOnly=true;text.value=data.text;text.style.cssText='width:100%;min-height:50vh';body.append(el('small',`版本 ${r.version||''} · SHA-256 ${data.sha256}`),text);footer.append(btn('保存原文件',()=>{const url=URL.createObjectURL(new Blob([data.text],{type:'application/json;charset=utf-8'}));const a=el('a');a.href=url;a.download=data.source_name||data.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('关闭',()=>d.close()));})));group.append(line);}pane.append(group);}
     const check=el('p',null,'wc-note');if(draft.recipe)pane.append(el('p','二次采样留空时按主步数比例执行，分块放大留空时使用模板值；高级设置可分别覆盖。','wc-note'));const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
   }
   function paneValid(pane){for(const n of pane.querySelectorAll('input'))if(!n.reportValidity())return false;return true;}
@@ -91,15 +99,15 @@ export function bindWorkflowCenter(root,invoke){
     details.append(el('p',draft.recipe?'各阶段独立调整，留空或选择“自动”沿用原工作流。主采样总步数在上方设置。':'此工作流只有主采样阶段。留空或选择“自动”沿用原工作流。','wc-note'));
     const grid=el('div',null,'wc-composer');details.append(grid);
     const put=(stage,key,value)=>{draft.advanced||={};draft.advanced[stage]||={};if(value==='')delete draft.advanced[stage][key];else draft.advanced[stage][key]=value;if(!Object.keys(draft.advanced[stage]).length)delete draft.advanced[stage];};
-    for(const [stage,title] of [['main','主采样'],...(draft.recipe?[['secondary','二次采样'],['upscale','分块放大']]:[])]){
+    for(const [stage,title] of [['main','主采样'],...(draft.recipe?[['secondary','二次采样'],...(draft.recipe==='moss-hd'?[]:[['upscale','分块放大']])]:[])]){
       const section=el('section',null,'wc-components');section.append(el('strong',title));grid.append(section);
       const current=()=>draft.advanced?.[stage]||{};
       const number=(key,text,min,max,step=1)=>{const n=input(`${title}${text}`,current()[key]??'','number');n.min=min;n.max=max;n.step=step;n.placeholder='自动';n.oninput=()=>put(stage,key,n.value===''?'':Number(n.value));section.append(label(text,n));};
       if(stage!=='main')number('steps','步数',1,80);
       if(draft.family!=='H3')number('cfg','CFG',0,30,.1);
-      if(!draft.recipe||stage==='upscale'||stage==='secondary'&&draft.recipe==='krea')number('denoise','降噪强度',0,1,.01);
-      if(draft.recipe&&(stage==='main'||stage==='secondary'&&draft.recipe!=='krea')){number('start_at_step','起始步数',0,79);number('end_at_step','结束步数',1,80);}
-      for(const [key,text,values] of [['sampler_name','采样器',draft.family==='H3'?['res_multistep','euler']:['euler','euler_ancestral','dpmpp_2m','dpmpp_2m_sde','res_multistep']],['scheduler','调度器',['simple','beta','sgm_uniform','normal','karras','exponential']]]){
+      if(!draft.recipe||stage==='upscale'||stage==='secondary'&&['krea','krea-v5'].includes(draft.recipe))number('denoise','降噪强度',0,1,.01);
+      if(draft.recipe&&(stage==='main'||stage==='secondary'&&!['krea','krea-v5'].includes(draft.recipe))){number('start_at_step','起始步数',0,79);number('end_at_step','结束步数',1,80);}
+      for(const [key,text,values] of [['sampler_name','采样器',draft.family==='H3'?['res_multistep','euler']:['euler','euler_ancestral','dpmpp_2m','dpmpp_2m_sde','res_multistep','er_sde']],['scheduler','调度器',['simple','beta','sgm_uniform','normal','karras','exponential']]]){
         const s=select(`${title}${text}`,[['','自动'],...values.map(v=>[v,v])],current()[key]||'');s.onchange=()=>put(stage,key,s.value);section.append(label(text,s));
       }
     }
@@ -133,7 +141,8 @@ export function bindWorkflowCenter(root,invoke){
       const location=el('td',null,'wc-location');location.append(el('small',r.path||r.task?.target||r.directory||'跟随默认位置'),btn('选择位置',()=>run(async()=>{const path=await browse(r.directory||state.settings.directory||state.model_root);if(path)await mutate({action:'location',id:r.id,directory:path});})));location.title=r.path||r.task?.target||'';
       const actions=el('td');if(r.can_relink)actions.append(btn('重新引用',()=>run(()=>mutate({action:'import',path:r.path}))));if(!r.ready){const download=btn(['已暂停','已中断','下载失败'].includes(r.state)?'继续下载':'下载',()=>run(()=>mutate({action:'download',id:r.id})));download.disabled=!r.downloadable||['排队中','下载中','校验中'].includes(r.state);download.title=r.downloadable?'':r.note||'下载地址和校验信息待核实';actions.append(download);}
       if(['排队中','下载中','校验中'].includes(r.state))actions.append(btn('暂停',()=>run(async()=>{await mutate({action:'pause',id:r.id});status.textContent='正在停止下载，保留续传文件';})));
-      if(r.ready||r.task?.target)actions.append(btn(r.ready&&!r.managed?'取消引用':'移除',()=>run(()=>remove(r))));
+      if((r.ready||r.task?.target)&&!r.bundled&&!['bundled-wildcards','moss-runtime','workflow-runtime'].includes(r.kind))actions.append(btn(r.ready&&!r.managed?'取消引用':'移除',()=>run(()=>remove(r))));
+      if(r.id==='skill-moss'&&r.ready)actions.append(btn('用 Moss 技巧编译需求',()=>{const {body,footer,d}=dialog('Moody MOSS · Caption / Layout');const brief=el('textarea');brief.setAttribute('aria-label','MOSS 图片需求');brief.placeholder='描述图片或精确排版需求，技巧会选择 Caption 或 Layout 并按原规范编译';brief.style.cssText='width:100%;min-height:120px';const result=el('textarea');result.readOnly=true;result.setAttribute('aria-label','MOSS 编译结果');result.style.cssText='width:100%;min-height:240px';const width=input('MOSS 画布宽度',1024,'number'),height=input('MOSS 画布高度',1024,'number');for(const n of [width,height]){n.min=256;n.max=4096;n.step=16;}const message=el('p');message.setAttribute('role','status');body.append(brief,label('画布宽度',width),label('画布高度',height),el('small','可独立编译提示词；在图片创作中选择 Moody MOSS 工作流，可直接按此技巧生成。'),result,message);const generate=btn('按原技巧编译',async()=>{generate.disabled=true;message.textContent='正在调用真实 AI 助手与 Moss 原始技巧…';try{const data=await command({action:'prepare_moss_prompt',prompt:brief.value,width:Number(width.value),height:Number(height.value)});result.value=data.prompt;message.textContent='已完成 · '+data.optimizer.workflow_prompt.name+' · '+data.optimizer.workflow_prompt.sha256;}catch(e){message.textContent=e.message||String(e);}finally{generate.disabled=false;}});footer.append(generate,btn('关闭',()=>d.close()));}));
       if(r.source_url)actions.append(btn('来源',()=>window.open(r.source_url,'_blank','noopener')));
       row.append(cell,name,el('td',`${r.category} · ${r.family}`),origin,el('td',size(r.bytes)),progress,location,actions);body.append(row);
     }
@@ -165,10 +174,11 @@ export function bindWorkflowCenter(root,invoke){
 export function bindVideoWorkflowSelector(root,getBase,isCloud=()=>false){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='';
+  const technique=el('small','','video-prompt-technique');technique.setAttribute('aria-live','polite');s.parentElement.append(technique);
   const selected=()=>workflows.find(w=>w.id===(s.value||defaults));
-  function apply(reset=false){const w=selected();const key=w?`${w.id}:${w.steps}`:'';const steps=root.querySelector('.steps-input');if(steps&&w){steps.disabled=isCloud();if(reset||key!==lastKey)steps.value=w.steps;steps.title='本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存';}else if(steps){steps.title='';}lastKey=key;return Boolean(w);}
+  function apply(reset=false){const w=selected();const key=w?`${w.id}:${w.steps}`:'';const steps=root.querySelector('.steps-input');if(steps&&w){steps.disabled=isCloud();if(reset||key!==lastKey)steps.value=w.steps;steps.title='本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存';}else if(steps){steps.title='';}technique.textContent='提示词技巧：'+(w?.prompt_profile?.name||'H3 官方规范');lastKey=key;return Boolean(w);}
   async function refresh(){try{const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');const value=s.value;const def=workflows.find(w=>w.id===defaults);s.replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('沿用原有视频生成配置','__legacy__'));for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;s.add(o);}s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';apply();}catch{}}
   s.addEventListener('change',()=>{root.dispatchEvent(new Event('video-workflow-selected'));apply(true);});
-  window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);setTimeout(refresh,1000);
-  return {id:()=>s.value||defaults||'__legacy__',apply,selected};
+  window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);const initialReady=refresh();
+  return {id:()=>s.value||defaults||'__legacy__',apply,selected,ready:()=>initialReady};
 }

@@ -1,0 +1,482 @@
+{
+  "732": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "image/%date:yyyy-MM-dd%/Krea2-%date:hhmmss%",
+      "images": [
+        "923",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SaveImage"
+    }
+  },
+  "923": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "blend_factor": 0.2,
+      "blend_mode": "normal",
+      "image1": [
+        "897",
+        0
+      ],
+      "image2": [
+        "897",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Intensity - 强度"
+    }
+  },
+  "897": {
+    "class_type": "PreviewBridge",
+    "inputs": {
+      "image": "$897-0",
+      "block": false,
+      "restore_mask": "if_same_size",
+      "images": [
+        "663",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Mask Inpaint Area 涂抹重绘区域"
+    }
+  },
+  "663": {
+    "class_type": "UltimateSDUpscale",
+    "inputs": {
+      "upscale_by": [
+        "637",
+        0
+      ],
+      "seed": [
+        "774",
+        0
+      ],
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "beta",
+      "denoise": 0.2,
+      "mode_type": "Linear",
+      "tile_width": [
+        "631",
+        0
+      ],
+      "tile_height": [
+        "630",
+        0
+      ],
+      "mask_blur": 64,
+      "tile_padding": 96,
+      "seam_fix_mode": "None",
+      "seam_fix_denoise": 1,
+      "seam_fix_width": 64,
+      "seam_fix_mask_blur": 8,
+      "seam_fix_padding": 16,
+      "force_uniform_tiles": true,
+      "tiled_decode": false,
+      "image": [
+        "832",
+        0
+      ],
+      "model": [
+        "873",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "763",
+        0
+      ],
+      "vae": [
+        "869",
+        0
+      ],
+      "upscale_model": [
+        "644",
+        0
+      ],
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "UltimateSDUpscale"
+    }
+  },
+  "832": {
+    "class_type": "ColorMatch",
+    "inputs": {
+      "method": "hm-mkl-hm",
+      "strength": 0.22,
+      "multithread": true,
+      "image_ref": [
+        "609",
+        0
+      ],
+      "image_target": [
+        "610",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ColorMatch"
+    }
+  },
+  "609": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "599",
+        0
+      ],
+      "vae": [
+        "869",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAEDecode"
+    }
+  },
+  "599": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "649",
+        0
+      ],
+      "steps": 8,
+      "cfg": 1,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "beta",
+      "start_at_step": 0,
+      "end_at_step": 8,
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "873",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "763",
+        0
+      ],
+      "latent_image": [
+        "698",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSamplerAdvanced"
+    }
+  },
+  "873": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "divider": {},
+      "PowerLoraLoaderHeaderWidget": {
+        "type": "PowerLoraLoaderHeaderWidget"
+      },
+      "divider#1": {},
+      "➕ Add Lora": "",
+      "model": [
+        "867",
+        0
+      ]
+    }
+  },
+  "867": {
+    "class_type": "ModelAttentionBackend",
+    "inputs": {
+      "attention": "comfy kitchen attention",
+      "model": [
+        "865",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ModelAttentionBackend"
+    }
+  },
+  "865": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ComfyUI\\starnodes-modelconverter\\Moody-Krea2-Mix-V9.1_00001__clean-int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "UNETLoader"
+    }
+  },
+  "627": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "手机竖幅镜中自拍，白天卧室梳妆台。一位年轻东亚女性坐在棕色绒布梳妆椅上，乌黑头发凌乱盘成高丸子头，戴一副细框眼镜，对着镜子举着手机，一只手在脸旁比剪刀手。她身穿宽松灰色卫衣，露出大腿。镜中反射出她面前的白色梳妆台，桌上放着一杯带红盖外带咖啡杯、粉色小相机、皱巴巴的白色纸巾团和一台打开的笔记本电脑，屏幕亮着显示游戏画面。她身后墙上方有两层白色搁板，搁板上摆着蓝色杯子、药瓶、白色台灯和杂物，墙面上贴着两张绿蓝色海报，海报文字在镜中呈反向且不可细辨，海报上方有一条长条形LED补光灯。画面右侧是白色墙面立柱。柔和室内光加补光灯，人物面部受光均匀，皮肤自然保留纹理，手机拍摄的是镜子本身，镜中成像自然，画面带生活化居家自拍感和轻微数字噪点。",
+      "clip": [
+        "866",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIPTextEncode"
+    }
+  },
+  "866": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+      "type": "krea2",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "CLIPLoader"
+    }
+  },
+  "763": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "627",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ConditioningZeroOut"
+    }
+  },
+  "698": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": [
+        "850",
+        0
+      ],
+      "height": [
+        "850",
+        1
+      ],
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "Empty Latent Image (Base Dimensions) 初始大小"
+    }
+  },
+  "850": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "2:3 (Portrait Photo)",
+      "megapixels": 1,
+      "multiple": 8
+    },
+    "_meta": {
+      "title": "ResolutionSelector"
+    }
+  },
+  "649": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 935304921318892
+    },
+    "_meta": {
+      "title": "Seed (1ST)"
+    }
+  },
+  "869": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    },
+    "_meta": {
+      "title": "VAELoader"
+    }
+  },
+  "610": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "842",
+        0
+      ],
+      "vae": [
+        "869",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAEDecode"
+    }
+  },
+  "842": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": [
+        "771",
+        0
+      ],
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "beta",
+      "denoise": 0.39,
+      "model": [
+        "873",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "763",
+        0
+      ],
+      "latent_image": [
+        "647",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "647": {
+    "class_type": "LatentUpscaleBy",
+    "inputs": {
+      "upscale_method": "bicubic",
+      "scale_by": 1.5,
+      "samples": [
+        "599",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "LatentUpscaleBy"
+    }
+  },
+  "771": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a+b",
+      "a": [
+        "649",
+        0
+      ],
+      "b": [
+        "773",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "773": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Seed (2ND) - Keep 0 by default"
+    }
+  },
+  "644": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4xNomosWebPhoto_RealPLKSR.pth"
+    },
+    "_meta": {
+      "title": "UpscaleModelLoader"
+    }
+  },
+  "637": {
+    "class_type": "FloatConstant",
+    "inputs": {
+      "value": 1.95
+    },
+    "_meta": {
+      "title": "SD Upscale Factor (放大大小）"
+    }
+  },
+  "774": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a+b",
+      "a": [
+        "775",
+        0
+      ],
+      "b": [
+        "771",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "775": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Seed (SD) - Keep 0 by default"
+    }
+  },
+  "631": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (96 * 2))/2",
+      "a": [
+        "618",
+        0
+      ],
+      "b": [
+        "637",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Calculate optimized width"
+    }
+  },
+  "618": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "832",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "GetImageSize"
+    }
+  },
+  "630": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (96 * 2))/2",
+      "a": [
+        "618",
+        1
+      ],
+      "b": [
+        "637",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Calculate optimized height"
+    }
+  }
+}

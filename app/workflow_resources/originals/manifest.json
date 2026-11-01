@@ -1,0 +1,68 @@
+{
+  "workflow-krea": {
+    "filename": "workflow-krea.json",
+    "sha256": "7d81ebe738b2a8ccdb6ea1c9abeb22332a83a95d41c2c643c7160e389f47a298",
+    "bytes": 86796,
+    "source_name": "moodyKrea2Simple_v40.json"
+  },
+  "workflow-krea-v5": {
+    "filename": "workflow-krea-v5.json",
+    "sha256": "e762b17f523f37acb3df0cf85bbc604d4a19f78b329375bf0ad4b32caccc3ae2",
+    "bytes": 166663,
+    "source_name": "moodyKrea2Simple_v50.json"
+  },
+  "workflow-mystic-fl": {
+    "filename": "workflow-mystic-fl.json",
+    "sha256": "b37b1bb67e040c594f8ec3f7d0a539d5b2bdad08dcd8a44c62ebd7468670d773",
+    "bytes": 40099,
+    "source_name": "WorkFlow.json"
+  },
+  "workflow-mystic-ref": {
+    "filename": "workflow-mystic-ref.json",
+    "sha256": "77b4b136c065ddfe49ea5a3e7f83687d66816fbbd80c1b425121e2a00c373783",
+    "bytes": 33739,
+    "source_name": "REF2VA-Workflow.json"
+  },
+  "workflow-fps": {
+    "filename": "workflow-fps.json",
+    "sha256": "2c980d9515ff4c2695ed253b05330726a0660c2e4d55db825ae8fc42068be698",
+    "bytes": 18093,
+    "source_name": "save video v5.json"
+  },
+  "workflow-zit": {
+    "filename": "workflow-zit.json",
+    "sha256": "0b63de0027f0059dd5c38ec000909ba2175c0585c787af5ea252e2cad0af3393",
+    "bytes": 127458,
+    "source_name": "Moody Zimage Simple Workflow - V7.5.json"
+  },
+  "workflow-zib-zit": {
+    "filename": "workflow-zib-zit.json",
+    "sha256": "2bc902a1c6c538d1d0623c36d38b4467b32e69b5b26cc5a3437ff2704b08128f",
+    "bytes": 95658,
+    "source_name": "Moody ZIB + ZIT Simple Workflow -  V7.json"
+  },
+  "workflow-zit-i2i": {
+    "filename": "workflow-zit-i2i.json",
+    "sha256": "383b23be01c9907af4eea989cb883e2b89cb97b00b66b4005993800de8bc39f3",
+    "bytes": 66165,
+    "source_name": "Moody Zimage i2i Simple Workflow - V1.json"
+  },
+  "workflow-moss-minimal": {
+    "filename": "workflow-moss-minimal.json",
+    "source_name": "moodyMossMinimal_v10Standard25Steps.json",
+    "sha256": "59f3b22e25f20d74277411573a944d43c62fab0bf63d692ee9945880ad34dc0f",
+    "bytes": 36858
+  },
+  "workflow-moss-hd": {
+    "filename": "workflow-moss-hd.json",
+    "source_name": "moodyMoss4KHD_v1025Steps.json",
+    "sha256": "165921332e275574d0436a1272d308b604cfa166bd3207b0834454c3a9447be0",
+    "bytes": 149910
+  },
+  "workflow-slop": {
+    "filename": "workflow-slop.json",
+    "sha256": "692867ee62c7ac3f9738408a946eb259e8755dc602f33bbfd286e6947e136f73",
+    "bytes": 106413,
+    "source_name": "Slop-H3-Director-140440995.json"
+  }
+}

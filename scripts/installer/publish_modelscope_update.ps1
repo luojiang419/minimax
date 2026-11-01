@@ -40,6 +40,8 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 # 跨版本完整依赖必须先公开可用；已发布且内容相同的依赖只校验、不重传。
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -VerificationPath (Join-Path $OutputPath 'h3-dependencies-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature shot -VerificationPath (Join-Path $OutputPath 'shot-dependencies-verification.json')
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature moss -VerificationPath (Join-Path $OutputPath 'moss-dependencies-verification.json')
+if ($LASTEXITCODE -ne 0) { throw 'MOSS 完整依赖未公开验证，禁止发布工作台更新' }
 
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn

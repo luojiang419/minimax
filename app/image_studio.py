@@ -53,6 +53,8 @@ logger = logging.getLogger(__name__)
 
 
 def model_family(model):
+    if str(model).lower() == 'moss':
+        return 'moss'
     if str(model).lower() == 'qwen21':
         return 'qwen21'
     if str(model).lower() == 'zimage':
@@ -64,6 +66,9 @@ def model_family(model):
 
 
 def image_graph(family, *args, settings=None, **kwargs):
+    if family == 'moss':
+        from .moss_workflow import build
+        return build(ROOT_DIR, settings, *args)
     if settings and settings.get('recipe'):
         from .workflow_recipes import build
         return build(ROOT_DIR, settings, *args)
@@ -244,6 +249,10 @@ class ImageStudio:
         return path
 
     def status(self, model=MODEL, *, settings=None):
+        if settings and settings.get('moss') and not getattr(self, '_recipe_session', False):
+            from .moss_runtime import MossClient
+            session = copy.copy(self); session.comfy = MossClient(ROOT_DIR); session._recipe_session = True
+            return session.status(model, settings=settings)
         if settings and settings.get('recipe') and not getattr(self, '_recipe_session', False):
             from .workflow_runtime import RecipeClient
             session = copy.copy(self); session.comfy = RecipeClient(ROOT_DIR); session._recipe_session = True
@@ -252,7 +261,7 @@ class ImageStudio:
         try:
             graph = image_graph(family, 'probe', 512, 512, 1, 1, [], settings=settings)
         except (ValueError, OSError) as error:
-            return {'ready': False, 'model': 'krea2' if family == 'krea2' else MODEL,
+            return {'ready': False, 'model': family if family in {'krea2', 'moss'} else MODEL,
                     'backend_url': self.comfy.base_url, 'message': str(error)}
         required = {node['class_type'] for node in graph.values()}
         try:
@@ -280,9 +289,9 @@ class ImageStudio:
             "ready": not missing,
             "prompt_optimizer_available": image_optimizer_available(),
             "backend_url": self.comfy.base_url,
-            "model": 'krea2' if family == 'krea2' else MODEL,
+            "model": family if family in {'krea2', 'moss'} else MODEL,
             "missing": missing,
-            "message": "图片与视频共用 ComfyUI"
+            "message": ("当前 MOSS 工作流已就绪" if family == 'moss' else "图片与视频共用 ComfyUI")
             if not missing
             else "环境依赖由魔塔补齐；外部权重请在外部模型管理中检查。当前缺少：" + "、".join(missing),
         }
@@ -311,7 +320,15 @@ class ImageStudio:
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
+        from .workflow_wildcards import expand
+        raw_prompt = prompt
+        try:
+            prompt, wildcard_plan = expand(prompt, request.seed, ROOT_DIR)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         width, height = parse_size(request.size)
+        if family == 'moss':
+            external_settings['moss_output_size'] = {'width': width, 'height': height}
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
         if family == 'zimage':
@@ -341,6 +358,8 @@ class ImageStudio:
                 raise HTTPException(422, 'Krea2 支持最多 3 张风格参考图')
             if request.mask:
                 raise HTTPException(422, 'Krea2 当前支持文生图和风格参考，蒙版编辑请使用 Qwen2.1')
+        if family == 'moss' and (references or request.mask):
+            raise HTTPException(422, '此 MOSS 工作流只接收文本需求，请移除参考图或蒙版')
         if family == 'krea2' or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
             try:
                 image_graph(family, 'probe', 512, 512, steps, 1, ['probe.png'] * len(references), settings=external_settings)
@@ -370,11 +389,12 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
-            "model": family if family in {'krea2', 'zimage'} else 'qwen-image-2.1',
+            "model": family if family in {'krea2', 'zimage', 'moss'} else 'qwen-image-2.1',
             "workflow": {k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
             "workflow_settings": copy.deepcopy(external_settings) if workflow else None,
             "loras": [{'name': Path(item['path']).name, 'strength': item['strength']} for item in external_settings.get('loras', [])],
-            "raw_prompt": prompt,
+            "raw_prompt": raw_prompt,
+            "wildcard_plan": wildcard_plan,
             "optimize_prompt": optimize,
             "prompt_optimizer": {'source':'assistant','status':'pending'} if optimize else {'source':'original','status':'not_requested'},
             "size": f"{width}x{height}",
@@ -398,6 +418,11 @@ class ImageStudio:
 
     def run(self, job, references, external_settings=None):
         try:
+            if external_settings and external_settings.get('moss') and not getattr(self, '_recipe_session', False):
+                from .moss_runtime import MossClient
+                session = copy.copy(self); session.comfy = MossClient(ROOT_DIR)
+                session._recipe_session = True; session._primary_comfy = self.comfy
+                return session.run(job, references, external_settings)
             if external_settings and external_settings.get('recipe') and not getattr(self, '_recipe_session', False):
                 from .workflow_runtime import RecipeClient
                 session = copy.copy(self)
@@ -411,13 +436,18 @@ class ImageStudio:
             self.save("jobs", job)
             job["prompt"] = job["prompt"].strip()
             if job.get('optimize_prompt'):
-                job.update(message='AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
+                profile_name = external_settings.get('prompt_profile', {}).get('name')
+                job.update(message=f'AI助手正在按 {profile_name} 优化需求' if profile_name else 'AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
                 self.save('jobs',job)
                 width,height=parse_size(job['size'])
+                if family == 'moss' and external_settings.get('recipe') == 'moss-hd':
+                    width, height = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)
                 mask=(self.directory/'references'/job['id']/'mask.png').read_bytes() if job.get('mask') else None
-                optimized=optimize_image_prompt(job.get('raw_prompt',job['prompt']),references,width=width,height=height,
+                optimized=optimize_image_prompt(job['prompt'] if job.get('wildcard_plan') else job.get('raw_prompt',job['prompt']),references,width=width,height=height,
                                                 transparent=job.get('transparent',False),mask=mask,
-                                                **({'model_family': 'krea2'} if family == 'krea2' else {}))
+                                                **({'workflow_id': external_settings['workflow_id']} if external_settings.get('prompt_profile') else {}),
+                                                **({'workflow_profile': external_settings['prompt_profile']} if external_settings.get('prompt_profile') else {}),
+                                                **({'model_family': family} if family in {'krea2', 'moss'} else {}))
                 job.update(optimized_prompt=optimized['prompt'] if optimized['optimizer']['source']=='assistant' else None,
                            prompt_optimizer=optimized['optimizer'],
                            prompt_reference_map=optimized['reference_map'])
@@ -427,6 +457,8 @@ class ImageStudio:
                 job.update(phase="dependencies", message=message, dependency_progress=percent)
                 self.save("jobs", job)
             prepare = getattr(self.comfy, "prepare_image_models", None)
+            if family == 'moss':
+                self.comfy.prepare_runtime(emit)
             if prepare and family == 'qwen21' and not (external_settings.get('path') or external_settings.get('components')):
                 prepare(emit)
             if job.get("transparent"):
@@ -463,6 +495,13 @@ class ImageStudio:
                 width, height = parse_size(job["size"])
                 mask = (self.directory / "references" / job["id"] / "mask.png").read_bytes() if job.get("mask") else None
                 sample_w, sample_h = generation_size(width, height, max_pixels=1024 * 1024, max_edge=1536) if mask else generation_size(width, height)
+                if family == 'moss':
+                    if external_settings.get('recipe') == 'moss-hd':
+                        sample_w, sample_h = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)
+                    elif width * height > 4 * 1024 * 1024:
+                        raise ValueError('MOSS 当前支持最多 4M 像素，请降低画布尺寸')
+                    else:
+                        sample_w, sample_h = width, height
                 prepared, packed = pack_references(references, 15 if mask else 16)
                 aligned = False
                 if not mask and family == 'qwen21':

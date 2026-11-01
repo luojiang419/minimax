@@ -1,4 +1,9 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
+Source: "{#ProjectRoot}\app\favorite_director.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_wildcards.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_prompt_resources.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\moody_video.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_resources\manifest.json"; DestDir: "{app}\app\workflow_resources"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\prompt_intent.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\prompt_rules\user-intent.json"; DestDir: "{app}\app\prompt_rules"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\shot-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
@@ -15,6 +20,10 @@ Source: "{#ProjectRoot}\app\workflow_runtime.py"; DestDir: "{app}\app"; Flags: i
 Source: "{#ProjectRoot}\app\workflow_templates\krea.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\workflow_templates\zit-i2i.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\workflow_templates\zib-zit.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\moody-fps.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\krea-v5.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\zit.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_resources\*"; DestDir: "{app}\app\workflow_resources"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\workflow-model-catalog.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\krea_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\comfy_extensions\minimax_external_models\__init__.py"; DestDir: "{app}\comfy_extensions\minimax_external_models"; Flags: ignoreversion uninsneveruninstall
@@ -42,3 +51,12 @@ Source: "{#ProjectRoot}\third_party\vosr2\*"; DestDir: "{app}\third_party\vosr2"
 Source: "{#ProjectRoot}\app\h3_vsa.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\h3-vsa-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\assistant_settings.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+
+Source: "{#ProjectRoot}\app\moss_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\moss_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\moss_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\moss.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\moss-hd.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\moss-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+
+Source: "{#ProjectRoot}\app\seedvr_video.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

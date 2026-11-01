@@ -16,7 +16,7 @@ from pathlib import Path
 from .external_models import ROOT, atomic_json, identify, load_settings, walk_weights
 from .process_lock import InterProcessLock
 
-FAMILIES = {'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage'}
+FAMILIES = {'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage', 'MOSS': 'moss'}
 FIELDS = {'main': 'model', 'base': 'base_model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
 
 
@@ -59,6 +59,10 @@ class Center:
             for item in data['resources']:
                 if item['id'] != runtime['id'] and item.get('category') == '节点依赖':
                     item.update({key: value for key, value in runtime.items() if key not in {'id', 'name'}})
+        if (self.root/'scripts/moss-dependencies.json').is_file():
+            from .moss_dependencies import resource as moss_resource
+            runtime = moss_resource(self.root)
+            data['resources'] = [item for item in data['resources'] if item['id'] != runtime['id']] + [runtime]
         return data
 
     def load(self):
@@ -83,6 +87,16 @@ class Center:
             items[id] = {**items.get(id, {}), **local, 'id': id}
         for item in items.values():
             item.setdefault('path', '')
+            if not item['path'] and item.get('filename') and item.get('bytes'):
+                match = next((local for local in data['resources'].values()
+                              if local.get('filename') in [item['filename'], *item.get('aliases', [])]
+                              and local.get('bytes') == item.get('bytes') and not local.get('detached')
+                              and local.get('path') and Path(local['path']).is_file()), None)
+                if match:
+                    item['path'] = match['path']
+            if item.get('bundled'):
+                from .workflow_prompt_resources import DIRECTORY
+                item['path'] = str(self.root / DIRECTORY / item['filename'])
             if not item['path'] and item.get('filename'):
                 candidate = self.model_root / item['category_dir'] / item['filename']
                 if candidate.is_file() and not item.get('detached'):
@@ -97,8 +111,20 @@ class Center:
             if item.get('kind') == 'workflow-runtime':
                 from .workflow_runtime import available
                 ready = available(self.root)
-            if ready and item.get('bytes') and item.get('kind') not in {'directory', 'workflow-runtime'}:
+            if item.get('kind') == 'moss-runtime':
+                from .moss_runtime import available
+                ready = available(self.root)
+            if item.get('kind') == 'bundled-wildcards':
+                folder = self.root/'app/workflow_resources/wildcards'
+                groups = read(folder/'groups.json', {})
+                manifest = read(folder/'manifest.json', {})
+                ready = bool(groups.get(item['id'], {}).get('files')) and all((folder/name).is_file() and hashlib.sha256((folder/name).read_bytes()).hexdigest() == manifest.get(name)
+                    for name in groups.get(item['id'], {}).get('files', []))
+                item['path'] = str(folder)
+            if ready and item.get('bytes') and item.get('kind') not in {'directory', 'workflow-runtime', 'moss-runtime', 'bundled-wildcards'}:
                 ready = path.stat().st_size == item['bytes']
+            if ready and item.get('bundled'):
+                ready = hashlib.sha256(path.read_bytes()).hexdigest() == item['sha256']
             item['ready'] = ready
             item['can_relink'] = bool(not ready and path and path.is_file())
             task = read(self.runtime / (item['id'] + '.json'), {})
@@ -125,11 +151,19 @@ class Center:
                 # 旧版保存的工作流沿用配方的最新双分支能力，无需重新创建。
                 w['min_references'] = spec['min_references']
                 w['max_references'] = spec['max_references']
+            from .workflow_prompt_resources import profile, skill_id
+            w['prompt_skill'] = skill_id(w, resources.get(w.get('main')))
+            try:
+                w['prompt_profile'] = profile(w, self.root)
+            except ValueError as error:
+                w['prompt_profile'] = {'id': w['prompt_skill'], 'error': str(error)}
             if w.get('recipe') and 'workflow-runtime' in resources:
                 w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
             ids = references(w)
             w['missing'] = [id for id in ids if not resources.get(id, {}).get('ready')]
             w['ready'] = not w['missing'] and w.get('supported', False)
+            if (w.get('prompt_profile') or {}).get('error'):
+                w['ready'] = False
             if w.get('recipe'):
                 from .workflow_runtime import available
                 w['runtime_ready'] = resources['workflow-runtime']['ready'] if 'workflow-runtime' in resources else available(self.root)
@@ -163,7 +197,7 @@ class Center:
     def choices(self):
         data = self.load()
         return {'defaults': data['defaults'], 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references')} for w in self.workflows(data)]}
+            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in self.workflows(data)]}
 
     def register(self, value, family=None, role=None):
         catalog = self.resources()
@@ -235,7 +269,11 @@ class Center:
             raise ValueError('工作流不存在，请刷新后重试')
         if existing and existing.get('supported') is False:
             raise ValueError('此后处理工作流尚未接入编辑器')
-        w = {key: copy.deepcopy(value[key]) for key in [*FIELDS, 'loras', 'route'] if key in value}
+        w = {key: copy.deepcopy(value[key]) for key in [*FIELDS, 'loras', 'route', 'prompt_skill', 'companion_resources', 'director'] if key in value}
+        if w.get('director'):
+            if family != 'H3' or w['director'] != 'slop':
+                raise ValueError('Director 与工作流架构不兼容')
+            w['dependencies'] = ['moss-runtime']
         if value.get('recipe'):
             from .workflow_recipes import specification
             spec = specification(value['recipe'])
@@ -243,6 +281,8 @@ class Center:
                 raise ValueError('多阶段工作流模板与所选模型架构不兼容')
             w.update(recipe=value['recipe'], dependencies=[spec['upscale'][1]] + (['florence-promptgen'] if value['recipe'] == 'zit-i2i' else []),
                      min_references=spec['min_references'], max_references=spec['max_references'])
+            w['dependencies'] += [resource_id for _, resource_id in spec.get('extra_upscales', [])]
+            w['dependencies'] += spec.get('dependencies', [])
         w.update(id='custom-' + uuid.uuid4().hex, name=name, family=family,
                  type='视频' if family == 'H3' else '图片', builtin=False, supported=True,
                  steps=int(value.get('steps', 20)), cfg=float(value.get('cfg', 1)), description=str(value.get('description', ''))[:500])
@@ -262,6 +302,12 @@ class Center:
         if value.get('supported') is False:
             w['description'] = '基础生成组件组合；不包含原预设中的多阶段修复、放大或补帧节点'
         resources = self.resources()
+        if family == 'MOSS':
+            w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'moss-runtime']))
+            if not w.get('prompt_skill'):
+                raise ValueError('MOSS 工作流必须绑定 MOSS 配套提示词技巧')
+        from .workflow_prompt_resources import profile
+        profile(w, self.root)
         required = ['main', 'encoder', 'vae'] + (['audio'] if family == 'H3' else [])
         if any(not w.get(key) for key in required):
             raise ValueError('请为所有必需组件选择模型；缺失文件可以保存为草稿')
@@ -324,12 +370,20 @@ class Center:
             raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
         if w.get('recipe') and not w.get('runtime_ready'):
             raise ValueError('缺少本机扩展工作流运行环境，请点击补齐资源自动安装节点与 Python 依赖')
+        from .workflow_prompt_resources import profile
+        prompt_profile = profile(w, self.root)
         if kind == '视频' and mode and mode != 'references' and w.get('route') == 'REF2VA':
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
                     'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}
         if w.get('advanced'):
             settings['advanced'] = copy.deepcopy(w['advanced'])
+        if w['family'] == 'MOSS':
+            settings['moss'] = True
+        if w.get('director'):
+            settings['director'] = w['director']
+        if prompt_profile:
+            settings['prompt_profile'] = prompt_profile
         if w.get('recipe'):
             settings.update(recipe=w['recipe'], recipe_resources={key: resources[key]['path'] for key in w.get('dependencies', [])})
         for key, role in FIELDS.items():
@@ -340,7 +394,7 @@ class Center:
             if role == 'model' and w.get('route') == 'REF2VA':
                 role = 'ref_model'
             settings['components'][role] = item['path']
-        if w.get('recipe') == 'krea' and not settings['components'].get('style'):
+        if w.get('recipe') in {'krea', 'krea-v5'} and not settings['components'].get('style'):
             # 旧 Krea 多阶段组合没有保存该可选组件；有参考图时自动复用已登记的官方 LoRA。
             style = resources.get('krea-style')
             if mode == 'references' and (not style or not style.get('ready')):
@@ -376,12 +430,12 @@ class Center:
             settings = self.load()['settings']
             folder = str(directory or item.get('directory') or settings['directory']).strip()
             target = (Path(folder).expanduser() if folder else self.model_root / item['category_dir']) / item['filename']
-            if item.get('kind') == 'workflow-runtime':
+            if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
                 target = self.root / 'outputs/runtime/workflow-downloads' / item['version'] / item['filename']
             target = target.resolve()
             if old.get('target') and Path(old['target'] + '.part').exists():
                 target = Path(old['target'])
-            if target.exists() and item.get('kind') not in {'workflow-runtime', 'directory'}:
+            if target.exists() and item.get('kind') not in {'workflow-runtime', 'moss-runtime', 'directory'}:
                 raise ValueError('目标文件已存在，请先识别目录复用，或选择其他位置；不会覆盖现有文件')
             target.parent.mkdir(parents=True, exist_ok=True)
             # 同一目标不允许两个不同资源同时写入。
@@ -405,8 +459,10 @@ class Center:
         item = self.resources().get(id)
         if not item:
             raise ValueError('资源不存在')
-        if item.get('kind') == 'workflow-runtime':
+        if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
             raise ValueError('共享扩展环境按版本管理，不通过模型移除操作删除')
+        if item.get('bundled') or item.get('kind') == 'bundled-wildcards':
+            raise ValueError('应用配套资源随版本维护，不通过模型移除操作删除')
         affected = [w['name'] for w in self.workflows() if id in references(w)]
         if not confirmed:
             return {'confirmation': True, 'affected': affected, 'delete_file': bool(item.get('managed')), 'path': item['path']}
@@ -440,6 +496,12 @@ class Center:
         action = request.get('action', 'state')
         if action == 'state':
             return self.state()
+        if action == 'resource_content':
+            from .workflow_prompt_resources import resource_content
+            return resource_content(request['id'], self.root)
+        if action == 'prepare_moss_prompt':
+            from .workflow_prompt_resources import prepare_moss_prompt
+            return prepare_moss_prompt(request, self.root)
         if action == 'import':
             result = self.register(request['path'], request.get('family'), request.get('role'))
             return {**result, 'state': self.state()}
@@ -530,7 +592,10 @@ def references(w):
 
 
 def download_runtime(center, id, task):
-    from .workflow_dependencies import prepare
+    if id == 'moss-runtime':
+        from .moss_dependencies import prepare
+    else:
+        from .workflow_dependencies import prepare
     taskfile = center.task(id)
 
     def canceled():
@@ -634,7 +699,7 @@ def download_worker(center, id):
     with InterProcessLock(taskfile.with_suffix('.worker.lock'), 1):
         task = read(taskfile, {})
         item = center.resources()[id]
-        if item.get('kind') == 'workflow-runtime':
+        if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
             return download_runtime(center, id, task)
         if item.get('kind') == 'directory':
             return download_directory(center, id, task, item)

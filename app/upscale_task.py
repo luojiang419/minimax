@@ -24,6 +24,9 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     if source.stem.endswith("-2x"):
         raise ValueError("不能重复超分已处理的视频")
     settings = settings or load_upscale_settings(root)
+    if settings['engine'] == 'seedvr2':
+        from .moss_dependencies import prepare
+        prepare(root, lambda percent, message: print(f'{percent}% {message}', flush=True))
     suffix = upscale_output_suffix(settings)
     target = source.with_name(f"{source.stem}{suffix}.mp4")
     if not force and target.is_file() and target.stat().st_size > 0:
@@ -49,7 +52,13 @@ def _upscale_locked(source: Path, target: Path, root: Path, settings: dict) -> P
     temporary = source.with_name(f"{source.stem}{suffix}.partial.mp4")
     temporary.unlink(missing_ok=True)
     try:
-        if settings["engine"] == "topaz":
+        if settings['engine'] == 'seedvr2':
+            from .seedvr_video import run
+            run(source, temporary, settings, root=root, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
+        elif settings['engine'] == 'moody_fps':
+            from .moody_video import run
+            run(source, temporary, settings, root=root, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
+        elif settings["engine"] == "topaz":
             from .topaz_upscale import run_topaz_upscale
             run_topaz_upscale(source, temporary, settings, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         elif settings["engine"] == "vosr2":

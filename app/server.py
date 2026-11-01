@@ -91,13 +91,16 @@ def start_node_upscale(request: dict) -> dict:
     if not (WEB_OUTPUT_DIR / filename).is_file():
         raise HTTPException(status_code=404, detail="节点上不存在该原片")
     from .upscale_task import upscale_saved_video
+    from .upscale_settings import load_upscale_settings
+    settings = load_upscale_settings(ROOT_DIR)
+    fingerprint = json.dumps([filename, settings], sort_keys=True)
 
     with _upscale_lock:
         for task_id, (source, future) in _upscale_tasks.items():
-            if source == filename and not future.done():
+            if source == fingerprint and not future.done():
                 return {"task_id": task_id, "status": "running"}
         task_id = str(uuid4())
-        _upscale_tasks[task_id] = (filename, _upscale_executor.submit(upscale_saved_video, filename, force=request.get("force") is True))
+        _upscale_tasks[task_id] = (fingerprint, _upscale_executor.submit(upscale_saved_video, filename, settings=settings, force=request.get("force") is True))
     return {"task_id": task_id, "status": "running"}
 
 

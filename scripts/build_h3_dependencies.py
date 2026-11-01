@@ -225,8 +225,18 @@ if __name__ == "__main__":
     parser.add_argument('--launcher-only', action='store_true')
     parser.add_argument('--sam-archive', type=Path)
     parser.add_argument('--linux', action='store_true', help='从已验证Linux节点构建独立完整兼容快照')
+    parser.add_argument('--moss', action='store_true', help='构建 MOSS 独立后端完整快照，不替换 H3 或 PyTorch')
+    parser.add_argument('--node-source', type=Path, action='append', help='已验证的完整第三方节点目录')
     args = parser.parse_args()
-    if args.launcher_only:
+    if args.moss:
+        if not args.comfy_dir or not args.package_site:
+            parser.error('--moss 需要 --comfy-dir 和 --package-site')
+        sys.path.insert(0, str(ROOT))
+        from scripts.build_moss_dependencies import build
+        build(args.output.resolve(), args.manifest or ROOT/'scripts/moss-dependencies.json',
+              args.version or '20261101-moss-3', args.repo, args.comfy_dir, args.package_site,
+              args.additional_package_site, args.node_source)
+    elif args.launcher_only:
         if not args.sam_archive:
             parser.error('--launcher-only 需要 --sam-archive')
         build_launcher(args.output.resolve(), (args.manifest or ROOT / 'scripts/launcher-dependencies.json').resolve(),

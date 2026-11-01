@@ -2213,7 +2213,7 @@ async fn upscale_video(source_filename: String) -> Result<Value, String> {
             serde_json::from_str(&fs::read_to_string(settings_path).map_err(|e| e.to_string())?)
                 .map_err(|e| format!("超分配置无效：{e}"))?
         } else { serde_json::json!({"engine":"realesrgan"}) };
-        run_upscale_command(&root, &[source_filename], settings["engine"] != "topaz")
+        run_upscale_command(&root, &[source_filename], settings["engine"] != "topaz" && settings["engine"] != "moody_fps" && settings["engine"] != "seedvr2")
     }).await.map_err(|e| e.to_string())?
 }
 

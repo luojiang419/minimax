@@ -683,6 +683,12 @@ def upscale(task):
     if settings["engine"] == "topaz":
         from app.topaz_upscale import run_topaz_upscale
         return run_topaz_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)
+    if settings['engine'] == 'seedvr2':
+        from app.seedvr_video import run
+        return run(Path(task['source']), Path(task['output']), settings, root=ROOT, emit=emit)
+    if settings['engine'] == 'moody_fps':
+        from app.moody_video import run
+        return run(Path(task['source']), Path(task['output']), settings, root=ROOT, emit=emit)
     if settings["engine"] == "vosr2":
         from app.vosr_upscale import run_vosr_upscale
         return run_vosr_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)

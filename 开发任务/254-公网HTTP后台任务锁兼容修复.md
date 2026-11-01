@@ -1,13 +1,18 @@
 # [CODEX_LONG_TASK_CONTINUE_V3] 公网HTTP后台任务锁兼容修复
 
-状态：已完成；当前反代地址已实际生成并播放成功，10项回归通过。
-下一步：用户刷新反代页面载入新模块，旧页面建议Ctrl+F5；无需升级浏览器或重启服务。
-TODO：无。
-最近验证：真实非安全HTTP、原生Web Locks、窗口互斥、刷新恢复、租约接管防重复、图片连续排队、克隆上传共10项通过；同步检查和JS语法通过。5个公网关键JS地址内容SHA与当前web文件一致。公网首帧短样任务`71381816-81c7-4584-a7c4-9e69eebed811`最终done，经同一反代地址Range206读取、浏览器解码1056×608/2.333秒/readyState4，页面脚本错误0。
-Branch/Commit：`fix/http-submission-locks`隔离工作树`.tmp/http-submission-fix`，基线`8164f1c`；主目录`feat/batch-task-demo`已有其他未提交改动，保留。
-阻塞：无。自动回归全部隔离生成；用户追加要求反代地址同样正确生成后，另做一次经该公网页面提交的本机短样，不使用付费云端。没有重启服务。
+状态：2026-11-01 复发修复完成；实际 Web 队列恢复 HTTP 兼容，公网已真实生成并解码播放。
+下一步：用户刷新反代页面载入新模块，旧页面建议 Ctrl+F5。
+TODO：无本次修复待办。
+最近验证：20 项相关回归通过；5 个公网关键资源 SHA 与磁盘一致；任务 `879571ee-5a59-409b-9a56-d4a9c5163d97` 经公网页面仅提交一次，100.24 秒完成，608×352 / 2.333 秒，Range 206、readyState 4、脚本错误 0；JS 语法、Ruff、diff 检查通过。
+Branch/Commit：`fix/frp-web-resource-sync`，基线 `6037049`，修复见本文件所在提交；本轮开始工作区干净。当天 GitHub 已检查，仅本地提交，不推送。
+阻塞：无本次功能阻塞。全量源码同步仍有原有版本差异，3 项旧克隆即时上传测试与现流程不符，详见本轮记录；未将其计为通过。
 
 ## 目标与方案
+
+- 2026-11-01 复发定位：公网 `/assets/studio/submission-queue.js` 与本地 `web` 一致，仍强制要求 Web Locks；`desktop-workbench/src/submission-queue.js` 已有 HTTP 租约实现。`sync_browser_workbench.py --check` 检出 31 项过期副本。原 HTTP 回归只服务桌面源码，未覆盖真实 Web 副本。本轮扩展同一套行为回归至两个目录，修复前已复现 Web 用例失败、桌面用例通过。
+- 全量生成 diff 还会把 Web 0.4.161 标识改回 0.4.159/0.4.155、移除图片原生保存分支等，说明桌面与 Web 存在其他历史版本差异。本次撤回这些无关生成结果，只同步四个队列及克隆 HTTP 裁切分支，更新五条清单哈希，保持现有版本和下载等功能。未将全量 `--check` 计为通过，也未重新构建/发布安装包。
+- 本轮相关验证：队列行为 7 项 × 桌面/真实 Web 两目录 = 14 项；同步与清单 2 项；HTTP/localhost 克隆选区上传各 1 项；缓存与启动规则 2 项，共 20 项通过。首次扩大运行时另有 3 项旧即时上传测试失败；将克隆 app.js 临时恢复 HEAD 后 network 用例同样失败，原因是现流程在后台准备任务时上传，而旧用例要求选图后立刻上传，不属于本次新增回归。原始输出保存 `outputs/frp-20261101/baseline-upload-test.txt`。
+- 公网实测：Edge 非安全 HTTP，`navigator.locks` 不存在；简洁/首尾帧、沿用原配置、2 秒 / 4 步 / 608×352，上传前次小船首帧与完整 H3 描述；仅一次 POST `/api/generate-upload` 返回 200，服务端记录首帧文件，任务最终 done 且 error=null。输出 `/outputs/本地H3-333-LWai-20261101-103322.mp4`，同一公网地址 Range 206，浏览器解码宽高和时长正确；另重新打开公网页面，实际点击该任务卡片并在原生预览区播放成功。未调用付费云端、未重启服务。证据 `outputs/frp-20261101/result.json`、`accepted.json`、`public-assets.json`、`ui-result.json`、`completed-ui.png`。
 
 - 用户地址 `http://115.231.35.105:7866/` 通过反代访问当前 `G:/app/minimax` 服务。修复现有HTTP使用，不修改反代或要求更新浏览器。
 - HTTPS/localhost继续使用原生Web Locks；无该接口时在现有IndexedDB tasks store中保存所有者租约，无数据库升级，不丢失File/Blob快照。

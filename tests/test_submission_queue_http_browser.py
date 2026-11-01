@@ -1,5 +1,6 @@
 """真实非安全HTTP的队列互斥、刷新恢复和租约接管；不调用生成后端。"""
 import threading
+from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -10,9 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT/'desktop-workbench/src'), **kwargs)
-
     def log_message(self, *_args):
         pass
 
@@ -25,9 +23,11 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(b'<!doctype html><body>HTTP queue test</body>')
 
 
-@pytest.fixture
-def http_queue():
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+@pytest.fixture(params=['desktop-workbench/src', 'web'], ids=['desktop-source', 'served-web'])
+def http_queue(request):
+    # 同时检查实际发布的 Web 副本；仅测桌面源码会漏掉反代仍提供旧模块的回归。
+    handler = partial(Handler, directory=str(ROOT/request.param))
+    server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:

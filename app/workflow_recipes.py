@@ -10,13 +10,13 @@ from .external_models import alias_path
 RECIPES = {
     'krea': {'family': 'Krea2', 'template': 'krea', 'model': '761', 'clip': '755', 'vae': '757', 'prompt': '627',
              'seed': '649', 'latent': '698', 'sampler': '599', 'output': '732',
-             'upscale': ('644', 'extra-0-4x-clearrealityv1'), 'min_references': 0, 'max_references': 0},
+             'upscale': ('644', 'extra-0-4x-clearrealityv1'), 'min_references': 0, 'max_references': 3},
     'zit-i2i': {'family': 'ZImage', 'template': 'zit-i2i', 'model': '46', 'clip': '39', 'vae': '40', 'prompt': '500',
                 'seed': '454', 'image': '492', 'resize': '491', 'sampler': '483', 'output': '471',
-                'upscale': ('171', 'upscale-ultrasharp'), 'min_references': 1, 'max_references': 1},
+                'upscale': ('171', 'upscale-ultrasharp'), 'min_references': 0, 'max_references': 1},
     'zib-zit': {'family': 'ZImage', 'template': 'zib-zit', 'model': '673', 'base': '668', 'clip': '634', 'vae': '641', 'prompt': '627',
                 'seed': '649', 'latent': '698', 'sampler': '599', 'output': '732',
-                'upscale': ('644', 'upscale-nomos'), 'min_references': 0, 'max_references': 0},
+                'upscale': ('644', 'upscale-nomos'), 'min_references': 0, 'max_references': 1},
 }
 
 
@@ -24,6 +24,63 @@ def specification(name):
     if name not in RECIPES:
         raise ValueError('不支持的多阶段工作流')
     return RECIPES[name]
+
+
+def apply_krea_references(graph, spec, settings, prompt, width, height, references, root):
+    """给 Krea 多阶段图接入官方风格参考条件，未传图时保持原有文生图节点。"""
+    if not references:
+        return
+    if len(references) > spec['max_references']:
+        raise ValueError('Krea2 支持最多 3 张风格参考图')
+    style = settings.get('components', {}).get('style')
+    if not style or not Path(style).is_file():
+        raise ValueError('Krea2 参考图需要 krea2_style_reference LoRA，请在模型管理中补齐后重试')
+
+    encode_id = 'workbench_reference_encode'
+    conditioning_id = 'workbench_reference_conditioning'
+    style_id = 'workbench_reference_style'
+    sampling_id = 'workbench_reference_sampling'
+    graph[encode_id] = {'class_type': 'TextEncodeQwenImageEditPlus', 'inputs': {
+        'clip': [spec['clip'], 0], 'vae': [spec['vae'], 0], 'prompt': prompt}}
+    for index, name in enumerate(references, 1):
+        image_id = f'workbench_reference_image_{index}'
+        graph[image_id] = {'class_type': 'LoadImage', 'inputs': {'image': name}}
+        graph[encode_id]['inputs'][f'image{index}'] = [image_id, 0]
+    graph[conditioning_id] = {'class_type': 'FluxKontextMultiReferenceLatentMethod', 'inputs': {
+        'conditioning': [encode_id, 0], 'reference_latents_method': 'index_timestep_zero'}}
+    model = graph[spec['sampler']]['inputs']['model']
+    original_nodes = list(graph.values())
+    graph[style_id] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {
+        'model': model, 'lora_name': alias_path('loras', style, root), 'strength_model': 1.0}}
+    graph[sampling_id] = {'class_type': 'ModelSamplingFlux', 'inputs': {
+        'model': [style_id, 0], 'max_shift': 1.15, 'base_shift': 0.5, 'width': width, 'height': height}}
+    for node in original_nodes:
+        inputs = node.get('inputs', {})
+        if inputs.get('model') == model:
+            inputs['model'] = [sampling_id, 0]
+        if inputs.get('positive') == [spec['prompt'], 0]:
+            inputs['positive'] = [conditioning_id, 0]
+    graph['763']['inputs']['conditioning'] = [conditioning_id, 0]
+
+
+def apply_zib_zit_reference(graph, spec, width, height, steps, references):
+    """ZIB+ZIT 以 VAE 编码的首参考作为初始 latent，保留双阶段细化链。"""
+    if not references:
+        return
+    if len(references) > spec['max_references']:
+        raise ValueError('ZIB + ZIT 支持最多 1 张参考图')
+    load_id = 'workbench_reference_image'
+    scale_id = 'workbench_reference_resize'
+    latent_id = 'workbench_reference_latent'
+    graph[load_id] = {'class_type': 'LoadImage', 'inputs': {'image': references[0]}}
+    graph[scale_id] = {'class_type': 'ImageScale', 'inputs': {
+        'image': [load_id, 0], 'upscale_method': 'lanczos', 'width': width, 'height': height, 'crop': 'center'}}
+    graph[latent_id] = {'class_type': 'VAEEncode', 'inputs': {
+        'pixels': [scale_id, 0], 'vae': [spec['vae'], 0]}}
+    sampler = graph[spec['sampler']]['inputs']
+    sampler['latent_image'] = [latent_id, 0]
+    # 从部分噪声开始保留参考图主体，后续 ZIT 阶段继续按原图细化。
+    sampler['start_at_step'] = max(1, round(steps * 0.3))
 
 
 def build(root, settings, prompt, width, height, steps, seed, references):
@@ -60,7 +117,7 @@ def build(root, settings, prompt, width, height, steps, seed, references):
         latent.update(width=width, height=height)
         if settings['recipe'] == 'krea':
             graph.pop('850', None)  # 尺寸来自任务画幅，替换原固定分辨率选择器。
-    if 'image' in spec:
+    if settings['recipe'] == 'zit-i2i' and references:
         directory = settings.get('recipe_resources', {}).get('florence-promptgen')
         if not directory or not Path(directory).is_dir():
             raise ValueError('缺少已登记的 Florence 自动描述模型目录')
@@ -71,6 +128,18 @@ def build(root, settings, prompt, width, height, steps, seed, references):
         for key, start, end in [('483', 5 / 9, 7 / 9), ('484', 4 / 9, None)]:
             graph[key]['inputs'].update(steps=steps, cfg=settings.get('workflow_cfg', 1), start_at_step=max(0, round(steps * start)),
                                         end_at_step=round(steps * end) if end is not None else 999)
+    elif settings['recipe'] == 'zit-i2i':
+        # 同一 ZIT 工作流在没有素材时改用空 latent 和用户提示词，不加载 Florence 图像描述支线。
+        graph[spec['prompt']]['inputs']['value'] = prompt
+        graph['45']['inputs']['text'] = prompt
+        for key in ('498', '503', '505', '499', '492', '495'):
+            graph.pop(key, None)
+        graph['workbench_text_latent'] = {'class_type': 'EmptySD3LatentImage', 'inputs': {
+            'width': width, 'height': height, 'batch_size': 1}}
+        graph['483']['inputs'].update(steps=steps, cfg=settings.get('workflow_cfg', 1), start_at_step=0,
+                                      end_at_step=round(steps * 7 / 9), latent_image=['workbench_text_latent', 0])
+        graph['484']['inputs'].update(steps=steps, cfg=settings.get('workflow_cfg', 1),
+                                      start_at_step=round(steps * 4 / 9), end_at_step=steps)
     elif settings['recipe'] == 'krea':
         sampler['end_at_step'] = steps
         graph['842']['inputs'].update(steps=max(1, round(steps / 2)), cfg=settings.get('workflow_cfg', 1))
@@ -80,6 +149,10 @@ def build(root, settings, prompt, width, height, steps, seed, references):
                                        start_at_step=max(0, round(steps * 5 / 17)))
         graph['695']['inputs']['seed'] = seed + 2
         graph['635']['inputs']['value'] = prompt
+    if settings['recipe'] == 'krea':
+        apply_krea_references(graph, spec, settings, prompt, width, height, references, root)
+    elif settings['recipe'] == 'zib-zit':
+        apply_zib_zit_reference(graph, spec, width, height, steps, references)
     for node in graph.values():
         if node['class_type'] == 'UltimateSDUpscale':
             node['inputs']['seed'] = seed + 2

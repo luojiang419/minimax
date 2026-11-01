@@ -116,8 +116,14 @@ class Center:
     def workflows(self, data=None, resources=None):
         data = data or self.load()
         resources = resources or self.resources(data)
-        workflows = self.catalog()['presets'] + data['workflows']
+        workflows = [copy.deepcopy(w) for w in self.catalog()['presets'] + data['workflows']]
         for w in workflows:
+            if w.get('recipe'):
+                from .workflow_recipes import specification
+                spec = specification(w['recipe'])
+                # 旧版保存的工作流沿用配方的最新双分支能力，无需重新创建。
+                w['min_references'] = spec['min_references']
+                w['max_references'] = spec['max_references']
             if w.get('recipe') and 'workflow-runtime' in resources:
                 w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
             ids = references(w)
@@ -312,6 +318,14 @@ class Center:
             if role == 'model' and w.get('route') == 'REF2VA':
                 role = 'ref_model'
             settings['components'][role] = item['path']
+        if w.get('recipe') == 'krea' and not settings['components'].get('style'):
+            # 旧 Krea 多阶段组合没有保存该可选组件；有参考图时自动复用已登记的官方 LoRA。
+            style = resources.get('krea-style')
+            if mode == 'references' and (not style or not style.get('ready')):
+                raise ValueError('Krea2 参考图需要 Krea2 Style Reference，请先在模型中心补齐该资源')
+            if style and style.get('ready'):
+                self.check_component(style, w['family'], 'style', w.get('route'))
+                settings['components']['style'] = style['path']
         for lora in w.get('loras', []):
             if lora.get('enabled', True):
                 item = resources[lora['id']]

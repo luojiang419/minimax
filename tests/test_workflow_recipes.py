@@ -17,10 +17,12 @@ def settings(tmp_path, recipe):
     for role in ('model', 'base_model', 'clip', 'vae'):
         path = tmp_path / (role + '.safetensors'); path.write_bytes(b'fixture')
         components[role] = str(path)
+    style = tmp_path / 'krea2_style_reference.safetensors'; style.write_bytes(b'fixture')
+    components['style'] = str(style)
     resources = {}
     for id in ('extra-0-4x-clearrealityv1', 'upscale-ultrasharp', 'upscale-nomos'):
         path = tmp_path / (id + '.pth'); path.write_bytes(b'fixture'); resources[id] = str(path)
-    directory = tmp_path / 'any-disk/any-name'; directory.mkdir(parents=True)
+    directory = tmp_path / 'any-disk/any-name'; directory.mkdir(parents=True, exist_ok=True)
     resources['florence-promptgen'] = str(directory)
     return {'recipe': recipe, 'components': components, 'recipe_resources': resources, 'loras': [], 'workflow_cfg': 1}
 
@@ -141,3 +143,37 @@ def test_extension_client_never_adopts_an_unowned_backend(tmp_path, monkeypatch)
         client.ensure_running()
     (tmp_path/'custom_nodes/ComfyUI-Florence2/__init__.py').unlink()
     assert not available(tmp_path)
+
+
+def test_recipes_automatically_switch_between_text_and_reference_graphs(tmp_path, monkeypatch):
+    import app.workflow_recipes as module
+    monkeypatch.setattr(module, 'alias_path', lambda category, path, root: path)
+
+    krea_text = build(ROOT, settings(tmp_path, 'krea'), 'text only', 512, 640, 8, 42, [])
+    krea_reference = build(ROOT, settings(tmp_path, 'krea'), 'keep the outfit', 512, 640, 8, 42, ['ref.png'])
+    assert 'workbench_reference_encode' not in krea_text
+    assert krea_reference['workbench_reference_encode']['inputs']['image1'] == ['workbench_reference_image_1', 0]
+    assert krea_reference['599']['inputs']['model'] == ['workbench_reference_sampling', 0]
+
+    zit_text = build(ROOT, settings(tmp_path, 'zit-i2i'), 'text only', 512, 640, 9, 42, [])
+    zit_reference = build(ROOT, settings(tmp_path, 'zit-i2i'), 'keep the outfit', 512, 640, 9, 42, ['ref.png'])
+    assert zit_text['483']['inputs']['latent_image'] == ['workbench_text_latent', 0]
+    assert '495' not in zit_text and zit_text['45']['inputs']['text'] == 'text only'
+    assert zit_reference['492']['inputs']['image'] == 'ref.png'
+
+    zib_text = build(ROOT, settings(tmp_path, 'zib-zit'), 'text only', 512, 640, 17, 42, [])
+    zib_reference = build(ROOT, settings(tmp_path, 'zib-zit'), 'keep the outfit', 512, 640, 17, 42, ['ref.png'])
+    assert zib_text['599']['inputs']['latent_image'] == ['698', 0]
+    assert zib_reference['599']['inputs']['latent_image'] == ['workbench_reference_latent', 0]
+    assert zib_reference['599']['inputs']['start_at_step'] == 5
+
+
+def test_basic_zimage_automatically_uses_reference_latent_when_supplied():
+    from app.zimage_workflow import comfy_prompt
+
+    text = comfy_prompt('text only', 512, 640, 8, 42, [])
+    reference = comfy_prompt('keep the scene', 512, 640, 8, 42, ['ref.png'])
+    assert text['6']['inputs']['latent_image'] == ['5', 0]
+    assert reference['6']['inputs']['latent_image'] == ['22', 0]
+    assert reference['20']['inputs']['image'] == 'ref.png'
+    assert reference['6']['inputs']['denoise'] == .72

@@ -3,6 +3,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 env=json.loads((r/'deployment/node-env.json').read_text())
 os.environ.update(env)
+os.environ['MINIMAX_PROJECT_ROOT']=str(r)
 from gpu_runtime import ensure_runtime,gpu_info,comfy_args
 role='api' if sys.argv[1]=='api' else 'comfy'
 runtime_env=dict(os.environ)

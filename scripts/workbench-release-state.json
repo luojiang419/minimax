@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "version": "0.4.165",
+  "release_branch": "release/workbench-0.4.165-complete",
+  "source_commit": "5a131f5a57e14700c40b93917306084c0439905a",
+  "verified_at": "2026-11-01T23:41:26.350536+08:00",
+  "platform": "windows",
+  "modelscope_repo": "jiangjiang419/minimaxh3",
+  "asset": {
+    "name": "MiniMax-H3-Workbench-Setup-0.4.165.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.165/MiniMax-H3-Workbench-Setup-0.4.165.exe",
+    "size": 10428954,
+    "sha256": "41602063ec52442ee3527f4e5115ccef49203c949502d5d9dd59e80f51119521"
+  },
+  "feature_groups": [
+    "image-editable-steps",
+    "video-editable-steps",
+    "workflow-stage-controls",
+    "author-workflow-resources",
+    "persistent-batch-versions",
+    "native-original-image-save",
+    "versioned-browser-modules",
+    "service-runtime-separation",
+    "assistant-failure-feedback",
+    "gpu-upscale-residency"
+  ],
+  "validation": {
+    "source_tests_passed": 523,
+    "rust_tests_passed": 91,
+    "rust_tests_ignored": 6,
+    "installed_tests_passed": 34,
+    "payload_sources_verified": 452,
+    "anonymous_full_download_verified": true,
+    "latest_verified": true
+  },
+  "task_document": "开发任务/271-全功能累计修复整合魔塔发布.md",
+  "receipt": "release/workbench-upgrade-0.4.165/h3-build-receipt.json",
+  "evidence_directory": "outputs/release-0.4.165"
+}

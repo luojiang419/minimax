@@ -34,3 +34,6 @@ desktop-workbench/src/image-studio/task-time.js text eol=lf
 scripts/h3-linux-dependencies.json text eol=lf
 deploy/compute-node/runtime/linux_updater.py text eol=lf
 deploy/compute-node/runtime/install_linux_updater.py text eol=lf
+
+web/submission-queue.js text eol=lf
+web/clone-center/app.js text eol=lf

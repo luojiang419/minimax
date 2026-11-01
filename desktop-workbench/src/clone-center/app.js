@@ -2008,7 +2008,8 @@ async function prepareMaterialSnapshot(data,context){
   applyApiEndpoint({...service,apiBase:data.apiBase});
   if(data.sourceFile){
     if(data.native)request.source_id=(await saveNativeMaterial(data.sourceFile,'video')).id;
-    else if(data.browserClip){
+    // 公网 HTTP 不开放 WebCodecs；保留选区，由后端裁切原视频。
+    else if(data.browserClip&&globalThis.VideoEncoder&&globalThis.AudioEncoder){
       await context.stage('cropping','正在浏览器裁切选定片段');
       const clipped=await clipVideo(data.sourceFile,request.start,request.end,{
         check:context.check,progress:percent=>{

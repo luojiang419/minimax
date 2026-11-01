@@ -44,3 +44,16 @@ def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_pa
         assert '当前版本 0.4.999' in document
         assert '桌面端 0.4.999 · Windows x64' in document
     assert sync(tmp_path, check=True) == []
+
+
+def test_served_http_queues_match_canonical_source_and_manifest():
+    """实际服务目录也必须保留 HTTP 修复，不能仅在桌面源码通过行为回归。"""
+    canonical = (ROOT/'desktop-workbench/src/submission-queue.js').read_text(encoding='utf-8')
+    manifest = json.loads((ROOT/'web/studio/manifest.json').read_text(encoding='utf-8'))
+    for relative in ('submission-queue.js', 'studio/submission-queue.js',
+                     'clone-center/submission-queue.js', 'image-studio/submission-queue.js'):
+        path = ROOT/'web'/relative
+        assert path.read_text(encoding='utf-8') == canonical, relative
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == manifest[relative], relative
+
+

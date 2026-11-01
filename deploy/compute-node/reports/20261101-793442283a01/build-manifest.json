@@ -2,15 +2,15 @@
   "schema": 1,
   "platform": "linux_x86_64",
   "channel": "linux",
-  "version": "0.1.11",
+  "version": "0.1.13",
   "updater_protocol": 1,
   "edition": "full",
   "python": "3.12",
-  "notes": "修复云端升级后旧脚本缓存导致references.js缺少enhanceReferenceInput导出；保留草稿与登录状态",
+  "notes": "云节点按独立策略隐藏Moody及不可用工作流，基础Qwen/H3保持可用，本地完整工作流不受影响",
   "asset": {
-    "name": "minimax-server-linux-0.1.11.zip",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.11/minimax-server-linux-0.1.11.zip",
-    "size": 3414576,
-    "sha256": "45fa0f7c81dbce86874fbe7b0a2147623e4ddbf0551c5056bc929a4fb066a2e6"
+    "name": "minimax-server-linux-0.1.13.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.13/minimax-server-linux-0.1.13.zip",
+    "size": 3417991,
+    "sha256": "156090afdcbabbe38d28ab4bdf2494268f0c27e5f432006636ee15daa3654d2a"
   }
 }

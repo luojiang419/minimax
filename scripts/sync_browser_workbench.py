@@ -21,7 +21,7 @@ FILES = (
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css',
-    'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
+    'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'batch-draft-store.js', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
     'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
 )
@@ -68,7 +68,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         if path.is_file():
             for directory in (web,web/'studio'):
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
-    for name in ('batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js'):
+    for name in ('batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js'):
         data[web/name]=(source/name).read_bytes()
     # 所有创作页以桌面源码为准，防止构建时旧 Web 副本反向覆盖新功能。
     for folder in ('clone-center', 'image-studio'):

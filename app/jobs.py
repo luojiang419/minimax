@@ -129,6 +129,9 @@ class JobManager:
                 data['reference_model'] = 'ref2va' if workflow['settings'].get('workflow_route') == 'REF2VA' else 'fl2va'
         req = sanitize_request(data)
         if workflow:
+            from .workflow_recipes import normalize_advanced
+            workflow['settings']['advanced'] = normalize_advanced(workflow['settings'].get('advanced', {}),
+                family='H3', default_h3=workflow['id'] == 'h3-default', steps=req.steps)
             workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps
         requested_resolution = req.resolution
         capacity = gpu_memory_total_gb()

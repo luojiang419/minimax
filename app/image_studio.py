@@ -316,7 +316,17 @@ class ImageStudio:
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
         if family == 'zimage':
             optimize = False  # 不套用 Qwen 图片编辑或 Krea 风格提示词规则。
-        steps = workflow['steps'] if workflow else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
+        steps = workflow['steps'] if workflow and request.steps is None else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
+        if workflow:
+            from .workflow_recipes import normalize_advanced
+            try:
+                if external_settings.get('recipe') and steps < 4:
+                    raise ValueError('多阶段工作流的采样步数须不少于 4')
+                external_settings['advanced'] = normalize_advanced(external_settings.get('advanced', {}),
+                    family=workflow['family'], recipe=external_settings.get('recipe'), steps=steps)
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            workflow['steps'] = external_settings['workflow_steps'] = steps
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
         if external_settings.get('recipe'):

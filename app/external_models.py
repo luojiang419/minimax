@@ -440,6 +440,8 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
         for node in graph.values():
             if node.get('class_type') == 'KSampler':
                 node['inputs']['cfg'] = settings['workflow_cfg']
+    from .workflow_recipes import apply_single_sampling
+    apply_single_sampling(graph, family, settings)
     configured = bool(settings.get('path') or settings.get('components'))
     if family == 'h3' and settings.get('path') and not settings.get('components') and not settings.get('default_roles'):
         raise ValueError('H3 未发现模型组件，请重新识别外部模型路径')

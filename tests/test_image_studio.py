@@ -70,6 +70,7 @@ def test_image_file_varies_origin_even_for_gallery_requests(studio, monkeypatch)
 def studio(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "OUTPUT_DIR", tmp_path)
     monkeypatch.setattr(module, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr('app.jobs.ROOT_DIR', tmp_path)
     info = {
         node["class_type"]: {}
         for node in comfy_prompt("probe", 512, 512, 1, 1, []).values()

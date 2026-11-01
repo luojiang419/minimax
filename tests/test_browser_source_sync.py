@@ -9,6 +9,17 @@ from scripts.sync_browser_workbench import sync
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_served_http_queues_match_canonical_source_and_manifest():
+    """实际服务目录也必须保留 HTTP 修复，不能仅在桌面源码通过行为回归。"""
+    canonical = (ROOT/'desktop-workbench/src/submission-queue.js').read_text(encoding='utf-8')
+    manifest = json.loads((ROOT/'web/studio/manifest.json').read_text(encoding='utf-8'))
+    for relative in ('submission-queue.js', 'studio/submission-queue.js',
+                     'clone-center/submission-queue.js', 'image-studio/submission-queue.js'):
+        path = ROOT/'web'/relative
+        assert path.read_text(encoding='utf-8') == canonical, relative
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == manifest[relative], relative
+
+
 def test_old_web_and_embedded_copies_are_repaired_without_changing_source(tmp_path):
     shutil.copytree(ROOT/'desktop-workbench/src', tmp_path/'desktop-workbench/src')
     shutil.copy2(ROOT/'desktop-workbench/package.json', tmp_path/'desktop-workbench/package.json')

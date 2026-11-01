@@ -78,6 +78,13 @@ fn synchronize(root:&Path,base:&str,id:&str)->Result<Value,String>{
     if folder.canonicalize().map_err(|e|e.to_string())?.parent()!=Some(directory.canonicalize().map_err(|e|e.to_string())?.as_path()){return Err("批次目录不能指向外部路径".into());}
     for name in ["图片","视频","文档","提示词"]{fs::create_dir_all(folder.join(name)).map_err(|e|e.to_string())?;}
     save_manifest(&folder,&batch,origin)?;
+    if let Some(files)=batch["archive_files"].as_array(){
+        for file in files{
+            download(&agent,origin,id,&folder,file["path"].as_str().ok_or("批次文件路径缺失")?,file["sha256"].as_str())?;
+        }
+        save_manifest(&folder,&batch,origin)?;
+        return Ok(json!({"path":folder.to_string_lossy(),"batch_id":id}));
+    }
     for asset in batch["assets"].as_array().ok_or("批次素材缺失")?{
         download(&agent,origin,id,&folder,asset["path"].as_str().ok_or("素材路径缺失")?,asset["sha256"].as_str())?;
     }

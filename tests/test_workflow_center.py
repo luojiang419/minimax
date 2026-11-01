@@ -11,7 +11,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from app import workflow_center as module
 from app.external_models import atomic_json, apply_models
 from app.workflow_center import Center, download_worker, read
 
@@ -268,7 +267,7 @@ def test_h3_submission_snapshots_components_loras_and_ignores_global_extra_model
         assert instance.register(path)['ids'] == ['h3-'+role]
     workflow = instance.save_workflow({'name': '视频组合', 'family': 'H3', 'main': 'h3-main', 'encoder': 'h3-encoder',
         'vae': 'h3-vae', 'audio': 'h3-audio', 'loras': [{'id': 'h3-lora', 'strength': .65, 'enabled': True}],
-        'route': 'FL2VA', 'steps': 16, 'cfg': 1})
+        'route': 'FL2VA', 'steps': 16, 'cfg': 1, 'advanced': {'main': {'sampler_name': 'euler', 'scheduler': 'beta'}}})
     monkeypatch.setattr(config, 'COMFY_DIR', instance.model_root.parent)
     monkeypatch.setattr(config, 'OUTPUT_DIR', instance.root/'outputs')
     monkeypatch.setattr(jobs_module, 'ROOT_DIR', instance.root)
@@ -279,9 +278,61 @@ def test_h3_submission_snapshots_components_loras_and_ignores_global_extra_model
     manager._comfy = Mock();manager._comfy.startup_status.return_value = {}
     manager._executor.shutdown();manager._executor = Mock()
     job = manager.create({'prompt': '风吹树林', 'duration': 2, 'steps': 4, 'workflow_id': workflow['id']})
-    assert job.steps == 16 and job.acceleration_mode == 'sage_attention'
+    assert job.steps == 4 and job.acceleration_mode == 'sage_attention'
+    assert job.workflow['steps'] == 4 and job.external_models['workflow_steps'] == 4
+    assert job.external_models['advanced']['main']['scheduler'] == 'beta'
     assert not job.nsfw_enabled and job.workflow['id'] == workflow['id']
     assert job.external_models['loras'] == [{'path': str(paths['lora']), 'strength': .65}]
     assert job.external_models['components']['model'] == str(paths['main'])
+    fallback = manager.create({'prompt': '默认步数', 'duration': 2, 'workflow_id': workflow['id']})
+    assert fallback.steps == 16
     instance.remove('h3-main', confirmed=True)
     assert JobStore(instance.root/'jobs.sqlite3').get(job.id)['external_models'] == job.external_models
+
+
+@pytest.mark.parametrize('builtin', [True, False])
+def test_update_workflow_preserves_identity_default_and_old_task_snapshot(center, builtin):
+    instance = import_all(center)
+    w = center[2] if builtin else instance.save_workflow({**center[2], 'name': '自定义'})
+    instance.command({'action': 'default', 'kind': '图片', 'id': w['id']})
+    before = instance.resolve(None, '图片')
+    advanced = {'main': {'sampler_name': 'euler_ancestral', 'denoise': .8}}
+    saved = instance.command({'action': 'update', 'workflow': {**w, 'steps': 14, 'advanced': advanced}})['workflow']
+    assert saved['id'] == w['id'] and saved['steps'] == 14
+    restarted = Center(instance.root, model_root=instance.model_root)
+    current = restarted.resolve(None, '图片')
+    assert current['steps'] == 14 and current['settings']['advanced'] == advanced
+    assert before['steps'] == 8 and 'advanced' not in before['settings']
+    assert len([item for item in restarted.workflows() if item['id'] == w['id']]) == 1
+    assert instance.catalog()['presets'][0]['steps'] == 8
+    cleared = instance.save_workflow({**saved, 'advanced': {}}, update=True)
+    assert 'advanced' not in cleared
+    assert 'advanced' not in restarted.resolve(None, '图片')['settings']
+
+
+def test_image_explicit_steps_override_workflow_without_changing_saved_defaults(center, monkeypatch):
+    import app.config as config
+    import app.image_studio as image_module
+    instance = import_all(center)
+    w = instance.save_workflow({**center[2], 'name': '参数组合', 'advanced': {'main': {'denoise': .75}}})
+    monkeypatch.setattr(config, 'COMFY_DIR', instance.model_root.parent)
+    monkeypatch.setattr(image_module, 'ROOT_DIR', instance.root)
+    studio = image_module.ImageStudio(Mock(), instance.root/'step-jobs')
+    studio.executor.shutdown()
+    studio.executor = Mock()
+    job = studio.create(image_module.ImageRequest(prompt='森林小屋', workflow_id=w['id'], steps=14))
+    assert job['steps'] == job['workflow']['steps'] == job['workflow_settings']['workflow_steps'] == 14
+    assert job['workflow_settings']['advanced']['main']['denoise'] == .75
+    assert instance.resolve(w['id'], '图片')['steps'] == 8
+
+
+def test_h3_advanced_settings_reach_sampler_and_scheduler(tmp_path):
+    from app.h3_workflow import build_prompt, sanitize_request
+    request = sanitize_request({'prompt': 'A cat walks', 'duration': 2, 'steps': 24})
+    graph = build_prompt(request, acceleration_mode='standard', nsfw_enabled=False)
+    settings = {'components': {}, 'advanced': {'main': {'sampler_name': 'euler', 'scheduler': 'beta', 'denoise': .8}}}
+    result = apply_models(graph, 'h3', tmp_path, settings=settings)
+    assert result['17']['inputs']['sampler_name'] == 'euler'
+    assert result['9']['inputs']['scheduler'] == 'beta'
+    assert result['9']['inputs']['denoise'] == .8
+    assert result['9']['inputs']['steps'] == 24

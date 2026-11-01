@@ -1,0 +1,1 @@
+{"reference_mode": "prompt_video", "depth_mode": "professional", "depth_model": "small", "resolution": "0.98MP 16:9 - 1344x768 (H3 原生上限)", "upscale": false, "steps": 20, "seed": "", "pipeline_version": 2}

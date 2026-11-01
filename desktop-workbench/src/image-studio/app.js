@@ -22,7 +22,7 @@ const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
 const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
-let imageWorkflowDefault='',imageWorkflows=[];
+let imageWorkflowDefault='',imageWorkflows=[],lastImageWorkflowKey='';
 const selectedWorkflowId=()=>$('imageWorkflow').value||imageWorkflowDefault||'__legacy__';
 async function refreshWorkflows(){
   try{const data=await api('/api/image-studio/workflows');imageWorkflowDefault=data.defaults['图片'];imageWorkflows=data.workflows.filter(w=>w.type==='图片');const value=$('imageWorkflow').value;
@@ -31,8 +31,8 @@ async function refreshWorkflows(){
     $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();
   }catch{}
 }
-function applyImageWorkflow(){const defaultQwen=!$('imageWorkflow').value&&!imageWorkflowDefault;const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());$('imageModel').disabled=Boolean(w)||defaultQwen;if(defaultQwen)$('imageModel').value='qwen-image-2.1';$('steps').disabled=Boolean(w);$('steps').title=w?'使用工作流中的采样步数，可在工作流编辑中修改并保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');$('steps').value=w.steps;}renderReferences();}
-$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow();checkBackend();});
+function applyImageWorkflow(reset=false){const defaultQwen=!$('imageWorkflow').value&&!imageWorkflowDefault;const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=Boolean(w)||defaultQwen;if(defaultQwen)$('imageModel').value='qwen-image-2.1';$('steps').disabled=false;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;renderReferences();}
+$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);checkBackend();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);setTimeout(refreshWorkflows,1000);
 let noticeTimer;

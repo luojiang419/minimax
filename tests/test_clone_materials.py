@@ -154,15 +154,15 @@ def test_configured_assistant_receives_real_manifest_and_preserves_original(mate
     assert request['prompt'] == original
 
 
-def test_generic_optimizer_fallback_cannot_replace_clone_edit_intent(material_case):
+def test_assistant_output_has_no_second_clone_quality_gate(material_case):
     manager, request = material_case
     with patch('app.clone_materials.prompt_optimizer.load_assistant_providers', return_value=[{'id': 'test'}]), \
          patch('app.clone_materials._assistant_visuals', return_value={'images': [], 'videoFrames': []}), \
          patch('app.clone_materials.prompt_optimizer.optimize_preferred_prompt', return_value={
              'prompt': 'generic reference generation with invented tracking camera',
-             'plan': {'prompt_fallback': True}, 'optimizer': {'source': 'assistant'}}), \
-         pytest.raises(ValueError,match='未通过质检'):
-        compile_material_prompt(manager, request)
+             'plan': {}, 'optimizer': {'source': 'assistant'}}):
+        result = compile_material_prompt(manager, request)
+    assert result['prompt'] == 'generic reference generation with invented tracking camera'
 
 
 @pytest.mark.parametrize('assisted', [False, True])

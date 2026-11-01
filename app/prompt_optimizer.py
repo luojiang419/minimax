@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import logging
 import math
 import os
 import re
@@ -28,6 +29,7 @@ PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
 H3_PROMPT_MAX_CHARS = 7000
 
 Completion = Callable[[str, dict, bool], str]
+logger = logging.getLogger(__name__)
 
 
 class AssistantRefusalError(RuntimeError):
@@ -156,7 +158,14 @@ def _provider_completion(provider: dict, api_key: str) -> Completion:
                 value = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             try:
-                detail = json.loads(exc.read().decode("utf-8")).get("error", {}).get("message")
+                error_body = json.loads(exc.read().decode("utf-8"))
+                error = error_body.get("error")
+                detail = error.get("message") if isinstance(error, dict) else error
+                detail = detail or error_body.get("message")
+                if not isinstance(detail, str):
+                    detail = None
+                if detail and api_key:
+                    detail = detail.replace(api_key, "[redacted]")
             except Exception:
                 detail = None
             raise RuntimeError(f"AI 助手接口返回 HTTP {exc.code}{f'：{detail}' if detail else ''}") from exc
@@ -270,7 +279,7 @@ def _normalize_model_prompt(text: str, request: dict) -> str:
     text = _replace_unknown_media_tags(text, request)
     if request["mode"] == "references" and not any(asset["kind"] == "Video" for asset in request["manifest"]):
         text = re.sub(r"\[(?:video editing|video continuation)\b", "[reference generation", text, flags=re.IGNORECASE)
-    return _normalize_h3_sections(text, request["mode"])
+    return prompt_intent.compile_presenter_camera(_normalize_h3_sections(text, request["mode"]), request)
 
 
 def _has_static_request(text: str) -> bool:
@@ -409,8 +418,10 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
             break
         previous = seconds
     issues.extend(prompt_intent.issues(text, request['prompt'], source_edit=bool(_edit_source_tag(request))))
-    if prompt_intent.compact_camera_task(request):
-        issues.extend(prompt_intent.compact_camera_issues(text))
+    if not _edit_source_tag(request):
+        issues.extend(prompt_intent.camera_motion_issues(text, request))
+    if prompt_intent.presenter_camera_request(request):
+        issues.extend(prompt_intent.presenter_camera_issues(text, request))
     return list(dict.fromkeys(issues))
 
 
@@ -667,7 +678,7 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         try:
             plan = _parse_reference_plan(raw, request)
         except ValueError:
-            # 与桌面当前策略一致：引用规划只用元数据兜底，不再额外调用助手返修。
+            # 规划仅作为写作上下文；无法解析时沿用素材绑定，不追加模型返修。
             plan = _fallback_reference_plan(request)
 
     creative = not request["prompt"].strip()
@@ -713,6 +724,10 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         plan['workflow_prompt'] = {key: value for key, value in workflow_resource.items() if key != 'text'}
     if wildcard_plan:
         plan['wildcards'] = wildcard_plan
+    # 用户要求移除输出质检：不检查语义、不返修、不以本地模板替换助手正文。
+    if prompt_intent.presenter_camera_request(request):
+        plan = {**plan, "camera_contract": {"version": prompt_intent.policy()['presenter_contract']['version'],
+                                            "scope": "stationary_full_body_on_camera", "extra_visual_inputs": False}}
     return {"prompt": text, "plan": plan}
 
 
@@ -750,6 +765,11 @@ def optimize_preferred_prompt(request: dict) -> dict:
         if workflow_resource:
             raise ValueError('此工作流使用配套提示词技巧，请先配置并启用 AI 助手')
         return passthrough_prompt(request)
+    provider_id = request.get("providerId")
+    if provider_id and provider_id != "server-managed":
+        providers = [provider for provider in providers if provider["id"] == provider_id]
+        if not providers:
+            raise ValueError("所选 AI 助手配置已删除或停用，请刷新设置后重试")
     prepared = dict(request)
     prepared.setdefault("prompt", "")
     prepared.setdefault("assets", "")
@@ -759,8 +779,11 @@ def optimize_preferred_prompt(request: dict) -> dict:
     _validate_request(prepared)
 
     failures = []
+    attempts = []
     attempted = set()
     for provider in providers:
+        api_key = ""
+        timings = []
         try:
             api_key = _decrypt_assistant_key(provider["encryptedKey"])
             identity = (_normalize_provider_base_url(provider['baseUrl']), provider['apiType'], provider['defaultModel'], api_key)
@@ -768,7 +791,6 @@ def optimize_preferred_prompt(request: dict) -> dict:
                 continue
             attempted.add(identity)
             completion = _provider_completion(provider, api_key)
-            timings = []
 
             def timed_complete(stage, body, multimodal):
                 start = time.monotonic()
@@ -782,11 +804,18 @@ def optimize_preferred_prompt(request: dict) -> dict:
                 "source": "assistant", "id": provider["id"], "name": provider["name"], "model": provider["defaultModel"],
                 "input_mode": 'text_only' if prepared.get('text_only') else 'multimodal',
                 "stages": timings,
+                "failed_attempts": attempts,
             }}
         except Exception as exc:
-            failures.append(f"{provider['name']}：{exc}")
+            error = str(exc).replace(api_key, "[redacted]") if api_key else str(exc)
+            failures.append(f"{provider['name']}：{error}")
+            attempts.append({"id": provider["id"], "model": provider["defaultModel"],
+                             "error": error, "stages": timings})
+            logger.warning("AI assistant failed: provider=%s model=%s stages=%s error=%s",
+                           provider["id"], provider["defaultModel"], timings, error)
     if workflow_resource:
         raise ValueError('工作流配套提示词优化失败，未开始生成：' + '；'.join(failures))
     result = passthrough_prompt(prepared)
     result["optimizer"]["warning"] = "AI 助手暂不可用，已使用原始提示词：" + "；".join(failures)
+    result["optimizer"]["failed_attempts"] = attempts
     return result

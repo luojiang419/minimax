@@ -42,6 +42,13 @@ def _make_tile_grid(length: int, tile: int, overlap: int) -> list:
     return sorted(set(positions))
 
 
+def _tile_groups(positions, batch_size: int):
+    if batch_size < 1:
+        raise ValueError("tile batch size must be positive")
+    for offset in range(0, len(positions), batch_size):
+        yield positions[offset:offset + batch_size]
+
+
 def _pad_to_multiple(x: torch.Tensor, multiple: int = 8):
     _, _, h, w = x.shape
     pad_h = (multiple - h % multiple) % multiple
@@ -74,7 +81,7 @@ def _tile_params(tile_size: int, tile_overlap: int, lh: int, lw: int):
     return lt_size, lt_overlap
 
 
-def tiled_encode_latent(vae, x: torch.Tensor, tile_size: int, tile_overlap: int):
+def tiled_encode_latent(vae, x: torch.Tensor, tile_size: int, tile_overlap: int, batch_size: int = 1):
     """Output latent shape equals the untiled path: ceil(h/8) x ceil(w/8)."""
     pad, orig_h, orig_w = _pad_to_multiple(x, 8)
     lh, lw = pad.shape[2] // 8, pad.shape[3] // 8
@@ -89,10 +96,12 @@ def tiled_encode_latent(vae, x: torch.Tensor, tile_size: int, tile_overlap: int)
     b = pad.shape[0]
     acc = wacc = g = None
     mean = std = None
-    for hi in h_pos:
-        for wi in w_pos:
-            crop = pad[:, :, hi * 8:(hi + lt_size) * 8, wi * 8:(wi + lt_size) * 8]
-            z_tile, mean, std = encode_latent(vae, crop)
+    positions = [(hi, wi) for hi in h_pos for wi in w_pos]
+    for group in _tile_groups(positions, batch_size):
+        crops = torch.cat([pad[:, :, hi * 8:(hi + lt_size) * 8, wi * 8:(wi + lt_size) * 8]
+                           for hi, wi in group], dim=0)
+        encoded, mean, std = encode_latent(vae, crops)
+        for (hi, wi), z_tile in zip(group, encoded.split(b)):
             if acc is None:
                 lc = z_tile.shape[1]
                 g = _gaussian_weights(lt_size, lt_size, lc, x.device)
@@ -106,7 +115,8 @@ def tiled_encode_latent(vae, x: torch.Tensor, tile_size: int, tile_overlap: int)
     return blended[:, :, :out_lh, :out_lw], mean, std
 
 
-def tiled_decode_latent(vae, sr_latent: torch.Tensor, latents_mean, latents_std, tile_size: int, tile_overlap: int) -> torch.Tensor:
+def tiled_decode_latent(vae, sr_latent: torch.Tensor, latents_mean, latents_std, tile_size: int, tile_overlap: int,
+                        batch_size: int = 1) -> torch.Tensor:
     """Decodes in pixel space (3ch): each latent tile maps to an exactly-8x pixel tile."""
     b, _, lh, lw = sr_latent.shape
     lt_size, lt_overlap = _tile_params(tile_size, tile_overlap, lh, lw)
@@ -121,25 +131,29 @@ def tiled_decode_latent(vae, sr_latent: torch.Tensor, latents_mean, latents_std,
     g = _gaussian_weights(lt_size * 8, lt_size * 8, 3, sr_latent.device)
     acc = torch.zeros(b, 3, out_h, out_w, device=sr_latent.device, dtype=sr_latent.dtype)
     wacc = torch.zeros_like(acc)
-    for hi in h_pos:
-        for wi in w_pos:
+    positions = [(hi, wi) for hi in h_pos for wi in w_pos]
+    for group in _tile_groups(positions, batch_size):
+        crops = torch.cat([sr_latent[:, :, hi:hi + lt_size, wi:wi + lt_size]
+                           for hi, wi in group], dim=0)
+        decoded = decode_latent(vae, crops, latents_mean, latents_std)
+        for (hi, wi), pix in zip(group, decoded.split(b)):
             he, we = hi + lt_size, wi + lt_size
-            pix = decode_latent(vae, sr_latent[:, :, hi:he, wi:we], latents_mean, latents_std)
             acc[:, :, hi * 8:he * 8, wi * 8:we * 8] += pix * g
             wacc[:, :, hi * 8:he * 8, wi * 8:we * 8] += g
 
     return (acc / wacc).clamp(-1, 1)
 
 
-def encode_dispatch(vae, x: torch.Tensor, vae_tile_size: int, vae_tile_overlap: int):
+def encode_dispatch(vae, x: torch.Tensor, vae_tile_size: int, vae_tile_overlap: int, batch_size: int = 1):
     """encode_latent, tiled when vae_tile_size > 0."""
     if vae_tile_size and vae_tile_size > 0:
-        return tiled_encode_latent(vae, x, vae_tile_size, vae_tile_overlap)
+        return tiled_encode_latent(vae, x, vae_tile_size, vae_tile_overlap, batch_size)
     return encode_latent(vae, x)
 
 
-def decode_dispatch(vae, sr_latent: torch.Tensor, latents_mean, latents_std, vae_tile_size: int, vae_tile_overlap: int) -> torch.Tensor:
+def decode_dispatch(vae, sr_latent: torch.Tensor, latents_mean, latents_std, vae_tile_size: int, vae_tile_overlap: int,
+                    batch_size: int = 1) -> torch.Tensor:
     """decode_latent, tiled when vae_tile_size > 0."""
     if vae_tile_size and vae_tile_size > 0:
-        return tiled_decode_latent(vae, sr_latent, latents_mean, latents_std, vae_tile_size, vae_tile_overlap)
+        return tiled_decode_latent(vae, sr_latent, latents_mean, latents_std, vae_tile_size, vae_tile_overlap, batch_size)
     return decode_latent(vae, sr_latent, latents_mean, latents_std)

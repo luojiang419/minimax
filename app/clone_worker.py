@@ -675,6 +675,47 @@ def analyze(task):
     }
 
 
+def realesrgan_frame(model, rgb, device, profile):
+    """固定128/16分块及裁边；同形状分组，显存充足时只传回最终8位帧。"""
+    import torch
+
+    h, w = rgb.shape[:2]
+    groups = {}
+    for y in range(0, h, 128):
+        for x in range(0, w, 128):
+            x0, y0 = max(0, x - 16), max(0, y - 16)
+            x1, y1 = min(w, x + 144), min(h, y + 144)
+            groups.setdefault((y1-y0, x1-x0), []).append((x, y, x0, y0, x1, y1))
+    result = torch.empty((h*2, w*2, 3), dtype=torch.uint8,
+                         device=device if profile['gpu_pipeline'] else 'cpu')
+    for positions in groups.values():
+        offset = 0
+        while offset < len(positions):
+            group = positions[offset:offset+profile['tile_batch_size']]
+            tensor = up = None
+            try:
+                tensor = torch.stack([
+                    torch.from_numpy(rgb[y0:y1, x0:x1].copy()).permute(2, 0, 1)
+                    for _, _, x0, y0, x1, y1 in group
+                ]).to(device=device, dtype=torch.float16 if device == 'cuda' else torch.float32) / 255
+                with torch.inference_mode():
+                    up = model(tensor).float().clamp(0, 1).mul(255).round().to(torch.uint8)
+            except torch.cuda.OutOfMemoryError:
+                if profile['tile_batch_size'] <= 1:
+                    raise
+                tensor = up = None
+                profile['tile_batch_size'] = max(1, profile['tile_batch_size']//2)
+                profile['memory_fallbacks'] += 1
+                torch.cuda.empty_cache()
+                continue
+            for index, (x, y, x0, y0, _, _) in enumerate(group):
+                ex, ey = min(w, x+128), min(h, y+128)
+                pixels = up[index, :, (y-y0)*2:(ey-y0)*2, (x-x0)*2:(ex-x0)*2].permute(1, 2, 0)
+                result[y*2:ey*2, x*2:ex*2] = pixels if profile['gpu_pipeline'] else pixels.cpu()
+            offset += len(group)
+    return result.cpu().numpy()
+
+
 def upscale(task):
     # Topaz 使用自己的运行时，必须在导入 CUDA/PyTorch 之前分流。
     sys.path.insert(0, str(ROOT))
@@ -694,9 +735,7 @@ def upscale(task):
         return run_vosr_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)
 
     import cv2
-    import numpy as np
     import torch
-    from spandrel import ModelLoader
 
     allow_cpu = os.environ.get("MINIMAX_ALLOW_CPU_INFERENCE") == "1"
     if not torch.cuda.is_available() and not allow_cpu:
@@ -716,6 +755,8 @@ def upscale(task):
                 ) from error
             raise RuntimeError(f"超分 CUDA 运算预检失败：{error}") from error
         torch.cuda.reset_peak_memory_stats()
+    from spandrel import ModelLoader
+
     model = (
         ModelLoader()
         .load_from_file(str(ROOT / "models/clone/upscale/RealESRGAN_x2plus.pth"))
@@ -724,6 +765,9 @@ def upscale(task):
     )
     if device == "cuda":
         model.half()
+    free = torch.cuda.mem_get_info()[0] if device == 'cuda' else 0
+    batch = 16 if free >= 8*1024**3 else 8 if free >= 4*1024**3 else 1
+    profile = {'tile_batch_size': batch, 'gpu_pipeline': batch > 1, 'memory_fallbacks': 0}
     cap = cv2.VideoCapture(task["source"])
     fps = cap.get(cv2.CAP_PROP_FPS)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -760,58 +804,18 @@ def upscale(task):
         creationflags=FLAGS,
     )
     count = 0
-    tile = 128
-    pad = 16
     try:
         while True:
             ok, img = cap.read()
             if not ok:
                 break
             rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-            result = np.zeros((h * 2, w * 2, 3), dtype=np.uint8)
-            for y in range(0, h, tile):
-                for x in range(0, w, tile):
-                    x0 = max(0, x - pad)
-                    y0 = max(0, y - pad)
-                    x1 = min(w, x + tile + pad)
-                    y1 = min(h, y + tile + pad)
-                    tensor = (
-                        torch.from_numpy(rgb[y0:y1, x0:x1].copy())
-                        .permute(2, 0, 1)
-                        .unsqueeze(0)
-                        .to(
-                            device=device,
-                            dtype=torch.float16 if device == "cuda" else torch.float32,
-                        )
-                        / 255
-                    )
-                    with torch.inference_mode():
-                        up = (
-                            model(tensor)[0]
-                            .float()
-                            .clamp(0, 1)
-                            .permute(1, 2, 0)
-                            .cpu()
-                            .numpy()
-                        )
-                    ex = min(w, x + tile)
-                    ey = min(h, y + tile)
-                    result[y * 2 : ey * 2, x * 2 : ex * 2] = (
-                        (
-                            up[
-                                (y - y0) * 2 : (ey - y0) * 2,
-                                (x - x0) * 2 : (ex - x0) * 2,
-                            ]
-                            * 255
-                        )
-                        .round()
-                        .astype(np.uint8)
-                    )
+            result = realesrgan_frame(model, rgb, device, profile)
             encoder.stdin.write(result.tobytes())
             count += 1
             emit(
                 min(98, round(count / max(1, total) * 98)),
-                f"超分 {count}/{total} 帧 · Real-ESRGAN 2× · 128px分块",
+                f"超分 {count}/{total} 帧 · Real-ESRGAN 2× · 128px分块 · 批量{profile['tile_batch_size']}",
                 frame=count,
                 total_frames=total,
             )
@@ -853,6 +857,7 @@ def upscale(task):
             "width": w * 2,
             "height": h * 2,
             "device": device,
+            "runtime_profile": profile,
             "torch_version": torch.__version__,
             "cuda_version": torch.version.cuda or "",
             "gpu_name": torch.cuda.get_device_name(0) if device == "cuda" else "",

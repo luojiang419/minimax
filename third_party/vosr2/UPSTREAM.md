@@ -7,3 +7,4 @@
 - DINOv2 使用经固定 SHA-256 校验的官方 `.pth`，只以 `weights_only=True, mmap=True` 读取，不额外转换为重复权重。
 - 模型在 `scripts/vosr2-models.json` 中独立列出，不随轻量升级包分发。torch、numpy、OpenCV、einops、safetensors 复用现有魔塔辅助依赖快照；不安装官方 requirements.txt 中的训练组件。
 - VOSR 2.0 是单步图像生成式超分。工作台视频适配逐帧固定 seed、分块处理，没有多帧时序建模。
+- 高显存适配：按空闲显存启用子模型GPU驻留、GPU颜色对齐与量化，保留DINO/DiT及VAE的批处理接口。自动模式使用实机验证过的单块顺序；大批量在当前样本上未提升稳态速度，并增加局部像素差异。保留512px分块、64px重叠、原始噪声及融合顺序；小显存仍逐块/卸载，OOM可缩批并退回组件卸载。未新增依赖或改变模型权重。

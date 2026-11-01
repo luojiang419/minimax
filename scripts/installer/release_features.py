@@ -9,6 +9,16 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'image-cancel-and-delete': {
+        'app/image_studio.py': ('def cancel(self, job_id):', 'def stop_prompt(', 'def delete_job(', 'self._executions', "@router.post('/api/image-studio/jobs/{job_id}/cancel')"),
+        'app/process_lock.py': ('self.check()',),
+        'app/gpu_scheduler.py': ('timeout=6 * 3600, check=',),
+        'app/workflow_runtime.py': ('return super().cancel_prompt(prompt_id)',),
+        'desktop-workbench/src/image-studio/app.js': ("$('deleteSelected').onclick", 'async function taskAction(', '/cancel`,', '确认取消这个图片生成任务', 'refreshRevision++'),
+        'web/image-studio/app.js': ("$('deleteSelected').onclick", 'async function taskAction(', '/cancel`,', '确认取消这个图片生成任务', 'refreshRevision++'),
+        'desktop-workbench/src/image-studio/index.html': ('id="deleteSelected"', 'id="cancelGeneration"'),
+        'web/image-studio/index.html': ('id="deleteSelected"', 'id="cancelGeneration"'),
+    },
     'image-editable-steps': {
         'app/image_studio.py': ('workflow and request.steps is None', "workflow['steps'] = external_settings['workflow_steps'] = steps"),
         'desktop-workbench/src/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),

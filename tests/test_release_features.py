@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
     ('app/image_studio.py', 'workflow and request.steps is None', 'workflow'),
     ('web/studio/workflow-center.js', '    lastKey=key;', '    steps.disabled=Boolean(w);lastKey=key;'),
     ('app/jobs.py', 'normalize_advanced(', 'removed_advanced('),
+    ('app/image_studio.py', 'def stop_prompt(', 'def removed_stop_prompt('),
+    ('web/image-studio/app.js', "$('deleteSelected').onclick", "$('removedDelete').onclick"),
+    ('app/workflow_runtime.py', 'return super().cancel_prompt(prompt_id)', "self._post_json('/interrupt', b'{}')"),
 ])
 def test_reintroduced_old_implementation_blocks_release(tmp_path, name, old, new):
     for relative in set(FEATURE_FILES) | {'web/studio/workflow-center.js'}:

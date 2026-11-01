@@ -1,15 +1,54 @@
 """多阶段图的输入绑定、Base/Turbo 独立性及运行环境失效保护。"""
 import copy
-import json
 from pathlib import Path
 
 import pytest
 
 from app.external_models import atomic_json
-from app.workflow_recipes import build
+from app.workflow_recipes import build, normalize_advanced
 from app.workflow_center import Center
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize('recipe,secondary,main_steps', [('krea', '842', 8), ('zit-i2i', '484', 9), ('zib-zit', '638', 17)])
+def test_advanced_stages_reach_their_own_nodes_without_mutating_settings(tmp_path, monkeypatch, recipe, secondary, main_steps):
+    monkeypatch.setattr('app.workflow_recipes.alias_path', lambda category, path, root: path)
+    value = settings(tmp_path, recipe)
+    value['advanced'] = {'main': {'sampler_name': 'euler', 'cfg': 2.5},
+                         'secondary': {'steps': 20, 'cfg': 1.5},
+                         'upscale': {'steps': 7, 'denoise': .35}}
+    before = copy.deepcopy(value)
+    graph = build(ROOT, value, 'portrait', 512, 640, main_steps, 42, ['reference.png'])
+    main = '483' if recipe == 'zit-i2i' else '599'
+    assert graph[main]['inputs']['steps'] == main_steps
+    assert graph[main]['inputs']['sampler_name'] == 'euler' and graph[main]['inputs']['cfg'] == 2.5
+    assert graph[secondary]['inputs']['steps'] == 20 and graph[secondary]['inputs']['cfg'] == 1.5
+    if recipe == 'zib-zit':
+        assert graph[secondary]['inputs']['start_at_step'] == 9
+    upscale = next(n['inputs'] for n in graph.values() if n['class_type'] == 'UltimateSDUpscale')
+    assert upscale['steps'] == 7 and upscale['denoise'] == .35
+    assert value == before
+
+
+@pytest.mark.parametrize('advanced', [
+    {'secondary': {'steps': 10}}, {'main': {'steps': 10}}, {'main': {'denoise': float('nan')}},
+    {'main': {'cfg': True}}, {'main': {'sampler_name': 'invented'}}, {'main': {'cfg': 2}},
+])
+def test_h3_advanced_rejects_nonexistent_stages_and_invalid_parameters(advanced):
+    with pytest.raises(ValueError):
+        normalize_advanced(advanced, family='H3')
+
+
+def test_default_h3_excluded_and_recipe_step_ranges_validated():
+    with pytest.raises(ValueError, match='默认 H3'):
+        normalize_advanced({'main': {'scheduler': 'beta'}}, family='H3', default_h3=True)
+    with pytest.raises(ValueError, match='起止步数'):
+        normalize_advanced({'main': {'end_at_step': 9}}, family='ZImage', recipe='zit-i2i', steps=8)
+    with pytest.raises(ValueError):
+        normalize_advanced({'secondary': {'steps': 1.5}}, family='Krea2', recipe='krea', steps=8)
+    with pytest.raises(ValueError, match='起止步数'):
+        normalize_advanced({'main': {'start_at_step': 8}}, family='ZImage', recipe='zit-i2i', steps=9)
 
 
 def settings(tmp_path, recipe):

@@ -55,6 +55,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/LICENSE", "third_party/qwen-image21/NOTICE",
     "scripts/qwen21-dependencies.json",
     "app/image_prompt_optimizer.py",
+    "app/image_studio.py",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
@@ -140,7 +141,34 @@ def _has_call(path: Path, function: str, call: str) -> bool:
                for node in ast.walk(fn))
 
 
+def validate_image_reference_routing(root: Path) -> None:
+    """发布源必须保留已验收的自动文图路由，禁止旧基线覆盖参考图能力。"""
+    recipes = root / 'app/workflow_recipes.py'
+    tree = ast.parse(recipes.read_text(encoding='utf-8-sig'))
+    definitions = next((ast.literal_eval(node.value) for node in tree.body
+                        if isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name) and target.id == 'RECIPES' for target in node.targets)), {})
+    for name, maximum in (('krea', 3), ('zit-i2i', 1), ('zib-zit', 1)):
+        spec = definitions.get(name, {})
+        if spec.get('min_references') != 0 or spec.get('max_references', 0) < maximum:
+            raise ValueError(f'图片参考图回归：{name} 必须保留文本/参考图自动路由与 {maximum} 张参考能力')
+    for path, function, call in (
+        (recipes, 'build', 'apply_krea_references'),
+        (recipes, 'build', 'apply_zib_zit_reference'),
+        (root / 'app/workflow_center.py', 'workflows', 'specification'),
+    ):
+        if not _has_call(path, function, call):
+            raise ValueError(f'图片参考图回归：{path.name} 遗漏 {call}，禁止发布旧实现')
+    studio = ast.parse((root / 'app/image_studio.py').read_text(encoding='utf-8-sig'))
+    if not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+               and node.func.attr == 'resolve' and any(keyword.arg == 'mode' for keyword in node.keywords)
+               for fn in ast.walk(studio) if isinstance(fn, ast.FunctionDef) and fn.name == 'create'
+               for node in ast.walk(fn)):
+        raise ValueError('图片参考图回归：提交前必须按参考图模式解析工作流组件')
+
+
 def validate_source(root: Path, stage: Path | None = None) -> dict:
+    validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
     if 'fasth3-vsa' not in manifest.get('features', []):

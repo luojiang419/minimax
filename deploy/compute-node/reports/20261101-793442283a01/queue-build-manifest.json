@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "platform": "linux_x86_64",
+  "channel": "linux",
+  "version": "0.1.12",
+  "updater_protocol": 1,
+  "edition": "full",
+  "python": "3.12",
+  "notes": "修复空闲标签页长期占用后台提交队列；允许多页编辑浏览，任务准备和提交阶段保持互斥并自动交接",
+  "asset": {
+    "name": "minimax-server-linux-0.1.12.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.12/minimax-server-linux-0.1.12.zip",
+    "size": 3417465,
+    "sha256": "2c29cd6f1823a92ab0026fd23029a81c4bcd7a5e99bb61fdaac29472f3764f56"
+  }
+}

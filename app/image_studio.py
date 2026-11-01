@@ -11,6 +11,7 @@ import logging
 import os
 import secrets
 import sqlite3
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -50,6 +51,10 @@ from .qwen_workflow import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class ImageJobCanceled(Exception):
+    """执行器已观察到用户的取消请求。"""
 
 
 def model_family(model):
@@ -102,6 +107,11 @@ class ImageStudio:
         )
         self.directory.mkdir(parents=True, exist_ok=True)
         self.db_path = self.directory / "jobs.sqlite3"
+        # 浅复制的独立工作流会话共享这些控制对象。
+        self._control = threading.RLock()
+        self._canceled = set()
+        self._futures = {}
+        self._executions = {}
         self.executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="image-studio"
         )
@@ -133,12 +143,75 @@ class ImageStudio:
 
     def save(self, table, item):
         assert table in {"jobs", "images"}
-        with closing(self.db()) as db:
+        with self._control, closing(self.db()) as db:
+            self.check_canceled(item if table == 'jobs' else {'id': item.get('job_id')})
+            if table == 'jobs':
+                # 生成线程可能还持有删除前的图片快照，不允许重新放回任务详情。
+                ids = {row[0] for row in db.execute('SELECT id FROM images')}
+                item['images'] = [image for image in item.get('images', []) if image['id'] in ids]
             db.execute(
                 f"INSERT OR REPLACE INTO {table}(id,data) VALUES(?,?)",
                 (item["id"], json.dumps(item, ensure_ascii=False)),
             )
             db.commit()
+
+    def check_canceled(self, job):
+        if job['id'] in self._canceled:
+            raise ImageJobCanceled()
+
+    def cancel(self, job_id):
+        retry = None
+        with self._control:
+            job = self.get('jobs', job_id)
+            if job['status'] not in {'queued', 'running'}:
+                return job
+            self._canceled.add(job_id)
+            job.update(cancel_requested=True, message='正在停止图片生成，请稍候')
+            future = self._futures.get(job_id)
+            if (future and future.cancel()) or (not future and job_id not in self._executions):
+                job.update(status='canceled', phase='canceled', message='图片生成已取消', finished_at=time.time())
+                self._futures.pop(job_id, None)
+            elif not future:
+                retry = self._executions[job_id]
+            # 控制状态绕过执行器 save，避免被自身取消检查拦截。
+            self._save_control(job)
+        if retry:
+            try:
+                self.stop_prompt(*retry)
+            except Exception as exc:
+                raise HTTPException(503, f'停止未确认：{exc}') from exc
+            with self._control:
+                job = self.get('jobs', job_id)
+                job.update(status='canceled', phase='canceled', message='图片生成已取消', error=None, finished_at=time.time())
+                self._save_control(job)
+                self._executions.pop(job_id, None)
+        return job
+
+    @staticmethod
+    def stop_prompt(client, prompt_id):
+        client.cancel_prompt(prompt_id)
+        deadline = time.monotonic() + 20
+        while True:
+            queue = client._get_json('/queue', timeout=5)
+            if not any(row[1] == prompt_id for key in ('queue_running', 'queue_pending') for row in queue.get(key, [])):
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError('后端尚未停止该图片任务')
+            time.sleep(0.1)
+
+    def _save_control(self, job):
+        with closing(self.db()) as db:
+            db.execute('UPDATE jobs SET data=? WHERE id=?', (json.dumps(job, ensure_ascii=False), job['id']))
+            db.commit()
+
+    def delete_job(self, job_id):
+        with self._control:
+            job = self.get('jobs', job_id)
+            if job['status'] in {'queued', 'running'}:
+                raise HTTPException(409, '请先取消生成，确认停止后再删除任务')
+            # 只移除任务记录；已经生成的作品和继续编辑所需参考信息保留。
+            job['abnormal_cleared'] = True
+            self._save_control(job)
 
     def get(self, table, item_id):
         assert table in {"jobs", "images"}
@@ -220,6 +293,10 @@ class ImageStudio:
         ]
 
     def delete_image(self, image_id):
+        with self._control:
+            self._delete_image(image_id)
+
+    def _delete_image(self, image_id):
         image = self.get("images", image_id)
         # 同样允许清理文件已丢失的历史记录。
         if len(image_id) != 32 or any(char not in "0123456789abcdef" for char in image_id):
@@ -416,12 +493,14 @@ class ImageStudio:
             "key_id": principal.id if principal and principal.role == 'api' else None,
             "key_name": principal.name if principal and principal.role == 'api' else None,
         }
-        self.save("jobs", job)
-        self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
+        with self._control:
+            self.save("jobs", job)
+            self._futures[job_id] = self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
         return job
 
     def run(self, job, references, external_settings=None):
         try:
+            self.check_canceled(job)
             if external_settings and external_settings.get('moss') and not getattr(self, '_recipe_session', False):
                 from .moss_runtime import MossClient
                 session = copy.copy(self); session.comfy = MossClient(ROOT_DIR)
@@ -474,7 +553,8 @@ class ImageStudio:
                 job.update(phase="queued", message="等待视频任务完成后继续图片生成")
                 self.save("jobs", job)
 
-            with self.gpu_slot(waiting_for_video):
+            with self.gpu_slot(waiting_for_video, lambda: self.check_canceled(job)):
+                self.check_canceled(job)
                 if not getattr(self, '_recipe_session', False):
                     release_video_models(OUTPUT_DIR, self.comfy)
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
@@ -528,12 +608,14 @@ class ImageStudio:
                     job["seed"] if job["seed"] is not None else secrets.randbelow(2**53)
                 )
                 for index in range(job["total"]):
+                    self.check_canceled(job)
                     image_started_at = time.time()
                     graph = image_graph(
                         family, prompt, sample_w, sample_h, job["steps"], seed + index, names,
                         native_references=not bool(mask), settings=external_settings
                     )
                     raw = self.execute(graph, job)
+                    self.check_canceled(job)
                     if mask:
                         raw = apply_mask(references[0], raw, mask, width, height)
                     image_id = uuid.uuid4().hex
@@ -550,7 +632,6 @@ class ImageStudio:
                         raw = make_transparent(buffer.getvalue())
                         with Image.open(io.BytesIO(raw)) as transparent_image:
                             image = transparent_image.copy()
-                    image.save(self.directory / f"{image_id}.png")
                     item = {
                         "id": image_id,
                         "job_id": job["id"],
@@ -581,10 +662,13 @@ class ImageStudio:
                         "key_id": job.get('key_id'),
                         "key_name": job.get('key_name'),
                     }
-                    self.save("images", item)
-                    job["images"].append(item)
-                    job["completed"] += 1
-                    self.save("jobs", job)
+                    with self._control:
+                        self.check_canceled(job)
+                        image.save(self.directory / f"{image_id}.png")
+                        self.save("images", item)
+                        job["images"].append(item)
+                        job["completed"] += 1
+                        self.save("jobs", job)
                 job.update(
                     status="completed",
                     phase="completed",
@@ -592,6 +676,11 @@ class ImageStudio:
                     finished_at=time.time(),
                 )
                 self.save("jobs", job)
+        except ImageJobCanceled:
+            with self._control:
+                saved = self.get('jobs', job['id'])
+                saved.update(status='canceled', phase='canceled', message='图片生成已取消', finished_at=time.time())
+                self._save_control(saved)
         except Exception as exc:
             logger.exception("图片创作任务失败: %s", job["id"])
             job.update(
@@ -601,11 +690,25 @@ class ImageStudio:
                 message="图片生成失败",
                 finished_at=time.time(),
             )
-            self.save("jobs", job)
+            with self._control:
+                if job['id'] in self._canceled:
+                    # 后端停止失败必须如实报告，不能伪装成已取消。
+                    saved = self.get('jobs', job['id'])
+                    if job['id'] in self._executions:
+                        saved.update(phase='cancel_failed', message='图片任务停止未确认，请重试取消', status='running', error=str(exc))
+                    else:
+                        saved.update(status='canceled', phase='canceled', message='图片生成已取消', error=None, finished_at=time.time())
+                    self._save_control(saved)
+                else:
+                    self.save("jobs", job)
+        finally:
+            with self._control:
+                if not getattr(self, '_recipe_session', False):
+                    self._futures.pop(job['id'], None)
 
     @contextmanager
-    def gpu_slot(self, waiting):
-        with image_gpu_slot(OUTPUT_DIR, waiting):
+    def gpu_slot(self, waiting, check=lambda: None):
+        with image_gpu_slot(OUTPUT_DIR, waiting, check=check):
             if getattr(self, '_recipe_session', False):
                 from .gpu_scheduler import release_local_models_for_auxiliary
                 release_local_models_for_auxiliary(OUTPUT_DIR, self._primary_comfy)
@@ -645,7 +748,9 @@ class ImageStudio:
         client_id = uuid.uuid4().hex
         ws = None
         prompt_id = None
+        keep_execution = False
         try:
+            self.check_canceled(job)
             try:
                 ws = connect(
                     self.comfy.base_url.replace("http", "ws", 1)
@@ -657,6 +762,7 @@ class ImageStudio:
                 )
             except (OSError, WebSocketException, TimeoutError):
                 logger.info("图片事件连接不可用，仅报告队列确认的生成状态")
+            self.check_canceled(job)
             result = self.comfy._post_json(
                 "/prompt",
                 json.dumps({"prompt": graph, "client_id": client_id}).encode(),
@@ -664,6 +770,8 @@ class ImageStudio:
             prompt_id = result.get("prompt_id")
             if not prompt_id:
                 raise RuntimeError("ComfyUI 未返回图片任务 ID：" + str(result)[:600])
+            with self._control:
+                self._executions[job['id']] = (self.comfy, prompt_id)
             job.update(
                 prompt_id=prompt_id,
                 phase="running",
@@ -674,6 +782,7 @@ class ImageStudio:
             self.save("jobs", job)
             deadline, next_poll, missing_since = time.monotonic() + 2400, 0, None
             while time.monotonic() < deadline:
+                self.check_canceled(job)
                 if ws:
                     try:
                         raw = ws.recv(timeout=0.3)
@@ -758,15 +867,27 @@ class ImageStudio:
                 if missing_since and time.monotonic() - missing_since > 30:
                     raise RuntimeError("图片任务已从 ComfyUI 队列消失，请重新提交")
             raise TimeoutError("图片生成超过 40 分钟，已请求停止该任务")
-        except Exception:
+        except Exception as exc:
+            canceled = isinstance(exc, ImageJobCanceled) or job['id'] in self._canceled
             if prompt_id:
                 # 仅取消本任务，不打断其他软件或 H3 的任务。
                 try:
-                    self.comfy.cancel_prompt(prompt_id)
+                    if canceled:
+                        self.stop_prompt(self.comfy, prompt_id)
+                    else:
+                        self.comfy.cancel_prompt(prompt_id)
                 except Exception:
                     logger.exception("无法取消图片任务 %s", prompt_id)
+                    if canceled:
+                        keep_execution = True
+                        raise
+            if canceled:
+                raise ImageJobCanceled() from exc
             raise
         finally:
+            if not keep_execution:
+                with self._control:
+                    self._executions.pop(job['id'], None)
             if ws:
                 ws.close()
 
@@ -847,6 +968,17 @@ def install_routes(app, jobs):
         item = studio.get("images", image_id)
         assert_visible(item, principal)
         return item
+
+    @router.post('/api/image-studio/jobs/{job_id}/cancel')
+    def cancel_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        assert_visible(studio.get('jobs', job_id), principal)
+        return studio.cancel(job_id)
+
+    @router.delete('/api/image-studio/jobs/{job_id}')
+    def delete_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        assert_visible(studio.get('jobs', job_id), principal)
+        studio.delete_job(job_id)
+        return {'deleted': True}
 
     @router.get("/api/image-studio/images/{image_id}/file")
     def file(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):

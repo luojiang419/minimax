@@ -6,9 +6,10 @@ from pathlib import Path
 
 
 class InterProcessLock:
-    def __init__(self, path: Path, timeout_seconds: float) -> None:
+    def __init__(self, path: Path, timeout_seconds: float, check=lambda: None) -> None:
         self.path = path
         self.timeout_seconds = timeout_seconds
+        self.check = check
         self._file = None
 
     def __enter__(self) -> InterProcessLock:
@@ -19,6 +20,11 @@ class InterProcessLock:
 
         deadline = time.monotonic() + self.timeout_seconds
         while True:
+            try:
+                self.check()
+            except BaseException:
+                lock_file.close()
+                raise
             try:
                 _lock_file(lock_file)
                 self._file = lock_file

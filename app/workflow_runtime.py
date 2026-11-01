@@ -161,11 +161,7 @@ class RecipeClient(ComfyClient):
             raise ComfyError('扩展环境缺少模型路径桥，请重新启动扩展后端')
 
     def cancel_prompt(self, prompt_id):
-        queue = self._get_json('/queue')
-        if any(row[1] == prompt_id for row in queue.get('queue_running', [])):
-            self._post_json('/interrupt', b'{}')
-        else:
-            self._post_json('/queue', json.dumps({'delete': [prompt_id]}).encode())
+        return super().cancel_prompt(prompt_id)
 
 
 def serve(root):

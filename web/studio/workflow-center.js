@@ -58,7 +58,12 @@ export function bindWorkflowCenter(root,invoke){
     const base=select('基础工作流',available.map(w=>[w.id,w.name]),draft.id);base.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.id===base.value));renderComposer();};
     const name=input('新工作流名称',draft.name);name.placeholder='新工作流名称';name.oninput=()=>draft.name=name.value;
     const family=select('工作流架构',allowedFamilies().map(f=>[f,f]),draft.family);family.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.family===family.value&&w.supported));renderComposer();};
-    bar.append(label('基础工作流',base),label('架构',family),name,btn('保存为新工作流',()=>run(async()=>{
+    const save=btn('保存修改',()=>run(async()=>{
+      if(!paneValid(pane))return;
+      const result=await mutate({action:'update',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流修改已保存，后续生成使用新设置';renderComposer();
+    }));save.disabled=!state.workflows.some(w=>w.id===draft.id);
+    bar.append(label('基础工作流',base),label('架构',family),name,save,btn('保存为新工作流',()=>run(async()=>{
+      if(!paneValid(pane))return;
       const result=await mutate({action:'save',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流已保存，可在默认下拉和对应创作页选择';renderComposer();
     })));
     const grid=el('div',null,'wc-composer');pane.append(grid);const component=el('section',null,'wc-components');grid.append(component);
@@ -76,9 +81,32 @@ export function bindWorkflowCenter(root,invoke){
     }
     const add=btn('＋ 添加 LoRA / 拖入文件',()=>{draft.loras.push({id:'',strength:1,enabled:true});renderComposer();});drop(add,'lora');loras.append(add);
     if(draft.family==='H3'){const route=select('H3 路线',[['FL2VA','FL2VA 首尾帧 / 视频参考'],['REF2VA','REF2VA 参考素材']],draft.route||'FL2VA');route.onchange=()=>draft.route=route.value;loras.append(label('生成路线',route));}
-    const steps=input('工作流采样步数',draft.steps,'number');steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'首阶段采样步数':'采样步数',steps));
+    const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'主采样步数':'采样步数',steps));
     const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=draft.family==='H3';cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
-    const check=el('p',null,'wc-note');if(draft.recipe)pane.append(el('p','此预设保留多阶段采样和放大；步数控制首阶段，后续按预设比例执行。','wc-note'));const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
+    renderAdvanced(pane);
+    const check=el('p',null,'wc-note');if(draft.recipe)pane.append(el('p','二次采样留空时按主步数比例执行，分块放大留空时使用模板值；高级设置可分别覆盖。','wc-note'));const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
+  }
+  function paneValid(pane){for(const n of pane.querySelectorAll('input'))if(!n.reportValidity())return false;return true;}
+  function renderAdvanced(pane){
+    if(draft.id==='h3-default')return;
+    const details=el('details',null,'wc-advanced');details.open=Boolean(draft.advanced&&Object.keys(draft.advanced).length);
+    details.append(el('summary','高级采样设置'));
+    details.append(el('p',draft.recipe?'各阶段独立调整，留空或选择“自动”沿用原工作流。主采样总步数在上方设置。':'此工作流只有主采样阶段。留空或选择“自动”沿用原工作流。','wc-note'));
+    const grid=el('div',null,'wc-composer');details.append(grid);
+    const put=(stage,key,value)=>{draft.advanced||={};draft.advanced[stage]||={};if(value==='')delete draft.advanced[stage][key];else draft.advanced[stage][key]=value;if(!Object.keys(draft.advanced[stage]).length)delete draft.advanced[stage];};
+    for(const [stage,title] of [['main','主采样'],...(draft.recipe?[['secondary','二次采样'],['upscale','分块放大']]:[])]){
+      const section=el('section',null,'wc-components');section.append(el('strong',title));grid.append(section);
+      const current=()=>draft.advanced?.[stage]||{};
+      const number=(key,text,min,max,step=1)=>{const n=input(`${title}${text}`,current()[key]??'','number');n.min=min;n.max=max;n.step=step;n.placeholder='自动';n.oninput=()=>put(stage,key,n.value===''?'':Number(n.value));section.append(label(text,n));};
+      if(stage!=='main')number('steps','步数',1,80);
+      if(draft.family!=='H3')number('cfg','CFG',0,30,.1);
+      if(!draft.recipe||stage==='upscale'||stage==='secondary'&&draft.recipe==='krea')number('denoise','降噪强度',0,1,.01);
+      if(draft.recipe&&(stage==='main'||stage==='secondary'&&draft.recipe!=='krea')){number('start_at_step','起始步数',0,79);number('end_at_step','结束步数',1,80);}
+      for(const [key,text,values] of [['sampler_name','采样器',draft.family==='H3'?['res_multistep','euler']:['euler','euler_ancestral','dpmpp_2m','dpmpp_2m_sde','res_multistep']],['scheduler','调度器',['simple','beta','sgm_uniform','normal','karras','exponential']]]){
+        const s=select(`${title}${text}`,[['','自动'],...values.map(v=>[v,v])],current()[key]||'');s.onchange=()=>put(stage,key,s.value);section.append(label(text,s));
+      }
+    }
+    details.append(btn('恢复高级参数为自动',()=>{delete draft.advanced;renderComposer();}));pane.append(details);
   }
   async function importModel(path,key,index){
     const result=await command({action:'import',path,family:draft.family,role:fields.find(([k])=>k===key)?.[0]==='main'&&draft.route==='REF2VA'?'ref_model':({main:'model',base:'base_model',encoder:'clip',audio:'audio_vae'}[key]||key)});
@@ -137,12 +165,13 @@ export function bindWorkflowCenter(root,invoke){
   return {load:key=>run(()=>load(key)),get state(){return state;}};
 }
 
-export function bindVideoWorkflowSelector(root,getBase){
+export function bindVideoWorkflowSelector(root,getBase,isCloud=()=>false){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
-  let defaults='',workflows=[];
-  function apply(){const w=workflows.find(w=>w.id===(s.value||defaults));const steps=root.querySelector('.steps-input');if(steps){steps.disabled=Boolean(w);if(w)steps.value=w.steps;steps.title=w?'使用工作流中的采样步数，可在工作流编辑中修改并保存':'';}}
+  let defaults='',workflows=[],lastKey='';
+  const selected=()=>workflows.find(w=>w.id===(s.value||defaults));
+  function apply(reset=false){const w=selected();const key=w?`${w.id}:${w.steps}`:'';const steps=root.querySelector('.steps-input');if(steps&&w){steps.disabled=isCloud();if(reset||key!==lastKey)steps.value=w.steps;steps.title='本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存';}else if(steps){steps.title='';}lastKey=key;return Boolean(w);}
   async function refresh(){try{const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');const value=s.value;const def=workflows.find(w=>w.id===defaults);s.replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('沿用原有视频生成配置','__legacy__'));for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;s.add(o);}s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';apply();}catch{}}
-  s.addEventListener('change',apply);
+  s.addEventListener('change',()=>{root.dispatchEvent(new Event('video-workflow-selected'));apply(true);});
   window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);setTimeout(refresh,1000);
-  return {id:()=>s.value||defaults||'__legacy__'};
+  return {id:()=>s.value||defaults||'__legacy__',apply,selected};
 }

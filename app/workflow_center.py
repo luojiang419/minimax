@@ -134,8 +134,16 @@ class Center:
     def workflows(self, data=None, resources=None):
         data = data or self.load()
         resources = resources or self.resources(data)
-        workflows = [w for w in self.catalog()['presets'] + data['workflows'] if self.allowed(w)]
+        workflows = [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})}
+                     for w in self.catalog()['presets']] + [copy.deepcopy(w) for w in data['workflows']]
+        workflows = [w for w in workflows if self.allowed(w)]
         for w in workflows:
+            if w.get('recipe'):
+                from .workflow_recipes import specification
+                spec = specification(w['recipe'])
+                # 旧版保存的工作流沿用配方的最新双分支能力，无需重新创建。
+                w['min_references'] = spec['min_references']
+                w['max_references'] = spec['max_references']
             if w.get('recipe') and 'workflow-runtime' in resources:
                 w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
             ids = references(w)
@@ -238,7 +246,7 @@ class Center:
         self.change(save)
         return {'ids': [r['id'] for r in imported], 'warnings': warnings}
 
-    def save_workflow(self, value):
+    def save_workflow(self, value, *, update=False):
         if not isinstance(value, dict) or value.get('family') not in FAMILIES:
             raise ValueError('请选择支持的生成模型架构')
         name = str(value.get('name', '')).strip()
@@ -247,6 +255,11 @@ class Center:
         if not 1 <= len(name) <= 80:
             raise ValueError('工作流名称须为 1～80 字')
         family = value['family']
+        existing = next((w for w in self.workflows() if w['id'] == value.get('id')), None) if update else None
+        if update and existing is None:
+            raise ValueError('工作流不存在，请刷新后重试')
+        if existing and existing.get('supported') is False:
+            raise ValueError('此后处理工作流尚未接入编辑器')
         w = {key: copy.deepcopy(value[key]) for key in [*FIELDS, 'loras', 'route'] if key in value}
         if value.get('recipe'):
             from .workflow_recipes import specification
@@ -266,6 +279,11 @@ class Center:
             raise ValueError('多阶段工作流的采样步数须不少于 4')
         if family == 'H3' and w['cfg'] != 1:
             raise ValueError('H3 基础引导器的 CFG 固定为 1')
+        from .workflow_recipes import normalize_advanced
+        advanced = normalize_advanced(value.get('advanced', {}), family=family, recipe=w.get('recipe'),
+                                      default_h3=bool(existing and existing['id'] == 'h3-default'), steps=w['steps'])
+        if advanced:
+            w['advanced'] = advanced
         if value.get('supported') is False:
             w['description'] = '基础生成组件组合；不包含原预设中的多阶段修复、放大或补帧节点'
         resources = self.resources()
@@ -286,7 +304,16 @@ class Center:
                 self.check_component(resources.get(w[key]), family, role, w.get('route'))
         for lora in w.get('loras', []):
             self.check_component(resources.get(lora['id']), family, 'lora', w.get('route'))
-        self.change(lambda data: data['workflows'].append(w))
+        if existing:
+            w.update(id=existing['id'], builtin=existing.get('builtin', False))
+            def save(data):
+                if w['builtin']:
+                    data.setdefault('workflow_overrides', {})[w['id']] = w
+                else:
+                    data['workflows'] = [w if item['id'] == w['id'] else item for item in data['workflows']]
+            self.change(save)
+        else:
+            self.change(lambda data: data['workflows'].append(w))
         return w
 
     def check_component(self, item, family, role, route=None):
@@ -329,6 +356,8 @@ class Center:
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
                     'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}
+        if w.get('advanced'):
+            settings['advanced'] = copy.deepcopy(w['advanced'])
         if w.get('recipe'):
             settings.update(recipe=w['recipe'], recipe_resources={key: resources[key]['path'] for key in w.get('dependencies', [])})
         for key, role in FIELDS.items():
@@ -339,6 +368,14 @@ class Center:
             if role == 'model' and w.get('route') == 'REF2VA':
                 role = 'ref_model'
             settings['components'][role] = item['path']
+        if w.get('recipe') == 'krea' and not settings['components'].get('style'):
+            # 旧 Krea 多阶段组合没有保存该可选组件；有参考图时自动复用已登记的官方 LoRA。
+            style = resources.get('krea-style')
+            if mode == 'references' and (not style or not style.get('ready')):
+                raise ValueError('Krea2 参考图需要 Krea2 Style Reference，请先在模型中心补齐该资源')
+            if style and style.get('ready'):
+                self.check_component(style, w['family'], 'style', w.get('route'))
+                settings['components']['style'] = style['path']
         for lora in w.get('loras', []):
             if lora.get('enabled', True):
                 item = resources[lora['id']]
@@ -451,8 +488,8 @@ class Center:
                 from .external_models import resolve_dropped_files
                 found, _ = resolve_dropped_files(files, self.root)
             return {'paths': list(dict.fromkeys(found))}
-        if action == 'save':
-            return {'workflow': self.save_workflow(request['workflow']), 'state': self.state()}
+        if action in {'save', 'update'}:
+            return {'workflow': self.save_workflow(request['workflow'], update=action == 'update'), 'state': self.state()}
         if action == 'default':
             kind, id = request['kind'], request.get('id', '')
             if kind not in {'图片', '视频'}:

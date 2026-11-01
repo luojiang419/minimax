@@ -289,12 +289,21 @@ class ImageStudio:
 
     def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
         from .workflow_center import Center
+        values = request.image or request.extra_body.get("image") or []
+        values = [values] if isinstance(values, str) else values
+        if (
+            not isinstance(values, list)
+            or len(values) > 20
+            or not all(isinstance(item, str) for item in values)
+        ):
+            raise HTTPException(422, "支持最多 20 张 data URL 参考图")
+        references = [decode_reference(value) for value in values]
         try:
             selected_workflow = request.workflow_id or request.extra_body.get('workflow_id')
             # 既有 API 调用显式传 model 时继续遵守它；工作台显式发送 workflow_id。
             if 'model' in request.model_fields_set and 'workflow_id' not in request.model_fields_set and 'workflow_id' not in request.extra_body:
                 selected_workflow = '__legacy__'
-            workflow = Center(ROOT_DIR).resolve(selected_workflow, '图片')
+            workflow = Center(ROOT_DIR).resolve(selected_workflow, '图片', mode='references' if references else 'text')
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error)) from error
         family = workflow['family'] if workflow else model_family(request.model)
@@ -311,23 +320,24 @@ class ImageStudio:
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
         if family == 'zimage':
             optimize = False  # 不套用 Qwen 图片编辑或 Krea 风格提示词规则。
-        steps = workflow['steps'] if workflow else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
+        steps = workflow['steps'] if workflow and request.steps is None else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
+        if workflow:
+            from .workflow_recipes import normalize_advanced
+            try:
+                if external_settings.get('recipe') and steps < 4:
+                    raise ValueError('多阶段工作流的采样步数须不少于 4')
+                external_settings['advanced'] = normalize_advanced(external_settings.get('advanced', {}),
+                    family=workflow['family'], recipe=external_settings.get('recipe'), steps=steps)
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            workflow['steps'] = external_settings['workflow_steps'] = steps
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
-        values = request.image or request.extra_body.get("image") or []
-        values = [values] if isinstance(values, str) else values
-        if (
-            not isinstance(values, list)
-            or len(values) > 20
-            or not all(isinstance(item, str) for item in values)
-        ):
-            raise HTTPException(422, "支持最多 20 张 data URL 参考图")
-        references = [decode_reference(value) for value in values]
         if external_settings.get('recipe'):
             from .workflow_recipes import specification
             spec = specification(external_settings['recipe'])
             if not spec['min_references'] <= len(references) <= spec['max_references']:
-                raise HTTPException(422, '此工作流需要 1 张参考图' if spec['min_references'] else '此多阶段预设仅支持文生图，请移除参考图')
+                raise HTTPException(422, f'此工作流支持 {spec["min_references"]}～{spec["max_references"]} 张参考图')
             if request.mask:
                 raise HTTPException(422, '此多阶段预设不接收蒙版，蒙版编辑请使用 Qwen2.1')
         if family == 'krea2':
@@ -379,6 +389,7 @@ class ImageStudio:
             "images": [],
             "created_at": time.time(),
             "reference_count": len(references),
+            "generation_mode": "参考图生成" if references else "文本生成",
             "references": saved_references,
             "mask": bool(mask),
             "transparent": bool(request.transparent or request.extra_body.get("transparent")),

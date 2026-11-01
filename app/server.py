@@ -121,6 +121,7 @@ app.mount('/vendor/batch-documents',StaticFiles(directory=str(WEB_DIR/'vendor/ba
 app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")
 
 @app.get('/batch-tasks.js')
+@app.get('/batch-draft-store.js')
 @app.get('/batch-execution.js')
 @app.get('/batch-assistant.js')
 @app.get('/batch-documents.js')

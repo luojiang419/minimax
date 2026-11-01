@@ -20,7 +20,7 @@ import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
-import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
+import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
@@ -951,25 +951,38 @@ function displayVideoDuration(value) {
 async function upscaleWork(job) {
   if (runningUpscales.has(job.id) || !job.output) return;
   runningUpscales.add(job.id);
-  saveUpscaleRecord({sourceId:job.id,status:'running',createdAt:Date.now()});
+  const previous = (isNode() || globalThis.MinimaxBrowser) && !job.cloud ? upscaleRecord(job.id) : null;
+  saveUpscaleRecord({...previous,sourceId:job.id,status:'running',createdAt:previous?.createdAt || Date.now()});
   sendCloneState();
   runtime.taskSignature = '';
   loadTasks().catch(() => {});
   try {
-    if (isNode() && !job.cloud) {
+    if ((isNode() || globalThis.MinimaxBrowser) && !job.cloud) {
       const nodeBase = job.sourceBase || API;
       const sourceFilename = decodeURIComponent(String(job.output || '').split('/').pop());
       const request = async (path, options = {}) => {
         const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(cloudErrorText(data, {status:response.status}));
+        if (!response.ok) throw Object.assign(new Error(cloudErrorText(data, {status:response.status})),{status:response.status});
         return data;
       };
-      const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+      let taskId = previous?.status === 'running' && (!previous.nodeBase || previous.nodeBase === nodeBase) ? previous.taskId : null;
+      const start = async () => {
+        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+        taskId = started.task_id;
+        saveUpscaleRecord({sourceId:job.id,status:'running',nodeBase,sourceFilename,taskId,createdAt:previous?.createdAt || Date.now()});
+      };
+      if (!taskId) await start();
       let result;
       do {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        result = await request(`/api/upscale/${encodeURIComponent(started.task_id)}`);
+        try { result = await request(`/api/upscale/${encodeURIComponent(taskId)}`); }
+        catch (error) {
+          if (error.status !== 404) throw error;
+          // API重启丢失内存回执时重新关联；服务端会复用已有成品或去重运行任务。
+          await start();
+          result = {status:'running'};
+        }
+        if (result.status === 'running') await new Promise(resolve => setTimeout(resolve, 3000));
       } while (result.status === 'running');
       if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
       saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,createdAt:Date.now()});
@@ -1009,10 +1022,21 @@ async function upscaleWork(job) {
 
 let auxiliaryInstallPromise = null;
 async function ensureAuxRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
   if (await invoke('aux_runtime_available')) return true;
   if (!window.confirm('此功能需要可选辅助运行时（下载约 4 GB，安装后约 8 GB，不包含本地 H3 权重）。现在从魔塔下载并安装吗？')) return false;
   if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
   qs('.workbench-subtitle').textContent = '正在从魔塔下载并安装辅助运行环境…';
+  await auxiliaryInstallPromise;
+  return true;
+}
+
+async function ensureServiceRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
+  if (await invoke('service_runtime_available')) return true;
+  if (!window.confirm('本地服务尚未安装 Python 运行环境，需要从魔塔下载并安装运行时（约 4 GB，不包含 H3 模型权重）。现在安装吗？')) return false;
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_service_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  qs('.workbench-subtitle').textContent = '正在安装本地服务运行环境…';
   await auxiliaryInstallPromise;
   return true;
 }
@@ -1251,9 +1275,9 @@ async function compileVideoSnapshot(draft) {
   if (draft.assistantEnabled === false) return original('AI 助手已关闭，直接使用原始提示词');
   if (!providers.length) return original('未启用 AI 助手，直接使用原始提示词');
   try {
-    if (draft.cached?.prompt) return {...draft.cached, prompt:validateH3Prompt(draft.cached.prompt, mode, Number(duration), references, frames), optimized:true};
+    if (draft.cached?.prompt) return {...draft.cached, prompt:assistantPromptText(draft.cached.prompt), optimized:true};
     const raw = brief.trim();
-    if (isH3Prompt(raw)) return {prompt:validateH3Prompt(raw, mode, Number(duration), references, frames), plan:{}, optimized:true};
+    if (isH3Prompt(raw)) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
     const manifest = assetManifest(mode, references, frames);
     if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
     const normalized = normalizeUserReferences(raw, manifest);
@@ -1271,13 +1295,15 @@ async function compileVideoSnapshot(draft) {
         const result = provider.serverManaged
           ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
+        if (['passthrough','disabled'].includes(result?.optimizer?.source))
+          throw new Error(result.optimizer.warning || '服务端未完成 AI 助手优化，请检查助手开关和接口配置');
         const prompt = typeof result === 'string' ? result : result.prompt;
-        validateH3Prompt(prompt, mode, Number(duration), references, frames);
+        assistantPromptText(prompt);
         return {prompt, plan:typeof result === 'string' ? {} : result.plan || {}, optimized:true};
       } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
     }
     throw new Error(failures.join('\n'));
-  } catch (error) { return original(`AI 助手暂不可用，已使用原始提示词：${error.message || error}`); }
+  } catch (error) { throw new Error(`AI 助手优化失败，尚未提交视频生成。${error.message || error}`); }
 }
 async function submissionApi(base, path, options = {}) {
   const response = await fetch(`${base}${path}`, options);
@@ -1588,6 +1614,14 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
+  if (isNode() || globalThis.MinimaxBrowser) {
+    for (const job of data.items || []) {
+      const record = upscaleRecord(job.id);
+      if (!job.cloud && job.output && record?.status === 'running' && !runningUpscales.has(job.id)
+          && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)))
+        queueMicrotask(() => upscaleWork(job).catch(notifyError));
+    }
+  }
 }
 
 const taskTimeJobs = new Map();
@@ -2968,7 +3002,7 @@ async function runServiceCommand(command, pendingLabel) {
   if (isNode()) throw new Error('当前使用远端算力节点，请在节点主机管理服务');
   if (runtime.serviceCommandRunning) return;
   if (['start_service','start_aux_service','restart_service'].includes(command)) {
-    try { if (!(await ensureAuxRuntime())) return; }
+    try { if (!(await ensureServiceRuntime())) return; }
     catch (error) { notifyError(error); return; }
   }
   runtime.serviceCommandRunning = true;

@@ -53,7 +53,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.159-batch-generation-20261030";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.159-batch-sync-20261031";
 
 struct ManagedService {
     child: Option<Child>,
@@ -2077,6 +2077,20 @@ async fn aux_runtime_available() -> bool {
     }).await.unwrap_or(false)
 }
 
+// Web API 的启动不依赖本机 CUDA、超分包或模型权重。
+#[tauri::command]
+fn service_runtime_available() -> bool {
+    project_root().ok().is_some_and(|root| {
+        auxiliary_python_candidates(&root).iter().any(|(python, _)| python.is_file())
+    })
+}
+
+#[tauri::command]
+async fn install_service_runtime(app: AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || install_aux_runtime_blocking(app, false))
+        .await.map_err(|e| e.to_string())?
+}
+
 fn install_aux_runtime_blocking(app: AppHandle, require_cuda: bool) -> Result<bool, String> {
     static INSTALL_LOCK: Mutex<()> = Mutex::new(());
     let _install_guard = INSTALL_LOCK.lock().map_err(|_| "辅助运行时安装锁定失败".to_string())?;
@@ -2792,6 +2806,8 @@ fn main() {
             state_store::persist_workbench_state,
             aux_runtime_available,
             install_aux_runtime,
+            service_runtime_available,
+            install_service_runtime,
             upscale_video,
             get_upscale_settings,
             external_models::get_external_models,

@@ -8,6 +8,15 @@ export function isH3Prompt(text) {
   return /^(?:subject_definitions:|integrated_multimodal_description:|For the target video,|How the reference pictures align with the target video)/.test(trimmed);
 }
 
+// 助手正文不做语义、字段、分镜、引用或保留关系质检。
+// 这里只保留提交接口实际要求的文本类型、非空和长度上限。
+export function assistantPromptText(text) {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('AI 助手未返回提示词');
+  const prompt = text.trim();
+  if (Array.from(prompt).length > 7000) throw new Error('提示词超过生成接口的 7000 字符上限');
+  return prompt;
+}
+
 export function validateH3Prompt(text, mode, duration, items, frames) {
   const prompt = String(text).trim();
   if (!prompt) throw new Error('H3 提示词不能为空');

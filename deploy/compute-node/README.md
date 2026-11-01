@@ -18,6 +18,21 @@ Linux 依赖清单的 `portable_nodes` 可引用已有校验包中的平台无�
 
 `start-node.sh` 对应节点 deployment 同名文件。启动 Supervisor 后须等待 6008 网关就绪再返回外层 `improved-autostart.sh`，避免原异步启动方式与 `node server.js` 竞争相同端口。启动后台进程时关闭启动锁 FD，避免锁被 Supervisor 永久继承。系统盘内 `server.js` 已是导入同一 gateway.cjs 的兼容入口；正常启动优先由独立 Supervisor 管理网关。
 
+### AutoDL 默认开机入口
+
+新建或迁移实例时，不能只依赖旧镜像的外部开机命令。平台默认执行 `/etc/autodl.sh`；确认该文件不存在且节点已安装完成后，将本目录 `autodl.sh` 安装到 `/etc/autodl.sh` 并设置权限 `0755`。若已有脚本，先检查并保留其中的其他业务入口，再集成工作台启动调用，禁止直接覆盖。该脚本只转入现有 `deployment/start-node.sh`，继续执行依赖检查并由 Supervisor 托管，不绕过补齐程序。
+
+默认入口和旧兼容入口可以指向同一启动链。验收时执行 `bash -n /etc/autodl.sh`，再运行 `bash /etc/autodl.sh`；重复执行后核对 API、ComfyUI 和网关 PID 保持不变。此检查覆盖入口执行和幂等性，不能代替整机重启测试。
+
+公网地址须从当前实例平台环境读取，可能随新建实例变化；工作台域名对应内部 HTTP 6008，平台在公网 8443 终止 TLS，无需让应用直接监听 8443。可在节点执行：
+
+```bash
+cd /root/minimax-node
+venv/bin/python -c 'from node_monitor.agent import runtime_environment,access_urls; print(access_urls(runtime_environment()))'
+```
+
+若 8443 无法访问，先检查 `/tmp/autodl.sh.log`、私有 Supervisor 状态和回环 6008/7890，再使用当前公网地址验证；不要直接沿用旧实例域名或先改防火墙。
+
 验收必须携带真实浏览器 Origin 请求图片接口；仅用无 Origin 的 HTTP GET 无法覆盖此问题。另用网关回环入口和两个新域名/IPv6 Host 验证同源通过、跨源仍 403、桌面 Tauri 来源可用；图片生成成功后清理验收任务和文件，保持镜像无测试素材。
 
 ## Web 设置

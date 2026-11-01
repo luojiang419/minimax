@@ -61,7 +61,7 @@ def test_assistant_repairs_original_preservation_conflict_and_receives_user_inte
         return bad
 
     result = optimize_prompt(req, complete)
-    assert calls == ['planning', 'generate', 'prompt-repair']
+    assert calls == ['planning', 'generate']
     assert not result['plan'].get('prompt_fallback')
     assert replacement_prompt_issues(bad, replacement_contract({'prompt': BRIEF}))
 
@@ -92,18 +92,16 @@ def case(tmp_path):
 
 
 @pytest.mark.parametrize('bad', [False, True])
-def test_server_submission_and_retry_cannot_skip_preservation_check(case, bad):
+def test_server_submission_and_retry_do_not_quality_check_prompt(case, bad):
     manager, req = case
     req['prompt'] = compile_material_template(req, [])['prompt']
     if bad:
         req['prompt'] = req['prompt'].replace('partially_preserved', 'fully_preserved')
         manager.tasks['c'*32] = {'id':'c'*32,'kind':'generate','status':'done','request':copy.deepcopy(req)}
         with patch.object(manager.executor,'submit') as submit:
-            with pytest.raises(ValueError,match='partially_preserved'):
-                manager.submit('generate',req)
-            with pytest.raises(ValueError,match='partially_preserved'):
-                manager.submit('generate',{'retry_of':'c'*32})
-            submit.assert_not_called()
+            manager.submit('generate',req)
+            manager.submit('generate',{'retry_of':'c'*32})
+            assert submit.call_count == 2
     else:
         manager.validate_generation(req)
 

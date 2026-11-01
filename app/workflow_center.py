@@ -52,12 +52,22 @@ class Center:
                 item['bytes'] = entry.get('size')
                 if entry.get('urls') or entry.get('parts'):
                     item['source'] = '魔搭'
+        from .workflow_dependencies import MANIFEST, resource
+        if (self.root / MANIFEST).is_file():
+            runtime = resource(self.root)
+            data['resources'].append(runtime)
+            for item in data['resources']:
+                if item['id'] != runtime['id'] and item.get('category') == '节点依赖':
+                    item.update({key: value for key, value in runtime.items() if key not in {'id', 'name'}})
         return data
 
     def load(self):
-        return read(self.file, {'schema': 1, 'resources': {}, 'workflows': [],
+        data = read(self.file, {'schema': 1, 'resources': {}, 'workflows': [],
                                 'defaults': {'图片': '', '视频': ''},
-                                'settings': {'directory': '', 'network': 'direct', 'proxy': '', 'auto_scan': True}})
+                                'settings': {'directory': '', 'network': 'auto', 'proxy': '', 'auto_scan': True}})
+        if not data['settings'].get('routing_version') and data['settings'].get('network') == 'direct':
+            data['settings']['network'] = 'auto'
+        return data
 
     def change(self, action):
         with InterProcessLock(self.file.with_suffix('.lock'), 30):
@@ -81,8 +91,13 @@ class Center:
             ready = bool(path and path.is_file() and not item.get('detached'))
             if item.get('kind') == 'directory':
                 ready = bool(path and path.is_dir() and not item.get('detached') and
-                             all((path / name).is_file() for name in item.get('required_files', [])))
-            if ready and item.get('bytes') and item.get('kind') != 'directory':
+                             all((path / name).is_file() for name in item.get('required_files', [])) and
+                             all((path / name).is_file() and (path / name).stat().st_size == spec['size']
+                                 for name, spec in item.get('files', {}).items()))
+            if item.get('kind') == 'workflow-runtime':
+                from .workflow_runtime import available
+                ready = available(self.root)
+            if ready and item.get('bytes') and item.get('kind') not in {'directory', 'workflow-runtime'}:
                 ready = path.stat().st_size == item['bytes']
             item['ready'] = ready
             item['can_relink'] = bool(not ready and path and path.is_file())
@@ -95,7 +110,7 @@ class Center:
             item['state'] = ('已下载（外部引用）' if item.get('external') else '已下载') if ready else {
                 'queued': '排队中', 'downloading': '下载中', 'verifying': '校验中', 'paused': '已暂停',
                 'failed': '下载失败', 'interrupted': '已中断'}.get(task.get('state'), '未引用' if item.get('detached') else '未下载')
-            item['downloadable'] = bool((item.get('urls') or item.get('parts')) and item.get('sha256') and item.get('bytes') and not item.get('blocked'))
+            item['downloadable'] = bool(((item.get('urls') or item.get('parts')) and item.get('sha256') or item.get('files')) and item.get('bytes') and not item.get('blocked'))
         return items
 
     def workflows(self, data=None, resources=None):
@@ -103,12 +118,14 @@ class Center:
         resources = resources or self.resources(data)
         workflows = self.catalog()['presets'] + data['workflows']
         for w in workflows:
+            if w.get('recipe') and 'workflow-runtime' in resources:
+                w['dependencies'] = list(dict.fromkeys([*w.get('dependencies', []), 'workflow-runtime']))
             ids = references(w)
             w['missing'] = [id for id in ids if not resources.get(id, {}).get('ready')]
             w['ready'] = not w['missing'] and w.get('supported', False)
             if w.get('recipe'):
                 from .workflow_runtime import available
-                w['runtime_ready'] = available(self.root)
+                w['runtime_ready'] = resources['workflow-runtime']['ready'] if 'workflow-runtime' in resources else available(self.root)
                 w['ready'] = w['ready'] and w['runtime_ready']
             w['default'] = w['id'] in data['defaults'].values()
         return workflows
@@ -280,7 +297,7 @@ class Center:
         if w['missing']:
             raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
         if w.get('recipe') and not w.get('runtime_ready'):
-            raise ValueError('缺少本机扩展工作流运行环境，请先登记已验证的节点与 Python 补充包')
+            raise ValueError('缺少本机扩展工作流运行环境，请点击补齐资源自动安装节点与 Python 依赖')
         if kind == '视频' and mode and mode != 'references' and w.get('route') == 'REF2VA':
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
@@ -323,10 +340,12 @@ class Center:
             settings = self.load()['settings']
             folder = str(directory or item.get('directory') or settings['directory']).strip()
             target = (Path(folder).expanduser() if folder else self.model_root / item['category_dir']) / item['filename']
+            if item.get('kind') == 'workflow-runtime':
+                target = self.root / 'outputs/runtime/workflow-downloads' / item['version'] / item['filename']
             target = target.resolve()
             if old.get('target') and Path(old['target'] + '.part').exists():
                 target = Path(old['target'])
-            if target.exists():
+            if target.exists() and item.get('kind') not in {'workflow-runtime', 'directory'}:
                 raise ValueError('目标文件已存在，请先识别目录复用，或选择其他位置；不会覆盖现有文件')
             target.parent.mkdir(parents=True, exist_ok=True)
             # 同一目标不允许两个不同资源同时写入。
@@ -350,6 +369,8 @@ class Center:
         item = self.resources().get(id)
         if not item:
             raise ValueError('资源不存在')
+        if item.get('kind') == 'workflow-runtime':
+            raise ValueError('共享扩展环境按版本管理，不通过模型移除操作删除')
         affected = [w['name'] for w in self.workflows() if id in references(w)]
         if not confirmed:
             return {'confirmation': True, 'affected': affected, 'delete_file': bool(item.get('managed')), 'path': item['path']}
@@ -361,6 +382,17 @@ class Center:
             path = Path(item['path']) if item['path'] else None
             if item.get('managed') and path and path.is_file():
                 path.unlink()
+            elif item.get('managed') and path and path.is_dir() and item.get('kind') == 'directory':
+                for name in item.get('files', {}):
+                    installed = path / name
+                    if not installed.resolve().is_relative_to(path.resolve()):
+                        raise ValueError('模型目录包含非法路径')
+                    installed.unlink(missing_ok=True)
+                    installed.with_name(installed.name + '.part').unlink(missing_ok=True)
+                try:
+                    path.rmdir()
+                except OSError:
+                    pass  # 保留该目录中不属于此模型清单的用户文件。
             if task.get('target'):
                 Path(task['target'] + '.part').unlink(missing_ok=True)
             taskfile.unlink(missing_ok=True)
@@ -409,11 +441,11 @@ class Center:
             self.change(delete)
         elif action == 'settings':
             settings = request['settings']
-            if settings.get('network') not in {'direct', 'proxy'}:
+            if settings.get('network') not in {'auto', 'direct', 'proxy'}:
                 raise ValueError('下载路由无效')
             if settings['network'] == 'proxy' and not re.match(r'^https?://[^\s]+$', settings.get('proxy', '')):
                 raise ValueError('请填写 HTTP / HTTPS 代理地址')
-            self.change(lambda data: data['settings'].update({k: settings[k] for k in ('directory', 'network', 'proxy', 'auto_scan') if k in settings}))
+            self.change(lambda data: data['settings'].update({**{k: settings[k] for k in ('directory', 'network', 'proxy', 'auto_scan') if k in settings}, 'routing_version': 1}))
             if settings.get('auto_scan'):
                 self.register(settings.get('directory') or str(self.model_root))
         elif action == 'extensions':
@@ -461,6 +493,104 @@ def references(w):
         [l['id'] for l in w.get('loras', []) if l.get('enabled', True)] + w.get('dependencies', [])))
 
 
+def download_runtime(center, id, task):
+    from .workflow_dependencies import prepare
+    taskfile = center.task(id)
+
+    def canceled():
+        return read(taskfile, {}).get('pause_requested', False)
+
+    def emit(percent, message):
+        with InterProcessLock(taskfile.with_suffix('.lock'), 30):
+            task.update(state='downloading' if '下载' in message else 'verifying',
+                        downloaded=int(task['total'] * percent / 100), message=message, speed=0, updated=time.time(),
+                        pause_requested=read(taskfile, {}).get('pause_requested', False))
+            atomic_json(taskfile, task)
+    try:
+        prepare(center.root, emit, canceled)
+        task.update(state='completed', downloaded=task['total'], error='', updated=time.time())
+    except InterruptedError:
+        task.update(state='paused', updated=time.time())
+    except Exception as error:
+        task.update(state='failed', error=str(error), updated=time.time())
+    atomic_json(taskfile, task)
+
+
+def download_directory(center, id, task, item):
+    import requests
+    from .model_download_network import configure_session
+    taskfile = center.task(id)
+    target = Path(task['target'])
+    session = requests.Session()
+    completed = 0
+
+    def update(**changes):
+        with InterProcessLock(taskfile.with_suffix('.lock'), 30):
+            control = read(taskfile, {})
+            task.update(changes, updated=time.time())
+            atomic_json(taskfile, {**task, 'pause_requested': control.get('pause_requested', False)})
+        if control.get('pause_requested'):
+            raise InterruptedError('下载已暂停')
+
+    try:
+        for relative, spec in item['files'].items():
+            path = target / relative
+            if not path.resolve().is_relative_to(target.resolve()) or ':' in relative or '\\' in relative:
+                raise ValueError('模型目录包含非法路径')
+            from .clone_depth_runtime import matches
+            if matches(path, spec, verify_hash=True):
+                completed += spec['size']
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_name(path.name + '.part')
+            if partial.is_file() and partial.stat().st_size > spec['size']:
+                partial.unlink()
+            for attempt in range(6):
+                offset = partial.stat().st_size if partial.exists() else 0
+                update(state='downloading', downloaded=completed+offset, speed=0)
+                try:
+                    url = spec['urls'][attempt % len(spec['urls'])]
+                    route = configure_session(session, task, url)
+                    headers = {'Accept-Encoding': 'identity', **({'Range': f'bytes={offset}-'} if offset else {})}
+                    if offset < spec['size']:
+                        with session.get(url, headers=headers, stream=True, timeout=(15, 30)) as response:
+                            response.raise_for_status()
+                            if offset and response.status_code == 200:
+                                offset = 0
+                            elif offset and response.headers.get('Content-Range') != f'bytes {offset}-{spec["size"]-1}/{spec["size"]}':
+                                raise ValueError('模型断点响应不符')
+                            start = tick = time.monotonic(); transferred = 0
+                            with partial.open('ab' if offset else 'wb') as output:
+                                for block in response.iter_content(1024*1024):
+                                    if output.tell()+len(block) > spec['size']:
+                                        raise ValueError('模型下载大小超过清单')
+                                    output.write(block); transferred += len(block)
+                                    if time.monotonic()-tick >= .4:
+                                        tick = time.monotonic()
+                                        update(route=route, downloaded=completed+output.tell(), speed=transferred/max(.01,tick-start))
+                    update(state='verifying', speed=0)
+                    if not matches(partial, spec, verify_hash=True):
+                        if partial.exists() and partial.stat().st_size >= spec['size']:
+                            partial.unlink()
+                        raise ValueError('模型文件大小或 SHA-256 不符')
+                    partial.replace(path)
+                    completed += spec['size']
+                    break
+                except (requests.RequestException, ValueError):
+                    if attempt == 5:
+                        raise ValueError('模型文件下载失败，请检查来源访问权限及代理后继续重试') from None
+            update(downloaded=completed)
+        center.change(lambda data: data['resources'].__setitem__(id, {**data['resources'].get(id, {}),
+            'path': str(target), 'managed': True, 'external': False, 'detached': False}))
+        update(state='completed', speed=0, error='')
+    except InterruptedError:
+        task.update(state='paused', speed=0, updated=time.time()); atomic_json(taskfile, task)
+    except Exception as error:
+        task.update(state='failed', speed=0, error=str(error), updated=time.time()); atomic_json(taskfile, task)
+    finally:
+        session.close()
+
+
 def download_worker(center, id):
     """单资源进程锁覆盖写入和最终登记，UI 控制使用独立短锁。"""
     import requests
@@ -468,12 +598,14 @@ def download_worker(center, id):
     with InterProcessLock(taskfile.with_suffix('.worker.lock'), 1):
         task = read(taskfile, {})
         item = center.resources()[id]
+        if item.get('kind') == 'workflow-runtime':
+            return download_runtime(center, id, task)
+        if item.get('kind') == 'directory':
+            return download_directory(center, id, task, item)
         target = Path(task['target'])
         partial = Path(str(target) + '.part')
         session = requests.Session()
-        session.trust_env = False
-        if task.get('network') == 'proxy':
-            session.proxies.update({'http': task['proxy'], 'https': task['proxy']})
+        from .model_download_network import configure_session
         def update(**changes):
             with InterProcessLock(taskfile.with_suffix('.lock'), 30):
                 control = read(taskfile, {})
@@ -494,6 +626,8 @@ def download_worker(center, id):
                     local = max(0, current - offset)
                     url = piece['urls'][retries % len(piece['urls'])]
                     try:
+                        route = configure_session(session, task, url)
+                        update(route=route)
                         headers = {'Accept-Encoding': 'identity'}
                         if local:
                             headers['Range'] = f'bytes={local}-'

@@ -1,0 +1,13 @@
+{
+  "enabled": false,
+  "motion_guides": [
+    {
+      "image_sha256": "d84777a580e62a81cb8f0d940caa3a2d4b6107dc16506ec1fb874e1782ef03ea",
+      "direction": "left_to_right",
+      "duration": 15,
+      "video": "h3_refs/camera230-motion-guide-left-right.mp4",
+      "sha256": "7d5cdd3c880b815754cb343198157846555b60539a466c96fc32437dfcc10c24",
+      "source_job": "8007ef35-5d25-494f-a558-65228eb5d6e5"
+    }
+  ]
+}

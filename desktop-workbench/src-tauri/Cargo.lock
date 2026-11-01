@@ -2073,6 +2073,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "minimax-cloud-transport",
+ "regex",
  "rfd",
  "rusqlite",
  "serde",

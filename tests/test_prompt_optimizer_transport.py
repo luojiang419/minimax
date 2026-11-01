@@ -1,5 +1,6 @@
 import io
 import json
+import urllib.error
 from unittest.mock import patch
 
 from app import prompt_optimizer as module
@@ -55,3 +56,51 @@ def test_flash_non_thinking_parameter_is_limited_to_siliconflow_flash():
             assert module._provider_completion(config,'secret')('planning',{'messages':[]},False)=='OK'
         body=json.loads(send.call_args.args[0].data)
         assert body.get('enable_thinking') is expected
+
+
+def test_provider_root_error_is_reported_without_exposing_key():
+    provider={'baseUrl':'https://api.siliconflow.cn/v1','apiType':'chat','defaultModel':'text-model'}
+    error=urllib.error.HTTPError(provider['baseUrl'],400,'Bad Request',{},
+        io.BytesIO(json.dumps({'code':20041,'message':'Not a VLM; key=private-key'}).encode()))
+    with patch.object(module.urllib.request,'urlopen',side_effect=error):
+        try:
+            module._provider_completion(provider,'private-key')('planning',{'messages':[]},True)
+        except RuntimeError as exc:
+            assert 'HTTP 400' in str(exc) and 'Not a VLM' in str(exc)
+            assert 'private-key' not in str(exc)
+        else:
+            raise AssertionError('HTTP error must remain a failure')
+
+
+def test_selected_provider_is_used_once_and_failure_preserves_stages(caplog):
+    first={'id':'first','name':'First','baseUrl':'https://example.com/v1','apiType':'chat',
+           'defaultModel':'text','encryptedKey':'encrypted'}
+    second={**first,'id':'second','name':'Second','defaultModel':'vision'}
+    def fail(stage,body,multi):
+        raise RuntimeError('test outage: private-key')
+    def optimize(request,complete):
+        return complete('planning',{'messages':[]},True)
+    with patch.object(module,'load_assistant_settings',return_value={'enabled':True}), \
+         patch.object(module,'load_assistant_providers',return_value=[first,second]), \
+         patch.object(module,'_decrypt_assistant_key',return_value='private-key'), \
+         patch.object(module,'_provider_completion',return_value=fail) as factory, \
+         patch.object(module,'optimize_prompt',side_effect=optimize):
+        result=module.optimize_preferred_prompt({'providerId':'second','prompt':'a cat','mode':'keyframes','duration':5})
+    factory.assert_called_once_with(second,'private-key')
+    assert result['optimizer']['source']=='passthrough'
+    failed=result['optimizer']['failed_attempts']
+    assert len(failed)==1 and failed[0]['id']=='second'
+    assert failed[0]['stages'][0]['stage']=='planning'
+    assert 'private-key' not in json.dumps(result) and 'private-key' not in caplog.text
+
+
+def test_output_quality_gate_and_repair_are_not_called():
+    stages=[]
+    def completion(stage,body,multi):
+        stages.append(stage)
+        return 'Free-form model output. The camera pans right.'
+    with patch.object(module,'_prompt_issues',side_effect=AssertionError('quality gate called')), \
+         patch.object(module.prompt_intent,'issues',side_effect=AssertionError('intent gate called')):
+        result=module.optimize_prompt({'mode':'keyframes','duration':5,'prompt':'固定镜头'},completion)
+    assert stages==['generate']
+    assert result['prompt']=='Free-form model output. The camera pans right.'

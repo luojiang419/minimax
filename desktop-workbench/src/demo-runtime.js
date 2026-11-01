@@ -1353,7 +1353,7 @@ async function executeSubmission(draft, context) {
   if (draft.fingerprint === compileFingerprint()) {
     qs('.compiled-prompt').value = compiled.prompt;
     Object.assign(compileState, {fingerprint:draft.fingerprint, plan:compiled.plan, optimized:compiled.optimized});
-    qs('.workbench-subtitle').textContent = compiled.warning || '提示词已准备，任务正在后台提交';
+    qs('.workbench-subtitle').textContent = compiled.warning || '生成提示词已准备；创作需求保留原文，可在任务菜单查看生成提示词';
     saveDraft();
   }
   let job;
@@ -1373,7 +1373,7 @@ async function executeSubmission(draft, context) {
       {apiBase:API,endpointMode:isNode()?'node':'local'});
     const body = new FormData();
     for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
-      prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), resolution:draft.resolution,
+      prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), assistant_prepared:compiled.optimized, resolution:draft.resolution,
       duration:draft.duration, steps:draft.steps, seed:draft.seed})) body.append(key, value);
     appendAssetFiles(body, draft.mode, draft.references, draft.frames);
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
@@ -2253,6 +2253,12 @@ async function deleteTaskVideo(job) {
   await loadTasks();
 }
 
+function openPromptDialog(prompt, title = '作品提示词') {
+  qs('.prompt-dialog h2').textContent = title;
+  qs('.prompt-dialog p').textContent = prompt || '此任务没有可用的生成提示词。';
+  qs('.prompt-modal').classList.add('open');
+}
+
 function openTaskMenu(job, trigger) {
   const layer = qs(".task-menu-layer");
   if (!layer) return;
@@ -2263,6 +2269,7 @@ function openTaskMenu(job, trigger) {
   const active = ["queued", "running"].includes(job.status);
   const actions = [
     { label: "重新编辑", run: () => editWork(job) },
+    { label: "查看生成提示词", disabled: !job.prompt, run: () => openPromptDialog(job.prompt, '实际生成提示词') },
     { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
     { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(job) },
     { label: "删除视频", disabled: !outputAvailable, danger: true, run: () => deleteTaskVideo(job) },
@@ -2344,8 +2351,7 @@ function bindWorkViewer() {
   });
   qs('[data-inspector-action="prompt"]').addEventListener("click", () => {
     if (!runtime.selectedWork) return;
-    qs(".prompt-dialog p").textContent = runtime.selectedWork.prompt || "此作品没有可用提示词。";
-    promptModal.classList.add("open");
+    openPromptDialog(runtime.selectedWork.prompt);
   });
   intercept(qs('[data-inspector-action="edit"]'), editSelectedWork);
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "platform": "linux_x86_64",
+  "channel": "linux",
+  "version": "0.1.11",
+  "updater_protocol": 1,
+  "edition": "full",
+  "python": "3.12",
+  "notes": "修复云端升级后旧脚本缓存导致references.js缺少enhanceReferenceInput导出；保留草稿与登录状态",
+  "asset": {
+    "name": "minimax-server-linux-0.1.11.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.11/minimax-server-linux-0.1.11.zip",
+    "size": 3414576,
+    "sha256": "45fa0f7c81dbce86874fbe7b0a2147623e4ddbf0551c5056bc929a4fb066a2e6"
+  }
+}

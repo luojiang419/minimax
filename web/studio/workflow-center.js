@@ -25,7 +25,7 @@ export function bindWorkflowCenter(root,invoke){
   function badge(text){return el('span',text,'wc-badge');}
   function resource(id){return state.resources.find(r=>r.id===id);}
   function defaultSelect(kind){
-    const options=[['',kind==='图片'?'Qwen2.1（默认）':'沿用现有生成配置'],...state.workflows.filter(w=>w.type===kind).map(w=>[w.id,`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,!w.ready&&w.id!==state.defaults[kind]])];
+    const options=[['','沿用现有生成配置'],...state.workflows.filter(w=>w.type===kind).map(w=>[w.id,`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,!w.ready&&w.id!==state.defaults[kind]])];
     const s=select(`默认${kind}工作流`,options,state.defaults[kind]);s.onchange=()=>run(()=>mutate({action:'default',kind,id:s.value}));return label(`默认${kind}`,s);
   }
   function renderWorkflows(){
@@ -100,17 +100,17 @@ export function bindWorkflowCenter(root,invoke){
     for(const r of list){const row=el('tr');row.dataset.resourceId=r.id;
       const tick=input(`选择 ${r.name}`,'','checkbox');tick.checked=selected.has(r.id);tick.onchange=()=>tick.checked?selected.add(r.id):selected.delete(r.id);const cell=el('td');cell.append(tick);
       const name=el('td');name.append(el('strong',r.name),el('small',r.version||'本地导入'));name.title=r.note||'';
-      const origin=el('td',r.source||'本地文件');origin.append(el('small',(r.urls?.length||r.parts?.length||r.files)?r.task?.route==='proxy'?'用户代理':(r.task?.network||state.settings.network)==='auto'?'自动：魔塔直连 / 外部源用用户代理':(r.task?.network||state.settings.network)==='proxy'?'代理':'直连':r.external?'本地引用':'来源待核实'));origin.title=(r.urls||[]).join('\n');
+      const origin=el('td',r.source||'本地文件');origin.append(el('small',(r.urls?.length||r.parts?.length)?(r.task?.network||state.settings.network)==='proxy'?'代理':r.network==='proxy'?'当前直连 · 建议代理':'直连':r.external?'本地引用':'来源待核实'));origin.title=(r.urls||[]).join('\n');
       const progress=el('td');progress.dataset.progress=r.id;updateProgress(progress,r);
       const location=el('td',null,'wc-location');location.append(el('small',r.path||r.task?.target||r.directory||'跟随默认位置'),btn('选择位置',()=>run(async()=>{const path=await browse(r.directory||state.settings.directory||state.model_root);if(path)await mutate({action:'location',id:r.id,directory:path});})));location.title=r.path||r.task?.target||'';
       const actions=el('td');if(r.can_relink)actions.append(btn('重新引用',()=>run(()=>mutate({action:'import',path:r.path}))));if(!r.ready){const download=btn(['已暂停','已中断','下载失败'].includes(r.state)?'继续下载':'下载',()=>run(()=>mutate({action:'download',id:r.id})));download.disabled=!r.downloadable||['排队中','下载中','校验中'].includes(r.state);download.title=r.downloadable?'':r.note||'下载地址和校验信息待核实';actions.append(download);}
       if(['排队中','下载中','校验中'].includes(r.state))actions.append(btn('暂停',()=>run(async()=>{await mutate({action:'pause',id:r.id});status.textContent='正在停止下载，保留续传文件';})));
-      if(r.kind!=='workflow-runtime'&&(r.ready||r.task?.target))actions.append(btn(r.ready&&!r.managed?'取消引用':'移除',()=>run(()=>remove(r))));
+      if(r.ready||r.task?.target)actions.append(btn(r.ready&&!r.managed?'取消引用':'移除',()=>run(()=>remove(r))));
       if(r.source_url)actions.append(btn('来源',()=>window.open(r.source_url,'_blank','noopener')));
       row.append(cell,name,el('td',`${r.category} · ${r.family}`),origin,el('td',size(r.bytes)),progress,location,actions);body.append(row);
     }
   }
-  function updateProgress(node,r){node.replaceChildren(badge(r.state));const total=r.task?.total||r.bytes;const downloaded=r.task?.downloaded||0;const percent=r.ready?100:total?Math.min(100,downloaded/total*100):0;const speed=r.task?.speed||0;const rate=speed>=1e6?`${(speed/1e6).toFixed(1)} MB/s`:`${(speed/1024).toFixed(0)} KB/s`;const p=el('progress');p.max=100;p.value=percent;p.setAttribute('aria-label',`${r.name} 下载进度`);node.append(p,el('small',`${percent.toFixed(1)}% · ${rate}`));if(r.task?.message)node.append(el('small',r.task.message));if(r.task?.error)node.append(el('small',r.task.error));}
+  function updateProgress(node,r){node.replaceChildren(badge(r.state));const total=r.task?.total||r.bytes;const downloaded=r.task?.downloaded||0;const percent=r.ready?100:total?Math.min(100,downloaded/total*100):0;const speed=r.task?.speed||0;const rate=speed>=1e6?`${(speed/1e6).toFixed(1)} MB/s`:`${(speed/1024).toFixed(0)} KB/s`;const p=el('progress');p.max=100;p.value=percent;p.setAttribute('aria-label',`${r.name} 下载进度`);node.append(p,el('small',`${percent.toFixed(1)}% · ${rate}`));if(r.task?.error)node.append(el('small',r.task.error));}
   async function remove(r){const details=await command({action:'remove',id:r.id});if(await confirmDialog(details.delete_file?'移除下载文件':'取消模型引用',`${details.path||r.name}\n${details.delete_file?'将删除此下载文件；可随时重新下载。':'原文件保留，可重新导入引用。'}\n影响工作流：${details.affected.join('、')||'无'}；缺件的默认工作流将暂停使用。`)){await command({action:'remove',id:r.id,confirmed:true});await load();announce();}}
   function dialog(title){const d=el('dialog',null,'wc-dialog');d.setAttribute('aria-label',title);d.append(el('strong',title));const body=el('div',null,'wc-dialog-body'),footer=el('div',null,'wc-dialog-actions');d.append(body,footer);root.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return {d,body,footer};}
   async function confirmDialog(title,message){return new Promise(resolve=>{const {d,body,footer}=dialog(title);body.append(el('p',message));footer.append(btn('取消',()=>d.close()),btn('确认',()=>{resolve(true);d.close();}));d.addEventListener('close',()=>resolve(false));});}
@@ -124,7 +124,7 @@ export function bindWorkflowCenter(root,invoke){
   async function settingsDialog(){
     const {d,body,footer}=dialog('下载设置');const directory=input('默认下载位置',state.settings.directory);directory.placeholder='留空使用后端安装目录的 models 分类文件夹';const row=el('div',null,'wc-browse-tools');row.append(directory,btn('选择文件夹',async()=>{const path=await browse(directory.value);if(path)directory.value=path;}));
     const auto=input('自动识别目录','','checkbox');auto.checked=state.settings.auto_scan!==false;
-    const network=select('下载路由',[['auto','自动（魔塔直连，外部模型使用用户代理）'],['direct','始终直连'],['proxy','始终通过代理']],state.settings.network);const proxy=input('代理地址',state.settings.proxy);proxy.placeholder='留空使用更新设置或系统代理';
+    const network=select('下载路由',[['direct','直连（魔搭 / 国内镜像）'],['proxy','通过代理']],state.settings.network);const proxy=input('代理地址',state.settings.proxy);proxy.placeholder='http://127.0.0.1:7890';
     const message=el('p');message.setAttribute('role','status');body.append(label('多阶段工作流扩展环境',el('small',state.extensions_directory||'尚未登记')),btn('选择扩展环境',async()=>{const path=await browse(state.extensions_directory||state.settings.directory||state.model_root);if(path){try{await mutate({action:'extensions',directory:path});message.textContent='扩展环境已登记，下一次生成时生效';}catch(e){message.textContent=e.message||String(e);}}}),el('small','选择包含 custom_nodes 和 python_packages 的已有扩展环境目录。')) ;body.append(label('默认下载位置',row),el('small',`后端默认：${state.model_root}`),btn('使用后端默认',()=>directory.value=''),label('自动识别目录，登记目录内已有模型',auto),label('下载路由',network),label('代理地址',proxy),message);
     footer.append(btn('取消',()=>d.close()),btn('识别目录',async()=>{try{const result=await command({action:'import',path:directory.value||state.model_root});state=result.state;message.textContent=`已登记 ${result.ids.length} 项。${result.warnings.join('；')}`;render();}catch(e){message.textContent=e.message||String(e);}}),btn('保存',async()=>{try{await mutate({action:'settings',settings:{directory:directory.value.trim(),auto_scan:auto.checked,network:network.value,proxy:proxy.value.trim()}});d.close();}catch(e){message.textContent=e.message||String(e);}}));
   }

@@ -1,0 +1,16 @@
+{
+  "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443",
+  "image_ready": true,
+  "video_page": true,
+  "clone_page": true,
+  "model_resources_page": true,
+  "asset_base": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/9de50eb6037fdb14c91b/",
+  "reference_urls": [
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/9de50eb6037fdb14c91b/studio/references.js",
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/9de50eb6037fdb14c91b/image-studio/references.js",
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/9de50eb6037fdb14c91b/clone-center/references.js",
+    "https://uu1190121-793442283a01.westd.seetacloud.com:8443/assets/releases/9de50eb6037fdb14c91b/references.js"
+  ],
+  "page_errors": [],
+  "http_errors": []
+}

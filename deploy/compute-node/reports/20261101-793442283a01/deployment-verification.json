@@ -1,0 +1,273 @@
+{
+  "runtime": {
+    "version": "0.1.11",
+    "platform": "linux_x86_64"
+  },
+  "status": {
+    "ready": true,
+    "backend": {
+      "ready": true,
+      "state": "ready",
+      "message": "ComfyUI 已就绪"
+    },
+    "backend_start": {
+      "state": "ready",
+      "restarting": false,
+      "message": "生成服务运行正常",
+      "error": null,
+      "attempt": 0,
+      "backend_running": true,
+      "manually_stopped": false,
+      "managed": true
+    },
+    "h3_nodes": {
+      "ok": true,
+      "vsa_model_ready": true,
+      "missing": [],
+      "acceleration_mode": "standard",
+      "sage_attention_enabled": false,
+      "sage_attention_ready": true,
+      "unbounded_scheduler_ready": true,
+      "turbo_lora_ready": true,
+      "nsfw_enabled": false,
+      "nsfw_profile": null,
+      "nsfw_lora_ready": true,
+      "heretic_text_encoder_ready": true
+    },
+    "acceleration_mode": "standard",
+    "acceleration_error": null,
+    "nsfw_enabled": false,
+    "nsfw_profile": "naughtytimes_standard",
+    "queue": {
+      "queued_count": 0,
+      "running_count": 0,
+      "unlimited_waiting": true
+    },
+    "works_count": 17
+  },
+  "image_status": {
+    "ready": true,
+    "prompt_optimizer_available": true,
+    "backend_url": "http://127.0.0.1:8188",
+    "model": "qwen_image_2.1_int8_convrot.safetensors",
+    "missing": [],
+    "message": "图片与视频共用 ComfyUI",
+    "browser_authenticated": false
+  },
+  "files_verified": 361,
+  "mismatches": [],
+  "source_commit": "5330dc19e404709ae14354bdb07d6a610de4a424",
+  "dependency_version": "20261027-linux-2",
+  "dependency_missing": {},
+  "vsa_nodes": [
+    "FastH3VSAPatch",
+    "FastH3VSAInspect"
+  ],
+  "services": {
+    "supervisord.ini": "cache-janitor                    RUNNING   pid 15043, uptime 0:13:07\ngpu-runtime-watchdog             RUNNING   pid 1358, uptime 0:54:22\nlinux-updater                    RUNNING   pid 19386, uptime 0:01:40\nminimax-api                      RUNNING   pid 19327, uptime 0:01:48\nminimax-comfy                    RUNNING   pid 17045, uptime 0:08:49\n",
+    "gateway-supervisord.ini": "minimax-gateway                  RUNNING   pid 15033, uptime 0:13:09\n"
+  },
+  "core_model_audit": [
+    {
+      "target": "/root/minimax-comfy/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "source": "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "action": "existing_verified",
+      "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a"
+    },
+    {
+      "target": "/root/minimax-comfy/models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "source": "/.autodl-model/data/Comfy-Org/MiniMax-H3/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "action": "existing_verified",
+      "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779"
+    },
+    {
+      "target": "/root/minimax-comfy/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "source": "/.autodl-model/data/Comfy-Org/MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "action": "existing_verified",
+      "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"
+    },
+    {
+      "target": "/root/minimax-comfy/models/vae/minimax_h3_video_vae_fp16.safetensors",
+      "source": "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_video_vae_fp16.safetensors",
+      "action": "existing_verified",
+      "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
+    },
+    {
+      "target": "/root/minimax-comfy/models/vae/minimax_h3_audio_vae_fp32.safetensors",
+      "source": "/.autodl-model/data/Comfy-Org/MiniMax-H3/vae/minimax_h3_audio_vae_fp32.safetensors",
+      "action": "existing_verified",
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+    },
+    {
+      "target": "/root/minimax-node/models/clone/upscale/RealESRGAN_x2plus.pth",
+      "source": "/.autodl-model/data/f2/a8/17/f2a8176bb1c58ede774b27bdfebbf2c7",
+      "action": "existing_verified",
+      "sha256": "49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb"
+    },
+    {
+      "target": "/root/minimax-comfy/models/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+      "source": "/.autodl-model/data/6f/32/f9/6f32f9794879cea9e29830e9262c019c",
+      "action": "existing_verified",
+      "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+    },
+    {
+      "target": "/root/minimax-comfy/models/vae/qwen_image_2.1_vae_bf16.safetensors",
+      "source": "/.autodl-model/data/e9/91/c8/e991c8302f76ed7491244e0a5f0b64db",
+      "action": "existing_verified",
+      "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+    },
+    {
+      "target": "/root/minimax-node/models/image-background/BiRefNet/config.json",
+      "source": "/root/ComfyUI/models/RMBG/RMBG-2.0/config.json",
+      "action": "existing_verified",
+      "sha256": "c97ea21569daf66b205491a4635147dd3bc42c7c168b89d7d75b53f67ef548ae"
+    },
+    {
+      "target": "/root/minimax-node/models/image-background/BiRefNet/BiRefNet_config.py",
+      "source": "/root/minimax-node/models/clone/depth/person-mask/quality-birefnet/BiRefNet_config.py",
+      "action": "existing_verified",
+      "sha256": "e7b8c2a74f6cea6a59553d517f71d47f2c1d90e670a13416af17c25fe2f3dc52"
+    },
+    {
+      "target": "/root/minimax-node/models/image-background/BiRefNet/birefnet.py",
+      "source": "/root/minimax-node/models/clone/depth/person-mask/quality-birefnet/birefnet.py",
+      "action": "existing_verified",
+      "sha256": "208771ae626f653d64128fbf2d6ac9f8e645c5cc5e286258a73ec3322bbfe5ef"
+    },
+    {
+      "target": "/root/minimax-node/models/image-background/BiRefNet/model.safetensors",
+      "source": "/.autodl-model/data/47/4c/0d/474c0d343806856b6d69fb4f57196684",
+      "action": "existing_verified",
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
+    },
+    {
+      "target": "/root/minimax-comfy/models/diffusion_models/qwen_image_2.1_bf16.safetensors",
+      "source": "/.autodl-model/data/25/bd/b2/25bdb21b951a9cc4e78aefe96916c6f3",
+      "action": "existing_verified",
+      "sha256": "89f4158d066cc33906a199fca85634f766892dd78f49b6698dabf187ac86c4bc"
+    },
+    {
+      "target": "/root/minimax-comfy/models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+      "source": "/.autodl-model/data/7c/40/26/7c4026516e59abf14c6d2eea96f5b64d",
+      "action": "existing_verified",
+      "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d"
+    },
+    {
+      "target": "/root/minimax-comfy/models/text_encoders/qwen3vl_8b_bf16.safetensors",
+      "source": "/.autodl-model/data/6b/20/2d/6b202dae088cde09726ee08040902f0b",
+      "action": "existing_verified",
+      "sha256": "68bdc82bc1b66851162ae656225e7e2068166b603db19bd5d5a3b90eb12669a9"
+    },
+    {
+      "target": "/root/minimax-comfy/models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "source": "/.autodl-model/data/34/96/d1/3496d1ffa7bedbbb2513f541b94dfc27",
+      "action": "existing_verified",
+      "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e"
+    },
+    {
+      "target": "/root/minimax-comfy/models/diffusion_models/minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors",
+      "source": "/.autodl-model/data/23/9b/b1/239bb1c5ccb316bddf86dcf71ad79758",
+      "action": "existing_verified",
+      "sha256": "7221ae65d78780354d51e5048d29728d9f1f8fb9baf50b1dd3df85f5101413d3"
+    }
+  ],
+  "cache_policy": {
+    "threshold_gib": 0.5,
+    "target_gib": 0.1,
+    "min_age_seconds": 21600,
+    "check_interval_seconds": 21600
+  },
+  "processes": " 15033 /usr/local/bin/node /root/minimax-node/deployment/gateway.cjs\n 15043 /root/miniconda3/bin/python -u /root/minimax-node/deployment/cache_janitor.py --watch\n 17045 /root/miniconda3/bin/python /root/minimax-comfy/main.py --listen 127.0.0.1 --port 8188 --lowvram --reserve-vram 2.0 --disable-cuda-malloc --disable-auto-launch --output-directory /root/minimax-comfy/output\n 19327 /root/minimax-node/venv/bin/python -m app.server",
+  "disk": "Filesystem      Size  Used Avail Use% Mounted on\noverlay          30G   19G   11G  64% /\n",
+  "model_registration": {
+    "registered": [
+      "h3-fl",
+      "h3-ref",
+      "h3-enc",
+      "h3-vae",
+      "h3-audio",
+      "h3-turbo",
+      "krea-enc-fp8",
+      "krea-vae",
+      "z-enc",
+      "z-vae",
+      "seed3fp8",
+      "seed7fp8",
+      "seed-vae",
+      "mystic-fl",
+      "mystic-ref",
+      "dpo",
+      "krea-style",
+      "extra-0-4x-clearrealityv1",
+      "extra-2-face_yolov8m",
+      "upscale-ultrasharp",
+      "local-180401dd3f8de8c28cbc",
+      "local-8f6185b3112e535c21a8",
+      "florence-promptgen"
+    ],
+    "links_created": [
+      "/root/minimax-comfy/models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+      "/root/minimax-comfy/models/vae/qwen_image_vae.safetensors",
+      "/root/minimax-comfy/models/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+      "/root/minimax-comfy/models/vae/ae.safetensors",
+      "/root/minimax-comfy/models/SEEDVR2/seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+      "/root/minimax-comfy/models/SEEDVR2/seedvr2_ema_7b_fp8_e4m3fn.safetensors",
+      "/root/minimax-comfy/models/SEEDVR2/ema_vae_fp16.safetensors",
+      "/root/minimax-comfy/models/loras/MysticXXX_MMH3-V5.safetensors",
+      "/root/minimax-comfy/models/loras/MysticXXX_MMH3-V5-ref2va.safetensors",
+      "/root/minimax-comfy/models/loras/zit_fdpo_v1.safetensors",
+      "/root/minimax-comfy/models/loras/krea2_style_reference.safetensors",
+      "/root/minimax-comfy/models/upscale_models/4x-ClearRealityV1.pth",
+      "/root/minimax-comfy/models/upscale_models/face_yolov8m.pt",
+      "/root/minimax-comfy/models/upscale_models/4x-UltraSharp.pth",
+      "/root/minimax-comfy/models/vae/texture_fix_vae_for_qwen_image_2.1_bf16.safetensors",
+      "/root/minimax-comfy/models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/added_tokens.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/config.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/configuration_florence2.py",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/generation_config.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/merges.txt",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/model.safetensors",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/modeling_florence2.py",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/preprocessor_config.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/processing_florence2.py",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/special_tokens_map.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/tokenizer.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/tokenizer_config.json",
+      "/root/minimax-comfy/models/LLM/Florence-2-base-PromptGen-v2.0/vocab.json"
+    ],
+    "ready_resources": [
+      "qwen",
+      "qwen-enc",
+      "qwen-vae",
+      "h3-fl",
+      "h3-ref",
+      "h3-enc",
+      "h3-vae",
+      "h3-audio",
+      "h3-turbo",
+      "krea-enc-fp8",
+      "krea-vae",
+      "z-enc",
+      "z-vae",
+      "seed3fp8",
+      "seed7fp8",
+      "seed-vae",
+      "mystic-fl",
+      "mystic-ref",
+      "dpo",
+      "krea-style",
+      "extra-0-4x-clearrealityv1",
+      "extra-2-face_yolov8m",
+      "upscale-ultrasharp",
+      "florence-promptgen",
+      "local-180401dd3f8de8c28cbc",
+      "local-8f6185b3112e535c21a8"
+    ],
+    "defaults": {
+      "图片": "",
+      "视频": ""
+    },
+    "extensions_directory": ""
+  }
+}

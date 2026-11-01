@@ -20,12 +20,12 @@ def test_control_selection_uses_modifiers_at_mouse_press(studio, embedded):
     with page.expect_response(lambda response: response.url.endswith('/api/image-studio/jobs')):
         frame.locator('#refresh').evaluate('button=>button.click()')
     page.mouse.up()
-    expect(frame.locator('#selectionCount')).to_have_text('已选 2 / 9 张')
+    expect(frame.locator('#selectionCount')).to_have_text('已选 2 张')
     expect(first).to_have_attribute('aria-pressed', 'true')
     expect(second).to_have_attribute('aria-pressed', 'true')
     expect(frame.locator('#useVideo')).to_have_text('添加 2 张到视频参考')
     second.click(modifiers=['Control'])
-    expect(frame.locator('#selectionCount')).to_have_text('已选 1 / 9 张')
+    expect(frame.locator('#selectionCount')).to_have_text('已选 1 张')
     expect(second).to_have_attribute('aria-pressed', 'false')
     assert not data['submitted'] and not errors, errors
 
@@ -43,20 +43,21 @@ def test_control_toggle_shift_range_keyboard_and_limit(studio, embedded):
     try:
         for index in range(1, 9):
             cards.nth(index).click()
-        expect(frame.locator('#selectionCount')).to_have_text('已选 9 / 9 张')
+        expect(frame.locator('#selectionCount')).to_have_text('已选 9 张')
         cards.nth(9).click()
-        expect(frame.locator('#selectionCount')).to_have_text('已选 9 / 9 张')
-        expect(frame.locator('#notice')).to_contain_text('最多 9 张')
+        expect(frame.locator('#selectionCount')).to_have_text('已选 10 张')
+        expect(frame.locator('#useVideo')).to_be_disabled()
+        expect(frame.locator('#deleteSelected')).to_be_enabled()
     finally:
         page.keyboard.up('Control')
     frame.locator('#refresh').click()
-    expect(frame.locator('#gallery [aria-pressed="true"]')).to_have_count(9)
+    expect(frame.locator('#gallery [aria-pressed="true"]')).to_have_count(10)
     cards.nth(2).click()
-    expect(frame.locator('#selectionCount')).to_have_text('已选 1 / 9 张')
+    expect(frame.locator('#selectionCount')).to_have_text('已选 1 张')
     cards.nth(5).click(modifiers=['Shift'])
-    expect(frame.locator('#selectionCount')).to_have_text('已选 4 / 9 张')
+    expect(frame.locator('#selectionCount')).to_have_text('已选 4 张')
     cards.nth(1).focus()
     cards.nth(1).press('Enter')
-    expect(frame.locator('#selectionCount')).to_have_text('已选 1 / 9 张')
+    expect(frame.locator('#selectionCount')).to_have_text('已选 1 张')
     expect(cards.nth(1)).to_have_attribute('aria-pressed', 'true')
     assert not data['submitted'] and not errors, errors

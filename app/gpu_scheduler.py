@@ -63,11 +63,11 @@ def _pending(directory: Path, kind: str) -> bool:
 
 
 @contextmanager
-def image_gpu_slot(directory: Path, waiting=lambda: None, timeout=6 * 3600):
+def image_gpu_slot(directory: Path, waiting=lambda: None, timeout=6 * 3600, check=lambda: None):
     ticket = _ticket(directory, uuid.uuid4().hex, "image")
     _write(ticket, {"pid": os.getpid(), "created": psutil.Process().create_time()})
     try:
-        with _gpu_slot(directory, "image", waiting, timeout):
+        with _gpu_slot(directory, "image", waiting, timeout, check):
             yield
     finally:
         ticket.unlink(missing_ok=True)
@@ -86,10 +86,11 @@ def _should_yield(directory: Path, kind: str) -> bool:
 
 
 @contextmanager
-def _gpu_slot(directory: Path, kind: str, waiting, timeout):
+def _gpu_slot(directory: Path, kind: str, waiting, timeout, check=lambda: None):
     deadline = time.monotonic() + timeout
     notified = False
     while True:
+        check()
         if time.monotonic() >= deadline:
             raise TimeoutError("等待其他生成任务释放 GPU 超时")
         if _should_yield(directory, kind):
@@ -98,7 +99,8 @@ def _gpu_slot(directory: Path, kind: str, waiting, timeout):
                 notified = True
             time.sleep(0.1)
             continue
-        with InterProcessLock(directory / "runtime/clone-gpu.lock", max(0, deadline - time.monotonic())):
+        with InterProcessLock(directory / "runtime/clone-gpu.lock", max(0, deadline - time.monotonic()), check):
+            check()
             # 等锁期间可能收到另一类任务，必须在锁内重新检查交接。
             if not _should_yield(directory, kind):
                 yield

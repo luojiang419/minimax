@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from scripts import build_h3_dependencies as builder
 from scripts.installer import check_h3_release as release
+from scripts.installer.release_features import FEATURE_FILES, payload_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +22,7 @@ class H3ReleaseContractTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for relative in release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + release.NODE_CLIENT_FILES + release.UPGRADE_FILES + (
+        for relative in tuple(set(payload_snapshot(ROOT))) + FEATURE_FILES + release.BOOTSTRAP_FILES + release.DESKTOP_FILES + release.SHOT_CLIENT_FILES + release.NODE_CLIENT_FILES + release.UPGRADE_FILES + (
                 'scripts/installer/workbench-upgrade.iss', 'scripts/installer/h3-bootstrap-files.iss',
                 'desktop-workbench/src-tauri/tauri.conf.json'):
             target = self.root / relative
@@ -116,7 +117,7 @@ class H3ReleaseContractTests(unittest.TestCase):
 
     def test_shot_large_runtime_cannot_enter_lightweight_web_resources(self):
         path=self.root/'web/clone-center/vendor/ort'
-        path.mkdir(parents=True)
+        path.mkdir(parents=True, exist_ok=True)
         (path/'runtime.wasm').write_bytes(b'not allowed in light upgrade')
         with self.assertRaisesRegex(ValueError,'不得夹带'):
             release.validate_source(self.root)

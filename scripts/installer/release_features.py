@@ -1,0 +1,112 @@
+"""累计功能和安装载荷凭据：标准构建与发布共用，拒绝旧实现与构建后换件。"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import re
+from pathlib import Path
+
+
+# 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
+FEATURES = {
+    'image-editable-steps': {
+        'app/image_studio.py': ('workflow and request.steps is None', "workflow['steps'] = external_settings['workflow_steps'] = steps"),
+        'desktop-workbench/src/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
+        'web/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
+    },
+    'video-editable-steps': {
+        'app/jobs.py': ("workflow['steps'] if data.get('steps') is None else data['steps']", "workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps"),
+        'desktop-workbench/src/demo-runtime.js': ('function renderVideoSteps()', "root.addEventListener('video-workflow-selected'"),
+        'web/studio/demo-runtime.js': ('function renderVideoSteps()', "root.addEventListener('video-workflow-selected'"),
+    },
+    'workflow-stage-controls': {
+        'app/workflow_center.py': ('workflow_overrides', "action == 'update'"),
+        'app/workflow_recipes.py': ('def normalize_advanced(',),
+        'app/image_studio.py': ('normalize_advanced(',),
+        'app/jobs.py': ('normalize_advanced(',),
+        'desktop-workbench/src/workflow-center.js': ('保存修改', '分块放大'),
+    },
+    'author-workflow-resources': {
+        'app/workflow_prompt_resources.py': ('def for_request(', 'sha256'),
+        'app/workflow_wildcards.py': ('def expand(',),
+        'app/moss_workflow.py': ('def ',),
+        'app/moss_dependencies.py': ('def load(',),
+        'app/favorite_director.py': ('def adapt(',),
+        'app/seedvr_video.py': ('def ',),
+        'app/moody_video.py': ('def ',),
+        'scripts/installer/publish_modelscope_update.ps1': ('-Feature moss', '-Feature workflow'),
+    },
+    'persistent-batch-versions': {
+        'app/batch_versions.py': ('class VersionedBatchTasks(',),
+        'desktop-workbench/src/batch-draft-store.js': ('indexedDB.open',),
+        'app/batch_tasks.py': ('from .batch_versions import VersionedBatchTasks',),
+    },
+    'native-original-image-save': {
+        'desktop-workbench/src/image-download.js': ("invoke('download_node_work'",),
+        'desktop-workbench/src-tauri/src/main.rs': ('fn download_node_work_blocking(', 'image_works'),
+    },
+    'versioned-browser-modules': {
+        'app/browser_assets.py': ('def asset_prefix(', '/assets/releases/'),
+        'app/server.py': ('browser_assets',),
+        'web/desktop-bridge.js': ('import.meta.url',),
+    },
+    'service-runtime-separation': {
+        'desktop-workbench/src-tauri/src/main.rs': ('fn service_runtime_available(', 'fn install_service_runtime('),
+        'desktop-workbench/src/demo-runtime.js': ('service_runtime_available',),
+    },
+}
+FEATURE_FILES = tuple(sorted({name for files in FEATURES.values() for name in files}))
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_features(root: Path) -> dict:
+    result = {}
+    for feature, files in FEATURES.items():
+        evidence = {}
+        for name, required in files.items():
+            path = root / name
+            if not path.is_file():
+                raise ValueError(f'累计功能缺失：{feature} / {name}')
+            text = path.read_text(encoding='utf-8-sig')
+            if any(token not in text for token in required):
+                raise ValueError(f'累计功能回退：{feature} / {name}')
+            evidence[name] = digest(path)
+        result[feature] = evidence
+    for name in ('desktop-workbench/src/workflow-center.js', 'web/studio/workflow-center.js'):
+        selector = (root/name).read_text(encoding='utf-8').split('export function bindVideoWorkflowSelector', 1)[1]
+        if re.search(r'steps\.disabled\s*=', selector):
+            raise ValueError(f'累计功能回退：视频步数须由统一运行时控制 / {name}')
+    return result
+
+
+def payload_snapshot(root: Path) -> dict[str, str]:
+    """按 Inno 实际 Source/递归/排除规则记录应用载荷，EXE 由原凭据单独校验。"""
+    files = {}
+    for script in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss'):
+        text = (root/'scripts/installer'/script).read_text(encoding='utf-8')
+        for line in text.splitlines():
+            match = re.match(r'Source:\s*"\{#ProjectRoot\}\\([^"\n]+)";(.*)', line)
+            if not match:
+                continue
+            pattern, options = match.groups()
+            pattern = pattern.replace('\\', '/')
+            exclusion = re.search(r'Excludes:\s*"([^"]+)"', options)
+            excludes = exclusion[1].replace('\\', '/').split(',') if exclusion else []
+            parent, mask = pattern.rsplit('/', 1) if '/' in pattern else ('', pattern)
+            directory = root/parent
+            candidates = directory.rglob('*') if 'recursesubdirs' in options else directory.glob(mask)
+            for path in candidates:
+                if not path.is_file() or not fnmatch.fnmatch(path.name, mask):
+                    continue
+                relative = path.relative_to(directory).as_posix()
+                if any(fnmatch.fnmatch(relative, rule) or fnmatch.fnmatch(path.name, rule)
+                       or rule == '__pycache__/*' and '__pycache__' in path.parts for rule in excludes):
+                    continue
+                name = path.relative_to(root).as_posix()
+                if path.name.startswith('.env') or path.suffix.lower() in {'.zip', '.whl', '.safetensors', '.bin'}:
+                    raise ValueError(f'应用载荷含不应分发的文件：{name}')
+                files[name] = digest(path)
+    return dict(sorted(files.items()))

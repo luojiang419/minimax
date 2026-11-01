@@ -177,6 +177,8 @@ def validate_image_reference_routing(root: Path) -> None:
 
 
 def validate_source(root: Path, stage: Path | None = None) -> dict:
+    from scripts.installer.release_features import validate_features, payload_snapshot
+    features = validate_features(root)
     validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
@@ -285,7 +287,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
             'node_client_sources_sha256': {name: sha256(root / name) for name in NODE_CLIENT_FILES},
             'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},
-            "bootstrap_sha256": sources, "complete_snapshot": True}
+            "bootstrap_sha256": sources, "complete_snapshot": True,
+            "release_features": features, "application_payload_sha256": payload_snapshot(root)}
 
 
 def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:

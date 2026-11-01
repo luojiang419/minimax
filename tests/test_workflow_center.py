@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import shutil
 import struct
 import threading
 import time
@@ -25,6 +26,8 @@ def weight(path, name, key='test.weight', payload=b'\0' * 4):
 
 @pytest.fixture
 def center(tmp_path):
+    shutil.copytree(Path(__file__).resolve().parents[1]/'app/workflow_resources',
+                    tmp_path/'app/workflow_resources', dirs_exist_ok=True)
     instance = Center(tmp_path, model_root=tmp_path / 'backend/models')
     files = [weight(tmp_path/'external-main', 'krea2_turbo_fp8_scaled.safetensors', 'txtfusion.projector.weight'),
              weight(tmp_path/'external-encoder', 'qwen3vl_4b_fp8_scaled.safetensors'),

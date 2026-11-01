@@ -317,7 +317,7 @@ class ImageStudio:
             raise HTTPException(422, str(error)) from error
         family = workflow['family'] if workflow else model_family(request.model)
         try:
-            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage'}[family])
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS'}[family])
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         external_settings = workflow['settings'] if workflow else load_external_settings(ROOT_DIR)[family]

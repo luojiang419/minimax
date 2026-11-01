@@ -4,11 +4,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
+from time import perf_counter, time
 
 from .clone_aux_runtime import prepare_auxiliary
 from .config import ROOT_DIR
 from .upscale_settings import load_upscale_settings, upscale_output_suffix
+
+
+def upscale_metadata(path: Path) -> dict:
+    try:
+        data = json.loads(path.with_suffix('.upscale.json').read_text(encoding='utf-8'))
+        seconds = data['upscale_elapsed_seconds']
+        if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and math.isfinite(seconds) and seconds >= 0:
+            return {'isUpscaleVariant': True, 'upscale_elapsed_seconds': seconds}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {}
 
 
 def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: dict | None = None) -> Path:
@@ -29,6 +42,10 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     temporary = source.with_name(f"{source.stem}{suffix}.partial.mp4")
     temporary.unlink(missing_ok=True)
     try:
+        if settings['engine'] not in {'topaz', 'vosr2'}:
+            prepare_auxiliary(root, upscale=True, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
+        started_at = time()
+        started = perf_counter()
         if settings["engine"] == "topaz":
             from .topaz_upscale import run_topaz_upscale
             run_topaz_upscale(source, temporary, settings, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
@@ -37,12 +54,18 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
             run_vosr_upscale(source, temporary, settings, root=root,
                              emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         else:
-            prepare_auxiliary(root, upscale=True, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
             from .clone_worker import upscale
             upscale({"source": str(source), "output": str(temporary), "upscale_settings": settings})
         if not temporary.is_file() or temporary.stat().st_size == 0:
             raise RuntimeError("超分未生成可用视频")
         temporary.replace(target)
+        metadata = target.with_suffix('.upscale.json')
+        staging_metadata = metadata.with_suffix('.json.tmp')
+        staging_metadata.write_text(json.dumps({'isUpscaleVariant': True,
+            'upscale_elapsed_seconds': max(0, perf_counter() - started),
+            'started_at': started_at, 'completed_at': time(), 'engine': settings['engine'],
+            'source': source_name}, ensure_ascii=False), encoding='utf-8')
+        staging_metadata.replace(metadata)
     finally:
         temporary.unlink(missing_ok=True)
     return target
@@ -62,7 +85,8 @@ def main() -> None:
         print(json.dumps(inspect_upscale_settings(args.path), ensure_ascii=False), flush=True)
     elif args.source_name:
         result = upscale_saved_video(args.source_name)
-        print(json.dumps({"name": result.name, "path": str(result), "output": f"/outputs/{result.name}"}, ensure_ascii=False), flush=True)
+        print(json.dumps({"name": result.name, "path": str(result), "output": f"/outputs/{result.name}",
+                          **upscale_metadata(result)}, ensure_ascii=False), flush=True)
     else:
         parser.error("需要原片文件名或 --inspect")
 

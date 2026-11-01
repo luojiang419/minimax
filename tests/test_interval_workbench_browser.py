@@ -121,7 +121,7 @@ def test_real_workbench_interval_editing():
                 dialog.locator('[data-ie-close]').last.click()
                 editor.locator('[data-ie-output]').select_option('full')
                 # 原整段入口及原有参数仍能恢复。
-                view.locator('[data-ie-mode=single]').click()
+                page.locator('.title-actions [data-ie-mode=single]:visible').click()
                 expect(editor.locator('.ie-body')).to_be_hidden()
                 expect(editor).to_be_hidden()
                 assert not panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
@@ -134,7 +134,7 @@ def test_real_workbench_interval_editing():
                 else:
                     expect(view.locator('.duration-input')).to_be_enabled()
                     assert view.locator('.duration-input').input_value() == '12'
-                view.locator('[data-ie-mode=segments]').click()
+                page.locator('.title-actions [data-ie-mode=segments]:visible').click()
                 expect(editor.locator('.ie-body')).to_be_visible()
                 assert panel_handle.evaluate('el=>!!el.closest(".ie-assets-dock")')
                 assert rows.evaluate_all('els=>els.map(el=>el.style.getPropertyValue("--ie-segment-color"))') == original_colors
@@ -153,6 +153,14 @@ def test_real_workbench_interval_editing():
                     assert pool['x']+pool['width'] <= preview['x']+1
                     assert pool['y'] < timeline['y'] and timeline['width'] > detail['width']
                     assert pool['width'] >= 290
+                    mode = page.locator('.title-actions > .ie-page-toolbar:visible')
+                    expect(mode).to_have_count(1)
+                    expect(mode.locator('[data-ie-mode=segments]')).to_have_attribute('aria-pressed', 'true')
+                    mode_box = mode.bounding_box()
+                    run_box = page.locator('.platform-run-switch').bounding_box()
+                    assert mode_box['x'] + mode_box['width'] <= run_box['x'] + 1
+                    assert abs(mode_box['y'] + mode_box['height']/2 - run_box['y'] - run_box['height']/2) <= 2
+                    assert run_box['x'] + run_box['width'] <= width
                     if scope == 'clone':
                         # 两张参考图和移除/排序操作须完整可见，不再被生成按钮遮住。
                         guide = panel.locator('.guide-scroll').bounding_box()
@@ -171,6 +179,11 @@ def test_real_workbench_interval_editing():
                     expect(editor.locator('[data-ie-plan]')).to_be_disabled()
                     editor.locator('.ie-prompt-label .reference-editor').fill('新段：保持镜头动作，按描述创作。')
                     expect(editor.locator('[data-ie-plan]')).to_be_enabled()
+            page.locator('.dock [data-target=overview]').click()
+            expect(page.locator('.title-actions > .ie-page-toolbar:visible')).to_have_count(0)
+            page.locator('.dock [data-target=workbench]').click()
+            expect(page.locator('.title-actions > [data-editor-page=workbench]')).to_be_visible()
+            expect(page.locator('.title-actions [data-ie-mode=segments]:visible')).to_have_attribute('aria-pressed','true')
             assert not errors, errors
             assert not writes, writes
             page.reload()
@@ -182,11 +195,11 @@ def test_real_workbench_interval_editing():
             expect(page.locator('[data-ie-panel=tasks]')).to_have_attribute('aria-selected','true')
             expect(page.locator('.ie-tasks-dock > .rail')).to_be_visible()
             page.locator('[data-ie-panel=assets]').click()
-            page.locator('[data-ie-mode=single]').click()
+            page.locator('.title-actions [data-ie-mode=single]:visible').click()
             page.reload()
             expect(page.locator('.ie-subtitle')).to_contain_text('露营动作.mp4')
             expect(page.locator('.interval-editor')).to_be_hidden()
-            expect(page.locator('[data-ie-mode=single]')).to_have_attribute('aria-pressed','true')
+            expect(page.locator('.title-actions [data-ie-mode=single]:visible')).to_have_attribute('aria-pressed','true')
             expect(page.locator('.workbench > .rail:first-child .asset-grid')).to_be_visible()
             (OUT / 'verification.json').write_text(json.dumps({'errors': errors, 'writes': writes, 'layout': evidence, 'source': str(ROOT)}, ensure_ascii=False, indent=2), encoding='utf-8')
             browser.close()
@@ -217,11 +230,12 @@ def test_clone_mixed_selection_and_nested_drop():
             view.locator('#uploadVideo').evaluate('''el=>{const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));const transfer=new DataTransfer();transfer.items.add(new File([bytes],'dropped.png',{type:'image/png'}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));}''')
             expect(view.locator('[data-mixed-count]')).to_have_text('视频 1 · 图片 4/9')
             expect(view.locator('[data-mixed-replace]')).to_have_text('sample.mp4')
-            view.locator('[data-ie-mode=single]').click()
+            page.locator('.title-actions [data-ie-mode=single]:visible').click()
             expect(view.locator('.clone-mixed-input')).to_be_hidden()
             assert video_handle.evaluate('el=>!!el.closest(".video-reference")')
             expect(view.locator('.reference-assets #materialSlots .material-card')).to_have_count(4)
-            view.locator('[data-ie-mode=segments]').click()
+            page.locator('.title-actions [data-ie-mode=segments]:visible').click()
+            expect(view.locator('.clone-mixed-input')).to_be_visible()
             assert video_handle.evaluate('el=>!!el.closest(".clone-mixed-grid")')
             video_bytes=(ROOT/'prototypes/clone-center/assets/sample.mp4').read_bytes()
             view.locator('[data-mixed-files]').set_input_files([{'name':name,'mimeType':'video/mp4','buffer':video_bytes} for name in ('one.mp4','two.mp4')])

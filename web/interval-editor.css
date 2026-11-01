@@ -17,6 +17,11 @@
 .ie-page-toolbar button{font:inherit;color:var(--mm-text,var(--text,#eee));border:1px solid transparent;border-radius:5px;background:transparent;padding:5px 13px;cursor:pointer;white-space:nowrap}
 .ie-page-toolbar button[aria-pressed=true]{color:var(--mm-green,var(--green,#79c99e));background:color-mix(in srgb,var(--mm-green,var(--green,#79c99e)) 13%,transparent);border-color:color-mix(in srgb,var(--mm-green,var(--green,#79c99e)) 40%,transparent)}
 .pagehead>.ie-page-toolbar{margin:0 0 0 auto;align-self:center}
+.ie-page-toolbar[hidden]{display:none!important}
+#minimax-plan .title-actions>.ie-page-toolbar{margin:0;gap:8px;white-space:nowrap}
+#minimax-plan .title-actions>.ie-page-toolbar button:disabled{opacity:.45;cursor:wait}
+@media(max-width:1000px){#minimax-plan .title-actions>.ie-page-toolbar>span{display:none}#minimax-plan .title-actions>.ie-page-toolbar button{padding:5px 9px}}
+@media(max-width:700px){#minimax-plan .title-actions{flex-wrap:wrap;justify-content:flex-end}#minimax-plan .titlebar{align-items:center}#minimax-plan .title-actions>.ie-page-toolbar .ie-mode{padding:2px}}
 .interval-editor .ie-block{color:var(--ie-text);background:color-mix(in srgb,var(--ie-segment-color) 25%,var(--ie-field));border-bottom:3px solid var(--ie-segment-color)}
 .interval-editor .ie-block.is-selected{outline-color:var(--ie-segment-color)}
 .interval-editor .ie-list button{border-left:4px solid var(--ie-segment-color)}

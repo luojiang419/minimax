@@ -2879,6 +2879,7 @@ cloneMixedInput = new CloneMixedInput({
 cloneIntervals = new IntervalEditor($('cloneLayout'),{
   scope:'clone',
   assetsPanel:$('assetsPanel'),taskPanel:$('queuePanel'),modeContainer:document.querySelector('.pagehead'),
+  onToolbarState:state=>{if(window.parent!==window)window.parent.postMessage({type:'clone-editor-state',...state},'*');},
   getReferences:()=>materialEntries().map(item=>item.video?{...item,id:`interval-source:${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`}:item),
   getBatchEndpoint:()=>({apiBase:API,endpointMode}),
   getGenerationSnapshot:()=>({engine:generationEngine,apiBase:API,endpointMode,serviceCheck:useWorkbenchServiceCheck,
@@ -2901,6 +2902,15 @@ cloneIntervals = new IntervalEditor($('cloneLayout'),{
     if(editor.enabled){$('generateHint').hidden=true;$('supplementState').textContent='分段模式：下方每段独立设置素材与要求，未选时段保留原片。';}
   },
 });
+if(window.parent!==window){
+  cloneIntervals.toolbar.hidden=true;
+  window.addEventListener('message',event=>{
+    if(event.source!==window.parent)return;
+    if(event.data?.type==='clone-editor-mode'&&typeof event.data.enabled==='boolean')cloneIntervals.setEnabled(event.data.enabled);
+    else if(event.data?.type==='clone-editor-batch')cloneIntervals.openBatchStatus();
+    else if(event.data?.type==='clone-editor-state-request')cloneIntervals.notifyToolbarState();
+  });
+}
 video.addEventListener('timeupdate',()=>{
   if(cloneIntervals.enabled)cloneIntervals.$('[data-ie-position]').textContent=`${video.currentTime.toFixed(2)} 秒`;
 });

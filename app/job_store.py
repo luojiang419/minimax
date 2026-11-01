@@ -46,6 +46,9 @@ JOB_COLUMNS = (
     "sampling_timing_json",
     "requested_resolution",
     "resolution_adjustment",
+    "workflow_json",
+    "external_models_json",
+    "reference_model",
 )
 
 
@@ -306,6 +309,9 @@ class JobStore:
             for column in ("requested_resolution", "resolution_adjustment"):
                 if column not in columns:
                     connection.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            for column, default in (("workflow_json", "null"), ("external_models_json", "{}"), ("reference_model", "ref2va")):
+                if column not in columns:
+                    connection.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -366,6 +372,9 @@ def _job_values(job: dict, source: str) -> tuple:
         json.dumps(job.get("sampling_timing"), ensure_ascii=False, allow_nan=False),
         str(job.get("requested_resolution") or ""),
         str(job.get("resolution_adjustment") or ""),
+        json.dumps(job.get('workflow'), ensure_ascii=False, allow_nan=False),
+        json.dumps(job.get('external_models') or {}, ensure_ascii=False, allow_nan=False),
+        str(job.get('reference_model') or 'ref2va'),
     )
 
 
@@ -403,6 +412,9 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "sampling_timing": json.loads(row["sampling_timing_json"] or "null"),
         "requested_resolution": row["requested_resolution"],
         "resolution_adjustment": row["resolution_adjustment"],
+        "workflow": json.loads(row['workflow_json'] or 'null'),
+        "external_models": json.loads(row['external_models_json'] or '{}'),
+        "reference_model": row['reference_model'] or 'ref2va',
     }
 
 

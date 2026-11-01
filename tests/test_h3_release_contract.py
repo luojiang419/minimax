@@ -28,6 +28,12 @@ class H3ReleaseContractTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / relative, target)
         self.manifest = json.loads(release.manifest_path(self.root).read_text(encoding='utf-8'))
+        receipt_name='desktop-workbench/src/model-manager/source-receipt.json'
+        receipt=json.loads((ROOT/receipt_name).read_text(encoding='utf-8'))
+        for name in [receipt_name,*receipt['sources'],*receipt['assets']]:
+            target=self.root/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(ROOT/name,target)
 
     def save_manifest(self):
         release.manifest_path(self.root).write_text(json.dumps(self.manifest), encoding='utf-8')

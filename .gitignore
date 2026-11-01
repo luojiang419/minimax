@@ -97,6 +97,7 @@ desktop.ini
 
 # Per-machine external weights and auxiliary installer locks
 config/external-models.json
+config/workflow-model-library.json
 runtime/clone-aux-install.lock
 runtime/vosr2-models.lock
 config/cloud-h3-tasks.json

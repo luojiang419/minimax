@@ -1,4 +1,4 @@
-import { bindExternalModelSettings } from './external-model-settings.js';
+import {bindWorkflowManager} from './workflow-manager.js';
 import {bindWorksBatch} from './works-batch.js';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
@@ -37,7 +37,56 @@ const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
 const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
-const externalModelSettingsUI = bindExternalModelSettings(root, invoke);
+const workflowSettingsUI = bindWorkflowManager(root, invoke, {
+  remote:()=>isNode(),
+  command:(action,args)=>isNode()?fetch(`${API}/api/workbench/command/workflow_manager`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,args})}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.detail||'模型管理连接失败');return data}):invoke('workflow_manager',{action,args}),
+  updated:state=>updateWorkflowChoices(state),
+  create:kind=>showPage(kind==='图片'?'image':'workbench'),
+  navigate:page=>showSettingsGroup({'workflows':'workflow-custom','models':'workflow-models','downloads':'workflow-downloads'}[page]),
+  error:error=>console.warn('模型库暂未连接',error)
+});
+let lastVideoWorkflowDefault=null,pendingVideoWorkflow='',pendingVideoWorkflowSteps=null;
+function selectedVideoWorkflow(){return workflowSettingsUI.state?.workflows.find(w=>w.id===qs('.video-workflow-select')?.value)}
+function customVideoWorkflow(){const workflow=selectedVideoWorkflow();return workflow&&workflow.id!=='h3-default'?workflow:null}
+function applyVideoWorkflowControls(){
+  const workflow=customVideoWorkflow(),settings=runtime.settings||{},mode=runtime.config?.acceleration_mode||settings.acceleration_mode||'standard';
+  const turbo=workflow?runtime.mode!=='references'&&(workflow.loras||[]).some(l=>l.enabled!==false&&(l.id==='h3-turbo'||workflowSettingsUI.state?.models.find(m=>m.id===l.id)?.kind==='turbo8')):mode.startsWith('turbo');
+  const vsa=!workflow&&mode==='vsa_4step';
+  qs('.steps-input').disabled=turbo||vsa;
+  if(turbo||vsa)qs('.steps-input').value=vsa?4:8;
+  const select=qs('.video-workflow-select');if(select){select.disabled=isCloud();select.title=isCloud()?'平台云端与个人 API 使用服务端固定工作流':''}
+}
+function updateWorkflowChoices(state){
+  const select=qs('.video-workflow-select');
+  if(select){
+    const previous=select.value,restoring=Boolean(pendingVideoWorkflow);
+    select.replaceChildren();
+    for(const workflow of state.workflows.filter(w=>w.type==='视频')){
+      const option=new Option(`${workflow.name} — ${workflow.state}`,workflow.id);
+      option.disabled=!workflow.usable&&workflow.id!=='h3-default';select.add(option);
+    }
+    let desired=pendingVideoWorkflow||(!lastVideoWorkflowDefault||previous===lastVideoWorkflowDefault?state.defaults.视频:previous);
+    if(desired&&![...select.options].some(o=>o.value===desired)){
+      const option=new Option('原工作流已不可用，请重新选择',desired);option.disabled=true;select.add(option);
+    }
+    select.value=desired||state.defaults.视频;
+    lastVideoWorkflowDefault=state.defaults.视频;
+    if(previous!==select.value||restoring){
+      const workflow=state.workflows.find(w=>w.id===select.value);
+      if(restoring&&pendingVideoWorkflowSteps!=null)qs('.steps-input').value=pendingVideoWorkflowSteps;
+      else if(workflow)qs('.steps-input').value=workflow.id==='h3-default'?(runtime.settings?.default_steps||workflow.steps):workflow.steps;
+    }
+    pendingVideoWorkflow='';pendingVideoWorkflowSteps=null;
+    applyVideoWorkflowControls();
+  }
+  qs('.image-studio-frame')?.contentWindow?.postMessage({type:'workbench-workflow-options',workflows:state.workflows.filter(w=>w.type==='图片'),defaultId:state.defaults.图片},'*');
+}
+qs('.video-workflow-select')?.addEventListener('change',()=>{
+  const workflow=selectedVideoWorkflow();if(workflow)qs('.steps-input').value=workflow.id==='h3-default'?(runtime.settings?.default_steps||workflow.steps):workflow.steps;
+  applyVideoWorkflowControls();saveDraft();
+});
+qs('.image-studio-frame')?.addEventListener('load',()=>{if(workflowSettingsUI.state)updateWorkflowChoices(workflowSettingsUI.state)});
+setTimeout(()=>workflowSettingsUI.refresh().catch(()=>{}),0);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
   qs('.hero-status p').textContent = runtime.serviceCommandError;
@@ -58,7 +107,10 @@ const SETTINGS_GROUP_PANES = {
   connection: ['service'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
-  'external-models': ['external-models'],
+  'external-models': ['workflow-manager'],
+  'workflow-custom': ['workflow-manager'],
+  'workflow-models': ['workflow-manager'],
+  'workflow-downloads': ['workflow-manager'],
   files: ['storage'],
   app: ['window', 'appearance', 'update'],
   diagnostics: ['about'],
@@ -77,7 +129,7 @@ function showSettingsGroup(group, target) {
   if (group === 'files') loadStorageSettings();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
-  if (group === 'external-models') externalModelSettingsUI.load();
+  if(group.startsWith('workflow-')||group==='external-models')workflowSettingsUI.show(group==='external-models'?'models':group);
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
@@ -919,10 +971,10 @@ async function applyConfig() {
   select.value = config.resolutions.includes(previous) ? previous : config.defaults.resolution;
   if (!runtime.config) {
     qs(".duration-input").value = config.defaults.duration;
-    qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
+    if(!customVideoWorkflow())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
-  if (config.acceleration_mode === "vsa_4step") qs(".steps-input").value = 4;
-  if (config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
+  if (!customVideoWorkflow()&&config.acceleration_mode === "vsa_4step") qs(".steps-input").value = 4;
+  if (!customVideoWorkflow()&&config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
   qs(".steps-input").disabled = config.acceleration_mode === "vsa_4step" || config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
@@ -1009,6 +1061,7 @@ async function ensureAuxRuntime() {
 }
 
 function updateSpecs() {
+  applyVideoWorkflowControls();
   resolutionControls.sync();
   const duration = Number(qs(".duration-input").value) || 1;
   qs(".preview-time").textContent = `00:${String(Math.round(duration)).padStart(2, "0")}`;
@@ -1208,7 +1261,7 @@ function compileFingerprint() {
     assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
-    referenceModel:runtime.settings?.workbench_reference_model,
+    referenceModel:runtime.settings?.workbench_reference_model,workflowId:qs('.video-workflow-select')?.value,
     assistantEnabled:assistantSettings.enabled,
     assistants:enabledPromptProviders().map(provider => [provider.id,provider.baseUrl,provider.apiType,provider.defaultModel,provider.encryptedKey])});
 }
@@ -1225,13 +1278,18 @@ function snapshotVideoDraft() {
     steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(),
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
-    referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
+    referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',workflowId:qs('.video-workflow-select')?.value,
     assistantEnabled:assistantSettings.enabled,
     cached:compileState.optimized && compileState.fingerprint === compileFingerprint()
       ? {prompt:qs('.compiled-prompt').value, plan:compileState.plan} : null,
   };
 }
 async function compileVideoSnapshot(draft) {
+  if(draft.engine==='local'&&qs('.video-workflow-select')?.selectedOptions[0]?.disabled)throw Error('原工作流已不可用，请选择可用工作流后再生成');
+  if(draft.engine==='local'&&draft.workflowId&&(draft.workflowId!=='h3-default'||workflowSettingsUI.state?.workflows.find(w=>w.id===draft.workflowId)?.requires_runtime)){
+    const response=await fetch(`${draft.apiBase}/api/node-info`,{cache:'no-store'});const info=await response.json();
+    if(!response.ok||!info.capabilities?.includes('workflow-models-v1'))throw Error('生成服务尚未更新，请在任务空闲时重启服务后使用该工作流');
+  }
   const {mode, references, frames, brief, duration, providers} = draft;
   const original = warning => {
     if (!brief.trim()) throw new Error('未配置 AI 助手，请填写生成提示词');
@@ -1382,7 +1440,7 @@ async function executeSubmission(draft, context) {
     draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
       {apiBase:API,endpointMode:isNode()?'node':'local'});
     const body = new FormData();
-    for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
+    for (const [key, value] of Object.entries({workflow_id:draft.workflowId||'h3-default',mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
       prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), resolution:draft.resolution,
       duration:draft.duration, steps:draft.steps, seed:draft.seed})) body.append(key, value);
     appendAssetFiles(body, draft.mode, draft.references, draft.frames);
@@ -1851,7 +1909,7 @@ function saveDraft() {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({prompt: qs('.work-prompt').value, compiledPrompt:qs('.compiled-prompt').value, mode: runtime.mode,
       resolution: qs('.resolution-select').value, duration: qs('.duration-input').value,
-      steps: qs('.steps-input').value, seed: qs('.seed-input').value}));
+      steps: qs('.steps-input').value, seed: qs('.seed-input').value,workflowId:qs('.video-workflow-select')?.value}));
     qs('.input-save-state').textContent = '文本参数已保存';
     qs('.input-save-state').title = '参考文件仅在本次窗口内保留，重新打开后需重新选择';
   } catch { qs('.input-save-state').textContent = '草稿保存失败'; }
@@ -1862,6 +1920,7 @@ function restoreDraft() {
   try {
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
     if (!draft) return;
+    if(draft.workflowId){const select=qs('.video-workflow-select');if([...select.options].some(o=>o.value===draft.workflowId))select.value=draft.workflowId;else{pendingVideoWorkflow=draft.workflowId;pendingVideoWorkflowSteps=draft.steps}}
     assetPicker.setMode(draft.mode);
     qs('.work-prompt').value = draft.prompt || '';
     qs('.compiled-prompt').value = draft.compiledPrompt || '';
@@ -2148,6 +2207,7 @@ async function prepareHistoryEditService() {
 }
 
 async function editWork(work) {
+  if(!isImageWork(work)&&!work.cloud&&work.workflow?.id){const select=qs('.video-workflow-select');if(select){if(![...select.options].some(o=>o.value===work.workflow.id)){const option=new Option((work.workflow.name||'原工作流')+' · 已删除，请重新选择',work.workflow.id);option.disabled=true;select.add(option)}select.value=work.workflow.id}}
   if (!work) return;
   if (isImageWork(work)) {
     await prepareHistoryEditService();
@@ -2167,7 +2227,7 @@ async function editWork(work) {
     else for (const [role, item] of Object.entries(draft.frames)) if (item) assetPicker.addFiles([item.file], {mode:draft.mode,role});
     qs('.work-prompt').value = draft.brief; qs('.compiled-prompt').value = '';
     qs('.resolution-select').value = isCloud() && draft.engine === 'local' ? mapLocalResolution(draft.resolution) : draft.resolution;
-    qs('.duration-input').value = draft.duration; qs('.steps-input').value = draft.steps; qs('.seed-input').value = draft.seed;
+    qs('.duration-input').value = draft.duration; if(draft.workflowId&&qs('.video-workflow-select'))qs('.video-workflow-select').value=draft.workflowId; qs('.steps-input').value = draft.steps; qs('.seed-input').value = draft.seed;
     Object.assign(compileState, {fingerprint:'',plan:null,optimized:false});
     qs('.work-prompt').dispatchEvent(new Event('input'));
     showPage('workbench'); updateSpecs(); saveDraft();
@@ -3022,7 +3082,8 @@ function renderPerformanceSettings(settings) {
   const vsa = (runtime.config?.acceleration_mode || settings.acceleration_mode) === "vsa_4step";
   const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
   qs(".steps-input").disabled = turbo || vsa;
-  if (vsa || turbo || !runtime.config) qs(".steps-input").value = vsa ? 4 : turbo ? 8 : settings.default_steps;
+  if (!customVideoWorkflow()&&(vsa || turbo || !runtime.config)) qs(".steps-input").value = vsa ? 4 : turbo ? 8 : settings.default_steps;
+  applyVideoWorkflowControls();
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderSettingsMode();
@@ -3082,7 +3143,7 @@ async function savePerformanceSetting(control, command, args) {
   state.textContent = '保存中';
   try {
     renderPerformanceSettings(await invoke(command, args));
-    if (command === 'set_default_steps' && !qs('.steps-input').disabled) {
+    if (command === 'set_default_steps' && !customVideoWorkflow() && !qs('.steps-input').disabled) {
       qs('.steps-input').value = runtime.settings.default_steps;
       saveDraft();
       updateSpecs();

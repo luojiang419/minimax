@@ -9,6 +9,8 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python)) { $Python = 'python' }
+& node (Join-Path $Root 'desktop-workbench\scripts\build-model-manager.mjs')
+if ($LASTEXITCODE -ne 0) { throw 'Model manager UI build failed' }
 & $Python (Join-Path $Root 'scripts\sync_browser_workbench.py')
 if ($LASTEXITCODE -ne 0) { throw 'Browser workbench sync failed' }
 if ($TargetPlatform -eq 'linux') {

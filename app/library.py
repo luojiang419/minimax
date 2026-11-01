@@ -88,6 +88,7 @@ class WorkItem:
     elapsed_seconds: float
     user_brief: str = ""
     prompt_plan: dict | None = None
+    workflow: dict | None = None
 
 
 class WorkLibrary:

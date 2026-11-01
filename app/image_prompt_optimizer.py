@@ -121,6 +121,8 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
                 'counts, composition, lighting, style and exact visible text. Images are style references, not an edit mask. '
                 'Use <image1>, <image2>, <image3> only when multiple references need distinction. '
                 'Return JSON with rewritten_prompt, wh_ratio and ratio_follow (empty string). No explanations.')
+    if model_family=='zimage':
+        system=('Rewrite the image request for Z-Image Turbo as one clear descriptive paragraph. Preserve requested subjects, counts, composition, lighting, style, exact visible text and all constraints. Return JSON with rewritten_prompt, wh_ratio and ratio_follow (empty string). No explanations or video sections.')
     divisor=math.gcd(width,height)
     context={'raw_prompt':prompt,'task':mode,'wh_ratio':f'{width//divisor}:{height//divisor}',
              'canvas':{'width':width,'height':height},'input_image_count':len(images),'original_reference_count':len(references),
@@ -137,6 +139,8 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
         'For transparent output describe the requested isolated subject with a transparent background; do not add scenery or a checkerboard pattern. '
         'Return the task JSON only; no thinking, explanations or Markdown.'
     )
+    if model_family=='zimage':
+        app_rules=app_rules.replace('official Qwen image prose','Z-Image Turbo image prose')
     if model_family == 'krea2':
         app_rules = app_rules.replace('official Qwen image prose', 'Krea2 image prose')
     failures=[]
@@ -170,8 +174,8 @@ def optimize_image_prompt(prompt,references,*,width,height,transparent=False,mas
                     optimized=f'{RGBA_START} {optimized} {RGBA_END}'
                 return {'prompt':optimized,'optimizer':{'source':'assistant','status':'completed','id':provider['id'],
                         'name':provider['name'],'model':provider['defaultModel'],'task':mode,'vision':vision,
-                        'rule_version':'krea2-pe-v1' if model_family == 'krea2' else 'qwen-image-2.1-official-pe-v1',
-                        'official_revision':None if model_family == 'krea2' else OFFICIAL_REVISION,
+                        'rule_version':'zimage-pe-v1' if model_family=='zimage' else 'krea2-pe-v1' if model_family == 'krea2' else 'qwen-image-2.1-official-pe-v1',
+                        'official_revision':None if model_family in {'krea2','zimage'} else OFFICIAL_REVISION,
                         'wh_ratio':rewritten['wh_ratio'],'ratio_follow':'','attempts':attempts,
                         'elapsed_seconds':max(0,time.monotonic()-started)},'reference_map':mapping}
             raise ValueError('助手未能完成规范化改写')

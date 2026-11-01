@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "sources": {
+    "desktop-workbench/model-manager-ui/main.jsx": "9ae1104980378a2b4cbfb5860672a80ba33723df031539a6fce431817894745e",
+    "desktop-workbench/model-manager-ui/bridge.js": "cb87bcad8a7e045fd4b602c3e3f8f62db40a1d4b5a0537cd113b8c91359789e3",
+    "desktop-workbench/model-manager-ui/base.css": "f1498a1e60bf88514b67c083f70e8e68e745ace65df911808339e4684b588fb2",
+    "desktop-workbench/model-manager-ui/style.css": "6ad0d4163251c944126d6f7d7dd6ee4720f7eb94bdc54e761522612149e2285d",
+    "desktop-workbench/model-manager-ui/vite.config.js": "c391ef85332f76e1ff1f09dfe70054ee5d34d2c06ebcbd26d697fb807afe748c",
+    "desktop-workbench/model-manager-ui/index.html": "4605ab2359c27f6ce1b973e0c913c703208c2ced6b1227a434f5c6b72bacd4f9",
+    "desktop-workbench/model-manager-ui/package.json": "ba4e7490ab3c54fb99eaaf34140f7aa0c7202cbc6331070b3897a69964a54d9c",
+    "desktop-workbench/model-manager-ui/package-lock.json": "e595ea9717a4c9a8b8875abd6c0e6000fa3f404252d9b25cd0f71b42481941f8",
+    "desktop-workbench/model-manager-ui/receipt.mjs": "0e9d93fa435d4e581349499b01f47c013b115f10981a83e699a9eaf272066e7c",
+    "desktop-workbench/src/index.html": "2a52c346989c2206e7a0f03fa0fbf494c48fff1c481df23a25e63dd86d7d742b",
+    "desktop-workbench/src/demo-runtime.js": "9adabb4c3336e753bf6485413f13e2ef70ed5836a6930747e5e7b15da43aaf5c",
+    "desktop-workbench/src/workflow-manager.js": "cd857ab39284731c05b03d90e60c5ec313905cbc0ff0850963ecba7971f0516e",
+    "desktop-workbench/src/image-studio/app.js": "438a682436a018acd35c200dcdd28b6ca9f2cdd7b0b3377c6513e332c1d4025e",
+    "desktop-workbench/src/image-studio/workflow-options.js": "3cf013d6a88c7947edf83eea25546fb2152c131cad5086eeaccd4bc18692a8b2"
+  },
+  "assets": {
+    "desktop-workbench/src/model-manager/assets/index-BRQuIPw0.css": "b0ef7ebf333d505e0f4a75140765ed04c7753f277fba26b2044e261d23488264",
+    "desktop-workbench/src/model-manager/assets/index-gHQ4G6iQ.js": "2fa80a03f503b7e0ea37418283f66c22a632ebe0754da98c1fd3e436013d349a",
+    "desktop-workbench/src/model-manager/index.html": "b295b5f42872c397075a9281d6cdeeee3fd110b284f801e275e6f234db0b7c80"
+  }
+}

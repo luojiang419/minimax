@@ -36,6 +36,8 @@ from .image_prompt_optimizer import optimize_image_prompt
 from .qwen_keys import QwenKeys, QwenPrincipal, assert_visible
 from .external_models import apply_models, load_settings as load_external_settings
 from .krea_workflow import comfy_prompt as krea_prompt
+from .zimage_workflow import comfy_prompt as zimage_prompt
+from .workflow_library import WorkflowLibrary, workflow_summary
 from .qwen_workflow import (
     MODEL,
     comfy_prompt,
@@ -52,6 +54,8 @@ logger = logging.getLogger(__name__)
 
 
 def model_family(model):
+    if str(model).lower() in {'zimage','z-image','z-image-turbo'}:
+        return 'zimage'
     if str(model).lower() in {'krea2', 'krea-2', 'krea-2-turbo', 'krea2-turbo'}:
         return 'krea2'
     validate_model(model)
@@ -59,11 +63,18 @@ def model_family(model):
 
 
 def image_graph(family, *args, settings=None, **kwargs):
-    graph = (krea_prompt if family == 'krea2' else comfy_prompt)(*args, **kwargs)
+    graph = (krea_prompt if family == 'krea2' else zimage_prompt if family == 'zimage' else comfy_prompt)(*args, **kwargs)
+    params=(settings or {}).get('_workflow_params',{})
+    for node in graph.values():
+        if 'cfg' in node.get('inputs',{}) and 'cfg' in params:
+            node['inputs']['cfg']=params['cfg']
+        if 'sampler_name' in node.get('inputs',{}) and params.get('sampler'):
+            node['inputs']['sampler_name']={'Euler':'euler','Euler ancestral':'euler_ancestral'}.get(params['sampler'],params['sampler'])
     return apply_models(graph, family, ROOT_DIR, settings=settings)
 
 
 class ImageRequest(BaseModel):
+    workflow_id: str | None = Field(default=None,max_length=100)
     prompt: str = Field(min_length=1, max_length=12000)
     model: str = MODEL
     size: str = "1024x1024"
@@ -274,15 +285,23 @@ class ImageStudio:
         }
 
     def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
-        family = model_family(request.model)
-        external_settings = load_external_settings(ROOT_DIR)[family]
+        workflow=None
+        try:
+            if request.workflow_id:
+                workflow=WorkflowLibrary(ROOT_DIR).snapshot('图片',request.workflow_id)
+        except (ValueError,OSError) as error:
+            raise HTTPException(422,str(error)) from error
+        family = workflow['family'] if workflow else model_family(request.model)
+        external_settings = copy.deepcopy(workflow['settings']) if workflow else load_external_settings(ROOT_DIR)[family]
+        if workflow and not workflow['native']:
+            external_settings['_workflow_params']={'cfg':workflow['cfg'],'sampler':workflow['sampler']}
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
         width, height = parse_size(request.size)
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
-        steps = 8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps)
+        steps = workflow['steps'] if workflow and request.steps is None else 8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps)
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
         values = request.image or request.extra_body.get("image") or []
@@ -294,12 +313,14 @@ class ImageStudio:
         ):
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
+        if family == 'zimage' and (references or request.mask):
+            raise HTTPException(422,'Z-Image Turbo 基础工作流暂不支持参考图或蒙版，请选择 Qwen2.1 编辑工作流')
         if family == 'krea2':
             if len(references) > 3:
                 raise HTTPException(422, 'Krea2 支持最多 3 张风格参考图')
             if request.mask:
                 raise HTTPException(422, 'Krea2 当前支持文生图和风格参考，蒙版编辑请使用 Qwen2.1')
-        if family == 'krea2' or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
+        if family in {'krea2','zimage'} or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
             try:
                 image_graph(family, 'probe', 512, 512, steps, 1, ['probe.png'] * len(references), settings=external_settings)
             except (ValueError, OSError) as error:
@@ -328,8 +349,9 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
-            "model": 'krea2' if family == 'krea2' else 'qwen-image-2.1',
+            "model": 'krea2' if family == 'krea2' else 'zimage' if family == 'zimage' else 'qwen-image-2.1',
             "loras": [{'name': Path(item['path']).name, 'strength': item['strength']} for item in external_settings.get('loras', [])],
+            "workflow": workflow,
             "raw_prompt": prompt,
             "optimize_prompt": optimize,
             "prompt_optimizer": {'source':'assistant','status':'pending'} if optimize else {'source':'original','status':'not_requested'},
@@ -347,8 +369,18 @@ class ImageStudio:
             "key_id": principal.id if principal and principal.role == 'api' else None,
             "key_name": principal.name if principal and principal.role == 'api' else None,
         }
-        self.save("jobs", job)
-        self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
+        if workflow:
+            try:
+                WorkflowLibrary(ROOT_DIR).pin(workflow,job_id)
+            except (ValueError,OSError) as error:
+                raise HTTPException(422,str(error)) from error
+        try:
+            self.save("jobs", job)
+            self.executor.submit(self.run, copy.deepcopy(job), references, external_settings)
+        except Exception:
+            if workflow:
+                WorkflowLibrary(ROOT_DIR).release(job_id)
+            raise
         return job
 
     def run(self, job, references, external_settings=None):
@@ -365,7 +397,7 @@ class ImageStudio:
                 mask=(self.directory/'references'/job['id']/'mask.png').read_bytes() if job.get('mask') else None
                 optimized=optimize_image_prompt(job.get('raw_prompt',job['prompt']),references,width=width,height=height,
                                                 transparent=job.get('transparent',False),mask=mask,
-                                                **({'model_family': 'krea2'} if family == 'krea2' else {}))
+                                                **({'model_family': family} if family in {'krea2','zimage'} else {}))
                 job.update(optimized_prompt=optimized['prompt'] if optimized['optimizer']['source']=='assistant' else None,
                            prompt_optimizer=optimized['optimizer'],
                            prompt_reference_map=optimized['reference_map'])
@@ -459,6 +491,7 @@ class ImageStudio:
                         "id": image_id,
                         "job_id": job["id"],
                         "model": job.get('model', 'qwen-image-2.1'),
+                        "workflow": workflow_summary(job.get('workflow')),
                         "loras": job.get('loras', []),
                         "prompt": job["prompt"],
                         "raw_prompt": job.get('raw_prompt',job['prompt']),
@@ -505,6 +538,9 @@ class ImageStudio:
                 finished_at=time.time(),
             )
             self.save("jobs", job)
+        finally:
+            if job.get('workflow'):
+                WorkflowLibrary(ROOT_DIR).release(job['id'])
 
     def upload(self, raw):
         boundary = uuid.uuid4().hex
@@ -684,9 +720,24 @@ def install_routes(app, jobs):
     def page():
         return FileResponse(WEB_DIR / "image-studio/index.html")
 
+    @router.get('/api/image-studio/workflows')
+    def workflow_options(principal: QwenPrincipal = Depends(browser_session.principal)):
+        state=WorkflowLibrary(ROOT_DIR).state()
+        keys=('id','name','type','family','steps','state','usable','requires_runtime')
+        return {'workflows':[{key:w[key] for key in keys} for w in state['workflows'] if w['type']=='图片'],
+                'defaultId':state['defaults']['图片']}
+
     @router.get("/api/image-studio/status")
-    def status(model: str = MODEL, principal: QwenPrincipal = Depends(browser_session.principal)):
-        return {**studio.status(model), 'browser_authenticated': principal.role == 'api'}
+    def status(model: str = MODEL, workflow_id: str | None = Query(default=None,max_length=100), principal: QwenPrincipal = Depends(browser_session.principal)):
+        settings=None
+        if workflow_id:
+            try:
+                workflow=WorkflowLibrary(ROOT_DIR).snapshot('图片',workflow_id)
+                settings=workflow['settings']
+                model={'qwen21':MODEL,'krea2':'krea2','zimage':'zimage'}[workflow['family']]
+            except (ValueError,OSError) as error:
+                return {'ready':False,'message':str(error),'browser_authenticated':principal.role=='api'}
+        return {**studio.status(model,settings=settings), 'browser_authenticated': principal.role == 'api'}
 
     @router.post("/api/image-studio/jobs", status_code=202)
     def create(request: ImageRequest, principal: QwenPrincipal = Depends(browser_session.principal)):

@@ -16,6 +16,7 @@ mod video_index;
 mod image_works;
 mod work_ratings;
 mod external_models;
+mod workflow_manager;
 mod updater;
 mod updater_session;
 mod service_diagnostics;
@@ -2794,6 +2795,7 @@ fn main() {
             install_aux_runtime,
             upscale_video,
             get_upscale_settings,
+            workflow_manager::workflow_manager,
             external_models::get_external_models,
             external_models::reset_external_models,
             external_models::scan_external_models,

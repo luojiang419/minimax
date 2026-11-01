@@ -79,7 +79,7 @@ _upscale_lock = Lock()
 @app.get("/api/node-info")
 def node_info() -> dict:
     """Lightweight compatibility probe before routing the desktop UI to this API."""
-    return {"api": "minimax-compute-node", "version": 1, "capabilities": ["h3", "clone", "works", "upscale", "image-studio"]}
+    return {"api": "minimax-compute-node", "version": 1, "capabilities": ["h3", "clone", "works", "upscale", "image-studio", "workflow-models-v1"]}
 
 
 @app.post("/api/upscale")
@@ -363,6 +363,7 @@ def _create_reference_thumbnail(content: bytes) -> bytes:
 @app.post("/api/generate-upload")
 async def generate_upload(
     prompt: str = Form(...),
+    workflow_id: str = Form(""),
     user_brief: str = Form(""),
     prompt_plan: str = Form(""),
     mode: str = Form("keyframes"),
@@ -378,6 +379,7 @@ async def generate_upload(
     reference_audios: list[UploadFile] | None = File(None),
 ) -> dict:
     payload = {
+        "workflow_id": workflow_id,
         "mode": mode,
         "reference_model": reference_model,
         "prompt": prompt,

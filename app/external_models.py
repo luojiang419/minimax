@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = {
+    'zimage': {'name': 'Z-Image Turbo', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
     'qwen21': {'name': 'Qwen2.1', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
     'krea2': {'name': 'Krea2', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE', 'style': '风格参考 LoRA（可选）'}},
     'h3': {'name': 'H3', 'roles': {'model': 'FL2VA 主模型', 'ref_model': 'Ref2VA 主模型', 'clip': '文本编码器',
@@ -91,9 +92,14 @@ def identify(path: Path, family: str):
     tensors, metadata = _header(str(path), stat.st_size, stat.st_mtime_ns)
     keys = '\n'.join(tensors)
     name = path.name.lower().replace('-', '_')
-    lora = any(token in keys.lower() for token in ('lora_a', 'lora_b', 'lora_down', 'lora_up')) or 'lora' in metadata
-    if lora or 'lora' in name or ('h3' in name and 'turbo' in name):
+    base_tensors = ('txtfusion.projector.weight' in tensors or
+                    'txt_in.text_norm.weight' in tensors and 'transformer_blocks.0.attn.norm_q.weight' in tensors or
+                    'video_patch_proj.weight' in tensors and 'audio_patch_proj.weight' in tensors or
+                    'cap_embedder.0.weight' in tensors and any(k.startswith('layers.0.attention.') for k in tensors))
+    lora = any(token in keys.lower() for token in ('lora_a', 'lora_b', 'lora_down', 'lora_up')) or ('lora' in metadata and not base_tensors)
+    if lora or not base_tensors and ('lora' in name or ('h3' in name and 'turbo' in name)):
         known_family = ('h3' if 'h3' in name or 'minimax' in name else
+                        'zimage' if 'z_image' in name or 'zimage' in name else
                         'krea2' if re.search(r'krea_?2', name) else
                         'qwen21' if 'qwen_image' in name or 'qwen-image' in metadata else None)
         if known_family and known_family != family:
@@ -111,6 +117,8 @@ def identify(path: Path, family: str):
         detected = 'qwen21'
     elif 'video_patch_proj.weight' in keys and 'audio_patch_proj.weight' in keys:
         detected = 'h3'
+    elif 'cap_embedder.0.weight' in tensors and any(k.startswith('layers.0.attention.') for k in tensors):
+        detected = 'zimage'
     if detected:
         if detected == 'h3' and 'to_gate_compress' in keys:
             return []  # learned VSA 专用权重由对应加速方案严格管理。
@@ -154,11 +162,18 @@ def identify(path: Path, family: str):
             return ['ref_model']
         if 'h3' in name and ('fl2va' in name or 'fl2v' in name):
             return ['model']
+    if family == 'zimage':
+        if re.search(r'qwen.?3.?4b', name) and 'vl' not in name:
+            return ['clip']
+        if name == 'ae.safetensors' or ('encoder.conv_in.weight' in tensors and 'decoder.conv_out.weight' in tensors):
+            return ['vae']
+        if any(token in name for token in ('z_image_turbo', 'moody_pro', 'moody-pro', 'moody_real', 'moody-real')):
+            return ['model']
     # 改名后的编码器可由词嵌入维度识别（4B=2560，8B=4096，32B=5120）。
     for key, value in tensors.items():
         if key.endswith(('embed_tokens.weight', 'token_embedding.weight')):
             shape = value['shape']
-            if len(shape) == 2 and shape[1] == {'krea2': 2560, 'qwen21': 4096, 'h3': 5120}[family]:
+            if len(shape) == 2 and shape[1] == {'krea2': 2560, 'qwen21': 4096, 'h3': 5120, 'zimage': 2560}[family]:
                 return ['clip']
     return []
 
@@ -426,8 +441,8 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
     configured = bool(settings.get('path') or settings.get('components'))
     if family == 'h3' and settings.get('path') and not settings.get('components') and not settings.get('default_roles'):
         raise ValueError('H3 未发现模型组件，请重新识别外部模型路径')
-    if family == 'krea2' and not configured:
-        raise ValueError('Krea2 未发现模型，请在设置 → 外部模型管理中指定本地权重')
+    if family in {'krea2', 'zimage'} and not configured:
+        raise ValueError(f'{FAMILIES[family]["name"]} 未发现模型，请在设置 → 模型管理中指定本地权重')
     vsa = family == 'h3' and any(n.get('class_type') == 'FastH3VSAPatch' for n in graph.values())
     if vsa and settings.get('loras'):
         raise ValueError('FastH3 VSA 四步不支持自定义 LoRA，请切换标准或 Turbo 方案')
@@ -458,6 +473,8 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
             if not path or not Path(path).is_file():
                 raise ValueError(f'{FAMILIES[family]["name"]} 未发现模型组件：{FAMILIES[family]["roles"][role]}；请重新识别目录')
             inputs[field] = alias_path(CATEGORIES[role], path, root)
+            if family=='h3' and role=='turbo' and 'strength_model' in inputs and 'turbo_strength' in settings:
+                inputs['strength_model']=settings['turbo_strength']
             if field == 'unet_name':
                 node['class_type'] = 'UnetLoaderGGUF' if path.lower().endswith('.gguf') else 'UNETLoader'
                 if node['class_type'] == 'UNETLoader':
@@ -503,12 +520,18 @@ def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
             raise ValueError('Krea2 风格参考需要 krea2_style_reference LoRA，请在外部模型管理中指定；也可移除参考图使用文生图')
         previous = graph['12']['inputs']['model']
         graph['899'] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {
-            'model': previous, 'lora_name': alias_path('loras', path, root), 'strength_model': 1.0}}
+            'model': previous, 'lora_name': alias_path('loras', path, root), 'strength_model': next((item['strength'] for item in settings.get('loras',[]) if item['path']==path),1.0)}}
         graph['12']['inputs']['model'] = ['899', 0]
     return graph
 
 
 def command(command: str, args: dict, root: Path = ROOT):
+    if command == 'reset_external_models':
+        from .process_lock import InterProcessLock
+        cleared = defaults()
+        with InterProcessLock(root / 'outputs/runtime/external-model-settings.lock', 30):
+            atomic_json(root / 'config/external-models.json', {'schema': 1, 'models': cleared})
+        return {'models': [inspect_family(family, cleared[family], root, scan=False) for family in FAMILIES]}
     if command == 'import_external_model_paths':
         return import_model_paths(args, root)
     if command == 'scan_external_model_directory':

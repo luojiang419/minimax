@@ -36,6 +36,7 @@ from .h3_workflow import (
     sanitize_request,
 )
 from .job_store import JobStore
+from .workflow_library import workflow_summary
 from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
 from .library import WorkItem, WorkLibrary
 from .video_names import promote_generated_video
@@ -78,6 +79,7 @@ class Job:
     progress: int = 0
     sampling_timing: dict | None = None
     external_models: dict = field(default_factory=dict)
+    workflow: dict | None = None
     model_preparation: dict | None = None
 
 
@@ -135,7 +137,26 @@ class JobManager:
         )
         from .external_models import load_settings
         external_models = load_settings(ROOT_DIR)['h3']
+        workflow=None
+        if data.get('workflow_id'):
+            from .workflow_library import WorkflowLibrary
+            workflow=WorkflowLibrary(ROOT_DIR).snapshot('视频',data['workflow_id'])
+            external_models=workflow['settings']
+            if not workflow['native']:
+                if workflow.get('route')=='REF2VA' and req.mode!='references':
+                    raise ValueError('该工作流仅适用于多参考模式')
+                if req.mode=='references' and workflow.get('route')!='auto':
+                    req=replace(req,reference_model='ref2va' if workflow.get('route')=='REF2VA' else 'fl2va')
+                if req.mode=='references' and workflow.get('route')!='auto' and external_models.get('components',{}).get('turbo'):
+                    raise ValueError('含 FL2V Turbo 的自定义工作流用于首尾帧；多参考模式请选不含 Turbo 的方案')
+                if 'steps' not in data:
+                    req=replace(req,steps=workflow['steps'])
+        if workflow:
+            active_route='REF2VA' if req.mode=='references' and req.reference_model=='ref2va' else 'FL2VA'
+            external_models['loras']=[item for item in external_models.get('loras',[]) if not item.get('route') or item['route']==active_route]
         selected_mode = acceleration_mode()
+        if workflow and not workflow['native']:
+            selected_mode='turbo_8step' if external_models.get('components',{}).get('turbo') else 'sage_attention' if 'sage' in selected_mode else 'standard'
         if selected_mode == "vsa_4step":
             from .h3_vsa import validate_request
             validate_request(req, nsfw_enabled() or bool(external_models.get('loras')))
@@ -147,6 +168,8 @@ class JobManager:
             None if req.mode == "references" and req.reference_model == "fl2va"
             else resolve_nsfw_profile(req.mode, nsfw_enabled(), configured_nsfw_profile())
         )
+        if workflow and not workflow['native']:
+            selected_nsfw_profile=None
         selected_nsfw = selected_nsfw_profile is not None
         if selected_mode == "vsa_4step":
             req = replace(req, steps=4, memory_chunk_rows=None)
@@ -166,6 +189,10 @@ class JobManager:
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
         )
+        if workflow and not workflow['native'] and selected_mode in {'standard','sage_attention'}:
+            for node in prompt.values():
+                if node.get('class_type')=='KSamplerSelect':
+                    node['inputs']['sampler_name']={'Euler':'euler','Euler ancestral':'euler_ancestral'}.get(workflow['sampler'],workflow['sampler'])
         validate_acceleration_prompt(
             prompt,
             selected_mode,
@@ -198,9 +225,17 @@ class JobManager:
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
             external_models=external_models,
+            workflow=workflow,
         )
         from .config import OUTPUT_DIR
-        self._store.save(asdict(job))
+        if workflow:
+            WorkflowLibrary(ROOT_DIR).pin(workflow,job.id)
+        try:
+            self._store.save(asdict(job))
+        except Exception:
+            if workflow:
+                WorkflowLibrary(ROOT_DIR).release(job.id)
+            raise
         with self._lock:
             reserve_video(OUTPUT_DIR, job.id)
             self._job_order[job.id] = self._next_order
@@ -209,7 +244,11 @@ class JobManager:
         try:
             future = self._executor.submit(self._run, job.id, prompt, req)
             future.add_done_callback(lambda _: finish_video(OUTPUT_DIR, job.id))
+            if workflow:
+                future.add_done_callback(lambda _: WorkflowLibrary(ROOT_DIR).release(job.id))
         except RuntimeError as exc:
+            if workflow:
+                WorkflowLibrary(ROOT_DIR).release(job.id)
             finish_video(OUTPUT_DIR, job.id)
             self._update(job.id, status="error", message="提交视频任务失败", error=str(exc))
             raise
@@ -599,6 +638,7 @@ class JobManager:
                     elapsed_seconds=elapsed_seconds,
                     user_brief=job.user_brief,
                     prompt_plan=job.prompt_plan,
+                    workflow=workflow_summary(job.workflow),
                 )
             )
             self._update(

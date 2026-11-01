@@ -31,7 +31,7 @@ VOSR_FILES = ('app/vosr_runtime.py', 'app/vosr_upscale.py', 'app/vosr_worker.py'
 H3_MODEL_FILES = ('app/h3_models.py', 'scripts/h3-models.json', 'app/jobs.py', 'app/camera_guide.py')
 SHOT_FILES=('scripts/shot-dependencies.json','scripts/shot_dependencies.py')
 SHOT_CLIENT_FILES=('desktop-workbench/src/shot-model.js','desktop-workbench/src/shot-model-manifest.js','desktop-workbench/src/shot-model-worker.js')
-EXTERNAL_MODEL_FILES = ('app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
+EXTERNAL_MODEL_FILES = ('app/workflow_library.py', 'app/model_downloads.py', 'app/model_library_api.py', 'app/zimage_workflow.py', 'scripts/workflow-models.json', 'app/assistant_settings.py', 'app/external_models.py', 'app/krea_workflow.py',
                         'comfy_extensions/minimax_external_models/__init__.py')
 VOSR_SOURCE_FILES = (
     'third_party/vosr2/__init__.py', 'third_party/vosr2/loader.py', 'third_party/vosr2/inference.py',
@@ -137,7 +137,22 @@ def _has_call(path: Path, function: str, call: str) -> bool:
                for node in ast.walk(fn))
 
 
+def validate_workflow_ui(root: Path) -> str:
+    receipt = root / 'desktop-workbench/src/model-manager/source-receipt.json'
+    if not receipt.is_file():
+        raise ValueError('缺少模型管理界面构建凭据，请先构建 desktop-workbench/model-manager-ui')
+    data = json.loads(receipt.read_text(encoding='utf-8'))
+    for group, prefix in [('sources', 'desktop-workbench/model-manager-ui/'), ('assets', 'desktop-workbench/src/model-manager/')]:
+        if not data.get(group):
+            raise ValueError('模型管理界面构建凭据不完整')
+        for name, expected in data[group].items():
+            if (not name.startswith(prefix) and not (group=='sources' and name in {'desktop-workbench/src/index.html','desktop-workbench/src/demo-runtime.js','desktop-workbench/src/workflow-manager.js','desktop-workbench/src/image-studio/app.js','desktop-workbench/src/image-studio/workflow-options.js'})) or '..' in Path(name).parts or not (root / name).is_file() or sha256(root / name) != expected:
+                raise ValueError('模型管理界面源码或资源已变化，请重新构建：' + name)
+    return sha256(receipt)
+
+
 def validate_source(root: Path, stage: Path | None = None) -> dict:
+    workflow_ui_receipt = validate_workflow_ui(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
     if 'fasth3-vsa' not in manifest.get('features', []):
@@ -233,6 +248,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             'desktop_sources_sha256': {name: sha256(root / name) for name in DESKTOP_FILES},
             'node_client_sources_sha256': {name: sha256(root / name) for name in NODE_CLIENT_FILES},
             'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},
+            'workflow_ui_receipt_sha256': workflow_ui_receipt,
             "bootstrap_sha256": sources, "complete_snapshot": True}
 
 

@@ -1,0 +1,15 @@
+{
+  "name": "workbench-model-manager",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node receipt.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "vite": "6.4.2",
+    "@vitejs/plugin-react": "5.0.4"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "runtime": "0.1.16",
+  "bad_media_error_displayed": true,
+  "valid_video_plays_after_error": true,
+  "switch_cycles": [
+    {
+      "failed": false,
+      "overlay": "none",
+      "time": 0.211872
+    },
+    {
+      "failed": false,
+      "overlay": "none",
+      "time": 0.210452
+    },
+    {
+      "failed": false,
+      "overlay": "none",
+      "time": 0.224074
+    }
+  ],
+  "page_errors": [],
+  "valid_media": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/outputs/本地H3-016-LWai-20261101-111739.mp4",
+  "fixture_scope": "Only browser task-list and missing-media responses isolated; existing MP4 served by real node."
+}

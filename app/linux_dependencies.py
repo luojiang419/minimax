@@ -18,6 +18,34 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
+def runtime_overlay_matches(root: Path, name: str, path: Path, expected: str) -> bool:
+    """只接受启动器从已校验快照确定性生成的安全补丁和随应用发布的诊断节点。"""
+    if name == 'custom_nodes/h3_generation_diagnostics/__init__.py':
+        source = root / 'comfy_extensions/h3_generation_diagnostics/__init__.py'
+        return source.is_file() and path.is_file() and path.read_bytes() == source.read_bytes()
+    patches = {
+        'comfy/comfy_extras/nodes_string.py': (
+            'from minimax_input_safety import safe_format\n',
+            'safe_format(f_string, values)', ('f_string.format(**values)',)),
+        'custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py': (
+            'from minimax_input_safety import load_snapshot\n',
+            'snapshot = load_snapshot(f)',
+            ('snapshot = pickle.load(f)', 'snapshot = _safe_load_cuda_snapshot(f)')),
+    }
+    if name not in patches or not path.is_file():
+        return False
+    prefix, replacement, originals = patches[name]
+    try:
+        text = path.read_bytes().decode('utf-8')
+    except UnicodeDecodeError:
+        return False
+    if not text.startswith(prefix) or replacement not in text:
+        return False
+    text = text[len(prefix):]
+    return any(hashlib.sha256(text.replace(replacement, original).encode('utf-8')).hexdigest() == expected
+               for original in originals)
+
+
 def dependency_plan(root: Path, comfy: Path, site: Path | None = None) -> tuple[dict, dict]:
     manifest=json.loads((root/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8'))
     if manifest.get('schema')!=1 or manifest.get('platform')!='linux_x86_64':
@@ -41,7 +69,7 @@ def dependency_plan(root: Path, comfy: Path, site: Path | None = None) -> tuple[
                 suffix=Path(*relative.parts[1:])
                 path=next((directory/suffix for directory in sites if (directory/suffix).is_file()),site/suffix)
             else:raise ValueError('依赖快照包含未知目录')
-            if not path.is_file() or digest(path)!=expected:
+            if not path.is_file() or (digest(path)!=expected and not runtime_overlay_matches(root,name,path,expected)):
                 allowed=sites if name.startswith('python/') else [comfy]
                 if not any(path.parent.resolve().is_relative_to(folder.resolve()) for folder in allowed):
                     raise ValueError('依赖目标不能通过目录符号链接写入管理目录之外')

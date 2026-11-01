@@ -23,6 +23,10 @@ export class SubmissionQueue {
     this.items = [];
     this.controllers = new Map();
     this.busy = false;
+    this.operations = 0;
+    this.owned = false;
+    this.channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`minimax-submissions-${this.name}`) : null;
+    if (this.channel) this.channel.onmessage = () => this.refresh().catch(() => {});
     this.ready = this.open().catch(error => { this.release().catch(() => {}); throw error; });
     this.onPageHide = () => { this.release().catch(() => {}); };
     window.addEventListener('pagehide', this.onPageHide, {once:true});
@@ -31,27 +35,16 @@ export class SubmissionQueue {
   }
 
   async open() {
-    // 一个来源的多个窗口不能同时恢复并提交同一份付费任务。
-    if (navigator.locks?.request) await new Promise((resolve, reject) => {
-      navigator.locks.request(`minimax-submissions-${this.name}`, {ifAvailable:true}, async lock => {
-        if (!lock) { reject(new Error(queueBusy)); return; }
-        resolve();
-        await new Promise(release => { this.unlockNative = release; });
-      }).catch(reject);
-    });
     this.db = await new Promise((resolve, reject) => {
       const request = indexedDB.open(`minimax-submissions-${this.name}`, 1);
       request.onupgradeneeded = () => request.result.createObjectStore('tasks', {keyPath:'id'});
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    if (!navigator.locks?.request) {
-      this.owner = crypto.randomUUID();
-      await this.leaseWrite(undefined, false, true);
-      this.leaseTimer = setInterval(() => {
-        this.leaseWrite().catch(error => this.loseLease(error));
-      }, 20000);
-    }
+    await this.load();
+  }
+
+  async load(recover = false) {
     this.items = await new Promise((resolve, reject) => {
       const request = this.db.transaction('tasks').objectStore('tasks').getAll();
       request.onsuccess = () => resolve(request.result);
@@ -60,6 +53,7 @@ export class SubmissionQueue {
     this.items = this.items.filter(item => item.id !== OWNER_ID);
     this.items.sort((a, b) => a.order - b.order);
     for (const item of this.items) {
+      if (!recover || item.status !== 'running') continue;
       if (item.phase === 'submitting' && item.status === 'running') {
         Object.assign(item, {status:'error', message:'上次提交结果未确认，请先检查生成记录再重新提交', error:'上次提交结果未确认，请先检查生成记录再重新提交'});
       } else if (item.status === 'running') {
@@ -69,9 +63,70 @@ export class SubmissionQueue {
     }
   }
 
+  // 空闲页面只读快照；实际修改或执行时才占用同一把跨窗口锁。
+  async acquire() {
+    if (this.releasing) await this.releasing;
+    if (this.closed || this.lockError) throw this.lockError || new Error('生成队列已关闭，请刷新后重试');
+    if (this.owned) return true;
+    if (this.claiming) return this.claiming;
+    this.claiming = (async () => {
+      if (navigator.locks?.request) {
+        const acquired = await new Promise((resolve, reject) => {
+          navigator.locks.request(`minimax-submissions-${this.name}`, {ifAvailable:true}, async lock => {
+            if (!lock) { resolve(false); return; }
+            await new Promise(release => { this.unlockNative = release; resolve(true); });
+          }).catch(reject);
+        });
+        if (!acquired) return false;
+      } else {
+        const owner = this.owner = crypto.randomUUID();
+        try { await this.leaseWrite(undefined, false, true); }
+        catch (error) { this.owner = null; if (error.queueLockLost) return false; throw error; }
+        this.leaseTimer = setInterval(() => {
+          this.leaseWrite().catch(error => { if (this.owned && this.owner === owner) this.loseLease(error); });
+        }, 20000);
+      }
+      this.owned = true;
+      try {
+        if (this.closed) throw new Error('生成队列已关闭，请刷新后重试');
+        // 旧页面的内存快照可能已由其他页处理，取得锁后必须重新读取。
+        await this.load(true);
+        return true;
+      } catch (error) { await this.releaseOwnership(); throw error; }
+    })();
+    try { return await this.claiming; } finally { this.claiming = null; }
+  }
+
+  async withOwnership(action, required = true) {
+    await this.ready;
+    this.operations++;
+    try {
+      if (!await this.acquire()) {
+        if (required) throw new Error(queueBusy);
+        return;
+      }
+      return await action();
+    } finally { this.operations--; await this.releaseIdle(); }
+  }
+
+  async refresh() {
+    await this.ready;
+    if (this.closed || this.lockError || this.owned || this.busy || this.operations) return;
+    await this.load(); this.changed(); this.drain();
+  }
+
+  notify() { try { this.channel?.postMessage('changed'); } catch { /* 页面关闭时通道可能已释放。 */ } }
+
+  async releaseIdle() {
+    if (this.closed || !this.owned || this.busy || this.operations) return;
+    if (this.items.some(item => item.status === 'running' || item.status === 'queued' && (!this.canRun || this.canRun(item.data)))) return;
+    await this.releaseOwnership();
+  }
+
   // 租约和任务快照使用同一个 readwrite 事务：旧窗口即使从冻结中恢复，
   // 也不能越过 submitting 持久化边界重复发送生成请求。
   leaseWrite(item, remove = false, acquire = false) {
+    const owner = this.owner;
     return new Promise((resolve, reject) => {
       if (this.closed || this.lockError) { reject(this.lockError || new Error('生成队列已关闭，请刷新后重试')); return; }
       const transaction = this.db.transaction('tasks', 'readwrite');
@@ -81,15 +136,15 @@ export class SubmissionQueue {
       request.onsuccess = () => {
         const previous = request.result;
         previousOwner = previous?.owner;
-        if (acquire ? previous && previous.owner !== this.owner && previous.expiresAt > Date.now() && !wasReleased(previous.owner) : previous?.owner !== this.owner) {
+        if (acquire ? previous && previous.owner !== owner && previous.expiresAt > Date.now() && !wasReleased(previous.owner) : previous?.owner !== owner) {
           conflict = new Error(acquire ? queueBusy : '生成队列已由另一窗口接管，请刷新后重试');
           conflict.queueLockLost = true;
           transaction.abort(); return;
         }
-        store.put({id:OWNER_ID, owner:this.owner, expiresAt:Date.now() + LEASE_MS});
+        store.put({id:OWNER_ID, owner, expiresAt:Date.now() + LEASE_MS});
         if (item) { if (remove) store.delete(item.id); else store.put(item); }
       };
-      transaction.oncomplete = () => { if (acquire && previousOwner) clearReleased(previousOwner); resolve(); };
+      transaction.oncomplete = () => { if (acquire && previousOwner) clearReleased(previousOwner); if (item) this.notify(); resolve(); };
       transaction.onabort = () => reject(conflict || transaction.error || new Error('任务快照保存失败'));
       transaction.onerror = () => {};
     });
@@ -101,28 +156,40 @@ export class SubmissionQueue {
     for (const controller of this.controllers.values()) controller.abort();
   }
 
-  async release() {
-    this.closed = true;
-    clearInterval(this.leaseTimer);
-    window.removeEventListener('pagehide', this.onPageHide);
-    this.unlockNative?.();
-    if (this.owner) { try { localStorage.setItem(releaseKey(this.owner), '1'); } catch {} }
-    if (!this.db) return;
-    try {
-      if (this.owner) await new Promise((resolve, reject) => {
+  async releaseOwnership() {
+    if (this.releasing) return this.releasing;
+    this.releasing = (async () => {
+      const owner = this.owner, unlock = this.unlockNative;
+      this.owned = false; this.owner = null; this.unlockNative = null;
+      clearInterval(this.leaseTimer);
+      if (owner) { try { localStorage.setItem(releaseKey(owner), '1'); } catch {} }
+      try {
+      if (owner && this.db) await new Promise((resolve, reject) => {
         const transaction = this.db.transaction('tasks', 'readwrite');
         const store = transaction.objectStore('tasks');
         const request = store.get(OWNER_ID);
-        request.onsuccess = () => { if (request.result?.owner === this.owner) store.delete(OWNER_ID); };
+        request.onsuccess = () => { if (request.result?.owner === owner) store.delete(OWNER_ID); };
         transaction.oncomplete = resolve;
         transaction.onabort = () => reject(transaction.error);
       });
-      if (this.owner) clearReleased(this.owner);
-    } finally { this.db.close(); }
+      if (owner) clearReleased(owner);
+      } finally { unlock?.(); this.notify(); }
+    })();
+    try { await this.releasing; } finally { this.releasing = null; }
+  }
+
+  async release() {
+    this.closed = true;
+    window.removeEventListener('pagehide', this.onPageHide);
+    for (const controller of this.controllers.values()) controller.abort();
+    await this.releaseOwnership();
+    this.channel?.close();
+    this.db?.close();
   }
 
   write(item, remove = false) {
     if (this.closed || this.lockError) return Promise.reject(this.lockError || new Error('生成队列已关闭，请刷新后重试'));
+    if (!this.owned) return Promise.reject(new Error('生成队列未取得提交锁'));
     if (this.owner) return this.leaseWrite(item, remove).catch(error => {
       if (error.queueLockLost) this.loseLease(error);
       throw error;
@@ -131,7 +198,7 @@ export class SubmissionQueue {
       const transaction = this.db.transaction('tasks', 'readwrite');
       const store = transaction.objectStore('tasks');
       if (remove) store.delete(item.id); else store.put(item);
-      transaction.oncomplete = resolve;
+      transaction.oncomplete = () => { this.notify(); resolve(); };
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error('任务快照保存失败'));
     });
@@ -143,69 +210,78 @@ export class SubmissionQueue {
   async add(data, metadata = {}) {
     const snapshot = structuredClone(data);
     const details = structuredClone(metadata);
-    await this.ready;
-    const item = { ...details, id:`prepare-${crypto.randomUUID()}`, order:Math.max(Date.now(), (this.items.at(-1)?.order || 0) + 1),
-      created_at:Date.now()/1000, status:'queued', phase:'queued', message:'等待准备提示词', data:snapshot};
-    await this.write(item);
-    this.items.push(item);
-    this.changed();
-    this.drain();
-    return item;
+    return this.withOwnership(async () => {
+      const item = { ...details, id:`prepare-${crypto.randomUUID()}`, order:Math.max(Date.now(), (this.items.at(-1)?.order || 0) + 1),
+        created_at:Date.now()/1000, status:'queued', phase:'queued', message:'等待准备提示词', data:snapshot};
+      await this.write(item);
+      this.items.push(item);
+      this.changed();
+      this.drain();
+      return item;
+    });
   }
 
   async cancel(id) {
-    await this.ready;
-    const item = this.items.find(row => row.id === id);
-    if (!item || !['queued','running'].includes(item.status)) return;
-    if (item.phase === 'submitting') throw new Error('正在确认生成提交结果，请稍后在生成队列中取消');
-    Object.assign(item, {status:'canceled', message:'已取消', completed_at:Date.now()/1000});
-    this.controllers.get(id)?.abort();
-    await this.write(item);
-    this.changed();
+    return this.withOwnership(async () => {
+      const item = this.items.find(row => row.id === id);
+      if (!item || !['queued','running'].includes(item.status)) return;
+      if (item.phase === 'submitting') throw new Error('正在确认生成提交结果，请稍后在生成队列中取消');
+      Object.assign(item, {status:'canceled', message:'已取消', completed_at:Date.now()/1000});
+      this.controllers.get(id)?.abort();
+      await this.write(item);
+      this.changed();
+    });
   }
 
   async reconcile(receipts) {
-    await this.ready;
-    for(const item of [...this.items]){
-      const job=receipts.find(row=>row.requestId===item.id);
-      if(item.phase==='submitting' && job){await this.submitted(item,job);await this.write(item,true);this.items=this.items.filter(row=>row!==item);}
-    }
+    return this.withOwnership(async () => {
+      for(const item of [...this.items]){
+        const job=receipts.find(row=>row.requestId===item.id);
+        if(item.phase==='submitting' && job){await this.submitted(item,job);await this.write(item,true);this.items=this.items.filter(row=>row!==item);}
+      }
+    }, false);
   }
 
   async start() { await this.ready; this.changed(); this.drain(); }
 
   async retry(id) {
-    await this.ready;
-    const item=this.items.find(row=>row.id===id);
-    if (!item || !['error','canceled'].includes(item.status)) return;
-    if (item.phase==='submitting') throw new Error('提交结果未确认，请先检查服务端生成记录，避免重复任务');
-    Object.assign(item,{status:'queued',phase:'queued',message:'等待重新准备素材',error:null,upload:null,completed_at:null});
-    await this.write(item);this.changed();this.drain();
+    return this.withOwnership(async () => {
+      const item=this.items.find(row=>row.id===id);
+      if (!item || !['error','canceled'].includes(item.status)) return;
+      if (item.phase==='submitting') throw new Error('提交结果未确认，请先检查服务端生成记录，避免重复任务');
+      Object.assign(item,{status:'queued',phase:'queued',message:'等待重新准备素材',error:null,upload:null,completed_at:null});
+      await this.write(item);this.changed();this.drain();
+    });
   }
 
   async remove(id) {
-    await this.ready;
-    const item=this.items.find(row=>row.id===id);
-    if (!item) return;
-    if (['queued','running'].includes(item.status)) throw new Error('请先取消任务');
-    await this.write(item,true);this.items=this.items.filter(row=>row!==item);this.changed();
+    return this.withOwnership(async () => {
+      const item=this.items.find(row=>row.id===id);
+      if (!item) return;
+      if (['queued','running'].includes(item.status)) throw new Error('请先取消任务');
+      await this.write(item,true);this.items=this.items.filter(row=>row!==item);this.changed();
+    });
   }
 
   async clearAbnormal(predicate) {
-    await this.ready;
-    const removed=[];
-    for (const item of [...this.items]) {
-      if (!predicate(this.rows().find(row=>row.id===item.id))) continue;
-      await this.write(item,true);
-      this.items=this.items.filter(row=>row!==item);removed.push(item.id);
-    }
-    this.changed();return removed;
+    return this.withOwnership(async () => {
+      const removed=[];
+      for (const item of [...this.items]) {
+        if (!predicate(this.rows().find(row=>row.id===item.id))) continue;
+        await this.write(item,true);
+        this.items=this.items.filter(row=>row!==item);removed.push(item.id);
+      }
+      this.changed();return removed;
+    });
   }
 
   async drain() {
     if (this.busy || this.closed || this.lockError) return;
+    if (!this.items.some(item => ['queued','running'].includes(item.status))) return;
     this.busy = true;
     try {
+      await this.ready;
+      if (!await this.acquire()) return;
       let item;
       while ((item = this.items.find(row => row.status === 'queued' && (!this.canRun || this.canRun(row.data))))) {
         const controller = new AbortController();
@@ -256,6 +332,6 @@ export class SubmissionQueue {
       }
     } catch (error) {
       if (!this.lockError && !this.closed) throw error;
-    } finally { this.busy = false; }
+    } finally { this.busy = false; await this.releaseIdle(); }
   }
 }

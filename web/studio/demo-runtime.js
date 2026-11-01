@@ -316,7 +316,7 @@ async function activateRunMode(mode, verifiedAddress) {
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
   const frame = qs('.clone-center-frame');
   frame?.removeAttribute('src');
-  if (frame) frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  if (frame) frame.dataset.src = window.MinimaxBrowser ? new URL('clone-center/index.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href : runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
@@ -426,7 +426,7 @@ async function connectImageStudio() {
   await settingsStartup;
   await ensureLocalEndpoint().catch(() => {});
   const frame = qs('.image-studio-frame');
-  const url = (window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
+  const url = (window.MinimaxBrowser ? new URL('image-studio/index.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href+'?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
   if (!frame.hasAttribute('src')) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
   else sendImageStudioTheme();
 }
@@ -477,7 +477,7 @@ async function connectCloneFrame() {
   const retry=qs('.clone-service-retry');
   frame.hidden=false; hint.hidden=true; retry.hidden=true;
   frame.addEventListener('load', sendCloneState, {once:true});
-  const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
+  const cloneUrl = window.MinimaxBrowser ? new URL('clone-center/index.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href+'?embedded=1' : 'clone-center/index.html';
   // 使用安装版界面，但在脚本初始化前指定节点，避免首次配置请求落到本机。
   frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
   if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
@@ -887,8 +887,9 @@ function playTaskInPreview(job) {
   runtime.previewTaskKey = job.archiveKey || '';
   runtime.previewWork = job;
   resetMediaView(qs(".preview"));
-  qs(".preview").classList.remove("is-loading", "is-welcome");
+  qs(".preview").classList.remove("is-loading", "is-welcome", "is-failed", "is-cloud");
   qs(".preview-copy").classList.remove("is-loading");
+  qs(".preview-copy-error").hidden = true;
   qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
   media.hidden = false;

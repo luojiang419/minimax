@@ -1,0 +1,113 @@
+{
+  "runtime": "0.1.13",
+  "choices": {
+    "allowed_families": [
+      "Qwen2.1",
+      "H3"
+    ],
+    "defaults": {
+      "图片": "",
+      "视频": ""
+    },
+    "workflows": [
+      {
+        "id": "qwen-default",
+        "name": "Qwen2.1 · 默认图片",
+        "family": "Qwen2.1",
+        "type": "图片",
+        "ready": true,
+        "steps": 20,
+        "cfg": 4,
+        "supported": true,
+        "recipe": null,
+        "runtime_ready": null,
+        "min_references": null,
+        "max_references": null
+      },
+      {
+        "id": "h3-default",
+        "name": "H3 · 默认视频",
+        "family": "H3",
+        "type": "视频",
+        "ready": true,
+        "steps": 8,
+        "cfg": 1,
+        "supported": true,
+        "recipe": null,
+        "runtime_ready": null,
+        "min_references": null,
+        "max_references": null
+      },
+      {
+        "id": "mystic-fl-flow",
+        "name": "Mystic V5 · FL2VA",
+        "family": "H3",
+        "type": "视频",
+        "ready": true,
+        "steps": 20,
+        "cfg": 1,
+        "supported": true,
+        "recipe": null,
+        "runtime_ready": null,
+        "min_references": null,
+        "max_references": null
+      },
+      {
+        "id": "mystic-ref-flow",
+        "name": "Mystic V5 · REF2VA",
+        "family": "H3",
+        "type": "视频",
+        "ready": true,
+        "steps": 20,
+        "cfg": 1,
+        "supported": true,
+        "recipe": null,
+        "runtime_ready": null,
+        "min_references": null,
+        "max_references": null
+      }
+    ]
+  },
+  "legacy_and_hidden_workflow_rejections": [
+    {
+      "request": {
+        "model": "krea2",
+        "workflow_id": "__legacy__"
+      },
+      "http": 422,
+      "detail": "此节点未开放该模型架构，请选择节点提供的可用工作流"
+    },
+    {
+      "request": {
+        "workflow_id": "krea-simple"
+      },
+      "http": 422,
+      "detail": "工作流不存在、类型不符或尚未适配"
+    }
+  ],
+  "composer_families": [
+    "Qwen2.1",
+    "H3"
+  ],
+  "image_models": [
+    "qwen-image-2.1"
+  ],
+  "image_workflow_options": [
+    "使用默认工作流",
+    "手动选择原有模型",
+    "Qwen2.1 · 默认图片 · 可用"
+  ],
+  "page_errors": [],
+  "http_errors": [],
+  "default_generation": {
+    "id": "3d8221ac89dc4c039feab3d523b29c18",
+    "status": "completed",
+    "width": 512,
+    "height": 512,
+    "workflow": null,
+    "sha256": "dc8942ae53a32b7b6e9011699babf70f488e2a97db9a64d1f45dc6fe2c658b10",
+    "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/api/image-studio/images/baa02860b7d54f6eb649dc9ee80e68ce/file"
+  },
+  "stale_krea_draft_recovers_to_qwen": true,
+  "user_prompt_preserved": true
+}

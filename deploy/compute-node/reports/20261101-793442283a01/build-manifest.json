@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "platform": "linux_x86_64",
+  "channel": "linux",
+  "version": "0.1.16",
+  "updater_protocol": 1,
+  "edition": "full",
+  "python": "3.12",
+  "notes": "同步最新采样控制和文图自动路由，修复独立Comfy后端模型映射读取，保留云端工作流策略及既有修复",
+  "asset": {
+    "name": "minimax-server-linux-0.1.16.zip",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/releases/0.1.16/minimax-server-linux-0.1.16.zip",
+    "size": 3423186,
+    "sha256": "8323d6391733249442c75020a66b6fca8d03ade0bfe656b5367c03566555ac76"
+  }
+}

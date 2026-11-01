@@ -1,0 +1,62 @@
+{
+  "runtime_version": "0.1.11",
+  "frontend_source_commit": "c7f810869d2ec91daf9af4d39aa812607fa2e214",
+  "built_candidate": "0.1.12",
+  "asset_prefix": "/assets/releases/ea5088b08a8a6ab4ffe2",
+  "changed": {
+    "web/clone-center/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
+    "web/image-studio/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
+    "web/studio/manifest.json": "92003da272bfe782f308b1be6508818635df5a65c14109d70f1d48fb9e5f5fe4",
+    "web/studio/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
+    "web/submission-queue.js": "78fc6ab101aae246864f494b770a44e874a4a60b391e03cedea8c826084dda96",
+    "web/index.html": "ba02f5891ef467d121b000472c50451abcfea741d712530c9281f3ec79c3cb07"
+  },
+  "alias": "/root/minimax-node/web/releases/ea5088b08a8a6ab4ffe2",
+  "processes_unchanged": true,
+  "processes": " 17045 /root/miniconda3/bin/python /root/minimax-comfy/main.py --listen 127.0.0.1 --port 8188 --lowvram --reserve-vram 2.0 --disable-cuda-malloc --disable-auto-launch --output-directory /root/minimax-comfy/output\n 19327 /root/minimax-node/venv/bin/python -m app.server",
+  "verified_files_with_overlay": 361,
+  "mismatches": [],
+  "alias_target": "/root/minimax-node/web",
+  "server_status": {
+    "ready": true,
+    "backend": {
+      "ready": true,
+      "state": "ready",
+      "message": "ComfyUI 已就绪"
+    },
+    "backend_start": {
+      "state": "ready",
+      "restarting": false,
+      "message": "生成服务运行正常",
+      "error": null,
+      "attempt": 0,
+      "backend_running": true,
+      "manually_stopped": false,
+      "managed": true
+    },
+    "h3_nodes": {
+      "ok": true,
+      "vsa_model_ready": true,
+      "missing": [],
+      "acceleration_mode": "standard",
+      "sage_attention_enabled": false,
+      "sage_attention_ready": true,
+      "unbounded_scheduler_ready": true,
+      "turbo_lora_ready": true,
+      "nsfw_enabled": false,
+      "nsfw_profile": null,
+      "nsfw_lora_ready": true,
+      "heretic_text_encoder_ready": true
+    },
+    "acceleration_mode": "standard",
+    "acceleration_error": null,
+    "nsfw_enabled": false,
+    "nsfw_profile": "naughtytimes_standard",
+    "queue": {
+      "queued_count": 0,
+      "running_count": 1,
+      "unlimited_waiting": true
+    },
+    "works_count": 17
+  }
+}

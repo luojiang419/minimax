@@ -24,6 +24,7 @@ export function bindWorkflowCenter(root,invoke){
   function changePage(key){root.querySelector(`[data-setting="${key}"]`)?.click();}
   function badge(text){return el('span',text,'wc-badge');}
   function resource(id){return state.resources.find(r=>r.id===id);}
+  function allowedFamilies(){return families.filter(f=>!state.allowed_families||state.allowed_families.includes(f));}
   function defaultSelect(kind){
     const options=[['',kind==='图片'?'Qwen2.1（默认）':'沿用现有生成配置'],...state.workflows.filter(w=>w.type===kind).map(w=>[w.id,`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,!w.ready&&w.id!==state.defaults[kind]])];
     const s=select(`默认${kind}工作流`,options,state.defaults[kind]);s.onchange=()=>run(()=>mutate({action:'default',kind,id:s.value}));return label(`默认${kind}`,s);
@@ -38,7 +39,7 @@ export function bindWorkflowCenter(root,invoke){
     body.replaceChildren();for(const w of state.workflows.filter(w=>`${w.name} ${w.family}`.toLowerCase().includes(workflowFilter.toLowerCase()))){
       const row=el('tr'), info=el('td');info.append(el('strong',w.name),el('small',`${w.type} · ${w.family}${w.builtin?' · 内置预设':' · 自定义'}${w.default?' · 当前默认':''}`));
       const ready=el('td');ready.append(badge(w.ready?'资源齐全':w.runtime_ready===false?'缺少扩展环境':w.missing.length?`缺少 ${w.missing.length} 项`:'待适配'));ready.append(el('small',w.supported?w.missing.map(id=>resource(id)?.name||id).join('、'):'原始多阶段 / 后处理预设，需完成节点及输入适配后应用'));
-      const actions=el('td');const edit=btn('编辑组合',()=>{draft=structuredClone(w);changePage('model-composer');renderComposer();});edit.disabled=!families.includes(w.family);edit.title=edit.disabled?'此后处理预设尚未接入生成组合编辑器':'';actions.append(edit);
+      const actions=el('td');const edit=btn('编辑组合',()=>{draft=structuredClone(w);changePage('model-composer');renderComposer();});edit.disabled=!allowedFamilies().includes(w.family);edit.title=edit.disabled?'此后处理预设尚未接入生成组合编辑器':'';actions.append(edit);
       if(['moody_fps','seedvr2'].includes(w.postprocess))actions.append(btn('用于视频后处理',()=>run(async()=>{const data=await invoke('get_upscale_settings',{path:null});await invoke('save_upscale_settings',{settings:{...data.settings,engine:w.postprocess,moody_fps:data.settings.moody_fps||{scale:1.75,multiplier:4,speed:1}}});status.textContent='已选择 '+w.name+'；作品中的超分操作将使用此独立链路';})));
       if(w.missing.length)actions.append(btn('补齐资源',()=>run(async()=>{const r=await mutate({action:'replenish',id:w.id});status.textContent=r.warnings?.join('；')||'已开始下载缺失资源';filter='';category='';selected=new Set(w.missing);changePage('model-downloads');renderDownloads();})));
       if(w.ready&&['图片','视频'].includes(w.type))actions.append(btn('设为默认',()=>run(()=>mutate({action:'default',kind:w.type,id:w.id}))));
@@ -51,11 +52,13 @@ export function bindWorkflowCenter(root,invoke){
     return [['','请选择'],...list.map(r=>[r.id,`${r.name} · ${r.version||''} · ${r.state}${list.filter(other=>other.name===r.name&&other.version===r.version).length>1?' · '+(r.path||r.filename||r.id):''}`])];
   }
   function renderComposer(){
-    const pane=panes['model-composer'];draft ||= structuredClone(state.workflows[0]);draft.loras ||= [];
+    const pane=panes['model-composer'], available=state.workflows.filter(w=>allowedFamilies().includes(w.family));
+    if(!available.length){toolbar(pane);pane.append(el('p','当前节点暂无可用工作流，请先补齐基础模型。'));return;}
+    if(!draft||!allowedFamilies().includes(draft.family))draft=structuredClone(available[0]);draft.loras ||= [];
     const bar=toolbar(pane);
-    const base=select('基础工作流',state.workflows.filter(w=>families.includes(w.family)).map(w=>[w.id,w.name]),draft.id);base.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.id===base.value));renderComposer();};
+    const base=select('基础工作流',available.map(w=>[w.id,w.name]),draft.id);base.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.id===base.value));renderComposer();};
     const name=input('新工作流名称',draft.name);name.placeholder='新工作流名称';name.oninput=()=>draft.name=name.value;
-    const family=select('工作流架构',families.map(f=>[f,f]),draft.family);family.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.family===family.value&&w.supported));renderComposer();};
+    const family=select('工作流架构',allowedFamilies().map(f=>[f,f]),draft.family);family.onchange=()=>{draft=structuredClone(state.workflows.find(w=>w.family===family.value&&w.supported));renderComposer();};
     const save=btn('保存修改',()=>run(async()=>{
       if(!paneValid(pane))return;
       const result=await mutate({action:'update',workflow:{...draft,name:name.value}});draft=structuredClone(result.workflow);status.textContent='工作流修改已保存，后续生成使用新设置';renderComposer();

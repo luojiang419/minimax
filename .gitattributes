@@ -39,6 +39,7 @@ scripts/h3-linux-dependencies.json text eol=lf
 
 # 配套技巧、词库和作者原图以原始字节校验；跨平台检出不得转换行尾。
 app/workflow_resources/** -text -whitespace
+desktop-workbench/src/submission-queue.js text eol=lf
 deploy/compute-node/runtime/linux_updater.py text eol=lf
 deploy/compute-node/runtime/install_linux_updater.py text eol=lf
 

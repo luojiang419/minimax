@@ -1,0 +1,78 @@
+{
+  "runtime": "0.1.16",
+  "allowed_workflows": [
+    "qwen-default",
+    "h3-default",
+    "mystic-fl-flow",
+    "mystic-ref-flow"
+  ],
+  "moody_legacy_rejected": true,
+  "temporary_workflow": "custom-f76b595b369d4915a67d7d96011b8439",
+  "browser": {
+    "saved_in_place": true,
+    "advanced_persisted": true,
+    "default_h3_advanced_hidden": true,
+    "image_steps_editable": true,
+    "image_steps_survive_refresh": true,
+    "page_errors": [],
+    "http_errors": []
+  },
+  "images": [
+    {
+      "case": "text",
+      "id": "91fd6654f8c34b079287d61aad47d077",
+      "steps": 7,
+      "mode": "文本生成",
+      "status": "completed",
+      "sha256": "360b873d78242432b25af9880d2ddaa718f41eefe0a09717cb8481d74d20ac78",
+      "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/api/image-studio/images/d9775095d91a4f3f89a1bf91acd380a0/file"
+    },
+    {
+      "case": "references",
+      "id": "9e98cb329557454682de52cef2b15771",
+      "steps": 7,
+      "mode": "参考图生成",
+      "status": "completed",
+      "sha256": "7d779002b4b13b2139e2fec918f4ce63abb43cb884ef4dd5548b893edd3d98ee",
+      "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/api/image-studio/images/eba847573c514fd3908afec6b8a6a02f/file"
+    }
+  ],
+  "video": {
+    "id": "a0756d01-d61e-47d6-9fd8-6737ce7e9fbc",
+    "status": "done",
+    "steps": 4,
+    "advanced": {
+      "main": {
+        "denoise": 1.0,
+        "sampler_name": "res_multistep",
+        "scheduler": "simple"
+      }
+    },
+    "media": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "width": 608,
+          "height": 352,
+          "r_frame_rate": "24/1",
+          "nb_frames": "56"
+        },
+        {
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "nb_frames": "74"
+        }
+      ],
+      "format": {
+        "duration": "2.333333"
+      }
+    },
+    "fully_decoded": true,
+    "sha256": "d7573ceb3116c491e97ba426e508752b73a1648ec0b9b3d7e6651e9b5d9774f2",
+    "url": "https://uu1190121-793442283a01.westd.seetacloud.com:8443/outputs/本地H3-018-LWai-20261101-125553.mp4"
+  },
+  "temporary_workflow_removed": true,
+  "original_defaults_preserved": true
+}

@@ -208,7 +208,7 @@ try {
   if (boot.publicRelease?.enabled) {
     const management=await request('/api/public-settings/bootstrap');
     boot={...boot,...management};
-    const {installPublicSettings}=await import('/assets/public-settings.js?v=20261018-web-settings');
+    const {installPublicSettings}=await import(new URL('public-settings.js',import.meta.url).href);
     installPublicSettings(root,boot);
   }
   try { Object.assign(preferences,JSON.parse(localStorage.getItem('minimax-browser-preferences')||'{}')); } catch { /* 忽略损坏的浏览器偏好。 */ }
@@ -217,17 +217,17 @@ try {
   for (const [source,target] of [['minimax-web-video-draft-v1','minimax-workbench-draft'],['minimax-web-works-page-size','minimax-works-size']]) {
     if (!localStorage.getItem(target) && localStorage.getItem(source)) localStorage.setItem(target,localStorage.getItem(source));
   }
-  window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,openPage};
+  window.MinimaxBrowser={canManage:boot.canManage,serviceControl:Boolean(boot.serviceControl && boot.canManage),compatibility:Boolean(boot.compatibility),version:boot.version,assetBase:new URL('./',import.meta.url).href,openPage};
   document.body.dataset.canManage=String(Boolean(boot.canManage));
   if (!boot.canManage) {
     for (const selector of ['.dock [data-target="settings"]','.page[data-page="settings"]']) {
       const element=query(selector);element.hidden=true;element.setAttribute('aria-hidden','true');
     }
   }
-  await import('/assets/studio/demo-runtime.js?v='+encodeURIComponent(boot.version||'current'));
+  await import(new URL('studio/demo-runtime.js',import.meta.url).href);
   browserControls();
   if (boot.serverUpdates?.supported && boot.canManage) {
-    const {installServerUpdates}=await import('/assets/server-updates.js?v='+encodeURIComponent(boot.serverUpdates.version));
+    const {installServerUpdates}=await import(new URL('server-updates.js',import.meta.url).href);
     installServerUpdates(root,boot.serverUpdates);
   }
   if (boot.openSettings) openPage('settings');

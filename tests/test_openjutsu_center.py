@@ -99,3 +99,40 @@ def test_finished_video_enters_existing_work_library_with_edit_snapshot(tmp_path
         assert item.mode == 'openjutsu'
         service.publish_work(task['id'], video, {'width': 384, 'height': 256, 'duration': 2.33})
         service.clone.jobs._library.add.assert_called_once()
+
+
+def test_elapsed_seconds_persist_only_from_actual_generation_start(tmp_path):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit'), patch.object(center.time, 'time', return_value=1000):
+        task = service.submit(request())
+    service.update(task['id'], status='running', started_at=1200)
+    service.update(task['id'], status='done', completed_at=1505)
+    assert service.get(task['id'])['elapsed_seconds'] == 305
+    restarted = center.OpenjutsuManager(service.clone, Mock())
+    assert restarted.get(task['id'])['elapsed_seconds'] == 305
+    with patch.object(service.executor, 'submit'):
+        queued = service.submit(request())
+    service.update(queued['id'], status='canceled', completed_at=1600)
+    assert 'elapsed_seconds' not in service.get(queued['id'])
+
+
+def test_thumbnail_only_reads_current_completed_task_and_uses_existing_cache(tmp_path):
+    clone = manager(tmp_path).clone
+    app = FastAPI()
+    service = center.install_routes(app, clone, Mock())
+    with TestClient(app) as client, patch.object(service.executor, 'submit'):
+        task = service.submit(request())
+        url = '/api/clone/openjutsu/tasks/'+task['id']+'/thumbnail'
+        assert client.get(url).status_code == 404
+        folder = service.root/task['id']
+        folder.mkdir()
+        (folder/'result.mp4').write_bytes(b'video')
+        image = tmp_path/'preview.jpg'
+        image.write_bytes(b'jpeg')
+        service.update(task['id'], status='done', completed_at=1600)
+        with patch('app.thumbnails.video_thumbnail', return_value=image) as thumbnail:
+            response = client.get(url)
+            assert response.status_code == 200 and response.content == b'jpeg'
+            assert response.headers['content-type'] == 'image/jpeg'
+            thumbnail.assert_called_once_with(folder/'result.mp4')
+        assert client.get('/api/clone/openjutsu/tasks/../thumbnail').status_code != 200

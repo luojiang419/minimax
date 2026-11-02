@@ -45,6 +45,11 @@ class OpenjutsuManager:
     def update(self, key, **changes):
         with self.lock:
             task = {**self.tasks[key], **changes, 'updated_at': time.time()}
+            if task['status'] in ('done', 'error', 'canceled'):
+                if task.get('completed_at') is None:
+                    task['completed_at'] = task['updated_at']
+                if task.get('started_at') is not None:
+                    task['elapsed_seconds'] = max(0, task['completed_at'] - task['started_at'])
             self.store.save(task)
             self.tasks[key] = task
 
@@ -55,6 +60,7 @@ class OpenjutsuManager:
     def validate(self, data):
         data = normalize(data)
         source = self.clone.asset(data.get('source_id'), 'video')
+        data['source_name'] = source.get('name', '')
         if data['start'] >= source['duration']:
             raise ValueError('开始时间超出源视频')
         length = data['length'] or source['duration'] - data['start']
@@ -319,6 +325,19 @@ def install_routes(app, clone, comfy):
         if task['status'] != 'done':
             raise HTTPException(404, '成片尚未生成')
         return FileResponse(manager.root / key / 'result.mp4', media_type='video/mp4', filename=f'clone-{key}.mp4')
+
+    @router.get('/tasks/{key}/thumbnail')
+    def thumbnail(key: str):
+        task = action(lambda: manager.get(key))
+        source = manager.root / key / 'result.mp4'
+        if task['status'] != 'done' or not source.is_file():
+            raise HTTPException(404, '成片缩略图尚未生成')
+        from .thumbnails import video_thumbnail
+        try:
+            image = video_thumbnail(source)
+        except (OSError, RuntimeError) as exc:
+            raise HTTPException(503, '缩略图暂不可用') from exc
+        return FileResponse(image, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=3600'})
 
     app.include_router(router)
     return manager

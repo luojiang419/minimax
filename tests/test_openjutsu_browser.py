@@ -2,6 +2,7 @@
 import json
 import sys
 import threading
+from io import BytesIO
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -11,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.tmp/ui-test-deps'))
 from playwright.sync_api import expect, sync_playwright
 from app.openjutsu_workflow import DEFAULTS
+from PIL import Image
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -46,10 +48,15 @@ def ui():
         browser = p.chromium.launch(channel='msedge', headless=True)
         page = browser.new_page(viewport={'width': 1360, 'height': 900})
         state = {'tasks': [], 'submissions': [], 'assets': 0}
+        thumbnail = BytesIO()
+        Image.new('RGB', (46, 46), '#79c99e').save(thumbnail, format='JPEG')
 
         def route(request_route):
             request = request_route.request
             path = request.url.split('/api/')[1]
+            if path.endswith('/thumbnail'):
+                request_route.fulfill(status=200, content_type='image/jpeg', body=thumbnail.getvalue())
+                return
             if path == 'status':
                 data = {'running': True}
             elif path == 'clone/openjutsu/config':
@@ -190,3 +197,40 @@ def test_fixed_workspace_keeps_video_status_and_submit_inside_window(ui, width, 
     page.locator('.controls-scroll').evaluate('(element)=>element.scrollTop=element.scrollHeight')
     expect(page.locator('#generate')).to_be_in_viewport(ratio=1)
     assert page.evaluate('window.scrollY') == 0
+
+
+def test_task_cards_show_thumbnail_parameters_and_live_generation_time_without_recreating_images(ui):
+    page, state = ui
+    page.clock.install(time=1_800_000_000)
+    request = {'source_id': 'source', 'source_name': '原视频.mp4', 'resolution': 'custom', 'width': 384,
+               'height': 256, 'length': 2.5, 'steps': 6, 'pictures': [{'id': 'ref'}]}
+    state['tasks'] = [
+        {'id': 'finished', 'kind': 'simple', 'status': 'done', 'request': request, 'message': '生成完成',
+         'created_at': 1799999000, 'started_at': 1799999200, 'completed_at': 1799999485,
+         'result': {'video': '/result.mp4', 'width': 384, 'height': 256, 'duration': 2.33}},
+        {'id': 'active', 'kind': 'simple', 'status': 'running', 'request': request, 'message': 'H3采样中',
+         'created_at': 1799999000, 'started_at': 1799999940, 'progress': 25},
+        {'id': 'waiting', 'kind': 'simple', 'status': 'queued', 'request': request, 'message': '等待GPU',
+         'created_at': 1799999000}]
+    page.locator('#refresh').click()
+    finished = page.locator('[data-task-id=finished]')
+    active = page.locator('[data-task-id=active]')
+    waiting = page.locator('[data-task-id=waiting]')
+    expect(finished.locator('.job-elapsed')).to_have_text('耗时 4 分 45 秒')
+    expect(finished.locator('.job-meta')).to_contain_text('384×256 · 2.33秒 · 6步 · 1张图')
+    expect(finished.locator('.job-thumbnail img')).to_be_visible()
+    assert finished.locator('.job-thumbnail img').evaluate('(image)=>image.naturalWidth') == 46
+    expect(active.locator('.job-elapsed')).to_have_text('已用 1 分 0 秒')
+    expect(waiting.locator('.job-elapsed')).to_be_hidden()
+    expect(waiting.locator('.job-thumbnail')).to_have_text('等待中')
+    page.clock.run_for(1000)
+    expect(active.locator('.job-elapsed')).to_have_text('已用 1 分 1 秒')
+    page.evaluate('window.savedTaskImage=document.querySelector("[data-task-id=finished] img")')
+    state['tasks'][1]['message'] = '正在解码视频'
+    state['tasks'][1]['progress'] = 75
+    page.locator('#refresh').click()
+    expect(active.locator('.job-message')).to_have_text('正在解码视频')
+    assert page.evaluate('window.savedTaskImage===document.querySelector("[data-task-id=finished] img")')
+    assert active.locator('.job-progress').evaluate('(element)=>element.value') == 75
+    finished.locator('.job-thumbnail').click()
+    expect(page.locator('#resultVideo')).to_be_visible()

@@ -1,5 +1,6 @@
 import {fetchApiResource,requestGenerationService} from '../generation-service.js';
 import {normalizeApiBase} from '../service-endpoint.js';
+import {taskTimeLabel} from '../task-time.js';
 
 if(!crypto.randomUUID)crypto.randomUUID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const $=id=>document.getElementById(id);
@@ -9,6 +10,7 @@ let API=normalizeApiBase(new URLSearchParams(location.search).get('apiBase'))||(
 let bridge=embedded&&['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
 let source=null,pictures=[],mode='simple',tasks=[],selected=null,busy=false,polling=false,signature='',endpointRevision=0,initPromise,lastEditNonce=null,cloudSelected=false;
 const names={simple:'角色替换',advanced:'多角色替换',advanced_maxq:'双角色高质量',object:'局部编辑',mask:'替换范围预览',face:'人脸修复',color:'色彩修复'};
+const taskCards=new Map();
 const modelLabels={model:'H3主模型',describer:'视觉描述模型',text_encoder:'H3文本编码器',video_vae:'视频VAE',audio_vae:'音频VAE',lora:'加速LoRA'};
 const numeric={start:'start',length:'length',steps:'steps',seed:'seed',clip_seconds:'clipSeconds',motion:'motion',width:'width',height:'height'};
 const fields={resolution:'resolution',margin:'margin',edit_mode:'editMode',target:'target',change_to:'changeTo',face_style:'faceStyle'};
@@ -114,18 +116,42 @@ function display(task){
   }else{$('resultVideo').hidden=true;$('resultEmpty').hidden=false;$('download').hidden=true;}
 }
 function renderTasks(){
-  const root=$('tasks');root.replaceChildren();if(!tasks.length){const p=document.createElement('p');p.className='empty-history';p.textContent='生成任务会保存在这里，可随时查看或重新编辑';root.append(p);return;}
-  for(const task of tasks){const card=document.createElement('article');card.className='task'+(task.id===selected?' selected':'');
-    const strong=document.createElement('strong');strong.textContent=names[task.kind]||task.kind;
-    const p=document.createElement('p');p.textContent=task.message;
-    const state=document.createElement('span');state.className='state'+(task.status==='error'?' error':'');state.textContent={queued:'等待中',running:'处理中',done:'已完成',error:'失败',canceled:'已取消'}[task.status]||task.status;
-    const actions=document.createElement('div');actions.className='actions';const view=document.createElement('button');view.className='quiet';view.textContent='查看';view.onclick=()=>{display(task);signature='';renderTasks();};
-    const edit=document.createElement('button');edit.className='quiet';edit.textContent='重新编辑';edit.onclick=()=>restore(task.request).catch(e=>error(e.message));
-    actions.append(state,view,edit);
-    if(['queued','running'].includes(task.status)){const cancel=document.createElement('button');cancel.className='quiet';cancel.textContent=task.cancel_requested?'停止中':'取消';cancel.disabled=task.cancel_requested;cancel.onclick=async()=>{try{await api('/openjutsu/tasks/'+task.id,{method:'DELETE'});await refresh();}catch(e){error(e.message);}};actions.append(cancel);}
-    card.append(strong,p,actions);root.append(card);
-  }
+  const root=$('tasks');if(!tasks.length){taskCards.clear();root.replaceChildren();const p=document.createElement('p');p.className='empty-history';p.textContent='生成任务会保存在这里，可随时查看或重新编辑';root.append(p);return;}
+  root.querySelector('.empty-history')?.remove();
+  const present=new Set(tasks.map(task=>task.id));
+  for(const [key,entry] of taskCards)if(!present.has(key)){entry.card.remove();taskCards.delete(key);}
+  tasks.forEach((task,index)=>{
+    const fingerprint=JSON.stringify([task.kind,task.status,task.request,task.result,task.cancel_requested]);
+    let entry=taskCards.get(task.id);
+    if(!entry||entry.fingerprint!==fingerprint){
+      const old=entry?.card;entry=createTaskCard(task);entry.fingerprint=fingerprint;taskCards.set(task.id,entry);old?.replaceWith(entry.card);
+    }
+    entry.task=task;entry.card.classList.toggle('selected',task.id===selected);
+    if(entry.message.textContent!==task.message)entry.message.textContent=task.message||'';
+    entry.progress.value=Math.max(0,Math.min(100,Number(task.progress)||0));
+    if(root.children[index]!==entry.card)root.insertBefore(entry.card,root.children[index]||null);
+  });
+  updateTaskTimes();
 }
+function createTaskCard(task){
+  const card=document.createElement('article');card.className='task';card.dataset.taskId=task.id;
+  const head=document.createElement('div');head.className='job-head';
+  const thumbnail=document.createElement('button');thumbnail.type='button';thumbnail.className='job-thumbnail';thumbnail.setAttribute('aria-label',`查看复刻 ${task.id.slice(0,6)}`);thumbnail.onclick=()=>{display(taskCards.get(task.id)?.task||task);renderTasks();};
+  const stateNames={queued:'等待中',running:'处理中',done:'已完成',error:'失败',canceled:'已取消'};
+  const fallback=document.createElement('span');fallback.textContent=stateNames[task.status]||task.status;thumbnail.append(fallback);
+  if(task.status==='done'&&task.result?.video){const image=document.createElement('img');image.src=absolute(`/api/clone/openjutsu/tasks/${task.id}/thumbnail`);image.alt=`复刻 ${task.id.slice(0,6)} 成片缩略图`;image.loading='lazy';image.decoding='async';image.onload=()=>{fallback.hidden=true;};image.onerror=()=>{image.hidden=true;fallback.hidden=false;};thumbnail.append(image);}
+  const copy=document.createElement('div');copy.className='job-copy';const title=document.createElement('strong');title.className='job-title';title.textContent=`复刻 ${task.id.slice(0,6)}`;title.title=task.request?.source_name||names[task.kind]||task.kind;
+  const meta=document.createElement('div');meta.className='job-meta';const request=task.request||{},result=task.result||{};
+  const resolution=result.width&&result.height?`${result.width}×${result.height}`:request.resolution==='custom'?`${request.width}×${request.height}`:request.resolution;
+  meta.textContent=[stateNames[task.status]||task.status,names[task.kind]||task.kind,resolution,Number(result.duration||request.length)>0?`${Number(Number(result.duration||request.length).toFixed(2))}秒`:null,request.steps?`${request.steps}步`:null,request.pictures?.length?`${request.pictures.length}张图`:null].filter(Boolean).join(' · ');
+  const elapsed=document.createElement('div');elapsed.className='job-elapsed';copy.append(title,meta,elapsed);head.append(thumbnail,copy);
+  const message=document.createElement('p');message.className='job-message';const progress=document.createElement('progress');progress.className='job-progress';progress.max=100;progress.hidden=task.status!=='running';progress.setAttribute('aria-label','克隆生成进度');
+  const actions=document.createElement('div');actions.className='actions';const view=document.createElement('button');view.className='quiet';view.textContent='查看';view.onclick=()=>{display(taskCards.get(task.id)?.task||task);renderTasks();};
+  const edit=document.createElement('button');edit.className='quiet';edit.textContent='重新编辑';edit.onclick=()=>restore(task.request).catch(e=>error(e.message));actions.append(view,edit);
+  if(['queued','running'].includes(task.status)){const cancel=document.createElement('button');cancel.className='quiet';cancel.textContent=task.cancel_requested?'停止中':'取消';cancel.disabled=task.cancel_requested;cancel.onclick=async()=>{try{await api('/openjutsu/tasks/'+task.id,{method:'DELETE'});await refresh();}catch(e){error(e.message);}};actions.append(cancel);}
+  card.append(head,message,progress,actions);return {card,message,elapsed,progress,task};
+}
+function updateTaskTimes(){for(const entry of taskCards.values()){const text=taskTimeLabel(entry.task);entry.elapsed.hidden=!text;if(entry.elapsed.textContent!==text)entry.elapsed.textContent=text;}}
 async function refresh(){if(polling)return;polling=true;const revision=endpointRevision;try{const data=await api('/openjutsu/tasks');if(revision!==endpointRevision)return;tasks=data.items||[];const next=JSON.stringify(tasks)+selected;if(next!==signature){signature=next;if(!selected&&tasks[0])selected=tasks[0].id;const task=tasks.find(t=>t.id===selected);if(task)display(task);renderTasks();}}catch(e){error(e.message);}finally{polling=false;}}
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{setMode(button.dataset.mode);saveDraft();});
 $('videoFile').onchange=()=>uploadSource($('videoFile').files[0]);$('pictureFile').onchange=()=>uploadPictures(Array.from($('pictureFile').files));
@@ -156,4 +182,5 @@ async function init(){
   }catch(e){error('无法连接新版克隆服务：'+e.message+'。请启动或升级当前节点服务。');}
 }
 setMode('simple');initPromise=init();setInterval(()=>{if(!document.hidden)refresh();},2500);
+setInterval(()=>{if(!document.hidden)updateTaskTimes();},1000);
 window.parent.postMessage({type:'clone-ready'},'*');

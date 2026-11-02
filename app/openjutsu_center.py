@@ -31,10 +31,13 @@ class OpenjutsuManager:
         self.tasks = self.store.load()
         self.lock = threading.RLock()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='openjutsu')
+        self.upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='openjutsu-upscale')
         self.futures = {}
         for task in self.tasks.values():
             if task['status'] not in ('done', 'error', 'canceled'):
                 self.update(task['id'], status='error', message='服务重启，任务执行已停止，可重新提交')
+            if task.get('upscale_status') == 'running':
+                self.update(task['id'], upscale_status='failed', upscale_error='服务重启，超分未完成，可重试')
 
     def get(self, key):
         with self.lock:
@@ -184,6 +187,8 @@ class OpenjutsuManager:
                         self.update(key, status='done', progress=100, message='生成完成', completed_at=time.time(),
                                     result={'video': f'/api/clone/openjutsu/tasks/{key}/media', 'output': published, **media})
                         mark_video_models(OUTPUT_DIR)
+                        if data.get('upscale') and data['mode'] != 'mask':
+                            self.request_upscale(key)
                         return
                     if not present and not history:
                         missing_since = missing_since or time.monotonic()
@@ -238,6 +243,63 @@ class OpenjutsuManager:
             prompt_plan={'engine': 'openjutsu', 'clone_task_id': key, 'clone_request': data}))
         self.update(key, result={**task.get('result', {}), 'output': url})
         return url
+
+    def request_upscale(self, key):
+        with self.lock:
+            task = self.get(key)
+            if task['status'] != 'done' or task['kind'] == 'mask':
+                raise ValueError('请先完成克隆视频生成')
+            if task.get('upscale_status') == 'running':
+                return task
+            if task.get('result', {}).get('upscaled_video'):
+                return task
+            self.update(key, upscale_status='running', upscale_error='', upscale_started_at=time.time())
+            self.upscale_executor.submit(self.run_upscale, key)
+            return self.get(key)
+
+    def run_upscale(self, key):
+        try:
+            from .upscale_task import upscale_saved_video
+            from .clone_center import probe
+            task = self.get(key)
+            output = task['result'].get('output') or self.publish_work(key, self.root/key/'result.mp4', task['result'])
+            filename = output.removeprefix('/outputs/')
+            if not output.startswith('/outputs/') or Path(filename).name != filename or any(c in filename for c in '/\\:'):
+                raise ValueError('克隆原片路径无效')
+            # 原超分入口负责读取全局引擎配置、GPU锁和模型释放；此处不再套GPU锁。
+            target = upscale_saved_video(filename)
+            if target.parent.resolve() != WEB_OUTPUT_DIR.resolve() or not target.is_file():
+                raise ValueError('超分输出路径无效')
+            metadata = probe(target)
+            result = {**self.get(key)['result'], 'upscaled_video': '/outputs/'+target.name,
+                      'upscaled_width': metadata['width'], 'upscaled_height': metadata['height']}
+            self.update(key, result=result, upscale_status='done', upscale_completed_at=time.time(), upscale_error='')
+        except Exception as exc:
+            self.update(key, upscale_status='failed', upscale_error=str(exc), upscale_completed_at=time.time())
+
+    def source_clip(self, key):
+        from .clone_center import asset_reference_clip
+        task = self.get(key)
+        data = task['request']
+        return asset_reference_clip(self.clone, data['source_id'], data['start'], data['start']+data['length'])
+
+    def variant_file(self, key, variant):
+        task = self.get(key)
+        if task['status'] != 'done':
+            raise ValueError('成片尚未生成')
+        if variant == 'original':
+            target = self.root/key/'result.mp4'
+        elif variant == 'upscaled':
+            output = task.get('result', {}).get('upscaled_video', '')
+            name = output.removeprefix('/outputs/')
+            if not output.startswith('/outputs/') or not name or Path(name).name != name or any(c in name for c in '/\\:'):
+                raise ValueError('超分视频尚未生成')
+            target = WEB_OUTPUT_DIR/name
+        else:
+            raise ValueError('视频版本无效')
+        if not target.is_file():
+            raise ValueError('成片文件不存在')
+        return target
 
     @staticmethod
     def prepare_models(graph, emit, check):
@@ -318,6 +380,27 @@ def install_routes(app, clone, comfy):
     @router.delete('/tasks/{key}')
     def cancel(key: str):
         return action(lambda: manager.cancel(key))
+
+    @router.post('/tasks/{key}/upscale')
+    def upscale(key: str):
+        return action(lambda: manager.request_upscale(key))
+
+    @router.get('/tasks/{key}/source')
+    def source(key: str):
+        return FileResponse(action(lambda: manager.source_clip(key)), media_type='video/mp4')
+
+    @router.get('/tasks/{key}/comparison')
+    def comparison(key: str, variant: str = 'original'):
+        generated = action(lambda: manager.variant_file(key, variant))
+        source = action(lambda: manager.source_clip(key))
+        from .clone_compare_export import export_comparison
+        from .clone_depth_runtime import find_tool
+        from .process_lock import InterProcessLock
+        destination = manager.root/key/f'comparison-{variant}.mp4'
+        with InterProcessLock(destination.with_suffix('.lock'), 600):
+            if not destination.is_file() or destination.stat().st_mtime_ns < max(source.stat().st_mtime_ns, generated.stat().st_mtime_ns):
+                export_comparison(source, generated, destination, Path(find_tool(ROOT_DIR, 'ffmpeg')), Path(find_tool(ROOT_DIR, 'ffprobe')))
+        return FileResponse(destination, media_type='video/mp4', filename=f'clone-comparison-{key}-{variant}.mp4')
 
     @router.get('/tasks/{key}/media')
     def media(key: str):

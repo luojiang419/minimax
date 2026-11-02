@@ -2,7 +2,7 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：固定框架布局（1c9d3bdd）及任务卡片对齐完成，已构建、校验并更新本机默认安装入口，启动成功。
+- 当前状态：上传连接修复、旧版式单预览/双击对比及超分接入完成，真实上传/超分/导出验证通过；默认安装程序及后台已更新并启动。
 - 下一步：已按用户追加要求更新本机默认安装入口，直接使用原桌面快捷方式或`G:/app/minimax/MiniMax-H3-Workbench.exe`。未来公开发版须从累计发布源整合本任务提交并先公开验证新依赖。
 - TODO：本次本地范围无剩余；未来公开发布须先上传及公开回下载验证新版依赖。本轮未执行发布。
 - 最近验证：最终累计246项通过；新增专项扩展至48项通过；13组ComfyUI完整图参数校验通过。实际换人两次通过，最终页面提交256.8秒；H3标准、严格VSA、低显存、Sage及Qwen实际生成通过。
@@ -83,3 +83,15 @@
 - 补充SQLite/缩略图相关回归17项通过，Python Ruff F与JS语法通过；151项Web manifest全部匹配。生成接口、模型和依赖未变，本轮不重复GPU采样。
 - 最终桌面Release构建2分03秒，11695616字节，SHA256 `06de12d4f93e17152e98690b684a0abb3c45d6e6cadc0b8df4f6999f1650109c`。确认无活动生成后更新默认`MiniMax-H3-Workbench.exe`及Openjutsu测试入口，原默认程序备份`.tmp/clone273/installed-before-task-cards`。退出后文件句柄延迟释放，确认进程退出后再次复制成功，安装入口与构建哈希一致。
 - 默认路径启动进程87464，Responding=true；更新后新版任务列表和真实缩略图接口再次返回200。原桌面快捷方式继续有效。安装凭据`local-install-task-cards.json`；未推送GitHub、未公开发布。
+
+## 上传失败修复、旧版预览与超分（追加需求）
+
+- 已复现桌面原生来源`http://tauri.localhost`跨域请求的`Failed to fetch`：新版显式设置`credentials:include`，而服务CORS未允许凭据；同源Web测试掩盖了该问题。修复为默认凭据策略，不放宽服务端CORS。本地/节点页面由当前服务提供以减少跨域；纯云端保留安装版旧流程。真实HTTP CORS隔离用例中上传由失败变为200、无控制台错误，前后证据`native-upload-cors-before.json`/`native-upload-cors-after.json`。浏览器测试仅在隔离CORS的原生来源用例关闭测试浏览器的本地网络检查，生产程序未修改浏览器权限；常规同源iframe用例使用默认浏览器设置。
+- 上传复用现有`uploadJson`/`uploadText`，显示实际字节、速度、传输完成及服务器确认状态。视频上传失败保留File并提供“重试上传视频”，不再清空用户选择；重试前重新确认服务地址。上传后预览保持当前素材，后台历史轮询不会强制切回旧任务。
+- 主工作区改用旧版的“源视频/生成视频”单预览标签。已完成任务双击卡片或回车打开旧版式对比窗口，复用双屏联动、划像、缩放拖移、同步时间轴、原片/超分切换及导出。源片从任务保存的确切区间裁切，避免非零开始时间时对比错位；导出复用现有`export_comparison`。
+- 增加生成后自动2×超分复选框，以及任务卡片“生成/重试2×超分”和原片/超分切换。直接调用现有`upscale_saved_video`，沿用设置页的Topaz/VOSR等引擎、GPU锁、模型释放和缓存；不再套第二把GPU锁。超分状态持久化、并发请求合并，重启未完成任务允许重试，失败保留克隆原片。托管服务等待逻辑包含新克隆与超分任务。
+- 新版/原生来源/真实HTTP/工作流专项62项通过；覆盖上传失败重试、无跨域凭据要求、双击对比、同步播放/进度、版本切换、超分去重/失败重试、源区间与路径边界。旧功能回归更新测试路径指向`legacy.html`，补齐原有夹具的助手开关及精确编辑器选择器。另一个原有标签页所有权用例仍与当前队列行为不符，使用本轮改动前HEAD页面脚本重现同样失败（`baseline-queue.log`），未改动无关队列实现。
+- 本机真实Topaz prob-4超分完成，原片384x256保留，超分768x512；56帧、约2.37秒，ffmpeg完整解码通过。真实对比窗口初始加载超分768x512，原片切换、同步播放/拖动、划像及下载导出通过；导出768x256、2.333333秒、完整解码通过。证据`real-upscale-task.json`、`legacy-parity-export.mp4`、对应ffprobe及`legacy-parity-preview.png`/`legacy-parity-comparison.png`/`legacy-parity-wipe.png`，浏览器脚本错误0。
+- 默认安装入口启动检查还发现直接`/clone-center`页面的`../task-time.js`缺少HTTP路由，已在真实`app.server`补齐；新增真实服务递归模块测试1项通过，避免静态通配测试服务掩盖缺失入口。安装后6个JS模块全部HTTP200，证据`installed-module-audit.json`。
+- 最终62项专项、29项相关回归通过，另1项原有标签页所有权断言已用本轮改动前HEAD页面脚本复现失败并单独保留记录。Python编译、Ruff F、JS语法与153项Web manifest通过。
+- 最终桌面构建2分05秒，11703808字节，SHA256 `ed126856d0b3bf173bd4cbf5c3546da62d01e8b9cdabd4306e2bc06eb53b940b`；已更新默认EXE和Openjutsu测试入口，旧EXE备份`.tmp/clone273/installed-before-parity`。新默认进程402060，Responding=true；后端已重启加载新增静态/超分/对比路由。凭据`local-install-parity.json`。未推送GitHub、未公开发布。

@@ -136,3 +136,57 @@ def test_thumbnail_only_reads_current_completed_task_and_uses_existing_cache(tmp
             assert response.headers['content-type'] == 'image/jpeg'
             thumbnail.assert_called_once_with(folder/'result.mp4')
         assert client.get('/api/clone/openjutsu/tasks/../thumbnail').status_code != 200
+
+
+def test_upscale_reuses_existing_engine_and_is_deduplicated_and_restart_safe(tmp_path):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit'):
+        task = service.submit(request())
+    with pytest.raises(ValueError):
+        service.request_upscale(task['id'])
+    service.update(task['id'], status='done', completed_at=1600,
+                   result={'video': '/original.mp4', 'output': '/outputs/original.mp4'})
+    with patch.object(service.upscale_executor, 'submit') as submit:
+        assert service.request_upscale(task['id'])['upscale_status'] == 'running'
+        service.request_upscale(task['id'])
+        submit.assert_called_once()
+    restarted = center.OpenjutsuManager(service.clone, Mock())
+    assert restarted.get(task['id'])['upscale_status'] == 'failed'
+    output = tmp_path/'enhanced.mp4'
+    output.write_bytes(b'video')
+    with patch.object(center, 'WEB_OUTPUT_DIR', tmp_path), \
+         patch('app.upscale_task.upscale_saved_video', return_value=output) as upscale, \
+         patch('app.clone_center.probe', return_value={'width': 768, 'height': 512}):
+        service.run_upscale(task['id'])
+    upscale.assert_called_once_with('original.mp4')
+    result = service.get(task['id'])
+    assert result['upscale_status'] == 'done'
+    assert result['result']['video'] == '/original.mp4'
+    assert result['result']['upscaled_video'] == '/outputs/enhanced.mp4'
+    service.comfy.run_prompt.assert_not_called()
+
+
+def test_upscale_failure_keeps_original_and_allows_retry(tmp_path):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit'):
+        task = service.submit(request())
+    service.update(task['id'], status='done', result={'video': '/original.mp4', 'output': '/outputs/original.mp4'})
+    with patch('app.upscale_task.upscale_saved_video', side_effect=RuntimeError('engine offline')):
+        service.run_upscale(task['id'])
+    result = service.get(task['id'])
+    assert result['status'] == 'done' and result['upscale_status'] == 'failed'
+    assert result['result']['video'] == '/original.mp4'
+    with patch.object(service.upscale_executor, 'submit'):
+        assert service.request_upscale(task['id'])['upscale_status'] == 'running'
+
+
+def test_source_clip_uses_saved_interval_and_variant_rejects_path_escape(tmp_path):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit'):
+        task = service.submit({**request(), 'start': 1})
+    with patch('app.clone_center.asset_reference_clip', return_value=tmp_path/'clip.mp4') as clip:
+        assert service.source_clip(task['id']) == tmp_path/'clip.mp4'
+        clip.assert_called_once_with(service.clone, 'source', 1.0, 3.5)
+    service.update(task['id'], status='done', result={'upscaled_video': '/outputs/../secret.mp4'})
+    with pytest.raises(ValueError):
+        service.variant_file(task['id'], 'upscaled')

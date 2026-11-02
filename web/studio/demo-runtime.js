@@ -480,8 +480,8 @@ async function connectCloneFrame() {
   const retry=qs('.clone-service-retry');
   frame.hidden=false; hint.hidden=true; retry.hidden=true;
   frame.addEventListener('load', sendCloneState, {once:true});
-  const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
-  // 使用安装版界面，但在脚本初始化前指定节点，避免首次配置请求落到本机。
+  const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : !isCloud() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  // 本地/节点页由当前服务同源提供，避免桌面资源跨域上传；纯云端仍使用安装版页面。
   frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
   if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
   try {

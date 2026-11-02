@@ -35,9 +35,14 @@ class Handler(StaticHandler):
             return self.reply({'canManage':True,'providers':[],'settings':dict(DEFAULTS,acceleration_mode='standard'),'version':'0.4.138'})
         if path=='/api/config':
             return self.reply({'resolutions':[SPEC],'defaults':{'resolution':SPEC,'duration':2,'steps':8},'acceleration_mode':'standard'})
+        if path=='/api/clone/openjutsu/config':
+            from app.openjutsu_workflow import DEFAULTS as CLONE_DEFAULTS
+            return self.reply({'defaults':CLONE_DEFAULTS})
         if path=='/api/clone/config':
             return self.reply({'resolutions':[SPEC],'models':{},'depth_models':[],
                                'settings':{'steps':8,'seed':'','upscale':False,'depth_mode':'professional'}})
+        if path=='/api/assistant-settings':
+            return self.reply({'enabled':False})
         if path=='/api/status':
             return self.reply({'ready':True,'h3_nodes':{'ok':True,'missing':[]},'queue':{}})
         if path in ('/api/jobs','/api/job-history'):
@@ -57,6 +62,9 @@ class Handler(StaticHandler):
     def do_POST(self):
         path=urlparse(self.path).path
         count=int(self.headers.get('Content-Length','0'))
+        if path=='/api/workbench/command/get_assistant_settings':
+            self.rfile.read(count)
+            return self.reply({'enabled':False})
         if path not in ('/api/generate-upload','/api/clone/assets','/api/image-studio/jobs'):
             body=self.rfile.read(count)
             if path=='/api/clone/tasks/generate-prepared':
@@ -133,7 +141,7 @@ def test_workbench_external_drop_and_real_upload_before_generation(studio_upload
     page.locator('.dock [data-target="workbench"]').click()
     drop(page,'.asset-grid',picture_bytes)
     expect(page.locator('.reference-asset')).to_have_count(1)
-    page.locator('.reference-editor').fill('真实上传验收')
+    page.locator('#creation-prompt-editor').fill('真实上传验收')
     page.locator('.generate').click()
     expect(page.locator('.preview-title')).to_have_text('正在上传素材',timeout=15000)
     expect(page.locator('.preview-message')).to_contain_text('/s')
@@ -152,7 +160,7 @@ def test_workbench_external_drop_and_real_upload_before_generation(studio_upload
 
 def test_clone_deferred_video_and_picture_drop_show_actual_transfer_in_large_preview(studio_upload,picture_bytes):
     page,base,server,errors=studio_upload
-    page.goto(base+'/clone-center/index.html')
+    page.goto(base+'/clone-center/legacy.html')
     sample=(ROOT/'prototypes/clone-center/assets/sample.mp4').read_bytes()+bytes(10*1024*1024)
     drop(page,'#uploadVideo',sample,'external.mp4','video/mp4')
     expect(page.locator('#sourceMeta')).not_to_have_text('等待素材')
@@ -224,7 +232,7 @@ def test_second_tab_reads_status_without_owning_submission_queue(studio_upload):
     expect(second.locator('.mini-status')).to_have_attribute('title','服务运行正常')
     second.locator('.dock [data-target="workbench"]').click()
     expect(second.locator('.task-card[data-job-id="existing-read-only"]')).to_be_visible()
-    second.locator('.reference-editor').fill('另一标签不能重复提交')
+    second.locator('#creation-prompt-editor').fill('另一标签不能重复提交')
     second.locator('.generate').click()
     expect(second.locator('.preview-title')).to_have_text('提交失败')
     expect(second.locator('.preview-message')).to_contain_text('另一窗口')
@@ -237,15 +245,15 @@ def test_cached_clone_page_uses_current_origin_from_first_config_request(studio_
     requests=[]
     outside=[]
     page.context.route('http://127.0.0.1:7860/**',lambda route:(outside.append(route.request.url),route.abort()))
-    page.on('request',lambda request:requests.append(request.url) if '/api/clone/config' in request.url else None)
+    page.on('request',lambda request:requests.append(request.url) if '/api/clone/openjutsu/config' in request.url else None)
     page.add_init_script("localStorage.setItem('minimax-page','clone')")
     page.goto(base)
     frame=page.frame_locator('.clone-center-frame')
-    expect(frame.locator('#assetCount')).to_have_text('0 / 9 张')
+    expect(frame.locator('#model_model')).not_to_have_value('')
     source=page.locator('.clone-center-frame').get_attribute('src')
     from urllib.parse import parse_qs
     assert parse_qs(urlparse(source).query)['apiBase']==[base]
-    assert requests and requests[0].startswith(base+'/api/clone/config')
+    assert requests and requests[0].startswith(base+'/api/clone/openjutsu/config')
     assert not outside,outside
     assert not server.uploads and not server.jobs
     assert not errors,errors

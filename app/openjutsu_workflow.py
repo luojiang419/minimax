@@ -84,6 +84,9 @@ def normalize(data):
     result['target'] = str(data.get('target', 'person')).strip()[:100]
     result['change_to'] = str(data.get('change_to', '')).strip()[:600]
     result['edit_mode'] = data.get('edit_mode', 'change')
+    result['upscale'] = data.get('upscale', False)
+    if type(result['upscale']) is not bool:
+        raise ValueError('upscale须为布尔值')
     if kind == 'object':
         if result['edit_mode'] not in ('change', 'remove', 'background'):
             raise ValueError('局部编辑方式无效')

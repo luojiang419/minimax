@@ -83,7 +83,7 @@ def test_compare_upscale_browser():
             upscaled = origin + '/.tmp/clone-compare-upscale-validation/upscaled.mp4'
             for surface in ('web', 'desktop-workbench/src'):
                 page.goto(origin + '/compare-host')
-                page.locator('iframe').evaluate('(el,url)=>el.src=url', f'{origin}/{surface}/clone-center/')
+                page.locator('iframe').evaluate('(el,url)=>el.src=url', f'{origin}/{surface}/clone-center/legacy.html')
                 frame = page.frames[1]
                 frame.wait_for_function('window.__compare')
                 job = {'id': 'compare-browser', 'cloud': True,

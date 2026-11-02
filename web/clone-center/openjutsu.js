@@ -1,6 +1,8 @@
-import {fetchApiResource,requestGenerationService} from '../generation-service.js';
+import {fetchApiResource,requestGenerationService,requestApiEndpoint} from '../generation-service.js';
 import {normalizeApiBase} from '../service-endpoint.js';
 import {taskTimeLabel} from '../task-time.js';
+import {uploadJson,uploadText} from '../media-upload.js';
+import {bindCloneComparison} from './comparison.js';
 
 if(!crypto.randomUUID)crypto.randomUUID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const $=id=>document.getElementById(id);
@@ -8,13 +10,14 @@ const embedded=window.parent!==window;
 document.documentElement.classList.toggle('embedded',embedded);
 let API=normalizeApiBase(new URLSearchParams(location.search).get('apiBase'))||(/^https?:$/.test(location.protocol)&&!location.hostname.endsWith('tauri.localhost')?location.origin:'http://127.0.0.1:7860');
 let bridge=embedded&&['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
-let source=null,pictures=[],mode='simple',tasks=[],selected=null,busy=false,polling=false,signature='',endpointRevision=0,initPromise,lastEditNonce=null,cloudSelected=false;
+let source=null,pictures=[],mode='simple',tasks=[],selected=null,busy=false,polling=false,signature='',endpointRevision=0,initPromise,lastEditNonce=null,cloudSelected=false,failedVideo=null,editing=false,selectedVariant='original';
 const names={simple:'角色替换',advanced:'多角色替换',advanced_maxq:'双角色高质量',object:'局部编辑',mask:'替换范围预览',face:'人脸修复',color:'色彩修复'};
 const taskCards=new Map();
 const modelLabels={model:'H3主模型',describer:'视觉描述模型',text_encoder:'H3文本编码器',video_vae:'视频VAE',audio_vae:'音频VAE',lora:'加速LoRA'};
 const numeric={start:'start',length:'length',steps:'steps',seed:'seed',clip_seconds:'clipSeconds',motion:'motion',width:'width',height:'height'};
 const fields={resolution:'resolution',margin:'margin',edit_mode:'editMode',target:'target',change_to:'changeTo',face_style:'faceStyle'};
 const flags={hat_fix:'hatFix',no_lip_sync:'noLipSync',keep_outline:'keepOutline'};
+flags.upscale='upscale';
 function error(value){$('error').hidden=!value;$('error').textContent=value||'';}
 function status(message,progress=null){$('statusText').textContent=message;$('progress').hidden=progress===null;$('progress').value=progress||0;}
 function theme(value){document.documentElement.dataset.theme=['ivory','pure'].includes(value)?value:'night';}
@@ -33,7 +36,9 @@ function applyEndpoint(endpoint){
   error('服务地址已切换，请在当前服务重新选择素材。');
 }
 async function api(path,options={}){
-  const response=await fetchApiResource(API,'/api/clone'+path,{cache:'no-store',credentials:'include',...options},bridge,applyEndpoint);
+  let response;
+  try{response=await fetchApiResource(API,'/api/clone'+path,{cache:'no-store',...options},bridge,applyEndpoint);}
+  catch(e){throw new Error(`无法连接克隆服务 ${API}，请检查服务是否启动后重试。${e.message==='Failed to fetch'?'':e.message}`);}
   const data=await response.json().catch(()=>({detail:'服务返回了无法读取的响应'}));
   if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));
   return data;
@@ -71,6 +76,7 @@ function payload(override){
 }
 function saveDraft(){try{localStorage.setItem('minimax.openjutsu.draft.'+API,JSON.stringify({data:payload(),source,pictures}));}catch{}}
 async function restore(data,asset=null,refs=null){
+  editing=true;selected=null;
   setMode(data.mode==='advanced_maxq'?'advanced':data.mode==='mask'?'simple':data.mode);
   for(const [key,id] of Object.entries({...numeric,...fields}))if(data[key]!==undefined)$(id).value=data[key];
   for(const [key,id] of Object.entries(flags))if(data[key]!==undefined)$(id).checked=data[key];
@@ -82,15 +88,16 @@ async function restore(data,asset=null,refs=null){
   if(revision!==endpointRevision)return;
   source=src;pictures=images;showSource();renderPictures();saveDraft();
 }
-function showSource(){if(!source)return;setSrc($('sourceVideo'),absolute(source.url));$('sourceVideo').hidden=false;$('sourceName').textContent=`${source.name} · ${Number(source.duration).toFixed(1)}秒`;$('sourceEmpty').hidden=true;}
+function setPreview(view){const result=view==='result'&&!$('resultVideo').hidden;$('sourcePane').hidden=result;$('resultPane').hidden=!result;$('previewSource').setAttribute('aria-selected',String(!result));$('previewResult').setAttribute('aria-selected',String(result));if(result)$('sourceVideo').pause();else $('resultVideo').pause();}
+function showSource(){if(!source)return;setSrc($('sourceVideo'),absolute(source.url));$('sourceVideo').hidden=false;$('sourceName').textContent=`${source.name} · ${Number(source.duration).toFixed(1)}秒`;$('sourceEmpty').hidden=true;setPreview('source');}
 async function upload(file,kind){
-  const revision=endpointRevision;
+  const endpoint=await requestApiEndpoint(API,bridge,true);applyEndpoint(endpoint);const revision=endpointRevision;
   const form=new FormData();form.append('kind',kind);form.append('file',file);
-  status('正在上传 '+file.name);const asset=await api('/assets',{method:'POST',body:form});
+  status('正在上传 '+file.name);const asset=await uploadJson(API+'/api/clone/assets',{body:form,onProgress:stats=>status(file.name+' · '+uploadText(stats))});
   if(revision!==endpointRevision)throw new Error('上传期间服务地址变化，请在当前服务重新上传');
   return asset;
 }
-async function uploadSource(file){if(!file)return;error('');busy=true;buttons();try{source=await upload(file,'video');$('start').value=0;$('length').value=0;showSource();saveDraft();status('视频已就绪');}catch(e){error(e.message);}finally{busy=false;buttons();$('videoFile').value='';}}
+async function uploadSource(file){if(!file)return;error('');busy=true;editing=true;selected=null;source=null;buttons();$('retryVideoUpload').hidden=true;try{source=await upload(file,'video');failedVideo=null;$('start').value=0;$('length').value=0;showSource();saveDraft();status('视频已就绪');}catch(e){failedVideo=file;$('retryVideoUpload').hidden=false;error(e.message==='Failed to fetch'?'视频上传连接失败，请检查服务并点击重试。':e.message);}finally{busy=false;buttons();$('videoFile').value='';}}
 async function uploadPictures(files){error('');busy=true;buttons();try{const max=mode==='advanced'?4:1;if(pictures.length+files.length>max)throw new Error(`当前模式最多提供${max}张参考图`);for(const file of files){const asset=await upload(file,'image');pictures.push({...asset,role:''});renderPictures();}saveDraft();status('参考图已就绪');}catch(e){error(e.message);}finally{busy=false;buttons();$('pictureFile').value='';}}
 function buttons(){for(const id of ['generate','mask','addPicture','pictureUpload'])$(id).disabled=busy;}
 function bindDrop(element,callback,multiple=false){element.addEventListener('dragover',event=>{event.preventDefault();element.classList.add('drag');});element.addEventListener('dragleave',()=>element.classList.remove('drag'));element.addEventListener('drop',event=>{event.preventDefault();element.classList.remove('drag');if(busy)return;const files=Array.from(event.dataTransfer.files);callback(multiple?files:files[0]);});}
@@ -105,15 +112,17 @@ async function submit(override){if(busy)return;busy=true;buttons();error('');try
   selected=task.id;tasks.unshift(task);signature='';renderTasks();saveDraft();status('任务已加入队列');await refresh();
 }catch(e){error(e.message);}finally{busy=false;buttons();}}
 function display(task){
+  if(selected!==task.id)selectedVariant='original';
   selected=task.id;$('selection').textContent=names[task.kind]||task.kind;
   if(task.request?.source_id){setSrc($('sourceVideo'),absolute(`/api/clone/assets/${task.request.source_id}/media`));$('sourceVideo').hidden=false;$('sourceEmpty').hidden=true;}
   status(task.message,task.status==='running'?task.progress:null);
   error(task.status==='error'?task.message:'');
   if(task.status==='done'&&task.result?.video){
-    const url=absolute(task.result.video);setSrc($('resultVideo'),url);$('resultVideo').hidden=false;$('resultEmpty').hidden=true;$('download').hidden=false;$('download').href=url;$('download').download=`clone-${task.id}.mp4`;
+    const url=absolute(selectedVariant==='upscaled'&&task.result.upscaled_video?task.result.upscaled_video:task.result.video);setSrc($('resultVideo'),url);$('resultVideo').hidden=false;$('resultEmpty').hidden=true;$('download').hidden=false;$('download').href=url;$('download').download=`clone-${task.id}.mp4`;$('previewResult').disabled=false;$('sync').disabled=false;setPreview('result');
     $('resultTitle').textContent=task.kind==='mask'?'替换范围预览':'克隆结果';
     window.parent.postMessage({type:'clone-result-playback-available',available:true},'*');
-  }else{$('resultVideo').hidden=true;$('resultEmpty').hidden=false;$('download').hidden=true;}
+  }else{$('resultVideo').hidden=true;$('resultEmpty').hidden=false;$('download').hidden=true;$('previewResult').disabled=true;$('sync').disabled=true;setPreview('source');}
+  comparison.update(task);
 }
 function renderTasks(){
   const root=$('tasks');if(!tasks.length){taskCards.clear();root.replaceChildren();const p=document.createElement('p');p.className='empty-history';p.textContent='生成任务会保存在这里，可随时查看或重新编辑';root.append(p);return;}
@@ -121,7 +130,7 @@ function renderTasks(){
   const present=new Set(tasks.map(task=>task.id));
   for(const [key,entry] of taskCards)if(!present.has(key)){entry.card.remove();taskCards.delete(key);}
   tasks.forEach((task,index)=>{
-    const fingerprint=JSON.stringify([task.kind,task.status,task.request,task.result,task.cancel_requested]);
+    const fingerprint=JSON.stringify([task.kind,task.status,task.request,task.result,task.cancel_requested,task.upscale_status,task.upscale_error]);
     let entry=taskCards.get(task.id);
     if(!entry||entry.fingerprint!==fingerprint){
       const old=entry?.card;entry=createTaskCard(task);entry.fingerprint=fingerprint;taskCards.set(task.id,entry);old?.replaceWith(entry.card);
@@ -135,6 +144,10 @@ function renderTasks(){
 }
 function createTaskCard(task){
   const card=document.createElement('article');card.className='task';card.dataset.taskId=task.id;
+  card.tabIndex=0;card.setAttribute('aria-label',`复刻 ${task.id.slice(0,6)}，双击打开视频对比`);
+  card.addEventListener('click',event=>{if(!event.target.closest('button')){display(taskCards.get(task.id)?.task||task);renderTasks();}});
+  card.addEventListener('dblclick',event=>{if(task.status==='done'&&!event.target.closest('.actions'))comparison.open(taskCards.get(task.id)?.task||task);});
+  card.addEventListener('keydown',event=>{if(event.target===card&&event.key==='Enter'){event.preventDefault();if(task.status==='done')comparison.open(task);else display(task);}});
   const head=document.createElement('div');head.className='job-head';
   const thumbnail=document.createElement('button');thumbnail.type='button';thumbnail.className='job-thumbnail';thumbnail.setAttribute('aria-label',`查看复刻 ${task.id.slice(0,6)}`);thumbnail.onclick=()=>{display(taskCards.get(task.id)?.task||task);renderTasks();};
   const stateNames={queued:'等待中',running:'处理中',done:'已完成',error:'失败',canceled:'已取消'};
@@ -148,19 +161,35 @@ function createTaskCard(task){
   const message=document.createElement('p');message.className='job-message';const progress=document.createElement('progress');progress.className='job-progress';progress.max=100;progress.hidden=task.status!=='running';progress.setAttribute('aria-label','克隆生成进度');
   const actions=document.createElement('div');actions.className='actions';const view=document.createElement('button');view.className='quiet';view.textContent='查看';view.onclick=()=>{display(taskCards.get(task.id)?.task||task);renderTasks();};
   const edit=document.createElement('button');edit.className='quiet';edit.textContent='重新编辑';edit.onclick=()=>restore(task.request).catch(e=>error(e.message));actions.append(view,edit);
+  if(task.status==='done'&&task.kind!=='mask'){
+    const variants=document.createElement('div');variants.className='job-variants';
+    const original=document.createElement('button');original.textContent='原片';original.onclick=()=>{selected=task.id;selectedVariant='original';display(task);};variants.append(original);
+    if(task.result?.upscaled_video){const button=document.createElement('button');button.textContent='2× 超分';button.onclick=()=>{selected=task.id;selectedVariant='upscaled';display(task);};variants.append(button);}
+    else{const button=document.createElement('button');button.textContent=task.upscale_status==='running'?'超分生成中…':task.upscale_status==='failed'?'重试 2× 超分':'生成 2× 超分';button.disabled=task.upscale_status==='running';button.onclick=()=>startUpscale(task);variants.append(button);}
+    if(task.upscale_error){const note=document.createElement('small');note.textContent=task.upscale_error;variants.append(note);}
+    card.append(variants);
+  }
   if(['queued','running'].includes(task.status)){const cancel=document.createElement('button');cancel.className='quiet';cancel.textContent=task.cancel_requested?'停止中':'取消';cancel.disabled=task.cancel_requested;cancel.onclick=async()=>{try{await api('/openjutsu/tasks/'+task.id,{method:'DELETE'});await refresh();}catch(e){error(e.message);}};actions.append(cancel);}
-  card.append(head,message,progress,actions);return {card,message,elapsed,progress,task};
+  card.prepend(head,message,progress);card.append(actions);return {card,message,elapsed,progress,task};
 }
 function updateTaskTimes(){for(const entry of taskCards.values()){const text=taskTimeLabel(entry.task);entry.elapsed.hidden=!text;if(entry.elapsed.textContent!==text)entry.elapsed.textContent=text;}}
-async function refresh(){if(polling)return;polling=true;const revision=endpointRevision;try{const data=await api('/openjutsu/tasks');if(revision!==endpointRevision)return;tasks=data.items||[];const next=JSON.stringify(tasks)+selected;if(next!==signature){signature=next;if(!selected&&tasks[0])selected=tasks[0].id;const task=tasks.find(t=>t.id===selected);if(task)display(task);renderTasks();}}catch(e){error(e.message);}finally{polling=false;}}
+async function refresh(){if(polling)return;polling=true;const revision=endpointRevision;try{const data=await api('/openjutsu/tasks');if(revision!==endpointRevision)return;tasks=data.items||[];const next=JSON.stringify(tasks)+selected;if(next!==signature){signature=next;if(!editing&&!selected&&tasks[0])selected=tasks[0].id;const task=tasks.find(t=>t.id===selected);if(task)display(task);renderTasks();}}catch(e){error(e.message);}finally{polling=false;}}
+async function startUpscale(task){try{error('');await api('/openjutsu/tasks/'+task.id+'/upscale',{method:'POST'});await refresh();}catch(e){error(e.message);}}
+const comparison=bindCloneComparison({getApiBase:()=>API,onError:error,exportComparison:async(task,variant)=>{
+  const response=await fetchApiResource(API,`/api/clone/openjutsu/tasks/${task.id}/comparison?variant=${variant}`,{},bridge,applyEndpoint);
+  if(!response.ok)throw new Error((await response.json()).detail||'对比视频导出失败');
+  const blob=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=blob;a.download=`clone-comparison-${task.id}.mp4`;a.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);
+}});
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{setMode(button.dataset.mode);saveDraft();});
 $('videoFile').onchange=()=>uploadSource($('videoFile').files[0]);$('pictureFile').onchange=()=>uploadPictures(Array.from($('pictureFile').files));
 for(const id of ['addPicture','pictureUpload'])$(id).onclick=()=>$('pictureFile').click();
 bindDrop($('videoDrop'),uploadSource);bindDrop($('pictureSection'),uploadPictures,true);
 $('generate').onclick=()=>submit();$('mask').onclick=()=>submit('mask');$('refresh').onclick=()=>refresh();
+$('retryVideoUpload').onclick=()=>uploadSource(failedVideo);
+$('previewSource').onclick=()=>setPreview('source');$('previewResult').onclick=()=>setPreview('result');
 $('resolution').onchange=()=>{$('customSize').hidden=$('resolution').value!=='custom';saveDraft();};
 for(const element of document.querySelectorAll('input:not([type=file]),select,textarea'))element.addEventListener('change',saveDraft);
-$('sync').onclick=async()=>{try{const task=tasks.find(t=>t.id===selected);$('sourceVideo').currentTime=task?.request.start||Number($('start').value);$('resultVideo').currentTime=0;await Promise.all([$ ('sourceVideo').play(),...(!$('resultVideo').hidden?[$('resultVideo').play()]:[])]);}catch(e){error('视频尚未加载完成：'+e.message);}};
+$('sync').onclick=()=>{const task=tasks.find(t=>t.id===selected);if(task?.status==='done')comparison.open(task);};
 window.addEventListener('message',event=>{if(event.source!==window.parent)return;const data=event.data||{};
   if(data.type==='openjutsu-toolbar-mounted')document.documentElement.classList.add('toolbar-in-parent');
   if(data.type==='openjutsu-set-mode'&&Object.hasOwn(names,data.mode)&&data.mode!=='mask'&&data.mode!=='advanced_maxq'){setMode(data.mode);saveDraft();}
@@ -172,7 +201,7 @@ window.addEventListener('message',event=>{if(event.source!==window.parent)return
     applyEndpoint(data);refresh();
     if(data.openjutsuEdit?.nonce&&data.openjutsuEdit.nonce!==lastEditNonce){lastEditNonce=data.openjutsuEdit.nonce;Promise.resolve(initPromise).then(()=>restore(data.openjutsuEdit.request)).catch(e=>error(e.message));}
   }
-  if(data.type==='clone-hidden')for(const id of ['sourceVideo','resultVideo'])$(id).pause();
+  if(data.type==='clone-hidden'){for(const id of ['sourceVideo','resultVideo'])$(id).pause();comparison.close();}
   if(data.type==='clone-toggle-result-playback'){const video=$('resultVideo');if(!video.hidden)video.paused?video.play().catch(()=>{}):video.pause();}
 });
 async function init(){

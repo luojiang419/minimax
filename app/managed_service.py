@@ -156,6 +156,10 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
                 and getattr(app.state,'managed_service',None) and app.state.managed_service.state.get('action')!='start'):return True
         with clone_manager.lock:
             if any(t['status'] in ACTIVE for t in clone_manager.tasks.values()):return True
+        openjutsu=getattr(clone_manager,'openjutsu',None)
+        if openjutsu is not None:
+            with openjutsu.lock:
+                if any(t['status'] in ACTIVE or t.get('upscale_status')=='running' for t in openjutsu.tasks.values()):return True
         if image_studio and any(j['status'] in ACTIVE for j in image_studio.list('jobs')):return True
         # 原生ComfyUI任务不一定登记在工作台队列中。
         try:

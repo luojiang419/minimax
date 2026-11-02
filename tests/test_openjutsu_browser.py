@@ -184,7 +184,7 @@ def test_fixed_workspace_keeps_video_status_and_submit_inside_window(ui, width, 
       const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height};};
       return {height:innerHeight,width:innerWidth,scrollHeight:document.documentElement.scrollHeight,
         scrollWidth:document.documentElement.scrollWidth,preview:box('.preview'),status:box('#status'),
-        generate:box('#generate'),history:box('.history'),videos:[...document.querySelectorAll('.video-shell')].map(e=>e.getBoundingClientRect().height),
+        generate:box('#generate'),history:box('.history'),videos:[...document.querySelectorAll('.video-shell')].filter(e=>e.offsetHeight>0).map(e=>e.getBoundingClientRect().height),
         parametersScrollable:document.querySelector('.controls-scroll').scrollHeight>document.querySelector('.controls-scroll').clientHeight,
         tasksScrollable:document.querySelector('#tasks').scrollHeight>document.querySelector('#tasks').clientHeight};
     }''')

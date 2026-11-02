@@ -76,6 +76,7 @@ def test_accepted_clone_can_enqueue_h3_while_managed_restart_is_draining(monkeyp
     manager._comfy=SimpleNamespace(startup_status=lambda:{'state':state,'restarting':True},_managed_service=managed)
     def reached(data):raise RuntimeError('reached request sanitizer')
     monkeypatch.setattr(jobs,'sanitize_request',reached)
+    monkeypatch.setattr('app.workflow_center.Center.resolve',lambda *args,**kwargs:None)
     with pytest.raises(RuntimeError if allowed else ValueError,match='reached request sanitizer' if allowed else '正在切换加速'):
         manager.create({})
 

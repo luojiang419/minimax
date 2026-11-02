@@ -38,15 +38,43 @@ class OpenjutsuManager:
                 self.update(task['id'], status='error', message='服务重启，任务执行已停止，可重新提交')
             if task.get('upscale_status') == 'running':
                 self.update(task['id'], upscale_status='failed', upscale_error='服务重启，超分未完成，可重试')
+        if isinstance(getattr(self.clone, 'tasks', None), dict):
+            for task in list(self.clone.tasks.values()):
+                if task.get('kind') == 'generate' and task.get('upscale_status') == 'running':
+                    self.clone.update(task['id'], upscale_status='failed', upscale_error='服务重启，超分未完成，可重试')
 
     def get(self, key):
         with self.lock:
-            if key not in self.tasks:
-                raise ValueError('克隆任务不存在')
-            return copy.deepcopy(self.tasks[key])
+            if key in self.tasks:
+                return copy.deepcopy(self.tasks[key])
+        legacy = self.clone.get(key)
+        if not isinstance(legacy, dict) or legacy.get('kind') != 'generate':
+            raise ValueError('克隆任务不存在')
+        return self.legacy_snapshot(legacy)
+
+    @staticmethod
+    def legacy_snapshot(task):
+        task = copy.deepcopy(task)
+        task['engine'] = 'legacy'
+        task['progress'] = task.get('progress', task.get('percent', 0))
+        if task['status'] not in ('queued', 'running'):
+            task['completed_at'] = task.get('completed_at') or task.get('updated_at')
+        return task
+
+    def list_tasks(self):
+        with self.lock:
+            items = copy.deepcopy(list(self.tasks.values()))
+        if isinstance(getattr(self.clone, 'tasks', None), dict):
+            with self.clone.lock:
+                items.extend(self.legacy_snapshot(task) for key, task in self.clone.tasks.items()
+                             if task.get('kind') == 'generate' and key not in self.tasks)
+        return sorted(items, key=lambda task: task['created_at'], reverse=True)
 
     def update(self, key, **changes):
         with self.lock:
+            if key not in self.tasks:
+                self.clone.update(key, **changes)
+                return
             task = {**self.tasks[key], **changes, 'updated_at': time.time()}
             if task['status'] in ('done', 'error', 'canceled'):
                 if task.get('completed_at') is None:
@@ -87,6 +115,8 @@ class OpenjutsuManager:
 
     def cancel(self, key):
         task = self.get(key)
+        if task.get('engine') == 'legacy':
+            return self.legacy_snapshot(self.clone.cancel(key))
         if task['status'] in ('done', 'error', 'canceled'):
             return task
         self.update(key, cancel_requested=True, message='正在确认停止')
@@ -262,7 +292,10 @@ class OpenjutsuManager:
             from .upscale_task import upscale_saved_video
             from .clone_center import probe
             task = self.get(key)
-            output = task['result'].get('output') or self.publish_work(key, self.root/key/'result.mp4', task['result'])
+            output = task['result'].get('output')
+            if not output and task.get('engine') == 'legacy':
+                output = task['result'].get('original_video') or task['result'].get('video')
+            output = output or self.publish_work(key, self.root/key/'result.mp4', task['result'])
             filename = output.removeprefix('/outputs/')
             if not output.startswith('/outputs/') or Path(filename).name != filename or any(c in filename for c in '/\\:'):
                 raise ValueError('克隆原片路径无效')
@@ -281,6 +314,16 @@ class OpenjutsuManager:
         from .clone_center import asset_reference_clip
         task = self.get(key)
         data = task['request']
+        if task.get('engine') == 'legacy':
+            candidates = [self.clone.folder(key)/'clip.mp4']
+            if data.get('depth_id'):
+                candidates.append(self.clone.folder(data['depth_id'])/'clip.mp4')
+            for candidate in candidates:
+                if candidate.is_file():
+                    return candidate
+            if not data.get('source_id') and data.get('depth_id'):
+                data = self.clone.get(data['depth_id'])['request']
+            return asset_reference_clip(self.clone, data['source_id'], data['start'], data['end'])
         return asset_reference_clip(self.clone, data['source_id'], data['start'], data['start']+data['length'])
 
     def variant_file(self, key, variant):
@@ -288,7 +331,14 @@ class OpenjutsuManager:
         if task['status'] != 'done':
             raise ValueError('成片尚未生成')
         if variant == 'original':
-            target = self.root/key/'result.mp4'
+            if task.get('engine') != 'legacy':
+                target = self.root/key/'result.mp4'
+            else:
+                output = task.get('result', {}).get('original_video') or task.get('result', {}).get('video', '')
+                name = output.removeprefix('/outputs/')
+                if not output.startswith('/outputs/') or not name or Path(name).name != name or any(c in name for c in '/\\:'):
+                    raise ValueError('成片路径无效')
+                target = WEB_OUTPUT_DIR/name
         elif variant == 'upscaled':
             output = task.get('result', {}).get('upscaled_video', '')
             name = output.removeprefix('/outputs/')
@@ -365,9 +415,7 @@ def install_routes(app, clone, comfy):
 
     @router.get('/tasks')
     def tasks():
-        with manager.lock:
-            items = sorted(manager.tasks.values(), key=lambda t: t['created_at'], reverse=True)
-            return JSONResponse({'items': copy.deepcopy(items)}, headers={'Cache-Control': 'no-store'})
+        return JSONResponse({'items': manager.list_tasks()}, headers={'Cache-Control': 'no-store'})
 
     @router.post('/tasks')
     def submit(data: dict):
@@ -407,14 +455,17 @@ def install_routes(app, clone, comfy):
         task = action(lambda: manager.get(key))
         if task['status'] != 'done':
             raise HTTPException(404, '成片尚未生成')
-        return FileResponse(manager.root / key / 'result.mp4', media_type='video/mp4', filename=f'clone-{key}.mp4')
+        return FileResponse(action(lambda: manager.variant_file(key, 'original')), media_type='video/mp4', filename=f'clone-{key}.mp4')
 
     @router.get('/tasks/{key}/thumbnail')
     def thumbnail(key: str):
         task = action(lambda: manager.get(key))
-        source = manager.root / key / 'result.mp4'
-        if task['status'] != 'done' or not source.is_file():
+        if task['status'] != 'done':
             raise HTTPException(404, '成片缩略图尚未生成')
+        try:
+            source = manager.variant_file(key, 'original')
+        except ValueError as exc:
+            raise HTTPException(404, '成片缩略图尚未生成') from exc
         from .thumbnails import video_thumbnail
         try:
             image = video_thumbnail(source)

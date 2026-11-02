@@ -190,3 +190,27 @@ def test_source_clip_uses_saved_interval_and_variant_rejects_path_escape(tmp_pat
     service.update(task['id'], status='done', result={'upscaled_video': '/outputs/../secret.mp4'})
     with pytest.raises(ValueError):
         service.variant_file(task['id'], 'upscaled')
+
+
+def test_unified_history_keeps_legacy_records_and_uses_exact_saved_video(tmp_path):
+    import threading
+    service=manager(tmp_path)
+    legacy={'id':'a'*32,'kind':'generate','status':'done','created_at':1,'updated_at':10,
+            'request':{'source_id':'source','start':1,'end':4},'result':{'video':'/outputs/saved.mp4'}}
+    service.clone.tasks={legacy['id']:legacy}
+    service.clone.lock=threading.RLock()
+    service.clone.get.side_effect=lambda key:service.clone.tasks[key]
+    with patch.object(service.executor,'submit'):
+        newer=service.submit(request())
+    items=service.list_tasks()
+    assert {task['id'] for task in items}=={legacy['id'],newer['id']}
+    assert service.get(legacy['id'])['engine']=='legacy'
+    assert 'engine' not in legacy
+    (tmp_path/'saved.mp4').write_bytes(b'original')
+    with patch.object(center,'WEB_OUTPUT_DIR',tmp_path):
+        assert service.variant_file(legacy['id'],'original').read_bytes()==b'original'
+    folder=tmp_path/'legacy'
+    folder.mkdir()
+    (folder/'clip.mp4').write_bytes(b'source')
+    service.clone.folder.return_value=folder
+    assert service.source_clip(legacy['id']).read_bytes()==b'source'

@@ -107,6 +107,7 @@ def test_character_upload_parameters_and_reload_draft(ui):
     upload_source(page)
     page.locator('#pictureFile').set_input_files({'name': 'photo.png', 'mimeType': 'image/png', 'buffer': b'fixture'})
     expect(page.locator('.picture')).to_have_count(1)
+    page.locator('#parametersToggle').click()
     page.locator('#resolution').select_option('custom')
     page.locator('#steps').fill('8')
     page.locator('#steps').dispatch_event('change')
@@ -125,6 +126,7 @@ def test_modes_accessibility_theme_and_mobile_layout(ui):
     page.locator('[data-mode=object]').click()
     expect(page.locator('#objectSection')).to_be_visible()
     page.locator('[data-mode=face]').click()
+    page.locator('#parametersToggle').click()
     expect(page.locator('#faceStyleLabel')).to_be_visible()
     page.locator('[data-mode=color]').click()
     expect(page.locator('#pictureSection')).to_be_hidden()
@@ -142,30 +144,24 @@ def test_modes_accessibility_theme_and_mobile_layout(ui):
     page.screenshot(path=str(evidence/'theme-pure-desktop.png'), full_page=True)
 
 
-def test_header_hosts_all_modes_and_legacy_in_one_row_across_iframe_origins(ui):
+def test_modes_follow_generation_parameters_inside_preview_toolbar(ui):
     page, _ = ui
     page.goto(page.url.replace('/clone-center/index.html', '/header-test.html'))
-    toolbar = page.locator('.clone-header-toolbar')
-    expect(toolbar.locator('[data-clone-mode]')).to_have_count(5)
-
-    expect(toolbar.get_by_text('云端克隆 / 旧任务')).to_be_visible()
-    frame = page.frame_locator('iframe')
-    expect(frame.locator('#modes')).to_be_hidden()
-    expect(frame.locator('.pagehead')).to_have_count(0)
-    toolbar.locator('[data-clone-mode=object]').click()
+    frame=page.frame_locator('iframe')
+    expect(frame.locator('#modes [data-mode]')).to_have_count(5)
+    expect(frame.locator('#modes')).to_be_visible()
+    expect(page.locator('.clone-header-toolbar')).to_have_count(0)
+    assert frame.locator('#modes').evaluate('(node)=>node.previousElementSibling.id')=='parametersToggle'
+    header=page.locator('.titlebar').bounding_box()
+    panel=frame.locator('#assetsPanel').bounding_box()
+    assert abs(panel['y']-header['y']-header['height'])<=1
+    frame.locator('#modes [data-mode=object]').click()
     expect(frame.locator('#objectSection')).to_be_visible()
-    expect(toolbar.locator('[data-clone-mode=object]')).to_have_attribute('aria-pressed', 'true')
-    for width in (390, 768, 1360):
-        page.set_viewport_size({'width': width, 'height': 900})
-        assert page.locator('.titlebar').bounding_box()['height'] == 54
+    expect(frame.locator('[data-mode=object]')).to_have_attribute('aria-pressed','true')
+    for width in (390,768,1360):
+        page.set_viewport_size({'width':width,'height':900})
+        assert page.locator('.titlebar').bounding_box()['height']==54
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-    toolbar.get_by_text('云端克隆 / 旧任务', exact=True).click()
-    expect(frame.locator('#openNewClone')).to_be_attached()
-    expect(frame.locator('.pagehead')).to_have_count(0)
-    expect(toolbar.get_by_text('新版克隆', exact=True)).to_be_visible()
-    toolbar.get_by_text('新版克隆', exact=True).click()
-    expect(frame.locator('#generate')).to_be_visible()
-    expect(toolbar.locator('[data-clone-mode]')).to_have_count(5)
 
 
 @pytest.mark.parametrize('width,height', [(1920, 900), (1360, 768), (1280, 620), (960, 650), (768, 700)])
@@ -173,6 +169,7 @@ def test_fixed_workspace_keeps_video_status_and_submit_inside_window(ui, width, 
     page, _ = ui
     page.set_viewport_size({'width': width, 'height': height})
     page.locator('[data-mode=object]').click()
+    page.locator('#parametersToggle').click()
     page.locator('details').evaluate('(element)=>element.open=true')
     page.locator('#tasks').evaluate('''root=>{
       root.replaceChildren();for(let i=0;i<30;i++){
@@ -183,18 +180,26 @@ def test_fixed_workspace_keeps_video_status_and_submit_inside_window(ui, width, 
     geometry = page.evaluate('''()=>{
       const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height};};
       return {height:innerHeight,width:innerWidth,scrollHeight:document.documentElement.scrollHeight,
-        scrollWidth:document.documentElement.scrollWidth,preview:box('.preview'),status:box('#status'),
+        scrollWidth:document.documentElement.scrollWidth,preview:box('.preview'),timeline:box('#sourceEditor'),
         generate:box('#generate'),history:box('.history'),videos:[...document.querySelectorAll('.video-shell')].filter(e=>e.offsetHeight>0).map(e=>e.getBoundingClientRect().height),
         parametersScrollable:document.querySelector('.controls-scroll').scrollHeight>document.querySelector('.controls-scroll').clientHeight,
         tasksScrollable:document.querySelector('#tasks').scrollHeight>document.querySelector('#tasks').clientHeight};
     }''')
     assert geometry['scrollHeight'] <= height + 1, geometry
     assert geometry['scrollWidth'] <= width + 1, geometry
-    for name in ('preview', 'status', 'generate', 'history'):
+    for name in ('preview', 'timeline', 'generate', 'history'):
         assert 0 <= geometry[name]['top'] < geometry[name]['bottom'] <= height, geometry
     assert min(geometry['videos']) > 100, geometry
-    assert geometry['parametersScrollable'] and geometry['tasksScrollable'], geometry
+    assert geometry['tasksScrollable'], geometry
+    expect(page.locator('.status')).to_have_count(0)
+    page.locator('.controls-scroll').evaluate('''element=>{const overflow=document.createElement('div');
+      overflow.style.height='1600px';element.append(overflow);}''')
+    before=page.locator('.submit').bounding_box()
     page.locator('.controls-scroll').evaluate('(element)=>element.scrollTop=element.scrollHeight')
+    after=page.locator('.submit').bounding_box()
+    panel=page.locator('#assetsPanel').bounding_box()
+    assert abs(before['y']-after['y'])<1
+    assert abs(after['y']+after['height']-panel['y']-panel['height'])<=2
     expect(page.locator('#generate')).to_be_in_viewport(ratio=1)
     assert page.evaluate('window.scrollY') == 0
 
@@ -234,3 +239,17 @@ def test_task_cards_show_thumbnail_parameters_and_live_generation_time_without_r
     assert active.locator('.job-progress').evaluate('(element)=>element.value') == 75
     finished.locator('.job-thumbnail').click()
     expect(page.locator('#resultVideo')).to_be_visible()
+
+
+def test_historical_reedit_restores_io_canvas_and_zero_seed_without_changing_snapshot(ui):
+    page,state=ui
+    request={'source_id':'1','start':1,'end':3.5,'resolution':'0.2MP 16:9 - 608x352','seed':0,'steps':8,'reference_images':[]}
+    state['tasks']=[{'id':'history','engine':'legacy','kind':'generate','status':'done','created_at':1,
+                     'request':request,'message':'生成完成','result':{'video':'/result.mp4'}}]
+    page.locator('#refresh').click()
+    page.locator('[data-task-id=history]').get_by_text('重新编辑',exact=True).click()
+    expect(page.locator('#inTime')).to_have_value('1.00')
+    expect(page.locator('#outTime')).to_have_value('3.50')
+    expect(page.locator('#seed')).to_have_value('0')
+    expect(page.locator('#width')).to_have_value('608')
+    assert request['seed']==0 and 'mode' not in request

@@ -1,580 +1,487 @@
-<!doctype html>
+<!DOCTYPE html>
+
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>克隆中心 · MiniMax Studio</title>
-    <link rel="stylesheet" href="style.css?v=20261018-native-cloud-clone" />
-    <link rel="stylesheet" href="references.css?v=20261020-material-mentions" />
-  <link rel="stylesheet" href="../motion.css?v=20261018-web-navigation"><script src="../motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="legacy-navigation.css"><script type="module" src="legacy-navigation.js"></script></head>
-  <body data-clone-mobile-view="flow" data-input-workflow="materials">
-    <header class="titlebar" hidden>
-      <div class="brand">
-        <span class="brandmark">H3</span><strong>MiniMax Studio</strong
-        ><span class="muted">克隆中心</span>
-      </div>
-      <span class="badge">本地模型 · 真实处理</span>
-    </header>
-    <main>
-      <nav class="legacy-navigation" aria-label="克隆版本"><a id="openNewClone" href="index.html">新版克隆</a></nav>
-      <span id="cloudPoints" class="badge" hidden></span>
-      <div id="cloneLayout" class="layout">
-        <aside id="assetsPanel" class="panel guide assetsarea" aria-label="参考素材与提示词">
-          <div class="panelhead">
-            <strong>参考素材</strong><div class="assets-head-actions"><span class="muted">视频 / 图片</span><button id="clearInput" type="button">清空输入</button></div>
-          </div>
-          <div class="guide-scroll">
-          <section class="step goal-step legacy-clone-control">
-            <label class="field">这次想做什么<select id="generationGoal">
-              <option value="replace">替换原片人物（推荐）</option>
-              <option value="reference">自由参考创作（允许变化）</option>
-            </select></label>
-            <small id="goalHint">原视频提供动作，人物图提供新身份与服装。</small>
-          </section>
-          <section class="step video-reference">
-            <div class="stephead">
-              <strong>参考视频</strong><div id="sourceReference"></div>
-            </div>
-            <button class="upload" id="uploadVideo">
-              <span id="uploadPlaceholder"><b>选择本地视频</b><small>或拖入 MP4 / WebM 视频</small></span>
-              <video id="uploadPreview" muted playsinline preload="metadata" hidden aria-hidden="true"></video>
-              <span id="uploadReplace" hidden>点击更换视频</span>
-            </button>
-            <p id="filename" class="muted filename">尚未添加视频</p>
-            <p id="sourceUploadError" class="material-upload-error" role="alert" hidden></p>
-            <button id="retryVideoUpload" type="button" class="wide" hidden>重试上传视频</button>
-            <button id="peopleMode" class="wide legacy-clone-control" disabled>
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>克隆中心 · MiniMax Studio</title>
+<link href="style.css?v=20261018-native-cloud-clone" rel="stylesheet"/>
+<link href="references.css?v=20261020-material-mentions" rel="stylesheet"/>
+<link href="../motion.css?v=20261018-web-navigation" rel="stylesheet"/><script defer="" src="../motion.js?v=20261018-web-navigation"></script><script src="./viewport.js?v=20261020" type="module"></script><link href="legacy-navigation.css" rel="stylesheet"/><script src="legacy-navigation.js" type="module"></script></head>
+<body data-clone-mobile-view="flow" data-input-workflow="materials">
+<header class="titlebar" hidden="">
+<div class="brand">
+<span class="brandmark">H3</span><strong>MiniMax Studio</strong><span class="muted">克隆中心</span>
+</div>
+<span class="badge">本地模型 · 真实处理</span>
+</header>
+<main>
+
+<span class="badge" hidden="" id="cloudPoints"></span>
+<div class="layout" id="cloneLayout">
+<aside aria-label="参考素材与提示词" class="panel guide assetsarea" id="assetsPanel">
+<div class="panelhead">
+<strong>参考素材</strong><div class="assets-head-actions"><span class="muted">视频 / 图片</span><button id="clearInput" type="button">清空输入</button></div>
+</div>
+<div class="guide-scroll">
+<section class="step goal-step legacy-clone-control">
+<label class="field">这次想做什么<select id="generationGoal">
+<option value="replace">替换原片人物（推荐）</option>
+<option value="reference">自由参考创作（允许变化）</option>
+</select></label>
+<small id="goalHint">原视频提供动作，人物图提供新身份与服装。</small>
+</section>
+<section class="step video-reference">
+<div class="stephead">
+<strong>参考视频</strong><div id="sourceReference"></div>
+</div>
+<button class="upload" id="uploadVideo">
+<span id="uploadPlaceholder"><b>选择本地视频</b><small>或拖入 MP4 / WebM 视频</small></span>
+<video aria-hidden="true" hidden="" id="uploadPreview" muted="" playsinline="" preload="metadata"></video>
+<span hidden="" id="uploadReplace">点击更换视频</span>
+</button>
+<p class="muted filename" id="filename">尚未添加视频</p>
+<p class="material-upload-error" hidden="" id="sourceUploadError" role="alert"></p>
+<button class="wide" hidden="" id="retryVideoUpload" type="button">重试上传视频</button>
+<button class="wide legacy-clone-control" disabled="" id="peopleMode">
               选择单人 / 多人
             </button>
-          </section>
-          <section class="step legacy-clone-control">
-            <div class="stephead">
-              <span class="num">3</span><strong>选择参考方式</strong>
-            </div>
-            <label class="field">视频参考方式<select id="referenceMode">
-                <option value="prompt_video" selected>纯提示词轻量克隆（默认）</option>
-                <option value="extracted_depth">自动深度复刻（替换人物）</option>
-                <option value="depth_video">已有深度视频（结构参考）</option>
-                <option value="source_video">自由原片参考（人物 / 动作可能变化）</option>
-                <option value="region_video">指定演员区域替换（本地 · 实验）</option>
-              </select></label>
-            <small id="referenceModeHint">原视频、人物图与提示词直接生成，无需提取深度。</small>
-            <section id="regionOptions" hidden>
-              <p>仅替换一个演员。每段以选中区间起点为0秒，按镜头填写；每次切镜单独添加一段，观众等未选镜头保留原片。</p>
-              <div class="region-times">
-                <label>开始秒<input id="regionStart" type="number" min="0" step="0.041667" value="0" /></label>
-                <label>结束秒<input id="regionEnd" type="number" min="0" step="0.041667" value="2" /></label>
-              </div>
-              <button id="regionDraw" type="button" class="wide">在源视频画框选演员</button>
-              <small id="regionBoxHint">暂停到该段首帧，紧贴目标演员画框；系统会逐帧跟踪。</small>
-              <details><summary>用坐标修正范围（百分比）</summary><div class="region-coordinates">
-                <label>左<input id="regionLeft" type="number" min="0" max="100" value="30" /></label>
-                <label>上<input id="regionTop" type="number" min="0" max="100" value="10" /></label>
-                <label>右<input id="regionRight" type="number" min="0" max="100" value="70" /></label>
-                <label>下<input id="regionBottom" type="number" min="0" max="100" value="95" /></label>
-              </div></details>
-              <label class="field">遮罩方式<select id="regionFill"><option value="track">视频跟踪轮廓（推荐）</option><option value="auto">逐帧自动轮廓（兼容）</option><option value="crop">局部精细轮廓（远景兼容）</option><option value="box">整框补全（可能损失动作）</option></select></label>
-              <small>视频跟踪会用 SAM 2 从该段首帧锁定指定演员，再用 quality 人物分割补全头发、四肢和服装边界；生成后只回贴人物区域。跟踪断裂会停止输出。</small>
-              <button id="regionAdd" type="button" class="wide">添加这段演员范围</button>
-              <button id="regionCancelDraft" type="button" class="wide" hidden>取消当前画框草稿</button>
-              <div id="regionList" class="region-list"></div>
-              <button id="regionPrepare" type="button" class="wide">准备遮罩预览</button>
-              <video id="regionPreview" controls playsinline preload="metadata" hidden></video>
-              <p id="regionReviewHint">确认范围后会生成完整绿色跟踪预览。</p>
-              <label><input id="regionConfirm" type="checkbox" disabled />我已检查完整预览，遮罩覆盖演员且没有误选他人</label>
-            </section>
-            <div id="depthExtractionOptions">
-            <label class="field"
-              >深度视频模式<select id="depthMode">
-                <option value="portrait">人像 · 优先复刻人物动作</option>
-                <option value="professional">专业 · 同时保留空间结构</option>
-              </select></label
-            ><div class="depth-actions"><button id="extract" class="wide" disabled>提取深度视频</button><button id="depthAdjustOpen" class="wide" type="button" hidden>深度调参</button></div>
-            <label class="person-mask-option"><input id="personMask" type="checkbox" />黑底人物遮罩（实验）</label>
-            <small>勾选后自动切换为人像模式，使用 quality · BiRefNet 人物分割；切回专业模式会关闭遮罩。深度模型保持原设置。首次使用从魔塔自动补齐模型与依赖，并用于本次提取。</small>
-            <p id="depthHint">Small · 完整场景深度</p>
-            </div>
-            <button id="analyze" class="wide" hidden disabled>
+</section>
+<section class="step legacy-clone-control">
+<div class="stephead">
+<span class="num">3</span><strong>选择参考方式</strong>
+</div>
+<label class="field">视频参考方式<select id="referenceMode">
+<option selected="" value="prompt_video">纯提示词轻量克隆（默认）</option>
+<option value="extracted_depth">自动深度复刻（替换人物）</option>
+<option value="depth_video">已有深度视频（结构参考）</option>
+<option value="source_video">自由原片参考（人物 / 动作可能变化）</option>
+<option value="region_video">指定演员区域替换（本地 · 实验）</option>
+</select></label>
+<small id="referenceModeHint">原视频、人物图与提示词直接生成，无需提取深度。</small>
+<section hidden="" id="regionOptions">
+<p>仅替换一个演员。每段以选中区间起点为0秒，按镜头填写；每次切镜单独添加一段，观众等未选镜头保留原片。</p>
+<div class="region-times">
+<label>开始秒<input id="regionStart" min="0" step="0.041667" type="number" value="0"/></label>
+<label>结束秒<input id="regionEnd" min="0" step="0.041667" type="number" value="2"/></label>
+</div>
+<button class="wide" id="regionDraw" type="button">在源视频画框选演员</button>
+<small id="regionBoxHint">暂停到该段首帧，紧贴目标演员画框；系统会逐帧跟踪。</small>
+<details><summary>用坐标修正范围（百分比）</summary><div class="region-coordinates">
+<label>左<input id="regionLeft" max="100" min="0" type="number" value="30"/></label>
+<label>上<input id="regionTop" max="100" min="0" type="number" value="10"/></label>
+<label>右<input id="regionRight" max="100" min="0" type="number" value="70"/></label>
+<label>下<input id="regionBottom" max="100" min="0" type="number" value="95"/></label>
+</div></details>
+<label class="field">遮罩方式<select id="regionFill"><option value="track">视频跟踪轮廓（推荐）</option><option value="auto">逐帧自动轮廓（兼容）</option><option value="crop">局部精细轮廓（远景兼容）</option><option value="box">整框补全（可能损失动作）</option></select></label>
+<small>视频跟踪会用 SAM 2 从该段首帧锁定指定演员，再用 quality 人物分割补全头发、四肢和服装边界；生成后只回贴人物区域。跟踪断裂会停止输出。</small>
+<button class="wide" id="regionAdd" type="button">添加这段演员范围</button>
+<button class="wide" hidden="" id="regionCancelDraft" type="button">取消当前画框草稿</button>
+<div class="region-list" id="regionList"></div>
+<button class="wide" id="regionPrepare" type="button">准备遮罩预览</button>
+<video controls="" hidden="" id="regionPreview" playsinline="" preload="metadata"></video>
+<p id="regionReviewHint">确认范围后会生成完整绿色跟踪预览。</p>
+<label><input disabled="" id="regionConfirm" type="checkbox"/>我已检查完整预览，遮罩覆盖演员且没有误选他人</label>
+</section>
+<div id="depthExtractionOptions">
+<label class="field">深度视频模式<select id="depthMode">
+<option value="portrait">人像 · 优先复刻人物动作</option>
+<option value="professional">专业 · 同时保留空间结构</option>
+</select></label><div class="depth-actions"><button class="wide" disabled="" id="extract">提取深度视频</button><button class="wide" hidden="" id="depthAdjustOpen" type="button">深度调参</button></div>
+<label class="person-mask-option"><input id="personMask" type="checkbox"/>黑底人物遮罩（实验）</label>
+<small>勾选后自动切换为人像模式，使用 quality · BiRefNet 人物分割；切回专业模式会关闭遮罩。深度模型保持原设置。首次使用从魔塔自动补齐模型与依赖，并用于本次提取。</small>
+<p id="depthHint">Small · 完整场景深度</p>
+</div>
+<button class="wide" disabled="" hidden="" id="analyze">
               解析视频人数
             </button>
-          </section>
-            <section class="reference-assets" aria-label="参考图片">
-              <div class="assetscontent">
-                <div class="assethead">
-                  <strong>参考图片</strong
-                  ><span id="assetCount" class="muted">0 位人物</span>
-                </div>
-                <div class="material-grid" aria-label="拖入参考图片">
-                  <div id="materialSlots" class="material-slots"></div>
-                  <button id="addMaterials" type="button" title="添加或拖入参考图片，最多 9 张"><span aria-hidden="true">＋</span><small>添加图片</small></button>
-                </div>
-                <div id="materialUploadError" class="material-upload-error" role="alert" hidden></div>
-                <input id="materialFiles" type="file" accept="image/*" multiple hidden />
-                <div class="assettools legacy-clone-control">
-                <div id="peopleTools" class="peopletools" hidden>
-                  <label
-                    >修正人数
+</section>
+<section aria-label="参考图片" class="reference-assets">
+<div class="assetscontent">
+<div class="assethead">
+<strong>参考图片</strong><span class="muted" id="assetCount">0 位人物</span>
+</div>
+<div aria-label="拖入参考图片" class="material-grid">
+<div class="material-slots" id="materialSlots"></div>
+<button id="addMaterials" title="添加或拖入参考图片，最多 9 张" type="button"><span aria-hidden="true">＋</span><small>添加图片</small></button>
+</div>
+<div class="material-upload-error" hidden="" id="materialUploadError" role="alert"></div>
+<input accept="image/*" hidden="" id="materialFiles" multiple="" type="file"/>
+<div class="assettools legacy-clone-control">
+<div class="peopletools" hidden="" id="peopleTools">
+<label>修正人数
                     <select id="personCount">
-                      <option>1</option>
-                      <option selected>2</option>
-                      <option>3</option>
-                      <option>4</option>
-                      <option>5</option>
-                      <option>6</option>
-                      <option>7</option>
-                      <option>8</option>
-                      <option>9</option>
-                    </select></label
-                  >
-                </div>
-                <label id="personPicker" hidden>当前人物<select id="activePerson" aria-label="当前配置人物"></select></label>
-                </div>
-                <div id="slots" class="legacy-clone-control">
-                  <div class="slotempty">
-                    <strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span>
-                  </div>
-                </div>
-                <button id="cloudSceneOpen" class="wide" type="button" hidden>配置背景场景</button>
-
-              </div>
-            </section>
-          </div>
-          <section class="promptarea" aria-label="提示词与生成">
-                  <div id="materialEditor" class="supplement-field">
-                    <label for="supplement">提示词</label>
-                    <select id="supplementTarget" class="legacy-clone-control" aria-label="生成需求作用对象"><option value="all">按文字指定对象</option></select>
-                    <div class="material-prompt-wrap"><textarea id="supplement" class="work-prompt" rows="6" maxlength="7000" aria-label="生成需求" placeholder="输入 @ 选择视频或图片，再描述怎么改。例如：将视频中的人物换成图片中的人物，保持原片动作和镜头。"></textarea><div id="materialMentionMenu" class="mention-menu" role="listbox" aria-label="引用素材"></div></div>
-                    <small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
-                    <p id="materialOptimizerState" class="muted" role="status"></p>
-                    <div id="lightweightPromptPreview" hidden><button id="lightweightPromptOpen" class="quiet" type="button">预览最终提示词</button></div>
-                  </div>
-              <div class="workspacefoot">
-                <button id="useRecommended" class="quiet" type="button" hidden>改用人物替换</button>
-                <p id="generateHint" class="error" role="status" hidden></p>
-                <button id="completePerson" class="quiet" type="button" hidden>配置缺图人物</button>
-                <button id="generate" class="primary" disabled>开始替换人物</button>
-              </div>
-          </section>
-          <button id="settingsOpen" class="wide settingslink legacy-clone-control">
+<option>1</option>
+<option selected="">2</option>
+<option>3</option>
+<option>4</option>
+<option>5</option>
+<option>6</option>
+<option>7</option>
+<option>8</option>
+<option>9</option>
+</select></label>
+</div>
+<label hidden="" id="personPicker">当前人物<select aria-label="当前配置人物" id="activePerson"></select></label>
+</div>
+<div class="legacy-clone-control" id="slots">
+<div class="slotempty">
+<strong>添加人物参考图</strong><span>先导入视频，再选择单人或多人</span>
+</div>
+</div>
+<button class="wide" hidden="" id="cloudSceneOpen" type="button">配置背景场景</button>
+</div>
+</section>
+</div>
+<section aria-label="提示词与生成" class="promptarea">
+<div class="supplement-field" id="materialEditor">
+<label for="supplement">提示词</label>
+<select aria-label="生成需求作用对象" class="legacy-clone-control" id="supplementTarget"><option value="all">按文字指定对象</option></select>
+<div class="material-prompt-wrap"><textarea aria-label="生成需求" class="work-prompt" id="supplement" maxlength="7000" placeholder="输入 @ 选择视频或图片，再描述怎么改。例如：将视频中的人物换成图片中的人物，保持原片动作和镜头。" rows="6"></textarea><div aria-label="引用素材" class="mention-menu" id="materialMentionMenu" role="listbox"></div></div>
+<small id="supplementState">提交后结合素材自动规划，不会带入下一条视频。</small>
+<p class="muted" id="materialOptimizerState" role="status"></p>
+<div hidden="" id="lightweightPromptPreview"><button class="quiet" id="lightweightPromptOpen" type="button">预览最终提示词</button></div>
+</div>
+<div class="workspacefoot">
+<button class="quiet" hidden="" id="useRecommended" type="button">改用人物替换</button>
+<p class="error" hidden="" id="generateHint" role="status"></p>
+<button class="quiet" hidden="" id="completePerson" type="button">配置缺图人物</button>
+<button class="primary" disabled="" id="generate">开始替换人物</button>
+</div>
+</section>
+<button class="wide settingslink legacy-clone-control" id="settingsOpen">
             深度视频与模型设置
           </button>
-        </aside>
-        <section class="workspace panel">
-          <div class="panelhead">
-            <div class="tabs">
-              <button id="sourceTab" class="active">源视频</button
-              ><button id="depthTab">深度视频</button
-              ><button id="resultTab" hidden>生成结果</button
-              ><button id="assetsToggle" type="button" aria-expanded="false" aria-controls="assetsPanel">素材与提示词</button
-              ><button id="parametersToggle" class="parameters-toggle" type="button" aria-expanded="false" aria-controls="generationParameters">生成参数</button>
-            </div>
-            <div class="workspace-meta">
-              <span id="sourceMeta" class="muted">等待素材</span>
-            </div>
-          </div>
-          <section id="generationParameters" class="generation-parameters" hidden aria-label="生成参数配置">
-            <label class="local-generation-field"><span>画幅比例</span><select id="resolutionAspect"></select><small id="aspectHint">导入视频后自动匹配 H3 画幅</small></label>
-            <label class="local-generation-field" for="resolutionSize"><span>分辨率</span><select id="resolution" hidden aria-hidden="true" tabindex="-1">
-                  <option value="0.2MP 21:9 - 672x288">0.2MP · 21:9 · 672×288</option>
-                  <option value="0.3MP 21:9 - 896x384">0.3MP · 21:9 · 896×384</option>
-                  <option value="0.4MP 21:9 - 960x416">0.4MP · 21:9 · 960×416</option>
-                  <option value="0.5MP 21:9 - 1120x480">0.5MP · 21:9 · 1120×480</option>
-                  <option value="0.6MP 21:9 - 1184x512">0.6MP · 21:9 · 1184×512</option>
-                  <option value="0.7MP 21:9 - 1280x544">0.7MP · 21:9 · 1280×544</option>
-                  <option value="0.8MP 21:9 - 1376x576">0.8MP · 21:9 · 1376×576</option>
-                  <option value="0.9MP 21:9 - 1440x608">0.9MP · 21:9 · 1440×608</option>
-                  <option value="1.0MP 21:9 - 1536x640">1.0MP · 21:9 · 1536×640</option>
-                  <option value="1.2MP 21:9 - 1664x704">1.2MP · 21:9 · 1664×704</option>
-                  <option value="1.38MP 21:9 - 1792x768 (768P)">1.38MP · 21:9 · 1792×768 · 768P</option>
-                  <option value="1.5MP 21:9 - 1856x800 (高显存实验)">1.5MP · 21:9 · 1856×800 · 高显存实验</option>
-                  <option value="1.8MP 21:9 - 2048x864 (高显存实验)">1.8MP · 21:9 · 2048×864 · 高显存实验</option>
-                  <option value="2.0MP 21:9 - 2176x928 (高显存实验)">2.0MP · 21:9 · 2176×928 · 高显存实验</option>
-                  <option value="0.2MP 16:9 - 608x352" selected>0.2MP · 16:9 · 608×352</option>
-                  <option value="0.3MP 16:9 - 736x416">0.3MP · 16:9 · 736×416</option>
-                  <option value="0.4MP 16:9 - 864x480">0.4MP · 16:9 · 864×480</option>
-                  <option value="0.5MP 16:9 - 960x544">0.5MP · 16:9 · 960×544</option>
-                  <option value="0.6MP 16:9 - 1056x608">0.6MP · 16:9 · 1056×608</option>
-                  <option value="0.7MP 16:9 - 1152x640">0.7MP · 16:9 · 1152×640</option>
-                  <option value="0.8MP 16:9 - 1216x672">0.8MP · 16:9 · 1216×672</option>
-                  <option value="0.9MP 16:9 - 1280x736">0.9MP · 16:9 · 1280×736</option>
-                  <option value="0.98MP 16:9 - 1344x768 (H3 原生上限)">0.98MP · 16:9 · 1344×768 · H3 原生上限</option>
-                  <option value="1.0MP 16:9 - 1376x768 (高显存实验)">1.0MP · 16:9 · 1376×768 · 高显存实验</option>
-                  <option value="1.2MP 16:9 - 1504x832 (高显存实验)">1.2MP · 16:9 · 1504×832 · 高显存实验</option>
-                  <option value="1.5MP 16:9 - 1664x928 (高显存实验)">1.5MP · 16:9 · 1664×928 · 高显存实验</option>
-                  <option value="1.8MP 16:9 - 1824x1024 (高显存实验)">1.8MP · 16:9 · 1824×1024 · 高显存实验</option>
-                  <option value="2.0MP 16:9 - 1920x1088 (高显存实验)">2.0MP · 16:9 · 1920×1088 · 高显存实验</option>
-                  <option value="0.2MP 4:3 - 512x384">0.2MP · 4:3 · 512×384</option>
-                  <option value="0.3MP 4:3 - 640x480">0.3MP · 4:3 · 640×480</option>
-                  <option value="0.4MP 4:3 - 768x576">0.4MP · 4:3 · 768×576</option>
-                  <option value="0.5MP 4:3 - 832x608">0.5MP · 4:3 · 832×608</option>
-                  <option value="0.6MP 4:3 - 896x672">0.6MP · 4:3 · 896×672</option>
-                  <option value="0.7MP 4:3 - 960x736">0.7MP · 4:3 · 960×736</option>
-                  <option value="0.8MP 4:3 - 1024x768 (768P)">0.8MP · 4:3 · 1024×768 · 768P</option>
-                  <option value="0.9MP 4:3 - 1088x832 (高显存实验)">0.9MP · 4:3 · 1088×832 · 高显存实验</option>
-                  <option value="1.0MP 4:3 - 1152x864 (高显存实验)">1.0MP · 4:3 · 1152×864 · 高显存实验</option>
-                  <option value="1.2MP 4:3 - 1280x960 (高显存实验)">1.2MP · 4:3 · 1280×960 · 高显存实验</option>
-                  <option value="1.5MP 4:3 - 1408x1056 (高显存实验)">1.5MP · 4:3 · 1408×1056 · 高显存实验</option>
-                  <option value="1.8MP 4:3 - 1536x1152 (高显存实验)">1.8MP · 4:3 · 1536×1152 · 高显存实验</option>
-                  <option value="2.0MP 4:3 - 1632x1216 (高显存实验)">2.0MP · 4:3 · 1632×1216 · 高显存实验</option>
-                  <option value="0.2MP 1:1 - 448x448">0.2MP · 1:1 · 448×448</option>
-                  <option value="Square 512x512">Square · 512×512</option>
-                  <option value="0.3MP 1:1 - 544x544">0.3MP · 1:1 · 544×544</option>
-                  <option value="0.4MP 1:1 - 640x640">0.4MP · 1:1 · 640×640</option>
-                  <option value="0.5MP 1:1 - 704x704">0.5MP · 1:1 · 704×704</option>
-                  <option value="0.6MP 1:1 - 768x768 (768P)">0.6MP · 1:1 · 768×768 · 768P</option>
-                  <option value="0.7MP 1:1 - 832x832 (高显存实验)">0.7MP · 1:1 · 832×832 · 高显存实验</option>
-                  <option value="0.8MP 1:1 - 896x896 (高显存实验)">0.8MP · 1:1 · 896×896 · 高显存实验</option>
-                  <option value="0.9MP 1:1 - 960x960 (高显存实验)">0.9MP · 1:1 · 960×960 · 高显存实验</option>
-                  <option value="1.0MP 1:1 - 992x992 (高显存实验)">1.0MP · 1:1 · 992×992 · 高显存实验</option>
-                  <option value="1.2MP 1:1 - 1088x1088 (高显存实验)">1.2MP · 1:1 · 1088×1088 · 高显存实验</option>
-                  <option value="1.5MP 1:1 - 1216x1216 (高显存实验)">1.5MP · 1:1 · 1216×1216 · 高显存实验</option>
-                  <option value="1.8MP 1:1 - 1344x1344 (高显存实验)">1.8MP · 1:1 · 1344×1344 · 高显存实验</option>
-                  <option value="2.0MP 1:1 - 1408x1408 (高显存实验)">2.0MP · 1:1 · 1408×1408 · 高显存实验</option>
-                  <option value="0.2MP 3:4 - 384x512">0.2MP · 3:4 · 384×512</option>
-                  <option value="0.3MP 3:4 - 480x640">0.3MP · 3:4 · 480×640</option>
-                  <option value="0.4MP 3:4 - 576x768">0.4MP · 3:4 · 576×768</option>
-                  <option value="0.5MP 3:4 - 608x832">0.5MP · 3:4 · 608×832</option>
-                  <option value="0.6MP 3:4 - 672x896">0.6MP · 3:4 · 672×896</option>
-                  <option value="0.7MP 3:4 - 736x960">0.7MP · 3:4 · 736×960</option>
-                  <option value="0.8MP 3:4 - 768x1024 (768P)">0.8MP · 3:4 · 768×1024 · 768P</option>
-                  <option value="0.9MP 3:4 - 832x1088 (高显存实验)">0.9MP · 3:4 · 832×1088 · 高显存实验</option>
-                  <option value="1.0MP 3:4 - 864x1152 (高显存实验)">1.0MP · 3:4 · 864×1152 · 高显存实验</option>
-                  <option value="1.2MP 3:4 - 960x1280 (高显存实验)">1.2MP · 3:4 · 960×1280 · 高显存实验</option>
-                  <option value="1.5MP 3:4 - 1056x1408 (高显存实验)">1.5MP · 3:4 · 1056×1408 · 高显存实验</option>
-                  <option value="1.8MP 3:4 - 1152x1536 (高显存实验)">1.8MP · 3:4 · 1152×1536 · 高显存实验</option>
-                  <option value="2.0MP 3:4 - 1216x1632 (高显存实验)">2.0MP · 3:4 · 1216×1632 · 高显存实验</option>
-                  <option value="0.2MP 9:16 - 352x608">0.2MP · 9:16 · 352×608</option>
-                  <option value="0.3MP 9:16 - 416x736">0.3MP · 9:16 · 416×736</option>
-                  <option value="0.4MP 9:16 - 480x864">0.4MP · 9:16 · 480×864</option>
-                  <option value="0.5MP 9:16 - 544x960">0.5MP · 9:16 · 544×960</option>
-                  <option value="0.6MP 9:16 - 608x1056">0.6MP · 9:16 · 608×1056</option>
-                  <option value="0.7MP 9:16 - 640x1152">0.7MP · 9:16 · 640×1152</option>
-                  <option value="0.8MP 9:16 - 672x1216">0.8MP · 9:16 · 672×1216</option>
-                  <option value="0.9MP 9:16 - 736x1280">0.9MP · 9:16 · 736×1280</option>
-                  <option value="1.03MP 9:16 - 768x1344 (768P)">1.03MP · 9:16 · 768×1344 · 768P</option>
-                  <option value="1.0MP 9:16 - 768x1376 (高显存实验)">1.0MP · 9:16 · 768×1376 · 高显存实验</option>
-                  <option value="1.2MP 9:16 - 832x1504 (高显存实验)">1.2MP · 9:16 · 832×1504 · 高显存实验</option>
-                  <option value="1.5MP 9:16 - 928x1664 (高显存实验)">1.5MP · 9:16 · 928×1664 · 高显存实验</option>
-                  <option value="1.8MP 9:16 - 1024x1824 (高显存实验)">1.8MP · 9:16 · 1024×1824 · 高显存实验</option>
-                  <option value="2.0MP 9:16 - 1088x1920 (高显存实验)">2.0MP · 9:16 · 1088×1920 · 高显存实验</option>
-                </select><select id="resolutionSize"></select></label>
-            <label class="cloud-generation-field" hidden><span>云端分辨率</span><select id="cloudResolution"><option>480P</option><option>768P</option><option>1080P</option><option>2K</option><option>4K</option></select></label>
-            <label class="cloud-generation-field" hidden><span>视频比例</span><select id="cloudRatio"><option>16:9</option><option>21:9</option><option>4:3</option><option>1:1</option><option>3:4</option><option>9:16</option></select></label>
-            <label class="cloud-generation-field" hidden><span>生成时长（秒）</span><input id="cloudDuration" type="number" min="4" max="30" step="1" value="5" /></label>
-            <div class="local-generation-field"><span>时长</span><output id="parameterDuration">-- 秒</output></div>
-            <label class="local-generation-field"><span>采样步数</span><input id="steps" type="number" min="4" max="50" step="1" value="20" /></label>
-            <label class="local-generation-field"><span>动作贴合力度</span><input id="controlStrength" type="number" min="0.5" max="2" step="0.1" value="1" /><small>提高结构约束；过高可能降低画质，仍需检查动作和切镜</small></label>
-            <label class="local-generation-field"><span>Seed</span><input id="seed" inputmode="numeric" placeholder="留空随机" /></label>
-            <label class="local-generation-field"><span>画质提升</span><input id="upscale" type="checkbox" checked />生成后 2× 超分</label>
-          </section>
-          <div class="editor">
-            <div class="videoarea">
-              <div class="viewport" id="dropzone">
-                <video id="video" playsinline preload="metadata"></video>
-                <div id="regionSelection" class="region-selection" hidden aria-label="在源视频拖动画框"><div id="regionSelectionBox"></div></div>
-                <video
-                  id="resultVideo"
-                  hidden
-                  playsinline
-                  preload="metadata"
-                  controls
-                ></video>
-                <div id="videoEmpty" class="empty">
-                  <strong>从一个动作开始</strong>
-                  <p>导入参考视频，开始复刻人物动作</p>
-                  <span class="muted">支持播放、区间裁切与深度预览</span>
-                </div>
-                <video
-                  id="depthVideo"
-                  hidden
-                  playsinline
-                  preload="metadata"
-                ></video
-                ><span id="videoLabel" class="videolabel" hidden>参考视频</span>
-              </div>
-              <div class="transport">
-                <button id="play" disabled>播放</button
-                ><span id="playtime">00:00.0 / 00:00.0</span
-                ><button id="loop" aria-pressed="true" class="selected">
+</aside>
+<section class="workspace panel">
+<div class="panelhead">
+<div class="tabs">
+<button class="active" id="sourceTab">源视频</button><button id="depthTab">深度视频</button><button hidden="" id="resultTab">生成结果</button><button aria-controls="assetsPanel" aria-expanded="false" id="assetsToggle" type="button">素材与提示词</button><button aria-controls="generationParameters" aria-expanded="false" class="parameters-toggle" id="parametersToggle" type="button">生成参数</button>
+</div>
+<div class="workspace-meta">
+<span class="muted" id="sourceMeta">等待素材</span>
+</div>
+</div>
+<section aria-label="生成参数配置" class="generation-parameters" hidden="" id="generationParameters">
+<label class="local-generation-field"><span>画幅比例</span><select id="resolutionAspect"></select><small id="aspectHint">导入视频后自动匹配 H3 画幅</small></label>
+<label class="local-generation-field" for="resolutionSize"><span>分辨率</span><select aria-hidden="true" hidden="" id="resolution" tabindex="-1">
+<option value="0.2MP 21:9 - 672x288">0.2MP · 21:9 · 672×288</option>
+<option value="0.3MP 21:9 - 896x384">0.3MP · 21:9 · 896×384</option>
+<option value="0.4MP 21:9 - 960x416">0.4MP · 21:9 · 960×416</option>
+<option value="0.5MP 21:9 - 1120x480">0.5MP · 21:9 · 1120×480</option>
+<option value="0.6MP 21:9 - 1184x512">0.6MP · 21:9 · 1184×512</option>
+<option value="0.7MP 21:9 - 1280x544">0.7MP · 21:9 · 1280×544</option>
+<option value="0.8MP 21:9 - 1376x576">0.8MP · 21:9 · 1376×576</option>
+<option value="0.9MP 21:9 - 1440x608">0.9MP · 21:9 · 1440×608</option>
+<option value="1.0MP 21:9 - 1536x640">1.0MP · 21:9 · 1536×640</option>
+<option value="1.2MP 21:9 - 1664x704">1.2MP · 21:9 · 1664×704</option>
+<option value="1.38MP 21:9 - 1792x768 (768P)">1.38MP · 21:9 · 1792×768 · 768P</option>
+<option value="1.5MP 21:9 - 1856x800 (高显存实验)">1.5MP · 21:9 · 1856×800 · 高显存实验</option>
+<option value="1.8MP 21:9 - 2048x864 (高显存实验)">1.8MP · 21:9 · 2048×864 · 高显存实验</option>
+<option value="2.0MP 21:9 - 2176x928 (高显存实验)">2.0MP · 21:9 · 2176×928 · 高显存实验</option>
+<option selected="" value="0.2MP 16:9 - 608x352">0.2MP · 16:9 · 608×352</option>
+<option value="0.3MP 16:9 - 736x416">0.3MP · 16:9 · 736×416</option>
+<option value="0.4MP 16:9 - 864x480">0.4MP · 16:9 · 864×480</option>
+<option value="0.5MP 16:9 - 960x544">0.5MP · 16:9 · 960×544</option>
+<option value="0.6MP 16:9 - 1056x608">0.6MP · 16:9 · 1056×608</option>
+<option value="0.7MP 16:9 - 1152x640">0.7MP · 16:9 · 1152×640</option>
+<option value="0.8MP 16:9 - 1216x672">0.8MP · 16:9 · 1216×672</option>
+<option value="0.9MP 16:9 - 1280x736">0.9MP · 16:9 · 1280×736</option>
+<option value="0.98MP 16:9 - 1344x768 (H3 原生上限)">0.98MP · 16:9 · 1344×768 · H3 原生上限</option>
+<option value="1.0MP 16:9 - 1376x768 (高显存实验)">1.0MP · 16:9 · 1376×768 · 高显存实验</option>
+<option value="1.2MP 16:9 - 1504x832 (高显存实验)">1.2MP · 16:9 · 1504×832 · 高显存实验</option>
+<option value="1.5MP 16:9 - 1664x928 (高显存实验)">1.5MP · 16:9 · 1664×928 · 高显存实验</option>
+<option value="1.8MP 16:9 - 1824x1024 (高显存实验)">1.8MP · 16:9 · 1824×1024 · 高显存实验</option>
+<option value="2.0MP 16:9 - 1920x1088 (高显存实验)">2.0MP · 16:9 · 1920×1088 · 高显存实验</option>
+<option value="0.2MP 4:3 - 512x384">0.2MP · 4:3 · 512×384</option>
+<option value="0.3MP 4:3 - 640x480">0.3MP · 4:3 · 640×480</option>
+<option value="0.4MP 4:3 - 768x576">0.4MP · 4:3 · 768×576</option>
+<option value="0.5MP 4:3 - 832x608">0.5MP · 4:3 · 832×608</option>
+<option value="0.6MP 4:3 - 896x672">0.6MP · 4:3 · 896×672</option>
+<option value="0.7MP 4:3 - 960x736">0.7MP · 4:3 · 960×736</option>
+<option value="0.8MP 4:3 - 1024x768 (768P)">0.8MP · 4:3 · 1024×768 · 768P</option>
+<option value="0.9MP 4:3 - 1088x832 (高显存实验)">0.9MP · 4:3 · 1088×832 · 高显存实验</option>
+<option value="1.0MP 4:3 - 1152x864 (高显存实验)">1.0MP · 4:3 · 1152×864 · 高显存实验</option>
+<option value="1.2MP 4:3 - 1280x960 (高显存实验)">1.2MP · 4:3 · 1280×960 · 高显存实验</option>
+<option value="1.5MP 4:3 - 1408x1056 (高显存实验)">1.5MP · 4:3 · 1408×1056 · 高显存实验</option>
+<option value="1.8MP 4:3 - 1536x1152 (高显存实验)">1.8MP · 4:3 · 1536×1152 · 高显存实验</option>
+<option value="2.0MP 4:3 - 1632x1216 (高显存实验)">2.0MP · 4:3 · 1632×1216 · 高显存实验</option>
+<option value="0.2MP 1:1 - 448x448">0.2MP · 1:1 · 448×448</option>
+<option value="Square 512x512">Square · 512×512</option>
+<option value="0.3MP 1:1 - 544x544">0.3MP · 1:1 · 544×544</option>
+<option value="0.4MP 1:1 - 640x640">0.4MP · 1:1 · 640×640</option>
+<option value="0.5MP 1:1 - 704x704">0.5MP · 1:1 · 704×704</option>
+<option value="0.6MP 1:1 - 768x768 (768P)">0.6MP · 1:1 · 768×768 · 768P</option>
+<option value="0.7MP 1:1 - 832x832 (高显存实验)">0.7MP · 1:1 · 832×832 · 高显存实验</option>
+<option value="0.8MP 1:1 - 896x896 (高显存实验)">0.8MP · 1:1 · 896×896 · 高显存实验</option>
+<option value="0.9MP 1:1 - 960x960 (高显存实验)">0.9MP · 1:1 · 960×960 · 高显存实验</option>
+<option value="1.0MP 1:1 - 992x992 (高显存实验)">1.0MP · 1:1 · 992×992 · 高显存实验</option>
+<option value="1.2MP 1:1 - 1088x1088 (高显存实验)">1.2MP · 1:1 · 1088×1088 · 高显存实验</option>
+<option value="1.5MP 1:1 - 1216x1216 (高显存实验)">1.5MP · 1:1 · 1216×1216 · 高显存实验</option>
+<option value="1.8MP 1:1 - 1344x1344 (高显存实验)">1.8MP · 1:1 · 1344×1344 · 高显存实验</option>
+<option value="2.0MP 1:1 - 1408x1408 (高显存实验)">2.0MP · 1:1 · 1408×1408 · 高显存实验</option>
+<option value="0.2MP 3:4 - 384x512">0.2MP · 3:4 · 384×512</option>
+<option value="0.3MP 3:4 - 480x640">0.3MP · 3:4 · 480×640</option>
+<option value="0.4MP 3:4 - 576x768">0.4MP · 3:4 · 576×768</option>
+<option value="0.5MP 3:4 - 608x832">0.5MP · 3:4 · 608×832</option>
+<option value="0.6MP 3:4 - 672x896">0.6MP · 3:4 · 672×896</option>
+<option value="0.7MP 3:4 - 736x960">0.7MP · 3:4 · 736×960</option>
+<option value="0.8MP 3:4 - 768x1024 (768P)">0.8MP · 3:4 · 768×1024 · 768P</option>
+<option value="0.9MP 3:4 - 832x1088 (高显存实验)">0.9MP · 3:4 · 832×1088 · 高显存实验</option>
+<option value="1.0MP 3:4 - 864x1152 (高显存实验)">1.0MP · 3:4 · 864×1152 · 高显存实验</option>
+<option value="1.2MP 3:4 - 960x1280 (高显存实验)">1.2MP · 3:4 · 960×1280 · 高显存实验</option>
+<option value="1.5MP 3:4 - 1056x1408 (高显存实验)">1.5MP · 3:4 · 1056×1408 · 高显存实验</option>
+<option value="1.8MP 3:4 - 1152x1536 (高显存实验)">1.8MP · 3:4 · 1152×1536 · 高显存实验</option>
+<option value="2.0MP 3:4 - 1216x1632 (高显存实验)">2.0MP · 3:4 · 1216×1632 · 高显存实验</option>
+<option value="0.2MP 9:16 - 352x608">0.2MP · 9:16 · 352×608</option>
+<option value="0.3MP 9:16 - 416x736">0.3MP · 9:16 · 416×736</option>
+<option value="0.4MP 9:16 - 480x864">0.4MP · 9:16 · 480×864</option>
+<option value="0.5MP 9:16 - 544x960">0.5MP · 9:16 · 544×960</option>
+<option value="0.6MP 9:16 - 608x1056">0.6MP · 9:16 · 608×1056</option>
+<option value="0.7MP 9:16 - 640x1152">0.7MP · 9:16 · 640×1152</option>
+<option value="0.8MP 9:16 - 672x1216">0.8MP · 9:16 · 672×1216</option>
+<option value="0.9MP 9:16 - 736x1280">0.9MP · 9:16 · 736×1280</option>
+<option value="1.03MP 9:16 - 768x1344 (768P)">1.03MP · 9:16 · 768×1344 · 768P</option>
+<option value="1.0MP 9:16 - 768x1376 (高显存实验)">1.0MP · 9:16 · 768×1376 · 高显存实验</option>
+<option value="1.2MP 9:16 - 832x1504 (高显存实验)">1.2MP · 9:16 · 832×1504 · 高显存实验</option>
+<option value="1.5MP 9:16 - 928x1664 (高显存实验)">1.5MP · 9:16 · 928×1664 · 高显存实验</option>
+<option value="1.8MP 9:16 - 1024x1824 (高显存实验)">1.8MP · 9:16 · 1024×1824 · 高显存实验</option>
+<option value="2.0MP 9:16 - 1088x1920 (高显存实验)">2.0MP · 9:16 · 1088×1920 · 高显存实验</option>
+</select><select id="resolutionSize"></select></label>
+<label class="cloud-generation-field" hidden=""><span>云端分辨率</span><select id="cloudResolution"><option>480P</option><option>768P</option><option>1080P</option><option>2K</option><option>4K</option></select></label>
+<label class="cloud-generation-field" hidden=""><span>视频比例</span><select id="cloudRatio"><option>16:9</option><option>21:9</option><option>4:3</option><option>1:1</option><option>3:4</option><option>9:16</option></select></label>
+<label class="cloud-generation-field" hidden=""><span>生成时长（秒）</span><input id="cloudDuration" max="30" min="4" step="1" type="number" value="5"/></label>
+<div class="local-generation-field"><span>时长</span><output id="parameterDuration">-- 秒</output></div>
+<label class="local-generation-field"><span>采样步数</span><input id="steps" max="50" min="4" step="1" type="number" value="20"/></label>
+<label class="local-generation-field"><span>动作贴合力度</span><input id="controlStrength" max="2" min="0.5" step="0.1" type="number" value="1"/><small>提高结构约束；过高可能降低画质，仍需检查动作和切镜</small></label>
+<label class="local-generation-field"><span>Seed</span><input id="seed" inputmode="numeric" placeholder="留空随机"/></label>
+<label class="local-generation-field"><span>画质提升</span><input checked="" id="upscale" type="checkbox"/>生成后 2× 超分</label>
+</section>
+<div class="editor">
+<div class="videoarea">
+<div class="viewport" id="dropzone">
+<video id="video" playsinline="" preload="metadata"></video>
+<div aria-label="在源视频拖动画框" class="region-selection" hidden="" id="regionSelection"><div id="regionSelectionBox"></div></div>
+<video controls="" hidden="" id="resultVideo" playsinline="" preload="metadata"></video>
+<div class="empty" id="videoEmpty">
+<strong>从一个动作开始</strong>
+<p>导入参考视频，开始复刻人物动作</p>
+<span class="muted">支持播放、区间裁切与深度预览</span>
+</div>
+<video hidden="" id="depthVideo" playsinline="" preload="metadata"></video><span class="videolabel" hidden="" id="videoLabel">参考视频</span>
+</div>
+<div class="transport">
+<button disabled="" id="play">播放</button><span id="playtime">00:00.0 / 00:00.0</span><button aria-pressed="true" class="selected" id="loop">
                   区间循环
                 </button>
-              </div>
-              <input
-                id="seek"
-                aria-label="播放进度"
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value="0"
-                disabled
-              />
-              <div class="timelinewrap">
-                <div class="timeline" id="timeline">
-                  <div class="trackticks"></div>
-                  <div id="selectedRange"></div>
-                  <button
-                    id="inHandle"
-                    class="handle"
-                    role="slider"
-                    aria-label="裁切入点 I"
-                    aria-valuemin="0"
-                    aria-valuemax="0"
-                    aria-valuenow="0"
-                    disabled
-                  >
-                    I</button
-                  ><button
-                    id="outHandle"
-                    class="handle"
-                    role="slider"
-                    aria-label="裁切出点 O"
-                    aria-valuemin="0"
-                    aria-valuemax="0"
-                    aria-valuenow="0"
-                    disabled
-                  >
+</div>
+<input aria-label="播放进度" disabled="" id="seek" max="1" min="0" step="0.01" type="range" value="0"/>
+<div class="timelinewrap">
+<div class="timeline" id="timeline">
+<div class="trackticks"></div>
+<div id="selectedRange"></div>
+<button aria-label="裁切入点 I" aria-valuemax="0" aria-valuemin="0" aria-valuenow="0" class="handle" disabled="" id="inHandle" role="slider">
+                    I</button><button aria-label="裁切出点 O" aria-valuemax="0" aria-valuemin="0" aria-valuenow="0" class="handle" disabled="" id="outHandle" role="slider">
                     O
                   </button>
-                </div>
-                <div class="ticklabels">
-                  <span>00:00</span><span id="midtick">00:00</span
-                  ><span id="endtick">00:00</span>
-                </div>
-              </div>
-              <div class="timefields">
-                <label
-                  >I 入点
-                  <input
-                    id="inTime"
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value="0"
-                    disabled /></label
-                ><label
-                  >O 出点
-                  <input
-                    id="outTime"
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value="0"
-                    disabled /></label
-                ><span id="durationBadge" class="badge">选取区间</span>
-              </div>
-              <div class="processing" aria-live="polite">
-                <div class="processhead">
-                  <strong id="progressTitle">等待参考视频</strong
-                  ><strong id="percent">0%</strong>
-                </div>
-                <div id="generationEta" class="generation-eta" hidden>
-                  <strong data-eta-remaining></strong>
-                  <span data-eta-clock></span>
-                  <small data-eta-evidence hidden></small>
-                </div>
-                <progress id="progress" max="100" value="0"></progress>
-                <div class="generation-eta-meta"><span data-eta-stage></span><span data-eta-elapsed></span></div>
-                <p id="progressDetail">先选择视频，再决定单人或多人复刻。</p>
-                <button id="copyFailure" type="button">复制原因</button>
-                <div class="pipeline" data-pipeline-kind="clone" aria-label="处理阶段">
-                  <span data-pipeline-step="-1">准备提示词</span><span id="pipeDepth" data-pipeline-step="0">深度提取</span
-                  ><span id="pipeVlm" data-pipeline-step="1">人物解析</span
-                  ><span id="pipeH3" data-pipeline-step="2">视频生成</span
-                  ><span id="pipeSr" data-pipeline-step="3">画质提升</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-        <aside id="queuePanel" class="panel queuepanel" aria-label="生成任务">
-          <div class="panelhead">
-            <strong>生成任务 <span id="queueCount" class="counter">0</span></strong>
-            <button id="queueToggle" type="button" aria-expanded="true" aria-controls="queueBody" title="收起生成任务">›</button>
-            <div class="queue-actions">
-              <button id="pauseQueue" class="quiet">暂停队列</button>
-              <button id="cleanupQueue" class="quiet cleanup-queue" type="button">清理异常</button>
-            </div>
-          </div>
-          <div id="queueBody">
-            <p class="queuehint">每次点击创建独立任务，按顺序生成。</p>
-            <div id="queue">
-              <div class="queueempty">
-                <strong>你的下一支作品<br />从这里诞生</strong>
-                <p>可连续添加多个复刻任务<br />任务会保存当时的素材与参数</p>
-              </div>
-            </div>
-            <div class="queuefooter">
-              <span class="statusdot"></span>本地任务队列<span
-                >服务端持久保存</span
-              >
-            </div>
-          </div>
-        </aside>
-      </div>
-    </main>
-
-    <nav class="clone-mobile-dock" aria-label="克隆中心移动端功能区">
-      <a href="/" class="clone-mobile-dock-item" aria-label="返回生成页">
-        <span class="clone-mobile-icon clone-mobile-home" aria-hidden="true"></span>
-        <span>生成</span>
-      </a>
-      <button class="clone-mobile-dock-item active" type="button" data-clone-mobile-target="flow" aria-pressed="true">
-        <span class="clone-mobile-icon clone-mobile-flow" aria-hidden="true"></span>
-        <span>素材</span>
-      </button>
-      <button class="clone-mobile-dock-item" type="button" data-clone-mobile-target="workspace" aria-pressed="false">
-        <span class="clone-mobile-icon clone-mobile-workspace" aria-hidden="true"></span>
-        <span>预览</span>
-      </button>
-      <button class="clone-mobile-dock-item" type="button" data-clone-mobile-target="queue" aria-pressed="false">
-        <span class="clone-mobile-icon clone-mobile-queue" aria-hidden="true"></span>
-        <span>任务 <span id="mobileQueueCount" class="mobile-queue-count">0</span></span>
-      </button>
-    </nav>
-
-    <input hidden id="videoFile" type="file" accept="video/*" /><input
-      hidden
-      id="imageFiles"
-      type="file"
-      accept="image/*"
-      multiple
-    />
-    <dialog id="modeDialog">
-      <form method="dialog">
-        <div class="dialoghead"><h2>参考视频里有几个人？</h2></div>
-        <p>决定人物资产如何与动作对应。稍后可以切换。</p>
-        <div class="modechoices">
-          <button type="button" id="single">
-            <strong>单人复刻</strong
-            ><span>一个人物资产槽位<br />同人多视图放在这里</span></button
-          ><button type="button" id="multi">
-            <strong>多人复刻</strong
-            ><span>解析人数与空间位置<br />为每个人绑定参考图</span>
-          </button>
-        </div>
-        <button class="wide quiet">稍后选择</button>
-      </form>
-    </dialog>
-    <dialog id="settingsDialog">
-      <form method="dialog">
-        <div class="dialoghead">
-          <h2>克隆中心设置</h2>
-          <button class="quiet">关闭</button>
-        </div>
-        <label class="field"
-          >深度视频 · 默认模式<select id="defaultMode">
-            <option value="portrait">人像模式</option>
-            <option value="professional">专业模式</option>
-          </select></label
-        >
-        <p>
+</div>
+<div class="ticklabels">
+<span>00:00</span><span id="midtick">00:00</span><span id="endtick">00:00</span>
+</div>
+</div>
+<div class="timefields">
+<label>I 入点
+                  <input disabled="" id="inTime" min="0" step="0.1" type="number" value="0"/></label><label>O 出点
+                  <input disabled="" id="outTime" min="0" step="0.1" type="number" value="0"/></label><span class="badge" id="durationBadge">选取区间</span>
+</div>
+<div aria-live="polite" class="processing">
+<div class="processhead">
+<strong id="progressTitle">等待参考视频</strong><strong id="percent">0%</strong>
+</div>
+<div class="generation-eta" hidden="" id="generationEta">
+<strong data-eta-remaining=""></strong>
+<span data-eta-clock=""></span>
+<small data-eta-evidence="" hidden=""></small>
+</div>
+<progress id="progress" max="100" value="0"></progress>
+<div class="generation-eta-meta"><span data-eta-stage=""></span><span data-eta-elapsed=""></span></div>
+<p id="progressDetail">先选择视频，再决定单人或多人复刻。</p>
+<button id="copyFailure" type="button">复制原因</button>
+<div aria-label="处理阶段" class="pipeline" data-pipeline-kind="clone">
+<span data-pipeline-step="-1">准备提示词</span><span data-pipeline-step="0" id="pipeDepth">深度提取</span><span data-pipeline-step="1" id="pipeVlm">人物解析</span><span data-pipeline-step="2" id="pipeH3">视频生成</span><span data-pipeline-step="3" id="pipeSr">画质提升</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<aside aria-label="生成任务" class="panel queuepanel" id="queuePanel">
+<div class="panelhead">
+<strong>生成任务 <span class="counter" id="queueCount">0</span></strong>
+<button aria-controls="queueBody" aria-expanded="true" id="queueToggle" title="收起生成任务" type="button">›</button>
+<div class="queue-actions">
+<button class="quiet" id="pauseQueue">暂停队列</button>
+<button class="quiet cleanup-queue" id="cleanupQueue" type="button">清理异常</button>
+</div>
+</div>
+<div id="queueBody">
+<p class="queuehint">每次点击创建独立任务，按顺序生成。</p>
+<div id="queue">
+<div class="queueempty">
+<strong>你的下一支作品<br/>从这里诞生</strong>
+<p>可连续添加多个复刻任务<br/>任务会保存当时的素材与参数</p>
+</div>
+</div>
+<div class="queuefooter">
+<span class="statusdot"></span>本地任务队列<span>服务端持久保存</span>
+</div>
+</div>
+</aside>
+</div>
+</main>
+<nav aria-label="克隆中心移动端功能区" class="clone-mobile-dock">
+<a aria-label="返回生成页" class="clone-mobile-dock-item" href="/">
+<span aria-hidden="true" class="clone-mobile-icon clone-mobile-home"></span>
+<span>生成</span>
+</a>
+<button aria-pressed="true" class="clone-mobile-dock-item active" data-clone-mobile-target="flow" type="button">
+<span aria-hidden="true" class="clone-mobile-icon clone-mobile-flow"></span>
+<span>素材</span>
+</button>
+<button aria-pressed="false" class="clone-mobile-dock-item" data-clone-mobile-target="workspace" type="button">
+<span aria-hidden="true" class="clone-mobile-icon clone-mobile-workspace"></span>
+<span>预览</span>
+</button>
+<button aria-pressed="false" class="clone-mobile-dock-item" data-clone-mobile-target="queue" type="button">
+<span aria-hidden="true" class="clone-mobile-icon clone-mobile-queue"></span>
+<span>任务 <span class="mobile-queue-count" id="mobileQueueCount">0</span></span>
+</button>
+</nav>
+<input accept="video/*" hidden="" id="videoFile" type="file"/><input accept="image/*" hidden="" id="imageFiles" multiple="" type="file"/>
+<dialog id="modeDialog">
+<form method="dialog">
+<div class="dialoghead"><h2>参考视频里有几个人？</h2></div>
+<p>决定人物资产如何与动作对应。稍后可以切换。</p>
+<div class="modechoices">
+<button id="single" type="button">
+<strong>单人复刻</strong><span>一个人物资产槽位<br/>同人多视图放在这里</span></button><button id="multi" type="button">
+<strong>多人复刻</strong><span>解析人数与空间位置<br/>为每个人绑定参考图</span>
+</button>
+</div>
+<button class="wide quiet">稍后选择</button>
+</form>
+</dialog>
+<dialog id="settingsDialog">
+<form method="dialog">
+<div class="dialoghead">
+<h2>克隆中心设置</h2>
+<button class="quiet">关闭</button>
+</div>
+<label class="field">深度视频 · 默认模式<select id="defaultMode">
+<option value="portrait">人像模式</option>
+<option value="professional">专业模式</option>
+</select></label>
+<p>
           两种模式默认均保留完整深度。人像模式在复刻时优先人物动作；专业模式同时参考场景结构。
           黑底人物遮罩为单次提取的可选实验处理，默认关闭。
         </p>
-        <label class="field">深度模型<select id="depthModelSetting">
-          <option value="small">Small · 轻量（约 116 MB）</option>
-          <option value="base">Base · 高质量（约 458 MB）</option>
-        </select></label>
-        <p id="depthModelStatus">首次提取时从魔搭自动补齐所选模型和缺失运行时，下载进度显示在任务中。</p>
-        <p>Small：Apache-2.0。Base：CC-BY-NC-4.0，仅限非商业用途；显存和处理时间高于 Small。</p>
-        <label class="field"
-          >Qwen 解析方案<select>
-            <option>Qwen3-VL-4B · Q4_K_M</option>
-          </select></label
-        >
-        <p>
+<label class="field">深度模型<select id="depthModelSetting">
+<option value="small">Small · 轻量（约 116 MB）</option>
+<option value="base">Base · 高质量（约 458 MB）</option>
+</select></label>
+<p id="depthModelStatus">首次提取时从魔搭自动补齐所选模型和缺失运行时，下载进度显示在任务中。</p>
+<p>Small：Apache-2.0。Base：CC-BY-NC-4.0，仅限非商业用途；显存和处理时间高于 Small。</p>
+<label class="field">Qwen 解析方案<select>
+<option>Qwen3-VL-4B · Q4_K_M</option>
+</select></label>
+<p>
           原视频变化帧 + 均匀采样补帧 → 逐帧解析 →
           人数汇总与位置映射。深度帧作为辅助参考。
         </p>
-        <label class="field"
-          >生成后超分<select id="srSetting">
-            <option value="2">Real-ESRGAN · 2× 分块处理</option>
-            <option value="0">关闭</option>
-          </select></label
-        >
-        <p>
+<label class="field">生成后超分<select id="srSetting">
+<option value="2">Real-ESRGAN · 2× 分块处理</option>
+<option value="0">关闭</option>
+</select></label>
+<p>
           深度、Qwen、H3、超分依次运行并释放模型。超分逐帧采用128px分块；实际峰值取决于输入尺寸。
         </p>
-        <button type="button" id="saveSettings" class="primary wide">
+<button class="primary wide" id="saveSettings" type="button">
           保存设置
         </button>
-      </form>
-    </dialog>
-    <dialog id="taskDialog">
-      <div class="dialoghead">
-        <h2>任务参数快照</h2>
-        <button id="closeTask">关闭</button>
-      </div>
-      <pre id="taskSnapshot"></pre>
-    </dialog>
-    <dialog id="depthAdjustDialog" class="depth-adjust-dialog" aria-label="深度视频调参">
-      <div class="dialoghead"><h2>深度视频调参</h2><button id="depthAdjustClose" class="quiet" type="button">关闭</button></div>
-      <p>基于已提取的原始深度重新编码。应用后，后续生成使用新深度视频。</p>
-      <video id="depthAdjustPreview" controls muted playsinline preload="metadata"></video>
-      <small>滑块提供近似预览；点击“应用参数”后由本机精确重算深度视频。</small>
-      <div class="depth-adjust-controls">
-        <label>远景黑点 <output></output><input data-depth-control="far_point" type="range" min="0" max="99" value="0" /></label>
-        <label>近景白点 <output></output><input data-depth-control="near_point" type="range" min="1" max="100" value="100" /></label>
-        <label>中间调 <output></output><input data-depth-control="midtone" type="range" min="-100" max="100" value="0" /></label>
-        <label>对比度 <output></output><input data-depth-control="contrast" type="range" min="0" max="300" value="100" /></label>
-        <label>亮度 <output></output><input data-depth-control="brightness" type="range" min="-100" max="100" value="0" /></label>
-        <label>平滑 <output></output><input data-depth-control="smooth" type="range" min="0" max="50" value="0" /></label>
-        <label class="depth-invert"><input id="depthInvert" type="checkbox" />黑白反相</label>
-      </div>
-      <div class="depth-adjust-actions"><button id="depthAdjustReset" type="button">恢复默认</button><button id="depthAdjustApply" class="primary" type="button">应用参数</button></div>
-    </dialog>
-    <dialog id="videoCompareDialog" class="video-compare-dialog" aria-label="原视频与生成视频对比">
-      <div class="video-compare-head">
-        <div><strong>视频对比</strong><small id="videoCompareTitle"></small></div>
-        <div class="video-compare-modes" role="group" aria-label="对比模式">
-          <button type="button" data-compare-mode="split" class="active">双屏联动</button>
-          <button type="button" data-compare-mode="wipe">划像对比</button>
-        </div>
-        <div id="videoCompareVariants" class="video-compare-modes video-compare-variants" role="group" aria-label="对比视频版本" hidden>
-          <button id="videoCompareOriginal" type="button" aria-pressed="false">未超分</button>
-          <button id="videoCompareUpscaled" type="button" aria-pressed="true">超分</button>
-        </div>
-        <button id="closeVideoCompare" type="button" class="quiet" aria-label="关闭视频对比">关闭</button>
-      </div>
-      <div id="videoCompareStage" class="video-compare-stage">
-        <div class="video-compare-pane source"><video id="videoCompareSource" preload="metadata" playsinline></video><span>原视频</span></div>
-        <div class="video-compare-pane result"><video id="videoCompareResult" preload="metadata" playsinline></video><span id="videoCompareResultLabel">生成视频</span></div>
-        <div id="videoCompareDivider" class="video-compare-divider" hidden aria-hidden="true"><span>‹ ›</span></div>
-        <input id="videoCompareWipe" class="video-compare-wipe" type="range" min="0" max="100" value="50" aria-label="划像分割位置" hidden />
-        <button id="exportVideoCompare" class="video-compare-export" type="button">导出对比视频</button>
-      </div>
-      <div class="video-compare-controls">
-        <button id="videoComparePlay" type="button" aria-label="播放">播放</button>
-        <input id="videoCompareSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
-        <span id="videoCompareTime">0:00 / 0:00</span>
-      </div>
-    </dialog>
-    <dialog id="lightweightPromptDialog" class="cloud-plan-dialog">
-      <div class="dialoghead"><h2>最终提示词</h2><button id="lightweightPromptClose" class="quiet" type="button">关闭</button></div>
-      <textarea id="lightweightPromptText" rows="12" readonly aria-label="最终提示词预览"></textarea>
-    </dialog>
-    <dialog id="cloudSceneDialog" class="cloud-plan-dialog">
-      <div class="dialoghead"><h2>背景场景配置</h2><button id="cloudSceneClose" class="quiet" type="button">完成</button></div>
-                <section id="cloudDepthOptions" class="cloud-depth-options" hidden>
-                  <div class="assethead"><strong>专业模式 · 场景参考</strong><span class="muted">深度视频 + 背景图片</span></div>
-                  <p class="muted">云端只提交深度视频作为动作参考；你上传的背景图片提供场景颜色、材质和光线。不会自动上传原视频。</p>
-                  <input id="backgroundImageFile" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden />
-                  <button id="backgroundImageUpload" class="wide" type="button">上传背景场景图片</button>
-                  <small>可将图片拖入此场景参考区域</small>
-                  <div id="backgroundImageDetails" hidden>
-                    <div class="cloud-background-title"><strong id="backgroundImageName"></strong><button id="backgroundImageRemove" class="quiet" type="button">移除</button></div>
-                    <img id="backgroundImagePreview" alt="背景场景图预览" />
-                    <p class="muted">背景图片作为最后一张场景图提交；此模式最多使用8张人物图。</p>
-                  </div>
-                  <label for="sceneText">场景与素材说明（必填）</label>
-                  <textarea id="sceneText" rows="4" maxlength="1200" placeholder="例如：场景图A是雨夜街道。人物图1是女主角；保留她的脸和衣服，用场景图里的霓虹灯与湿地面。"></textarea>
-                  <small>提交时由本机 Qwen 结合生成需求规划引用；规划失败不会调用优云。</small>
-                </section>
-    </dialog>
-
-    <div id="taskMenuLayer" class="task-menu-layer" hidden></div>
-    <div id="toast" role="status" hidden></div>
-    <script type="module" src="app.js?v=20261020-aspect-recovery"></script>
-  </body>
+</form>
+</dialog>
+<dialog id="taskDialog">
+<div class="dialoghead">
+<h2>任务参数快照</h2>
+<button id="closeTask">关闭</button>
+</div>
+<pre id="taskSnapshot"></pre>
+</dialog>
+<dialog aria-label="深度视频调参" class="depth-adjust-dialog" id="depthAdjustDialog">
+<div class="dialoghead"><h2>深度视频调参</h2><button class="quiet" id="depthAdjustClose" type="button">关闭</button></div>
+<p>基于已提取的原始深度重新编码。应用后，后续生成使用新深度视频。</p>
+<video controls="" id="depthAdjustPreview" muted="" playsinline="" preload="metadata"></video>
+<small>滑块提供近似预览；点击“应用参数”后由本机精确重算深度视频。</small>
+<div class="depth-adjust-controls">
+<label>远景黑点 <output></output><input data-depth-control="far_point" max="99" min="0" type="range" value="0"/></label>
+<label>近景白点 <output></output><input data-depth-control="near_point" max="100" min="1" type="range" value="100"/></label>
+<label>中间调 <output></output><input data-depth-control="midtone" max="100" min="-100" type="range" value="0"/></label>
+<label>对比度 <output></output><input data-depth-control="contrast" max="300" min="0" type="range" value="100"/></label>
+<label>亮度 <output></output><input data-depth-control="brightness" max="100" min="-100" type="range" value="0"/></label>
+<label>平滑 <output></output><input data-depth-control="smooth" max="50" min="0" type="range" value="0"/></label>
+<label class="depth-invert"><input id="depthInvert" type="checkbox"/>黑白反相</label>
+</div>
+<div class="depth-adjust-actions"><button id="depthAdjustReset" type="button">恢复默认</button><button class="primary" id="depthAdjustApply" type="button">应用参数</button></div>
+</dialog>
+<dialog aria-label="原视频与生成视频对比" class="video-compare-dialog" id="videoCompareDialog">
+<div class="video-compare-head">
+<div><strong>视频对比</strong><small id="videoCompareTitle"></small></div>
+<div aria-label="对比模式" class="video-compare-modes" role="group">
+<button class="active" data-compare-mode="split" type="button">双屏联动</button>
+<button data-compare-mode="wipe" type="button">划像对比</button>
+</div>
+<div aria-label="对比视频版本" class="video-compare-modes video-compare-variants" hidden="" id="videoCompareVariants" role="group">
+<button aria-pressed="false" id="videoCompareOriginal" type="button">未超分</button>
+<button aria-pressed="true" id="videoCompareUpscaled" type="button">超分</button>
+</div>
+<button aria-label="关闭视频对比" class="quiet" id="closeVideoCompare" type="button">关闭</button>
+</div>
+<div class="video-compare-stage" id="videoCompareStage">
+<div class="video-compare-pane source"><video id="videoCompareSource" playsinline="" preload="metadata"></video><span>原视频</span></div>
+<div class="video-compare-pane result"><video id="videoCompareResult" playsinline="" preload="metadata"></video><span id="videoCompareResultLabel">生成视频</span></div>
+<div aria-hidden="true" class="video-compare-divider" hidden="" id="videoCompareDivider"><span>‹ ›</span></div>
+<input aria-label="划像分割位置" class="video-compare-wipe" hidden="" id="videoCompareWipe" max="100" min="0" type="range" value="50"/>
+<button class="video-compare-export" id="exportVideoCompare" type="button">导出对比视频</button>
+</div>
+<div class="video-compare-controls">
+<button aria-label="播放" id="videoComparePlay" type="button">播放</button>
+<input aria-label="播放进度" id="videoCompareSeek" max="1000" min="0" type="range" value="0"/>
+<span id="videoCompareTime">0:00 / 0:00</span>
+</div>
+</dialog>
+<dialog class="cloud-plan-dialog" id="lightweightPromptDialog">
+<div class="dialoghead"><h2>最终提示词</h2><button class="quiet" id="lightweightPromptClose" type="button">关闭</button></div>
+<textarea aria-label="最终提示词预览" id="lightweightPromptText" readonly="" rows="12"></textarea>
+</dialog>
+<dialog class="cloud-plan-dialog" id="cloudSceneDialog">
+<div class="dialoghead"><h2>背景场景配置</h2><button class="quiet" id="cloudSceneClose" type="button">完成</button></div>
+<section class="cloud-depth-options" hidden="" id="cloudDepthOptions">
+<div class="assethead"><strong>专业模式 · 场景参考</strong><span class="muted">深度视频 + 背景图片</span></div>
+<p class="muted">云端只提交深度视频作为动作参考；你上传的背景图片提供场景颜色、材质和光线。不会自动上传原视频。</p>
+<input accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden="" id="backgroundImageFile" type="file"/>
+<button class="wide" id="backgroundImageUpload" type="button">上传背景场景图片</button>
+<small>可将图片拖入此场景参考区域</small>
+<div hidden="" id="backgroundImageDetails">
+<div class="cloud-background-title"><strong id="backgroundImageName"></strong><button class="quiet" id="backgroundImageRemove" type="button">移除</button></div>
+<img alt="背景场景图预览" id="backgroundImagePreview"/>
+<p class="muted">背景图片作为最后一张场景图提交；此模式最多使用8张人物图。</p>
+</div>
+<label for="sceneText">场景与素材说明（必填）</label>
+<textarea id="sceneText" maxlength="1200" placeholder="例如：场景图A是雨夜街道。人物图1是女主角；保留她的脸和衣服，用场景图里的霓虹灯与湿地面。" rows="4"></textarea>
+<small>提交时由本机 Qwen 结合生成需求规划引用；规划失败不会调用优云。</small>
+</section>
+</dialog>
+<div class="task-menu-layer" hidden="" id="taskMenuLayer"></div>
+<div hidden="" id="toast" role="status"></div>
+<script src="app.js?v=20261020-aspect-recovery" type="module"></script>
+</body>
 </html>

@@ -94,7 +94,7 @@ function closeVideoCompare() {
   if (compareDialog.open) compareDialog.close();
 }
 async function openVideoCompare(job) {
-  if (!job.result?.video || !job.request?.source_id) {toast('原参考视频或生成视频不可用，无法对比');return;}
+  if (!job.result?.video || !(job.request?.source_id||job.request?.depth_id)) {toast('原参考视频或生成视频不可用，无法对比');return;}
   closeVideoCompare(); compareJob=job;
   document.querySelector('#resultVideo').pause(); document.querySelector('#sourceVideo').pause();
   compareSource.src=getApiBase()+'/api/clone/openjutsu/tasks/'+encodeURIComponent(job.id)+'/source';

@@ -1,4 +1,5 @@
 #minimax-plan .clone-header-toolbar{display:flex;align-items:center;gap:4px;min-width:max-content;white-space:nowrap}
+#minimax-plan .app>.page[data-page=clone]{padding-top:0}
 #minimax-plan .clone-header-toolbar button{height:32px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--mm-muted);font:11px "Microsoft YaHei UI","Segoe UI",sans-serif;white-space:nowrap}
 #minimax-plan .clone-header-toolbar button:hover{color:var(--mm-text);background:var(--mm-raised)}
 #minimax-plan .clone-header-toolbar button.active{color:var(--mm-green);background:var(--mm-raised);border-color:var(--mm-line)}

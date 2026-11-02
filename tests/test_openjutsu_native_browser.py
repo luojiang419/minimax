@@ -38,6 +38,9 @@ def live(tmp_path):
     clone = CloneManager(Mock(), lambda data: data, root=tmp_path/'assets')
     install_routes(app, clone.jobs, clone.archive, manager=clone)
     manager = clone.openjutsu
+    @app.get('/api/status')
+    def status():
+        return {'ready': True}
     app.mount('/', StaticFiles(directory=ROOT/'desktop-workbench/src', html=True))
     sock = socket.socket()
     sock.bind(('127.0.0.1', 0))
@@ -102,6 +105,60 @@ def test_native_upload_real_http_credentials_and_network_retry(live, same_origin
         frame.locator('#pictureFile').set_input_files(str(photo))
         expect(frame.locator('.picture')).to_have_count(1)
         assert len(attempts)==3
+        browser.close()
+
+
+def test_unified_io_timeline_preserves_exact_submitted_interval_and_reedit(live):
+    base, manager, video, photo = live
+    long_video=video.with_name('long-source.mp4')
+    subprocess.run([find_tool(ROOT,'ffmpeg'),'-y','-v','error','-f','lavfi','-i','testsrc=size=320x192:rate=24',
+                    '-t','6','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',str(long_video)],check=True)
+    with sync_playwright() as p:
+        browser=p.chromium.launch(channel='msedge',headless=True)
+        page=browser.new_page(viewport={'width':1360,'height':900})
+        page.goto(base+'/clone-center/index.html')
+        page.locator('#videoFile').set_input_files(str(long_video))
+        expect(page.locator('#sourceName')).to_contain_text('long-source.mp4')
+        page.locator('#pictureFile').set_input_files(str(photo))
+        expect(page.locator('.picture')).to_have_count(1)
+        expect(page.locator('#inTime')).to_have_value('0.00')
+        expect(page.locator('#outTime')).to_have_value('6.00')
+        page.locator('#sourceVideo').evaluate('(v)=>v.currentTime=2')
+        page.locator('#setInPoint').click()
+        expect(page.locator('#inTime')).to_have_value('2.00')
+        page.locator('#sourceVideo').evaluate('(v)=>v.currentTime=5')
+        page.locator('#setOutPoint').click()
+        expect(page.locator('#outTime')).to_have_value('5.00')
+        page.locator('#sourceVideo').evaluate('(v)=>v.currentTime=1.5')
+        page.keyboard.press('i')
+        expect(page.locator('#inTime')).to_have_value('1.50')
+        timeline=page.locator('#timeline').bounding_box()
+        handle=page.locator('#inHandle').bounding_box()
+        page.mouse.move(handle['x']+handle['width']/2,handle['y']+handle['height']/2)
+        page.mouse.down()
+        page.mouse.move(timeline['x']+timeline['width']*1.25/6,timeline['y']+timeline['height']/2)
+        page.mouse.up()
+        expect(page.locator('#inTime')).to_have_value('1.25')
+        page.locator('#outTime').fill('3.75')
+        page.locator('#outTime').dispatch_event('change')
+        page.locator('#trim').click()
+        expect(page.locator('#durationBadge')).to_have_text('2.50 秒')
+        looped=page.locator('#sourceVideo').evaluate('''async v=>{await v.play();v.currentTime=3.9;
+          v.dispatchEvent(new Event('timeupdate'));const position=v.currentTime;v.pause();return position;}''')
+        assert abs(looped-1.25)<.05
+        with patch.object(manager.executor,'submit'), page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/openjutsu/tasks')) as response:
+            page.locator('#generate').click()
+        task=response.value.json()
+        assert task['request']['start']==1.25 and task['request']['length']==2.5
+        from app.openjutsu_workflow import build
+        graph=build(task['request'],'source.mp4',['ref.png'],task['id'])
+        load=next(n for n in graph.values() if n['class_type']=='VHS_LoadVideo')
+        assert load['inputs']['skip_first_frames']==30 and load['inputs']['frame_load_cap']==60
+        page.locator('[data-task-id="'+task['id']+'"]').get_by_text('重新编辑',exact=True).click()
+        expect(page.locator('#inTime')).to_have_value('1.25')
+        expect(page.locator('#outTime')).to_have_value('3.75')
+        expect(page.locator('.status')).to_have_count(0)
+        expect(page.get_by_text('新版克隆',exact=True)).to_have_count(0)
         browser.close()
 
 

@@ -6,14 +6,14 @@ export function mountCloneHeader(slot,frame,state){
   if(!document.querySelector('link[data-clone-header-style]')){
     const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./clone-toolbar.css',import.meta.url).href;link.dataset.cloneHeaderStyle='';document.head.append(link);
   }
+  if(state.inline){slot?.querySelectorAll('.clone-header-toolbar').forEach(toolbar=>toolbar.remove());return;}
   let toolbar=slot.querySelector('.clone-header-toolbar');
   if(toolbar&&toolbar.dataset.legacy!==String(Boolean(state.legacy))){toolbar.remove();toolbar=null;}
   if(!toolbar){
     if(!state.legacy)slot.querySelectorAll('[data-ie-scope="clone"]').forEach(old=>old.remove());
     toolbar=document.createElement('nav');toolbar.className='clone-header-toolbar';toolbar.dataset.ieScope='clone';toolbar.dataset.legacy=String(Boolean(state.legacy));toolbar.setAttribute('aria-label','克隆模式');
-    if(state.legacy){const button=document.createElement('button');button.type='button';button.className='clone-legacy-entry';button.textContent='新版克隆';button.onclick=()=>frame.contentWindow.postMessage({type:'openjutsu-open-new'},'*');toolbar.append(button);}
+    if(state.legacy){const label=document.createElement('span');label.className='clone-mode-label';label.textContent='视频克隆';toolbar.append(label);}
     else {for(const [mode,label] of modes){const button=document.createElement('button');button.type='button';button.dataset.cloneMode=mode;button.textContent=label;button.onclick=()=>frame.contentWindow.postMessage({type:'openjutsu-set-mode',mode},'*');toolbar.append(button);}
-    const legacy=document.createElement('button');legacy.type='button';legacy.className='clone-legacy-entry';legacy.textContent='云端克隆 / 旧任务';legacy.onclick=()=>frame.contentWindow.postMessage({type:'openjutsu-open-legacy'},'*');toolbar.append(legacy);
     }
     slot.append(toolbar);
   }

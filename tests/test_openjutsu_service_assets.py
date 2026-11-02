@@ -22,7 +22,7 @@ def test_actual_service_serves_every_clone_module_dependency():
             for reference in re.findall(r'(?:from\s*|import\s*)[\'"]([^\'"]+)[\'"]', response.text):
                 if reference.startswith('.'):
                     pending.append(urljoin(path, reference))
-        for path in ['/clone-center/openjutsu.css', '/clone-center/comparison.css']:
+        for path in ['/clone-center/openjutsu.css', '/clone-center/comparison.css', '/clone-center/style.css']:
             response = client.get(path)
             assert response.status_code == 200 and 'css' in response.headers['content-type']
     assert {'/task-time.js', '/media-upload.js', '/generation-service.js', '/service-endpoint.js',

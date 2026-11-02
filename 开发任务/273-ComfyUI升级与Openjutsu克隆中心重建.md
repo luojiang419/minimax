@@ -2,11 +2,11 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：实现及生成验收完成，正在收尾本地桌面构建与Git记录。新版/旧版标题均移除，模式及版本入口合并到全局单行顶栏，双向切换通过。
+- 当前状态：本地开发、生成验证、桌面构建及Git交付完成。新版/旧版标题均移除，模式及版本入口合并到全局单行顶栏，双向切换通过。原生抓屏限制见验收记录。
 - 下一步：使用根目录`MiniMax-H3-Workbench-Openjutsu.exe`本地验证版，或访问`http://127.0.0.1:7860`。未来公开发版须从累计发布源整合本任务提交并先公开验证新依赖。
-- TODO：无新增功能遗留；构建及最终提交记录见下文。
+- TODO：本次本地范围无剩余；未来公开发布须先上传及公开回下载验证新版依赖。本轮未执行发布。
 - 最近验证：最终累计246项通过；新增专项扩展至48项通过；13组ComfyUI完整图参数校验通过。实际换人两次通过，最终页面提交256.8秒；H3标准、严格VSA、低显存、Sage及Qwen实际生成通过。
-- branch/commit：feat/openjutsu-clone-center，起点60a2904e；当天GitHub同步已完成，本任务只本地提交。
+- branch/commit：feat/openjutsu-clone-center，实现85a9ec8e；起点60a2904e。当天GitHub同步已完成，本任务只本地提交，未push。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
 
 ## 范围及验收
@@ -56,3 +56,5 @@
 - 当前151项Web manifest均匹配；完整核心/节点/Python逐文件哈希匹配；标准发布源码契约通过，凭据`release-source-contract.json`。246项累计回归覆盖图片、工作流、超分、依赖、服务、GPU队列、新克隆及持久化；最新新增专项48通过。
 - Rust桌面验证源使用累计0.4.166，构建已有6条未使用代码警告，无编译错误。独立验证EXE不覆盖正式入口、不递增正式版本。原生抓屏工具两次`window capture timed out`，因此原生目视验收未完成；页面交互和效果由同一嵌入页面的真实浏览器截图验证，未把抓屏失败记为成功。
 - 本次未构建/公开发布升级安装包，未上传依赖、未改latest，未push GitHub。已发布版本目录不变。源工作区既有大量差异保留，暂存时对`clone_center.py`、两端`demo-runtime.js`和Web manifest只提取本任务增量。
+- 最终桌面Release构建2分25秒完成，`MiniMax-H3-Workbench-Openjutsu.exe` 11695616字节，FileVersion0.4.166；SHA256 `d444376a55b46d436e7ca1a60e90a194c03a9a13d6c889e7d8a134e4c246fcbd`，与编译产物逐字节相同。包含最后一轮旧版返回、去标题和保留旧分段入口修复，未自动启动避免影响当前服务。正式EXE保持原样。
+- 实际暂存源码在隔离导入路径下验证61项通过（1条pytest重复导入提示）；Python编译、JS语法、Ruff F和Git暂存diff检查通过。交付凭据`outputs/openjutsu-validation/delivery.json`。

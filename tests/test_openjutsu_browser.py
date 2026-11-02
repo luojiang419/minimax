@@ -140,6 +140,7 @@ def test_header_hosts_all_modes_and_legacy_in_one_row_across_iframe_origins(ui):
     page.goto(page.url.replace('/clone-center/index.html', '/header-test.html'))
     toolbar = page.locator('.clone-header-toolbar')
     expect(toolbar.locator('[data-clone-mode]')).to_have_count(5)
+
     expect(toolbar.get_by_text('云端克隆 / 旧任务')).to_be_visible()
     frame = page.frame_locator('iframe')
     expect(frame.locator('#modes')).to_be_hidden()
@@ -158,3 +159,34 @@ def test_header_hosts_all_modes_and_legacy_in_one_row_across_iframe_origins(ui):
     toolbar.get_by_text('新版克隆', exact=True).click()
     expect(frame.locator('#generate')).to_be_visible()
     expect(toolbar.locator('[data-clone-mode]')).to_have_count(5)
+
+
+@pytest.mark.parametrize('width,height', [(1920, 900), (1360, 768), (1280, 620), (960, 650), (768, 700)])
+def test_fixed_workspace_keeps_video_status_and_submit_inside_window(ui, width, height):
+    page, _ = ui
+    page.set_viewport_size({'width': width, 'height': height})
+    page.locator('[data-mode=object]').click()
+    page.locator('details').evaluate('(element)=>element.open=true')
+    page.locator('#tasks').evaluate('''root=>{
+      root.replaceChildren();for(let i=0;i<30;i++){
+        const card=document.createElement('article');card.className='task';
+        card.innerHTML='<strong>克隆任务</strong><p>生成完成，可查看或重新编辑</p>';root.append(card);
+      }
+    }''')
+    geometry = page.evaluate('''()=>{
+      const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height};};
+      return {height:innerHeight,width:innerWidth,scrollHeight:document.documentElement.scrollHeight,
+        scrollWidth:document.documentElement.scrollWidth,preview:box('.preview'),status:box('#status'),
+        generate:box('#generate'),history:box('.history'),videos:[...document.querySelectorAll('.video-shell')].map(e=>e.getBoundingClientRect().height),
+        parametersScrollable:document.querySelector('.controls-scroll').scrollHeight>document.querySelector('.controls-scroll').clientHeight,
+        tasksScrollable:document.querySelector('#tasks').scrollHeight>document.querySelector('#tasks').clientHeight};
+    }''')
+    assert geometry['scrollHeight'] <= height + 1, geometry
+    assert geometry['scrollWidth'] <= width + 1, geometry
+    for name in ('preview', 'status', 'generate', 'history'):
+        assert 0 <= geometry[name]['top'] < geometry[name]['bottom'] <= height, geometry
+    assert min(geometry['videos']) > 100, geometry
+    assert geometry['parametersScrollable'] and geometry['tasksScrollable'], geometry
+    page.locator('.controls-scroll').evaluate('(element)=>element.scrollTop=element.scrollHeight')
+    expect(page.locator('#generate')).to_be_in_viewport(ratio=1)
+    assert page.evaluate('window.scrollY') == 0

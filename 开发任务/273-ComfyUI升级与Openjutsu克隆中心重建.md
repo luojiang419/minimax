@@ -2,11 +2,11 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：统一布局已完成；追加完成左侧参考视频/参考图上传区域自适应填满剩余空间，参考图片按可用空间完整显示。
-- 下一步：本轮上传区调整已由本机服务提供，重新进入克隆中心加载；独立EXE内嵌资源留待下一次桌面构建同步。未来公开发版须从累计发布源整合本任务提交并先公开验证新依赖。
+- 当前状态：左侧上传区域自适应及本地服务停止后的克隆入口恢复已完成，默认EXE已更新并实际启动验收通过。
+- 下一步：本轮本地需求全部完成，继续使用默认桌面入口。未来公开发版仍须累计整合并验证依赖。
 - TODO：本轮本地范围无剩余；未来公开发布须先上传及公开回下载验证新版依赖。本轮未执行发布。
-- 最近验证：本轮界面回归11项通过；6种窗口尺寸的上传区填充、图片放大、多角色滚动、局部编辑及色彩修复布局检查通过。本机HTTP样式资源已包含修改。之前统一布局/真实HTTP/历史兼容65项通过。
-- branch/commit：feat/openjutsu-clone-center；本轮基于bbf379aa追加`fix(clone): fill reference upload panel space`。当天GitHub同步已完成，本任务只本地提交，未push。
+- 最近验证：连接专项6项、现有界面及真实HTTP上传回归15项通过；154项Web manifest匹配。实际关闭服务后启动默认EXE自动恢复7860端口，克隆页面和52条任务正常加载。
+- branch/commit：feat/openjutsu-clone-center；布局d962eb75；本轮追加`fix(clone): start local service before loading workspace`。当天GitHub同步已完成，本任务只本地提交，未push。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
 
 ## 范围及验收
@@ -122,3 +122,12 @@
 - 多角色和局部编辑内容超出时仅素材区滚动，底部生成按钮位置不变；色彩修复隐藏参考图后由源视频区占满。同步Web副本与该文件的manifest哈希，保留其他既有工作区差异。
 - `python -m pytest tests/test_openjutsu_browser.py -q`：11项通过；另实际检查1920×1080、1440×900、1280×720、960×650、768×700、390×844，桌面无整页溢出及底部留白。四角色最后一张可滚动访问；局部编辑输入及底部生成按钮可见。
 - 已查看截图`outputs/openjutsu-validation/upload-fill-empty-1440.png`；几何证据`upload-fill-layout.json`。现有本机服务`/clone-center/openjutsu.css`返回200并包含新规则。纯样式修改，本轮未重新构建EXE或公开发布，未push。
+
+## 服务停止后克隆入口自动恢复（连续追加需求）
+
+- 用户截图为真实`127.0.0.1拒绝连接`。日志确认19:16退出托盘时停止了Web进程408980；再次启动桌面程序不会默认恢复服务，原克隆入口直接载入已停止的HTTP地址。
+- `connectCloneFrame`在本地模式检查服务并使用已有`start_aux_service`等待API就绪后再赋值iframe地址；等待中显示准备状态，失败保留重试入口，释放连接锁。节点先验证节点接口，云端继续使用内嵌页，不启动本地服务。
+- 默认恢复上次克隆页会在脚本初始化阶段调用入口，移除旧异步等待后曾暴露`settingsStartup`的暂时性死区。现先让出一次微任务，再等待初始化Promise；新增`restored`回归及最终真实重启验收，确认已修复。
+- `tests/test_clone_connection_browser.py`6项通过，覆盖恢复上次页面、服务停止、已运行、失败重试、云端和节点；`tests/test_openjutsu_browser.py tests/test_openjutsu_native_browser.py`15项通过。JS语法、154项Web manifest均通过。未提交生成，不重复GPU采样。
+- 最终在既有0.4.166隔离构建源增量构建2分14秒；11707904字节，SHA256 `205acd13cdb1490612326c5af09de691279179c2f3123f60608312e87b21640c`。默认EXE和Openjutsu测试EXE均更新并核对哈希；原程序保存在`.tmp/clone273/installed-before-service-recovery`，原始历史和素材未改动。
+- 服务停止状态下直接启动默认EXE，无额外启动参数；桌面进程404328自动启动Web进程342512，7860监听，页面、样式、任务接口HTTP200。实际Windows控件树显示克隆上传区及任务列表，错误页和初始化弹框均消失；52条原任务完整。凭据`outputs/openjutsu-validation/local-install-service-recovery.json`。未公开发布，未push。

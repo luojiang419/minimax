@@ -2,11 +2,11 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：统一原克隆布局、I/O时间轴、左侧固定底部、功能按钮内移与顶部零间距全部完成；默认安装入口已更新并启动。
-- 下一步：已按用户追加要求更新本机默认安装入口，直接使用原桌面快捷方式或`G:/app/minimax/MiniMax-H3-Workbench.exe`。未来公开发版须从累计发布源整合本任务提交并先公开验证新依赖。
+- 当前状态：统一布局已完成；追加完成左侧参考视频/参考图上传区域自适应填满剩余空间，参考图片按可用空间完整显示。
+- 下一步：本轮上传区调整已由本机服务提供，重新进入克隆中心加载；独立EXE内嵌资源留待下一次桌面构建同步。未来公开发版须从累计发布源整合本任务提交并先公开验证新依赖。
 - TODO：本轮本地范围无剩余；未来公开发布须先上传及公开回下载验证新版依赖。本轮未执行发布。
-- 最近验证：统一布局/真实HTTP/历史兼容65项通过；补充历史Seed0后的最终界面11项通过；兼容15项通过（排除已记录的原有标签页用例）。实际合并52条任务，其中原记录50条。
-- branch/commit：feat/openjutsu-clone-center，实现85a9ec8e；起点60a2904e。当天GitHub同步已完成，本任务只本地提交，未push。
+- 最近验证：本轮界面回归11项通过；6种窗口尺寸的上传区填充、图片放大、多角色滚动、局部编辑及色彩修复布局检查通过。本机HTTP样式资源已包含修改。之前统一布局/真实HTTP/历史兼容65项通过。
+- branch/commit：feat/openjutsu-clone-center；本轮基于bbf379aa追加`fix(clone): fill reference upload panel space`。当天GitHub同步已完成，本任务只本地提交，未push。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
 
 ## 范围及验收
@@ -115,3 +115,10 @@
 - 最新补充验证历史Seed0不被默认值替换，最终11项界面用例通过。兼容15项通过、1项按前述旧标签页基线记录排除。实际服务统一显示52条记录（原历史50条+当前2条），数量证据`unified-history-check.json`，原生成请求未重写。
 - 最终桌面构建3分20秒，11707904字节，SHA256 `9fa8b886ac73a72615a3f59f99f3c98f23559383e5b85f2ac9eec6cfab759418`。已同步默认EXE与Openjutsu测试入口，原程序备份`.tmp/clone273/installed-before-unified-layout`；进程406744启动且Responding=true，Web服务已加载历史合并逻辑。154项Web manifest匹配，7个前端模块全部HTTP200。
 - 安装凭据`local-install-unified-layout.json`，模块检查`unified-installed-modules.json`。未修改用户模型、媒体、私人配置或原始历史请求；未推送GitHub，未公开发布。
+
+## 左侧参考素材上传区填满空间（追加需求）
+
+- 桌面唯一源`desktop-workbench/src/clone-center/openjutsu.css`改为纵向弹性分配，源视频和参考图上传框随素材面板高度伸展，移除底部空白。已上传参考图放大至面板宽度，使用`object-fit:contain`完整显示，角色对应输入及移除按钮保留在图下。
+- 多角色和局部编辑内容超出时仅素材区滚动，底部生成按钮位置不变；色彩修复隐藏参考图后由源视频区占满。同步Web副本与该文件的manifest哈希，保留其他既有工作区差异。
+- `python -m pytest tests/test_openjutsu_browser.py -q`：11项通过；另实际检查1920×1080、1440×900、1280×720、960×650、768×700、390×844，桌面无整页溢出及底部留白。四角色最后一张可滚动访问；局部编辑输入及底部生成按钮可见。
+- 已查看截图`outputs/openjutsu-validation/upload-fill-empty-1440.png`；几何证据`upload-fill-layout.json`。现有本机服务`/clone-center/openjutsu.css`返回200并包含新规则。纯样式修改，本轮未重新构建EXE或公开发布，未push。

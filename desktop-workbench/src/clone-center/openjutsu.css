@@ -116,3 +116,19 @@ html body[data-clone-layout=unified] main.clone-layout{display:grid;height:auto}
 .preview>.panelhead #selection{display:none}
 .preview .generation-parameters{top:49px}
 html body[data-clone-layout=unified] main.clone-layout{padding-top:0}
+
+/* 素材区分享面板剩余高度；空间不足时只滚动素材，保留底部操作。 */
+.controls-scroll{display:flex;flex-direction:column}
+.controls-scroll>section{display:flex;flex-direction:column;flex:1 0 180px;min-width:0}
+.controls-scroll>#pictureSection{flex-basis:230px}
+.controls-scroll>#objectSection{flex:0 0 auto}
+.controls-scroll>section>h2{flex:none}
+#videoDrop{flex:1;min-height:100px}
+#pictureUpload{flex:1;min-height:110px}
+#pictures{display:flex;flex-direction:column;flex:1 0 auto;gap:12px;margin-top:12px}
+#pictures:empty{display:none}
+#pictures>.picture{flex:1 0 180px;min-height:180px;margin:0;grid-template-columns:minmax(0,1fr) 24px;grid-template-rows:minmax(110px,1fr) auto}
+#pictures>.picture>img{grid-column:1 / -1;width:100%;height:100%;min-height:0;object-fit:contain}
+#pictures>.picture>label{min-width:0}
+#pictures>.picture>.quiet{grid-column:2;grid-row:2}
+#pictureHint{flex:none}

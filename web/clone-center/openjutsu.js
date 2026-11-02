@@ -166,10 +166,11 @@ function createTaskCard(task){
     const original=document.createElement('button');original.textContent='原片';original.onclick=()=>{selected=task.id;selectedVariant='original';display(task);};variants.append(original);
     if(task.result?.upscaled_video){const button=document.createElement('button');button.textContent='2× 超分';button.onclick=()=>{selected=task.id;selectedVariant='upscaled';display(task);};variants.append(button);}
     else{const button=document.createElement('button');button.textContent=task.upscale_status==='running'?'超分生成中…':task.upscale_status==='failed'?'重试 2× 超分':'生成 2× 超分';button.disabled=task.upscale_status==='running';button.onclick=()=>startUpscale(task);variants.append(button);}
-    if(task.upscale_error){const note=document.createElement('small');note.textContent=task.upscale_error;variants.append(note);}
-    card.append(variants);
+    if(task.upscale_error){const note=document.createElement('small');note.className='job-upscale-error';note.textContent=task.upscale_error;card.append(note);}
+    actions.prepend(variants);
   }
   if(['queued','running'].includes(task.status)){const cancel=document.createElement('button');cancel.className='quiet';cancel.textContent=task.cancel_requested?'停止中':'取消';cancel.disabled=task.cancel_requested;cancel.onclick=async()=>{try{await api('/openjutsu/tasks/'+task.id,{method:'DELETE'});await refresh();}catch(e){error(e.message);}};actions.append(cancel);}
+  for(const button of actions.querySelectorAll('button'))button.title=button.textContent;
   card.prepend(head,message,progress);card.append(actions);return {card,message,elapsed,progress,task};
 }
 function updateTaskTimes(){for(const entry of taskCards.values()){const text=taskTimeLabel(entry.task);entry.elapsed.hidden=!text;if(entry.elapsed.textContent!==text)entry.elapsed.textContent=text;}}

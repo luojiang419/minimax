@@ -187,7 +187,7 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
     async def guard_submission(request,call_next):
         path=request.url.path
         guarded=request.method=='POST' and (path in {'/api/generate','/api/generate-upload','/api/image-studio/jobs','/api/clone/interval-batches','/api/upscale'}
-            or path.startswith(('/api/clone/tasks/generate','/api/clone/interval-batches/','/v1/images/generations','/v1/images/edits')))
+            or path.startswith(('/api/clone/tasks/generate','/api/clone/openjutsu/tasks','/api/clone/interval-batches/','/v1/images/generations','/v1/images/edits')))
         if not guarded:return await call_next(request)
         if not control.begin_submission():
             return JSONResponse({'detail':'生成服务正在切换或已停止，请等待完成或在首页启动服务'},status_code=503,headers={'Retry-After':'5'})

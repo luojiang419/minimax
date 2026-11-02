@@ -1,0 +1,101 @@
+from unittest.mock import Mock, patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app import openjutsu_center as center
+
+
+def manager(tmp_path):
+    clone = Mock()
+    clone.root = tmp_path
+    clone.asset.side_effect = lambda key, kind: {'id': key, 'kind': kind, 'duration': 5, 'file': 'asset.mp4'}
+    return center.OpenjutsuManager(clone, Mock())
+
+
+def request():
+    return {'source_id': 'source', 'pictures': [{'id': 'photo'}], 'length': 2.5}
+
+
+def test_submit_validates_assets_and_persists_immutable_snapshot(tmp_path):
+    service = manager(tmp_path)
+    data = request()
+    with patch.object(service.executor, 'submit'):
+        task = service.submit(data)
+    data['pictures'][0]['id'] = 'changed'
+    assert service.get(task['id'])['request']['pictures'][0]['id'] == 'photo'
+    service.clone.asset.assert_any_call('source', 'video')
+    service.clone.asset.assert_any_call('photo', 'image')
+    restarted = center.OpenjutsuManager(service.clone, Mock())
+    assert restarted.get(task['id'])['status'] == 'error'
+    assert '重启' in restarted.get(task['id'])['message']
+
+
+@pytest.mark.parametrize('change', [{'start': 6}, {'start': 4, 'length': 3}, {'length': 1}, {'pictures': []}])
+def test_invalid_source_interval_never_enters_executor(tmp_path, change):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit') as submit, pytest.raises(ValueError):
+        service.submit({**request(), **change})
+    submit.assert_not_called()
+    assert service.tasks == {}
+
+
+def test_cancel_requires_backend_confirmation_and_never_global_interrupt(tmp_path):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit'):
+        task = service.submit(request())
+    service.update(task['id'], status='running', prompt_id='owned-prompt')
+    result = service.cancel(task['id'])
+    assert result['status'] == 'running'
+    assert result['cancel_requested']
+    service.comfy.cancel_prompt.assert_called_once_with('owned-prompt')
+    service.comfy._post_json.assert_not_called()
+
+
+def test_result_selection_only_uses_current_final_node_and_rejects_path_escape(tmp_path):
+    output = tmp_path / 'comfy'
+    output.mkdir()
+    (output / 'final.mp4').write_bytes(b'final')
+    (output / 'intermediate.mp4').write_bytes(b'wrong')
+    folder = tmp_path / 'task'
+    folder.mkdir()
+    graph = {'final': {'class_type': 'MiniMaxH3ChainAssemble', 'inputs': {}}}
+    history = {'outputs': {'intermediate': {'images': [{'filename': 'intermediate.mp4', 'type': 'output'}]},
+                           'final': {'videos': [{'filename': 'final.mp4', 'type': 'output'}]}}}
+    with patch.object(center, 'COMFY_OUTPUT_DIR', output):
+        assert center.OpenjutsuManager.result_file(history, graph, folder).read_bytes() == b'final'
+        history['outputs']['final']['videos'][0]['subfolder'] = '..'
+        with pytest.raises(ValueError, match='路径无效'):
+            center.OpenjutsuManager.result_file(history, graph, folder)
+        with pytest.raises(ValueError, match='没有登记'):
+            center.OpenjutsuManager.result_file({'outputs': {}}, graph, folder)
+
+
+def test_http_routes_store_errors_and_media_states(tmp_path):
+    clone = manager(tmp_path).clone
+    app = FastAPI()
+    service = center.install_routes(app, clone, Mock())
+    with TestClient(app) as client, patch.object(service.executor, 'submit'):
+        assert client.get('/api/clone/openjutsu/config').json()['engine'] == 'openjutsu'
+        assert client.post('/api/clone/openjutsu/tasks', json={}).status_code == 400
+        task = client.post('/api/clone/openjutsu/tasks', json=request()).json()
+        assert client.get('/api/clone/openjutsu/tasks').json()['items'][0]['id'] == task['id']
+        assert client.get('/api/clone/openjutsu/tasks/'+task['id']+'/media').status_code == 404
+        assert client.get('/api/clone/openjutsu/tasks/missing').status_code == 400
+
+
+def test_finished_video_enters_existing_work_library_with_edit_snapshot(tmp_path):
+    service = manager(tmp_path)
+    with patch.object(service.executor, 'submit'):
+        task = service.submit(request())
+    video = tmp_path / 'result.mp4'
+    video.write_bytes(b'video')
+    with patch.object(center, 'WEB_OUTPUT_DIR', tmp_path / 'web'):
+        output = service.publish_work(task['id'], video, {'width': 384, 'height': 256, 'duration': 2.33})
+        assert output.startswith('/outputs/clone-')
+        item = service.clone.jobs._library.add.call_args.args[0]
+        assert item.prompt_plan['clone_request']['pictures'][0]['id'] == 'photo'
+        assert item.mode == 'openjutsu'
+        service.publish_work(task['id'], video, {'width': 384, 'height': 256, 'duration': 2.33})
+        service.clone.jobs._library.add.assert_called_once()

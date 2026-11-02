@@ -1,0 +1,324 @@
+"""新版克隆中心：复用工作台素材、后端和GPU锁，任务独立持久化。"""
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+
+from .clone_task_store import CloneTaskStore
+from .config import COMFY_INPUT_DIR, COMFY_OUTPUT_DIR, OUTPUT_DIR, ROOT_DIR, WEB_OUTPUT_DIR
+from .openjutsu_workflow import DEFAULTS, KINDS, build, inspect, normalize
+
+
+class Canceled(InterruptedError):
+    pass
+
+
+class OpenjutsuManager:
+    def __init__(self, clone, comfy, root=None):
+        self.clone, self.comfy = clone, comfy
+        self.root = Path(root or clone.root / 'openjutsu')
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.store = CloneTaskStore(self.root)
+        self.tasks = self.store.load()
+        self.lock = threading.RLock()
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='openjutsu')
+        self.futures = {}
+        for task in self.tasks.values():
+            if task['status'] not in ('done', 'error', 'canceled'):
+                self.update(task['id'], status='error', message='服务重启，任务执行已停止，可重新提交')
+
+    def get(self, key):
+        with self.lock:
+            if key not in self.tasks:
+                raise ValueError('克隆任务不存在')
+            return copy.deepcopy(self.tasks[key])
+
+    def update(self, key, **changes):
+        with self.lock:
+            task = {**self.tasks[key], **changes, 'updated_at': time.time()}
+            self.store.save(task)
+            self.tasks[key] = task
+
+    def check(self, key):
+        if self.get(key).get('cancel_requested'):
+            raise Canceled('任务已取消')
+
+    def validate(self, data):
+        data = normalize(data)
+        source = self.clone.asset(data.get('source_id'), 'video')
+        if data['start'] >= source['duration']:
+            raise ValueError('开始时间超出源视频')
+        length = data['length'] or source['duration'] - data['start']
+        if length < 2 or data['start'] + length > source['duration'] + .04:
+            raise ValueError('所选视频区间须至少2秒且位于源视频内')
+        data['length'] = min(length, source['duration'] - data['start'])
+        for picture in data['pictures']:
+            self.clone.asset(picture.get('id'), 'image')
+        return data
+
+    def submit(self, data):
+        data = copy.deepcopy(self.validate(data))
+        key = uuid.uuid4().hex
+        task = {'id': key, 'kind': data['mode'], 'engine': 'openjutsu', 'request': data, 'status': 'queued',
+                'created_at': time.time(), 'progress': 0, 'message': '等待生成', 'cancel_requested': False}
+        with self.lock:
+            self.store.save(task)
+            self.tasks[key] = task
+            self.futures[key] = self.executor.submit(self.run, key)
+        return self.get(key)
+
+    def cancel(self, key):
+        task = self.get(key)
+        if task['status'] in ('done', 'error', 'canceled'):
+            return task
+        self.update(key, cancel_requested=True, message='正在确认停止')
+        if task['status'] == 'queued' and self.futures.get(key) and self.futures[key].cancel():
+            self.update(key, status='canceled', message='排队任务已取消', completed_at=time.time())
+            return self.get(key)
+        if task.get('prompt_id'):
+            # 后端定向取消；只有执行循环确认退出后才写canceled终态。
+            try:
+                self.comfy.cancel_prompt(task['prompt_id'])
+            except Exception as exc:
+                self.update(key, message='停止尚未确认，将继续重试：' + str(exc))
+        return self.get(key)
+
+    def prepare_files(self, key, data):
+        destination = COMFY_INPUT_DIR / 'openjutsu' / key
+        destination.mkdir(parents=True, exist_ok=True)
+        source = self.clone.asset(data['source_id'], 'video')
+        video = destination / ('source' + Path(source['file']).suffix)
+        shutil.copy2(self.clone.folder(source['id']) / source['file'], video)
+        pictures = []
+        for index, picture in enumerate(data['pictures']):
+            asset = self.clone.asset(picture['id'], 'image')
+            target = destination / f'picture-{index + 1}.png'
+            shutil.copy2(self.clone.folder(asset['id']) / asset['file'], target)
+            pictures.append(target.relative_to(COMFY_INPUT_DIR).as_posix())
+        return video.relative_to(COMFY_INPUT_DIR).as_posix(), pictures
+
+    def run(self, key):
+        from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
+        observer = None
+        reserve_video(OUTPUT_DIR, key)
+        try:
+            self.check(key)
+            with video_gpu_slot(OUTPUT_DIR, lambda: self.update(key, message='等待其他生成任务释放GPU'), check=lambda: self.check(key)):
+                self.check(key)
+                self.update(key, status='running', started_at=time.time(), message='检查克隆模型和节点')
+                data = self.get(key)['request']
+                self.comfy.ensure_running()
+                release_image_models(OUTPUT_DIR, self.comfy)
+                video, pictures = self.prepare_files(key, data)
+                graph = build(data, video, pictures, key)
+                self.comfy.prepare_h3_models(graph, lambda p, m: self.update(key, message=m),
+                                             lambda: self.get(key).get('cancel_requested', False))
+                self.prepare_models(graph, lambda p, m: self.update(key, message=m), lambda: self.check(key))
+                # 下载模型后重取枚举；避免后端首次扫描时尚无新模型。
+                report = inspect(graph, self.comfy._get_json('/object_info', timeout=120))
+                if not report['ok']:
+                    raise ValueError('克隆依赖未齐全：' + json.dumps(report, ensure_ascii=False))
+                folder = self.root / key
+                folder.mkdir(exist_ok=True)
+                (folder / 'workflow.json').write_text(json.dumps(graph, ensure_ascii=False, indent=2), encoding='utf-8')
+                self.check(key)
+                self.comfy._ensure_generation_budget()
+                client_id = uuid.uuid4().hex
+                try:
+                    from .comfy_progress import ProgressObserver
+                    observer = ProgressObserver(self.comfy.base_url.replace('http', 'ws', 1) + '/ws?clientId=' + client_id,
+                                                lambda p, m: self.update(key, progress=p, message=m))
+                except (OSError, TimeoutError):
+                    pass
+                response = self.comfy._post_json('/prompt', json.dumps({'prompt': graph, 'client_id': client_id}).encode())
+                prompt_id = response.get('prompt_id')
+                if not prompt_id or response.get('node_errors'):
+                    raise RuntimeError('后端拒绝克隆工作流：' + json.dumps(response, ensure_ascii=False))
+                self.update(key, prompt_id=prompt_id, message='SAM跟踪与H3克隆生成中')
+                if observer:
+                    observer.prompt_id = prompt_id
+                deadline, missing_since = time.monotonic() + 6 * 3600, None
+                while time.monotonic() < deadline:
+                    task = self.get(key)
+                    try:
+                        history = self.comfy._get_json('/history/' + prompt_id, timeout=30).get(prompt_id)
+                        queue = self.comfy._get_json('/queue')
+                    except OSError as exc:
+                        if self.comfy.probe().get('state') == 'offline':
+                            raise RuntimeError('生成后端已退出，请启动服务后重新提交') from exc
+                        self.update(key, message='正在恢复与生成后端的连接')
+                        time.sleep(2)
+                        continue
+                    present = any(item[1] == prompt_id for name in ('queue_running', 'queue_pending') for item in queue.get(name, []))
+                    if task['cancel_requested']:
+                        if present:
+                            self.comfy.cancel_prompt(prompt_id)
+                        else:
+                            raise Canceled('后端已停止，任务已取消')
+                    elif history:
+                        (folder / 'history.json').write_text(json.dumps(history, ensure_ascii=False), encoding='utf-8')
+                        status = history.get('status', {})
+                        if status.get('status_str') != 'success' or not status.get('completed'):
+                            errors = [message[1] for message in status.get('messages', []) if message[0] == 'execution_error']
+                            detail = errors[-1] if errors else {}
+                            raise RuntimeError('克隆执行失败：' + str(detail.get('exception_message', status.get('status_str', '未知错误'))))
+                        output = self.result_file(history, graph, folder)
+                        from .clone_center import probe
+                        media = probe(output)
+                        published = self.publish_work(key, output, media)
+                        self.update(key, status='done', progress=100, message='生成完成', completed_at=time.time(),
+                                    result={'video': f'/api/clone/openjutsu/tasks/{key}/media', 'output': published, **media})
+                        mark_video_models(OUTPUT_DIR)
+                        return
+                    if not present and not history:
+                        missing_since = missing_since or time.monotonic()
+                        if time.monotonic() - missing_since > 60:
+                            raise RuntimeError('后端队列与历史中均无该任务，请重新提交')
+                    else:
+                        missing_since = None
+                    time.sleep(1)
+                self.update(key, message='任务超时，正在确认后端停止')
+                # 确认精确prompt已退队后才释放GPU锁，避免后续辅助模型与它并发。
+                while True:
+                    try:
+                        self.comfy.cancel_prompt(prompt_id)
+                        queue = self.comfy._get_json('/queue')
+                        if not any(item[1] == prompt_id for name in ('queue_running', 'queue_pending') for item in queue.get(name, [])):
+                            break
+                    except OSError:
+                        if self.comfy.probe().get('state') == 'offline':
+                            break
+                    time.sleep(2)
+                raise TimeoutError('克隆任务执行超时，后端已停止')
+        except InterruptedError as exc:
+            self.update(key, status='canceled', message=str(exc), completed_at=time.time())
+        except Exception as exc:
+            self.update(key, status='error', message=str(exc), completed_at=time.time())
+        finally:
+            if observer:
+                observer.close()
+            finish_video(OUTPUT_DIR, key)
+            self.futures.pop(key, None)
+
+    def publish_work(self, key, output, media):
+        task = self.get(key)
+        if task['kind'] == 'mask':
+            return None
+        previous = task.get('result', {}).get('output')
+        if previous:
+            return previous
+        from .library import WorkItem
+        data = task['request']
+        target = WEB_OUTPUT_DIR / f'clone-{key}.mp4'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(output, target)
+        url = '/outputs/' + target.name
+        self.clone.jobs._library.add(WorkItem(
+            id=key, output=url, filename=target.name, prompt=data.get('change_to') or '角色与动作克隆',
+            resolution=f"{media['width']}x{media['height']}", duration=media['duration'], steps=data['steps'], seed=data['seed'],
+            mode='openjutsu', first_frame=None, last_frame=None,
+            reference_images=[f"/api/clone/assets/{p['id']}/media" for p in data['pictures']],
+            reference_videos=[f"/api/clone/assets/{data['source_id']}/media"], reference_audios=[],
+            created_at=task['created_at'], completed_at=time.time(), elapsed_seconds=time.time()-task.get('started_at', task['created_at']),
+            prompt_plan={'engine': 'openjutsu', 'clone_task_id': key, 'clone_request': data}))
+        self.update(key, result={**task.get('result', {}), 'output': url})
+        return url
+
+    @staticmethod
+    def prepare_models(graph, emit, check):
+        from .clone_depth_runtime import download_verified
+        manifest = json.loads((ROOT_DIR / 'scripts/openjutsu-models.json').read_text(encoding='utf-8'))
+        required = []
+        for node in graph.values():
+            from .openjutsu_workflow import MODEL_INPUTS
+            spec = MODEL_INPUTS.get(node['class_type'])
+            if spec:
+                name, folder = spec
+                relative = folder + '/' + str(node['inputs'].get(name, ''))
+                if relative in manifest['models']:
+                    required.append(relative)
+            if node['class_type'] == 'H3FaceTrackCrop':
+                required.extend(name for name in manifest['models'] if name.startswith(('ultralytics/', 'insightface/models/')))
+        for relative in set(required):
+            check()
+            def canceled():
+                check()
+                return False
+            download_verified(manifest['models'][relative]['urls'], ROOT_DIR / 'vendor/ComfyUI/models' / relative,
+                              manifest['models'][relative], emit, canceled)
+
+    @staticmethod
+    def result_file(history, graph, folder):
+        # 只认本prompt最终输出节点，禁止按全局最新文件或中间片段推断结果。
+        finals = [key for key, n in graph.items() if n['class_type'] == 'MiniMaxH3ChainAssemble'
+                  or n['class_type'] == 'VHS_VideoCombine' and n['inputs'].get('save_output')]
+        for key in finals:
+            record = history.get('outputs', {}).get(key, {})
+            for items in record.values():
+                if not isinstance(items, list):
+                    continue
+                for item in items:
+                    if not isinstance(item, dict) or item.get('type') != 'output':
+                        continue
+                    name = item.get('filename', '')
+                    if Path(name).suffix.lower() not in ('.mp4', '.webm', '.mov'):
+                        continue
+                    source = (COMFY_OUTPUT_DIR / item.get('subfolder', '') / name).resolve()
+                    if not source.is_relative_to(COMFY_OUTPUT_DIR.resolve()) or not source.is_file():
+                        raise ValueError('后端成片路径无效或文件缺失')
+                    target = folder / 'result.mp4'
+                    shutil.copy2(source, target)
+                    return target
+        raise ValueError('任务已执行，但最终节点没有登记视频输出')
+
+
+def install_routes(app, clone, comfy):
+    manager = OpenjutsuManager(clone, comfy)
+    router = APIRouter(prefix='/api/clone/openjutsu')
+
+    def action(fn):
+        try:
+            return fn()
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @router.get('/config')
+    def config():
+        return {'engine': 'openjutsu', 'modes': list(KINDS), 'defaults': DEFAULTS, 'comfy_min_version': '0.43.0'}
+
+    @router.get('/tasks')
+    def tasks():
+        with manager.lock:
+            items = sorted(manager.tasks.values(), key=lambda t: t['created_at'], reverse=True)
+            return JSONResponse({'items': copy.deepcopy(items)}, headers={'Cache-Control': 'no-store'})
+
+    @router.post('/tasks')
+    def submit(data: dict):
+        return action(lambda: manager.submit(data))
+
+    @router.get('/tasks/{key}')
+    def task(key: str):
+        return action(lambda: manager.get(key))
+
+    @router.delete('/tasks/{key}')
+    def cancel(key: str):
+        return action(lambda: manager.cancel(key))
+
+    @router.get('/tasks/{key}/media')
+    def media(key: str):
+        task = action(lambda: manager.get(key))
+        if task['status'] != 'done':
+            raise HTTPException(404, '成片尚未生成')
+        return FileResponse(manager.root / key / 'result.mp4', media_type='video/mp4', filename=f'clone-{key}.mp4')
+
+    app.include_router(router)
+    return manager

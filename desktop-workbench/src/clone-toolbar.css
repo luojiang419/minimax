@@ -1,0 +1,13 @@
+#minimax-plan .clone-header-toolbar{display:flex;align-items:center;gap:4px;min-width:max-content;white-space:nowrap}
+#minimax-plan .clone-header-toolbar button{height:32px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--mm-muted);font:11px "Microsoft YaHei UI","Segoe UI",sans-serif;white-space:nowrap}
+#minimax-plan .clone-header-toolbar button:hover{color:var(--mm-text);background:var(--mm-raised)}
+#minimax-plan .clone-header-toolbar button.active{color:var(--mm-green);background:var(--mm-raised);border-color:var(--mm-line)}
+#minimax-plan .clone-header-toolbar button:focus-visible{outline:2px solid var(--mm-green);outline-offset:1px}
+#minimax-plan .clone-header-toolbar .clone-legacy-entry{border-color:var(--mm-line);margin-left:8px;color:var(--mm-text)}
+#minimax-plan .app.clone-header-active .titlebar{flex-wrap:nowrap;gap:14px;min-height:54px}
+#minimax-plan .app.clone-header-active .brand{flex:none;white-space:nowrap}
+#minimax-plan .app.clone-header-active .title-actions{flex:1;min-width:0;justify-content:flex-end}
+#minimax-plan .app.clone-header-active .editor-mode-slot{flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;justify-content:flex-end}
+#minimax-plan .app.clone-header-active .platform-run-switch,#minimax-plan .app.clone-header-active .theme-switch{flex:none}
+@media(max-width:1100px){#minimax-plan .clone-header-toolbar button{padding:0 7px;font-size:10px}#minimax-plan .app.clone-header-active .editor-mode-slot{justify-content:flex-start}}
+@media(max-width:760px){#minimax-plan .app.clone-header-active .brand>span:not(.brand-mark),#minimax-plan .app.clone-header-active .brand .title-update-check{display:none}#minimax-plan .app.clone-header-active .brand .brand-mark{display:grid}#minimax-plan .app.clone-header-active .titlebar{gap:7px;padding-inline:8px}#minimax-plan .app.clone-header-active .title-actions{gap:6px}}

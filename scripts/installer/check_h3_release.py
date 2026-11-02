@@ -45,6 +45,9 @@ VOSR_SOURCE_FILES = (
     'third_party/vosr2/models/swiglu_ffn.py', 'third_party/vosr2/LICENSE', 'third_party/vosr2/UPSTREAM.md',
 )
 BOOTSTRAP_FILES = (
+    'app/openjutsu_center.py', 'app/openjutsu_workflow.py',
+    'scripts/openjutsu-models.json', 'scripts/openjutsu-runtime.json',
+    'third_party/openjutsu/LICENSE', 'third_party/openjutsu/workflows/simple.api.json',
     "app/h3_vsa.py", "scripts/h3-vsa-models.json",
     "app/h3_dependencies.py", "app/clone_depth_runtime.py", "app/process_lock.py",
     "app/server.py", "app/comfy_client.py", "scripts/h3-dependencies.json",
@@ -93,6 +96,15 @@ def validate_manifest(manifest: dict) -> None:
         raise ValueError("H3 依赖清单格式或版本非法")
     if not manifest.get("comfy_version") or not manifest.get("packages"):
         raise ValueError("依赖清单必须包含完整后端兼容要求")
+    if 'openjutsu' in manifest.get('features', []):
+        if (manifest.get('comfy_version') != '0.43.0'
+                or manifest['packages'].get('torch') != '2.11.0+cu130'
+                or '--disable-comfy-compiler' not in manifest.get('launch_args', [])):
+            raise ValueError('新克隆完整快照缺少已验证核心、CUDA13或VSA流式兼容启动参数')
+        needed = {'custom_nodes/comfyui-h3-oneclick-swap/__init__.py',
+                  'custom_nodes/ComfyUI-MiniMaxH3-Context-Loop/__init__.py'}
+        if not needed <= manifest.get('nodes', {}).get('files', {}).keys():
+            raise ValueError('新克隆完整快照缺少SAM跟踪和H3上下文循环节点')
     for key, required, prefix in (("nodes", NODE_REQUIRED, "custom_nodes/"),
                                    ("backend", BACKEND_REQUIRED, "")):
         spec = manifest.get(key, {})
@@ -114,8 +126,10 @@ def validate_manifest(manifest: dict) -> None:
             vsa_required = ({"custom_nodes/minimax_fasth3_vsa/__init__.py", "custom_nodes/minimax_fasth3_vsa/vsa.py", "custom_nodes/minimax_fasth3_vsa/LICENSE"}
                             if key == "nodes" else {"comfy/comfy/ldm/minimax/model.py", "comfy/comfy/model_detection.py"})
             missing |= vsa_required - files.keys()
-            if manifest["packages"].get("comfy-kitchen") != "0.2.39":
-                raise ValueError("VSA 缺少已验证的 Kitchen 0.2.39 完整兼容快照")
+            kitchen = manifest["packages"].get("comfy-kitchen")
+            verified = {('0.33.4', '0.2.39'), ('0.43.0', '0.2.40')}
+            if (manifest.get('comfy_version'), kitchen) not in verified:
+                raise ValueError("VSA 缺少与ComfyUI匹配的已验证 Kitchen 完整兼容快照")
         if missing:
             raise ValueError(f"{key} 不是完整快照，缺少：{', '.join(sorted(missing))}；禁止依赖中间版本")
         for name, digest in files.items():

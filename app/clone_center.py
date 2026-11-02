@@ -1892,4 +1892,6 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
         return FileResponse(clip, media_type="video/mp4")
 
     app.include_router(router)
+    from .openjutsu_center import install_routes as install_openjutsu_routes
+    manager.openjutsu = install_openjutsu_routes(app, manager, jobs._comfy)
     return manager

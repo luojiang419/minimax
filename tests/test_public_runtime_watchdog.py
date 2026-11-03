@@ -33,6 +33,20 @@ def test_active_clone_blocks_recovery(watchdog,monkeypatch):
     assert not watchdog.idle()
 
 
+@pytest.mark.parametrize('status',['queued','running','pending','preparing'])
+def test_native_clone_blocks_recovery(watchdog,monkeypatch,status):
+    monkeypatch.setattr(watchdog,'get',lambda path,port:
+        {'items':[{'status':status}]} if path=='/api/clone/openjutsu/tasks' else {})
+    assert not watchdog.idle()
+
+
+def test_reserved_video_blocks_recovery_before_comfy_submission(watchdog,monkeypatch):
+    from app import gpu_scheduler
+    monkeypatch.setattr(watchdog,'get',lambda *args:{})
+    monkeypatch.setattr(gpu_scheduler,'videos_pending',lambda directory:True)
+    assert not watchdog.idle()
+
+
 def test_unresponsive_live_api_blocks_recovery(watchdog,monkeypatch):
     def get(path,port):
         if port==7890:raise OSError('timeout')

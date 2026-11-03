@@ -80,6 +80,17 @@ def test_face_selector_uses_pinned_runtime_enum():
     assert {n['inputs']['select'] for n in graph.values() if n['class_type'] == 'H3FaceTrackCrop'} == {'largest_face'}
 
 
+def test_linux_face_detectors_use_native_registry_separators(monkeypatch):
+    from types import SimpleNamespace
+    from app import openjutsu_workflow
+    monkeypatch.setattr(openjutsu_workflow,'os',SimpleNamespace(name='posix'))
+    graph=build(settings('face',1),'video.mp4',['ref.png'],'job')
+    for node in graph.values():
+        if node['class_type']=='H3FaceTrackCrop':
+            assert node['inputs']['detector']=='bbox/face_yolov8m.pt'
+            assert node['inputs']['fallback_detector'] in {'none','segm/person_yolov8m-seg.pt'}
+
+
 def test_new_runtime_manifest_is_cumulative_and_same_for_images_and_video():
     root = Path(__file__).resolve().parents[1]
     h3 = json.loads((root / 'scripts/h3-dependencies.json').read_text())

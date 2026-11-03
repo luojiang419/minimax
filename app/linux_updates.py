@@ -254,7 +254,7 @@ class UpdateEngine:
             environment=read_json(self.root/'deployment/node-env.json',{})
             comfy=Path(environment.get('MINIMAX_COMFY_DIR',os.environ.get('MINIMAX_COMFY_DIR','/root/minimax-comfy')))
             site=Path(sysconfig.get_paths()['purelib'])
-            _,missing=dependency_plan(stage,comfy)
+            _,missing=dependency_plan(stage,comfy,python_root=self.root)
             if missing:prefetch_linux_dependencies(stage,comfy,self.root)
             services=['minimax-comfy','minimax-api'] if missing else ['minimax-api']
             transaction={'version':manifest['version'],'backup':str(backup),'services':services,'files':{},'dependencies':[],'phase':'prepared',

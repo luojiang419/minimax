@@ -3,6 +3,13 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 env=json.loads((r/'deployment/node-env.json').read_text())
 os.environ.update(env)
+sys.path.insert(0,str(r))
+from app.linux_dependencies import dependency_environment
+if (r/'scripts/h3-linux-dependencies.json').is_file():
+ os.environ.update(dependency_environment(r,dict(os.environ)))
+ # 当前进程与exec后的API/Comfy使用相同的、版本化的Linux Python覆盖层。
+ for entry in reversed(os.environ.get('PYTHONPATH','').split(os.pathsep)):
+  if entry and entry not in sys.path:sys.path.insert(0,entry)
 os.environ['MINIMAX_PROJECT_ROOT']=str(r)
 from gpu_runtime import ensure_runtime,gpu_info,comfy_args
 role='api' if sys.argv[1]=='api' else 'comfy'
@@ -30,4 +37,6 @@ else:
  _install_h3_diagnostics()
  c=Path(env['MINIMAX_COMFY_DIR']);os.chdir(c)
  allocator_args=['--disable-cuda-malloc'] if env.get('MINIMAX_CUDA_ALLOCATOR')=='native' else []
+ manifest=json.loads((r/'scripts/h3-linux-dependencies.json').read_text())
+ allocator_args += manifest.get('launch_args',[])
  os.execv(selected_python,[selected_python,str(c/'main.py'),'--listen','127.0.0.1','--port','8188',*comfy_args(gpu_info(runtime_env)),*allocator_args,'--disable-auto-launch','--output-directory',str(c/'output')])

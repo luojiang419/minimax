@@ -13,6 +13,25 @@ from pathlib import Path
 from .process_lock import InterProcessLock
 
 
+def python_overlay(root: Path, manifest: dict) -> Path | None:
+    value = manifest.get('python_overlay')
+    if not value:
+        return None
+    relative = Path(value)
+    target = (root / relative).resolve()
+    if relative.is_absolute() or '\\' in value or ':' in value or '..' in relative.parts or not target.is_relative_to((root/'outputs/runtime').resolve()) or target.name != 'site-packages':
+        raise ValueError('Linux Python覆盖层路径非法')
+    return target
+
+
+def dependency_environment(root: Path, env: dict) -> dict:
+    manifest = json.loads((root/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8'))
+    overlay = python_overlay(root, manifest)
+    if overlay is None:
+        return dict(env)
+    return {**env, 'PYTHONPATH': os.pathsep.join(dict.fromkeys([str(overlay), *filter(None, env.get('PYTHONPATH', '').split(os.pathsep))]))}
+
+
 def digest(path: Path) -> str:
     with path.open('rb') as stream:
         return hashlib.file_digest(stream,'sha256').hexdigest()
@@ -46,12 +65,13 @@ def runtime_overlay_matches(root: Path, name: str, path: Path, expected: str) ->
                for original in originals)
 
 
-def dependency_plan(root: Path, comfy: Path, site: Path | None = None) -> tuple[dict, dict]:
+def dependency_plan(root: Path, comfy: Path, site: Path | None = None, *, python_root: Path | None = None) -> tuple[dict, dict]:
     manifest=json.loads((root/'scripts/h3-linux-dependencies.json').read_text(encoding='utf-8'))
     if manifest.get('schema')!=1 or manifest.get('platform')!='linux_x86_64':
         raise ValueError('Linux依赖清单平台或格式不匹配')
     site=site or Path(sysconfig.get_paths()['purelib'])
     sites=list(dict.fromkeys([site,*[Path(path) for path in sys.path if path.endswith('site-packages')]]))
+    overlay = python_overlay(python_root or root, manifest)
     targets={}
     bundles=['nodes','backend']
     if manifest.get('portable_nodes'):bundles.append('portable_nodes')
@@ -67,10 +87,10 @@ def dependency_plan(root: Path, comfy: Path, site: Path | None = None) -> tuple[
                 path=comfy/Path(*relative.parts[1:])
             elif bundle=='backend' and name.startswith('python/'):
                 suffix=Path(*relative.parts[1:])
-                path=next((directory/suffix for directory in sites if (directory/suffix).is_file()),site/suffix)
+                path=overlay/suffix if overlay else next((directory/suffix for directory in sites if (directory/suffix).is_file()),site/suffix)
             else:raise ValueError('依赖快照包含未知目录')
             if not path.is_file() or (digest(path)!=expected and not runtime_overlay_matches(root,name,path,expected)):
-                allowed=sites if name.startswith('python/') else [comfy]
+                allowed=([overlay] if overlay else sites) if name.startswith('python/') else [comfy]
                 if not any(path.parent.resolve().is_relative_to(folder.resolve()) for folder in allowed):
                     raise ValueError('依赖目标不能通过目录符号链接写入管理目录之外')
                 missing.append((name,path))
@@ -108,7 +128,7 @@ def prepare_linux_dependencies(root: Path, comfy: Path, emit=lambda *_:None,
 
 def prefetch_linux_dependencies(root: Path,comfy: Path,cache_root: Path):
     from .clone_depth_runtime import download_verified, safe_extract
-    manifest,targets=dependency_plan(root,comfy)
+    manifest,targets=dependency_plan(root,comfy,python_root=cache_root)
     cache=cache_root/'outputs/runtime/linux-dependencies'/manifest['version'];cache.mkdir(parents=True,exist_ok=True)
     for bundle in targets:
         spec=manifest[bundle]

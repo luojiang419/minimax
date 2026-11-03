@@ -51,6 +51,14 @@ def validate_dependencies(manifest):
         spec=manifest[bundle]
         if not required.issubset(spec['files']):raise ValueError('Linux依赖必须是完整兼容快照：'+bundle)
         if not spec.get('urls') or not spec.get('sha256') or not spec.get('size'):raise ValueError('依赖下载信息不完整')
+    if 'openjutsu' in manifest.get('features',[]):
+        from app.linux_dependencies import python_overlay
+        if manifest['comfy_version']!='0.43.0' or python_overlay(Path('/node'),manifest) is None:
+            raise ValueError('新克隆Linux快照缺少匹配核心或独立Python覆盖层')
+        required={'comfy/comfy/ldm/models/autoencoder.py','comfy/comfy/ldm/qwen_image21/cache.py'}
+        if not required.issubset(manifest['backend']['files']):raise ValueError('新克隆完整核心文件缺失')
+        nodes={f'custom_nodes/{name}/__init__.py' for name in ['comfyui-h3-oneclick-swap','ComfyUI-H3-FaceRefine','ComfyUI-MiniMaxH3-Context-Loop','ComfyUI-VideoHelperSuite']}
+        if not nodes.issubset(manifest['nodes']['files']):raise ValueError('新克隆完整节点快照缺失')
     return manifest
 
 

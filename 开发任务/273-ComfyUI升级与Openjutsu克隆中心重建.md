@@ -2,9 +2,9 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：本轮局部编辑工具适配及本机默认EXE更新完成；86项回归、6组真实Comfy图校验和蒙版张量实测通过。用户最新要求先不实际生成，已停止验收生成。
-- 下一步：当前范围已交付；将来用户要求实际生成时再继续GPU成片验证。保持本地服务停止，不自动重提。
-- TODO：本轮无剩余开发项；完整GPU成片按用户要求暂不验证，未宣称通过。未来公开发布仍须先验证新版依赖。
+- 当前状态：用户已授权部署最新克隆中心到autodl-pro-793130d90b2c；正在隔离源中累计整合与Linux适配。服务器队列空闲，原服务正常，61.5GiB必需模型均已SHA匹配公共源。
+- 下一步：完成Linux依赖包构建/魔塔公开验证，标准构建升级包，使用具备Python覆盖层支持的新更新器安装，之后做图片和克隆GPU回归。
+- TODO：Linux兼容、完整依赖清单、模型路径与启动保护、累计构建、云端安装、实际GPU回归与最终记录。
 - 最近验证：85项专项组合通过，追加素材实际长度与蒙版持久化用例1项通过；155项Web manifest全部匹配，桌面/Web/隔离构建源5个资源哈希一致。
 - branch/commit：feat/openjutsu-clone-center；功能提交6d9050df（feat(clone): restore local edit brushes and masks），本轮新增改动未push。2026-11-03首次Git操作已推送此前13个提交至同名分支（020b31ae），记录当天同步日期。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
@@ -154,3 +154,15 @@
 - 当前1247类注册节点中缺42类新版所需节点，包含oneclick-swap、FaceRefine、Context-Loop、画笔/放置框、VideoHelperSuite、ImageDetailContrast及Orion4D映射。部分插件只存在另一套ComfyUI目录，不能据目录存在宣称当前后端已加载。SAM3.1和DMAD模型虽已在公共盘，当前后端模型枚举均不可见，需补到实际模型搜索路径。
 - 运行环境已有Torch2.12.1+cu130/CUDA13、Sage2.2.0、48GB4090，不能直接套用Windows依赖ZIP或因版本较新就自动降级。Python完整快照仍有差异，缺少albumentationsx/numkong/rtree等元数据；后续升级需构建Linux兼容依赖快照、补节点及模型引用，再做真实图验证。
 - 全程未安装、下载、挂载/改写模型、升级、重启或提交生成。API/Comfy继续运行，队列0/0；系统盘剩余9.7G。核验191秒，凭据`outputs/openjutsu-validation/cloud-public-model-audit-20261103.json`和`cloud-runtime-details-20261103.json`。本次检查已完成，云端升级不在本轮操作范围。
+
+## 用户授权部署最新克隆中心到Linux节点（进行中）
+
+- 目标仍为autodl-pro-793130d90b2c，使用用户新指定DOC连接字段。SSH封装`.tmp/clone273/linux_ops.py`通过`.tmp/clone273/cloud-audit-connection.json`解析凭据路径，命令先校验hostname，不输出密钥。
+- 为保护主工作区安装差异，隔离源`.tmp/clone273/linux-source`、分支`deploy/openjutsu-linux-20261103`以公开累计0.4.166分支为基线合并当前克隆分支，累计合并提交0b6d7ee0。冲突保留新版图片后端与版本化Web入口，叠加新克隆；桌面唯一源同步生成Web，不采用旧安装目录拼补丁。
+- 当前正式云服务未停止。部署前状态保存`.tmp/clone273/linux-deploy-before/`，API1295、Comfy2146、网关4137；队列空闲，系统盘初余9.6G。正式模型/作品/配置尚未改动。
+- 独立测试环境`/root/minimax-node/outputs/runtime/openjutsu-deploy-20261103/`，`comfy`为0.43.0完整核心及节点；`site-packages`仅补Linux版本的aimdo0.6/kitchen0.2.40/numkong/rtree/albumentationsx/albucore/stringzilla，复用已有Torch2.12.1+cu130，不安装或替换CUDA/Torch。
+- 便携源码从本机已验证源码生成，不携带权重/模型/Python运行时/Windows二进制。最初按旧Windows凭据选文件漏掉12个继承源码（包括ldm/models/autoencoder.py），已从当前完整源码补齐，最终Linux包按完整目录重新构建。节点配置中的Windows Impact缓存路径仅删除独立测试源中的可再生impact-pack.ini，不动正式用户配置。
+- 七组真实Comfy `execution.validate_prompt`校验全部通过，注册1790类节点。修复人脸检测器在Linux上的`bbox\\...`/`segm\\...`分隔符；不能只按模型存在判断能执行。日志`validate-stage-final.log`、报告`graph-validation.json`在独立测试环境。
+- 隔离源已修改：新克隆模型目标使用实际COMFY_DIR；托管节点借用原SHA补齐器并强制公共盘来源，缺失不能落盘下载副本；full-models清单24项涵盖12项克隆公共资源。新增版本化Linux Python覆盖层及启动器PYTHONPATH，旧venv不覆盖；更新器预检按最终安装根目录计算覆盖层，避免备份/回滚路径错误。
+- Linux依赖快照构建器已扩展完整新节点、必要Python包和0.43核心；版本`20261103-openjutsu-linux-1`，正在通过标准`build_h3_dependencies.py --linux`在远端构建。初轮发现缺少minimax_external_models，已从本次累计源comfy_extensions加入测试源后重建，不删减完整性检查。
+- 本地专项初轮80通过/1失败（新增测试误将所有FaceTrackCrop fallback均认为segm，实际部分为none），修正测试后该用例通过；实现路径修复已经真实Linux图校验。正式包还需最终完整回归、公开依赖校验、安装与实际GPU生成，当前不宣称已上线。

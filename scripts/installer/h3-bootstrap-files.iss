@@ -4,6 +4,12 @@ Source: "{#ProjectRoot}\app\workflow_wildcards.py"; DestDir: "{app}\app"; Flags:
 Source: "{#ProjectRoot}\app\workflow_prompt_resources.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\moody_video.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\workflow_resources\manifest.json"; DestDir: "{app}\app\workflow_resources"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\openjutsu_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\openjutsu_region.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\openjutsu_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\openjutsu-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\openjutsu-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\openjutsu\*"; DestDir: "{app}\third_party\openjutsu"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\app\prompt_intent.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\prompt_rules\user-intent.json"; DestDir: "{app}\app\prompt_rules"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\shot-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall

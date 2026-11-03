@@ -1,3 +1,4 @@
+import {mountCloneHeader} from './clone-toolbar.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
 import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
@@ -354,6 +355,7 @@ function syncEditorModeToolbar(){
   let visible=false;
   for(const toolbar of slot.children){toolbar.hidden=toolbar.dataset.ieScope!==scope;visible ||= !toolbar.hidden;}
   slot.hidden=!visible;
+  qs('.app')?.classList.toggle('clone-header-active',runtime.page==='clone'&&Boolean(slot.querySelector('.clone-header-toolbar')));
 }
 function mountCloneEditorModeToolbar(){
   const toolbar=qs('.clone-center-frame')?.contentDocument?.querySelector('.ie-page-toolbar[data-ie-scope="clone"]');
@@ -411,6 +413,7 @@ function setTheme(name) {
   localStorage.setItem("minimax-theme", name);
   qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:name}, '*');
   sendImageStudioTheme();
+  sendCloneState();
 }
 
 function sendImageStudioTheme() {
@@ -469,21 +472,45 @@ window.addEventListener('message', async event => {
 async function connectCloneFrame() {
   if (runtime.cloneConnecting) return;
   runtime.cloneConnecting = true;
-  await ensureLocalEndpoint().catch(() => {});
-  await settingsStartup;
-  await ensureLocalEndpoint().catch(() => {});
   const frame=qs('.clone-center-frame');
   const hint=qs('.clone-service-hint');
   const retry=qs('.clone-service-retry');
-  frame.hidden=false; hint.hidden=true; retry.hidden=true;
-  frame.addEventListener('load', sendCloneState, {once:true});
-  const cloneUrl = window.MinimaxBrowser ? new URL('clone-center/index.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href+'?embedded=1' : 'clone-center/index.html';
-  // 使用安装版界面，但在脚本初始化前指定节点，避免首次配置请求落到本机。
-  frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
-  if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
+  frame.hidden=true; hint.hidden=false; retry.hidden=true;
+  hint.querySelector('strong').textContent='正在准备克隆中心';
+  hint.querySelector('p').textContent='正在检查服务连接，请稍候…';
   try {
+    // 恢复上次页面可能在模块初始化期间触发，先等待初始化变量完成赋值。
+    await Promise.resolve();
+    await settingsStartup;
+    await ensureLocalEndpoint(true);
+    if (!window.MinimaxBrowser && !isNode() && !isCloud()) {
+      let service = await invoke('service_status');
+      if (!service?.running) {
+        hint.querySelector('p').textContent='正在启动本地服务，请稍候…';
+        if (!(await ensureServiceRuntime())) throw new Error('本地运行环境尚未就绪');
+        // 等待 Web API 就绪；模型仍在提交生成后按需加载。
+        service = (await invoke('start_aux_service')).status;
+        if (!service?.running) throw new Error('本地服务未能启动');
+      }
+      runtime.serviceStatus=service;
+      syncLocalEndpoint(service,true);
+    }
+    if (isNode()) await probeNode(API);
+    const cloneUrl = window.MinimaxBrowser ? new URL('clone-center/index.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href+'?embedded=1' : !isCloud() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+    // 本地/节点页由当前服务同源提供，避免桌面资源跨域上传；纯云端仍使用安装版页面。
+    frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
+    frame.addEventListener('load', sendCloneState, {once:true});
+    frame.src=frame.dataset.src;
+    frame.hidden=false; hint.hidden=true;
     await nativeCloneReady;
     sendCloneState();
+  } catch (error) {
+    frame.hidden=true;
+    frame.removeAttribute('src');
+    hint.hidden=false; retry.hidden=false;
+    hint.querySelector('strong').textContent='克隆中心暂时无法打开';
+    hint.querySelector('p').textContent=String(error.message || error);
+    throw error;
   } finally {
     runtime.cloneConnecting=false;
   }
@@ -523,8 +550,8 @@ window.addEventListener('message', async event => {
 window.addEventListener('workbench-service-changed', () => refreshOverview());
 const runningUpscales = new Set();
 function sendCloneState() {
-  qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
-    materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,
+  qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',theme:localStorage.getItem('minimax-theme') || 'night',engine:runtime.settings?.generation_engine || 'local',
+    materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,openjutsuEdit:runtime.openjutsuEdit||null,
     nativeMaterials:nativeCloneAvailable && isCloud() ? 'v1' : null,
     assistantRevision:JSON.stringify(enabledPromptProviders().map(provider => [provider.id,provider.name,provider.baseUrl,provider.defaultModel,provider.apiType])),
     referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,endpointMode:isNode()?'node':'local',
@@ -626,6 +653,7 @@ async function submitCloneCloud(request, snapshot, context) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
+  if(event.data?.type==='openjutsu-toolbar-state'){mountCloneHeader(qs('.editor-mode-slot'),qs('.clone-center-frame'),event.data);syncEditorModeToolbar();return;}
   if (event.data?.type === 'clone-material-clip') {
     const {nonce,request} = event.data;
     try {
@@ -2210,6 +2238,14 @@ async function prepareHistoryEditService() {
 
 async function editWork(work) {
   if (!work) return;
+  const clonePlan = work.promptPlan || work.prompt_plan;
+  if (clonePlan?.engine === 'openjutsu' && clonePlan.clone_request) {
+    await prepareHistoryEditService();
+    if (!await generationServiceAvailable()) return;
+    runtime.openjutsuEdit = {nonce:crypto.randomUUID(),request:clonePlan.clone_request};
+    showPage('clone'); sendCloneState();
+    return;
+  }
   if (isImageWork(work)) {
     await prepareHistoryEditService();
     if (!await generationServiceAvailable()) return;

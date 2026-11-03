@@ -5,7 +5,7 @@ const proxyRuntime = fs.existsSync('/root/minimax-node/gateway-runtime/package.j
   ? '/root/minimax-node/gateway-runtime/package.json' : '/root/zealman-app/package.json';
 const requirePanel = createRequire(proxyRuntime);
 const {createProxyMiddleware} = requirePanel('http-proxy-middleware');
-const {readPlatformUrls, publicHost} = require('./platform-origin.cjs');
+const {readPlatformUrls, publicHost, publicProtocol} = require('./platform-origin.cjs');
 const configPath = '/root/minimax-node/config/gateway.json';
 const maintenancePath = '/root/minimax-node/config/public-maintenance.json';
 let platformUrls = readPlatformUrls();
@@ -15,7 +15,9 @@ setInterval(() => { platformUrls = readPlatformUrls(); }, 60000).unref();
 const proxy = createProxyMiddleware({target:'http://127.0.0.1:7890',changeOrigin:false,ws:true,
   proxyTimeout:3600000,timeout:3600000,xfwd:false,
   on:{proxyReq(p,req){p.removeHeader('x-forwarded-for');p.removeHeader('forwarded');
-        const host=publicHost(req.headers.host,platformUrls);if(host)p.setHeader('host',host);},
+        const host=publicHost(req.headers.host,platformUrls);if(host)p.setHeader('host',host);
+        const protocol=publicProtocol(req.headers.host,platformUrls);
+        if(protocol)p.setHeader('x-forwarded-proto',protocol);else p.removeHeader('x-forwarded-proto');},
       error(e,req,res){if(res.writeHead){res.writeHead(502,{'Content-Type':'application/json'});res.end('{"error":"node_unavailable"}');}else res.destroy();}}});
 const normalize = s => (s || '').replace(/^::ffff:/,'');
 function allowed(req){

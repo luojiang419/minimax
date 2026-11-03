@@ -189,7 +189,7 @@ def make_archive(output: Path, name: str, files: dict[str, Path], version: str =
 
 def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jiangjiang419/minimaxh3",
          comfy: Path | None = None, package_site: Path | None = None,
-         additional_sites: list[Path] | None = None, vsa: bool = True) -> None:
+         additional_sites: list[Path] | None = None, vsa: bool = True, profile: Path | None = None) -> None:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("依赖版本或魔塔仓库名称非法")
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12) or platform.machine().lower() not in {"amd64", "x86_64"}:
@@ -198,7 +198,9 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
     plugin = comfy / "custom_nodes/H3-Optimizations"
     if (plugin / ".minimax-commit").read_text(encoding="utf-8-sig").strip() != H3_COMMIT:
         raise RuntimeError("H3 插件版本与固定提交不一致")
-    if f'"{COMFY_VERSION}"' not in (comfy / "comfyui_version.py").read_text(encoding="utf-8"):
+    settings = json.loads(profile.read_text(encoding='utf-8')) if profile else {}
+    comfy_version = settings.get('comfy_version', COMFY_VERSION)
+    if f'"{comfy_version}"' not in (comfy / "comfyui_version.py").read_text(encoding="utf-8"):
         raise RuntimeError("ComfyUI 版本与已验证版本不一致")
     validate_compat_source(comfy)
     nodes = tree(plugin, "custom_nodes/H3-Optimizations")
@@ -214,8 +216,14 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
     for name in ("minimax_unbounded_scheduler", "minimax_canvas_loader", "h3_generation_diagnostics"):
         nodes.update(tree(ROOT / "comfy_extensions" / name, f"custom_nodes/{name}"))
     packages = dict(PACKAGES)
+    packages.update(settings.get('packages', {}))
+    for name in settings.get('nodes', []):
+        source = comfy / 'custom_nodes' / name
+        if not (source / '__init__.py').is_file():
+            raise RuntimeError(f'完整快照缺少节点：{name}')
+        nodes.update(tree(source, f'custom_nodes/{name}'))
     if vsa:
-        packages["comfy-kitchen"] = "0.2.39"
+        packages.setdefault("comfy-kitchen", "0.2.39")
         for name in ("comfy/ldm/minimax/model.py", "comfy/model_detection.py"):
             if "gate_compress" not in (comfy / name).read_text(encoding="utf-8"):
                 raise RuntimeError("VSA 核心缺少完整 gate 加载支持")
@@ -224,7 +232,7 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
     for directory in CORE_DIRS:
         backend.update(tree(comfy / directory, f"comfy/{directory}"))
     for p in comfy.iterdir():
-        if p.is_file() and (p.suffix in {".py", ".toml"} or p.name in {"LICENSE", "README.md", "requirements.txt"}):
+        if p.is_file() and (p.suffix in {".py", ".toml", ".ini"} or p.name in {"LICENSE", "README.md", "requirements.txt"}):
             backend[f"comfy/{p.name}"] = p
     site = (package_site or ROOT / ".venv/Lib/site-packages").resolve()
     sites = [site, *(p.resolve() for p in additional_sites or [])]
@@ -238,13 +246,27 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
             source = Path(dist.locate_file(item)).resolve()
             if source.is_file() and source.is_relative_to(selected_site) and "__pycache__" not in source.parts and source.suffix not in {".pyc", ".pyo"}:
                 backend[f"python/{source.relative_to(selected_site).as_posix()}"] = source
+    for relative, digest in settings.get('compat_files', {}).items():
+        if Path(relative).is_absolute() or ':' in relative or '..' in relative.replace('\\', '/').split('/'):
+            raise ValueError('兼容库路径非法')
+        candidates = [s / relative for s in sites if (s / relative).is_file()]
+        selected = next((p for p in candidates if hashlib.sha256(p.read_bytes()).hexdigest() == digest), None)
+        if selected is None:
+            raise RuntimeError('缺少已验证的兼容库：' + relative)
+        backend['python/' + relative] = selected
     output.mkdir(parents=True, exist_ok=True)
-    spec = {"schema": 1, "version": version, "comfy_version": COMFY_VERSION,
-            "backend_revision": "h3-0.33.4-qwen21-vsa-turing.1" if vsa else "h3-0.33.4-qwen21-turing.1",
-            "features": ["h3", "qwen-image-2.1", "h3-turing-fp32-fallback"] + (["fasth3-vsa"] if vsa else []),
+    spec = {"schema": 1, "version": version, "comfy_version": comfy_version,
+            "backend_revision": settings.get('backend_revision') or ("h3-0.33.4-qwen21-vsa-turing.1" if vsa else "h3-0.33.4-qwen21-turing.1"),
+            "features": ["h3", "qwen-image-2.1", "h3-turing-fp32-fallback"] + (["fasth3-vsa"] if vsa else []) + settings.get('features', []),
             "h3_commit": H3_COMMIT, "python": "3.12", "platform": "win_amd64", "packages": packages,
             "nodes": make_archive(output, "h3-nodes.zip", nodes, version, repo),
             "backend": make_archive(output, "h3-backend-win-py312.zip", backend, version, repo)}
+    if settings.get('comfy_commit'):
+        spec['comfy_commit'] = settings['comfy_commit']
+    if settings.get('launch_args'):
+        spec['launch_args'] = settings['launch_args']
+    if settings.get('compat_files'):
+        spec['compat_files'] = settings['compat_files']
     manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -257,6 +279,7 @@ if __name__ == "__main__":
     parser.add_argument("--comfy-dir", type=Path, help="已验证的完整公共后端源码目录")
     parser.add_argument("--package-site", type=Path, help="用于兼容覆盖包的已验证 site-packages")
     parser.add_argument("--additional-package-site", type=Path, action="append", help="补充依赖来源，按固定版本选择")
+    parser.add_argument('--profile', type=Path, help='已验证的新核心完整节点和Python版本配置')
     parser.add_argument('--background-only', action='store_true', help='构建透明背景独立 Python 完整依赖，不替换 PyTorch')
     parser.add_argument('--vsa', action='store_true', default=True, help='完整 Windows 快照持续包含 FastH3 VSA')
     parser.add_argument('--launcher-only', action='store_true')
@@ -293,4 +316,4 @@ if __name__ == "__main__":
     else:
         main(args.output.resolve(), (args.manifest or ROOT / 'scripts/qwen21-dependencies.json').resolve(), args.version or VERSION, args.repo,
              args.comfy_dir.resolve() if args.comfy_dir else None,
-             args.package_site.resolve() if args.package_site else None, args.additional_package_site, args.vsa)
+             args.package_site.resolve() if args.package_site else None, args.additional_package_site, args.vsa, args.profile)

@@ -155,7 +155,11 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
         if (getattr(app.state,'batch_tasks',None) and app.state.batch_tasks.busy()
                 and getattr(app.state,'managed_service',None) and app.state.managed_service.state.get('action')!='start'):return True
         with clone_manager.lock:
-            if any(t['status'] in ACTIVE for t in clone_manager.tasks.values()):return True
+            if any(t['status'] in ACTIVE or t.get('upscale_status')=='running' for t in clone_manager.tasks.values()):return True
+        openjutsu=getattr(clone_manager,'openjutsu',None)
+        if openjutsu is not None:
+            with openjutsu.lock:
+                if any(t['status'] in ACTIVE or t.get('upscale_status')=='running' for t in openjutsu.tasks.values()):return True
         if image_studio and any(j['status'] in ACTIVE for j in image_studio.list('jobs')):return True
         # 原生ComfyUI任务不一定登记在工作台队列中。
         try:
@@ -187,7 +191,7 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
     async def guard_submission(request,call_next):
         path=request.url.path
         guarded=request.method=='POST' and (path in {'/api/generate','/api/generate-upload','/api/image-studio/jobs','/api/clone/interval-batches','/api/upscale'}
-            or path.startswith(('/api/clone/tasks/generate','/api/clone/interval-batches/','/v1/images/generations','/v1/images/edits')))
+            or path.startswith(('/api/clone/tasks/generate','/api/clone/openjutsu/tasks','/api/clone/interval-batches/','/v1/images/generations','/v1/images/edits')))
         if not guarded:return await call_next(request)
         if not control.begin_submission():
             return JSONResponse({'detail':'生成服务正在切换或已停止，请等待完成或在首页启动服务'},status_code=503,headers={'Retry-After':'5'})

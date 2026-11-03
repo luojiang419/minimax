@@ -73,8 +73,8 @@ def image_gpu_slot(directory: Path, waiting=lambda: None, timeout=6 * 3600, chec
         ticket.unlink(missing_ok=True)
 
 
-def video_gpu_slot(directory: Path, waiting=lambda: None, timeout=6 * 3600):
-    return _gpu_slot(directory, "video", waiting, timeout)
+def video_gpu_slot(directory: Path, waiting=lambda: None, timeout=6 * 3600, check=lambda: None):
+    return _gpu_slot(directory, "video", waiting, timeout, check)
 
 
 def _should_yield(directory: Path, kind: str) -> bool:

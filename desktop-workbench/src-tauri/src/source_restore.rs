@@ -17,6 +17,7 @@ const SOURCE_DIRS: &[&str] = &[
     "third_party/qwen-image21",
     "third_party/birefnet",
     "third_party/vosr2",
+    "third_party/openjutsu",
 ];
 const SOURCE_FILES: &[&str] = &[
     "README.md",

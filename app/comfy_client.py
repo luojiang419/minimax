@@ -1041,6 +1041,10 @@ def _build_comfy_command() -> list[str]:
         "--output-directory",
         str(COMFY_OUTPUT_DIR),
     ]
+    from .h3_dependencies import load_manifest
+    # 0.43的新分配编译器不能捕获VSA的流式QKV生产器；保持原来的即时执行路径。
+    if '--disable-comfy-compiler' in load_manifest(ROOT_DIR).get('launch_args', []):
+        command.append('--disable-comfy-compiler')
     vram_reserve_gb = comfy_vram_reserve_gb()
     if vram_reserve_gb > 0:
         command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])

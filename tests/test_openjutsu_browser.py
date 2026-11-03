@@ -2,6 +2,7 @@
 import json
 import sys
 import threading
+import subprocess
 from io import BytesIO
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -90,6 +91,115 @@ def ui():
 def upload_source(page):
     page.locator('#videoFile').set_input_files({'name': 'source.mp4', 'mimeType': 'video/mp4', 'buffer': b'fixture'})
     expect(page.locator('#sourceName')).to_contain_text('fixture.mp4')
+
+
+def region_source(page, tmp_path):
+    media = tmp_path / 'region.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=384x256:rate=24',
+                    '-t', '5', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(media)], check=True)
+    page.route('**/media.mp4', lambda route: route.fulfill(path=str(media), content_type='video/mp4'))
+    upload_source(page)
+    page.wait_for_function('document.querySelector("#sourceVideo").readyState >= 2')
+    page.locator('[data-mode=object]').click()
+    page.locator('#changeTo').fill('a red coat')
+
+
+def region_stroke(page, a=(.3, .4), b=(.65, .6)):
+    page.wait_for_function('!document.querySelector("#regionVideo").seeking && document.querySelector("#regionVideo").readyState>=2')
+    rect = page.locator('#regionCanvas').bounding_box()
+    page.mouse.move(rect['x'] + rect['width']*a[0], rect['y'] + rect['height']*a[1])
+    page.mouse.down()
+    page.mouse.move(rect['x'] + rect['width']*b[0], rect['y'] + rect['height']*b[1], steps=12)
+    page.mouse.up()
+
+
+def saved_region(page, name='paint'):
+    return page.evaluate('(name)=>JSON.parse(localStorage.getItem("minimax.openjutsu.draft."+location.origin)).data[name]', name)
+
+
+def test_brush_eraser_history_keys_and_nonzero_range_survive_submission_and_edit(ui, tmp_path):
+    page, state = ui
+    region_source(page, tmp_path)
+    page.locator('#inTime').fill('1.25')
+    page.locator('#outTime').fill('3.75')
+    page.locator('#editRegion').click()
+    region_stroke(page)
+    original = saved_region(page)
+    assert len(original) == 1 and original[0]['frame'] == 0 and original[0]['runs']
+    page.locator('#regionEraser').click()
+    region_stroke(page, (.45, .48), (.5, .51))
+    erased = saved_region(page)
+    assert sum(erased[0]['runs'][1::2]) < sum(original[0]['runs'][1::2])
+    page.locator('#regionUndo').click()
+    assert saved_region(page) == original
+    page.locator('#regionRedo').click()
+    assert saved_region(page) == erased
+    page.locator('#regionOverlay').uncheck()
+    assert saved_region(page) == erased
+    page.locator('#regionOverlay').check()
+    page.locator('#regionSeek').fill('24')
+    page.locator('#regionBrush').click()
+    region_stroke(page)
+    expect(page.locator('#regionKeys button')).to_have_count(2)
+    assert [p['frame'] for p in saved_region(page)] == [0, 24]
+    page.locator('#closeRegion').click()
+    page.locator('#generate').click()
+    expect(page.locator('#tasks .task')).to_have_count(1)
+    request = state['submissions'][0]
+    assert request['start'] == 1.25 and request['length'] == 2.5
+    assert request['paint'] == saved_region(page)
+    page.locator('#tasks button').filter(has_text='重新编辑').click()
+    page.reload()
+    expect(page.locator('#regionSummary')).to_contain_text('2 个涂画关键帧')
+    assert saved_region(page) == request['paint']
+    page.locator('#target').fill('hair')
+    page.locator('#target').dispatch_event('change')
+    assert saved_region(page) == []
+
+
+def test_add_box_clear_and_mode_specific_payload(ui, tmp_path):
+    page, state = ui
+    region_source(page, tmp_path)
+    page.locator('#editMode').select_option('add')
+    page.locator('#generate').click()
+    expect(page.locator('#error')).to_contain_text('请先框选')
+    assert not state['submissions']
+    page.locator('#editRegion').click()
+    expect(page.locator('#regionPaintTools')).to_be_hidden()
+    region_stroke(page)
+    assert saved_region(page, 'placement')[0]['width'] > .3
+    page.locator('#regionDelete').click()
+    assert not saved_region(page, 'placement')
+    page.locator('#regionUndo').click()
+    page.locator('#regionClear').click()
+    assert not saved_region(page, 'placement')
+    page.locator('#regionUndo').click()
+    page.locator('#closeRegion').click()
+    page.locator('#generate').click()
+    expect(page.locator('#tasks .task')).to_have_count(1)
+    assert state['submissions'][0]['placement'] and 'paint' not in state['submissions'][0]
+    page.locator('#editMode').select_option('remove')
+    expect(page.locator('#editRegion')).to_be_hidden()
+    expect(page.locator('#pictureSection')).to_be_hidden()
+
+
+def test_region_editor_fits_phone_and_custom_crop(ui, tmp_path):
+    page, _ = ui
+    region_source(page, tmp_path)
+    page.locator('#parametersToggle').click()
+    page.locator('#resolution').select_option('custom')
+    page.locator('#width').fill('256')
+    page.locator('#height').fill('512')
+    page.locator('#height').dispatch_event('change')
+    page.locator('#parametersToggle').click()
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.locator('#editRegion').click()
+    page.wait_for_function('document.querySelector("#regionCanvas").width===256')
+    assert page.locator('#regionCanvas').evaluate('(c)=>c.height') == 512
+    region_stroke(page)
+    painted = saved_region(page)[0]
+    assert painted['width'] == 128 and painted['height'] == 256
+    assert page.locator('#regionDialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().right<=innerWidth')
 
 
 def test_range_preview_does_not_require_photo_and_double_submit_is_blocked(ui):

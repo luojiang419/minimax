@@ -2,11 +2,11 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：左侧上传区域自适应及本地服务停止后的克隆入口恢复已完成，默认EXE已更新并实际启动验收通过。
-- 下一步：本轮本地需求全部完成，继续使用默认桌面入口。未来公开发版仍须累计整合并验证依赖。
-- TODO：本轮本地范围无剩余；未来公开发布须先上传及公开回下载验证新版依赖。本轮未执行发布。
-- 最近验证：连接专项6项、现有界面及真实HTTP上传回归15项通过；154项Web manifest匹配。实际关闭服务后启动默认EXE自动恢复7860端口，克隆页面和52条任务正常加载。
-- branch/commit：feat/openjutsu-clone-center；布局d962eb75；本轮追加`fix(clone): start local service before loading workspace`。当天GitHub同步已完成，本任务只本地提交，未push。
+- 当前状态：局部编辑原项目工具已接入且默认EXE已更新；86项回归、6组真实Comfy图校验及蒙版张量实测通过，真实GPU首次任务因进程中断，恢复服务后已重提。
+- 下一步：等待GPU重提任务f30da606c63145bfa5d1f81519f3c880完成，解码/目视检查后记录最终交付。
+- TODO：本轮剩余GPU成片核验；未来公开发布仍须先验证新版依赖。
+- 最近验证：85项专项组合通过，追加素材实际长度与蒙版持久化用例1项通过；155项Web manifest全部匹配，桌面/Web/隔离构建源5个资源哈希一致。
+- branch/commit：feat/openjutsu-clone-center；本轮待提交。2026-11-03首次Git操作已推送原有13个提交至同名分支（020b31ae），记录当天同步日期；本轮新增改动只本地提交。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
 
 ## 范围及验收
@@ -131,3 +131,15 @@
 - `tests/test_clone_connection_browser.py`6项通过，覆盖恢复上次页面、服务停止、已运行、失败重试、云端和节点；`tests/test_openjutsu_browser.py tests/test_openjutsu_native_browser.py`15项通过。JS语法、154项Web manifest均通过。未提交生成，不重复GPU采样。
 - 最终在既有0.4.166隔离构建源增量构建2分14秒；11707904字节，SHA256 `205acd13cdb1490612326c5af09de691279179c2f3123f60608312e87b21640c`。默认EXE和Openjutsu测试EXE均更新并核对哈希；原程序保存在`.tmp/clone273/installed-before-service-recovery`，原始历史和素材未改动。
 - 服务停止状态下直接启动默认EXE，无额外启动参数；桌面进程404328自动启动Web进程342512，7860监听，页面、样式、任务接口HTTP200。实际Windows控件树显示克隆上传区及任务列表，错误页和初始化弹框均消失；52条原任务完整。凭据`outputs/openjutsu-validation/local-install-service-recovery.json`。未公开发布，未push。
+
+## 原项目局部编辑工具补齐（2026-11-03追加需求）
+
+- 根因：局部编辑仅移植了跟踪对象/替换文字，遗漏`ObjectPlacement`和Python图中的`paint`/`placement`分支，单补按钮不能使蒙版生效。
+- 新增区域编辑弹窗，包含画笔、橡皮擦、大小、蒙版显隐、撤销/重做、关键帧时间轴与跳转、删除当前帧和清空。手绘RLE数据沿用上游限制（64帧、512KB、每边不超过256像素），随原请求持久化并支持草稿和重新编辑。
+- 恢复添加物体的放置框、关键帧插值和运动说明，以及每类只跟踪最大对象开关。后端接入`H3PaintedEditArea`、`H3ObjectPlacementMask`及同步动作的`H3AddMovingArea`，保留参考图、纯文字、移除、背景和轮廓控制。修改源片、I/O、目标或尺寸会清空区域；蒙版帧号相对选区，非零入点不会重复偏移。
+- 手绘先跟踪完整选区，再为每个上下文片段切蒙版；轮廓参考的mask/size也切相同区间。实际张量验证涂画随bbox平移、跟踪丢失时无额外涂画。真实ComfyUI `execution.validate_prompt`验证6种手绘/轮廓/自定义尺寸/添加/同步动作组合全部通过，证据`region-comfy-graph-validation.json`。
+- 86项实际通过（85项组合回归+1项后追加持久化边界用例），覆盖绘制/擦除、显隐、撤销/重做、多关键帧、1.25秒入点、草稿/重编辑恢复、添加框、模式切换、390px手机及竖屏中心裁切。Python Ruff F、JS语法和暂存diff检查通过。155项Web资源哈希匹配；仅暂存本任务manifest条目，保留既有其他差异。
+- 实际运行本机服务，查看桌面/手机截图`region-brush-desktop.png`、`region-brush-phone.png`；浏览器脚本错误0。从页面真实绘制并提交GPU任务`15b50e59d0464fe9a23373fd92ea81a7`，提交快照`region-ui-submission.json`。
+- 隔离累计0.4.166源只注入5个页面资源增量；桌面Release构建2分54秒，11712000字节，SHA256 `df00d70d7661a276797806ad20ce4dc9a6bf05f4853a9c959d9d604902fb067f`。原有6条未使用代码警告，无编译错误。默认EXE及Openjutsu测试入口均已更新并核对哈希；默认进程14184启动且Responding=true，自动恢复Web进程47016，页面、区域编辑模块及配置均HTTP200。凭据`local-install-region-editor.json`。
+- 首次GPU任务完成跟踪、手绘蒙版与多模态编码（日志确认56帧、仅16%区域重绘、保留音频），进入采样初始化后桌面/Web/Comfy进程一起中断，无异常退出栈，原因尚不能确定，不记为成片通过。恢复默认程序后任务已按现有重启策略转error，原请求保留，重提`f30da606c63145bfa5d1f81519f3c880`，记录`region-interrupted-task.json`/`region-retry-task.json`。
+- 原EXE已备份`.tmp/clone273/installed-before-region-editor`。未改正式版本号、依赖版本、公开更新索引，未发布安装包。

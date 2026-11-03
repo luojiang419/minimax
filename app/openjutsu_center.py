@@ -98,6 +98,8 @@ class OpenjutsuManager:
         if length < 2 or data['start'] + length > source['duration'] + .04:
             raise ValueError('所选视频区间须至少2秒且位于源视频内')
         data['length'] = min(length, source['duration'] - data['start'])
+        if any(point['frame'] >= round(data['length'] * 24) for point in data.get('paint', []) + data.get('placement', [])):
+            raise ValueError('区域关键帧须位于所选视频片段内')
         for picture in data['pictures']:
             self.clone.asset(picture.get('id'), 'image')
         return data

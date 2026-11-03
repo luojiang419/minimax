@@ -32,6 +32,23 @@ def test_submit_validates_assets_and_persists_immutable_snapshot(tmp_path):
     assert '重启' in restarted.get(task['id'])['message']
 
 
+def test_region_snapshot_persists_and_checks_actual_source_length(tmp_path):
+    service = manager(tmp_path)
+    paint = [{'frame': 119, 'width': 16, 'height': 8, 'runs': [0, 3]}]
+    data = {'source_id': 'source', 'mode': 'object', 'pictures': [], 'target': 'person',
+            'change_to': 'red coat', 'length': 0, 'paint': paint}
+    with patch.object(service.executor, 'submit'):
+        task = service.submit(data)
+    paint[0]['runs'][1] = 6
+    assert service.get(task['id'])['request']['paint'][0]['runs'] == [0, 3]
+    restarted = center.OpenjutsuManager(service.clone, Mock())
+    assert restarted.get(task['id'])['request']['paint'][0]['runs'] == [0, 3]
+    data['paint'][0]['frame'] = 120
+    with patch.object(service.executor, 'submit') as submit, pytest.raises(ValueError, match='片段内'):
+        service.submit(data)
+    submit.assert_not_called()
+
+
 @pytest.mark.parametrize('change', [{'start': 6}, {'start': 4, 'length': 3}, {'length': 1}, {'pictures': []}])
 def test_invalid_source_interval_never_enters_executor(tmp_path, change):
     service = manager(tmp_path)

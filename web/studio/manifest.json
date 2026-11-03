@@ -9,7 +9,7 @@
   "clone-center/browser-clip.js": "14ed56643e706cc5191ae073e6d570c802bdfb0d17e2b565cf9dbbd42ddbc13b",
   "clone-center/cloud-error-zh.js": "f62425feb1a45eae8bf82f53cf341f8dbc81003219e6d3c827a2be2115dd5c43",
   "clone-center/cloud-source-prompt.js": "0d7e7e302bfbe67d9de7b32702bc3ebdd9366acf91c6d5dfff1797bb98ea3682",
-  "clone-center/index.html": "d7acc21d9122d67aef2f1749c7dca10f9f0ff58971409b2c23465a999e711c07",
+  "clone-center/index.html": "ee3ec388d97cbe8ce22c7a6c4a030df1b48530869fd732a26e4f2d677595ec5c",
   "clone-center/material-template.js": "f8901b14cead0956dfb4dde159f7fdf37a3d2bf80f77aab7c7aa288bbe0e5b8c",
   "clone-center/media-upload.js": "b1f01ab399f00fe6766922be980e66b1214da6c286ac2f944472000cb394fdcf",
   "clone-center/mixed-input.js": "6588c9daab9ebe370e44ac92dedd17a3fc25e2880d0cb01f05ff0931c8a18310",
@@ -141,14 +141,15 @@
   "vendor/batch-documents/PDFJS-LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
   "vendor/batch-documents/README.md": "4589db534d0f724099485bc416456fd2c15f3a3fc4e20141e4b237b8b0fd2e9f",
   "clone-center/legacy.html": "6895bd1ed79831a3babe372632c007afc007a319a99ed7f30819ea57ffc6c84d",
-  "clone-center/openjutsu.html": "d7acc21d9122d67aef2f1749c7dca10f9f0ff58971409b2c23465a999e711c07",
-  "clone-center/openjutsu.js": "54ed9a5a2eeb529df9508fe8a152141d4aa1e505285bc97c6c6f57bd7b046202",
-  "clone-center/openjutsu.css": "4762dd1e0cd645f635aef9055a71a7c426c56a415eafb61a4363522eea0cfd77",
+  "clone-center/openjutsu.html": "ee3ec388d97cbe8ce22c7a6c4a030df1b48530869fd732a26e4f2d677595ec5c",
+  "clone-center/openjutsu.js": "9aa1b1b94650dbae94aafb4427dd7308942ecb5393475d75f0b80a30d387074c",
+  "clone-center/openjutsu.css": "e6d239d3b410a6f38bb33aa7db940da601805178de6d44b1a8d5851b3b5b0c74",
   "clone-center/legacy-navigation.js": "099a2822597ff527d4139ea91e3ad1ef0b25afe1a88ae9a8add6cd3402b94ff4",
   "clone-center/legacy-navigation.css": "eb9ed06d05313feb99ea9dbfef1c2899047808d9dd317310b8743450a79a1c3e",
   "studio/clone-toolbar.js": "f5dd2d70b5469ae0523c9a275016211675f19379bd7a312db7329ba91620cade",
   "studio/clone-toolbar.css": "63f1b0eb64c98b0538111fa7ede1f76d8e02d1ba8de998fece726969a5963c9e",
   "clone-center/comparison.js": "c74291971eff3911d20b34335fd9a9f7ca7bd4f5a7dbc0e328d4a00d5717d506",
   "clone-center/comparison.css": "f967a2e14f4fa52cd86fb0fee3423168c85f1df6a977ec043d287ffe85029a96",
-  "clone-center/clip-timeline.js": "bb63171968f0a5979337f652d7b01ed49b656a1ae9377199c76a4f6b0ec6a56f"
+  "clone-center/clip-timeline.js": "bb63171968f0a5979337f652d7b01ed49b656a1ae9377199c76a4f6b0ec6a56f",
+  "clone-center/region-editor.js": "2baccab5f90508c206f40b40fe8e0cf138d790610bb2bda61b20d4ec97c149b4"
 }

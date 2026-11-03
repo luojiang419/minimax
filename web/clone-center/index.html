@@ -9,7 +9,7 @@
 <div class="guide-scroll controls-scroll">
 <section><h2><span class="step">1</span>源视频</h2><label class="drop" id="videoDrop"><input accept="video/*" hidden="" id="videoFile" type="file"/><strong>点击或拖入视频</strong><small id="sourceName">保留原片的运镜、动作与声音</small></label><button class="wide" hidden="" id="retryVideoUpload" type="button">重试上传视频</button><input id="start" type="hidden" value="0"/><input id="length" type="hidden" value="0"/></section>
 <section id="pictureSection"><h2><span class="step">2</span><span id="pictureTitle">角色参考</span><button class="quiet" id="addPicture" type="button">＋ 添加</button></h2><input accept="image/*" hidden="" id="pictureFile" multiple="" type="file"/><div id="pictures"></div><button class="drop wide" id="pictureUpload" type="button">＋ 上传参考图片</button><small id="pictureHint">上传清晰的角色照片，自动替换原片中的主要人物</small></section>
-<section hidden="" id="objectSection"><h2><span class="step">3</span>编辑要求</h2><label>编辑方式<select id="editMode"><option value="change">替换物体 / 服饰</option><option value="remove">移除物体</option><option value="background">更换背景（保留主体）</option></select></label><label>跟踪对象<input id="target" placeholder="例如 hair、jacket、person" value="person"/></label><label>替换要求<textarea id="changeTo" placeholder="描述新的外观、物体或背景，也可上传参考图" rows="3"></textarea></label><label class="check"><input id="keepOutline" type="checkbox"/>保留原物体轮廓</label></section>
+<section hidden="" id="objectSection"><h2><span class="step">3</span>编辑要求</h2><label>编辑方式<select id="editMode"><option value="change">替换物体 / 服饰</option><option value="remove">移除物体</option><option value="background">更换背景（保留主体）</option><option value="add">添加物体（框选位置）</option></select></label><label><span id="targetLabel">跟踪对象</span><input id="target" placeholder="例如 hair、jacket、person" value="person"/></label><label>替换要求<textarea id="changeTo" placeholder="描述新的外观、物体或背景，也可上传参考图" rows="3"></textarea></label><label id="objectActionLabel" hidden>物体如何运动（可选）<input id="objectAction" maxlength="300" placeholder="例如 slowly rotates；静止物体可留空"/></label><label class="check"><input id="biggestOnly" type="checkbox" checked/>只跟踪每类最大的对象</label><button id="editRegion" type="button" class="wide">画笔 / 蒙版编辑</button><small id="regionSummary">尚未绘制区域</small><label class="check"><input id="keepOutline" type="checkbox"/>保留原物体轮廓</label></section>
 </div>
 <div class="submit"><button class="secondary" id="mask" type="button">预览替换范围</button><button class="primary" id="generate" type="button">开始克隆</button><small id="runHint">长视频会自动分段处理；首次加载模型需要稍候</small></div>
 </aside>
@@ -60,4 +60,11 @@
 <input aria-label="播放进度" id="videoCompareSeek" max="1000" min="0" type="range" value="0"/>
 <span id="videoCompareTime">0:00 / 0:00</span>
 </div>
+</dialog><dialog id="regionDialog" class="region-dialog" aria-label="局部编辑区域">
+<div class="region-head"><strong id="regionTitle">涂画编辑区域</strong><button id="closeRegion" type="button">完成</button></div>
+<p id="regionHint"></p><div id="regionPaintTools" class="region-tools"><button id="regionBrush" type="button" aria-pressed="true">画笔</button><button id="regionEraser" type="button" aria-pressed="false">橡皮擦</button><label>大小 <output id="regionSizeValue">32</output><input id="regionSize" type="range" min="4" max="160" step="2" value="32"/></label><label class="check"><input id="regionOverlay" type="checkbox" checked/>显示蒙版</label></div>
+<video id="regionVideo" hidden muted playsinline preload="auto"></video><div class="region-stage"><canvas id="regionCanvas" width="768" height="512" aria-label="绘制局部编辑区域"></canvas></div>
+<label><span id="regionTime">0.00 秒</span><input id="regionSeek" type="range" min="0" max="1" step="1" value="0" aria-label="区域关键帧时间轴"/></label>
+<div class="region-tools"><button id="regionUndo" type="button">撤销</button><button id="regionRedo" type="button">重做</button><button id="regionDelete" type="button">删除当前关键帧</button><button id="regionClear" type="button">清空区域</button></div><div id="regionKeys" class="region-tools"></div>
+<small>拖动时间轴可添加关键帧。修改视频、I/O片段、跟踪对象或输出尺寸会清空绘制区域。</small>
 </dialog><script src="openjutsu.js" type="module"></script></body></html>

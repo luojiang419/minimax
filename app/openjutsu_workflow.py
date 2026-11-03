@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from .config import ROOT_DIR
+from .openjutsu_region import apply_region, keyframes
 
 KINDS = ('simple', 'advanced', 'advanced_maxq', 'object', 'mask', 'face', 'color')
 DEFAULTS = {
@@ -88,10 +89,20 @@ def normalize(data):
     if type(result['upscale']) is not bool:
         raise ValueError('upscale须为布尔值')
     if kind == 'object':
-        if result['edit_mode'] not in ('change', 'remove', 'background'):
+        if result['edit_mode'] not in ('change', 'remove', 'background', 'add'):
             raise ValueError('局部编辑方式无效')
         if not result['target'] or result['edit_mode'] != 'remove' and not (pictures or result['change_to']):
             raise ValueError('请填写跟踪对象及替换要求，或提供参考图')
+        result['paint'] = keyframes(data.get('paint', []), painted=True)
+        result['placement'] = keyframes(data.get('placement', []))
+        result['action'] = str(data.get('action', '')).strip()[:300]
+        if result['paint'] and result['edit_mode'] != 'change' or result['placement'] and result['edit_mode'] != 'add':
+            raise ValueError('区域关键帧与编辑方式不匹配')
+        if result['edit_mode'] == 'add' and not result['placement']:
+            raise ValueError('请先框选新物体的放置区域')
+        for point in result['paint'] + result['placement']:
+            if result['length'] and point['frame'] >= round(result['length'] * 24):
+                raise ValueError('区域关键帧须位于所选视频片段内')
     if kind == 'face' and data.get('face_style', 'mouth') not in ('mouth', 'photo'):
         raise ValueError('人脸修复模式无效')
     return result
@@ -154,7 +165,7 @@ def build(data, video, pictures, run_id, root=ROOT_DIR):
         if not pictures or s['edit_mode'] == 'remove':
             removed = {title(graph, t) for t in ('Picture 1', 'Shrink for the describer', 'Describe picture 1')}
             drop_nodes(graph, removed)
-        if s['edit_mode'] == 'remove' or s['edit_mode'] == 'change' and not s['keep_outline']:
+        if s['edit_mode'] in ('remove', 'add') or s['edit_mode'] == 'change' and not s['keep_outline']:
             ref.pop('ref_videos.ref_video_0', None)
             ref.pop('ref_video_audios.ref_video_audio_0', None)
         grow_id = title(graph, 'Grow mask')
@@ -169,11 +180,12 @@ def build(data, video, pictures, run_id, root=ROOT_DIR):
         graph[title(graph, 'SAM: what to change')]['inputs']['text'] = s['target']
         plan.update(mode=s['edit_mode'], target=s['target'], change_to=s['change_to'], keep_outline=s['keep_outline'])
         if pictures and s['edit_mode'] != 'remove':
-            things = ['place (setting, lighting and surroundings)'] if s['edit_mode'] == 'background' else [v.strip() for v in s['target'].split(',') if v.strip()]
+            things = ['place (setting, lighting and surroundings)'] if s['edit_mode'] == 'background' else [s['change_to'] or 'main object'] if s['edit_mode'] == 'add' else [v.strip() for v in s['target'].split(',') if v.strip()]
             words = 30 + 20 * len(things)
             graph[title(graph, 'Describe picture 1')]['inputs'].update(
                 prompt=f"Describe the {', '.join(things)} in this picture in about {words} words: shape, colours, materials, patterns and details. Include worn layers outer first. No preamble or unrelated objects.",
                 max_length=words * 2 + 40)
+        apply_region(graph, s, title, drop_nodes)
     for key, n in graph.items():
         inputs, name, cls = n['inputs'], n.get('_meta', {}).get('title', ''), n['class_type']
         if cls == 'VHS_LoadVideo':

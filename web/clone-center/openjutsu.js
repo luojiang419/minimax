@@ -4,6 +4,7 @@ import {taskTimeLabel} from '../task-time.js';
 import {uploadJson,uploadText} from '../media-upload.js';
 import {bindCloneComparison} from './comparison.js';
 import {bindClipTimeline} from './clip-timeline.js';
+import {bindRegionEditor} from './region-editor.js';
 
 if(!crypto.randomUUID)crypto.randomUUID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const $=id=>document.getElementById(id);
@@ -16,8 +17,8 @@ const names={simple:'角色替换',advanced:'多角色替换',advanced_maxq:'双
 const taskCards=new Map();
 const modelLabels={model:'H3主模型',describer:'视觉描述模型',text_encoder:'H3文本编码器',video_vae:'视频VAE',audio_vae:'音频VAE',lora:'加速LoRA'};
 const numeric={start:'start',length:'length',steps:'steps',seed:'seed',clip_seconds:'clipSeconds',motion:'motion',width:'width',height:'height'};
-const fields={resolution:'resolution',margin:'margin',edit_mode:'editMode',target:'target',change_to:'changeTo',face_style:'faceStyle'};
-const flags={hat_fix:'hatFix',no_lip_sync:'noLipSync',keep_outline:'keepOutline'};
+const fields={resolution:'resolution',margin:'margin',edit_mode:'editMode',target:'target',change_to:'changeTo',face_style:'faceStyle',action:'objectAction'};
+const flags={hat_fix:'hatFix',no_lip_sync:'noLipSync',keep_outline:'keepOutline',biggest_only:'biggestOnly'};
 flags.upscale='upscale';
 function error(value){$('error').hidden=!value;$('error').textContent=value||'';}
 function status(message,progress=null){$('statusText').textContent=message;$('progress').hidden=progress===null;$('progress').value=progress||0;$('status').hidden=progress===null&&!/正在|上传|等待|检查/.test(message||'');}
@@ -35,6 +36,7 @@ function applyEndpoint(endpoint){
   $('resultVideo').hidden=true;$('resultEmpty').hidden=false;$('download').hidden=true;
   $('sourceName').textContent='保留原片的运镜、动作与声音';renderPictures();renderTasks();
   clipEditor.reset();
+  regionEditor.reset();
   error('服务地址已切换，请在当前服务重新选择素材。');
 }
 async function api(path,options={}){
@@ -51,6 +53,7 @@ function setMode(value){mode=value;document.querySelectorAll('[data-mode]').forE
   $('pictureHint').textContent=value==='advanced'?'按顺序添加1至4张角色参考，可填写每张图片替换原片中的哪一位。':value==='object'?'参考图可选；也可以只填写替换要求。':'上传清晰的角色照片，自动替换原片中的主要人物';
   $('generate').textContent=value==='color'?'修复色彩':value==='face'?'修复人脸':'开始克隆';
   renderPictures();
+  updateObjectTools();
   if(embedded)window.parent.postMessage({type:'openjutsu-toolbar-state',mode,inline:true},'*');
 }
 function renderPictures(){
@@ -74,6 +77,7 @@ function payload(override){
   for(const key of Object.keys(modelLabels)){const value=$('model_'+key)?.value.trim();if(value)data[key]=value;}
   if(data.mode==='mask'||data.mode==='color')data.pictures=[];
   if(data.mode==='object'&&data.edit_mode==='remove')data.pictures=[];
+  if(data.mode==='object')Object.assign(data,regionEditor.payload(data.edit_mode));
   return data;
 }
 function saveDraft(){try{localStorage.setItem('minimax.openjutsu.draft.'+API,JSON.stringify({data:payload(),source,pictures}));}catch{}}
@@ -99,7 +103,7 @@ async function restore(data,asset=null,refs=null){
   const src=asset||await api('/assets/'+data.source_id);
   const images=refs||await Promise.all((data.pictures||[]).map(async p=>({...await api('/assets/'+p.id),role:p.role})));
   if(revision!==endpointRevision)return;
-  source=src;pictures=images;showSource();renderPictures();saveDraft();
+  source=src;pictures=images;regionEditor.restore(data);showSource();renderPictures();updateObjectTools();saveDraft();
 }
 function setPreview(view){const result=view==='result'&&!$('resultVideo').hidden;$('sourcePane').hidden=result;$('resultPane').hidden=!result;$('sourceEditor').hidden=result;$('previewSource').setAttribute('aria-selected',String(!result));$('previewResult').setAttribute('aria-selected',String(result));if(result)$('sourceVideo').pause();else $('resultVideo').pause();}
 function showSource(){if(!source)return;setSrc($('sourceVideo'),absolute(source.url));$('sourceVideo').hidden=false;$('sourceName').textContent=`${source.name} · ${Number(source.duration).toFixed(1)}秒`;$('sourceEmpty').hidden=true;clipEditor.configure({duration:source.duration,start:Number($('start').value),length:Number($('length').value)});setPreview('source');}
@@ -110,13 +114,14 @@ async function upload(file,kind){
   if(revision!==endpointRevision)throw new Error('上传期间服务地址变化，请在当前服务重新上传');
   return asset;
 }
-async function uploadSource(file){if(!file)return;error('');busy=true;editing=true;selected=null;source=null;clipEditor.reset();buttons();$('retryVideoUpload').hidden=true;try{source=await upload(file,'video');failedVideo=null;$('start').value=0;$('length').value=0;showSource();saveDraft();status('视频已就绪');}catch(e){failedVideo=file;$('retryVideoUpload').hidden=false;error(e.message==='Failed to fetch'?'视频上传连接失败，请检查服务并点击重试。':e.message);}finally{busy=false;buttons();$('videoFile').value='';}}
+async function uploadSource(file){if(!file)return;error('');busy=true;editing=true;selected=null;source=null;regionEditor.reset();clipEditor.reset();buttons();$('retryVideoUpload').hidden=true;try{source=await upload(file,'video');failedVideo=null;$('start').value=0;$('length').value=0;showSource();saveDraft();status('视频已就绪');}catch(e){failedVideo=file;$('retryVideoUpload').hidden=false;error(e.message==='Failed to fetch'?'视频上传连接失败，请检查服务并点击重试。':e.message);}finally{busy=false;buttons();$('videoFile').value='';}}
 async function uploadPictures(files){error('');busy=true;buttons();try{const max=mode==='advanced'?4:1;if(pictures.length+files.length>max)throw new Error(`当前模式最多提供${max}张参考图`);for(const file of files){const asset=await upload(file,'image');pictures.push({...asset,role:''});renderPictures();}saveDraft();status('参考图已就绪');}catch(e){error(e.message);}finally{busy=false;buttons();$('pictureFile').value='';}}
-function buttons(){for(const id of ['generate','mask','addPicture','pictureUpload'])$(id).disabled=busy;}
+function buttons(){for(const id of ['generate','mask','addPicture','pictureUpload','editRegion'])$(id).disabled=busy;}
 function bindDrop(element,callback,multiple=false){element.addEventListener('dragover',event=>{event.preventDefault();element.classList.add('drag');});element.addEventListener('dragleave',()=>element.classList.remove('drag'));element.addEventListener('drop',event=>{event.preventDefault();element.classList.remove('drag');if(busy)return;const files=Array.from(event.dataTransfer.files);callback(multiple?files:files[0]);});}
 async function submit(override){if(busy)return;busy=true;buttons();error('');try{
   if(cloudSelected)throw new Error('当前生成方式需要本地或算力节点，请先在顶部切换运行模式。');
   if(!source)throw new Error('请先上传源视频');
+  if(mode==='object'&&$('editMode').value==='add'&&!regionEditor.payload('add').placement.length)throw new Error('请先框选新物体的放置区域');
   if((Number($('length').value)||source.duration-Number($('start').value))<2-.001)throw new Error('所选片段至少需要2秒，请调整I/O入出点。');
   if(override!=='mask'&&['simple','face'].includes(mode)&&pictures.length!==1)throw new Error('请上传1张角色参考图');
   if(override!=='mask'&&mode==='advanced'&&(pictures.length<1||pictures.length>4))throw new Error('请上传1至4张角色参考图');
@@ -195,7 +200,12 @@ const comparison=bindCloneComparison({getApiBase:()=>API,onError:error,exportCom
   if(!response.ok)throw new Error((await response.json()).detail||'对比视频导出失败');
   const blob=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=blob;a.download=`clone-comparison-${task.id}.mp4`;a.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);
 }});
-const clipEditor=bindClipTimeline({video:$('sourceVideo'),onError:error,onSourceEdit:()=>setPreview('source'),onChange:range=>{$('start').value=range.start;$('length').value=range.length;saveDraft();}});
+const regionEditor=bindRegionEditor({getContext:()=>({url:source?absolute(source.url):null,start:Number($('start').value),length:Number($('length').value)||Number(source?.duration)-Number($('start').value),resolution:$('resolution').value,width:Number($('width').value),height:Number($('height').value),editMode:$('editMode').value}),onChange:saveDraft,onError:error});
+const clipEditor=bindClipTimeline({video:$('sourceVideo'),onError:error,onSourceEdit:()=>setPreview('source'),onChange:range=>{$('start').value=range.start;$('length').value=range.length;regionEditor.reset();saveDraft();}});
+function updateObjectTools(){const edit=$('editMode').value;$('editRegion').hidden=!['change','add'].includes(edit);$('editRegion').textContent=edit==='add'?'框选物体放置区域':'画笔 / 蒙版编辑';$('objectActionLabel').hidden=edit!=='add';$('keepOutline').closest('label').hidden=edit!=='change';$('biggestOnly').closest('label').hidden=edit==='add';$('targetLabel').textContent=edit==='add'?'放置位置':edit==='background'?'保留的主体':'跟踪对象';$('pictureSection').hidden=mode==='color'||mode==='object'&&edit==='remove';}
+$('editRegion').onclick=()=>regionEditor.open();
+$('editMode').addEventListener('change',()=>{updateObjectTools();saveDraft();});
+for(const id of ['target','resolution','width','height'])$(id).addEventListener('change',()=>{regionEditor.reset();saveDraft();});
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{setMode(button.dataset.mode);saveDraft();});
 $('videoFile').onchange=()=>uploadSource($('videoFile').files[0]);$('pictureFile').onchange=()=>uploadPictures(Array.from($('pictureFile').files));
 for(const id of ['addPicture','pictureUpload'])$(id).onclick=()=>$('pictureFile').click();

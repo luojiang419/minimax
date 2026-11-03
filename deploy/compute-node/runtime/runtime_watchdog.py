@@ -15,7 +15,13 @@ def idle():
     except (OSError,ValueError):
         # A dead backend has no running GPU prompt; API job checks still apply.
         pass
-    endpoints=[('/api/jobs','items'),('/api/clone/tasks','items')]
+    # Native clone tasks and direct Comfy workflows share the same GPU lock.
+    # A reserved task can be waiting before it appears in Comfy's queue.
+    sys.path.insert(0,str(ROOT))
+    from app.gpu_scheduler import videos_pending
+    if videos_pending(ROOT/'outputs'):return False
+    endpoints=[('/api/jobs','items'),('/api/clone/tasks','items'),
+               ('/api/clone/openjutsu/tasks','items')]
     try:
         public=json.loads((ROOT/'config/public-release.json').read_text()).get('edition')=='video-clone'
     except (OSError,ValueError,AttributeError):

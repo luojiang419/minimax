@@ -5,6 +5,9 @@ import {uploadJson,uploadText} from '../media-upload.js';
 import {bindCloneComparison} from './comparison.js';
 import {bindClipTimeline} from './clip-timeline.js';
 import {bindRegionEditor} from './region-editor.js';
+import {mountCloneMode,openCloneMode} from './clone-mode.js';
+
+mountCloneMode('smart');
 
 if(!crypto.randomUUID)crypto.randomUUID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const $=id=>document.getElementById(id);
@@ -220,11 +223,12 @@ $('sync').onclick=()=>{const task=tasks.find(t=>t.id===selected);if(task?.status
 window.addEventListener('message',event=>{if(event.source!==window.parent)return;const data=event.data||{};
   if(data.type==='openjutsu-toolbar-mounted')document.documentElement.classList.add('toolbar-in-parent');
   if(data.type==='openjutsu-set-mode'&&Object.hasOwn(names,data.mode)&&data.mode!=='mask'&&data.mode!=='advanced_maxq'){setMode(data.mode);saveDraft();}
-  if(data.type==='openjutsu-open-legacy'){const url=new URL('legacy.html',location.href);url.search=location.search;location.assign(url.href);return;}
+  if(data.type==='openjutsu-open-legacy'){openCloneMode('classic',{single:true});return;}
+  if(data.type==='clone-open-advanced'){openCloneMode('classic',{advanced:true});return;}
   if(data.type==='cloud-h3-state'){
     theme(data.theme);bridge=data.serviceCheck===true;
     cloudSelected=['platform_h3','compshare_h3'].includes(data.engine);
-    if(['platform_h3','compshare_h3'].includes(data.engine)){const url=new URL('legacy.html',location.href);url.search=location.search;location.replace(url.href);return;}
+    if(cloudSelected&&new URLSearchParams(location.search).get('cloneMode')!=='smart'){openCloneMode('classic',{remember:false,replace:true});return;}
     applyEndpoint(data);refresh();
     if(data.openjutsuEdit?.nonce&&data.openjutsuEdit.nonce!==lastEditNonce){lastEditNonce=data.openjutsuEdit.nonce;Promise.resolve(initPromise).then(()=>restore(data.openjutsuEdit.request)).catch(e=>error(e.message));}
   }

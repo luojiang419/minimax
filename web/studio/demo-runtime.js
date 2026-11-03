@@ -317,7 +317,7 @@ async function activateRunMode(mode, verifiedAddress) {
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
   const frame = qs('.clone-center-frame');
   frame?.removeAttribute('src');
-  if (frame) frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  if (frame) frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/entry.html` : 'clone-center/entry.html';
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
@@ -361,7 +361,8 @@ function mountCloneEditorModeToolbar(){
   const toolbar=qs('.clone-center-frame')?.contentDocument?.querySelector('.ie-page-toolbar[data-ie-scope="clone"]');
   if(!toolbar)return;
   const slot=qs('.editor-mode-slot');
-  slot.querySelectorAll('[data-ie-scope="clone"]').forEach(old=>old.remove());
+  if(slot.querySelector('.clone-header-toolbar')){syncEditorModeToolbar();return;}
+  slot.querySelectorAll('.ie-page-toolbar[data-ie-scope="clone"]').forEach(old=>old.remove());
   slot.append(toolbar);syncEditorModeToolbar();
 }
 function showPage(name) {
@@ -496,7 +497,7 @@ async function connectCloneFrame() {
       syncLocalEndpoint(service,true);
     }
     if (isNode()) await probeNode(API);
-    const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : !isCloud() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+    const cloneUrl = window.MinimaxBrowser ? '/clone-center/entry.html?embedded=1' : !isCloud() ? `${API}/clone-center/entry.html` : 'clone-center/entry.html';
     // 本地/节点页由当前服务同源提供，避免桌面资源跨域上传；纯云端仍使用安装版页面。
     frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
     frame.addEventListener('load', sendCloneState, {once:true});

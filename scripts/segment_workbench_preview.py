@@ -27,6 +27,7 @@ def interval_client(port):
             from app.clone_center import CloneManager, install_routes
 
             class NoGeneration:
+                _comfy = None
                 def create(self, *_args, **_kwargs):
                     raise RuntimeError('隔离切片验证不执行 H3')
 
@@ -96,12 +97,12 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         fixtures = {'source.mp4': 'sample.mp4', 'person.jpg': 'reference-example.jpg', 'outfit.jpg': 'poster.jpg'}
         if path.startswith('/_segment-demo/') and path.rsplit('/', 1)[-1] in fixtures:
             return self.file(FIXTURES / fixtures[path.rsplit('/', 1)[-1]])
-        if path in ('/', '/index.html', '/clone-center/', '/clone-center/index.html'):
-            source = SOURCE / ('clone-center/index.html' if path.startswith('/clone-center') else 'index.html')
+        if path in ('/', '/index.html', '/clone-center/', '/clone-center/index.html', '/clone-center/legacy.html'):
+            source = SOURCE / (('clone-center/legacy.html' if path.endswith('legacy.html') else 'clone-center/index.html') if path.startswith('/clone-center') else 'index.html')
             html = source.read_text(encoding='utf-8').replace('</head>', '<script src="/_segment-demo/bridge.js"></script></head>', 1)
             return self.send_data(html.encode('utf-8'), 'text/html; charset=utf-8')
         if path in ('/api/config', '/api/clone/config'):
-            resolutions = list(dict.fromkeys(re.findall(r'<option value="([^"<>]+\d+x\d+[^"<>]*)"', (SOURCE / 'clone-center/index.html').read_text(encoding='utf-8'))))
+            resolutions = list(dict.fromkeys(re.findall(r'<option value="([^"<>]+\d+x\d+[^"<>]*)"', (SOURCE / 'clone-center/legacy.html').read_text(encoding='utf-8'))))
             return self.send_data({'resolutions': resolutions, 'models': {}, 'defaults': {'duration': 12, 'steps': 20, 'resolution': '0.6MP 16:9 - 1056x608'},
                                    'settings': {'steps': 20, 'seed': '', 'upscale': False, 'depth_mode': 'portrait', 'depth_model': 'small'},
                                    'acceleration_mode': 'standard', 'nsfw_enabled': False})

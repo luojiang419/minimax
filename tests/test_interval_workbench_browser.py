@@ -116,7 +116,7 @@ def test_real_workbench_interval_editing():
                 else:
                     view = page
                 editor = view.locator('.interval-editor')
-                mode=page.locator(f'.editor-mode-slot [data-ie-scope="{scope}"]')
+                mode=page.locator(f'.editor-mode-slot .ie-page-toolbar[data-ie-scope="{scope}"]')
                 expect(mode).to_be_visible()
                 bounds=mode.bounding_box();run=page.locator('.platform-run-switch').bounding_box()
                 assert bounds['x']+bounds['width']<=run['x']+1

@@ -1,6 +1,6 @@
 // 仅由隔离预览服务注入，不进入正常启动路径，不连接用户的正式服务。
 window.MinimaxSegmentDemo = true;
-window.MinimaxBrowser = true;
+window.MinimaxBrowser = {assetBase:location.origin+'/'};
 const previewService = () => ({running:true,web_url:location.origin,managed:false,message:'分段编辑隔离预览'});
 window.__TAURI__ = {
   core:{invoke:async(command,args={})=>{

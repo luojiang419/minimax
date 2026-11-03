@@ -260,7 +260,7 @@ def test_modes_follow_generation_parameters_inside_preview_toolbar(ui):
     frame=page.frame_locator('iframe')
     expect(frame.locator('#modes [data-mode]')).to_have_count(5)
     expect(frame.locator('#modes')).to_be_visible()
-    expect(page.locator('.clone-header-toolbar')).to_have_count(0)
+    expect(page.locator('.clone-header-toolbar [data-clone-center-mode]')).to_have_count(3)
     assert frame.locator('#modes').evaluate('(node)=>node.previousElementSibling.id')=='parametersToggle'
     header=page.locator('.titlebar').bounding_box()
     panel=frame.locator('#assetsPanel').bounding_box()
@@ -270,7 +270,7 @@ def test_modes_follow_generation_parameters_inside_preview_toolbar(ui):
     expect(frame.locator('[data-mode=object]')).to_have_attribute('aria-pressed','true')
     for width in (390,768,1360):
         page.set_viewport_size({'width':width,'height':900})
-        assert page.locator('.titlebar').bounding_box()['height']==54
+        assert 54<=page.locator('.titlebar').bounding_box()['height']<=110
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
 

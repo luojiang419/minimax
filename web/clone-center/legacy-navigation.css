@@ -1,3 +1,9 @@
 .pagehead{display:none!important}.legacy-navigation{display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px}.legacy-navigation a{padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--text);font-size:11px;text-decoration:none}.legacy-navigation a:hover{color:var(--green)}html.legacy-nav-in-parent .legacy-navigation{display:none}main{padding-top:0!important}
 :root[data-theme=ivory]{color-scheme:light;--bg:#f7f1e6;--surface:#faf2e7;--raised:#fffaf4;--field:#f2e9dc;--line:#4a3b2f26;--text:#332d28;--muted:#766f68;--green:#37765a;--amber:#98651e}
 :root[data-theme=pure]{color-scheme:light;--bg:#fff;--surface:#fafafa;--raised:#fff;--field:#f3f3f3;--line:#0000001c;--text:#171717;--muted:#737373;--green:#267353;--amber:#98651e}
+
+.clone-mode-switch{display:flex;align-items:center;gap:3px;margin-left:auto}.clone-mode-switch button{padding:5px 7px;font-size:10px;white-space:nowrap;border:1px solid var(--line);border-radius:5px;background:var(--field);color:var(--muted)}.clone-mode-switch button[aria-pressed=true]{color:var(--green);border-color:var(--green)}.toolbar-in-parent .clone-mode-switch,.legacy-nav-in-parent .clone-mode-switch{display:none}#assetsPanel>.panelhead:has(.clone-mode-switch){flex-wrap:wrap;gap:6px}
+
+@view-transition{navigation:none}
+
+body[data-input-workflow=materials] main>.ie-page-toolbar{display:none}

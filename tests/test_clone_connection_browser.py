@@ -55,6 +55,7 @@ def test_clone_waits_for_service_before_loading_frame(scenario):
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.on('dialog', lambda dialog: dialog.accept())
             page.route('**/api/**', lambda route: api_fixture(route, requests, submissions))
+            page.add_init_script("localStorage.setItem('minimax.clone-center.mode.v1','smart')")
             if scenario == 'restored':
                 page.add_init_script("localStorage.setItem('minimax-page','clone')")
             page.goto(f'http://127.0.0.1:{server.server_port}/')

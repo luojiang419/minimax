@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import time
+from types import SimpleNamespace
 from pathlib import Path
 from uuid import uuid4
 
@@ -51,7 +52,7 @@ def test_source_pts_are_kept_separate_from_h3_frame_alignment():
 
 @pytest.fixture
 def runtime(tmp_path,monkeypatch):
-    manager=CloneManager(object(),lambda value:value,root=tmp_path/'clone')
+    manager=CloneManager(SimpleNamespace(_comfy=None),lambda value:value,root=tmp_path/'clone')
     output=tmp_path/'output';output.mkdir()
     calls=[]
     def fake_submit(kind,payload):

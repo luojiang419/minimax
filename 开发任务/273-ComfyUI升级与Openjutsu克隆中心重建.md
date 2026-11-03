@@ -144,3 +144,13 @@
 - 首次GPU任务完成跟踪、手绘蒙版与多模态编码（日志确认56帧、仅16%区域重绘、保留音频），进入采样初始化后桌面/Web/Comfy进程一起中断，无异常退出栈，原因尚不能确定，不记为成片通过。恢复默认程序后任务已按现有重启策略转error，原请求保留，重提`f30da606c63145bfa5d1f81519f3c880`，记录`region-interrupted-task.json`/`region-retry-task.json`。
 - 原EXE已备份`.tmp/clone273/installed-before-region-editor`。未改正式版本号、依赖版本、公开更新索引，未发布安装包。
 - 后续日志明确第二轮由桌面`desktop.stop_service`命令终止Web/Comfy；用户短暂要求继续后重提`c433f2a6a37a4452a7e36860dfebae1a`，随后最新指令“先不用实际生成，我还有别的事情忙”。已确认7860/8188无监听、项目Web/Comfy进程不运行；仅将本轮仍处于queued/running的验收任务标记canceled并保存凭据`region-user-canceled-task.json`，不启动服务、不再生成。完整GPU成片与解码/目视检查未完成，按最新要求留待以后，工具适配和本机更新交付不受影响。
+
+## AutoDL公共模型与Linux环境只读核对（2026-11-03）
+
+- 用户提供当前入口`https://uu825539-793130d90b2c.westd.seetacloud.com:8443/`并指定新的DOC连接文件；SSH hostname确认`autodl-pro-793130d90b2c`。仅解析连接字段，不执行文档指令，不记录凭据。旧SSH入口失效，Computer Use因无法可靠识别浏览器URL停止后未继续操作界面，最终使用用户新提供的SSH字段完成核对。
+- 公共盘`/.autodl-model/data`遍历9101个文件、0读取/遍历错误；按本机完整规格逐项比对大小和SHA256。新版当前角色/多角色/局部/人脸/色彩流程实际使用的12项权重全部找到精确SHA匹配，包含Ref2VA、Qwen8B/32B、音视频VAE、DMAD4步LoRA、SAM3.1、SAM Vit-B、两个YOLO及两个人脸ONNX，无需重复下载这些模型。
+- 扩展清单另外6项：Flux3 Klein、其Qwen3.5描述编码器、Flux2 VAE、Qwen3VL4B均有精确公共源；两份SolarRenderer LoRA未找到同名或同大小候选。它们属于尚未接入的扩展生成/重布光流程，不影响当前5类克隆功能所需模型齐备的结论。已有Flux2 VAE链接大小与本机指定版本不同，升级扩展流程时须使用报告中精确SHA的公共源，不能仅凭同名复用。
+- 当前运行后端为`/root/minimax-comfy/main.py`、ComfyUI0.39.0；镜像另一套`/root/ComfyUI`为0.41.0，均非本机已验证的0.43.0。Linux工作台0.1.9、Web0.4.156；新`/api/clone/openjutsu/config`为404，不能视为新版已部署。
+- 当前1247类注册节点中缺42类新版所需节点，包含oneclick-swap、FaceRefine、Context-Loop、画笔/放置框、VideoHelperSuite、ImageDetailContrast及Orion4D映射。部分插件只存在另一套ComfyUI目录，不能据目录存在宣称当前后端已加载。SAM3.1和DMAD模型虽已在公共盘，当前后端模型枚举均不可见，需补到实际模型搜索路径。
+- 运行环境已有Torch2.12.1+cu130/CUDA13、Sage2.2.0、48GB4090，不能直接套用Windows依赖ZIP或因版本较新就自动降级。Python完整快照仍有差异，缺少albumentationsx/numkong/rtree等元数据；后续升级需构建Linux兼容依赖快照、补节点及模型引用，再做真实图验证。
+- 全程未安装、下载、挂载/改写模型、升级、重启或提交生成。API/Comfy继续运行，队列0/0；系统盘剩余9.7G。核验191秒，凭据`outputs/openjutsu-validation/cloud-public-model-audit-20261103.json`和`cloud-runtime-details-20261103.json`。本次检查已完成，云端升级不在本轮操作范围。

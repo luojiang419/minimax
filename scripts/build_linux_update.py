@@ -29,6 +29,7 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.add('web/studio/status-refresh.js')
+REQUIRED.add('web/studio/manifest.json')
 REQUIRED.add('app/camera_guide.py')
 REQUIRED.update({'app/favorite_director.py','app/moss_runtime.py','app/moss_workflow.py','app/moss_dependencies.py','scripts/moss-dependencies.json','app/workflow_templates/moss.json','app/workflow_templates/moss-hd.json'})
 REQUIRED.update({'app/workflow_templates/krea-v5.json','app/workflow_templates/zit.json'})
@@ -60,6 +61,16 @@ def validate_dependencies(manifest):
         nodes={f'custom_nodes/{name}/__init__.py' for name in ['comfyui-h3-oneclick-swap','ComfyUI-H3-FaceRefine','ComfyUI-MiniMaxH3-Context-Loop','ComfyUI-VideoHelperSuite']}
         if not nodes.issubset(manifest['nodes']['files']):raise ValueError('新克隆完整节点快照缺失')
     return manifest
+
+
+def refresh_web_manifest(files):
+    """入口缓存版本改写后，按实际安装载荷重算Web资源清单。"""
+    manifest=json.loads(files['web/studio/manifest.json'])
+    for name in manifest:
+        target='web/'+name
+        if target not in files:raise ValueError('Linux Web清单资源缺失：'+name)
+        manifest[name]=hashlib.sha256(files[target]).hexdigest()
+    files['web/studio/manifest.json']=(json.dumps(manifest,indent=2)+'\n').encode()
 
 
 def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
@@ -97,6 +108,7 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
                               lambda match:match[1]+'?v=linux-'+release_version,document)
         if count!=1:raise ValueError('Linux页面缺少唯一可更新入口：'+asset)
     files['web/index.html']=document.encode('utf-8')
+    refresh_web_manifest(files)
     if not REQUIRED.issubset(files):raise ValueError('完整Linux升级包缺失：'+str(REQUIRED-files.keys()))
     for name,data in files.items():
         if not managed_path(name) or len(data)>32*1024**2:raise ValueError('应用包包含非应用文件：'+name)

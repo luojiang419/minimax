@@ -2,11 +2,11 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：局部编辑原项目工具已接入且默认EXE已更新；86项回归、6组真实Comfy图校验及蒙版张量实测通过，真实GPU首次任务因进程中断，恢复服务后已重提。
-- 下一步：等待GPU重提任务f30da606c63145bfa5d1f81519f3c880完成，解码/目视检查后记录最终交付。
-- TODO：本轮剩余GPU成片核验；未来公开发布仍须先验证新版依赖。
+- 当前状态：本轮局部编辑工具适配及本机默认EXE更新完成；86项回归、6组真实Comfy图校验和蒙版张量实测通过。用户最新要求先不实际生成，已停止验收生成。
+- 下一步：当前范围已交付；将来用户要求实际生成时再继续GPU成片验证。保持本地服务停止，不自动重提。
+- TODO：本轮无剩余开发项；完整GPU成片按用户要求暂不验证，未宣称通过。未来公开发布仍须先验证新版依赖。
 - 最近验证：85项专项组合通过，追加素材实际长度与蒙版持久化用例1项通过；155项Web manifest全部匹配，桌面/Web/隔离构建源5个资源哈希一致。
-- branch/commit：feat/openjutsu-clone-center；本轮待提交。2026-11-03首次Git操作已推送原有13个提交至同名分支（020b31ae），记录当天同步日期；本轮新增改动只本地提交。
+- branch/commit：feat/openjutsu-clone-center；功能提交6d9050df（feat(clone): restore local edit brushes and masks），本轮新增改动未push。2026-11-03首次Git操作已推送此前13个提交至同名分支（020b31ae），记录当天同步日期。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
 
 ## 范围及验收
@@ -143,3 +143,4 @@
 - 隔离累计0.4.166源只注入5个页面资源增量；桌面Release构建2分54秒，11712000字节，SHA256 `df00d70d7661a276797806ad20ce4dc9a6bf05f4853a9c959d9d604902fb067f`。原有6条未使用代码警告，无编译错误。默认EXE及Openjutsu测试入口均已更新并核对哈希；默认进程14184启动且Responding=true，自动恢复Web进程47016，页面、区域编辑模块及配置均HTTP200。凭据`local-install-region-editor.json`。
 - 首次GPU任务完成跟踪、手绘蒙版与多模态编码（日志确认56帧、仅16%区域重绘、保留音频），进入采样初始化后桌面/Web/Comfy进程一起中断，无异常退出栈，原因尚不能确定，不记为成片通过。恢复默认程序后任务已按现有重启策略转error，原请求保留，重提`f30da606c63145bfa5d1f81519f3c880`，记录`region-interrupted-task.json`/`region-retry-task.json`。
 - 原EXE已备份`.tmp/clone273/installed-before-region-editor`。未改正式版本号、依赖版本、公开更新索引，未发布安装包。
+- 后续日志明确第二轮由桌面`desktop.stop_service`命令终止Web/Comfy；用户短暂要求继续后重提`c433f2a6a37a4452a7e36860dfebae1a`，随后最新指令“先不用实际生成，我还有别的事情忙”。已确认7860/8188无监听、项目Web/Comfy进程不运行；仅将本轮仍处于queued/running的验收任务标记canceled并保存凭据`region-user-canceled-task.json`，不启动服务、不再生成。完整GPU成片与解码/目视检查未完成，按最新要求留待以后，工具适配和本机更新交付不受影响。

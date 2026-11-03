@@ -2,11 +2,11 @@
 
 # ComfyUI升级与Openjutsu克隆中心重建
 
-- 当前状态：本轮局部编辑工具适配及本机默认EXE更新完成；86项回归、6组真实Comfy图校验和蒙版张量实测通过。用户最新要求先不实际生成，已停止验收生成。
-- 下一步：当前范围已交付；将来用户要求实际生成时再继续GPU成片验证。保持本地服务停止，不自动重提。
-- TODO：本轮无剩余开发项；完整GPU成片按用户要求暂不验证，未宣称通过。未来公开发布仍须先验证新版依赖。
-- 最近验证：85项专项组合通过，追加素材实际长度与蒙版持久化用例1项通过；155项Web manifest全部匹配，桌面/Web/隔离构建源5个资源哈希一致。
-- branch/commit：feat/openjutsu-clone-center；功能提交6d9050df（feat(clone): restore local edit brushes and masks），本轮新增改动未push。2026-11-03首次Git操作已推送此前13个提交至同名分支（020b31ae），记录当天同步日期。
+- 当前状态：云端最新克隆中心部署及验收完成。Linux0.1.18、累计应用0.4.166、新底座0.43.0；原westd网址已可使用全部新版入口及画笔。角色替换、手绘局部编辑、人脸修复和图片前后互切均真实GPU成功。
+- 下一步：用户刷新原网址继续使用；后续云端升级以本次部署分支及完整Linux清单为基线。当前无需继续操作服务器。
+- TODO：本轮无剩余。应用升级通道未公开发布，Windows自动更新索引未改；未来公开发版仍须累计整合并验证对应应用包。
+- 最近验证：本轮118项组合回归及追加3项边界用例通过；7组真实Linux图校验通过。503份应用载荷、155份Web资源及完整依赖检查无不匹配；三段视频完整解码通过，两张512×512纯文本图片成功，最终全部队列空闲。
+- branch/commit：部署代码分支deploy/openjutsu-linux-20261103，累计合并0b6d7ee0、Linux适配3de3ab44、最终构建源码4dbf8055；隔离源.tmp/clone273/linux-source。主工作区代码未覆盖，保留原有差异。本轮未push GitHub；2026-11-03首次同步原有提交020b31ae的记录保留。
 - 阻塞：暂无。主工作区有大量既有安装/独立开发差异，操作前清单保存在`.tmp/clone273/status-before.txt`，不得整体提交或覆盖。
 
 ## 范围及验收
@@ -154,3 +154,31 @@
 - 当前1247类注册节点中缺42类新版所需节点，包含oneclick-swap、FaceRefine、Context-Loop、画笔/放置框、VideoHelperSuite、ImageDetailContrast及Orion4D映射。部分插件只存在另一套ComfyUI目录，不能据目录存在宣称当前后端已加载。SAM3.1和DMAD模型虽已在公共盘，当前后端模型枚举均不可见，需补到实际模型搜索路径。
 - 运行环境已有Torch2.12.1+cu130/CUDA13、Sage2.2.0、48GB4090，不能直接套用Windows依赖ZIP或因版本较新就自动降级。Python完整快照仍有差异，缺少albumentationsx/numkong/rtree等元数据；后续升级需构建Linux兼容依赖快照、补节点及模型引用，再做真实图验证。
 - 全程未安装、下载、挂载/改写模型、升级、重启或提交生成。API/Comfy继续运行，队列0/0；系统盘剩余9.7G。核验191秒，凭据`outputs/openjutsu-validation/cloud-public-model-audit-20261103.json`和`cloud-runtime-details-20261103.json`。本次检查已完成，云端升级不在本轮操作范围。
+
+## 用户授权部署最新克隆中心到Linux节点（进行中）
+
+- 目标仍为autodl-pro-793130d90b2c，使用用户新指定DOC连接字段。SSH封装`.tmp/clone273/linux_ops.py`通过`.tmp/clone273/cloud-audit-connection.json`解析凭据路径，命令先校验hostname，不输出密钥。
+- 为保护主工作区安装差异，隔离源`.tmp/clone273/linux-source`、分支`deploy/openjutsu-linux-20261103`以公开累计0.4.166分支为基线合并当前克隆分支，累计合并提交0b6d7ee0。冲突保留新版图片后端与版本化Web入口，叠加新克隆；桌面唯一源同步生成Web，不采用旧安装目录拼补丁。
+- 当前正式云服务未停止。部署前状态保存`.tmp/clone273/linux-deploy-before/`，API1295、Comfy2146、网关4137；队列空闲，系统盘初余9.6G。正式模型/作品/配置尚未改动。
+- 独立测试环境`/root/minimax-node/outputs/runtime/openjutsu-deploy-20261103/`，`comfy`为0.43.0完整核心及节点；`site-packages`仅补Linux版本的aimdo0.6/kitchen0.2.40/numkong/rtree/albumentationsx/albucore/stringzilla，复用已有Torch2.12.1+cu130，不安装或替换CUDA/Torch。
+- 便携源码从本机已验证源码生成，不携带权重/模型/Python运行时/Windows二进制。最初按旧Windows凭据选文件漏掉12个继承源码（包括ldm/models/autoencoder.py），已从当前完整源码补齐，最终Linux包按完整目录重新构建。节点配置中的Windows Impact缓存路径仅删除独立测试源中的可再生impact-pack.ini，不动正式用户配置。
+- 七组真实Comfy `execution.validate_prompt`校验全部通过，注册1790类节点。修复人脸检测器在Linux上的`bbox\\...`/`segm\\...`分隔符；不能只按模型存在判断能执行。日志`validate-stage-final.log`、报告`graph-validation.json`在独立测试环境。
+- 隔离源已修改：新克隆模型目标使用实际COMFY_DIR；托管节点借用原SHA补齐器并强制公共盘来源，缺失不能落盘下载副本；full-models清单24项涵盖12项克隆公共资源。新增版本化Linux Python覆盖层及启动器PYTHONPATH，旧venv不覆盖；更新器预检按最终安装根目录计算覆盖层，避免备份/回滚路径错误。
+- Linux依赖快照构建器已扩展完整新节点、必要Python包和0.43核心；版本`20261103-openjutsu-linux-1`，正在通过标准`build_h3_dependencies.py --linux`在远端构建。初轮发现缺少minimax_external_models，已从本次累计源comfy_extensions加入测试源后重建，不删减完整性检查。
+- 本地专项初轮80通过/1失败（新增测试误将所有FaceTrackCrop fallback均认为segm，实际部分为none），修正测试后该用例通过；实现路径修复已经真实Linux图校验。正式包还需最终完整回归、公开依赖校验、安装与实际GPU生成，当前不宣称已上线。
+
+## Linux最终部署与实际生成验收完成
+
+- 上节为过程记录，当前结果以本节及顶部为准。当前入口`https://uu825539-793130d90b2c.westd.seetacloud.com:8443/`，Linux0.1.18、ComfyUI0.43.0，保留Torch2.12.1+cu130、Sage及既有模型/配置。
+- 通过标准`build_h3_dependencies.py --linux`和`publish_h3_dependencies.ps1 -Feature linux`构建/发布不可变Linux依赖20261103-openjutsu-linux-1。节点包2719文件/141876321字节/SHA256 `73b7eab6475b64ab20f07347db9c5604867e8a43712528c6966105d842679e28`；后端包1294文件/97716723字节/SHA256 `ec81bfee516dbeb6eff51f9802e3a01585df5458729f7b997aa8691293bf2fa2`；清单603488字节/SHA256 `d74866c6fa097b94bc66af08c9e598d004672876da1a49dbc602500b6a04ffd7`。三者均匿名完整回下载校验通过；没有覆盖旧版本目录。
+- 标准build_linux_update生成最终0.1.18完整应用包，503份载荷、8566958字节、SHA256 `2f96628499319c79ccbc7a0a165824e65a8a9743d64cd0e279eebe95ee16ed43`，源码4dbf8055。0.1.17安装后核对发现入口缓存标记改写使Web清单中index.html未重算；修复构建器并增加2项保护后安装最终0.1.18，不把中间包验收当作最终验收。
+- 通过SSH将已校验应用包放入原生更新器缓存，再调用原生安装接口；未公开应用包或改Linux/Windows latest。旧0.1.9更新器先备份并引导更新Linux依赖/更新模块以支持独立Python覆盖层，正式应用无需安装中间版本。原生更新器自动备份/停服/安装/健康检查成功；最终应用503份逐字节匹配构建凭据，Web155份哈希匹配，依赖检查返回空集合。
+- 新增Python兼容包只安装到版本化site-packages；正式Comfy进程的PYTHONPATH确认为`outputs/runtime/openjutsu-linux/20261103-openjutsu-linux-1/site-packages`。原venv和GPU底座复用，图片/克隆启动共用同一完整Linux清单，后续任务不会按旧清单回退0.39。
+- 12项必需权重在实际`/root/minimax-comfy/models`中均为指向公共盘的符号链接，大小及SHA准备结果正确，总计66060981052字节/61.524GiB；没有新增大模型副本。SAM3.1、DMAD和人脸模型由原SHA补齐器`--openjutsu-only`完成引用。部署前后node-env、助手密钥及control-panel-settings哈希一致。
+- 真实网页角色替换`8ee67a0bba0c4da5bb636b562f84a4fe`：384×256/24FPS/56帧/2.333333秒，174599字节，SHA256 `8eeb9da20de05b8131c248fe68cd834a6c34fa2adcf771a699e7251a0636bbbe`，后端耗时114.887秒。确认原黑发人物替换为橙色宇航服参考，背景保留；原图上传、网页提交、预览、任务卡片和HTTP下载均通过。
+- 真实网页手绘局部编辑`cd4aacb455fc446cb291492d367dd5f1`：亲自在云端画笔面板绘制1个关键帧，0张参考图，纯文字要求红色外套；实际执行图含H3PaintedEditArea且history success。384×256/24FPS/56帧/2.333333秒，103279字节，SHA256 `2141f14f51fdb8aca796e2a3a0a86f52e850c1f5a2c4963b0456379c8b0b0aa4`，耗时23.753秒，已查看红外套结果。
+- 人脸修复`b2947868b0bf4eb59f6d33e6af01b18f`：实际调用Linux检测、SAM、人脸裁切及H3重绘，history success；384×256/24FPS/60帧/2.5秒，48424字节，SHA256 `642d1d1c3967d9a30388633600bfa5e2ee3b6ffb8b31901362905db41159e17f`，耗时63.989秒。三段视频均ffmpeg完整解码、ffprobe和抽帧目视通过，缩略图/源视频Range206通过。
+- 新底座图片任务`50f1057debf3491eac02ae81930f9ee3`及克隆后互切任务`1b68850bde1946f1b2453fcb16b2c353`均完成：512×512/20步/0参考图，分别为红色和绿色陶瓷花瓶，PNG完整解码、网页预览及原图下载通过，页面脚本错误0。后者验证了H3执行后返回图片模型的GPU交接。
+- 本轮118项组合回归全部通过，随后追加的更新暂存根目录1项及最终Web载荷清单2项均通过（合计121项不同用例）；7组真实Linux工作流全通过。实际网页交互覆盖上传、重新编辑、模式切换、画笔、图片生成；不把未实际执行的高级多角色/背景/添加模式宣称为逐一GPU验收，相关图连接已验证。
+- 仅清理本轮可再生暂存源码、独立测试核心/覆盖层和重复归档，保留私有备份、正式依赖缓存、任务及用户作品，回收939.3MiB；系统盘最终剩约8.8G。原克隆11条仍在，新统一列表14条；原图片6条仍在，加本轮2条共8条；全部队列空闲，服务ready=true。
+- 证据`outputs/openjutsu-linux-validation/`保存实际成图、视频、完整解码/ffprobe、网页截图、后台history摘要及503文件/12模型/配置检查。部署源码及构建包位于隔离源release目录；原生更新器的应用备份仍在服务器`outputs/runtime/server-updates/backups`，私有配置备份在`outputs/runtime/openjutsu-deploy-20261103/before`（0700），未上传配置或凭据。

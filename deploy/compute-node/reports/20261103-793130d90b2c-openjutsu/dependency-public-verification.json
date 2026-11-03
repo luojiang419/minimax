@@ -1,0 +1,20 @@
+[
+  {
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261103-openjutsu-linux-1/h3-nodes-linux.zip",
+    "size": 141876321,
+    "sha256": "73b7eab6475b64ab20f07347db9c5604867e8a43712528c6966105d842679e28",
+    "verified": true
+  },
+  {
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261103-openjutsu-linux-1/h3-backend-linux.zip",
+    "size": 97716723,
+    "sha256": "ec81bfee516dbeb6eff51f9802e3a01585df5458729f7b997aa8691293bf2fa2",
+    "verified": true
+  },
+  {
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261103-openjutsu-linux-1/h3-linux-dependencies.json",
+    "size": 603488,
+    "sha256": "d74866c6fa097b94bc66af08c9e598d004672876da1a49dbc602500b6a04ffd7",
+    "verified": true
+  }
+]

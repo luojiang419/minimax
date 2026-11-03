@@ -1,0 +1,26 @@
+{
+  "status": {
+    "ready": true,
+    "queue": {
+      "queued_count": 0,
+      "running_count": 0,
+      "unlimited_waiting": true
+    }
+  },
+  "update": {
+    "currentVersion": "0.1.18",
+    "phase": "complete"
+  },
+  "clone": {
+    "count": 14,
+    "active": 0
+  },
+  "legacy": {
+    "count": 11,
+    "active": 0
+  },
+  "image": {
+    "count": 8,
+    "active": 0
+  }
+}

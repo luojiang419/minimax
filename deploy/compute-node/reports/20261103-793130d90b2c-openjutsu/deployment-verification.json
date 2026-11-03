@@ -1,0 +1,115 @@
+{
+  "version": {
+    "version": "0.1.18",
+    "platform": "linux_x86_64",
+    "updater_protocol": 1
+  },
+  "payload_files": 503,
+  "payload_mismatches": [],
+  "models": [
+    {
+      "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 9350798360,
+      "expected": 9350798360
+    },
+    {
+      "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 20970379616,
+      "expected": 20970379616
+    },
+    {
+      "path": "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 366647000,
+      "expected": 366647000
+    },
+    {
+      "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 27141342152,
+      "expected": 27141342152
+    },
+    {
+      "path": "vae/minimax_h3_video_vae_fp16.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 5207808496,
+      "expected": 5207808496
+    },
+    {
+      "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 605254808,
+      "expected": 605254808
+    },
+    {
+      "path": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 1745546848,
+      "expected": 1745546848
+    },
+    {
+      "path": "sams/sam_vit_b_01ec64.pth",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 375042383,
+      "expected": 375042383
+    },
+    {
+      "path": "ultralytics/bbox/face_yolov8m.pt",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 52026019,
+      "expected": 52026019
+    },
+    {
+      "path": "ultralytics/segm/person_yolov8m-seg.pt",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 54827683,
+      "expected": 54827683
+    },
+    {
+      "path": "insightface/models/buffalo_l/det_10g.onnx",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 16923827,
+      "expected": 16923827
+    },
+    {
+      "path": "insightface/models/buffalo_l/w600k_r50.onnx",
+      "exists": true,
+      "public": true,
+      "symlink": true,
+      "size": 174383860,
+      "expected": 174383860
+    }
+  ],
+  "dependency_mismatches": {},
+  "services": "cache-janitor                    RUNNING   pid 1297, uptime 1:06:41\ngpu-runtime-watchdog             RUNNING   pid 1296, uptime 1:06:41\nlinux-updater                    RUNNING   pid 13186, uptime 0:06:48\nminimax-api                      RUNNING   pid 12975, uptime 0:06:57\nminimax-comfy                    RUNNING   pid 11851, uptime 0:12:20\n",
+  "disk": "Filesystem      Size  Used Avail Use% Mounted on\noverlay          30G   22G  7.9G  74% /\n",
+  "preserved_configuration": {
+    "deployment/node-env.json": true,
+    "config/assistant-node.key": true,
+    "config/control-panel-settings.json": true
+  }
+}

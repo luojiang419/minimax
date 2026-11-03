@@ -1,0 +1,73 @@
+{
+  "version": "0.1.18",
+  "source_commit": "4dbf8055",
+  "public_model_count": 12,
+  "public_model_bytes": 66060981052,
+  "recovered_staging_MiB": 939.3,
+  "disk": "Filesystem      Size  Used Avail Use% Mounted on\noverlay          30G   21G  8.8G  71% /\n",
+  "tasks": {
+    "clone": {
+      "id": "8ee67a0bba0c4da5bb636b562f84a4fe",
+      "status": "done",
+      "elapsed_seconds": 114.88653755187988,
+      "paint_node": false,
+      "sha256": "8eeb9da20de05b8131c248fe68cd834a6c34fa2adcf771a699e7251a0636bbbe",
+      "bytes": 174599,
+      "duration": "2.333333",
+      "width": 384,
+      "height": 256,
+      "frames": "56",
+      "fps": "24/1",
+      "decoded": true,
+      "backend_status": "success"
+    },
+    "paint": {
+      "id": "cd4aacb455fc446cb291492d367dd5f1",
+      "status": "done",
+      "elapsed_seconds": 23.75336527824402,
+      "paint_node": true,
+      "sha256": "2141f14f51fdb8aca796e2a3a0a86f52e850c1f5a2c4963b0456379c8b0b0aa4",
+      "bytes": 103279,
+      "duration": "2.333333",
+      "width": 384,
+      "height": 256,
+      "frames": "56",
+      "fps": "24/1",
+      "decoded": true,
+      "backend_status": "success"
+    },
+    "face": {
+      "id": "b2947868b0bf4eb59f6d33e6af01b18f",
+      "status": "done",
+      "elapsed_seconds": 63.98898887634277,
+      "paint_node": false,
+      "sha256": "642d1d1c3967d9a30388633600bfa5e2ee3b6ffb8b31901362905db41159e17f",
+      "bytes": 48424,
+      "duration": "2.500000",
+      "width": 384,
+      "height": 256,
+      "frames": "60",
+      "fps": "24/1",
+      "decoded": true,
+      "backend_status": "success"
+    },
+    "image": {
+      "id": "50f1057debf3491eac02ae81930f9ee3",
+      "status": "completed",
+      "reference_count": 0,
+      "steps": 20,
+      "size": "512x512",
+      "image_sha256": "f55a5524ae5cb0d5b62ff6f9de31d9e98588850b90f73c054c273f39c6d6bde7",
+      "page_errors": []
+    },
+    "image-after-clone": {
+      "id": "1b68850bde1946f1b2453fcb16b2c353",
+      "status": "completed",
+      "reference_count": 0,
+      "steps": 20,
+      "size": "512x512",
+      "image_sha256": "f53c97dd7b213243babbe6a64cb9a0a30093674eef9bdde728ef2d312faea2e4",
+      "page_errors": []
+    }
+  }
+}

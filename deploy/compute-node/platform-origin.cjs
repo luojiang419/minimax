@@ -12,23 +12,38 @@ function readPlatformUrls() {
   }
 }
 
-function publicHost(incoming, platformUrls) {
-  if (!incoming) return incoming;
+function platformAddress(incoming, platformUrls) {
+  if (!incoming) return null;
   let host;
   try {
     host = new URL(`http://${incoming}`);
-    if (host.username || host.password || host.pathname !== '/' || host.search || host.hash) return incoming;
-  } catch { return incoming; }
+    if (host.username || host.password || host.pathname !== '/' || host.search || host.hash) return null;
+  } catch { return null; }
   for (const value of platformUrls) {
     try {
       const address = new URL(value);
-      if (!['http:','https:'].includes(address.protocol) || address.username || address.password) continue;
-      // AutoDL 可能去掉公网 Host 的端口；仅恢复平台确认为本实例的同名入口。
-      if (host.hostname.toLowerCase() === address.hostname.toLowerCase() &&
-          (!host.port || host.port === address.port)) return address.host;
+      if (!['http:','https:'].includes(address.protocol) || address.username || address.password ||
+          address.pathname !== '/' || address.search || address.hash) continue;
+      const instance = name => name.toLowerCase().match(/^(uu\d+-[a-f0-9]+(?:-[a-f0-9]+)*)\.west[a-z]\.seetacloud\.com$/)?.[1];
+      const sameHost = host.hostname.toLowerCase() === address.hostname.toLowerCase();
+      const sameInstance = instance(host.hostname) && instance(host.hostname) === instance(address.hostname);
+      // AutoDL可用不同地域入口访问同一实例。只补可信端口，保留请求实际主机。
+      if ((sameHost || sameInstance) && (!host.port || host.port === address.port)) {
+        const result = new URL(address.origin);
+        result.hostname = host.hostname;
+        return result;
+      }
     } catch { /* 忽略损坏的平台地址，保留原 Host。 */ }
   }
-  return incoming;
+  return null;
 }
 
-module.exports = {readPlatformUrls, publicHost};
+function publicHost(incoming, platformUrls) {
+  return platformAddress(incoming, platformUrls)?.host || incoming;
+}
+
+function publicProtocol(incoming, platformUrls) {
+  return platformAddress(incoming, platformUrls)?.protocol.slice(0, -1) || null;
+}
+
+module.exports = {readPlatformUrls, publicHost, publicProtocol};

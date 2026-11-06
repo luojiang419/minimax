@@ -23,3 +23,7 @@ body.cloud-workbench [data-works-type="image"],body.cloud-workbench .clone-upsca
 body.cloud-workbench .task-variants button:not(:first-child),body.cloud-workbench #settingsDialog,
 body.cloud-workbench #settingsOpen{display:none!important}
 body.cloud-workbench .job-variants button:not(:first-child),body.cloud-workbench #pipeSr{display:none!important}
+body.cloud-workbench .works-upscale-selected,body.cloud-workbench .works-upscale-all,
+body.cloud-workbench .works-download-all,body.cloud-workbench .video-workflow-select,
+body.cloud-workbench [data-works-type="upscaled"],body.cloud-workbench [data-clone-center-mode="smart"]{display:none!important}
+body.cloud-workbench label:has(>.video-workflow-select),body.cloud-workbench [data-ie-mode="batch"]{display:none!important}

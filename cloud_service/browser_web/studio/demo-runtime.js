@@ -1,4 +1,7 @@
-import { bindExternalModelSettings } from './external-model-settings.js';
+import {mountCloneHeader} from './clone-toolbar.js';
+import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
+import {bindWorksBatch} from './works-batch.js';
+let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-node-progress';
@@ -18,7 +21,7 @@ import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
-import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
+import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
@@ -35,7 +38,7 @@ const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
 const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
-const externalModelSettingsUI = bindExternalModelSettings(root, invoke);
+const workflowCenterUI = bindWorkflowCenter(root, invoke);
 window.__TAURI__.event?.listen('service-operation-error', event => {
   runtime.serviceCommandError = String(event.payload);
   qs('.hero-status p').textContent = runtime.serviceCommandError;
@@ -44,9 +47,11 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
+const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
+root.addEventListener('video-workflow-selected',()=>renderVideoSteps());
 let nativeCloneAvailable = Boolean(window.MinimaxCloudPortal);
 const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('cloud_clone_capabilities').then(result => {
   nativeCloneAvailable = result?.native_materials === true;
@@ -56,7 +61,9 @@ const SETTINGS_GROUP_PANES = {
   connection: ['service'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
-  'external-models': ['external-models'],
+  'workflows': ['workflows'],
+  'model-composer': ['model-composer'],
+  'model-downloads': ['model-downloads'],
   files: ['storage'],
   app: ['window', 'appearance', 'update'],
   diagnostics: ['about'],
@@ -68,19 +75,25 @@ function showSettingsGroup(group, target) {
   qsa('[data-setting]').forEach(button => {
     const active = button.dataset.setting === group;
     button.classList.toggle('active', active);
-    if (active) button.setAttribute('aria-current', 'page');
+    if (active) {
+      button.setAttribute('aria-current', 'page');
+      button.closest('.settings-nav-group')?.setAttribute('open', '');
+    }
     else button.removeAttribute('aria-current');
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
-  if (group === 'external-models') externalModelSettingsUI.load();
+  if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
   const page = qs('[data-page="settings"]');
   if (target) {
     target.closest('details')?.setAttribute('open', '');
     requestAnimationFrame(() => target.scrollIntoView({block:'center'}));
-  } else page.scrollTop = 0;
+  } else {
+    page.scrollTop = 0;
+    qs('.settings-content').scrollTop = 0;
+  }
 }
 function renderSettingsMode() {
   const mode = isNode() ? 'node' : runtime.settings?.generation_engine || 'local';
@@ -144,6 +157,14 @@ const remoteMediaUrl = work => work.externalUrl || (/^https?:\/\//.test(work.out
 const mediaUrl = work => work.localPath ? localWorkUrl(work) : remoteMediaUrl(work);
 const taskKey = job => job.archiveKey || job.id;
 let localResolutionOptions = null;
+function renderVideoSteps() {
+  const workflow = videoWorkflowUI?.apply();
+  const mode = runtime.config?.acceleration_mode || runtime.settings?.acceleration_mode || '';
+  const fixed = mode === 'vsa_4step' ? 4 : mode.startsWith('turbo') ? 8 : null;
+  const steps = qs('.steps-input');
+  steps.disabled = isCloud() || (!workflow && fixed !== null);
+  if (!workflow && fixed !== null) steps.value = fixed;
+}
 function renderEngineControls() {
   const cloud = isCloud();
   const select = qs('.resolution-select');
@@ -157,7 +178,7 @@ function renderEngineControls() {
   duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
   if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
   duration.disabled = false;
-  qs('.steps-input').disabled = cloud || runtime.config?.acceleration_mode === 'vsa_4step' || Boolean(runtime.config?.acceleration_mode?.startsWith('turbo'));
+  renderVideoSteps();
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
     '.performance-vram-reserve','.performance-free-cache','.performance-nsfw','.performance-nsfw-profile']) {
@@ -288,7 +309,7 @@ async function activateRunMode(mode, verifiedAddress) {
   runtime.currentJob = ''; localStorage.removeItem('minimax-current-job');
   const frame = qs('.clone-center-frame');
   frame?.removeAttribute('src');
-  if (frame) frame.dataset.src = runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/index.html` : 'clone-center/index.html';
+  if (frame) frame.dataset.src = window.MinimaxBrowser ? new URL('clone-center/entry.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href : runtime.serviceStatus?.running || isNode() ? `${API}/clone-center/entry.html` : 'clone-center/entry.html';
   await loadConfig().catch(error => { runtime.config = null; notifyError(error); });
   showPage('overview');
   syncPlatformShell();
@@ -326,12 +347,14 @@ function syncEditorModeToolbar(){
   let visible=false;
   for(const toolbar of slot.children){toolbar.hidden=toolbar.dataset.ieScope!==scope;visible ||= !toolbar.hidden;}
   slot.hidden=!visible;
+  qs('.app')?.classList.toggle('clone-header-active',runtime.page==='clone'&&Boolean(slot.querySelector('.clone-header-toolbar')));
 }
 function mountCloneEditorModeToolbar(){
   const toolbar=qs('.clone-center-frame')?.contentDocument?.querySelector('.ie-page-toolbar[data-ie-scope="clone"]');
   if(!toolbar)return;
   const slot=qs('.editor-mode-slot');
-  slot.querySelectorAll('[data-ie-scope="clone"]').forEach(old=>old.remove());
+  if(slot.querySelector('.clone-header-toolbar')){syncEditorModeToolbar();return;}
+  slot.querySelectorAll('.ie-page-toolbar[data-ie-scope="clone"]').forEach(old=>old.remove());
   slot.append(toolbar);syncEditorModeToolbar();
 }
 function showPage(name) {
@@ -383,6 +406,7 @@ function setTheme(name) {
   localStorage.setItem("minimax-theme", name);
   qs('.platform-shell').contentWindow?.postMessage({type:'platform-theme',theme:name}, '*');
   sendImageStudioTheme();
+  sendCloneState();
 }
 
 function sendImageStudioTheme() {
@@ -398,7 +422,7 @@ async function connectImageStudio() {
   await settingsStartup;
   await ensureLocalEndpoint().catch(() => {});
   const frame = qs('.image-studio-frame');
-  const url = (window.MinimaxBrowser ? '/image-studio/?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
+  const url = (window.MinimaxBrowser ? new URL('image-studio/index.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href+'?embedded=1' : 'image-studio/index.html?embedded=1') + `&apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
   if (!frame.hasAttribute('src')) { frame.addEventListener('load',sendImageStudioTheme,{once:true}); frame.src=url; }
   else sendImageStudioTheme();
 }
@@ -441,21 +465,45 @@ window.addEventListener('message', async event => {
 async function connectCloneFrame() {
   if (runtime.cloneConnecting) return;
   runtime.cloneConnecting = true;
-  await ensureLocalEndpoint().catch(() => {});
-  await settingsStartup;
-  await ensureLocalEndpoint().catch(() => {});
   const frame=qs('.clone-center-frame');
   const hint=qs('.clone-service-hint');
   const retry=qs('.clone-service-retry');
-  frame.hidden=false; hint.hidden=true; retry.hidden=true;
-  frame.addEventListener('load', sendCloneState, {once:true});
-  const cloneUrl = window.MinimaxBrowser ? '/clone-center/index.html?embedded=1' : 'clone-center/index.html';
-  // 使用安装版界面，但在脚本初始化前指定节点，避免首次配置请求落到本机。
-  frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
-  if (!frame.hasAttribute('src')) frame.src=frame.dataset.src;
+  frame.hidden=true; hint.hidden=false; retry.hidden=true;
+  hint.querySelector('strong').textContent='正在准备克隆中心';
+  hint.querySelector('p').textContent='正在检查服务连接，请稍候…';
   try {
+    // 恢复上次页面可能在模块初始化期间触发，先等待初始化变量完成赋值。
+    await Promise.resolve();
+    await settingsStartup;
+    await ensureLocalEndpoint(true);
+    if (!window.MinimaxBrowser && !isNode() && !isCloud()) {
+      let service = await invoke('service_status');
+      if (!service?.running) {
+        hint.querySelector('p').textContent='正在启动本地服务，请稍候…';
+        if (!(await ensureServiceRuntime())) throw new Error('本地运行环境尚未就绪');
+        // 等待 Web API 就绪；模型仍在提交生成后按需加载。
+        service = (await invoke('start_aux_service')).status;
+        if (!service?.running) throw new Error('本地服务未能启动');
+      }
+      runtime.serviceStatus=service;
+      syncLocalEndpoint(service,true);
+    }
+    if (isNode()) await probeNode(API);
+    const cloneUrl = window.MinimaxBrowser ? new URL('clone-center/entry.html',window.MinimaxBrowser.assetBase||`${location.origin}/assets/`).href+'?embedded=1' : !isCloud() ? `${API}/clone-center/entry.html` : 'clone-center/entry.html';
+    // 本地/节点页由当前服务同源提供，避免桌面资源跨域上传；纯云端仍使用安装版页面。
+    frame.dataset.src = `${cloneUrl}${cloneUrl.includes('?') ? '&' : '?'}apiBase=${encodeURIComponent(API)}&endpointMode=${isNode()?'node':'local'}`;
+    frame.addEventListener('load', sendCloneState, {once:true});
+    frame.src=frame.dataset.src;
+    frame.hidden=false; hint.hidden=true;
     await nativeCloneReady;
     sendCloneState();
+  } catch (error) {
+    frame.hidden=true;
+    frame.removeAttribute('src');
+    hint.hidden=false; retry.hidden=false;
+    hint.querySelector('strong').textContent='克隆中心暂时无法打开';
+    hint.querySelector('p').textContent=String(error.message || error);
+    throw error;
   } finally {
     runtime.cloneConnecting=false;
   }
@@ -495,8 +543,8 @@ window.addEventListener('message', async event => {
 window.addEventListener('workbench-service-changed', () => refreshOverview());
 const runningUpscales = new Set();
 function sendCloneState() {
-  qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',engine:runtime.settings?.generation_engine || 'local',
-    materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,
+  qs('.clone-center-frame')?.contentWindow?.postMessage({type:'cloud-h3-state',theme:localStorage.getItem('minimax-theme') || 'night',engine:runtime.settings?.generation_engine || 'local',
+    materialInput:'v1',backgroundSubmission:'v1',serviceCheck:true,openjutsuEdit:runtime.openjutsuEdit||null,
     nativeMaterials:nativeCloneAvailable && isCloud() ? 'v1' : null,
     assistantRevision:JSON.stringify(enabledPromptProviders().map(provider => [provider.id,provider.name,provider.baseUrl,provider.defaultModel,provider.apiType])),
     referenceType:runtime.settings?.cloud_clone_reference_type || 'source',apiBase:API,endpointMode:isNode()?'node':'local',
@@ -598,6 +646,7 @@ async function submitCloneCloud(request, snapshot, context) {
 }
 window.addEventListener('message', async event => {
   if (event.source !== qs('.clone-center-frame')?.contentWindow) return;
+  if(event.data?.type==='openjutsu-toolbar-state'){mountCloneHeader(qs('.editor-mode-slot'),qs('.clone-center-frame'),event.data);syncEditorModeToolbar();return;}
   if (event.data?.type === 'clone-material-clip') {
     const {nonce,request} = event.data;
     try {
@@ -859,8 +908,9 @@ function playTaskInPreview(job) {
   runtime.previewTaskKey = job.archiveKey || '';
   runtime.previewWork = job;
   resetMediaView(qs(".preview"));
-  qs(".preview").classList.remove("is-loading", "is-welcome");
+  qs(".preview").classList.remove("is-loading", "is-welcome", "is-failed", "is-cloud");
   qs(".preview-copy").classList.remove("is-loading");
+  qs(".preview-copy-error").hidden = true;
   qs(".preview-tip").hidden = true;
   qs(".preview-copy").hidden = true;
   media.hidden = false;
@@ -917,11 +967,8 @@ async function applyConfig() {
   select.value = config.resolutions.includes(previous) ? previous : config.defaults.resolution;
   if (!runtime.config) {
     qs(".duration-input").value = config.defaults.duration;
-    qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
+    if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
-  if (config.acceleration_mode === "vsa_4step") qs(".steps-input").value = 4;
-  if (config.acceleration_mode.startsWith("turbo")) qs(".steps-input").value = 8;
-  qs(".steps-input").disabled = config.acceleration_mode === "vsa_4step" || config.acceleration_mode.startsWith("turbo");
   runtime.config = config;
   restoreDraft();
   qs('.preflight-state').hidden = true;
@@ -940,25 +987,38 @@ function displayVideoDuration(value) {
 async function upscaleWork(job) {
   if (runningUpscales.has(job.id) || !job.output) return;
   runningUpscales.add(job.id);
-  saveUpscaleRecord({sourceId:job.id,status:'running',createdAt:Date.now()});
+  const previous = (isNode() || globalThis.MinimaxBrowser) && !job.cloud ? upscaleRecord(job.id) : null;
+  saveUpscaleRecord({...previous,sourceId:job.id,status:'running',createdAt:previous?.createdAt || Date.now()});
   sendCloneState();
   runtime.taskSignature = '';
   loadTasks().catch(() => {});
   try {
-    if (isNode() && !job.cloud) {
+    if ((isNode() || globalThis.MinimaxBrowser) && !job.cloud) {
       const nodeBase = job.sourceBase || API;
       const sourceFilename = decodeURIComponent(String(job.output || '').split('/').pop());
       const request = async (path, options = {}) => {
         const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(cloudErrorText(data, {status:response.status}));
+        if (!response.ok) throw Object.assign(new Error(cloudErrorText(data, {status:response.status})),{status:response.status});
         return data;
       };
-      const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+      let taskId = previous?.status === 'running' && (!previous.nodeBase || previous.nodeBase === nodeBase) ? previous.taskId : null;
+      const start = async () => {
+        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+        taskId = started.task_id;
+        saveUpscaleRecord({sourceId:job.id,status:'running',nodeBase,sourceFilename,taskId,createdAt:previous?.createdAt || Date.now()});
+      };
+      if (!taskId) await start();
       let result;
       do {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        result = await request(`/api/upscale/${encodeURIComponent(started.task_id)}`);
+        try { result = await request(`/api/upscale/${encodeURIComponent(taskId)}`); }
+        catch (error) {
+          if (error.status !== 404) throw error;
+          // API重启丢失内存回执时重新关联；服务端会复用已有成品或去重运行任务。
+          await start();
+          result = {status:'running'};
+        }
+        if (result.status === 'running') await new Promise(resolve => setTimeout(resolve, 3000));
       } while (result.status === 'running');
       if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
       saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,createdAt:Date.now()});
@@ -998,10 +1058,21 @@ async function upscaleWork(job) {
 
 let auxiliaryInstallPromise = null;
 async function ensureAuxRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
   if (await invoke('aux_runtime_available')) return true;
   if (!window.confirm('此功能需要可选辅助运行时（下载约 4 GB，安装后约 8 GB，不包含本地 H3 权重）。现在从魔塔下载并安装吗？')) return false;
   if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
   qs('.workbench-subtitle').textContent = '正在从魔塔下载并安装辅助运行环境…';
+  await auxiliaryInstallPromise;
+  return true;
+}
+
+async function ensureServiceRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
+  if (await invoke('service_runtime_available')) return true;
+  if (!window.confirm('本地服务尚未安装 Python 运行环境，需要从魔塔下载并安装运行时（约 4 GB，不包含 H3 模型权重）。现在安装吗？')) return false;
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_service_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  qs('.workbench-subtitle').textContent = '正在安装本地服务运行环境…';
   await auxiliaryInstallPromise;
   return true;
 }
@@ -1220,7 +1291,7 @@ function snapshotVideoDraft() {
     mode:runtime.mode, references:assetPicker.references.map(item => ({...item})), frames:{...assetPicker.frames},
     brief:qs('.work-prompt').value, fingerprint:compileFingerprint(),
     resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
-    steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(),
+    steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(), workflowId:videoWorkflowUI?.id()||'',
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
     referenceModel:runtime.settings?.workbench_reference_model || 'fl2va',
@@ -1240,9 +1311,9 @@ async function compileVideoSnapshot(draft) {
   if (draft.assistantEnabled === false) return original('AI 助手已关闭，直接使用原始提示词');
   if (!providers.length) return original('未启用 AI 助手，直接使用原始提示词');
   try {
-    if (draft.cached?.prompt) return {...draft.cached, prompt:validateH3Prompt(draft.cached.prompt, mode, Number(duration), references, frames), optimized:true};
+    if (draft.cached?.prompt) return {...draft.cached, prompt:assistantPromptText(draft.cached.prompt), optimized:true};
     const raw = brief.trim();
-    if (isH3Prompt(raw)) return {prompt:validateH3Prompt(raw, mode, Number(duration), references, frames), plan:{}, optimized:true};
+    if (isH3Prompt(raw)) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
     const manifest = assetManifest(mode, references, frames);
     if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
     const normalized = normalizeUserReferences(raw, manifest);
@@ -1260,13 +1331,15 @@ async function compileVideoSnapshot(draft) {
         const result = provider.serverManaged
           ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
+        if (['passthrough','disabled'].includes(result?.optimizer?.source))
+          throw new Error(result.optimizer.warning || '服务端未完成 AI 助手优化，请检查助手开关和接口配置');
         const prompt = typeof result === 'string' ? result : result.prompt;
-        validateH3Prompt(prompt, mode, Number(duration), references, frames);
+        assistantPromptText(prompt);
         return {prompt, plan:typeof result === 'string' ? {} : result.plan || {}, optimized:true};
       } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
     }
     throw new Error(failures.join('\n'));
-  } catch (error) { return original(`AI 助手暂不可用，已使用原始提示词：${error.message || error}`); }
+  } catch (error) { throw new Error(`AI 助手优化失败，尚未提交视频生成。${error.message || error}`); }
 }
 async function submissionApi(base, path, options = {}) {
   const response = await fetch(`${base}${path}`, options);
@@ -1382,7 +1455,7 @@ async function executeSubmission(draft, context) {
     const body = new FormData();
     for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
       prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), resolution:draft.resolution,
-      duration:draft.duration, steps:draft.steps, seed:draft.seed})) body.append(key, value);
+      duration:draft.duration, steps:draft.steps, seed:draft.seed, workflow_id:draft.workflowId||''})) body.append(key, value);
     appendAssetFiles(body, draft.mode, draft.references, draft.frames);
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
     await context.submitting();
@@ -1577,6 +1650,14 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
+  if (isNode() || globalThis.MinimaxBrowser) {
+    for (const job of data.items || []) {
+      const record = upscaleRecord(job.id);
+      if (!job.cloud && job.output && record?.status === 'running' && !runningUpscales.has(job.id)
+          && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)))
+        queueMicrotask(() => upscaleWork(job).catch(notifyError));
+    }
+  }
 }
 
 const taskTimeJobs = new Map();
@@ -2007,8 +2088,10 @@ function openPlayer(work = runtime.selectedWork) {
   resetMediaView(stage);
   stage.replaceChildren(media, qs(".player-stage-toggle"));
   runtime.playerMedia = media;
+  runtime.playerWork = work;
   qs(".player-title").textContent = work.filename || `作品 ${String(work.id).slice(0, 8)}`;
   modal.classList.add("open");
+  worksBatch?.playerChanged(work);
   if (media instanceof HTMLVideoElement) {
     media.muted = false;
     media.addEventListener("loadedmetadata", () => {
@@ -2030,6 +2113,7 @@ function closePlayer() {
   const media = runtime.playerMedia;
   releaseMedia(media);
   runtime.playerMedia = null;
+  runtime.playerWork = null;
   qs(".player-modal").classList.remove("open");
   const stageToggle = qs(".player-stage-toggle");
   const stage = qs(".fullscreen-stage");
@@ -2144,6 +2228,14 @@ async function prepareHistoryEditService() {
 
 async function editWork(work) {
   if (!work) return;
+  const clonePlan = work.promptPlan || work.prompt_plan;
+  if (clonePlan?.engine === 'openjutsu' && clonePlan.clone_request) {
+    await prepareHistoryEditService();
+    if (!await generationServiceAvailable()) return;
+    runtime.openjutsuEdit = {nonce:crypto.randomUUID(),request:clonePlan.clone_request};
+    showPage('clone'); sendCloneState();
+    return;
+  }
   if (isImageWork(work)) {
     await prepareHistoryEditService();
     if (!await generationServiceAvailable()) return;
@@ -2432,6 +2524,15 @@ function updateWorksSearchClearVisibility() {
 }
 
 function bindWorksPagination() {
+  worksBatch = bindWorksBatch({root, api,
+    context: () => ({base:API, type:runtime.worksType, query:runtime.worksQuery, total:runtime.worksTotal}),
+    reload: () => loadWorks({force:true,background:true}),
+    downloadSingle: downloadWork,
+    currentWork: () => runtime.selectedWork,
+    playerWork: () => runtime.playerWork,
+    filterChanged: () => loadWorks({offset:0,force:true}),
+    cacheRatings: (filenames,rating) => window.MinimaxBrowser || !isNode() ? Promise.resolve() : invoke('persist_work_ratings',{filenames,rating}),
+  });
   for (const button of qsa('[data-works-type]')) button.addEventListener('click', () => {
     runtime.worksType = button.dataset.worksType;
     qsa('[data-works-type]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
@@ -2640,18 +2741,19 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
   const mediaType = runtime.worksType;
   try {
     const params = new URLSearchParams({ offset, limit: size, order, query, refresh: String(force), media_type:mediaType });
+    for (const [name,value] of Object.entries(worksBatch.params())) params.set(name,value);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
     const service = isNode() ? runtime.serviceStatus : await invoke("service_status").catch(() => runtime.serviceStatus);
     const offline = !window.MinimaxBrowser && (isPlatform() || isNode() || service?.running === false);
     let data = offline
-      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
+      ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
       : await api(`/api/works/page?${params}`, { signal });
     if (!request.current()) return;
     if (offset > lastOffset(data.total, size)) {
       offset = lastOffset(data.total, size);
       params.set("offset", offset);
       data = offline
-        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType })
+        ? await invoke("list_local_works", { offset, limit: size, order, query, refresh: force, mediaType, ...worksBatch.params() })
         : await api(`/api/works/page?${params}`, { signal });
       if (!request.current()) return;
     }
@@ -2683,11 +2785,11 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const media = document.createElement("div");
       media.className = "work-image media-target";
       media.append(createThumbnail(work));
-      card.addEventListener("click", () => selectWork(work, card));
+      card.addEventListener("click", event => { if (!worksBatch.choose(work, event)) selectWork(work, card); });
       card.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && event.target === card) { selectWork(work, card); openPlayer(work); }
+        if (event.key === "Enter" && event.target === card) { if (!worksBatch.choose(work, event)) { selectWork(work, card); openPlayer(work); } }
       });
-      media.addEventListener("dblclick", () => { selectWork(work, card); openPlayer(work); });
+      media.addEventListener("dblclick", event => { if (!qs('.works-grid').classList.contains('is-multiselect') && !event.shiftKey) { selectWork(work, card); openPlayer(work); } });
       const info = document.createElement("div");
       info.className = "work-info";
       const title = document.createElement("strong");
@@ -2719,7 +2821,7 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
             if (action === "delete" && window.confirm("确定删除这个作品吗？")) {
               button.disabled = true;
               if (work.isUpscaleVariant) {
-                if (isNode() && !work.cloud) await api(`/api/works/${encodeURIComponent(`file:${work.filename}`)}`, {method:'DELETE'});
+                if ((isNode() || globalThis.MinimaxBrowser) && !work.cloud) await api(`/api/works/${encodeURIComponent(`file:${work.filename}`)}`, {method:'DELETE'});
                 else await invoke('delete_unified_work', {filename:work.filename});
                 removeUpscaleRecord(work.sourceId);
               }
@@ -2737,15 +2839,17 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
         actions.append(button);
       }
       card.append(media, info, actions);
+      worksBatch.decorate(card, work);
       fragment.append(card);
     }
     if (!data.items?.length) {
       const empty = document.createElement("p");
       empty.className = "subtitle works-empty";
-      empty.textContent = query ? "没有匹配的作品，请调整搜索条件。" : "还没有作品，完成生成后会显示在这里。";
+      empty.textContent = query || Object.keys(worksBatch.params()).length ? "没有匹配的作品，请调整搜索或筛选条件。" : "还没有作品，完成生成后会显示在这里。";
       fragment.append(empty);
     }
     grid.replaceChildren(fragment);
+    worksBatch.update(data.items || []);
     if (runtime.selectedWork) {
       const selected = data.items.find((work) => work.id === runtime.selectedWork.id);
       const selectedCard = [...grid.children].find((card) => card.dataset.workId === runtime.selectedWork.id);
@@ -2942,7 +3046,7 @@ async function runServiceCommand(command, pendingLabel) {
   if (isNode()) throw new Error('当前使用远端算力节点，请在节点主机管理服务');
   if (runtime.serviceCommandRunning) return;
   if (['start_service','start_aux_service','restart_service'].includes(command)) {
-    try { if (!(await ensureAuxRuntime())) return; }
+    try { if (!(await ensureServiceRuntime())) return; }
     catch (error) { notifyError(error); return; }
   }
   runtime.serviceCommandRunning = true;
@@ -3002,10 +3106,7 @@ function renderPerformanceSettings(settings) {
   setToggleState(qs(".performance-free-cache"), settings.free_gpu_cache_after_task);
   setToggleState(qs(".performance-nsfw"), settings.nsfw_enabled);
   qs('.performance-nsfw-profile').closest('.setting').hidden = !settings.nsfw_enabled;
-  const vsa = (runtime.config?.acceleration_mode || settings.acceleration_mode) === "vsa_4step";
-  const turbo = (runtime.config?.acceleration_mode || settings.acceleration_mode).startsWith("turbo");
-  qs(".steps-input").disabled = turbo || vsa;
-  if (vsa || turbo || !runtime.config) qs(".steps-input").value = vsa ? 4 : turbo ? 8 : settings.default_steps;
+  if (!videoWorkflowUI?.selected() && !runtime.config) qs(".steps-input").value = settings.default_steps;
   qs(".performance-settings-state").textContent = isNode() ? '节点模式 · 性能配置请在节点主机调整' : isCloud() ? '云端模式 · 本地推理参数已停用' : "已保存";
   qs(".engine-settings-state").textContent = isNode() ? '算力节点' : isPlatform() ? '平台云端' : isCloud() ? '个人优云' : '本地';
   renderSettingsMode();

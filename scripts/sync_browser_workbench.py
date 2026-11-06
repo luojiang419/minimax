@@ -25,6 +25,8 @@ FILES = (
     'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'batch-draft-store.js', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
     'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
+    'clone-center/cloud-video.js', 'clone-center/browser-clip.js', 'clone-center/browser-clip-worker.js',
+    'clone-center/vendor/mediabunny.js', 'clone-center/vendor/LICENSE',
 )
 
 

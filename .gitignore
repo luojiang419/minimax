@@ -128,6 +128,12 @@ config/installer-source.ini
 !/cloud_service/browser_web/studio/vendor/
 !/cloud_service/browser_web/studio/vendor/batch-documents/
 !/cloud_service/browser_web/studio/vendor/batch-documents/*
+!/cloud_service/browser_web/studio/clone-center/vendor/
+!/cloud_service/browser_web/studio/clone-center/vendor/mediabunny.js
+!/cloud_service/browser_web/studio/clone-center/vendor/LICENSE
+!/web/studio/clone-center/vendor/
+!/web/studio/clone-center/vendor/mediabunny.js
+!/web/studio/clone-center/vendor/LICENSE
 /data/cloud-browser/
 config/work-ratings.sqlite3*
 config/workflow-center.json

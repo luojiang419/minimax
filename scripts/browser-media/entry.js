@@ -1,1 +1,1 @@
-export {Input,BlobSource,UrlSource,ALL_FORMATS,Output,WebMOutputFormat,BufferTarget,Conversion,QUALITY_HIGH,VideoSampleSink} from 'mediabunny';
+export {Input,BlobSource,UrlSource,ALL_FORMATS,Output,WebMOutputFormat,Mp4OutputFormat,BufferTarget,Conversion,QUALITY_HIGH,VideoSampleSink,canEncodeVideo,canEncodeAudio} from 'mediabunny';

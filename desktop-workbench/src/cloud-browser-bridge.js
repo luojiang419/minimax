@@ -1,7 +1,7 @@
 // 纯云端入口复用正式工作台的页面、编辑器、素材和任务逻辑。
 import {platformApi} from './platform-api.js';
-import {clipVideo} from '/clone-center/browser-clip.js';
 import {fileDataUrl} from './cloud-h3.js';
+import {transcodeCloudVideo,prepareCloudReferenceVideo} from './clone-center/cloud-video.js';
 
 window.MinimaxCloudPortal=true;
 const root=document.querySelector('#minimax-plan');
@@ -16,7 +16,15 @@ window.fetch=async(input,options={})=>{
   }
   return originalFetch(input,options);
 };
-window.MinimaxCloud={fetch:window.fetch};
+window.MinimaxCloud={fetch:window.fetch,transcodeVideo:transcodeCloudVideo};
+let videoNoticeTimer;
+window.addEventListener('cloud-video-progress',({detail})=>{
+  let notice=document.querySelector('.cloud-video-status');
+  if(!notice){notice=document.createElement('p');notice.className='cloud-video-status';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');document.body.append(notice);}
+  clearTimeout(videoNoticeTimer);notice.hidden=false;
+  notice.textContent=detail.phase==='running'?`正在浏览器裁切转码 ${Math.floor(detail.percent||0)}% · 请保持页面打开`:detail.phase==='done'?'浏览器转码完成，正在准备上传片段':detail.message||'浏览器转码失败';
+  if(detail.phase!=='running')videoNoticeTimer=setTimeout(()=>{notice.hidden=true;},detail.phase==='done'?3000:7000);
+});
 Object.defineProperty(window.MinimaxCloud,'clonePaused',{get:()=>Boolean(boot.preferences.clone_paused)});
 window.MinimaxCloud.setClonePaused=async paused=>{
   boot.preferences.clone_paused=Boolean(paused);
@@ -65,7 +73,13 @@ async function invoke(name,args={}){
   if(name==='list_local_works')return request('/api/works/page?'+new URLSearchParams({offset:args.offset||0,limit:args.limit||24,query:args.query||'',order:args.order||'desc',media_type:args.mediaType||'all',...(args.rating==null?{}:{rating:args.rating})}));
   if(name==='cloud_h3_browser_download')return downloadLink(await resultUrl(args.taskId));
   if(name==='export_clone_comparison'){
-    const response=await fetch('/portal/comparison',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceId:args.sourceId,taskId:args.taskId,start:args.start,end:args.end})});
+    // 新原片只存在浏览器；对比导出仅上传同一选区的压缩片段。
+    const owner=platformApi.userId();
+    const check=()=>{if(owner!==platformApi.userId())throw new Error('登录账号已变化，请重新导出');};
+    const clipped=await prepareCloudReferenceVideo(args.sourceId,Number(args.start),Number(args.end),{check});check();
+    const body=new FormData();body.append('file',clipped);body.append('kind','video');
+    const material=await request('/portal/materials',{method:'POST',body});check();
+    const response=await fetch('/portal/comparison',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceId:material.id,taskId:args.taskId,start:0,end:Number(args.end)-Number(args.start)})});
     if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||'对比导出失败')}
     const url=URL.createObjectURL(await response.blob());downloadLink(url,'clone-comparison.mp4');setTimeout(()=>URL.revokeObjectURL(url),60000);return {browserDownload:true};
   }
@@ -80,7 +94,12 @@ async function invoke(name,args={}){
   if(name==='cloud_h3_clip_video'){
     const response=await originalFetch(args.dataUrl);const blob=await response.blob();
     const file=new File([blob],'reference.mp4',{type:blob.type||'video/mp4'});
-    const clipped=await clipVideo(file,args.start,args.end);
+    const clipped=await transcodeCloudVideo(file,{start:args.start,end:args.end});
+    return {data_url:await fileDataUrl(clipped),size:clipped.size};
+  }
+  if(name==='cloud_h3_transcode_video'){
+    const response=await originalFetch(args.dataUrl),blob=await response.blob();
+    const clipped=await transcodeCloudVideo(new File([blob],'reference.mp4',{type:blob.type||'video/mp4'}),{maxBytes:args.maxBytes});
     return {data_url:await fileDataUrl(clipped),size:clipped.size};
   }
   if(name==='set_reduce_motion'||name==='set_f11_fullscreen_enabled'){

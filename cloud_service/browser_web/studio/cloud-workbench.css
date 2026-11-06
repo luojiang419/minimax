@@ -27,3 +27,5 @@ body.cloud-workbench .works-upscale-selected,body.cloud-workbench .works-upscale
 body.cloud-workbench .works-download-all,body.cloud-workbench .video-workflow-select,
 body.cloud-workbench [data-works-type="upscaled"],body.cloud-workbench [data-clone-center-mode="smart"]{display:none!important}
 body.cloud-workbench label:has(>.video-workflow-select),body.cloud-workbench [data-ie-mode="batch"]{display:none!important}
+.cloud-video-status{position:fixed;z-index:1000;bottom:80px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);width:max-content;margin:0;padding:12px 16px;border:1px solid #456554;border-radius:10px;background:#202b25;color:#eef6f0;font-size:13px;box-shadow:0 6px 24px #0006;pointer-events:none}
+.cloud-video-status[hidden]{display:none}

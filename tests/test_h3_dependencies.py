@@ -61,6 +61,61 @@ class H3DependencyTests(unittest.TestCase):
         self.assertEqual(model.read_bytes(), b"keep")
         self.assertEqual((self.comfy / "main.py").read_text(), "original")
 
+    def add_vsa_node(self):
+        name = "custom_nodes/minimax_fasth3_vsa/__init__.py"
+        with ZipFile(self.root / "nodes.zip", "a") as bundle:
+            bundle.writestr(name, b"vsa")
+        self.manifest["nodes"]["files"][name] = digest(b"vsa")
+        self.write_manifest()
+        return self.comfy / name
+
+    def test_regular_and_image_startup_leave_vsa_uninstalled_even_after_shared_repair(self):
+        vsa = self.add_vsa_node()
+        self.assertTrue(self.prepare())
+        self.assertFalse(vsa.exists())
+        self.download.reset_mock()
+        self.assertFalse(self.prepare())
+        self.download.assert_not_called()
+        (self.root / "scripts/qwen21-dependencies.json").write_text(json.dumps(self.manifest))
+        self.assertFalse(self.prepare(manifest_name="scripts/qwen21-dependencies.json"))
+        self.download.assert_not_called()
+        shared = self.comfy / next(iter(self.node_files))
+        shared.write_bytes(b"broken")
+        self.assertTrue(self.prepare())
+        self.assertEqual(shared.read_bytes(), b"memory")
+        self.assertFalse(vsa.exists())
+
+    def test_vsa_is_restored_only_when_requested_and_reused_without_download(self):
+        vsa = self.add_vsa_node()
+        self.prepare()
+        stop = Mock()
+        self.assertTrue(self.prepare(include_vsa=True, before_install=stop))
+        stop.assert_called_once()
+        self.assertEqual(vsa.read_bytes(), b"vsa")
+        self.download.reset_mock()
+        self.assertFalse(self.prepare(include_vsa=True))
+        self.download.assert_not_called()
+        vsa.unlink()
+        self.assertFalse(self.prepare())
+        self.download.assert_not_called()
+
+    def test_vsa_restore_preserves_busy_backend_and_rejects_corruption(self):
+        vsa = self.add_vsa_node()
+        self.prepare()
+        stop = Mock(side_effect=RuntimeError("busy"))
+        with self.assertRaisesRegex(RuntimeError, "busy"):
+            self.prepare(include_vsa=True, before_install=stop)
+        self.assertFalse(vsa.exists())
+        with ZipFile(self.root / "nodes.zip", "w") as bundle:
+            for name, data in self.node_files.items():
+                bundle.writestr(name, data)
+            bundle.writestr("custom_nodes/minimax_fasth3_vsa/__init__.py", b"corrupt")
+        stop = Mock()
+        with self.assertRaisesRegex(ValueError, "解压校验失败"):
+            self.prepare(include_vsa=True, before_install=stop)
+        stop.assert_not_called()
+        self.assertFalse(vsa.exists())
+
     def test_direct_upgrade_from_old_workbench_needs_no_intermediate_version(self):
         config = self.root / 'config'
         config.mkdir()

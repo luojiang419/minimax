@@ -4,14 +4,52 @@ from __future__ import annotations
 import hashlib
 import json
 import struct
+import tempfile
 from pathlib import Path
 
-from .clone_depth_runtime import download_verified, matches
+from .clone_depth_runtime import check_canceled, download_verified, matches, safe_extract
 from .process_lock import InterProcessLock
 
 VSA_MODE = 'vsa_4step'
 VSA_NODE = 'FastH3VSAPatch'
 VSA_MODEL = 'minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors'
+
+
+def prepare_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None,
+                         before_install=lambda: None, canceled=lambda: False) -> bool:
+    """仅恢复 VSA 的纯源码节点，复用已公开不可变包，不改写共有核心或 Python。"""
+    from .h3_dependencies import _copy_verified, _paths, _valid_tree
+    root, comfy_dir = root.resolve(), comfy_dir.resolve()
+    if comfy_dir != root / 'vendor/ComfyUI' or not (comfy_dir / 'main.py').is_file():
+        return False
+    manifest = json.loads((root / 'scripts/h3-vsa-models.json').read_text(encoding='utf-8'))
+    spec = manifest['nodes']
+    entries = list(_paths(spec))
+    required = {'__init__.py', 'nodes.py', 'vsa.py', 'LICENSE'}
+    prefix = 'custom_nodes/minimax_fasth3_vsa/'
+    if (not entries or any(not name.startswith(prefix) for name, _ in entries)
+            or not {prefix + name for name in required} <= dict(entries).keys()
+            or not spec['urls'] or not all(url.startswith('https://modelscope.cn/models/') for url in spec['urls'])):
+        raise ValueError('FastH3 VSA 节点清单无效')
+    runtime = root / 'outputs/runtime'
+    with InterProcessLock(runtime / 'h3-dependencies.lock', timeout_seconds=1200):
+        check_canceled(canceled)
+        if _valid_tree(comfy_dir, spec):
+            return False
+        emit(0, '首次使用 VSA，正在从魔塔补齐专用节点')
+        # 与完整依赖共用同一已发布归档缓存，但只校验并复制 VSA 源码。
+        archive = download_verified(spec['urls'], runtime / 'h3-downloads' / spec['version'] / 'nodes.zip',
+                                    spec, emit, canceled)
+        with tempfile.TemporaryDirectory(prefix='vsa-install-', dir=runtime) as directory:
+            staging = Path(directory)
+            safe_extract(archive, staging, emit, canceled)
+            if not _valid_tree(staging, spec):
+                raise ValueError('FastH3 VSA 节点解压校验失败')
+            check_canceled(canceled)
+            before_install()
+            _copy_verified(staging, comfy_dir, entries)
+        emit(100, 'VSA 专用节点已就绪')
+        return True
 
 
 def validate_request(req, extra_lora: bool = False) -> None:

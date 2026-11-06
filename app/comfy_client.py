@@ -255,6 +255,20 @@ class ComfyClient:
             return  # 自定义/远程节点由其所有者管理，实际模型目录仍由节点检查验证。
         from .h3_vsa import prepare_model
         prepare_model(ROOT_DIR, COMFY_DIR, emit, canceled)
+        from .h3_vsa import prepare_dependencies
+        from .clone_depth_runtime import check_canceled
+        check_canceled(canceled)
+        with self._dependency_lock:
+            def before_install():
+                check_canceled(canceled)
+                if not _is_tcp_port_in_use(COMFY_HOST, COMFY_PORT):
+                    return
+                queue = self._get_json("/queue", timeout=5)
+                if queue.get("queue_running") or queue.get("queue_pending"):
+                    raise ComfyError("VSA 依赖已准备；后端仍有任务，请完成后重试")
+                self._stop_exclusive_local_backend(source="vsa_dependency_install")
+
+            prepare_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install, canceled)
         with self._node_info_lock:
             self._node_info_cache = None
 

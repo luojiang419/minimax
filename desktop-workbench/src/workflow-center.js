@@ -177,7 +177,6 @@ export function bindWorkflowCenter(root,invoke){
 export function bindVideoWorkflowSelector(root,getBase){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='';
-  const technique=el('small','','video-prompt-technique');technique.setAttribute('aria-live','polite');s.parentElement.append(technique);
   const selected=()=>workflows.find(w=>w.id===(s.value||defaults));
   function apply(reset=false){
     const w=selected();
@@ -187,7 +186,6 @@ export function bindVideoWorkflowSelector(root,getBase){
       if(w&&(reset||key!==lastKey))steps.value=w.steps;
       steps.title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';
     }
-    technique.textContent='提示词技巧：'+(w?.prompt_profile?.name||'H3 官方规范');
     lastKey=key;
     return Boolean(w);
   }

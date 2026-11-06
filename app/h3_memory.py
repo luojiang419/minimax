@@ -3,8 +3,46 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 
 LOW_VRAM_GPU_LIMIT_GB = 16.5
+
+
+def low_ram_launch_args(gpu_memory_gb: float | None, system_memory_gb: float | None) -> list[str]:
+    """小显存、32GB级内存使用磁盘流式卸载，避免锁页保留整套H3权重。
+
+    不更改生成规格或采样步数；较大内存机器保留原来的锁页策略。
+    """
+    if (gpu_memory_gb is not None and system_memory_gb is not None
+            and 0 < gpu_memory_gb <= 8.5 and 0 < system_memory_gb <= 40):
+        return ["--disable-pinned-memory", "--fast-disk", "--async-offload", "2"]
+    return []
+
+
+def use_reference_streaming(request, workflow, gpu_memory_gb, acceleration) -> bool:
+    """只给已验证的INT8三图四步规格保留Sage，其他请求继续走既有分块保护。"""
+    if (not workflow or workflow.get('id') != 'h3-ref-turbo4-flow'
+            or gpu_memory_gb is None or not 7.5 <= gpu_memory_gb <= LOW_VRAM_GPU_LIMIT_GB
+            or acceleration not in {'sage_attention', 'turbo_8step_sage'}
+            or request.mode != 'references' or request.steps != 4 or request.duration > 5
+            or request.depth_control or request.reference_videos or request.reference_audios
+            or not 1 <= len(request.reference_images) <= 3):
+        return False
+    from .h3_workflow import RESOLUTION_PRESETS
+    width, height = RESOLUTION_PRESETS[request.resolution]
+    if width * height > 864 * 480:
+        return False
+    settings = workflow.get('settings', {})
+    components = settings.get('components', {})
+    expected = {'ref_model': 'minimax_h3_ref2va_pruned_int8_convrot.safetensors',
+                'clip': 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors',
+                'vae': 'minimax_h3_video_vae_fp16.safetensors'}
+    if any(Path(components.get(role, '')).name.lower() != name for role, name in expected.items()):
+        return False
+    loras = settings.get('loras', [])
+    return (len(loras) == 1 and loras[0].get('strength') == 1
+            and Path(loras[0].get('path', '')).name.lower()
+            == 'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors')
 
 
 def gpu_memory_total_gb() -> float | None:

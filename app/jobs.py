@@ -26,6 +26,7 @@ from .h3_memory import (
     LOW_VRAM_GPU_LIMIT_GB,
     compatible_resolution,
     gpu_memory_total_gb,
+    use_reference_streaming,
 )
 from .h3_workflow import (
     H3Request,
@@ -145,7 +146,10 @@ class JobManager:
             req.resolution, req.duration, capacity, verified_depth=req.depth_control,
         )
         req = replace(req, resolution=safe_resolution)
-        if capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB:
+        configured_mode = acceleration_mode()
+        streaming = (use_reference_streaming(req, workflow, capacity, configured_mode)
+                     and self._comfy.supports_reference_streaming() is True)
+        if not streaming and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB):
             req = replace(req, memory_chunk_rows=low_vram_depth_chunk_rows(req) or 2048)
         adjustment = (
             f"显存保护：已从 {requested_resolution} 调整为 {req.resolution}，保留时长"
@@ -153,7 +157,7 @@ class JobManager:
         )
         from .external_models import load_settings
         external_models = workflow['settings'] if workflow else load_settings(ROOT_DIR)['h3']
-        selected_mode = acceleration_mode()
+        selected_mode = configured_mode
         if external_models.get('director'):
             selected_mode = 'standard'
         if workflow:

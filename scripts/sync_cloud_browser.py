@@ -29,8 +29,11 @@ def sync(root: Path = ROOT, *, check: bool = False) -> list[str]:
     account = outputs['studio/cloud-mode/index.html'].decode('utf-8')
     account = account.replace('<head>', '<head>'+flag, 1).replace('</head>', '<link rel="stylesheet" href="./browser.css"></head>', 1).replace('<body>', '<body class="cloud-browser">', 1)
     outputs['studio/cloud-mode/index.html'] = account.encode()
-    frame = outputs['clone-center/index.html'].decode('utf-8').replace('<head>', '<head><script src="/assets/studio/cloud-frame.js"></script><link rel="stylesheet" href="/assets/studio/cloud-workbench.css">', 1)
-    outputs['clone-center/index.html'] = frame.encode()
+    # 入口跳转及经典页都需要同源账号桥，不能只注入智能克隆首页。
+    for name in list(outputs):
+        if name.startswith('clone-center/') and name.endswith('.html'):
+            frame = outputs[name].decode('utf-8').replace('<head>', '<head><script src="/assets/studio/cloud-frame.js"></script><link rel="stylesheet" href="/assets/studio/cloud-workbench.css">', 1)
+            outputs[name] = frame.encode()
     for name, content in outputs.items():
         if Path(name).suffix in {'.js', '.mjs', '.html', '.css', '.json', '.txt', '.md', '.svg'}:
             outputs[name] = content.replace(b'\r\n', b'\n')

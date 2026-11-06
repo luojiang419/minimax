@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><script>window.MinimaxCloudPortal=true</script><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.156"><link rel="stylesheet" href="/assets/studio/cloud-workbench.css"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.159"><link rel="stylesheet" href="/assets/studio/cloud-workbench.css"></head><body data-browser-workbench="true">
 <div hidden id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -774,7 +774,7 @@
       flex: 1 1 auto;
       min-width: 0;
       display: grid;
-      grid-template-columns: minmax(64px, 0.6fr) minmax(136px, 1.55fr) minmax(48px, 0.52fr) minmax(58px, 0.58fr);
+      grid-template-columns: minmax(64px, 0.6fr) minmax(136px, 1.55fr) minmax(48px, 0.52fr) minmax(100px, 1.1fr) minmax(58px, 0.58fr);
       gap: 6px;
       align-items: end;
     }
@@ -1721,43 +1721,84 @@
       font-size: 12px;
       text-align: center;
     }
+    #minimax-plan .page[data-page="settings"].active {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #minimax-plan .page[data-page="settings"] > .page-head { flex-shrink: 0; }
     #minimax-plan .settings-layout {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
       display: grid;
       grid-template-columns: 190px minmax(0, 1fr);
       gap: 18px;
     }
     #minimax-plan .settings-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
       position: sticky;
       top: 0;
       align-self: start;
-      max-height: calc(100dvh - 150px);
+      max-height: 100%;
       overflow: auto;
       padding: 7px;
       border-right: 1px solid var(--mm-line);
     }
-    #minimax-plan .settings-nav button {
+    #minimax-plan .settings-nav button,
+    #minimax-plan .settings-nav summary {
+      flex-shrink: 0;
       width: 100%;
       height: 38px;
-      border: 0;
-      border-radius: 5px;
-      padding: 0 10px;
+      border: 1px solid var(--mm-line);
+      border-radius: 7px;
+      padding: 0 12px;
       text-align: left;
       color: var(--mm-muted);
-      background: transparent;
-      font-size: 11px;
-    }
-    #minimax-plan .settings-nav button.active {
-      color: var(--mm-text);
       background: var(--mm-surface);
-      box-shadow: inset 2px 0 var(--mm-green);
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    #minimax-plan .settings-nav button:hover,
+    #minimax-plan .settings-nav summary:hover {
+      color: var(--mm-text);
+      border-color: color-mix(in srgb, var(--mm-muted) 45%, var(--mm-line));
+      background: var(--mm-raised);
+    }
+    #minimax-plan .settings-nav button.active,
+    #minimax-plan .settings-nav .settings-nav-group:has(button.active) > summary {
+      color: var(--mm-green);
+      border-color: color-mix(in srgb, var(--mm-green) 65%, var(--mm-line));
+      background: color-mix(in srgb, var(--mm-green) 10%, var(--mm-surface));
+      box-shadow: inset 3px 0 var(--mm-green);
+    }
+    #minimax-plan .settings-nav-group { flex-shrink: 0; min-width: 0; }
+    #minimax-plan .settings-nav summary {
+      display: flex; align-items: center; justify-content: space-between;
+      list-style: none; gap: 10px;
+    }
+    #minimax-plan .settings-nav summary::-webkit-details-marker { display: none; }
+    #minimax-plan .settings-nav summary::after { content: '›'; font-size: 18px; }
+    #minimax-plan .settings-nav-group[open] > summary::after { transform: rotate(90deg); }
+    #minimax-plan .settings-subnav {
+      display: flex; flex-direction: column; gap: 7px;
+      margin: 7px 0 0 12px; padding-left: 8px; border-left: 1px solid var(--mm-line);
     }
     #minimax-plan .settings-nav button:focus-visible,
+    #minimax-plan .settings-nav summary:focus-visible,
     #minimax-plan .settings-search:focus-visible,
     #minimax-plan .settings-search-results button:focus-visible {
       outline: 2px solid var(--mm-green);
       outline-offset: 2px;
     }
     #minimax-plan .settings-content {
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
       max-width: 1100px;
     }
     #minimax-plan .settings-pane {
@@ -2617,7 +2658,8 @@
       #minimax-plan .settings-nav {
         padding: 10px;
       }
-      #minimax-plan .settings-nav button {
+      #minimax-plan .settings-nav button,
+      #minimax-plan .settings-nav summary {
         height: 46px;
         padding: 0 14px;
         font-size: 15px;
@@ -2736,19 +2778,24 @@
       }
       #minimax-plan .settings-layout {
         grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
       }
       #minimax-plan .settings-nav {
         display: flex;
+        flex-direction: row;
         position: static;
         max-height: none;
         overflow: auto;
         border-right: 0;
         border-bottom: 1px solid var(--mm-line);
       }
-      #minimax-plan .settings-nav button {
+      #minimax-plan .settings-nav button,
+      #minimax-plan .settings-nav summary {
         width: auto;
         white-space: nowrap;
       }
+      #minimax-plan .settings-nav-group[open] { display: flex; align-items: start; gap: 7px; }
+      #minimax-plan .settings-subnav { flex-direction: row; margin: 0; }
       #minimax-plan .setting {
         grid-template-columns: 1fr;
       }
@@ -3114,6 +3161,10 @@
                 <input class="duration-input" type="number" min="1" max="15" step="0.5" value="6" aria-label="生成时长" />
               </label>
               <label class="canvas-parameter compact-parameter">
+                <span>工作流</span>
+                <select class="video-workflow-select" aria-label="视频生成工作流"><option value="">使用默认工作流</option></select>
+              </label>
+              <label class="canvas-parameter compact-parameter">
                 <span>采样步数</span>
                 <input class="steps-input" type="number" min="4" step="1" value="8" aria-label="采样步数" />
               </label>
@@ -3168,6 +3219,7 @@
               <button type="button" data-works-type="all" aria-pressed="true">全部</button>
               <button type="button" data-works-type="video" aria-pressed="false">视频</button>
               <button type="button" data-works-type="image" aria-pressed="false">图片</button>
+              <button type="button" data-works-type="upscaled" aria-pressed="false">超分视频</button>
             </div>
             <div class="works-search-field">
               <input class="filter-input works-search" aria-label="搜索全部作品" placeholder="搜索文件名、提示词或任务 ID" maxlength="200" />
@@ -3182,7 +3234,6 @@
             <button class="secondary refresh-works" type="button">刷新</button>
           </div>
         </div>
-        <p class="subtitle works-hint">支持视频与图片作品，可按类型筛选、搜索，每页最多显示 200 个。</p>
         <p class="subtitle works-status" role="status" aria-live="polite">正在读取作品</p>
         <nav class="works-pagination" aria-label="作品分页">
           <span class="subtitle works-page-info" role="status" aria-live="polite">第 1 / 1 页</span>
@@ -3245,7 +3296,14 @@
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
           <button type="button" data-setting="assistant">AI 助手</button>
-          <button type="button" data-setting="external-models">外部模型管理</button>
+          <details class="settings-nav-group">
+            <summary>工作流与模型</summary>
+            <div class="settings-subnav" role="group" aria-label="工作流与模型">
+              <button type="button" data-setting="workflows">工作流预设</button>
+              <button type="button" data-setting="model-composer">工作流编辑</button>
+              <button type="button" data-setting="model-downloads">模型资源</button>
+            </div>
+          </details>
           <button type="button" data-setting="qwen-api">API Key</button>
           <button type="button" data-setting="files">文件与缓存</button>
           <button type="button" data-setting="app">应用偏好</button>
@@ -3309,18 +3367,9 @@
             </section>
           </div>
 
-          <div class="settings-pane" data-setting-pane="external-models">
-            <div class="settings-pane-head"><div><h2>外部模型管理</h2><p>复用已有 Qwen2.1、Krea2 和 H3 权重，支持目录或单个模型文件。</p></div><span class="badge external-models-state" role="status">尚未读取</span></div>
-            <div class="external-library-tools">
-              <label>模型库目录<input class="external-library-path" aria-label="模型库目录" placeholder="选择或粘贴 model / models 文件夹路径，自动识别支持的模型"></label>
-              <button class="secondary external-library-pick" type="button">选择模型目录</button>
-              <button class="secondary external-library-scan" type="button">重新识别目录</button>
-              <button class="secondary external-models-reset" type="button" disabled title="清空所有外部模型路径、组件和 LoRA，恢复工作台默认模型">恢复默认使用</button>
-              <p class="external-library-status" role="status" aria-live="polite">可拖入模型文件、目录或完整路径；逐组件下拉选择，自由组合。浏览器首次引用新目录，请先登记模型库路径。</p>
-            </div>
-            <div class="external-model-table-wrap"><table class="external-model-table" aria-label="外部模型配置"><thead><tr><th>模型</th><th>模型地址</th><th>识别组件</th><th>LoRA 加载 / 强度</th><th>操作与状态</th></tr></thead><tbody class="external-model-rows"></tbody></table></div>
-            <p class="external-model-tip">支持递归查找全部子文件夹；多个候选可分别选择。不复制、不下载模型权重，环境依赖仍由魔塔自动补齐。Krea2 风格参考最多 3 张图片，需配套 style-reference LoRA。LoRA 请使用对应模型架构的版本。</p>
-          </div>
+          <div class="settings-pane" data-setting-pane="workflows"></div>
+          <div class="settings-pane" data-setting-pane="model-composer"></div>
+          <div class="settings-pane" data-setting-pane="model-downloads"></div>
           <div class="settings-pane" data-setting-pane="qwen-api">
             <div class="settings-pane-head"><div><h2>API Key</h2><p>MiniMax H3 视频与 Qwen 2.1 图片共用密钥，可分配给应用或开发者；已有 Key 继续有效。</p></div><button class="primary qwen-key-new" type="button">创建密钥</button></div>
             <div class="qwen-keys-summary"><div><span>启用的密钥</span><strong class="qwen-active-total">0</strong></div><div><span>今日调用</span><strong class="qwen-calls-total">0</strong></div><div><span>API 图片</span><strong class="qwen-images-total">0</strong></div></div>

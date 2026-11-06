@@ -4,6 +4,7 @@ import {intervalExecutionPlan} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
 import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
+import {BatchTasksPanel} from './batch-tasks.js';
 const FPS = 24;
 const snap = value => Math.round(Number(value) * FPS) / FPS;
 const time = value => Number.isFinite(value) ? value.toFixed(2) : '—';
@@ -172,7 +173,7 @@ export class IntervalEditor {
     this.batchButton.onclick=()=>this.openBatchStatus();this.toolbar.prepend(this.batchButton);
     const toolbarParent=options.modeContainer || container.parentElement;
     toolbarParent.insertBefore(this.toolbar,options.modeBefore || null);
-    this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button)this.setEnabled(button.dataset.ieMode==='segments');});
+    this.toolbar.addEventListener('click',event=>{const button=event.target.closest('[data-ie-mode]');if(button?.dataset.ieMode==='batch')this.batchDemo.show();else if(button)this.setEnabled(button.dataset.ieMode==='segments');});
     this.assetsPanel=options.assetsPanel;
     this.parametersPanel=options.parametersPanel;
     if(this.parametersPanel){
@@ -214,6 +215,7 @@ export class IntervalEditor {
     this.bind();
     window.addEventListener('keydown',event=>this.handlePlaybackKey(event),true);
     this.sync();
+    if(options.scope==='video')this.batchDemo=new BatchTasksPanel(this,container);
     try{if(localStorage.getItem(`minimax.interval-receipt.${options.scope}`)||localStorage.getItem(`minimax.interval-queue.${options.scope}`))this.ensureBatchClient();}catch{}
   }
   $ = selector => this.host.querySelector(selector);
@@ -337,6 +339,7 @@ export class IntervalEditor {
     this.selected = this.segments[0].id;
   }
   setEnabled(value) {
+    this.batchDemo?.hide();
     if(!value){this.cancelShotDetection(false);this.shotDialog.close();}
     this.enabled = value;
     this.modePreference=value?'advanced':'simple';
@@ -538,7 +541,7 @@ export class IntervalEditor {
     this.host.parentElement.classList.toggle('intervals-active',this.enabled);
     this.host.parentElement.classList.toggle('intervals-source',this.enabled&&!!this.context.sourceId);
     this.$('.ie-body').hidden = !this.enabled;
-    this.toolbar.querySelectorAll('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.ieMode==='segments')===this.enabled)));
+    this.toolbar.querySelectorAll('[data-ie-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.ieMode===(this.batchDemo?.active?'batch':this.enabled?'segments':'single'))));
     this.moveAssets();
     this.$('[data-ie-source]').textContent = this.context.sourceId ? `${this.context.sourceName} · ${time(this.context.duration)} 秒 · ${Math.ceil(this.context.duration/15)} 个限位段（≤15s）` : `从零创作 · ${time(this.context.duration)} 秒`;
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';
@@ -570,11 +573,13 @@ export class IntervalEditor {
     const context = structuredClone(this.referenceContext()), snapshot = intervalPlan(this.segments,context,this.output);
     let generationSnapshot,generationError;
     try{if(this.options.getGenerationSnapshot&&context.sourceId)generationSnapshot=structuredClone(this.options.getGenerationSnapshot());}catch(error){generationError=error.message;}
+    if(window.MinimaxCloudPortal)generationSnapshot=null;
     this.lastPlan = snapshot;
     const references = refs => refs.map(ref=>{const index=context.materials.findIndex(item=>item.id===ref);return index<0?'素材缺失':`图片 ${index+1}`;}).join('、');
     this.dialog.innerHTML = `<div class="ie-dialog-head"><div><h2>分段执行方案</h2><p>${snapshot.parts.filter(p=>p.kind==='edit').length} 个区间 · 输出 ${time(snapshot.duration)} 秒 · ${context.sourceId?'保留原片连续原声':'默认静音'}</p></div><button type="button" data-ie-close aria-label="关闭方案">×</button></div><ol>${snapshot.parts.map(p=>`<li><strong>${time(p.start)}–${time(p.end)} 秒</strong><div>${p.kind==='edit'?`<b>${escape(p.name)} 段 · ${this.operation(p.operation)}</b><span>${escape(p.target)} · ${escape(references(p.refs)||'文字描述')}</span><p>${escape(this.displayReferences(p.instruction))}</p>`:p.kind==='preserve'?'<b>保留原片</b><span>画面与原声音轨沿用源片</span>':`<b>全局创作</b><span>${escape(p.instruction)}</span>`}</div></li>`).join('')}</ol><div class="ie-dialog-foot"><span>界面演示阶段，尚未提交 AI 生成。</span><button type="button" data-ie-close>返回编辑</button></div>`;
     this.dialog.querySelectorAll('[data-ie-close]').forEach(button=>button.onclick=()=>this.dialog.close());
     this.dialog.querySelector('.ie-dialog-foot > span').textContent=window.MinimaxSegmentDemo?'隔离演示验证真实裁切及提交参数，不调用 H3。':'确认后按所列片段裁切提交，完成后按输出范围回拼。';
+    if(window.MinimaxCloudPortal)this.dialog.querySelector('.ie-dialog-foot > span').textContent='分段方案可编辑和预览；自动分段生成需使用本地工作台或算力节点。';
     const execution=document.createElement('section');execution.className='ie-execution-plan';
     execution.innerHTML=`<strong>H3 生成请求 · ${snapshot.execution.jobs.length} 次 · 每次不超过 15 秒</strong><p>同一窗口内的多个编辑区间合并为一次生成；未编辑窗口不提交。</p><ol>${snapshot.execution.jobs.map(job=>`<li data-ie-window="${job.window_index}"><strong>原片 ${time(job.start)}–${time(job.end)}s · 提交 ${time(job.generation_duration)} 秒</strong><div><b>${job.edits.length} 个编辑区间</b>${job.edits.map(edit=>`<p data-ie-window-edit>${escape(edit.segment_name)} · 原片 ${time(edit.start)}–${time(edit.end)}s → 请求内 ${time(edit.local_start)}–${time(edit.local_end)}s</p>`).join('')}${job.pad_frames?`<p>尾部补帧 ${time(job.pad_frames/FPS)} 秒，回拼时移除</p>`:''}</div></li>`).join('')}</ol>`;
     const mapped=snapshot.execution.jobs.flatMap(job=>job.edits).filter(edit=>Math.abs(edit.alignment_start_ms)>.001||Math.abs(edit.alignment_end_ms)>.001);

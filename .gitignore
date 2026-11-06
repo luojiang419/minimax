@@ -122,6 +122,12 @@ config/installer-source.ini
 !/cloud_service/browser_web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs
 
 # 纯云端入口本机调试的账号配置、助手主密钥和私有素材。
+!/cloud_service/browser_web/vendor/
+!/cloud_service/browser_web/vendor/batch-documents/
+!/cloud_service/browser_web/vendor/batch-documents/*
+!/cloud_service/browser_web/studio/vendor/
+!/cloud_service/browser_web/studio/vendor/batch-documents/
+!/cloud_service/browser_web/studio/vendor/batch-documents/*
 /data/cloud-browser/
 config/work-ratings.sqlite3*
 config/workflow-center.json

@@ -62,7 +62,7 @@ async function invoke(name,args={}){
   if(name==='get_upscale_settings')return {settings:{engine:'realesrgan',topaz_model:'prob-4',topaz_path:''},models:[],topaz:{ready:false},starlight:{}};
   if(name==='get_external_models')return {paths:[],models:[],roots:[],scan_roots:[]};
   if(name==='restore_workbench_state')return boot.state;
-  if(name==='list_local_works')return request('/api/works/page?'+new URLSearchParams({offset:args.offset||0,limit:args.limit||24,query:args.query||'',order:args.order||'desc'}));
+  if(name==='list_local_works')return request('/api/works/page?'+new URLSearchParams({offset:args.offset||0,limit:args.limit||24,query:args.query||'',order:args.order||'desc',media_type:args.mediaType||'all',...(args.rating==null?{}:{rating:args.rating})}));
   if(name==='cloud_h3_browser_download')return downloadLink(await resultUrl(args.taskId));
   if(name==='export_clone_comparison'){
     const response=await fetch('/portal/comparison',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceId:args.sourceId,taskId:args.taskId,start:args.start,end:args.end})});

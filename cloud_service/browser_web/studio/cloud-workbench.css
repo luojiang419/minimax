@@ -10,6 +10,8 @@ body.cloud-workbench [data-setting-pane="update"],body.cloud-workbench [data-set
 body.cloud-workbench [data-setting="connection"],body.cloud-workbench [data-setting="qwen-api"],
 body.cloud-workbench [data-setting="external-models"],body.cloud-workbench [data-setting="files"],
 body.cloud-workbench [data-setting="generation"],body.cloud-workbench .platform-run-options,
+body.cloud-workbench [data-setting="workflows"],body.cloud-workbench [data-setting="model-composer"],body.cloud-workbench [data-setting="model-downloads"],
+body.cloud-workbench [data-setting-pane="workflows"],body.cloud-workbench [data-setting-pane="model-composer"],body.cloud-workbench [data-setting-pane="model-downloads"],
 body.cloud-workbench .cloud-h3-settings,body.cloud-workbench .install-directory-setting,
 body.cloud-workbench .aux-runtime-install,body.cloud-workbench .window-close-behavior,
 body.cloud-workbench .storage-download-mode,body.cloud-workbench .settings-update-check,
@@ -21,3 +23,7 @@ body.cloud-workbench [data-works-type="image"],body.cloud-workbench .clone-upsca
 body.cloud-workbench .task-variants button:not(:first-child),body.cloud-workbench #settingsDialog,
 body.cloud-workbench #settingsOpen{display:none!important}
 body.cloud-workbench .job-variants button:not(:first-child),body.cloud-workbench #pipeSr{display:none!important}
+body.cloud-workbench .works-upscale-selected,body.cloud-workbench .works-upscale-all,
+body.cloud-workbench .works-download-all,body.cloud-workbench .video-workflow-select,
+body.cloud-workbench [data-works-type="upscaled"],body.cloud-workbench [data-clone-center-mode="smart"]{display:none!important}
+body.cloud-workbench label:has(>.video-workflow-select),body.cloud-workbench [data-ie-mode="batch"]{display:none!important}

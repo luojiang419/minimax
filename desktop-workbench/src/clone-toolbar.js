@@ -12,6 +12,7 @@ export function mountCloneHeader(slot,frame,state){
   if(!toolbar){
     toolbar=document.createElement('nav');toolbar.className='clone-header-toolbar'+(state.legacy?' ie-page-toolbar':'');toolbar.dataset.ieScope='clone';toolbar.dataset.legacy=String(Boolean(state.legacy));toolbar.setAttribute('aria-label','克隆模式');
     for(const [value,label] of [['classic','经典克隆'],['smart','智能克隆'],['advanced','进阶编辑']]){
+      if(window.MinimaxCloudPortal&&value==='smart')continue;
       const button=document.createElement('button');button.type='button';button.dataset.cloneCenterMode=value;button.textContent=label;
       if(state.legacy&&value!=='smart')button.dataset.ieMode=value==='advanced'?'segments':'single';
       button.onclick=()=>{if(button.getAttribute('aria-pressed')==='true')return;frame.contentWindow.postMessage({type:value==='advanced'?'clone-open-advanced':value==='classic'?(state.legacy?'clone-open-single':'openjutsu-open-legacy'):'openjutsu-open-new'},'*');};toolbar.append(button);

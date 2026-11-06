@@ -11,6 +11,8 @@ import { ReferenceMenu, referenceEntries, assetManifest, normalizeUserReferences
 import { saveNativeMaterial, readNativeMaterial, isNativeMaterial } from './native-materials.js';
 import {IntervalEditor} from '../interval-editor.js';
 import {CloneMixedInput} from './mixed-input.js';
+import {setCloneModeSaver} from './clone-mode.js';
+import {loadBatchDraft,storeBatchDraft} from '../batch-draft-store.js';
 
 // HTTP 远程访问不提供 randomUUID；iframe 不继承主页面的兼容实现。
 // 同时供素材标识、云端消息及 generation-service 的服务检查使用。
@@ -320,6 +322,7 @@ let cloneMixedInput;
 let loadingIntervalDemo = false;
 const positionEn = { 左侧: "left", 中间: "center", 右侧: "right" };
 function clearCreationInput() {
+  storeBatchDraft(classicDraftKey(),null).catch(error=>toast(error.message));
   sourceUploadController?.abort();
   uploadPanel.clear();
   const urls = [state.url, state.backgroundImage?.url, ...state.materials.map(item => item.url),
@@ -2008,7 +2011,8 @@ async function prepareMaterialSnapshot(data,context){
   applyApiEndpoint({...service,apiBase:data.apiBase});
   if(data.sourceFile){
     if(data.native)request.source_id=(await saveNativeMaterial(data.sourceFile,'video')).id;
-    else if(data.browserClip){
+    // 公网 HTTP 不开放 WebCodecs；保留选区起止时间，由后端裁切原视频。
+    else if(data.browserClip&&globalThis.VideoEncoder&&globalThis.AudioEncoder){
       await context.stage('cropping','正在浏览器裁切选定片段');
       const clipped=await clipVideo(data.sourceFile,request.start,request.end,{
         check:context.check,progress:percent=>{
@@ -2899,8 +2903,9 @@ cloneIntervals = new IntervalEditor($('cloneLayout'),{
     if(video.currentTime<segment.start||video.currentTime>=segment.end-1/24)video.currentTime=segment.start;
     video.play().catch(()=>{});
   },
-  onMode:enabled=>{if(!enabled)update();},
+  onMode:enabled=>{if(!enabled)update();window.dispatchEvent(new CustomEvent('clone-editor-mode-change',{detail:enabled}));},
   onUpdate:editor=>{
+    window.dispatchEvent(new CustomEvent('clone-editor-mode-change',{detail:editor.enabled}));
     window.parent.postMessage({type:'clone-interval-playback-available',available:!!(editor.enabled&&editor.context.sourceId&&editor.current())},'*');
     cloneMixedInput.sync(editor.enabled);
     editor.syncButton($('generate'));
@@ -2920,14 +2925,47 @@ if(window.MinimaxSegmentDemo){
   renderMaterials();
   document.body.dataset.cloneMobileView='workspace';
 }
+function classicDraftKey(){return `clone-classic:${API}:${sessionStorage.getItem('minimax-platform-user-id')||''}`;}
+async function persistClassicDraft(){
+  cloneIntervals.persist();
+  const fields=Object.fromEntries(['supplement','steps','seed','resolution','referenceMode'].map(id=>[id,$(id).value]));
+  await storeBatchDraft(classicDraftKey(),{sourceFile:state.sourceFile,sourceId:state.sourceId,url:state.url,name:state.name,start:state.start,end:state.end,
+    materials:state.materials,fields,upscale:$('upscale').checked});
+}
+setCloneModeSaver(persistClassicDraft);
+if(window.MinimaxCloudPortal){
+  let saveTimer;
+  const scheduleSave=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>persistClassicDraft().catch(error=>toast('草稿保存失败：'+error.message)),250);};
+  document.addEventListener('input',scheduleSave);
+  document.addEventListener('change',scheduleSave);
+  video.addEventListener('loadedmetadata',scheduleSave);
+  window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);persistClassicDraft().catch(()=>{});});
+}
+window.addEventListener('clone-mode-save-error',event=>toast('草稿保存失败，暂未切换：'+event.detail.message));
+async function restoreClassicDraft(){
+  const base=API,key=classicDraftKey(),token=state.sourceToken;
+  try{
+    const saved=await loadBatchDraft(key);
+    if(!saved||base!==API||token!==state.sourceToken||state.url)return;
+    for(const [id,value] of Object.entries(saved.fields||{}))if($(id))$(id).value=value;
+    $('supplement').dispatchEvent(new Event('input',{bubbles:true}));$('upscale').checked=!!saved.upscale;
+    const url=saved.sourceFile?URL.createObjectURL(saved.sourceFile):/^https?:/.test(saved.url||'')?saved.url:null;
+    if(url){loadVideo(url,saved.name,false,{start:saved.start,end:saved.end});state.sourceFile=saved.sourceFile;state.sourceId=saved.sourceId;}
+    state.materials=(saved.materials||[]).map(item=>({...item,url:item.file?URL.createObjectURL(item.file):item.url,uploading:false}));
+    state.desiredResolution=saved.fields?.resolution;generationSettingsEdited=true;renderMaterials();update();
+  }catch(error){toast('经典克隆草稿恢复失败：'+error.message);}
+}
 (() => {
-  loadCloneConfig();
+  loadCloneConfig().then(restoreClassicDraft);
   renderPeople();
   update();
   pollingLoop();
 })();
 window.addEventListener("message", (e) => {
   if (e.source !== parent) return;
+  if (e.data?.type === 'clone-open-advanced')cloneIntervals.setEnabled(true);
+  if (e.data?.type === 'clone-open-single')cloneIntervals.setEnabled(false);
+  if (e.data?.type === 'clone-open-batch')cloneIntervals.openBatchStatus();
   if (e.data?.type === "clone-settings") openSettings();
   if (e.data?.type === "clone-toggle-result-playback") toggleResultPlayback();
   if (e.data?.type === 'clone-toggle-interval-playback')cloneIntervals.togglePlayback();
@@ -2940,3 +2978,5 @@ window.addEventListener("message", (e) => {
 // 父页面可能在 iframe 脚本注册监听前发过状态；加载就绪后主动补取一次。
 window.parent.postMessage({ type: "clone-ready",intervalPlaybackAvailable:!!(cloneIntervals.enabled&&cloneIntervals.context.sourceId&&cloneIntervals.current()) }, "*");
 reportResultPlaybackAvailable(false);
+window.addEventListener('clone-mode-select-editor',event=>cloneIntervals.setEnabled(event.detail===true));
+window.dispatchEvent(new CustomEvent('clone-editor-mode-change',{detail:cloneIntervals.enabled}));

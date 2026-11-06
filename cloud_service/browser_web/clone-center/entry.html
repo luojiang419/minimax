@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="zh-CN"><head><script src="/assets/studio/cloud-frame.js"></script><link rel="stylesheet" href="/assets/studio/cloud-workbench.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>克隆中心</title></head><body>
+<script type="module">
+import {CLONE_MODE_KEY,openCloneMode} from './clone-mode.js';
+let mode=new URLSearchParams(location.search).get('cloneMode');
+if(!['classic','smart'].includes(mode))try{mode=localStorage.getItem(CLONE_MODE_KEY);}catch{}
+openCloneMode(!window.MinimaxCloudPortal&&mode==='smart'?'smart':'classic',{remember:false,replace:true});
+</script><noscript><a href="legacy.html">打开经典克隆中心</a></noscript></body></html>

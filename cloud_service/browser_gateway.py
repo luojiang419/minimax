@@ -165,10 +165,70 @@ def create_gateway(*, upstream: str | None = None, origin: str | None = None,
         # 云端生成任务由同一工作台的账号任务通道提供；这里没有本地深度推理任务。
         return {'items': [], 'paused': False}
 
-    @app.get('/api/works/page')
-    async def workbench_works(request: Request, offset: int = 0, limit: int = 24, query: str = '', order: str = 'desc', media_type: str = 'all'):
+    @app.get('/api/workflows')
+    async def cloud_workflows(request: Request):
+        await owner(request)
+        return {'defaults': {}, 'workflows': []}
+
+    @app.get('/api/job-history')
+    async def local_history(request: Request):
+        await owner(request)
+        # 云账号任务已经由/api/jobs加载，不再重复作为本机任务合并。
+        return {'items': [], 'total': 0}
+
+    @app.get('/api/job-stats')
+    async def cloud_job_stats(request: Request, since: float = 0):
+        await owner(request)
+        response = await client.get('/jobs', headers={'Authorization': request.headers['authorization']})
+        if response.status_code != 200:
+            raise HTTPException(503, '暂时无法读取云端任务统计')
+        from datetime import datetime, timezone
+        def completed(job):
+            stamp = datetime.fromisoformat(job.get('updated_at') or job['created_at'])
+            return job['status'] == 'succeeded' and (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp() >= since
+        return {'completed': sum(completed(job) for job in response.json())}
+
+    @app.post('/api/works/ratings')
+    async def rate_works(request: Request):
+        if request.headers.get('origin') != origin:
+            raise HTTPException(403, '请求来源不匹配')
         user_id = await owner(request)
-        if offset < 0 or not 1 <= limit <= 200 or order not in {'asc','desc'} or media_type not in {'all','video','image'}:
+        raw = await request.body()
+        if len(raw) > 64 * 1024:
+            raise HTTPException(413, '星级请求超过容量限制')
+        try:
+            body = json.loads(raw)
+            names, rating = body['filenames'], body['rating']
+            if (not isinstance(names, list) or not 1 <= len(names) <= 200
+                    or not all(isinstance(name, str) for name in names)
+                    or type(rating) is not int or not 0 <= rating <= 5):
+                raise ValueError()
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(422, '作品或星级格式无效') from None
+        jobs = await client.get('/jobs', headers={'Authorization': request.headers['authorization']})
+        if jobs.status_code != 200:
+            raise HTTPException(503, '暂时无法核验作品归属')
+        allowed = {f"优云H3-{job['id']}.mp4" for job in jobs.json() if job['status'] == 'succeeded'}
+        if not set(names) <= allowed:
+            raise HTTPException(404, '作品不存在')
+        # 同一账号原子合并，避免并发标记不同作品时相互覆盖。
+        with store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute("SELECT data FROM portal_items WHERE user_id=? AND name='work-ratings'", (user_id,)).fetchone()
+            ratings = json.loads(row[0]) if row else {}
+            for name in names:
+                if rating:
+                    ratings[name] = rating
+                else:
+                    ratings.pop(name, None)
+            db.execute("INSERT INTO portal_items(user_id,name,data) VALUES(?,'work-ratings',?) ON CONFLICT(user_id,name) DO UPDATE SET data=excluded.data",
+                       (user_id, json.dumps(ratings)))
+        return {'ok': True, 'total': len(set(names)), 'rating': rating}
+
+    @app.get('/api/works/page')
+    async def workbench_works(request: Request, offset: int = 0, limit: int = 24, query: str = '', order: str = 'desc', media_type: str = 'all', rating: int | None = None):
+        user_id = await owner(request)
+        if offset < 0 or not 1 <= limit <= 200 or order not in {'asc','desc'} or media_type not in {'all','video','image','original','upscaled'} or rating is not None and not -1 <= rating <= 5:
             raise HTTPException(422, '分页或过滤参数无效')
         result = await client.get('/jobs', headers={'Authorization': request.headers['authorization']})
         if result.status_code != 200:
@@ -176,18 +236,24 @@ def create_gateway(*, upstream: str | None = None, origin: str | None = None,
         from datetime import datetime
         hidden = set(store.state(user_id, 'hidden-works'))
         metadata = {row['id']: row for row in store.state(user_id, 'cloud-tasks') if isinstance(row, dict) and row.get('id')}
+        with store.connect() as db:
+            row = db.execute("SELECT data FROM portal_items WHERE user_id=? AND name='work-ratings'", (user_id,)).fetchone()
+        ratings = json.loads(row[0]) if row else {}
         works = []
         for job in result.json():
-            if job['status'] != 'succeeded' or job['id'] in hidden or media_type == 'image':
+            if job['status'] != 'succeeded' or job['id'] in hidden or media_type in {'image','upscaled'}:
                 continue
             saved = metadata.get(job['id'], {})
             name = f"优云H3-{job['id']}.mp4"
+            stars = ratings.get(name, 0)
+            if rating is not None and not (stars > 0 if rating == -1 else stars == rating):
+                continue
             if query.casefold() not in (name+' '+str(saved.get('prompt',''))).casefold():
                 continue
             works.append({**saved, 'id': job['id'], 'filename': name, 'output': job['result_url'] or '',
                           'localPath': '', 'cloud': True, 'provider': 'platform', 'ownerId': user_id, 'status': 'done',
                           'media_type': 'video', 'resolution': job['resolution'], 'ratio': job['ratio'], 'duration': job['duration'],
-                          'created_at': datetime.fromisoformat(job['created_at']).timestamp(), 'prompt': saved.get('prompt','')})
+                          'created_at': datetime.fromisoformat(job['created_at']).timestamp(), 'prompt': saved.get('prompt',''), 'rating': stars})
         works.sort(key=lambda row: row['created_at'], reverse=order == 'desc')
         return {'items': works[offset:offset+limit], 'total': len(works), 'offset': offset, 'limit': limit}
 

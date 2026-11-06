@@ -85,7 +85,7 @@ def _copy_verified(source: Path, target: Path, entries) -> None:
 
 
 def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, before_install=lambda: None,
-                            manifest_name: str | None = None) -> bool:
+                            manifest_name: str | None = None, *, include_vsa: bool = False) -> bool:
     """校验、下载、安装按顺序执行；调用方在修改运行中的后端前确认归属及空闲。"""
     root, comfy_dir = root.resolve(), comfy_dir.resolve()
     if sys.platform=='linux' and (root/'scripts/h3-linux-dependencies.json').is_file():
@@ -96,11 +96,17 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
     manifest = load_manifest(root, manifest_name)
     if manifest.get("schema") != 1:
         raise RuntimeError("H3 依赖清单版本不受支持")
+    # 发布清单与归档保持完整；Windows 普通/图片启动只安装本次需要的节点。
+    # VSA 任务在模型准备阶段显式请求专用节点，避免清理后下次启动又装回来。
+    node_spec = {**manifest["nodes"], "files": {
+        name: digest for name, digest in manifest["nodes"]["files"].items()
+        if include_vsa or not name.replace("\\", "/").startswith("custom_nodes/minimax_fasth3_vsa/")
+    }}
     runtime = root / "outputs/runtime"
     changed = False
     with InterProcessLock(runtime / "h3-dependencies.lock", timeout_seconds=1200):
         emit(0, "第一步：正在检查本地 H3 生成依赖")
-        nodes_needed = not _valid_tree(comfy_dir, manifest["nodes"])
+        nodes_needed = bool(node_spec["files"]) and not _valid_tree(comfy_dir, node_spec)
         current_version = _version(comfy_dir / "comfyui_version.py")
         required_version = tuple(map(int, manifest["comfy_version"].split(".")))
         core_needed = current_version < required_version
@@ -147,7 +153,7 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
                 (python_target / "ready.json").write_text(json.dumps({"sha256": manifest["backend"]["sha256"]}), encoding="utf-8")
                 changed = True
             if nodes_needed:
-                _copy_verified(staging / "nodes", comfy_dir, list(_paths(manifest["nodes"])))
+                _copy_verified(staging / "nodes", comfy_dir, list(_paths(node_spec)))
                 changed = True
         emit(100, "H3 依赖已补齐，正在继续启动")
     return changed

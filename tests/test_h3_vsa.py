@@ -2,12 +2,15 @@
 import tempfile
 import threading
 import unittest
+import hashlib
+import json
 from pathlib import Path
 from unittest.mock import patch, Mock
+from zipfile import ZipFile
 
 from app.comfy_client import ComfyClient, ComfyError
 from app.h3_workflow import build_prompt, sanitize_request
-from app.h3_vsa import VSA_MODEL, validate_prompt
+from app.h3_vsa import VSA_MODEL, prepare_dependencies, validate_prompt
 
 
 class VSAContractTests(unittest.TestCase):
@@ -96,3 +99,111 @@ class AccelerationRestartTests(unittest.TestCase):
         self.assertIn('无法确认队列', state['error'])
         self.assertFalse(state['restarting'])
         client._startup_executor.shutdown()
+
+
+class VSAOnDemandTests(unittest.TestCase):
+    def setUp(self):
+        self.client = ComfyClient()
+        self.addCleanup(self.client._startup_executor.shutdown)
+        self.model = patch('app.h3_vsa.prepare_model').start()
+        self.addCleanup(patch.stopall)
+
+    def test_model_then_optional_nodes_are_prepared_without_starting_backend(self):
+        calls = []
+        self.model.side_effect = lambda *args: calls.append('model')
+        with patch('app.h3_vsa.prepare_dependencies',
+                   side_effect=lambda *args: calls.append('nodes')), \
+             patch.object(self.client, 'ensure_running') as start:
+            self.client.prepare_vsa_model()
+        self.assertEqual(calls, ['model', 'nodes'])
+        start.assert_not_called()
+
+    def test_optional_node_install_checks_queue_before_stopping_backend(self):
+        def install(root, comfy, emit, before_install, canceled):
+            before_install()
+        with patch('app.h3_vsa.prepare_dependencies', side_effect=install), \
+             patch('app.comfy_client._is_tcp_port_in_use', return_value=True), \
+             patch.object(self.client, '_stop_exclusive_local_backend') as stop, \
+             patch.object(self.client, '_get_json', return_value={'queue_running': [[0, 'busy']]}):
+            with self.assertRaisesRegex(ComfyError, '仍有任务'):
+                self.client.prepare_vsa_model()
+            stop.assert_not_called()
+        with patch('app.h3_vsa.prepare_dependencies', side_effect=install), \
+             patch('app.comfy_client._is_tcp_port_in_use', return_value=True), \
+             patch.object(self.client, '_stop_exclusive_local_backend') as stop, \
+             patch.object(self.client, '_get_json', return_value={'queue_running': [], 'queue_pending': []}):
+            self.client.prepare_vsa_model()
+            stop.assert_called_once_with(source='vsa_dependency_install')
+
+    def test_canceled_download_does_not_install_nodes(self):
+        with patch('app.h3_vsa.prepare_dependencies') as prepare:
+            with self.assertRaisesRegex(InterruptedError, '取消'):
+                self.client.prepare_vsa_model(canceled=lambda: True)
+            prepare.assert_not_called()
+
+    def test_remote_backend_is_untouched(self):
+        with patch('app.comfy_client.COMFY_HOST', '192.0.2.1'), \
+             patch('app.h3_vsa.prepare_dependencies') as prepare:
+            self.client.prepare_vsa_model()
+            self.model.assert_not_called()
+            prepare.assert_not_called()
+
+
+class VSANodeRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.comfy = self.root / 'vendor/ComfyUI'
+        self.comfy.mkdir(parents=True)
+        (self.comfy / 'main.py').write_bytes(b'original core')
+        self.files = {'custom_nodes/minimax_fasth3_vsa/' + name: name.encode()
+                      for name in ('__init__.py', 'nodes.py', 'vsa.py', 'LICENSE')}
+        self.archive = self.root / 'nodes.zip'
+        with ZipFile(self.archive, 'w') as bundle:
+            for name, data in self.files.items():
+                bundle.writestr(name, data)
+            bundle.writestr('custom_nodes/shared/__init__.py', b'do not install')
+        self.spec = {'version': 'test', 'urls': ['https://modelscope.cn/models/test/nodes.zip'],
+                     'size': self.archive.stat().st_size,
+                     'sha256': hashlib.sha256(self.archive.read_bytes()).hexdigest(),
+                     'files': {name: hashlib.sha256(data).hexdigest() for name, data in self.files.items()}}
+        (self.root / 'scripts').mkdir()
+        (self.root / 'scripts/h3-vsa-models.json').write_text(json.dumps({'nodes': self.spec}))
+        self.download = patch('app.h3_vsa.download_verified', return_value=self.archive).start()
+        self.addCleanup(patch.stopall)
+
+    def test_only_vsa_source_is_installed_then_reused_without_download_or_restart(self):
+        stop = Mock()
+        self.assertTrue(prepare_dependencies(self.root, self.comfy, before_install=stop))
+        stop.assert_called_once()
+        self.assertEqual((self.comfy / 'main.py').read_bytes(), b'original core')
+        self.assertFalse((self.comfy / 'custom_nodes/shared').exists())
+        for name, data in self.files.items():
+            self.assertEqual((self.comfy / name).read_bytes(), data)
+        self.download.reset_mock()
+        stop.reset_mock()
+        self.assertFalse(prepare_dependencies(self.root, self.comfy, before_install=stop))
+        self.download.assert_not_called()
+        stop.assert_not_called()
+
+    def test_busy_or_corrupt_restore_does_not_modify_installed_runtime(self):
+        with self.assertRaisesRegex(RuntimeError, 'busy'):
+            prepare_dependencies(self.root, self.comfy, before_install=Mock(side_effect=RuntimeError('busy')))
+        self.assertFalse((self.comfy / 'custom_nodes').exists())
+        with ZipFile(self.archive, 'w') as bundle:
+            for name in self.files:
+                bundle.writestr(name, b'corrupt')
+        stop = Mock()
+        with self.assertRaisesRegex(ValueError, '解压校验失败'):
+            prepare_dependencies(self.root, self.comfy, before_install=stop)
+        stop.assert_not_called()
+        self.assertFalse((self.comfy / 'custom_nodes').exists())
+
+    def test_published_vsa_files_match_current_complete_manifests(self):
+        root = Path(__file__).resolve().parents[1]
+        optional = json.loads((root / 'scripts/h3-vsa-models.json').read_text())['nodes']
+        for name in ('h3-dependencies', 'qwen21-dependencies'):
+            full = json.loads((root / f'scripts/{name}.json').read_text())['nodes']['files']
+            self.assertTrue(optional['files'])
+            self.assertTrue(all(full.get(path) == digest for path, digest in optional['files'].items()))

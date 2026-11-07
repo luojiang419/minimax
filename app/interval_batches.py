@@ -37,6 +37,8 @@ def execution_plan(segments, duration):
         if not isinstance(segment,dict) or not isinstance(segment.get('id'),str) or segment['id'] in seen:
             raise ValueError('区间编号无效或重复')
         seen.add(segment['id'])
+        if segment.get('edit_enabled') is False or not str(segment.get('instruction') or '').strip():
+            continue
         start,end=segment.get('start'),segment.get('end')
         if any(isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) for value in (start,end)):
             raise ValueError('区间起止时间必须为有效数字')
@@ -53,6 +55,8 @@ def execution_plan(segments, duration):
                          'alignment_start_ms':(a/FPS-max(start,window['start']))*1000,'alignment_end_ms':(b/FPS-min(end,window['end']))*1000,
                          'local_start':(a-window['start_frame'])/FPS,'local_end':(b-window['start_frame'])/FPS,
                          'trim_start_frame':a-window['start_frame'],'trim_frames':b-a})
+    if not edits:
+        raise ValueError('请填写需要修改区间的本段要求；其余区间保留原片')
     edits.sort(key=lambda row:row['start_frame'])
     if any(b['start_frame']<a['end_frame'] for a,b in zip(edits,edits[1:])):
         raise ValueError('编辑区间不能重叠')

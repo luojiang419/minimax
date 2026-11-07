@@ -2,6 +2,7 @@
 export const INTERVAL_FPS=24;
 export const H3_LIMIT_SECONDS=15;
 export const INTERVAL_EXECUTION_SCHEMA='studio.interval-execution/v2';
+export const intervalHasEdit = segment => segment.edit_enabled!==false && !!segment.instruction?.trim();
 export function intervalExecutionPlan(segments,duration) {
   if(!Number.isFinite(duration)||duration<=0)throw new Error('请先读取源视频时长');
   const fps=INTERVAL_FPS,total=Math.floor(duration*fps+1e-6),limit=H3_LIMIT_SECONDS*fps;
@@ -10,6 +11,7 @@ export function intervalExecutionPlan(segments,duration) {
   for(let start=0;start<total;start+=limit)windows.push({index:windows.length,start_frame:start,end_frame:Math.min(total,start+limit),start:start/fps,end:Math.min(total,start+limit)/fps});
   const edits=[];
   for(const segment of segments){
+    if(!intervalHasEdit(segment))continue;
     const first=Math.round(segment.start*fps),last=Math.min(total,Math.round(segment.end*fps));
     if(!Number.isFinite(first)||!Number.isFinite(last)||segment.start<0||segment.end>duration+1e-6||first<0||last<=first)throw new Error(`${segment.name || '编辑'}区间无效`);
     for(const window of windows){

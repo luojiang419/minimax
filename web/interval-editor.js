@@ -1,6 +1,6 @@
 // 视频创作和克隆中心共用的分段草稿与交互。生成入口在演示阶段展示冻结的执行方案。
 import {enhanceReferenceInput,referenceEntries,referenceName,assetManifest,normalizeUserReferences,remapReferences} from './references.js';
-import {intervalExecutionPlan} from './interval-plan.js';
+import {intervalExecutionPlan,intervalHasEdit} from './interval-plan.js';
 import {IntervalBatchClient} from './interval-submission.js';
 import {detectVideoShots,shotIntervals,sourceFrameStep,sourceFrameCache} from './shot-detection.js';
 import {timelineLayout,timelineScaleAt,zoomTimeline,timelinePointerTime,timelineTicks} from './interval-timeline.js';
@@ -30,6 +30,63 @@ export function assignIntervalColors(segments) {
   return segments;
 }
 
+// 草稿和素材异步恢复时保留引用身份；只在 ID 或唯一文件签名一致时恢复绑定。
+export function reconcileIntervalReferences(segments, previous, current) {
+  const fingerprint=item=>item.assetId?`asset:${item.assetId}`:Number.isFinite(item.file?.size)&&Number.isFinite(item.file?.lastModified)?JSON.stringify([item.file.name,item.file.size,item.file.lastModified]):null;
+  const match=old=>current.find(item=>item.id===old.id)||(()=>{
+    const key=fingerprint(old),matches=key?current.filter(item=>fingerprint(item)===key):current.filter(item=>item.tag.split(' ')[0]===old.tag.split(' ')[0]&&item.file.name===old.file.name);
+    return matches.length===1?matches[0]:null;
+  })();
+  for(const segment of segments){
+    const missing=new Map((segment.missing_references||[]).map(item=>[item.id,item]));
+    const mapping=new Map();
+    for(const old of [...previous,...missing.values()]){
+      const next=match(old);
+      if(next){mapping.set(old.id,next);missing.delete(old.id);}
+      else if(segment.refs.includes(old.id))missing.set(old.id,{id:old.id,tag:old.tag,assetId:old.assetId,file:{name:old.file.name,size:old.file.size,lastModified:old.file.lastModified}});
+    }
+    segment.refs=[...new Set(segment.refs.map(key=>mapping.get(key)?.id||key))];
+    const mapped=current.concat(previous.filter(old=>mapping.has(old.id)).map(old=>({...mapping.get(old.id),id:old.id})));
+    for(const field of ['instruction','target']){
+      let text=remapReferences(segment[field],previous,mapped);
+      for(const old of segment.missing_references||[]){
+        const next=mapping.get(old.id);
+        if(next)text=text.split(`[已移除素材：${old.file.name}]`).join(next.tag);
+      }
+      // 兼容旧草稿：旧实现已丢弃 ID 历史，仅对唯一同名图片恢复已明确标记的引用。
+      const recovered=[];
+      text=text.replace(/\[已移除素材：([^\]]+)\]/g,(token,name)=>{
+        if([...missing.values()].some(item=>item.file.name===name))return token;
+        const candidates=current.filter(item=>item.tag.startsWith('<Picture ')&&item.file.name===name);
+        if(candidates.length!==1)return token;
+        recovered.push(candidates[0].id);return candidates[0].tag;
+      });
+      if(recovered.length){
+        const unknown=segment.refs.filter(key=>!current.some(item=>item.id===key));
+        if(!text.includes('[已移除素材：')&&unknown.length===new Set(recovered).size)segment.refs=segment.refs.filter(key=>!unknown.includes(key));
+        segment.refs=[...new Set([...segment.refs,...recovered])];
+        for(const key of unknown)if(!segment.refs.includes(key))missing.delete(key);
+      }
+      segment[field]=text;
+    }
+    segment.missing_references=[...missing.values()];
+  }
+  return segments;
+}
+
+export function bindIntervalReference(segment, key, entries) {
+  const entry=entries.find(item=>item.id===key),ids=new Set(entries.map(item=>item.id));
+  const missing=segment.refs.filter(ref=>!ids.has(ref));
+  const tokens=[...new Set([segment.instruction,segment.target].flatMap(text=>text.match(/\[已移除素材：[^\]]+\]/g)||[]))];
+  // 用户明确重新选择一张图片时，替换本段唯一失效引用；多个失效引用仍需逐一编辑。
+  if(entry&&missing.length===1&&tokens.length===1){
+    for(const field of ['instruction','target'])segment[field]=segment[field].split(tokens[0]).join(entry.tag);
+    segment.refs=segment.refs.filter(ref=>ref!==missing[0]);
+    segment.missing_references=(segment.missing_references||[]).filter(item=>item.id!==missing[0]);
+  }
+  segment.refs=[...new Set([...segment.refs,key])];
+}
+
 export function intervalErrors(segments, context, output = 'full') {
   const errors = [];
   const materials = new Set(context.materials.map(item => item.id));
@@ -37,9 +94,9 @@ export function intervalErrors(segments, context, output = 'full') {
     const prefix = `${segment.name} 段`;
     if (![segment.start,segment.end].every(Number.isFinite) || segment.start < 0 || segment.end > context.duration + 1e-6 || segment.end <= segment.start)
       errors.push(`${prefix}超出时间轴范围，请输入有效的起止时间。`);
-    else if (segment.edit_enabled!==false&&segment.end - segment.start < 1/FPS - 1e-6)
+    else if (intervalHasEdit(segment)&&segment.end - segment.start < 1/FPS - 1e-6)
       errors.push(`${prefix}短于当前 H3 的 1/24 秒生成帧，请扩大编辑范围或保留原片；源镜头边界仍保留。`);
-    if(segment.edit_enabled===false)continue;
+    if(!intervalHasEdit(segment))continue;
     if (!segment.target.trim() || !segment.instruction.trim()) errors.push(`${prefix}请填写作用对象与要求。`);
     if (segment.refs.some(ref => !materials.has(ref))) errors.push(`${prefix}引用的图片已移除，请重新绑定。`);
     if (segment.operation !== '自定义' && !segment.refs.length) errors.push(`${prefix}请选择参考图片。`);
@@ -58,16 +115,16 @@ export function intervalErrors(segments, context, output = 'full') {
     if (segments[a].start < segments[b].end && segments[b].start < segments[a].end)
       errors.push(`${segments[a].name} 段与 ${segments[b].name} 段重叠，请调整时间。`);
   if (!segments.length) errors.push('请添加至少一个区间。');
-  else if(!segments.some(segment=>segment.edit_enabled!==false))errors.push('镜头区间已就绪，请选择需要修改的镜头并填写本段要求；其余镜头保留原片。');
+  else if(!segments.some(intervalHasEdit))errors.push('区间已就绪，请填写需要修改区间的本段要求；其余区间保留原片。');
   if (!context.duration) errors.push('请先导入源视频，或设置创作总时长。');
-  const used = segments.filter(s=>s.edit_enabled!==false).reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
+  const used = segments.filter(intervalHasEdit).reduce((sum,s) => sum + Math.max(0,s.end-s.start),0);
   if (!context.sourceId && output === 'full' && used < context.duration - 1e-6 && !context.globalPrompt.trim())
     errors.push('空白时段需要全局创作需求，请在“全局需求”中补充描述。');
   return errors;
 }
 
 export function intervalPlan(segments, context, output = 'full') {
-  const ordered = structuredClone(segments).filter(s=>s.edit_enabled!==false).sort((a,b) => a.start-b.start);
+  const ordered = structuredClone(segments).filter(intervalHasEdit).sort((a,b) => a.start-b.start);
   const parts = []; let cursor = 0;
   for (const segment of ordered) {
     if (output === 'full' && cursor < segment.start) parts.push({start:cursor,end:segment.start,kind:context.sourceId?'preserve':'global',instruction:context.globalPrompt});
@@ -234,9 +291,12 @@ export class IntervalEditor {
   references() {
     const items=this.options.getReferences?.() || [
       ...(this.context.sourceId?[{id:`interval-source:${this.context.sourceKey}`,video:true,file:{name:this.context.sourceName},previewUrl:this.context.sourceUrl}]:[]),
-      ...this.context.materials.map(item=>({...item,file:{name:item.name}})),
+      ...this.context.materials.map(item=>({...item,file:item.file||{name:item.name}})),
     ];
-    return referenceEntries(items);
+    return referenceEntries(items.map(item=>{
+      const material=this.context.materials.find(material=>material.id===item.id);
+      return {...item,file:material?.file||item.file,assetId:material?.assetId||item.assetId};
+    }));
   }
   referenceContext() {return {...this.context,referenceManifest:assetManifest('references',this.references())};}
   displayReferences(text) {
@@ -247,12 +307,13 @@ export class IntervalEditor {
     const entries=this.references(),previous=this.previousReferences || [];
     const signature=rows=>JSON.stringify(rows.map(item=>[item.id,item.tag,item.file.name]));
     let edited=false;
-    if(previous.length&&signature(previous)!==signature(entries)){
-      for(const segment of [...this.segments,...(this.shotUndo?.segments||[])]){const text=remapReferences(segment.instruction,previous,entries);edited ||= text!==segment.instruction;segment.instruction=text;}
+    if(signature(previous)!==signature(entries)||this.segments.some(segment=>segment.instruction.includes('[已移除素材：'))){
+      const segments=[...this.segments,...(this.shotUndo?.segments||[])],before=JSON.stringify(segments);
+      reconcileIntervalReferences(segments,previous,entries);edited=before!==JSON.stringify(segments);
       this.referenceMenu?.close();this.referenceMenu?.closePreview?.();
     }
     this.previousReferences=entries;
-    if(edited&&!sourceChanged)this.persist();
+    if(edited)this.persist();
   }
   setPanel(panel,persist=false) {
     this.activePanel=panel==='tasks'?'tasks':'assets';
@@ -291,7 +352,7 @@ export class IntervalEditor {
   storageKey() { return `minimax.intervals.v1.${this.options.scope}.${this.context.sourceKey || 'new'}`; }
   persist() {
     try { localStorage.setItem(this.storageKey(),JSON.stringify({version:1,enabled:this.enabled,segments:this.segments,selected:this.selected,output:this.output,shotUndo:this.shotUndo,timelineView:this.viewState,sourceClock:this.sourceClock,
-      references:(this.previousReferences || []).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))})); }
+      references:(this.previousReferences || []).map(item=>({id:item.id,tag:item.tag,assetId:item.assetId,file:{name:item.file.name,size:item.file.size,lastModified:item.file.lastModified}}))})); }
     catch { this.status('浏览器未能保存草稿，请暂时保留当前页面。'); }
   }
   restore() {
@@ -547,10 +608,10 @@ export class IntervalEditor {
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';
     this.$('[data-ie-gap]').textContent = this.context.sourceId?'空白保留原片与原声':'空白按全局创作需求生成';
     const selected = this.current();
-    this.$('[data-ie-edit-enabled]').checked=!!selected&&selected.edit_enabled!==false;
+    this.$('[data-ie-edit-enabled]').checked=!!selected&&intervalHasEdit(selected);
     this.$('[data-ie-title]').textContent = selected ? `${selected.name} 段 · ${time(selected.start)}–${time(selected.end)} 秒` : '请选择或添加区间';
     this.$('.ie-detail').style.setProperty('--ie-segment-color',selected?intervalColor(selected.colorIndex):'var(--ie-green)');
-    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<div class="ie-segment-chip" style="--ie-segment-color:${intervalColor(s.colorIndex)}"><button type="button" data-ie-select="${escape(s.id)}" aria-pressed="${s.id===this.selected}" data-ie-editing="${s.edit_enabled!==false}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${s.edit_enabled===false?'保留原片':this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button><button type="button" class="ie-segment-remove" data-ie-remove="${escape(s.id)}" title="删除 ${escape(s.name)} 段" aria-label="删除 ${escape(s.name)} 段">×</button></div>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
+    this.$('.ie-list').innerHTML = this.segments.slice().sort((a,b)=>a.start-b.start).map(s=>`<div class="ie-segment-chip" style="--ie-segment-color:${intervalColor(s.colorIndex)}"><button type="button" data-ie-select="${escape(s.id)}" aria-pressed="${s.id===this.selected}" data-ie-editing="${intervalHasEdit(s)}"><b>${escape(s.name)}</b><span>${time(s.start)}–${time(s.end)}s</span><span>${!intervalHasEdit(s)?'保留原片':this.operation(s.operation)}</span><small>${s.refs.length} 张素材</small></button><button type="button" class="ie-segment-remove" data-ie-remove="${escape(s.id)}" title="删除 ${escape(s.name)} 段" aria-label="删除 ${escape(s.name)} 段">×</button></div>`).join('') || '<span class="ie-material-empty">没有编辑区间，点击“添加区间”开始。</span>';
     if (track) this.timeline();
     if (fields) { this.form();this.$('[data-ie-output]').value=this.output; }
     this.highlightAssets();
@@ -645,7 +706,8 @@ export class IntervalEditor {
       const image=this.context.materials.find(item=>item.id===key),segment=this.current();
       if(!image||!segment)return;
       event.preventDefault();event.stopImmediatePropagation();
-      const bound=segment.refs.includes(key);segment.refs=bound?segment.refs.filter(ref=>ref!==key):[...segment.refs,key];
+      const bound=segment.refs.includes(key);
+      if(bound)segment.refs=segment.refs.filter(ref=>ref!==key);else bindIntervalReference(segment,key,this.references());
       this.render();this.persist();this.status(`${segment.name} 段${bound?'已取消引用':'已绑定'}：${image.name}`);
     },true);
     this.host.addEventListener('click',event=>{
@@ -669,7 +731,7 @@ export class IntervalEditor {
       }
       if(changed){
         if(el.hasAttribute('data-ie-instruction')){
-          if(s.origin==='shot-detection')s.edit_enabled=!!s.instruction.trim();
+          s.edit_enabled=!!s.instruction.trim();
           for(const match of s.instruction.matchAll(/<Picture\s+(\d+)>/gi)){
             const item=this.references().find(item=>item.tag===`<Picture ${Number(match[1])}>`);
             if(item&&!s.refs.includes(item.id))s.refs.push(item.id);
@@ -683,10 +745,13 @@ export class IntervalEditor {
       if(el.hasAttribute('data-ie-output'))this.output=el.value;
       else if(el.hasAttribute('data-ie-edit-enabled')&&s)s.edit_enabled=el.checked;
       else if(el.hasAttribute('data-ie-operation')&&s)s.operation=el.value;
-      else if(el.hasAttribute('data-ie-reference')&&s)s.refs=this.all('[data-ie-reference]:checked').map(item=>item.value);
+      else if(el.hasAttribute('data-ie-reference')&&s){
+        if(el.checked)bindIntervalReference(s,el.value,this.references());
+        else s.refs=s.refs.filter(ref=>ref!==el.value);
+      }
       else if(el.hasAttribute('data-ie-preserve')&&s)s.preserve=this.all('[data-ie-preserve]:checked').map(item=>item.value);
       else return;
-      this.render(false);this.persist();
+      this.render(el.hasAttribute('data-ie-reference'));this.persist();
     });
     this.host.addEventListener('pointerdown',event=>{
       const edge=event.target.closest('[data-ie-edge]');if(!edge)return;

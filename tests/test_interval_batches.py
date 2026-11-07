@@ -50,6 +50,16 @@ def test_source_pts_are_kept_separate_from_h3_frame_alignment():
     assert abs(edit['alignment_start_ms']-16.6666666667)<1e-6
 
 
+def test_only_modified_intervals_enter_backend_generation_windows():
+    rows=[segment(0,2),{**segment(15,30,'b'),'instruction':' '},
+          {**segment(30,40,'c'),'edit_enabled':False,'refs':['removed']}]
+    plan=execution_plan(rows,40)
+    assert [job['window_index'] for job in plan['jobs']]==[0]
+    assert [span['segment_id'] for span in plan['jobs'][0]['edits']]==['a']
+    with pytest.raises(ValueError,match='本段要求'):
+        execution_plan(rows[1:],40)
+
+
 @pytest.fixture
 def runtime(tmp_path,monkeypatch):
     manager=CloneManager(SimpleNamespace(_comfy=None),lambda value:value,root=tmp_path/'clone')

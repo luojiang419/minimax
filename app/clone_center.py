@@ -1274,14 +1274,13 @@ class CloneManager:
                         paths.append("h3_refs/" + target.name)
                 validate_picture_references(p["prompt"], len(paths))
                 from .h3_workflow import duration_to_frame_length
-
                 width, height = RESOLUTION_PRESETS[
                     p.get("resolution", "0.2MP 16:9 - 608x352")
                 ]
                 reference_filter = (
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
-                    "tpad=stop_mode=clone:stop_duration=1"
+                    "tpad=stop_mode=clone:stop_duration=2"
                 )
                 semantic_video = None
                 control_video = None
@@ -1303,7 +1302,9 @@ class CloneManager:
                         [
                             "ffmpeg", "-v", "error", "-y", "-i", str(media_source),
                             "-vf", reference_filter,
-                            "-frames:v", str(duration_to_frame_length(duration)),
+                            # 模型输出会按17n+5对齐；输入参考保持2–15秒，不能把15秒补成362帧。
+                            "-frames:v", str(max(48, min(360, math.floor(duration * 24 + 1e-6)))
+                                             if media_name == semantic_video else duration_to_frame_length(duration)),
                             "-an", "-crf", "0", str(references / media_name),
                         ],
                     )

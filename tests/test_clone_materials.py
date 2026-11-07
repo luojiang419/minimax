@@ -337,6 +337,32 @@ def test_compile_endpoint_reuses_shared_optional_assistant(material_case):
     assert len(split_prompt(response.json()['prompt'])) == 6
 
 
+@pytest.mark.parametrize('duration',[2,14.4166666667,15])
+def test_actual_reference_video_stays_within_h3_input_limit(material_case,tmp_path,duration):
+    import subprocess
+    from app.clone_center import probe
+    manager,request=material_case
+    folder=manager.folder(request['source_id']);source=folder/'source.mp4'
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=128x96:rate=24',
+                    '-t','16','-c:v','libx264','-preset','ultrafast',str(source)],check=True,capture_output=True)
+    metadata=json.loads((folder/'asset.json').read_text());metadata.update(duration=16)
+    (folder/'asset.json').write_text(json.dumps(metadata))
+    request.update(start=0,end=duration)
+    manager.jobs.create.side_effect=RuntimeError('checked real reference at H3 boundary')
+    with patch.object(manager.executor,'submit'),patch('app.clone_center.COMFY_INPUT_DIR',tmp_path/'input'), \
+         patch('app.clone_center.prepare_auxiliary'),patch('app.clone_center.LOGGER.exception'):
+        task=manager.submit('generate',request);manager.run(task['id'])
+        assert manager.jobs.create.called,manager.get(task['id']).get('error')
+        payload=manager.jobs.create.call_args.args[0]
+        path=tmp_path/'input'/payload['reference_videos'][0]
+        info=probe(path)
+        assert 2<=info['duration']<=15
+        assert abs(info['duration']-duration)<=1/24+.001
+        data=json.loads(subprocess.run(['ffprobe','-v','error','-show_streams','-of','json',str(path)],
+                                      capture_output=True,text=True,check=True).stdout)
+        assert int(data['streams'][0]['nb_frames'])==round(duration*24)
+
+
 @pytest.mark.parametrize('field', ['preservation','preservation_settings'])
 def test_masked_request_and_retry_are_rejected_but_history_is_kept(material_case, field):
     manager, request = material_case

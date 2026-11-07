@@ -2890,7 +2890,7 @@ cloneIntervals = new IntervalEditor($('cloneLayout'),{
     settings:{resolution:$('resolution').value,steps:Number($('steps').value),seed:$('seed').value,upscale:$('upscale').checked}}),
   getContext:()=>({sourceId:state.url?state.sourceId||state.name:null,sourceKey:state.url?`${state.name}:${state.sourceFile?.size||''}:${state.sourceFile?.lastModified||''}`:'empty',
     sourceName:state.name,sourceUrl:state.url,duration:state.duration,globalPrompt:$('supplement').value,
-    materials:state.materials.map(item=>({id:item.key,name:item.name,url:item.url}))}),
+    materials:state.materials.map(item=>({id:item.key,assetId:item.id,file:item.file,name:item.name,url:item.url}))}),
   onSelect:segment=>{
     if(!segment||!Number.isFinite(segment.start)||segment.start<0||segment.end>state.duration)return;
     state.start=segment.start;state.end=segment.end;video.currentTime=segment.start;update();
@@ -2950,8 +2950,8 @@ async function restoreClassicDraft(){
     for(const [id,value] of Object.entries(saved.fields||{}))if($(id))$(id).value=value;
     $('supplement').dispatchEvent(new Event('input',{bubbles:true}));$('upscale').checked=!!saved.upscale;
     const url=saved.sourceFile?URL.createObjectURL(saved.sourceFile):/^https?:/.test(saved.url||'')?saved.url:null;
-    if(url){loadVideo(url,saved.name,false,{start:saved.start,end:saved.end});state.sourceFile=saved.sourceFile;state.sourceId=saved.sourceId;}
     state.materials=(saved.materials||[]).map(item=>({...item,url:item.file?URL.createObjectURL(item.file):item.url,uploading:false}));
+    if(url){loadVideo(url,saved.name,false,{start:saved.start,end:saved.end});state.sourceFile=saved.sourceFile;state.sourceId=saved.sourceId;}
     state.desiredResolution=saved.fields?.resolution;generationSettingsEdited=true;renderMaterials();update();
   }catch(error){toast('经典克隆草稿恢复失败：'+error.message);}
 }

@@ -1384,6 +1384,27 @@
       "bundled": true,
       "integrated": true,
       "version": "示例140440995"
+    },
+    {
+      "id": "h3-ref-turbo4",
+      "name": "H3 Ref2VA Turbo · 四步",
+      "family": "H3",
+      "category": "LoRA",
+      "category_dir": "loras",
+      "filename": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+      "version": "94b21758d9f5",
+      "bytes": 1956193000,
+      "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c",
+      "size": 1.822,
+      "source": "魔搭",
+      "source_url": "https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo",
+      "urls": [
+        "https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/94b21758d9f5ff45b2a8e3cfc1875caf8c53cf01/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+        "https://hf-mirror.net/lightx2v/Minimax-h3-Turbo/resolve/30f485ed874aa44c8183348ad361c5eabad318da/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+        "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/30f485ed874aa44c8183348ad361c5eabad318da/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"
+      ],
+      "network": "direct",
+      "route": "REF2VA"
     }
   ],
   "presets": [
@@ -1811,6 +1832,36 @@
       "dependencies": [
         "moss-runtime"
       ]
+    },
+    {
+      "id": "h3-ref-turbo4-flow",
+      "name": "Ref2VA · 四步快速预览",
+      "type": "视频",
+      "family": "H3",
+      "builtin": true,
+      "supported": true,
+      "route": "REF2VA",
+      "main": "h3-ref",
+      "encoder": "h3-enc",
+      "vae": "h3-vae",
+      "audio": "h3-audio",
+      "loras": [
+        {
+          "id": "h3-ref-turbo4",
+          "strength": 1,
+          "enabled": true
+        }
+      ],
+      "steps": 4,
+      "cfg": 1,
+      "advanced": {
+        "main": {
+          "sampler_name": "euler",
+          "scheduler": "simple",
+          "denoise": 1
+        }
+      },
+      "description": "真正的多参考四步加速，不使用首尾帧适配器。适合预览；细节与音频优先时选择八步。"
     }
   ]
 }

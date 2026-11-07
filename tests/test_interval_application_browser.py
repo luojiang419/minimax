@@ -75,7 +75,7 @@ def test_production_mode_submits_and_restores_completed_video(runtime):  # noqa:
                 view.locator('[data-ie-plan]').click()
                 expect(view.locator('.ie-execution-plan > ol > li')).to_have_count(2)
                 expect(view.locator('[data-ie-window="0"] [data-ie-window-edit]')).to_have_count(2)
-                expect(view.locator('[data-ie-window="1"]')).to_contain_text('请求内 2.00–5.00s')
+                expect(view.locator('[data-ie-window="1"]')).to_contain_text('请求内 0.00–3.00s')
                 expect(view.locator('.ie-start-batch')).to_have_text('开始分段生成')
                 plan_out=ROOT/'.tmp/interval-app';plan_out.mkdir(parents=True,exist_ok=True)
                 view.locator('.ie-generation-dialog').evaluate('el=>{el.scrollTop=el.scrollHeight;}')
@@ -90,10 +90,10 @@ def test_production_mode_submits_and_restores_completed_video(runtime):  # noqa:
                 assert submissions[-1]['prepare_only'] is False
                 assert len(submissions[-1]['segments'])==3
                 assert len(calls)==2*(1 if scope=='video' else 2)
-                assert [row['request']['end'] for row in calls[-2:]]==[15,5]
+                assert [row['request']['end'] for row in calls[-2:]]==[5,3]
                 assert '包含 2 个独立编辑区间' in calls[-2]['request']['prompt']
-                assert '1.000000–3.000000 秒' in calls[-2]['request']['prompt']
-                assert '4.000000–6.000000 秒' in calls[-2]['request']['prompt']
+                assert '0.000000–2.000000 秒' in calls[-2]['request']['prompt']
+                assert '3.000000–5.000000 秒' in calls[-2]['request']['prompt']
                 view.locator('.interval-plan-dialog [data-ie-close]').last.click()
                 before=len(submissions)
                 page.reload()

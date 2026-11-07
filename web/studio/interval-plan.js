@@ -30,10 +30,11 @@ export function intervalExecutionPlan(segments,duration) {
   const jobs=windows.flatMap(window=>{
     const spans=edits.filter(edit=>edit.window_index===window.index);
     if(!spans.length)return [];
-    const frames=window.end_frame-window.start_frame,generationFrames=Math.max(2*fps,frames);
-    return [{...window,window_index:window.index,segment_name:spans.map(edit=>edit.segment_name).join(' / '),
-      clip_start_frame:window.start_frame,clip_end_frame:window.end_frame,clip_start:window.start,clip_end:window.end,
-      generation_frames:generationFrames,generation_duration:generationFrames/fps,pad_frames:generationFrames-frames,edits:spans}];
+    const start=spans[0].start_frame,end=spans.at(-1).end_frame,frames=end-start,generationFrames=Math.max(2*fps,frames);
+    return [{...window,start_frame:start,end_frame:end,start:start/fps,end:end/fps,window_index:window.index,segment_name:spans.map(edit=>edit.segment_name).join(' / '),
+      clip_start_frame:start,clip_end_frame:end,clip_start:start/fps,clip_end:end/fps,
+      generation_frames:generationFrames,generation_duration:generationFrames/fps,pad_frames:generationFrames-frames,
+      edits:spans.map(edit=>({...edit,local_start:(edit.start_frame-start)/fps,local_end:(edit.end_frame-start)/fps,trim_start_frame:edit.start_frame-start}))}];
   });
   return {schema:INTERVAL_EXECUTION_SCHEMA,fps,total_frames:total,duration:total/fps,limit_seconds:H3_LIMIT_SECONDS,windows,jobs};
 }

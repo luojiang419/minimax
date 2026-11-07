@@ -65,11 +65,13 @@ def execution_plan(segments, duration):
         spans=[edit for edit in edits if edit['window_index']==window['index']]
         if not spans:
             continue
-        actual=window['end_frame']-window['start_frame'];frames=max(2*FPS,actual)
-        jobs.append({**window,'window_index':window['index'],'segment_name':' / '.join(edit['segment_name'] for edit in spans),
-                     'clip_start_frame':window['start_frame'],'clip_end_frame':window['end_frame'],
-                     'clip_start':window['start'],'clip_end':window['end'],
-                     'generation_frames':frames,'generation_duration':frames/FPS,'pad_frames':frames-actual,'edits':spans})
+        start,end=spans[0]['start_frame'],spans[-1]['end_frame'];actual=end-start;frames=max(2*FPS,actual)
+        jobs.append({**window,'start_frame':start,'end_frame':end,'start':start/FPS,'end':end/FPS,
+                     'window_index':window['index'],'segment_name':' / '.join(edit['segment_name'] for edit in spans),
+                     'clip_start_frame':start,'clip_end_frame':end,'clip_start':start/FPS,'clip_end':end/FPS,
+                     'generation_frames':frames,'generation_duration':frames/FPS,'pad_frames':frames-actual,
+                     'edits':[{**edit,'local_start':(edit['start_frame']-start)/FPS,'local_end':(edit['end_frame']-start)/FPS,
+                               'trim_start_frame':edit['start_frame']-start} for edit in spans]})
     return {'schema':EXECUTION_SCHEMA,'fps':FPS,'total_frames':total,'duration':total/FPS,'limit_seconds':15,'windows':windows,'jobs':jobs}
 
 
@@ -231,7 +233,8 @@ class IntervalBatchService:
                 pass
         if not cached:
             original=self.manager.folder(source['id'])/source['file']
-            filters=f'fps={FPS},scale=ceil(iw/2)*2:ceil(ih/2)*2,tpad=stop_mode=clone:stop_duration=2'
+            actual=job['clip_end_frame']-job['clip_start_frame']
+            filters=f'fps={FPS},trim=end_frame={actual},setpts=PTS-STARTPTS,scale=ceil(iw/2)*2:ceil(ih/2)*2,tpad=stop_mode=clone:stop_duration=2'
             self.command(batch_id,['-ss',job['clip_start'],'-i',original,'-vf',filters,
                                   '-frames:v',job['generation_frames'],'-an','-c:v','libx264','-pix_fmt','yuv420p','-preset','fast','-crf','18',temporary])
             from .clone_center import probe

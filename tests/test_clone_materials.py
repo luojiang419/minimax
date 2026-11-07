@@ -264,8 +264,8 @@ def test_window_contract_keeps_timing_and_references_with_assistant_enabled(mate
         result=compile_material_prompt(manager,child)
     sections=split_prompt(result['prompt'])
     assert len(sections)==6
-    assert 'At 00:01.000, through 00:02.000' in sections['detailed_description']
-    assert 'At 00:03.000, through 00:04.000' in sections['detailed_description']
+    assert 'At 00:00.000, through 00:01.000' in sections['detailed_description']
+    assert 'At 00:02.000, through 00:03.000' in sections['detailed_description']
     assert '<Picture 1>' in sections['detailed_description'] and '<Picture 2>' in sections['detailed_description']
     assert '物体改为 <Picture 1> 的外观。' in result['prompt']
     assert result['optimizer']['source']=='interval-contract'
@@ -274,6 +274,22 @@ def test_window_contract_keeps_timing_and_references_with_assistant_enabled(mate
     child['interval_edit_plan']['edits'][0]['instruction']='越界使用 <Picture 2>'
     with pytest.raises(ValueError,match='没有对应'):
         compile_material_prompt(manager,child)
+
+
+def test_window_person_replacement_uses_reference_identity_not_generic_attribute(material_case):
+    manager,request=material_case
+    child=interval_request(request)
+    child['interval_edit_plan']['edits'][0]['instruction']='将 <Video 1> 中的舞者替换为 <Picture 1> 中的男人，保留源服装。'
+    result=compile_material_prompt(manager,child);sections=split_prompt(result['prompt'])
+    assert '<Subject 1> is the replacement person shown in <Picture 1>' in sections['subject_definitions']
+    assert '<Subject 1>: fully_preserved' in sections['retention_analysis']
+    assert '<Subject 2>: attribute_transfer' in sections['retention_analysis']
+    assert 'not the replacement identity' in sections['retention_analysis']
+    assert 'target actor is replaced by <Subject 1>' in sections['detailed_description']
+    assert '保留源服装' in sections['detailed_description']
+    child['interval_edit_plan']['edits'][0]['instruction']='将舞者改为 <Picture 1> 的人物，保留源服装。'
+    result=compile_material_prompt(manager,child)
+    assert 'target actor is replaced by <Subject 1>' in result['prompt']
 
 
 @pytest.mark.parametrize('image_count', [0, 2])

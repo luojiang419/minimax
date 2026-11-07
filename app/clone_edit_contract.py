@@ -19,18 +19,19 @@ def replacement_contract(request: dict) -> dict | None:
         clause = re.sub(r"(?:不要|不能|不是|do not|don't)\s*(?:只|仅|only).{0,12}(?:脸|face|facial)", "", clause, flags=re.IGNORECASE)
         if not re.search(r"<Video\s+1>", clause, re.IGNORECASE):
             continue
-        if re.search(r"(?:不要|不必|无需|禁止|别|do not|don't)\s*(?:更换|替换|换|replace|change)", clause, re.IGNORECASE):
+        if re.search(r"(?:不要|不必|无需|禁止|别|do not|don't)\s*(?:更换|替换|换|改|replace|change)", clause, re.IGNORECASE):
             continue
-        if not re.search(r"更换为|替换为|替换成|换成|换为|替换|replace|swap", clause, re.IGNORECASE):
+        if not re.search(r"更换为|替换为|替换成|换成|换为|改为|改成|替换|replace|swap", clause, re.IGNORECASE):
             continue
         tags = re.findall(r"<Picture\s+(\d+)>", clause, re.IGNORECASE)
         if not tags:
             continue
         pictures.update(int(number) for number in tags)
-        person = bool(re.search(r"人物|角色|人(?=更换|替换|换成)|\b(?:person|people|woman|man|character)\b", clause, re.IGNORECASE))
+        person_words=r"人物|角色|舞者|演员|男人|女人|男子|女子|男士|女士"
+        person = bool(re.search(person_words+r"|人(?=更换|替换|换成)|\b(?:person|people|woman|man|character|dancer|performer)\b", clause, re.IGNORECASE))
         attribute_target = re.search(
-            r"(?:人物|角色|人)[的\s]*(?:脸部|面部|脸|发型|头发|衣服|服装|衣着|背景)|"
-            r"\b(?:person|woman|man|character)(?:'s|’s)\s+(?:face|hair|clothes|clothing|outfit)|"
+            rf"(?:{person_words}|人)[的\s]*(?:脸部|面部|脸|发型|头发|衣服|服装|衣着|背景)|"
+            r"\b(?:person|woman|man|character|dancer|performer)(?:'s|’s)\s+(?:face|hair|clothes|clothing|outfit)|"
             r"(?:只|仅)(?:改变|修改|更换|替换|换)?(?:脸|发型|衣服|服装|背景)",
             clause, re.IGNORECASE,
         )

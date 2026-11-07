@@ -180,22 +180,32 @@ def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
     def stamp(frame):
         milliseconds=(frame*1000+12)//24
         return f'{milliseconds//60000:02d}:{milliseconds//1000%60:02d}.{milliseconds%1000:03d}'
+    replacements=[replacement_contract({'prompt':f'<Video 1> {edit["target"]}: {edit["instruction"]}'}) for edit in edits]
+    person_pictures={tag for edit,contract in zip(edits,replacements) if contract and contract['whole_person']
+                     for tag in edit['pictures'] if tag in contract['pictures']}
     definitions=['<Video 1> is the source video to edit, defining the original shots, camera, composition, motion and timing.']
-    retention=['<Video 1>: partially_preserved - change only the specified targets inside their assigned time intervals; preserve all other content and times.']
+    retention=['<Video 1>: partially_preserved - change only the specified targets inside their assigned time intervals; '
+               'exclude the original identity and replaced appearance inside person-replacement intervals. '
+               'The source supplies movement, placement, camera and scene, not the replacement identity. Preserve all other content and times.']
     for item in manifest:
         if item['kind']!='Picture':
             continue
         subject=f'<Subject {item["number"]}>'
-        definitions.append(f'{subject} is the requested visual content or attribute from {item["tag"]}. Its target and active times are assigned below; this does not add an actor.')
+        if item['tag'] in person_pictures:
+            definitions.append(f'{subject} is the replacement person shown in {item["tag"]}. The face, hair, build and appearance come from this reference person. '
+                               'This person takes the source actor\'s place, movement and scale; only explicitly preserved source attributes remain. Multiple views of one reference person define one actor.')
+        else:
+            definitions.append(f'{subject} is the requested visual content or attribute from {item["tag"]}. Its target and active times are assigned below; this does not add an actor.')
         times=', '.join(f'[{stamp(edit["start_frame"])}, {stamp(edit["end_frame"])})' for edit in edits if item['tag'] in edit['pictures'])
-        retention.append(f'{subject}: attribute_transfer - transfer only the requested features at {times}; do not carry them into another interval.')
+        retention.append(f'{subject}: '+(f'fully_preserved - preserve the reference person\'s identity at {times}, using source wardrobe only when explicitly requested; the original actor\'s identity is replaced.'
+                                       if item['tag'] in person_pictures else f'attribute_transfer - transfer only the requested features at {times}; do not carry them into another interval.'))
     timeline=['[Shot 1] Follow the source shots in their original order and at their original cut times. The edit intervals below are not new shots. '
               'Use a 1:1 time mapping to the input video at 24 FPS. Each interval includes its first frame and excludes its end frame. '
               'Switch requirements and reference bindings at the specified boundaries without adding a transition. '
               'Keep source composition, subject positions, actions, lighting and camera motion unless explicitly changed by that interval. '
               'Quoted user instructions below are authoritative and preserved verbatim; they apply only inside their assigned interval.']
     cursor=0
-    for edit in edits:
+    for edit,contract in zip(edits,replacements):
         start,end=edit['start_frame'],edit['end_frame']
         if cursor<start:
             timeline.append(f'At {stamp(cursor)}, through {stamp(start)} (end excluded), preserve <Video 1> unchanged.')
@@ -205,11 +215,18 @@ def compile_interval_window_prompt(request: dict, manifest: list[dict]) -> dict:
                         f'Apply this interval instruction: {json.dumps(edit["instruction"],ensure_ascii=False)}. '
                         f'Preserve these requested attributes: {json.dumps(edit["preserve"],ensure_ascii=False)}. '
                         'Do not apply any other interval\'s target, appearance or instruction here.')
+        if contract and contract['whole_person']:
+            subjects=[f'<Subject {int(re.search(r"\d+",tag)[0])}>' for tag in edit['pictures'] if tag in contract['pictures']]
+            timeline.append('In this interval, the target actor is replaced by '+', '.join(subjects)+
+                            '. Render the reference person\'s face, hairstyle and build on the source actor\'s movement and screen position, '
+                            'including the requested appearance except any attributes explicitly preserved in the user instruction. '
+                            'The visible actor is the reference person throughout this interval, not the original source identity or a mixture of the two.')
         cursor=end
     if cursor<frames:
         timeline.append(f'At {stamp(cursor)}, through {stamp(frames)} (end excluded), preserve <Video 1> unchanged.')
     sections={'subject_definitions':'\n'.join(definitions),
-              'summary':f'[video editing] The target video is an edited version of <Video 1>. Produce exactly {frames/24:.6f} seconds with {len(edits)} independently timed edits.',
+              'summary':f'[video editing] The target video is an edited version of <Video 1>. Produce exactly {frames/24:.6f} seconds with {len(edits)} independently timed edits.'+
+                        (' Replace the specified source actors with the reference persons defined above, preserving their reference identity and the explicit source-motion constraints.' if person_pictures else ''),
               'retention_analysis':'\n'.join(retention),'detailed_description':'\n'.join(timeline),
               'overall_soundscape':'No generated audio is required; the original source soundtrack is restored during composition.',
               'non_diegetic_music':'N/A'}

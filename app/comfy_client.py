@@ -4,6 +4,7 @@ import copy
 import json
 import logging
 import os
+import re
 import socket
 import shutil
 import subprocess
@@ -111,6 +112,18 @@ class ComfyClient:
         if getattr(self,'_managed_service',None):return self._managed_service.status()
         with self._startup_lock:
             return dict(self._startup_state)
+
+    def supports_reference_streaming(self) -> bool:
+        """以实际后端确认cu130及已验证GPU系列，未知/旧运行时保留分块保护。"""
+        try:
+            stats = self._get_json('/system_stats', timeout=3)
+            version = re.search(r'\+cu(\d+)', stats.get('system', {}).get('pytorch_version', ''))
+            devices = stats.get('devices') or []
+            name = devices[0].get('name', '') if devices else ''
+            return bool(version and int(version[1]) >= 130
+                        and re.search(r'\bGeForce\s+RTX\s+(?:30|40|50)\d{2}\b', name))
+        except (ComfyError, OSError, ValueError, TypeError, AttributeError):
+            return False
 
     def request_restart(self) -> dict:
         if getattr(self,'_managed_service',None):return self._managed_service.request('restart')
@@ -1059,6 +1072,9 @@ def _build_comfy_command() -> list[str]:
     # 0.43的新分配编译器不能捕获VSA的流式QKV生产器；保持原来的即时执行路径。
     if '--disable-comfy-compiler' in load_manifest(ROOT_DIR).get('launch_args', []):
         command.append('--disable-comfy-compiler')
+    if os.name == 'nt':
+        from .h3_memory import gpu_memory_total_gb, low_ram_launch_args
+        command.extend(low_ram_launch_args(gpu_memory_total_gb(), psutil.virtual_memory().total / 1024 ** 3))
     vram_reserve_gb = comfy_vram_reserve_gb()
     if vram_reserve_gb > 0:
         command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])

@@ -82,25 +82,30 @@ class Center:
         for id, local in data['resources'].items():
             items[id] = {**items.get(id, {}), **local, 'id': id}
         for item in items.values():
-            item.setdefault('path', '')
-            if not item['path'] and item.get('filename'):
-                candidate = self.model_root / item['category_dir'] / item['filename']
-                if candidate.is_file() and not item.get('detached'):
-                    item['path'] = str(candidate)
-            path = Path(item['path']) if item['path'] else None
-            ready = bool(path and path.is_file() and not item.get('detached'))
-            if item.get('kind') == 'directory':
-                ready = bool(path and path.is_dir() and not item.get('detached') and
-                             all((path / name).is_file() for name in item.get('required_files', [])) and
-                             all((path / name).is_file() and (path / name).stat().st_size == spec['size']
-                                 for name, spec in item.get('files', {}).items()))
-            if item.get('kind') == 'workflow-runtime':
-                from .workflow_runtime import available
-                ready = available(self.root)
-            if ready and item.get('bytes') and item.get('kind') not in {'directory', 'workflow-runtime'}:
-                ready = path.stat().st_size == item['bytes']
-            item['ready'] = ready
-            item['can_relink'] = bool(not ready and path and path.is_file())
+            item.pop('availability_error', None)
+            try:
+                item.setdefault('path', '')
+                if not item['path'] and item.get('filename'):
+                    candidate = self.model_root / item['category_dir'] / item['filename']
+                    if candidate.is_file() and not item.get('detached'):
+                        item['path'] = str(candidate)
+                path = Path(item['path']) if item['path'] else None
+                ready = bool(path and path.is_file() and not item.get('detached'))
+                if item.get('kind') == 'directory':
+                    ready = bool(path and path.is_dir() and not item.get('detached') and
+                                 all((path / name).is_file() for name in item.get('required_files', [])) and
+                                 all((path / name).is_file() and (path / name).stat().st_size == spec['size']
+                                     for name, spec in item.get('files', {}).items()))
+                if item.get('kind') == 'workflow-runtime':
+                    from .workflow_runtime import available
+                    ready = available(self.root)
+                if ready and item.get('bytes') and item.get('kind') not in {'directory', 'workflow-runtime'}:
+                    ready = path.stat().st_size == item['bytes']
+                item['ready'] = ready
+                item['can_relink'] = bool(not ready and path and path.is_file())
+            except OSError as error:
+                ready = False
+                item.update(ready=False, can_relink=False, availability_error=str(error))
             task = read(self.runtime / (item['id'] + '.json'), {})
             if task.get('state') in {'queued', 'downloading', 'verifying'}:
                 # 下载工作进程退出或主机重启后，保留续传文件并明确标为中断。
@@ -111,6 +116,8 @@ class Center:
                 'queued': '排队中', 'downloading': '下载中', 'verifying': '校验中', 'paused': '已暂停',
                 'failed': '下载失败', 'interrupted': '已中断'}.get(task.get('state'), '未引用' if item.get('detached') else '未下载')
             item['downloadable'] = bool(((item.get('urls') or item.get('parts')) and item.get('sha256') or item.get('files')) and item.get('bytes') and not item.get('blocked'))
+            if item.get('availability_error'):
+                item['state'] = '读取失败'
         return items
 
     def workflows(self, data=None, resources=None):

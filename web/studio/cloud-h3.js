@@ -49,6 +49,10 @@ export function fileDataUrl(file) {
 
 async function cloudVideoDataUrl(file, maxBytes = CLOUD_MEDIA_LIMITS.video) {
   if (file.size > 384 * 1024 * 1024) throw new Error(`${file.name} 超过工作台可处理的 384 MiB 转码上限`);
+  if(window.MinimaxCloudPortal&&file.size>maxBytes){
+    const owner=sessionStorage.getItem('minimax-platform-user-id');
+    return fileDataUrl(await window.MinimaxCloud.transcodeVideo(file,{maxBytes,check:()=>{if(owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化，请重新提交');}}));
+  }
   const dataUrl = await fileDataUrl(file);
   if (file.size <= maxBytes) return dataUrl;
   const invoke = window.__TAURI__?.core?.invoke;

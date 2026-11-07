@@ -225,9 +225,11 @@ class Center:
     def choices(self):
         data = self.load()
         workflows = self.workflows(data)
+        from .h3_auto_acceleration import ensure_policy, public_policy
         return {**({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
+                'hardware_acceleration': public_policy(ensure_policy(self.root)),
                 'defaults': self.visible_defaults(data, workflows), 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in workflows]}
+            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'route', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in workflows]}
 
     def register(self, value, family=None, role=None):
         catalog = self.resources()
@@ -387,7 +389,7 @@ class Center:
             if role not in roles and not (role == 'lora' and 'turbo' in roles):
                 raise ValueError('文件头与所选组件不兼容：' + item['filename'])
 
-    def resolve(self, id, kind, *, mode=None):
+    def resolve(self, id, kind, *, mode=None, prepare_missing=False):
         data = self.load()
         explicit = bool(id)
         if id == '__legacy__':
@@ -397,12 +399,31 @@ class Center:
             return None
         resources = self.resources(data)
         w = next((w for w in self.workflows(data, resources) if w['id'] == id), None)
+        if w is None and prepare_missing and id == 'h3-ref-turbo4-flow':
+            w = next((w for w in self.catalog()['presets'] if w['id'] == id and self.allowed(w)), None)
+            if w:
+                w = copy.deepcopy(w)
+                w['missing'] = [key for key in references(w) if not resources.get(key, {}).get('ready')]
         if not w and not explicit and self.policy():
             return None
         if not w or w['type'] != kind or not w.get('supported'):
             raise ValueError('工作流不存在、类型不符或尚未适配')
-        if w['missing']:
+        missing = list(w['missing'])
+        preparing = prepare_missing and id == 'h3-ref-turbo4-flow' and kind == '视频' and mode == 'references'
+        if missing and not preparing:
             raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
+        pending = {}
+        if missing:
+            for key in missing:
+                self.start(key)
+            resources = self.resources()
+            for key in missing:
+                item = resources[key]
+                path = item['path'] or item.get('task', {}).get('target')
+                if not path:
+                    raise ValueError('无法确定模型准备位置：' + item['name'])
+                item['path'] = path
+                pending[key] = {field: item.get(field) for field in ('path', 'sha256', 'bytes')}
         if w.get('recipe') and not w.get('runtime_ready'):
             raise ValueError('缺少本机扩展工作流运行环境，请点击补齐资源自动安装节点与 Python 依赖')
         from .workflow_prompt_resources import profile
@@ -411,6 +432,8 @@ class Center:
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
                     'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}
+        if pending:
+            settings['pending_workflow_resources'] = pending
         if w.get('advanced'):
             settings['advanced'] = copy.deepcopy(w['advanced'])
         if w['family'] == 'MOSS':
@@ -529,6 +552,13 @@ class Center:
 
     def command(self, request):
         action = request.get('action', 'state')
+        if action == 'hardware_policy':
+            from .h3_auto_acceleration import ensure_policy, public_policy, cleanup_retired_vsa
+            state = ensure_policy(self.root, desktop=bool(request.get('desktop')))
+            if request.get('desktop'):
+                from .comfy_client import ComfyClient
+                cleanup_retired_vsa(self.root, ComfyClient())
+            return public_policy(state)
         if action == 'state':
             return self.state()
         if action == 'resource_content':

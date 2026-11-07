@@ -33,6 +33,8 @@ def read_json(path: Path, default):
 
 
 def panel_settings() -> dict:
+    from .h3_auto_acceleration import ensure_policy
+    ensure_policy(config.ROOT_DIR)
     data = read_json(config.CONTROL_PANEL_SETTINGS_FILE, {})
     if not isinstance(data, dict):
         raise TypeError('控制面板配置必须是对象')

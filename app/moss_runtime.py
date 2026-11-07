@@ -63,7 +63,11 @@ class MossClient(ComfyClient):
         import psutil
         base = self.moss_root / 'outputs/runtime/moss-backend'
         base.mkdir(parents=True, exist_ok=True)
-        signature = hashlib.sha256(Path(__file__).read_bytes() + json.dumps(self.settings, sort_keys=True).encode()).hexdigest()
+        compatibility = b''
+        for folder in self.settings.get('extra_python_paths', []):
+            marker = Path(folder)/'ready.json'
+            compatibility += marker.read_bytes() if marker.is_file() else b'missing-compatibility'
+        signature = hashlib.sha256(Path(__file__).read_bytes() + json.dumps(self.settings, sort_keys=True).encode() + compatibility).hexdigest()
         with InterProcessLock(base / 'startup.lock', 180):
             record = base / 'process.json'
             saved = json.loads(record.read_text(encoding='utf-8')) if record.is_file() else {}

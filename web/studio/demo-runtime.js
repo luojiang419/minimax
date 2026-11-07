@@ -9,6 +9,7 @@ import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-n
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
+import { prepareCloudReferenceVideo } from './clone-center/cloud-video.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
 import { bindResolutionSelectors } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
@@ -978,7 +979,9 @@ async function applyConfig() {
     if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
   runtime.config = config;
+  if (config.hardware_acceleration) videoWorkflowUI?.setPolicy(config.hardware_acceleration);
   restoreDraft();
+  videoWorkflowUI?.commitUpgradeDefaults();
   qs('.preflight-state').hidden = true;
   qs('.preflight-state').textContent = '';
   updateSpecs();
@@ -1242,6 +1245,8 @@ function installAssetPicker() {
     return API;
   }, mode => {
     runtime.mode = mode;
+    root.dataset.videoMode = mode;
+    root.dispatchEvent(new Event('video-generation-mode-changed'));
   }, updateCompiledState);
 }
 
@@ -1356,7 +1361,7 @@ async function submissionApi(base, path, options = {}) {
   if (!response.ok) throw Object.assign(new Error(cloudErrorText(data.detail || data,{status:response.status})),{raw:data});
   return data;
 }
-async function nativeCloneReferences(request, base) {
+async function nativeCloneReferences(request, base, context={}) {
   if (request.input_mode !== 'materials' || request.reference_mode !== 'prompt_video') throw new Error('桌面云端素材需要使用原视频素材克隆');
   const references = [];
   for (const id of request.reference_images || []) {
@@ -1372,9 +1377,9 @@ async function nativeCloneReferences(request, base) {
   let file;
   if (isNativeMaterial(request.source_id)) {
     if(window.MinimaxCloudPortal){
-      const response=await fetch(`/portal/materials/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}`);
-      if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||'云端参考视频裁切失败')}
-      file=new File([await response.blob()],'reference.mp4',{type:'video/mp4'});
+      let last=-1;
+      file=await prepareCloudReferenceVideo(request.source_id,Number(request.start),Number(request.end),{check:context.check,signal:context.signal,
+        progress:value=>{const percent=Math.floor(value/10)*10;if(percent!==last){last=percent;context.stage?.('prompt',`正在浏览器裁切转码 ${percent}%`).catch(()=>{});}}});
     }else{
       const asset = await readNativeMaterial(request.source_id,'video');
       const result = await invoke('cloud_h3_clip_video',{dataUrl:await fileDataUrl(asset.file),start:request.start,end:request.end});
@@ -1422,7 +1427,7 @@ async function executeSubmission(draft, context) {
   if (draft.cloneRequest) {
     const request = {...draft.cloneRequest};
     const usesNative = isNativeMaterial(request.source_id) || (request.reference_images || []).some(isNativeMaterial);
-    const nativeReferences = usesNative ? await nativeCloneReferences(request, draft.apiBase) : null;
+    const nativeReferences = usesNative ? await nativeCloneReferences(request, draft.apiBase, context) : null;
     request.reference_type ||= request.reference_mode === 'prompt_video' ? 'source' : draft.referenceType;
     if (request.prepare_prompt) {
       const compiled = nativeReferences ? await compileNativeClone(request, nativeReferences, draft.providers || [])
@@ -3149,6 +3154,13 @@ async function loadPerformanceSettings() {
   try {
     const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
+    if (!window.MinimaxCloudPortal) {
+      try {
+        const policy = await invoke('workflow_center', {request:{action:'hardware_policy',desktop:!window.MinimaxBrowser}});
+        videoWorkflowUI?.setPolicy(policy);
+        settings = await invoke('get_panel_settings');
+      } catch (error) { console.warn('Hardware acceleration policy unavailable', error); }
+    }
     if (!window.MinimaxBrowser) {
       if (settings.compute_node_enabled == null) {
         // 首次升级迁移旧缓存；以后以磁盘配置为准，离线也不改变用户选择。

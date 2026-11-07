@@ -53,7 +53,7 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.166-image-cancel-delete-20261102";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.167-image-cancel-delete-20261102";
 
 struct ManagedService {
     child: Option<Child>,
@@ -943,9 +943,14 @@ fn copyable_addresses_blocking() -> Result<Vec<String>, String> {
 
 #[tauri::command]
 fn get_panel_settings(settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
-    let settings = settings
+    let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
+    if let Ok(root) = project_root() {
+        if let Ok(text) = fs::read_to_string(settings_path(&root)) {
+            if serde_json::from_str::<Value>(&text).is_ok() { *settings = load_settings(); }
+        }
+    }
     Ok(settings.clone())
 }
 

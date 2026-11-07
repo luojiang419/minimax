@@ -91,7 +91,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
 
   function sync() {
     const ctx = context();
-    controls.hidden = Boolean(window.MinimaxCloudPortal);
+    controls.hidden = false;
     $('.works-multiselect').setAttribute('aria-pressed', String(selecting));
     $('.works-multiselect').textContent = selecting ? '完成选择' : '多选';
     selectionBar.hidden = !selecting;
@@ -294,6 +294,10 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     try {
       const ctx = context();
       const works = [...selected.values()];
+      if(window.MinimaxCloudPortal){
+        for(const work of works)await downloadSingle(work);
+        message(`已准备 ${works.length} 个作品，正在下载。`);return;
+      }
       const images = all ? [] : works.filter(work => !isVideo(work));
       for (const work of images) await downloadSingle(work);
       const videos = works.filter(isVideo);

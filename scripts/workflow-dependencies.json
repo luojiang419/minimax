@@ -1,20 +1,20 @@
 {
   "schema": 1,
   "feature": "workflow",
-  "version": "20261031-workflow-2",
+  "version": "20261107-workflow-cu130-1",
   "python": "3.12",
   "platform": "win_amd64",
-  "base_dependency_version": "20261025-turing-1",
+  "base_dependency_version": "20261102-openjutsu-2",
   "base_packages": [
     "torch",
     "torchvision"
   ],
   "archive": {
     "urls": [
-      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261031-workflow-2/workflow-extensions-win-py312.zip"
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261107-workflow-cu130-1/workflow-extensions-win-py312.zip"
     ],
     "size": 173616759,
-    "sha256": "6b8283313558a7f3097fc48723d9fe1d2bd122f588d677215ed6d81e9653c688",
+    "sha256": "d7514daeface323c341e3865d73a090f11dd8bd2feec27673cb23b83bdbea9e4",
     "files": {
       "custom_nodes/ComfyUI-Florence2/.gitattributes": "1a1dbe176bc233b499d35a57db7513f2941c99ab9759f177830c9149be99005b",
       "custom_nodes/ComfyUI-Florence2/.gitignore": "afe1c71e34cd247a8dcbd74846b72517a0ac86606b9484992ffb1e72da05f469",

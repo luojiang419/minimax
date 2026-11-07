@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize(("gpu", "ram", "enabled"), [
     (8, 32, True), (7.99, 31.9, True), (8, 16, True),
-    (8, 64, False), (8, 128, False), (8.6, 32, False), (12, 32, False), (16, 32, False), (None, 32, False), (8, None, False),
+    (8, 64, False), (8, 128, False), (8.6, 32, True), (12, 32, True), (12.6, 32, False), (16, 32, False), (None, 32, False), (8, None, False),
 ])
 def test_ram_streaming_only_for_small_gpu_and_ram(gpu, ram, enabled):
     args = low_ram_launch_args(gpu, ram)

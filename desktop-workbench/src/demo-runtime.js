@@ -979,7 +979,9 @@ async function applyConfig() {
     if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
   runtime.config = config;
+  if (config.hardware_acceleration) videoWorkflowUI?.setPolicy(config.hardware_acceleration);
   restoreDraft();
+  videoWorkflowUI?.commitUpgradeDefaults();
   qs('.preflight-state').hidden = true;
   qs('.preflight-state').textContent = '';
   updateSpecs();
@@ -1243,6 +1245,8 @@ function installAssetPicker() {
     return API;
   }, mode => {
     runtime.mode = mode;
+    root.dataset.videoMode = mode;
+    root.dispatchEvent(new Event('video-generation-mode-changed'));
   }, updateCompiledState);
 }
 
@@ -3150,6 +3154,13 @@ async function loadPerformanceSettings() {
   try {
     const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
+    if (!window.MinimaxCloudPortal) {
+      try {
+        const policy = await invoke('workflow_center', {request:{action:'hardware_policy',desktop:!window.MinimaxBrowser}});
+        videoWorkflowUI?.setPolicy(policy);
+        settings = await invoke('get_panel_settings');
+      } catch (error) { console.warn('Hardware acceleration policy unavailable', error); }
+    }
     if (!window.MinimaxBrowser) {
       if (settings.compute_node_enabled == null) {
         // 首次升级迁移旧缓存；以后以磁盘配置为准，离线也不改变用户选择。

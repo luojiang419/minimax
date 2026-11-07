@@ -191,6 +191,9 @@ def validate_image_reference_routing(root: Path) -> None:
 
 
 def validate_source(root: Path, stage: Path | None = None) -> dict:
+    for name in BOOTSTRAP_FILES:
+        if not (root/name).is_file():
+            raise ValueError('缺少跨版本自动补齐文件：' + name)
     from scripts.installer.release_features import validate_features, payload_snapshot
     features = validate_features(root)
     validate_image_reference_routing(root)
@@ -236,6 +239,9 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     workflow_dependencies = load_workflow_dependencies(root)
     if workflow_dependencies['base_dependency_version'] != manifest['version']:
         raise ValueError('扩展工作流与核心依赖版本不兼容')
+    from app.moss_dependencies import load as load_moss_dependencies
+    if load_moss_dependencies(root).get('base_dependency_version') != manifest['version']:
+        raise ValueError('MOSS与核心依赖版本不兼容')
     from scripts.shot_dependencies import load_manifest as load_shot_manifest,client_manifest
     shot=load_shot_manifest(root)
     for name in SHOT_CLIENT_FILES:
@@ -366,7 +372,10 @@ def _request(url: str):
 def _remote_manifest(manifest: dict) -> dict | None:
     try:
         with _request(public_manifest_url(manifest)) as response:
-            return json.loads(response.read(4 * 1024 * 1024))
+            data = response.read(64 * 1024 * 1024 + 1)
+            if len(data) > 64 * 1024 * 1024:
+                raise ValueError('完整依赖清单超过允许大小')
+            return json.loads(data)
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             return None

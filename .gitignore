@@ -150,3 +150,6 @@ config/remote-node-sources.json.bak
 config/remote-node-tasks.json
 config/remote-node-tasks.json.bak
 config/service-upgrade-version.txt
+# 每台机器的硬件迁移/清理状态，不进入源码或升级载荷。
+/config/h3-auto-acceleration.json
+/config/h3-auto-acceleration.lock

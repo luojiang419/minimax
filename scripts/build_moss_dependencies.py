@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 
-def build(output, manifest, version, repo, backend, packages, additional, nodes):
+def build(output, manifest, version, repo, backend, packages, additional, nodes, base_version='20261025-turing-1'):
     output = Path(output)
     if output.exists():
         raise FileExistsError('禁止复用 MOSS 依赖暂存目录，请使用新版本或新输出目录')
@@ -54,7 +54,7 @@ def build(output, manifest, version, repo, backend, packages, additional, nodes)
         for block in iter(lambda: source.read(8*1024*1024), b''):
             digest.update(block)
     data = {'schema': 1, 'feature': 'moss', 'version': version, 'python': '3.12', 'platform': 'win_amd64',
-            'base_dependency_version': '20261025-turing-1', 'base_packages': ['torch', 'torchvision'],
+            'base_dependency_version': base_version, 'base_packages': ['torch', 'torchvision'],
             'backend_commit': '6d352802d8f8b9133f664a1757d6c6d26390c335',
             'packages': {'diffusers': '0.35.2', 'comfy-kitchen': '0.2.40', 'comfy-aimdo': '0.6.0', 'comfyui-frontend-package': '1.57.6'},
             'archive': {'name': archive.name, 'size': archive.stat().st_size, 'sha256': digest.hexdigest(), 'files': hashes,

@@ -186,12 +186,13 @@ class ComfyClient:
                 state="checking_nodes",
                 message=f"ComfyUI 已连接，正在检查 H3 与{_acceleration_label(selected_mode)}节点",
             )
-            node_check = self.check_h3_nodes(require_memory_optimization=True)
+            node_check = self.check_h3_nodes(require_memory_optimization=True, allow_vsa_preparation=True)
             if not node_check["ok"]:
                 raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
             self._update_startup_state(
                 state="ready",
-                message=f"ComfyUI 已启动，H3 与{_acceleration_label(node_check.get('acceleration_mode', selected_mode))}节点可用",
+                message=('ComfyUI 已就绪，首次VSA任务将自动准备专用资源' if node_check.get('vsa_preparation_required')
+                         else f"ComfyUI 已启动，H3 与{_acceleration_label(node_check.get('acceleration_mode', selected_mode))}节点可用"),
                 completed_at=time.time(),
                 h3_nodes=node_check,
             )
@@ -482,6 +483,7 @@ class ComfyClient:
         require_low_vram_depth: bool = False,
         require_memory_optimization: bool = False,
         require_depth_control: bool = False,
+        allow_vsa_preparation: bool = False,
     ) -> dict:
         # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
         from .external_models import alias_path, load_settings
@@ -525,7 +527,8 @@ class ComfyClient:
         vsa_model_ready = True
         if acceleration_mode == "vsa_4step":
             from .h3_vsa import VSA_NODE, VSA_MODEL
-            required.append(VSA_NODE)
+            if not allow_vsa_preparation or VSA_NODE in info:
+                required.append(VSA_NODE)
             if active_nsfw_profile:
                 missing.append("VSA 四步预览不可叠加额外 LoRA")
             names = info.get("UNETLoader", {}).get("input", {}).get("required", {}).get("unet_name", [[]])[0]
@@ -569,6 +572,7 @@ class ComfyClient:
         return {
             "ok": not missing,
             "vsa_model_ready": vsa_model_ready,
+            "vsa_preparation_required": acceleration_mode == 'vsa_4step' and (not vsa_model_ready or 'FastH3VSAPatch' not in info),
             "missing": missing,
             "acceleration_mode": acceleration_mode,
             "sage_attention_enabled": require_sage_attention,
@@ -1074,7 +1078,12 @@ def _build_comfy_command() -> list[str]:
         command.append('--disable-comfy-compiler')
     if os.name == 'nt':
         from .h3_memory import gpu_memory_total_gb, low_ram_launch_args
-        command.extend(low_ram_launch_args(gpu_memory_total_gb(), psutil.virtual_memory().total / 1024 ** 3))
+        memory_args = low_ram_launch_args(gpu_memory_total_gb(), psutil.virtual_memory().total / 1024 ** 3)
+        from .h3_auto_acceleration import read, REFERENCE_WORKFLOW
+        policy = read(ROOT_DIR/'config/h3-auto-acceleration.json')
+        if policy.get('automatic') and policy.get('reference_workflow') == REFERENCE_WORKFLOW:
+            memory_args = ['--disable-pinned-memory', '--fast-disk', '--async-offload', '2']
+        command.extend(memory_args)
     vram_reserve_gb = comfy_vram_reserve_gb()
     if vram_reserve_gb > 0:
         command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])

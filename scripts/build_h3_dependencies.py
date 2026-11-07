@@ -134,7 +134,7 @@ def tree(source: Path, prefix: str) -> dict[str, Path]:
             and p.suffix not in {".pyc", ".pyo", ".log"}}
 
 
-def build_workflow(output: Path, manifest: Path, version: str, repo: str, source: Path) -> None:
+def build_workflow(output: Path, manifest: Path, version: str, repo: str, source: Path, base_version: str = VERSION) -> None:
     """封装已实测扩展环境的完整快照，不携带模型、基础 Python 或 PyTorch。"""
     import tempfile
     from app.workflow_dependencies import validate_manifest
@@ -165,7 +165,7 @@ def build_workflow(output: Path, manifest: Path, version: str, repo: str, source
                           'custom_wildcards =\ndisable_gpu_opencv = True\nwildcard_cache_limit_mb = 50\n', encoding='utf-8')
         files['custom_nodes/ComfyUI-Impact-Pack/impact-pack.ini'] = impact
         spec = {'schema': 1, 'feature': 'workflow', 'version': version, 'python': '3.12', 'platform': 'win_amd64',
-                'base_dependency_version': VERSION, 'base_packages': ['torch', 'torchvision'],
+                'base_dependency_version': base_version, 'base_packages': ['torch', 'torchvision'],
                 'archive': make_archive(output, 'workflow-extensions-win-py312.zip', files, version, repo)}
     validate_manifest(spec)
     manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
@@ -288,10 +288,16 @@ if __name__ == "__main__":
     parser.add_argument('--workflow-source', type=Path, help='构建已验证扩展目录中的完整节点与 Python 补充依赖')
     parser.add_argument('--moss', action='store_true', help='构建 MOSS 独立后端完整快照，不替换 H3 或 PyTorch')
     parser.add_argument('--node-source', type=Path, action='append', help='已验证的完整第三方节点目录')
+    parser.add_argument('--base-dependency-version', help='扩展包绑定的完整核心版本，默认读取当前H3清单')
     args = parser.parse_args()
+    base_version = args.base_dependency_version
+    if args.workflow_source or args.moss:
+        base_version = base_version or json.loads((ROOT/'scripts/h3-dependencies.json').read_text(encoding='utf-8'))['version']
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', base_version):
+            parser.error('核心依赖版本无效')
     if args.workflow_source:
         build_workflow(args.output.resolve(), (args.manifest or ROOT / 'scripts/workflow-dependencies.json').resolve(),
-                       args.version or '20261031-workflow-2', args.repo, args.workflow_source.resolve())
+                       args.version or '20261031-workflow-2', args.repo, args.workflow_source.resolve(), base_version)
     elif args.moss:
         if not args.comfy_dir or not args.package_site:
             parser.error('--moss 需要 --comfy-dir 和 --package-site')
@@ -299,7 +305,7 @@ if __name__ == "__main__":
         from scripts.build_moss_dependencies import build
         build(args.output.resolve(), args.manifest or ROOT/'scripts/moss-dependencies.json',
               args.version or '20261101-moss-3', args.repo, args.comfy_dir, args.package_site,
-              args.additional_package_site, args.node_source)
+              args.additional_package_site, args.node_source, base_version)
     elif args.launcher_only:
         if not args.sam_archive:
             parser.error('--launcher-only 需要 --sam-archive')

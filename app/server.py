@@ -9,6 +9,7 @@ import asyncio
 import base64
 import binascii
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -18,7 +19,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 from dataclasses import asdict
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from typing import Any
 from urllib.parse import unquote
 from uuid import uuid4
@@ -71,6 +72,11 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+from .h3_auto_acceleration import ensure_policy, public_policy
+try:
+    ensure_policy(ROOT_DIR)
+except (OSError, ValueError, RuntimeError):
+    logging.exception('Automatic acceleration migration deferred')
 jobs = JobManager()
 _upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="node-upscale")
 _upscale_tasks: dict[str, tuple[str, Future[Path]]] = {}
@@ -228,6 +234,7 @@ def motion_style() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
+    hardware = public_policy(ensure_policy(ROOT_DIR))
     try:
         selected_mode = acceleration_mode()
     except ValueError as exc:
@@ -240,6 +247,7 @@ def config() -> dict:
             "steps": 12,
         },
         "acceleration_mode": selected_mode,
+        "hardware_acceleration": hardware,
         "vram_reserve_gb": comfy_vram_reserve_gb(),
         "nsfw_enabled": nsfw_enabled(),
         "nsfw_profile": nsfw_profile(),
@@ -1378,6 +1386,9 @@ def main() -> None:
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .config import COMFY_DIR
     if (COMFY_DIR / "main.py").is_file():
+        from .h3_auto_acceleration import startup_maintenance
+        Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
+                         name='h3-upgrade-maintenance').start()
         jobs._comfy.request_dependency_prepare()
 
     with bind_available(WEB_HOST, WEB_PORT) as listener:

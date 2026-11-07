@@ -111,7 +111,8 @@ def default_profile(root=ROOT):
     return {'schema': 1, 'version': manifest['version'], 'port': 18193, 'python': str(root/'runtime/python/python.exe'),
             'backend': str(folder/'backend'), 'python_packages': str(folder/'python_packages'), 'models': str(COMFY_DIR/'models'),
             'custom_nodes': [str(path) for path in (folder/'custom_nodes').iterdir() if path.is_dir()],
-            'extra_python_paths': [], 'backend_commit': manifest['backend_commit']}
+            'extra_python_paths': [str(root/'outputs/runtime/h3-python'/manifest['base_dependency_version'])]
+                if manifest.get('base_dependency_version') else [], 'backend_commit': manifest['backend_commit']}
 
 
 def verify_remote(root=ROOT):

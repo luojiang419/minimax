@@ -123,7 +123,19 @@ class JobManager:
         if startup.get('restarting') is True and not draining:
             raise ValueError('正在切换加速方案并重启 ComfyUI，请等待首页显示就绪后再提交新任务')
         from .workflow_center import Center
-        workflow = Center(ROOT_DIR).resolve(data.get('workflow_id'), '视频', mode=data.get('mode', 'keyframes'))
+        from .h3_auto_acceleration import ensure_policy, automatic_default, expected_native_runtime
+        capacity = gpu_memory_total_gb()
+        policy = ensure_policy(ROOT_DIR, vram_gb=capacity)
+        configured_mode = acceleration_mode()
+        automatic = not data.get('workflow_id') and policy.get('automatic')
+        workflow_id = automatic_default(ROOT_DIR, data.get('mode', 'keyframes'), state=policy) if automatic else data.get('workflow_id')
+        if not data.get('workflow_id') and configured_mode == 'vsa_4step':
+            automatic, workflow_id = False, '__legacy__'
+        resolver = Center(ROOT_DIR)
+        if automatic:
+            workflow = resolver.resolve(workflow_id, '视频', mode=data.get('mode', 'keyframes'), prepare_missing=True)
+        else:
+            workflow = resolver.resolve(workflow_id, '视频', mode=data.get('mode', 'keyframes'))
         if workflow:
             data = {**data, 'steps': workflow['steps'] if data.get('steps') is None else data['steps']}
             if data.get('mode') == 'references':
@@ -141,15 +153,16 @@ class JobManager:
                 family='H3', default_h3=workflow['id'] == 'h3-default', steps=req.steps)
             workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps
         requested_resolution = req.resolution
-        capacity = gpu_memory_total_gb()
         safe_resolution = compatible_resolution(
             req.resolution, req.duration, capacity, verified_depth=req.depth_control,
         )
         req = replace(req, resolution=safe_resolution)
-        configured_mode = acceleration_mode()
         streaming = (use_reference_streaming(req, workflow, capacity, configured_mode)
-                     and self._comfy.supports_reference_streaming() is True)
-        if not streaming and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB):
+                     and (self._comfy.supports_reference_streaming() is True
+                          or (automatic and expected_native_runtime(ROOT_DIR) and not self._comfy._is_ready())))
+        sage_default = (workflow is None and capacity is not None and capacity >= 15.5
+                        and configured_mode == 'sage_attention' and not req.depth_control)
+        if not streaming and not sage_default and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB):
             req = replace(req, memory_chunk_rows=low_vram_depth_chunk_rows(req) or 2048)
         adjustment = (
             f"显存保护：已从 {requested_resolution} 调整为 {req.resolution}，保留时长"
@@ -361,6 +374,7 @@ class JobManager:
                     nsfw_enabled=selected_nsfw,
                     nsfw_profile=selected_nsfw_profile,
                     max_age=30,
+                    allow_vsa_preparation=True,
                 )
             except Exception as exc:
                 node_check = {"ok": False, "missing": [str(exc)]}
@@ -393,7 +407,7 @@ class JobManager:
 
     def start_backend(self) -> dict:
         self._comfy.ensure_running()
-        node_check = self._comfy.check_h3_nodes()
+        node_check = self._comfy.check_h3_nodes(allow_vsa_preparation=True)
         if not node_check["ok"]:
             raise RuntimeError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
         return {
@@ -532,14 +546,25 @@ class JobManager:
 
     def _run(self, job_id: str, prompt: dict, req: H3Request) -> None:
         from .config import OUTPUT_DIR
+        preparing = False
         try:
+            pending = self._jobs[job_id].external_models.get('pending_workflow_resources')
+            if pending:
+                preparing = True
+                from .h3_auto_acceleration import prepare_workflow_resources
+                self._update(job_id, status='running', started_at=time(), message='正在自动准备四步工作流')
+                prepare_workflow_resources(ROOT_DIR, pending,
+                    lambda p, m: self._model_progress(job_id, 'Ref2VA 四步工作流', p, m),
+                    lambda: self._is_canceled(job_id))
+                preparing = False
             lock_wait = 6 * 3600 if memory_chunk_rows(req) else 7200
             with video_gpu_slot(OUTPUT_DIR, lambda: self._update(
                 job_id, message="等待图片任务完成后继续视频生成",
             ), timeout=lock_wait):
                 self._run_locked(job_id, prompt, req)
         except Exception as exc:
-            self._update(job_id, status='error', message='等待GPU执行失败', error=str(exc))
+            if not self._is_canceled(job_id):
+                self._update(job_id, status='error', message='四步工作流模型准备失败' if preparing else '等待GPU执行失败', error=str(exc))
         finally:
             finish_video(OUTPUT_DIR, job_id)
 
@@ -555,7 +580,7 @@ class JobManager:
             job_id,
             status="running",
             message="正在准备 H3 生成任务",
-            started_at=time(),
+            started_at=self._jobs[job_id].started_at or time(),
         )
         comfy = self._client_for_job(job_id)
         try:

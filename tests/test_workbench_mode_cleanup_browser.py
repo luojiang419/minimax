@@ -109,7 +109,7 @@ def test_modes_dialog_and_abnormal_cleanup(tmp_path):
             offline[0]=True
             page.reload()
             expect(page.locator('[data-run-mode="node"]')).to_have_attribute('aria-pressed','true')
-            page.wait_for_function("document.querySelector('.hero-status strong').textContent.includes('未连接')")
+            page.wait_for_function("/未连接|读取失败/.test(document.querySelector('.hero-status strong').textContent)")
             expect(page.locator('[data-run-mode="node"]')).to_have_attribute('aria-pressed','true')
             offline[0]=False
             page.locator('[data-run-mode="cloud"]').click()

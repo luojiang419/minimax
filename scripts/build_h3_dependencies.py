@@ -203,6 +203,11 @@ def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jian
     if f'"{comfy_version}"' not in (comfy / "comfyui_version.py").read_text(encoding="utf-8"):
         raise RuntimeError("ComfyUI 版本与已验证版本不一致")
     validate_compat_source(comfy)
+    if comfy_version == '0.43.0':
+        from scripts.installer.check_h3_release import CORE_043_REQUIRED
+        missing = [name for name in CORE_043_REQUIRED if not (comfy / name.removeprefix('comfy/')).is_file()]
+        if missing:
+            raise RuntimeError('完整核心源码缺少：' + ', '.join(sorted(missing)))
     nodes = tree(plugin, "custom_nodes/H3-Optimizations")
     gguf = comfy / "custom_nodes/ComfyUI-GGUF"
     if not (gguf / "__init__.py").is_file():

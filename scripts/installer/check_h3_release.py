@@ -86,6 +86,12 @@ NODE_REQUIRED = {
 }
 BACKEND_REQUIRED = {"comfy/main.py", "comfy/comfyui_version.py", "comfy/nodes.py",
                     "python/comfy_kitchen/__init__.py", "python/comfy_aimdo/control.py"}
+CORE_043_REQUIRED = {
+    'comfy/comfy/ldm/models/autoencoder.py',
+    'comfy/comfy_api/input/__init__.py',
+    'comfy/comfy_api/input/basic_types.py',
+    'comfy/comfy_api/input/video_types.py',
+}
 
 
 def sha256(path: Path) -> str:
@@ -121,6 +127,8 @@ def validate_manifest(manifest: dict) -> None:
             raise ValueError(f"{key} 缺少有效的大小或 SHA-256")
         files = spec.get("files", {})
         missing = required - files.keys()
+        if key == 'backend' and manifest.get('comfy_version') == '0.43.0':
+            missing |= CORE_043_REQUIRED - files.keys()
         if "qwen-image-2.1" in manifest.get("features", []):
             qwen_required = ({"custom_nodes/ComfyUI-GGUF/__init__.py"} if key == "nodes" else {
                 "comfy/comfy/ldm/qwen_image21/model.py", "comfy/comfy/ldm/qwen_image21/cache.py",

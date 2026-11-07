@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "version": "0.4.166",
-  "release_branch": "release/workbench-0.4.166-images",
-  "source_commit": "d8338285bf82474fe5620d9c1b9445d135ddd039",
-  "verified_at": "2026-11-02T01:42:11.001131+08:00",
+  "version": "0.4.167",
+  "release_branch": "release/workbench-0.4.167-auto-acceleration",
+  "source_commit": "8d6f316263120bf428190f2255b40dee5ec39970",
+  "verified_at": "2026-11-07T11:36:28.713981+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.166.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.166/MiniMax-H3-Workbench-Setup-0.4.166.exe",
-    "size": 10432269,
-    "sha256": "6b3082caaff711ed782a5f6b9b54f2a9ef922493351cc12c5fe486aa89a5f6e3"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.167.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.167/MiniMax-H3-Workbench-Setup-0.4.167.exe",
+    "size": 13669069,
+    "sha256": "9a03ac5ed08aabcd4bac2a9a7e563431698fbfc47fcc364fb618296e38472f83"
   },
   "feature_groups": [
     "image-cancel-and-delete",
@@ -23,17 +23,36 @@
     "versioned-browser-modules",
     "service-runtime-separation",
     "assistant-failure-feedback",
-    "gpu-upscale-residency"
+    "gpu-upscale-residency",
+    "hardware-auto-acceleration-and-vsa-retirement"
   ],
+  "dependency_versions": {
+    "h3": "20261107-cu130-complete-1",
+    "qwen": "20261107-cu130-complete-1",
+    "workflow": "20261107-workflow-cu130-2",
+    "moss": "20261107-moss-cu130-2"
+  },
   "validation": {
-    "source_tests_passed": 566,
-    "installed_tests_passed": 61,
-    "payload_sources_verified": 452,
+    "source_tests_passed": 183,
+    "final_dependency_vsa_suite_passed": 65,
+    "hardware_browser_suite_passed": 26,
+    "installed_tests_passed": 84,
+    "installed_source_only_tests_deselected": 1,
+    "payload_sources_verified": 496,
+    "web_manifest_hashes_verified": 164,
     "anonymous_full_download_verified": true,
     "latest_verified": true,
-    "feature_groups_verified": 11
+    "range_verified": true,
+    "feature_groups_verified": 12,
+    "gpu_smoke": {
+      "actual_gpu": "RTX 4070 Ti SUPER 16GB",
+      "actual_ram_gb": 128,
+      "sage_12step": "success",
+      "ref2va_4step_3refs_5sec_864x480": "success",
+      "physical_8gb_gpu_verified": false
+    }
   },
-  "task_document": "开发任务/272-图片生成真实取消与批量删除.md",
-  "receipt": "release/workbench-upgrade-0.4.166/h3-build-receipt.json",
-  "evidence_directory": "outputs/release-0.4.166"
+  "task_document": "开发任务/282-显存自动加速选择与工作台更新发布.md",
+  "receipt": "release/workbench-upgrade-0.4.167/h3-build-receipt.json",
+  "evidence_directory": "outputs/release282"
 }

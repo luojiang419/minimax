@@ -90,6 +90,20 @@ def test_changed_global_workflow_stops_automatic_default(tmp_path):
     assert not ensure_policy(tmp_path, vram_gb=12)['automatic']
 
 
+def test_cleanup_accepts_published_legacy_nodes_but_preserves_user_changes(tmp_path):
+    comfy = runtime(tmp_path);ensure_policy(tmp_path, vram_gb=16)
+    node = comfy/'custom_nodes/minimax_fasth3_vsa/nodes.py'
+    node.parent.mkdir(parents=True);node.write_bytes(b'legacy-node\n')
+    other = node.with_name('vsa.py');other.write_bytes(b'user changes')
+    key = 'custom_nodes/minimax_fasth3_vsa/'
+    atomic_json(tmp_path/'scripts/h3-vsa-models.json', {'nodes': {'files': {
+        key+'nodes.py': hashlib.sha256(b'current-node\r\n').hexdigest(),
+        key+'vsa.py': hashlib.sha256(b'published-vsa').hexdigest()}},
+        'retired_node_files': {key+'nodes.py': hashlib.sha256(b'legacy-node\n').hexdigest()}})
+    assert cleanup_retired_vsa(tmp_path)['cleanup_done']
+    assert not node.exists() and other.read_bytes() == b'user changes'
+
+
 def test_auto_reference_recipe_uses_validated_offload_with_large_host_ram(tmp_path, monkeypatch):
     from app.comfy_client import _build_comfy_command
     from types import SimpleNamespace

@@ -186,10 +186,11 @@ def cleanup_retired_vsa(root, client=None) -> dict:
                     return {'cleanup_done': False, 'cleanup_reason': 'external-node-link'}
                 # 不跟随链接，不删除用户在专用目录中额外保存的文件。
                 known = manifest.get('nodes', {}).get('files', {})
+                retired = manifest.get('retired_node_files', {})
                 for relative, digest in known.items():
                     path = comfy/relative
                     if path.is_file() and path.resolve().is_relative_to(package.resolve()):
-                        if hashlib.sha256(path.read_bytes()).hexdigest() == digest:
+                        if hashlib.sha256(path.read_bytes()).hexdigest() in {digest, retired.get(relative)}:
                             path.unlink(); removed.append(str(path))
                         else:
                             remaining.append(str(path))

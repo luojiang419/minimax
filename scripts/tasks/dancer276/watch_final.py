@@ -16,6 +16,6 @@ while True:
   status=(s['status'],s.get('active_group'),sum(x['status']=='done' for x in s['groups'].values()))
   if status!=last:print(json.dumps({'status':status[0],'active':status[1],'completed':status[2],'total':15,'active_prompt':s['groups'].get(status[1],{}).get('prompt_id'),'error':s.get('error')},ensure_ascii=False),flush=True);last=status
   sf.close();c.close()
-  if s['status']=='error' or s['status'].startswith('generation_complete'):break
+  if s['status'] in {'error','canceled'} or s['status'].startswith('generation_complete'):break
  except Exception as exc:print('watch_reconnect',type(exc).__name__,str(exc)[:180],flush=True)
  time.sleep(20)

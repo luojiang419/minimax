@@ -235,6 +235,9 @@ class JobManager:
         return job
 
     def get(self, job_id: str) -> Job | None:
+        native = next((row for row in self._native_batch_records() if row["id"] == job_id), None)
+        if native is not None:
+            return _job_from_record(native)
         with self._lock:
             job = self._jobs.get(job_id)
         if job is not None:
@@ -275,6 +278,9 @@ class JobManager:
         return job
 
     def queue_details(self, job_id: str) -> dict:
+        native = next((row for row in self._native_batch_records() if row["id"] == job_id), None)
+        if native is not None:
+            return {key: native.get(key) for key in ("queue_position", "jobs_ahead", "run_seconds", "warning")}
         with self._lock:
             now = time()
             job = self._jobs.get(job_id)
@@ -428,7 +434,15 @@ class JobManager:
     def completed_since(self, since: float) -> int:
         return self._store.completed_since(since)
 
+    def _native_batch_records(self) -> list[dict]:
+        from .native_batch_status import task_records
+        records = task_records(ROOT_DIR, WEB_OUTPUT_DIR)
+        for record in records:
+            self._store.save(record, source="native_batch")
+        return records
+
     def list_active_jobs(self) -> list[dict]:
+        native = self._native_batch_records()
         with self._lock:
             now = time()
             running_count = sum(1 for item in self._jobs.values() if item.status == "running")
@@ -462,7 +476,8 @@ class JobManager:
                     }
                 )
                 items.append(data)
-            return items
+            existing = {row["id"] for row in items}
+            return items + [row for row in native if row["id"] not in existing and row["status"] in {"queued", "running"}]
 
     def list_job_history(
         self,
@@ -471,6 +486,7 @@ class JobManager:
         status: str | None = None,
         order: str = "desc",
     ) -> dict:
+        self._native_batch_records()
         page = self._store.list(offset=offset, limit=limit, status=status, order=order)
         for item in page["items"]:
             if item.get("output"):

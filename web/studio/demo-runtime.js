@@ -2981,12 +2981,14 @@ async function refreshOverview({force = false} = {}) {
   return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
    qs('.refresh-service-status').setAttribute('aria-busy', 'true');
    qs('.service-refresh-state').textContent = '正在刷新…';
+   let confirmedService = null;
    try {
     const service = node
       ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:AbortSignal.any([request.signal, options.signal])})), request.signal)
           .then(() => ({running:true,web_url:base,message:`已连接算力节点 ${base}`,managed:false}))
       : await boundedStatus(invoke('service_status'), request.signal);
     if (!request.current() || !currentSource()) return;
+    confirmedService = service;
     syncLocalEndpoint(service);
     let apiStatus = null;
     let resources = runtime.resources;
@@ -3007,7 +3009,9 @@ async function refreshOverview({force = false} = {}) {
     }
   } catch (error) {
     if (!request.current() || !currentSource()) return;
-    renderOverview({running:false,web_url:base,status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
+    // 生成状态超时不能把已确认运行的服务改成停止，也不能锁死停止/重启按钮。
+    renderOverview({...confirmedService,running:Boolean(confirmedService?.running),web_url:confirmedService?.web_url || base,
+      status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
     qs('.service-refresh-state').textContent = '刷新失败，可重试';
   } finally {
     if (request.current()) qs('.refresh-service-status').setAttribute('aria-busy', 'false');

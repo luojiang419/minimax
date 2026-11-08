@@ -833,7 +833,8 @@ async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), St
     let acceleration_mode = settings.lock()
         .map_err(|_| "设置状态锁定失败".to_string())?.acceleration_mode.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if !tcp_ready() {
+        // 打开页面是只读操作，不等待 PowerShell/CIM 的进程归属诊断。
+        if !port_ready(web_port()) {
             return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
         }
         canvas::ensure_backend(
@@ -1196,7 +1197,8 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
 
     ServiceStatus {
         running,
-        backend_running: project_port_ready(comfy_port(), &root),
+        // 高频状态只读取监听状态；停止/重启仍在操作入口严格核验进程归属。
+        backend_running: port_ready(comfy_port()),
         managed,
         pid,
         started_at_ms: service.started_at_ms,

@@ -1,6 +1,8 @@
 """仅把工作台确认过的外部文件映射到 ComfyUI，不复制权重、不遍历磁盘。"""
 import json
+import logging
 import os
+import time
 from pathlib import Path
 
 import folder_paths
@@ -10,6 +12,7 @@ if not hasattr(folder_paths, '_minimax_external_originals'):
 _list, _full = folder_paths._minimax_external_originals
 _registry = Path(os.environ.get('MINIMAX_PROJECT_ROOT', Path(__file__).resolve().parents[4])) / 'outputs/runtime/external-model-registry.json'
 _stamp, _data = None, {}
+_failed_files = {}
 _categories = {'unet': 'diffusion_models', 'unet_gguf': 'diffusion_models',
                'clip': 'text_encoders', 'clip_gguf': 'text_encoders'}
 
@@ -27,16 +30,30 @@ def entries(category):
     return _data.get(_categories.get(category, category), {})
 
 
+def available_file(path):
+    # 单个离线磁盘或损坏文件不能让全部模型节点的 INPUT_TYPES 读取失败。
+    # 短暂缓存 I/O 故障，避免一次 object_info 请求重复访问同一个坏文件。
+    now = time.monotonic()
+    if _failed_files.get(path, 0) > now:
+        return False
+    try:
+        return Path(path).is_file()
+    except OSError as exc:
+        _failed_files[path] = now + 30
+        logging.warning('外部模型暂不可读取，保留配置并跳过：%s (%s)', path, exc)
+        return False
+
+
 def get_filename_list(category):
-    external = [name for name, path in entries(category).items() if Path(path).is_file()
-                and (not category.endswith('_gguf') or name.lower().endswith('.gguf'))]
+    external = [name for name, path in entries(category).items()
+                if (not category.endswith('_gguf') or name.lower().endswith('.gguf')) and available_file(path)]
     return sorted(set(_list(category) + external))
 
 
 def get_full_path(category, filename):
     if filename.startswith('external/'):
         path = entries(category).get(filename)
-        return path if path and Path(path).is_file() else None
+        return path if path and available_file(path) else None
     return _full(category, filename)
 
 

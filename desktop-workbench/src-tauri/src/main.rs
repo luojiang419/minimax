@@ -20,6 +20,7 @@ mod updater;
 mod updater_session;
 mod service_diagnostics;
 mod service_upgrade;
+mod canvas;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -835,11 +836,18 @@ async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), St
         if !tcp_ready() {
             return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
         }
-        let backend_ready = get_json("/api/status", Duration::from_secs(2))
-            .and_then(|status| status.get("ready").and_then(Value::as_bool)).unwrap_or(false);
-        if !backend_ready {
-            return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
-        }
+        canvas::ensure_backend(
+            || port_ready(comfy_port()),
+            || {
+                let result = post_json("/api/comfy/start", "{}")?;
+                if result.get("ok").and_then(Value::as_bool) == Some(false) {
+                    return Err(result.get("message").and_then(Value::as_str)
+                        .unwrap_or("ComfyUI 启动请求失败，请查看服务日志").to_string());
+                }
+                Ok(())
+            },
+            Duration::from_secs(180),
+        )?;
         open_target(&canvas_url(&acceleration_mode))
     }).await.map_err(|err| format!("打开画布异常结束：{err}"))?
 }

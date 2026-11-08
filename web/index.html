@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><base href="/assets/studio/"><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.167"></head><body data-browser-workbench="true">
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="/assets/desktop-browser.css?v=0.4.167"></head><body data-browser-workbench="true">
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -3295,6 +3295,7 @@
         <nav class="settings-nav" aria-label="设置分类">
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
+          <button type="button" data-setting="cluster">集群服务器</button>
           <button type="button" data-setting="assistant">AI 助手</button>
           <details class="settings-nav-group">
             <summary>工作流与模型</summary>
@@ -3311,6 +3312,14 @@
         </nav>
         <main class="settings-content">
           <div class="settings-search-wrap"><input class="settings-search" type="search" aria-label="搜索设置项" placeholder="搜索设置项" autocomplete="off" /><div class="settings-search-results" role="list" aria-label="设置搜索结果" hidden></div></div>
+          <div class="settings-pane" data-setting-pane="cluster">
+            <div class="settings-pane-head"><h2>集群服务器</h2><div class="inline"><button class="secondary" type="button" data-cluster-refresh>刷新</button><button class="primary" type="button" data-cluster-add>批量添加</button></div></div>
+            <div data-cluster-state role="status" aria-live="polite"></div>
+            <div data-cluster-list></div>
+            <dialog class="cluster-dialog" data-cluster-batch aria-label="批量添加集群服务器"><form><h2>批量添加</h2><label>公网地址（每行一个）<textarea required aria-label="服务器公网地址" placeholder="https://"></textarea></label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">添加</button></footer></form></dialog>
+            <dialog class="cluster-dialog" data-cluster-editor aria-label="编辑集群服务器"><form><h2>编辑服务器</h2><label>编号<strong data-cluster-code></strong></label><label>名称<input name="name" required maxlength="60" aria-label="服务器名称" /></label><label>公网地址<input name="public_url" type="url" required aria-label="服务器公网地址" /></label><label class="cluster-enabled"><input name="enabled" type="checkbox" />接收任务</label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
+            <dialog class="cluster-dialog" data-cluster-removal aria-label="删除集群服务器"><form><h2>删除服务器</h2><div data-cluster-delete-name></div><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">删除</button></footer></form></dialog>
+          </div>
           <div class="settings-pane" data-setting-pane="service">
             <div class="settings-pane-head">
               <div>

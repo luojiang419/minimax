@@ -1,4 +1,5 @@
 import {mountCloneHeader} from './clone-toolbar.js';
+import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
 import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
@@ -56,6 +57,7 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
+const clusterSettingsUI = bindClusterSettings(root,()=>API);
 const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
@@ -68,6 +70,7 @@ const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('clo
 const SETTINGS_GROUP_PANES = {
   generation: ['engine', 'performance', 'upscale', 'clone'],
   connection: ['service'],
+  cluster: ['cluster'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
   'workflows': ['workflows'],
@@ -92,6 +95,7 @@ function showSettingsGroup(group, target) {
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
+  if (group === 'cluster') clusterSettingsUI.load();
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
@@ -2815,12 +2819,18 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const info = document.createElement("div");
       info.className = "work-info";
       const title = document.createElement("strong");
-      title.textContent = work.filename || `作品 ${work.id.slice(0, 8)}`;
+      title.textContent = work.source_filename || work.filename || `作品 ${work.id.slice(0, 8)}`;
       title.title = title.textContent;
       const meta = document.createElement("small");
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
       meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
+      if (clusterLabel(work)) {
+        const source = document.createElement('span');
+        source.className = 'work-source';
+        source.textContent = clusterLabel(work);
+        info.append(source);
+      }
       const actions = document.createElement("div");
       actions.className = "work-actions";
       const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];

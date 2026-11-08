@@ -41,6 +41,8 @@ class ClusterStore:
             db.execute('PRAGMA journal_mode=WAL')
             db.execute('CREATE TABLE IF NOT EXISTS cluster_jobs (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, payload TEXT NOT NULL, record TEXT NOT NULL, node TEXT, cancel INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0)')
             db.execute('CREATE TABLE IF NOT EXISTS cluster_catalog (node TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY(node,id))')
+            db.execute('CREATE TABLE IF NOT EXISTS cluster_peer_jobs (peer TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY(peer,id))')
+            db.execute('CREATE TABLE IF NOT EXISTS cluster_executions (id TEXT PRIMARY KEY, origin TEXT NOT NULL)')
 
     @contextmanager
     def connect(self):
@@ -103,12 +105,16 @@ class ClusterStore:
         with self.connect() as db:
             db.execute('UPDATE cluster_jobs SET deleted=1 WHERE id=?', (identifier,))
 
+    def release(self, identifier, node):
+        with self.connect() as db:
+            db.execute('UPDATE cluster_jobs SET node=NULL WHERE id=? AND node=? AND cancel=0', (identifier, node))
+
 
 class ClusterRuntime:
     def __init__(self, root, jobs, config, *, archive=None, prepare=None):
         self.root, self.jobs, self.config = Path(root), jobs, config
         self.node_id = str(config['node_id'])
-        self.coordinator = config.get('role') == 'coordinator'
+        self.coordinator = True
         self.secret = str(config['secret'])
         if len(self.secret) < 32 or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}', self.node_id):
             raise ValueError('集群节点 ID 或密钥配置无效')
@@ -131,11 +137,12 @@ class ClusterRuntime:
         self.health = {}
         self._catalog_at = {}
         self._selected = {}
+        self._directory_sent = {}
         self._create_lock = threading.Lock()
         self._tick_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
-        self._pool = ThreadPoolExecutor(max_workers=min(32, max(2, len(self.nodes))), thread_name_prefix='cluster-peer')
+        self._pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix='cluster-peer')
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def authorized(self, request):
@@ -181,7 +188,7 @@ class ClusterRuntime:
         raise ClusterUnavailable(f'节点 {node_id} 暂不可达，任务将保留并等待恢复')
 
     def rpc(self, method, path, data=None):
-        return self._request(self.config['coordinator_id'], method, path, data, timeout=120 if method == 'POST' else 12)
+        return self._request(self.node_id, method, path, data, timeout=120 if method == 'POST' else 12)
 
     def pack(self, payload):
         from .config import COMFY_INPUT_DIR
@@ -243,23 +250,80 @@ class ClusterRuntime:
             return None
         row = self.store.get(identifier)
         if row:
-            return self.present(json.loads(row['record']), row['node'])
+            return dict(self.present(json.loads(row['record']), row['node']), origin_node=self.node_id)
         local = self.jobs.get(identifier)
-        return self.present(asdict(local), self.node_id) if local else None
+        if local:
+            with self.store.connect() as db:
+                row = db.execute('SELECT origin FROM cluster_executions WHERE id=?', (identifier,)).fetchone()
+            return dict(self.present(asdict(local), self.node_id), origin_node=row['origin'] if row else self.node_id)
+        return next((r for r in self.federated_records() if r['id'] == identifier), None)
 
     def records(self):
         if not self.coordinator:
             return self.rpc('GET', '/api/cluster/internal/records')['items']
-        items = [self.present(json.loads(row['record']), row['node']) for row in self.store.rows()]
+        items = [dict(self.present(json.loads(row['record']), row['node']), origin_node=self.node_id) for row in self.store.rows()]
         queue = sorted((item for item in items if item['status'] == 'queued'), key=lambda j: j['created_at'])
         for index, item in enumerate(queue):
             item.update(queue_position=index + 1, jobs_ahead=index)
         return items
 
+    def export_records(self):
+        items = {j['id']: j for j in self.records()}
+        with self.store.connect() as db:
+            origins = {r['id']: r['origin'] for r in db.execute('SELECT * FROM cluster_executions')}
+            deleted = {r['id'] for r in db.execute('SELECT id FROM cluster_jobs WHERE deleted=1')}
+        offset = 0
+        while True:
+            page = self.jobs.list_job_history(offset=offset, limit=100)
+            for record in page['items']:
+                if record['id'] in deleted:
+                    continue
+                existing = items.get(record['id'])
+                if existing is None or (record.get('updated_at') or 0) > (existing.get('updated_at') or 0):
+                    items[record['id']] = dict(self.present(record, self.node_id), origin_node=origins.get(record['id'], self.node_id))
+            if not page.get('has_more'):
+                break
+            offset += 100
+        return list(items.values())
+
+    def federated_records(self):
+        items = {j['id']: j for j in self.export_records()}
+        with self.store.connect() as db:
+            for row in db.execute('SELECT record FROM cluster_peer_jobs'):
+                record = json.loads(row['record'])
+                existing = items.get(record['id'])
+                if existing is None or (record.get('updated_at') or 0) > (existing.get('updated_at') or 0):
+                    items[record['id']] = record
+        for record in items.values():
+            node = self.nodes.get(record.get('source_node'))
+            if node:
+                record.update(source_name=node.get('name', node['id']), source_code=node.get('code', node['id']))
+        return list(items.values())
+
+    def sync_peer(self, node_id):
+        try:
+            snapshot = self._request(node_id, 'GET', '/api/cluster/internal/export')
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                return
+            raise
+        if getattr(self, 'directory', None) and snapshot.get('directory'):
+            self.directory.merge(snapshot['directory'])
+            outgoing = self.directory.snapshot()
+            fingerprint = hashlib.sha256(json.dumps(outgoing, sort_keys=True).encode()).hexdigest()
+            if self._directory_sent.get(node_id) != fingerprint:
+                self._request(node_id, 'POST', '/api/cluster/internal/merge', outgoing)
+                self._directory_sent[node_id] = fingerprint
+        with self.store.connect() as db:
+            db.execute('DELETE FROM cluster_peer_jobs WHERE peer=?', (node_id,))
+            db.executemany('INSERT INTO cluster_peer_jobs(peer,id,record) VALUES(?,?,?)',
+                           [(node_id, r['id'], json.dumps(r, ensure_ascii=False)) for r in snapshot.get('items', [])])
+
     def present(self, record, node_id):
         result = dict(record, cluster=True, source_node=node_id)
         if node_id:
             result['source_name'] = self.nodes[node_id].get('name', node_id)
+            result['source_code'] = self.nodes[node_id].get('code', node_id)
             for key in ASSETS:
                 if result.get(key):
                     def ref(value):
@@ -270,7 +334,7 @@ class ClusterRuntime:
                 result['source_filename'] = filename
                 result['filename'] = f'cluster-{node_id}--{filename}'
                 result['output'] = '/outputs/' + quote(result['filename'])
-                result['output_available'] = True
+                result['output_available'] = record.get('output_available', True)
                 result['has_metadata'] = True
                 result['media_type'] = 'video'
         return result
@@ -301,6 +365,10 @@ class ClusterRuntime:
             return self.rpc('POST', '/api/cluster/internal/cancel/' + quote(identifier, safe=''))
         row = self.store.get(identifier)
         if not row:
+            remote = self.get_record(identifier)
+            origin = remote.get('origin_node') if remote else None
+            if origin and origin != self.node_id:
+                return self._request(origin, 'POST', '/api/cluster/internal/cancel/' + quote(identifier, safe=''))
             local = self.jobs.cancel(identifier)
             if local:
                 return self.present(asdict(local), self.node_id)
@@ -321,9 +389,11 @@ class ClusterRuntime:
         node = self.nodes[self.node_id]
         # 无卡协调器永远不占执行槽；已有单机队列也计入负载。
         active = self.jobs.list_active_jobs()
-        ready = bool(node.get('gpu')) and self.jobs._comfy._is_ready()
+        ready = bool(node.get('gpu')) and node.get('enabled', True) and not node.get('deleted') and self.jobs._comfy._is_ready()
         return {'node_id': self.node_id, 'protocol': 1, 'gpu': bool(node.get('gpu')),
+                'public_url': node['public_url'], 'mesh': True,
                 'ready': ready, 'active_ids': [j['id'] for j in active],
+                'generated_count': self.jobs.completed_since(0),
                 'slots': max(1, min(16, int(node.get('slots', 1))))}
 
     def execute(self, identifier, payload):
@@ -334,6 +404,12 @@ class ClusterRuntime:
                 return asdict(existing)
             if not self.nodes[self.node_id].get('gpu'):
                 raise HTTPException(409, '当前节点禁止执行 GPU 任务')
+            if len(self.jobs.list_active_jobs()) >= max(1, int(self.nodes[self.node_id].get('slots', 1))):
+                raise HTTPException(409, '执行槽已满')
+            origin = payload.get('_cluster_origin', self.node_id)
+            payload = {k: v for k, v in payload.items() if k != '_cluster_origin'}
+            with self.store.connect() as db:
+                db.execute('INSERT OR IGNORE INTO cluster_executions(id,origin) VALUES(?,?)', (identifier, origin))
             archived = self.archive(payload) if self.archive else payload
             prepared = self.prepare(archived) if self.prepare else archived
             try:
@@ -343,10 +419,17 @@ class ClusterRuntime:
 
     def _sync_node(self, node_id):
         try:
+            node = self.nodes.get(node_id)
+            if not node:
+                return
+            if node.get('pending') and getattr(self, 'directory', None):
+                self.directory.provision(node_id)
             health = self.local_health() if node_id == self.node_id else self._request(node_id, 'GET', '/api/cluster/internal/health')
             self.health[node_id] = {**health, 'online': True, 'checked_at': time.time(),
                                     'transport': self._selected.get(node_id, ('local', 0))[0]}
-        except ClusterUnavailable:
+            if node_id != self.node_id:
+                self.sync_peer(node_id)
+        except (ClusterUnavailable, OSError, ValueError):
             self.health[node_id] = {'node_id': node_id, 'online': False, 'checked_at': time.time()}
             return
         rows = [r for r in self.store.rows() if r['node'] == node_id and json.loads(r['record'])['status'] not in FINAL]
@@ -363,7 +446,7 @@ class ClusterRuntime:
                         # 必须先在执行端落一个取消墓碑，阻止在途的 execute 再启动。
                         record = self._worker_cancel(node_id, identifier)
                     elif health.get('ready'):
-                        payload = json.loads(row['payload'])
+                        payload = {**json.loads(row['payload']), '_cluster_origin': self.node_id}
                         record = self.execute(identifier, payload) if node_id == self.node_id else self._request(node_id, 'POST', '/api/cluster/internal/execute/' + identifier, payload, timeout=180)
                 elif row['cancel'] and record['status'] not in FINAL:
                     record = self._worker_cancel(node_id, identifier)
@@ -377,6 +460,12 @@ class ClusterRuntime:
             except ClusterUnavailable:
                 break
             except HTTPException as exc:
+                if exc.status_code == 409 and exc.detail == '执行槽已满':
+                    self.store.release(identifier, node_id)
+                    record = json.loads(row['record'])
+                    record.update(message='等待空闲执行节点', updated_at=time.time())
+                    self.store.update(identifier, record)
+                    return
                 if exc.status_code in {400, 422}:
                     record = json.loads(row['record'])
                     record.update(status='error', error=str(exc.detail), message='执行节点拒绝任务', updated_at=time.time())
@@ -433,10 +522,13 @@ class ClusterRuntime:
             self._tick_lock.release()
 
     def start(self):
-        if self.coordinator and self._thread is None:
+        if self._thread is None:
             def run():
                 while not self._stop.is_set():
-                    self.tick()
+                    try:
+                        self.tick()
+                    except (ClusterUnavailable, OSError, ValueError):
+                        pass
                     self._stop.wait(2)
             self._thread = threading.Thread(target=run, daemon=True, name='cluster-scheduler')
             self._thread.start()
@@ -461,6 +553,8 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
     runtime = ClusterRuntime(root, jobs, config, archive=archive, prepare=prepare)
     runtime.image_studio, runtime.work_ratings = image_studio, work_ratings
     app.state.cluster = runtime
+    from .cluster_management import install_management
+    install_management(app, runtime)
 
     @app.get('/api/cluster/internal/health')
     def health(request: Request):
@@ -491,6 +585,11 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
     def inventory(request: Request):
         runtime.guard(request)
         return {'items': runtime.inventory()}
+
+    @app.get('/api/cluster/internal/export')
+    def export_records(request: Request):
+        runtime.guard(request)
+        return {'items': runtime.export_records(), 'directory': runtime.directory.snapshot()}
 
     @app.post('/api/cluster/internal/execute/{identifier}')
     def execute(request: Request, identifier: str, payload: dict):
@@ -523,8 +622,8 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
         return status_data()
 
     def status_data():
-        items = runtime.records()
-        return {'enabled': True, 'coordinator': config['coordinator_id'], 'node_id': runtime.node_id,
+        items = runtime.federated_records()
+        return {'enabled': True, 'mode': 'mesh', 'node_id': runtime.node_id,
                 'nodes': [{'id': n['id'], 'name': n.get('name', n['id']), 'gpu': bool(n.get('gpu')), **runtime.health.get(n['id'], {})} for n in runtime.nodes.values()],
                 'queued': sum(j['status'] == 'queued' for j in items), 'running': sum(j['status'] == 'running' for j in items)}
 
@@ -538,6 +637,8 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
     async def cluster_views(request, call_next):
         path, method = request.url.path, request.method
         try:
+            if getattr(runtime, 'image_clone', False) and not path.startswith('/api/cluster/internal/'):
+                await asyncio.to_thread(runtime.directory.adopt_public_identity, str(request.base_url))
             match = re.fullmatch(r'/(outputs|api/work-thumbnail)/cluster-([A-Za-z0-9_-]+?)--(.+)', path)
             if method in {'GET', 'HEAD'} and match:
                 target = '/' + match[1] + '/' + quote(match[3], safe='')
@@ -613,11 +714,20 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
 
     app.router.add_event_handler('startup', runtime.start)
     app.router.add_event_handler('shutdown', runtime.stop)
-    app.add_middleware(CORSMiddleware,
-                       allow_origins=[n['public_url'].rstrip('/') for n in runtime.nodes.values()],
-                       allow_methods=['GET', 'HEAD', 'OPTIONS'], allow_headers=['Range'],
-                       expose_headers=['Content-Length', 'Content-Range', 'Accept-Ranges', 'Content-Disposition'])
+    app.add_middleware(ClusterCors, runtime=runtime)
     return runtime
+
+
+class ClusterCors:
+    def __init__(self, app, runtime):
+        self.app, self.runtime = app, runtime
+
+    async def __call__(self, scope, receive, send):
+        middleware = CORSMiddleware(self.app,
+            allow_origins=[n['public_url'].rstrip('/') for n in self.runtime.nodes.values()],
+            allow_methods=['GET', 'HEAD', 'OPTIONS'], allow_headers=['Range'],
+            expose_headers=['Content-Length', 'Content-Range', 'Accept-Ranges', 'Content-Disposition'])
+        await middleware(scope, receive, send)
 
 
 def delete_cluster_work(runtime, identifier):
@@ -631,6 +741,14 @@ def delete_cluster_work(runtime, identifier):
         return {'deleted': True}
     row = runtime.store.get(identifier)
     if not row:
+        record = runtime.get_record(identifier)
+        origin = record.get('origin_node') if record else None
+        if origin and origin != runtime.node_id:
+            result = runtime._request(origin, 'POST', '/api/cluster/internal/delete/' + quote(identifier, safe=''))
+            with runtime.store.connect() as db:
+                db.execute('DELETE FROM cluster_peer_jobs WHERE id=?', (identifier,))
+                db.execute('DELETE FROM cluster_catalog WHERE id=?', (identifier,))
+            return result
         if runtime.jobs.delete_work(identifier):
             return {'deleted': True}
         raise HTTPException(404, '集群作品不存在')
@@ -648,7 +766,7 @@ def delete_cluster_work(runtime, identifier):
 def build_view(runtime, path, query):
     if path not in {'/api/status', '/api/preflight', '/api/comfy/control', '/api/jobs', '/api/job-history', '/api/works', '/api/works/page', '/api/videos', '/api/job-stats'}:
         raise HTTPException(400, '集群视图无效')
-    records = runtime.records()
+    records = runtime.federated_records()
     identifiers = {j['id'] for j in records}
     if path == '/api/comfy/control':
         ready = any(n.get('online') and n.get('ready') for n in runtime.health.values())
@@ -669,7 +787,7 @@ def build_view(runtime, path, query):
         return {'items': local + [j for j in records if j['status'] not in FINAL]}
     if path == '/api/job-stats':
         since = float(query.get('since', 0))
-        return {'completed': runtime.jobs.completed_since(since) + sum(j['status'] == 'done' and (j.get('completed_at') or 0) >= since for j in records)}
+        return {'completed': sum(j['status'] == 'done' and (j.get('completed_at') or 0) >= since for j in records)}
     offset, limit = int(query.get('offset', 0)), int(query.get('limit', 100 if path in {'/api/job-history', '/api/videos'} else 24))
     order = query.get('order', 'desc')
     if offset < 0 or not 1 <= limit <= (100 if path == '/api/job-history' else 200) or order not in {'asc', 'desc'}:
@@ -711,9 +829,9 @@ def build_view(runtime, path, query):
                 break
             start += 200
         if media in {'all', 'video'}:
-            items.extend(j for j in records if j['status'] == 'done' and j.get('output'))
+            items.extend(j for j in records if j['status'] == 'done' and j.get('output') and j.get('output_available', True))
             local_ids = {j['id'] for j in items}
-            items.extend(j for j in runtime.catalog() if j.get('source_job_id') not in local_ids)
+            items.extend(j for j in runtime.catalog() if j.get('source_job_id') not in local_ids and j.get('source_job_id') not in identifiers)
         needle = str(query.get('query', '')).strip()[:200].casefold()
         if needle:
             items = [j for j in items if any(needle in str(j.get(k, '')).casefold() for k in ('filename', 'prompt', 'user_brief', 'id'))]

@@ -76,6 +76,8 @@ def cluster(tmp_path):
             return peer.local_health()
         if path.endswith('/inventory'):
             return {'items': []}
+        if path.endswith('/export'):
+            return {'items': peer.export_records()}
         identifier = path.rsplit('/', 1)[-1]
         if '/execute/' in path:
             return peer.execute(identifier, data)
@@ -85,7 +87,8 @@ def cluster(tmp_path):
             return {'job': asdict(peer.jobs.get(identifier)) if peer.jobs.get(identifier) else None}
         raise AssertionError(path)
 
-    nodes['A']._request = transport
+    for node in nodes.values():
+        node._request = transport
     yield nodes, unavailable
     for node in nodes.values():
         node.stop()

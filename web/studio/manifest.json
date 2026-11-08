@@ -58,7 +58,7 @@
   "image-studio/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
-  "index.html": "8d607661248e35ab55228de95d312a5e9c90cbe15772bf7e8fb32a74b6a7fccf",
+  "index.html": "8c0c9a003f66fc47cefecefd39cce4efbd1fabe2456bc03ddb2e3047d72ebfb1",
   "interval-editor.css": "7e767f72100f254f36bd3db77709ec4f49d0a95e5206bc5a5aadc465ba43e927",
   "interval-editor.js": "7f2c8842f0a9fa0510e0ccae6f0016c9547fe2e6fffce9f1daff92732672cb21",
   "interval-plan.js": "fe7319ff6c02b397033b3ffcd6b60231da2c8157798d6d4910f71fc3707af0c6",
@@ -104,7 +104,7 @@
   "studio/cloud-mode/style.css": "b92820cb125f4a64abeaa030af95e0fb73e4cf989fe1eac5b90949e2edf32a95",
   "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
   "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-  "studio/demo-runtime.js": "d4ba7df1c33608e3d777e0f4d73901f1366ec9ea0417d4bc02ff39de35c30ad8",
+  "studio/demo-runtime.js": "b3dea5c8abb1cac59dbbe6acae7fa8b407af356539b087ae92fc5dcfed8da989",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -162,5 +162,7 @@
   "vendor/batch-documents/pdf.mjs": "f07070afbb9b9f4a01931eea22b11e78c23fac861f5a20fe40b990a3de54c7cd",
   "vendor/batch-documents/pdf.worker.mjs": "597dbe60b20ce4835f2fed0ed312b2536c78735f05bf3762edf7482d001f8c35",
   "vendor/batch-documents/PDFJS-LICENSE.txt": "eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549",
-  "vendor/batch-documents/README.md": "217e2bd2e879d89bdec2e38aabd46883ba8a713838240ac3ef56e4fa2d2c093a"
+  "vendor/batch-documents/README.md": "217e2bd2e879d89bdec2e38aabd46883ba8a713838240ac3ef56e4fa2d2c093a",
+  "studio/cluster-settings.js": "eaf1402523493dd06361d995d5166d5d91ed0aa5c5f6d60de41f7ca7cecf9f42",
+  "studio/cluster-settings.css": "767d83db01f04ad256e02cb8b5ac26373871a30f435fe5a55d54dab65b104bdd"
 }

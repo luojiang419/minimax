@@ -55,6 +55,16 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
   qs('.hero-status p').textContent = runtime.serviceCommandError;
   notifyError(event.payload);
 }).catch(error => console.error(error));
+window.__TAURI__.event?.listen('service-operation-state', event => {
+  runtime.serviceCommandRunning = Boolean(event.payload.running);
+  if (runtime.serviceCommandRunning) {
+    qsa('.service-control-actions button').forEach(button => { button.disabled = true; });
+    qs('.hero-status p').textContent = event.payload.message || '正在停止本地服务…';
+  } else {
+    runtime.serviceCommandError = event.payload.ok === false ? event.payload.message : '';
+    refreshOverview({force:true}).catch(console.error);
+  }
+}).catch(error => console.error(error));
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;

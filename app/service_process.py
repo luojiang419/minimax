@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import psutil
@@ -68,7 +69,7 @@ def _upgrade_services(root):
             continue
         try:
             with process.oneshot():
-                if matches_service(process.exe(), process.cmdline(), process.cwd(), root):
+                if matches_service(process.exe(), process.cmdline(), process.cwd(), root) and not _process_exited(process):
                     found.append(process)
         except psutil.NoSuchProcess:
             continue
@@ -80,6 +81,46 @@ def _upgrade_services(root):
                 continue
             raise RuntimeError(f"无法核验目标目录的 Python 进程 PID {process.pid}，升级已停止") from exc
     return found
+
+
+def _process_exited(process):
+    if not process.is_running():
+        return True
+    if os.name != 'nt':
+        return process.status() == psutil.STATUS_ZOMBIE
+    # Windows 的已终止 PID 可能因其他句柄未关闭而继续存在；等待 PID 消失会白等。
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenProcess(0x00100000, False, process.pid)  # SYNCHRONIZE
+    if not handle:
+        if ctypes.get_last_error() == 87:
+            return True
+        raise psutil.AccessDenied(process.pid)
+    try:
+        result = kernel.WaitForSingleObject(handle, 0)
+        if result == 0:
+            return True
+        if result == 258:
+            return False
+        raise OSError(ctypes.get_last_error(), '无法核验服务进程退出状态')
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _wait_stopped(processes, timeout):
+    deadline = time.monotonic() + timeout
+    remaining = list(processes)
+    while True:
+        remaining = [process for process in remaining if not _process_exited(process)]
+        if not remaining or time.monotonic() >= deadline:
+            return remaining
+        time.sleep(min(.025, max(0, deadline - time.monotonic())))
 
 
 def stop_for_upgrade(root, timeout=10):
@@ -105,13 +146,13 @@ def stop_for_upgrade(root, timeout=10):
             pass
         except psutil.AccessDenied as exc:
             raise RuntimeError(f"无法停止旧后台 PID {process.pid}，升级已停止") from exc
-    _, alive = psutil.wait_procs(list(processes.values()), timeout=timeout)
+    alive = _wait_stopped(list(processes.values()), timeout)
     for process in alive:
         try:
             process.kill()
         except psutil.NoSuchProcess:
             pass
-    _, alive = psutil.wait_procs(alive, timeout=timeout)
+    alive = _wait_stopped(alive, timeout)
     remaining = sorted({process.pid for process in alive} | {process.pid for process in _upgrade_services(root)})
     if remaining:
         raise RuntimeError(f"旧后台仍在运行 PID {remaining}，升级已停止")
@@ -121,5 +162,13 @@ def stop_for_upgrade(root, timeout=10):
 if __name__ == "__main__":
     if sys.argv[1] == "--stop-for-upgrade":
         print(json.dumps(stop_for_upgrade(sys.argv[2]), ensure_ascii=False))
+    elif sys.argv[1] == "--stop-services":
+        print(json.dumps(stop_for_upgrade(sys.argv[2], timeout=3), ensure_ascii=False))
+    elif sys.argv[1] == "--listening":
+        port = int(sys.argv[2])
+        if not 0 < port < 65536:
+            raise ValueError('端口无效')
+        print(json.dumps({'pids': sorted({c.pid for c in psutil.net_connections(kind='tcp')
+              if c.status == psutil.CONN_LISTEN and c.laddr.port == port and c.pid})}))
     else:
         print(json.dumps({"pid": int(sys.argv[1]), "matches": inspect_service(int(sys.argv[1]), sys.argv[2])}))

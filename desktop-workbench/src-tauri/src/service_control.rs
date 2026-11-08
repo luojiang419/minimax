@@ -5,6 +5,11 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+pub fn local_service_action(web: bool, backend: bool, managed: bool) -> (bool, &'static str) {
+    let running = web || backend || managed;
+    (running, if running { "停止本地服务" } else { "启动本地服务" })
+}
+
 pub struct StopRequests(AtomicU8);
 impl StopRequests {
     pub const fn new() -> Self { Self(AtomicU8::new(0)) }
@@ -59,6 +64,13 @@ pub fn output(command: &mut Command, timeout: Duration) -> Result<Output, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_action_matches_actual_web_backend_and_managed_process_state() {
+        assert_eq!(local_service_action(false,false,false), (false,"启动本地服务"));
+        for state in [(true,false,false),(false,true,false),(false,false,true),(true,true,true)] {
+            assert_eq!(local_service_action(state.0,state.1,state.2), (true,"停止本地服务"));
+        }
+    }
     #[test]
     fn repeated_stop_is_merged_and_quit_upgrades_inflight_stop() {
         let requests = StopRequests::new();

@@ -32,7 +32,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -43,6 +43,7 @@ use tauri::{
 const WEB_HOST: &str = "127.0.0.1";
 static STOP_REQUESTS: service_control::StopRequests = service_control::StopRequests::new();
 static SERVICE_EPOCH: AtomicU64 = AtomicU64::new(0);
+static TRAY_STARTING: AtomicBool = AtomicBool::new(false);
 fn runtime_port(key: &str, default: u16) -> u16 {
     project_root().ok().and_then(|root| fs::read(root.join("outputs/runtime/service-endpoints.json")).ok())
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
@@ -1380,10 +1381,10 @@ fn reap_finished_child(service: &mut ManagedService) {
     }
 }
 
-fn monitor_service(state: ServiceState) {
+fn monitor_service(state: ServiceState, app: AppHandle) {
     let _ = std::thread::Builder::new().name("service-exit-monitor".into()).spawn(move || loop {
         std::thread::sleep(Duration::from_secs(1));
-        if let Ok(mut service) = state.try_lock() { reap_finished_child(&mut service); }
+        refresh_tray_service_action(&app, &state);
     });
 }
 
@@ -2543,7 +2544,8 @@ fn show_main_window(app: &AppHandle) {
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示一体化工作台", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open_workbench", "打开 Web 工作台", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop_service", "停止本地服务", true, None::<&str>)?;
+    let state = Arc::clone(app.state::<ServiceState>().inner());
+    let stop = MenuItem::with_id(app, "stop_service", current_tray_service_action(&state).1, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &open, &stop, &quit])?;
     app.manage(TrayActions { stop: stop.clone(), quit: quit.clone() });
@@ -2557,7 +2559,13 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
             "open_workbench" => {
                 let _ = open_target(&web_url());
             }
-            "stop_service" => stop_from_shell(app.clone(), false, "tray.stop"),
+            "stop_service" => {
+                let state = Arc::clone(app.state::<ServiceState>().inner());
+                if !TRAY_STARTING.load(Ordering::SeqCst) && !STOP_REQUESTS.busy() {
+                    if current_tray_service_action(&state).0 { stop_from_shell(app.clone(), false, "tray.stop"); }
+                    else { start_from_shell(app.clone()); }
+                }
+            },
             "quit" => stop_from_shell(app.clone(), true, "tray.quit"),
             _ => {}
         })
@@ -2580,6 +2588,52 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
 }
 
 // 托盘和窗口事件在主线程触发，停止进程树必须在后台等待。
+fn current_tray_service_action(state: &ServiceState) -> (bool, &'static str) {
+    let managed = state.try_lock().ok().is_some_and(|mut service| {
+        reap_finished_child(&mut service);
+        service.child.is_some()
+    });
+    service_control::local_service_action(port_ready(web_port()), port_ready(comfy_port()), managed)
+}
+
+fn refresh_tray_service_action(app: &AppHandle, state: &ServiceState) {
+    if STOP_REQUESTS.busy() || TRAY_STARTING.load(Ordering::SeqCst) { return; }
+    let action = current_tray_service_action(state);
+    if let Some(actions) = app.try_state::<TrayActions>() {
+        let _ = actions.stop.set_text(action.1);
+        let _ = actions.stop.set_enabled(true);
+    }
+}
+
+fn start_from_shell(app: AppHandle) {
+    if TRAY_STARTING.swap(true, Ordering::SeqCst) { return; }
+    if let Some(actions) = app.try_state::<TrayActions>() {
+        let _ = actions.stop.set_text("正在启动本地服务…");
+        let _ = actions.stop.set_enabled(false);
+    }
+    let state = Arc::clone(app.state::<ServiceState>().inner());
+    if let Ok(root) = project_root() {
+        service_diagnostics::record(&root,"shell_action_requested",serde_json::json!({"source":"tray.start","exit":false}));
+    }
+    let _ = app.emit("service-operation-state",serde_json::json!({"running":true,"message":"正在启动本地服务…"}));
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = start_service_blocking(&state);
+        TRAY_STARTING.store(false, Ordering::SeqCst);
+        refresh_tray_service_action(&app, &state);
+        let message = result.as_ref().map(|value| value.message.clone()).unwrap_or_else(|error| error.clone());
+        let stopping = STOP_REQUESTS.busy();
+        let _ = app.emit("service-operation-state",serde_json::json!({"running":stopping,"ok":result.is_ok(),
+            "message":if stopping { "正在停止本地服务…" } else { message.as_str() }}));
+        if result.is_err() && !stopping {
+            let _ = app.emit("service-operation-error", &message);
+            show_main_window(&app);
+        }
+        if let Ok(root) = project_root() {
+            service_diagnostics::record(&root,"shell_action_completed",serde_json::json!({"source":"tray.start","ok":result.is_ok(),"message":message}));
+        }
+    });
+}
+
 fn stop_from_shell(app: AppHandle, exit_after: bool, source: &'static str) {
     let first = STOP_REQUESTS.request(exit_after);
     if let Some(actions) = app.try_state::<TrayActions>() {
@@ -2599,10 +2653,7 @@ fn stop_from_shell(app: AppHandle, exit_after: bool, source: &'static str) {
         let result = stop_all_services(&state, source);
         let exit = STOP_REQUESTS.finish();
         if !exit {
-            if let Some(actions) = app.try_state::<TrayActions>() {
-                let _ = actions.stop.set_text("停止本地服务");
-                let _ = actions.stop.set_enabled(true);
-            }
+            refresh_tray_service_action(&app, &state);
         }
         let message = result.as_ref().map(|_| "本地服务已停止".to_string()).unwrap_or_else(|error| error.clone());
         let _ = app.emit("service-operation-state",serde_json::json!({"running":false,"ok":result.is_ok(),"message":message}));
@@ -2710,7 +2761,7 @@ fn main() {
             if let Ok(root) = project_root() {
                 service_diagnostics::record(&root, "desktop_started", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}));
             }
-            monitor_service(Arc::clone(app.state::<ServiceState>().inner()));
+            monitor_service(Arc::clone(app.state::<ServiceState>().inner()), app.handle().clone());
             setup_tray(app)?;
             // 升级首次启动自动恢复；后续同版本启动维持原行为。
             let upgrade_pending = project_root().ok().is_some_and(|root| service_upgrade::pending(&root, env!("CARGO_PKG_VERSION")));

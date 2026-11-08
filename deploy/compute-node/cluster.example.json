@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "enabled": false,
+  "node_id": "A",
+  "role": "coordinator",
+  "coordinator_id": "A",
+  "secret": "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS",
+  "allow_private_http": true,
+  "nodes": [
+    {
+      "id": "A",
+      "name": "协调服务器",
+      "urls": ["http://10.0.0.10:7890"],
+      "public_url": "https://coordinator.example.com",
+      "gpu": false,
+      "slots": 1
+    },
+    {
+      "id": "B",
+      "name": "GPU 服务器",
+      "urls": ["http://10.0.0.11:7890"],
+      "public_url": "https://gpu.example.com",
+      "gpu": true,
+      "slots": 1
+    }
+  ]
+}

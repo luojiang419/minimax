@@ -146,6 +146,7 @@ config/moss-runtime.json
 /DOC/*.txt
 /DOC/公网部署.md
 config/remote-node-sources.json
+config/cluster.json
 config/remote-node-sources.json.bak
 config/remote-node-tasks.json
 config/remote-node-tasks.json.bak

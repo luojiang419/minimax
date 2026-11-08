@@ -340,9 +340,9 @@ def restart_comfy(request: Request) -> dict:
 @app.post("/api/generate")
 def generate(payload: dict) -> dict:
     try:
-        payload = _archive_api_reference_payload(payload)
+        payload = _archive_api_reference_payload(cluster.pack(payload) if cluster is not None else payload)
         payload = prepare_submission_prompt(payload)
-        job = jobs.create(payload)
+        job = cluster.create(payload) if cluster is not None else jobs.create(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return asdict(job)
@@ -393,6 +393,7 @@ async def generate_upload(
     steps: int = Form(12),
     seed: str = Form(""),
     workflow_id: str = Form(""),
+    request_id: str = Form(""),
     first_frame: UploadFile | None = File(None),
     last_frame: UploadFile | None = File(None),
     reference_images: list[UploadFile] | None = File(None),
@@ -411,6 +412,8 @@ async def generate_upload(
         "seed": seed,
         "workflow_id": workflow_id,
     }
+    if request_id:
+        payload['request_id'] = request_id
     if prompt_plan:
         try:
             parsed_plan = json.loads(prompt_plan)
@@ -449,7 +452,7 @@ async def generate_upload(
         payload["reference_audios"] = saved_reference_audios
     try:
         payload = await asyncio.to_thread(prepare_submission_prompt, payload)
-        job = jobs.create(payload)
+        job = await asyncio.to_thread(cluster.create if cluster is not None else jobs.create, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return asdict(job)
@@ -1385,7 +1388,7 @@ def main() -> None:
 
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .config import COMFY_DIR
-    if (COMFY_DIR / "main.py").is_file():
+    if (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
         from .h3_auto_acceleration import startup_maintenance
         Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
                          name='h3-upgrade-maintenance').start()
@@ -1423,6 +1426,10 @@ install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
 install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status, work_ratings=work_ratings)
 install_rating_routes(app, work_ratings, WEB_OUTPUT_DIR, image_studio)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
+
+from .cluster import install_cluster
+cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_reference_payload,
+                          prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings)
 
 if __name__ == "__main__":
     main()

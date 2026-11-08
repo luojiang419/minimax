@@ -14,7 +14,12 @@ os.environ['MINIMAX_PROJECT_ROOT']=str(r)
 from gpu_runtime import ensure_runtime,gpu_info,comfy_args
 role='api' if sys.argv[1]=='api' else 'comfy'
 runtime_env=dict(os.environ)
-runtime=ensure_runtime(runtime_env,role)
+from app.cluster_config import coordinator_only
+cpu_coordinator=coordinator_only(r)
+if cpu_coordinator and role=='comfy':
+ raise RuntimeError('当前集群节点仅协调任务，不启动本地 GPU 后端')
+runtime=({'ready':True,'python':str(r/'venv/bin/python'),'coordinator_only':True}
+         if cpu_coordinator else ensure_runtime(runtime_env,role))
 print('GPU_RUNTIME '+json.dumps(runtime,ensure_ascii=False),flush=True)
 if not runtime['ready'] and role=='comfy':
  raise RuntimeError(runtime.get('error','GPU runtime unavailable'))
@@ -24,7 +29,7 @@ from app.linux_dependencies import prepare_linux_dependencies
 if (r/'scripts/h3-linux-dependencies.json').is_file():
  site=Path(subprocess.check_output([selected_python,'-c','import sysconfig;print(sysconfig.get_paths()["purelib"])'],text=True).strip())
  prepare_linux_dependencies(r,Path(env['MINIMAX_COMFY_DIR']),site=site)
-gpu=gpu_info(runtime_env)
+gpu={} if cpu_coordinator else gpu_info(runtime_env)
 cache=r/'outputs/runtime/compiler-cache'/('sm-'+str(gpu.get('compute_cap','unknown')).replace('.','')+'-'+str(runtime.get('cuda','unknown')))
 cache.mkdir(parents=True,exist_ok=True)
 os.environ.update(CUDA_CACHE_PATH=str(cache/'cuda'),CUDA_CACHE_MAXSIZE=str(256*1024**2),TORCHINDUCTOR_CACHE_DIR=str(cache/'inductor'),TRITON_CACHE_DIR=str(cache/'triton'))

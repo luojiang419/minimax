@@ -459,7 +459,8 @@ class ComfyClient:
 
     def probe(self) -> dict:
         try:
-            self._get_json("/system_stats", timeout=3)
+            # 存活检查无需查询 CUDA 显存；system_stats 在部分主机会超过 3 秒。
+            self._get_json("/prompt", timeout=3)
             return {"ready": True, "state": "ready", "message": "ComfyUI 已就绪"}
         except (TimeoutError, socket.timeout):
             return {"ready": False, "state": "busy", "message": "ComfyUI 响应超时，可能正在生成或加载模型"}
@@ -963,7 +964,7 @@ class ComfyClient:
 
     def _is_ready(self) -> bool:
         try:
-            self._get_json("/system_stats", timeout=3)
+            self._get_json("/prompt", timeout=3)
             return True
         except Exception:
             return False

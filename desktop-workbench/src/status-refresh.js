@@ -30,7 +30,13 @@ export function boundedStatus(promise, signal, timeout = 8000) {
 }
 
 export async function fetchStatusJson(base, path, signal, timeout = 8000) {
-  const response = await fetch(`${base}${path}`, {cache:'no-store',signal:AbortSignal.any([signal, AbortSignal.timeout(timeout)].filter(Boolean))});
+  let response;
+  try {
+    response = await fetch(`${base}${path}`, {cache:'no-store',signal:AbortSignal.any([signal, AbortSignal.timeout(timeout)].filter(Boolean))});
+  } catch (error) {
+    if (error.name === 'TimeoutError' && !signal?.aborted) throw new Error('状态读取超时，请稍后刷新；可继续停止或重启服务');
+    throw error;
+  }
   let data;
   try {data = await response.json();}
   catch {throw new Error('状态接口返回无效 JSON');}

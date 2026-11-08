@@ -41,3 +41,13 @@ test('状态读取禁缓存，HTTP/无效JSON异常可见且携带取消信号',
     await assert.rejects(fetchStatusJson('https://node','/api/status'),/无效 JSON/);
   } finally {globalThis.fetch=original;}
 });
+
+test('浏览器超时提示中文，来源切换取消仍保持 AbortError', async () => {
+  const original=globalThis.fetch;
+  try {
+    globalThis.fetch=async()=>{throw new DOMException('signal timed out','TimeoutError');};
+    await assert.rejects(fetchStatusJson('http://localhost','/api/status'),/状态读取超时/);
+    globalThis.fetch=async()=>{throw new DOMException('aborted','AbortError');};
+    await assert.rejects(fetchStatusJson('http://localhost','/api/status'),{name:'AbortError'});
+  } finally {globalThis.fetch=original;}
+});

@@ -6,7 +6,7 @@
 - 下一步：用户退出托盘中的工作台后重新打开，按钮即使用新逻辑；外部 F 盘 I/O 错误单独排查，不属于本次画布入口修复。
 - TODO：无待开发事项；等待用户方便时重启界面，不强制终止用户程序。
 - 最近验证：Rust 入口 5 项通过；启动 API、单实例、工作流 15 项通过（固定 GPU 容量以隔离探测子进程）。实际 ComfyUI 首页 200、system_stats 正常，Edge 完整加载 SageAttention 画布且 pageerrors=0。
-- branch/commit：修复独立分支 `fix/comfy-canvas-open`；主目录 `feat/h3-ref2va-main-integration-20261107` 大量既有改动保持不动。当天 GitHub 已检查，不再次 push。
+- branch/commit：修复独立分支 `fix/comfy-canvas-open`，实现提交 `75316a47`；主目录 `feat/h3-ref2va-main-integration-20261107` 大量既有改动保持不动。当天 GitHub 已检查，本轮只本地提交、未 push。
 - 阻塞：无代码或构建阻塞。桌面截图及输入受当前窗口环境限制，未声称已在运行中的旧 EXE 点选验证修复后的按钮；实际画布已通过独立 Edge 浏览器完整验收。
 
 ## 原因与改动
@@ -37,3 +37,5 @@
 最终 `cargo build --release --manifest-path desktop-workbench/src-tauri/Cargo.toml` 成功，耗时 5 分 19 秒，6 个原有 assistant.rs 未使用函数警告。版本保持 0.4.167；只做本机修复，不递增正式版本。
 
 本机新 EXE：`G:/app/minimax/MiniMax-H3-Workbench.exe`，11,672,576 字节。原 EXE 移到 `.tmp/comfy286-original.exe`，11,738,112 字节；原运行进程保留，不强制关闭。替换后通过 SHA-256 比对构建输出与安装入口，确认一致。修复分支只提交 main.rs 的入口增量、canvas.rs 及本任务记录/避坑说明，不包含主目录其他未提交源码。
+
+新 EXE SHA-256：`d22a2ebb3805322fb3f03ea6e50fcbf523d3693b6c0c5a7202e02c08b4a18c8a`。

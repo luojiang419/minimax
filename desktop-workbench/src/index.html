@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"></head><body>
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -3410,9 +3410,9 @@
             </section>
             <section class="settings-section compute-node-settings settings-mode-only" data-settings-modes="node" hidden>
               <h2>算力节点</h2>
-              <p class="subtitle">连接局域网或公网穿透后的 MiniMax H3 服务。输入 IP、IP:端口或 HTTPS 地址；省略端口自动补 7890，公网映射时填写映射后的端口。生成、深度视频、任务和作品都在节点上运行。</p>
-              <div class="setting"><div><strong>节点地址</strong><small>示例：192.168.1.20:7890</small></div><input class="compute-node-address" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:7890" aria-label="算力节点地址" /></div>
-              <div class="inline"><button class="secondary compute-node-connect" type="button">连接并使用</button><button class="secondary compute-node-test" type="button">检测连接</button><span class="subtitle compute-node-state">尚未配置</span></div>
+
+              <div class="setting"><div><strong>算力节点</strong></div><button class="secondary compute-node-manage" type="button">管理节点</button></div>
+              <input class="compute-node-address" type="hidden" /><span class="compute-node-state" role="status"></span>
             </section>
             <section class="settings-section cloud-h3-settings settings-mode-only" data-settings-modes="compshare_h3" hidden>
               <h2>优云智算 H3 · 视频生成 API</h2>
@@ -3972,12 +3972,15 @@
     </div>
     <dialog class="compute-node-dialog qwen-key-dialog" aria-labelledby="compute-node-dialog-title">
       <form class="compute-node-form">
-        <h2 id="compute-node-dialog-title">连接算力节点</h2>
-        <label>算力节点地址<input class="compute-node-dialog-address" type="text" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="连接算力节点地址" required /></label>
-        <p class="compute-node-dialog-status subtitle" role="status" aria-live="polite">输入节点地址，确认后检查连接。</p>
-        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">取消</button><button class="primary compute-node-dialog-confirm" type="submit">确定</button></div>
+        <header><h2 id="compute-node-dialog-title">算力节点</h2><button class="secondary" type="button" data-compute-refresh>刷新</button></header>
+        <div data-compute-list></div>
+        <label>节点地址（每行一个）<textarea class="compute-node-dialog-address" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="算力节点地址"></textarea></label>
+        <button class="secondary" type="button" data-compute-add>添加</button>
+        <div class="compute-node-dialog-status subtitle" role="status" aria-live="polite"></div>
+        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">关闭</button><button class="primary compute-node-dialog-confirm" type="submit">连接并使用</button></div>
       </form>
     </dialog>
+    <dialog data-compute-editor aria-label="编辑算力节点"><form><h2>编辑算力节点</h2><label>名称<input name="name" maxlength="60" required /></label><label>节点地址<input name="address" required /></label><label><span><input name="enabled" type="checkbox" />接收任务</span></label><div role="status"></div><footer><button class="secondary" type="button" data-compute-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
     <div class="task-menu-layer" hidden></div>
     <nav class="dock" aria-label="主要功能">
       <button

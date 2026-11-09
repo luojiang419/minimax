@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
 FILES = (
+    'compute-pool.js', 'compute-pool.css',
     'cluster-settings.js', 'cluster-settings.css',
     'image-download.js',
     'clone-toolbar.js', 'clone-toolbar.css',

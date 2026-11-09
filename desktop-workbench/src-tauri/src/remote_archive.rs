@@ -7,6 +7,23 @@ fn valid_header(bytes: &[u8], image: bool) -> bool {
     else { bytes.get(4..8)==Some(b"ftyp") }
 }
 
+pub(super) fn media_response(mut url:url::Url)->Result<ureq::Response,String>{
+    let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).build();
+    for _ in 0..4 {
+        let response=agent.get(url.as_str()).call().map_err(|_|"节点作品连接失败，连接恢复后可重试".to_string())?;
+        if response.status()==200{return Ok(response);}
+        if !matches!(response.status(),301|302|303|307|308){return Err("节点返回了无效的媒体响应".into());}
+        let next=url.join(response.header("Location").ok_or("节点媒体跳转缺少地址")?).map_err(|_|"节点媒体跳转地址无效")?;
+        if !matches!(next.scheme(),"http"|"https")||next.host_str().is_none()||!next.username().is_empty()||next.password().is_some()
+            ||next.query().is_some()||next.fragment().is_some()||(url.scheme()=="https"&&next.scheme()!="https")
+            || !(next.path().starts_with("/outputs/")||next.path().starts_with("/api/image-studio/images/")||next.path().starts_with("/api/cluster/image/")){
+            return Err("节点媒体跳转地址不受支持".into());
+        }
+        url=next;
+    }
+    Err("节点媒体跳转次数过多".into())
+}
+
 fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Result<String,String> {
     let (url, _) = super::node_work_url(base,output)?;
     let digest = format!("{:x}",Sha256::digest(format!("{base}\n{key}\n{output}").as_bytes()));
@@ -19,8 +36,7 @@ fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Res
             return Ok(destination.to_string_lossy().into());
         }
     }
-    let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).build();
-    let response=agent.get(url.as_str()).call().map_err(|_|"节点连接中断，作品尚未保存；连接恢复后将继续自动保存".to_string())?;
+    let response=media_response(url)?;
     let expected=response.header("Content-Length").and_then(|s|s.parse::<u64>().ok());
     let limit=if image {256*1024*1024} else {2*1024*1024*1024u64};
     if expected.is_some_and(|size|size>limit) {return Err("节点作品超过本机保存容量上限".into());}
@@ -91,6 +107,38 @@ pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn follows_cluster_media_redirect_and_preserves_encoded_filename() {
+        use std::net::TcpListener;
+        let target=TcpListener::bind("127.0.0.1:0").unwrap();let target_address=target.local_addr().unwrap();
+        let target_thread=std::thread::spawn(move ||{
+            let (mut stream,_)=target.accept().unwrap();let mut buffer=[0u8;4096];let n=stream.read(&mut buffer).unwrap();
+            assert!(String::from_utf8_lossy(&buffer[..n]).starts_with("GET /outputs/%E4%B8%AD%E6%96%87.mp4 "));
+            let body=b"\0\0\0\x18ftypisom-video";
+            write!(stream,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();stream.write_all(body).unwrap();
+        });
+        let gateway=TcpListener::bind("127.0.0.1:0").unwrap();let base=format!("http://{}",gateway.local_addr().unwrap());
+        let thread=std::thread::spawn(move ||{
+            let (mut stream,_)=gateway.accept().unwrap();let mut buffer=[0u8;4096];let _=stream.read(&mut buffer);
+            write!(stream,"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{}/outputs/%E4%B8%AD%E6%96%87.mp4\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",target_address).unwrap();
+        });
+        let root=std::env::temp_dir().join(format!("minimax-pool-redirect-{}",super::super::now_ms()));
+        let result=archive(&root,&base,"/outputs/cluster-B--%E4%B8%AD%E6%96%87.mp4","redirect-test",false).unwrap();
+        assert_eq!(fs::read(result).unwrap(),b"\0\0\0\x18ftypisom-video");thread.join().unwrap();target_thread.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn rejects_redirects_to_nonmedia_or_credentials() {
+        use std::net::TcpListener;
+        for location in ["http://127.0.0.1/api/config","http://user:secret@127.0.0.1/outputs/a.mp4","file:///outputs/a.mp4"] {
+            let server=TcpListener::bind("127.0.0.1:0").unwrap();let base=format!("http://{}/outputs/clip.mp4",server.local_addr().unwrap());
+            let handle=std::thread::spawn(move ||{
+                let (mut stream,_)=server.accept().unwrap();let mut buffer=[0u8;4096];let _=stream.read(&mut buffer);
+                write!(stream,"HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            });
+            assert!(media_response(url::Url::parse(&base).unwrap()).is_err());handle.join().unwrap();
+        }
+    }
     #[test]
     fn automatic_download_honors_directory_and_preserves_existing_files() {
         let root=std::env::temp_dir().join(format!("minimax-auto-export-{}",super::super::now_ms()));

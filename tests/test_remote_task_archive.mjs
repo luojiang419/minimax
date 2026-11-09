@@ -4,6 +4,16 @@ import {RemoteTaskArchive, ResultSaveQueue, nodeSource} from '../desktop-workben
 import {CLOUD_ERROR_CATALOG,cloudErrorText,taskFailureText} from '../desktop-workbench/src/cloud-error-zh.js';
 import {abnormalTask} from '../desktop-workbench/src/task-cleanup.js';
 const tick=()=>new Promise(setImmediate);
+
+test('集群多个入口返回同一任务时只保留一条归档并保留来源代号',async()=>{
+  storage();
+  const invoke=async(command,args)=>args.task;
+  const archive=new RemoteTaskArchive(invoke,async()=>({items:[]}),()=>{},{add(){}});
+  await archive.remember('https://one.example','video',{id:'request-id',requestId:'request-id',status:'queued'});
+  await archive.remember('https://two.example','video',{id:'request-id',cluster:true,origin_node:'A',source_node:'B',source_name:'GPU B',source_code:'S002',status:'running'});
+  assert.equal(archive.rows().length,1);assert.equal(archive.rows()[0].source_code,'S002');
+  assert.equal(archive.rows()[0].sourceBase,'https://one.example');assert.equal(archive.rows()[0].status,'running');
+});
 function storage(){const rows=new Map();globalThis.localStorage={getItem:k=>rows.get(k)||null,setItem:(k,v)=>rows.set(k,v)};}
 
 test('清理远程异常记录，重复同步、旧快照和重启不复活，保留活动任务和有效作品',async()=>{

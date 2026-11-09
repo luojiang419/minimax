@@ -58,7 +58,7 @@
   "image-studio/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
-  "index.html": "8c0c9a003f66fc47cefecefd39cce4efbd1fabe2456bc03ddb2e3047d72ebfb1",
+  "index.html": "b9ae100179ef330915b2f2f3fb4d848452f9ea7820455bfe9590d547cd64fdb6",
   "interval-editor.css": "7e767f72100f254f36bd3db77709ec4f49d0a95e5206bc5a5aadc465ba43e927",
   "interval-editor.js": "7f2c8842f0a9fa0510e0ccae6f0016c9547fe2e6fffce9f1daff92732672cb21",
   "interval-plan.js": "fe7319ff6c02b397033b3ffcd6b60231da2c8157798d6d4910f71fc3707af0c6",
@@ -103,8 +103,8 @@
   "studio/cloud-mode/main.js": "1bfafa6438dc21bf87ec10a5df945a8dd2333f593ed05c3297d300f2829073f1",
   "studio/cloud-mode/style.css": "b92820cb125f4a64abeaa030af95e0fb73e4cf989fe1eac5b90949e2edf32a95",
   "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
-  "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-  "studio/demo-runtime.js": "b3dea5c8abb1cac59dbbe6acae7fa8b407af356539b087ae92fc5dcfed8da989",
+  "studio/compute-node.js": "677910435f7a1d71def8470273e7dcbf555db8187f4c71f36086d572bd3f1bf4",
+  "studio/demo-runtime.js": "02bd59e3d3e4e51bc1b9f7dabbc1d04c9cfa76aca1b12e451b846500908719d3",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -128,7 +128,7 @@
   "studio/qwen-key-settings.js": "966fbd8370120d65be660824c32d1fb3b0fed6488fd1bf7296478505a419d686",
   "studio/references.css": "b00b824bef23b59b3062bda4541da166fcbe52d40b747d5ae5eddb8ea5ac6c0b",
   "studio/references.js": "249111997959e19b48122d662bb4a81d24c9ca551ea1ea38d97eb6309982d2bf",
-  "studio/remote-tasks.js": "43eef0a8b4aa97259d569a4ccbc3e53ac6411835516681b8ae42569a3a58d1d4",
+  "studio/remote-tasks.js": "d6251fb016637d20e7c1b539a7a1f3c5de2137676b5210c1d4b7dbd0aef62e29",
   "studio/resolution-selectors.js": "3e582d6de724c2b479ebf5d31530fdecde63e8d778145e1074ec6fc2c25006a8",
   "studio/service-endpoint.js": "6b78d92e32e52d5c5c4d7acaf511c0c4d6575959d19cabfee6f70b078c77dd23",
   "studio/shot-detection.js": "3ec72e51c7693e69d1e9363c1696b3f64079a1e6f23dc45fa5daa31b058acd28",
@@ -164,5 +164,7 @@
   "vendor/batch-documents/PDFJS-LICENSE.txt": "eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549",
   "vendor/batch-documents/README.md": "217e2bd2e879d89bdec2e38aabd46883ba8a713838240ac3ef56e4fa2d2c093a",
   "studio/cluster-settings.js": "eaf1402523493dd06361d995d5166d5d91ed0aa5c5f6d60de41f7ca7cecf9f42",
-  "studio/cluster-settings.css": "767d83db01f04ad256e02cb8b5ac26373871a30f435fe5a55d54dab65b104bdd"
+  "studio/cluster-settings.css": "767d83db01f04ad256e02cb8b5ac26373871a30f435fe5a55d54dab65b104bdd",
+  "studio/compute-pool.js": "a5774108516c7dae68104f522b1f1988797681a6e8e28764b57cd90555c4b935",
+  "studio/compute-pool.css": "f8791993c293e18b7dbda4c6b277c61a6cce6dc8e984216d0027dd875dc225c8"
 }

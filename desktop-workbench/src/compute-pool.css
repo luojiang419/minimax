@@ -1,0 +1,17 @@
+#minimax-plan dialog.compute-node-dialog{width:min(820px,calc(100vw - 32px));max-height:85vh;overflow:auto}
+#minimax-plan .compute-node-dialog form>header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+#minimax-plan .compute-node-dialog-address{width:100%;box-sizing:border-box;min-height:82px;resize:vertical;font:inherit}
+#minimax-plan .compute-node-dialog:not([open]),#minimax-plan [data-compute-editor]:not([open]){display:none!important}
+#minimax-plan .compute-pool-row{display:grid;grid-template-columns:minmax(100px,1fr) 56px 118px 105px;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--mm-border,#444)}
+#minimax-plan .compute-pool-identity{display:flex;flex-direction:column;gap:6px;min-width:0}
+#minimax-plan .compute-pool-identity small{color:var(--mm-muted);font-size:12px;overflow-wrap:anywhere}
+#minimax-plan .compute-pool-health,#minimax-plan .compute-pool-load{font-size:12px;color:var(--mm-muted)}
+#minimax-plan .compute-pool-health.online{color:var(--mm-green)}
+#minimax-plan .compute-pool-actions{display:flex;gap:6px}
+#minimax-plan .compute-pool-actions button{padding:7px 10px}
+#minimax-plan .compute-pool-empty{color:var(--mm-muted);padding:20px 0;text-align:center}
+#minimax-plan [data-compute-editor]{width:min(440px,calc(100vw - 32px));color:var(--mm-text);background:var(--mm-panel,#222);border:1px solid var(--mm-border,#444);border-radius:12px;padding:22px}
+#minimax-plan [data-compute-editor] label{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+#minimax-plan [data-compute-editor] input:not([type=checkbox]){width:100%;box-sizing:border-box;padding:10px;background:var(--mm-bg,#171717);color:var(--mm-text);border:1px solid var(--mm-border,#444);border-radius:6px}
+#minimax-plan [data-compute-editor] footer{display:flex;justify-content:flex-end;gap:10px}
+@media(max-width:650px){#minimax-plan .compute-pool-row{grid-template-columns:minmax(100px,1fr) 60px}#minimax-plan .compute-pool-load{grid-column:1}#minimax-plan .compute-pool-actions{grid-column:2;justify-content:flex-end}#minimax-plan .compute-node-dialog{padding:16px}}

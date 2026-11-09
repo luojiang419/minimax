@@ -11,6 +11,7 @@ mod platform_session;
 mod state_store;
 mod cloud_scope;
 mod remote_archive;
+mod compute_nodes;
 mod video_names;
 mod video_index;
 mod image_works;
@@ -279,6 +280,8 @@ struct PanelSettings {
     generation_engine: String,
     compute_node_enabled: Option<bool>,
     compute_node_address: String,
+    compute_nodes: Vec<compute_nodes::ComputeNode>,
+    compute_nodes_configured: bool,
     cloud_clone_reference_type: String,
     workbench_reference_model: String,
     close_behavior: String,
@@ -303,6 +306,8 @@ impl Default for PanelSettings {
             generation_engine: "local".to_string(),
             compute_node_enabled: None,
             compute_node_address: String::new(),
+            compute_nodes: Vec::new(),
+            compute_nodes_configured: false,
             cloud_clone_reference_type: "source".to_string(),
             workbench_reference_model: "fl2va".to_string(),
             close_behavior: CLOSE_TO_TRAY.to_string(),
@@ -440,7 +445,8 @@ fn local_work_items_rated(root: &Path, offset: usize, limit: usize, order: &str,
             "resolution":task.get("resolution"), "duration":task.get("duration"),
             "mode":task.get("mode"), "created_at":task.get("created_at"),
             "provider":task.get("provider"),"ownerId":task.get("ownerId"),"personalScope":task.get("personalScope"),"localReceipt":task.get("localReceipt"),"requestId":task.get("requestId"),
-            "cloud":task.get("cloud").and_then(Value::as_bool).unwrap_or(false), "engine":task.get("engine"), "sourceBase":task.get("sourceBase"), "remoteNode":task.get("remoteNode"), "archiveKey":task.get("archiveKey")
+            "cloud":task.get("cloud").and_then(Value::as_bool).unwrap_or(false), "engine":task.get("engine"), "sourceBase":task.get("sourceBase"), "remoteNode":task.get("remoteNode"), "archiveKey":task.get("archiveKey"),
+            "source_name":task.get("source_name"),"source_code":task.get("source_code"),"source_node":task.get("source_node"),"source_filename":task.get("source_filename")
         });
         metadata_by_filename.insert(filename.to_string(), metadata);
     }
@@ -1992,8 +1998,7 @@ fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), Str
     if filename.is_empty() || filename.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#')) || filename == "." || filename == ".." {
         return Err("节点作品文件名无效".into());
     }
-    let mut url = base.join("outputs").map_err(|_| "节点作品地址无效".to_string())?;
-    url.path_segments_mut().map_err(|_| "节点作品地址无效".to_string())?.push(filename);
+    let url = base.join(output).map_err(|_| "节点作品地址无效".to_string())?;
     Ok((url, filename.to_string()))
 }
 
@@ -2012,8 +2017,7 @@ fn download_node_work_blocking(base_url: String, output: String, suggested_filen
             };
             path
         };
-        let agent = ureq::AgentBuilder::new().redirects(0).timeout_read(Duration::from_secs(120)).build();
-        let response = agent.get(url.as_str()).call().map_err(|e| format!("下载节点作品失败：{e}"))?;
+        let response = remote_archive::media_response(url)?;
         let temporary = destination.with_extension(format!("{}.{}.download", destination.extension().and_then(|e| e.to_str()).unwrap_or("file"), now_ms()));
         let result = (|| -> Result<(), String> {
             let mut file = fs::File::create(&temporary).map_err(|e| format!("创建临时作品失败：{e}"))?;
@@ -2773,6 +2777,7 @@ fn main() {
             download_work,
             export_clone_comparison,
             download_node_work,
+            compute_nodes::set_compute_nodes,
             inspect_install_directory,
             pick_install_directory,
             detect_install_directories,

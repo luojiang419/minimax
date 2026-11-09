@@ -1,4 +1,5 @@
 import {mountCloneHeader} from './clone-toolbar.js';
+import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
 import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
@@ -26,6 +27,7 @@ import { assetManifest, normalizeUserReferences, validateReferences } from "./re
 import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
+import {ComputePool,bindComputePool} from './compute-pool.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
 import {abnormalTask} from './task-cleanup.js';
 import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-endpoint.js';
@@ -56,6 +58,12 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
+const computePool = new ComputePool({persist:async nodes=>{
+  const settings=await invoke('set_compute_nodes',{nodes});
+  return settings.compute_nodes;
+}});
+let computePoolUI;
+const clusterSettingsUI = bindClusterSettings(root,()=>API);
 const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
@@ -68,6 +76,7 @@ const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('clo
 const SETTINGS_GROUP_PANES = {
   generation: ['engine', 'performance', 'upscale', 'clone'],
   connection: ['service'],
+  cluster: ['cluster'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
   'workflows': ['workflows'],
@@ -92,6 +101,7 @@ function showSettingsGroup(group, target) {
   });
   qsa('[data-setting-pane]').forEach(pane => pane.classList.toggle('active', panes.includes(pane.dataset.settingPane)));
   if (group === 'files') loadStorageSettings();
+  if (group === 'cluster') { if(!window.MinimaxBrowser)openComputeNodeDialog();else clusterSettingsUI.load(); }
   if (group === 'generation') upscaleSettingsUI.load();
   if (group === 'qwen-api') qwenKeySettings.load();
   if (['workflows','model-composer','model-downloads'].includes(group)) workflowCenterUI.load(group);
@@ -519,6 +529,7 @@ async function connectCloneFrame() {
 }
 async function generationServiceAvailable() {
   try {
+    if (isNode()) API = await computePool.primary(API);
     await ensureLocalEndpoint(true);
     const service = window.MinimaxBrowser
       ? await invoke('service_status')
@@ -1419,9 +1430,10 @@ function submitSnapshotCloud(payload, snapshot, context = {}) {
   return invoke('cloud_h3_submit', {payload,context:{...context,ownerId:snapshot.ownerId,personalScope:snapshot.personalScope,requestId:context.requestId,prompt:payload.content?.find(item=>item.type==='text')?.text}});
 }
 async function executeSubmission(draft, context) {
+  if (draft.engine === 'local' && draft.remoteNode && !isNode()) throw new Error('运行模式已切换，请切回算力节点模式后重试');
   if (draft.engine === 'local') {
     if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
-    draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
+    draft.apiBase = draft.remoteNode && !draft.cloneRequest ? (draft.selectedNode || API) : submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
       {apiBase:API,endpointMode:isNode()?'node':'local'});
   }
   if (draft.cloneRequest) {
@@ -1464,17 +1476,22 @@ async function executeSubmission(draft, context) {
   } else {
     // 助手准备期间服务可能重启；上传前再次发现地址，不能重发已经上传的任务。
     if (!(await generationServiceAvailable())) throw new Error('生成服务尚未就绪，可稍后重试');
-    draft.apiBase = submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
+    draft.apiBase = draft.remoteNode && !draft.cloneRequest ? (draft.selectedNode || API) : submissionBase({...draft,endpointMode:draft.endpointMode || (draft.remoteNode?'node':'local')},
       {apiBase:API,endpointMode:isNode()?'node':'local'});
     const body = new FormData();
-    for (const [key, value] of Object.entries({mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
+    if (draft.remoteNode) {
+      if (!isNode()) throw new Error('运行模式已切换，请切回算力节点模式后重试');
+      draft.apiBase = await computePool.select(context.requestId);
+      draft.selectedNode = draft.apiBase;
+    }
+    for (const [key, value] of Object.entries({request_id:context.requestId,mode:draft.mode, reference_model:draft.mode === 'references' ? draft.referenceModel : 'fl2va',
       prompt:compiled.prompt, user_brief:draft.brief, prompt_plan:JSON.stringify(compiled.plan), assistant_prepared:compiled.optimized, resolution:draft.resolution,
       duration:draft.duration, steps:draft.steps, seed:draft.seed, workflow_id:draft.workflowId||''})) body.append(key, value);
     appendAssetFiles(body, draft.mode, draft.references, draft.frames);
     if(draft.remoteNode)await remoteArchive.watch(draft.apiBase);
     await context.submitting();
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
-    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId});}
+    if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId,source_name:job.source_name||computePool.label(draft.apiBase)});}
   }
   return job;
 }
@@ -1659,7 +1676,7 @@ async function loadTasks() {
     }
     if (!localItems) localItems = [];
     if (historyGeneration !== taskHistoryGeneration || source !== API || engine !== runtime.settings?.generation_engine) return;
-    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&saved.sourceBase===API))
+    runtime.visibleLocalTasks = localItems.filter(row=>!isNode() || !remoteArchive.rows(true).some(saved=>saved.id===row.id&&(saved.sourceBase===API||row.cluster&&saved.cluster)))
       .map(row=>isNode()?{...row,sourceBase:API,archiveKey:`${API}|video|${row.id}`} : row);
     data = {items:cachedTaskItems()};
   } finally {
@@ -1747,7 +1764,7 @@ function renderTaskItems(items) {
     elapsed.className="task-elapsed";elapsed.dataset.taskTimeId=key;elapsed.textContent=taskTimeLabel(job);
     meta.title = ["failed","error"].includes(job.status) ? "点击任务查看失败原因" : job.resolution_adjustment || "";
     meta.textContent = job.cloud ? `${taskStatusLabel(job)} · 优云智算 H3 · ${job.resolution} · ${job.ratio} · ${displayVideoDuration(job.duration)}秒${['failed','error'].includes(job.status) ? ' · 点击查看失败原因' : job.message ? ` · ${job.message}` : ''}` : `${taskStatusLabel(job)} · ${job.mode === "references" ? "多参考" : "首尾帧"} · ${job.resolution || "-"} · ${displayVideoDuration(job.duration)}秒 · ${job.steps || "-"} Steps${job.resolution_adjustment ? " · 显存保护已降档" : ""}`;
-    if(job.remoteNode)meta.textContent += ` · 远程节点 · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
+    if(job.remoteNode)meta.textContent += ` · ${job.source_name||computePool.label(job.sourceBase)} · ${job.localPath?'已自动保存本机':job.archiveError?'保存待重试':job.status==='done'?'正在自动保存':'任务已保存'}${job.archiveError?` · ${job.archiveError}`:''}`;
     copy.append(title, meta, elapsed);
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
@@ -2815,12 +2832,18 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       const info = document.createElement("div");
       info.className = "work-info";
       const title = document.createElement("strong");
-      title.textContent = work.filename || `作品 ${work.id.slice(0, 8)}`;
+      title.textContent = work.source_filename || work.filename || `作品 ${work.id.slice(0, 8)}`;
       title.title = title.textContent;
       const meta = document.createElement("small");
       const elapsed = formatElapsedSeconds(work.elapsed_seconds);
       meta.textContent = isImageWork(work) ? `${work.resolution || '规格未知'} · 图片` : `${work.resolution || "规格未知"} · ${work.duration || "--"} 秒 · 视频${elapsed ? ` · 生成耗时 ${elapsed}` : ""}`;
       info.append(title, meta);
+      if (clusterLabel(work)) {
+        const source = document.createElement('span');
+        source.className = 'work-source';
+        source.textContent = clusterLabel(work);
+        info.append(source);
+      }
       const actions = document.createElement("div");
       actions.className = "work-actions";
       const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
@@ -3025,6 +3048,9 @@ async function refreshOverview({force = false} = {}) {
   if (runtime.serviceCommandRunning) return;
   const generation = runtime.overviewGeneration;
   const node = isNode();
+  if (node) {
+    try { API = await computePool.primary(API); } catch { /* 后续状态读取报告离线，保留来源地址。 */ }
+  }
   const base = node ? API : LOCAL_API;
   const currentSource = () => generation === runtime.overviewGeneration && node === isNode() && (!node || API === base);
   return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
@@ -3154,6 +3180,7 @@ async function loadPerformanceSettings() {
   try {
     const previousSource = `${isNode()}:${API}`;
     let settings = await invoke("get_panel_settings");
+    if (!window.MinimaxBrowser) await computePool.restore(settings.compute_nodes, settings.compute_node_address, settings.compute_nodes_configured);
     if (!window.MinimaxCloudPortal) {
       try {
         const policy = await invoke('workflow_center', {request:{action:'hardware_policy',desktop:!window.MinimaxBrowser}});
@@ -3496,62 +3523,12 @@ function bindRemainingSettings() {
 
 const ASSISTANT_STORAGE_KEY = "minimax-assistant-provider";
 function openComputeNodeDialog() {
-  const dialog = qs('.compute-node-dialog');
-  if (dialog.open) return;
-  qs('.compute-node-dialog-address').value = savedNodeAddress();
-  qs('.compute-node-dialog-status').textContent = '输入节点地址，确认后检查连接。';
-  dialog.showModal();
-  qs('.compute-node-dialog-address').focus();
+  if (qs('.compute-node-dialog').open) return;
+  computePoolUI.open();
 }
 function bindComputeNodeSettings() {
-  const dialog = qs('.compute-node-dialog');
-  const address = qs('.compute-node-dialog-address');
-  const confirm = qs('.compute-node-dialog-confirm');
-  const cancel = qs('.compute-node-dialog-cancel');
-  cancel.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', event => { if (confirm.disabled) event.preventDefault(); });
-  qs('.compute-node-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    if (confirm.disabled) return;
-    confirm.disabled = cancel.disabled = address.disabled = true;
-    confirm.textContent = '检查中…';
-    qs('.compute-node-dialog-status').textContent = '正在检查节点连接…';
-    try {
-      const {base} = await probeNode(address.value);
-      await setRunMode('node', base);
-      input.value = base;
-      state.textContent = `使用中 · ${base}`;
-      dialog.close();
-    } catch (error) { qs('.compute-node-dialog-status').textContent = `连接失败：${error.message || error}`; }
-    finally { confirm.disabled = cancel.disabled = address.disabled = false; confirm.textContent = '确定'; }
-  });
-  const input = qs('.compute-node-address');
-  const state = qs('.compute-node-state');
-  const connect = qs('.compute-node-connect');
-  const test = qs('.compute-node-test');
-  input.value = savedNodeAddress();
-  state.textContent = input.value ? (nodeEnabled ? `使用中 · ${input.value}` : `已保存 · ${input.value}`) : '尚未配置';
-  input.addEventListener('input', () => {
-    try { state.textContent = `将连接 ${normalizeNodeAddress(input.value)}`; }
-    catch { state.textContent = '输入 IP、IP:端口或完整地址'; }
-  });
-  const verify = async (activate) => {
-    connect.disabled = test.disabled = true;
-    state.textContent = '正在连接节点…';
-    try {
-      const {base} = await probeNode(input.value);
-      state.textContent = `连接正常 · ${base}`;
-      if (activate) {
-        await setRunMode('node', base);
-        input.value = base;
-        state.textContent = `使用中 · ${base}`;
-      }
-    } catch (error) { state.textContent = `连接失败：${error.message || error}`; }
-    finally { connect.disabled = test.disabled = false; }
-  };
-  connect.addEventListener('click', () => verify(true));
-  test.addEventListener('click', () => verify(false));
-  input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); verify(true); } });
+  computePoolUI = bindComputePool(root,computePool,{activate:base=>setRunMode('node',base)});
+  qs('.compute-node-manage').addEventListener('click',openComputeNodeDialog);
 }
 function updateCloudPointBadges(label) {
   qsa('.cloud-points').forEach(badge => { badge.hidden = qs('.platform-run-switch').hidden || !isCloud(); if (label) { badge.textContent = label; badge.title = label; } });
@@ -4075,7 +4052,7 @@ if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
 const overviewPoller = createPoller(refreshOverview, () => runtime.page === "overview" ? 5000 : 15000);
 const tasksPoller = createPoller(async()=>{
   if(!taskStateReady)return;
-  if(isNode())await remoteArchive.watch(API).catch(notifyError);
+  if(isNode())await Promise.all(computePool.nodes.filter(n=>n.enabled).map(n=>remoteArchive.watch(n.address))).catch(notifyError);
   remoteArchive.sync().catch(()=>{});
   await loadTasks();
 }, () => runtime.activeJobIds.size ? 3000 : 15000, () => true);

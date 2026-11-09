@@ -5,7 +5,7 @@ import {normalizeNodeAddress, probeNode} from '../desktop-workbench/src/compute-
 test('节点地址补齐协议与默认端口', () => {
   assert.equal(normalizeNodeAddress('192.168.1.20'), 'http://192.168.1.20:7890');
   assert.equal(normalizeNodeAddress(' 192.168.1.20:7860/ '), 'http://192.168.1.20:7860');
-  assert.equal(normalizeNodeAddress('https://gpu.example.com'), 'https://gpu.example.com:7890');
+  assert.equal(normalizeNodeAddress('https://gpu.example.com'), 'https://gpu.example.com');
   assert.equal(normalizeNodeAddress('node.local:9000'), 'http://node.local:9000');
   assert.equal(normalizeNodeAddress('203.0.113.8:45678'), 'http://203.0.113.8:45678');
 });

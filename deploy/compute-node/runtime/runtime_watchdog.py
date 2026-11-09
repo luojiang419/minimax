@@ -5,6 +5,15 @@ from gpu_runtime import ROOT,ensure_runtime
 
 
 def get(path,port):
+    if path=='/api/jobs':
+        config_path=ROOT/'config/cluster.json'
+        if config_path.exists():
+            cluster=json.loads(config_path.read_text())
+            if cluster.get('enabled'):
+                request=urllib.request.Request(f'http://127.0.0.1:{port}/api/cluster/internal/health',
+                    headers={'X-Minimax-Cluster-Key':cluster['secret']})
+                health=json.load(urllib.request.urlopen(request,timeout=5))
+                return {'items':[{'id':identifier,'status':'running'} for identifier in health['active_ids']]}
     return json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}'+path,timeout=5))
 
 
@@ -39,6 +48,9 @@ def idle():
 
 
 def check():
+    sys.path.insert(0,str(ROOT))
+    from app.cluster_config import coordinator_only
+    if coordinator_only(ROOT):return
     env=dict(os.environ,**json.loads((ROOT/'deployment/node-env.json').read_text()))
     lockpath=ROOT/'outputs/runtime/clone-gpu.lock';lockpath.parent.mkdir(parents=True,exist_ok=True)
     with lockpath.open('a+b') as lock:

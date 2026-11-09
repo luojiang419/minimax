@@ -9,6 +9,30 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'desktop-multi-compute-load-balancing': {
+        'desktop-workbench/src/compute-pool.js': ('class ComputePool', 'async select(requestId)', 'this.assignments[requestId]', 'await this.refresh()', 'normalizedNodes'),
+        'desktop-workbench/src/demo-runtime.js': ('computePool.select(context.requestId)', 'draft.selectedNode', 'request_id:context.requestId'),
+        'web/studio/compute-pool.js': ('class ComputePool', 'async select(requestId)'),
+        'desktop-workbench/src-tauri/src/compute_nodes.rs': ('pub fn set_compute_nodes', 'pub fn normalize'),
+        'desktop-workbench/src-tauri/src/main.rs': ('mod compute_nodes;', 'compute_nodes_configured', 'compute_nodes::set_compute_nodes'),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('fn media_response(', '301|302|303|307|308'),
+        'desktop-workbench/src/remote-tasks.js': ('source_code:raw.source_code', 'if(raw.cluster)'),
+    },
+    'decentralized-cluster-directory': {
+        'app/cluster.py': ('def federated_records(', 'def execute(', '执行槽已满', 'ClusterCors'),
+        'app/cluster_management.py': ('class ClusterDirectory', 'def adopt_public_identity(', 'def merge(', 'def enroll('),
+        'app/cluster_config.py': ('def coordinator_only(',),
+        'desktop-workbench/src/cluster-settings.js': ('bindClusterSettings', 'clusterLabel', 'generated_count'),
+        'web/studio/cluster-settings.js': ('bindClusterSettings', 'clusterLabel'),
+    },
+    'canvas-status-and-tray-lifecycle': {
+        'desktop-workbench/src-tauri/src/canvas.rs': ('pub fn ',),
+        'desktop-workbench/src-tauri/src/service_control.rs': ('pub struct StopRequests',),
+        'desktop-workbench/src-tauri/src/main.rs': ('mod canvas;', 'STOP_REQUESTS', 'TRAY_STARTING', 'service_status_snapshot'),
+        'app/service_process.py': ('WaitForSingleObject',),
+        'app/comfy_client.py': ('"/prompt"',),
+        'comfy_extensions/minimax_external_models/__init__.py': ('OSError',),
+    },
     'image-cancel-and-delete': {
         'app/image_studio.py': ('def cancel(self, job_id):', 'def stop_prompt(', 'def delete_job(', 'self._executions', "@router.post('/api/image-studio/jobs/{job_id}/cancel')"),
         'app/process_lock.py': ('self.check()',),

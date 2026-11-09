@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('desktop-workbench/src/compute-pool.js', 'async select(requestId)', 'async removedSelect(requestId)'),
+    ('desktop-workbench/src-tauri/src/compute_nodes.rs', 'pub fn set_compute_nodes', 'pub fn removed_compute_nodes'),
+    ('app/cluster.py', 'def federated_records(', 'def removed_federated_records('),
+    ('desktop-workbench/src-tauri/src/main.rs', 'TRAY_STARTING', 'REMOVED_TRAY_FLAG'),
     ('web/image-studio/app.js', "$('steps').disabled=false", "$('steps').disabled=Boolean(w)"),
     ('app/image_studio.py', 'workflow and request.steps is None', 'workflow'),
     ('web/studio/workflow-center.js', '    lastKey=key;', '    steps.disabled=Boolean(w);lastKey=key;'),

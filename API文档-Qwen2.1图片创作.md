@@ -1,4 +1,39 @@
-# Qwen Image 2.1 图片 API
+# 图片 API：工作流模型与 Qwen 兼容入口
+
+自本轮改造起，OpenAI 图片接口可直接选择模型中心的全部图片工作流。`qwenimg`、`qwen21`、`krea2` 是家族别名，具体权重、LoRA、采样阶段由子工作流决定。视频模型继续走视频 API。
+
+## 第三方应用如何选择模型
+
+1. 配置已有的 Base URL 与 API Key，读取 `GET /v1/models?type=image`；旧端口及 `/qwen/v1/models` 同样提供目录。
+2. 用 `display_name` 显示下拉选项，用 `id` 原样提交。具体组合使用 `workflow:<工作流ID>`，例如 `workflow:krea-v5`、`workflow:qwen-default`。自建工作流使用其持久 ID，不使用显示名。
+3. `metadata.ready`、`supported` 和 `missing_resources` 表示资源与适配状态；未就绪模型应提示补齐，不作为可立即生成的模型。`min_request_references`、`max_request_references` 与 `reference_mode` 说明参考能力，Krea 是风格参考，不能承诺精确人物换装。
+4. `metadata.parameters` 为参数 JSON Schema，客户端据此提供控件；留空的参数沿用工作流默认值。新工作流保存后刷新目录即可发现，无需修改第三方客户端的模型白名单。
+
+请求示例（JSON 文生图，图片参考可通过 `image` 的 data URL 列表提交）：
+
+```json
+{
+  "model": "workflow:krea-v5",
+  "prompt": "蓝色陶瓷茶杯，米色桌面，自然光",
+  "size": "768x1024",
+  "steps": 8,
+  "seed": 42,
+  "cfg": 1,
+  "sampler_name": "euler",
+  "scheduler": "simple",
+  "n": 1,
+  "response_format": "b64_json",
+  "advanced": {"secondary": {"steps": 4}, "upscale": {"steps": 2, "denoise": 0.2}}
+}
+```
+
+`POST /v1/images/edits` 支持相同模型及参数，使用 `image` 或 `image[]` 上传文件；`advanced` 在 multipart 中是 JSON 字符串。也可单独传 `workflow_id`，它与带前缀的 `model` 同时出现时必须一致。OpenAI SDK 的 `extra_body` 可传扩展参数；原始 HTTP 请求顶层字段优先于嵌套 `extra_body`。
+
+步数为1～80，多阶段工作流至少4步；种子为0～2^63−1，批量逐张加一且组合不能溢出；CFG 为0～30，降噪为0～1，`size` 宽高为64～4096、比例不超过4:1。采样器、调度器、可用阶段与该阶段字段以目录 Schema 为准，不支持的参数会在入队前拒绝。透明背景及提示词优化沿用已有链路。
+
+显式具体工作流不会自动换成其他组合。家族别名优先使用就绪、参考图数量匹配的同族默认工作流，保留没有工作流中心配置的旧调用。任务及结果保存实际工作流、原始模型 ID、采样参数快照，调用参数不改写全局工作流设置。
+
+标准图片调用会同步等待任务完成；耗时较长时可使用同一请求体提交 `/qwen/api/jobs`，按任务 ID 查询。模型目录与参数 Schema 是扩展元数据：第三方应用须实现读取这些字段才能自动生成参数控件；仅支持标准模型列表的应用仍可选择具体 `id` 并通过扩展参数调用。
 
 图片 API 与工作台图片创作共用 ComfyUI、生成队列、任务库和图片归档。通过 API 提交后，无需在网页重新提交：排队及执行中的任务自动出现在图片创作的“最近创作”，成功生成的每张图片自动进入最近创作和作品管理；作品管理选择“全部”或“图片”查看。
 

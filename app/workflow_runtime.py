@@ -22,7 +22,13 @@ def profile(root=ROOT):
     path = Path(root) / 'config/workflow-extensions.json'
     if path.is_file():
         try:
-            return validate_profile(json.loads(path.read_text(encoding='utf-8')))
+            data = validate_profile(json.loads(path.read_text(encoding='utf-8')))
+            # 核心升级后旧登记路径不能继续覆盖新版 Python 依赖。
+            from .h3_dependencies import backend_python_path, load_manifest
+            compatibility = backend_python_path(root, load_manifest(root)) if (root/'scripts/h3-dependencies.json').is_file() else None
+            if compatibility:
+                data['compatibility'] = str(compatibility)
+            return data
         except (ValueError, OSError):
             pass
     from .workflow_dependencies import destination, load_manifest, valid_tree

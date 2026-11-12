@@ -174,7 +174,7 @@ export function bindWorkflowCenter(root,invoke){
   return {load:key=>run(()=>load(key)),get state(){return state;}};
 }
 
-export function bindVideoWorkflowSelector(root,getBase){
+export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{}}={}){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='',policy={};
   const mode=()=>root.dataset.videoMode||root.querySelector('[data-work-mode].active')?.dataset.workMode||'references';
@@ -203,6 +203,7 @@ export function bindVideoWorkflowSelector(root,getBase){
     apply();root.dispatchEvent(new Event('video-workflow-selected'));
   }
   async function refresh(){try{
+    await prepare();
     const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;
     const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');
     if(data.hardware_acceleration)policy=data.hardware_acceleration;

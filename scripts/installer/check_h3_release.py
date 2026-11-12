@@ -191,10 +191,27 @@ def validate_image_reference_routing(root: Path) -> None:
         if not _has_call(path, function, call):
             raise ValueError(f'图片参考图回归：{path.name} 遗漏 {call}，禁止发布旧实现')
     studio = ast.parse((root / 'app/image_studio.py').read_text(encoding='utf-8-sig'))
-    if not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-               and node.func.attr == 'resolve' and any(keyword.arg == 'mode' for keyword in node.keywords)
-               for fn in ast.walk(studio) if isinstance(fn, ast.FunctionDef) and fn.name == 'create'
-               for node in ast.walk(fn)):
+    create_calls = [node for fn in ast.walk(studio) if isinstance(fn, ast.FunctionDef) and fn.name == 'create'
+                    for node in ast.walk(fn) if isinstance(node, ast.Call)]
+    direct = any(isinstance(node.func, ast.Attribute) and node.func.attr == 'resolve'
+                 and any(keyword.arg == 'mode' for keyword in node.keywords) for node in create_calls)
+    delegated = any(isinstance(node.func, ast.Name) and node.func.id == 'resolve_workflow'
+                    and len(node.args) == 3 and ast.unparse(node.args[2]) == 'len(references)'
+                    for node in create_calls)
+    helper = root / 'app/image_model_api.py'
+    if delegated and helper.is_file():
+        helper_tree = ast.parse(helper.read_text(encoding='utf-8-sig'))
+        resolver = next((node for node in helper_tree.body if isinstance(node, ast.FunctionDef)
+                         and node.name == 'resolve_workflow'), None)
+        delegated = bool(resolver and any(isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == 'mode' for target in node.targets)
+            and ast.unparse(node.value) == "'references' if reference_count else 'text'" for node in ast.walk(resolver))
+            and any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'resolve'
+                    and any(keyword.arg == 'mode' and isinstance(keyword.value, ast.Name) and keyword.value.id == 'mode'
+                            for keyword in node.keywords) for node in ast.walk(resolver)))
+    else:
+        delegated = False
+    if not (direct or delegated):
         raise ValueError('图片参考图回归：提交前必须按参考图模式解析工作流组件')
 
 

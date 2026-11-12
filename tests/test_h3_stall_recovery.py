@@ -15,6 +15,11 @@ from app.jobs import Job, JobManager
 
 
 class H3StallRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        settings = patch('app.external_models.load_settings', return_value={'h3': {}})
+        settings.start()
+        self.addCleanup(settings.stop)
+
     def test_backend_logs_use_utf8_and_do_not_inherit_http_proxy(self):
         with patch.dict("os.environ", {"HTTP_PROXY": "http://proxy.invalid"}):
             env = _clean_network_env()
@@ -187,6 +192,7 @@ class H3StallRecoveryTests(unittest.TestCase):
         process.cmdline.return_value = ["python.exe", "G:/other/main.py"]
         connection = SimpleNamespace(pid=999, status="LISTEN", laddr=SimpleNamespace(port=8188))
         with patch("app.comfy_client.psutil.net_connections", return_value=[connection]), \
+                patch("app.comfy_client.COMFY_PORT", 8188), \
                 patch("app.comfy_client.psutil.Process", return_value=process):
             with self.assertRaisesRegex(ComfyError, "其他程序"):
                 ComfyClient()._stop_exclusive_local_backend()

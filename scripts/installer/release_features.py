@@ -56,7 +56,8 @@ FEATURES = {
     'workflow-stage-controls': {
         'app/workflow_center.py': ('workflow_overrides', "action == 'update'"),
         'app/workflow_recipes.py': ('def normalize_advanced(',),
-        'app/image_studio.py': ('normalize_advanced(',),
+        'app/image_studio.py': ('sampling_settings(',),
+        'app/image_model_api.py': ('normalize_advanced(',),
         'app/jobs.py': ('normalize_advanced(',),
         'desktop-workbench/src/workflow-center.js': ('保存修改', '分块放大'),
     },

@@ -30,6 +30,8 @@ def install(studio):
 
     def api(route):
         path = urlparse(route.request.url).path
+        if path == '/api/node-info':
+            return route.fulfill(json={'api': 'minimax-compute-node', 'version': 1})
         if path == '/api/works/page':
             params = parse_qs(urlparse(route.request.url).query)
             requests.append(params)
@@ -51,7 +53,7 @@ def install(studio):
             const original=window.__TAURI__.core.invoke;
             window.__TAURI__.core.invoke=async(command,args={})=>{
                 window.__mediaCommands.push({command,args});
-                if(command==='service_status')return {running:!window.__mediaOffline,web_url:location.origin};
+                if(['service_status','service_endpoint'].includes(command))return {running:!window.__mediaOffline,web_url:location.origin};
                 if(command==='list_local_works')return window.__offlineWorks;
                 if(command==='download_work'||command==='open_work_video_path')return {saved:!!window.__mediaSaveSuccess,path:'C:/fixture/saved.png'};
                 if(command==='delete_local_image_work')return;

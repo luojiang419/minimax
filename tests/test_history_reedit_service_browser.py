@@ -76,7 +76,7 @@ def test_history_reedit_service(scenario):
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.wait_for_function("document.querySelector('.settings-service-address').textContent.includes('47231')")
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.reference-editor').fill('不能丢失的当前创作')
+            page.locator('#creation-prompt-editor').fill('不能丢失的当前创作')
             page.locator('.asset-file-input').set_input_files(
                 {'name': 'existing.png', 'mimeType': 'image/png', 'buffer': IMAGE})
             page.wait_for_function("document.querySelector('.asset-summary').textContent.includes('图片 1/9')")

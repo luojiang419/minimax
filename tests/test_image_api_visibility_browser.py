@@ -31,6 +31,7 @@ OUT = ROOT / 'outputs/qwen-api-validation'
 @pytest.mark.parametrize('endpoint', ['generations', 'edits'])
 def test_external_api_job_appears_while_running_then_in_both_galleries(tmp_path, monkeypatch, endpoint):
     monkeypatch.setattr(image_module, 'OUTPUT_DIR', tmp_path)
+    monkeypatch.setattr(image_module, 'ROOT_DIR', tmp_path)
     monkeypatch.setattr(library_module, 'WEB_OUTPUT_DIR', tmp_path / 'videos')
     monkeypatch.setattr(library_module, 'WORK_LIBRARY_FILE', tmp_path / 'works.json')
     info = {node['class_type']: {} for node in comfy_prompt('probe', 512, 512, 1, 1, []).values()}

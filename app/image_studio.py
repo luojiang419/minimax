@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from .comfy_client import ComfyError
@@ -83,6 +83,16 @@ def image_graph(family, *args, settings=None, **kwargs):
 
 
 class ImageRequest(BaseModel):
+    @model_validator(mode='before')
+    @classmethod
+    def unpack_extra_body(cls, value):
+        if isinstance(value, dict) and isinstance(value.get('extra_body'), dict):
+            value = dict(value)
+            for key in ('workflow_id', 'steps', 'seed', 'cfg', 'sampler_name', 'scheduler', 'denoise', 'advanced', 'n'):
+                if key not in value and key in value['extra_body']:
+                    value[key] = value['extra_body'][key]
+        return value
+
     workflow_id: str | None = None
     prompt: str = Field(min_length=1, max_length=12000)
     model: str = MODEL
@@ -97,6 +107,11 @@ class ImageRequest(BaseModel):
     optimize_prompt: bool = False
     mask: str | None = None
     extra_body: dict = Field(default_factory=dict)
+    cfg: float | None = Field(default=None, ge=0, le=30, allow_inf_nan=False)
+    sampler_name: str | None = None
+    scheduler: str | None = None
+    denoise: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    advanced: dict = Field(default_factory=dict)
 
 
 class ImageStudio:
@@ -375,6 +390,7 @@ class ImageStudio:
 
     def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
         from .workflow_center import Center
+        from .image_model_api import resolve_workflow, sampling_settings
         values = request.image or request.extra_body.get("image") or []
         values = [values] if isinstance(values, str) else values
         if (
@@ -385,14 +401,13 @@ class ImageStudio:
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
         references = [decode_reference(value) for value in values]
         try:
-            selected_workflow = request.workflow_id or request.extra_body.get('workflow_id')
-            # 既有 API 调用显式传 model 时继续遵守它；工作台显式发送 workflow_id。
-            if 'model' in request.model_fields_set and 'workflow_id' not in request.model_fields_set and 'workflow_id' not in request.extra_body:
-                selected_workflow = '__legacy__'
-            workflow = Center(ROOT_DIR).resolve(selected_workflow, '图片', mode='references' if references else 'text')
+            workflow = resolve_workflow(request, ROOT_DIR, len(references))
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error)) from error
-        family = workflow['family'] if workflow else model_family(request.model)
+        try:
+            family = workflow['family'] if workflow else model_family(request.model)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         try:
             Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS'}[family])
         except ValueError as error:
@@ -415,15 +430,13 @@ class ImageStudio:
         if family == 'zimage':
             optimize = False  # 不套用 Qwen 图片编辑或 Krea 风格提示词规则。
         steps = workflow['steps'] if workflow and request.steps is None else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
+        try:
+            if external_settings.get('recipe') and steps < 4:
+                raise ValueError('多阶段工作流的采样步数须不少于 4')
+            external_settings = sampling_settings(request, workflow, external_settings, steps)
+        except (ValueError, TypeError) as error:
+            raise HTTPException(422, str(error)) from error
         if workflow:
-            from .workflow_recipes import normalize_advanced
-            try:
-                if external_settings.get('recipe') and steps < 4:
-                    raise ValueError('多阶段工作流的采样步数须不少于 4')
-                external_settings['advanced'] = normalize_advanced(external_settings.get('advanced', {}),
-                    family=workflow['family'], recipe=external_settings.get('recipe'), steps=steps)
-            except ValueError as error:
-                raise HTTPException(422, str(error)) from error
             workflow['steps'] = external_settings['workflow_steps'] = steps
         if request.seed is not None and request.seed + request.n > 2**63:
             raise HTTPException(422, "seed 与批量数量组合超出 64 位种子范围")
@@ -471,6 +484,7 @@ class ImageStudio:
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
             "model": family if family in {'krea2', 'zimage', 'moss'} else 'qwen-image-2.1',
+            "requested_model": request.model,
             "workflow": {k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
             "workflow_settings": copy.deepcopy(external_settings) if workflow else None,
             "loras": [{'name': Path(item['path']).name, 'strength': item['strength']} for item in external_settings.get('loras', [])],
@@ -480,6 +494,7 @@ class ImageStudio:
             "prompt_optimizer": {'source':'assistant','status':'pending'} if optimize else {'source':'original','status':'not_requested'},
             "size": f"{width}x{height}",
             "steps": steps,
+            "sampling": copy.deepcopy(external_settings.get('advanced', {})),
             "seed": request.seed,
             "total": request.n,
             "completed": 0,
@@ -637,6 +652,8 @@ class ImageStudio:
                         "job_id": job["id"],
                         "model": job.get('model', 'qwen-image-2.1'),
                         "workflow": job.get('workflow'),
+                        "requested_model": job.get('requested_model'),
+                        "sampling": job.get('sampling', {}),
                         "loras": job.get('loras', []),
                         "prompt": job["prompt"],
                         "raw_prompt": job.get('raw_prompt',job['prompt']),
@@ -1035,6 +1052,17 @@ def install_routes(app, jobs):
                          'metadata': {'input_modalities': ['text', 'image'], 'output_modalities': ['image'],
                                       'max_request_references': 3, 'external_weights_required': True,
                                       'reference_mode': 'style', 'protocol': 'openai_images'}})
+        from .image_model_api import workflow_models
+        discovered = workflow_models(ROOT_DIR)
+        for item in items:
+            if item['type'] != 'image':
+                continue
+            family = 'Krea2' if item['id'] == 'krea2' else 'Qwen2.1'
+            matches = [w for w in discovered if w['metadata']['family'] == family]
+            matches.sort(key=lambda w: (not w['metadata']['ready'], not w['metadata']['default']))
+            if matches:
+                item['metadata'].update(matches[0]['metadata'], alias=True)
+        items.extend(discovered)
         return {
             "object": "list",
             "data": [item for item in items if model_type is None or item['type'] == model_type],
@@ -1074,7 +1102,9 @@ def install_routes(app, jobs):
             )
             if item.get('optimized_prompt'):result['revised_prompt']=item['optimized_prompt']
             data.append(result)
-        return {"created": int(job["finished_at"]), "data": data, "job_id": job["id"]}
+        return {"created": int(job["finished_at"]), "data": data, "job_id": job["id"],
+                "model": job.get('requested_model'), "workflow": job.get('workflow'),
+                "sampling": job.get('sampling', {}), "steps": job['steps']}
 
     @router.post("/v1/images/generations")
     async def generate(payload: ImageRequest, request: Request):
@@ -1096,6 +1126,12 @@ def install_routes(app, jobs):
         transparent: bool = Form(False),
         optimize_prompt: bool = Form(False),
         mask: Annotated[UploadFile | None, File()] = None,
+        workflow_id: str | None = Form(None),
+        cfg: float | None = Form(None, ge=0, le=30),
+        sampler_name: str | None = Form(None),
+        scheduler: str | None = Form(None),
+        denoise: float | None = Form(None, ge=0, le=1),
+        advanced: str = Form('{}'),
     ):
         uploads = (image or []) + (image_array or [])
         if not uploads:
@@ -1108,6 +1144,12 @@ def install_routes(app, jobs):
             references.append(
                 "data:image/png;base64," + base64.b64encode(png_bytes(raw)).decode()
             )
+        try:
+            advanced_values = json.loads(advanced)
+            if not isinstance(advanced_values, dict):
+                raise ValueError('advanced 必须为 JSON 对象')
+        except (ValueError, TypeError) as error:
+            raise HTTPException(422, 'advanced 必须为 JSON 对象') from error
         payload = ImageRequest(
             prompt=prompt,
             model=model,
@@ -1120,6 +1162,12 @@ def install_routes(app, jobs):
             seed=seed,
             transparent=transparent,
             optimize_prompt=optimize_prompt,
+            workflow_id=workflow_id,
+            cfg=cfg,
+            sampler_name=sampler_name,
+            scheduler=scheduler,
+            denoise=denoise,
+            advanced=advanced_values,
             mask="data:image/png;base64," + base64.b64encode(png_bytes(await mask.read(24 * 1024 * 1024 + 1))).decode() if mask else None,
         )
         return await openai_result(payload, request)

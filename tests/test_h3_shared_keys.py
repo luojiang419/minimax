@@ -18,6 +18,7 @@ def video_api(studio, monkeypatch, tmp_path):
                    cancel=Mock(return_value=job), queue_details=Mock(return_value={}))
     monkeypatch.setattr(server, 'jobs', manager)
     monkeypatch.setattr(server, '_archive_api_reference_payload', lambda payload: payload)
+    monkeypatch.setattr(server, 'prepare_submission_prompt', lambda payload, **kwargs: payload)
     monkeypatch.setattr(server, 'WEB_OUTPUT_DIR', tmp_path)
     (tmp_path / 'result.mp4').write_bytes(b'fixture-video')
     for path, endpoint, methods in (
@@ -106,7 +107,8 @@ def test_model_discovery_types_filters_and_authentication(auth_studio, monkeypat
         result = response.json()
         assert result['object'] == 'list'
         # 旧调用方读取第一个模型时继续得到图片模型；原有字段保持可用。
-        image, video = result['data']
+        image = result['data'][0]
+        video = next(item for item in result['data'] if item['id'] == 'minimax-h3')
         assert image['id'] == MODEL and image['type'] == 'image'
         assert image['metadata']['reference_canvas'] is True
         assert image['metadata']['output_modalities'] == ['image']
@@ -115,10 +117,10 @@ def test_model_discovery_types_filters_and_authentication(auth_studio, monkeypat
         assert video['metadata']['protocol'] == 'minimax_h3'
         assert video['metadata']['generation_endpoint'] == '/api/generate'
         assert video['metadata']['service'] == 'main'
-        for kind, expected in (('image', image), ('video', video)):
+        for kind in ('image', 'video'):
             filtered = client.get(path, params={'type': kind}, headers=headers)
             assert filtered.status_code == 200
-            assert filtered.json() == {'object': 'list', 'data': [expected]}
+            assert filtered.json() == {'object': 'list', 'data': [item for item in result['data'] if item['type'] == kind]}
         assert client.get(path, params={'type': 'other'}, headers=headers).status_code == 422
         auth_studio.keys.disable(key['id'])
         assert client.get(path, params={'type': 'video'}, headers=headers).status_code == 401

@@ -74,7 +74,11 @@ const computePool = new ComputePool({persist:async nodes=>{
 }});
 let computePoolUI;
 const clusterSettingsUI = bindClusterSettings(root,()=>API);
-const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
+const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{prepare:async()=>{
+  // 首次读取也必须先发现实际端口，不能抢在服务地址初始化之前访问默认端口。
+  await Promise.resolve();
+  await ensureLocalEndpoint();
+}});
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);

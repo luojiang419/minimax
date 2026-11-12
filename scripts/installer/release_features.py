@@ -9,6 +9,11 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'external-image-workflow-api': {
+        'app/image_model_api.py': ('def workflow_models(', 'def resolve_workflow(', 'def sampling_settings(', 'normalize_advanced('),
+        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(references))', 'workflow_models(ROOT_DIR)', 'sampling_settings(', 'generation_endpoint'),
+        'app/browser_settings.py': ("command == 'set_default_steps'", 'type(value) is int and value >= 4'),
+    },
     'desktop-multi-compute-load-balancing': {
         'desktop-workbench/src/compute-pool.js': ('class ComputePool', 'async select(requestId)', 'this.assignments[requestId]', 'await this.refresh()', 'normalizedNodes'),
         'desktop-workbench/src/demo-runtime.js': ('computePool.select(context.requestId)', 'draft.selectedNode', 'request_id:context.requestId'),

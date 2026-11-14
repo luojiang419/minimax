@@ -78,6 +78,9 @@
 #minimax-plan .app > .dock button:focus-visible { outline: 2px solid var(--mm-green); outline-offset: -4px; }
 #minimax-plan .app > .dock .dock-divider { flex: none; align-self: center; height: 18px; margin: 0 8px; }
 #minimax-plan .app > .dock .mini-status { flex: 0 0 32px; padding: 0; color: var(--mm-green); }
+/* 普通、进阶和等待状态共享完整画布，媒体自行等比适配。 */
+#minimax-plan .workbench .preview,#minimax-plan .workbench.intervals-active .preview{width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;aspect-ratio:auto;box-sizing:border-box}
+#minimax-plan .workbench .preview-media{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
 /* 云端使用同一底栏；iframe 到标签栏上沿结束。 */
 #minimax-plan .platform-shell,
 #minimax-plan .app.show-mode-titlebar ~ .platform-shell:not([hidden]) {

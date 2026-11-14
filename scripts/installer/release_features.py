@@ -9,6 +9,14 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'minimax-image-on-demand': {
+        'app/minimax_image_dependencies.py': ('complete_backend_files', 'cache_base', 'download_verified'),
+        'app/minimax_image_runtime.py': ('class Preparation', 'prepare_models', 'threading.Thread'),
+        'app/image_studio.py': ('/api/image-studio/minimax-image/prepare', 'self.minimax_preparation'),
+        'desktop-workbench/src/image-studio/app.js': ('prepareSelectedModel', 'modelPreparation', 'modelPreparing'),
+        'scripts/minimax-image-models.json': ('qwen3vl_32b_minimax_h3_int8_convrot.safetensors', 'minimax_h3_image_pruned_w4a8.safetensors'),
+        'scripts/minimax-image-dependencies.json': ('complete_backend_files', 'complete_node_files'),
+    },
     'external-image-workflow-api': {
         'app/image_model_api.py': ('def workflow_models(', 'def resolve_workflow(', 'def sampling_settings(', 'normalize_advanced('),
         'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(references))', 'workflow_models(ROOT_DIR)', 'sampling_settings(', 'generation_endpoint'),

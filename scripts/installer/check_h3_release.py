@@ -221,6 +221,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             raise ValueError('缺少跨版本自动补齐文件：' + name)
     from scripts.installer.release_features import validate_features, payload_snapshot
     features = validate_features(root)
+    from app.minimax_image_dependencies import load as load_minimax_image
+    load_minimax_image(root)
     validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
@@ -350,7 +352,7 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 
 
 def public_manifest_url(manifest: dict) -> str:
-    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow'} else manifest['nodes']
+    asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else manifest['nodes']
     return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
 
 
@@ -365,7 +367,7 @@ def background_manifests(root: Path) -> tuple[dict, dict]:
 
 
 def archive_items(manifest: dict):
-    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow'} else ('nodes', 'backend')
+    keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else ('nodes', 'backend')
     return [(key, manifest[key]) for key in keys]
 
 
@@ -431,7 +433,7 @@ def verify_remote(manifest: dict) -> dict:
     for key, spec in archive_items(manifest):
         print(f"正在公开下载并校验 {key} 依赖包", flush=True)
         verify_remote_asset(spec)
-    if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow'}:
+    if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'}:
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
             "nodes_verified": True, "backend_verified": True}
@@ -440,7 +442,10 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if manifest.get('feature') == 'workflow':
+    if manifest.get('feature') == 'minimax-image':
+        from app.minimax_image_dependencies import load
+        load(root)
+    elif manifest.get('feature') == 'workflow':
         from app.workflow_dependencies import validate_manifest as validate_workflow
         validate_workflow(manifest)
     elif manifest.get('feature') == 'launcher':
@@ -511,13 +516,13 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow"], help="单独发布/核验完整兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow", "minimax-image"], help="单独发布/核验完整兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
     if args.installer and not args.receipt:
         result["installer"] = {"name": args.installer.name, "size": args.installer.stat().st_size, "sha256": sha256(args.installer)}
-    selected_manifest = (root / ('scripts/workflow-dependencies.json' if args.feature == 'workflow' else 'scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
+    selected_manifest = (root / ('scripts/minimax-image-dependencies.json' if args.feature == 'minimax-image' else 'scripts/workflow-dependencies.json' if args.feature == 'workflow' else 'scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
                                 else 'scripts/qwen21-dependencies.json')) if args.feature else manifest_path(root)
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
     if args.publish_dependencies:

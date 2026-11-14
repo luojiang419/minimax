@@ -187,6 +187,29 @@ def make_archive(output: Path, name: str, files: dict[str, Path], version: str =
     return result
 
 
+def build_minimax_image(output, manifest, version, repo):
+    import zipfile
+    output.mkdir(parents=True,exist_ok=True)
+    payload=ROOT/'comfy_extensions/minimax_image_compat'
+    source=json.loads((payload/'manifest.json').read_text(encoding='utf-8'))
+    files={item['path']:item['sha256'] for item in source['files']}
+    files['LICENSE']=hashlib.sha256((payload/'LICENSE').read_bytes()).hexdigest()
+    target=output/'image-core.zip'
+    with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:
+        for name,sha in files.items():
+            raw=(payload/name).read_bytes()
+            if hashlib.sha256(raw).hexdigest()!=sha:raise ValueError('图片依赖源校验失败')
+            z.writestr(name,raw)
+    base_path=ROOT/'scripts/h3-dependencies.json';base=json.loads(base_path.read_text(encoding='utf-8'))
+    complete=dict(base['backend']['files']);complete.update({'comfy/'+k:v for k,v in files.items() if k.endswith('.py')})
+    data={'schema':1,'feature':'minimax-image','version':version,'base_dependency_version':base['version'],
+          'base_manifest_sha256':hashlib.sha256(base_path.read_bytes()).hexdigest(),'python':'3.12','platform':'win_amd64',
+          'complete_backend_files':complete,'complete_node_files':base['nodes']['files'],
+          'archive':{'size':target.stat().st_size,'sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'files':files,
+                     'urls':[f'https://modelscope.cn/models/{repo}/resolve/master/h3-deps/{version}/image-core.zip']}}
+    manifest.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+
+
 def main(output: Path, manifest: Path, version: str = VERSION, repo: str = "jiangjiang419/minimaxh3",
          comfy: Path | None = None, package_site: Path | None = None,
          additional_sites: list[Path] | None = None, vsa: bool = True, profile: Path | None = None) -> None:
@@ -294,13 +317,16 @@ if __name__ == "__main__":
     parser.add_argument('--moss', action='store_true', help='构建 MOSS 独立后端完整快照，不替换 H3 或 PyTorch')
     parser.add_argument('--node-source', type=Path, action='append', help='已验证的完整第三方节点目录')
     parser.add_argument('--base-dependency-version', help='扩展包绑定的完整核心版本，默认读取当前H3清单')
+    parser.add_argument('--minimax-image', action='store_true', help='MiniMax图片完整累计兼容快照，复用基础Python依赖')
     args = parser.parse_args()
     base_version = args.base_dependency_version
     if args.workflow_source or args.moss:
         base_version = base_version or json.loads((ROOT/'scripts/h3-dependencies.json').read_text(encoding='utf-8'))['version']
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', base_version):
             parser.error('核心依赖版本无效')
-    if args.workflow_source:
+    if args.minimax_image:
+        build_minimax_image(args.output.resolve(),args.manifest or ROOT/'scripts/minimax-image-dependencies.json',args.version or '20261114-minimax-image-1',args.repo)
+    elif args.workflow_source:
         build_workflow(args.output.resolve(), (args.manifest or ROOT / 'scripts/workflow-dependencies.json').resolve(),
                        args.version or '20261031-workflow-2', args.repo, args.workflow_source.resolve(), base_version)
     elif args.moss:

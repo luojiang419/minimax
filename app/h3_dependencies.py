@@ -66,14 +66,13 @@ def _paths(spec: dict, prefix: str = ""):
 
 def _valid_tree(target: Path, spec: dict, prefix: str = "") -> bool:
     files = list(_paths(spec, prefix))
-    # 应用自带的定向图片兼容层同样逐文件验哈希；解包暂存仍严格按发布清单验收。
     replacements = {}
-    payload = Path(__file__).resolve().parents[1] / 'comfy_extensions/minimax_image_compat'
-    if target.resolve() == (Path(__file__).resolve().parents[1] / 'vendor/ComfyUI').resolve() and (payload / 'manifest.json').is_file():
-        for item in json.loads((payload / 'manifest.json').read_text(encoding='utf-8'))['files']:
-            if _matches(payload / item['path'], item['sha256']):
-                replacements[item['path']] = item['sha256']
+    root = Path(__file__).resolve().parents[1]
+    if target.resolve() == (root / 'vendor/ComfyUI').resolve() and (root / 'scripts/minimax-image-dependencies.json').is_file():
+        from .minimax_image_dependencies import load
+        replacements = load(root)['archive']['files']
     return bool(files) and all(_matches(target / name, digest) or (name in replacements and _matches(target / name, replacements[name])) for name, digest in files)
+
 
 
 def _copy_verified(source: Path, target: Path, entries) -> None:

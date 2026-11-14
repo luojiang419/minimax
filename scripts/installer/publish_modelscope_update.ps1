@@ -44,6 +44,11 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature moss -VerificationPath (Join-Path $OutputPath 'moss-dependencies-verification.json')
 if ($LASTEXITCODE -ne 0) { throw 'MOSS 完整依赖未公开验证，禁止发布工作台更新' }
 
+& (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature minimax-image -VerificationPath (Join-Path $OutputPath 'minimax-image-dependencies-verification.json')
+if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image依赖未公开验证' }
+& $Python (Join-Path $Root 'scripts/verify_minimax_image_models.py')
+if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image模型未公开验证' }
+
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn
 if ($LASTEXITCODE -ne 0) { throw "ModelScope installer upload failed" }

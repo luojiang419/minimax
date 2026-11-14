@@ -90,6 +90,14 @@ def resolve_workflow(request, root, reference_count):
     """显式 ID 精确匹配；家族别名优先同族默认，再选择就绪组合。"""
     center = Center(root)
     model = str(request.model or '')
+    explicit_minimax = request.workflow_id or request.extra_body.get('workflow_id') or model
+    if explicit_minimax.removeprefix(PREFIX) == 'minimax-image-default' or (ALIASES.get(model.lower()) == 'MiniMaxImage' and not request.workflow_id and not request.extra_body.get('workflow_id')):
+        center.check_family('MiniMaxImage')
+        preset = next((w for w in center.workflows() if w['id'] == 'minimax-image-default'), None)
+        if preset and not preset.get('ready'):
+            if reference_count > 16:raise ValueError('MiniMax Image支持最多16张参考图')
+            return {'id':preset['id'],'name':preset['name'],'family':'minimax-image','settings':{},'steps':6,'cfg':1}
+
     explicit = request.workflow_id or request.extra_body.get('workflow_id')
     mode = 'references' if reference_count else 'text'
     if explicit:

@@ -122,6 +122,8 @@ class ImageRequest(BaseModel):
 class ImageStudio:
     def __init__(self, comfy, directory: Path | None = None):
         self.comfy = comfy
+        from .minimax_image_runtime import Preparation
+        self.minimax_preparation = Preparation(ROOT_DIR)
         self.directory = directory or Path(
             os.environ.get("MINIMAX_IMAGE_STUDIO_DIR", OUTPUT_DIR / "image-studio")
         )
@@ -601,6 +603,7 @@ class ImageStudio:
                 if family == 'minimax-image':
                     from .config import COMFY_DIR
                     from .minimax_image_runtime import install
+                    self.comfy._prepare_dependencies()
                     if install(ROOT_DIR, COMFY_DIR):
                         self.comfy._stop_exclusive_local_backend(source='minimax_image_compat')
                 self.comfy.ensure_running()
@@ -966,6 +969,16 @@ def install_routes(app, jobs):
     def workflows(principal: QwenPrincipal = Depends(browser_session.principal)):
         from .workflow_center import Center
         return Center(ROOT_DIR).choices()
+
+    @router.post('/api/image-studio/minimax-image/prepare')
+    def prepare_minimax(principal: QwenPrincipal = Depends(browser_session.principal)):
+        from .workflow_center import Center
+        Center(ROOT_DIR).check_family('MiniMaxImage')
+        return studio.minimax_preparation.start()
+
+    @router.get('/api/image-studio/minimax-image/prepare')
+    def minimax_preparation(principal: QwenPrincipal = Depends(browser_session.principal)):
+        return studio.minimax_preparation.status()
 
     @router.get("/api/image-studio/status")
     def status(model: str = MODEL, workflow_id: str = '', principal: QwenPrincipal = Depends(browser_session.principal)):

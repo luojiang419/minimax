@@ -13,6 +13,7 @@ const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
+let modelPreparing=false,modelPrepareToken=0;
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
 const imageReferenceEntries = () => referenceEntries(state.references.map(ref => ({...ref,file:{name:ref.name}})));
 const promptReferences = enhanceReferenceInput($('prompt'), imageReferenceEntries);
@@ -29,14 +30,31 @@ async function refreshWorkflows(){
     for(const option of $('imageModel').options){const family=({'krea2':'Krea2','zimage':'ZImage','moss':'MOSS'}[option.value]||'Qwen2.1');option.disabled=option.hidden=Boolean(data.allowed_families&&!data.allowed_families.includes(family));}
     if($('imageModel').selectedOptions[0]?.disabled)$('imageModel').value=[...$('imageModel').options].find(o=>!o.disabled)?.value||'';
     const def=imageWorkflows.find(w=>w.id===imageWorkflowDefault);$('imageWorkflow').replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'默认：Qwen2.1',''),new Option('手动选择原有模型','__legacy__'));
-    for(const w of imageWorkflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;$('imageWorkflow').add(o);}
+    for(const w of imageWorkflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready&&w.family!=='MiniMaxImage';$('imageWorkflow').add(o);}
     $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();
   }catch{}
 }
-function applyImageWorkflow(reset=false){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=false;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'MiniMaxImage':'minimax-image','Krea2':'krea2','ZImage':'zimage','MOSS':'moss'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;renderReferences();}
-$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);checkBackend();});
+async function prepareSelectedModel(){
+  const token=++modelPrepareToken,panel=$('modelPreparation');
+  if($('imageModel').value!=='minimax-image'){modelPreparing=false;if(panel)panel.hidden=true;updateReferenceLoading(0);return;}
+  modelPreparing=true;updateReferenceLoading(0);if(panel){panel.hidden=false;panel.textContent='正在检查MiniMax Image模型和依赖…';}
+  try{
+    let data=await api('/api/image-studio/minimax-image/prepare',{method:'POST'});
+    while(token===modelPrepareToken){
+      if(panel)panel.textContent=`${data.message||'正在准备MiniMax Image'}${data.state==='preparing'?' · '+Math.round(data.progress||0)+'%':''}`;
+      if(data.state==='failed')throw new Error(data.message||'资源准备失败，请重新选择MiniMax Image重试');
+      if(data.state==='ready'){modelPreparing=false;updateReferenceLoading(0);checkBackend();return;}
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      if(token!==modelPrepareToken)return;
+      data=await api('/api/image-studio/minimax-image/prepare');
+    }
+  }catch(error){if(token===modelPrepareToken){modelPreparing=false;updateReferenceLoading(0);if(panel)panel.textContent='准备失败：'+error.message+'。重新选择MiniMax Image可续传重试';}}
+}
+function applyImageWorkflow(reset=false){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=false;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'MiniMaxImage':'minimax-image','Krea2':'krea2','ZImage':'zimage','MOSS':'moss'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;$('steps').disabled=false;if($('imageModel').value==='minimax-image'){$('steps').disabled=true;$('steps').value=6;}renderReferences();}
+$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);checkBackend();prepareSelectedModel();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
+initialWorkflowsReady.then(()=>{if($('imageModel').value==='minimax-image')prepareSelectedModel();});
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
@@ -83,7 +101,7 @@ function updateReferenceLoading(delta) {
   let error='';
   try { validateReferences($('prompt').value,'references',imageReferenceEntries()); normalizeUserReferences($('prompt').value,imageReferenceEntries()); }
   catch(reason) { error=reason.message; }
-  $('generate').disabled=state.submitting||referencesLoading>0||Boolean(error);
+  $('generate').disabled=state.submitting||referencesLoading>0||modelPreparing||Boolean(error);
   if($('referenceError')){$('referenceError').textContent=error;$('referenceError').hidden=!error;}
   $('generate').title=error||'Ctrl+Enter 提交，任务在后台运行';
   $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
@@ -484,7 +502,7 @@ $('clearAbnormal').onclick=async()=>{
   }catch(error){notice(`清理失败：${error.message}`,true);}
   finally{clearingAbnormal=false;button.disabled=false;button.textContent='清理异常';}
 };
-$('imageModel').addEventListener('change',()=>{$('imageWorkflow').value='__legacy__';$('resolution').dispatchEvent(new Event('change'));$('steps').value=$('imageModel').value==='minimax-image'?6:$('imageModel').value==='krea2'?8:20;updateFields();renderReferences();checkBackend();});
+$('imageModel').addEventListener('change',()=>{$('imageWorkflow').value='__legacy__';$('resolution').dispatchEvent(new Event('change'));$('steps').value=$('imageModel').value==='minimax-image'?6:$('imageModel').value==='krea2'?8:20;updateFields();renderReferences();checkBackend();prepareSelectedModel();});
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');

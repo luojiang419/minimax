@@ -69,3 +69,7 @@ Source: "{#ProjectRoot}\app\workflow_templates\moss-hd.json"; DestDir: "{app}\ap
 Source: "{#ProjectRoot}\scripts\moss-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 
 Source: "{#ProjectRoot}\app\seedvr_video.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+
+; MiniMax Image按需补齐；不携带权重或后端兼容归档。
+Source: "{#ProjectRoot}\scripts\minimax-image-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\minimax-image-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall

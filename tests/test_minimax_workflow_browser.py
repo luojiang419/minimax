@@ -17,6 +17,7 @@ def test_minimax_preset_and_missing_reference_message():
             def response(route):
                 path=urlparse(route.request.url).path
                 if path.endswith('/image-studio/workflows'):return route.fulfill(json={'defaults':{'图片':''},'workflows':[workflow]})
+                if path.endswith('/minimax-image/prepare'):return route.fulfill(json={'state':'ready','progress':100,'message':'MiniMax Image资源已就绪'})
                 if path.endswith('/image-studio/status'):return route.fulfill(json={'ready':True})
                 return api_fixture(route,[],[])
             page.route('**/api/**',response)

@@ -189,6 +189,7 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{}}={})
     ?{id:effective(),name:'Ref2VA · 四步快速预览',steps:4,ready:false,route:'REF2VA'}:null);
   function apply(reset=false){
     const w=selected(),key=policy.automatic?`${mode()}:${effective()}:${w?.steps||policy.base_steps}`:w?`${w.id}:${w.steps}`:'';
+    s.title=w?.description||'选择视频生成方式';
     const steps=root.querySelector('.steps-input');
     if(steps){
       if((w||policy.automatic)&&(reset||key!==lastKey))steps.value=w?.steps||policy.base_steps||12;
@@ -203,7 +204,7 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{}}={})
     const text=policy.effective_mode==='vsa_4step'?'VSA 四步 · 按需补齐':policy.automatic?(id==='h3-ref-turbo4-flow'?`自动：Ref2VA 四步${def?.ready?'':' · 首次自动准备'}`:policy.effective_mode==='standard'?'自动：标准注意力':'自动：SageAttention')
       :def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流';
     s.replaceChildren(new Option(text,''),new Option('沿用原有视频生成配置','__legacy__'));
-    for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.disabled=!w.ready;s.add(o);}
+    for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.title=w.description||w.name;o.disabled=!w.ready;s.add(o);}
     s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';
     if(mode()!=='references'&&selected()?.route==='REF2VA')s.value='';
     apply();root.dispatchEvent(new Event('video-workflow-selected'));

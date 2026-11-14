@@ -229,7 +229,7 @@ class Center:
         return {**({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
                 'hardware_acceleration': public_policy(ensure_policy(self.root)),
                 'defaults': self.visible_defaults(data, workflows), 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'route', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in workflows]}
+            ('id', 'name', 'description', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'route', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in workflows]}
 
     def register(self, value, family=None, role=None):
         catalog = self.resources()

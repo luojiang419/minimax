@@ -32,6 +32,7 @@ import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache
 import {backendTransition} from './acceleration-status.js';
 import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 import {intervalCreationDraft} from './interval-creation.js';
+import {bindPreviewVideoControls} from './preview-video-controls.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -2146,6 +2147,7 @@ function applyMediaView(viewport) {
 function bindMediaViewport(viewport) {
   runtime.mediaViews.set(viewport, { scale: 1, x: 0, y: 0 });
   viewport.addEventListener("wheel", (event) => {
+    if(event.target.closest('[data-preview-controls]'))return;
     const media = viewport.querySelector("video:not([hidden]), img:not([hidden])");
     if (!media) return;
     event.preventDefault();
@@ -2162,6 +2164,7 @@ function bindMediaViewport(viewport) {
     applyMediaView(viewport);
   }, { passive: false });
   viewport.addEventListener("mousedown", (event) => {
+    if(event.target.closest('[data-preview-controls]'))return;
     if (event.button !== 1 || !viewport.querySelector("video:not([hidden]), img:not([hidden])")) return;
     event.preventDefault();
     const view = runtime.mediaViews.get(viewport) || { scale: 1, x: 0, y: 0 };
@@ -2422,6 +2425,7 @@ function bindWorkViewer() {
   qs(".player-stage-toggle").addEventListener("click", toggle);
   bindMediaViewport(qs(".fullscreen-stage"));
   bindMediaViewport(qs(".preview"));
+  bindPreviewVideoControls(qs('.preview'),qs('.preview-media'),{resetView:()=>resetMediaView(qs('.preview'))});
   qs(".player-reset-view").addEventListener("click", () => resetMediaView(qs(".fullscreen-stage")));
   qs(".player-download").addEventListener("click", () => {
     if (runtime.selectedWork) downloadWork(runtime.selectedWork).catch(notifyError);

@@ -109,7 +109,7 @@
     "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
     "studio/cloud-workbench.css": "f8b5d658f097cbbfc0556f1eedf7e60265416a0657f0fd85be7a3f4c73656f81",
     "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-    "studio/demo-runtime.js": "64a619b7d2aff678d7e9b1296af11da6ab1e88bdfdd2673b11edd890efbe5af4",
+    "studio/demo-runtime.js": "b874b88ceaae5ee6fc64b006462dc95f7d9eecd6f2b559888193a42504919540",
     "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
     "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
     "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -120,12 +120,12 @@
     "studio/interval-plan.js": "cd743bc02f2e69654047bd60800c2c37b8eed8b795e6e26a0fbfde9194e29a14",
     "studio/interval-submission.js": "8a0b20535206ad8d268c97c6dc59cb0872e22d6e64c038a5099b39ba835ef59a",
     "studio/interval-timeline.js": "38e2a5841acc7ed46fc05f1d7f0fe0aa21c6d5e2f3c937ada3d781477955cf60",
-    "studio/manifest.json": "22295a8bfdbaa8fe8645b49f10d175664eb80be7d50dd5d1542ecbe3f527411c",
+    "studio/manifest.json": "d808c54d9eae968b838e0cb3154d91de4ff24ee09c5344effefa54d29d587814",
     "studio/media-upload.js": "b1f01ab399f00fe6766922be980e66b1214da6c286ac2f944472000cb394fdcf",
     "studio/mobile.css": "1038c4cf8905323c09b72d30bd18da47abc3f2661753f3e62ce434a894392c68",
     "studio/motion.css": "329709f2f8dd611962cc9a98cba7d03876b54f6cf182ec7b152b9d54e14aff00",
     "studio/motion.js": "13fb5cb689532187cfead316225dbc6a5a4c8c53a9e1167522adb03b83b22334",
-    "studio/page-layout.css": "fd1af0aa86d3579862c553bc4d18a38e433551da4cffb5b8e0d84dc1d6accb10",
+    "studio/page-layout.css": "6dfd53482b1186ced3ad65d72a86c1208a4ead7034c807e4f917e238f2305fe6",
     "studio/performance.js": "fa837d518160cb8fdb965e784560514382fb7aa13163bf7273401754082ec069",
     "studio/platform-api.js": "bf9fcf27f8999f84c11f5676f9db85be62109434d440bdc3f600d2c46e2811eb",
     "studio/platform-mode.css": "95931e18f76af494ebfe9f0737aba18a81836423a41be89102b43c25c73cf504",
@@ -168,6 +168,7 @@
     "vendor/batch-documents/fflate.mjs": "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1",
     "vendor/batch-documents/pdf.mjs": "57456c8e0c81e46be31174b499ef77f2b9f5ee46d04412ba627320a36755d4c2",
     "vendor/batch-documents/pdf.worker.mjs": "9536359f1b8367850d485731ca1d5e45c159a7b7a0912325e539937aa21ceb18",
-    "studio/interval-creation.js": "5d095a1df3499dc329001a05c8320a6790249c4f4b23dc614d6f71e8608acad1"
+    "studio/interval-creation.js": "5d095a1df3499dc329001a05c8320a6790249c4f4b23dc614d6f71e8608acad1",
+    "studio/preview-video-controls.js": "1341fc4082f6ae89bc29ee53d516110e8e05d3a47cdb74e443919f923cb7cc0d"
   }
 }

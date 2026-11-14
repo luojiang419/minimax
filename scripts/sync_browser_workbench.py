@@ -17,7 +17,7 @@ FILES = (
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
     'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
-    'demo-runtime.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
+    'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css',

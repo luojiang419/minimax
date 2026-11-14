@@ -1,18 +1,20 @@
 {
   "schema": 1,
-  "version": "0.4.168",
-  "release_branch": "release/workbench-0.4.168-multi-node",
-  "source_commit": "2cb73e7dbc70821c7ef69310dcfc556f4f81c0eb",
-  "verified_at": "2026-11-09T09:38:36.420046+08:00",
+  "version": "0.4.170",
+  "release_branch": "release/workbench-0.4.170-minimax-image",
+  "source_commit": "8cba5a113c014d14542e759208af92eaeddcc746",
+  "verified_at": "2026-11-14T21:17:07+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.168.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.168/MiniMax-H3-Workbench-Setup-0.4.168.exe",
-    "size": 13708950,
-    "sha256": "9038ea89829595fa058a3f72af8dcd79acdfbee69beec60efb23ba29f2068353"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.170.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.170/MiniMax-H3-Workbench-Setup-0.4.170.exe",
+    "size": 15282374,
+    "sha256": "2fada82b05d7d607a4bdb2f84d5b6c3e7a666939fa2d1db2c119bb840cceea23"
   },
   "feature_groups": [
+    "minimax-image-on-demand",
+    "external-image-workflow-api",
     "desktop-multi-compute-load-balancing",
     "decentralized-cluster-directory",
     "canvas-status-and-tray-lifecycle",
@@ -54,5 +56,23 @@
   },
   "task_document": "开发任务/285-服务器集群并发生成.md",
   "receipt": "release/workbench-upgrade-0.4.168/h3-build-receipt.json",
-  "evidence_directory": "outputs/release285"
+  "evidence_directory": "outputs/release285",
+  "minimax_image_dependency": {
+    "version": "20261114-minimax-image-1",
+    "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
+    "archive_size": 138330
+  },
+  "verification": {
+    "installer_extracted": true,
+    "application_payload_files": 509,
+    "web_manifest_files": 168,
+    "functional_tests": 138,
+    "release_contract_tests": 54,
+    "public_download_sha256_verified": true,
+    "normal_and_cache_busting_latest_match": true,
+    "packaged_generation_job": "9c04dd87a3af40cb9ce4c954e4be3bf5",
+    "packaged_generation_size": "2048x2048",
+    "packaged_generation_seconds": 57.8,
+    "evidence": "outputs/release289"
+  }
 }

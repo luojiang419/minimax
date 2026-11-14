@@ -2,8 +2,8 @@
 
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-当前状态：0.4.170累计发布进行中，新增选择MiniMax Image后后台自动准备模型和依赖。
-下一步：冷启动/缺件回归、依赖魔搭发布与公开校验、标准安装器构建解包及实包出图验收，最后发布latest。
+当前状态：0.4.170已完成魔搭公开发布与回下载验收，选择MiniMax Image后自动准备全部模型和依赖。
+下一步：用户在软件中检查更新至0.4.170；本次发布无待办。
 TODO：无本机接入阻塞。原生4K、多参考图上限及透明背景未在本轮穷尽实测。
 最近验证：79项后端回归通过；Edge真实页面提交成功、脚本错误0；主服务2K文生图13.7秒，单图编辑33.4秒。
 Git：分支 feat/minimax-image-studio，起点 aaeb34d7；只暂存本任务新增文件及共享文件内本任务修改，既有未提交功能保留。未push。
@@ -63,3 +63,16 @@ Git：分支 feat/minimax-image-studio，起点 aaeb34d7；只暂存本任务新
 - 选择自动补齐相关回归136项通过。图片兼容包及5.37MB完整累计清单已通过标准publish_h3_dependencies.ps1的minimax-image功能发布；公开回下载归档SHA及清单内容一致。原基础依赖版本不变。
 
 - 实包门禁发现旧的comfy_extensions通配打包规则会夹带开发用图片后端源码；已定向排除并新增载荷约束，不放宽原检查。自动准备已通过实际包内页面选择验证，继续进行最终无夹带包的出图验收。
+
+## 0.4.170正式发布完成
+
+- 正式分支release/workbench-0.4.170-minimax-image，构建源码提交`8cba5a113c014d14542e759208af92eaeddcc746`，以最新公开0.4.169为累计基线，保留全部旧16组能力并增加MiniMax自动补齐，共17组。
+- 标准构建产出安装器15,282,374字节，SHA256 `2fada82b05d7d607a4bdb2f84d5b6c3e7a666939fa2d1db2c119bb840cceea23`，PE版本0.4.170。6条既有未使用函数警告，无编译错误。
+- 真实解包最终安装器，全部509项应用载荷、168项Web manifest SHA通过；没有模型、完整Python、后端兼容归档或开发用compat源码夹带。发布凭据核对通过。
+- 对包内代码恢复公开基础后端冷状态，页面只选择MiniMax Image即自动准备，POST仅1次；现有真实模型/编码器复用，图片兼容包从公开魔搭获取并校验。最终包内后端真实2K文生图任务9c04dd87a3af40cb9ce4c954e4be3bf5成功，57.8秒，画面已查看，页面脚本错误0。无后端监听的首次启用问题已修复并有专门测试。
+- 138项功能回归、54项发布约束测试通过；此前完整模型下载SHA校验继续有效。模拟缺件覆盖新用户缺少编码器、重复选择只启动一个后台准备任务及复用已有编码器；未谎称本轮重新下载了全部约40GB权重。
+- 通过标准publish_h3_dependencies.ps1先发布新图片依赖与完整累计清单；既有H3/Qwen/透明背景/镜头/workflow/MOSS依赖完整公开校验通过，再由publish_modelscope_update.ps1上传安装器，匿名完整回下载SHA通过后更新updates/latest.json。
+- 发布后独立核对普通latest与去缓存latest均为0.4.170且asset一致；再次完整下载15,282,374字节，SHA一致。记录时间2026-11-14T21:17:07+08:00。
+- 公开安装包：https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.170/MiniMax-H3-Workbench-Setup-0.4.170.exe
+- 发布状态已更新scripts/workbench-release-state.json，并同步主目录同一任务文档和状态副本；未覆盖主目录其他用户源码改动，未强制关闭当前用户工作台去运行安装器。
+- 隔离验收后端已在队列空闲且核验归属后停止，用户原工作台服务未关闭；模型、输入输出与验收证据全部保留。Git仅本地提交，未push GitHub。

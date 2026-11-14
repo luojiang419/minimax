@@ -91,7 +91,7 @@ def test_image_video_import_recovery(scenario):
             page.wait_for_function("typeof window.__handoffTools==='object'")
             assert page.evaluate("window.__commands.filter(name=>name==='save_assistant_providers').length") == 0
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.reference-editor').fill('保留当前视频草稿')
+            page.locator('.prompt-editor-wrap .reference-editor').fill('保留当前视频草稿')
             page.locator('.asset-file-input').set_input_files(
                 {'name':'existing.png', 'mimeType':'image/png', 'buffer':IMAGE})
             page.wait_for_function("document.querySelector('.asset-summary').textContent.includes('图片 1/9')")
@@ -137,6 +137,11 @@ def test_image_video_import_recovery(scenario):
                 assert page.locator('[data-page="workbench"]').evaluate("el=>el.classList.contains('is-active') || el.classList.contains('active')")
                 assert page.locator('.generate').is_disabled()
                 assert page.locator('.reference-asset').count() == 1
+                # 导入未完成时切换编辑模式仍禁用，完成后按当前模式重新校验。
+                modes = page.locator('.editor-mode-slot [data-ie-scope=video]')
+                for target in ('segments', 'single', 'batch', 'single'):
+                    modes.locator(f'[data-ie-mode={target}]').click()
+                    assert page.locator('.generate').is_disabled()
                 frame.locator('#useVideo').evaluate('button=>button.click()')
                 page.wait_for_timeout(100)
                 assert page.evaluate('window.__pendingReads.length') == 2

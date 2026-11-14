@@ -243,6 +243,7 @@ const runtime = {
   platformPricing: null,
   platformPage: 'overview',
 };
+let imageVideoImporting = false;
 
 function syncPlatformShell() {
   const frame = qs('.platform-shell');
@@ -446,7 +447,6 @@ window.addEventListener('message', async event => {
   if (imageVideoImporting) return;
   imageVideoImporting = true;
   const generate = qs('.generate');
-  const wasDisabled = generate.disabled;
   try {
     const imageIds=event.data.imageIds || (event.data.imageId?[event.data.imageId]:[]);
     if (imageIds.length) {
@@ -460,7 +460,7 @@ window.addEventListener('message', async event => {
     }
     showPage('workbench');
   } catch (error) { notifyError(error); }
-  finally { imageVideoImporting = false; generate.disabled = wasDisabled; }
+  finally { imageVideoImporting = false; syncVideoGenerationButton(); }
 });
 
 async function connectCloneFrame() {
@@ -1175,6 +1175,12 @@ function syncVideoCreationInputs(editor){
   // 全局输入不依赖当前是否选中了某个区间，空时间轴下也能继续编辑。
   qs('.work-prompt').disabled=false;
 }
+function syncVideoGenerationButton(editor=videoIntervals) {
+  const button=qs('.generate');
+  if(editor?.enabled)editor.syncButton(button);
+  else {button.disabled=false;button.removeAttribute('title');}
+  button.disabled ||= runtime.submitting || imageVideoImporting;
+}
 function installVideoIntervals() {
   videoIntervals=new IntervalEditor(qs('.workbench'),{
     scope:'video',
@@ -1209,7 +1215,7 @@ function installVideoIntervals() {
     },
     onUpdate:editor=>{
       syncVideoCreationInputs(editor);
-      editor.syncButton(qs('.generate'));
+      syncVideoGenerationButton(editor);
       if(editor.enabled&&intervalSource&&intervalSourceDuration){
         if(intervalDurationBefore===null)intervalDurationBefore=qs('.duration-input').value;
         const input=qs('.duration-input');input.disabled=true;input.max=intervalSourceDuration.toFixed(2);input.value=intervalSourceDuration.toFixed(2);input.closest('label').querySelector('span').textContent='全片时长';
@@ -1513,7 +1519,7 @@ async function submitGeneration() {
     showTaskInPreview({...pending, pendingSubmission:true});
     qs('.workbench-subtitle').textContent = '任务已加入队列，可继续编辑并添加任务';
   } catch (error) { setPreview('提交失败', error.message || String(error)); }
-  finally { runtime.submitting = false; button.disabled = false; }
+  finally { runtime.submitting = false; syncVideoGenerationButton(); }
 }
 
 function taskVideoName(job) {
@@ -3981,7 +3987,6 @@ async function restoreSavedVideoState() {
 }
 
 let imageVideoService = null;
-let imageVideoImporting = false;
 async function prepareImageVideoService() {
   if (window.MinimaxBrowser || isNode()) return;
   qs('.workbench-subtitle').textContent = '正在准备图片导入所需的本地服务…';

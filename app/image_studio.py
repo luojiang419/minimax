@@ -75,7 +75,7 @@ def model_family(model):
 def image_graph(family, *args, settings=None, **kwargs):
     if family == 'minimax-image':
         from .minimax_image_workflow import comfy_prompt as build
-        return build(*args, **kwargs)
+        return apply_models(build(*args, **kwargs), family, ROOT_DIR, settings=settings)
     if family == 'moss':
         from .moss_workflow import build
         return build(ROOT_DIR, settings, *args)

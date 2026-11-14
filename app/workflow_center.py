@@ -16,7 +16,7 @@ from pathlib import Path
 from .external_models import ROOT, atomic_json, identify, load_settings, walk_weights
 from .process_lock import InterProcessLock
 
-FAMILIES = {'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage', 'MOSS': 'moss'}
+FAMILIES = {'MiniMaxImage': 'minimax-image', 'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage', 'MOSS': 'moss'}
 FIELDS = {'main': 'model', 'base': 'base_model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
 
 
@@ -322,6 +322,8 @@ class Center:
                  steps=int(value.get('steps', 20)), cfg=float(value.get('cfg', 1)), description=str(value.get('description', ''))[:500])
         if not 1 <= w['steps'] <= 80 or not math.isfinite(w['cfg']) or not 0 <= w['cfg'] <= 30:
             raise ValueError('采样步数或 CFG 超出范围')
+        if family == 'MiniMaxImage' and (w['steps'] != 6 or w['cfg'] != 1):
+            raise ValueError('MiniMax Image 固定6步、CFG 1')
         if family == 'H3' and w['steps'] < 4:
             raise ValueError('H3 采样步数须不少于 4')
         if w.get('recipe') and w['steps'] < 4:

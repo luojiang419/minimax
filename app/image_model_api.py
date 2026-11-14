@@ -10,14 +10,14 @@ from .qwen_workflow import MODEL, LEGACY_MODEL
 PREFIX = 'workflow:'
 ALIASES = {'qwen21': 'Qwen2.1', 'qwenimg': 'Qwen2.1', 'qwen-image-2.1': 'Qwen2.1',
            'krea2': 'Krea2', 'krea-2': 'Krea2', 'krea-2-turbo': 'Krea2', 'krea2-turbo': 'Krea2',
-           'zimage': 'ZImage', 'moss': 'MOSS'}
+           'zimage': 'ZImage', 'moss': 'MOSS', 'minimax-image': 'MiniMaxImage', 'minimax-h3-image': 'MiniMaxImage', 'minimaximg': 'MiniMaxImage'}
 
 
 def reference_limits(workflow):
     family = workflow['family']
     maximum = workflow.get('max_references')
     if maximum is None:
-        maximum = {'Qwen2.1': 20, 'Krea2': 3, 'ZImage': 1, 'MOSS': 0}.get(family, 0)
+        maximum = {'Qwen2.1': 20, 'Krea2': 3, 'ZImage': 1, 'MOSS': 0, 'MiniMaxImage': 16}.get(family, 0)
     if family == 'Krea2' and not workflow.get('recipe') and not workflow.get('style'):
         maximum = 0  # 基础文生图组合没有风格 LoRA，不能宣称可直接接收参考图。
     return workflow.get('min_references') or 0, maximum
@@ -51,6 +51,9 @@ def parameter_schema(workflow):
               'advanced': {'type': 'object', 'additionalProperties': False, 'properties': advanced}}
     if 'denoise' in advanced['main']['properties']:
         result['denoise'] = advanced['main']['properties']['denoise']
+    if workflow.get('family') == 'MiniMaxImage':
+        result['steps'].update(minimum=6, maximum=6, default=6)
+        result['cfg'].update(minimum=1, maximum=1, default=1)
     return result
 
 
@@ -85,8 +88,6 @@ def workflow_models(root):
 
 def resolve_workflow(request, root, reference_count):
     """显式 ID 精确匹配；家族别名优先同族默认，再选择就绪组合。"""
-    if str(request.model).lower() in {'minimax-image', 'minimax-h3-image', 'minimaximg'} and not (request.workflow_id or request.extra_body.get('workflow_id')):
-        return None
     center = Center(root)
     model = str(request.model or '')
     explicit = request.workflow_id or request.extra_body.get('workflow_id')

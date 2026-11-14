@@ -2969,10 +2969,11 @@ function renderOverview(service, apiStatus = null, resources = null) {
     const running = Boolean(service?.running);
     const transition = backendTransition(apiStatus);
     const dependencyPreparing = apiStatus?.backend_start?.state === 'preparing_dependencies';
+    const dependencyChecking = apiStatus?.backend_start?.state === 'checking_dependencies';
     const dependencyFailed = apiStatus?.backend_start?.state === 'failed';
     const ready = Boolean(!transition && running && apiStatus?.ready && apiStatus?.h3_nodes?.ok !== false);
     const auxiliaryReady = running && isCloud();
-    const onDemand = running && !apiStatus?.ready && !['starting','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
+    const onDemand = running && !apiStatus?.ready && !['starting','checking_dependencies','preparing_dependencies','failed'].includes(apiStatus?.backend_start?.state);
     qs(".start-service").textContent = isNode() ? '节点管理' : running ? "运行中" : "启动服务";
     qs(".start-service").disabled = isNode() || runtime.serviceCommandRunning || running;
     qs(".stop-service").disabled = isNode() || runtime.serviceCommandRunning || !(running || service?.backend_running);
@@ -2994,15 +2995,16 @@ function renderOverview(service, apiStatus = null, resources = null) {
     qs('.quick-open-output span').textContent = isNode() ? '查看节点作品' : '打开生成目录';
     qs('.storage-open-output').textContent = isNode() ? '查看节点作品' : '打开';
     renderServiceAddress();
-    qs(".service-panel .badge").textContent = dependencyPreparing ? '正在补齐依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
-    qs(".settings-service-state").textContent = dependencyPreparing ? '正在补齐生成依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
+    qs(".service-panel .badge").textContent = dependencyChecking ? '正在检查环境' : dependencyPreparing ? '正在修复环境' : auxiliaryReady ? '辅助功能可用' : ready ? "运行正常" : onDemand ? 'Web 已就绪' : running ? "后端未就绪" : "已停止";
+    qs(".settings-service-state").textContent = dependencyChecking ? '正在检查运行环境' : dependencyPreparing ? '正在安装缺失依赖' : auxiliaryReady ? '辅助功能可用' : ready ? "服务正常" : onDemand ? '模型按需启动' : running ? "后端未就绪" : "已停止";
     qs(".about-service-state").textContent = running ? "已连接" : "未连接";
     qs(".about-backend-state").textContent = ready ? "正常" : apiStatus?.h3_nodes?.ok === false && apiStatus?.ready ? '节点缺失' : onDemand ? '尚未启动' : running ? "未就绪" : "未连接";
     qs(".mini-status").setAttribute("aria-label", ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止");
     qs(".mini-status").title = ready ? "服务运行正常" : running ? "服务启动中" : "服务已停止";
     qs(".hero-status strong").textContent = isNode() ? (running ? ready ? '节点 H3 已就绪' : '节点已连接，模型按需启动' : '算力节点未连接') : auxiliaryReady || ready ? 'minimaxH3服务已就绪' : onDemand ? 'Web 已就绪，生成时启动模型' : running ? "MiniMax H3 未就绪" : "MiniMax H3 已停止";
-    if (dependencyPreparing) qs('.hero-status strong').textContent = '第一步：补齐本地生成依赖';
-    qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyPreparing || dependencyFailed
+    if (dependencyChecking) qs('.hero-status strong').textContent = '正在检查运行环境';
+    if (dependencyPreparing) qs('.hero-status strong').textContent = '正在安装缺失依赖';
+    qs(".hero-status p").textContent = runtime.serviceCommandError || (dependencyChecking || dependencyPreparing || dependencyFailed
       ? apiStatus.backend_start.error || apiStatus.backend_start.message
       : service?.message) || "服务未运行";
     if (window.MinimaxBrowser?.serviceControl) {

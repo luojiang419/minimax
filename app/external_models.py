@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = {
+    'minimax-image': {'name': 'MiniMaxImage', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
     'qwen21': {'name': 'Qwen2.1', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
     'zimage': {'name': 'ZImage', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE'}},
     'krea2': {'name': 'Krea2', 'roles': {'model': '主模型', 'clip': '文本编码器', 'vae': 'VAE', 'style': '风格参考 LoRA（可选）'}},
@@ -93,6 +94,12 @@ def identify(path: Path, family: str):
     tensors, metadata = _header(str(path), stat.st_size, stat.st_mtime_ns)
     keys = '\n'.join(tensors)
     name = path.name.lower().replace('-', '_')
+    if family == 'minimax-image':
+        if 'video_patch_proj.weight' in keys and 'audio_patch_proj.weight' not in keys:
+            return ['model']
+        if 'minimax_h3_image_vae' in name and 'decoder.x_embedder.weight' in keys:
+            return ['vae']
+        return ['clip'] if 'clip' in identify(path, 'h3') else []
     lora = any(token in keys.lower() for token in ('lora_a', 'lora_b', 'lora_down', 'lora_up')) or 'lora' in metadata
     if lora or 'lora' in name or ('h3' in name and 'turbo' in name):
         known_family = ('h3' if 'h3' in name or 'minimax' in name else

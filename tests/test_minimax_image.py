@@ -27,3 +27,15 @@ def test_service_rejects_invalid_parameters(tmp_path,monkeypatch):
                 studio.create(ImageRequest(model='minimax-image',prompt='a cup',**kwargs))
             assert exc.value.status_code==422
     finally:studio.executor.shutdown(wait=True)
+
+
+def test_registered_workflow_resolves_existing_local_weights():
+    from pathlib import Path
+    from app.workflow_center import Center
+    center=Center(Path(__file__).resolve().parents[1])
+    catalog=center.catalog()
+    preset=next(w for w in catalog['presets'] if w['id']=='minimax-image-default')
+    assert preset['family']=='MiniMaxImage'
+    assert preset['steps']==6 and preset['cfg']==1
+    assert preset['max_references']==16
+    assert preset['encoder']=='minimax-image-encoder'

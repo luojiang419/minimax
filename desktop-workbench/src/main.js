@@ -72,7 +72,7 @@ function syncServiceButtons() {
   const running = Boolean(latestStatus?.running);
   const backendState = latestApiStatus?.backend_start?.state;
   const transition = backendTransition(apiStatus);
-  const backendStarting = Boolean(backendStart?.restarting || ["starting", "checking_nodes", "preparing_dependencies", "waiting_restart", "restarting"].includes(backendState));
+  const backendStarting = Boolean(backendStart?.restarting || ["starting", "checking_nodes", "checking_dependencies", "preparing_dependencies", "waiting_restart", "restarting"].includes(backendState));
   const backendReady = Boolean(latestApiStatus?.ready);
   const backendFailed = backendState === "failed";
   const backendNeedsStart = running && !backendReady && !backendStarting;
@@ -164,7 +164,7 @@ function renderStatus(status) {
   const worksCount = Number(apiStatus?.works_count);
   const backendStart = apiStatus?.backend_start;
   const backendState = backendStart?.state;
-  const backendStarting = ["starting", "checking_nodes", "preparing_dependencies"].includes(backendState);
+  const backendStarting = ["starting", "checking_nodes", "checking_dependencies", "preparing_dependencies"].includes(backendState);
   const backendFailed = backendState === "failed";
 
   els.statusPill.textContent = !status.running

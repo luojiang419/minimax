@@ -223,6 +223,8 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     features = validate_features(root)
     from app.minimax_image_dependencies import load as load_minimax_image
     load_minimax_image(root)
+    if any(name.startswith("comfy_extensions/minimax_image_compat/") for name in payload_snapshot(root)):
+        raise ValueError("升级包不得夹带MiniMax图片后端依赖，必须从魔搭按需补齐")
     validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)

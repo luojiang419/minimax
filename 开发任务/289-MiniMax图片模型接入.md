@@ -44,3 +44,10 @@ Git：分支 feat/minimax-image-studio，起点 aaeb34d7；只暂存本任务新
 - 安装路径EXE再次构建成功，仍0.4.169，SHA256 `4f2bbb18d5065e297ca8547a4ff24b93284a41755135312adc1062a59e476577`。旧EXE移至outputs/minimax-image289/installed-before-ui-fixes.exe，修复版已写入G:/app/minimax/MiniMax-H3-Workbench.exe。
 - 当前原生窗口PID83272保留运行，避免丢失用户未提交参考图。已异步询问保留窗口或立即重开，尚未收到选择，按保守方案保留。新内嵌页面在完整退出托盘并重开后生效；不宣称运行中的旧窗口已经热更新。用户当前仍可补充缺失图2解除旧页面按钮禁用。
 - 没有修改用户提示词、当前参考图或默认图片工作流选择；未发布线上安装器、未push。
+
+## 用户确认立即重开（2026-11-14）
+
+- 用户回复“现在重开，之后重新添加参考图”。重开前Web队列与ComfyUI队列均为0，使用安装器既有归属核验脚本关闭本项目旧窗口/服务，报告remaining=[]。
+- 已启动实际安装路径新EXE，PID35216，desktop_started版本0.4.169；SHA256仍为4f2bbb18d5065e297ca8547a4ff24b93284a41755135312adc1062a59e476577。旧窗口已退出，修复版不再等待重开。
+- 原生无截图可访问性读取成功，确认图片页可用生成按钮；用户已有2张参考图并开始新的图片任务，未改动其输入或取消任务。
+- 新进程启动本地Web服务PID78468；实际/api/image-studio/workflows返回minimax-image-default且ready=true，确认新MiniMax预设可用。

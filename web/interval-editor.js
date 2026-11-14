@@ -606,8 +606,8 @@ export class IntervalEditor {
         button.disabled=true;
         try{
           if(generationSnapshot.creationDraft){
-            const pendingId=await this.options.submitCreation(generationSnapshot.creationDraft,snapshot);
-            progress.textContent=`已加入生成任务 · ${pendingId}`;submitted=true;button.textContent='已提交生成';
+            await this.options.submitCreation(generationSnapshot.creationDraft,snapshot);
+            submitted=true;this.dialog.close();
           }else{
             const client=this.ensureBatchClient();
             await client.enqueue({...generationSnapshot,segments:snapshot.parts.filter(part=>part.kind==='edit'),duration:context.duration,output:snapshot.output,prepareOnly:window.MinimaxSegmentDemo===true});

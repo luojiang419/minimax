@@ -549,7 +549,8 @@ export class IntervalEditor {
     this.moveAssets();
     this.$('[data-ie-source]').textContent = this.context.sourceId ? `${this.context.sourceName} · ${time(this.context.duration)} 秒 · ${Math.ceil(this.context.duration/15)} 个限位段（≤15s）` : `从零创作 · ${time(this.context.duration)} 秒`;
     this.$('.ie-head-hint').textContent = this.context.sourceId?'各段独立设置 · 区间外保留原片':'各段独立创作 · 空白沿用全局需求';
-    this.$('[data-ie-gap]').textContent = this.context.sourceId?'空白保留原片与原声':'空白按全局创作需求生成';
+    this.$('[data-ie-gap]').textContent = this.context.sourceId?'空白保留原片与原声':'';
+    this.$('[data-ie-gap]').hidden = !this.context.sourceId;
     const selected = this.current();
     this.$('[data-ie-edit-enabled]').checked=!!selected&&selected.edit_enabled!==false;
     this.$('[data-ie-title]').textContent = selected ? `${selected.name} 段 · ${time(selected.start)}–${time(selected.end)} 秒` : '请选择或添加区间';

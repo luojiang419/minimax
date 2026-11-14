@@ -9,6 +9,14 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'editor-generation-and-fixed-playback-controls': {
+        'desktop-workbench/src/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
+        'web/studio/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
+        'desktop-workbench/src/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
+        'web/studio/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
+        'desktop-workbench/src/interval-creation.js': ('export function intervalCreationDraft(',),
+        'web/studio/interval-creation.js': ('export function intervalCreationDraft(',),
+    },
     'minimax-image-on-demand': {
         'app/minimax_image_dependencies.py': ('complete_backend_files', 'cache_base', 'download_verified'),
         'app/minimax_image_runtime.py': ('class Preparation', 'prepare_models', 'threading.Thread'),

@@ -44,8 +44,8 @@ def test_video_advanced_creation_inputs_share_detail_panel():
             expect(page.locator('[data-ie-title]')).to_contain_text('A 段')
             preserve_camera=page.locator('.ie-input-head [data-ie-preserve][value="镜头"]')
             page.locator('.ie-input-head').screenshot(path=str(OUT/'video-preserve-row.png'))
-            preserve_camera.uncheck()
-            expect(preserve_camera).not_to_be_checked()
+            expect(preserve_camera).to_be_hidden()
+            expect(preserve_camera).to_be_checked()
             page.locator('.ie-detail .generate').click()
             expect(page.locator('.ie-generation-dialog')).to_be_visible()
             expect(page.locator('.ie-generation-dialog')).to_contain_text('全局创作')
@@ -68,7 +68,7 @@ def test_video_advanced_creation_inputs_share_detail_panel():
             expect(page.locator('.work-prompt')).to_have_value(global_text)
             mode.locator('[data-ie-mode=segments]').click()
             expect(page.locator('.ie-detail .generate')).to_be_visible()
-            expect(page.locator('.ie-input-head [data-ie-preserve][value="镜头"]')).not_to_be_checked()
+            expect(page.locator('.ie-input-head [data-ie-preserve][value="镜头"]')).to_be_checked()
             expect(page.locator('.ie-assets-dock .work-prompt,.ie-assets-dock .generate')).to_have_count(0)
             for width,height in ((1440,900),(1280,720),(872,894)):
                 page.set_viewport_size({'width':width,'height':height})
@@ -79,11 +79,8 @@ def test_video_advanced_creation_inputs_share_detail_panel():
                     assert data['bottom']<=data['height']+1 and data['right']<=data['limit']+1 and data['buttonBottom']<=data['bottom']+1,data
                     if tab=='global':page.screenshot(path=str(OUT/f'video-global-inputs-{width}-{height}.png'))
                     if tab=='segment':
-                        global_tab=page.locator('[data-ie-input-tab=global]').bounding_box()
-                        boxes=page.locator('.ie-input-head [data-ie-preserve]').evaluate_all('els=>els.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,y:r.top+r.height/2}})')
-                        assert len(boxes)==3 and global_tab['x']+global_tab['width']<=boxes[0]['left']
-                        assert max(box['y'] for box in boxes)-min(box['y'] for box in boxes)<2
-                        assert abs(boxes[0]['y']-global_tab['y']-global_tab['height']/2)<2
+                        expect(page.locator('.ie-preserve')).to_be_hidden()
+                        assert page.locator('[data-ie-preserve]:checked').count()==3
                 page.screenshot(path=str(OUT/f'video-merged-inputs-{width}-{height}.png'))
             assert not errors,errors
             browser.close()

@@ -21,7 +21,7 @@ let referenceSerial=0;
 const referenceId=()=>`image-ref-${Date.now()}-${++referenceSerial}`;
 const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
-const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
+const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
 let imageWorkflowDefault='',imageWorkflows=[],lastImageWorkflowKey='';
 const selectedWorkflowId=()=>$('imageWorkflow').value||imageWorkflowDefault||'__legacy__';
 async function refreshWorkflows(){
@@ -33,7 +33,7 @@ async function refreshWorkflows(){
     $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();
   }catch{}
 }
-function applyImageWorkflow(reset=false){const defaultQwen=!$('imageWorkflow').value&&!imageWorkflowDefault;const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=Boolean(w)||defaultQwen;if(defaultQwen)$('imageModel').value='qwen-image-2.1';$('steps').disabled=false;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage','MOSS':'moss'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;renderReferences();}
+function applyImageWorkflow(reset=false){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=false;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage','MOSS':'moss'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;renderReferences();}
 $('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);checkBackend();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
@@ -71,7 +71,7 @@ try { const draft=JSON.parse(localStorage.getItem(draftKey)||'{}'); for(const ke
 if(!$('imageModel').value)$('imageModel').value='qwen-image-2.1';
 state.progressVisible=Boolean(state.currentJob);
 const sizeSelectors = bindImageSizeSelectors({size:$('size'), aspect:$('aspectRatio'), resolution:$('resolution'),
-  custom:$('customSize'), width:$('imageWidth'), height:$('imageHeight'), hint:$('sizeHint'), initialResolution:draftResolution});
+  custom:$('customSize'), width:$('imageWidth'), height:$('imageHeight'), hint:$('sizeHint'), nativeModel:()=>$('imageModel').value==='minimax-image', initialResolution:draftResolution});
 function updateFields() { editorRevision++; $('promptCount').textContent=`${$('prompt').value.length} / 12000`; saveDraft(); updateReferenceLoading(0); }
 
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{$('prompt').value=button.dataset.prompt;updateFields();}));
@@ -483,7 +483,7 @@ $('clearAbnormal').onclick=async()=>{
   }catch(error){notice(`清理失败：${error.message}`,true);}
   finally{clearingAbnormal=false;button.disabled=false;button.textContent='清理异常';}
 };
-$('imageModel').addEventListener('change',()=>{$('steps').value=$('imageModel').value==='krea2'?8:20;updateFields();renderReferences();checkBackend();});
+$('imageModel').addEventListener('change',()=>{$('imageWorkflow').value='__legacy__';$('resolution').dispatchEvent(new Event('change'));$('steps').value=$('imageModel').value==='minimax-image'?6:$('imageModel').value==='krea2'?8:20;updateFields();renderReferences();checkBackend();});
 const pendingQueue = new SubmissionQueue('image-studio',async(data,context)=>{
   const service=await requestGenerationService(data.apiBase,data.serviceCheck);
   if(!service.allowed)throw new Error('生成服务尚未就绪，可稍后重试');
@@ -607,7 +607,7 @@ async function restoreSelectedImage(){
     $('prompt').value=job.raw_prompt??job.prompt??image.raw_prompt??image.prompt??'';
     const previousWorkflow=job.workflow?.id||image.workflow?.id;
     $('imageWorkflow').value=previousWorkflow&&imageWorkflows.some(w=>w.id===previousWorkflow)?previousWorkflow:'__legacy__';
-    sizeSelectors.setSize(size);$('imageModel').value=['krea2','zimage','moss'].includes(job.model??image.model)?(job.model??image.model):'qwen-image-2.1';applyImageWorkflow();$('steps').value=job.steps??image.steps??20;
+    sizeSelectors.setSize(size);$('imageModel').value=['krea2','zimage','moss','minimax-image'].includes(job.model??image.model)?(job.model??image.model):'qwen-image-2.1';applyImageWorkflow();$('steps').value=job.steps??image.steps??20;
     $('count').value=count;$('seed').value=job.id ? (job.seed??'') : (image.seed??'');
     $('transparent').checked=(job.transparent??image.transparent)===true;
     renderReferences();updateFields();checkBackend();

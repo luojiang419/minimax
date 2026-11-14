@@ -58,6 +58,8 @@ class ImageJobCanceled(Exception):
 
 
 def model_family(model):
+    if str(model).lower() in {'minimax-image', 'minimax-h3-image', 'minimaximg'}:
+        return 'minimax-image'
     if str(model).lower() == 'moss':
         return 'moss'
     if str(model).lower() == 'qwen21':
@@ -71,6 +73,9 @@ def model_family(model):
 
 
 def image_graph(family, *args, settings=None, **kwargs):
+    if family == 'minimax-image':
+        from .minimax_image_workflow import comfy_prompt as build
+        return build(*args, **kwargs)
     if family == 'moss':
         from .moss_workflow import build
         return build(ROOT_DIR, settings, *args)
@@ -353,7 +358,7 @@ class ImageStudio:
         try:
             graph = image_graph(family, 'probe', 512, 512, 1, 1, [], settings=settings)
         except (ValueError, OSError) as error:
-            return {'ready': False, 'model': family if family in {'krea2', 'moss'} else MODEL,
+            return {'ready': False, 'model': family if family in {'krea2', 'moss', 'minimax-image'} else MODEL,
                     'backend_url': self.comfy.base_url, 'message': str(error)}
         required = {node['class_type'] for node in graph.values()}
         try:
@@ -381,7 +386,7 @@ class ImageStudio:
             "ready": not missing,
             "prompt_optimizer_available": image_optimizer_available(),
             "backend_url": self.comfy.base_url,
-            "model": family if family in {'krea2', 'moss'} else MODEL,
+            "model": family if family in {'krea2', 'moss', 'minimax-image'} else MODEL,
             "missing": missing,
             "message": ("当前 MOSS 工作流已就绪" if family == 'moss' else "图片与视频共用 ComfyUI")
             if not missing
@@ -409,10 +414,10 @@ class ImageStudio:
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         try:
-            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS'}[family])
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS','minimax-image':'MiniMaxImage'}[family])
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
-        external_settings = workflow['settings'] if workflow else load_external_settings(ROOT_DIR)[family]
+        external_settings = workflow['settings'] if workflow else load_external_settings(ROOT_DIR).get(family, {})
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
@@ -427,9 +432,20 @@ class ImageStudio:
             external_settings['moss_output_size'] = {'width': width, 'height': height}
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
-        if family == 'zimage':
+        if family in {'zimage', 'minimax-image'}:
             optimize = False  # 不套用 Qwen 图片编辑或 Krea 风格提示词规则。
         steps = workflow['steps'] if workflow and request.steps is None else (8 if family == 'krea2' and request.steps is None else steps_for_quality(request.quality, request.steps))
+        if family == 'minimax-image':
+            steps = 6
+            if len(references) > 16 or request.mask:
+                raise HTTPException(422, 'MiniMax Image 支持最多16张参考图，暂不接收蒙版')
+            for key, expected in {'cfg': 1, 'sampler_name': 'euler', 'scheduler': 'simple', 'denoise': 1}.items():
+                value = getattr(request, key, None)
+                override = request.advanced.get('main', {}).get(key, request.extra_body.get(key, value))
+                if override is not None and override != expected:
+                    raise HTTPException(422, f'MiniMax Image 的 {key} 固定为 {expected}')
+            if request.steps not in (None, 6):
+                raise HTTPException(422, 'MiniMax Image 固定6步采样')
         try:
             if external_settings.get('recipe') and steps < 4:
                 raise ValueError('多阶段工作流的采样步数须不少于 4')
@@ -483,7 +499,7 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
-            "model": family if family in {'krea2', 'zimage', 'moss'} else 'qwen-image-2.1',
+            "model": family if family in {'krea2', 'zimage', 'moss', 'minimax-image'} else 'qwen-image-2.1',
             "requested_model": request.model,
             "workflow": {k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
             "workflow_settings": copy.deepcopy(external_settings) if workflow else None,
@@ -529,7 +545,7 @@ class ImageStudio:
                 session._primary_comfy = self.comfy
                 return session.run(job, references, external_settings)
             family = model_family(job.get('model', MODEL))
-            external_settings = external_settings if external_settings is not None else load_external_settings(ROOT_DIR)[family]
+            external_settings = external_settings if external_settings is not None else load_external_settings(ROOT_DIR).get(family, {})
             job.update(phase="prompt", message="正在准备提示词")
             self.save("jobs", job)
             job["prompt"] = job["prompt"].strip()
@@ -555,6 +571,9 @@ class ImageStudio:
                 job.update(phase="dependencies", message=message, dependency_progress=percent)
                 self.save("jobs", job)
             prepare = getattr(self.comfy, "prepare_image_models", None)
+            if family == 'minimax-image':
+                from .minimax_image_runtime import prepare_models
+                prepare_models(ROOT_DIR, emit)
             if family == 'moss':
                 self.comfy.prepare_runtime(emit)
             if prepare and family == 'qwen21' and not (external_settings.get('path') or external_settings.get('components')):
@@ -573,12 +592,17 @@ class ImageStudio:
                 if not getattr(self, '_recipe_session', False):
                     release_video_models(OUTPUT_DIR, self.comfy)
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
-                if prepare_backend:
+                if prepare_backend and family != 'minimax-image':
                     prepare_backend(emit)
                 # 预先登记文件名，路径桥在同一 GPU 队列内准备，不影响已有任务。
                 image_graph(family, 'probe', 512, 512, 1, 1, [], settings=external_settings)
                 if external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
                     self.comfy.prepare_external_backend()
+                if family == 'minimax-image':
+                    from .config import COMFY_DIR
+                    from .minimax_image_runtime import install
+                    if install(ROOT_DIR, COMFY_DIR):
+                        self.comfy._stop_exclusive_local_backend(source='minimax_image_compat')
                 self.comfy.ensure_running()
                 state = self.status(job.get('model', MODEL), settings=external_settings)
                 if not state["ready"]:
@@ -594,6 +618,9 @@ class ImageStudio:
                 width, height = parse_size(job["size"])
                 mask = (self.directory / "references" / job["id"] / "mask.png").read_bytes() if job.get("mask") else None
                 sample_w, sample_h = generation_size(width, height, max_pixels=1024 * 1024, max_edge=1536) if mask else generation_size(width, height)
+                if family == 'minimax-image':
+                    from .minimax_image_workflow import generation_size as minimax_size
+                    sample_w, sample_h = minimax_size(width, height)
                 if family == 'moss':
                     if external_settings.get('recipe') == 'moss-hd':
                         sample_w, sample_h = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)
@@ -944,9 +971,9 @@ def install_routes(app, jobs):
     def status(model: str = MODEL, workflow_id: str = '', principal: QwenPrincipal = Depends(browser_session.principal)):
         from .workflow_center import Center
         try:
-            workflow = Center(ROOT_DIR).resolve(workflow_id, '图片')
+            workflow = None if model_family(model) == 'minimax-image' and not workflow_id else Center(ROOT_DIR).resolve(workflow_id, '图片')
             family=workflow['family'] if workflow else model_family(model)
-            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1','krea2':'Krea2','zimage':'ZImage'}[family])
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1','krea2':'Krea2','zimage':'ZImage','minimax-image':'MiniMaxImage'}[family])
         except ValueError as error:
             return {'ready': False, 'message': str(error), 'browser_authenticated': principal.role == 'api'}
         return {**studio.status(workflow['family'] if workflow else model, settings=workflow['settings'] if workflow else None),
@@ -1052,12 +1079,13 @@ def install_routes(app, jobs):
                          'metadata': {'input_modalities': ['text', 'image'], 'output_modalities': ['image'],
                                       'max_request_references': 3, 'external_weights_required': True,
                                       'reference_mode': 'style', 'protocol': 'openai_images'}})
+        items.insert(1, {'id': 'minimax-image', 'object': 'model', 'created': 0, 'owned_by': 'local', 'type': 'image', 'display_name': 'MiniMax H3 Image', 'metadata': {'family': 'MiniMaxImage', 'max_request_references': 16, 'protocol': 'openai_images', 'input_modalities': ['text', 'image'], 'output_modalities': ['image']}})
         from .image_model_api import workflow_models
         discovered = workflow_models(ROOT_DIR)
         for item in items:
             if item['type'] != 'image':
                 continue
-            family = 'Krea2' if item['id'] == 'krea2' else 'Qwen2.1'
+            family = 'MiniMaxImage' if item['id'] == 'minimax-image' else 'Krea2' if item['id'] == 'krea2' else 'Qwen2.1'
             matches = [w for w in discovered if w['metadata']['family'] == family]
             matches.sort(key=lambda w: (not w['metadata']['ready'], not w['metadata']['default']))
             if matches:

@@ -12,7 +12,7 @@ function presetSize(aspect, resolution) {
   return `${unitWidth * scale}x${unitHeight * scale}`;
 }
 
-export function bindImageSizeSelectors({size, aspect, resolution, custom, width, height, hint, initialResolution}) {
+export function bindImageSizeSelectors({size, aspect, resolution, custom, width, height, hint, initialResolution, nativeModel=()=>false}) {
   let tier = '1024';
   aspect.replaceChildren(...ASPECTS.map(value => new Option(value, value)), new Option('自定义', 'custom'));
 
@@ -33,7 +33,8 @@ export function bindImageSizeSelectors({size, aspect, resolution, custom, width,
     const w = Number(width.value), h = Number(height.value);
     const valid = [w, h].every(value => Number.isInteger(value) && value >= 64 && value <= 4096);
     height.setCustomValidity(valid && Math.max(w, h) / Math.min(w, h) > 4 ? '画幅比例需在 1:4～4:1 之间' : '');
-    hint.textContent = custom.hidden ? '2K 为原生采样上限，4K 放大输出' : '宽高 64～4096，比例 1:4～4:1；超过 2K 采样预算后放大输出';
+    const fourK=[...resolution.options].find(o=>o.value==='4096');if(fourK)fourK.textContent=nativeModel()?'4K · 原生':'4K · 放大';
+    hint.textContent = nativeModel() ? 'MiniMax Image 支持原生4K；低于4MP的请求先采样再缩小导出' : custom.hidden ? '2K 为原生采样上限，4K 放大输出' : '宽高 64～4096，比例 1:4～4:1；超过 2K 采样预算后放大输出';
   }
 
   function showCustom(show) {

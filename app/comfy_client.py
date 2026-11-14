@@ -355,6 +355,22 @@ class ComfyClient:
             result.append((str(path), state))
         return result
 
+    def prepare_minimax_image_backend(self):
+        """在GPU锁内启用图片兼容包；无后端时直接安装，有后端时先核验空闲和归属。"""
+        if COMFY_HOST not in {'localhost','127.0.0.1','::1','0.0.0.0'} or COMFY_DIR != ROOT_DIR/'vendor/ComfyUI':
+            raise ComfyError('MiniMax Image自动补齐需要在托管算力节点本机执行')
+        self._prepare_dependencies()
+        from .minimax_image_dependencies import installed, install
+        with self._dependency_lock:
+            if installed(ROOT_DIR,COMFY_DIR):return
+            if _is_tcp_port_in_use(COMFY_HOST,COMFY_PORT):
+                queue=self._get_json('/queue',timeout=5)
+                if queue.get('queue_running') or queue.get('queue_pending'):
+                    raise ComfyError('图片依赖已准备，后端仍有任务，请等待任务完成后重试')
+                self._stop_exclusive_local_backend(source='minimax_image_compat')
+            install(ROOT_DIR,COMFY_DIR)
+            with self._node_info_lock:self._node_info_cache=None
+
     def prepare_image_backend(self, emit=lambda *_: None) -> None:
         """首次图片任务安装定向兼容包；此前视频仍使用原来的 H3 稳定依赖。"""
         if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or COMFY_DIR != ROOT_DIR / "vendor/ComfyUI":

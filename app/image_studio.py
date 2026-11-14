@@ -601,11 +601,7 @@ class ImageStudio:
                 if external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
                     self.comfy.prepare_external_backend()
                 if family == 'minimax-image':
-                    from .config import COMFY_DIR
-                    from .minimax_image_runtime import install
-                    self.comfy._prepare_dependencies()
-                    if install(ROOT_DIR, COMFY_DIR):
-                        self.comfy._stop_exclusive_local_backend(source='minimax_image_compat')
+                    self.comfy.prepare_minimax_image_backend()
                 self.comfy.ensure_running()
                 state = self.status(job.get('model', MODEL), settings=external_settings)
                 if not state["ready"]:

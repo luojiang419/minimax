@@ -34,3 +34,22 @@ def test_dependency_manifest_describes_full_cumulative_snapshot():
     assert set(base['backend']['files'])<=set(data['complete_backend_files'])
     assert data['complete_node_files']==base['nodes']['files']
     assert data['archive']['size']<1024*1024
+
+
+def test_cold_backend_installs_without_attempting_to_stop_a_nonexistent_process():
+    from app.comfy_client import ComfyClient
+    from unittest.mock import Mock
+    client=ComfyClient();client._prepare_dependencies=Mock();client._stop_exclusive_local_backend=Mock()
+    with patch('app.minimax_image_dependencies.installed',return_value=False),patch('app.minimax_image_dependencies.install') as install,patch('app.comfy_client._is_tcp_port_in_use',return_value=False):
+        client.prepare_minimax_image_backend()
+    install.assert_called_once();client._stop_exclusive_local_backend.assert_not_called()
+
+
+def test_unowned_backend_is_never_overwritten():
+    import pytest
+    from app.comfy_client import ComfyClient,ComfyError
+    from unittest.mock import Mock
+    client=ComfyClient();client._prepare_dependencies=Mock();client._get_json=Mock(return_value={'queue_running':[],'queue_pending':[]});client._stop_exclusive_local_backend=Mock(side_effect=ComfyError('unowned'))
+    with patch('app.minimax_image_dependencies.installed',return_value=False),patch('app.minimax_image_dependencies.install') as install,patch('app.comfy_client._is_tcp_port_in_use',return_value=True):
+        with pytest.raises(ComfyError):client.prepare_minimax_image_backend()
+    install.assert_not_called()

@@ -33,3 +33,14 @@ Git：分支 feat/minimax-image-studio，起点 aaeb34d7；只暂存本任务新
 - 已覆盖实际安装EXE：11783680字节，PE版本0.4.169，SHA256 `6cfa0dcccfe6de2d2b2b3fd0e16ea834137f7459499ee72fea5bbeaac8c3a985`。原EXE备份 `outputs/minimax-image289/installed-before-0.4.169.exe`，SHA256 `23ca30f2e81f9a34a0275a34380d6b82887c6ead90b08399f04fea1599518b0f`。
 - 实际运行了安装路径EXE，进程路径和desktop_started日志核验版本0.4.169；native窗口存在。computer-use自动窗口截图在重新启动/选择后仍报告 `window capture timed out`，所以不宣称已完成原生窗口可视验收。此前当前图片页真实浏览器生成及编辑验收记录继续有效。
 - 未制作/发布线上安装器，未更改更新源，未重复下载模型或覆盖用户配置、输入输出。安装版更新完成。
+
+## 启动状态与工作流入口补全（2026-11-14）
+
+- 用户反馈每次启动均显示补齐依赖。根因是依赖检查与实际下载共用preparing_dependencies状态，页面又固定展示“第一步：补齐”。新增checking_dependencies，检查阶段显示“正在检查运行环境”，只有检测到缺失/损坏后才进入修复。同步后端就绪状态和桌面启动状态判断。
+- 本机只读校验实际耗时10.81秒，changed=false，未调用下载或安装。运行环境已齐全；这次提示确属文案/状态误导，不是每次重新下载。
+- 用户截图只有1张上传图，提示词引用图2。原校验正确拦截，但错误仅在按钮title里。现在按钮上方直接显示缺失素材说明；保留严格校验，补图2或改用图1后恢复可提交。
+- 补齐MiniMaxImage模型家族、资源识别、三个资源条目和minimax-image-default内置图片工作流，支持设置页选择默认；编码器指向已有H3文件。模型识别和公共API目录/参数合同同步适配；工作流编辑固定6步CFG1。
+- 新预设真实2K任务f95bf6536bb54ae19bcfe4ade1462319成功，图片4ff4989bc35a40f99b507fccdf7b16a5；证据outputs/minimax-image289/workflow-result.json。浏览器测试覆盖预设切换、缺失图2的可见错误、改回图1后按钮恢复；启动检查/修复文案各自验证。相关回归130项通过。
+- 安装路径EXE再次构建成功，仍0.4.169，SHA256 `4f2bbb18d5065e297ca8547a4ff24b93284a41755135312adc1062a59e476577`。旧EXE移至outputs/minimax-image289/installed-before-ui-fixes.exe，修复版已写入G:/app/minimax/MiniMax-H3-Workbench.exe。
+- 当前原生窗口PID83272保留运行，避免丢失用户未提交参考图。已异步询问保留窗口或立即重开，尚未收到选择，按保守方案保留。新内嵌页面在完整退出托盘并重开后生效；不宣称运行中的旧窗口已经热更新。用户当前仍可补充缺失图2解除旧页面按钮禁用。
+- 没有修改用户提示词、当前参考图或默认图片工作流选择；未发布线上安装器、未push。

@@ -334,7 +334,7 @@ class JobManager:
         backend = self._comfy.probe()
         ready = backend["ready"]
         startup = self._comfy.startup_status()
-        if startup.get("state") in {"preparing_dependencies", "failed", "restarting"} or startup.get("restarting"):
+        if startup.get("state") in {"checking_dependencies", "preparing_dependencies", "failed", "restarting"} or startup.get("restarting"):
             ready = False
         try:
             selected_mode = acceleration_mode()

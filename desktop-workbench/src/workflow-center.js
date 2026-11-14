@@ -1,6 +1,6 @@
 import {externalDropPayload} from './external-model-settings.js';
 
-const families=['Qwen2.1','Krea2','ZImage','H3'];
+const families=['Qwen2.1','MiniMaxImage','Krea2','ZImage','H3'];
 const fields=[['main','主模型',['图片主模型','视频主模型']],['base','Base 主模型',['图片主模型']],['encoder','文本编码器',['文本编码器']],['vae','VAE',['VAE']],['audio','音频 VAE',['音频 VAE']],['style','风格参考 LoRA',['LoRA']]];
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,action)=>{const n=el('button',text,'secondary');n.type='button';n.onclick=action;return n;};
@@ -78,8 +78,8 @@ export function bindWorkflowCenter(root,invoke){
     }
     const add=btn('＋ 添加 LoRA / 拖入文件',()=>{draft.loras.push({id:'',strength:1,enabled:true});renderComposer();});drop(add,'lora');loras.append(add);
     if(draft.family==='H3'){const route=select('H3 路线',[['FL2VA','FL2VA 首尾帧 / 视频参考'],['REF2VA','REF2VA 参考素材']],draft.route||'FL2VA');route.onchange=()=>draft.route=route.value;loras.append(label('生成路线',route));}
-    const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'主采样步数':'采样步数',steps));
-    const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=draft.family==='H3';cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
+    const steps=input('工作流采样步数',draft.steps,'number');steps.required=true;steps.disabled=draft.family==='MiniMaxImage';steps.min=draft.family==='H3'||draft.recipe?4:1;steps.max=80;steps.oninput=()=>draft.steps=Number(steps.value);loras.append(label(draft.recipe?'主采样步数':'采样步数',steps));
+    const cfg=input('工作流 CFG',draft.cfg,'number');cfg.min=0;cfg.max=30;cfg.step=.1;cfg.disabled=['H3','MiniMaxImage'].includes(draft.family);cfg.oninput=()=>draft.cfg=Number(cfg.value);loras.append(label(draft.family==='H3'?'CFG（H3 使用基础引导器）':draft.recipe?'首阶段 CFG':'CFG',cfg));
     renderAdvanced(pane);
     const check=el('p',null,'wc-note');if(draft.recipe)pane.append(el('p','二次采样留空时按主步数比例执行，分块放大留空时使用模板值；高级设置可分别覆盖。','wc-note'));const ids=[...fields.map(([k])=>draft[k]).filter(Boolean),...draft.loras.filter(l=>l.enabled!==false).map(l=>l.id)];check.textContent=(draft.supported===false?'当前编辑器保存基础生成组件组合；原预设中的多阶段修复、放大和补帧需要另行适配。':'')+(ids.some(id=>!resource(id)?.ready)?'缺失文件仍可保存为草稿，补齐资源后才能应用。':'所有已选资源可用；保存后可设为默认或在创作页选择。');pane.append(check);
   }

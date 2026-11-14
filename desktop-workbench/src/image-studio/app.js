@@ -31,7 +31,7 @@ async function refreshWorkflows(){
     $('imageWorkflow').value=[...$('imageWorkflow').options].some(o=>o.value===value)?value:'';applyImageWorkflow();
   }catch{}
 }
-function applyImageWorkflow(reset=false){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=false;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;renderReferences();}
+function applyImageWorkflow(reset=false){const w=imageWorkflows.find(w=>w.id===selectedWorkflowId());const key=w?`${w.id}:${w.steps}`:'';$('imageModel').disabled=false;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;$('steps').min=w?.recipe?4:1;$('steps').title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';if(w){$('imageModel').value=({'MiniMaxImage':'minimax-image','Krea2':'krea2','ZImage':'zimage'}[w.family]||'qwen-image-2.1');if(reset||key!==lastImageWorkflowKey)$('steps').value=w.steps;}lastImageWorkflowKey=key;$('steps').disabled=$('imageModel').value==='minimax-image';if($('steps').disabled)$('steps').value=6;renderReferences();}
 $('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);checkBackend();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);setTimeout(refreshWorkflows,1000);
@@ -82,6 +82,7 @@ function updateReferenceLoading(delta) {
   try { validateReferences($('prompt').value,'references',imageReferenceEntries()); normalizeUserReferences($('prompt').value,imageReferenceEntries()); }
   catch(reason) { error=reason.message; }
   $('generate').disabled=state.submitting||referencesLoading>0||Boolean(error);
+  if($('referenceError')){$('referenceError').textContent=error;$('referenceError').hidden=!error;}
   $('generate').title=error||'Ctrl+Enter 提交，任务在后台运行';
   $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';
 }

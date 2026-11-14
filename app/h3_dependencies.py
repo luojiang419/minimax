@@ -112,7 +112,7 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
     runtime = root / "outputs/runtime"
     changed = False
     with InterProcessLock(runtime / "h3-dependencies.lock", timeout_seconds=1200):
-        emit(0, "第一步：正在检查本地 H3 生成依赖")
+        emit(0, "正在检查本地运行环境，已有依赖不会重复下载")
         nodes_needed = bool(node_spec["files"]) and not _valid_tree(comfy_dir, node_spec)
         current_version = _version(comfy_dir / "comfyui_version.py")
         required_version = tuple(map(int, manifest["comfy_version"].split(".")))
@@ -134,6 +134,7 @@ def prepare_h3_dependencies(root: Path, comfy_dir: Path, emit=lambda *_: None, b
         if not selected:
             emit(100, "本地 H3 依赖已齐全")
             return False
+        emit(0, "检测到缺失或损坏的依赖，正在准备修复")
         if (core_needed or python_needed) and (sys.platform != "win32" or sys.version_info[:2] != (3, 12)
                 or platform.machine().lower() not in {"amd64", "x86_64"}):
             raise RuntimeError("H3 后端兼容包需要 Windows x64 Python 3.12，请使用随工作台分发的 Python")

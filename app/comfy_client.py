@@ -234,7 +234,7 @@ class ComfyClient:
             from .h3_dependencies import prepare_h3_dependencies
 
             def emit(percent, message):
-                self._update_startup_state(state="preparing_dependencies", message=message,
+                self._update_startup_state(state="checking_dependencies" if message.startswith("正在检查本地运行环境") or message == "本地 H3 依赖已齐全" else "preparing_dependencies", message=message,
                                           dependency_progress=percent)
 
             def before_install():

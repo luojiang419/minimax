@@ -920,16 +920,10 @@ function setPreview(title, message, progress = 0, options = {}) {
 }
 
 function fitCenterPreview() {
-  const media = qs(".preview-media");
-  if (media.hidden || !media.videoWidth || !media.videoHeight) return;
-  const canvas = qs(".preview-wrap").getBoundingClientRect();
-  const ratio = media.videoWidth / media.videoHeight;
-  const maxWidth = Math.min(510, canvas.width * 0.84);
-  const maxHeight = canvas.height * 0.8;
-  const width = Math.min(maxWidth, maxHeight * ratio);
   const preview = qs(".preview");
-  preview.style.width = `${Math.round(width)}px`;
-  preview.style.aspectRatio = `${media.videoWidth} / ${media.videoHeight}`;
+  // 容器使用完整预览空间，视频由 object-fit:contain 按原始比例适配。
+  preview.style.removeProperty('width');
+  preview.style.removeProperty('aspect-ratio');
 }
 
 function playTaskInPreview(job) {

@@ -410,28 +410,36 @@ class Center:
                 task.update(state='failed', error=str(error)); atomic_json(path, task)
                 raise ValueError('无法启动下载进程') from error
 
-    def remove(self, id, *, confirmed=False):
-        item = self.resources().get(id)
+    def remove(self, id, *, confirmed=False, delete_file=False):
+        resources = self.resources()
+        item = resources.get(id)
         if not item:
             raise ValueError('资源不存在')
         if item.get('kind') == 'workflow-runtime':
             raise ValueError('共享扩展环境按版本管理，不通过模型移除操作删除')
-        affected = [w['name'] for w in self.workflows() if id in references(w)]
+        delete_file = bool(delete_file or item.get('managed'))
+        affected_ids = {id}
+        if delete_file and item['path']:
+            target = os.path.normcase(str(Path(item['path']).resolve()))
+            affected_ids.update(key for key, resource in resources.items() if resource.get('ready') and resource.get('path') and
+                                os.path.normcase(str(Path(resource['path']).resolve())) == target)
+        affected = [w['name'] for w in self.workflows(resources=resources) if affected_ids.intersection(references(w))]
         if not confirmed:
-            return {'confirmation': True, 'affected': affected, 'delete_file': bool(item.get('managed')), 'path': item['path']}
+            return {'confirmation': True, 'affected': affected, 'delete_file': delete_file,
+                    'downloadable': item['downloadable'], 'path': item['path']}
         taskfile = self.task(id)
         with InterProcessLock(taskfile.with_suffix('.lock'), 30):
             task = read(taskfile, {})
             if task.get('state') in {'queued', 'downloading', 'verifying'}:
                 raise ValueError('请先暂停下载，等待停止后再移除')
             path = Path(item['path']) if item['path'] else None
-            if item.get('managed') and path and path.is_file():
+            if delete_file and path and path.is_file():
                 path.unlink()
-            elif item.get('managed') and path and path.is_dir() and item.get('kind') == 'directory':
-                for name in item.get('files', {}):
-                    installed = path / name
-                    if not installed.resolve().is_relative_to(path.resolve()):
-                        raise ValueError('模型目录包含非法路径')
+            elif delete_file and path and path.is_dir() and item.get('kind') == 'directory':
+                installed_files = [path / name for name in item.get('files', {})]
+                if any(not installed.resolve().is_relative_to(path.resolve()) for installed in installed_files):
+                    raise ValueError('模型目录包含非法路径')
+                for installed in installed_files:
                     installed.unlink(missing_ok=True)
                     installed.with_name(installed.name + '.part').unlink(missing_ok=True)
                 try:
@@ -441,8 +449,9 @@ class Center:
             if task.get('target'):
                 Path(task['target'] + '.part').unlink(missing_ok=True)
             taskfile.unlink(missing_ok=True)
-            self.change(lambda data: data['resources'].__setitem__(id, {**data['resources'].get(id, {}),
-                'path': item['path'], 'managed': item.get('managed', False), 'external': item.get('external', False), 'detached': True}))
+            replacement = {'path': '', 'managed': False, 'external': False, 'detached': False} if delete_file else {
+                'path': item['path'], 'managed': item.get('managed', False), 'external': item.get('external', False), 'detached': True}
+            self.change(lambda data: data['resources'].__setitem__(id, {**data['resources'].get(id, {}), **replacement}))
         return {'removed': True, 'affected': affected}
 
     def command(self, request):
@@ -517,8 +526,8 @@ class Center:
                 except (ValueError, OSError) as error:
                     errors.append(f'{id}：{error}')
             return {'state': self.state(), 'warnings': errors}
-        elif action == 'remove':
-            return self.remove(request['id'], confirmed=request.get('confirmed') is True)
+        elif action in {'remove', 'delete_model'}:
+            return self.remove(request['id'], confirmed=request.get('confirmed') is True, delete_file=action == 'delete_model')
         elif action == 'browse':
             value = request.get('path') or str(self.model_root)
             path = Path(value).expanduser().resolve()

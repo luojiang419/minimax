@@ -133,13 +133,19 @@ export function bindWorkflowCenter(root,invoke){
       const location=el('td',null,'wc-location');location.append(el('small',r.path||r.task?.target||r.directory||'跟随默认位置'),btn('选择位置',()=>run(async()=>{const path=await browse(r.directory||state.settings.directory||state.model_root);if(path)await mutate({action:'location',id:r.id,directory:path});})));location.title=r.path||r.task?.target||'';
       const actions=el('td');if(r.can_relink)actions.append(btn('重新引用',()=>run(()=>mutate({action:'import',path:r.path}))));if(!r.ready){const download=btn(['已暂停','已中断','下载失败'].includes(r.state)?'继续下载':'下载',()=>run(()=>mutate({action:'download',id:r.id})));download.disabled=!r.downloadable||['排队中','下载中','校验中'].includes(r.state);download.title=r.downloadable?'':r.note||'下载地址和校验信息待核实';actions.append(download);}
       if(['排队中','下载中','校验中'].includes(r.state))actions.append(btn('暂停',()=>run(async()=>{await mutate({action:'pause',id:r.id});status.textContent='正在停止下载，保留续传文件';})));
-      if(r.ready||r.task?.target)actions.append(btn(r.ready&&!r.managed?'取消引用':'移除',()=>run(()=>remove(r))));
+      if(r.ready||r.task?.target)actions.append(btn(r.ready?'删除模型':'移除',()=>run(()=>remove(r))));
       if(r.source_url)actions.append(btn('来源',()=>window.open(r.source_url,'_blank','noopener')));
       row.append(cell,name,el('td',`${r.category} · ${r.family}`),origin,el('td',size(r.bytes)),progress,location,actions);body.append(row);
     }
   }
   function updateProgress(node,r){node.replaceChildren(badge(r.state));const total=r.task?.total||r.bytes;const downloaded=r.task?.downloaded||0;const percent=r.ready?100:total?Math.min(100,downloaded/total*100):0;const speed=r.task?.speed||0;const rate=speed>=1e6?`${(speed/1e6).toFixed(1)} MB/s`:`${(speed/1024).toFixed(0)} KB/s`;const p=el('progress');p.max=100;p.value=percent;p.setAttribute('aria-label',`${r.name} 下载进度`);node.append(p);if(!r.ready)node.append(el('small',`${percent.toFixed(1)}% · ${rate}`));if(r.task?.error)node.append(el('small',r.task.error));}
-  async function remove(r){const details=await command({action:'remove',id:r.id});if(await confirmDialog(details.delete_file?'移除下载文件':'取消模型引用',`${details.path||r.name}\n${details.delete_file?'将删除此下载文件；可随时重新下载。':'原文件保留，可重新导入引用。'}\n影响工作流：${details.affected.join('、')||'无'}；缺件的默认工作流将暂停使用。`)){await command({action:'remove',id:r.id,confirmed:true});await load();announce();}}
+  async function remove(r){
+    const action=r.ready?'delete_model':'remove',details=await command({action,id:r.id});
+    const recovery=details.downloadable?'删除后可点击“下载”自动补齐。':'此模型没有已核实的下载来源；删除后需重新导入。';
+    if(await confirmDialog(details.delete_file?'删除模型':'移除下载记录',`${details.path||r.name}\n${details.delete_file?'将删除对应模型文件。'+recovery:'将清除下载记录和未完成文件，可重新下载。'}\n影响工作流：${details.affected.join('、')||'无'}；缺件的默认工作流将暂停使用。`)){
+      await command({action,id:r.id,confirmed:true});await load();announce();
+    }
+  }
   function dialog(title){const d=el('dialog',null,'wc-dialog');d.setAttribute('aria-label',title);d.append(el('strong',title));const body=el('div',null,'wc-dialog-body'),footer=el('div',null,'wc-dialog-actions');d.append(body,footer);root.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return {d,body,footer};}
   async function confirmDialog(title,message){return new Promise(resolve=>{const {d,body,footer}=dialog(title);body.append(el('p',message));footer.append(btn('取消',()=>d.close()),btn('确认',()=>{resolve(true);d.close();}));d.addEventListener('close',()=>resolve(false));});}
   async function browse(initial='',files=false){return new Promise(resolve=>{

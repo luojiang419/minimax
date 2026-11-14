@@ -3,7 +3,7 @@
 [CODEX_LONG_TASK_CONTINUE_V3]
 
 当前状态：本机部署、真实生成及页面验收完成；本任务修改已独立暂存并验证，提交标识见本分支最新feat(images)记录。
-下一步：日常使用图片创作页选择 MiniMax Image；本任务未要求安装器发布。
+下一步：本地安装版更新已完成，正常打开图片创作页选择 MiniMax Image；无线上发布。
 TODO：无本机接入阻塞。原生4K、多参考图上限及透明背景未在本轮穷尽实测。
 最近验证：79项后端回归通过；Edge真实页面提交成功、脚本错误0；主服务2K文生图13.7秒，单图编辑33.4秒。
 Git：分支 feat/minimax-image-studio，起点 aaeb34d7；只暂存本任务新增文件及共享文件内本任务修改，既有未提交功能保留。未push。
@@ -24,3 +24,12 @@ Git：分支 feat/minimax-image-studio，起点 aaeb34d7；只暂存本任务新
 ## 使用
 
 打开正常工作台图片创作页，模型选择 MiniMax Image，建议从2K开始。现有可选模型不删除。主服务保持运行，后端由现有启动链路托管。
+
+## 本地安装版更新（2026-11-14）
+
+- 用户追加要求“应用更新到本地安装路径”。注册表、公共桌面快捷方式均指向 `G:/app/minimax/MiniMax-H3-Workbench.exe`，安装目录与主工作区一致；无需另行复制模型/作品/配置。
+- 采用已发布0.4.169源码提交1fa37d72的桌面宿主、cloud-transport及内嵌资源，叠加本次当前图片创作页；隔离构建目录 `.tmp/local289-native`，保持0.4.169、不递增正式发布版本。
+- Tauri release构建成功，6条原有未使用函数警告，无编译错误；图片页app.js/index.html/size-selectors.js与已验证本机源码哈希一致。
+- 已覆盖实际安装EXE：11783680字节，PE版本0.4.169，SHA256 `6cfa0dcccfe6de2d2b2b3fd0e16ea834137f7459499ee72fea5bbeaac8c3a985`。原EXE备份 `outputs/minimax-image289/installed-before-0.4.169.exe`，SHA256 `23ca30f2e81f9a34a0275a34380d6b82887c6ead90b08399f04fea1599518b0f`。
+- 实际运行了安装路径EXE，进程路径和desktop_started日志核验版本0.4.169；native窗口存在。computer-use自动窗口截图在重新启动/选择后仍报告 `window capture timed out`，所以不宣称已完成原生窗口可视验收。此前当前图片页真实浏览器生成及编辑验收记录继续有效。
+- 未制作/发布线上安装器，未更改更新源，未重复下载模型或覆盖用户配置、输入输出。安装版更新完成。

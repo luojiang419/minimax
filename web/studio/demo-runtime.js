@@ -31,6 +31,7 @@ import {normalizeApiBase, submissionBase, rebaseServiceMedia} from './service-en
 import {readImageVideoFiles} from './image-video-import.js?v=20261021-cors-cache-207';
 import {backendTransition} from './acceleration-status.js';
 import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
+import {intervalCreationDraft} from './interval-creation.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -1172,11 +1173,20 @@ function installVideoIntervals() {
     getReferences:()=>assetPicker.mode==='references'?assetPicker.references:Object.values(assetPicker.frames).filter(Boolean),
     getBatchEndpoint:()=>({apiBase:API,endpointMode:isNode()?'node':'local'}),
     getGenerationSnapshot:()=>{
-      if(!intervalSource)throw new Error('长视频分段生成需要主源视频');
+      if(!intervalSource)return {creationDraft:snapshotVideoDraft()};
       return {engine:runtime.settings?.generation_engine||'local',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:false,
         sourceFile:intervalSource.file,sourceName:intervalSource.file.name,
         materials:assetPicker.references.filter(item=>!item.video&&!item.audio).map(item=>({key:item.id,file:item.file,name:item.file.name,url:item.url})),
         settings:{resolution:qs('.resolution-select').value,steps:Number(qs('.steps-input').value),seed:qs('.seed-input').value,upscale:false}};
+    },
+    submitCreation:async(draft,plan)=>{
+      await assistantSettings.ready;
+      if(assistantSettings.error)throw new Error(assistantSettings.error);
+      const creation=intervalCreationDraft(draft,plan);
+      if(creation.seed&&(!/^-?\d+$/.test(creation.seed)||BigInt(creation.seed)>9223372036854775807n))throw new Error('Seed 请输入不大于 9223372036854775807 的整数');
+      const pending=await enqueueVideoDraft(creation);
+      if(!pending)throw new Error('生成服务尚未就绪，请检查服务状态后重试');
+      return pending.id;
     },
     getContext:()=>({sourceId:intervalSource?.id||null,sourceKey:intervalSource?`${intervalSource.file.name}:${intervalSource.file.size}:${intervalSource.file.lastModified}`:'new',
       sourceName:intervalSource?.file.name||'',sourceUrl:intervalSourceUrl,duration:intervalSource?intervalSourceDuration:Number(qs('.duration-input').value),
@@ -1487,6 +1497,12 @@ async function submitGeneration() {
   const draft = snapshotVideoDraft();
   if (!draft.brief.trim() && !assetManifest(draft.mode, draft.references, draft.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (draft.seed && (!/^-?\d+$/.test(draft.seed) || BigInt(draft.seed) > 9223372036854775807n)) return setPreview('无法提交', 'Seed 请输入不大于 9223372036854775807 的整数，留空或负数为随机');
+  try { await enqueueVideoDraft(draft); }
+  catch (error) { setPreview('提交失败', error.message || String(error)); }
+}
+
+async function enqueueVideoDraft(draft) {
+  if(runtime.submitting)throw new Error('正在提交上一项创作，请稍后重试');
   runtime.submitting = true;
   const button = qs('.generate'); button.disabled = true;
   try {
@@ -1499,7 +1515,8 @@ async function submitGeneration() {
     runtime.currentJob = pending.id;
     showTaskInPreview({...pending, pendingSubmission:true});
     qs('.workbench-subtitle').textContent = '任务已加入队列，可继续编辑并添加任务';
-  } catch (error) { setPreview('提交失败', error.message || String(error)); }
+    return pending;
+  }
   finally { runtime.submitting = false; syncVideoGenerationButton(); }
 }
 

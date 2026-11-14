@@ -21,7 +21,7 @@ FILES = (
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
     'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css',
-    'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'batch-draft-store.js', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
+    'interval-editor.js', 'interval-editor.css', 'interval-creation.js', 'batch-tasks.js', 'batch-tasks.css', 'batch-draft-store.js', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
     'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js',
     'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
     'clone-center/cloud-video.js', 'clone-center/browser-clip.js', 'clone-center/browser-clip-worker.js',

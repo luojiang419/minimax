@@ -227,6 +227,7 @@ export class IntervalEditor {
   }
   openBatchStatus() {
     const client=this.ensureBatchClient();
+    this.dialog.dataset.generationKind='interval';
     this.dialog.innerHTML='<div class="ie-dialog-head"><h2>分段任务</h2><button type="button" data-ie-close aria-label="关闭">×</button></div><div class="ie-batch-status" aria-live="polite"></div><div class="ie-dialog-foot"><span>已提交任务独立于当前编辑草稿</span><button type="button" data-ie-close>返回编辑</button></div>';
     this.dialog.querySelectorAll('[data-ie-close]').forEach(button=>button.onclick=()=>this.dialog.close());
     this.renderBatchStatus(client);if(!this.dialog.open)this.dialog.showModal();client.poll().catch(error=>{client.error=error.message;this.renderBatchStatus(client);});
@@ -572,14 +573,17 @@ export class IntervalEditor {
     if (errors.length) {this.status(errors[0]);return;}
     const context = structuredClone(this.referenceContext()), snapshot = intervalPlan(this.segments,context,this.output);
     let generationSnapshot,generationError;
-    try{if(this.options.getGenerationSnapshot&&context.sourceId)generationSnapshot=structuredClone(this.options.getGenerationSnapshot());}catch(error){generationError=error.message;}
+    try{if(this.options.getGenerationSnapshot)generationSnapshot=structuredClone(this.options.getGenerationSnapshot());}catch(error){generationError=error.message;}
+    if(generationSnapshot?.creationDraft&&!this.options.submitCreation)generationSnapshot=null;
     this.lastPlan = snapshot;
+    this.dialog.dataset.generationKind=context.sourceId?'interval':'creation';
     const references = refs => refs.map(ref=>{const index=context.materials.findIndex(item=>item.id===ref);return index<0?'素材缺失':`图片 ${index+1}`;}).join('、');
     this.dialog.innerHTML = `<div class="ie-dialog-head"><div><h2>分段执行方案</h2><p>${snapshot.parts.filter(p=>p.kind==='edit').length} 个区间 · 输出 ${time(snapshot.duration)} 秒 · ${context.sourceId?'保留原片连续原声':'默认静音'}</p></div><button type="button" data-ie-close aria-label="关闭方案">×</button></div><ol>${snapshot.parts.map(p=>`<li><strong>${time(p.start)}–${time(p.end)} 秒</strong><div>${p.kind==='edit'?`<b>${escape(p.name)} 段 · ${this.operation(p.operation)}</b><span>${escape(p.target)} · ${escape(references(p.refs)||'文字描述')}</span><p>${escape(this.displayReferences(p.instruction))}</p>`:p.kind==='preserve'?'<b>保留原片</b><span>画面与原声音轨沿用源片</span>':`<b>全局创作</b><span>${escape(p.instruction)}</span>`}</div></li>`).join('')}</ol><div class="ie-dialog-foot"><span>界面演示阶段，尚未提交 AI 生成。</span><button type="button" data-ie-close>返回编辑</button></div>`;
     this.dialog.querySelectorAll('[data-ie-close]').forEach(button=>button.onclick=()=>this.dialog.close());
-    this.dialog.querySelector('.ie-dialog-foot > span').textContent=window.MinimaxSegmentDemo?'隔离演示验证真实裁切及提交参数，不调用 H3。':'确认后按所列片段裁切提交，完成后按输出范围回拼。';
+    this.dialog.querySelector('.ie-dialog-foot > span').textContent=window.MinimaxSegmentDemo?'隔离演示验证真实裁切及提交参数，不调用 H3。':context.sourceId?'确认后按所列片段裁切提交，完成后按输出范围回拼。':'确认后将全部区间要求加入视频生成队列，可在生成任务中查看进度和成片。';
     const execution=document.createElement('section');execution.className='ie-execution-plan';
     execution.innerHTML=`<strong>H3 生成请求 · ${snapshot.execution.jobs.length} 次 · 每次不超过 15 秒</strong><p>同一窗口内的多个编辑区间合并为一次生成；未编辑窗口不提交。</p><ol>${snapshot.execution.jobs.map(job=>`<li data-ie-window="${job.window_index}"><strong>原片 ${time(job.start)}–${time(job.end)}s · 提交 ${time(job.generation_duration)} 秒</strong><div><b>${job.edits.length} 个编辑区间</b>${job.edits.map(edit=>`<p data-ie-window-edit>${escape(edit.segment_name)} · 原片 ${time(edit.start)}–${time(edit.end)}s → 请求内 ${time(edit.local_start)}–${time(edit.local_end)}s</p>`).join('')}${job.pad_frames?`<p>尾部补帧 ${time(job.pad_frames/FPS)} 秒，回拼时移除</p>`:''}</div></li>`).join('')}</ol>`;
+    if(!context.sourceId)execution.innerHTML=`<strong>视频生成请求 · 1 次 · ${time(snapshot.duration)} 秒</strong><p>按方案中的时间顺序呈现所有区间，空白时段采用全局需求。</p>`;
     const mapped=snapshot.execution.jobs.flatMap(job=>job.edits).filter(edit=>Math.abs(edit.alignment_start_ms)>.001||Math.abs(edit.alignment_end_ms)>.001);
     if(mapped.length){
       const note=document.createElement('p');note.className='ie-time-mapping';
@@ -590,12 +594,19 @@ export class IntervalEditor {
     const progress=document.createElement('div');progress.className='ie-batch-status';progress.setAttribute('aria-live','polite');this.dialog.querySelector('.ie-dialog-foot').before(progress);
     if(generationSnapshot){
       const button=document.createElement('button');button.type='button';button.className='ie-start-batch';button.textContent=window.MinimaxSegmentDemo?'验证裁切与提交参数':'开始分段生成';
+      let submitted=false;
       button.onclick=async()=>{
+        if(submitted||button.disabled)return;
         button.disabled=true;
         try{
-          const client=this.ensureBatchClient();
-          await client.enqueue({...generationSnapshot,segments:snapshot.parts.filter(part=>part.kind==='edit'),duration:context.duration,output:snapshot.output,prepareOnly:window.MinimaxSegmentDemo===true});
-        }catch(error){progress.textContent=error.message;}finally{button.disabled=false;}
+          if(generationSnapshot.creationDraft){
+            const pendingId=await this.options.submitCreation(generationSnapshot.creationDraft,snapshot);
+            progress.textContent=`已加入生成任务 · ${pendingId}`;submitted=true;button.textContent='已提交生成';
+          }else{
+            const client=this.ensureBatchClient();
+            await client.enqueue({...generationSnapshot,segments:snapshot.parts.filter(part=>part.kind==='edit'),duration:context.duration,output:snapshot.output,prepareOnly:window.MinimaxSegmentDemo===true});
+          }
+        }catch(error){progress.textContent=error.message;}finally{button.disabled=submitted;}
       };
       this.dialog.querySelector('.ie-dialog-foot').append(button);
     }
@@ -606,6 +617,7 @@ export class IntervalEditor {
   renderBatchStatus(client) {
     this.batchButton.hidden=false;
     this.batchButton.textContent=client.batch?.status==='done'?'分段任务 · 已完成':client.batch?.status==='error'?'分段任务 · 失败':'分段任务';
+    if(this.dialog.dataset.generationKind==='creation')return;
     const element=this.dialog.querySelector('.ie-batch-status');if(!element)return;
     const preparing=client.queue.rows().slice().reverse().find(row=>['queued','running','error'].includes(row.status)&&row.id!==client.receipt?.requestId&&row.created_at>(client.receipt?.created_at||0));
     const currentVideo=element.querySelector('.ie-batch-result');element.replaceChildren();

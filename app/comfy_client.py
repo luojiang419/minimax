@@ -246,6 +246,9 @@ class ComfyClient:
                 self._stop_exclusive_local_backend(source="h3_dependency_install")
 
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
+            if (ROOT_DIR / 'comfy_extensions/minimax_image_compat/manifest.json').is_file():
+                from .minimax_image_runtime import install
+                install(ROOT_DIR, COMFY_DIR)
             self._dependencies_prepared = True
             self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
 
@@ -373,6 +376,9 @@ class ComfyClient:
                     raise ComfyError("图片兼容依赖已准备；后端仍有任务，请完成后重试")
                 self._stop_exclusive_local_backend(source="image_dependency_install")
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install, manifest_name)
+            if (ROOT_DIR / 'comfy_extensions/minimax_image_compat/manifest.json').is_file():
+                from .minimax_image_runtime import install
+                install(ROOT_DIR, COMFY_DIR)
             marker = RUNTIME_DIR / "qwen-compat-active.json"
             marker.parent.mkdir(parents=True, exist_ok=True)
             temporary = marker.with_suffix(".tmp")

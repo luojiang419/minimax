@@ -85,6 +85,8 @@ def workflow_models(root):
 
 def resolve_workflow(request, root, reference_count):
     """显式 ID 精确匹配；家族别名优先同族默认，再选择就绪组合。"""
+    if str(request.model).lower() in {'minimax-image', 'minimax-h3-image', 'minimaximg'} and not (request.workflow_id or request.extra_body.get('workflow_id')):
+        return None
     center = Center(root)
     model = str(request.model or '')
     explicit = request.workflow_id or request.extra_body.get('workflow_id')

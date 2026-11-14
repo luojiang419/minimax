@@ -170,7 +170,7 @@ class Center:
     def choices(self):
         data = self.load()
         return {'defaults': data['defaults'], 'workflows': [{k: w.get(k) for k in
-            ('id', 'name', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references')} for w in self.workflows(data)]}
+            ('id', 'name', 'description', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'recipe', 'runtime_ready', 'min_references', 'max_references')} for w in self.workflows(data)]}
 
     def register(self, value, family=None, role=None):
         catalog = self.resources()

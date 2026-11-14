@@ -484,10 +484,10 @@
     },
     {
       "id": "mystic-fl",
-      "name": "Mystic H3",
+      "name": "成人写实增强 LoRA（Mystic）",
       "category": "LoRA",
       "family": "H3",
-      "version": "V5 · FL2VA",
+      "version": "V5 · 首尾帧",
       "size": 0.28508,
       "source": "国内镜像",
       "route": "FL2VA",
@@ -502,10 +502,10 @@
     },
     {
       "id": "mystic-ref",
-      "name": "Mystic H3",
+      "name": "成人写实增强 LoRA（Mystic）",
       "category": "LoRA",
       "family": "H3",
-      "version": "V5 · REF2VA",
+      "version": "V5 · 多参考",
       "size": 0.13193,
       "source": "国内镜像",
       "route": "REF2VA",
@@ -802,7 +802,7 @@
     },
     {
       "id": "workflow-mystic-fl",
-      "name": "Mystic FL2VA Workflow",
+      "name": "成人写实增强 · 首尾帧原始工作流（Mystic V5）",
       "category": "工作流文件",
       "family": "H3",
       "version": "V3416478",
@@ -822,7 +822,7 @@
     },
     {
       "id": "workflow-mystic-ref",
-      "name": "Mystic REF2VA Workflow",
+      "name": "成人写实增强 · 多参考原始工作流（Mystic V5）",
       "category": "工作流文件",
       "family": "H3",
       "version": "V3416478",
@@ -1349,10 +1349,10 @@
     },
     {
       "id": "mystic-fl-flow",
-      "name": "Mystic V5 · FL2VA",
+      "name": "成人写实增强 · 首尾帧（Mystic V5）",
       "type": "视频",
       "family": "H3",
-      "description": "FL2VA 专属 LoRA 与工作流。",
+      "description": "基于 Mystic V5 的成人写实预设，侧重人体结构、肤质和动作细节；支持文字、首帧或首尾帧生成。效果随素材和参数变化。",
       "builtin": true,
       "loras": [
         {
@@ -1372,10 +1372,10 @@
     },
     {
       "id": "mystic-ref-flow",
-      "name": "Mystic V5 · REF2VA",
+      "name": "成人写实增强 · 多参考（Mystic V5）",
       "type": "视频",
       "family": "H3",
-      "description": "参考驱动路线，使用独立 REF2VA LoRA。",
+      "description": "基于 Mystic V5 的成人写实预设，侧重人体细节；根据人物、服装、场景等参考素材生成，针对参考能力单独训练。效果随素材和参数变化。",
       "builtin": true,
       "loras": [
         {

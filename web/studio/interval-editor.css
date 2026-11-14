@@ -190,6 +190,13 @@
 .ie-side-tabs .clone-mixed-grid .material-card{grid-template-rows:minmax(0,1fr) 20px 24px}
 .ie-side-tabs .clone-mixed-grid .material-actions,.ie-side-tabs .clone-mixed-grid .material-actions button{height:24px;min-height:24px}
 .ie-side-tabs .clone-mixed-video-name{font-size:11px!important}
+/* 素材池只由外层面板滚动，内部网格按内容展开。 */
+#minimax-plan .ie-side-tabs .ie-assets-dock .rail-body{flex:1;min-height:0;height:auto;overflow:auto}
+#minimax-plan .ie-side-tabs .ie-assets-dock .asset-grid{flex:none;min-height:0;max-height:none;height:auto;overflow:visible}
+.ie-side-tabs .ie-assets-dock #assetsPanel>.guide-scroll{flex:1;min-height:0;overflow:auto}
+.ie-side-tabs .ie-assets-dock .clone-mixed-grid{flex:none;min-height:0;max-height:none;height:auto;overflow:visible}
+.interval-editor .ie-preserve{display:none!important}
+#minimax-plan .ie-input-head:has(>.ie-input-tabs[hidden]){display:none}
 @media(min-width:701px){
  #minimax-plan .workbench.intervals-active,.layout.intervals-active{grid-template-columns:clamp(330px,31vw,450px) minmax(0,1fr);grid-template-rows:minmax(190px,1fr) auto}
  .intervals-active>.ie-side-tabs{grid-column:1;grid-row:1}

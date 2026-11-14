@@ -535,6 +535,8 @@ export class IntervalEditor {
     }).join('');
   }
   render(fields = true, track = true) {
+    // 隐藏手动保留选项后统一默认保留，明确修改仍由用户要求优先规则处理。
+    for(const segment of this.segments)segment.preserve=['动作','镜头','构图'];
     assignIntervalColors(this.segments);
     this.host.hidden=!this.enabled;
     this.host.parentElement.classList.toggle('has-interval-editor',this.enabled);

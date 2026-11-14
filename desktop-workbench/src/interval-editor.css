@@ -181,7 +181,7 @@
 .ie-tasks-dock #queueBody{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;max-height:none!important}
 .ie-tasks-dock #queue{flex:1;min-height:0;overflow:auto}
 .ie-tasks-dock .queuefooter{flex:none}
-#minimax-plan .ie-tasks-dock .rail-head{flex:none;min-height:40px;height:auto;padding:4px 0}
+#minimax-plan .ie-tasks-dock .task-rail-head{display:none}
 #minimax-plan .ie-tasks-dock .rail-body{flex:1;min-height:0;height:auto;overflow:auto;padding:10px 0 0}
 #minimax-plan .tasks-collapsed .ie-tasks-dock #videoTaskBody{opacity:1;visibility:visible}
 .ie-side-tabs .clone-mixed-grid{grid-auto-rows:120px;gap:7px;padding:5px}

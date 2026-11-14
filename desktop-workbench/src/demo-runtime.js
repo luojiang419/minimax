@@ -1176,11 +1176,13 @@ function syncVideoCreationInputs(editor){
     tabs.innerHTML='<button type="button" role="tab" data-ie-input-tab="segment">本段要求</button><button type="button" role="tab" data-ie-input-tab="global">全局需求</button>';
     const local=[editor.$('.ie-fields'),editor.$('.ie-material-row'),editor.$('.ie-prompt-label')],preserve=editor.$('.ie-preserve');
     head.append(tabs);detail.insertBefore(head,local[2]);local[2].after(global);detail.append(bottom);
-    controls=editor.creationInputs={nodes,global,tabs,bottom,head,local,preserve,detail,label,originalLabel:label.textContent,active:'segment'};
+    controls=editor.creationInputs={nodes,global,tabs,bottom,head,local,preserve,detail,label,originalLabel:label.textContent,originalSegmentLabel:local[2].firstChild.textContent,active:'segment'};
     tabs.onclick=event=>{const button=event.target.closest('[data-ie-input-tab]');if(button){controls.active=button.dataset.ieInputTab;editor.referenceMenu.close();editor.render();}};
   }
   const {nodes,global,tabs,bottom,head,local,preserve,detail,label}=controls;
   editor.host.classList.toggle('ie-creation-merged',editor.enabled);
+  local[2].firstChild.textContent=editor.enabled?'':controls.originalSegmentLabel;
+  label.hidden=editor.enabled;
   if(editor.enabled){
     for(const {node} of nodes.slice(0,3))if(node.parentElement!==global)global.append(node);
     if(preserve.parentElement!==head)head.append(preserve);

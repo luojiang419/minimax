@@ -48,7 +48,8 @@ def cache_base(root,comfy,emit=lambda *_:None):
 def _cache_base(root,comfy,emit=lambda *_:None):
     from .h3_dependencies import load_manifest,_valid_tree,backend_python_path
     data=load_manifest(Path(root));overlay=backend_python_path(Path(root),data)
-    needs={'nodes':not _valid_tree(Path(comfy),data['nodes']), 'backend':not _valid_tree(Path(comfy),data['backend'],'comfy/') or not (overlay and _valid_tree(overlay,data['backend'],'python/'))}
+    nodes={**data['nodes'],'files':{name:sha for name,sha in data['nodes']['files'].items() if not name.startswith('custom_nodes/minimax_fasth3_vsa/')}}
+    needs={'nodes':not _valid_tree(Path(comfy),nodes), 'backend':not _valid_tree(Path(comfy),data['backend'],'comfy/') or not (overlay and _valid_tree(overlay,data['backend'],'python/'))}
     for key,needed in needs.items():
         if needed:
             spec=data[key];target=Path(root)/'outputs/runtime/h3-downloads'/data['version']/(key+'.zip')

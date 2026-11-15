@@ -61,6 +61,7 @@
     }
     #minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
     #minimax-plan select:focus-visible,
+    #minimax-plan .canvas-parameter .workflow-picker-trigger:focus-visible,
     #minimax-plan textarea:focus-visible {
       border-color: color-mix(in srgb, var(--mm-green) 68%, var(--mm-line));
       outline: 2px solid color-mix(in srgb, var(--mm-green) 24%, transparent);
@@ -795,7 +796,15 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    #minimax-plan .canvas-parameter :is(input, select, output) {
+    #minimax-plan .canvas-parameter > .workflow-picker {
+      min-width: 0;
+      max-width: none;
+      width: 100%;
+    }
+    #minimax-plan .canvas-parameter .workflow-picker-trigger > span {
+      font: inherit;
+    }
+    #minimax-plan .canvas-parameter :is(input, select, output, .workflow-picker-trigger) {
       min-width: 0;
       width: 100%;
       height: 28px;
@@ -2485,7 +2494,8 @@
       #minimax-plan .secondary,
       #minimax-plan .mode button,
       #minimax-plan input,
-      #minimax-plan select { min-height: 54px; }
+      #minimax-plan select,
+      #minimax-plan .canvas-parameter .workflow-picker-trigger { min-height: 54px; }
       #minimax-plan .rail-head { min-height: 72px; }
       #minimax-plan .parameter-row { min-height: 54px; }
       #minimax-plan textarea { min-height: 177px; }
@@ -2726,7 +2736,7 @@
       #minimax-plan .task-card strong { font-size: 14px; }
       #minimax-plan .task-meta { font-size: 12px; }
       #minimax-plan .canvas-parameter > span,
-      #minimax-plan .canvas-parameter :is(input, select, output),
+      #minimax-plan .canvas-parameter :is(input, select, output, .workflow-picker-trigger),
       #minimax-plan .task-menu-panel button { font-size: 12px; }
     }
     /* 中等宽度窗口优先保留中央预览画布，避免三列同时显示时状态文案被压成逐字换行。 */

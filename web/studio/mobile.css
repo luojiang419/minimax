@@ -53,7 +53,7 @@
   #minimax-plan .provider-picker,#minimax-plan .provider-form { grid-template-columns:minmax(0,1fr); }
   #minimax-plan dialog { max-width:calc(100vw - 20px); max-height:calc(var(--app-height,100dvh) - 20px); overflow:auto; }
   #minimax-plan .task-menu-panel { max-width:calc(100vw - 20px); max-height:calc(var(--app-height,100dvh) - 20px); overflow:auto; }
-  #minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),#minimax-plan select,#minimax-plan textarea { font-size:16px; }
+  #minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),#minimax-plan select,#minimax-plan textarea,#minimax-plan .canvas-parameter .workflow-picker-trigger { font-size:16px; }
   #minimax-plan button:not(.toggle),#minimax-plan select,#minimax-plan input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height:44px; }
   #minimax-plan .theme-switch,#minimax-plan .task-rail-toggle { min-width:44px; }
   #minimax-plan .service-log-dialog { padding:12px; }

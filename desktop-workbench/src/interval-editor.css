@@ -277,7 +277,7 @@
 #minimax-plan .ie-parameters-dock .canvas-parameter-grid{width:100%;gap:clamp(3px,.65cqw,7px);grid-template-columns:minmax(0,.7fr) minmax(0,1.5fr) minmax(0,.55fr) minmax(0,.95fr) minmax(0,.6fr)}
 #minimax-plan .ie-parameters-dock .canvas-parameter{gap:3px}
 #minimax-plan .ie-parameters-dock .canvas-parameter>span{font-size:clamp(9px,1.7cqw,11px);line-height:1.2}
-#minimax-plan .ie-parameters-dock .canvas-parameter :is(input,select){min-height:0;height:clamp(26px,5cqw,32px);font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(2px,.6cqw,6px);border-radius:clamp(3px,.6cqw,5px)}
+#minimax-plan .ie-parameters-dock .canvas-parameter :is(input,select,.workflow-picker-trigger){min-height:0;height:clamp(26px,5cqw,32px);font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(2px,.6cqw,6px);border-radius:clamp(3px,.6cqw,5px)}
 #minimax-plan .ie-bottom:has(>.ie-parameters-dock)>button,#minimax-plan .ie-bottom:has(>.ie-parameters-dock)>label>select{height:clamp(26px,5cqw,32px);min-height:0;font-size:clamp(9px,1.7cqw,11px);padding:0 clamp(3px,.7cqw,7px)}
 @media(min-width:701px){.ie-overview:has(.ie-parameters-dock)>.ie-bottom{order:1}.ie-overview:has(.ie-parameters-dock)>:is(.ie-error,.ie-status){order:2}}
 @media(max-width:700px){.ie-bottom:has(>.ie-parameters-dock){grid-template-columns:repeat(4,auto);justify-content:stretch}.ie-bottom>.ie-parameters-dock{grid-column:1/-1}.ie-bottom:has(>.ie-parameters-dock)>label{justify-content:flex-end}.ie-bottom:has(>.ie-parameters-dock)>[data-ie-plan]{margin-left:0}}

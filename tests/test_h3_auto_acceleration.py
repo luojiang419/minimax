@@ -32,7 +32,7 @@ def test_upgrade_migrates_old_vsa_and_selects_mode_compatible_defaults(tmp_path,
     assert saved['other'] == 'preserve'
     assert automatic_default(tmp_path, 'references', state=plan) == references
     assert automatic_default(tmp_path, 'keyframes', state=plan) == '__legacy__'
-    assert json.loads((tmp_path/'config/workflow-center.json').read_text())['defaults']['视频'] == 'old-user-flow'
+    assert json.loads((tmp_path/'config/workflow-center.json').read_text(encoding='utf-8'))['defaults']['视频'] == 'old-user-flow'
 
 
 def test_explicit_vsa_selection_survives_subsequent_startups(tmp_path):
@@ -179,6 +179,6 @@ def test_automatic_job_uses_correct_model_and_first_use_prepares_missing_resourc
             manager._run(job.id, manager._executor.submit.call_args.args[2], request)
             assert not slot.called
             assert manager.get(job.id).status == 'error'
-            assert manager.get(job.id).message == '四步工作流模型准备失败'
+            assert manager.get(job.id).message == '工作流资源准备失败'
     else:
         assert job.workflow is None and job.steps == 12

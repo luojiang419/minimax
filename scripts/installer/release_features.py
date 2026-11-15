@@ -123,14 +123,15 @@ FEATURES = {
         'third_party/vosr2/tiled_vae.py': ('batch_size',),
     },
     'hardware-auto-acceleration-and-vsa-retirement': {
-        'app/h3_auto_acceleration.py': ('POLICY_VERSION = 1', '7.5 <= vram_gb <= 12.5',
+        'app/h3_auto_acceleration.py': ('POLICY_VERSION = 2', '7.5 <= vram_gb <= 12.5',
             'cleanup_retired_vsa', 'user-selected-vsa', 'prepare_workflow_resources'),
+        'app/workflow_preparation.py': ('center.start(id)', 'check_canceled', 'center.check_component'),
         'app/jobs.py': ('automatic_default(', 'prepare_missing=True', 'prepare_workflow_resources('),
         'app/server.py': ('startup_maintenance',),
         'app/h3_dependencies.py': ('include_vsa',),
         'app/h3_vsa.py': ('def prepare_dependencies(',),
-        'desktop-workbench/src/workflow-center.js': ('setPolicy:', '自动：Ref2VA 四步', 'video-generation-mode-changed'),
-        'web/studio/workflow-center.js': ('setPolicy:', '自动：Ref2VA 四步', 'video-generation-mode-changed'),
+        'desktop-workbench/src/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
+        'web/studio/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
         'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
     },
 }

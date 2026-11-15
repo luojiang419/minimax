@@ -72,7 +72,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     const use=node('button','使用示例素材','workflow-example-use');use.type='button';
     const useStatus=node('p',null,'workflow-example-use-status');useStatus.setAttribute('role','status');useStatus.setAttribute('aria-live','polite');
     use.disabled=!onUseExample||optionData(option).supported===false;
-    useStatus.textContent=!onUseExample?'请在创作编辑器中使用此案例。':use.disabled?'此工作流尚未适配，当前可查看案例和素材。':option.disabled||optionData(option).ready===false?'可先回填示例查看；模型资源就绪后即可生成。':'同时载入提示词、素材和参数；载入后点击生成，可撤销本次回填。';
+    useStatus.textContent=!onUseExample?'请在创作编辑器中使用此案例。':use.disabled?'此工作流尚未适配，当前可查看案例和素材。':option.disabled||optionData(option).ready===false?(kind==='视频'?'可先回填示例，点击“开始生成”时自动补齐所需资源。':'可先回填示例查看；模型资源就绪后即可生成。'):'同时载入提示词、素材和参数；载入后点击生成，可撤销本次回填。';
     use.onclick=async()=>{use.disabled=true;use.textContent='正在载入示例…';useStatus.textContent='正在读取和检查示例素材';try{
       const result=await onUseExample({workflow:optionData(option),value:option.value,example:guide.demo,signal:controller.signal});
       afterClose=result?.focus;dialog.close();
@@ -94,7 +94,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     example.append(prompt,copy,node('h4','预期画面'),node('p',guide.result));body.append(example,node('p',guide.note,'workflow-guide-note'));
     const sources=node('section',null,'workflow-guide-sources');sources.append(node('h3','官方案例与作者资料'));
     for(const item of guide.sources){const link=node('a',item.label+' ↗');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';sources.append(link);}body.append(sources);
-    if(option.disabled)body.prepend(node('p',optionData(option).supported===false?'此工作流尚未适配，可先查看案例说明。':'此工作流目前缺少资源，仍可查看和回填示例；生成时按工作台的资源提示准备。','workflow-guide-note'));
+    if(option.disabled||optionData(option).ready===false)body.prepend(node('p',optionData(option).supported===false?'此工作流尚未适配，可先查看案例说明。':kind==='视频'?'此工作流缺少资源，点击“开始生成”时会自动下载并校验，可先查看和回填示例。':'此工作流目前缺少资源，仍可查看和回填示例；生成时按工作台的资源提示准备。','workflow-guide-note'));
     const foot=node('footer',null,'workflow-guide-foot'),done=node('button','知道了');done.type='button';foot.append(done);dialog.append(head,body,foot);document.body.append(dialog);
     exit.onclick=done.onclick=()=>{controller.abort();dialog.close();};dialog.addEventListener('cancel',()=>controller.abort());dialog.addEventListener('close',()=>{controller.abort();dialog.remove();(previous?.isConnected&&!menu.contains(previous)?previous:trigger).focus();afterClose?.();});dialog.showModal();
   }

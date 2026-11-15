@@ -12,7 +12,7 @@ from .external_models import atomic_json
 from .h3_memory import gpu_memory_total_gb
 from .process_lock import InterProcessLock
 
-POLICY_VERSION = 1
+POLICY_VERSION = 2
 REFERENCE_WORKFLOW = 'h3-ref-turbo4-flow'
 
 
@@ -33,6 +33,7 @@ def recommendation(vram_gb):
 
 
 def ensure_policy(root: Path, *, desktop=False, vram_gb='detect') -> dict:
+    """保留按显存推荐默认工作流；加速方案独立遵循设置页。"""
     root = Path(root)
     settings_path = root/'config/control-panel-settings.json'
     marker = root/'config/h3-auto-acceleration.json'
@@ -46,53 +47,32 @@ def ensure_policy(root: Path, *, desktop=False, vram_gb='detect') -> dict:
                 return {'automatic': False}
         else:
             settings = {}
-        nonlocal_client = desktop and (settings.get('generation_engine', 'local') != 'local' or settings.get('compute_node_enabled'))
-        if nonlocal_client or not (root/'vendor/ComfyUI/main.py').is_file():
-            state = read(marker)
-            if state.get('version') != POLICY_VERSION:
-                mode = settings.get('acceleration_mode', 'sage_attention')
-                retired = mode == 'vsa_4step'
-                if mode == 'vsa_4step':
-                    mode = 'sage_attention'
-                    settings.update(acceleration_mode=mode, sage_attention_enabled=True)
-                    if not isinstance(settings.get('default_steps', 12), int) or settings.get('default_steps', 12) < 8:
-                        settings['default_steps'] = 12
-                    atomic_json(settings_path, settings)
-                state.update(version=POLICY_VERSION, applied_mode=mode, automatic=False, manual=False, retired_vsa_default=retired,
-                             previous_default=read(root/'config/workflow-center.json').get('defaults', {}).get('视频', ''))
-                atomic_json(marker, state)
-            return {'automatic': False, 'effective_mode': settings.get('acceleration_mode', 'sage_attention')}
-        gpu = gpu_memory_total_gb() if vram_gb == 'detect' else vram_gb
-        plan = recommendation(gpu)
         state = read(marker)
         defaults = read(root/'config/workflow-center.json').get('defaults', {})
-        current = settings.get('acceleration_mode', 'sage_attention')
-        migrated = state.get('version') == POLICY_VERSION
-        manual = bool(state.get('manual'))
-        if migrated and (current != state.get('applied_mode') or defaults.get('视频', '') != state.get('previous_default', '')):
-            manual = True
-        changed_gpu = plan is not None and state.get('vram_gb') != plan['vram_gb']
-        if plan is not None and (not migrated or changed_gpu):
-            manual = False
-            settings.update(acceleration_mode=plan['acceleration_mode'], sage_attention_enabled=plan['acceleration_mode']=='sage_attention',
-                            workbench_reference_model='ref2va')
-            steps = settings.get('default_steps', 12)
-            if not isinstance(steps, int) or isinstance(steps, bool) or steps < 8:
-                settings['default_steps'] = 12
+        current = settings.get('acceleration_mode')
+        old_automatic = (state.get('version') == 1 and state.get('automatic') and not state.get('manual')
+                         and current == state.get('applied_mode'))
+        retired_vsa = not state.get('version') and current == 'vsa_4step'
+        if current is None or old_automatic or retired_vsa:
+            current = 'sage_attention' if old_automatic or retired_vsa or settings.get('sage_attention_enabled', True) else 'standard'
+            settings.update(acceleration_mode=current, sage_attention_enabled=current in {'sage_attention', 'turbo_8step_sage'})
+            if retired_vsa:
+                steps = settings.get('default_steps', 12)
+                if not isinstance(steps, int) or isinstance(steps, bool) or steps < 8:
+                    settings['default_steps'] = 12
+                state['retired_vsa_default'] = True
             atomic_json(settings_path, settings)
-            state.update(version=POLICY_VERSION, applied_mode=plan['acceleration_mode'],
-                         retired_vsa_default=bool(current == 'vsa_4step' or state.get('retired_vsa_default')),
-                         previous_default=defaults.get('视频', ''), **plan)
-        elif not migrated and current == 'vsa_4step':
-            settings.update(acceleration_mode='sage_attention', sage_attention_enabled=True)
-            if not isinstance(settings.get('default_steps', 12), int) or settings.get('default_steps', 12) < 8:
-                settings['default_steps'] = 12
-            atomic_json(settings_path, settings)
-            state.update(applied_mode='sage_attention', previous_default=defaults.get('视频', ''))
-        state.update(manual=manual, automatic=bool(plan and not manual),
-                     effective_mode=settings.get('acceleration_mode', 'sage_attention'))
-        if plan is not None:
-            state.update(plan)
+        remote = desktop and (settings.get('generation_engine', 'local') != 'local' or settings.get('compute_node_enabled'))
+        gpu = None if remote or not (root/'vendor/ComfyUI/main.py').is_file() else gpu_memory_total_gb() if vram_gb == 'detect' else vram_gb
+        plan = recommendation(gpu)
+        manual_workflow = bool(state.get('manual_workflow', False))
+        if state.get('version') and defaults.get('视频', '') != state.get('previous_default', ''):
+            manual_workflow = True
+        state.update(version=POLICY_VERSION, automatic=bool(plan and not manual_workflow and current != 'vsa_4step'),
+                     manual=bool(current != 'sage_attention'), manual_workflow=manual_workflow,
+                     previous_default=defaults.get('视频', ''), applied_mode=current, effective_mode=current)
+        if plan:
+            state.update({key: value for key, value in plan.items() if key != 'acceleration_mode'})
         atomic_json(marker, state)
         return state
 
@@ -118,25 +98,8 @@ def expected_native_runtime(root):
 
 
 def prepare_workflow_resources(root, pending, emit, canceled):
-    from .workflow_center import Center
-    from .clone_depth_runtime import check_canceled
-    center = Center(Path(root))
-    for id, expected in pending.items():
-        while True:
-            check_canceled(canceled)
-            item = center.resources()[id]
-            if item.get('sha256') != expected.get('sha256') or item.get('bytes') != expected.get('bytes'):
-                raise ValueError('工作流模型版本已变化，请重新提交任务')
-            if item['ready']:
-                if not Path(expected['path']).is_file():
-                    raise ValueError('准备模型的位置已变化，请重新提交任务')
-                break
-            task = item.get('task') or {}
-            if task.get('state') in {'failed', 'interrupted', 'paused'}:
-                raise ValueError('四步工作流模型准备未完成：' + (task.get('error') or item['state']))
-            percent = int(100 * task.get('downloaded', 0) / max(1, task.get('total') or item['bytes']))
-            emit(percent, '正在自动准备四步多参考模型：' + item['name'])
-            time.sleep(0.5)
+    from .workflow_preparation import prepare_workflow_resources as prepare
+    return prepare(root, pending, emit, canceled)
 
 
 def cleanup_retired_vsa(root, client=None) -> dict:

@@ -187,7 +187,7 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUs
   const mode=()=>root.dataset.videoMode||root.querySelector('[data-work-mode].active')?.dataset.workMode||'references';
   const effective=()=>s.value||(policy.effective_mode==='vsa_4step'?'__legacy__':policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults);
   const selected=()=>workflows.find(w=>w.id===effective())||(policy.automatic&&effective()==='h3-ref-turbo4-flow'
-    ?{id:effective(),name:'Ref2VA · 四步快速预览',steps:4,ready:false,route:'REF2VA'}:null);
+    ?{id:effective(),name:'多参考视频 · 四步快速预览',steps:4,ready:false,route:'REF2VA'}:null);
   const picker=attachWorkflowPicker(s,{kind:'视频',showHelp:false,onUseExample,resolve:value=>value?workflows.find(w=>w.id===value):selected()});
   function apply(reset=false){
     const w=selected(),key=policy.automatic?`${mode()}:${effective()}:${w?.steps||policy.base_steps}`:w?`${w.id}:${w.steps}`:'';
@@ -204,10 +204,10 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUs
   function render(){
     const value=s.value,id=policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults;
     const def=workflows.find(w=>w.id===id);
-    const text=policy.effective_mode==='vsa_4step'?'VSA 四步 · 按需补齐':policy.automatic?(id==='h3-ref-turbo4-flow'?`自动：Ref2VA 四步${def?.ready?'':' · 首次自动准备'}`:policy.effective_mode==='standard'?'自动：标准注意力':'自动：SageAttention')
-      :def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流';
-    s.replaceChildren(new Option(text,''),new Option('沿用原有视频生成配置','__legacy__'));
-    for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.title=w.description||w.name;o.disabled=!w.ready;s.add(o);}
+    const text=(policy.effective_mode==='vsa_4step'?'':def?.name)||(policy.automatic&&id==='h3-ref-turbo4-flow'?'多参考视频 · 四步快速预览':'标准视频生成（H3）');
+    const legacy=new Option('标准视频生成（H3）','__legacy__');legacy.hidden=true;
+    s.replaceChildren(new Option(`默认：${text}`,''),legacy);
+    for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported===false?'待适配':'首次生成自动补齐'}`,w.id);o.title=w.description||w.name;o.disabled=w.supported===false||(mode()!=='references'&&w.route==='REF2VA');s.add(o);}
     s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';
     if(mode()!=='references'&&selected()?.route==='REF2VA')s.value='';
     apply();root.dispatchEvent(new Event('video-workflow-selected'));

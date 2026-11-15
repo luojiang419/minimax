@@ -130,12 +130,9 @@ class JobManager:
         automatic = not data.get('workflow_id') and policy.get('automatic')
         workflow_id = automatic_default(ROOT_DIR, data.get('mode', 'keyframes'), state=policy) if automatic else data.get('workflow_id')
         if not data.get('workflow_id') and configured_mode == 'vsa_4step':
-            automatic, workflow_id = False, '__legacy__'
+            workflow_id = '__legacy__'
         resolver = Center(ROOT_DIR)
-        if automatic:
-            workflow = resolver.resolve(workflow_id, '视频', mode=data.get('mode', 'keyframes'), prepare_missing=True)
-        else:
-            workflow = resolver.resolve(workflow_id, '视频', mode=data.get('mode', 'keyframes'))
+        workflow = resolver.resolve(workflow_id, '视频', mode=data.get('mode', 'keyframes'), prepare_missing=True)
         if workflow:
             data = {**data, 'steps': workflow['steps'] if data.get('steps') is None else data['steps']}
             if data.get('mode') == 'references':
@@ -159,8 +156,8 @@ class JobManager:
         req = replace(req, resolution=safe_resolution)
         streaming = (use_reference_streaming(req, workflow, capacity, configured_mode)
                      and (self._comfy.supports_reference_streaming() is True
-                          or (automatic and expected_native_runtime(ROOT_DIR) and not self._comfy._is_ready())))
-        sage_default = (workflow is None and capacity is not None and capacity >= 15.5
+                          or (expected_native_runtime(ROOT_DIR) and not self._comfy._is_ready())))
+        sage_default = ((workflow is None or workflow['id'] == 'h3-default') and capacity is not None and capacity >= 15.5
                         and configured_mode == 'sage_attention' and not req.depth_control)
         if not streaming and not sage_default and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB):
             req = replace(req, memory_chunk_rows=low_vram_depth_chunk_rows(req) or 2048)
@@ -245,7 +242,8 @@ class JobManager:
         from .config import OUTPUT_DIR
         self._store.save(asdict(job))
         with self._lock:
-            reserve_video(OUTPUT_DIR, job.id)
+            if not external_models.get('pending_workflow_resources'):
+                reserve_video(OUTPUT_DIR, job.id)
             self._job_order[job.id] = self._next_order
             self._next_order += 1
             self._jobs[job.id] = job
@@ -546,25 +544,30 @@ class JobManager:
 
     def _run(self, job_id: str, prompt: dict, req: H3Request) -> None:
         from .config import OUTPUT_DIR
+        from .clone_depth_runtime import check_canceled
         preparing = False
         try:
             pending = self._jobs[job_id].external_models.get('pending_workflow_resources')
             if pending:
                 preparing = True
                 from .h3_auto_acceleration import prepare_workflow_resources
-                self._update(job_id, status='running', started_at=time(), message='正在自动准备四步工作流')
+                self._update(job_id, status='running', started_at=time(), message='正在自动补齐工作流资源')
                 prepare_workflow_resources(ROOT_DIR, pending,
-                    lambda p, m: self._model_progress(job_id, 'Ref2VA 四步工作流', p, m),
+                    lambda p, m: self._model_progress(job_id, self._jobs[job_id].external_models.get('workflow_name', '视频工作流'), p, m),
                     lambda: self._is_canceled(job_id))
                 preparing = False
+            if self._is_canceled(job_id):
+                return
+            if pending:
+                reserve_video(OUTPUT_DIR, job_id)
             lock_wait = 6 * 3600 if memory_chunk_rows(req) else 7200
             with video_gpu_slot(OUTPUT_DIR, lambda: self._update(
                 job_id, message="等待图片任务完成后继续视频生成",
-            ), timeout=lock_wait):
+            ), timeout=lock_wait, check=lambda: check_canceled(lambda: self._is_canceled(job_id))):
                 self._run_locked(job_id, prompt, req)
         except Exception as exc:
             if not self._is_canceled(job_id):
-                self._update(job_id, status='error', message='四步工作流模型准备失败' if preparing else '等待GPU执行失败', error=str(exc))
+                self._update(job_id, status='error', message='工作流资源准备失败' if preparing else '等待GPU执行失败', error=str(exc))
         finally:
             finish_video(OUTPUT_DIR, job_id)
 

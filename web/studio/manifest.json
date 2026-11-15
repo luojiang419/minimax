@@ -110,7 +110,7 @@
   "studio/compute-node.js": "677910435f7a1d71def8470273e7dcbf555db8187f4c71f36086d572bd3f1bf4",
   "studio/compute-pool.css": "f8791993c293e18b7dbda4c6b277c61a6cce6dc8e984216d0027dd875dc225c8",
   "studio/compute-pool.js": "a5774108516c7dae68104f522b1f1988797681a6e8e28764b57cd90555c4b935",
-  "studio/demo-runtime.js": "3c2da080ae8b38b510ad93852582ec948f9a95aeebde103f277036740064bc49",
+  "studio/demo-runtime.js": "22a37881af4e05dc23c3f05302f0f216a4b6c978f5f9950652667a8615631f80",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -161,7 +161,7 @@
   "studio/video-comparison.js": "802b5ee63badadfe1e22636c9e4658e166980895602ca1295b7071933427fb4d",
   "studio/viewport.js": "b51e12ecf7157446ab61cbe8956c56a63bffc150eadc6064ecbcfc6ef76596ba",
   "studio/workflow-center.css": "01c66b1dfe006c6478b317e0b7a90a1d549429eb2a1049888c1348a65b208272",
-  "studio/workflow-center.js": "d351feec1a4b41a1a9fa6fd7bc91ceba159df18c274b47f03db7a0d34b97ffcc",
+  "studio/workflow-center.js": "7583bb9811c9e0adfe1da8f1314a7287d48291679c7548f215038e3704869797",
   "studio/workflow-examples.js": "b63e29eebf34530ddda63bf5c6542d6b956937af9676908813a8053b7d1ba299",
   "studio/workflow-guide-assets/example-city.webp": "7425cf0934f13accaf4259181f28d89ae122200c2095193dc1c7bb854324b0e2",
   "studio/workflow-guide-assets/h3.webp": "152ba37e1a7e9463b4f5b999909c47eb47bf33644c71c2424e25f0ec331aae4c",
@@ -184,7 +184,7 @@
   "studio/workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "studio/workflow-guides.js": "5fb970033f38054500462a850ec9860b34a3a473987bb0e031ca04ee6b5a6f87",
   "studio/workflow-picker.css": "dde07fec037e89a644d123dee08a73339236458ebf9b725be94f5c91d5120ead",
-  "studio/workflow-picker.js": "b7d0329a47d18db808ca6f9be6ed7fab5301064d3b2609719586b09ae28abc4c",
+  "studio/workflow-picker.js": "6e18e3e408a363f5982c257a712d1ffcbfe66ff8c125adbbaf4b372217bbdf9a",
   "studio/works-batch.css": "74e6312e5c3b20bfd17cf3b88f9202872d1f167ae3ac69c7ba150d665994fb7d",
   "studio/works-batch.js": "4040503da04e81970dee858eaffea40fc8e17fdc73d93cf3123002c272123bc0",
   "studio/works-inspector.js": "9a59c21d738077785b98b4f4209aff1ab2baf56f0c9bc41378057f134d16e74f",
@@ -219,5 +219,5 @@
   "workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "workflow-guides.js": "be3f9da91dae21ccb397bfc9a7c258a0cc7f2dc7eb71dcd9a02bc1da4caad008",
   "workflow-picker.css": "6270db04f3647f9a6ac5173a4a731085454ba979011772e392267e58e32c2f6e",
-  "workflow-picker.js": "ec8a803e8e6f19615826279c149b65f0054ee6f1db9efe98de1d7e1e92e8e79c"
+  "workflow-picker.js": "1822e43e28696fa52efdf00baf36ed91d86a0eb1cc9a3afb30d13af67fdb18e5"
 }

@@ -117,7 +117,8 @@ def test_video_hover_and_unavailable_workflow_help_do_not_select(studio):
     trigger.click()
     menu=page.get_by_role('dialog',name='选择视频生成工作流',exact=True)
     row=menu.locator('[data-workflow-value="slop-director"]')
-    expect(row.locator('.workflow-picker-choice')).to_be_disabled()
+    expect(row.locator('.workflow-picker-choice')).to_be_enabled()
+    expect(row.locator('.workflow-picker-choice')).to_contain_text('自动补齐')
     row.hover()
     expect(page.get_by_role('tooltip')).to_contain_text('胸部弹动')
     row.get_by_role('button',name='胸部弹动增强（Slop）使用说明',exact=True).click()
@@ -135,3 +136,45 @@ def test_video_hover_and_unavailable_workflow_help_do_not_select(studio):
     expect(native).to_have_value('h3-ref-turbo4-flow')
     expect(page.locator('.steps-input')).to_have_value('4')
     assert not errors,errors
+
+
+@pytest.mark.parametrize('source', ['web', 'desktop'])
+def test_missing_video_workflow_can_be_selected_and_submitted_without_model_management(studio, source):
+    from urllib.parse import urlsplit
+    page, _, data, errors, dialogs = install(studio)
+    if source == 'desktop':
+        def desktop_asset(route):
+            name = urlsplit(route.request.url).path.split('/assets/studio/', 1)[1]
+            file = ROOT/'desktop-workbench/src'/name
+            if file.is_file():
+                route.fulfill(body=file.read_bytes(), content_type='text/css' if file.suffix == '.css' else 'text/javascript')
+            else:
+                route.fallback()
+        page.route('**/assets/studio/**', desktop_asset)
+    rows=catalog('视频')
+    unsupported={'id':'unsupported-video','name':'待适配工作流','type':'视频','family':'H3','ready':False,'supported':False,'steps':12}
+    page.route('**/api/workflows', lambda r:r.fulfill(json={'defaults':{'视频':''},'workflows':[*rows,unsupported]}))
+    page.reload()
+    expect(page.locator('.video-workflow-select option[value="slop-director"]')).to_have_count(1)
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('.creation-head [data-work-mode="keyframes"]').click()
+    trigger=page.get_by_role('button',name='视频生成工作流',exact=True)
+    expect(trigger).to_contain_text('标准视频生成')
+    assert page.locator('.canvas-parameter .workflow-help-button').count() == 0
+    trigger.click()
+    menu=page.get_by_role('dialog',name='选择视频生成工作流',exact=True)
+    assert 'SageAttention' not in menu.inner_text() and '沿用原有' not in menu.inner_text()
+    expect(menu.locator('[data-workflow-value="unsupported-video"] .workflow-picker-choice')).to_be_disabled()
+    choice=menu.locator('[data-workflow-value="slop-director"] .workflow-picker-choice')
+    expect(choice).to_be_enabled()
+    expect(choice).to_contain_text('自动补齐')
+    choice.click()
+    expect(page.locator('.video-workflow-select')).to_have_value('slop-director')
+    page.locator('.prompt-editor-wrap .reference-editor').fill('一位舞者在明亮的练习室里缓慢转身')
+    with page.expect_response(lambda r:r.url.endswith('/api/generate-upload') and r.request.method=='POST'):
+        page.locator('.generate').click()
+    assert 'slop-director' in data['submitted'][-1]
+    assert not any(name=='workflow_center' and args.get('request',{}).get('action')=='replenish' for name,args in data['commands'])
+    assert not errors and not dialogs
+    OUT.mkdir(exist_ok=True,parents=True)
+    page.screenshot(path=str(OUT/f'{source}-missing-video-submitted.png'))

@@ -148,6 +148,50 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
         except (ValueError,KeyError,OSError,RuntimeError) as error:
             raise HTTPException(400,str(error)) from error
 
+    @router.post('/api/workbench/video/{task_id}/comparison')
+    def video_comparison(task_id: str, args: dict):
+        import base64
+        import binascii
+        import re
+        from urllib.parse import urlsplit, unquote
+        from .clone_compare_export import export_comparison
+        from .clone_depth_runtime import find_tool
+        if not re.fullmatch(r'[A-Za-z0-9-]{1,128}', task_id):
+            raise HTTPException(400, '视频任务 ID 无效')
+        source_data = args.get('sourceDataUrl', '')
+        if not isinstance(source_data, str) or not source_data.startswith('data:video/mp4;base64,') or len(source_data) > 67 * 1024 * 1024:
+            raise HTTPException(400, '原片格式无效或超过 50MB')
+        destination = None
+        try:
+            source_bytes = base64.b64decode(source_data.split(',', 1)[1], validate=True)
+            if len(source_bytes) < 12 or source_bytes[4:8] != b'ftyp':
+                raise ValueError('原片不是 MP4 视频')
+            result_url = args.get('resultVideo', '')
+            if not isinstance(result_url, str):
+                raise ValueError('成片路径无效')
+            # 只读取当前服务的作品目录，不通过导出接口访问任意主机路径或外部 URL。
+            parsed = urlsplit(result_url)
+            if parsed.scheme or parsed.netloc or not parsed.path.startswith('/outputs/'):
+                raise ValueError('成片必须位于当前服务作品目录')
+            generated = (config.WEB_OUTPUT_DIR / unquote(parsed.path.removeprefix('/outputs/'))).resolve()
+            if not generated.is_relative_to(config.WEB_OUTPUT_DIR.resolve()) or not generated.is_file():
+                raise ValueError('成片文件不存在或路径无效')
+            directory = root / 'outputs/runtime/browser-exports'
+            directory.mkdir(parents=True, exist_ok=True)
+            descriptor, name = tempfile.mkstemp(suffix='.mp4', dir=directory)
+            os.close(descriptor)
+            destination = Path(name)
+            with tempfile.TemporaryDirectory(dir=directory) as source_directory:
+                source = Path(source_directory) / 'source.mp4'
+                source.write_bytes(source_bytes)
+                export_comparison(source, generated, destination, Path(find_tool(root,'ffmpeg') or 'ffmpeg'), Path(find_tool(root,'ffprobe') or 'ffprobe'))
+            return FileResponse(destination, media_type='video/mp4', filename=f'video-comparison-{task_id}.mp4',
+                                background=BackgroundTask(destination.unlink, missing_ok=True))
+        except (ValueError, binascii.Error, OSError, RuntimeError) as error:
+            if destination:
+                destination.unlink(missing_ok=True)
+            raise HTTPException(400, str(error)) from error
+
     app.include_router(router)
     from .linux_update_api import install_routes as install_update_routes
     install_update_routes(app,root)

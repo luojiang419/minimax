@@ -30,7 +30,6 @@ function nav(){
   const items=[
     ['overview','概览','<path d="M4 13h6V4H4v9Zm10 7h6V11h-6v9ZM4 20h6v-3H4v3Zm10-13h6V4h-6v3Z"/>'],
     ['workbench',browserPortal?'视频创作':'工作台','<path d="M4 5h16v14H4zM8 9h8M8 13h5"/>'],
-    ['clone','克隆中心','<rect x="4" y="7" width="11" height="10" rx="2"/><path d="M8 4h8a2 2 0 0 1 2 2v8M8 11h4M10 9l2 2-2 2M16 16h4m0 0-2-2m2 2-2 2"/>'],
     ['works',browserPortal?'我的作品':'作品管理','<path d="M4 6h16v12H4zM8 3h8M9 10l6 3-6 3v-6Z"/>'],
     ['settings','设置','<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A7 7 0 0 0 15 6l-.3-2.6h-4L10.5 6A7 7 0 0 0 9 7.1l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1A7 7 0 0 0 10.5 18l.2 2.6h4L15 18a7 7 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5c.1-.3.1-.7.1-1Z"/>']
   ];

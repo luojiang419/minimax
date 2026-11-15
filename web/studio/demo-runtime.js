@@ -1,3 +1,4 @@
+import {bindVideoComparison,saveComparisonSources} from './video-comparison.js';
 import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
 import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
@@ -91,7 +92,7 @@ const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('clo
   nativeCloneAvailable = result?.native_materials === true;
 }).catch(() => {});
 const SETTINGS_GROUP_PANES = {
-  generation: ['engine', 'performance', 'upscale', 'clone'],
+  generation: ['engine', 'performance', 'upscale'],
   connection: ['service'],
   cluster: ['cluster'],
   assistant: ['assistant'],
@@ -278,6 +279,7 @@ const runtime = {
   platformPricing: null,
   platformPage: 'overview',
 };
+const videoComparison=bindVideoComparison({root,getApiBase:()=>API,invoke,onError:notifyError,upscaleRecord,resultUrl:job=>job.localPath?localWorkUrl(job):job.externalUrl||new URL(job.output||job.result?.video,(job.sourceBase||API)+'/').href});
 let imageVideoImporting = false;
 
 function syncPlatformShell() {
@@ -395,6 +397,7 @@ function mountCloneEditorModeToolbar(){
   slot.append(toolbar);syncEditorModeToolbar();
 }
 function showPage(name) {
+  if(name==='clone')name='workbench';
   if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
@@ -412,7 +415,7 @@ function showPage(name) {
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
     qs(".preview-media")?.pause();
-    closePlayer();
+    closePlayer();videoComparison.close();
     if (name !== "works") { worksRequest.cancel(); runtime.worksLoading = false; renderPagination(); }
   }
   qsa(".page").forEach((page) => page.classList.toggle("active", page.dataset.page === name));
@@ -1570,6 +1573,7 @@ async function executeSubmission(draft, context) {
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
     if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId,source_name:job.source_name||computePool.label(draft.apiBase)});}
   }
+  if(job.cloud||draft.remoteNode)await saveComparisonSources(draft.apiBase||API,job.id,draft.references||[]).catch(error=>notifyError('原片快照保存失败：'+error.message));
   return job;
 }
 const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => {
@@ -1823,7 +1827,9 @@ function renderTaskItems(items) {
           showTaskInPreview(job);
         }
       });
+      card.addEventListener("dblclick",event=>{if(!event.target.closest("button"))videoComparison.open(job).catch(notifyError);});
       card.addEventListener("keydown", (event) => {
+        if(event.key==='Enter'&&event.target===card&&job.status==='done'){event.preventDefault();videoComparison.open(job).catch(notifyError);return;}
         if (event.target !== card || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
         showTaskInPreview(job);
@@ -2349,11 +2355,8 @@ async function editWork(work) {
   if (!work) return;
   const clonePlan = work.promptPlan || work.prompt_plan;
   if (clonePlan?.engine === 'openjutsu' && clonePlan.clone_request) {
-    await prepareHistoryEditService();
-    if (!await generationServiceAvailable()) return;
-    runtime.openjutsuEdit = {nonce:crypto.randomUUID(),request:clonePlan.clone_request};
-    showPage('clone'); sendCloneState();
-    return;
+    showPage('workbench');qs('.work-prompt').value=work.userBrief||work.prompt||'';
+    qs('.workbench-subtitle').textContent='已载入提示词，请在视频创作中选择素材继续编辑';return;
   }
   if (isImageWork(work)) {
     await prepareHistoryEditService();
@@ -4128,6 +4131,7 @@ const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageRef
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
+if(new URLSearchParams(location.search).get('page')==='clone')showPage('workbench');
 if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
   const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
   const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));

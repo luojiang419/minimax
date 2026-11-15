@@ -1,5 +1,5 @@
 // 复用旧克隆页的双屏联动、划像、缩放、拖动和时间轴交互。
-export function bindCloneComparison({getApiBase,onError,exportComparison}) {
+export function bindCloneComparison({getApiBase,onError,exportComparison,onVariant=()=>{}}) {
 const $=id=>document.getElementById(id), toast=onError;
 const compareDialog = $("videoCompareDialog");
 const compareSource = $("videoCompareSource");
@@ -12,6 +12,7 @@ let compareVariant = 'original';
 function setCompareVariant(variant) {
   if (!compareJob) return;
   const result = compareJob.result;
+  onVariant(variant);
   compareVariant = variant === 'upscaled' && result.upscaled_video ? 'upscaled' : 'original';
   $("videoCompareVariants").hidden = !result.upscaled_video;
   for (const [id, value] of [['videoCompareOriginal', 'original'], ['videoCompareUpscaled', 'upscaled']]) {
@@ -85,7 +86,7 @@ function closeVideoCompare() {
   compareResult.pause();
   compareSource.pause();
   compareResult.onloadedmetadata = null;
-  if (compareSource.getAttribute('src')?.startsWith('blob:')) URL.revokeObjectURL(compareSource.src);
+  if (!compareJob?.source_url && compareSource.getAttribute('src')?.startsWith('blob:')) URL.revokeObjectURL(compareSource.src);
   compareResult.removeAttribute("src");
   compareSource.removeAttribute("src");
   compareResult.load();
@@ -94,12 +95,15 @@ function closeVideoCompare() {
   if (compareDialog.open) compareDialog.close();
 }
 async function openVideoCompare(job) {
-  if (!job.result?.video || !(job.request?.source_id||job.request?.depth_id)) {toast('原参考视频或生成视频不可用，无法对比');return;}
+  if (!job.result?.video || !(job.source_url||job.request?.source_id||job.request?.depth_id||job.allow_empty_source)) {toast('原参考视频或生成视频不可用，无法对比');return;}
   closeVideoCompare(); compareJob=job;
-  document.querySelector('#resultVideo').pause(); document.querySelector('#sourceVideo').pause();
-  compareSource.src=getApiBase()+'/api/clone/openjutsu/tasks/'+encodeURIComponent(job.id)+'/source';
+  document.querySelector('#resultVideo')?.pause(); document.querySelector('#sourceVideo')?.pause();
+  if(job.source_url)compareSource.src=job.source_url;else if(!job.allow_empty_source)compareSource.src=getApiBase()+'/api/clone/openjutsu/tasks/'+encodeURIComponent(job.id)+'/source';
+  compareStage.classList.toggle('without-source',!compareSource.getAttribute('src'));
+  $('exportVideoCompare').disabled=!compareSource.getAttribute('src');
+  compareDialog.querySelectorAll('[data-compare-mode]').forEach(button=>button.disabled=!compareSource.getAttribute('src'));
   compareSource.muted=true; setCompareVariant(job.result.upscaled_video?'upscaled':'original');
-  $('videoCompareTitle').textContent=`复刻 ${job.id.slice(0,6)} · ${job.request.source_name||'参考视频'}`;
+  $('videoCompareTitle').textContent=job.title||`复刻 ${job.id.slice(0,6)} · ${job.request?.source_name||'参考视频'}`;
   compareSeek.value=0;$('videoCompareWipe').value=50;applyCompareWipe();setCompareMode('split');
   $('videoComparePlay').textContent='播放';syncCompareFrame();compareDialog.showModal();resetCompareView();$('videoComparePlay').focus();
 }

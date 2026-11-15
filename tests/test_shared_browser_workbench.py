@@ -138,13 +138,12 @@ def install(studio,*,admin=True,compatibility=False,public=False,managed=False):
 
 def test_shared_navigation_theme_iframes_and_startup_preserves_providers(studio):
     page,_,data,errors,dialogs=install(studio)
-    for name in ('overview','workbench','image','clone','works'):
+    for name in ('overview','workbench','image','works'):
         page.locator(f'.dock [data-target="{name}"]').click()
         expect(page.locator(f'.page[data-page="{name}"]')).to_have_class('page active')
         if name=='image':
             expect(page.frame_locator('.image-studio-frame').locator('#prompt-editor')).to_be_visible()
-        if name=='clone':
-            expect(page.frame_locator('.clone-center-frame').locator('#supplement-editor')).to_be_visible()
+    expect(page.locator('.dock [data-target=clone],.page[data-page=clone]')).to_have_count(0)
     assert not any(name=='save_assistant_providers' for name,_ in data['commands'])
     expect(page.locator('.dock [data-target="settings"]')).to_be_visible()
     page.locator('.dock [data-target="overview"]').click()

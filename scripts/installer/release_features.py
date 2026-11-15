@@ -66,8 +66,10 @@ FEATURES = {
     },
     'image-editable-steps': {
         'app/image_studio.py': ('workflow and request.steps is None', "workflow['steps'] = external_settings['workflow_steps'] = steps"),
-        'desktop-workbench/src/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
-        'web/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
+        'desktop-workbench/src/image-studio/app.js': ('imageWorkflowPicker.apply(reset)',),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ("steps.disabled=base.model==='minimax-image'", 'lastKey', 'steps.value=w?.steps??base.steps'),
+        'web/image-studio/app.js': ('imageWorkflowPicker.apply(reset)',),
+        'web/image-studio/workflow-selector.js': ("steps.disabled=base.model==='minimax-image'", 'lastKey', 'steps.value=w?.steps??base.steps'),
     },
     'video-editable-steps': {
         'app/jobs.py': ("workflow['steps'] if data.get('steps') is None else data['steps']", "workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps"),

@@ -159,13 +159,11 @@ export function workflowGuide(workflow={},kind='图片'){
   }
   if(id.startsWith('mystic-')){
     guide.short=workflow.route==='REF2VA'?'成人写实人体细节增强，按人物和场景等参考素材生成视频。':'成人写实人体细节增强，支持文字、首帧或首尾帧生成。';
-    guide.example='一位穿着白色衬衫的成年模特站在窗边，缓慢转身并抬手整理袖口，自然肤质，柔和侧光，固定镜头。';
-    guide.result='关注人体比例、肤质和自然转身动作的短片。';guide.note='这是第三方 LoRA 预设，效果取决于输入和强度；用正常着装动作先测试，无需成人内容。';guide.sources.push(SOURCES.mystic);
+    guide.sources.push(SOURCES.mystic);
   }
   if(id==='slop-director'||workflow.director==='slop'){
     guide.short='胸部弹动和摆动效果增强，结合作者的导演编排链路；并非通用导演增强。';
-    guide.example='一位穿运动上衣的成年女性在原地轻轻跳两次，然后站稳。固定机位，全身构图，动作自然，无字幕。';
-    guide.result='用于观察着装人物跳动时的动作响应；不保证任意场景的物理准确性。';guide.note='作者主要验证文生视频；图生视频需调整强度，多参考效果未作保证。';guide.sources.push(SOURCES.slop,SOURCES.director);
+    guide.sources.push(SOURCES.slop,SOURCES.director);
   }
   guide.short=workflow.description||guide.short;
   guide.settings=workflow.steps?`本预设默认 ${workflow.steps} 步；先沿用默认值，再按效果调整。`:'先沿用页面默认参数。';
@@ -175,6 +173,10 @@ export function workflowGuide(workflow={},kind='图片'){
   guide.diagramMobile=new URL(`./workflow-guide-assets/steps-${kind==='视频'?'video':'image'}-mobile.svg`,import.meta.url).href;
   if(COMPARISONS[id])guide.comparison={...COMPARISONS[id],stages:COMPARISONS[id].stages.map(stage=>({...stage,src:new URL(`./workflow-guide-assets/${stage.file}`,import.meta.url).href}))};
   guide.demo=workflowExample(workflow,kind,guide);guide.steps=guide.demo.walkthrough;guide.example=guide.demo.prompt;guide.result=guide.demo.expected;guide.note=guide.demo.note;
-  guide.materials=guide.demo.materials.length?guide.demo.materials.map(item=>item.label).join('；'):'本例不需要参考素材，使用纯文字验证生成。';
+  if(guide.demo.sourceOnly){
+    guide.caseImage=null;guide.sources=guide.demo.sources;
+    guide.materials='使用所选作者案例随附的原始输入素材；具体槽位以该案例工作流为准。';
+    guide.settings='以所选作者案例内嵌的种子、步数、尺寸和模型组合为准。';
+  }else guide.materials=guide.demo.materials.length?guide.demo.materials.map(item=>item.label).join('；'):'本例不需要参考素材，使用纯文字验证生成。';
   return guide;
 }

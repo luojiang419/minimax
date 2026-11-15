@@ -125,8 +125,8 @@ def test_video_hover_and_unavailable_workflow_help_do_not_select(studio):
     tutorial=page.get_by_role('dialog',name='胸部弹动增强（Slop）使用教程',exact=True)
     expect(tutorial).to_contain_text('缺少资源')
     expect(tutorial).to_contain_text('多参考效果未作保证')
-    tutorial.locator('.workflow-guide-cases img').scroll_into_view_if_needed()
-    page.wait_for_function("document.querySelector('.workflow-guide-cases img')?.naturalWidth>0")
+    expect(tutorial.locator('.workflow-guide-cases img')).to_have_count(0)
+    expect(tutorial.locator('.workflow-guide-demo')).to_contain_text('作者原版案例')
     assert native.input_value()==before
     tutorial.get_by_role('button',name='知道了',exact=True).click()
     trigger.focus();page.keyboard.press('ArrowDown')
@@ -136,6 +136,92 @@ def test_video_hover_and_unavailable_workflow_help_do_not_select(studio):
     expect(native).to_have_value('h3-ref-turbo4-flow')
     expect(page.locator('.steps-input')).to_have_value('4')
     assert not errors,errors
+
+
+@pytest.mark.parametrize('source',['web','desktop'])
+@pytest.mark.parametrize(('id','author','version','url'),[
+    ('mystic-fl-flow','alcaitiff','V5 · FL2VA','https://civitai.com/models/2856467?modelVersionId=3416478'),
+    ('mystic-ref-flow','alcaitiff','V5 · REF2VA','https://civitai.com/models/2856467?modelVersionId=3416478'),
+    ('slop-director','bhopping','3250381 · epoch 5','https://civitai.com/models/2876282?modelVersionId=3250381'),
+])
+def test_author_examples_use_versioned_sources_without_generic_prefill(studio,source,id,author,version,url):
+    page,base,data,errors,_=install(studio)
+    page.route('**/api/workflows',lambda r:r.fulfill(json={'defaults':{'视频':''},'workflows':catalog('视频')}))
+    if source=='desktop':
+        from urllib.parse import urlsplit
+        def desktop_asset(route):
+            name=urlsplit(route.request.url).path.split('/assets/studio/',1)[1]
+            file=ROOT/'desktop-workbench/src'/name
+            if file.is_file():route.fulfill(body=file.read_bytes(),content_type='text/css' if file.suffix=='.css' else 'text/javascript')
+            else:route.fallback()
+        page.route('**/assets/studio/**',desktop_asset)
+    page.reload()
+    native=page.locator('.video-workflow-select')
+    native.locator(f'option[value="{id}"]').wait_for(state='attached')
+    page.locator('.dock [data-target="workbench"]').click()
+    page.locator('.prompt-editor-wrap .reference-editor').fill('保留我的原始需求')
+    before=(native.input_value(),page.locator('.work-prompt').input_value())
+    page.get_by_role('button',name='视频生成工作流',exact=True).click()
+    page.locator(f'.workflow-picker-menu [data-workflow-value="{id}"] .workflow-help-button').click()
+    tutorial=page.locator('.workflow-guide-dialog')
+    demo=tutorial.locator('.workflow-guide-demo')
+    expect(demo).to_contain_text('作者原版案例')
+    expect(demo).to_contain_text(author)
+    expect(demo).to_contain_text(version)
+    expect(demo.get_by_role('link').first).to_have_attribute('href',url)
+    expect(tutorial.get_by_role('button',name='使用示例素材',exact=True)).to_have_count(0)
+    expect(tutorial.get_by_role('button',name='复制示例提示词',exact=True)).to_have_count(0)
+    expect(tutorial.locator('img, .workflow-guide-example')).to_have_count(0)
+    expect(demo).to_contain_text('暂不支持一键回填')
+    if source=='desktop':
+        page.evaluate("""() => {
+            window.savedBrowser=window.MinimaxBrowser;delete window.MinimaxBrowser;
+            const original=window.__TAURI__.core.invoke;
+            window.__TAURI__.core.invoke=(name,args)=>{
+                if(name==='open_external_url'){window.openedSource=args.url;return Promise.resolve();}
+                return original(name,args);
+            };
+        }""")
+        demo.get_by_role('link').first.click()
+        page.wait_for_function('window.openedSource')
+        assert page.evaluate('window.openedSource')==url
+        expect(tutorial.get_by_role('status')).to_contain_text('系统默认浏览器')
+        page.evaluate('window.MinimaxBrowser=window.savedBrowser')
+    else:
+        # 外站内容独立核验；此处只检验真实点击会产生带完整版本参数的新页。
+        page.context.route(url,lambda r:r.fulfill(content_type='text/html',body='<title>Source navigation fixture</title>'))
+        with page.expect_popup() as opened:demo.get_by_role('link').first.click()
+        opened.value.wait_for_load_state()
+        assert opened.value.url==url
+        opened.value.close()
+    assert (native.input_value(),page.locator('.work-prompt').input_value())==before
+    page.set_viewport_size({'width':390,'height':844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert tutorial.evaluate('el => el.scrollWidth <= el.clientWidth')
+    OUT.mkdir(parents=True,exist_ok=True)
+    tutorial.screenshot(path=str(OUT/f'author-example-{source}-{id}.png'))
+    tutorial.get_by_role('button',name='知道了',exact=True).click()
+    assert not data['submitted'] and not errors,errors
+
+
+def test_author_source_launch_failure_is_visible(studio):
+    page,_,data,errors,_=install(studio)
+    page.route('**/api/workflows',lambda r:r.fulfill(json={'defaults':{'视频':''},'workflows':catalog('视频')}))
+    page.reload()
+    page.locator('.video-workflow-select option[value="mystic-fl-flow"]').wait_for(state='attached')
+    page.locator('.dock [data-target="workbench"]').click()
+    page.get_by_role('button',name='视频生成工作流',exact=True).click()
+    page.locator('.workflow-picker-menu [data-workflow-value="mystic-fl-flow"] .workflow-help-button').click()
+    tutorial=page.locator('.workflow-guide-dialog')
+    page.evaluate("""() => {
+        delete window.MinimaxBrowser;
+        const original=window.__TAURI__.core.invoke;
+        window.__TAURI__.core.invoke=(name,args)=>name==='open_external_url'
+            ?Promise.reject(new Error('默认浏览器不可用')):original(name,args);
+    }""")
+    tutorial.locator('.workflow-guide-demo').get_by_role('link').first.click()
+    expect(tutorial.get_by_role('status')).to_contain_text('打开失败：默认浏览器不可用')
+    assert not data['submitted'] and not errors,errors
 
 
 @pytest.mark.parametrize('source', ['web', 'desktop'])

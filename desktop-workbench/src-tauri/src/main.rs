@@ -16,6 +16,7 @@ mod video_index;
 mod image_works;
 mod work_ratings;
 mod external_models;
+mod external_browser;
 mod updater;
 mod updater_session;
 mod service_diagnostics;
@@ -2758,6 +2759,7 @@ fn main() {
             reference_image_cache_status,
             clear_reference_image_cache,
             open_workbench,
+            external_browser::open_external_url,
             open_canvas,
             open_service_log,
             open_generated_directory,

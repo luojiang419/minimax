@@ -319,8 +319,9 @@ class Center:
             if role not in roles and not (role == 'lora' and 'turbo' in roles):
                 raise ValueError('文件头与所选组件不兼容：' + item['filename'])
 
-    def resolve(self, id, kind, *, mode=None):
+    def resolve(self, id, kind, *, mode=None, prepare_missing=False):
         data = self.load()
+        explicit = bool(id)
         if id == '__legacy__':
             return None
         id = id or data['defaults'].get(kind)
@@ -328,18 +329,52 @@ class Center:
             return None
         resources = self.resources(data)
         w = next((w for w in self.workflows(data, resources) if w['id'] == id), None)
+        if w is None and prepare_missing and id == 'h3-ref-turbo4-flow':
+            w = next((w for w in self.catalog()['presets'] if w['id'] == id and self.allowed(w)), None)
+            if w:
+                w = copy.deepcopy(w)
+                w['missing'] = [key for key in references(w) if not resources.get(key, {}).get('ready')]
+        if not w and not explicit and self.policy():
+            return None
         if not w or w['type'] != kind or not w.get('supported'):
             raise ValueError('工作流不存在、类型不符或尚未适配')
-        if w['missing']:
-            raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
-        if w.get('recipe') and not w.get('runtime_ready'):
-            raise ValueError('缺少本机扩展工作流运行环境，请点击补齐资源自动安装节点与 Python 依赖')
         if kind == '视频' and mode and mode != 'references' and w.get('route') == 'REF2VA':
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
+        from .workflow_prompt_resources import profile
+        prompt_profile = profile(w, self.root)
+        missing = list(w['missing'])
+        preparing = prepare_missing and kind == '视频'
+        if missing and not preparing:
+            raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
+        pending = {}
+        if missing:
+            for key in missing:
+                item = resources.get(key)
+                if not item or not item.get('downloadable'):
+                    raise ValueError('工作流资源没有已核实的下载来源，请导入已有文件：' + (item or {}).get('name', key))
+            for key in missing:
+                item = resources[key] = copy.deepcopy(resources[key])
+                path = item['path'] if item.get('kind') in {'workflow-runtime', 'moss-runtime'} else str(self.download_target(item))
+                item['path'] = path
+                roles = [role for field, role in FIELDS.items() if w.get(field) == key]
+                if any(l['id'] == key and l.get('enabled', True) for l in w.get('loras', [])):
+                    roles.append('lora')
+                pending[key] = {**{field: item.get(field) for field in ('path', 'sha256', 'bytes', 'version', 'kind')},
+                                'family': w['family'], 'route': w.get('route'), 'component_roles': roles}
+        if w.get('recipe') and not w.get('runtime_ready') and not preparing:
+            raise ValueError('缺少本机扩展工作流运行环境，请点击补齐资源自动安装节点与 Python 依赖')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
                     'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}
+        if pending:
+            settings['pending_workflow_resources'] = pending
         if w.get('advanced'):
             settings['advanced'] = copy.deepcopy(w['advanced'])
+        if w['family'] == 'MOSS':
+            settings['moss'] = True
+        if w.get('director'):
+            settings['director'] = w['director']
+        if prompt_profile:
+            settings['prompt_profile'] = prompt_profile
         if w.get('recipe'):
             settings.update(recipe=w['recipe'], recipe_resources={key: resources[key]['path'] for key in w.get('dependencies', [])})
         for key, role in FIELDS.items():
@@ -350,7 +385,7 @@ class Center:
             if role == 'model' and w.get('route') == 'REF2VA':
                 role = 'ref_model'
             settings['components'][role] = item['path']
-        if w.get('recipe') == 'krea' and not settings['components'].get('style'):
+        if w.get('recipe') in {'krea', 'krea-v5'} and not settings['components'].get('style'):
             # 旧 Krea 多阶段组合没有保存该可选组件；有参考图时自动复用已登记的官方 LoRA。
             style = resources.get('krea-style')
             if mode == 'references' and (not style or not style.get('ready')):
@@ -370,6 +405,17 @@ class Center:
             raise ValueError('资源 ID 无效')
         return self.runtime / (id + '.json')
 
+    def download_target(self, item, directory=''):
+        settings = self.load()['settings']
+        folder = str(directory or item.get('directory') or settings['directory']).strip()
+        target = (Path(folder).expanduser() if folder else self.model_root / item['category_dir']) / item['filename']
+        if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
+            target = self.root / 'outputs/runtime/workflow-downloads' / item['version'] / item['filename']
+        old = read(self.task(item['id']), {})
+        if old.get('target') and Path(old['target'] + '.part').exists():
+            target = Path(old['target'])
+        return target.resolve()
+
     def start(self, id, directory='', *, spawn=True):
         item = self.resources().get(id)
         if not item:
@@ -384,14 +430,8 @@ class Center:
             if old.get('state') in {'queued', 'downloading', 'verifying'} and time.time() - old.get('updated', 0) < 90:
                 return
             settings = self.load()['settings']
-            folder = str(directory or item.get('directory') or settings['directory']).strip()
-            target = (Path(folder).expanduser() if folder else self.model_root / item['category_dir']) / item['filename']
-            if item.get('kind') == 'workflow-runtime':
-                target = self.root / 'outputs/runtime/workflow-downloads' / item['version'] / item['filename']
-            target = target.resolve()
-            if old.get('target') and Path(old['target'] + '.part').exists():
-                target = Path(old['target'])
-            if target.exists() and item.get('kind') not in {'workflow-runtime', 'directory'}:
+            target = self.download_target(item, directory)
+            if target.exists() and item.get('kind') not in {'workflow-runtime', 'moss-runtime', 'directory'}:
                 raise ValueError('目标文件已存在，请先识别目录复用，或选择其他位置；不会覆盖现有文件')
             target.parent.mkdir(parents=True, exist_ok=True)
             # 同一目标不允许两个不同资源同时写入。

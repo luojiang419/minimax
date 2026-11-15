@@ -1,0 +1,177 @@
+"""累计功能和安装载荷凭据：标准构建与发布共用，拒绝旧实现与构建后换件。"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import re
+from pathlib import Path
+
+
+# 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
+FEATURES = {
+    'editor-generation-and-fixed-playback-controls': {
+        'desktop-workbench/src/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
+        'web/studio/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
+        'desktop-workbench/src/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
+        'web/studio/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
+        'desktop-workbench/src/interval-creation.js': ('export function intervalCreationDraft(',),
+        'web/studio/interval-creation.js': ('export function intervalCreationDraft(',),
+    },
+    'desktop-multi-compute-load-balancing': {
+        'desktop-workbench/src/compute-pool.js': ('class ComputePool', 'async select(requestId)', 'this.assignments[requestId]', 'await this.refresh()', 'normalizedNodes'),
+        'desktop-workbench/src/demo-runtime.js': ('computePool.select(context.requestId)', 'draft.selectedNode', 'request_id:context.requestId'),
+        'web/studio/compute-pool.js': ('class ComputePool', 'async select(requestId)'),
+        'desktop-workbench/src-tauri/src/compute_nodes.rs': ('pub fn set_compute_nodes', 'pub fn normalize'),
+        'desktop-workbench/src-tauri/src/main.rs': ('mod compute_nodes;', 'compute_nodes_configured', 'compute_nodes::set_compute_nodes'),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('fn media_response(', '301|302|303|307|308'),
+        'desktop-workbench/src/remote-tasks.js': ('source_code:raw.source_code', 'if(raw.cluster)'),
+    },
+    'decentralized-cluster-directory': {
+        'app/cluster.py': ('def federated_records(', 'def execute(', '执行槽已满', 'ClusterCors'),
+        'app/cluster_management.py': ('class ClusterDirectory', 'def adopt_public_identity(', 'def merge(', 'def enroll('),
+        'app/cluster_config.py': ('def coordinator_only(',),
+        'desktop-workbench/src/cluster-settings.js': ('bindClusterSettings', 'clusterLabel', 'generated_count'),
+        'web/studio/cluster-settings.js': ('bindClusterSettings', 'clusterLabel'),
+    },
+    'canvas-status-and-tray-lifecycle': {
+        'desktop-workbench/src-tauri/src/canvas.rs': ('pub fn ',),
+        'desktop-workbench/src-tauri/src/service_control.rs': ('pub struct StopRequests',),
+        'desktop-workbench/src-tauri/src/main.rs': ('mod canvas;', 'STOP_REQUESTS', 'TRAY_STARTING', 'service_status_snapshot'),
+        'app/service_process.py': ('WaitForSingleObject',),
+        'app/comfy_client.py': ('"/prompt"',),
+        'comfy_extensions/minimax_external_models/__init__.py': ('OSError',),
+    },
+    'image-cancel-and-delete': {
+        'app/image_studio.py': ('def cancel(self, job_id):', 'def stop_prompt(', 'def delete_job(', 'self._executions', "@router.post('/api/image-studio/jobs/{job_id}/cancel')"),
+        'app/process_lock.py': ('self.check()',),
+        'app/gpu_scheduler.py': ('timeout=6 * 3600, check=',),
+        'app/workflow_runtime.py': ('return super().cancel_prompt(prompt_id)',),
+        'desktop-workbench/src/image-studio/app.js': ("$('deleteSelected').onclick", 'async function taskAction(', '/cancel`,', '确认取消这个图片生成任务', 'refreshRevision++'),
+        'web/image-studio/app.js': ("$('deleteSelected').onclick", 'async function taskAction(', '/cancel`,', '确认取消这个图片生成任务', 'refreshRevision++'),
+        'desktop-workbench/src/image-studio/index.html': ('id="deleteSelected"', 'id="cancelGeneration"'),
+        'web/image-studio/index.html': ('id="deleteSelected"', 'id="cancelGeneration"'),
+    },
+    'image-editable-steps': {
+        'app/image_studio.py': ('workflow and request.steps is None', "workflow['steps'] = external_settings['workflow_steps'] = steps"),
+        'desktop-workbench/src/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
+        'web/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
+    },
+    'video-editable-steps': {
+        'app/jobs.py': ("workflow['steps'] if data.get('steps') is None else data['steps']", "workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps"),
+        'desktop-workbench/src/demo-runtime.js': ('function renderVideoSteps()', "root.addEventListener('video-workflow-selected'"),
+        'web/studio/demo-runtime.js': ('function renderVideoSteps()', "root.addEventListener('video-workflow-selected'"),
+    },
+    'workflow-stage-controls': {
+        'app/workflow_center.py': ('workflow_overrides', "action == 'update'"),
+        'app/workflow_recipes.py': ('def normalize_advanced(',),
+        'app/image_studio.py': ('sampling_settings(',),
+        'app/image_model_api.py': ('normalize_advanced(',),
+        'app/jobs.py': ('normalize_advanced(',),
+        'desktop-workbench/src/workflow-center.js': ('保存修改', '分块放大'),
+    },
+    'author-workflow-resources': {
+        'app/workflow_prompt_resources.py': ('def for_request(', 'sha256'),
+        'app/workflow_wildcards.py': ('def expand(',),
+        'app/moss_workflow.py': ('def ',),
+        'app/moss_dependencies.py': ('def load(',),
+        'app/favorite_director.py': ('def adapt(',),
+        'app/seedvr_video.py': ('def ',),
+        'app/moody_video.py': ('def ',),
+        'scripts/installer/publish_modelscope_update.ps1': ('-Feature moss', '-Feature workflow'),
+    },
+    'persistent-batch-versions': {
+        'app/batch_versions.py': ('class VersionedBatchTasks(',),
+        'desktop-workbench/src/batch-draft-store.js': ('indexedDB.open',),
+        'app/batch_tasks.py': ('from .batch_versions import VersionedBatchTasks',),
+    },
+    'native-original-image-save': {
+        'desktop-workbench/src/image-download.js': ("invoke('download_node_work'",),
+        'desktop-workbench/src-tauri/src/main.rs': ('fn download_node_work_blocking(', 'image_works'),
+    },
+    'versioned-browser-modules': {
+        'app/browser_assets.py': ('def asset_prefix(', '/assets/releases/'),
+        'app/server.py': ('browser_assets',),
+        'web/desktop-bridge.js': ('import.meta.url',),
+    },
+    'service-runtime-separation': {
+        'desktop-workbench/src-tauri/src/main.rs': ('fn service_runtime_available(', 'fn install_service_runtime('),
+        'desktop-workbench/src/demo-runtime.js': ('service_runtime_available',),
+        'web/desktop-bridge.js': ('service_runtime_available',),
+    },
+    'assistant-failure-feedback': {
+        'app/prompt_optimizer.py': ('failed_attempts',),
+        'app/submission_prompt.py': ('def prepare_submission_prompt(',),
+        'desktop-workbench/src/demo-runtime.js': ("['passthrough','disabled'].includes", 'assistant_prepared:compiled.optimized'),
+    },
+    'gpu-upscale-residency': {
+        'app/vosr_worker.py': ('def select_runtime_profile(', 'keep_models_loaded', 'tile_batch_size'),
+        'third_party/vosr2/tiled_vae.py': ('batch_size',),
+    },
+    'hardware-auto-acceleration-and-vsa-retirement': {
+        'app/h3_auto_acceleration.py': ('POLICY_VERSION = 2', '7.5 <= vram_gb <= 12.5',
+            'cleanup_retired_vsa', 'user-selected-vsa', 'prepare_workflow_resources'),
+        'app/workflow_preparation.py': ('center.start(id)', 'check_canceled', 'center.check_component'),
+        'app/jobs.py': ('automatic_default(', 'prepare_missing=True', 'prepare_workflow_resources('),
+        'app/server.py': ('startup_maintenance',),
+        'app/h3_dependencies.py': ('include_vsa',),
+        'app/h3_vsa.py': ('def prepare_dependencies(',),
+        'desktop-workbench/src/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
+        'web/studio/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
+        'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
+    },
+}
+FEATURE_FILES = tuple(sorted({name for files in FEATURES.values() for name in files}))
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_features(root: Path) -> dict:
+    result = {}
+    for feature, files in FEATURES.items():
+        evidence = {}
+        for name, required in files.items():
+            path = root / name
+            if not path.is_file():
+                raise ValueError(f'累计功能缺失：{feature} / {name}')
+            text = path.read_text(encoding='utf-8-sig')
+            if any(token not in text for token in required):
+                raise ValueError(f'累计功能回退：{feature} / {name}')
+            evidence[name] = digest(path)
+        result[feature] = evidence
+    for name in ('desktop-workbench/src/workflow-center.js', 'web/studio/workflow-center.js'):
+        selector = (root/name).read_text(encoding='utf-8').split('export function bindVideoWorkflowSelector', 1)[1]
+        if re.search(r'steps\.disabled\s*=', selector):
+            raise ValueError(f'累计功能回退：视频步数须由统一运行时控制 / {name}')
+    return result
+
+
+def payload_snapshot(root: Path) -> dict[str, str]:
+    """按 Inno 实际 Source/递归/排除规则记录应用载荷，EXE 由原凭据单独校验。"""
+    files = {}
+    for script in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss'):
+        text = (root/'scripts/installer'/script).read_text(encoding='utf-8')
+        for line in text.splitlines():
+            match = re.match(r'Source:\s*"\{#ProjectRoot\}\\([^"\n]+)";(.*)', line)
+            if not match:
+                continue
+            pattern, options = match.groups()
+            pattern = pattern.replace('\\', '/')
+            exclusion = re.search(r'Excludes:\s*"([^"]+)"', options)
+            excludes = exclusion[1].replace('\\', '/').split(',') if exclusion else []
+            parent, mask = pattern.rsplit('/', 1) if '/' in pattern else ('', pattern)
+            directory = root/parent
+            candidates = directory.rglob('*') if 'recursesubdirs' in options else directory.glob(mask)
+            for path in candidates:
+                if not path.is_file() or not fnmatch.fnmatch(path.name, mask):
+                    continue
+                relative = path.relative_to(directory).as_posix()
+                if any(fnmatch.fnmatch(relative, rule) or fnmatch.fnmatch(path.name, rule)
+                       or rule == '__pycache__/*' and '__pycache__' in path.parts for rule in excludes):
+                    continue
+                name = path.relative_to(root).as_posix()
+                if path.name.startswith('.env') or path.suffix.lower() in {'.zip', '.whl', '.safetensors', '.bin'}:
+                    raise ValueError(f'应用载荷含不应分发的文件：{name}')
+                files[name] = digest(path)
+    return dict(sorted(files.items()))

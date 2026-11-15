@@ -169,26 +169,54 @@ export function bindWorkflowCenter(root,invoke){
   return {load:key=>run(()=>load(key)),get state(){return state;}};
 }
 
-export function bindVideoWorkflowSelector(root,getBase,{onUseExample}={}){
+export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUseExample}={}){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
-  let defaults='',workflows=[],lastKey='';
-  const selected=()=>workflows.find(w=>w.id===(s.value||defaults));
+  let defaults='',workflows=[],lastKey='',policy={};
+  const mode=()=>root.dataset.videoMode||root.querySelector('[data-work-mode].active')?.dataset.workMode||'references';
+  const effective=()=>s.value||(policy.effective_mode==='vsa_4step'?'__legacy__':policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults);
+  const selected=()=>workflows.find(w=>w.id===effective())||(policy.automatic&&effective()==='h3-ref-turbo4-flow'
+    ?{id:effective(),name:'多参考视频 · 四步快速预览',steps:4,ready:false,route:'REF2VA'}:null);
   const picker=attachWorkflowPicker(s,{kind:'视频',showHelp:false,onUseExample,resolve:value=>value?workflows.find(w=>w.id===value):selected()});
   function apply(reset=false){
-    const w=selected();
+    const w=selected(),key=policy.automatic?`${mode()}:${effective()}:${w?.steps||policy.base_steps}`:w?`${w.id}:${w.steps}`:'';
     s.title=w?.description||'选择视频生成方式';
-    const key=w?`${w.id}:${w.steps}`:'';
     const steps=root.querySelector('.steps-input');
     if(steps){
-      if(w&&(reset||key!==lastKey))steps.value=w.steps;
+      if((w||policy.automatic)&&(reset||key!==lastKey))steps.value=w?.steps||policy.base_steps||12;
       steps.title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';
     }
     lastKey=key;
     picker.refresh();
     return Boolean(w);
   }
-  async function refresh(){try{const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');const value=s.value;const def=workflows.find(w=>w.id===defaults);s.replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('沿用原有视频生成配置','__legacy__'));for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.title=w.description||w.name;o.disabled=!w.ready;s.add(o);}s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';apply();root.dispatchEvent(new Event('video-workflow-selected'));}catch{}}
+  function render(){
+    const value=s.value,id=policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults;
+    const def=workflows.find(w=>w.id===id);
+    const text=(policy.effective_mode==='vsa_4step'?'':def?.name)||(policy.automatic&&id==='h3-ref-turbo4-flow'?'多参考视频 · 四步快速预览':'标准视频生成（H3）');
+    const legacy=new Option('标准视频生成（H3）','__legacy__');legacy.hidden=true;
+    s.replaceChildren(new Option(`默认：${text}`,''),legacy);
+    for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported===false?'待适配':'首次生成自动补齐'}`,w.id);o.title=w.description||w.name;o.disabled=w.supported===false||(mode()!=='references'&&w.route==='REF2VA');s.add(o);}
+    s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';
+    if(mode()!=='references'&&selected()?.route==='REF2VA')s.value='';
+    apply();root.dispatchEvent(new Event('video-workflow-selected'));
+  }
+  async function refresh(){try{
+    await prepare();
+    const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;
+    const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');
+    if(data.hardware_acceleration)policy=data.hardware_acceleration;
+    render();
+  }catch{}}
   s.addEventListener('change',()=>{apply(true);root.dispatchEvent(new Event('video-workflow-selected'));});
-  window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);setTimeout(refresh,1000);
-  return {id:()=>s.value||defaults||'__legacy__',apply,selected};
+  root.addEventListener('video-generation-mode-changed',()=>{render();refresh();});
+  window.addEventListener('workflow-center-changed',refresh);root.querySelector('[data-target="workbench"]')?.addEventListener('click',refresh);const initialReady=refresh();
+  return {id:()=>s.value||(policy.effective_mode==='vsa_4step'?'__legacy__':policy.automatic?'':defaults||'__legacy__'),apply,selected,ready:()=>initialReady,
+    setPolicy:value=>{if(value?.effective_mode==='vsa_4step'&&policy.effective_mode!=='vsa_4step')s.value='';policy=value||{};render();},
+    commitUpgradeDefaults:()=>{
+      if(!policy.automatic||!policy.retired_vsa_default)return;
+      const signature=`${policy.version}:${policy.vram_gb}:${policy.reference_workflow}`;
+      if(localStorage.getItem('minimax-hardware-defaults-applied')===signature)return;
+      s.value='';apply(true);root.dispatchEvent(new Event('video-workflow-selected'));
+      localStorage.setItem('minimax-hardware-defaults-applied',signature);
+    }};
 }

@@ -1,3 +1,4 @@
+import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
 import {bindImageDownloads} from './image-download.js';
@@ -57,7 +58,7 @@ window.__TAURI__.event?.listen('service-operation-error', event => {
 let LOCAL_API = window.MinimaxBrowser ? location.origin : "http://127.0.0.1:7860";
 let nodeEnabled = !window.MinimaxBrowser && localStorage.getItem(NODE_MODE_KEY) === 'true' && Boolean(savedNodeAddress());
 let API = nodeEnabled ? savedNodeAddress() : LOCAL_API;
-const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API);
+const videoWorkflowUI=bindVideoWorkflowSelector(root,()=>API,{onUseExample:useVideoWorkflowExample});
 const isNode = () => nodeEnabled && (runtime.settings?.generation_engine || localStorage.getItem('minimax-active-generation-engine') || 'local') === 'local';
 const isPlatform = () => runtime.settings?.generation_engine === 'platform_h3';
 const isCloud = () => ['compshare_h3','platform_h3'].includes(runtime.settings?.generation_engine);
@@ -1074,6 +1075,7 @@ function updateSpecs() {
 }
 
 let assetPicker;
+let videoExampleRequest=0;
 let videoIntervals;
 let intervalSource = null;
 let intervalSourceDuration = 0;
@@ -1231,6 +1233,54 @@ function installAssetPicker() {
   }, mode => {
     runtime.mode = mode;
   }, updateCompiledState);
+}
+
+async function useVideoWorkflowExample({workflow,value,example,signal}){
+  if(!assetPicker)throw Error('创作编辑器仍在初始化，请稍后重试');
+  if(isCloud())throw Error('此案例对应本地工作流，请先切换到本地或算力节点模式');
+  if(runtime.submitting||imageVideoImporting||assetPicker.active||assetPicker.queue.length)throw Error('当前输入仍在处理，请稍后使用示例');
+  const select=qs('.video-workflow-select'),inputs=['resolution','duration','steps','seed'];
+  const field=key=>qs(key==='resolution'?'.resolution-select':`.${key}-input`);
+  const revision=()=>JSON.stringify({prompt:qs('.work-prompt').value,workflow:select.value,mode:runtime.mode,fields:inputs.map(key=>field(key).value),assets:[...assetPicker.references,...Object.values(assetPicker.frames).filter(Boolean)].map(item=>item.id),segments:videoIntervals?.segments});
+  const request=++videoExampleRequest,version=revision();
+  const materials=await loadExampleMaterials(example,{signal});
+  if(signal.aborted)throw new DOMException('已取消示例载入','AbortError');
+  if(request!==videoExampleRequest||version!==revision())throw Error('输入已变化，示例未覆盖当前内容，请重试');
+  const target=value,option=[...select.options].find(item=>item.value===target);
+  if(!option||workflow.supported===false)throw Error('此工作流已变化或尚未适配，请刷新教程后重试');
+  const copy=item=>item?{id:item.id,file:item.file}:null;
+  const before={mode:runtime.mode,prompt:qs('.work-prompt').value,compiled:qs('.compiled-prompt').value,workflow:select.value,
+    fields:Object.fromEntries(inputs.map(key=>[key,field(key).value])),references:assetPicker.references.map(copy),frames:Object.fromEntries(Object.entries(assetPicker.frames).map(([role,item])=>[role,copy(item)])),
+    compile:{fingerprint:compileState.fingerprint,plan:structuredClone(compileState.plan),optimized:compileState.optimized},
+    interval:videoIntervals?{enabled:videoIntervals.enabled,modePreference:videoIntervals.modePreference,segments:structuredClone(videoIntervals.segments),selected:videoIntervals.selected,output:videoIntervals.output,viewState:structuredClone(videoIntervals.viewState),sourceClock:structuredClone(videoIntervals.sourceClock),sourceFrameTimes:structuredClone(videoIntervals.sourceFrameTimes),shotUndo:structuredClone(videoIntervals.shotUndo),previousReferences:(videoIntervals.previousReferences||[]).map(item=>({id:item.id,tag:item.tag,file:{name:item.file.name}}))}:null};
+  function replaceAssets(state){
+    if(videoIntervals?.enabled)videoIntervals.setEnabled(false);
+    qs('.work-prompt').value='';assetPicker.clear();assetPicker.setMode(state.mode);
+    if(state.mode==='references'){
+      assetPicker.addFiles(state.references.map(item=>item.file),{mode:'references'});
+      assetPicker.references.forEach((item,index)=>{item.id=state.references[index].id||item.id;});
+    }else for(const [role,item] of Object.entries(state.frames))if(item){assetPicker.addFiles([item.file],{mode:'keyframes',role});assetPicker.frames[role].id=item.id||assetPicker.frames[role].id;}
+    assetPicker.previousEntries=[];
+  }
+  function fields(state){
+    select.value=state.workflow;select.dispatchEvent(new Event('change',{bubbles:true}));
+    for(const key of inputs){const input=field(key),next=state.fields[key];if(next!=null&&!input.disabled&&(key!=='resolution'||[...input.options].some(item=>item.value===next)))input.value=next;}
+    field('resolution').dispatchEvent(new Event('change',{bubbles:true}));
+    qs('.work-prompt').value=state.prompt;qs('.compiled-prompt').value=state.compiled||'';qs('.work-prompt').dispatchEvent(new Event('input',{bubbles:true}));assetPicker.render();updateSpecs();saveDraft();
+  }
+  const next={mode:example.mode,references:example.mode==='references'?materials.map(item=>({file:item.file})):[],frames:{first_frame:null,last_frame:null}};
+  if(example.mode==='keyframes')for(const item of materials)next.frames[item.role]={file:item.file};
+  replaceAssets(next);
+  const sizes=[...field('resolution').options].map(item=>{const match=item.value.match(/(\d+)x(\d+)/);return match?{value:item.value,width:Number(match[1]),height:Number(match[2])}:null;}).filter(Boolean);
+  const area=Math.min(...sizes.map(item=>item.width*item.height)),ratio=example.mode==='references'?16/9:4/5;
+  const resolution=sizes.filter(item=>item.width*item.height<=area*1.05).sort((a,b)=>Math.abs(a.width/a.height-ratio)-Math.abs(b.width/b.height-ratio))[0]?.value||field('resolution').value;
+  fields({workflow:target,prompt:example.prompt,fields:{resolution,duration:String(example.duration),steps:example.steps==null?null:String(example.steps),seed:String(example.seed)}});
+  Object.assign(compileState,{fingerprint:'',plan:null,optimized:false});showPage('workbench');
+  return {message:`“${example.title}”已回填，${workflow.ready===false?(videoWorkflowUI?.id()===''?'点击“开始生成”沿用自动准备流程':'请确认模型资源就绪后生成'):'可点击“开始生成”'}`,focus:()=>qs('.prompt-editor-wrap .reference-editor')?.focus(),undo:()=>{
+    videoExampleRequest++;replaceAssets(before);fields(before);Object.assign(compileState,before.compile);
+    if(videoIntervals&&before.interval){const saved=before.interval;Object.assign(videoIntervals,{segments:structuredClone(saved.segments),selected:saved.selected,output:saved.output,viewState:structuredClone(saved.viewState),sourceClock:structuredClone(saved.sourceClock),sourceFrameTimes:structuredClone(saved.sourceFrameTimes),shotUndo:structuredClone(saved.shotUndo),previousReferences:saved.previousReferences});videoIntervals.setEnabled(saved.enabled);videoIntervals.modePreference=saved.modePreference;try{const key='minimax.editor-mode.v1.video';if(saved.modePreference)localStorage.setItem(key,saved.modePreference);else localStorage.removeItem(key);}catch{}videoIntervals.render();videoIntervals.persist();}
+    showPage('workbench');saveDraft();
+  }};
 }
 
 async function fileToAssistantImage(item, tag) {

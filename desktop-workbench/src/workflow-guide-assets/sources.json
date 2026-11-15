@@ -82,5 +82,12 @@
     "retrieved": "2026-11-15",
     "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
     "sha256": "d1c26aa5881ac82ca83f1e0e4bf38c8930e5ecbb313dfb9e366ae97e208273b7"
+  },
+  {
+    "file": "example-city.webp",
+    "source": "https://raw.githubusercontent.com/OpenMOSS/MOSS-Image/main/assets/showcase/overview.webp",
+    "retrieved": "2026-11-15",
+    "treatment": "提取官方案例图上方城市夜景，居中裁切为16:9，作为场景参考素材",
+    "sha256": "7425cf0934f13accaf4259181f28d89ae122200c2095193dc1c7bb854324b0e2"
   }
 ]

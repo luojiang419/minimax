@@ -1,4 +1,5 @@
 import {bindImageWorkflowSelector} from './workflow-selector.js';
+import {loadExampleMaterials} from '../workflow-examples.js';
 import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';
 import {uploadJson,uploadText,createUploadPanel} from './media-upload.js';
@@ -15,6 +16,7 @@ const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
+let imageExampleRequest=0;
 const imageReferenceEntries = () => referenceEntries(state.references.map(ref => ({...ref,file:{name:ref.name}})));
 const promptReferences = enhanceReferenceInput($('prompt'), imageReferenceEntries);
 let previousReferences = [];
@@ -24,7 +26,7 @@ const uploadPanel = createUploadPanel($('previewStage'));
 const draftKey = 'minimax-image-studio-draft-v1';
 const maxReferences = () => imageWorkflows.find(w=>w.id===selectedWorkflowId())?.max_references??($('imageModel').value==='minimax-image'?16:$('imageModel').value==='zimage'?1:$('imageModel').value==='krea2'?3:20);
 let imageWorkflows=[];
-const imageWorkflowPicker=bindImageWorkflowSelector($('imageWorkflow'),$('imageModel'),$('steps'));
+const imageWorkflowPicker=bindImageWorkflowSelector($('imageWorkflow'),$('imageModel'),$('steps'),{onUseExample:useImageWorkflowExample});
 const selectedWorkflowId=()=>imageWorkflowPicker.id();
 async function refreshWorkflows(){
   try{
@@ -80,6 +82,31 @@ document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListen
 for(const key of ['prompt','size','steps','count','seed','transparent']) $(key).addEventListener('input',updateFields);
 updateFields();
 const dataUrl = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('参考图读取失败'));reader.readAsDataURL(file);});
+async function useImageWorkflowExample({workflow,value,example,signal}){
+  if(state.submitting||referencesLoading)throw Error('当前输入仍在处理，请稍后使用示例');
+  const request=++imageExampleRequest,revision=editorRevision,epoch=referenceEpoch;
+  const files=await loadExampleMaterials(example,{signal});
+  const prepared=await Promise.all(files.map(async item=>({id:referenceId(),name:item.name,url:await dataUrl(item.file)})));
+  if(signal.aborted)throw new DOMException('已取消示例载入','AbortError');
+  if(request!==imageExampleRequest||revision!==editorRevision||epoch!==referenceEpoch)throw Error('输入已变化，示例未覆盖当前内容，请重试');
+  const target=workflow.id||value,current=imageWorkflows.find(row=>row.id===target);
+  if((target&&target!=='__legacy__'&&!target.startsWith('__native__:')&&!current)||(current&&current.family!==workflow.family))throw Error('工作流已变化，请刷新教程后重试');
+  if(current?.supported===false)throw Error('此工作流尚未适配，当前不能载入案例');
+  if(current?.max_references!=null&&prepared.length>current.max_references)throw Error('此案例参考图数量超出当前工作流能力');
+  const keys=['prompt','size','resolution','steps','count','seed','imageModel'];
+  const before={values:Object.fromEntries(keys.map(key=>[key,$(key).value])),workflow:imageWorkflowPicker.selection(),transparent:$('transparent').checked,references:state.references.map(ref=>({...ref}))};
+  function apply(snapshot){
+    referenceEpoch++;state.references=[];previousReferences=[];$('prompt').value='';
+    imageWorkflowPicker.restore(snapshot.workflow,snapshot.values.imageModel,snapshot.values.steps);applyImageWorkflow();
+    state.references=snapshot.references.map(ref=>({...ref}));previousReferences=imageReferenceEntries();
+    $('prompt').value=snapshot.values.prompt;sizeSelectors.setSize(snapshot.values.size,snapshot.values.resolution);
+    for(const key of ['steps','count','seed'])if(key!=='steps'||!$('steps').disabled)$(key).value=snapshot.values[key];
+    $('transparent').checked=snapshot.transparent;renderReferences();updateFields();checkBackend();
+  }
+  const model=workflow.model||({'Qwen2.1':'qwen-image-2.1','MiniMaxImage':'minimax-image','Krea2':'krea2','ZImage':'zimage','MOSS':'moss'}[workflow.family]||'qwen-image-2.1');
+  apply({workflow:target,values:{prompt:example.prompt,size:example.size,steps:String(example.steps),count:'1',seed:String(example.seed),imageModel:model},references:prepared,transparent:false});
+  return {message:`“${example.title}”已回填，${current?.ready===false?'请确认模型资源就绪后生成':'可点击生成图片'}`,focus:()=>$('prompt-editor')?.focus(),undo:()=>{imageExampleRequest++;apply(before);$('prompt-editor')?.focus();}};
+}
 function updateReferenceLoading(delta) {
   referencesLoading+=delta;
   let error='';

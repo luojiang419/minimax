@@ -9,13 +9,13 @@ const MODELS = [
 ];
 const nativeValue = model => `__native__:${model}`;
 
-export function bindImageWorkflowSelector(select, model, steps){
+export function bindImageWorkflowSelector(select, model, steps,{onUseExample}={}){
   let workflows=[],defaultId='',allowed=null,lastKey='',loaded=false,pending=null;
   const native = value => MODELS.find(row=>nativeValue(row.model)===value);
   const permitted = row => !allowed||allowed.includes(row.family);
   const id = () => native(select.value)||select.value==='__legacy__'?'__legacy__':select.value||defaultId||'__legacy__';
   const workflow = () => workflows.find(row=>row.id===id());
-  const picker=attachWorkflowPicker(select,{kind:'图片',resolve:value=>{
+  const picker=attachWorkflowPicker(select,{kind:'图片',onUseExample,resolve:value=>{
     const row=workflows.find(w=>w.id===(value||defaultId));
     if(row)return row;
     const base=native(value)||MODELS.find(permitted)||MODELS[0];

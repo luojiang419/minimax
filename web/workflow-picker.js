@@ -4,7 +4,7 @@ const mounted=new WeakMap();
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const chineseLabel=text=>text.replace('自动：Ref2VA 四步','自动：多参考四步').replace('Ref2VA · 四步快速预览','多参考视频 · 四步快速预览');
 let serial=0;
-export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null}={}){
+export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUseExample}={}){
   if(mounted.has(select))return mounted.get(select);
   if(!document.querySelector('[data-workflow-picker-style]')){
     const css=node('link');css.rel='stylesheet';css.href=new URL('./workflow-picker.css',import.meta.url).href;css.dataset.workflowPickerStyle='';document.head.append(css);
@@ -57,12 +57,30 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null}={})
   }
   function tutorial(option){
     const guide=guideFor(option),previous=document.activeElement;close();
+    const controller=new AbortController();let afterClose;
     const dialog=node('dialog',null,'workflow-guide-dialog');dialog.setAttribute('aria-label',`${guide.title}使用教程`);
     theme(dialog);
     const head=node('header',null,'workflow-guide-head'),heading=node('div');heading.append(node('small',`${kind}工作流 · 使用教程`),node('h2',guide.title));
     const exit=node('button','×','workflow-guide-close');exit.type='button';exit.setAttribute('aria-label','关闭使用教程');head.append(heading,exit);
     const body=node('div',null,'workflow-guide-body');body.append(node('p',guide.short,'workflow-guide-intro'));
     const facts=node('div',null,'workflow-guide-facts');for(const [title,text] of [['准备素材',guide.materials],['参数起点',guide.settings]]){const card=node('section');card.append(node('h3',title),node('p',text));facts.append(card);}body.append(facts);
+    const demo=node('section',null,'workflow-guide-demo');demo.append(node('h3',`案例演示 · ${guide.demo.title}`));
+    const demoSettings=kind==='视频'?`${guide.demo.duration}秒 · 优先使用可用的低分辨率`:`${guide.demo.size.replace('x',' × ')} · 1张`;
+    demo.append(node('p',`${demoSettings} · ${guide.demo.steps?`${guide.demo.steps}步`:'页面默认步数'} · 种子 ${guide.demo.seed}`,'workflow-guide-muted'));
+    if(guide.demo.materials.length){const materials=node('div',null,'workflow-example-materials');for(const material of guide.demo.materials){const link=node('a');link.href=material.src;link.target='_blank';link.rel='noopener noreferrer';const image=node('img');image.src=material.src;image.alt=material.label;link.append(image,node('span',material.label));materials.append(link);}demo.append(materials);}
+    else demo.append(node('p','此例无需参考图片，使用时会清空参考区，可撤销恢复。','workflow-guide-muted'));
+    const use=node('button','使用示例素材','workflow-example-use');use.type='button';
+    const useStatus=node('p',null,'workflow-example-use-status');useStatus.setAttribute('role','status');useStatus.setAttribute('aria-live','polite');
+    use.disabled=!onUseExample||optionData(option).supported===false;
+    useStatus.textContent=!onUseExample?'请在创作编辑器中使用此案例。':use.disabled?'此工作流尚未适配，当前可查看案例和素材。':option.disabled||optionData(option).ready===false?'可先回填示例查看；模型资源就绪后即可生成。':'同时载入提示词、素材和参数；载入后点击生成，可撤销本次回填。';
+    use.onclick=async()=>{use.disabled=true;use.textContent='正在载入示例…';useStatus.textContent='正在读取和检查示例素材';try{
+      const result=await onUseExample({workflow:optionData(option),value:option.value,example:guide.demo,signal:controller.signal});
+      afterClose=result?.focus;dialog.close();
+      document.querySelector('.workflow-example-feedback')?.remove();const feedback=node('div',null,'workflow-example-feedback');theme(feedback);feedback.setAttribute('role','status');feedback.append(node('span',result?.message||'示例已回填，可点击生成验证'));
+      if(result?.undo){const undo=node('button','撤销示例回填');undo.type='button';undo.onclick=async()=>{undo.disabled=true;try{await result.undo();feedback.remove();}catch(error){undo.disabled=false;feedback.querySelector('span').textContent=error.message;}};feedback.append(undo);}
+      const dismiss=node('button','×');dismiss.type='button';dismiss.setAttribute('aria-label','关闭示例提示');dismiss.onclick=()=>feedback.remove();feedback.append(dismiss);document.body.append(feedback);
+    }catch(error){if(error.name!=='AbortError')useStatus.textContent=error.message||'示例载入失败，请重试';}finally{use.disabled=false;use.textContent='使用示例素材';}};
+    demo.append(use,useStatus);body.append(demo);
     if(guide.comparison)body.append(stageComparison(guide.comparison));
     const start=node('section');start.append(node('h3','三步上手'));const diagram=node('picture',null,'workflow-guide-diagram'),mobileDiagram=node('source'),diagramImage=node('img');mobileDiagram.media='(max-width:600px)';mobileDiagram.srcset=guide.diagramMobile;diagramImage.src=guide.diagram;diagramImage.alt=`${kind}工作流操作步骤图解`;diagram.append(mobileDiagram,diagramImage);start.append(diagram);const steps=node('ol');guide.steps.forEach(text=>steps.append(node('li',text)));start.append(steps);body.append(start);
     const cases=node('section',null,'workflow-guide-cases');cases.append(node('h3','官方案例图'));
@@ -76,9 +94,9 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null}={})
     example.append(prompt,copy,node('h4','预期画面'),node('p',guide.result));body.append(example,node('p',guide.note,'workflow-guide-note'));
     const sources=node('section',null,'workflow-guide-sources');sources.append(node('h3','官方案例与作者资料'));
     for(const item of guide.sources){const link=node('a',item.label+' ↗');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';sources.append(link);}body.append(sources);
-    if(option.disabled)body.prepend(node('p','此工作流目前缺少资源，可先在模型下载管理中补齐，再回来选择。','workflow-guide-note'));
+    if(option.disabled)body.prepend(node('p',optionData(option).supported===false?'此工作流尚未适配，可先查看案例说明。':'此工作流目前缺少资源，仍可查看和回填示例；生成时按工作台的资源提示准备。','workflow-guide-note'));
     const foot=node('footer',null,'workflow-guide-foot'),done=node('button','知道了');done.type='button';foot.append(done);dialog.append(head,body,foot);document.body.append(dialog);
-    exit.onclick=done.onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();(previous?.isConnected&&!menu.contains(previous)?previous:trigger).focus();});dialog.showModal();
+    exit.onclick=done.onclick=()=>{controller.abort();dialog.close();};dialog.addEventListener('cancel',()=>controller.abort());dialog.addEventListener('close',()=>{controller.abort();dialog.remove();(previous?.isConnected&&!menu.contains(previous)?previous:trigger).focus();afterClose?.();});dialog.showModal();
   }
   function rows(){
     menu.replaceChildren();const heading=node('div','选择工作流 · 悬停看简介，点击 ? 看教程','workflow-picker-menu-heading');menu.append(heading);

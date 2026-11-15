@@ -83,8 +83,7 @@ def test_image_examples_restore_inputs_and_submit_correct_workflow(studio,deskto
 
 
 @pytest.mark.parametrize(('id','mode','pictures'),[
-    ('h3-default','keyframes',1),('mystic-fl-flow','keyframes',1),
-    ('mystic-ref-flow','references',2),('h3-ref-turbo4-flow','references',2),('slop-director','keyframes',0),
+    ('h3-default','keyframes',1),('h3-ref-turbo4-flow','references',2),
 ])
 def test_video_example_selects_mode_and_preserves_original_on_undo(studio,id,mode,pictures):
     page,_,data,errors,_=install(studio)

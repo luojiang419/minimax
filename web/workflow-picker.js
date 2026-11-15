@@ -4,6 +4,15 @@ const mounted=new WeakMap();
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const chineseLabel=text=>text.replace('自动：Ref2VA 四步','自动：多参考四步').replace('Ref2VA · 四步快速预览','多参考视频 · 四步快速预览');
 let serial=0;
+function sourceLink(item,status){
+  const link=node('a',item.label+' ↗');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
+  link.addEventListener('click',async event=>{
+    if(window.MinimaxBrowser||!window.__TAURI__?.core?.invoke)return;
+    event.preventDefault();status.textContent='正在打开默认浏览器…';
+    try{await window.__TAURI__.core.invoke('open_external_url',{url:link.href});status.textContent='已交给系统默认浏览器打开。';}
+    catch(error){status.textContent=`打开失败：${error.message||error}。可复制链接到浏览器打开。`;}
+  });return link;
+}
 export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUseExample,showHelp=true}={}){
   if(mounted.has(select))return mounted.get(select);
   if(!document.querySelector('[data-workflow-picker-style]')){
@@ -63,8 +72,15 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     const head=node('header',null,'workflow-guide-head'),heading=node('div');heading.append(node('small',`${kind}工作流 · 使用教程`),node('h2',guide.title));
     const exit=node('button','×','workflow-guide-close');exit.type='button';exit.setAttribute('aria-label','关闭使用教程');head.append(heading,exit);
     const body=node('div',null,'workflow-guide-body');body.append(node('p',guide.short,'workflow-guide-intro'));
+    const sourceStatus=node('p',null,'workflow-example-use-status');sourceStatus.setAttribute('role','status');sourceStatus.setAttribute('aria-live','polite');
     const facts=node('div',null,'workflow-guide-facts');for(const [title,text] of [['准备素材',guide.materials],['参数起点',guide.settings]]){const card=node('section');card.append(node('h3',title),node('p',text));facts.append(card);}body.append(facts);
-    const demo=node('section',null,'workflow-guide-demo');demo.append(node('h3',`案例演示 · ${guide.demo.title}`));
+    const demo=node('section',null,'workflow-guide-demo');demo.append(node('h3',`${guide.demo.sourceOnly?'作者原版案例':'案例演示'} · ${guide.demo.title}`));
+    if(guide.demo.sourceOnly){
+      demo.append(node('p',`作者 ${guide.demo.author} · ${guide.demo.version}`,'workflow-guide-muted'));
+      const links=node('div',null,'workflow-guide-sources');
+      for(const item of guide.demo.sources)links.append(sourceLink(item,sourceStatus));demo.append(links);
+      demo.append(node('p',guide.demo.note,'workflow-example-use-status'));body.append(demo);
+    }else{
     const demoSettings=kind==='视频'?`${guide.demo.duration}秒 · 优先使用可用的低分辨率`:`${guide.demo.size.replace('x',' × ')} · 1张`;
     demo.append(node('p',`${demoSettings} · ${guide.demo.steps?`${guide.demo.steps}步`:'页面默认步数'} · 种子 ${guide.demo.seed}`,'workflow-guide-muted'));
     if(guide.demo.materials.length){const materials=node('div',null,'workflow-example-materials');for(const material of guide.demo.materials){const link=node('a');link.href=material.src;link.target='_blank';link.rel='noopener noreferrer';const image=node('img');image.src=material.src;image.alt=material.label;link.append(image,node('span',material.label));materials.append(link);}demo.append(materials);}
@@ -81,20 +97,26 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
       const dismiss=node('button','×');dismiss.type='button';dismiss.setAttribute('aria-label','关闭示例提示');dismiss.onclick=()=>feedback.remove();feedback.append(dismiss);document.body.append(feedback);
     }catch(error){if(error.name!=='AbortError')useStatus.textContent=error.message||'示例载入失败，请重试';}finally{use.disabled=false;use.textContent='使用示例素材';}};
     demo.append(use,useStatus);body.append(demo);
+    }
     if(guide.comparison)body.append(stageComparison(guide.comparison));
-    const start=node('section');start.append(node('h3','三步上手'));const diagram=node('picture',null,'workflow-guide-diagram'),mobileDiagram=node('source'),diagramImage=node('img');mobileDiagram.media='(max-width:600px)';mobileDiagram.srcset=guide.diagramMobile;diagramImage.src=guide.diagram;diagramImage.alt=`${kind}工作流操作步骤图解`;diagram.append(mobileDiagram,diagramImage);start.append(diagram);const steps=node('ol');guide.steps.forEach(text=>steps.append(node('li',text)));start.append(steps);body.append(start);
+    const start=node('section');start.append(node('h3',guide.demo.sourceOnly?'按作者案例验证':'三步上手'));
+    if(!guide.demo.sourceOnly){const diagram=node('picture',null,'workflow-guide-diagram'),mobileDiagram=node('source'),diagramImage=node('img');mobileDiagram.media='(max-width:600px)';mobileDiagram.srcset=guide.diagramMobile;diagramImage.src=guide.diagram;diagramImage.alt=`${kind}工作流操作步骤图解`;diagram.append(mobileDiagram,diagramImage);start.append(diagram);}const steps=node('ol');guide.steps.forEach(text=>steps.append(node('li',text)));start.append(steps);body.append(start);
+    if(guide.caseImage){
     const cases=node('section',null,'workflow-guide-cases');cases.append(node('h3','官方案例图'));
     const figure=node('figure'),large=node('a'),picture=node('img');large.href=guide.caseImage.src;large.target='_blank';large.rel='noopener noreferrer';large.setAttribute('aria-label','查看案例大图');
     picture.src=guide.caseImage.src;picture.alt=guide.caseImage.caption;picture.loading='lazy';picture.decoding='async';large.append(picture);
     const credit=node('figcaption');credit.append(node('span',guide.caseImage.caption+' · 基础模型能力示例'),node('small','点击图片查看大图；第三方预设的实际效果取决于所用模型和参数。'));
-    const original=node('a','查看官方来源 ↗');original.href=guide.caseImage.source.url;original.target='_blank';original.rel='noopener noreferrer';credit.append(original);figure.append(large,credit);cases.append(figure);body.append(cases);
+    const original=sourceLink({...guide.caseImage.source,label:'查看官方来源'},sourceStatus);credit.append(original);figure.append(large,credit);cases.append(figure);body.append(cases);
+    }
+    if(!guide.demo.sourceOnly){
     const example=node('section',null,'workflow-guide-example');example.append(node('h3','生成示例'),node('p','依据官方用法或作者流程编写的提示词示例，不是已生成结果。','workflow-guide-muted'));
     const prompt=node('pre',guide.example),copy=node('button','复制示例提示词','workflow-guide-copy');copy.type='button';
     copy.onclick=async()=>{try{await navigator.clipboard.writeText(guide.example);copy.textContent='已复制';}catch{copy.textContent='请选中上方文字复制';}};
     example.append(prompt,copy,node('h4','预期画面'),node('p',guide.result));body.append(example,node('p',guide.note,'workflow-guide-note'));
-    const sources=node('section',null,'workflow-guide-sources');sources.append(node('h3','官方案例与作者资料'));
-    for(const item of guide.sources){const link=node('a',item.label+' ↗');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';sources.append(link);}body.append(sources);
-    if(option.disabled||optionData(option).ready===false)body.prepend(node('p',optionData(option).supported===false?'此工作流尚未适配，可先查看案例说明。':kind==='视频'?'此工作流缺少资源，点击“开始生成”时会自动下载并校验，可先查看和回填示例。':'此工作流目前缺少资源，仍可查看和回填示例；生成时按工作台的资源提示准备。','workflow-guide-note'));
+    }
+    const sources=node('section',null,'workflow-guide-sources');sources.append(node('h3',guide.demo.sourceOnly?'作者案例与版本资料':'官方案例与作者资料'));
+    for(const item of guide.sources)sources.append(sourceLink(item,sourceStatus));body.append(sources,sourceStatus);
+    if(option.disabled||optionData(option).ready===false)body.prepend(node('p',optionData(option).supported===false?'此工作流尚未适配，可先查看案例说明。':guide.demo.sourceOnly?'此工作流缺少资源；可查看作者案例，实际生成时按工作台提示补齐。':kind==='视频'?'此工作流缺少资源，点击“开始生成”时会自动下载并校验，可先查看和回填示例。':'此工作流目前缺少资源，仍可查看和回填示例；生成时按工作台的资源提示准备。','workflow-guide-note'));
     const foot=node('footer',null,'workflow-guide-foot'),done=node('button','知道了');done.type='button';foot.append(done);dialog.append(head,body,foot);document.body.append(dialog);
     exit.onclick=done.onclick=()=>{controller.abort();dialog.close();};dialog.addEventListener('cancel',()=>controller.abort());dialog.addEventListener('close',()=>{controller.abort();dialog.remove();(previous?.isConnected&&!menu.contains(previous)?previous:trigger).focus();afterClose?.();});dialog.showModal();
   }

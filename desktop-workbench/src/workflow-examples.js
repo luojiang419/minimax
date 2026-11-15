@@ -2,22 +2,40 @@
 const asset=(file,name,label,role='reference')=>({src:new URL(`./workflow-guide-assets/${file}`,import.meta.url).href,name,label,role});
 const person=()=>asset('krea-v4-stage-1.webp','示例人物.webp','图1 · 人物外貌与服装');
 const city=()=>asset('example-city.webp','示例城市夜景.webp','图2 · 城市场景与光线');
+const mysticSource={label:'Mystic V5 作者案例与原始工作流',url:'https://civitai.com/models/2856467?modelVersionId=3416478'};
+const mysticArchive={label:'Mystic V5 作者资料存档（备用）',url:'https://civarchive.com/models/2856467?modelVersionId=3416478'};
+const authorExamples={
+  'mystic-fl-flow':{title:'Mystic V5 · 首尾帧作者案例',author:'alcaitiff',version:'V5 · FL2VA',workflowFile:'WorkFlow.json',sources:[mysticSource,
+    {label:'Mystic V5 作者版本说明',url:'https://www.seaart.ai/models/detail/39842d5d9bd79cec915f61e75ac76a76'},mysticArchive]},
+  'mystic-ref-flow':{title:'Mystic V5 · 多参考作者案例',author:'alcaitiff',version:'V5 · REF2VA',workflowFile:'REF2VA-Workflow.json',sources:[mysticSource,
+    {label:'Mystic V5 作者版本说明',url:'https://www.seaart.ai/models/detail/39842d5d9bd79cec915f61e75ac76a76'},mysticArchive]},
+  'slop-director':{title:'Slop Bounce · 作者文生视频案例',author:'bhopping',version:'3250381 · epoch 5',sources:[
+    {label:'Slop Bounce 作者案例与原始工作流',url:'https://civitai.com/models/2876282?modelVersionId=3250381'},
+    {label:'Slop 作者说明与案例来源存档',url:'https://huggingface.co/Sentinel7/h3/commit/dd33d34bb3e67555662e2ebf717c2ed275f92c21'},
+    {label:'Slop 作者资料存档（备用）',url:'https://civarchive.com/models/2876282?modelVersionId=3250381'}]},
+};
 const portraitPrompt='一位穿着白色衬衫和蓝色外套的成年人物坐在明亮的茶室，自然肤质，细腻的织物纹理，柔和窗光，半身构图，衣着完整，无文字。';
 const referencePrompt='subject_definitions:\n<Subject 1> 是 <Picture 1> 中穿白衬衫和蓝色外套的成年人物，保留外貌和服装。\n<Subject 2> 是 <Picture 2> 的城市夜景，用作背景环境。\n\nsummary:\n[reference generation] 人物站在城市夜景前，轻轻转头后点头。\n\nretention_analysis:\n<Subject 1>: fully_preserved，保留人物外貌与服装。\n<Subject 2>: partially_preserved，参考城市建筑、色调和灯光。\n\ndetailed_description:\n[Shot 1] 镜头缓慢推进，人物先看向侧面，再轻轻点头，动作自然，保持一个连续镜头，无字幕。\n\noverall_soundscape:\n安静的城市环境声，无对白。\n\nnon_diegetic_music:\n无背景音乐。';
 
 export function workflowExample(workflow={},kind='图片',guide={}){
   const family=workflow.family||(kind==='视频'?'H3':'Qwen2.1'),id=workflow.id||'',recipe=workflow.recipe||'';
+  const original=authorExamples[id]||(workflow.director==='slop'?authorExamples['slop-director']:null);
+  if(kind==='视频'&&original)return {...original,sourceOnly:true,prompt:'',materials:[],
+    note:'当前提供作者原版案例入口；完整的作者输入素材尚未随应用提供，暂不支持一键回填。',
+    walkthrough:[`打开“${original.sources[0].label}”，核对作者 ${original.author} 和版本 ${original.version}。`,
+      original.workflowFile?`使用该案例对应的 ${original.workflowFile}，并准备作者提供的原始输入素材。`:'使用作者示例视频中附带的完整工作流与参数。',
+      '按同一案例的提示词、素材、种子和采样参数验证；参数有改动时以实际输出为准。']};
   let demo={title:'人物画面生成',prompt:portraitPrompt,materials:[],size:'512x640',steps:workflow.steps||20,seed:2026111501,
     expected:'一张衣着完整、光线柔和的人物图片，观察构图和布料纹理。',note:'示例素材和练习提示词随应用提供，最终输出以实际生成结果为准。'};
   if(kind==='视频'){
     const reference=workflow.route==='REF2VA'||id==='mystic-ref-flow'||id==='h3-ref-turbo4-flow';
-    const action=id==='slop-director'?'一位穿运动上衣的成年女性在原地轻轻跳两次后站稳，固定镜头，全身构图，衣着完整。':'图1中的成年人物先缓慢看向侧面，再轻轻点头，保持外貌与服装，自然光，固定镜头。';
+    const action='图1中的成年人物先缓慢看向侧面，再轻轻点头，保持外貌与服装，自然光，固定镜头。';
     const still=person();still.role='first_frame';still.label='首帧 · 示例人物';
-    demo={...demo,title:reference?'人物与城市夜景短片':id==='slop-director'?'着装人物轻跳演示':'人物首帧小幅动作',mode:reference?'references':'keyframes',duration:3,steps:workflow.steps,
-      materials:reference?[person(),city()]:id==='slop-director'?[]:[still],
-      prompt:reference?referencePrompt:`integrated_multimodal_description:\n${id==='slop-director'?'': 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n'}[Shot 1] ${action}保持一个连续镜头，无字幕。\n\noverall_soundscape:\n安静的环境声，无对白。\n\nnon_diegetic_music:\n无背景音乐。`,
+    demo={...demo,title:reference?'人物与城市夜景短片':'人物首帧小幅动作',mode:reference?'references':'keyframes',duration:3,steps:workflow.steps,
+      materials:reference?[person(),city()]:[still],
+      prompt:reference?referencePrompt:`integrated_multimodal_description:\nFor the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n[Shot 1] ${action}保持一个连续镜头，无字幕。\n\noverall_soundscape:\n安静的环境声，无对白。\n\nnon_diegetic_music:\n无背景音乐。`,
       expected:reference?'人物外貌参考图1、夜景环境参考图2的短镜头。':'一个动作简单、便于检查人物和镜头连续性的短片。',
-      note:reference?'两张图片各司其职：图1提供人物，图2提供环境；不要把它们放到首尾帧槽位。':id==='slop-director'?'作者主要验证文生视频；图生视频需调整强度，多参考效果未作保证。本例先用正常着装的小幅跳动验证。':'先用3秒小幅动作试片，再增加动作复杂度或时长。'};
+      note:reference?'两张图片各司其职：图1提供人物，图2提供环境；不要把它们放到首尾帧槽位。':'先用3秒小幅动作试片，再增加动作复杂度或时长。'};
   }else if(family==='Qwen2.1'||family==='MiniMaxImage'){
     demo={...demo,title:'人物换到城市夜景',materials:[person(),city()],prompt:'保留图1中成年人物的脸部、发型、白衬衫和蓝色外套，将人物放到图2的城市夜景前。光线自然协调，保持半身构图，不添加其他人物，不添加文字。',
       expected:'身份与服装来自图1、背景与色调参考图2的人物合成图。',note:'示例先用两张图验证参考图编辑；人物一致性和背景融合程度以实际生成结果为准。'};
@@ -50,6 +68,7 @@ export function workflowExample(workflow={},kind='图片',guide={}){
 }
 
 export async function loadExampleMaterials(example,{signal}={}){
+  if(example.sourceOnly)throw Error('作者案例尚未提供完整输入素材，请查看作者原版案例。');
   return Promise.all(example.materials.map(async material=>{
     const response=await fetch(material.src,{signal});if(!response.ok)throw Error('示例素材读取失败，请刷新后重试');
     const blob=await response.blob(),type=/^image\/(png|jpeg|webp)/.test(blob.type)?blob.type:material.src.endsWith('.webp')?'image/webp':'';

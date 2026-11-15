@@ -4,7 +4,7 @@ const mounted=new WeakMap();
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const chineseLabel=text=>text.replace('自动：Ref2VA 四步','自动：多参考四步').replace('Ref2VA · 四步快速预览','多参考视频 · 四步快速预览');
 let serial=0;
-export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUseExample}={}){
+export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUseExample,showHelp=true}={}){
   if(mounted.has(select))return mounted.get(select);
   if(!document.querySelector('[data-workflow-picker-style]')){
     const css=node('link');css.rel='stylesheet';css.href=new URL('./workflow-picker.css',import.meta.url).href;css.dataset.workflowPickerStyle='';document.head.append(css);
@@ -14,7 +14,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
   select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');
   const trigger=node('button',null,'workflow-picker-trigger'),caption=node('span'),arrow=node('span','⌄','workflow-picker-arrow');arrow.setAttribute('aria-hidden','true');
   trigger.type='button';trigger.setAttribute('aria-label',label);trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');trigger.append(caption,arrow);
-  const help=node('button','?','workflow-help-button');help.type='button';help.setAttribute('aria-label',`${label}使用说明`);help.title='查看当前工作流的用法与示例';wrapper.append(trigger,help);
+  const help=node('button','?','workflow-help-button');help.type='button';help.setAttribute('aria-label',`${label}使用说明`);help.title='查看当前工作流的用法与示例';wrapper.append(trigger);if(showHelp)wrapper.append(help);
   const menu=node('div',null,'workflow-picker-menu');menu.id=`workflow-menu-${++serial}`;menu.hidden=true;menu.setAttribute('role','dialog');menu.setAttribute('aria-label',`选择${label}`);trigger.setAttribute('aria-controls',menu.id);
   const tip=node('div',null,'workflow-picker-tooltip');tip.id=`workflow-tip-${serial}`;tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(menu,tip);
   let expanded=false;

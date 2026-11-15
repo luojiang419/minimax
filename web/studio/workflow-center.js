@@ -173,7 +173,7 @@ export function bindVideoWorkflowSelector(root,getBase,{onUseExample}={}){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='';
   const selected=()=>workflows.find(w=>w.id===(s.value||defaults));
-  const picker=attachWorkflowPicker(s,{kind:'视频',onUseExample,resolve:value=>value?workflows.find(w=>w.id===value):selected()});
+  const picker=attachWorkflowPicker(s,{kind:'视频',showHelp:false,onUseExample,resolve:value=>value?workflows.find(w=>w.id===value):selected()});
   function apply(reset=false){
     const w=selected();
     s.title=w?.description||'选择视频生成方式';

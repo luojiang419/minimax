@@ -23,6 +23,78 @@ const CASES={
   MiniMaxImage:['minimax-image.webp','MiniMax 官方文字与复杂版面案例',SOURCES.minimaxImage],
   H3:['h3.webp','H3 官方文生视频案例截帧',SOURCES.h3],
 };
+const COMPARISONS={
+  "krea-simple": {
+    "summary": "固定提示词与初始种子，同一条生成链的阶段原始输出；最终作品按页面所选尺寸保存。",
+    "seed": 2026111501,
+    "steps": 8,
+    "model": "Moody-Krea-Mix-v7_00002__clean_fp8.safetensors",
+    "prompt": "An editorial documentary portrait of an adult woman in a fully buttoned ivory linen shirt and a blue jacket, seated in a bright tea house, natural skin texture, fine woven fabric, soft daylight, waist-up composition, calm expression, fully clothed, no text, no watermark.",
+    "job_id": "7f69b1ad1cb74c23afe239bd776f2f11",
+    "prompt_id": "b9270a81-216d-4b54-b9e8-08798bf8042d",
+    "stages": [
+      {
+        "name": "初次生成",
+        "file": "krea-v4-stage-1.webp",
+        "width": 512,
+        "height": 640,
+        "sha256": "46b3b058821301fd2e4d8bdaf078f387d7ac6b9a7b0b123caebaa727567850eb",
+        "original_sha256": "06d5e62b48674a6ca5bd0b7a539e174094b775d25c4855e43edb38bdfdf3cc0a"
+      },
+      {
+        "name": "二次细化",
+        "file": "krea-v4-stage-2.webp",
+        "width": 576,
+        "height": 720,
+        "sha256": "e69b57b03e359270bca1570ad5d526e00a36e1a043e236aca403a85fe49bfbe8",
+        "original_sha256": "bac21a7f0ee3761311f3263ef1de3273963af8576a255a4799d80ff14967d5bd"
+      },
+      {
+        "name": "分块放大",
+        "file": "krea-v4-stage-3.webp",
+        "width": 720,
+        "height": 896,
+        "sha256": "8d02997bce2fbf51095bb64ca058f003651a4f169562c630c752df237b0d2eb5",
+        "original_sha256": "53efc0bee4e5b4664ac76f758ccc9b90a75c7fb71be85c4ccd299f82b3bf479b"
+      }
+    ]
+  },
+  "krea-v5": {
+    "summary": "固定提示词与初始种子，同一条生成链的阶段原始输出；最终作品按页面所选尺寸保存。",
+    "seed": 2026111501,
+    "steps": 8,
+    "model": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors",
+    "prompt": "An editorial documentary portrait of an adult woman in a fully buttoned ivory linen shirt and a blue jacket, seated in a bright tea house, natural skin texture, fine woven fabric, soft daylight, waist-up composition, calm expression, fully clothed, no text, no watermark.",
+    "job_id": "606eaf2db3634928a2fcd872fe250cb1",
+    "prompt_id": "6f8c9289-7958-4414-8f81-862ea7325c20",
+    "stages": [
+      {
+        "name": "初次生成",
+        "file": "krea-v5-stage-1.webp",
+        "width": 512,
+        "height": 640,
+        "sha256": "6024b7e8601054c3ed19862c7a693d779198ed169e9f2ac35c255bd0902c2f18",
+        "original_sha256": "2f1baac0118263d44679c5b73b5f1686962d97f79f727f622d2cf4d94befe98b"
+      },
+      {
+        "name": "二次细化",
+        "file": "krea-v5-stage-2.webp",
+        "width": 768,
+        "height": 960,
+        "sha256": "516b288a0ff8c3ec98aa977a12331ae32d9308018a6f2d294f213944d37e80e3",
+        "original_sha256": "67b89dda36e2cb3129be2ec1cb0cdee431a2c24b4fc44ae6aa1d9e9c7e6eb5fe"
+      },
+      {
+        "name": "分块放大",
+        "file": "krea-v5-stage-3.webp",
+        "width": 1496,
+        "height": 1872,
+        "sha256": "d1c26aa5881ac82ca83f1e0e4bf38c8930e5ecbb313dfb9e366ae97e208273b7",
+        "original_sha256": "ead96494f6ed6bd37fbe9adb5966d11fb892a682fa9564c663de85ac85dc0217"
+      }
+    ]
+  }
+};
 const BASE={
   'Qwen2.1':{
     short:'按文字生成图片，或结合参考图编辑人物、场景和文字。',
@@ -100,5 +172,6 @@ export function workflowGuide(workflow={},kind='图片'){
   guide.caseImage={src:new URL(`./workflow-guide-assets/${media[0]}`,import.meta.url).href,caption:media[1],source:media[2]};
   guide.diagram=new URL(`./workflow-guide-assets/steps-${kind==='视频'?'video':'image'}.svg`,import.meta.url).href;
   guide.diagramMobile=new URL(`./workflow-guide-assets/steps-${kind==='视频'?'video':'image'}-mobile.svg`,import.meta.url).href;
+  if(COMPARISONS[id])guide.comparison={...COMPARISONS[id],stages:COMPARISONS[id].stages.map(stage=>({...stage,src:new URL(`./workflow-guide-assets/${stage.file}`,import.meta.url).href}))};
   return guide;
 }

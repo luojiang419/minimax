@@ -40,5 +40,47 @@
     "retrieved": "2026-11-15",
     "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
     "sha256": "152ba37e1a7e9463b4f5b999909c47eb47bf33644c71c2424e25f0ec331aae4c"
+  },
+  {
+    "file": "krea-v4-stage-1.webp",
+    "source": "本机实测，工作流 krea-simple，任务 7f69b1ad1cb74c23afe239bd776f2f11",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "46b3b058821301fd2e4d8bdaf078f387d7ac6b9a7b0b123caebaa727567850eb"
+  },
+  {
+    "file": "krea-v4-stage-2.webp",
+    "source": "本机实测，工作流 krea-simple，任务 7f69b1ad1cb74c23afe239bd776f2f11",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "e69b57b03e359270bca1570ad5d526e00a36e1a043e236aca403a85fe49bfbe8"
+  },
+  {
+    "file": "krea-v4-stage-3.webp",
+    "source": "本机实测，工作流 krea-simple，任务 7f69b1ad1cb74c23afe239bd776f2f11",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "8d02997bce2fbf51095bb64ca058f003651a4f169562c630c752df237b0d2eb5"
+  },
+  {
+    "file": "krea-v5-stage-1.webp",
+    "source": "本机实测，工作流 krea-v5，任务 606eaf2db3634928a2fcd872fe250cb1",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "6024b7e8601054c3ed19862c7a693d779198ed169e9f2ac35c255bd0902c2f18"
+  },
+  {
+    "file": "krea-v5-stage-2.webp",
+    "source": "本机实测，工作流 krea-v5，任务 606eaf2db3634928a2fcd872fe250cb1",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "516b288a0ff8c3ec98aa977a12331ae32d9308018a6f2d294f213944d37e80e3"
+  },
+  {
+    "file": "krea-v5-stage-3.webp",
+    "source": "本机实测，工作流 krea-v5，任务 606eaf2db3634928a2fcd872fe250cb1",
+    "retrieved": "2026-11-15",
+    "treatment": "同次生成节点原始输出，转换为无损 WebP，逐像素验证一致",
+    "sha256": "d1c26aa5881ac82ca83f1e0e4bf38c8930e5ecbb313dfb9e366ae97e208273b7"
   }
 ]

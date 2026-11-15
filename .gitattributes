@@ -38,3 +38,5 @@ desktop-workbench/src/image-studio/task-time.js text eol=lf
 scripts/h3-linux-dependencies.json text eol=lf
 deploy/compute-node/runtime/linux_updater.py text eol=lf
 deploy/compute-node/runtime/install_linux_updater.py text eol=lf
+# 教程图片必须保留原始二进制字节，覆盖 studio 目录的文本换行规则。
+**/workflow-guide-assets/*.webp binary

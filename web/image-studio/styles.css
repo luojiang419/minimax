@@ -324,3 +324,7 @@ body.embedded .page-head { align-items:flex-start; padding-top:0; }
 .gallery .task-remove { position:absolute; top:1px; right:1px; width:22px; min-width:22px; height:22px; min-height:22px; padding:0; border:0; border-radius:3px; font-size:17px; line-height:1; color:var(--muted); background:var(--field); }
 .gallery .task-remove:hover { color:var(--danger); background:var(--raised); }
 #deleteSelected:not(:disabled), #cancelGeneration { color:var(--danger); }
+
+/* 工作流是唯一选择入口，在紧凑屏幕上也保留。 */
+.composer-head-actions{flex:1;justify-content:flex-end}
+.composer-head-actions #imageWorkflow{display:block;flex:1;width:0;max-width:320px;min-width:0}

@@ -59,7 +59,8 @@ class Center:
             for item in data['resources']:
                 if item['id'] != runtime['id'] and item.get('category') == '节点依赖':
                     item.update({key: value for key, value in runtime.items() if key not in {'id', 'name'}})
-        return data
+        from .workflow_labels import localize_catalog
+        return localize_catalog(data)
 
     def load(self):
         data = read(self.file, {'schema': 1, 'resources': {}, 'workflows': [],

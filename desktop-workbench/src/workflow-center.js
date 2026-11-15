@@ -1,3 +1,4 @@
+import {attachWorkflowPicker} from './workflow-picker.js';
 import {externalDropPayload} from './external-model-settings.js';
 
 const families=['Qwen2.1','MiniMaxImage','Krea2','ZImage','H3'];
@@ -172,6 +173,7 @@ export function bindVideoWorkflowSelector(root,getBase){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='';
   const selected=()=>workflows.find(w=>w.id===(s.value||defaults));
+  const picker=attachWorkflowPicker(s,{kind:'视频',resolve:value=>value?workflows.find(w=>w.id===value):selected()});
   function apply(reset=false){
     const w=selected();
     s.title=w?.description||'选择视频生成方式';
@@ -182,6 +184,7 @@ export function bindVideoWorkflowSelector(root,getBase){
       steps.title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';
     }
     lastKey=key;
+    picker.refresh();
     return Boolean(w);
   }
   async function refresh(){try{const base=getBase();const response=await fetch(base+'/api/workflows');if(!response.ok||base!==getBase())return;const data=await response.json();defaults=data.defaults['视频'];workflows=data.workflows.filter(w=>w.type==='视频');const value=s.value;const def=workflows.find(w=>w.id===defaults);s.replaceChildren(new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:'使用默认工作流',''),new Option('沿用原有视频生成配置','__legacy__'));for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported?'缺少资源':'待适配'}`,w.id);o.title=w.description||w.name;o.disabled=!w.ready;s.add(o);}s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';apply();root.dispatchEvent(new Event('video-workflow-selected'));}catch{}}

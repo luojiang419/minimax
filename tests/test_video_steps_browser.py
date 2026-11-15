@@ -98,10 +98,10 @@ def test_switch_legacy_fixed_mode_and_workflow_without_reload(video_page, mode, 
     expect(steps).to_have_value('31')
     selector = page.locator('.video-workflow-select')
     for _ in range(2):
-        selector.select_option('__legacy__')
+        selector.select_option('__legacy__',force=True)
         expect(steps).to_be_disabled()
         expect(steps).to_have_value(fixed)
-        selector.select_option('custom-video')
+        selector.select_option('custom-video',force=True)
         expect(steps).to_be_enabled()
         expect(steps).to_have_value('20')
         steps.fill('29')
@@ -111,7 +111,7 @@ def test_switch_legacy_fixed_mode_and_workflow_without_reload(video_page, mode, 
     with page.expect_response(lambda r: r.url.endswith('/api/config')):
         page.locator('.performance-acceleration').select_option('standard')
     page.locator('.dock [data-target="workbench"]').click()
-    selector.select_option('__legacy__')
+    selector.select_option('__legacy__',force=True)
     expect(steps).to_be_enabled()
     steps.fill('33')
     refresh_workflows(page, state)

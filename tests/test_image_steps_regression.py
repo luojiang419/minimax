@@ -30,12 +30,12 @@ def test_switch_refresh_and_submit_explicit_steps(studio, desktop):
     page.goto(base + ('/desktop/image-studio/index.html?embedded=1' if desktop else '/image-studio/'))
     selector = page.locator('#imageWorkflow')
     steps = page.locator('#steps')
-    expect(selector.locator('option')).to_have_count(4)
+    expect(selector.locator('option[value="krea"]')).to_have_count(1)
     expect(steps).to_be_enabled()
     expect(steps).to_have_value('8')
     expect(steps).to_have_attribute('min', '4')
     for workflow, default, minimum in [('qwen', '20', '1'), ('krea', '8', '4'), ('', '8', '4')]:
-        selector.select_option(workflow)
+        selector.select_option(workflow,force=True)
         expect(steps).to_be_enabled()
         expect(steps).to_have_value(default)
         expect(steps).to_have_attribute('min', minimum)
@@ -47,10 +47,10 @@ def test_switch_refresh_and_submit_explicit_steps(studio, desktop):
             expect(selector.locator('option').first).to_contain_text(f'Krea {revision}')
             expect(steps).to_be_enabled()
             expect(steps).to_have_value('18')
-    selector.select_option('__legacy__')
+    selector.select_option('__native__:zimage',force=True)
     expect(steps).to_be_enabled()
     expect(steps).to_have_attribute('min', '1')
-    selector.select_option('krea')
+    selector.select_option('krea',force=True)
     state['steps'] = 12
     revision = state['revision'] + 1
     page.evaluate('window.dispatchEvent(new Event("focus"))')

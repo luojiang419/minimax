@@ -37,6 +37,24 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null}={})
     const height=tip.getBoundingClientRect().height;tip.style.top=`${box.bottom+height+14<innerHeight?box.bottom+7:Math.max(8,box.top-height-7)}px`;
   }
   function close(focus=false){expanded=false;menu.hidden=true;trigger.setAttribute('aria-expanded','false');hideTip();if(focus)trigger.focus();}
+  function stageComparison(data){
+    const section=node('section',null,'workflow-stage-comparison');section.append(node('h3','同图阶段对比 · 本机实测'),node('p',data.summary,'workflow-guide-muted'));
+    const controls=node('div',null,'workflow-compare-controls'),pairs=node('div',null,'workflow-compare-pairs'),zoom=node('button','查看局部细节');zoom.type='button';zoom.setAttribute('aria-pressed','false');controls.append(pairs,zoom);section.append(controls);
+    const canvas=node('div',null,'workflow-compare-canvas'),after=node('img'),before=node('img'),overlay=node('div',null,'workflow-compare-before'),divider=node('span',null,'workflow-compare-divider');
+    before.draggable=after.draggable=false;overlay.append(before);const left=node('span',null,'workflow-compare-label is-before'),right=node('span',null,'workflow-compare-label is-after');canvas.append(after,overlay,divider,left,right);section.append(canvas);
+    const range=node('input',null,'workflow-compare-range');range.type='range';range.min='0';range.max='100';range.value='50';range.setAttribute('aria-label','拖动查看处理前后对比');section.append(range,node('p','拖动图中的分隔线或下方滑块比较同一位置；可切换局部放大，或点开下方原图。','workflow-guide-muted'));
+    function slide(){overlay.style.clipPath=`inset(0 ${100-Number(range.value)}% 0 0)`;divider.style.left=range.value+'%';range.setAttribute('aria-valuetext',`处理前显示 ${range.value}%`);}
+    range.addEventListener('input',slide);
+    let dragging=false;
+    const point=event=>{const box=canvas.getBoundingClientRect();range.value=String(Math.round(Math.max(0,Math.min(100,(event.clientX-box.left)/box.width*100))));slide();};
+    canvas.addEventListener('pointerdown',event=>{if(event.button>0)return;event.preventDefault();dragging=true;canvas.setPointerCapture(event.pointerId);range.focus({preventScroll:true});point(event);});canvas.addEventListener('pointermove',event=>{if(dragging)point(event);});canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
+    let buttons=[];
+    function choose(index){const a=data.stages[index],b=data.stages[index+1];before.src=a.src;after.src=b.src;before.alt=a.name;after.alt=b.name;left.textContent=a.name;right.textContent=b.name;buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));range.value='50';slide();}
+    buttons=data.stages.slice(0,-1).map((stage,index)=>{const button=node('button',`${stage.name} → ${data.stages[index+1].name}`);button.type='button';button.onclick=()=>choose(index);pairs.append(button);return button;});
+    zoom.onclick=()=>{const active=!canvas.classList.contains('is-zoomed');canvas.classList.toggle('is-zoomed',active);zoom.setAttribute('aria-pressed',String(active));zoom.textContent=active?'查看完整画面':'查看局部细节';};
+    const originals=node('div',null,'workflow-compare-originals');for(const stage of data.stages){const link=node('a');link.href=stage.src;link.target='_blank';link.rel='noopener noreferrer';link.append(node('strong',stage.name),node('small',`${stage.width} × ${stage.height} · 查看原图 ↗`));originals.append(link);}section.append(originals);
+    const details=node('details',null,'workflow-compare-details');details.append(node('summary','本次实测参数与提示词'),node('p',`同一条生成链 · 种子 ${data.seed} · 主采样 ${data.steps} 步`),node('p',`模型：${data.model}`),node('pre',data.prompt));section.append(details,node('p','对比图片来自同一次生成，未添加模糊、锐化或美化处理。细化会重新采样，也可能改变面部与背景；希望更贴近初次结果时，可降低二次细化的去噪强度。','workflow-guide-muted'));choose(0);return section;
+  }
   function tutorial(option){
     const guide=guideFor(option),previous=document.activeElement;close();
     const dialog=node('dialog',null,'workflow-guide-dialog');dialog.setAttribute('aria-label',`${guide.title}使用教程`);
@@ -45,6 +63,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null}={})
     const exit=node('button','×','workflow-guide-close');exit.type='button';exit.setAttribute('aria-label','关闭使用教程');head.append(heading,exit);
     const body=node('div',null,'workflow-guide-body');body.append(node('p',guide.short,'workflow-guide-intro'));
     const facts=node('div',null,'workflow-guide-facts');for(const [title,text] of [['准备素材',guide.materials],['参数起点',guide.settings]]){const card=node('section');card.append(node('h3',title),node('p',text));facts.append(card);}body.append(facts);
+    if(guide.comparison)body.append(stageComparison(guide.comparison));
     const start=node('section');start.append(node('h3','三步上手'));const diagram=node('picture',null,'workflow-guide-diagram'),mobileDiagram=node('source'),diagramImage=node('img');mobileDiagram.media='(max-width:600px)';mobileDiagram.srcset=guide.diagramMobile;diagramImage.src=guide.diagram;diagramImage.alt=`${kind}工作流操作步骤图解`;diagram.append(mobileDiagram,diagramImage);start.append(diagram);const steps=node('ol');guide.steps.forEach(text=>steps.append(node('li',text)));start.append(steps);body.append(start);
     const cases=node('section',null,'workflow-guide-cases');cases.append(node('h3','官方案例图'));
     const figure=node('figure'),large=node('a'),picture=node('img');large.href=guide.caseImage.src;large.target='_blank';large.rel='noopener noreferrer';large.setAttribute('aria-label','查看案例大图');

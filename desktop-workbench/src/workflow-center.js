@@ -181,14 +181,14 @@ export function bindWorkflowCenter(root,invoke){
   return {load:key=>run(()=>load(key)),get state(){return state;}};
 }
 
-export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{}}={}){
+export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUseExample}={}){
   const s=root.querySelector('.video-workflow-select');if(!s)return;
   let defaults='',workflows=[],lastKey='',policy={};
   const mode=()=>root.dataset.videoMode||root.querySelector('[data-work-mode].active')?.dataset.workMode||'references';
   const effective=()=>s.value||(policy.effective_mode==='vsa_4step'?'__legacy__':policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults);
   const selected=()=>workflows.find(w=>w.id===effective())||(policy.automatic&&effective()==='h3-ref-turbo4-flow'
     ?{id:effective(),name:'Ref2VA · 四步快速预览',steps:4,ready:false,route:'REF2VA'}:null);
-  const picker=attachWorkflowPicker(s,{kind:'视频',resolve:value=>value?workflows.find(w=>w.id===value):selected()});
+  const picker=attachWorkflowPicker(s,{kind:'视频',onUseExample,resolve:value=>value?workflows.find(w=>w.id===value):selected()});
   function apply(reset=false){
     const w=selected(),key=policy.automatic?`${mode()}:${effective()}:${w?.steps||policy.base_steps}`:w?`${w.id}:${w.steps}`:'';
     s.title=w?.description||'选择视频生成方式';

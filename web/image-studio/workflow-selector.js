@@ -9,13 +9,13 @@ const MODELS = [
 ];
 const nativeValue = model => `__native__:${model}`;
 
-export function bindImageWorkflowSelector(select, model, steps){
+export function bindImageWorkflowSelector(select, model, steps,{onUseExample}={}){
   let workflows=[],defaultId='',allowed=null,lastKey='',loaded=false,pending=null;
   const native = value => MODELS.find(row=>nativeValue(row.model)===value);
   const permitted = row => !allowed||allowed.includes(row.family);
   const id = () => native(select.value)||select.value==='__legacy__'?'__legacy__':select.value||defaultId||'__legacy__';
   const workflow = () => workflows.find(row=>row.id===id());
-  const picker=attachWorkflowPicker(select,{kind:'图片',resolve:value=>{
+  const picker=attachWorkflowPicker(select,{kind:'图片',onUseExample,resolve:value=>{
     const row=workflows.find(w=>w.id===(value||defaultId));
     if(row)return row;
     const base=native(value)||MODELS.find(permitted)||MODELS[0];
@@ -48,7 +48,7 @@ export function bindImageWorkflowSelector(select, model, steps){
     first.title=def?.description||'使用默认图片工作流';select.replaceChildren(first);
     for(const row of workflows){
       const option=new Option(`${row.name} · ${row.ready?'可用':row.supported?'缺少资源':'待适配'}`,row.id);
-      option.disabled=!row.ready;option.title=row.description||row.name;select.add(option);
+      option.disabled=!row.ready&&row.family!=='MiniMaxImage';option.title=row.description||row.name;select.add(option);
     }
     // 兼容只提供原生模型的旧服务；已有对应工作流时不重复列出模型类型。
     for(const row of MODELS)if(permitted(row)&&!workflows.some(w=>w.family===row.family))addNative(row);

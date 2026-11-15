@@ -23,10 +23,10 @@ FILES = (
     'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
-    'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css', 'workflow-picker.js', 'workflow-picker.css', 'workflow-guides.js',
+    'upscale-records.js', 'upscale-settings.js', 'external-model-settings.js', 'external-model-settings.css', 'workflow-center.js', 'workflow-center.css', 'workflow-picker.js', 'workflow-picker.css', 'workflow-guides.js', 'workflow-examples.js',
     'interval-editor.js', 'interval-editor.css', 'interval-creation.js', 'batch-tasks.js', 'batch-tasks.css', 'batch-draft-store.js', 'batch-assistant.js', 'batch-documents.js', 'batch-execution.js',
     'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js',
-    'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js',
+    'clone-center/cloud-source-prompt.js', 'clone-center/native-materials.js', 'clone-center/material-template.js', 'clone-center/comparison.js',
     'clone-center/cloud-video.js', 'clone-center/browser-clip.js', 'clone-center/browser-clip-worker.js',
     'clone-center/vendor/mediabunny.js', 'clone-center/vendor/LICENSE',
 )
@@ -75,7 +75,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
     for name in ('batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js'):
         data[web/name]=(source/name).read_bytes()
-    for name in ('workflow-picker.js','workflow-picker.css','workflow-guides.js'):
+    for name in ('workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
         data[web/name]=(source/name).read_bytes()
     for path in (source/'workflow-guide-assets').iterdir():
         if path.is_file():

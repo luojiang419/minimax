@@ -1,3 +1,4 @@
+import {workflowExample} from './workflow-examples.js';
 // 教程按官方基础用法及作者流程整理；文字示例不是已生成结果。
 const source=(label,url)=>({label,url});
 const SOURCES={
@@ -173,5 +174,7 @@ export function workflowGuide(workflow={},kind='图片'){
   guide.diagram=new URL(`./workflow-guide-assets/steps-${kind==='视频'?'video':'image'}.svg`,import.meta.url).href;
   guide.diagramMobile=new URL(`./workflow-guide-assets/steps-${kind==='视频'?'video':'image'}-mobile.svg`,import.meta.url).href;
   if(COMPARISONS[id])guide.comparison={...COMPARISONS[id],stages:COMPARISONS[id].stages.map(stage=>({...stage,src:new URL(`./workflow-guide-assets/${stage.file}`,import.meta.url).href}))};
+  guide.demo=workflowExample(workflow,kind,guide);guide.steps=guide.demo.walkthrough;guide.example=guide.demo.prompt;guide.result=guide.demo.expected;guide.note=guide.demo.note;
+  guide.materials=guide.demo.materials.length?guide.demo.materials.map(item=>item.label).join('；'):'本例不需要参考素材，使用纯文字验证生成。';
   return guide;
 }

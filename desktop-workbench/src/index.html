@@ -3207,10 +3207,6 @@
     <section class="page" data-page="image">
       <iframe class="image-studio-frame" title="图片创作" style="width:100%;height:100%;border:0;display:block"></iframe>
     </section>
-    <section class="page" data-page="clone">
-      <div class="clone-service-hint" hidden><strong>辅助功能尚未就绪</strong><p></p><button class="secondary clone-service-retry" type="button">重试</button></div>
-      <iframe class="clone-center-frame" title="克隆中心" style="width:100%;height:100%;border:0;display:block" data-src="clone-center/index.html"></iframe>
-    </section>
     <section class="page" data-page="works">
       <div class="works-toolbar">
         <div class="page-head">
@@ -3502,7 +3498,7 @@
               <section class="settings-section">
                 <h2>参考模型</h2>
                 <div class="setting">
-                  <div><strong>工作台多参考权重</strong><small>轻量复用旧 FL2VA 权重，可生成但参考一致性较弱；原始使用约 21GB 的 Ref2VA 专用权重，首次使用自动下载。首尾帧与克隆中心不受此项影响。</small></div>
+                  <div><strong>工作台多参考权重</strong><small>轻量复用旧 FL2VA 权重，可生成但参考一致性较弱；原始使用约 21GB 的 Ref2VA 专用权重，首次使用自动下载。首尾帧不受此项影响。</small></div>
                   <select class="performance-reference-model" aria-label="工作台多参考权重">
                     <option value="fl2va">轻量 · 复用已安装权重</option>
                     <option value="ref2va">原始 · Ref2VA 专用权重</option>
@@ -3559,7 +3555,6 @@
               </dialog>
             </section>
           </div>
-          <div class="settings-pane active" data-setting-pane="clone"><div class="settings-pane-head"><div><h2>深度视频</h2><p>默认模式、Qwen 人物解析与生成后超分继续在深度视频功能页管理</p></div></div><button type="button" class="open-clone-settings">打开深度视频设置</button></div>
           <div class="settings-pane" data-setting-pane="assistant">
             <div class="settings-pane-head">
               <div>
@@ -3987,12 +3982,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 5h16v14H4zM8 9h8M8 13h5" /></svg
         ><span>视频创作</span></button
-      ><button type="button" data-target="clone" aria-pressed="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="4" y="7" width="11" height="10" rx="2" />
-          <path d="M8 4h8a2 2 0 0 1 2 2v8M8 11h4M10 9l2 2-2 2M16 16h4m0 0-2-2m2 2-2 2" />
-        </svg
-        ><span>克隆中心</span></button
       ><button type="button" data-target="works" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path d="M4 6h16v12H4zM8 3h8M9 10l6 3-6 3v-6Z" /></svg

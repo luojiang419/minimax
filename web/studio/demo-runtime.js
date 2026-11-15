@@ -1,7 +1,7 @@
+import {bindVideoComparison,saveComparisonSources} from './video-comparison.js';
 import {loadExampleMaterials} from './workflow-examples.js';
 import {mountCloneHeader} from './clone-toolbar.js';
 import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
-import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
 let worksBatch;
 import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
@@ -10,6 +10,7 @@ import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-n
 import { bindAssistantChat } from "./assistant-chat.js";
 import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
+import { prepareCloudReferenceVideo } from './clone-center/cloud-video.js';
 import { materialTemplate, materialReplacement } from './clone-center/material-template.js';
 import { bindResolutionSelectors } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
@@ -23,7 +24,7 @@ import { platformApi } from './platform-api.js';
 import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
-import { isH3Prompt, validateH3Prompt } from "./prompt-format.js";
+import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
 import { pageCount, lastOffset, worksFailure, LatestRequest, createPoller, ThumbnailLoader } from "./performance.js";
 import {NODE_MODE_KEY, NODE_STORAGE_KEY, normalizeNodeAddress, savedNodeAddress, probeNode} from './compute-node.js';
 import {StatusRefresh, boundedStatus, fetchStatusJson} from './status-refresh.js';
@@ -40,13 +41,6 @@ const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
 const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
-bindImageDownloads(root,{invoke,base:async()=>{await ensureLocalEndpoint();return API;},prepare:async()=>{
-  if(runtime.settings?.download_mode==='quick'&&!runtime.settings.download_directory){
-    renderDownloadSettings(await invoke('pick_download_directory'));
-    return Boolean(runtime.settings.download_directory);
-  }
-  return true;
-}});
 const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 const workflowCenterUI = bindWorkflowCenter(root, invoke);
@@ -68,7 +62,7 @@ const nativeCloneReady = window.MinimaxBrowser ? Promise.resolve() : invoke('clo
   nativeCloneAvailable = result?.native_materials === true;
 }).catch(() => {});
 const SETTINGS_GROUP_PANES = {
-  generation: ['engine', 'performance', 'upscale', 'clone'],
+  generation: ['engine', 'performance', 'upscale'],
   connection: ['service'],
   assistant: ['assistant'],
   'qwen-api': ['qwen-api'],
@@ -253,6 +247,7 @@ const runtime = {
   platformPricing: null,
   platformPage: 'overview',
 };
+const videoComparison=bindVideoComparison({root,getApiBase:()=>API,invoke,onError:notifyError,upscaleRecord,resultUrl:job=>job.localPath?localWorkUrl(job):job.externalUrl||new URL(job.output||job.result?.video,(job.sourceBase||API)+'/').href});
 let imageVideoImporting = false;
 
 function syncPlatformShell() {
@@ -370,6 +365,7 @@ function mountCloneEditorModeToolbar(){
   slot.append(toolbar);syncEditorModeToolbar();
 }
 function showPage(name) {
+  if(name==='clone')name='workbench';
   if (window.MinimaxBrowser?.canManage === false && name === 'settings') name = 'overview';
   if (!["overview", "workbench", "image", "clone", "works", "settings"].includes(name)) name = "overview";
   if (name !== 'image') {
@@ -387,7 +383,7 @@ function showPage(name) {
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
     qs(".preview-media")?.pause();
-    closePlayer();
+    closePlayer();videoComparison.close();
     if (name !== "works") { worksRequest.cancel(); runtime.worksLoading = false; renderPagination(); }
   }
   qsa(".page").forEach((page) => page.classList.toggle("active", page.dataset.page === name));
@@ -423,7 +419,7 @@ function setTheme(name) {
 
 function sendImageStudioTheme() {
   const frame = qs('.image-studio-frame');
-  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true,nativeDownload:!window.MinimaxBrowser}, new URL(frame.src).origin);
+  if (frame?.hasAttribute('src')) frame.contentWindow?.postMessage({type:'image-studio-theme',theme:localStorage.getItem('minimax-theme') || 'night',apiBase:API,endpointMode:isNode()?'node':'local',serviceCheck:true}, new URL(frame.src).origin);
   if (runtime.imageEditId && runtime.imageEditSent !== runtime.imageEditId && frame?.hasAttribute('src')) {
     runtime.imageEditSent = runtime.imageEditId;
     frame.contentWindow?.postMessage({type:'image-studio-edit',imageId:runtime.imageEditId}, new URL(frame.src).origin);
@@ -991,25 +987,38 @@ function displayVideoDuration(value) {
 async function upscaleWork(job) {
   if (runningUpscales.has(job.id) || !job.output) return;
   runningUpscales.add(job.id);
-  saveUpscaleRecord({sourceId:job.id,status:'running',createdAt:Date.now()});
+  const previous = (isNode() || globalThis.MinimaxBrowser) && !job.cloud ? upscaleRecord(job.id) : null;
+  saveUpscaleRecord({...previous,sourceId:job.id,status:'running',createdAt:previous?.createdAt || Date.now()});
   sendCloneState();
   runtime.taskSignature = '';
   loadTasks().catch(() => {});
   try {
-    if (isNode() && !job.cloud) {
+    if ((isNode() || globalThis.MinimaxBrowser) && !job.cloud) {
       const nodeBase = job.sourceBase || API;
       const sourceFilename = decodeURIComponent(String(job.output || '').split('/').pop());
       const request = async (path, options = {}) => {
         const response = await fetch(`${nodeBase}${path}`, {signal:AbortSignal.timeout(15000),...options});
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(cloudErrorText(data, {status:response.status}));
+        if (!response.ok) throw Object.assign(new Error(cloudErrorText(data, {status:response.status})),{status:response.status});
         return data;
       };
-      const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+      let taskId = previous?.status === 'running' && (!previous.nodeBase || previous.nodeBase === nodeBase) ? previous.taskId : null;
+      const start = async () => {
+        const started = await request('/api/upscale', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:sourceFilename})});
+        taskId = started.task_id;
+        saveUpscaleRecord({sourceId:job.id,status:'running',nodeBase,sourceFilename,taskId,createdAt:previous?.createdAt || Date.now()});
+      };
+      if (!taskId) await start();
       let result;
       do {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        result = await request(`/api/upscale/${encodeURIComponent(started.task_id)}`);
+        try { result = await request(`/api/upscale/${encodeURIComponent(taskId)}`); }
+        catch (error) {
+          if (error.status !== 404) throw error;
+          // API重启丢失内存回执时重新关联；服务端会复用已有成品或去重运行任务。
+          await start();
+          result = {status:'running'};
+        }
+        if (result.status === 'running') await new Promise(resolve => setTimeout(resolve, 3000));
       } while (result.status === 'running');
       if (result.status !== 'done') throw new Error(result.error || '节点超分失败');
       saveUpscaleRecord({sourceId:job.id,status:'done',nodeBase,name:result.name,output:result.output,createdAt:Date.now()});
@@ -1049,10 +1058,21 @@ async function upscaleWork(job) {
 
 let auxiliaryInstallPromise = null;
 async function ensureAuxRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
   if (await invoke('aux_runtime_available')) return true;
   if (!window.confirm('此功能需要可选辅助运行时（下载约 4 GB，安装后约 8 GB，不包含本地 H3 权重）。现在从魔塔下载并安装吗？')) return false;
   if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_aux_runtime').finally(() => { auxiliaryInstallPromise = null; });
   qs('.workbench-subtitle').textContent = '正在从魔塔下载并安装辅助运行环境…';
+  await auxiliaryInstallPromise;
+  return true;
+}
+
+async function ensureServiceRuntime() {
+  if (auxiliaryInstallPromise) await auxiliaryInstallPromise;
+  if (await invoke('service_runtime_available')) return true;
+  if (!window.confirm('本地服务尚未安装 Python 运行环境，需要从魔塔下载并安装运行时（约 4 GB，不包含 H3 模型权重）。现在安装吗？')) return false;
+  if (!auxiliaryInstallPromise) auxiliaryInstallPromise = invoke('install_service_runtime').finally(() => { auxiliaryInstallPromise = null; });
+  qs('.workbench-subtitle').textContent = '正在安装本地服务运行环境…';
   await auxiliaryInstallPromise;
   return true;
 }
@@ -1357,9 +1377,9 @@ async function compileVideoSnapshot(draft) {
   if (draft.assistantEnabled === false) return original('AI 助手已关闭，直接使用原始提示词');
   if (!providers.length) return original('未启用 AI 助手，直接使用原始提示词');
   try {
-    if (draft.cached?.prompt) return {...draft.cached, prompt:validateH3Prompt(draft.cached.prompt, mode, Number(duration), references, frames), optimized:true};
+    if (draft.cached?.prompt) return {...draft.cached, prompt:assistantPromptText(draft.cached.prompt), optimized:true};
     const raw = brief.trim();
-    if (isH3Prompt(raw)) return {prompt:validateH3Prompt(raw, mode, Number(duration), references, frames), plan:{}, optimized:true};
+    if (isH3Prompt(raw)) return {prompt:assistantPromptText(raw), plan:{}, optimized:true};
     const manifest = assetManifest(mode, references, frames);
     if (!raw && !manifest.some(item => item.kind === 'Picture' || item.kind === 'Video')) throw new Error('智能创作至少需要一张图片或视频');
     const normalized = normalizeUserReferences(raw, manifest);
@@ -1377,13 +1397,15 @@ async function compileVideoSnapshot(draft) {
         const result = provider.serverManaged
           ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
+        if (['passthrough','disabled'].includes(result?.optimizer?.source))
+          throw new Error(result.optimizer.warning || '服务端未完成 AI 助手优化，请检查助手开关和接口配置');
         const prompt = typeof result === 'string' ? result : result.prompt;
-        validateH3Prompt(prompt, mode, Number(duration), references, frames);
+        assistantPromptText(prompt);
         return {prompt, plan:typeof result === 'string' ? {} : result.plan || {}, optimized:true};
       } catch (error) { failures.push(`${provider.name || provider.defaultModel}：${error.message || error}`); }
     }
     throw new Error(failures.join('\n'));
-  } catch (error) { return original(`AI 助手暂不可用，已使用原始提示词：${error.message || error}`); }
+  } catch (error) { throw new Error(`AI 助手优化失败，尚未提交视频生成。${error.message || error}`); }
 }
 async function submissionApi(base, path, options = {}) {
   const response = await fetch(`${base}${path}`, options);
@@ -1391,7 +1413,7 @@ async function submissionApi(base, path, options = {}) {
   if (!response.ok) throw Object.assign(new Error(cloudErrorText(data.detail || data,{status:response.status})),{raw:data});
   return data;
 }
-async function nativeCloneReferences(request, base) {
+async function nativeCloneReferences(request, base, context={}) {
   if (request.input_mode !== 'materials' || request.reference_mode !== 'prompt_video') throw new Error('桌面云端素材需要使用原视频素材克隆');
   const references = [];
   for (const id of request.reference_images || []) {
@@ -1407,9 +1429,9 @@ async function nativeCloneReferences(request, base) {
   let file;
   if (isNativeMaterial(request.source_id)) {
     if(window.MinimaxCloudPortal){
-      const response=await fetch(`/portal/materials/${encodeURIComponent(request.source_id)}/clip?start=${encodeURIComponent(request.start)}&end=${encodeURIComponent(request.end)}`);
-      if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||'云端参考视频裁切失败')}
-      file=new File([await response.blob()],'reference.mp4',{type:'video/mp4'});
+      let last=-1;
+      file=await prepareCloudReferenceVideo(request.source_id,Number(request.start),Number(request.end),{check:context.check,signal:context.signal,
+        progress:value=>{const percent=Math.floor(value/10)*10;if(percent!==last){last=percent;context.stage?.('prompt',`正在浏览器裁切转码 ${percent}%`).catch(()=>{});}}});
     }else{
       const asset = await readNativeMaterial(request.source_id,'video');
       const result = await invoke('cloud_h3_clip_video',{dataUrl:await fileDataUrl(asset.file),start:request.start,end:request.end});
@@ -1457,7 +1479,7 @@ async function executeSubmission(draft, context) {
   if (draft.cloneRequest) {
     const request = {...draft.cloneRequest};
     const usesNative = isNativeMaterial(request.source_id) || (request.reference_images || []).some(isNativeMaterial);
-    const nativeReferences = usesNative ? await nativeCloneReferences(request, draft.apiBase) : null;
+    const nativeReferences = usesNative ? await nativeCloneReferences(request, draft.apiBase, context) : null;
     request.reference_type ||= request.reference_mode === 'prompt_video' ? 'source' : draft.referenceType;
     if (request.prepare_prompt) {
       const compiled = nativeReferences ? await compileNativeClone(request, nativeReferences, draft.providers || [])
@@ -1506,6 +1528,7 @@ async function executeSubmission(draft, context) {
     job = await uploadJson(draft.apiBase + '/api/generate-upload', {body,onProgress:context.progress});
     if(draft.remoteNode) {await remoteArchive.watch(draft.apiBase);job=await remoteArchive.remember(draft.apiBase,'video',{...job,requestId:context.requestId});}
   }
+  if(job.cloud||draft.remoteNode)await saveComparisonSources(draft.apiBase||API,job.id,draft.references||[]).catch(error=>notifyError('原片快照保存失败：'+error.message));
   return job;
 }
 const submissionQueue = new SubmissionQueue('desktop', executeSubmission, () => {
@@ -1701,6 +1724,14 @@ async function loadTasks() {
     runtime.tasksLoading = false;
   }
   renderTaskItems(data.items || []);
+  if (isNode() || globalThis.MinimaxBrowser) {
+    for (const job of data.items || []) {
+      const record = upscaleRecord(job.id);
+      if (!job.cloud && job.output && record?.status === 'running' && !runningUpscales.has(job.id)
+          && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)))
+        queueMicrotask(() => upscaleWork(job).catch(notifyError));
+    }
+  }
 }
 
 const taskTimeJobs = new Map();
@@ -1749,7 +1780,9 @@ function renderTaskItems(items) {
           showTaskInPreview(job);
         }
       });
+      card.addEventListener("dblclick",event=>{if(!event.target.closest("button"))videoComparison.open(job).catch(notifyError);});
       card.addEventListener("keydown", (event) => {
+        if(event.key==='Enter'&&event.target===card&&job.status==='done'){event.preventDefault();videoComparison.open(job).catch(notifyError);return;}
         if (event.target !== card || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
         showTaskInPreview(job);
@@ -2275,11 +2308,8 @@ async function editWork(work) {
   if (!work) return;
   const clonePlan = work.promptPlan || work.prompt_plan;
   if (clonePlan?.engine === 'openjutsu' && clonePlan.clone_request) {
-    await prepareHistoryEditService();
-    if (!await generationServiceAvailable()) return;
-    runtime.openjutsuEdit = {nonce:crypto.randomUUID(),request:clonePlan.clone_request};
-    showPage('clone'); sendCloneState();
-    return;
+    showPage('workbench');qs('.work-prompt').value=work.userBrief||work.prompt||'';
+    qs('.workbench-subtitle').textContent='已载入提示词，请在视频创作中选择素材继续编辑';return;
   }
   if (isImageWork(work)) {
     await prepareHistoryEditService();
@@ -3094,7 +3124,7 @@ async function runServiceCommand(command, pendingLabel) {
   if (isNode()) throw new Error('当前使用远端算力节点，请在节点主机管理服务');
   if (runtime.serviceCommandRunning) return;
   if (['start_service','start_aux_service','restart_service'].includes(command)) {
-    try { if (!(await ensureAuxRuntime())) return; }
+    try { if (!(await ensureServiceRuntime())) return; }
     catch (error) { notifyError(error); return; }
   }
   runtime.serviceCommandRunning = true;
@@ -4077,6 +4107,7 @@ const taskStartup = settingsStartup.then(loadConfig).then(restoreBrowserImageRef
       .catch(error=>{qs('.workbench-subtitle').textContent='后台提交队列暂不可用：'+(error.message||error);});
     refreshCloudBalance().catch(()=>{});
   });
+if(new URLSearchParams(location.search).get('page')==='clone')showPage('workbench');
 if (window.MinimaxSegmentDemo) taskStartup.then(async()=>{
   const fixtures=[['source.mp4','露营动作.mp4','video/mp4'],['person.jpg','人物参考.jpg','image/jpeg'],['outfit.jpg','服装参考.jpg','image/jpeg']];
   const files=await Promise.all(fixtures.map(async([path,name,type])=>new File([await(await fetch(`/_segment-demo/${path}`)).blob()],name,{type,lastModified:1})));

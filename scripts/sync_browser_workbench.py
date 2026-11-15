@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
 FILES = (
+    'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
     'clone-toolbar.js', 'clone-toolbar.css',
     'works-batch.js', 'works-batch.css', 'works-ratings.js', 'works-inspector.js',
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',

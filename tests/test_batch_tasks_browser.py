@@ -82,15 +82,15 @@ def test_batch_ai_documents_binding_and_queue(tmp_path):
             host.locator('[data-bt-name]').fill('三参考图真实提交测试')
             from PIL import Image
             image=io.BytesIO();Image.new('RGB',(64,64),'green').save(image,format='PNG')
-            host.locator('[data-bt-images]').set_input_files([{'name':name,'mimeType':'image/png','buffer':image.getvalue()} for name in ('1-1.png','1-2.png','1-3.png')]);expect(host.locator('tbody tr')).to_have_count(0)
+            host.locator('[data-bt-images]').set_input_files([{'name':name,'mimeType':'image/png','buffer':image.getvalue()} for name in ('1-1.png','1-2.png','1-3.png')]);expect(host.locator('.btv-card')).to_have_count(0)
             document='需求一：图1使用1-3作为背景，图2使用1-1的人物，图3使用1-2的服装；保持固定机位。'
             # DOCX 不依赖 TXT 规则；文本顺序和图片用途均送入助手。
             word=office_file({'word/document.xml':f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{document}</w:t></w:r></w:p></w:body></w:document>'})
             host.locator('[data-bt-text-file]').set_input_files({'name':'需求.docx','mimeType':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','buffer':word})
             expect(host.locator('[data-bt-text-summary]')).to_contain_text('需求.docx')
             host.locator('[data-bt-match]').click();expect(host.locator('[data-bt-validation]')).to_contain_text('AI 已匹配 1 条')
-            expect(host.locator('tbody img')).to_have_count(3)
-            assert host.locator('tbody img').evaluate_all('(items)=>items.map(i=>i.alt)')==['任务01-P1.png','任务01-P2.png','任务01-P3.png']
+            expect(host.locator('.btv-refs img')).to_have_count(3)
+            assert host.locator('.btv-refs img').evaluate_all('(items)=>items.map(i=>i.alt)')==['任务01-P1.png','任务01-P2.png','任务01-P3.png']
             geometries=[]
             for width,height in ((1440,900),(1280,720),(872,680),(640,720)):
                 page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(70)

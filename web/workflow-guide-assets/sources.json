@@ -1,0 +1,44 @@
+[
+  {
+    "file": "qwen.webp",
+    "source": "https://qianwen-res.oss-accelerate.aliyuncs.com/Qwen-Image/image2.1/images/example-43.png",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "f28ca2a2fb30a42cb6d0eb61ad16c527b822248b6af5f6dcdfb85dd341f219da"
+  },
+  {
+    "file": "krea.webp",
+    "source": "https://raw.githubusercontent.com/krea-ai/krea-2/main/assets/hf_samples/turbo/03.jpg",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "819fa4d666efcae541caa186da0cfcf7be4691ff4bfa9c08af01e7ba17bca2fb"
+  },
+  {
+    "file": "zimage.webp",
+    "source": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/resolve/main/assets/showcase_rendering.png",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4"
+  },
+  {
+    "file": "moss.webp",
+    "source": "https://raw.githubusercontent.com/OpenMOSS/MOSS-Image/main/assets/showcase/overview.webp",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "4eb4bdc88647714dea4552e535c0d4ee76341d407739f5dfc93b455e67cf0af0"
+  },
+  {
+    "file": "minimax-image.webp",
+    "source": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/resolve/main/assets/showcase/text.jpg",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "07f551954bcaea002e88a83ce7f7875b5d7a79552142300201f12725b42cd73b"
+  },
+  {
+    "file": "h3.webp",
+    "source": "https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/assets/t2va.mp4",
+    "retrieved": "2026-11-15",
+    "treatment": "按比例缩小并转换为 WebP，保留构图；H3 为原视频 1 秒处截帧",
+    "sha256": "152ba37e1a7e9463b4f5b999909c47eb47bf33644c71c2424e25f0ec331aae4c"
+  }
+]

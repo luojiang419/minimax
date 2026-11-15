@@ -81,7 +81,8 @@ class Center:
             from .moss_dependencies import resource as moss_resource
             runtime = moss_resource(self.root)
             data['resources'] = [item for item in data['resources'] if item['id'] != runtime['id']] + [runtime]
-        return data
+        from .workflow_labels import localize_catalog
+        return localize_catalog(data)
 
     def load(self):
         data = read(self.file, {'schema': 1, 'resources': {}, 'workflows': [],

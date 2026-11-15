@@ -23,7 +23,7 @@ def test_minimax_preset_and_missing_reference_message():
             page.route('**/api/**',response)
             page.goto(f'http://127.0.0.1:{server.server_port}/image-studio/index.html')
             page.locator('#imageWorkflow option[value="minimax-image-default"]').wait_for(state='attached')
-            page.select_option('#imageWorkflow','minimax-image-default')
+            page.select_option('#imageWorkflow','minimax-image-default',force=True)
             expect(page.locator('#imageModel')).to_have_value('minimax-image');expect(page.locator('#steps')).to_have_value('6')
             expect(page.locator('#steps')).to_be_disabled()
             buf=io.BytesIO();Image.new('RGB',(128,128),'blue').save(buf,format='PNG')

@@ -1,3 +1,4 @@
+import {attachWorkflowPicker} from './workflow-picker.js';
 import {externalDropPayload} from './external-model-settings.js';
 
 const families=['Qwen2.1','MiniMaxImage','Krea2','ZImage','H3','MOSS'];
@@ -187,6 +188,7 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{}}={})
   const effective=()=>s.value||(policy.effective_mode==='vsa_4step'?'__legacy__':policy.automatic?(mode()==='references'?policy.reference_workflow:'__legacy__'):defaults);
   const selected=()=>workflows.find(w=>w.id===effective())||(policy.automatic&&effective()==='h3-ref-turbo4-flow'
     ?{id:effective(),name:'Ref2VA · 四步快速预览',steps:4,ready:false,route:'REF2VA'}:null);
+  const picker=attachWorkflowPicker(s,{kind:'视频',resolve:value=>value?workflows.find(w=>w.id===value):selected()});
   function apply(reset=false){
     const w=selected(),key=policy.automatic?`${mode()}:${effective()}:${w?.steps||policy.base_steps}`:w?`${w.id}:${w.steps}`:'';
     s.title=w?.description||'选择视频生成方式';
@@ -196,6 +198,7 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{}}={})
       steps.title=w?'本次生成可修改步数；默认值和高级参数可在设置 → 工作流编辑中保存':'';
     }
     lastKey=key;
+    picker.refresh();
     return Boolean(w);
   }
   function render(){

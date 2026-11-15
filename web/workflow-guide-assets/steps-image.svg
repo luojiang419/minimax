@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="230" viewBox="0 0 960 230" role="img" aria-labelledby="title">
+<title id="title">图片生成三步：选择工作流、描述画面、生成并查看结果</title>
+<rect width="960" height="230" rx="14" fill="#16211e"/>
+<g font-family="Segoe UI,Microsoft YaHei,sans-serif" fill="#edf5ef">
+<g transform="translate(22 20)"><rect width="282" height="190" rx="10" fill="#22342c"/><text x="15" y="28" fill="#89d3ae" font-size="16">01　选工作流</text><rect x="16" y="51" width="250" height="43" rx="6" fill="#15231b" stroke="#75bd98"/><text x="29" y="78" font-size="15">双阶段细节增强　⌄　?</text><text x="17" y="129" font-size="14">按用途选择：生图 / 编辑 / 细化</text><text x="17" y="158" fill="#afc5b7" font-size="13">模型与默认参数自动匹配</text></g>
+<text x="315" y="122" fill="#89d3ae" font-size="24">→</text>
+<g transform="translate(339 20)"><rect width="282" height="190" rx="10" fill="#22342c"/><text x="15" y="28" fill="#89d3ae" font-size="16">02　描述画面</text><rect x="16" y="51" width="250" height="66" rx="6" fill="#15231b"/><text x="29" y="77" font-size="14">主体 + 构图 + 光线 + 材质</text><text x="29" y="101" font-size="13" fill="#afc5b7">需要修改时，写清改变与保留</text><text x="17" y="158" fill="#afc5b7" font-size="13">参考图数量以页面提示为准</text></g>
+<text x="632" y="122" fill="#89d3ae" font-size="24">→</text>
+<g transform="translate(656 20)"><rect width="282" height="190" rx="10" fill="#22342c"/><text x="15" y="28" fill="#89d3ae" font-size="16">03　生成并查看</text><rect x="16" y="51" width="103" height="74" rx="6" fill="#446d58"/><circle cx="94" cy="68" r="9" fill="#b3d9ac"/><path d="M22 116L51 82 70 101 82 91 112 116" fill="#9abda9"/><rect x="136" y="64" width="129" height="40" rx="6" fill="#75bd98"/><text x="152" y="90" font-size="15" fill="#122018">✦ 生成图片</text><text x="17" y="158" fill="#afc5b7" font-size="13">先试单张，再放大或增加数量</text></g>
+</g></svg>

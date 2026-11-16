@@ -24,9 +24,6 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     if source.stem.endswith("-2x"):
         raise ValueError("不能重复超分已处理的视频")
     settings = settings or load_upscale_settings(root)
-    if settings['engine'] == 'seedvr2':
-        from .moss_dependencies import prepare
-        prepare(root, lambda percent, message: print(f'{percent}% {message}', flush=True))
     suffix = upscale_output_suffix(settings)
     target = source.with_name(f"{source.stem}{suffix}.mp4")
     if not force and target.is_file() and target.stat().st_size > 0:

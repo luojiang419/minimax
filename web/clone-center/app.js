@@ -2926,12 +2926,21 @@ if(window.MinimaxSegmentDemo){
   document.body.dataset.cloneMobileView='workspace';
 }
 function classicDraftKey(){return `clone-classic:${API}:${sessionStorage.getItem('minimax-platform-user-id')||''}`;}
-setCloneModeSaver(async()=>{
+async function persistClassicDraft(){
   cloneIntervals.persist();
   const fields=Object.fromEntries(['supplement','steps','seed','resolution','referenceMode'].map(id=>[id,$(id).value]));
   await storeBatchDraft(classicDraftKey(),{sourceFile:state.sourceFile,sourceId:state.sourceId,url:state.url,name:state.name,start:state.start,end:state.end,
     materials:state.materials,fields,upscale:$('upscale').checked});
-});
+}
+setCloneModeSaver(persistClassicDraft);
+if(window.MinimaxCloudPortal){
+  let saveTimer;
+  const scheduleSave=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>persistClassicDraft().catch(error=>toast('草稿保存失败：'+error.message)),250);};
+  document.addEventListener('input',scheduleSave);
+  document.addEventListener('change',scheduleSave);
+  video.addEventListener('loadedmetadata',scheduleSave);
+  window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);persistClassicDraft().catch(()=>{});});
+}
 window.addEventListener('clone-mode-save-error',event=>toast('草稿保存失败，暂未切换：'+event.detail.message));
 async function restoreClassicDraft(){
   const base=API,key=classicDraftKey(),token=state.sourceToken;

@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="./cloud-errors.css"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MiniMax Studio</title><link rel="stylesheet" href="./platform-mode.css"><style>html,body{width:100%;height:100%;margin:0;min-width:320px;min-height:520px;background:#1b1b1b;overflow:hidden}#minimax-plan{width:100%;height:100%}#minimax-plan .app{height:100dvh;min-height:520px;border-radius:0}
-  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"></head><body>
+  </style><link rel="stylesheet" href="./motion.css?v=20261018-web-navigation"><script src="./motion.js?v=20261018-web-navigation" defer></script><script type="module" src="./viewport.js?v=20261020"></script><link rel="stylesheet" href="./references.css?v=20261020-material-mentions"><link rel="stylesheet" href="./external-model-settings.css?v=20261021"><link rel="stylesheet" href="./workflow-center.css?v=20261031"><link rel="stylesheet" href="./works-batch.css?v=20261029"><link rel="stylesheet" href="./cluster-settings.css"><link rel="stylesheet" href="./compute-pool.css"></head><body>
 <div id="minimax-plan" aria-label="MiniMax H3 一体化工作台">
   <style>
     #minimax-plan.reduce-motion *,
@@ -3301,6 +3301,7 @@
         <nav class="settings-nav" aria-label="设置分类">
           <button class="active" type="button" data-setting="generation" aria-current="page">生成设置</button>
           <button type="button" data-setting="connection">连接与服务</button>
+          <button type="button" data-setting="cluster">集群服务器</button>
           <button type="button" data-setting="assistant">AI 助手</button>
           <details class="settings-nav-group">
             <summary>工作流与模型</summary>
@@ -3317,6 +3318,14 @@
         </nav>
         <main class="settings-content">
           <div class="settings-search-wrap"><input class="settings-search" type="search" aria-label="搜索设置项" placeholder="搜索设置项" autocomplete="off" /><div class="settings-search-results" role="list" aria-label="设置搜索结果" hidden></div></div>
+          <div class="settings-pane" data-setting-pane="cluster">
+            <div class="settings-pane-head"><h2>集群服务器</h2><div class="inline"><button class="secondary" type="button" data-cluster-refresh>刷新</button><button class="primary" type="button" data-cluster-add>批量添加</button></div></div>
+            <div data-cluster-state role="status" aria-live="polite"></div>
+            <div data-cluster-list></div>
+            <dialog class="cluster-dialog" data-cluster-batch aria-label="批量添加集群服务器"><form><h2>批量添加</h2><label>公网地址（每行一个）<textarea required aria-label="服务器公网地址" placeholder="https://"></textarea></label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">添加</button></footer></form></dialog>
+            <dialog class="cluster-dialog" data-cluster-editor aria-label="编辑集群服务器"><form><h2>编辑服务器</h2><label>编号<strong data-cluster-code></strong></label><label>名称<input name="name" required maxlength="60" aria-label="服务器名称" /></label><label>公网地址<input name="public_url" type="url" required aria-label="服务器公网地址" /></label><label class="cluster-enabled"><input name="enabled" type="checkbox" />接收任务</label><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
+            <dialog class="cluster-dialog" data-cluster-removal aria-label="删除集群服务器"><form><h2>删除服务器</h2><div data-cluster-delete-name></div><div role="status"></div><footer><button class="secondary" type="button" data-cluster-close>取消</button><button class="primary" type="submit">删除</button></footer></form></dialog>
+          </div>
           <div class="settings-pane" data-setting-pane="service">
             <div class="settings-pane-head">
               <div>
@@ -3407,9 +3416,9 @@
             </section>
             <section class="settings-section compute-node-settings settings-mode-only" data-settings-modes="node" hidden>
               <h2>算力节点</h2>
-              <p class="subtitle">连接局域网或公网穿透后的 MiniMax H3 服务。输入 IP、IP:端口或 HTTPS 地址；省略端口自动补 7890，公网映射时填写映射后的端口。生成、深度视频、任务和作品都在节点上运行。</p>
-              <div class="setting"><div><strong>节点地址</strong><small>示例：192.168.1.20:7890</small></div><input class="compute-node-address" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:7890" aria-label="算力节点地址" /></div>
-              <div class="inline"><button class="secondary compute-node-connect" type="button">连接并使用</button><button class="secondary compute-node-test" type="button">检测连接</button><span class="subtitle compute-node-state">尚未配置</span></div>
+
+              <div class="setting"><div><strong>算力节点</strong></div><button class="secondary compute-node-manage" type="button">管理节点</button></div>
+              <input class="compute-node-address" type="hidden" /><span class="compute-node-state" role="status"></span>
             </section>
             <section class="settings-section cloud-h3-settings settings-mode-only" data-settings-modes="compshare_h3" hidden>
               <h2>优云智算 H3 · 视频生成 API</h2>
@@ -3546,12 +3555,13 @@
           <div class="settings-pane active" data-setting-pane="upscale">
             <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机作品超分及本地克隆生成后 2× 超分；算力节点使用节点自身配置</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
             <section class="settings-section">
-              <div class="setting"><div><strong>超分引擎</strong><small>Real-ESRGAN / VOSR 2.0 使用辅助运行时；Topaz 使用本机安装</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option></select></div>
+              <div class="setting"><div><strong>超分引擎</strong><small>Real-ESRGAN / VOSR 2.0 使用辅助运行时；Topaz 使用本机安装</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="seedvr2">SeedVR2 视频 2×</option></select></div>
               <div class="setting topaz-path-row"><div><strong>Topaz 安装路径</strong><small>选择包含 ffmpeg.exe 的安装目录，或留空自动识别</small></div><div class="topaz-controls"><input class="topaz-path" aria-label="Topaz 安装路径" type="text" placeholder="自动识别本机 Topaz" /><button type="button" class="secondary topaz-pick">选择目录</button><button type="button" class="secondary topaz-detect">检测路径</button><button type="button" class="secondary topaz-auto">自动识别</button></div></div>
               <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
               <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
               <div class="setting vosr2-install-info" hidden><div><strong>VOSR 2.0 · 单步细节修复</strong><p class="subtitle">首次使用从魔塔自动下载约 6.49 GiB 配套模型，校验并修复缺失文件；已有模型不重复下载。使用 NVIDIA CUDA，512px 分块逐帧超分，保留原片与音频。该模型不提供多帧时序修复。</p></div></div>
-              <div class="upscale-actions"><button type="button" class="secondary topaz-parameters-open" hidden>默认超分参数设置</button><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
+              <div class="setting moody-fps-settings" hidden><div><strong>Moody Video Upscale + FPS Boost V1</strong><small>原工作流：Lanczos 放大、RIFE 4.9 补帧和音轨变速；保留原视频。</small></div><label>放大倍数<input data-moody-fps="scale" aria-label="Moody 放大倍数" type="number" min="1" max="4" step="0.05" value="1.75"></label><label>补帧倍数<input data-moody-fps="multiplier" aria-label="Moody 补帧倍数" type="number" min="2" max="8" step="1" value="4"></label><label>播放速度<input data-moody-fps="speed" aria-label="Moody 播放速度" type="number" min="0.25" max="4" step="0.05" value="1"></label></div>
+                <div class="upscale-actions"><button type="button" class="secondary topaz-parameters-open" hidden>默认超分参数设置</button><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
               <dialog class="topaz-parameters-dialog" aria-labelledby="topaz-parameters-title" aria-describedby="topaz-parameters-note">
                 <form class="topaz-parameters-form">
                   <div class="topaz-parameters-head"><h2 id="topaz-parameters-title">Topaz 默认超分参数设置</h2><button type="button" class="secondary" data-topaz-parameters-close aria-label="关闭默认超分参数设置">关闭</button></div>
@@ -3967,12 +3977,15 @@
     </div>
     <dialog class="compute-node-dialog qwen-key-dialog" aria-labelledby="compute-node-dialog-title">
       <form class="compute-node-form">
-        <h2 id="compute-node-dialog-title">连接算力节点</h2>
-        <label>算力节点地址<input class="compute-node-dialog-address" type="text" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="连接算力节点地址" required /></label>
-        <p class="compute-node-dialog-status subtitle" role="status" aria-live="polite">输入节点地址，确认后检查连接。</p>
-        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">取消</button><button class="primary compute-node-dialog-confirm" type="submit">确定</button></div>
+        <header><h2 id="compute-node-dialog-title">算力节点</h2><button class="secondary" type="button" data-compute-refresh>刷新</button></header>
+        <div data-compute-list></div>
+        <label>节点地址（每行一个）<textarea class="compute-node-dialog-address" spellcheck="false" autocomplete="off" placeholder="IP:端口 或 HTTPS 地址" aria-label="算力节点地址"></textarea></label>
+        <button class="secondary" type="button" data-compute-add>添加</button>
+        <div class="compute-node-dialog-status subtitle" role="status" aria-live="polite"></div>
+        <div class="qwen-key-dialog-actions"><button class="secondary compute-node-dialog-cancel" type="button">关闭</button><button class="primary compute-node-dialog-confirm" type="submit">连接并使用</button></div>
       </form>
     </dialog>
+    <dialog data-compute-editor aria-label="编辑算力节点"><form><h2>编辑算力节点</h2><label>名称<input name="name" maxlength="60" required /></label><label>节点地址<input name="address" required /></label><label><span><input name="enabled" type="checkbox" />接收任务</span></label><div role="status"></div><footer><button class="secondary" type="button" data-compute-close>取消</button><button class="primary" type="submit">保存</button></footer></form></dialog>
     <div class="task-menu-layer" hidden></div>
     <nav class="dock" aria-label="主要功能">
       <button

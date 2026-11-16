@@ -35,10 +35,12 @@ window.__TAURI__ = {core:{invoke:async (command,args={}) => {
     return 'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4';
   }
   if (command === 'aux_runtime_available') return true;
+  if (command === 'service_runtime_available') return true;
   if (command === 'get_upscale_settings') return {settings:{engine:'realesrgan',topaz_path:'',topaz_model:'prob-4'},topaz:{ready:false,error:'未安装'},models:[],starlight:{message:'未检测到星光 2.6'}};
   if (command === 'upscale_video') { window.__upscaled=true; window.__upscaleSource=args.sourceFilename; const name=args.sourceFilename.replace(/\\.mp4$/,'-2x.mp4'); return {path:'C:/test/outputs/web/'+name,output:'/outputs/'+name,name}; }
   if (command === 'start_aux_service') {window.__serviceRunning=true; return {status:{running:true,message:'辅助 API 已启动'}};}
   if (command === 'service_status') return {running:window.__serviceRunning,message:window.__serviceRunning ? '辅助 API 已启动' : '本地服务未运行'};
+  if (command === 'service_endpoint') return {running:window.__serviceRunning,web_url:location.origin};
   if (command === 'list_local_works') {
     const items = window.__cloudDone ? [{id:'cloud-123',cloud:true,filename:'优云H3-000001-LWai-20260923-220001.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001.mp4',localPath:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001.mp4',created_at:1},
       ...(window.__upscaled ? [{id:'cloud-123:2x',cloud:true,isUpscaleVariant:true,sourceId:'cloud-123',filename:'优云H3-000001-LWai-20260923-220001-2x.mp4',output:'/outputs/优云H3-000001-LWai-20260923-220001-2x.mp4',localPath:'C:/test/outputs/web/优云H3-000001-LWai-20260923-220001-2x.mp4',created_at:2}] : [])] : [];

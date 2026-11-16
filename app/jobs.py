@@ -138,6 +138,12 @@ class JobManager:
             if data.get('mode') == 'references':
                 data['reference_model'] = 'ref2va' if workflow['settings'].get('workflow_route') == 'REF2VA' else 'fl2va'
         req = sanitize_request(data)
+        from .workflow_wildcards import expand
+        expanded, wildcard_plan = expand(req.prompt, req.seed, ROOT_DIR)
+        if wildcard_plan:
+            data = {**data, 'user_brief': data.get('user_brief') or req.prompt,
+                    'prompt_plan': {**(data.get('prompt_plan') or {}), 'wildcards': wildcard_plan}}
+            req = replace(req, prompt=expanded)
         if workflow:
             from .workflow_recipes import normalize_advanced
             workflow['settings']['advanced'] = normalize_advanced(workflow['settings'].get('advanced', {}),
@@ -162,6 +168,8 @@ class JobManager:
         from .external_models import load_settings
         external_models = workflow['settings'] if workflow else load_settings(ROOT_DIR)['h3']
         selected_mode = configured_mode
+        if external_models.get('director'):
+            selected_mode = 'standard'
         if workflow:
             selected_mode = 'sage_attention' if selected_mode in {'sage_attention', 'turbo_8step_sage'} else 'standard'
         if selected_mode == "vsa_4step":
@@ -194,6 +202,9 @@ class JobManager:
             nsfw_enabled=selected_nsfw,
             nsfw_profile=selected_nsfw_profile,
         )
+        if external_models.get('director'):
+            from .favorite_director import adapt
+            prompt = adapt(prompt, render_req)
         validate_acceleration_prompt(
             prompt,
             selected_mode,
@@ -246,9 +257,6 @@ class JobManager:
         return job
 
     def get(self, job_id: str) -> Job | None:
-        native = next((row for row in self._native_batch_records() if row["id"] == job_id), None)
-        if native is not None:
-            return _job_from_record(native)
         with self._lock:
             job = self._jobs.get(job_id)
         if job is not None:
@@ -283,15 +291,12 @@ class JobManager:
         finish_video(OUTPUT_DIR, job_id)
         if prompt_id:
             try:
-                self._comfy.cancel_prompt(prompt_id)
+                self._client_for_job(job_id).cancel_prompt(prompt_id)
             except Exception:
                 logging.exception("Failed to cancel ComfyUI prompt %s for job %s", prompt_id, job_id)
         return job
 
     def queue_details(self, job_id: str) -> dict:
-        native = next((row for row in self._native_batch_records() if row["id"] == job_id), None)
-        if native is not None:
-            return {key: native.get(key) for key in ("queue_position", "jobs_ahead", "run_seconds", "warning")}
         with self._lock:
             now = time()
             job = self._jobs.get(job_id)
@@ -367,6 +372,7 @@ class JobManager:
                     nsfw_enabled=selected_nsfw,
                     nsfw_profile=selected_nsfw_profile,
                     max_age=30,
+                    allow_vsa_preparation=True,
                 )
             except Exception as exc:
                 node_check = {"ok": False, "missing": [str(exc)]}
@@ -399,7 +405,7 @@ class JobManager:
 
     def start_backend(self) -> dict:
         self._comfy.ensure_running()
-        node_check = self._comfy.check_h3_nodes()
+        node_check = self._comfy.check_h3_nodes(allow_vsa_preparation=True)
         if not node_check["ok"]:
             raise RuntimeError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
         return {
@@ -445,15 +451,7 @@ class JobManager:
     def completed_since(self, since: float) -> int:
         return self._store.completed_since(since)
 
-    def _native_batch_records(self) -> list[dict]:
-        from .native_batch_status import task_records
-        records = task_records(ROOT_DIR, WEB_OUTPUT_DIR)
-        for record in records:
-            self._store.save(record, source="native_batch")
-        return records
-
     def list_active_jobs(self) -> list[dict]:
-        native = self._native_batch_records()
         with self._lock:
             now = time()
             running_count = sum(1 for item in self._jobs.values() if item.status == "running")
@@ -487,8 +485,7 @@ class JobManager:
                     }
                 )
                 items.append(data)
-            existing = {row["id"] for row in items}
-            return items + [row for row in native if row["id"] not in existing and row["status"] in {"queued", "running"}]
+            return items
 
     def list_job_history(
         self,
@@ -497,7 +494,6 @@ class JobManager:
         status: str | None = None,
         order: str = "desc",
     ) -> dict:
-        self._native_batch_records()
         page = self._store.list(offset=offset, limit=limit, status=status, order=order)
         for item in page["items"]:
             if item.get("output"):
@@ -589,9 +585,16 @@ class JobManager:
             message="正在准备 H3 生成任务",
             started_at=self._jobs[job_id].started_at or time(),
         )
+        comfy = self._client_for_job(job_id)
         try:
             from .config import OUTPUT_DIR
-            release_image_models(OUTPUT_DIR, self._comfy)
+            if self._jobs[job_id].external_models.get('director'):
+                from .gpu_scheduler import release_local_models_for_auxiliary
+                release_local_models_for_auxiliary(OUTPUT_DIR, self._comfy)
+                comfy.prepare_runtime()
+                comfy.ensure_running()
+                comfy.stage_inputs(req)
+            release_image_models(OUTPUT_DIR, comfy)
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
@@ -607,7 +610,7 @@ class JobManager:
             self._update(job_id, model_preparation=None, progress=0)
             tail_seconds = self._store.generation_tail_seconds(asdict(self._jobs[job_id]))
             try:
-                output = self._comfy.run_prompt(
+                output = comfy.run_prompt(
                     prompt,
                     timeout_seconds=6 * 3600 if memory_chunk_rows(req) else 7200,
                     external_models=self._jobs[job_id].external_models,
@@ -687,10 +690,16 @@ class JobManager:
             )
         finally:
             # 成功任务保留模型供连续视频复用；异常清理仍在 GPU 锁内执行。
+            if self._jobs[job_id].external_models.get('director'):
+                try:
+                    comfy.release_models_for_switch()
+                    (OUTPUT_DIR/'runtime/video-model-resident.json').unlink(missing_ok=True)
+                except Exception:
+                    logging.exception('Director backend cache cleanup failed')
             if (job_id in self._prompt_ids and self._jobs[job_id].status != "done"
                     and free_gpu_cache_after_task()):
                 try:
-                    self._comfy.release_cache_between_jobs()
+                    comfy.release_cache_between_jobs()
                 except Exception:
                     logging.exception("H3 cache cleanup failed for job %s", job_id)
             with self._lock:
@@ -703,9 +712,15 @@ class JobManager:
             self._prompt_ids[job_id] = prompt_id
             canceled = self._jobs[job_id].status == "canceled"
         if canceled:
-            self._comfy.cancel_prompt(prompt_id)
+            self._client_for_job(job_id).cancel_prompt(prompt_id)
             return
         self._update(job_id, message="H3 已接收任务，正在生成视频", model_preparation=None, progress=0)
+
+    def _client_for_job(self, job_id):
+        if self._jobs[job_id].external_models.get('director'):
+            from .favorite_director import FavoriteDirectorClient
+            return FavoriteDirectorClient(ROOT_DIR)
+        return self._comfy
 
     def _update(self, job_id: str, **changes) -> None:
         if changes.get('status') in {'done', 'error', 'canceled', 'failed'}:

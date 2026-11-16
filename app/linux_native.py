@@ -59,6 +59,27 @@ def llama_binary(root):
     return path
 
 
+def prepare_managed_clone_models(root, comfy, required, manifest, emit, check):
+    """托管节点只引用公共权重，缺失时运行既有SHA补齐器，禁止落盘下载副本。"""
+    public = Path('/.autodl-model/data').resolve()
+    def ready(relative):
+        path = Path(comfy)/'models'/relative
+        return path.is_file() and path.resolve().is_relative_to(public) and path.stat().st_size == manifest['models'][relative]['size']
+    check()
+    if not all(ready(relative) for relative in required):
+        emit(0, '正在验证并引用AutoDL公共克隆模型')
+        log = Path(root)/'logs/openjutsu-model-repair.log'
+        with log.open('a') as output:
+            result = subprocess.run([sys.executable, str(Path(root)/'deployment/prepare_models.py'), '--openjutsu-only'],
+                cwd=root, env={**os.environ, 'MINIMAX_COMFY_DIR':str(comfy)}, stdout=output, stderr=subprocess.STDOUT, timeout=1800)
+        if result.returncode:
+            raise RuntimeError('公共克隆模型引用失败，请检查logs/openjutsu-model-repair.log')
+    check()
+    if not all(ready(relative) for relative in required):
+        raise RuntimeError('公共克隆模型缺失或未按完整清单挂载，已阻止下载到系统盘')
+    emit(100, 'AutoDL公共克隆模型已就绪')
+
+
 def prepare_managed_qwen(root, emit):
     """Join the managed installer, then verify/reuse or repair image assets."""
     from .qwen_node_profile import MANAGED, prepare_shared_models

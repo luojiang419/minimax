@@ -264,8 +264,8 @@ def test_window_contract_keeps_timing_and_references_with_assistant_enabled(mate
         result=compile_material_prompt(manager,child)
     sections=split_prompt(result['prompt'])
     assert len(sections)==6
-    assert 'At 00:01.000, through 00:02.000' in sections['detailed_description']
-    assert 'At 00:03.000, through 00:04.000' in sections['detailed_description']
+    assert 'At 00:00.000, through 00:01.000' in sections['detailed_description']
+    assert 'At 00:02.000, through 00:03.000' in sections['detailed_description']
     assert '<Picture 1>' in sections['detailed_description'] and '<Picture 2>' in sections['detailed_description']
     assert '物体改为 <Picture 1> 的外观。' in result['prompt']
     assert result['optimizer']['source']=='interval-contract'
@@ -274,6 +274,22 @@ def test_window_contract_keeps_timing_and_references_with_assistant_enabled(mate
     child['interval_edit_plan']['edits'][0]['instruction']='越界使用 <Picture 2>'
     with pytest.raises(ValueError,match='没有对应'):
         compile_material_prompt(manager,child)
+
+
+def test_window_person_replacement_uses_reference_identity_not_generic_attribute(material_case):
+    manager,request=material_case
+    child=interval_request(request)
+    child['interval_edit_plan']['edits'][0]['instruction']='将 <Video 1> 中的舞者替换为 <Picture 1> 中的男人，保留源服装。'
+    result=compile_material_prompt(manager,child);sections=split_prompt(result['prompt'])
+    assert '<Subject 1> is the replacement person shown in <Picture 1>' in sections['subject_definitions']
+    assert '<Subject 1>: fully_preserved' in sections['retention_analysis']
+    assert '<Subject 2>: attribute_transfer' in sections['retention_analysis']
+    assert 'not the replacement identity' in sections['retention_analysis']
+    assert 'target actor is replaced by <Subject 1>' in sections['detailed_description']
+    assert '保留源服装' in sections['detailed_description']
+    child['interval_edit_plan']['edits'][0]['instruction']='将舞者改为 <Picture 1> 的人物，保留源服装。'
+    result=compile_material_prompt(manager,child)
+    assert 'target actor is replaced by <Subject 1>' in result['prompt']
 
 
 @pytest.mark.parametrize('image_count', [0, 2])
@@ -335,6 +351,32 @@ def test_compile_endpoint_reuses_shared_optional_assistant(material_case):
     assert response.status_code == 200
     assert response.json()['optimizer']['source'] == 'template'
     assert len(split_prompt(response.json()['prompt'])) == 6
+
+
+@pytest.mark.parametrize('duration',[2,14.4166666667,15])
+def test_actual_reference_video_stays_within_h3_input_limit(material_case,tmp_path,duration):
+    import subprocess
+    from app.clone_center import probe
+    manager,request=material_case
+    folder=manager.folder(request['source_id']);source=folder/'source.mp4'
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=128x96:rate=24',
+                    '-t','16','-c:v','libx264','-preset','ultrafast',str(source)],check=True,capture_output=True)
+    metadata=json.loads((folder/'asset.json').read_text());metadata.update(duration=16)
+    (folder/'asset.json').write_text(json.dumps(metadata))
+    request.update(start=0,end=duration)
+    manager.jobs.create.side_effect=RuntimeError('checked real reference at H3 boundary')
+    with patch.object(manager.executor,'submit'),patch('app.clone_center.COMFY_INPUT_DIR',tmp_path/'input'), \
+         patch('app.clone_center.prepare_auxiliary'),patch('app.clone_center.LOGGER.exception'):
+        task=manager.submit('generate',request);manager.run(task['id'])
+        assert manager.jobs.create.called,manager.get(task['id']).get('error')
+        payload=manager.jobs.create.call_args.args[0]
+        path=tmp_path/'input'/payload['reference_videos'][0]
+        info=probe(path)
+        assert 2<=info['duration']<=15
+        assert abs(info['duration']-duration)<=1/24+.001
+        data=json.loads(subprocess.run(['ffprobe','-v','error','-show_streams','-of','json',str(path)],
+                                      capture_output=True,text=True,check=True).stdout)
+        assert int(data['streams'][0]['nb_frames'])==round(duration*24)
 
 
 @pytest.mark.parametrize('field', ['preservation','preservation_settings'])

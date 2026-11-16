@@ -64,9 +64,7 @@ pub(crate) fn recover(root: &Path, version: &str) -> Result<bool, String> {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
-        let output = command
-            .output()
-            .map_err(|error| format!("启动升级恢复失败：{error}"))?;
+        let output = super::service_control::output(&mut command, std::time::Duration::from_secs(30))?;
         fs::write(directory.join("last-error.txt"), &output.stderr)
             .map_err(|error| format!("保存升级恢复诊断失败：{error}"))?;
         if !output.status.success() {

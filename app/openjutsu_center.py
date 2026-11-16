@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
 import threading
 import time
@@ -14,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
 from .clone_task_store import CloneTaskStore
-from .config import COMFY_INPUT_DIR, COMFY_OUTPUT_DIR, OUTPUT_DIR, ROOT_DIR, WEB_OUTPUT_DIR
+from .config import COMFY_DIR, COMFY_INPUT_DIR, COMFY_OUTPUT_DIR, OUTPUT_DIR, ROOT_DIR, WEB_OUTPUT_DIR
 from .openjutsu_workflow import DEFAULTS, KINDS, build, inspect, normalize
 
 
@@ -368,12 +369,16 @@ class OpenjutsuManager:
                     required.append(relative)
             if node['class_type'] == 'H3FaceTrackCrop':
                 required.extend(name for name in manifest['models'] if name.startswith(('ultralytics/', 'insightface/models/')))
+        if os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1':
+            from .linux_native import prepare_managed_clone_models
+            prepare_managed_clone_models(ROOT_DIR, COMFY_DIR, set(required), manifest, emit, check)
+            return
         for relative in set(required):
             check()
             def canceled():
                 check()
                 return False
-            download_verified(manifest['models'][relative]['urls'], ROOT_DIR / 'vendor/ComfyUI/models' / relative,
+            download_verified(manifest['models'][relative]['urls'], COMFY_DIR / 'models' / relative,
                               manifest['models'][relative], emit, canceled)
 
     @staticmethod

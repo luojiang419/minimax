@@ -30,7 +30,7 @@ def test_limit_windows_and_crossing_intervals():
 
 def test_short_crossings_and_fractional_tail_never_exceed_limit():
     plan=execution_plan([segment(44,46)],46)
-    assert [j['generation_duration'] for j in plan['jobs']]==[15,2]
+    assert [j['generation_duration'] for j in plan['jobs']]==[2,2]
     assert plan['jobs'][-1]['pad_frames']==24
     assert [e['trim_frames'] for j in plan['jobs'] for e in j['edits']]==[24,24]
     fractional=execution_plan([segment(0,55.03)],55.03)
@@ -48,6 +48,16 @@ def test_source_pts_are_kept_separate_from_h3_frame_alignment():
     assert request['start']==.4 and edit['source_start']==.4 and edit['source_end']==.84
     assert edit['start']==10/24 and edit['end']==20/24
     assert abs(edit['alignment_start_ms']-16.6666666667)<1e-6
+
+
+def test_only_modified_intervals_enter_backend_generation_windows():
+    rows=[segment(0,2),{**segment(15,30,'b'),'instruction':' '},
+          {**segment(30,40,'c'),'edit_enabled':False,'refs':['removed']}]
+    plan=execution_plan(rows,40)
+    assert [job['window_index'] for job in plan['jobs']]==[0]
+    assert [span['segment_id'] for span in plan['jobs'][0]['edits']]==['a']
+    with pytest.raises(ValueError,match='本段要求'):
+        execution_plan(rows[1:],40)
 
 
 @pytest.fixture
@@ -117,9 +127,23 @@ def test_one_second_tail_is_padded_for_h3_then_trimmed_back(runtime):
     manager,client,source,output,calls=runtime
     response=client.post('/api/clone/interval-batches',json=payload(source(46),[segment(44,46)]))
     batch=wait(client,response.json()['id'])
-    assert [row['request']['end'] for row in calls]==[15,2]
+    assert [row['request']['end'] for row in calls]==[2,2]
     assert batch['children'][-1]['job']['pad_frames']==24
     assert abs(probe(output/Path(batch['result']['video']).name)['duration']-46)<.08
+
+
+def test_short_edit_padding_repeats_last_edited_frame_not_following_scene(runtime):
+    manager,client,source,output,calls=runtime
+    source_id=source(3);original=manager.folder(source_id)/manager.asset(source_id)['file']
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=blue:size=96x64:rate=24:duration=3',
+                    '-vf',"drawbox=color=red:t=fill:enable='gte(t,1)'",'-c:v','libx264',str(original)],check=True,capture_output=True)
+    request=payload(source_id,[segment(.5,1)],prepare_only=True)
+    batch=wait(client,client.post('/api/clone/interval-batches',json=request).json()['id'])
+    job=batch['plan']['jobs'][0];assert job['clip_start']==.5 and job['clip_end']==1 and job['pad_frames']==36
+    asset=manager.asset(batch['children'][0]['source_id']);clip=manager.folder(asset['id'])/asset['file']
+    frame=subprocess.run(['ffmpeg','-v','error','-ss','1.5','-i',str(clip),'-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'],check=True,capture_output=True).stdout
+    assert frame[2]>220 and max(frame[:2])<30
+    assert calls==[]
 
 
 def test_prepare_only_cuts_without_generation_and_rejects_bad_batch(runtime):
@@ -163,9 +187,9 @@ def test_window_prompt_keeps_local_times_and_independent_picture_bindings():
     assert job['window_index']==1 and len(job['edits'])==2
     child=IntervalBatchService.child_request(request,[b,a],job,'clip')
     assert child['reference_images']==['1','2']
-    assert child['end']==15
-    assert '1.000000–3.000000 秒' in child['prompt']
-    assert '4.000000–6.000000 秒' in child['prompt']
+    assert child['end']==5
+    assert '0.000000–2.000000 秒' in child['prompt']
+    assert '3.000000–5.000000 秒' in child['prompt']
     assert '人物参考 <Picture 1>' in child['prompt']
     assert '服装参考 <Picture 2>' in child['prompt']
     # 即使另一段已经上传此图，本段也不能越过自己的绑定引用它。
@@ -194,15 +218,15 @@ def test_multiple_edits_share_one_real_request_and_preserve_gaps(runtime,monkeyp
         row=original_submit(kind,request)
         # 整个窗口背景白色，1–3 秒红色、4–6 秒蓝色，检验回拼的局部时间与空白保留。
         path=output/Path(row['result']['video']).name
-        subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-f','lavfi','-i','color=white:size=96x64:rate=24:duration=15',
-                        '-vf',"drawbox=color=red:t=fill:enable='gte(t,1)*lt(t,3)',drawbox=color=blue:t=fill:enable='gte(t,4)*lt(t,6)'",
+        subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-f','lavfi','-i','color=white:size=96x64:rate=24:duration=5',
+                        '-vf',"drawbox=color=red:t=fill:enable='gte(t,0)*lt(t,2)',drawbox=color=blue:t=fill:enable='gte(t,3)*lt(t,5)'",
                         '-c:v','libx264','-pix_fmt','yuv420p',str(path)],check=True,capture_output=True)
         return row
     monkeypatch.setattr(manager,'submit',generated_window)
     source_id=source(30)
     request=payload(source_id,[segment(1,3),segment(4,6,'b')]);request['output']='selected' if selected else 'full'
     batch=wait(client,client.post('/api/clone/interval-batches',json=request).json()['id'])
-    assert len(calls)==1 and calls[0]['request']['end']==15
+    assert len(calls)==1 and calls[0]['request']['end']==5
     assert len(batch['plan']['jobs'][0]['edits'])==2
     result=output/Path(batch['result']['video']).name
     assert batch['result']['duration']==(4 if selected else 30)

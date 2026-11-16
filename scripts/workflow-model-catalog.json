@@ -174,8 +174,16 @@
       "version": "V9.1 · INT8",
       "size": 12.84,
       "source": "原站",
-      "note": "国内同版本来源未核实；原站代理需求待检测。INT4 / NVFP4 需验证加载器与硬件。 下载地址或完整性信息待核实。",
-      "category_dir": "diffusion_models"
+      "note": "V9.1 已购用户可引用原文件，已有文件不重复下载；不会自动购买。",
+      "category_dir": "diffusion_models",
+      "filename": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors",
+      "aliases": [
+        "moodyKrea2MixV9IsHere_v91FeatPornmasterv4_3322982.safetensors"
+      ],
+      "bytes": 13789287384,
+      "sha256": "1a69116e8cc2c8ba4997e3ae5f006ae4f4f1dd754e06b2fdd23ac6b8fcdcdf9d",
+      "source_url": "https://civitai.red/api/download/models/3427699?fileId=3322982",
+      "blocked": true
     },
     {
       "id": "krea9-int4",
@@ -848,13 +856,14 @@
       "version": "V3374087",
       "size": null,
       "source": "原站",
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。",
+      "note": "随应用携带原始技巧；SHA-256 校验后由所选工作流使用，无需再次下载。",
       "category_dir": "resources",
       "filename": "moodyKrea2PromptWriting_v10.txt",
       "bytes": 8056,
       "sha256": "7dfb1ab8d45c8ac7b2ff7160fdf8d81534c08e5974260737758e1b49bdaad782",
       "source_url": "https://civitai.red/api/download/models/3374087?fileId=3264155",
-      "blocked": true
+      "blocked": true,
+      "bundled": true
     },
     {
       "id": "skill-h3",
@@ -864,13 +873,14 @@
       "version": "V3416529",
       "size": null,
       "source": "原站",
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。",
+      "note": "随应用携带原始技巧；SHA-256 校验后由所选工作流使用，无需再次下载。",
       "category_dir": "resources",
       "filename": "moodyMinimaxH3Prompt_v10.txt",
       "bytes": 32358,
       "sha256": "78b2095d6bee9d2ff22b49c4dd67e978c8b79921f6559dbb6e2b9a9c8020c2b1",
       "source_url": "https://civitai.red/api/download/models/3416529?fileId=3309604",
-      "blocked": true
+      "blocked": true,
+      "bundled": true
     },
     {
       "id": "wildcards",
@@ -886,7 +896,9 @@
       "bytes": 19930,
       "sha256": "783ab34af0c8bb7eea956a410e0fec47f07b3ad5c98ea4a0850eac9692e1e1e2",
       "source_url": "https://civitai.red/api/download/models/1804779?fileId=1705436",
-      "blocked": true
+      "blocked": true,
+      "kind": "bundled-wildcards",
+      "integrated": true
     },
     {
       "id": "gguf-moody",
@@ -1174,6 +1186,206 @@
       "network": "proxy"
     },
     {
+      "id": "rife49",
+      "name": "RIFE 4.9 帧插值",
+      "filename": "rife49.pth",
+      "family": "后处理",
+      "category": "补帧模型",
+      "category_dir": "frame_interpolation/rife",
+      "bytes": 21345274,
+      "sha256": "e55fd00f3cc184e3c65961f4bb827a9da022e78eed36b055242c0ac30000d533",
+      "urls": [
+        "https://huggingface.co/marduk191/rife/resolve/70fef46b392cf712a6d18cd9bd0505e40f1175f0/rife49.pth"
+      ],
+      "version": "4.9",
+      "source": "Hugging Face"
+    },
+    {
+      "id": "skill-moss",
+      "name": "Moody Moss Prompt Writing Skill",
+      "filename": "moodyMossPromptWriting_v40.txt",
+      "sha256": "0b726a9ac43b2dede70e45d51bcf5934fb1e341eb3485b209ba5e4687ab2d874",
+      "version": "V3415969",
+      "source_url": "https://civitai.red/api/download/models/3415969?fileId=3328825",
+      "families": [
+        "MOSS"
+      ],
+      "bytes": 19147,
+      "base_model": "MOSS Image",
+      "category": "提示词资源",
+      "family": "MOSS",
+      "category_dir": "resources",
+      "bundled": true,
+      "source": "原站已登录下载",
+      "note": "MOSS Image 专属技巧，含 Caption / Layout 编译；不可应用于 H3、Krea2 或 ZImage。"
+    },
+    {
+      "id": "workflow-krea-v5",
+      "name": "Moody Krea2 Simple Workflow V5",
+      "category": "工作流文件",
+      "family": "Krea2",
+      "version": "V3428557",
+      "filename": "moodyKrea2Simple_v50.json",
+      "category_dir": "workflows",
+      "bytes": 166663,
+      "sha256": "e762b17f523f37acb3df0cf85bbc604d4a19f78b329375bf0ad4b32caccc3ae2",
+      "source_url": "https://civitai.red/api/download/models/3428557?fileId=3323983"
+    },
+    {
+      "id": "heel-wildcards",
+      "name": "Heel Wildcards",
+      "family": "提示词",
+      "category": "提示词资源",
+      "version": "V3309330",
+      "filename": "heelWildcards_v10.zip",
+      "category_dir": "resources",
+      "bytes": 3076,
+      "sha256": "b6207c0bf3ed245ca0c3141cf6d6a20ce991babab17ffa3533b02bf5146f0a91",
+      "source_url": "https://civitai.red/models/2924623/heel-wildcards?modelVersionId=3309330",
+      "note": "用户手动下载，完整 SHA-256 已匹配；词库随应用集成。",
+      "integrated": true,
+      "kind": "bundled-wildcards"
+    },
+    {
+      "id": "moss-moody",
+      "name": "Moody Moss Mix V3.3 INT8",
+      "filename": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors",
+      "bytes": 5088901904,
+      "sha256": "f7d434f68735806122cb0afd4cfafbcabaabbc89c58250b90242f9134942c8b7",
+      "category": "图片主模型",
+      "category_dir": "diffusion_models",
+      "source_url": "https://civitai.red/models/3007871/moody-moss-mix-free-download?modelVersionId=3435978",
+      "family": "MOSS",
+      "version": "20261101",
+      "source": "原站 / 官方模型"
+    },
+    {
+      "id": "moss-encoder",
+      "name": "MOSS Qwen3.5 9B INT8 编码器",
+      "filename": "qwen3.5_9b_int8_convrot.safetensors",
+      "bytes": 9748121532,
+      "sha256": "32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a",
+      "category": "文本编码器",
+      "category_dir": "text_encoders",
+      "urls": [
+        "https://modelscope.cn/models/Comfy-Org/MOSS-Image/resolve/master/text_encoders/qwen3.5_9b_int8_convrot.safetensors"
+      ],
+      "family": "MOSS",
+      "version": "20261101",
+      "source": "原站 / 官方模型"
+    },
+    {
+      "id": "moss-vae",
+      "name": "MOSS FLUX2 VAE（作者原图）",
+      "filename": "flux2-vae.safetensors",
+      "bytes": 336211292,
+      "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+      "category": "VAE",
+      "category_dir": "vae",
+      "urls": [
+        "https://modelscope.cn/models/Comfy-Org/MOSS-Image/resolve/master/vae/flux2-vae.safetensors"
+      ],
+      "family": "MOSS",
+      "version": "20261101",
+      "source": "原站 / 官方模型"
+    },
+    {
+      "id": "moss-runtime",
+      "name": "MOSS 独立兼容后端",
+      "family": "通用",
+      "category": "节点依赖",
+      "category_dir": "moss-runtime",
+      "kind": "moss-runtime",
+      "filename": "moss-runtime.json",
+      "version": "20261101-moss-3",
+      "source": "原站 / 官方模型"
+    },
+    {
+      "id": "workflow-moss-minimal",
+      "name": "Moody Moss Minimal 25 Steps",
+      "family": "MOSS",
+      "category": "工作流文件",
+      "category_dir": "workflows",
+      "filename": "moodyMossMinimal_v10Standard25Steps.json",
+      "version": "3414985",
+      "bytes": 36858,
+      "sha256": "59f3b22e25f20d74277411573a944d43c62fab0bf63d692ee9945880ad34dc0f",
+      "source_url": "https://civitai.red/api/v1/model-versions/3414985"
+    },
+    {
+      "id": "workflow-moss-hd",
+      "name": "Moody Moss 4K HD",
+      "family": "MOSS",
+      "category": "工作流文件",
+      "category_dir": "workflows",
+      "filename": "moodyMoss4KHD_v1025Steps.json",
+      "version": "3419146",
+      "bytes": 149910,
+      "sha256": "165921332e275574d0436a1272d308b604cfa166bd3207b0834454c3a9447be0",
+      "source_url": "https://civitai.red/api/v1/model-versions/3419146"
+    },
+    {
+      "id": "h3-turbo4",
+      "name": "H3 Lightx2v 4-step · 作者配套",
+      "family": "H3",
+      "category": "LoRA",
+      "category_dir": "loras",
+      "filename": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
+      "bytes": 314878200,
+      "sha256": "3a069f26fbc33f377a60dc72dd9e15f2aa42aa1d1b44915fded835716672dd36",
+      "urls": [
+        "https://huggingface.co/Kijai/MiniMax-H3_comfy/resolve/4c24460ce97e4c4b01acfe7ebcb7e01e1a86a234/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors"
+      ],
+      "version": "v0.1",
+      "source": "上游固定版本"
+    },
+    {
+      "id": "clear-soft",
+      "name": "4x ClearReality V1 Soft（MOSS HD 原图）",
+      "family": "通用",
+      "category": "放大模型",
+      "category_dir": "upscale_models",
+      "filename": "4x-ClearRealityV1_Soft.pth",
+      "bytes": 9016074,
+      "sha256": "08f74a031c26444ec9d6c6750ea88df04fc91207dc0eb6973fa1881ac5a15b21",
+      "urls": [
+        "https://huggingface.co/Kim2091/ClearRealityV1/resolve/main/4x-ClearRealityV1_Soft.pth"
+      ],
+      "version": "V1 Soft",
+      "source": "作者原仓库"
+    },
+    {
+      "id": "seed7mixed",
+      "name": "SeedVR2 7B FP8 / Block35 FP16",
+      "family": "SeedVR2",
+      "category": "超分模型",
+      "category_dir": "SEEDVR2",
+      "filename": "seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+      "bytes": 8466296338,
+      "sha256": "3d68b5ec0b295ae28092e355c8cad870edd00b817b26587d0cb8f9dd2df19bb2",
+      "urls": [
+        "https://huggingface.co/AInVFX/SeedVR2_comfyUI/resolve/12db851cd1defced7ad37d9ff499800669187b86/seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors"
+      ],
+      "version": "Mixed Block35 FP16",
+      "source": "节点作者指定仓库"
+    },
+    {
+      "id": "workflow-slop",
+      "name": "Slop · Director 原作者内嵌工作流",
+      "family": "通用",
+      "category": "工作流文件",
+      "kind": "workflow",
+      "filename": "originals/workflow-slop.json",
+      "bytes": 106413,
+      "sha256": "692867ee62c7ac3f9738408a946eb259e8755dc602f33bbfd286e6947e136f73",
+      "source_url": "https://civitai.red/models/2876282?modelVersionId=3250381",
+      "source": "原示例视频内嵌图",
+      "category_dir": "workflows",
+      "bundled": true,
+      "integrated": true,
+      "version": "示例140440995"
+    },
+    {
       "id": "h3-ref-turbo4",
       "name": "H3 Ref2VA Turbo · 四步",
       "family": "H3",
@@ -1300,7 +1512,15 @@
       "min_references": 0,
       "max_references": 0,
       "verified_scope": "512×640 最小实际出图",
-      "verified_at": "2026-10-31"
+      "verified_at": "2026-10-31",
+      "prompt_skill": "skill-krea",
+      "companion_resources": [
+        "workflow-krea",
+        "workflow-krea-v5",
+        "skill-krea",
+        "skill-h3",
+        "workflow-fps"
+      ]
     },
     {
       "id": "krea-basic",
@@ -1315,14 +1535,20 @@
       "vae": "krea-vae",
       "steps": 8,
       "cfg": 1,
-      "supported": true
+      "supported": true,
+      "prompt_skill": "skill-krea",
+      "companion_resources": [
+        "skill-krea",
+        "workflow-krea",
+        "workflow-krea-v5"
+      ]
     },
     {
       "id": "pro-simple",
       "name": "Moody Pro · ZIT Simple",
       "type": "图片",
       "family": "ZImage",
-      "description": "自然写实方向，ZImage Turbo 组合模板。",
+      "description": "作者 ZIT Simple V7.5：主采样、细化采样、颜色匹配和分块放大。",
       "builtin": true,
       "loras": [],
       "main": "pro-int8",
@@ -1330,14 +1556,24 @@
       "vae": "z-vae",
       "steps": 9,
       "cfg": 1,
-      "supported": true
+      "supported": true,
+      "recipe": "zit",
+      "dependencies": [
+        "upscale-nomos",
+        "extra-1-1xskincontrast-high-superultracompact"
+      ],
+      "companion_resources": [
+        "workflow-zit",
+        "workflow-zib-zit",
+        "workflow-zit-i2i"
+      ]
     },
     {
       "id": "real-simple",
       "name": "Moody Real · V7 Global",
       "type": "图片",
       "family": "ZImage",
-      "description": "泛用写实方向，独立于 Pro 典藏版。",
+      "description": "作者 ZIT Simple V7.5 核心链路，使用 Moody Real V7。",
       "builtin": true,
       "loras": [],
       "main": "real7",
@@ -1345,7 +1581,15 @@
       "vae": "z-vae",
       "steps": 9,
       "cfg": 1,
-      "supported": true
+      "supported": true,
+      "recipe": "zit",
+      "dependencies": [
+        "upscale-nomos",
+        "extra-1-1xskincontrast-high-superultracompact"
+      ],
+      "companion_resources": [
+        "workflow-zit"
+      ]
     },
     {
       "id": "mystic-fl-flow",
@@ -1357,7 +1601,12 @@
       "loras": [
         {
           "id": "mystic-fl",
-          "strength": 0.7,
+          "strength": 1,
+          "enabled": true
+        },
+        {
+          "id": "h3-turbo4",
+          "strength": 0.75,
           "enabled": true
         }
       ],
@@ -1365,10 +1614,15 @@
       "encoder": "h3-enc",
       "vae": "h3-vae",
       "audio": "h3-audio",
-      "steps": 20,
+      "steps": 12,
       "cfg": 1,
       "route": "FL2VA",
-      "supported": true
+      "supported": true,
+      "prompt_skill": "skill-h3",
+      "companion_resources": [
+        "workflow-mystic-fl",
+        "skill-h3"
+      ]
     },
     {
       "id": "mystic-ref-flow",
@@ -1380,7 +1634,12 @@
       "loras": [
         {
           "id": "mystic-ref",
-          "strength": 0.7,
+          "strength": 1,
+          "enabled": true
+        },
+        {
+          "id": "h3-turbo4",
+          "strength": 0.75,
           "enabled": true
         }
       ],
@@ -1388,47 +1647,56 @@
       "encoder": "h3-enc",
       "vae": "h3-vae",
       "audio": "h3-audio",
-      "steps": 20,
+      "steps": 12,
       "cfg": 1,
       "route": "REF2VA",
-      "supported": true
+      "supported": true,
+      "prompt_skill": "skill-h3",
+      "companion_resources": [
+        "workflow-mystic-ref",
+        "skill-h3"
+      ]
     },
     {
       "id": "seed-upscale",
       "name": "SeedVR2 · 超分",
       "type": "后处理",
       "family": "SeedVR2",
-      "description": "独立后处理组合，不占用默认生成入口。",
+      "description": "独立 SeedVR2 视频 2× 增强；使用 3B FP8、分块 VAE，保留原音轨和帧率。",
       "builtin": true,
       "loras": [],
       "main": "seed3fp8",
       "vae": "seed-vae",
       "steps": 1,
       "cfg": 1,
-      "review": true,
+      "review": false,
       "dependencies": [
-        "seed-node"
+        "moss-runtime"
       ],
-      "supported": false
+      "supported": true,
+      "postprocess": "seedvr2"
     },
     {
       "id": "moody-fps",
       "name": "Moody Video Upscale + FPS Boost V1",
       "type": "后处理",
-      "family": "SeedVR2",
-      "description": "视频放大、补帧与速度调整。",
+      "family": "后处理",
+      "description": "原工作流 Lanczos 放大、RIFE 4.9 补帧和音轨变速，在设置 → 超分引擎中选用。",
       "builtin": true,
       "loras": [],
-      "main": "seed3fp8",
-      "vae": "seed-vae",
+      "main": "rife49",
       "steps": 1,
       "cfg": 1,
-      "review": true,
+      "review": false,
       "dependencies": [
-        "fps-node",
-        "seed-node"
+        "workflow-runtime"
       ],
-      "supported": false
+      "supported": true,
+      "postprocess": "moody_fps",
+      "companion_resources": [
+        "workflow-fps",
+        "rife49"
+      ]
     },
     {
       "id": "zit-i2i",
@@ -1477,6 +1745,138 @@
       "max_references": 0,
       "verified_scope": "512×640 最小实际出图",
       "verified_at": "2026-10-31"
+    },
+    {
+      "id": "krea-v5",
+      "name": "Moody Krea2 Simple V5 · V9.1",
+      "type": "图片",
+      "family": "Krea2",
+      "description": "作者 V5 原图核心：独立模型链、主采样、二次采样、颜色匹配与分块放大。",
+      "builtin": true,
+      "loras": [],
+      "main": "krea9-int8",
+      "encoder": "krea-enc-fp8",
+      "vae": "krea-vae",
+      "steps": 8,
+      "cfg": 1,
+      "dependencies": [
+        "upscale-nomos"
+      ],
+      "supported": true,
+      "recipe": "krea-v5",
+      "min_references": 0,
+      "max_references": 0,
+      "verified_scope": "512×640 最小实际出图",
+      "verified_at": "2026-10-31",
+      "prompt_skill": "skill-krea",
+      "companion_resources": [
+        "workflow-krea",
+        "workflow-krea-v5",
+        "skill-krea",
+        "skill-h3",
+        "workflow-fps"
+      ]
+    },
+    {
+      "id": "moss-moody-minimal",
+      "name": "Moody MOSS V3.3 · 原作者 25 步",
+      "type": "图片",
+      "family": "MOSS",
+      "main": "moss-moody",
+      "encoder": "moss-encoder",
+      "vae": "moss-vae",
+      "loras": [],
+      "steps": 25,
+      "cfg": 3,
+      "supported": true,
+      "builtin": true,
+      "min_references": 0,
+      "max_references": 0,
+      "dependencies": [
+        "moss-runtime"
+      ],
+      "prompt_skill": "skill-moss",
+      "companion_resources": [
+        "workflow-moss-minimal",
+        "workflow-moss-hd",
+        "skill-moss"
+      ],
+      "description": "作者 25 步 / CFG 3 / er_sde / simple；Moss 技巧选择 Caption 或 Layout，使用独立原生 Moss 编码器与后端。"
+    },
+    {
+      "id": "moss-moody-hd",
+      "name": "Moody MOSS 4K HD · 原作者多阶段",
+      "type": "图片",
+      "family": "MOSS",
+      "main": "moss-moody",
+      "encoder": "moss-encoder",
+      "vae": "moss-vae",
+      "loras": [],
+      "steps": 16,
+      "cfg": 3,
+      "supported": true,
+      "builtin": true,
+      "min_references": 0,
+      "max_references": 0,
+      "dependencies": [
+        "clear-soft",
+        "seed7mixed",
+        "seed-vae",
+        "moss-runtime"
+      ],
+      "prompt_skill": "skill-moss",
+      "companion_resources": [
+        "workflow-moss-minimal",
+        "workflow-moss-hd",
+        "skill-moss"
+      ],
+      "description": "作者高清原图：16 步首阶段 / 25 步细化 → SeedVR2 7B Mixed → ClearReality Soft 融合；最终尺寸按所选画布。",
+      "recipe": "moss-hd",
+      "advanced": {
+        "main": {
+          "end_at_step": 12
+        },
+        "secondary": {
+          "steps": 25,
+          "start_at_step": 9,
+          "end_at_step": 25,
+          "sampler_name": "er_sde",
+          "scheduler": "beta"
+        }
+      }
+    },
+    {
+      "id": "slop-director",
+      "name": "Slop · 作者 Director",
+      "type": "视频",
+      "family": "H3",
+      "description": "原示例 Director/Guide 规范化 → Sigma 12/3 → LowVRAM Attention + ChunkFFN → res_multistep/simple，25步、LoRA强度1。使用本机兼容INT8组件；提示词采用H3官方技巧。",
+      "builtin": true,
+      "loras": [
+        {
+          "id": "bounce",
+          "strength": 1,
+          "enabled": true
+        }
+      ],
+      "main": "h3-fl",
+      "encoder": "h3-enc",
+      "vae": "h3-vae",
+      "audio": "h3-audio",
+      "steps": 25,
+      "cfg": 1,
+      "route": "FL2VA",
+      "supported": true,
+      "prompt_skill": "",
+      "companion_resources": [
+        "workflow-slop",
+        "wildcards",
+        "heel-wildcards"
+      ],
+      "director": "slop",
+      "dependencies": [
+        "moss-runtime"
+      ]
     },
     {
       "id": "h3-ref-turbo4-flow",

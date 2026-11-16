@@ -22,13 +22,14 @@ export async function saveNativeMaterial(file, kind) {
     catch { throw new Error('无法读取参考图片，请使用 PNG、JPG 或 WebP 图片'); }
     finally { bitmap?.close(); }
   }
-  if(window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal){
+  const portal=window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal;
+  if(portal&&kind!=='video'){
     if(owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化，请重新添加素材');
     const body=new FormData();body.append('file',file);body.append('kind',kind);
     const response=await fetch('/portal/materials',{method:'POST',body});const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'素材保存失败');return data;
   }
-  const asset = {id:PREFIX + crypto.randomUUID(), kind, name:file.name, file};
+  const asset = {id:PREFIX + crypto.randomUUID(), kind, name:file.name, file,...(portal?{owner}:{})};
   const connection = await db();
   await new Promise((resolve,reject) => {
     const tx = connection.transaction('assets','readwrite');
@@ -36,23 +37,27 @@ export async function saveNativeMaterial(file, kind) {
     tx.oncomplete = resolve;
     tx.onerror = tx.onabort = () => reject(new Error('保存参考素材失败，请检查磁盘空间后重试'));
   });
+  if(portal&&owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化，请重新添加素材');
   return {id:asset.id,name:asset.name,kind};
 }
 export async function readNativeMaterial(id, kind) {
   const owner=sessionStorage.getItem('minimax-platform-user-id');
   if (!isNativeMaterial(id)) throw new Error('不是桌面云端素材');
-  if(window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal){
-    const response=await fetch('/portal/materials/'+encodeURIComponent(id));
-    if(!response.ok)throw new Error('当前账号的参考素材不可用，请重新添加');
-    const blob=await response.blob();if(owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化');const file=new File([blob],id+(blob.type.startsWith('image/')?'.png':'.mp4'),{type:blob.type});
-    return {id,kind:blob.type.startsWith('image/')?'image':'video',name:file.name,file};
-  }
+  const portal=window.MinimaxCloudPortal||window.parent?.MinimaxCloudPortal;
   const connection = await db();
   const asset = await new Promise((resolve,reject) => {
     const request = connection.transaction('assets').objectStore('assets').get(id);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(new Error('读取参考素材失败'));
   });
+  if(portal&&asset&&(asset.owner!==owner||owner!==sessionStorage.getItem('minimax-platform-user-id')))throw new Error('当前账号无权读取此浏览器素材，请重新添加');
+  if(asset?.file&&(!kind||asset.kind===kind))return asset;
+  if(portal){
+    const response=await fetch('/portal/materials/'+encodeURIComponent(id));
+    if(!response.ok)throw new Error('当前账号的参考素材不可用，请重新添加');
+    const blob=await response.blob();if(owner!==sessionStorage.getItem('minimax-platform-user-id'))throw new Error('登录账号已变化');const file=new File([blob],id+(blob.type.startsWith('image/')?'.png':'.mp4'),{type:blob.type});
+    return {id,kind:blob.type.startsWith('image/')?'image':'video',name:file.name,file};
+  }
   if (!asset?.file || kind && asset.kind !== kind) throw new Error('参考素材已不可用，请重新添加');
   return asset;
 }

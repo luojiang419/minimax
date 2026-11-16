@@ -56,18 +56,26 @@ def test_queue_multiwindow_exclusion_and_release(http_queue, host):
     assert one.evaluate('isSecureContext') == (host=='127.0.0.1')
     create = """async () => {
       const {SubmissionQueue}=await import('/submission-queue.js');
-      window.q=new SubmissionQueue('exclusive',async()=>{});
-      try {await q.ready; return 'owner'} catch(error) {return error.message}
+      window.sent=[];window.q=new SubmissionQueue('exclusive',async(data,context)=>{
+        await new Promise(resolve=>{window.resume=resolve});
+        await context.submitting();sent.push(data.text);return {id:data.text};
+      });
+      await q.ready;await q.reconcile([]);await q.start();return 'ready';
     }"""
-    # 同时争抢同一份持久化队列，必须只有一个所有者。
-    one.evaluate(f'()=>{{window.claim=({create})();}}')
-    two.evaluate(f'()=>{{window.claim=({create})();}}')
-    results = [one.evaluate('claim'), two.evaluate('claim')]
-    assert results.count('owner')==1, results
-    assert any('另一窗口' in result for result in results), results
-    owner, waiting = (one,two) if results[0]=='owner' else (two,one)
-    owner.evaluate('async()=>{await q.release()}')
-    assert waiting.evaluate(create)=='owner'
+    # 两个空闲页面均可初始化；互斥只覆盖实际准备/提交。
+    assert one.evaluate(create)==two.evaluate(create)=='ready'
+    if host=='127.0.0.1':assert one.evaluate('async()=>(await navigator.locks.query()).held.length')==0
+    one.evaluate("async()=>{await q.add({text:'one'})}")
+    one.wait_for_function('typeof resume==="function"')
+    blocked=two.evaluate("async()=>{try{await q.add({text:'two'})}catch(error){return error.message}}")
+    assert '另一窗口' in blocked
+    two.evaluate('async()=>{await q.reconcile([]);await q.start()}')
+    one.evaluate('resume()');one.wait_for_function('!q.busy && !q.owned')
+    # 无需重建队列或刷新第二页，就能在第一份任务提交后继续使用。
+    two.evaluate("async()=>{await q.add({text:'two'})}")
+    two.wait_for_function('typeof resume==="function"');two.evaluate('resume()')
+    two.wait_for_function('!q.busy && !q.owned')
+    assert one.evaluate('sent')==['one'] and two.evaluate('sent')==['two']
     assert not errors, errors
 
 
@@ -79,11 +87,13 @@ def test_http_queue_file_snapshot_and_uncertain_submission_survive_reload(http_q
     page.evaluate("""async()=>{
       const {SubmissionQueue}=await import('/submission-queue.js');
       window.q=new SubmissionQueue('reload',async()=>{}); q.canRun=()=>false;
+      await q.withOwnership(async()=>{
       const draft={text:'original',file:new File(['original bytes'],'reference.txt')};
       const preparing=await q.add(draft); draft.text='mutated';
       Object.assign(preparing,{status:'running',phase:'prompt'}); await q.write(preparing);
       const uncertain=await q.add({text:'uncertain'});
       Object.assign(uncertain,{status:'running',phase:'submitting'}); await q.write(uncertain);
+      });
     }""")
     page.reload()
     page.evaluate("""async()=>{
@@ -156,6 +166,32 @@ def test_http_queue_storage_failure_does_not_submit(http_queue):
     assert result=='storage unavailable'
     assert page.evaluate('sent')==0
     assert not errors, errors
+
+
+@pytest.mark.parametrize('host', ['queue-http.test', '127.0.0.1'])
+def test_idle_observer_can_retry_failed_snapshot_without_refresh(http_queue, host):
+    context, port, errors = http_queue
+    one,two=open_page(context,port,host),open_page(context,port,host)
+    create="""async(fail)=>{
+      const {SubmissionQueue}=await import('/submission-queue.js');
+      window.sent=[];window.q=new SubmissionQueue('failed-handoff',async(data,ctx)=>{
+        if(fail)throw new Error('preparation failed');
+        await ctx.submitting();sent.push({text:data.text,file:await data.file.text()});return {id:'accepted'};
+      });await q.start();
+    }"""
+    one.evaluate(create,True);two.evaluate(create,False)
+    id=one.evaluate("""async()=>{
+      const data={text:'original',file:new File(['original bytes'],'reference.txt')};
+      const item=await q.add(data);data.text='changed';return item.id;
+    }""")
+    one.wait_for_function('!q.busy && !q.owned && q.rows()[0]?.status==="error"')
+    two.wait_for_function('q.rows()[0]?.status==="error"')
+    two.evaluate('async(id)=>{await q.retry(id)}',id)
+    two.wait_for_function('!q.busy && !q.owned && q.rows().length===0')
+    one.wait_for_function('q.rows().length===0')
+    assert two.evaluate('sent')==[{'text':'original','file':'original bytes'}]
+    assert one.evaluate('sent')==[]
+    assert not errors,errors
 
 
 def test_http_image_editor_queues_two_snapshots_without_web_locks(http_queue):

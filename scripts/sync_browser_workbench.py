@@ -14,6 +14,9 @@ if str(ROOT) not in sys.path:
 FILES = (
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
     'video-comparison.js', 'video-comparison-dialog.js', 'video-comparison.css',
+    'compute-pool.js', 'compute-pool.css',
+    'cluster-settings.js', 'cluster-settings.css',
+    'image-download.js',
     'clone-toolbar.js', 'clone-toolbar.css',
     'works-batch.js', 'works-batch.css', 'works-ratings.js', 'works-inspector.js',
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
@@ -31,6 +34,21 @@ FILES = (
 )
 
 
+def desktop_document(root: Path = ROOT) -> str:
+    version = json.loads((root / 'desktop-workbench/package.json').read_text(encoding='utf-8'))['version']
+    document = (root / 'desktop-workbench/src/index.html').read_text(encoding='utf-8')
+    # 页面标题、更新设置、关于页面统一跟随应用版本，不再逐处手工维护。
+    for pattern, replacement in (
+        (r'(<span class="brand-version">)v[^<]*', lambda m: m[1] + 'v' + version),
+        (r'(<strong class="update-version">)当前版本[^<]*', lambda m: m[1] + '当前版本 ' + version),
+        (r'(<p class="subtitle">)桌面端 [0-9.]+ · Windows x64', lambda m: m[1] + '桌面端 ' + version + ' · Windows x64'),
+    ):
+        document, count = re.subn(pattern, replacement, document)
+        if count != 1:
+            raise ValueError('工作台版本显示位置已变化，请更新版本同步规则')
+    return document
+
+
 def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     source = root / 'desktop-workbench/src'
     data = {source / folder / name: (source / name).read_bytes()
@@ -43,6 +61,7 @@ def desktop_outputs(root: Path = ROOT) -> dict[Path, bytes]:
     from scripts.shot_dependencies import load_manifest,client_manifest
     data[source/'shot-model-manifest.js']=client_manifest(load_manifest(root))
     data[source / 'image-studio/task-time.js'] = (source / 'task-time.js').read_bytes()
+    data[source / 'index.html'] = desktop_document(root).encode('utf-8')
     return data
 
 
@@ -56,9 +75,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         if path.is_file():
             for directory in (web,web/'studio'):
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
-    for name in ('batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js'):
-        data[web/name]=(source/name).read_bytes()
-    for name in ('workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
+    for name in ('batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
         data[web/name]=(source/name).read_bytes()
     for path in (source/'workflow-guide-assets').iterdir():
         if path.is_file():
@@ -88,7 +105,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         data[web / name] = (source / name).read_bytes()
     version = json.loads((root/'desktop-workbench/package.json').read_text(encoding='utf-8'))['version']
     data[web/'studio/version.json'] = (json.dumps({'version':version})+'\n').encode()
-    document = (source / 'index.html').read_text(encoding='utf-8')
+    document = desktop_document(root)
     document = document.replace('<head>', '<head><base href="/assets/studio/">', 1)
     document = document.replace('</head>', f'<link rel="stylesheet" href="/assets/desktop-browser.css?v={version}"></head>', 1)
     document = document.replace('<body>', '<body data-browser-workbench="true">', 1)

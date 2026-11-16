@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from pathlib import Path
 
@@ -192,6 +193,10 @@ def build(data, video, pictures, run_id, root=ROOT_DIR):
             inputs.update(video=video, skip_first_frames=round(s['start'] * 24), frame_load_cap=round(s['length'] * 24))
         if cls == 'H3FaceTrackCrop' and inputs.get('select') == 'largest':
             inputs['select'] = 'largest_face'
+        if cls == 'H3FaceTrackCrop' and os.name != 'nt':
+            for field in ('detector', 'fallback_detector'):
+                if isinstance(inputs.get(field), str):
+                    inputs[field] = inputs[field].replace('\\', '/')
         match = re.fullmatch(r'Picture (\d)', name)
         if cls == 'LoadImage' and match:
             inputs['image'] = pictures[int(match[1]) - 1]

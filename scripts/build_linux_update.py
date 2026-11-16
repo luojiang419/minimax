@@ -35,6 +35,9 @@ REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workf
                  'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json'})
 
 
+from scripts.audit_node_parity import required_payload
+REQUIRED.update(required_payload())
+
 def validate_dependencies(manifest):
     if manifest.get('schema')!=1 or manifest.get('platform')!='linux_x86_64' or not manifest.get('comfy_version') or not manifest.get('packages'):
         raise ValueError('Linux依赖清单缺少完整平台/后端/包兼容要求')
@@ -62,7 +65,7 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
         if not name.startswith(('app/','web/','comfy_extensions/','third_party/','tools/image_background/','scripts/')):continue
         if name.startswith('scripts/') and not (name.endswith('.json') or name in {
             'scripts/clone_model_download.py','scripts/validate_h3_dependencies.py','scripts/installer/check_h3_release.py',
-            'scripts/build_h3_dependencies.py','scripts/build_linux_dependencies.py','scripts/shot_dependencies.py'}):continue
+            'scripts/build_h3_dependencies.py','scripts/build_linux_dependencies.py','scripts/shot_dependencies.py','scripts/audit_node_parity.py','scripts/prepare_cluster_image.py'}):continue
         if not managed_path(name):continue
         path=root/name
         if path.is_symlink() or not path.is_file():continue

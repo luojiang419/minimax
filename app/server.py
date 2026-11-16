@@ -9,6 +9,7 @@ import asyncio
 import base64
 import binascii
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -18,7 +19,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 from dataclasses import asdict
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from typing import Any
 from urllib.parse import unquote
 from uuid import uuid4
@@ -48,6 +49,7 @@ from .jobs import JobManager
 from .prompt_optimizer import load_assistant_providers, optimize_preferred_prompt
 from .public_release import enabled as public_release_enabled
 from .assistant_settings import load_assistant_settings
+from .submission_prompt import prepare_submission_prompt
 from .thumbnails import video_thumbnail
 from .web_assets import WorkbenchAssetCache
 
@@ -70,6 +72,11 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+from .h3_auto_acceleration import ensure_policy, public_policy
+try:
+    ensure_policy(ROOT_DIR)
+except (OSError, ValueError, RuntimeError):
+    logging.exception('Automatic acceleration migration deferred')
 jobs = JobManager()
 _upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="node-upscale")
 _upscale_tasks: dict[str, tuple[str, Future[Path]]] = {}
@@ -91,13 +98,16 @@ def start_node_upscale(request: dict) -> dict:
     if not (WEB_OUTPUT_DIR / filename).is_file():
         raise HTTPException(status_code=404, detail="节点上不存在该原片")
     from .upscale_task import upscale_saved_video
+    from .upscale_settings import load_upscale_settings
+    settings = load_upscale_settings(ROOT_DIR)
+    fingerprint = json.dumps([filename, settings], sort_keys=True)
 
     with _upscale_lock:
         for task_id, (source, future) in _upscale_tasks.items():
-            if source == filename and not future.done():
+            if source == fingerprint and not future.done():
                 return {"task_id": task_id, "status": "running"}
         task_id = str(uuid4())
-        _upscale_tasks[task_id] = (filename, _upscale_executor.submit(upscale_saved_video, filename, force=request.get("force") is True))
+        _upscale_tasks[task_id] = (fingerprint, _upscale_executor.submit(upscale_saved_video, filename, settings=settings, force=request.get("force") is True))
     return {"task_id": task_id, "status": "running"}
 
 
@@ -116,12 +126,18 @@ def node_upscale_status(task_id: str) -> dict:
         return {"task_id": task_id, "status": "failed", "error": str(exc)}
     return {"task_id": task_id, "status": "done", "name": path.name, "output": f"/outputs/{path.name}"}
 
+from .browser_assets import asset_prefix, entry_html
+from fastapi.responses import HTMLResponse
+
+BROWSER_ASSET_PREFIX = asset_prefix(WEB_DIR)
+app.mount(BROWSER_ASSET_PREFIX, StaticFiles(directory=str(WEB_DIR)), name="revision-assets")
 app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
 app.mount('/vendor/batch-documents',StaticFiles(directory=str(WEB_DIR/'vendor/batch-documents')),name='batch-documents')
 app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs")
 
 @app.get('/task-time.js')
 @app.get('/batch-tasks.js')
+@app.get('/batch-draft-store.js')
 @app.get('/batch-execution.js')
 @app.get('/batch-assistant.js')
 @app.get('/batch-documents.js')
@@ -148,8 +164,8 @@ COMPETITION_PROCESS_HINTS = {
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(WEB_DIR / "index.html")
+def index() -> HTMLResponse:
+    return HTMLResponse(entry_html(WEB_DIR, BROWSER_ASSET_PREFIX), headers={'Cache-Control':'no-store'})
 
 
 @app.get("/generation-eta.js", include_in_schema=False)
@@ -218,6 +234,7 @@ def motion_style() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
+    hardware = public_policy(ensure_policy(ROOT_DIR))
     try:
         selected_mode = acceleration_mode()
     except ValueError as exc:
@@ -230,6 +247,7 @@ def config() -> dict:
             "steps": 12,
         },
         "acceleration_mode": selected_mode,
+        "hardware_acceleration": hardware,
         "vram_reserve_gb": comfy_vram_reserve_gb(),
         "nsfw_enabled": nsfw_enabled(),
         "nsfw_profile": nsfw_profile(),
@@ -322,8 +340,9 @@ def restart_comfy(request: Request) -> dict:
 @app.post("/api/generate")
 def generate(payload: dict) -> dict:
     try:
-        payload = _archive_api_reference_payload(payload)
-        job = jobs.create(payload)
+        payload = _archive_api_reference_payload(cluster.pack(payload) if cluster is not None else payload)
+        payload = prepare_submission_prompt(payload)
+        job = cluster.create(payload) if cluster is not None else jobs.create(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return asdict(job)
@@ -366,6 +385,7 @@ async def generate_upload(
     prompt: str = Form(...),
     user_brief: str = Form(""),
     prompt_plan: str = Form(""),
+    assistant_prepared: bool = Form(False),
     mode: str = Form("keyframes"),
     reference_model: str = Form("ref2va"),
     resolution: str = Form("0.2MP 16:9 - 608x352"),
@@ -373,6 +393,7 @@ async def generate_upload(
     steps: int = Form(12),
     seed: str = Form(""),
     workflow_id: str = Form(""),
+    request_id: str = Form(""),
     first_frame: UploadFile | None = File(None),
     last_frame: UploadFile | None = File(None),
     reference_images: list[UploadFile] | None = File(None),
@@ -384,12 +405,15 @@ async def generate_upload(
         "reference_model": reference_model,
         "prompt": prompt,
         "user_brief": user_brief,
+        "assistant_prepared": assistant_prepared,
         "resolution": resolution,
         "duration": duration,
         "steps": steps,
         "seed": seed,
         "workflow_id": workflow_id,
     }
+    if request_id:
+        payload['request_id'] = request_id
     if prompt_plan:
         try:
             parsed_plan = json.loads(prompt_plan)
@@ -427,7 +451,8 @@ async def generate_upload(
     if saved_reference_audios:
         payload["reference_audios"] = saved_reference_audios
     try:
-        job = jobs.create(payload)
+        payload = await asyncio.to_thread(prepare_submission_prompt, payload)
+        job = await asyncio.to_thread(cluster.create if cluster is not None else jobs.create, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return asdict(job)
@@ -1363,7 +1388,10 @@ def main() -> None:
 
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .config import COMFY_DIR
-    if (COMFY_DIR / "main.py").is_file():
+    if (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
+        from .h3_auto_acceleration import startup_maintenance
+        Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
+                         name='h3-upgrade-maintenance').start()
         jobs._comfy.request_dependency_prepare()
 
     with bind_available(WEB_HOST, WEB_PORT) as listener:
@@ -1398,6 +1426,10 @@ install_managed_service(app,jobs,clone_manager,image_studio,root=ROOT_DIR)
 install_works_batch(app, jobs, WEB_OUTPUT_DIR, start_node_upscale, node_upscale_status, work_ratings=work_ratings)
 install_rating_routes(app, work_ratings, WEB_OUTPUT_DIR, image_studio)
 app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), html=True), name="clone-center")
+
+from .cluster import install_cluster
+cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_reference_payload,
+                          prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings)
 
 if __name__ == "__main__":
     main()

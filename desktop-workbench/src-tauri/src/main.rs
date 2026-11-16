@@ -11,6 +11,7 @@ mod platform_session;
 mod state_store;
 mod cloud_scope;
 mod remote_archive;
+mod compute_nodes;
 mod video_names;
 mod video_index;
 mod image_works;
@@ -21,6 +22,8 @@ mod updater;
 mod updater_session;
 mod service_diagnostics;
 mod service_upgrade;
+mod canvas;
+mod service_control;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,6 +34,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -39,6 +43,9 @@ use tauri::{
 };
 
 const WEB_HOST: &str = "127.0.0.1";
+static STOP_REQUESTS: service_control::StopRequests = service_control::StopRequests::new();
+static SERVICE_EPOCH: AtomicU64 = AtomicU64::new(0);
+static TRAY_STARTING: AtomicBool = AtomicBool::new(false);
 fn runtime_port(key: &str, default: u16) -> u16 {
     project_root().ok().and_then(|root| fs::read(root.join("outputs/runtime/service-endpoints.json")).ok())
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
@@ -54,12 +61,17 @@ const CLOSE_AND_STOP: &str = "stop_service_and_exit";
 const DOWNLOAD_MANUAL: &str = "manual";
 const DOWNLOAD_QUICK: &str = "quick";
 const LOCAL_WORK_VIDEO_SUFFIXES: [&str; 4] = ["mp4", "webm", "mov", "mkv"];
-const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.159-batch-sync-20261031";
+const WEBVIEW_CACHE_VERSION: &str = "workbench-0.4.167-image-cancel-delete-20261102";
 
 struct ManagedService {
     child: Option<Child>,
     started_at_ms: Option<u128>,
     log_root: Option<PathBuf>,
+}
+
+struct TrayActions {
+    stop: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
 }
 
 impl ManagedService {
@@ -280,6 +292,8 @@ struct PanelSettings {
     generation_engine: String,
     compute_node_enabled: Option<bool>,
     compute_node_address: String,
+    compute_nodes: Vec<compute_nodes::ComputeNode>,
+    compute_nodes_configured: bool,
     cloud_clone_reference_type: String,
     workbench_reference_model: String,
     close_behavior: String,
@@ -304,6 +318,8 @@ impl Default for PanelSettings {
             generation_engine: "local".to_string(),
             compute_node_enabled: None,
             compute_node_address: String::new(),
+            compute_nodes: Vec::new(),
+            compute_nodes_configured: false,
             cloud_clone_reference_type: "source".to_string(),
             workbench_reference_model: "fl2va".to_string(),
             close_behavior: CLOSE_TO_TRAY.to_string(),
@@ -441,7 +457,8 @@ fn local_work_items_rated(root: &Path, offset: usize, limit: usize, order: &str,
             "resolution":task.get("resolution"), "duration":task.get("duration"),
             "mode":task.get("mode"), "created_at":task.get("created_at"),
             "provider":task.get("provider"),"ownerId":task.get("ownerId"),"personalScope":task.get("personalScope"),"localReceipt":task.get("localReceipt"),"requestId":task.get("requestId"),
-            "cloud":task.get("cloud").and_then(Value::as_bool).unwrap_or(false), "engine":task.get("engine"), "sourceBase":task.get("sourceBase"), "remoteNode":task.get("remoteNode"), "archiveKey":task.get("archiveKey")
+            "cloud":task.get("cloud").and_then(Value::as_bool).unwrap_or(false), "engine":task.get("engine"), "sourceBase":task.get("sourceBase"), "remoteNode":task.get("remoteNode"), "archiveKey":task.get("archiveKey"),
+            "source_name":task.get("source_name"),"source_code":task.get("source_code"),"source_node":task.get("source_node"),"source_filename":task.get("source_filename")
         });
         metadata_by_filename.insert(filename.to_string(), metadata);
     }
@@ -574,6 +591,8 @@ fn load_live_clone_center(app: &tauri::AppHandle) {
 fn start_service_blocking(
     state: &ServiceState,
 ) -> Result<CommandResult, String> {
+    if STOP_REQUESTS.busy() { return Err("正在停止服务，请稍后再启动".into()); }
+    let epoch = SERVICE_EPOCH.load(Ordering::SeqCst);
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
     reap_finished_child(&mut service);
 
@@ -582,6 +601,7 @@ fn start_service_blocking(
         reap_finished_child(&mut service);
         service_diagnostics::record(&root, "upgrade_services_recovered", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}));
     }
+    if SERVICE_EPOCH.load(Ordering::SeqCst) != epoch { return Err("启动已被停止或退出请求取消".into()); }
     if service.child.is_none() && !tcp_ready() {
         let root = project_root()?;
         let bundled_python = root.join("runtime").join("python").join("python.exe");
@@ -658,10 +678,14 @@ fn start_service_blocking(
             "pid": child.id(), "source": "desktop.start_service", "started_at_ms": service.started_at_ms,
         }));
         service.child = Some(child);
+        if SERVICE_EPOCH.load(Ordering::SeqCst) != epoch {
+            stop_managed_service(&mut service, "startup.cancelled");
+            return Err("启动已被停止或退出请求取消".into());
+        }
     }
     drop(service);
 
-    wait_for_web_ready(Duration::from_secs(30))?;
+    wait_for_web_ready(Duration::from_secs(30), epoch)?;
     let backend_message = "ComfyUI 将在首次生成时按需启动";
 
     let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
@@ -682,10 +706,7 @@ async fn stop_service(state: tauri::State<'_, ServiceState>) -> Result<CommandRe
 }
 
 fn stop_service_blocking(state: &ServiceState) -> Result<CommandResult, String> {
-    let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
-    reap_finished_child(&mut service);
-
-    let stopped_pids = stop_all_services(&mut service, "desktop.stop_service")?;
+    let stopped_pids = stop_all_services(state, "desktop.stop_service")?;
     let message = if stopped_pids.is_empty() {
         "服务未运行".to_string()
     } else {
@@ -702,7 +723,7 @@ fn stop_service_blocking(state: &ServiceState) -> Result<CommandResult, String> 
     Ok(CommandResult {
         ok: true,
         message,
-        status: build_status(&mut service),
+        status: service_status_snapshot(state)?,
     })
 }
 
@@ -712,11 +733,7 @@ async fn restart_service(
 ) -> Result<CommandResult, String> {
     let state = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        {
-            let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
-            reap_finished_child(&mut service);
-            let _ = stop_all_services(&mut service, "desktop.restart_service")?;
-        }
+        stop_all_services(&state, "desktop.restart_service")?;
         start_service_blocking(&state)
     })
     .await
@@ -733,9 +750,7 @@ fn service_endpoint() -> Value {
 async fn service_status(state: tauri::State<'_, ServiceState>) -> Result<ServiceStatus, String> {
     let state = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        let mut service = state.lock().map_err(|_| "服务状态锁定失败".to_string())?;
-        reap_finished_child(&mut service);
-        Ok(build_status(&mut service))
+        service_status_snapshot(&state)
     })
     .await
     .map_err(|err| format!("读取服务状态异常结束：{err}"))?
@@ -833,14 +848,22 @@ async fn open_canvas(settings: tauri::State<'_, SettingsState>) -> Result<(), St
     let acceleration_mode = settings.lock()
         .map_err(|_| "设置状态锁定失败".to_string())?.acceleration_mode.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if !tcp_ready() {
+        // 打开页面是只读操作，不等待 PowerShell/CIM 的进程归属诊断。
+        if !port_ready(web_port()) {
             return Err("Web 服务尚未运行，请先点击“启动”后再打开画布".to_string());
         }
-        let backend_ready = get_json("/api/status", Duration::from_secs(2))
-            .and_then(|status| status.get("ready").and_then(Value::as_bool)).unwrap_or(false);
-        if !backend_ready {
-            return Err("ComfyUI 尚未就绪，请等待启动完成".to_string());
-        }
+        canvas::ensure_backend(
+            || port_ready(comfy_port()),
+            || {
+                let result = post_json("/api/comfy/start", "{}")?;
+                if result.get("ok").and_then(Value::as_bool) == Some(false) {
+                    return Err(result.get("message").and_then(Value::as_str)
+                        .unwrap_or("ComfyUI 启动请求失败，请查看服务日志").to_string());
+                }
+                Ok(())
+            },
+            Duration::from_secs(180),
+        )?;
         open_target(&canvas_url(&acceleration_mode))
     }).await.map_err(|err| format!("打开画布异常结束：{err}"))?
 }
@@ -944,9 +967,14 @@ fn copyable_addresses_blocking() -> Result<Vec<String>, String> {
 
 #[tauri::command]
 fn get_panel_settings(settings: tauri::State<SettingsState>) -> Result<PanelSettings, String> {
-    let settings = settings
+    let mut settings = settings
         .lock()
         .map_err(|_| "设置状态锁定失败".to_string())?;
+    if let Ok(root) = project_root() {
+        if let Ok(text) = fs::read_to_string(settings_path(&root)) {
+            if serde_json::from_str::<Value>(&text).is_ok() { *settings = load_settings(); }
+        }
+    }
     Ok(settings.clone())
 }
 
@@ -1177,7 +1205,7 @@ fn update_settings(
 fn build_status(service: &mut ManagedService) -> ServiceStatus {
     let managed = service.child.is_some();
     let pid = service.child.as_ref().map(|child| child.id());
-    let running = managed || tcp_ready();
+    let running = managed || port_ready(web_port());
     let root = project_root().unwrap_or_else(|_| PathBuf::from("."));
     let message = if managed {
         "服务由一体化工作台托管运行".to_string()
@@ -1189,7 +1217,8 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
 
     ServiceStatus {
         running,
-        backend_running: project_port_ready(comfy_port(), &root),
+        // 高频状态只读取监听状态；停止/重启仍在操作入口严格核验进程归属。
+        backend_running: port_ready(comfy_port()),
         managed,
         pid,
         started_at_ms: service.started_at_ms,
@@ -1200,21 +1229,70 @@ fn build_status(service: &mut ManagedService) -> ServiceStatus {
     }
 }
 
-fn stop_all_services(service: &mut ManagedService, source: &str) -> Result<Vec<u32>, String> {
-    let root = project_root()?;
-    service_diagnostics::record(&root, "stop_requested", serde_json::json!({"source": source}));
-    let mut stopped = stop_managed_service(service, source);
-    stopped.extend(stop_project_port_processes(&root, source)?);
-    stopped.sort_unstable();
-    stopped.dedup();
-    wait_for_ports_down(&[web_port(), comfy_port()]);
-    let remaining: Vec<String> = [web_port(), comfy_port()].into_iter()
-        .filter(|port| pids_listening_on_port(*port).unwrap_or_default().into_iter()
-            .any(|pid| process_belongs_to_project(pid, &root).unwrap_or(false)))
-        .map(|port| port.to_string()).collect();
-    if !remaining.is_empty() {
-        return Err(format!("端口 {} 仍在运行：进程可能不属于本项目或当前权限不足，未能完成停止，请查看服务日志", remaining.join("、")));
+fn service_status_snapshot(state: &ServiceState) -> Result<ServiceStatus, String> {
+    match state.try_lock() {
+        Ok(mut service) => { reap_finished_child(&mut service); Ok(build_status(&mut service)) },
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let mut status = build_status(&mut ManagedService::new());
+            status.message = "正在执行服务操作".into();
+            Ok(status)
+        },
+        Err(_) => Err("服务状态锁定失败".into()),
     }
+}
+
+fn service_helper_json(arguments: &[&str], timeout: Duration) -> Result<Value, String> {
+    let root = project_root()?;
+    let python = service_upgrade::python(&root).ok_or("缺少本地服务控制所需的 Python")?;
+    let helper = root.join("outputs/runtime/service-control/service_process.py");
+    static HELPER_WRITE: Mutex<()> = Mutex::new(());
+    {
+        let _guard = HELPER_WRITE.lock().map_err(|_| "服务控制工具锁定失败")?;
+        let source = include_bytes!("../../../app/service_process.py");
+        if fs::read(&helper).ok().as_deref() != Some(source.as_slice()) {
+            fs::create_dir_all(helper.parent().unwrap()).map_err(|e| e.to_string())?;
+            fs::write(&helper, source).map_err(|e| e.to_string())?;
+        }
+    }
+    let mut command = Command::new(python);
+    command.arg("-I").arg(helper).args(arguments).current_dir(&root)
+        .env_remove("PYTHONHOME").env_remove("PYTHONPATH");
+    let output = service_control::output(&mut command, timeout)?;
+    if !output.status.success() {
+        return Err(format!("服务控制未完成：{}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    serde_json::from_slice(&output.stdout).map_err(|e| format!("服务控制结果无效：{e}"))
+}
+
+fn stop_all_services(state: &ServiceState, source: &str) -> Result<Vec<u32>, String> {
+    stop_services_for_root(state, source, &project_root()?)
+}
+
+fn stop_services_for_root(state: &ServiceState, source: &str, root: &Path) -> Result<Vec<u32>, String> {
+    SERVICE_EPOCH.fetch_add(1, Ordering::SeqCst);
+    service_diagnostics::record(&root, "stop_requested", serde_json::json!({"source": source}));
+    // 独立扫描实际服务入口，不等待可能被启动/诊断占住的状态锁，也覆盖孤儿后端。
+    let result = if service_upgrade::python(&project_root()?).is_some() {
+        service_helper_json(&["--stop-services", &root.to_string_lossy()], Duration::from_secs(15))
+    } else { Ok(serde_json::json!({"stopped":[],"remaining":[]})) };
+    let result = result.map_err(|error| {
+        service_diagnostics::record(&root, "service_stop_failed", serde_json::json!({"source":source,"error":error}));
+        error
+    })?;
+    if result.get("remaining").and_then(Value::as_array).is_none_or(|pids| !pids.is_empty()) {
+        return Err("本项目后台仍有进程未停止，请查看服务日志".into());
+    }
+    if let Ok(mut service) = state.try_lock() {
+        let exit = service.child.as_mut().and_then(|child| child.try_wait().ok().flatten().map(|status| (child.id(),status)));
+        if let Some((pid,status)) = exit {
+            service_diagnostics::record(&root,"service_exit",service_diagnostics::exit_details(pid,status,service.started_at_ms,Some(source)));
+            service.child = None;
+            service.started_at_ms = None;
+        }
+    }
+    let stopped: Vec<u32> = result.get("stopped").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|pid| pid.as_u64().and_then(|pid| u32::try_from(pid).ok())).collect();
+    service_diagnostics::record(&root,"service_stop_completed",serde_json::json!({"source":source,"stopped":stopped}));
     Ok(stopped)
 }
 
@@ -1228,13 +1306,25 @@ fn stop_managed_service(service: &mut ManagedService, source: &str) -> Vec<u32> 
         if !kill_process_tree(pid) {
             let _ = child.kill();
         }
-        match child.wait() {
-            Ok(status) => if let Some(root) = &service.log_root {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                _ => break None,
+            }
+        };
+        match status {
+            Some(status) => if let Some(root) = &service.log_root {
                 service_diagnostics::record(root, "service_exit", service_diagnostics::exit_details(pid, status, service.started_at_ms, Some(source)));
             },
-            Err(error) => if let Some(root) = &service.log_root {
-                service_diagnostics::record(root, "exit_observation_failed", serde_json::json!({"pid": pid, "error": error.to_string()}));
-            },
+            None => {
+                if let Some(root) = &service.log_root {
+                    service_diagnostics::record(root, "exit_observation_failed", serde_json::json!({"pid": pid, "error":"停止进程等待超时"}));
+                }
+                service.child = Some(child);
+                return Vec::new();
+            }
         }
         service.started_at_ms = None;
         return vec![pid];
@@ -1242,58 +1332,19 @@ fn stop_managed_service(service: &mut ManagedService, source: &str) -> Vec<u32> 
     Vec::new()
 }
 
-fn stop_project_port_processes(root: &Path, source: &str) -> Result<Vec<u32>, String> {
-    let mut stopped = Vec::new();
-    let mut pids = pids_listening_on_port(web_port())?;
-    pids.extend(pids_listening_on_port(comfy_port())?);
-    pids.sort_unstable();
-    pids.dedup();
 
-    for pid in pids {
-        if process_belongs_to_project(pid, root)? {
-            service_diagnostics::record(root, "process_stop_requested", serde_json::json!({"pid": pid, "source": source, "method": "taskkill_tree"}));
-            let success = kill_process_tree(pid);
-            service_diagnostics::record(root, "process_stop_result", serde_json::json!({"pid": pid, "source": source, "success": success}));
-            if success { stopped.push(pid); }
-        }
-    }
-
-    Ok(stopped)
-}
 
 fn process_belongs_to_project(pid: u32, root: &Path) -> Result<bool, String> {
-    let command_line = process_command_line(pid)?;
-    if command_matches_project(&command_line, root) {
-        return Ok(true);
-    }
     process_working_directory_matches_project(pid, root)
 }
 
 fn process_working_directory_matches_project(pid: u32, root: &Path) -> Result<bool, String> {
-    let bundled_python = root.join("runtime/python/python.exe");
-    let python = if bundled_python.is_file() {
-        bundled_python
-    } else {
-        root.join(".venv/Scripts/python.exe")
-    };
-    let helper = root.join("app/service_process.py");
-    if !python.is_file() || !helper.is_file() {
-        return Ok(false);
-    }
-    let mut command = Command::new(python);
-    command.arg("-I").arg(helper).arg(pid.to_string()).arg(root)
-        .current_dir(root).env_remove("PYTHONHOME").env_remove("PYTHONPATH")
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    set_no_window(&mut command);
-    let output = command.output().map_err(|err| format!("核验服务工作目录失败：{err}"))?;
-    if !output.status.success() {
-        return Err("无法核验服务工作目录，未停止未确认归属的进程".to_string());
-    }
-    let snapshot: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|err| format!("服务进程核验结果无效：{err}"))?;
-    Ok(snapshot.get("pid").and_then(|value| value.as_u64()) == Some(pid as u64)
-        && snapshot.get("matches").and_then(|value| value.as_bool()) == Some(true))
+    let snapshot = service_helper_json(&[&pid.to_string(), &root.to_string_lossy()], Duration::from_secs(3))?;
+    Ok(snapshot.get("pid").and_then(Value::as_u64) == Some(pid as u64)
+        && snapshot.get("matches").and_then(Value::as_bool) == Some(true))
 }
+
+#[cfg(test)]
 
 fn command_matches_project(command_line: &str, root: &Path) -> bool {
     let command_line_lower = command_line.replace('/', "\\").to_lowercase();
@@ -1302,18 +1353,12 @@ fn command_matches_project(command_line: &str, root: &Path) -> bool {
         && (command_line_lower.contains("app.server") || command_line_lower.contains("comfyui"))
 }
 
-fn wait_for_ports_down(ports: &[u16]) {
-    for _ in 0..20 {
-        if ports.iter().all(|port| !port_ready(*port)) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    }
-}
 
-fn wait_for_web_ready(timeout: Duration) -> Result<(), String> {
+
+fn wait_for_web_ready(timeout: Duration, epoch: u64) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
+        if SERVICE_EPOCH.load(Ordering::SeqCst) != epoch { return Err("启动已被停止或退出请求取消".into()); }
         if tcp_ready() && get_json("/api/node-info", Duration::from_secs(1))
             .and_then(|v| v.get("api").and_then(serde_json::Value::as_str).map(str::to_owned))
             .as_deref() == Some("minimax-compute-node") { return Ok(()); }
@@ -1348,10 +1393,10 @@ fn reap_finished_child(service: &mut ManagedService) {
     }
 }
 
-fn monitor_service(state: ServiceState) {
+fn monitor_service(state: ServiceState, app: AppHandle) {
     let _ = std::thread::Builder::new().name("service-exit-monitor".into()).spawn(move || loop {
         std::thread::sleep(Duration::from_secs(1));
-        if let Ok(mut service) = state.lock() { reap_finished_child(&mut service); }
+        refresh_tray_service_action(&app, &state);
     });
 }
 
@@ -1379,14 +1424,9 @@ fn port_ready(port: u16) -> bool {
 
 #[cfg(windows)]
 fn pids_listening_on_port(port: u16) -> Result<Vec<u32>, String> {
-    let script = format!(
-        "Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq {port} | Select-Object -ExpandProperty OwningProcess -Unique"
-    );
-    let output = powershell_output(&script)?;
-    Ok(output
-        .lines()
-        .filter_map(|line| line.trim().parse::<u32>().ok())
-        .collect())
+    let result = service_helper_json(&["--listening", &port.to_string()], Duration::from_secs(3))?;
+    Ok(result.get("pids").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|pid| pid.as_u64().and_then(|pid| u32::try_from(pid).ok())).collect())
 }
 
 #[cfg(not(windows))]
@@ -1394,32 +1434,13 @@ fn pids_listening_on_port(_port: u16) -> Result<Vec<u32>, String> {
     Ok(Vec::new())
 }
 
-#[cfg(windows)]
-fn process_command_line(pid: u32) -> Result<String, String> {
-    let script = format!(
-        "$candidate = {pid}; for ($i = 0; $i -lt 8 -and $candidate -gt 0; $i++) {{ $proc = Get-CimInstance Win32_Process -Filter \"ProcessId = $candidate\" -ErrorAction Stop; if (-not $proc) {{ break }}; if ($i -gt 0 -and $proc.Name -notmatch '^python(w)?([0-9.]+)?\\.exe$') {{ break }}; $proc.ExecutablePath; $proc.CommandLine; $candidate = $proc.ParentProcessId }}"
-    );
-    powershell_output(&script)
-}
 
-#[cfg(not(windows))]
-fn process_command_line(_pid: u32) -> Result<String, String> {
-    Ok(String::new())
-}
 
 #[cfg(windows)]
 fn kill_process_tree(pid: u32) -> bool {
     let mut command = Command::new("taskkill");
-    command
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    set_no_window(&mut command);
-    command
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+    command.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    service_control::output(&mut command, Duration::from_secs(4)).is_ok_and(|output| output.status.success())
 }
 
 #[cfg(not(windows))]
@@ -1427,32 +1448,7 @@ fn kill_process_tree(_pid: u32) -> bool {
     false
 }
 
-#[cfg(windows)]
-fn powershell_output(script: &str) -> Result<String, String> {
-    let mut command = Command::new("powershell");
-    command
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped())
-        .stdout(Stdio::piped());
-    set_no_window(&mut command);
-    let output = command
-        .output()
-        .map_err(|err| format!("执行 PowerShell 失败：{err}"))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).to_string())
-    } else {
-        let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(if detail.is_empty() { format!("PowerShell 查询失败（退出状态 {}）", output.status) } else { detail })
-    }
-}
+
 
 #[cfg(windows)]
 fn set_no_window(command: &mut Command) {
@@ -1988,8 +1984,7 @@ fn node_work_url(base_url: &str, output: &str) -> Result<(url::Url, String), Str
     if filename.is_empty() || filename.chars().any(|ch| matches!(ch, '/' | '\\' | '?' | '#')) || filename == "." || filename == ".." {
         return Err("节点作品文件名无效".into());
     }
-    let mut url = base.join("outputs").map_err(|_| "节点作品地址无效".to_string())?;
-    url.path_segments_mut().map_err(|_| "节点作品地址无效".to_string())?.push(filename);
+    let url = base.join(output).map_err(|_| "节点作品地址无效".to_string())?;
     Ok((url, filename.to_string()))
 }
 
@@ -2008,8 +2003,7 @@ fn download_node_work_blocking(base_url: String, output: String, suggested_filen
             };
             path
         };
-        let agent = ureq::AgentBuilder::new().redirects(0).timeout_read(Duration::from_secs(120)).build();
-        let response = agent.get(url.as_str()).call().map_err(|e| format!("下载节点作品失败：{e}"))?;
+        let response = remote_archive::media_response(url)?;
         let temporary = destination.with_extension(format!("{}.{}.download", destination.extension().and_then(|e| e.to_str()).unwrap_or("file"), now_ms()));
         let result = (|| -> Result<(), String> {
             let mut file = fs::File::create(&temporary).map_err(|e| format!("创建临时作品失败：{e}"))?;
@@ -2560,9 +2554,11 @@ fn show_main_window(app: &AppHandle) {
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示一体化工作台", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open_workbench", "打开 Web 工作台", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop_service", "停止本地服务", true, None::<&str>)?;
+    let state = Arc::clone(app.state::<ServiceState>().inner());
+    let stop = MenuItem::with_id(app, "stop_service", current_tray_service_action(&state).1, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &open, &stop, &quit])?;
+    app.manage(TrayActions { stop: stop.clone(), quit: quit.clone() });
 
     let mut builder = TrayIconBuilder::new()
         .tooltip("MiniMax H3 一体化工作台")
@@ -2573,7 +2569,13 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
             "open_workbench" => {
                 let _ = open_target(&web_url());
             }
-            "stop_service" => stop_from_shell(app.clone(), false, "tray.stop"),
+            "stop_service" => {
+                let state = Arc::clone(app.state::<ServiceState>().inner());
+                if !TRAY_STARTING.load(Ordering::SeqCst) && !STOP_REQUESTS.busy() {
+                    if current_tray_service_action(&state).0 { stop_from_shell(app.clone(), false, "tray.stop"); }
+                    else { start_from_shell(app.clone()); }
+                }
+            },
             "quit" => stop_from_shell(app.clone(), true, "tray.quit"),
             _ => {}
         })
@@ -2596,20 +2598,84 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
 }
 
 // 托盘和窗口事件在主线程触发，停止进程树必须在后台等待。
-fn stop_from_shell(app: AppHandle, exit_after: bool, source: &'static str) {
+fn current_tray_service_action(state: &ServiceState) -> (bool, &'static str) {
+    let managed = state.try_lock().ok().is_some_and(|mut service| {
+        reap_finished_child(&mut service);
+        service.child.is_some()
+    });
+    service_control::local_service_action(port_ready(web_port()), port_ready(comfy_port()), managed)
+}
+
+fn refresh_tray_service_action(app: &AppHandle, state: &ServiceState) {
+    if STOP_REQUESTS.busy() || TRAY_STARTING.load(Ordering::SeqCst) { return; }
+    let action = current_tray_service_action(state);
+    if let Some(actions) = app.try_state::<TrayActions>() {
+        let _ = actions.stop.set_text(action.1);
+        let _ = actions.stop.set_enabled(true);
+    }
+}
+
+fn start_from_shell(app: AppHandle) {
+    if TRAY_STARTING.swap(true, Ordering::SeqCst) { return; }
+    if let Some(actions) = app.try_state::<TrayActions>() {
+        let _ = actions.stop.set_text("正在启动本地服务…");
+        let _ = actions.stop.set_enabled(false);
+    }
     let state = Arc::clone(app.state::<ServiceState>().inner());
+    if let Ok(root) = project_root() {
+        service_diagnostics::record(&root,"shell_action_requested",serde_json::json!({"source":"tray.start","exit":false}));
+    }
+    let _ = app.emit("service-operation-state",serde_json::json!({"running":true,"message":"正在启动本地服务…"}));
     tauri::async_runtime::spawn_blocking(move || {
-        let result = state.lock().map_err(|_| "服务状态锁定失败".to_string())
-            .and_then(|mut service| stop_all_services(&mut service, source));
-        match result {
-            Ok(_) if exit_after => app.exit(0),
-            Ok(_) => {},
-            Err(error) => {
-                use tauri::Emitter;
-                let _ = app.emit("service-operation-error", &error);
-                show_main_window(&app);
-            }
+        let result = start_service_blocking(&state);
+        TRAY_STARTING.store(false, Ordering::SeqCst);
+        refresh_tray_service_action(&app, &state);
+        let message = result.as_ref().map(|value| value.message.clone()).unwrap_or_else(|error| error.clone());
+        let stopping = STOP_REQUESTS.busy();
+        let _ = app.emit("service-operation-state",serde_json::json!({"running":stopping,"ok":result.is_ok(),
+            "message":if stopping { "正在停止本地服务…" } else { message.as_str() }}));
+        if result.is_err() && !stopping {
+            let _ = app.emit("service-operation-error", &message);
+            show_main_window(&app);
         }
+        if let Ok(root) = project_root() {
+            service_diagnostics::record(&root,"shell_action_completed",serde_json::json!({"source":"tray.start","ok":result.is_ok(),"message":message}));
+        }
+    });
+}
+
+fn stop_from_shell(app: AppHandle, exit_after: bool, source: &'static str) {
+    let first = STOP_REQUESTS.request(exit_after);
+    if let Some(actions) = app.try_state::<TrayActions>() {
+        if first {
+            let _ = actions.stop.set_text("正在停止本地服务…");
+            let _ = actions.stop.set_enabled(false);
+        }
+        if exit_after { let _ = actions.quit.set_text("正在退出…"); }
+    }
+    if let Ok(root) = project_root() {
+        service_diagnostics::record(&root,"shell_action_requested",serde_json::json!({"source":source,"exit":exit_after,"merged":!first}));
+    }
+    if !first { return; }
+    let state = Arc::clone(app.state::<ServiceState>().inner());
+    let _ = app.emit("service-operation-state", serde_json::json!({"running":true,"message":"正在停止本地服务…"}));
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = stop_all_services(&state, source);
+        let exit = STOP_REQUESTS.finish();
+        if !exit {
+            refresh_tray_service_action(&app, &state);
+        }
+        let message = result.as_ref().map(|_| "本地服务已停止".to_string()).unwrap_or_else(|error| error.clone());
+        let _ = app.emit("service-operation-state",serde_json::json!({"running":false,"ok":result.is_ok(),"message":message}));
+        if let Err(error) = &result {
+            let _ = app.emit("service-operation-error", error);
+            if !exit { show_main_window(&app); }
+        }
+        if let Ok(root) = project_root() {
+            service_diagnostics::record(&root,"shell_action_completed",serde_json::json!({"source":source,"exit":exit,"ok":result.is_ok(),"message":message}));
+        }
+        // 明确退出请求必须结束桌面进程；清理失败有独立日志，不能无限困在托盘。
+        if exit { app.exit(if result.is_ok() { 0 } else { 1 }); }
     });
 }
 
@@ -2705,7 +2771,7 @@ fn main() {
             if let Ok(root) = project_root() {
                 service_diagnostics::record(&root, "desktop_started", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}));
             }
-            monitor_service(Arc::clone(app.state::<ServiceState>().inner()));
+            monitor_service(Arc::clone(app.state::<ServiceState>().inner()), app.handle().clone());
             setup_tray(app)?;
             // 升级首次启动自动恢复；后续同版本启动维持原行为。
             let upgrade_pending = project_root().ok().is_some_and(|root| service_upgrade::pending(&root, env!("CARGO_PKG_VERSION")));
@@ -2770,6 +2836,7 @@ fn main() {
             download_work,
             export_clone_comparison,
             download_node_work,
+            compute_nodes::set_compute_nodes,
             inspect_install_directory,
             pick_install_directory,
             detect_install_directories,
@@ -2887,6 +2954,50 @@ fn refresh_webview_cache<R: tauri::Runtime>(app: &tauri::App<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_control_status_does_not_wait_for_busy_lifecycle_lock() {
+        let state = Arc::new(Mutex::new(ManagedService::new()));
+        let _guard = state.lock().unwrap();
+        let started = Instant::now();
+        let status = service_status_snapshot(&state).unwrap();
+        assert_eq!(status.message, "正在执行服务操作");
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn service_control_stop_cancels_pending_startup_wait() {
+        let epoch = SERVICE_EPOCH.load(Ordering::SeqCst);
+        SERVICE_EPOCH.fetch_add(1, Ordering::SeqCst);
+        let error = wait_for_web_ready(Duration::from_secs(1), epoch).unwrap_err();
+        assert!(error.contains("取消"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn service_control_stops_real_owned_service_even_when_status_lock_is_held() {
+        use std::io::BufRead;
+        let root = std::env::temp_dir().join(format!("minimax-tray-test-{}-{}",std::process::id(),now_ms()));
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::write(root.join("app/__init__.py"), "").unwrap();
+        fs::write(root.join("app/server.py"), "import socket,time,os\ns=socket.socket();s.bind(('127.0.0.1',0));s.listen();print(os.getpid(),flush=True);time.sleep(60)\n").unwrap();
+        let project = project_root().unwrap();
+        let mut command = Command::new(service_upgrade::python(&project).unwrap());
+        command.args(["-u","-m","app.server"]).current_dir(&root).stdout(Stdio::piped()).stderr(Stdio::null());
+        set_no_window(&mut command);
+        let mut child = command.spawn().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let pid: u32 = line.trim().parse().unwrap();
+        let state = Arc::new(Mutex::new(ManagedService::new()));
+        let _guard = state.lock().unwrap();
+        let started = Instant::now();
+        let stopped = stop_services_for_root(&state,"test.tray.stop",&root).unwrap();
+        assert!(stopped.contains(&pid));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        child.wait().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn local_works_accepts_upscaled_and_rating_filters_before_pagination() {
@@ -3134,9 +3245,12 @@ mod tests {
     #[test]
     fn virtualenv_listener_can_be_identified_and_stopped() {
         use std::io::BufRead;
-        let root = project_root().unwrap();
-        let mut command = Command::new(root.join(".venv/Scripts/python.exe"));
-        command.args(["-u", "-c", "import socket,time; s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(); print(s.getsockname()[1],flush=True); time.sleep(30)", "app.server"])
+        let root = std::env::temp_dir().join(format!("minimax-owned-port-{}-{}",std::process::id(),now_ms()));
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::write(root.join("app/__init__.py"), "").unwrap();
+        fs::write(root.join("app/server.py"), "import socket,time\ns=socket.socket();s.bind(('127.0.0.1',0));s.listen();print(s.getsockname()[1],flush=True);time.sleep(30)\n").unwrap();
+        let mut command = Command::new(service_upgrade::python(&project_root().unwrap()).unwrap());
+        command.args(["-u", "-m", "app.server"]).current_dir(&root)
             .stdout(Stdio::piped()).stderr(Stdio::null());
         set_no_window(&mut command);
         let mut child = command.spawn().unwrap();
@@ -3145,12 +3259,15 @@ mod tests {
         let port: u16 = line.trim().parse().unwrap();
         let pids = pids_listening_on_port(port).unwrap();
         assert!(!pids.is_empty());
-        for pid in pids {
-            assert!(process_belongs_to_project(pid, &root).unwrap());
-            assert!(kill_process_tree(pid));
+        for pid in &pids {
+            assert!(process_belongs_to_project(*pid, &root).unwrap());
         }
+        let state = Arc::new(Mutex::new(ManagedService::new()));
+        let stopped = stop_services_for_root(&state, "test.owned.port.stop", &root).unwrap();
+        assert!(pids.iter().all(|pid| stopped.contains(pid)));
         child.wait().unwrap();
         assert!(!port_ready(port));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

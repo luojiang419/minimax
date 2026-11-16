@@ -16,7 +16,8 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
                 bridge = BRIDGE + """<script>
                 const originalInvoke=window.__TAURI__.core.invoke;
                 window.__TAURI__.core.invoke=async(command,args={}) => {
-                  if(command==='service_status') return {running:true,web_url:ADDRESS,message:'临时端口服务'};
+                  if(['service_status','service_endpoint'].includes(command)) return {running:true,web_url:ADDRESS,message:'临时端口服务'};
+                  if(command==='get_assistant_settings') return {enabled:false};
                   return originalInvoke(command,args);
                 };</script>""".replace("ADDRESS", json.dumps(address))
                 data = (ROOT / "desktop-workbench/src/index.html").read_text(encoding="utf-8").replace("<head>", "<head>" + bridge, 1).encode()
@@ -35,6 +36,7 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
             browser = playwright.chromium.launch(channel="msedge", headless=True)
             page = browser.new_page(viewport={"width": 1280, "height": 820})
             page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on('dialog', lambda dialog: (errors.append(dialog.message), dialog.dismiss()))
 
             def api(route):
                 requests.append(route.request.url)
@@ -42,6 +44,8 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
                 path = urlparse(route.request.url).path
                 if path == "/api/config":
                     data = {"resolutions": ["0.2MP 16:9 - 608x352"], "defaults": {"resolution": "0.2MP 16:9 - 608x352", "duration": 2, "steps": 8}, "acceleration_mode": "standard"}
+                elif path == "/api/node-info":
+                    data = {"api": "minimax-compute-node", "version": 1}
                 elif path == "/api/status":
                     data = {"ready": True, "h3_nodes": {"ok": True}, "queue": {}, "works_count": 0}
                 elif path == "/api/preflight":
@@ -56,8 +60,10 @@ def test_desktop_uses_discovered_port_for_all_local_requests():
             page.route("**/api/**", api)
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             page.wait_for_function("document.querySelector('.settings-service-address').textContent.includes('47231')")
+            page.wait_for_function("document.querySelector('.resolution-select').options.length === 1")
             page.locator('.dock [data-target="workbench"]').click()
-            page.locator('.reference-editor').fill("一只猫走向窗边")
+            page.locator('[data-work-mode="keyframes"]').click()
+            page.locator('#creation-prompt-editor').fill("一只猫走向窗边")
             with page.expect_response('**/api/generate-upload'):
                 page.locator('.generate').click()
             assert submissions and "一只猫走向窗边".encode() in submissions[0]

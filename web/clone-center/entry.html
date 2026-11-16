@@ -4,5 +4,5 @@
 import {CLONE_MODE_KEY,openCloneMode} from './clone-mode.js';
 let mode=new URLSearchParams(location.search).get('cloneMode');
 if(!['classic','smart'].includes(mode))try{mode=localStorage.getItem(CLONE_MODE_KEY);}catch{}
-openCloneMode(mode==='smart'?'smart':'classic',{remember:false,replace:true});
+openCloneMode(!window.MinimaxCloudPortal&&mode==='smart'?'smart':'classic',{remember:false,replace:true});
 </script><noscript><a href="legacy.html">打开经典克隆中心</a></noscript></body></html>

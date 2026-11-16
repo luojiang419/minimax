@@ -191,6 +191,8 @@ def execute(command: str, args: dict, root: Path, *, service_control=None):
         value = args.get(argument)
         valid = type(value) is bool if choices is bool else (
             not isinstance(value, bool) and value in choices)
+        if command == 'set_default_steps':
+            valid = type(value) is int and value >= 4
         if not valid:
             raise ValueError('设置值无效')
         with LOCK:

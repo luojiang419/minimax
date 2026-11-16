@@ -12,8 +12,8 @@ import subprocess
 from PIL import Image, ImageOps
 
 from . import prompt_optimizer
+from .clone_edit_contract import replacement_contract
 from .clone_depth_runtime import find_tool
-from .clone_edit_contract import replacement_contract, replacement_prompt_issues
 from .config import ROOT_DIR
 
 
@@ -239,15 +239,9 @@ def compile_material_prompt(manager, request: dict) -> dict:
         return compile_material_template(request, manifest)
     try:
         result = prompt_optimizer.optimize_preferred_prompt(prepared)
-        if result.get("plan", {}).get("prompt_fallback"):
-            raise ValueError("AI 助手提示词未通过质检")
         if result.get("optimizer", {}).get("source") != "assistant":
             reason = result.get("optimizer", {}).get("warning") or "AI 助手未返回优化结果"
             raise ValueError(reason.replace("，已使用原始提示词", ""))
-        validate_material_references(result["prompt"], manifest)
-        issues = replacement_prompt_issues(result["prompt"], replacement_contract(request))
-        if issues:
-            raise ValueError("；".join(issues))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         raise ValueError(f"克隆提示词优化失败，请检查 AI 助手或重试；未使用默认模板：{exc}") from exc
     return {**result, "manifest": manifest}

@@ -124,6 +124,15 @@ class H3ReleaseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '不是完整快照'):
             release.validate_manifest(self.manifest)
 
+    def test_clean_043_core_cannot_depend_on_existing_installation_files(self):
+        for name in release.CORE_043_REQUIRED:
+            with self.subTest(name=name):
+                manifest = copy.deepcopy(self.manifest)
+                manifest['comfy_version'] = '0.43.0'
+                manifest['backend']['files'].pop(name, None)
+                with self.assertRaisesRegex(ValueError, '不是完整快照'):
+                    release.validate_manifest(manifest)
+
     def test_turing_patch_cannot_disappear_from_either_snapshot(self):
         for name in ('h3-dependencies.json', 'qwen21-dependencies.json'):
             target = self.root / 'scripts' / name

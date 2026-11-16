@@ -1,0 +1,34 @@
+{
+  "skill-h3": {
+    "name": "Moody MiniMax H3 Prompt Writing Skill",
+    "filename": "moodyMinimaxH3Prompt_v10.txt",
+    "sha256": "78b2095d6bee9d2ff22b49c4dd67e978c8b79921f6559dbb6e2b9a9c8020c2b1",
+    "version": "V3416529",
+    "source_url": "https://civitai.red/api/download/models/3416529?fileId=3309604",
+    "families": [
+      "H3"
+    ]
+  },
+  "skill-krea": {
+    "name": "Moody Krea2 Prompt Writing Skill",
+    "filename": "moodyKrea2PromptWriting_v10.txt",
+    "sha256": "7dfb1ab8d45c8ac7b2ff7160fdf8d81534c08e5974260737758e1b49bdaad782",
+    "version": "V3374087",
+    "source_url": "https://civitai.red/api/download/models/3374087?fileId=3264155",
+    "families": [
+      "Krea2"
+    ]
+  },
+  "skill-moss": {
+    "name": "Moody Moss Prompt Writing Skill",
+    "filename": "moodyMossPromptWriting_v40.txt",
+    "sha256": "0b726a9ac43b2dede70e45d51bcf5934fb1e341eb3485b209ba5e4687ab2d874",
+    "version": "V3415969",
+    "source_url": "https://civitai.red/api/download/models/3415969?fileId=3328825",
+    "families": [
+      "MOSS"
+    ],
+    "bytes": 19147,
+    "base_model": "MOSS Image"
+  }
+}

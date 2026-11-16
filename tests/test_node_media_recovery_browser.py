@@ -2,6 +2,7 @@
 
 import json
 import mimetypes
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -126,6 +127,10 @@ def test_readdressed_node_keeps_bounded_players_and_source_selection(local_ok, f
         current.click()
         expect(media).to_have_attribute('src', NODE + done['output'])
         page.wait_for_function("document.querySelector('.preview-media').readyState>=2")
+        # 错误页的高优先级样式不能把旧提示叠到新视频上。
+        expect(page.locator('.preview')).not_to_have_class(re.compile(r'.*is-failed.*'))
+        expect(page.locator('.preview-copy')).to_be_hidden()
+        expect(page.locator('.preview-copy-error')).to_be_hidden()
         page.locator('.refresh-tasks').click()
         expect(media).to_have_attribute('src', NODE + done['output'])
         expect(page.locator('.task-card.selected')).to_have_count(1)

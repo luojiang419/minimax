@@ -1,0 +1,2 @@
+输出六段且依次为 subject_definitions, summary, retention_analysis, detailed_description, overall_soundscape, non_diegetic_music。
+每段使用字段名加冒号；[Shot 1] 不带时间戳，真实切镜才用 [Shot N] At MM:SS.mmm。用户明确要求优先，保留用户语言的对白和文字；只引用真实素材。保留作者的连续性、空间、人物、镜头和声音细节规则。

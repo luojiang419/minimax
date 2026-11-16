@@ -52,7 +52,13 @@ def _upscale_locked(source: Path, target: Path, root: Path, settings: dict) -> P
     temporary = source.with_name(f"{source.stem}{suffix}.partial.mp4")
     temporary.unlink(missing_ok=True)
     try:
-        if settings["engine"] == "topaz":
+        if settings['engine'] == 'seedvr2':
+            from .seedvr_video import run
+            run(source, temporary, settings, root=root, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
+        elif settings['engine'] == 'moody_fps':
+            from .moody_video import run
+            run(source, temporary, settings, root=root, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
+        elif settings["engine"] == "topaz":
             from .topaz_upscale import run_topaz_upscale
             run_topaz_upscale(source, temporary, settings, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         elif settings["engine"] == "vosr2":

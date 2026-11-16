@@ -60,6 +60,8 @@ class ImageJobCanceled(Exception):
 def model_family(model):
     if str(model).lower() in {'minimax-image', 'minimax-h3-image', 'minimaximg'}:
         return 'minimax-image'
+    if str(model).lower() == 'moss':
+        return 'moss'
     if str(model).lower() == 'qwen21':
         return 'qwen21'
     if str(model).lower() == 'zimage':
@@ -74,6 +76,9 @@ def image_graph(family, *args, settings=None, **kwargs):
     if family == 'minimax-image':
         from .minimax_image_workflow import comfy_prompt as build
         return apply_models(build(*args, **kwargs), family, ROOT_DIR, settings=settings)
+    if family == 'moss':
+        from .moss_workflow import build
+        return build(ROOT_DIR, settings, *args)
     if settings and settings.get('recipe'):
         from .workflow_recipes import build
         return build(ROOT_DIR, settings, *args)
@@ -113,9 +118,12 @@ class ImageRequest(BaseModel):
     denoise: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     advanced: dict = Field(default_factory=dict)
 
+
 class ImageStudio:
     def __init__(self, comfy, directory: Path | None = None):
         self.comfy = comfy
+        from .minimax_image_runtime import Preparation
+        self.minimax_preparation = Preparation(ROOT_DIR)
         self.directory = directory or Path(
             os.environ.get("MINIMAX_IMAGE_STUDIO_DIR", OUTPUT_DIR / "image-studio")
         )
@@ -340,6 +348,10 @@ class ImageStudio:
         return path
 
     def status(self, model=MODEL, *, settings=None):
+        if settings and settings.get('moss') and not getattr(self, '_recipe_session', False):
+            from .moss_runtime import MossClient
+            session = copy.copy(self); session.comfy = MossClient(ROOT_DIR); session._recipe_session = True
+            return session.status(model, settings=settings)
         if settings and settings.get('recipe') and not getattr(self, '_recipe_session', False):
             from .workflow_runtime import RecipeClient
             session = copy.copy(self); session.comfy = RecipeClient(ROOT_DIR); session._recipe_session = True
@@ -348,7 +360,7 @@ class ImageStudio:
         try:
             graph = image_graph(family, 'probe', 512, 512, 1, 1, [], settings=settings)
         except (ValueError, OSError) as error:
-            return {'ready': False, 'model': family if family in {'krea2', 'minimax-image'} else MODEL,
+            return {'ready': False, 'model': family if family in {'krea2', 'moss', 'minimax-image'} else MODEL,
                     'backend_url': self.comfy.base_url, 'message': str(error)}
         required = {node['class_type'] for node in graph.values()}
         try:
@@ -376,9 +388,9 @@ class ImageStudio:
             "ready": not missing,
             "prompt_optimizer_available": image_optimizer_available(),
             "backend_url": self.comfy.base_url,
-            "model": family if family in {'krea2', 'minimax-image'} else MODEL,
+            "model": family if family in {'krea2', 'moss', 'minimax-image'} else MODEL,
             "missing": missing,
-            "message": "图片与视频共用 ComfyUI"
+            "message": ("当前 MOSS 工作流已就绪" if family == 'moss' else "图片与视频共用 ComfyUI")
             if not missing
             else "环境依赖由魔塔补齐；外部权重请在外部模型管理中检查。当前缺少：" + "、".join(missing),
         }
@@ -403,11 +415,23 @@ class ImageStudio:
             family = workflow['family'] if workflow else model_family(request.model)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
+        try:
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS','minimax-image':'MiniMaxImage'}[family])
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         external_settings = workflow['settings'] if workflow else load_external_settings(ROOT_DIR).get(family, {})
         prompt = request.prompt.strip()
         if not prompt:
             raise HTTPException(422, "请输入图片创作需求")
+        from .workflow_wildcards import expand
+        raw_prompt = prompt
+        try:
+            prompt, wildcard_plan = expand(prompt, request.seed, ROOT_DIR)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         width, height = parse_size(request.size)
+        if family == 'moss':
+            external_settings['moss_output_size'] = {'width': width, 'height': height}
         optimize = request.extra_body.get('optimize_prompt',request.optimize_prompt)
         if not isinstance(optimize,bool):raise HTTPException(422,'optimize_prompt必须为布尔值')
         if family in {'zimage', 'minimax-image'}:
@@ -446,6 +470,8 @@ class ImageStudio:
                 raise HTTPException(422, 'Krea2 支持最多 3 张风格参考图')
             if request.mask:
                 raise HTTPException(422, 'Krea2 当前支持文生图和风格参考，蒙版编辑请使用 Qwen2.1')
+        if family == 'moss' and (references or request.mask):
+            raise HTTPException(422, '此 MOSS 工作流只接收文本需求，请移除参考图或蒙版')
         if family == 'krea2' or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
             try:
                 image_graph(family, 'probe', 512, 512, steps, 1, ['probe.png'] * len(references), settings=external_settings)
@@ -475,12 +501,13 @@ class ImageStudio:
             "phase": "queued",
             "message": "等待共用 GPU 队列",
             "prompt": prompt,
-            "model": family if family in {'krea2', 'zimage', 'minimax-image'} else 'qwen-image-2.1',
+            "model": family if family in {'krea2', 'zimage', 'moss', 'minimax-image'} else 'qwen-image-2.1',
             "requested_model": request.model,
             "workflow": {k: workflow[k] for k in ('id', 'name', 'family', 'steps', 'cfg')} if workflow else None,
             "workflow_settings": copy.deepcopy(external_settings) if workflow else None,
             "loras": [{'name': Path(item['path']).name, 'strength': item['strength']} for item in external_settings.get('loras', [])],
-            "raw_prompt": prompt,
+            "raw_prompt": raw_prompt,
+            "wildcard_plan": wildcard_plan,
             "optimize_prompt": optimize,
             "prompt_optimizer": {'source':'assistant','status':'pending'} if optimize else {'source':'original','status':'not_requested'},
             "size": f"{width}x{height}",
@@ -507,6 +534,11 @@ class ImageStudio:
     def run(self, job, references, external_settings=None):
         try:
             self.check_canceled(job)
+            if external_settings and external_settings.get('moss') and not getattr(self, '_recipe_session', False):
+                from .moss_runtime import MossClient
+                session = copy.copy(self); session.comfy = MossClient(ROOT_DIR)
+                session._recipe_session = True; session._primary_comfy = self.comfy
+                return session.run(job, references, external_settings)
             if external_settings and external_settings.get('recipe') and not getattr(self, '_recipe_session', False):
                 from .workflow_runtime import RecipeClient
                 session = copy.copy(self)
@@ -520,13 +552,18 @@ class ImageStudio:
             self.save("jobs", job)
             job["prompt"] = job["prompt"].strip()
             if job.get('optimize_prompt'):
-                job.update(message='AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
+                profile_name = external_settings.get('prompt_profile', {}).get('name')
+                job.update(message=f'AI助手正在按 {profile_name} 优化需求' if profile_name else 'AI助手正在优化图片需求' if family == 'krea2' else 'AI助手正在按Qwen-Image 2.1官方规范优化需求')
                 self.save('jobs',job)
                 width,height=parse_size(job['size'])
+                if family == 'moss' and external_settings.get('recipe') == 'moss-hd':
+                    width, height = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)
                 mask=(self.directory/'references'/job['id']/'mask.png').read_bytes() if job.get('mask') else None
-                optimized=optimize_image_prompt(job.get('raw_prompt',job['prompt']),references,width=width,height=height,
+                optimized=optimize_image_prompt(job['prompt'] if job.get('wildcard_plan') else job.get('raw_prompt',job['prompt']),references,width=width,height=height,
                                                 transparent=job.get('transparent',False),mask=mask,
-                                                **({'model_family': 'krea2'} if family == 'krea2' else {}))
+                                                **({'workflow_id': external_settings['workflow_id']} if external_settings.get('prompt_profile') else {}),
+                                                **({'workflow_profile': external_settings['prompt_profile']} if external_settings.get('prompt_profile') else {}),
+                                                **({'model_family': family} if family in {'krea2', 'moss'} else {}))
                 job.update(optimized_prompt=optimized['prompt'] if optimized['optimizer']['source']=='assistant' else None,
                            prompt_optimizer=optimized['optimizer'],
                            prompt_reference_map=optimized['reference_map'])
@@ -539,6 +576,8 @@ class ImageStudio:
             if family == 'minimax-image':
                 from .minimax_image_runtime import prepare_models
                 prepare_models(ROOT_DIR, emit)
+            if family == 'moss':
+                self.comfy.prepare_runtime(emit)
             if prepare and family == 'qwen21' and not (external_settings.get('path') or external_settings.get('components')):
                 prepare(emit)
             if job.get("transparent"):
@@ -562,10 +601,7 @@ class ImageStudio:
                 if external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
                     self.comfy.prepare_external_backend()
                 if family == 'minimax-image':
-                    from .config import COMFY_DIR
-                    from .minimax_image_runtime import install
-                    if install(ROOT_DIR, COMFY_DIR):
-                        self.comfy._stop_exclusive_local_backend(source='minimax_image_compat')
+                    self.comfy.prepare_minimax_image_backend()
                 self.comfy.ensure_running()
                 state = self.status(job.get('model', MODEL), settings=external_settings)
                 if not state["ready"]:
@@ -584,6 +620,13 @@ class ImageStudio:
                 if family == 'minimax-image':
                     from .minimax_image_workflow import generation_size as minimax_size
                     sample_w, sample_h = minimax_size(width, height)
+                if family == 'moss':
+                    if external_settings.get('recipe') == 'moss-hd':
+                        sample_w, sample_h = generation_size(width, height, max_pixels=1024*1024, max_edge=1536)
+                    elif width * height > 4 * 1024 * 1024:
+                        raise ValueError('MOSS 当前支持最多 4M 像素，请降低画布尺寸')
+                    else:
+                        sample_w, sample_h = width, height
                 prepared, packed = pack_references(references, 15 if mask else 16)
                 aligned = False
                 if not mask and family == 'qwen21':
@@ -923,11 +966,23 @@ def install_routes(app, jobs):
         from .workflow_center import Center
         return Center(ROOT_DIR).choices()
 
+    @router.post('/api/image-studio/minimax-image/prepare')
+    def prepare_minimax(principal: QwenPrincipal = Depends(browser_session.principal)):
+        from .workflow_center import Center
+        Center(ROOT_DIR).check_family('MiniMaxImage')
+        return studio.minimax_preparation.start()
+
+    @router.get('/api/image-studio/minimax-image/prepare')
+    def minimax_preparation(principal: QwenPrincipal = Depends(browser_session.principal)):
+        return studio.minimax_preparation.status()
+
     @router.get("/api/image-studio/status")
     def status(model: str = MODEL, workflow_id: str = '', principal: QwenPrincipal = Depends(browser_session.principal)):
         from .workflow_center import Center
         try:
             workflow = None if model_family(model) == 'minimax-image' and not workflow_id else Center(ROOT_DIR).resolve(workflow_id, '图片')
+            family=workflow['family'] if workflow else model_family(model)
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1','krea2':'Krea2','zimage':'ZImage','minimax-image':'MiniMaxImage'}[family])
         except ValueError as error:
             return {'ready': False, 'message': str(error), 'browser_authenticated': principal.role == 'api'}
         return {**studio.status(workflow['family'] if workflow else model, settings=workflow['settings'] if workflow else None),

@@ -15,7 +15,7 @@
     <section class="workspace">
       <form class="panel composer" id="form">
         <div class="composer-head"><h2>创作设置</h2><div class="composer-head-actions"><select id="imageWorkflow" class="model-badge" aria-label="图片生成工作流"><option value="">使用默认工作流</option></select><input id="imageModel" type="hidden" value="qwen-image-2.1"><button id="clearInput" type="button">清空输入</button></div></div>
-        <div class="composer-scroll">
+        <div class="composer-scroll"><p id="modelPreparation" role="status" aria-live="polite" hidden style="white-space:normal;margin:8px 0;color:var(--muted)"></p>
         <div class="example-row"><span>灵感</span><button type="button" class="example" data-prompt="一只橘猫坐在雨后的咖啡馆窗边，望向窗外的霓虹灯，暖色室内光与蓝色夜景交织，电影感摄影，画面细腻自然，无文字。">电影感橘猫</button><button type="button" class="example" data-prompt="一间漂浮在云海上的玻璃花房，清晨阳光穿过植物，白色与浅绿色，建筑摄影，广角全景，安静通透，无文字。">云上花房</button></div>
         <section id="referenceArea" aria-label="参考图片上传区"><div class="label-row"><label for="references">参考图片 <small id="referenceCount">0 / 20</small></label><button id="clearRefs" type="button" disabled>清空</button></div><input id="references" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><div class="references" id="referenceList" aria-label="参考图片列表"></div><p class="reference-hint" id="referenceHint">可选 · 点击格子添加，或拖入图片</p><div class="drop-hint" aria-hidden="true">松开添加参考图片</div></section>
         <div class="size-settings">

@@ -16,6 +16,22 @@ ROOT = Path(__file__).resolve().parents[1]
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def select_runtime_profile(total_bytes: int, free_bytes: int, mode: str = "auto") -> dict:
+    """按实际空闲显存决定驻留及批量；分块尺寸和计算精度不随之改变。"""
+    if mode not in {"auto", "low_memory", "resident"}:
+        raise ValueError("VOSR显存模式无效")
+    gib = 1024**3
+    resident = total_bytes >= 24 * gib and free_bytes >= 12 * gib and mode != "low_memory"
+    if mode == "resident" and not resident:
+        raise RuntimeError("VOSR GPU常驻模式至少需要24GB显卡和12GB空闲显存")
+    # 实机同片对照中，大批量未改善稳态速度，且放大了局部像素差异。
+    # 自动模式保留原单块计算顺序，只启用模型常驻和 GPU 颜色/量化管线。
+    return {"mode": "resident" if resident else "low_memory",
+            "keep_models_loaded": resident, "tile_batch_size": 1,
+            "vae_tile_batch_size": 1,
+            "gpu_pipeline": resident, "total_vram_bytes": total_bytes, "free_vram_bytes": free_bytes}
+
+
 def probe_video(ffprobe, source):
     result = subprocess.run(
         [
@@ -81,9 +97,15 @@ def run(task, emit):
     if min(w, h) < 16:
         raise ValueError("VOSR 2.0 视频宽高至少为 16 像素")
     dtype = "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+    free, total = torch.cuda.mem_get_info() if torch.cuda.is_available() else (0, 0)
+    profile = select_runtime_profile(total, free, os.environ.get("MINIMAX_VOSR_MEMORY_MODE", "auto"))
+    emit(0, f"VOSR 2.0 · {profile['mode']} · 分块批量{profile['tile_batch_size']} · VAE批量{profile['vae_tile_batch_size']}")
     emit(0, "VOSR 2.0 · 正在加载 DiT、VAE 与视觉编码器")
     torch.cuda.reset_peak_memory_stats()
-    model = load_vosr2(Path(task["bundle"]), dtype)
+    model = load_vosr2(Path(task["bundle"]), dtype,
+                       keep_models_loaded=profile["keep_models_loaded"],
+                       vae_tile_batch_size=profile["vae_tile_batch_size"])
+    memory_fallbacks = []
     target.parent.mkdir(parents=True, exist_ok=True)
     decoder = encoder = None
     from app.worker_lifetime import WorkerLifetime
@@ -165,17 +187,30 @@ def run(task, emit):
                         / 255
                     )
                     # 每帧使用相同 seed，避免人为引入逐帧随机噪声变化；这不等价于时序建模。
-                    result = run_vosr2(
-                        model,
-                        image,
-                        upscale=2,
-                        seed=42,
-                        color_alignment="wavelet",
-                        tile_size=512,
-                        tile_overlap=64,
-                        vae_tile_size=512,
-                        vae_tile_overlap=64,
-                    )
+                    while True:
+                        try:
+                            result = run_vosr2(
+                                model, image, upscale=2, seed=42,
+                                color_alignment="wavelet", tile_size=512, tile_overlap=64,
+                                vae_tile_size=512, vae_tile_overlap=64,
+                                tile_batch_size=profile["tile_batch_size"],
+                                gpu_pipeline=profile["gpu_pipeline"],
+                            )
+                            break
+                        except torch.cuda.OutOfMemoryError:
+                            if max(profile["tile_batch_size"], profile["vae_tile_batch_size"]) > 1:
+                                profile["tile_batch_size"] = max(1, profile["tile_batch_size"] // 2)
+                                profile["vae_tile_batch_size"] = max(1, profile["vae_tile_batch_size"] // 2)
+                                model.vae_tile_batch_size = profile["vae_tile_batch_size"]
+                            elif profile["keep_models_loaded"]:
+                                model.use_low_memory()
+                                profile.update(mode="low_memory_fallback", keep_models_loaded=False, gpu_pipeline=False)
+                            else:
+                                raise
+                            memory_fallbacks.append({"frame": count + 1, **profile})
+                            torch.cuda.empty_cache()
+                            emit(round(count * 98 / max(1, info["frames"])),
+                                 f"显存不足，缩小推理批量至{profile['tile_batch_size']}，保留原尺寸和全部帧")
                     pixels = (
                         result[0]
                         .float()
@@ -188,7 +223,7 @@ def run(task, emit):
                     )
                     if (
                         pixels.shape != (h * 2, w * 2, 3)
-                        or not np.isfinite(result.cpu().numpy()).all()
+                        or not torch.isfinite(result).all().item()
                     ):
                         raise RuntimeError("VOSR 2.0 推理尺寸或像素无效")
                     encoder.stdin.write(pixels.tobytes())
@@ -227,6 +262,8 @@ def run(task, emit):
                 "width": w * 2,
                 "height": h * 2,
                 "device": "cuda",
+                "runtime_profile": profile,
+                "memory_fallbacks": memory_fallbacks,
                 "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
                 "peak_reserved_bytes": torch.cuda.max_memory_reserved(),
             }
@@ -270,10 +307,8 @@ def main():
         return
     if not args.task:
         parser.error("需要任务文件或 --probe")
-    emit = lambda percent, message: print(
-        json.dumps({"percent": percent, "message": message}, ensure_ascii=False),
-        flush=True,
-    )
+    def emit(percent, message):
+        print(json.dumps({"percent": percent, "message": message}, ensure_ascii=False), flush=True)
     result = run(json.loads(Path(args.task).read_text(encoding="utf-8")), emit)
     print(json.dumps({"result": result}, ensure_ascii=False), flush=True)
 

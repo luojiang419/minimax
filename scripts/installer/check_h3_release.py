@@ -77,6 +77,12 @@ NODE_REQUIRED = {
 }
 BACKEND_REQUIRED = {"comfy/main.py", "comfy/comfyui_version.py", "comfy/nodes.py",
                     "python/comfy_kitchen/__init__.py", "python/comfy_aimdo/control.py"}
+CORE_043_REQUIRED = {
+    'comfy/comfy/ldm/models/autoencoder.py',
+    'comfy/comfy_api/input/__init__.py',
+    'comfy/comfy_api/input/basic_types.py',
+    'comfy/comfy_api/input/video_types.py',
+}
 
 
 def sha256(path: Path) -> str:
@@ -112,6 +118,8 @@ def validate_manifest(manifest: dict) -> None:
             raise ValueError(f"{key} 缺少有效的大小或 SHA-256")
         files = spec.get("files", {})
         missing = required - files.keys()
+        if key == 'backend' and manifest.get('comfy_version') == '0.43.0':
+            missing |= CORE_043_REQUIRED - files.keys()
         if "qwen-image-2.1" in manifest.get("features", []):
             qwen_required = ({"custom_nodes/ComfyUI-GGUF/__init__.py"} if key == "nodes" else {
                 "comfy/comfy/ldm/qwen_image21/model.py", "comfy/comfy/ldm/qwen_image21/cache.py",
@@ -174,14 +182,36 @@ def validate_image_reference_routing(root: Path) -> None:
         if not _has_call(path, function, call):
             raise ValueError(f'图片参考图回归：{path.name} 遗漏 {call}，禁止发布旧实现')
     studio = ast.parse((root / 'app/image_studio.py').read_text(encoding='utf-8-sig'))
-    if not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-               and node.func.attr == 'resolve' and any(keyword.arg == 'mode' for keyword in node.keywords)
-               for fn in ast.walk(studio) if isinstance(fn, ast.FunctionDef) and fn.name == 'create'
-               for node in ast.walk(fn)):
+    create_calls = [node for fn in ast.walk(studio) if isinstance(fn, ast.FunctionDef) and fn.name == 'create'
+                    for node in ast.walk(fn) if isinstance(node, ast.Call)]
+    direct = any(isinstance(node.func, ast.Attribute) and node.func.attr == 'resolve'
+                 and any(keyword.arg == 'mode' for keyword in node.keywords) for node in create_calls)
+    delegated = any(isinstance(node.func, ast.Name) and node.func.id == 'resolve_workflow'
+                    and len(node.args) == 3 and ast.unparse(node.args[2]) == 'len(references)'
+                    for node in create_calls)
+    helper = root / 'app/image_model_api.py'
+    if delegated and helper.is_file():
+        helper_tree = ast.parse(helper.read_text(encoding='utf-8-sig'))
+        resolver = next((node for node in helper_tree.body if isinstance(node, ast.FunctionDef)
+                         and node.name == 'resolve_workflow'), None)
+        delegated = bool(resolver and any(isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == 'mode' for target in node.targets)
+            and ast.unparse(node.value) == "'references' if reference_count else 'text'" for node in ast.walk(resolver))
+            and any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'resolve'
+                    and any(keyword.arg == 'mode' and isinstance(keyword.value, ast.Name) and keyword.value.id == 'mode'
+                            for keyword in node.keywords) for node in ast.walk(resolver)))
+    else:
+        delegated = False
+    if not (direct or delegated):
         raise ValueError('图片参考图回归：提交前必须按参考图模式解析工作流组件')
 
 
 def validate_source(root: Path, stage: Path | None = None) -> dict:
+    for name in BOOTSTRAP_FILES:
+        if not (root/name).is_file():
+            raise ValueError('缺少跨版本自动补齐文件：' + name)
+    from scripts.installer.release_features import validate_features, payload_snapshot
+    features = validate_features(root)
     validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
@@ -221,6 +251,13 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             raise ValueError(f"暂存目录的自动补齐文件缺失或过期：{name}；请重新暂存当前版本")
     from app.h3_models import load_manifest as load_h3_models
     load_h3_models(root)
+    from app.workflow_dependencies import load_manifest as load_workflow_dependencies
+    workflow_dependencies = load_workflow_dependencies(root)
+    if workflow_dependencies['base_dependency_version'] != manifest['version']:
+        raise ValueError('扩展工作流与核心依赖版本不兼容')
+    from app.moss_dependencies import load as load_moss_dependencies
+    if load_moss_dependencies(root).get('base_dependency_version') != manifest['version']:
+        raise ValueError('MOSS与核心依赖版本不兼容')
     from scripts.shot_dependencies import load_manifest as load_shot_manifest,client_manifest
     shot=load_shot_manifest(root)
     for name in SHOT_CLIENT_FILES:
@@ -342,7 +379,10 @@ def _request(url: str):
 def _remote_manifest(manifest: dict) -> dict | None:
     try:
         with _request(public_manifest_url(manifest)) as response:
-            return json.loads(response.read(4 * 1024 * 1024))
+            data = response.read(64 * 1024 * 1024 + 1)
+            if len(data) > 64 * 1024 * 1024:
+                raise ValueError('完整依赖清单超过允许大小')
+            return json.loads(data)
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             return None

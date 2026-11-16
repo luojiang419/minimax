@@ -133,7 +133,9 @@ class ManagedService:
                             self.comfy._node_info_cache=None
                             if action!='stop':self._wait_ready()
                         if action!='stop':
-                            check=self.comfy.check_h3_nodes()
+                            from .config import acceleration_mode
+                            check=(self.comfy.check_h3_nodes(allow_vsa_preparation=True)
+                                   if acceleration_mode() == 'vsa_4step' else self.comfy.check_h3_nodes())
                             if not check['ok']:raise RuntimeError('生成服务节点检查失败：'+', '.join(check['missing']))
                         for kind in ('image','video'):(self.root/f'outputs/runtime/{kind}-model-resident.json').unlink(missing_ok=True)
                         self.update(state='stopped' if action=='stop' else 'ready',restarting=False,

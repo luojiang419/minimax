@@ -44,7 +44,7 @@ def test_video_sidebar_fills_height_and_tasks_remain_accessible(page):
     current, errors = prepare(page)
     assert current.locator('.preview-download').count() == 0
     expect(current.locator('.seed-input')).to_be_hidden()
-    expect(current.locator('.canvas-parameter')).to_have_count(4)
+    expect(current.locator('.canvas-parameter')).to_have_count(5)
     evidence = []
     for width, height in ((1280, 820), (1440, 900), (1920, 1080), (1150, 768), (960, 640)):
         current.set_viewport_size({'width': width, 'height': height})
@@ -65,7 +65,7 @@ def test_video_sidebar_fills_height_and_tasks_remain_accessible(page):
               return {gap:rail.bottom-button.bottom,scroll:body.scrollHeight>body.clientHeight,
                 footer:document.querySelector('.workbench-generate-footer').innerText,
                 footerGap:rail.bottom-document.querySelector('.workbench-generate-footer').getBoundingClientRect().bottom,
-                prompt:document.querySelector('.work-prompt').getBoundingClientRect().height,
+                prompt:document.querySelector('#creation-prompt-editor').getBoundingClientRect().height,
                 overflow:document.querySelector('.workbench').scrollWidth>document.querySelector('.workbench').clientWidth+1};
             }''')
             evidence.append({'width': width, 'height': height, 'assets': assets, **result})
@@ -75,14 +75,14 @@ def test_video_sidebar_fills_height_and_tasks_remain_accessible(page):
             expect(current.locator('.task-rail-toggle')).to_be_visible()
         current.locator('.task-rail-toggle').click()
         expect(current.locator('.task-rail-toggle')).to_have_attribute('aria-expanded', 'false')
-        current.wait_for_function("Math.abs(document.querySelector('.workbench > .rail:last-child').getBoundingClientRect().width-46)<1")
+        current.wait_for_function("Math.abs(document.querySelector('#videoTaskBody').closest('.rail').getBoundingClientRect().width-46)<1")
         assert current.locator('#videoTaskBody').evaluate('el=>el.inert')
         current.locator('.task-rail-toggle').click()
         # 动画过程中再次反向，最后仍可完全展开。
         current.locator('.task-rail-toggle').click()
         current.locator('.task-rail-toggle').click()
         expect(current.locator('#videoTaskBody')).to_be_visible()
-        current.wait_for_function("document.querySelector('.workbench > .rail:last-child').getBoundingClientRect().width>200")
+        current.wait_for_function("document.querySelector('#videoTaskBody').closest('.rail').getBoundingClientRect().width>200")
     current.set_viewport_size({'width': 1440, 'height': 900})
     current.wait_for_function("!document.querySelector('.workbench').getAnimations().length && !document.querySelector('.task-rail-toggle').getAnimations().length")
     current.evaluate("document.querySelectorAll('.layout-fixture').forEach(el=>el.remove())")
@@ -139,7 +139,8 @@ def test_clone_elapsed_updates_without_replacing_cards_and_matches_toggle(page):
     }''')
     current.evaluate('''()=>{
       localStorage.setItem('minimax-cloud-h3-tasks', JSON.stringify([{
-        id:'cloud-done',clone:true,status:'done',created_at:Date.now()/1000+20,
+            id:'cloud-done',clone:true,status:'done',created_at:Date.now()/1000+20,
+            personalScope:sessionStorage.getItem('minimax-personal-cloud-scope'),localReceipt:true,
         running_at:2010,completed_at:new Date(2100*1000).toISOString(),cloneRequest:{},output:'/test.mp4'
       }]));
       window.__sendCloneState();

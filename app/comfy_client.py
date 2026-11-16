@@ -186,12 +186,13 @@ class ComfyClient:
                 state="checking_nodes",
                 message=f"ComfyUI 已连接，正在检查 H3 与{_acceleration_label(selected_mode)}节点",
             )
-            node_check = self.check_h3_nodes(require_memory_optimization=True)
+            node_check = self.check_h3_nodes(require_memory_optimization=True, allow_vsa_preparation=True)
             if not node_check["ok"]:
                 raise ComfyError("当前 ComfyUI 缺少 H3 节点: " + ", ".join(node_check["missing"]))
             self._update_startup_state(
                 state="ready",
-                message=f"ComfyUI 已启动，H3 与{_acceleration_label(node_check.get('acceleration_mode', selected_mode))}节点可用",
+                message=('ComfyUI 已就绪，首次VSA任务将自动准备专用资源' if node_check.get('vsa_preparation_required')
+                         else f"ComfyUI 已启动，H3 与{_acceleration_label(node_check.get('acceleration_mode', selected_mode))}节点可用"),
                 completed_at=time.time(),
                 h3_nodes=node_check,
             )
@@ -246,9 +247,6 @@ class ComfyClient:
                 self._stop_exclusive_local_backend(source="h3_dependency_install")
 
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install)
-            if (ROOT_DIR / 'comfy_extensions/minimax_image_compat/manifest.json').is_file():
-                from .minimax_image_runtime import install
-                install(ROOT_DIR, COMFY_DIR)
             self._dependencies_prepared = True
             self._update_startup_state(state="starting", message="H3 依赖已就绪，正在连接生成后端", error=None)
 
@@ -357,6 +355,22 @@ class ComfyClient:
             result.append((str(path), state))
         return result
 
+    def prepare_minimax_image_backend(self):
+        """在GPU锁内启用图片兼容包；无后端时直接安装，有后端时先核验空闲和归属。"""
+        if COMFY_HOST not in {'localhost','127.0.0.1','::1','0.0.0.0'} or COMFY_DIR != ROOT_DIR/'vendor/ComfyUI':
+            raise ComfyError('MiniMax Image自动补齐需要在托管算力节点本机执行')
+        self._prepare_dependencies()
+        from .minimax_image_dependencies import installed, install
+        with self._dependency_lock:
+            if installed(ROOT_DIR,COMFY_DIR):return
+            if _is_tcp_port_in_use(COMFY_HOST,COMFY_PORT):
+                queue=self._get_json('/queue',timeout=5)
+                if queue.get('queue_running') or queue.get('queue_pending'):
+                    raise ComfyError('图片依赖已准备，后端仍有任务，请等待任务完成后重试')
+                self._stop_exclusive_local_backend(source='minimax_image_compat')
+            install(ROOT_DIR,COMFY_DIR)
+            with self._node_info_lock:self._node_info_cache=None
+
     def prepare_image_backend(self, emit=lambda *_: None) -> None:
         """首次图片任务安装定向兼容包；此前视频仍使用原来的 H3 稳定依赖。"""
         if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or COMFY_DIR != ROOT_DIR / "vendor/ComfyUI":
@@ -376,9 +390,6 @@ class ComfyClient:
                     raise ComfyError("图片兼容依赖已准备；后端仍有任务，请完成后重试")
                 self._stop_exclusive_local_backend(source="image_dependency_install")
             prepare_h3_dependencies(ROOT_DIR, COMFY_DIR, emit, before_install, manifest_name)
-            if (ROOT_DIR / 'comfy_extensions/minimax_image_compat/manifest.json').is_file():
-                from .minimax_image_runtime import install
-                install(ROOT_DIR, COMFY_DIR)
             marker = RUNTIME_DIR / "qwen-compat-active.json"
             marker.parent.mkdir(parents=True, exist_ok=True)
             temporary = marker.with_suffix(".tmp")
@@ -464,7 +475,8 @@ class ComfyClient:
 
     def probe(self) -> dict:
         try:
-            self._get_json("/system_stats", timeout=3)
+            # 存活检查无需查询 CUDA 显存；system_stats 在部分主机会超过 3 秒。
+            self._get_json("/prompt", timeout=3)
             return {"ready": True, "state": "ready", "message": "ComfyUI 已就绪"}
         except (TimeoutError, socket.timeout):
             return {"ready": False, "state": "busy", "message": "ComfyUI 响应超时，可能正在生成或加载模型"}
@@ -488,6 +500,7 @@ class ComfyClient:
         require_low_vram_depth: bool = False,
         require_memory_optimization: bool = False,
         require_depth_control: bool = False,
+        allow_vsa_preparation: bool = False,
     ) -> dict:
         # 概览轮询复用节点目录；真正提交任务默认 max_age=0，仍做实时检查。
         from .external_models import alias_path, load_settings
@@ -531,7 +544,8 @@ class ComfyClient:
         vsa_model_ready = True
         if acceleration_mode == "vsa_4step":
             from .h3_vsa import VSA_NODE, VSA_MODEL
-            required.append(VSA_NODE)
+            if not allow_vsa_preparation or VSA_NODE in info:
+                required.append(VSA_NODE)
             if active_nsfw_profile:
                 missing.append("VSA 四步预览不可叠加额外 LoRA")
             names = info.get("UNETLoader", {}).get("input", {}).get("required", {}).get("unet_name", [[]])[0]
@@ -575,6 +589,7 @@ class ComfyClient:
         return {
             "ok": not missing,
             "vsa_model_ready": vsa_model_ready,
+            "vsa_preparation_required": acceleration_mode == 'vsa_4step' and (not vsa_model_ready or 'FastH3VSAPatch' not in info),
             "missing": missing,
             "acceleration_mode": acceleration_mode,
             "sage_attention_enabled": require_sage_attention,
@@ -965,7 +980,7 @@ class ComfyClient:
 
     def _is_ready(self) -> bool:
         try:
-            self._get_json("/system_stats", timeout=3)
+            self._get_json("/prompt", timeout=3)
             return True
         except Exception:
             return False
@@ -1080,7 +1095,12 @@ def _build_comfy_command() -> list[str]:
         command.append('--disable-comfy-compiler')
     if os.name == 'nt':
         from .h3_memory import gpu_memory_total_gb, low_ram_launch_args
-        command.extend(low_ram_launch_args(gpu_memory_total_gb(), psutil.virtual_memory().total / 1024 ** 3))
+        memory_args = low_ram_launch_args(gpu_memory_total_gb(), psutil.virtual_memory().total / 1024 ** 3)
+        from .h3_auto_acceleration import read, REFERENCE_WORKFLOW
+        policy = read(ROOT_DIR/'config/h3-auto-acceleration.json')
+        if policy.get('automatic') and policy.get('reference_workflow') == REFERENCE_WORKFLOW:
+            memory_args = ['--disable-pinned-memory', '--fast-disk', '--async-offload', '2']
+        command.extend(memory_args)
     vram_reserve_gb = comfy_vram_reserve_gb()
     if vram_reserve_gb > 0:
         command.extend(["--reserve-vram", _format_cli_float(vram_reserve_gb)])

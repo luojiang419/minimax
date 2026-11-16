@@ -14,7 +14,7 @@ def low_ram_launch_args(gpu_memory_gb: float | None, system_memory_gb: float | N
     不更改生成规格或采样步数；较大内存机器保留原来的锁页策略。
     """
     if (gpu_memory_gb is not None and system_memory_gb is not None
-            and 0 < gpu_memory_gb <= 8.5 and 0 < system_memory_gb <= 40):
+            and 0 < gpu_memory_gb <= 12.5 and 0 < system_memory_gb <= 40):
         return ["--disable-pinned-memory", "--fast-disk", "--async-offload", "2"]
     return []
 

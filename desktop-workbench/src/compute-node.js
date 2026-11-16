@@ -6,14 +6,15 @@ export function normalizeNodeAddress(raw) {
   const value = String(raw || '').trim().replace(/\/$/, '');
   if (!value) throw new Error('请输入算力节点 IP 或地址');
   if (/\s|[?#@\\]/.test(value)) throw new Error('节点地址不能包含空格、账号、查询参数或片段');
-  const input = /^https?:\/\//i.test(value) ? value : `http://${value}`;
+  const explicit = /^https?:\/\//i.test(value);
+  const input = explicit ? value : `http://${value}`;
   let url;
   try { url = new URL(input); } catch { throw new Error('节点地址格式无效'); }
   if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password || url.pathname !== '/') {
     throw new Error('只需填写 IP、域名及可选端口');
   }
-  if (!url.port) url.port = String(DEFAULT_NODE_PORT);
-  if (!/^\d+$/.test(url.port) || Number(url.port) < 1 || Number(url.port) > 65535) {
+  if (!url.port && !explicit) url.port = String(DEFAULT_NODE_PORT);
+  if (url.port && (!/^\d+$/.test(url.port) || Number(url.port) < 1 || Number(url.port) > 65535)) {
     throw new Error('节点端口须为 1–65535');
   }
   return url.origin;

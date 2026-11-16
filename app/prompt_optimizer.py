@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import logging
 import math
 import os
 import re
@@ -28,6 +29,7 @@ PROMPT_DIR = ROOT / "desktop-workbench" / "src-tauri" / "prompts"
 H3_PROMPT_MAX_CHARS = 7000
 
 Completion = Callable[[str, dict, bool], str]
+logger = logging.getLogger(__name__)
 
 
 class AssistantRefusalError(RuntimeError):
@@ -156,7 +158,14 @@ def _provider_completion(provider: dict, api_key: str) -> Completion:
                 value = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             try:
-                detail = json.loads(exc.read().decode("utf-8")).get("error", {}).get("message")
+                error_body = json.loads(exc.read().decode("utf-8"))
+                error = error_body.get("error")
+                detail = error.get("message") if isinstance(error, dict) else error
+                detail = detail or error_body.get("message")
+                if not isinstance(detail, str):
+                    detail = None
+                if detail and api_key:
+                    detail = detail.replace(api_key, "[redacted]")
             except Exception:
                 detail = None
             raise RuntimeError(f"AI 助手接口返回 HTTP {exc.code}{f'：{detail}' if detail else ''}") from exc
@@ -270,7 +279,7 @@ def _normalize_model_prompt(text: str, request: dict) -> str:
     text = _replace_unknown_media_tags(text, request)
     if request["mode"] == "references" and not any(asset["kind"] == "Video" for asset in request["manifest"]):
         text = re.sub(r"\[(?:video editing|video continuation)\b", "[reference generation", text, flags=re.IGNORECASE)
-    return _normalize_h3_sections(text, request["mode"])
+    return prompt_intent.compile_presenter_camera(_normalize_h3_sections(text, request["mode"]), request)
 
 
 def _has_static_request(text: str) -> bool:
@@ -409,8 +418,10 @@ def _prompt_issues(text: str, request: dict) -> list[str]:
             break
         previous = seconds
     issues.extend(prompt_intent.issues(text, request['prompt'], source_edit=bool(_edit_source_tag(request))))
-    if prompt_intent.compact_camera_task(request):
-        issues.extend(prompt_intent.compact_camera_issues(text))
+    if not _edit_source_tag(request):
+        issues.extend(prompt_intent.camera_motion_issues(text, request))
+    if prompt_intent.presenter_camera_request(request):
+        issues.extend(prompt_intent.presenter_camera_issues(text, request))
     return list(dict.fromkeys(issues))
 
 
@@ -619,9 +630,13 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     request.setdefault("images", [])
     request.setdefault("videoFrames", [])
     request.setdefault("manifest", [])
+    from .workflow_wildcards import expand
+    request['prompt'], wildcard_plan = expand(request['prompt'], request.get('seed'))
     _validate_request(request)
+    from .workflow_prompt_resources import for_request, h3_rules
+    workflow_resource = for_request(request)
     edit_rules = replacement_rules(replacement_contract(request)) if _edit_source_tag(request) else ""
-    compact_task = prompt_intent.compact_camera_task(request)
+    compact_task = None if workflow_resource else prompt_intent.compact_camera_task(request)
     intent_rules = prompt_intent.rules(request['prompt'], source_edit=bool(_edit_source_tag(request)), compact_task=compact_task)
     text_only_rules = (
         "本次仅优化文字指令，没有向助手发送图片、视频或抽帧。素材清单只表示H3生成时的引用绑定，"
@@ -636,8 +651,9 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     )
     guide_name = "ref-cn.txt" if request["mode"] == "references" else "base-cn.txt"
     try:
-        guide = (PROMPT_DIR / guide_name).read_text(encoding="utf-8")
-        director_rules = (PROMPT_DIR / ("clone-cn.txt" if _edit_source_tag(request) else "director-cn.txt")).read_text(encoding="utf-8")
+        guide = h3_rules(workflow_resource, request['mode']) if workflow_resource else (PROMPT_DIR / guide_name).read_text(encoding="utf-8")
+        director_rules = ('遵循本工作流配套技巧的连续性与空间规则，保留用户明确动作和机位。' if workflow_resource else
+                          (PROMPT_DIR / ("clone-cn.txt" if _edit_source_tag(request) else "director-cn.txt")).read_text(encoding="utf-8"))
     except OSError as exc:
         raise RuntimeError("工作台 H3 提示词规范文件缺失，无法执行自动优化") from exc
     if compact_task:
@@ -661,14 +677,9 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         raw = complete("planning", _multimodal_body(request, planning_system, planning_input), True)
         try:
             plan = _parse_reference_plan(raw, request)
-        except ValueError as error:
-            timeline_rule = "不输出动作或运镜规划，motion_policy 必须为 preserve_source。" if _edit_source_tag(request) else "shot_plan 是镜头起点，首项必须为 0，后续时间严格递增且小于总时长，每项必须含非空 action。"
-            repair_input = f"以下 JSON 引用规划未通过检查：{error}。目标总时长为 {request['duration']:g} 秒；{timeline_rule}保持用户原始需求与真实素材绑定，重新输出一个完整 JSON 对象，不要解释。\n素材：{request['assets']}\n用户需求：{request['prompt']}\n原规划：\n{raw}"
-            repaired = complete("planning-repair", _multimodal_body(request, planning_system, repair_input), True)
-            try:
-                plan = _parse_reference_plan(repaired, request)
-            except ValueError:
-                plan = _fallback_reference_plan(request)
+        except ValueError:
+            # 规划仅作为写作上下文；无法解析时沿用素材绑定，不追加模型返修。
+            plan = _fallback_reference_plan(request)
 
     creative = not request["prompt"].strip()
     task = (
@@ -685,7 +696,8 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
         "不得为了更写实而自行重编动作、改变姿态、移除字幕或饰物；只有用户明确要求的改变才可覆盖对应源内容。"
         + edit_rules if edit_source else ""
     )
-    directing_plan = (f"目标时长为 {request['duration']:g} 秒。{source_rules}" if edit_source
+    directing_plan = (f"目标时长为 {request['duration']:g} 秒。遵循本工作流配套技巧的连续动作、镜头与声音规则；不按固定时长自动增加切镜。" if workflow_resource and not edit_source else
+                      f"目标时长为 {request['duration']:g} 秒。{source_rules}" if edit_source
                       else _duration_directing_plan(request["duration"], max(len(request["images"]), sum(asset['kind']=='Picture' for asset in request['manifest'])), request['prompt']))
     asset_rule = (
         "本次没有上传任何参考素材。禁止输出 Picture、Video、Audio、Subject 标签或任何首尾帧对齐前言；直接从 integrated_multimodal_description: 开始。"
@@ -707,29 +719,15 @@ def optimize_prompt(request: dict, complete: Completion) -> dict:
     )
     input_text = f"模式：{request['mode']}\n目标时长：{request['duration']:g} 秒\n素材清单：\n{request['assets']}\n\n用户提示词：\n{prompt}\n\n{visual_note}"
     text = _normalize_model_prompt(complete("generate", _multimodal_body(request, system, input_text), True).strip(), request)
-    issues = _prompt_issues(text, request)
-    for subject in plan.get("subjects", []):
-        label = subject.get("label")
-        if label and label not in text:
-            issues.append(f"引用规划中的 {label} 未出现在最终提示词")
-    if issues:
-        motion_rule = ("遵循用户和源视频的动作与机位，不强加动作节拍或 camera 运镜。" if edit_source
-                       else "保持用户固定机位，只润色用户要求的主体动作，不增加运镜或切镜。" if _has_static_request(request['prompt'])
-                       else "只补充用户未指定的动作衔接，不得改变用户已有的机位与镜头要求。")
-        repair_system = f"你是 MiniMax H3 提示词质检与修复器。只输出修复后的最终英文 H3 提示词，不要解释或 Markdown。必须保留用户意图、全部真实素材引用、主体身份、动作因果、运镜、声音和正确字段；不得杜撰素材。{asset_rule} {motion_rule} 引用规划：\n{plan_json}\n严格执行以下导演规则和 H3 指南。\n{director_rules}\n{source_rules}\n{guide}\n{text_only_rules}"
-        repair_system += '\n' + intent_rules
-        repair_input = f"目标时长：{request['duration']:g} 秒。{directing_plan}\n\n用户原始需求：{request['prompt']}\n\n质检发现：{'；'.join(issues)}。\n\n请在不超过 {H3_PROMPT_MAX_CHARS} 字符的前提下修复以下提示词；空格、标点和换行都计入。\n\n{text}"
-        text = _normalize_model_prompt(complete("prompt-repair", _text_body(repair_system, repair_input), False).strip(), request)
-    final_issues = _prompt_issues(text, request)
-    intent_issues = prompt_intent.issues(text, request['prompt'], source_edit=bool(edit_source))
-    if intent_issues:
-        raise ValueError('优化结果违反用户需求，未提交生成：' + '；'.join(intent_issues))
-    if final_issues:
-        text = _fallback_h3_prompt(request, plan)
-        fallback_issues = _prompt_issues(text, request)
-        if fallback_issues:
-            raise ValueError(f"自动解析/润色与本地保守编译均未通过导演质检：{'；'.join(fallback_issues)}。系统未写入无效提示词，请重试。")
-        plan = {**plan, "prompt_fallback": True, "model_prompt_issues": final_issues}
+    # 与桌面一致：指南负责生成格式，保留助手正文；不进行语义质检、二次返修或替换正文。
+    if workflow_resource:
+        plan['workflow_prompt'] = {key: value for key, value in workflow_resource.items() if key != 'text'}
+    if wildcard_plan:
+        plan['wildcards'] = wildcard_plan
+    # 用户要求移除输出质检：不检查语义、不返修、不以本地模板替换助手正文。
+    if prompt_intent.presenter_camera_request(request):
+        plan = {**plan, "camera_contract": {"version": prompt_intent.policy()['presenter_contract']['version'],
+                                            "scope": "stationary_full_body_on_camera", "extra_visual_inputs": False}}
     return {"prompt": text, "plan": plan}
 
 
@@ -748,6 +746,8 @@ def passthrough_prompt(request: dict) -> dict:
 
 
 def optimize_preferred_prompt(request: dict) -> dict:
+    from .workflow_prompt_resources import for_request
+    workflow_resource = for_request(request)
     if not load_assistant_settings()["enabled"]:
         prompt = request.get("prompt", "")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -756,11 +756,20 @@ def optimize_preferred_prompt(request: dict) -> dict:
     try:
         providers = load_assistant_providers()
     except ValueError as exc:
+        if workflow_resource:
+            raise ValueError('工作流配套技巧的 AI 助手配置不可用，请检查配置') from exc
         result = passthrough_prompt(request)
         result["optimizer"]["warning"] = f"AI 助手配置不可用，已使用原始提示词：{exc}"
         return result
     if not providers:
+        if workflow_resource:
+            raise ValueError('此工作流使用配套提示词技巧，请先配置并启用 AI 助手')
         return passthrough_prompt(request)
+    provider_id = request.get("providerId")
+    if provider_id and provider_id != "server-managed":
+        providers = [provider for provider in providers if provider["id"] == provider_id]
+        if not providers:
+            raise ValueError("所选 AI 助手配置已删除或停用，请刷新设置后重试")
     prepared = dict(request)
     prepared.setdefault("prompt", "")
     prepared.setdefault("assets", "")
@@ -770,8 +779,11 @@ def optimize_preferred_prompt(request: dict) -> dict:
     _validate_request(prepared)
 
     failures = []
+    attempts = []
     attempted = set()
     for provider in providers:
+        api_key = ""
+        timings = []
         try:
             api_key = _decrypt_assistant_key(provider["encryptedKey"])
             identity = (_normalize_provider_base_url(provider['baseUrl']), provider['apiType'], provider['defaultModel'], api_key)
@@ -779,7 +791,6 @@ def optimize_preferred_prompt(request: dict) -> dict:
                 continue
             attempted.add(identity)
             completion = _provider_completion(provider, api_key)
-            timings = []
 
             def timed_complete(stage, body, multimodal):
                 start = time.monotonic()
@@ -793,9 +804,18 @@ def optimize_preferred_prompt(request: dict) -> dict:
                 "source": "assistant", "id": provider["id"], "name": provider["name"], "model": provider["defaultModel"],
                 "input_mode": 'text_only' if prepared.get('text_only') else 'multimodal',
                 "stages": timings,
+                "failed_attempts": attempts,
             }}
         except Exception as exc:
-            failures.append(f"{provider['name']}：{exc}")
+            error = str(exc).replace(api_key, "[redacted]") if api_key else str(exc)
+            failures.append(f"{provider['name']}：{error}")
+            attempts.append({"id": provider["id"], "model": provider["defaultModel"],
+                             "error": error, "stages": timings})
+            logger.warning("AI assistant failed: provider=%s model=%s stages=%s error=%s",
+                           provider["id"], provider["defaultModel"], timings, error)
+    if workflow_resource:
+        raise ValueError('工作流配套提示词优化失败，未开始生成：' + '；'.join(failures))
     result = passthrough_prompt(prepared)
     result["optimizer"]["warning"] = "AI 助手暂不可用，已使用原始提示词：" + "；".join(failures)
+    result["optimizer"]["failed_attempts"] = attempts
     return result

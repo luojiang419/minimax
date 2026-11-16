@@ -60,7 +60,9 @@ export class RemoteTaskArchive {
   }
   async remember(base, kind, raw) {
     if(!raw?.id)return;
-    base=nodeSource(base); const archiveKey=`${base}|${kind}|${raw.id}`;
+    base=nodeSource(base);
+    if(raw.cluster){const existing=[...this.tasks.values()].find(row=>row.id===raw.id&&row.kind===kind&&(row.cluster||row.requestId===raw.id));if(existing)base=existing.sourceBase;}
+    const archiveKey=`${base}|${kind}|${raw.id}`;
     const previous=this.tasks.get(archiveKey)||{};
     const status=({completed:'done',succeeded:'done',failed:'failed',blocked:'failed',cancelled:'canceled'})[raw.status]||raw.status||previous.status||'queued';
     const terminal=['done','failed','error','canceled'];
@@ -75,6 +77,9 @@ export class RemoteTaskArchive {
     const row={...previous,id:raw.id,archiveKey,sourceBase:base,remoteNode:true,kind,
       status:kind==='image'?'done':status,media_type:kind==='image'?'image':'video',
       mode:raw.mode||previous.mode|| (kind==='clone'?'克隆创作':'references'),
+      cluster:raw.cluster??previous.cluster,origin_node:raw.origin_node||previous.origin_node,
+      source_name:raw.source_name||previous.source_name,source_code:raw.source_code||previous.source_code,
+      source_node:raw.source_node||previous.source_node,source_filename:raw.source_filename||previous.source_filename,
       prompt:raw.prompt||raw.request?.prompt||previous.prompt||'',userBrief:raw.userBrief||raw.user_brief||previous.userBrief,
       resolution:raw.resolution||raw.request?.resolution||previous.resolution,
       duration:raw.duration||raw.request?.output_duration||previous.duration,

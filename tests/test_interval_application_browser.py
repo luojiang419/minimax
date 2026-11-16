@@ -10,7 +10,7 @@ from scripts.segment_workbench_preview import PreviewHandler,ROOT
 from tests.test_interval_batches import runtime  # noqa: F401
 
 
-def test_production_mode_submits_and_restores_completed_video(runtime):
+def test_production_mode_submits_and_restores_completed_video(runtime):  # noqa: F811 - pytest fixture injection
     manager,client,source,output,calls=runtime
     source_id=source(20)
     asset=manager.asset(source_id)
@@ -67,10 +67,15 @@ def test_production_mode_submits_and_restores_completed_video(runtime):
                 view.locator('[data-ie-add]').click()
                 view.locator('[data-ie-start]').fill('17');view.locator('[data-ie-end]').fill('20')
                 view.locator('.ie-prompt-label .reference-editor').fill('第三段保留 <Video 1> 的动作。')
+                # 手动选择时间但未填写调整要求：保留该区间，不进入任何子任务。
+                view.locator('[data-ie-add]').click()
+                view.locator('[data-ie-start]').fill('10');view.locator('[data-ie-end]').fill('12')
+                expect(view.locator('[data-ie-instruction]')).to_have_value('')
+                expect(view.locator('.ie-list [data-ie-editing=false]')).to_have_count(1)
                 view.locator('[data-ie-plan]').click()
                 expect(view.locator('.ie-execution-plan > ol > li')).to_have_count(2)
                 expect(view.locator('[data-ie-window="0"] [data-ie-window-edit]')).to_have_count(2)
-                expect(view.locator('[data-ie-window="1"]')).to_contain_text('请求内 2.00–5.00s')
+                expect(view.locator('[data-ie-window="1"]')).to_contain_text('请求内 0.00–3.00s')
                 expect(view.locator('.ie-start-batch')).to_have_text('开始分段生成')
                 plan_out=ROOT/'.tmp/interval-app';plan_out.mkdir(parents=True,exist_ok=True)
                 view.locator('.ie-generation-dialog').evaluate('el=>{el.scrollTop=el.scrollHeight;}')
@@ -83,11 +88,12 @@ def test_production_mode_submits_and_restores_completed_video(runtime):
                 duration=view.locator('.ie-batch-result').evaluate('el=>el.duration')
                 assert abs(duration-20)<.1
                 assert submissions[-1]['prepare_only'] is False
+                assert len(submissions[-1]['segments'])==3
                 assert len(calls)==2*(1 if scope=='video' else 2)
-                assert [row['request']['end'] for row in calls[-2:]]==[15,5]
+                assert [row['request']['end'] for row in calls[-2:]]==[5,3]
                 assert '包含 2 个独立编辑区间' in calls[-2]['request']['prompt']
-                assert '1.000000–3.000000 秒' in calls[-2]['request']['prompt']
-                assert '4.000000–6.000000 秒' in calls[-2]['request']['prompt']
+                assert '0.000000–2.000000 秒' in calls[-2]['request']['prompt']
+                assert '3.000000–5.000000 秒' in calls[-2]['request']['prompt']
                 view.locator('.interval-plan-dialog [data-ie-close]').last.click()
                 before=len(submissions)
                 page.reload()

@@ -48,7 +48,7 @@ export function bindImageWorkflowSelector(select, model, steps,{onUseExample}={}
     first.title=def?.description||'使用默认图片工作流';select.replaceChildren(first);
     for(const row of workflows){
       const option=new Option(`${row.name} · ${row.ready?'可用':row.supported?'缺少资源':'待适配'}`,row.id);
-      option.disabled=!row.ready;option.title=row.description||row.name;select.add(option);
+      option.disabled=!row.ready&&row.family!=='MiniMaxImage';option.title=row.description||row.name;select.add(option);
     }
     // 兼容只提供原生模型的旧服务；已有对应工作流时不重复列出模型类型。
     for(const row of MODELS)if(permitted(row)&&!workflows.some(w=>w.family===row.family))addNative(row);

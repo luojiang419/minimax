@@ -2,6 +2,7 @@
 export const INTERVAL_FPS=24;
 export const H3_LIMIT_SECONDS=15;
 export const INTERVAL_EXECUTION_SCHEMA='studio.interval-execution/v2';
+export const intervalHasEdit = segment => segment.edit_enabled!==false && !!segment.instruction?.trim();
 export function intervalExecutionPlan(segments,duration) {
   if(!Number.isFinite(duration)||duration<=0)throw new Error('请先读取源视频时长');
   const fps=INTERVAL_FPS,total=Math.floor(duration*fps+1e-6),limit=H3_LIMIT_SECONDS*fps;
@@ -10,6 +11,7 @@ export function intervalExecutionPlan(segments,duration) {
   for(let start=0;start<total;start+=limit)windows.push({index:windows.length,start_frame:start,end_frame:Math.min(total,start+limit),start:start/fps,end:Math.min(total,start+limit)/fps});
   const edits=[];
   for(const segment of segments){
+    if(!intervalHasEdit(segment))continue;
     const first=Math.round(segment.start*fps),last=Math.min(total,Math.round(segment.end*fps));
     if(!Number.isFinite(first)||!Number.isFinite(last)||segment.start<0||segment.end>duration+1e-6||first<0||last<=first)throw new Error(`${segment.name || '编辑'}区间无效`);
     for(const window of windows){
@@ -28,10 +30,11 @@ export function intervalExecutionPlan(segments,duration) {
   const jobs=windows.flatMap(window=>{
     const spans=edits.filter(edit=>edit.window_index===window.index);
     if(!spans.length)return [];
-    const frames=window.end_frame-window.start_frame,generationFrames=Math.max(2*fps,frames);
-    return [{...window,window_index:window.index,segment_name:spans.map(edit=>edit.segment_name).join(' / '),
-      clip_start_frame:window.start_frame,clip_end_frame:window.end_frame,clip_start:window.start,clip_end:window.end,
-      generation_frames:generationFrames,generation_duration:generationFrames/fps,pad_frames:generationFrames-frames,edits:spans}];
+    const start=spans[0].start_frame,end=spans.at(-1).end_frame,frames=end-start,generationFrames=Math.max(2*fps,frames);
+    return [{...window,start_frame:start,end_frame:end,start:start/fps,end:end/fps,window_index:window.index,segment_name:spans.map(edit=>edit.segment_name).join(' / '),
+      clip_start_frame:start,clip_end_frame:end,clip_start:start/fps,clip_end:end/fps,
+      generation_frames:generationFrames,generation_duration:generationFrames/fps,pad_frames:generationFrames-frames,
+      edits:spans.map(edit=>({...edit,local_start:(edit.start_frame-start)/fps,local_end:(edit.end_frame-start)/fps,trim_start_frame:edit.start_frame-start}))}];
   });
   return {schema:INTERVAL_EXECUTION_SCHEMA,fps,total_frames:total,duration:total/fps,limit_seconds:H3_LIMIT_SECONDS,windows,jobs};
 }

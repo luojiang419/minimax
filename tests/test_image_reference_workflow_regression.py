@@ -23,6 +23,7 @@ OUT = ROOT / 'outputs/image-reference-regression'
 @pytest.fixture
 def legacy_center(center, monkeypatch):
     instance = import_all(center)
+    shutil.copytree(ROOT/'app/workflow_resources', instance.root/'app/workflow_resources', dirs_exist_ok=True)
     monkeypatch.setattr('app.workflow_runtime.available', lambda *_: True)
     monkeypatch.setattr('app.workflow_runtime.profile', lambda *_: {'custom_nodes': str(instance.root/'nodes')})
     catalog = instance.catalog()
@@ -104,13 +105,13 @@ def test_reference_recipe_capabilities_remain_in_release(recipe, maximum):
 def test_release_gate_rejects_incomplete_reference_routing(tmp_path, regression):
     from scripts.installer.check_h3_release import validate_image_reference_routing
     (tmp_path/'app').mkdir()
-    for name in ('workflow_recipes.py', 'workflow_center.py', 'image_studio.py'):
+    for name in ('workflow_recipes.py', 'workflow_center.py', 'image_studio.py', 'image_model_api.py'):
         shutil.copyfile(ROOT/'app'/name, tmp_path/'app'/name)
     mutations = {
         'limits': ('workflow_recipes.py', "'max_references': 3", "'max_references': 0"),
         'branch': ('workflow_recipes.py', '        apply_krea_references(', '        removed_branch('),
         'capabilities': ('workflow_center.py', "specification(w['recipe'])", "removed_capability(w['recipe'])"),
-        'mode': ('image_studio.py', ", mode='references' if references else 'text'", ''),
+        'mode': ('image_model_api.py', "mode = 'references' if reference_count else 'text'", "mode = 'text'"),
     }
     if regression == 'none':
         validate_image_reference_routing(tmp_path)

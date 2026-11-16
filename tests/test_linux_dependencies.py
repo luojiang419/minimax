@@ -59,6 +59,43 @@ def test_dependency_manifest_rejects_traversal(dependencies):
     with pytest.raises(ValueError,match='路径非法'):dependency_plan(root,comfy,site)
 
 
+@pytest.mark.parametrize('name,original,prefix,replacement', [
+    ('comfy/comfy_extras/nodes_string.py', 'f_string.format(**values)',
+     'from minimax_input_safety import safe_format\n', 'safe_format(f_string, values)'),
+    ('custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py', 'snapshot = pickle.load(f)',
+     'from minimax_input_safety import load_snapshot\n', 'snapshot = load_snapshot(f)'),
+    ('custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py', 'snapshot = _safe_load_cuda_snapshot(f)',
+     'from minimax_input_safety import load_snapshot\n', 'snapshot = load_snapshot(f)'),
+])
+def test_known_runtime_safety_patch_is_reused_but_other_edits_need_repair(dependencies,name,original,prefix,replacement):
+    root,comfy,site,downloads,_=dependencies
+    prepare_linux_dependencies(root,comfy,site=site);downloads.clear()
+    manifest_path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(manifest_path.read_text())
+    raw=(original+'\n').encode();bundle='backend' if name.startswith('comfy/') else 'nodes'
+    manifest[bundle]['files'][name]=hashlib.sha256(raw).hexdigest();manifest_path.write_text(json.dumps(manifest))
+    relative=name.removeprefix('comfy/');target=comfy/relative;target.parent.mkdir(parents=True,exist_ok=True)
+    patched=prefix+replacement+'\n';target.write_bytes(patched.encode())
+    assert not prepare_linux_dependencies(root,comfy,site=site)
+    assert not downloads and target.read_text()==patched
+    target.write_bytes((patched+'unexpected_edit = True\n').encode())
+    _,missing=dependency_plan(root,comfy,site)
+    assert (name,target) in missing[bundle]
+
+
+def test_current_application_diagnostics_overlay_is_reused(dependencies):
+    root,comfy,site,downloads,_=dependencies
+    prepare_linux_dependencies(root,comfy,site=site);downloads.clear()
+    name='custom_nodes/h3_generation_diagnostics/__init__.py'
+    path=root/'scripts/h3-linux-dependencies.json';manifest=json.loads(path.read_text())
+    manifest['nodes']['files'][name]=hashlib.sha256(b'old-diagnostics').hexdigest();path.write_text(json.dumps(manifest))
+    source=root/'comfy_extensions/h3_generation_diagnostics/__init__.py';source.parent.mkdir(parents=True);source.write_bytes(b'current-diagnostics')
+    target=comfy/name;target.parent.mkdir(parents=True);target.write_bytes(source.read_bytes())
+    assert not prepare_linux_dependencies(root,comfy,site=site) and not downloads
+    target.write_bytes(b'unexpected-diagnostics')
+    _,missing=dependency_plan(root,comfy,site)
+    assert (name,target) in missing['nodes']
+
+
 def test_portable_node_supplement_is_verified_repaired_and_reused(dependencies):
     root,comfy,site,downloads,archives=dependencies
     name='custom_nodes/minimax_fasth3_vsa/__init__.py';content=b'portable-source'

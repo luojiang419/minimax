@@ -110,3 +110,32 @@ def test_registered_runtime_follows_current_core_overlay(tmp_path, monkeypatch):
     current = runtime.profile(tmp_path)
     assert current == {**old, 'compatibility': str(tmp_path/'current-core')}
     assert json.loads((tmp_path/'config/workflow-extensions.json').read_text()) == old
+
+
+def test_workbench_legacy_selection_stays_separate_from_external_family_alias(client, studio, tmp_path):
+    from tests.test_external_models import configured
+    configured(tmp_path)
+    # 外部家族别名跟随模型中心；工作台明确选择原生模型时保留旧配置。
+    external = client.post('/v1/images/generations', json={'model': 'krea2', 'prompt': '茶杯', 'size': '512x512'})
+    assert external.status_code == 200, external.text
+    assert external.json()['workflow']['id'] == 'preset'
+    internal = client.post('/api/image-studio/jobs', json={
+        'workflow_id': '__legacy__', 'model': 'krea2', 'prompt': '茶杯', 'size': '512x512', 'steps': 6})
+    assert internal.status_code == 202, internal.text
+    from tests.test_image_studio import finished
+    job = finished(studio, internal.json()['id'])
+    assert job['status'] == 'completed', job
+    assert job['workflow'] is None and job['model'] == 'krea2' and job['steps'] == 6
+
+
+def test_workbench_explicit_choice_and_default_keep_original_task_routes(client, studio):
+    from tests.test_image_studio import finished
+    for values in ({}, {'workflow_id': 'preset', 'model': 'qwen-image-2.1'}):
+        result = client.post('/api/image-studio/jobs', json={'prompt': '茶杯', 'size': '512x512', **values})
+        assert result.status_code == 202, result.text
+        job = finished(studio, result.json()['id'])
+        assert job['status'] == 'completed' and job['workflow']['id'] == 'preset'
+        assert client.get('/api/image-studio/jobs/' + job['id']).json()['status'] == 'completed'
+        assert client.get(job['images'][0]['url']).status_code == 200
+    videos = client.get('/v1/models?type=video').json()['data']
+    assert [item['id'] for item in videos] == ['minimax-h3']

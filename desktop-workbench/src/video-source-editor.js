@@ -17,8 +17,7 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
         <button type="button" id="inHandle" class="handle" role="slider" aria-label="裁切入点 I" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" disabled>I</button>
         <button type="button" id="outHandle" class="handle" role="slider" aria-label="裁切出点 O" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" disabled>O</button><div id="playhead"></div></div>
         <div class="ticklabels"><span>00:00</span><span id="midtick">00:00</span><span id="endtick">00:00</span></div></div>
-      <div class="timefields"><label>I 入点 <input type="number" id="inTime" min="0" step="0.01" value="0" disabled></label><label>O 出点 <input type="number" id="outTime" min="0" step="0.01" value="0" disabled></label><span id="durationBadge">选取区间</span></div>
-      <div class="video-source-actions"><button type="button" id="setInPoint" disabled>设为入点 I</button><button type="button" id="setOutPoint" disabled>设为出点 O</button><button type="button" id="trim" disabled>截取区间</button><span class="video-source-hint"></span></div>
+      <div class="timefields video-source-actions"><label>I 入点 <input type="number" id="inTime" min="0" step="0.01" value="0" disabled></label><label>O 出点 <input type="number" id="outTime" min="0" step="0.01" value="0" disabled></label><button type="button" id="setInPoint" disabled>设为入点 I</button><button type="button" id="setOutPoint" disabled>设为出点 O</button><button type="button" id="trim" disabled>截取区间</button><span class="video-source-hint"></span><span id="durationBadge">选取区间</span></div>
     </div>`;
   result.classList.add('video-preview-result');wrap.classList.add('has-video-source-editor');wrap.prepend(tabs,pane);
   const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./video-source-editor.css',import.meta.url).href;document.head.append(style);

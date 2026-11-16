@@ -7,7 +7,7 @@ import {uploadJson} from './media-upload.js';
 export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActive,onChange,onError,onResult}) {
   const wrap=root.querySelector('.preview-wrap'),result=wrap.querySelector('.preview'),durationInput=root.querySelector('.duration-input');
   const tabs=document.createElement('nav');tabs.className='video-preview-tabs';tabs.setAttribute('aria-label','视频预览');tabs.setAttribute('role','tablist');
-  tabs.innerHTML='<button type="button" role="tab" aria-selected="false" data-video-preview="source">源视频</button><button type="button" role="tab" aria-selected="true" data-video-preview="result">生成结果</button>';
+  tabs.innerHTML='<button type="button" role="tab" aria-selected="false" data-video-preview="source">选择参考视频范围</button><button type="button" role="tab" aria-selected="true" data-video-preview="result">生成结果</button>';
   const pane=document.createElement('section');pane.className='video-source-pane';pane.hidden=true;pane.setAttribute('aria-label','源视频裁切');
   pane.innerHTML=`<div class="video-source-stage"><video class="video-source-media" playsinline preload="metadata"></video><p class="video-source-empty">请先添加参考视频</p></div>
     <div id="sourceEditor" class="video-source-timeline" hidden>

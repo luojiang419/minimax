@@ -4,7 +4,7 @@
 #minimax-plan .video-preview-tabs button[aria-selected=true],#minimax-plan .video-source-pane .selected{color:var(--mm-green);background:var(--mm-raised)}
 #minimax-plan .video-preview-tabs[hidden],#minimax-plan .video-source-pane[hidden],#minimax-plan .video-source-timeline[hidden],#minimax-plan .workbench .preview.video-preview-result[hidden]{display:none}
 #minimax-plan .workbench .preview.video-preview-result{flex:1;min-height:0;height:auto}
-#minimax-plan .video-source-pane{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;gap:8px}
+#minimax-plan .video-source-pane{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;gap:8px;container-type:inline-size}
 #minimax-plan .video-source-stage{position:relative;flex:1;min-height:60px;overflow:hidden;border:1px solid var(--mm-media-line);border-radius:6px;background:var(--mm-preview)}
 #minimax-plan .video-source-media{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
 #minimax-plan .video-source-empty{text-align:center;color:var(--mm-muted);font-size:12px;position:absolute;inset:40% 10px auto}
@@ -25,8 +25,9 @@
 #minimax-plan .video-source-timeline .timefields input{width:65px;min-width:0;border:1px solid var(--mm-line);border-radius:4px;background:var(--mm-surface);color:var(--mm-text);font:11px "Segoe UI",sans-serif;padding:4px}
 #minimax-plan .video-source-timeline #durationBadge{margin-left:auto;color:var(--mm-green);white-space:nowrap}
 #minimax-plan .video-source-timeline #durationBadge.error{color:#ed8b88}
-#minimax-plan .video-source-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:6px}
+#minimax-plan .video-source-actions{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+#minimax-plan .video-source-actions>:is(label,button,span){flex-shrink:0;white-space:nowrap}
 #minimax-plan .video-source-actions .video-source-hint{margin-left:auto}
 #minimax-plan .video-source-pane button:disabled{opacity:.45;cursor:default}
 #minimax-plan .video-source-pane :is(button,input):focus-visible,#minimax-plan .video-preview-tabs button:focus-visible{outline:2px solid var(--mm-green);outline-offset:2px}
-@media(max-width:700px){#minimax-plan .video-source-actions .video-source-hint{flex-basis:100%;margin-left:0}#minimax-plan .video-source-timeline .timefields{gap:5px}#minimax-plan .video-source-timeline .timefields input{width:57px}}
+@container(max-width:720px){#minimax-plan .video-source-actions .video-source-hint{display:none}#minimax-plan .video-source-timeline .timefields{gap:5px}#minimax-plan .video-source-timeline .timefields input{width:57px}}

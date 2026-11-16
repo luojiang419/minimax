@@ -66,6 +66,8 @@ def test_io_editor_visibility_playback_and_unchanged_parameters(trim_page,source
     page.locator('[data-video-preview=source]').click()
     expect(page.locator('#sourceEditor')).to_be_visible();expect(duration).to_be_disabled()
     select_range(page);expect(duration).to_have_value('2.5')
+    rows=page.locator('.video-source-actions>:is(label,button,span)').evaluate_all('els=>els.filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return r.y+r.height/2})')
+    assert max(rows)-min(rows)<=1,rows
     after=page.locator('.canvas-controls').bounding_box()
     assert before==after
     page.locator('#trim').click();page.keyboard.press('Space')

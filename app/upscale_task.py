@@ -28,6 +28,9 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
     target = source.with_name(f"{source.stem}{suffix}.mp4")
     if not force and target.is_file() and target.stat().st_size > 0:
         return target
+    from .workflow_preparation import prepare_upscale_resources
+
+    prepare_upscale_resources(root, settings, emit=lambda percent, message: print(f'{percent}% {message}', flush=True))
     print("0% 等待其他模型任务释放显存", flush=True)
     with InterProcessLock(root / "outputs/runtime/clone-gpu.lock", 6 * 3600):
         # 等锁时另一个进程可能已完成同一视频，勿覆盖它的临时文件。

@@ -6,6 +6,33 @@ from .clone_depth_runtime import check_canceled
 from .workflow_center import Center
 
 
+def prepare_upscale_resources(root, settings, emit=lambda *_: None, canceled=lambda: False):
+    """点击超分即准备所选引擎，手动资源管理与此入口共用下载任务。"""
+    required = {
+        'moody_fps': ('rife49', 'workflow-runtime'),
+        'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime'),
+    }.get(settings.get('engine'))
+    if not required:
+        # 其他引擎沿用各自既有的模型/运行时准备入口。
+        return
+    center = Center(Path(root))
+    resources = center.resources()
+    pending = {}
+    for id in required:
+        check_canceled(canceled)
+        item = resources.get(id)
+        if item and item.get('ready'):
+            continue
+        if not item or not item.get('downloadable'):
+            raise ValueError('超分资源没有已核实的下载来源，请导入已有文件：' + (item or {}).get('name', id))
+        path = item['path'] if item.get('kind') in {'workflow-runtime', 'moss-runtime'} else str(center.download_target(item))
+        pending[id] = {**{key: item.get(key) for key in ('sha256', 'bytes', 'version', 'kind')}, 'path': path}
+    if pending:
+        emit(0, '正在自动补齐所选超分方式的模型与运行环境')
+        prepare_workflow_resources(root, pending, emit, canceled)
+        emit(100, '超分资源已就绪，正在继续处理')
+
+
 def prepare_workflow_resources(root, pending, emit, canceled):
     center = Center(Path(root))
 

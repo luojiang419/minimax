@@ -174,11 +174,11 @@ def cloud_reference_clip(clip: Path) -> Path:
             raise RuntimeError(f"云端参考视频转码失败：{error}") from error
 
 
-def asset_reference_clip(manager, asset_id, start, end, cloud=False):
+def asset_reference_clip(manager, asset_id, start, end, cloud=False, include_audio=False):
     """Create a reusable 24 FPS clip for cloud/direct-reference submission."""
     asset = manager.asset(asset_id, "video")
     start, end = validate_interval(start, end, asset["duration"])
-    key = f"reference-{round(start * 1000)}-{round(end * 1000)}.mp4"
+    key = f"reference-{round(start * 1000)}-{round(end * 1000)}{'-audio' if include_audio else ''}.mp4"
     output = manager.folder(asset_id) / key
     source = manager.folder(asset_id) / asset["file"]
     if not output.is_file() or output.stat().st_mtime_ns < source.stat().st_mtime_ns:
@@ -188,7 +188,9 @@ def asset_reference_clip(manager, asset_id, start, end, cloud=False):
         try:
             result = subprocess.run(
                 [ffmpeg, "-v", "error", "-y", "-ss", str(start), "-i", str(source),
-                 "-vf", "fps=24", "-frames:v", str(count), "-an", "-c:v", "libx264",
+                 "-vf", "fps=24", "-frames:v", str(count),
+                 *(["-map", "0:v:0", "-map", "0:a?", "-c:a", "aac", "-t", str(count / 24)] if include_audio else ["-an"]),
+                 "-c:v", "libx264",
                  "-crf", "0", str(temporary)],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=600, creationflags=FLAGS,
@@ -1666,9 +1668,9 @@ def install_routes(app, jobs, archive, *, manager=None, interval_generation=True
         return FileResponse(manager.folder(id) / a["file"])
 
     @router.get("/assets/{id}/clip")
-    def asset_clip(id: str, start: float, end: float, cloud: bool = False):
+    def asset_clip(id: str, start: float, end: float, cloud: bool = False, audio: bool = False):
         try:
-            clip = asset_reference_clip(manager, id, start, end, cloud)
+            clip = asset_reference_clip(manager, id, start, end, cloud, include_audio=audio)
         except (OSError, RuntimeError, ValueError) as error:
             raise HTTPException(400, str(error)) from error
         return FileResponse(clip, media_type="video/mp4")

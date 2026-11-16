@@ -1,6 +1,6 @@
 // 沿用原克隆页的播放、I/O入出点、拖动时间轴和区间循环。
-export function bindClipTimeline({video,onChange,onError,onSourceEdit}){
-  const $=id=>document.getElementById(id);
+export function bindClipTimeline({video,onChange,onError,onSourceEdit,root=document,isActive=()=>true,getFrameStep=()=>1/24,minLength=()=>2,maxLength=()=>Infinity}){
+  const $=id=>root.querySelector(`#${id}`);
   const ids=['play','seek','inTime','outTime','inHandle','outHandle','setInPoint','setOutPoint','trim'];
   let duration=0,start=0,end=0,dragging=false;
   const frame=1/24;
@@ -18,15 +18,16 @@ export function bindClipTimeline({video,onChange,onError,onSourceEdit}){
     $('midtick').textContent=fmt(duration/2);$('endtick').textContent=fmt(duration);
     $('playtime').textContent=`${fmt(video.currentTime)} / ${fmt(duration)}`;
     $('durationBadge').textContent=duration?`${(end-start).toFixed(2)} 秒`:'选取区间';
-    $('durationBadge').classList.toggle('error',duration>0&&end-start<2-.001);
-    $('durationBadge').title=end-start<2?'片段至少需要2秒':'所选片段长度';
+    const invalid=end-start<minLength()-.001||end-start>maxLength()+.001;
+    $('durationBadge').classList.toggle('error',duration>0&&invalid);
+    $('durationBadge').title=invalid?(Number.isFinite(maxLength())?`请选择 ${minLength()}–${maxLength()} 秒区间`:`片段至少需要${minLength()}秒`):'所选片段长度';
   }
   function seek(value){if(!duration)return;try{video.currentTime=Math.max(0,Math.min(duration,value));}catch{}paint();}
   function setRange(which,value){
     if(!duration||!Number.isFinite(value))return;
-    video.pause();onSourceEdit();value=Math.round(Math.max(0,Math.min(duration,value))*24)/24;
-    if(which==='in')start=Math.max(0,Math.min(value,end-frame));
-    else end=Math.min(duration,Math.max(value,start+frame));
+    video.pause();onSourceEdit();const step=getFrameStep();value=Math.round(Math.max(0,Math.min(duration,value))/step)*step;
+    if(which==='in')start=Math.max(0,Math.min(value,end-step));
+    else end=Math.min(duration,Math.max(value,start+step));
     onChange({start,end,length:end-start});seek(which==='in'?start:Math.max(start,end-frame));
   }
   function configure(info={}){
@@ -62,12 +63,12 @@ export function bindClipTimeline({video,onChange,onError,onSourceEdit}){
     const handle=$(id);handle.onpointerdown=event=>{if(!duration)return;event.preventDefault();event.stopPropagation();dragging=true;video.pause();handle.setPointerCapture(event.pointerId);};
     handle.onpointermove=event=>{if(!dragging||!handle.hasPointerCapture(event.pointerId))return;const rect=$('timeline').getBoundingClientRect();setRange(which,(event.clientX-rect.left)/rect.width*duration);};
     handle.onpointerup=handle.onlostpointercapture=()=>{dragging=false;};
-    handle.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();event.stopPropagation();const value=event.key==='Home'?0:event.key==='End'?duration:(which==='in'?start:end)+(event.key==='ArrowLeft'?-frame:frame);setRange(which,value);};
+    handle.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();event.stopPropagation();const value=event.key==='Home'?0:event.key==='End'?duration:(which==='in'?start:end)+(event.key==='ArrowLeft'?-getFrameStep():getFrameStep());setRange(which,value);};
   }
   $('timeline').onpointerdown=event=>{if(event.target.closest('.handle')||!duration)return;onSourceEdit();const rect=$('timeline').getBoundingClientRect();seek((event.clientX-rect.left)/rect.width*duration);};
-  $('trim').onclick=()=>{if(end-start<2-.001){onError('所选片段至少需要2秒，请调整I/O入出点。');return;}onSourceEdit();seek(start);onChange({start,end,length:end-start});};
+  $('trim').onclick=()=>{if(end-start<minLength()-.001||end-start>maxLength()+.001){onError(Number.isFinite(maxLength())?`所选片段须为 ${minLength()}–${maxLength()} 秒，请调整I/O入出点。`:`所选片段至少需要${minLength()}秒，请调整I/O入出点。`);return;}onSourceEdit();seek(start);onChange({start,end,length:end-start});};
   window.addEventListener('keydown',event=>{
-    if(event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.closest('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]')||$('sourceEditor').hidden||!duration)return;
+    if(!isActive()||event.defaultPrevented||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.closest('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]')||$('sourceEditor').hidden||!duration)return;
     if(event.key.toLowerCase()==='i'||event.key.toLowerCase()==='o'){event.preventDefault();setRange(event.key.toLowerCase()==='i'?'in':'out',video.currentTime);}
     else if(event.code==='Space'){event.preventDefault();$('play').click();}
   });

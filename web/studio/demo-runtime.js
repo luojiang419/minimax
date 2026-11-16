@@ -1361,7 +1361,7 @@ function updateCompiledState() {
 }
 function snapshotVideoDraft() {
   videoSourceEditor?.validate();
-  videoSourceEditor?.lockDuration();
+  videoSourceEditor?.syncDuration();
   const sourceClip=videoSourceEditor?.snapshot();
   return {
     mode:runtime.mode, references:assetPicker.references.map(item => ({...item})), frames:{...assetPicker.frames},
@@ -1572,7 +1572,7 @@ if(window.MinimaxCloudPortal){
 async function submitGeneration() {
   if (videoIntervals?.enabled) return videoIntervals.preview();
   if (runtime.submitting) return;
-  try {videoSourceEditor?.validate();videoSourceEditor?.lockDuration();}
+  try {videoSourceEditor?.validate();videoSourceEditor?.syncDuration();}
   catch(error){notifyError(error);return;}
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;

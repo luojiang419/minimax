@@ -25,7 +25,12 @@ def source(tmp_path):
 
 @pytest.fixture(params=['desktop','web'])
 def trim_page(studio,request):
-    page,base,data,errors,dialogs=install(studio)
+    try:page,base,data,errors,dialogs=install(studio)
+    except Exception:
+        page=studio[0]
+        assert not studio[3],studio[3]
+        assert not page.locator('.browser-boot-error').count(),page.locator('.browser-boot-error').inner_text()
+        raise
     if request.param=='desktop':
         from urllib.parse import urlsplit
         def asset(route):
@@ -60,11 +65,11 @@ def test_io_editor_visibility_playback_and_unchanged_parameters(trim_page,source
     page,base,data,errors,dialogs=trim_page
     duration=page.locator('.duration-input');duration.fill('6')
     load_source(page,source)
-    expect(page.locator('#sourceEditor')).not_to_be_visible();expect(duration).to_be_enabled()
+    expect(page.locator('#sourceEditor')).not_to_be_visible();expect(duration).to_be_enabled();expect(duration).to_have_value('8')
     # 底部同一批 DOM 和几何保持，只有预览内部增加源片编辑区。
     before=page.locator('.canvas-controls').bounding_box()
     page.locator('[data-video-preview=source]').click()
-    expect(page.locator('#sourceEditor')).to_be_visible();expect(duration).to_be_disabled()
+    expect(page.locator('#sourceEditor')).to_be_visible();expect(duration).to_be_enabled()
     select_range(page);expect(duration).to_have_value('2.5')
     rows=page.locator('.video-source-actions>:is(label,button,span)').evaluate_all('els=>els.filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return r.y+r.height/2})')
     assert max(rows)-min(rows)<=1,rows
@@ -78,7 +83,7 @@ def test_io_editor_visibility_playback_and_unchanged_parameters(trim_page,source
     page.locator('#loop').click();page.evaluate('document.querySelector(".video-source-media").currentTime=3.74')
     page.wait_for_function('document.querySelector(".video-source-media").paused')
     page.locator('[data-video-preview=result]').click()
-    expect(page.locator('#sourceEditor')).not_to_be_visible();expect(duration).to_have_value('2.5');expect(duration).to_be_disabled()
+    expect(page.locator('#sourceEditor')).not_to_be_visible();expect(duration).to_have_value('2.5');expect(duration).to_be_enabled()
     page.locator('[data-video-preview=source]').click();expect(page.locator('#inTime')).to_have_value('1.25')
     # 播放位置快捷键、手柄键盘以及真实拖动。
     page.evaluate('document.querySelector(".video-source-media").currentTime=1.5');page.keyboard.press('i')
@@ -105,7 +110,8 @@ def test_io_editor_visibility_playback_and_unchanged_parameters(trim_page,source
 
 
 @pytest.mark.parametrize('service',[False,True],ids=['webcodecs','http-service'])
-def test_selected_media_is_frozen_and_actually_uploaded(trim_page,source,tmp_path,runtime,service,monkeypatch):
+@pytest.mark.parametrize('selection',['io','duration'])
+def test_selected_media_is_frozen_and_actually_uploaded(trim_page,source,tmp_path,runtime,service,monkeypatch,selection):
     page,base,data,errors,dialogs=trim_page
     if service:
         from tests.test_image_studio_viewer_browser import Handler
@@ -129,7 +135,12 @@ def test_selected_media_is_frozen_and_actually_uploaded(trim_page,source,tmp_pat
         captured.append(parts);route.fulfill(json={'id':'trim-job','status':'queued','duration':2.5,'created_at':1})
     page.route('**/api/generate-upload',upload)
     page.locator('.prompt-editor-wrap .reference-editor').fill('保留所选片段的动作')
-    load_source(page,source);page.locator('[data-video-preview=source]').click();select_range(page)
+    load_source(page,source)
+    if selection=='io':page.locator('[data-video-preview=source]').click();select_range(page)
+    else:
+        expect(page.locator('.duration-input')).to_have_value('8')
+        page.locator('.duration-input').fill('2.5');page.locator('.duration-input').blur()
+        expect(page.locator('#sourceEditor')).not_to_be_visible()
     try:
         with page.expect_response(lambda response:response.url.endswith('/api/generate-upload'),timeout=20000):page.locator('.generate').click()
     except Exception:
@@ -144,12 +155,37 @@ def test_selected_media_is_frozen_and_actually_uploaded(trim_page,source,tmp_pat
         return subprocess.check_output(['ffmpeg','-v','error','-ss',str(at),'-i',str(path),'-frames:v','1','-vf','scale=64:36','-f','rawvideo','-pix_fmt','rgb24','-'])
     actual=frame(output,0)
     distance=lambda expected:sum((a-b)**2 for a,b in zip(actual,expected))/len(actual)
-    assert distance(frame(source,1.25))<distance(frame(source,0))*.4
+    expected_start=1.25 if selection=='io' else 0
+    assert distance(frame(source,expected_start))<distance(frame(source,0 if selection=='io' else 1.25))*.4
     expect(page.locator('#sourceEditor')).not_to_be_visible()
     # 媒体已经裁切；原草稿仍使用完整源片，选区未被破坏。
-    page.locator('[data-video-preview=source]').click();expect(page.locator('#inTime')).to_have_value('1.25')
+    page.locator('[data-video-preview=source]').click();expect(page.locator('#inTime')).to_have_value('1.25' if selection=='io' else '0.00')
     assert page.locator('.video-source-media').evaluate('v=>v.duration')==pytest.approx(8,abs=.1)
     assert not errors,errors
+
+
+def test_reference_duration_upper_bound_and_default_first_15_seconds(trim_page,source,tmp_path):
+    page,base,data,errors,dialogs=trim_page
+    load_source(page,source);duration=page.locator('.duration-input')
+    expect(duration).to_have_value('8');expect(duration).to_have_attribute('max','8')
+    duration.fill('9');duration.blur()
+    assert dialogs and '视频参考时长不足' in dialogs.pop()
+    assert duration.evaluate('el=>el.validationMessage')=='视频参考时长不足'
+    page.locator('.generate').click();assert '视频参考时长不足' in dialogs.pop();assert not data['submitted']
+    duration.fill('3');duration.blur();assert duration.evaluate('el=>el.validationMessage')==''
+    page.locator('[data-video-preview=source]').click();expect(page.locator('#outTime')).to_have_value('3.00')
+    # 延续用户 I 入点，按剩余可用参考时长限制输入。
+    page.locator('#inTime').fill('1');page.locator('#inTime').blur()
+    duration.fill('8');duration.blur();assert '视频参考时长不足' in dialogs.pop()
+    long=tmp_path/'long-source.mp4'
+    subprocess.run(['ffmpeg','-v','error','-stream_loop','2','-i',str(source),'-t','20','-c','copy',str(long)],check=True)
+    with page.expect_file_chooser() as choosing:page.locator('.asset-preview').click()
+    choosing.value.set_files(str(long))
+    page.wait_for_function('document.querySelector(".video-source-media").duration>19')
+    expect(duration).to_have_value('15');expect(duration).to_have_attribute('max','15')
+    expect(page.locator('#inTime')).to_have_value('0.00');expect(page.locator('#outTime')).to_have_value('15.00')
+    duration.fill('16');duration.blur();assert '生成时长不能超过15秒' in dialogs.pop()
+    assert not data['submitted'];assert not errors,errors
     assert not dialogs,dialogs
 
 
@@ -161,7 +197,7 @@ def test_replacement_modes_and_invalid_ranges(trim_page,source):
     expect(page.locator('.duration-input')).to_be_enabled();expect(page.locator('#sourceEditor')).not_to_be_visible()
     page.locator('.creation-head [data-work-mode=references]').click()
     page.wait_for_function('document.querySelector(".video-source-media").readyState>=1')
-    expect(page.locator('.duration-input')).to_have_value('2.5');expect(page.locator('.duration-input')).to_be_disabled()
+    expect(page.locator('.duration-input')).to_have_value('2.5');expect(page.locator('.duration-input')).to_be_enabled()
     # 同名替换仍须重置选区，不能沿用前一 File 的 I/O。
     with page.expect_file_chooser() as choosing:page.locator('.asset-preview').click()
     choosing.value.set_files(str(source))
@@ -188,7 +224,7 @@ def test_engine_switch_keeps_duration_locked_and_cloud_uses_integer_io(trim_page
     host.locator('[data-video-preview=source]').click()
     host.locator('#inTime').fill('1.25');host.locator('#outTime').fill('3.75');host.locator('#outTime').blur()
     page.evaluate('trimCloud=true;engineEditor.sync()')
-    expect(host.locator('.duration-input')).to_be_disabled()
+    expect(host.locator('.duration-input')).to_be_enabled()
     host.locator('#inTime').fill('1');host.locator('#outTime').fill('5');host.locator('#outTime').blur()
     expect(host.locator('.duration-input')).to_have_value('4')
     host.locator('#outHandle').focus();page.keyboard.press('ArrowRight')

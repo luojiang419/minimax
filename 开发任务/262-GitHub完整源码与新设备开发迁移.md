@@ -18,6 +18,7 @@ Branch/Commit：当前 `sync/source-20261116`，源码快照提交 `5c8f69e1`，
 - 本轮不合并默认 `main`，不混合其他独立开发工作树。
 - 本轮仅做源码保存和静态验证；原有功能验收结果以对应任务文档为准。312个文件纳入提交，52个新增备份文件及17份生成部署报告留在本机；模型、运行时、账号状态及所有输入输出均不动。
 - `git push --atomic -u origin sync/source-20261116 release/workbench-0.4.175-reference-range` 成功，两条远程分支均已建立；未强推、未修改默认分支及其他独立工作树。
+- 用户随后明确要求设为公开仓库，已执行 `gh repo edit luojiang419/minimax --visibility public --accept-visibility-change-consequences`。GitHub返回 `PUBLIC`，无认证请求仓库API及最新开发分支README均成功（HTTP 200），新设备可匿名克隆。
 
 ## 2026-11-01 历史同步记录
 

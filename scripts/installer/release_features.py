@@ -9,6 +9,11 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'selected-upscale-resource-auto-preparation': {
+        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", "'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
+        'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
+        'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
+    },
     'maximized-preview-play-hitbox': {
         'desktop-workbench/src/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
         'web/studio/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),

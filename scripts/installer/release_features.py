@@ -10,8 +10,8 @@ from pathlib import Path
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
     'source-video-io-selection': {
-        'desktop-workbench/src/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=true', 'export async function prepareVideoSourceDraft(', '&audio=true'),
-        'web/studio/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=true', 'export async function prepareVideoSourceDraft(', '&audio=true'),
+        'desktop-workbench/src/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=false', '视频参考时长不足', 'end:Math.min(seconds,15)', 'export async function prepareVideoSourceDraft(', '&audio=true'),
+        'web/studio/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=false', '视频参考时长不足', 'end:Math.min(seconds,15)', 'export async function prepareVideoSourceDraft(', '&audio=true'),
         'desktop-workbench/src/demo-runtime.js': ('sourceClip:videoSourceEditor?.snapshot()', 'draft = await prepareVideoSourceDraft(draft,{invoke,context})'),
         'app/clone_center.py': ('include_audio=False', 'include_audio=audio'),
     },

@@ -72,7 +72,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     const head=node('header',null,'workflow-guide-head'),heading=node('div');heading.append(node('small',`${kind}工作流 · 使用教程`),node('h2',guide.title));
     const exit=node('button','×','workflow-guide-close');exit.type='button';exit.setAttribute('aria-label','关闭使用教程');head.append(heading,exit);
     const body=node('div',null,'workflow-guide-body');body.append(node('p',guide.short,'workflow-guide-intro'));
-    const sourceStatus=node('p',null,'workflow-example-use-status');sourceStatus.setAttribute('role','status');sourceStatus.setAttribute('aria-live','polite');
+    const sourceStatus=node('p',null,'workflow-guide-muted workflow-guide-source-status');sourceStatus.setAttribute('role','status');sourceStatus.setAttribute('aria-live','polite');
     const facts=node('div',null,'workflow-guide-facts');for(const [title,text] of [['准备素材',guide.materials],['参数起点',guide.settings]]){const card=node('section');card.append(node('h3',title),node('p',text));facts.append(card);}body.append(facts);
     const demo=node('section',null,'workflow-guide-demo');demo.append(node('h3',`${guide.demo.sourceOnly?'作者原版案例':'案例演示'} · ${guide.demo.title}`));
     if(guide.demo.sourceOnly){
@@ -146,6 +146,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     }
     if(event.key==='Tab')queueMicrotask(()=>{if(!menu.contains(document.activeElement))close();});
   });
+  document.addEventListener('keydown',event=>{if(expanded&&event.key==='Escape'){event.preventDefault();close(true);}});
   document.addEventListener('pointerdown',event=>{if(!wrapper.contains(event.target)&&!menu.contains(event.target))close();});
   window.addEventListener('resize',()=>close());window.addEventListener('scroll',event=>{hideTip();if(expanded&&event.target!==menu&&!menu.contains(event.target))position();},true);
   select.addEventListener('change',refresh);new MutationObserver(refresh).observe(select,{childList:true,subtree:true,attributes:true});

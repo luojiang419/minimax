@@ -1,0 +1,55 @@
+"""拒绝曾发布的旧实现回流，并证明凭据覆盖此前未保护的应用文件。"""
+import shutil
+from pathlib import Path
+
+import pytest
+
+from scripts.installer.release_features import FEATURE_FILES, payload_snapshot, validate_features
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('desktop-workbench/src/page-layout.css', 'input{min-width:0;min-height:0;', 'input{min-width:0;'),
+    ('desktop-workbench/src/compute-pool.js', 'async select(requestId)', 'async removedSelect(requestId)'),
+    ('desktop-workbench/src-tauri/src/compute_nodes.rs', 'pub fn set_compute_nodes', 'pub fn removed_compute_nodes'),
+    ('app/cluster.py', 'def federated_records(', 'def removed_federated_records('),
+    ('desktop-workbench/src-tauri/src/main.rs', 'TRAY_STARTING', 'REMOVED_TRAY_FLAG'),
+    ('web/image-studio/workflow-selector.js', "steps.disabled=base.model==='minimax-image'", "steps.disabled=Boolean(w)"),
+    ('app/image_studio.py', 'workflow and request.steps is None', 'workflow'),
+    ('web/studio/workflow-center.js', '    lastKey=key;', '    steps.disabled=Boolean(w);lastKey=key;'),
+    ('app/jobs.py', 'normalize_advanced(', 'removed_advanced('),
+    ('app/image_studio.py', 'def stop_prompt(', 'def removed_stop_prompt('),
+    ('web/image-studio/app.js', "$('deleteSelected').onclick", "$('removedDelete').onclick"),
+    ('app/workflow_runtime.py', 'return super().cancel_prompt(prompt_id)', "self._post_json('/interrupt', b'{}')"),
+])
+def test_reintroduced_old_implementation_blocks_release(tmp_path, name, old, new):
+    for relative in set(FEATURE_FILES) | {'web/studio/workflow-center.js'}:
+        path = tmp_path/relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT/relative, path)
+    validate_features(tmp_path)
+    target = tmp_path/name
+    content = target.read_text(encoding='utf-8')
+    assert old in content
+    target.write_text(content.replace(old, new), encoding='utf-8')
+    with pytest.raises(ValueError, match='累计功能回退'):
+        validate_features(tmp_path)
+
+
+def test_payload_snapshot_tracks_new_backend_and_browser_files_and_ignores_cache(tmp_path):
+    directory = tmp_path/'scripts/installer'
+    directory.mkdir(parents=True)
+    for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss'):
+        shutil.copy2(ROOT/'scripts/installer'/name, directory/name)
+    (tmp_path/'app').mkdir()
+    module = tmp_path/'app/future_feature.py'
+    module.write_text('enabled = True\n', encoding='utf-8')
+    cache = tmp_path/'web/__pycache__'
+    cache.mkdir(parents=True)
+    (cache/'temporary.pyc').write_bytes(b'cache')
+    first = payload_snapshot(tmp_path)
+    assert set(first) == {'app/future_feature.py'}
+    module.write_text('enabled = False\n', encoding='utf-8')
+    assert first != payload_snapshot(tmp_path)
+    assert len(payload_snapshot(ROOT)) > 400

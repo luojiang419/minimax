@@ -1,18 +1,19 @@
 {
   "schema": 1,
-  "version": "0.4.171",
-  "release_branch": "release/workbench-0.4.171-generation-ui",
-  "source_commit": "1c78e0aa09bfe8d5b296eef9d7158fe3d590d5e9",
-  "verified_at": "2026-11-15T00:41:43+0800",
+  "version": "0.4.172",
+  "release_branch": "release/workbench-0.4.172-player-hitbox",
+  "source_commit": "4ccf7a4e",
+  "verified_at": "2026-11-16T09:33:04.626679+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.171.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.171/MiniMax-H3-Workbench-Setup-0.4.171.exe",
-    "size": 15290257,
-    "sha256": "828d219b317cb17789cdb3eb7d2635a82c0f5c0c815f799062e11d7312336fae"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.172.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.172/MiniMax-H3-Workbench-Setup-0.4.172.exe",
+    "size": 34341914,
+    "sha256": "f8df5789d08e595636dcc39282c42165e86c4665002be7db83b2d5395d071e0c"
   },
   "feature_groups": [
+    "maximized-preview-play-hitbox",
     "editor-generation-and-fixed-playback-controls",
     "minimax-image-on-demand",
     "external-image-workflow-api",
@@ -39,25 +40,24 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_browser_cases_passed": 7,
-    "release_contract_tests_passed": 37,
-    "source_asset_and_public_contract_tests_passed": 10,
-    "packaged_backend_tests_passed": 109,
-    "packaged_js_tests_passed": 34,
+    "source_cases_verified": 89,
+    "release_features_rerun_passed": 13,
+    "source_initial_result": "88 passed, 1 obsolete assertion failed; corrected selector target and 13 release feature cases passed",
     "packaged_api_browser_verified": true,
-    "payload_sources_verified": 511,
-    "web_manifest_hashes_verified": 170,
+    "payload_sources_verified": 564,
+    "web_manifest_hashes_verified": 221,
     "public_download_sha256_verified": true,
     "latest_verified": true,
     "range_verified": true,
-    "feature_groups_verified": 18,
+    "feature_groups_verified": 19,
     "inference_dependency_snapshot_changed": false,
     "live_gpu_generation_in_this_publication": false,
-    "baseline_public_bug_reproduced": true
+    "maximized_play_button_checks": 8,
+    "browser_errors": 0
   },
-  "task_document": "开发任务/293-生成模式恢复与固定缩放控件累计发布.md",
-  "receipt": "release/workbench-upgrade-0.4.171/h3-build-receipt.json",
-  "evidence_directory": "outputs/release293",
+  "task_document": "开发任务/300-最大化播放按钮点击区域修复.md",
+  "receipt": "release/workbench-upgrade-0.4.172/h3-build-receipt.json",
+  "evidence_directory": "outputs/preview-controls300/release172",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -65,18 +65,16 @@
   },
   "verification": {
     "installer_extracted": true,
-    "application_payload_files": 511,
-    "web_manifest_files": 170,
-    "source_test_count": 54,
-    "packaged_backend_test_count": 109,
-    "packaged_js_test_count": 34,
+    "application_payload_files": 564,
+    "web_manifest_files": 221,
     "public_download_sha256_verified": true,
     "normal_and_cache_busting_latest_match": true,
     "packaged_mode_switch_verified": true,
     "packaged_fixed_progress_verified": true,
     "packaged_timeline_dispatch_verified": true,
+    "packaged_maximized_play_hitbox_verified": true,
     "generation_request_controlled_rejection": true,
     "browser_errors": 0,
-    "evidence": "outputs/release293"
+    "evidence": "outputs/preview-controls300/release172"
   }
 }

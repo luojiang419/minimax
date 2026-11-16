@@ -9,6 +9,10 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'maximized-preview-play-hitbox': {
+        'desktop-workbench/src/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
+        'web/studio/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
+    },
     'editor-generation-and-fixed-playback-controls': {
         'desktop-workbench/src/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
         'web/studio/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
@@ -16,6 +20,19 @@ FEATURES = {
         'web/studio/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
         'desktop-workbench/src/interval-creation.js': ('export function intervalCreationDraft(',),
         'web/studio/interval-creation.js': ('export function intervalCreationDraft(',),
+    },
+    'minimax-image-on-demand': {
+        'app/minimax_image_dependencies.py': ('complete_backend_files', 'cache_base', 'download_verified'),
+        'app/minimax_image_runtime.py': ('class Preparation', 'prepare_models', 'threading.Thread'),
+        'app/image_studio.py': ('/api/image-studio/minimax-image/prepare', 'self.minimax_preparation'),
+        'desktop-workbench/src/image-studio/app.js': ('prepareSelectedModel', 'modelPreparation', 'modelPreparing'),
+        'scripts/minimax-image-models.json': ('qwen3vl_32b_minimax_h3_int8_convrot.safetensors', 'minimax_h3_image_pruned_w4a8.safetensors'),
+        'scripts/minimax-image-dependencies.json': ('complete_backend_files', 'complete_node_files'),
+    },
+    'external-image-workflow-api': {
+        'app/image_model_api.py': ('def workflow_models(', 'def resolve_workflow(', 'def sampling_settings(', 'normalize_advanced('),
+        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(references))', 'workflow_models(ROOT_DIR)', 'sampling_settings(', 'generation_endpoint'),
+        'app/browser_settings.py': ("command == 'set_default_steps'", 'type(value) is int and value >= 4'),
     },
     'desktop-multi-compute-load-balancing': {
         'desktop-workbench/src/compute-pool.js': ('class ComputePool', 'async select(requestId)', 'this.assignments[requestId]', 'await this.refresh()', 'normalizedNodes'),
@@ -53,8 +70,10 @@ FEATURES = {
     },
     'image-editable-steps': {
         'app/image_studio.py': ('workflow and request.steps is None', "workflow['steps'] = external_settings['workflow_steps'] = steps"),
-        'desktop-workbench/src/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
-        'web/image-studio/app.js': ("$('steps').disabled=false", 'lastImageWorkflowKey'),
+        'desktop-workbench/src/image-studio/app.js': ('imageWorkflowPicker.apply(reset)',),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ("steps.disabled=base.model==='minimax-image'", 'lastKey', 'steps.value=w?.steps??base.steps'),
+        'web/image-studio/app.js': ('imageWorkflowPicker.apply(reset)',),
+        'web/image-studio/workflow-selector.js': ("steps.disabled=base.model==='minimax-image'", 'lastKey', 'steps.value=w?.steps??base.steps'),
     },
     'video-editable-steps': {
         'app/jobs.py': ("workflow['steps'] if data.get('steps') is None else data['steps']", "workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps"),

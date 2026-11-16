@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('desktop-workbench/src/page-layout.css', 'input{min-width:0;min-height:0;', 'input{min-width:0;'),
     ('desktop-workbench/src/compute-pool.js', 'async select(requestId)', 'async removedSelect(requestId)'),
     ('desktop-workbench/src-tauri/src/compute_nodes.rs', 'pub fn set_compute_nodes', 'pub fn removed_compute_nodes'),
     ('app/cluster.py', 'def federated_records(', 'def removed_federated_records('),

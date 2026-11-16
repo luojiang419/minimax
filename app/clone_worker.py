@@ -721,6 +721,8 @@ def upscale(task):
     sys.path.insert(0, str(ROOT))
     from app.upscale_settings import load_upscale_settings
     settings = task.get("upscale_settings") or load_upscale_settings(ROOT)
+    from app.workflow_preparation import prepare_upscale_resources
+    prepare_upscale_resources(ROOT, settings, emit=emit)
     if settings["engine"] == "topaz":
         from app.topaz_upscale import run_topaz_upscale
         return run_topaz_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)

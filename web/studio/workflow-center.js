@@ -196,6 +196,8 @@ export function bindVideoWorkflowSelector(root,getBase,{prepare=async()=>{},onUs
     const legacy=new Option('标准视频生成（H3）','__legacy__');legacy.hidden=true;
     s.replaceChildren(new Option(`默认：${text}`,''),legacy);
     for(const w of workflows){const o=new Option(`${w.name} · ${w.ready?'可用':w.supported===false?'待适配':'首次生成自动补齐'}`,w.id);o.title=w.description||w.name;o.disabled=w.supported===false||(mode()!=='references'&&w.route==='REF2VA');s.add(o);}
+    // 标准 H3 由默认入口提供；隐藏重复项，保留旧选择值的兼容性。
+    const standard=s.querySelector('option[value="h3-default"]');if(standard)standard.hidden=true;
     s.value=value==='__legacy__'||workflows.some(w=>w.id===value)?value:'';
     if(mode()!=='references'&&selected()?.route==='REF2VA')s.value='';
     apply();root.dispatchEvent(new Event('video-workflow-selected'));

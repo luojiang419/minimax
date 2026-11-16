@@ -13,8 +13,10 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize('mode',['single','segments'])
-def test_zoom_keeps_progress_controls_fixed_and_interactive(controls_page,mode):
+@pytest.mark.parametrize('size',[(1280,820),(1920,1080),(2560,1440)])
+def test_zoom_keeps_progress_controls_fixed_and_interactive(controls_page,mode,size):
     page,base,errors=controls_page
+    page.set_viewport_size({'width':size[0],'height':size[1]})
     runtime=(ROOT/'desktop-workbench/src/demo-runtime.js').read_text(encoding='utf-8')
     runtime+='\nwindow.__qaControls={playTaskInPreview};window.__queue=submissionQueue;window.__runtime=runtime;'
     page.route('**/demo-runtime.js*',lambda route:route.fulfill(body=runtime,content_type='text/javascript'))
@@ -33,6 +35,20 @@ def test_zoom_keeps_progress_controls_fixed_and_interactive(controls_page,mode):
     page.wait_for_function('document.querySelector(".preview-media").readyState>=2')
     expect(controls).to_be_visible()
     assert media.evaluate('el=>el.controls') is False
+    # 最大化时通用 input 最小高度不能让进度条溢出网格、覆盖播放按钮。
+    play=controls.locator('[data-preview-play]')
+    for y in (4,14,24):
+        assert play.evaluate('''(el,y)=>{
+          const rect=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+y));
+        }''',y),f'{size}: play button covered at y={y}'
+    if not media.evaluate('el=>el.paused'):media.evaluate('el=>el.pause()')
+    for y in (4,14,24):
+        media.evaluate('el=>{el.currentTime=0;}')
+        play.click(position={'x':14,'y':y})
+        page.wait_for_function('!document.querySelector(".preview-media").paused')
+        play.click(position={'x':14,'y':y})
+        page.wait_for_function('document.querySelector(".preview-media").paused')
     if not media.evaluate('el=>el.paused'):controls.locator('[data-preview-play]').click()
     before=progress.bounding_box();bar=controls.bounding_box();viewport=page.locator('.preview').bounding_box()
     page.mouse.move(viewport['x']+viewport['width']/2,viewport['y']+viewport['height']*.35)
@@ -43,9 +59,9 @@ def test_zoom_keeps_progress_controls_fixed_and_interactive(controls_page,mode):
     assert all(abs(before[k]-after[k])<=1 for k in ('x','y','width','height')),(before,after)
     assert all(abs(bar[k]-controls.bounding_box()[k])<=1 for k in ('x','y','width','height'))
     assert 'scale(' in media.get_attribute('style')
-    evidence=ROOT/'outputs/release293';evidence.mkdir(parents=True,exist_ok=True)
-    page.locator('.preview').screenshot(path=str(evidence/f'zoom-fixed-{mode}.png'))
-    (evidence/f'zoom-fixed-{mode}.json').write_text(json.dumps({'progress_before':before,'progress_after':after,'controls_before':bar,'controls_after':controls.bounding_box(),'transform':media.evaluate('el=>el.style.transform')},indent=2),encoding='utf-8')
+    evidence=ROOT/'outputs/preview-controls300';evidence.mkdir(parents=True,exist_ok=True)
+    page.locator('.preview').screenshot(path=str(evidence/f'zoom-fixed-{mode}-{size[0]}.png'))
+    (evidence/f'zoom-fixed-{mode}-{size[0]}.json').write_text(json.dumps({'progress_before':before,'progress_after':after,'controls_before':bar,'controls_after':controls.bounding_box(),'transform':media.evaluate('el=>el.style.transform')},indent=2),encoding='utf-8')
     duration=media.evaluate('el=>el.duration')
     progress.click(position={'x':after['width']/2,'y':after['height']/2})
     page.wait_for_function('!document.querySelector(".preview-media").seeking')

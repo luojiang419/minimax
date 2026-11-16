@@ -85,7 +85,8 @@
 #minimax-plan .preview-video-controls[hidden]{display:none}
 #minimax-plan .preview-video-controls button{width:28px;height:28px;padding:0;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:inherit;font:16px/1 sans-serif;cursor:pointer}
 #minimax-plan .preview-video-controls button:hover{background:#ffffff26}
-#minimax-plan .preview-video-controls input{min-width:0;width:100%;margin:0;padding:0;accent-color:var(--mm-green,#79c99e);cursor:pointer}
+/* 大屏通用 input 最小高度不能撑大滑块命中区，避免覆盖下排播放按钮。 */
+#minimax-plan .preview-video-controls input{min-width:0;min-height:0;width:100%;margin:0;padding:0;accent-color:var(--mm-green,#79c99e);cursor:pointer}
 #minimax-plan .preview-playback-progress{grid-column:1/-1;grid-row:1;height:10px}
 #minimax-plan [data-preview-play]{grid-column:1;grid-row:2}
 #minimax-plan .preview-playback-time{grid-column:2;grid-row:2;white-space:nowrap;font-variant-numeric:tabular-nums}

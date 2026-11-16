@@ -35,6 +35,7 @@ import {backendTransition} from './acceleration-status.js';
 import {IntervalEditor,isIntervalPlaybackKey} from './interval-editor.js';
 import {intervalCreationDraft} from './interval-creation.js';
 import {bindPreviewVideoControls} from './preview-video-controls.js';
+import {bindVideoSourceEditor,prepareVideoSourceDraft} from './video-source-editor.js';
 const root = document.querySelector("#minimax-plan");
 const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
@@ -183,6 +184,7 @@ function renderEngineControls() {
   duration.min = cloud ? '4' : '1'; duration.max = cloud ? '30' : '15'; duration.step = cloud ? '1' : '0.5';
   if (cloud && (!Number.isInteger(Number(duration.value)) || Number(duration.value) < 4 || Number(duration.value) > 30)) duration.value = String(CLOUD_SPEC.duration);
   duration.disabled = false;
+  videoSourceEditor?.sync();
   renderVideoSteps();
   qs('.seed-input').disabled = cloud;
   for (const selector of ['.performance-reference-model','.performance-acceleration','.performance-default-steps','.performance-default-steps-preset',
@@ -383,6 +385,7 @@ function showPage(name) {
   if (name !== 'clone') cloneFrame?.contentWindow?.postMessage({type:'clone-hidden'}, '*');
   if (changed) {
     qs(".preview-media")?.pause();
+    qs('.video-source-media')?.pause();
     closePlayer();videoComparison.close();
     if (name !== "works") { worksRequest.cancel(); runtime.worksLoading = false; renderPagination(); }
   }
@@ -1095,6 +1098,7 @@ function updateSpecs() {
 }
 
 let assetPicker;
+let videoSourceEditor;
 let videoExampleRequest=0;
 let videoIntervals;
 let intervalSource = null;
@@ -1123,6 +1127,7 @@ function syncVideoIntervals() {
     }
   }
   videoIntervals.sync();
+  videoSourceEditor?.sync();
 }
 function previewInterval(segment, play = false) {
   if (!segment || !intervalSourceUrl) return;
@@ -1236,6 +1241,7 @@ function installVideoIntervals() {
         const input=qs('.duration-input');input.value=intervalDurationBefore;input.disabled=false;input.max='15';input.closest('label').querySelector('span').textContent='时长';intervalDurationBefore=null;editor.context.duration=Number(input.value);
       }
       if(editor.enabled && intervalSourceUrl && (qs('.preview-media').hidden || qs('.preview-media').getAttribute('src') !== intervalSourceUrl))previewInterval(editor.current());
+      videoSourceEditor?.sync();
     },
   });
   syncEditorModeToolbar();
@@ -1341,6 +1347,7 @@ function compileFingerprint() {
   const assets = mode === 'references' ? assetPicker.references : [assetPicker.frames.first_frame, assetPicker.frames.last_frame].filter(Boolean);
   return JSON.stringify({brief:qs('.work-prompt').value, mode,
     assets:assets.map(item => [item.id,item.file.name,item.file.size,item.file.lastModified]),
+    sourceClip:videoSourceEditor?.snapshot(),
     duration:qs('.duration-input').value, resolution:qs('.resolution-select').value,
     engine:runtime.settings?.generation_engine,
     referenceModel:runtime.settings?.workbench_reference_model,
@@ -1353,10 +1360,14 @@ function updateCompiledState() {
   if (compileState.fingerprint !== compileFingerprint()) compileState.plan = null;
 }
 function snapshotVideoDraft() {
+  videoSourceEditor?.validate();
+  videoSourceEditor?.lockDuration();
+  const sourceClip=videoSourceEditor?.snapshot();
   return {
     mode:runtime.mode, references:assetPicker.references.map(item => ({...item})), frames:{...assetPicker.frames},
+    sourceClip,
     brief:qs('.work-prompt').value, fingerprint:compileFingerprint(),
-    resolution:qs('.resolution-select').value, duration:qs('.duration-input').value,
+    resolution:qs('.resolution-select').value, duration:sourceClip?String(Number((sourceClip.end-sourceClip.start).toFixed(6))):qs('.duration-input').value,
     steps:qs('.steps-input').value, seed:qs('.seed-input').value.trim(), workflowId:videoWorkflowUI?.id()||'',
     engine:runtime.settings?.generation_engine || 'local', apiBase:API, remoteNode:isNode(),endpointMode:isNode()?'node':'local',
     ownerId:platformApi.userId(), personalScope:sessionStorage.getItem('minimax-personal-cloud-scope')||'', providers:structuredClone(enabledPromptProviders()),
@@ -1494,6 +1505,7 @@ async function executeSubmission(draft, context) {
     context.check();
     return submitCloneCloud(request, {...draft,nativeReferences}, context);
   }
+  draft = await prepareVideoSourceDraft(draft,{invoke,context});
   const compiled = await compileVideoSnapshot(draft);
   context.check();
   // 后台结果只更新仍与快照相同的草稿。
@@ -1560,11 +1572,14 @@ if(window.MinimaxCloudPortal){
 async function submitGeneration() {
   if (videoIntervals?.enabled) return videoIntervals.preview();
   if (runtime.submitting) return;
+  try {videoSourceEditor?.validate();videoSourceEditor?.lockDuration();}
+  catch(error){notifyError(error);return;}
   if (runtime.mode === 'references' && !assetPicker.references.length) assetPicker.setMode('keyframes');
   for (const input of qsa('.duration-input, .steps-input, .seed-input')) if (!input.reportValidity()) return;
   await assistantSettings.ready;
   if (assistantSettings.error) return setPreview('读取设置失败', assistantSettings.error);
-  const draft = snapshotVideoDraft();
+  let draft;
+  try {draft=snapshotVideoDraft();}catch(error){notifyError(error);return;}
   if (!draft.brief.trim() && !assetManifest(draft.mode, draft.references, draft.frames).length) return setPreview('无法提交', '请输入创作需求或上传图片、视频');
   if (draft.seed && (!/^-?\d+$/.test(draft.seed) || BigInt(draft.seed) > 9223372036854775807n)) return setPreview('无法提交', 'Seed 请输入不大于 9223372036854775807 的整数，留空或负数为随机');
   try { await enqueueVideoDraft(draft); }
@@ -1583,6 +1598,7 @@ async function enqueueVideoDraft(draft) {
       resolution:draft.engine !== 'local' ? draft.resolution.split('|')[0] : draft.resolution,
       ratio:draft.resolution.split('|')[1] || '', duration:Number(draft.duration), steps:Number(draft.steps), cloud:draft.engine !== 'local'});
     runtime.currentJob = pending.id;
+    videoSourceEditor?.showResult();
     showTaskInPreview({...pending, pendingSubmission:true});
     qs('.workbench-subtitle').textContent = '任务已加入队列，可继续编辑并添加任务';
     return pending;
@@ -2274,6 +2290,7 @@ function bindMediaViewport(viewport) {
 
 function activePlaybackVideo() {
   if (qs(".player-modal").classList.contains("open") && runtime.playerMedia instanceof HTMLVideoElement) return runtime.playerMedia;
+  if(videoSourceEditor?.active)return null;
   const preview = qs(".preview-media");
   return runtime.page === "workbench" && !preview.hidden ? preview : null;
 }
@@ -2325,7 +2342,11 @@ async function editWork(work) {
     [...assetPicker.references, ...Object.values(assetPicker.frames)].forEach(item => assetPicker.dispose(item));
     assetPicker.references = []; assetPicker.frames = {first_frame:null,last_frame:null}; assetPicker.previousEntries = [];
     assetPicker.setMode(draft.mode);
-    if (draft.mode === 'references') assetPicker.addFiles(draft.references.map(item => item.file));
+    if (draft.mode === 'references') {
+      assetPicker.addFiles(draft.references.map(item => item.file));
+      assetPicker.references.forEach((item,index)=>{if(draft.references[index].clipRange)item.clipRange=structuredClone(draft.references[index].clipRange);});
+      videoSourceEditor?.sync();
+    }
     else for (const [role, item] of Object.entries(draft.frames)) if (item) assetPicker.addFiles([item.file], {mode:draft.mode,role});
     qs('.work-prompt').value = draft.brief; qs('.compiled-prompt').value = '';
     qs('.resolution-select').value = isCloud() && draft.engine === 'local' ? mapLocalResolution(draft.resolution) : draft.resolution;
@@ -4017,6 +4038,13 @@ intercept(qs(".clear-failed-tasks"), async () => {
 });
 installAssetPicker();
 installVideoIntervals();
+videoSourceEditor=bindVideoSourceEditor({root,
+  getSource:()=>assetPicker.mode==='references'?assetPicker.references.find(item=>item.video)||null:null,
+  isAdvanced:()=>videoIntervals.enabled,isCloud,isActive:()=>runtime.page==='workbench'&&!qs('.player-modal.open,.prompt-modal.open'),
+  onChange:()=>{updateCompiledState();updateSpecs();saveDraft();},onError:notifyError,
+  onResult:()=>{if(runtime.previewWork)playTaskInPreview(runtime.previewWork);},
+});
+videoSourceEditor.sync();
 bindDesktopCommands();
 bindWorksPagination();
 bindInterface();
@@ -4135,7 +4163,7 @@ let statsLoadedAt = 0;
 const statsPoller = createPoller(async () => { if (Date.now() - statsLoadedAt < 60000) return; await loadTodayCompleted(); statsLoadedAt = Date.now(); }, () => 60000, () => !document.hidden && runtime.page === "overview" && Boolean(runtime.serviceStatus?.running));
 const pollers = [overviewPoller, tasksPoller, previewPoller, worksPoller, statsPoller];
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { pollers.filter(poller=>poller!==tasksPoller).forEach((poller) => poller.pause()); tasksPoller.wake(); qs(".preview-media").pause(); closePlayer(); }
+  if (document.hidden) { pollers.filter(poller=>poller!==tasksPoller).forEach((poller) => poller.pause()); tasksPoller.wake(); qs(".preview-media").pause(); qs('.video-source-media')?.pause(); closePlayer(); }
   else pollers.forEach((poller) => poller.wake());
 });
 qsa(".dock button[data-target], .goto-workbench, .goto-works, .goto-settings").forEach((button) => button.addEventListener("click", () => { worksPoller.wake(); statsPoller.wake(); }));

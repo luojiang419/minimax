@@ -81,7 +81,7 @@
   "studio/cloud-mode/style.css": "b92820cb125f4a64abeaa030af95e0fb73e4cf989fe1eac5b90949e2edf32a95",
   "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
   "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-  "studio/demo-runtime.js": "a191da8af921b0bf11ef22f9d4850218286c2934416150b32130e452bdc3b008",
+  "studio/demo-runtime.js": "ec9bc67ed5960e8938dd8d88435e99aa48d6838e88b864c073977ff800a316a2",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -150,7 +150,7 @@
   "studio/clone-toolbar.css": "02891af511acf34c7ab5b7dc0fc514197ddeeb89c459582e4fb80642959a0bb2",
   "clone-center/comparison.js": "4adbea35644335b1a69568cb924e94cd07e35ba890d52b207263cb20be10ca6b",
   "clone-center/comparison.css": "f967a2e14f4fa52cd86fb0fee3423168c85f1df6a977ec043d287ffe85029a96",
-  "clone-center/clip-timeline.js": "bb63171968f0a5979337f652d7b01ed49b656a1ae9377199c76a4f6b0ec6a56f",
+  "clone-center/clip-timeline.js": "9aabe8a1ac90e736ed49d1ef570200913c9e5e18d8cb3e75e53de98322b777af",
   "clone-center/region-editor.js": "2baccab5f90508c206f40b40fe8e0cf138d790610bb2bda61b20d4ec97c149b4",
   "clone-center/clone-mode.js": "9be5966f2840e16302b3ac2ec551340ba6f293a620bcbc6b8534f82053eb8c5a",
   "clone-center/entry.html": "4b2a091b3a7fd53f43e5be1fe07758eb1eb82a9bcc6143c5075778d6fd0bba79",
@@ -206,5 +206,8 @@
   "studio/workflow-guide-assets/example-city.webp": "7425cf0934f13accaf4259181f28d89ae122200c2095193dc1c7bb854324b0e2",
   "studio/video-comparison.js": "802b5ee63badadfe1e22636c9e4658e166980895602ca1295b7071933427fb4d",
   "studio/video-comparison-dialog.js": "caa72d2481bf9c6e1b7ce6a833d24e332192962f5e2c2d9274b65b8b9e949445",
-  "studio/video-comparison.css": "2eb0f1c044744ce1cb88ea327f1096b90073a352f4740bbb1cda3c64f39c0042"
+  "studio/video-comparison.css": "2eb0f1c044744ce1cb88ea327f1096b90073a352f4740bbb1cda3c64f39c0042",
+  "studio/video-source-editor.js": "4560190494a060c45674c8292e22da1b4504f294a7fb986a6405aaafba4a8901",
+  "studio/video-source-editor.css": "9969b5ceb93983f046b755b4974a3ce834c50de761ade04b9aeafdf82b9d0b8c",
+  "studio/clone-center/clip-timeline.js": "9aabe8a1ac90e736ed49d1ef570200913c9e5e18d8cb3e75e53de98322b777af"
 }

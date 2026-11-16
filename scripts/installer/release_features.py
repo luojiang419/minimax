@@ -9,6 +9,10 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'single-standard-video-workflow-entry': {
+        'desktop-workbench/src/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
+        'web/studio/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
+    },
     'maximized-preview-play-hitbox': {
         'desktop-workbench/src/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
         'web/studio/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),

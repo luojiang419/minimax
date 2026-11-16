@@ -250,6 +250,8 @@ def test_missing_video_workflow_can_be_selected_and_submitted_without_model_mana
     trigger.click()
     menu=page.get_by_role('dialog',name='选择视频生成工作流',exact=True)
     assert 'SageAttention' not in menu.inner_text() and '沿用原有' not in menu.inner_text()
+    expect(menu.locator('[data-workflow-value="h3-default"]')).to_have_count(0)
+    expect(menu.locator('[data-workflow-value=""] .workflow-picker-choice')).to_contain_text('默认：标准视频生成')
     expect(menu.locator('[data-workflow-value="unsupported-video"] .workflow-picker-choice')).to_be_disabled()
     choice=menu.locator('[data-workflow-value="slop-director"] .workflow-picker-choice')
     expect(choice).to_be_enabled()

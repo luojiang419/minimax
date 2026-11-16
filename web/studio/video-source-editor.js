@@ -22,29 +22,30 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
   result.classList.add('video-preview-result');wrap.classList.add('has-video-source-editor');wrap.prepend(tabs,pane);
   const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./video-source-editor.css',import.meta.url).href;document.head.append(style);
   const video=pane.querySelector('video'),empty=pane.querySelector('.video-source-empty'),editor=pane.querySelector('#sourceEditor');
-  let source=null,url='',seconds=0,showingSource=false,durationBefore=null,cloudMode=isCloud();
+  let source=null,url='',seconds=0,showingSource=false,durationBefore=null,cloudMode=isCloud(),durationError='';
   const step=()=>isCloud()?1:1/24;
-  function lockDuration() {
+  function clearDurationError() {durationError='';durationInput.setCustomValidity('');durationInput.removeAttribute('aria-invalid');}
+  function syncDuration() {
     if(isAdvanced())return;
     const range=source?.clipRange;
     if(range){
       durationBefore??=durationInput.value;
-      durationInput.value=String(Number((range.end-range.start).toFixed(2)));
-      durationInput.disabled=true;durationInput.step='any';
-      durationInput.title='已锁定为源视频 I/O 选区时长';
+      if(!durationError&&document.activeElement!==durationInput)durationInput.value=String(Number((range.end-range.start).toFixed(2)));
+      durationInput.disabled=false;durationInput.step='any';durationInput.max=String(Math.min(15,seconds-range.start));
+      durationInput.title=durationError||'默认使用参考视频时长；缩短时自动裁切';
     }else if(durationBefore!==null){
-      durationInput.value=durationBefore;durationInput.disabled=false;durationInput.step=isCloud()?'1':'0.5';durationInput.title='';durationBefore=null;
+      clearDurationError();durationInput.value=durationBefore;durationInput.disabled=false;durationInput.step=isCloud()?'1':'0.5';durationInput.max=isCloud()?'30':'15';durationInput.title='';durationBefore=null;
     }
   }
   function saveRange(range) {
     if(!source||!seconds||isAdvanced())return;
-    source.clipRange={start:range.start,end:range.end};lockDuration();onChange();
+    clearDurationError();source.clipRange={start:range.start,end:range.end};durationInput.value=String(Number(range.length.toFixed(2)));syncDuration();onChange();
   }
   const timeline=bindClipTimeline({video,root:pane,isActive:()=>showingSource&&!isAdvanced()&&isActive(),getFrameStep:step,minLength:()=>isCloud()?4:2,maxLength:()=>15,
     onChange:saveRange,onError,onSourceEdit:()=>{}});
   function configure() {
     const range=source?.clipRange;
-    timeline.configure({duration:seconds,start:range?.start||0,length:range?range.end-range.start:Math.min(isCloud()?Math.floor(seconds):seconds,15)});
+    timeline.configure({duration:seconds,start:range?.start||0,length:range?range.end-range.start:Math.min(seconds,15)});
   }
   function paint() {
     const advanced=isAdvanced();tabs.hidden=advanced;pane.hidden=advanced||!showingSource;result.hidden=!advanced&&showingSource;
@@ -52,7 +53,7 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
     tabs.querySelector('[data-video-preview=source]').setAttribute('aria-selected',String(showingSource));
     tabs.querySelector('[data-video-preview=result]').setAttribute('aria-selected',String(!showingSource));
     pane.querySelector('.video-source-hint').textContent=isCloud()?'选取 4–15 秒整数区间':'选取 2–15 秒 · I/O 设置入出点';
-    lockDuration();
+    syncDuration();
   }
   function showResult() {showingSource=false;video.pause();paint();}
   tabs.onclick=event=>{
@@ -64,7 +65,12 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
   video.addEventListener('loadedmetadata',()=>{
     if(video.getAttribute('src')!==url||!Number.isFinite(video.duration)||video.duration<=0)return;
     seconds=video.duration;configure();
-    if(showingSource&&!isAdvanced()&&!source.clipRange)saveRange(timeline.getRange());paint();
+    if(!source.clipRange)source.clipRange={start:0,end:Math.min(seconds,15)};
+    if(!isAdvanced()){
+      durationBefore??=durationInput.value;
+      durationInput.value=String(Number((source.clipRange.end-source.clipRange.start).toFixed(2)));
+      syncDuration();onChange();
+    }paint();
   });
   video.addEventListener('error',()=>{if(source){seconds=0;empty.textContent='源视频无法播放，请更换视频';paint();}});
   root.addEventListener('click',event=>{if(event.target.closest('.task-card'))showResult();});
@@ -72,7 +78,7 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
     const next=getSource();
     if(next!==source){
       video.pause();video.removeAttribute('src');video.load();if(url)URL.revokeObjectURL(url);
-      source=next;seconds=0;timeline.reset();url=source?URL.createObjectURL(source.file):'';empty.textContent='请先添加参考视频';
+      clearDurationError();source=next;seconds=0;timeline.reset();url=source?URL.createObjectURL(source.file):'';empty.textContent='请先添加参考视频';
       if(url)video.src=url;
     }
     if(cloudMode!==isCloud()){
@@ -82,11 +88,28 @@ export function bindVideoSourceEditor({root,getSource,isAdvanced,isCloud,isActiv
     if(isAdvanced())video.pause();
     paint();
   }
-  return {sync,showResult,lockDuration,get active(){return showingSource&&!isAdvanced();},
+  // 在输入框自身的旧监听器之前更新选区，避免同步流程覆盖刚输入的值。
+  root.addEventListener('input',event=>{
+    if(event.target!==durationInput||isAdvanced()||!source?.clipRange||!seconds)return;
+    const value=Number(durationInput.value),start=source.clipRange.start;
+    clearDurationError();
+    if(durationInput.value===''||!Number.isFinite(value)||value<=0)durationError='请输入有效的生成时长';
+    else if(value>seconds-start+.005)durationError='视频参考时长不足';
+    else if(value>15)durationError='生成时长不能超过15秒';
+    if(durationError){durationInput.setCustomValidity(durationError);durationInput.setAttribute('aria-invalid','true');durationInput.title=durationError;return;}
+    const end=Math.min(seconds,start+Math.round(value/step())*step());
+    source.clipRange={start,end};configure();onChange();
+  },true);
+  durationInput.addEventListener('change',()=>{if(durationError)onError(durationError);});
+  durationInput.addEventListener('blur',()=>syncDuration());
+  return {sync,showResult,syncDuration,get active(){return showingSource&&!isAdvanced();},
     snapshot(){return !isAdvanced()&&source?.clipRange?{id:source.id,...source.clipRange}:null;},
     validate(){
-      if(isAdvanced()||!source?.clipRange)return;
+      if(isAdvanced()||!source)return;
+      if(!seconds||!source.clipRange)throw new Error('正在读取参考视频时长，请稍后重试');
       const {start,end}=source.clipRange,length=end-start;
+      if(durationError)throw new Error(durationError);
+      if(Number(durationInput.value)>seconds-start+.005)throw new Error('视频参考时长不足');
       if(!seconds||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>seconds+.001||length<(isCloud()?4:2)-.001||length>15.001)
         throw new Error(`请在源视频中选择 ${isCloud()?4:2}–15 秒的有效 I/O 区间`);
       if(isCloud()&&!Number.isInteger(length))throw new Error('云端生成需要选择整数秒区间');

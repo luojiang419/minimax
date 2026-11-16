@@ -1,18 +1,19 @@
 {
   "schema": 1,
-  "version": "0.4.174",
-  "release_branch": "release/workbench-0.4.174-upscale-auto-prepare",
-  "source_commit": "392e9bef",
-  "verified_at": "2026-11-16T10:41:43.425504+08:00",
+  "version": "0.4.175",
+  "release_branch": "release/workbench-0.4.175-reference-range",
+  "source_commit": "8c3984aa",
+  "verified_at": "2026-11-16T20:00:02.499873+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.174.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.174/MiniMax-H3-Workbench-Setup-0.4.174.exe",
-    "size": 34341826,
-    "sha256": "01b43dfda2cc24abf6ecf8eb851015796af7f9e4148656c1a24c858c20d75aeb"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.175.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.175/MiniMax-H3-Workbench-Setup-0.4.175.exe",
+    "size": 34355350,
+    "sha256": "c5d2603fb2964e199dd64ebfb020aa5b0cd61cdd1936f110273255970cad04c9"
   },
   "feature_groups": [
+    "source-video-io-selection",
     "selected-upscale-resource-auto-preparation",
     "single-standard-video-workflow-entry",
     "maximized-preview-play-hitbox",
@@ -42,25 +43,28 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_cases_verified": 93,
+    "source_cases_verified": 82,
+    "source_cases_skipped": 0,
     "packaged_upscale_cases_verified": 18,
     "packaged_api_browser_verified": true,
-    "payload_sources_verified": 564,
-    "web_manifest_hashes_verified": 221,
+    "payload_sources_verified": 567,
+    "web_manifest_hashes_verified": 224,
     "public_download_sha256_verified": true,
     "latest_verified": true,
     "range_verified": true,
-    "feature_groups_verified": 21,
+    "feature_groups_verified": 22,
     "inference_dependency_snapshot_changed": false,
     "live_gpu_generation_in_this_publication": false,
     "maximized_play_button_checks": 8,
     "browser_errors": 0,
     "single_standard_video_entry_verified": true,
-    "automatic_upscale_resource_preparation_verified": true
+    "automatic_upscale_resource_preparation_verified": true,
+    "source_trim_single_row_verified": true,
+    "reference_duration_limits_and_first15_verified": true
   },
-  "task_document": "开发任务/302-超分所选方式自动补齐.md",
-  "receipt": "release/workbench-upgrade-0.4.174/h3-build-receipt.json",
-  "evidence_directory": "outputs/release302",
+  "task_document": "开发任务/303-视频创作源视频IO裁切恢复.md",
+  "receipt": "release/workbench-upgrade-0.4.175/h3-build-receipt.json",
+  "evidence_directory": "outputs/release303",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -68,8 +72,8 @@
   },
   "verification": {
     "installer_extracted": true,
-    "application_payload_files": 564,
-    "web_manifest_files": 221,
+    "application_payload_files": 567,
+    "web_manifest_files": 224,
     "public_download_sha256_verified": true,
     "normal_and_cache_busting_latest_match": true,
     "packaged_mode_switch_verified": true,
@@ -78,8 +82,9 @@
     "packaged_maximized_play_hitbox_verified": true,
     "packaged_single_standard_video_entry_verified": true,
     "packaged_automatic_upscale_download_and_resume_verified": true,
+    "packaged_reference_duration_policy_verified": true,
     "generation_request_controlled_rejection": true,
     "browser_errors": 0,
-    "evidence": "outputs/release302"
+    "evidence": "outputs/release303"
   }
 }

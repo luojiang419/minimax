@@ -157,9 +157,14 @@ class JobManager:
         streaming = (use_reference_streaming(req, workflow, capacity, configured_mode)
                      and (self._comfy.supports_reference_streaming() is True
                           or (expected_native_runtime(ROOT_DIR) and not self._comfy._is_ready())))
-        sage_default = ((workflow is None or workflow['id'] == 'h3-default') and capacity is not None and capacity >= 15.5
-                        and configured_mode == 'sage_attention' and not req.depth_control)
-        if not streaming and not sage_default and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB):
+        # 视频参考始终启用分块保护；纯图片在16GB及以上保留Sage快速路径，
+        # 不因手选H3预设或Turbo+Sage而误加慢速分块。深度/导演专用路径保持保护。
+        sage_images = (capacity is not None and capacity >= 15.5
+                       and configured_mode in {'sage_attention', 'turbo_8step_sage'}
+                       and not req.depth_control and not req.reference_videos
+                       and not (workflow and workflow['settings'].get('director')))
+        if req.reference_videos or (not streaming and not sage_images
+                                   and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB)):
             req = replace(req, memory_chunk_rows=low_vram_depth_chunk_rows(req) or 2048)
         adjustment = (
             f"显存保护：已从 {requested_resolution} 调整为 {req.resolution}，保留时长"

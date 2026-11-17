@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('app/jobs.py', 'if req.reference_videos or (', 'if False and req.reference_videos or ('),
+    ('app/gpu_scheduler.py', 'def _release_standalone_image_models(', 'def removed_standalone_image_models('),
     ('desktop-workbench/src/page-layout.css', 'input{min-width:0;min-height:0;', 'input{min-width:0;'),
     ('desktop-workbench/src/compute-pool.js', 'async select(requestId)', 'async removedSelect(requestId)'),
     ('desktop-workbench/src-tauri/src/compute_nodes.rs', 'pub fn set_compute_nodes', 'pub fn removed_compute_nodes'),

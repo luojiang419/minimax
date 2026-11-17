@@ -50,8 +50,9 @@ class WorkbenchMemoryTests(unittest.TestCase):
                     req = request(**assets)
                     with patch("app.jobs.gpu_memory_total_gb", return_value=capacity), \
                             patch("app.jobs.acceleration_mode", return_value="sage_attention"), \
-                            patch("app.jobs.nsfw_enabled", return_value=False):
-                        job = m.create(vars(req))
+                            patch("app.jobs.nsfw_enabled", return_value=False), \
+                            patch("app.h3_auto_acceleration.ensure_policy", return_value={'automatic': False}):
+                        job = m.create({**vars(req), 'workflow_id': '__legacy__'})
                     graph = m._executor.submit.call_args.args[2]
                     self.assertEqual(job.resolution, req.resolution)
                     self.assertEqual(job.requested_resolution, req.resolution)
@@ -59,8 +60,12 @@ class WorkbenchMemoryTests(unittest.TestCase):
                     self.assertEqual((job.duration, job.seed, job.steps), (13.7, 42, 20))
                     self.assertEqual(job.first_frame, req.first_frame)
                     self.assertEqual(job.reference_videos, req.reference_videos)
-                    self.assertEqual(graph["16"]["inputs"]["model"], ["504", 0])
-                    self.assertEqual(graph["503"]["inputs"]["qkv_streaming_mode"], "Forced")
+                    if capacity == 16.0 and not req.reference_videos:
+                        self.assertEqual(job.acceleration_mode, "sage_attention")
+                        self.assertNotIn("503", graph)
+                    else:
+                        self.assertEqual(graph["16"]["inputs"]["model"], ["504", 0])
+                        self.assertEqual(graph["503"]["inputs"]["qkv_streaming_mode"], "Forced")
 
     def test_large_gpu_keeps_selected_resolution_and_acceleration(self):
         m = manager()
@@ -78,7 +83,8 @@ class WorkbenchMemoryTests(unittest.TestCase):
                 patch("app.jobs.acceleration_mode", return_value="turbo_8step_sage"), \
                 patch("app.jobs.nsfw_enabled", return_value=False):
             job = m.create(vars(request()))
-        self.assertEqual((job.acceleration_mode, job.steps), ("turbo_8step", 8))
+        self.assertEqual((job.acceleration_mode, job.steps), ("turbo_8step_sage", 8))
+        self.assertNotIn("503", m._executor.submit.call_args.args[2])
         req = replace(request(duration=1), memory_chunk_rows=1024, steps=8)
         for mode in ("standard", "turbo_8step"):
             graph = build_prompt(req, acceleration_mode=mode, nsfw_enabled=True,

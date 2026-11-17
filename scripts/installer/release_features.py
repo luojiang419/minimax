@@ -9,6 +9,11 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'video-reference-memory-and-image-handoff': {
+        'app/jobs.py': ('if req.reference_videos or (', 'sage_images = (', "configured_mode in {'sage_attention', 'turbo_8step_sage'}"),
+        'app/h3_workflow.py': ('"class_type": "H3MemoryOptimization"', '"qkv_streaming_mode": "Forced"', '"residency": "0 blocks"'),
+        'app/gpu_scheduler.py': ('def _release_standalone_image_models(', '"workflow-backend", "app.workflow_runtime"', '"moss-backend", "app.moss_runtime"', 'client.release_models_for_switch()'),
+    },
     'source-video-io-selection': {
         'desktop-workbench/src/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=false', '视频参考时长不足', 'end:Math.min(seconds,15)', 'export async function prepareVideoSourceDraft(', '&audio=true'),
         'web/studio/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=false', '视频参考时长不足', 'end:Math.min(seconds,15)', 'export async function prepareVideoSourceDraft(', '&audio=true'),
@@ -19,10 +24,6 @@ FEATURES = {
         'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", "'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
         'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
         'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
-    },
-    'single-standard-video-workflow-entry': {
-        'desktop-workbench/src/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
-        'web/studio/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
     },
     'maximized-preview-play-hitbox': {
         'desktop-workbench/src/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),

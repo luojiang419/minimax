@@ -51,17 +51,19 @@ def collect(root=ROOT):
             for name, spec in item['files'].items():
                 add(id+'/'+name, spec)
         elif item.get('parts'):
+            if (any(not isinstance(part.get('size'), int) or part['size'] <= 0 for part in item['parts'])
+                    or sum(part['size'] for part in item['parts']) != item.get('bytes')):
+                raise ValueError('模型分卷总大小与完整模型不一致：' + id)
             for n, spec in enumerate(item['parts']):
                 add(id+f'/part{n}', spec)
         else:
             add(id, {**item, 'size': item.get('bytes')})
 
     # 运行时、后端、克隆、模型及启动器全部使用各自完整清单，保留原有版本约束。
-    manifests = sorted(set(root.glob('scripts/*dependencies.json')) | set(root.glob('scripts/*models.json')) |
-                       {root/'scripts/clone-depth-runtime.json'})
+    manifests = sorted(root.glob('scripts/*.json'))
     for path in manifests:
-        if path.name == 'h3-vsa-models.json':
-            continue  # 已退役 FastH3 研究资源不属于对外工作台能力。
+        if path.name in {'h3-vsa-models.json', 'workflow-model-catalog.json'}:
+            continue  # 退役研究资源不对外提供；工作流目录已按其专有结构逐项检查。
         data = json.loads(path.read_text(encoding='utf-8'))
 
         def walk(value, keys=()):

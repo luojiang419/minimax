@@ -1,18 +1,19 @@
 {
   "schema": 1,
-  "version": "0.4.177",
-  "release_branch": "release/workbench-0.4.177-minimax-reference",
-  "source_commit": "5e1efa0aefe832e273bb34ddecb76456a8fc4f9f",
-  "verified_at": "2026-11-17T13:37:19.173679+08:00",
+  "version": "0.4.178",
+  "release_branch": "release/workbench-0.4.178-compact-image-layout",
+  "source_commit": "eca476fa30162e2568126bbce6ae1cc0278bc137",
+  "verified_at": "2026-11-17T14:41:41.010195+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.177.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.177/MiniMax-H3-Workbench-Setup-0.4.177.exe",
-    "size": 34354673,
-    "sha256": "e0a827f41135abbc054c337d617c4f2a284621f17d4dc00f1bbf9bfe30b6df6c"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.178.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.178/MiniMax-H3-Workbench-Setup-0.4.178.exe",
+    "size": 34356569,
+    "sha256": "4714edfc26453fb27709391d9cbbb35a68324942dc730bbaf80627594db6f530"
   },
   "feature_groups": [
+    "compact-image-panel-layout",
     "minimax-reference-auto-resize-and-click-help",
     "video-reference-memory-and-image-handoff",
     "source-video-io-selection",
@@ -45,9 +46,8 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_cases_verified": 124,
-    "source_backend_cases_verified": 112,
-    "source_browser_cases_verified": 12,
+    "source_cases_verified": 81,
+    "source_browser_cases_verified": 24,
     "source_cases_skipped": 0,
     "packaged_backend_cases_verified": 211,
     "packaged_upscale_cases_verified": 18,
@@ -57,7 +57,7 @@
     "public_download_sha256_verified": true,
     "latest_verified": true,
     "range_verified": true,
-    "feature_groups_verified": 24,
+    "feature_groups_verified": 25,
     "inference_dependency_snapshot_changed": false,
     "live_gpu_generation_in_this_publication": false,
     "maximized_play_button_checks": 8,
@@ -66,11 +66,14 @@
     "minimax_reference_aspect_exif_and_bounds_verified": true,
     "workflow_hover_intro_removed_and_click_help_verified": true,
     "video_reference_memory_and_image_handoff_regression_verified": true,
-    "reference_duration_limits_and_first15_verified": true
+    "reference_duration_limits_and_first15_verified": true,
+    "compact_image_layout_window_checks": 7,
+    "compact_image_text_and_controls_unclipped": true,
+    "source_release_cases_verified": 57
   },
-  "task_document": "开发任务/305-MiniMax参考图自动缩放与工作流说明精简.md",
-  "receipt": "release/workbench-upgrade-0.4.177/h3-build-receipt.json",
-  "evidence_directory": "outputs/release305",
+  "task_document": "开发任务/306-图片创作窄窗口布局修复发布.md",
+  "receipt": "release/workbench-upgrade-0.4.178/h3-build-receipt.json",
+  "evidence_directory": "outputs/release306",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -83,7 +86,7 @@
     "public_download_sha256_verified": true,
     "normal_and_cache_busting_latest_match": true,
     "range_status": 206,
-    "packaged_native_file_version": "0.4.177.0",
+    "packaged_native_file_version": "0.4.178.0",
     "packaged_mode_switch_verified": true,
     "packaged_fixed_progress_verified": true,
     "packaged_timeline_dispatch_verified": true,
@@ -98,6 +101,51 @@
       "minimax_tutorial": true
     },
     "browser_errors": 0,
-    "evidence": "outputs/release305"
+    "evidence": "outputs/release306",
+    "packaged_compact_image_layout_verified": true,
+    "compact_image_window_checks": [
+      {
+        "window_width": 349,
+        "window_height": 840,
+        "frame_width": 325,
+        "clipped_elements": 0
+      },
+      {
+        "window_width": 320,
+        "window_height": 640,
+        "frame_width": 296,
+        "clipped_elements": 0
+      },
+      {
+        "window_width": 560,
+        "window_height": 720,
+        "frame_width": 536,
+        "clipped_elements": 0
+      },
+      {
+        "window_width": 681,
+        "window_height": 720,
+        "frame_width": 657,
+        "clipped_elements": 0
+      },
+      {
+        "window_width": 720,
+        "window_height": 720,
+        "frame_width": 678,
+        "clipped_elements": 0
+      },
+      {
+        "window_width": 874,
+        "window_height": 720,
+        "frame_width": 832,
+        "clipped_elements": 0
+      },
+      {
+        "window_width": 1280,
+        "window_height": 720,
+        "frame_width": 1238,
+        "clipped_elements": 0
+      }
+    ]
   }
 }

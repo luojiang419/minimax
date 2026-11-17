@@ -25,6 +25,8 @@ def image_page(studio,desktop=False):
 
 def open_example(page,kind,id):
     page.get_by_role('button',name=f'{kind}生成工作流',exact=True).click()
+    # 标准视频只保留默认入口，旧 h3-default 协议值对应的重复选项已隐藏。
+    if kind=='视频' and id=='h3-default':id=''
     page.locator(f'.workflow-picker-menu [data-workflow-value="{id}"] .workflow-help-button').click()
     return page.locator('.workflow-guide-dialog')
 
@@ -98,7 +100,7 @@ def test_video_example_selects_mode_and_preserves_original_on_undo(studio,id,mod
     expect(dialog.locator('.workflow-example-materials img')).to_have_count(pictures)
     dialog.get_by_role('button',name='使用示例素材',exact=True).click()
     expect(dialog).to_have_count(0)
-    expect(page.locator('.video-workflow-select')).to_have_value(id)
+    expect(page.locator('.video-workflow-select')).to_have_value('' if id=='h3-default' else id)
     expect(page.locator(f'.creation-head [data-work-mode="{mode}"]')).to_have_class('active')
     expect(page.locator('.asset-grid .reference-asset')).to_have_count(pictures)
     expect(page.locator('.duration-input')).to_have_value('3')
@@ -111,7 +113,11 @@ def test_video_example_selects_mode_and_preserves_original_on_undo(studio,id,mod
     with page.expect_response(lambda response:response.request.method=='POST' and response.url.endswith(('/api/generate','/api/generate-upload'))):
         page.locator('.generate').click()
     expect(page.locator('.task-card')).to_have_count(1)
-    assert id in data['submitted'][-1]
+    if id=='h3-default':
+        import re
+        field=re.search(r'name="workflow_id"\r?\n\r?\n([^\r\n]*)',data['submitted'][-1])
+        assert field and field.group(1)=='__legacy__'
+    else:assert id in data['submitted'][-1]
     if mode=='references':assert data['submitted'][-1].count('name="reference_images"')==2
     elif pictures:assert 'name="first_frame"' in data['submitted'][-1]
     assert not errors,errors

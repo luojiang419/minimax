@@ -474,7 +474,7 @@ class ImageStudio:
                 raise HTTPException(422, 'Krea2 当前支持文生图和风格参考，蒙版编辑请使用 Qwen2.1')
         if family == 'moss' and (references or request.mask):
             raise HTTPException(422, '此 MOSS 工作流只接收文本需求，请移除参考图或蒙版')
-        if family == 'krea2' or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras'):
+        if not external_settings.get('pending_workflow_resources') and (family == 'krea2' or external_settings.get('path') or external_settings.get('components') or external_settings.get('loras')):
             try:
                 image_graph(family, 'probe', 512, 512, steps, 1, ['probe.png'] * len(references), settings=external_settings)
             except (ValueError, OSError) as error:
@@ -536,6 +536,20 @@ class ImageStudio:
     def run(self, job, references, external_settings=None):
         try:
             self.check_canceled(job)
+            if external_settings and external_settings.get('pending_workflow_resources'):
+                from .workflow_preparation import prepare_workflow_resources
+
+                def resource_progress(percent, message):
+                    self.check_canceled(job)
+                    job.update(status='running', phase='dependencies', message=message, dependency_progress=percent)
+                    self.save('jobs', job)
+
+                resource_progress(0, '正在自动补齐所选图片工作流的模型与运行环境')
+                prepare_workflow_resources(ROOT_DIR, external_settings['pending_workflow_resources'],
+                                           resource_progress, lambda: job['id'] in self._canceled)
+                self.check_canceled(job)
+                external_settings = copy.deepcopy(external_settings)
+                external_settings.pop('pending_workflow_resources')
             if external_settings and external_settings.get('moss') and not getattr(self, '_recipe_session', False):
                 from .moss_runtime import MossClient
                 session = copy.copy(self); session.comfy = MossClient(ROOT_DIR)
@@ -982,11 +996,14 @@ def install_routes(app, jobs):
     def status(model: str = MODEL, workflow_id: str = '', principal: QwenPrincipal = Depends(browser_session.principal)):
         from .workflow_center import Center
         try:
-            workflow = None if model_family(model) == 'minimax-image' and not workflow_id else Center(ROOT_DIR).resolve(workflow_id, '图片')
+            workflow = None if model_family(model) == 'minimax-image' and not workflow_id else Center(ROOT_DIR).resolve(workflow_id, '图片', prepare_missing=True)
             family=workflow['family'] if workflow else model_family(model)
-            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1','krea2':'Krea2','zimage':'ZImage','minimax-image':'MiniMaxImage'}[family])
+            Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1','krea2':'Krea2','zimage':'ZImage','moss':'MOSS','minimax-image':'MiniMaxImage'}[family])
         except ValueError as error:
             return {'ready': False, 'message': str(error), 'browser_authenticated': principal.role == 'api'}
+        if workflow and workflow['settings'].get('pending_workflow_resources'):
+            return {'ready': False, 'message': '首次生成时自动下载并校验所选工作流资源',
+                    'auto_prepare': True, 'browser_authenticated': principal.role == 'api'}
         return {**studio.status(workflow['family'] if workflow else model, settings=workflow['settings'] if workflow else None),
                 'browser_authenticated': principal.role == 'api'}
 

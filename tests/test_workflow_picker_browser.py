@@ -109,6 +109,50 @@ def test_single_image_picker_help_and_submission_preserve_workflow(studio,deskto
     assert not errors,errors
 
 
+@pytest.mark.parametrize('desktop',[False,True],ids=['web','desktop'])
+def test_missing_image_workflow_is_selectable_and_submits_with_progress(studio,desktop):
+    page,base,data,errors=studio
+    rows=catalog('图片')
+    for row in rows:
+        row['ready']=False
+    rows.append({'id':'unsupported-image','name':'尚未接入','type':'图片','family':'Krea2','supported':False,'ready':False})
+    page.route('**/api/image-studio/workflows',lambda route:route.fulfill(json={'defaults':{'图片':'qwen-default'},'workflows':rows}))
+    page.goto(base+('/desktop/image-studio/index.html' if desktop else '/image-studio/'))
+    trigger=page.get_by_role('button',name='图片生成工作流',exact=True)
+    trigger.click()
+    menu=page.get_by_role('dialog',name='选择图片生成工作流',exact=True)
+    expect(menu.locator('[data-workflow-value=""] .workflow-picker-choice')).to_be_enabled()
+    expect(menu.locator('[data-workflow-value="unsupported-image"] .workflow-picker-choice')).to_be_disabled()
+    for row in rows:
+        if row['supported']:
+            expect(menu.locator(f'[data-workflow-value="{row["id"]}"] .workflow-picker-choice')).to_be_enabled()
+    selected=menu.locator('[data-workflow-value="krea-v5"]')
+    expect(selected.locator('.workflow-picker-choice')).to_contain_text('自动补齐')
+    selected.locator('.workflow-help-button').click()
+    tutorial=page.get_by_role('dialog',name='双阶段细节增强（Krea2 V5）使用教程',exact=True)
+    expect(tutorial).to_contain_text('自动下载并校验')
+    tutorial.get_by_role('button',name='知道了',exact=True).click()
+    trigger.click()
+    menu.locator('[data-workflow-value="krea-v5"] .workflow-picker-choice').click()
+    page.locator('#prompt-editor').fill('自然窗光下的茶杯')
+    page.locator('#steps').fill('12')
+    page.locator('#generate').click()
+    expect(page.locator('#gallery [data-job-id="job-1"]')).to_be_visible()
+    assert data['submitted'][-1]['workflow_id']=='krea-v5'
+    assert data['submitted'][-1]['steps']==12
+    data['jobs'][0].update(status='running',phase='dependencies',dependency_progress=37,
+                           message='正在自动下载工作流资源（0/2）：Krea2')
+    page.locator('#refresh').click()
+    expect(page.locator('#progressValue')).to_contain_text('37%')
+    expect(page.locator('#progressText')).to_contain_text('自动下载')
+    OUT.mkdir(parents=True,exist_ok=True)
+    page.screenshot(path=str(OUT/f'{"desktop" if desktop else "web"}-image-auto-prepare.png'))
+    page.reload()
+    expect(page.locator('#imageWorkflow')).to_have_value('krea-v5')
+    expect(page.locator('#steps')).to_have_value('12')
+    assert not errors,errors
+
+
 def test_video_without_hover_intro_and_unavailable_workflow_help_do_not_select(studio):
     page,_,_,errors,_=install(studio)
     rows=catalog('视频')

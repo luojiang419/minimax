@@ -58,7 +58,7 @@
   "image-studio/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
-  "image-studio/workflow-selector.js": "af34d83d13d1c1535cdbc880d33fb0b7e58d4f790c3cc4d5a71870c54f300e33",
+  "image-studio/workflow-selector.js": "a0397847f4e095b07a78546863d66a2064a5685092d210390c7fb824d5544dfa",
   "index.html": "f024aa338dfb4f1c5f5e2af5d9d47c98475e912f4d79480ac103c5b81208a2dc",
   "interval-editor.css": "46f6ad50425344ed1fe54763ed5eab3c668de79b8ce56e1db195ac65b1c4997b",
   "interval-editor.js": "1204a7de29a26f7c534ad0556f34c6b7b3fabdc9df5a7b45971e04355efeb6f5",
@@ -187,7 +187,7 @@
   "studio/workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "studio/workflow-guides.js": "59c9573c075c725d655ffd2ae3f875f9ea93edafc1b40f9d6c1f8ef3654db6e9",
   "studio/workflow-picker.css": "15692665b46cb6824572217e76dea31355427eef4e4ef4d2881b434c7700243f",
-  "studio/workflow-picker.js": "aa7106059b6640e8398fc01ebccd8b4cb2476481a2a683d800e0e615dbe9d1d3",
+  "studio/workflow-picker.js": "6842eeaa4de1794593fec5035ae8c8fa4885c175861de2485332fead3f373bc2",
   "studio/works-batch.css": "74e6312e5c3b20bfd17cf3b88f9202872d1f167ae3ac69c7ba150d665994fb7d",
   "studio/works-batch.js": "4040503da04e81970dee858eaffea40fc8e17fdc73d93cf3123002c272123bc0",
   "studio/works-inspector.js": "9a59c21d738077785b98b4f4209aff1ab2baf56f0c9bc41378057f134d16e74f",
@@ -222,5 +222,5 @@
   "workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
   "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
-  "workflow-picker.js": "80d4451810715e24f9817be40773b2cc7f3e5fb49e9ceedb2d59095889987261"
+  "workflow-picker.js": "6842eeaa4de1794593fec5035ae8c8fa4885c175861de2485332fead3f373bc2"
 }

@@ -66,7 +66,8 @@ def workflow_models(root):
         if workflow.get('type') != '图片' or workflow.get('family') not in FAMILIES:
             continue
         minimum, maximum = reference_limits(workflow)
-        if workflow['family'] == 'Krea2' and workflow.get('recipe') and not workflow.get('style') and not resources.get('krea-style', {}).get('ready'):
+        style = resources.get('krea-style', {})
+        if workflow['family'] == 'Krea2' and workflow.get('recipe') and not workflow.get('style') and not (style.get('ready') or style.get('downloadable')):
             maximum = 0
         # 只公布能力与资源名称，不泄漏权重路径、提示词文件或节点配置。
         missing = [resources.get(key, {}).get('name', key) for key in workflow.get('missing', [])]
@@ -104,14 +105,14 @@ def resolve_workflow(request, root, reference_count):
         explicit = explicit.removeprefix(PREFIX)
         if model.startswith(PREFIX) and model != PREFIX + explicit:
             raise ValueError('model 与 workflow_id 指向不同工作流')
-        return center.resolve(explicit, '图片', mode=mode)
+        return center.resolve(explicit, '图片', mode=mode, prepare_missing=True)
     if model.startswith(PREFIX):
-        return center.resolve(model[len(PREFIX):], '图片', mode=mode)
+        return center.resolve(model[len(PREFIX):], '图片', mode=mode, prepare_missing=True)
     data = center.load()
     workflows = center.workflows(data)
     exact = next((w for w in workflows if w['id'] == model), None)
     if exact:
-        return center.resolve(exact['id'], '图片', mode=mode)
+        return center.resolve(exact['id'], '图片', mode=mode, prepare_missing=True)
     family = ALIASES.get(model.lower())
     if model in {MODEL, LEGACY_MODEL, 'qwen-image-2.1-uncensored'}:
         family = 'Qwen2.1'
@@ -120,16 +121,16 @@ def resolve_workflow(request, root, reference_count):
         suitable = [w for w in matches if w.get('ready') and reference_limits(w)[0] <= reference_count <= reference_limits(w)[1]]
         suitable.sort(key=lambda w: w['id'] != data['defaults'].get('图片'))
         if suitable:
-            return center.resolve(suitable[0]['id'], '图片', mode=mode)
+            return center.resolve(suitable[0]['id'], '图片', mode=mode, prepare_missing=True)
         if matches:
             # 不回落到旧的空模型配置，也不跨家族偷偷替换。
             if any(w.get('ready') for w in matches):
                 raise ValueError('所选模型家族没有支持当前参考图数量的就绪工作流')
-            return center.resolve(matches[0]['id'], '图片', mode=mode)
+            return center.resolve(matches[0]['id'], '图片', mode=mode, prepare_missing=True)
     if 'model' in request.model_fields_set:
         # 没有工作流中心配置的旧客户端继续使用原有模型映射及错误校验。
         return None
-    return center.resolve(None, '图片', mode=mode)
+    return center.resolve(None, '图片', mode=mode, prepare_missing=True)
 
 
 def sampling_settings(request, workflow, settings, steps):

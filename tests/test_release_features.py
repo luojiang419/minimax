@@ -1,15 +1,32 @@
 """拒绝曾发布的旧实现回流，并证明凭据覆盖此前未保护的应用文件。"""
 import shutil
+import json
 from pathlib import Path
 
 import pytest
 
-from scripts.installer.release_features import FEATURE_FILES, payload_snapshot, validate_features
+from scripts.installer.release_features import FEATURES, FEATURE_FILES, payload_snapshot, validate_features
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_release_guard_keeps_every_published_feature():
+    state = json.loads((ROOT/'scripts/workbench-release-state.json').read_text(encoding='utf-8'))
+    assert set(state['feature_groups']) <= FEATURES.keys()
+
+
+def test_removing_published_check_is_rejected_before_source_validation(tmp_path, monkeypatch):
+    path = tmp_path/'scripts/workbench-release-state.json'
+    path.parent.mkdir()
+    path.write_text(json.dumps({'feature_groups': ['single-standard-video-workflow-entry']}), encoding='utf-8')
+    monkeypatch.delitem(FEATURES, 'single-standard-video-workflow-entry')
+    with pytest.raises(ValueError, match='累计检查不得删除'):
+        validate_features(tmp_path)
+
+
 @pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('app/jobs.py', 'if req.reference_videos or (', 'if False and req.reference_videos or ('),
+    ('app/gpu_scheduler.py', 'def _release_standalone_image_models(', 'def removed_standalone_image_models('),
     ('desktop-workbench/src/page-layout.css', 'input{min-width:0;min-height:0;', 'input{min-width:0;'),
     ('desktop-workbench/src/compute-pool.js', 'async select(requestId)', 'async removedSelect(requestId)'),
     ('desktop-workbench/src-tauri/src/compute_nodes.rs', 'pub fn set_compute_nodes', 'pub fn removed_compute_nodes'),

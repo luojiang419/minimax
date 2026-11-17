@@ -25,6 +25,7 @@ def test_removing_published_check_is_rejected_before_source_validation(tmp_path,
 
 
 @pytest.mark.parametrize(('name', 'old', 'new'), [
+    ('desktop-workbench/src/image-studio/styles.css', 'grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', 'grid-template-columns: auto; grid-template-rows: 44px'),
     ('app/qwen_workflow.py', 'max_short_edge / min(image.size)', 'max_short_edge / max(image.size)'),
     ('desktop-workbench/src/workflow-picker.js', 'document.body.append(menu);', 'document.body.append(menu); /* workflow-picker-tooltip */'),
     ('app/jobs.py', 'if req.reference_videos or (', 'if False and req.reference_videos or ('),

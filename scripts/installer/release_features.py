@@ -10,6 +10,10 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'compact-image-panel-layout': {
+        'desktop-workbench/src/image-studio/styles.css': ('grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', '.composer-scroll, .composer-bottom { min-width:0; overflow-wrap:anywhere; }', '.field-grid label { margin: 0; min-width:0; }', 'grid-template-rows:44px minmax(0,1fr) auto;', '.preview-actions { width:100%; flex-wrap:wrap; }'),
+        'web/image-studio/styles.css': ('grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', '.composer-scroll, .composer-bottom { min-width:0; overflow-wrap:anywhere; }', '.field-grid label { margin: 0; min-width:0; }', 'grid-template-rows:44px minmax(0,1fr) auto;', '.preview-actions { width:100%; flex-wrap:wrap; }'),
+    },
     'minimax-reference-auto-resize-and-click-help': {
         'app/minimax_image_workflow.py': ('REFERENCE_MAX_SHORT_EDGE = 2048',),
         'app/qwen_workflow.py': ('max_short_edge: int | None = None', 'max_short_edge / min(image.size)', 'Image.Resampling.LANCZOS', 'max_short_edge=max_short_edge'),

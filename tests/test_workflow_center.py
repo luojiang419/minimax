@@ -166,6 +166,10 @@ def http_weight(center):
         def log_message(self, *_):
             pass
         def do_GET(self):
+            if self.path == '/missing':
+                ranges.append('404')
+                self.send_error(404)
+                return
             start = int(self.headers.get('Range', 'bytes=0-').split('=')[1].split('-')[0])
             ranges.append(start)
             self.send_response(206 if start else 200)
@@ -212,6 +216,58 @@ def test_pause_preserves_partial_and_bad_hash_never_registers(http_weight):
     instance.start('main', spawn=False);download_worker(instance, 'main')
     assert read(taskfile, {})['state'] == 'failed'
     assert not Path(task['target']).exists() and not partial.exists()
+    assert not instance.resources()['main']['ready']
+
+
+def test_catalog_source_upgrade_survives_saved_registration(center):
+    instance, _, _ = center
+    item = instance.catalog()['resources'][0]
+    old = 'https://old-source.invalid/model'
+    instance.change(lambda data: data['resources'].update({'main': {
+        'path': str(instance.root/'offline/model.safetensors'), 'urls': [old],
+        'sha256': item['sha256'], 'bytes': item['bytes'], 'external': True}}))
+    upgraded = instance.resources()['main']
+    assert upgraded['urls'] == [*item['urls'], old]
+    assert upgraded['path'].endswith('model.safetensors')
+    # 同 ID 的其他内容不可混用清单中的来源。
+    instance.change(lambda data: data['resources']['main'].update(sha256='0'*64))
+    assert instance.resources()['main']['urls'] == [old]
+
+
+def test_failed_source_falls_back_and_resumes_partial(http_weight):
+    instance, payload, ranges = http_weight
+    catalog = instance.catalog()
+    item = catalog['resources'][0]
+    good = item['urls'][0]
+    item['urls'] = [good.rsplit('/', 1)[0] + '/missing', good]
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+    instance.start('main', spawn=False)
+    task = read(instance.task('main'), {})
+    Path(task['target']+'.part').write_bytes(payload[:65536])
+    download_worker(instance, 'main')
+    result = read(instance.task('main'), {})
+    assert result['state'] == 'completed' and not result['error'] and not result['message']
+    assert ranges == ['404', 65536]
+    assert Path(task['target']).read_bytes() == payload
+
+
+@pytest.mark.parametrize('failure', ['http', 'timeout'])
+def test_all_sources_failed_report_host_and_reason(http_weight, monkeypatch, failure):
+    instance, _, ranges = http_weight
+    catalog = instance.catalog()
+    item = catalog['resources'][0]
+    item['urls'] = [item['urls'][0].rsplit('/', 1)[0] + '/missing']
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+    if failure == 'timeout':
+        import requests
+        monkeypatch.setattr(requests.Session, 'get', Mock(side_effect=requests.ConnectTimeout()))
+    instance.start('main', spawn=False)
+    download_worker(instance, 'main')
+    result = read(instance.task('main'), {})
+    assert result['state'] == 'failed'
+    assert ranges == (['404'] * 6 if failure == 'http' else [])
+    assert '127.0.0.1' in result['error']
+    assert ('HTTP 404' if failure == 'http' else '连接或读取超时') in result['error']
     assert not instance.resources()['main']['ready']
 
 

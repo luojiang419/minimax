@@ -87,7 +87,13 @@ def prepare_workflow_resources(root, pending, emit, canceled):
         task = item.get('task') or {}
         phase = '校验' if task.get('state') == 'verifying' else '下载'
         message = f'正在自动{phase}工作流资源（{len(completed)}/{len(pending)}）：{item["name"]}'
+        if task.get('total'):
+            message += f' · {task.get("downloaded", 0) / 1048576:.1f}/{task["total"] / 1048576:.1f} MB'
+            if task.get('speed', 0) > 0:
+                message += f' · {task["speed"] / 1048576:.1f} MB/s'
         if task.get('message'):
             message += ' · ' + task['message']
+        elif task.get('error'):
+            message += ' · ' + task['error']
         emit(percent, message)
         time.sleep(0.5)

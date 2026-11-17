@@ -497,10 +497,11 @@
       "family": "H3",
       "version": "V5 · 首尾帧",
       "size": 0.28508,
-      "source": "国内镜像",
+      "source": "魔搭 / 国内镜像",
       "route": "FL2VA",
       "filename": "MysticXXX_MMH3-V5.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-mystic-h3-1/MysticXXX_MMH3-V5.safetensors",
         "https://hf-mirror.net/bilmemne13/1/resolve/main/MysticXXX_MMH3-V5.safetensors"
       ],
       "bytes": 298932824,
@@ -515,10 +516,11 @@
       "family": "H3",
       "version": "V5 · 多参考",
       "size": 0.13193,
-      "source": "国内镜像",
+      "source": "魔搭 / 国内镜像",
       "route": "REF2VA",
       "filename": "MysticXXX_MMH3-V5-ref2va.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-mystic-h3-1/MysticXXX_MMH3-V5-ref2va.safetensors",
         "https://hf-mirror.net/jinksa77/Minimax_H3/resolve/main/MysticXXX_MMH3-V5-ref2va.safetensors"
       ],
       "bytes": 138339432,
@@ -1334,10 +1336,11 @@
       "bytes": 314878200,
       "sha256": "3a069f26fbc33f377a60dc72dd9e15f2aa42aa1d1b44915fded835716672dd36",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-mystic-h3-1/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors",
         "https://huggingface.co/Kijai/MiniMax-H3_comfy/resolve/4c24460ce97e4c4b01acfe7ebcb7e01e1a86a234/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy_resized_avg_rank_21_bf16.safetensors"
       ],
       "version": "v0.1",
-      "source": "上游固定版本"
+      "source": "魔搭 / 上游固定版本"
     },
     {
       "id": "clear-soft",

@@ -6,6 +6,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -148,6 +149,27 @@ def test_unknown_source_cannot_start_partial_downloads(manual_video):
     with pytest.raises(ValueError, match='已核实的下载来源'):
         manager.create(data)
     assert not requests and not center.task('h3-ref-turbo4').exists()
+
+
+def test_preparation_exposes_download_bytes_and_retry_reason(manual_video, monkeypatch):
+    _, center, manager, data, _, _ = manual_video
+    pending = manager.create(data).external_models['pending_workflow_resources']
+
+    def start(self, id):
+        atomic_json(self.task(id), {'state': 'downloading', 'updated': time.time(),
+            'downloaded': 1048576, 'total': 2097152, 'speed': 0, 'error': '下载源连接超时'})
+
+    messages = []
+    monkeypatch.setattr(Center, 'start', start)
+    # 停在第一条进度，避免真正发起网络请求。
+    def emit(percent, message):
+        messages.append((percent, message))
+        raise InterruptedError('停止进度验证')
+
+    with pytest.raises(InterruptedError, match='停止进度验证'):
+        prepare_workflow_resources(center.root, pending, emit, lambda: False)
+    assert '1.0/2.0 MB' in messages[0][1]
+    assert '下载源连接超时' in messages[0][1]
 
 
 def test_node_dependency_is_prepared_before_entering_gpu_queue(manual_video, monkeypatch):

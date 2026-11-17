@@ -12,6 +12,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .external_models import ROOT, atomic_json, identify, load_settings, walk_weights
 from .process_lock import InterProcessLock
@@ -103,7 +104,14 @@ class Center:
         data = data or self.load()
         items = {r['id']: r for r in self.catalog()['resources']}
         for id, local in data['resources'].items():
-            items[id] = {**items.get(id, {}), **local, 'id': id}
+            catalog_item = items.get(id, {})
+            items[id] = {**catalog_item, **local, 'id': id}
+            # 升级来源时保留用户路径；相同内容的旧注册记录不能遮住新增国内源。
+            if (catalog_item.get('urls') and catalog_item.get('sha256')
+                    and local.get('sha256', catalog_item['sha256']) == catalog_item['sha256']
+                    and local.get('bytes', catalog_item.get('bytes')) == catalog_item.get('bytes')
+                    and not catalog_item.get('parts') and not local.get('parts')):
+                items[id]['urls'] = list(dict.fromkeys([*catalog_item['urls'], *local.get('urls', [])]))
         for item in items.values():
             item.pop('availability_error', None)
             try:
@@ -813,7 +821,8 @@ def download_worker(center, id):
                     url = piece['urls'][retries % len(piece['urls'])]
                     try:
                         route = configure_session(session, task, url)
-                        update(route=route)
+                        source = urlsplit(url).hostname or '下载源'
+                        update(route=route, message=f'正在连接 {source}' + (f' · {task["error"]}' if task.get('error') else ''))
                         headers = {'Accept-Encoding': 'identity'}
                         if local:
                             headers['Range'] = f'bytes={local}-'
@@ -824,6 +833,7 @@ def download_worker(center, id):
                                 with partial.open('r+b') as stream:
                                     stream.truncate(offset)
                                 raise ValueError('下载源未正确响应续传，已重置当前分卷')
+                            update(message='', error='')
                             start = time.monotonic(); tick = start; transferred = 0
                             with partial.open('ab') as stream:
                                 for chunk in response.iter_content(1024 * 1024):
@@ -841,9 +851,21 @@ def download_worker(center, id):
                             raise ValueError('连接提前结束，正在续传')
                     except (requests.RequestException, ValueError) as error:
                         retries += 1
+                        if isinstance(error, requests.Timeout):
+                            reason = '连接或读取超时'
+                        elif isinstance(error, requests.HTTPError):
+                            reason = f'HTTP {error.response.status_code}' if error.response is not None else 'HTTP 请求失败'
+                        elif isinstance(error, requests.ConnectionError):
+                            reason = '无法连接下载源'
+                        elif isinstance(error, requests.RequestException):
+                            reason = '下载连接中断'
+                        else:
+                            reason = str(error)
+                        detail = f'{urlsplit(url).hostname or "下载源"}：{reason}'
                         if retries >= 6:
-                            raise ValueError(f'下载失败，可继续重试：{type(error).__name__}') from error
-                        if update(error=f'连接中断，正在续传（{retries}/6）', speed=0):
+                            raise ValueError(f'下载失败，可继续重试：{detail}') from error
+                        message = f'下载源失败，正在切换或续传（{retries}/6） · {detail}'
+                        if update(error=detail, message=message, speed=0):
                             update(state='paused'); return
                 offset += piece['size']
             if update(state='verifying', speed=0, downloaded=item['bytes']):

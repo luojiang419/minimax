@@ -109,6 +109,28 @@ def apply_catalog(root, models):
     atomic_json(path, catalog)
 
 
+def wait_public_part(destination, part, existing=None):
+    """提交成功与公开树更新可能短暂不同步；只读复验，绝不覆盖不同内容。"""
+    from scripts.publish_workflow_resources import remote_files, verify_range
+    import requests
+    last_error = None
+    for attempt in range(6):
+        asset = existing if attempt == 0 and existing else remote_files().get(destination)
+        if asset:
+            if asset['Size'] != part['size'] or asset['Sha256'] != part['sha256']:
+                raise ValueError('魔塔存在不同内容，禁止覆盖：' + destination)
+            try:
+                verify_range(part['urls'][0], part['size'], part['sha256'])
+                return
+            except (requests.RequestException, ValueError) as error:
+                last_error = error
+        else:
+            last_error = ValueError('分卷尚未出现在公开元数据中')
+        if attempt < 5:
+            time.sleep(min(3, attempt+1))
+    raise ValueError('分卷尚未通过公开校验：' + destination) from last_error
+
+
 def main():
     os.environ['NO_PROXY'] = '*'
     os.environ['PATH'] = os.pathsep.join(p for p in os.environ.get('PATH', '').split(os.pathsep)
@@ -142,7 +164,7 @@ def main():
         apply_catalog(ROOT, plan['models'])
     if not args.upload:
         return
-    from publish_workflow_resources import remote_files, verify_range
+    from scripts.publish_workflow_resources import remote_files
     from modelscope.hub.api import HubApi
     import modelscope.hub.api as api_module
     commit_lock = threading.Lock()
@@ -201,10 +223,7 @@ def main():
             api = SerialHub(endpoint='https://modelscope.cn')
             api.upload_file(repo_id=REPO, path_or_fileobj=str(source), path_in_repo=destination,
                             disable_tqdm=True, commit_message='fix: publish resumable workflow model part')
-            existing = remote_files().get(destination)
-        if not existing or existing['Size'] != part['size'] or existing['Sha256'] != part['sha256']:
-            raise ValueError('分卷公开大小或 SHA-256 不符：' + key)
-        verify_range(part['urls'][0], part['size'], part['sha256'])
+        wait_public_part(destination, part, existing)
         with state_lock:
             state['complete'][key] = {'size': part['size'], 'sha256': part['sha256'], 'url': part['urls'][0]}
             state['active'].pop(key, None)

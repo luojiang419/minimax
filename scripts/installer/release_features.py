@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -24,6 +25,10 @@ FEATURES = {
         'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", "'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
         'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
         'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
+    },
+    'single-standard-video-workflow-entry': {
+        'desktop-workbench/src/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
+        'web/studio/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
     },
     'maximized-preview-play-hitbox': {
         'desktop-workbench/src/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
@@ -163,6 +168,12 @@ def digest(path: Path) -> str:
 
 
 def validate_features(root: Path) -> dict:
+    published = root / 'scripts/workbench-release-state.json'
+    if published.is_file():
+        required = json.loads(published.read_text(encoding='utf-8-sig')).get('feature_groups', [])
+        missing = set(required) - FEATURES.keys()
+        if missing:
+            raise ValueError('累计检查不得删除已发布能力：' + '、'.join(sorted(missing)))
     result = {}
     for feature, files in FEATURES.items():
         evidence = {}

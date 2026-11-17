@@ -2,11 +2,11 @@
 
 [CODEX_LONG_TASK_CONTINUE_V3]
 
-当前状态：用户已授权发布魔塔；以最新公开0.4.176累计源准备0.4.177。
-下一步：累计合入、标准构建、实际安装器解包回归、标准发布及匿名回下载验收。
-TODO：完成0.4.177发布与状态记录；本机运行中的安装版和用户任务保留。
-最近验证：后端首轮55 passed，补充超宽图后MiniMax专项12 passed；真实Edge页面12 passed；224项Web manifest哈希及工作流源同步通过，图片与视频菜单截图已检查。
-Git：fix/minimax-reference-resize-picker-help-20261117；起点21e79679；本任务文件独立本地提交，今日GitHub检查已完成，不push。
+当前状态：全部完成，0.4.177已通过标准发布与魔塔匿名完整回下载验收；本机运行中的安装版保留。
+下一步：用户可在工作台检查更新至0.4.177；本任务无待办。
+TODO：无。
+最近验证：源码112 passed、浏览器12 passed；实际包内后端211 passed、超分18 passed；567项载荷、224项Web哈希、24组累计能力及原生版本通过；包内真实网页错误0；公开完整回下载SHA、普通/去缓存latest及Range206通过。
+Git：主目录fix/minimax-reference-resize-picker-help-20261117；公开累计分支release/workbench-0.4.177-minimax-reference，构建源码5e1efa0a，修复来源09ae70cb。今日GitHub检查已完成，仅本地提交，不push。
 阻塞：无。
 
 ## 验收要求
@@ -31,3 +31,15 @@ Git：fix/minimax-reference-resize-picker-help-20261117；起点21e79679；本�
 - `.venv/Scripts/python.exe -m pytest tests/test_minimax_image.py tests/test_image_studio.py tests/test_qwen_api_compat.py -q`：55 passed；添加10000×2000超宽边界后再运行MiniMax专项：12 passed。覆盖6000×4000、4000×6000、4096正方形、全景、小图、EXIF、损坏图片、字节限制、JSON与OpenAI文件上传入口。6000×4000实际转为3072×2048，红蓝边缘保留，任务参考文件与传入执行器字节一致。
 - `.venv/Scripts/python.exe -m pytest tests/test_workflow_picker_browser.py -q`：12 passed，新增菜单截图后再次12 passed。真实Edge加载桌面与Web页面，悬停/聚焦无tooltip、问号教程/外链/案例可用、工作流切换与保存提交、键盘与窄屏通过，脚本错误0。截图 `.tmp/workflow-picker-validation/desktop-image-menu.png`、`web-image-menu.png`、`video-menu.png` 已抽查。
 - 本轮没有调用GPU做完整出图、重启用户服务、替换EXE或发布安装器；验证范围是素材处理、任务入队及真实页面交互，不把隔离执行器当成真实模型推理。
+
+
+## 0.4.177魔塔公开发布完成
+
+- 用户授权发布后，从最新公开0.4.176累计源61cace21合入09ae70cb；整文件换行冲突按发布版逐处应用修复，保留旧23组累计能力并新增MiniMax大参考图与点击问号说明的门禁，共24组。参考图路由AST检查兼容先解析values数量再解码；未删除既有路由校验。
+- 初次测试在AST检查更新前加载了旧模块，造成25项发布合同回归失败；更新检查后同一组合重新运行112 passed。包内UI首轮误用独立/image-studio/入口，模块相对路径404；改用产品实际“图片创作”Tab的/assets/image-studio/index.html嵌入页后，完整UI回归通过，浏览器错误0。上述验收修正不绕过产品检查。
+- 标准build_workbench.ps1完成原生release编译（2分13秒，6条原有未使用函数警告），随后innounp完整性检查、实际解包和逐文件比对通过。七类依赖清单与0.4.176逐字节相同，不上传重复依赖、不夹带模型、Python或ComfyUI完整运行时。
+- 本轮所有后端回归从实际解包app模块导入，211 passed；超分18 passed；源码112 passed与真实Edge浏览器12 passed。包内实际API/网页通过模式、步数、作者教程、单一标准视频入口、8组播放命中区、固定进度、分段提交、源视频I/O、时长/音轨规则及图片/视频菜单无tooltip与问号教程。完整GPU出图未在本轮重复执行。
+- 发布期间发现主目录7个文件回退为修复前已提交内容，已逐文件确认与21e79679相同后恢复09ae70cb实现；保留同时出现的0.4.176安装版Web版本元数据改动，未将它们混入本次Git提交。隔离累计源及验收安装器不受影响，恢复后主目录224项Web哈希通过，证据workspace-source-restoration.json。
+- 发布分支 `release/workbench-0.4.177-minimax-reference`，构建源码 `5e1efa0aefe832e273bb34ddecb76456a8fc4f9f`；安装器34,354,673字节，SHA256 `e0a827f41135abbc054c337d617c4f2a284621f17d4dc00f1bbf9bfe30b6df6c`；包内EXE SHA256 `2b715da3cd1a8aefddd17e06d7be7b61950194cbcbb4dc27c4b1ffee5575fd61`，FileVersion/ProductVersion均0.4.177.0。567项应用载荷、224项Web manifest及24组累计能力检查通过。
+- 标准publish_modelscope_update.ps1先公开校验全部依赖与模型，再上传版本安装器、完整回下载校验，最后更新updates/latest.json。独立匿名验证时间2026-11-17T13:37:19.173679+08:00，普通与去缓存latest一致、完整安装包大小/SHA一致、Range bytes=0-63返回206及bytes 0-63/34354673。
+- 公开下载：https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.177/MiniMax-H3-Workbench-Setup-0.4.177.exe 。证据outputs/release305，状态文件同步主目录及发布分支。本轮不替换本机EXE、不重启用户工作台和生成服务；用户输入输出及未跟踪备份保留。

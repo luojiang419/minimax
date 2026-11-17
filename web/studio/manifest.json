@@ -58,8 +58,8 @@
   "image-studio/submission-queue.js": "a1a33d152edc1cd07da71ae95f8a2edd279b198b645017f2ae79d8318d5954ef",
   "image-studio/task-time.js": "ee482c09d0fe1b4d128d32619372811f8cf8419ef85a27a21a43507f3a53468e",
   "image-studio/viewport.js": "a35b43788faac8799321baf3af154b6f92789d7376a78066d3f6d26c48b280b8",
-  "image-studio/workflow-selector.js": "af34d83d13d1c1535cdbc880d33fb0b7e58d4f790c3cc4d5a71870c54f300e33",
-  "index.html": "f46d4863069e3671165bb3595742e0ec1cdc9f426062e97edebc522c9c3176eb",
+  "image-studio/workflow-selector.js": "a0397847f4e095b07a78546863d66a2064a5685092d210390c7fb824d5544dfa",
+  "index.html": "3b0ff8285416a5e372564f0177a556144014a71393be54b38a3cb2950b2f39aa",
   "interval-editor.css": "46f6ad50425344ed1fe54763ed5eab3c668de79b8ce56e1db195ac65b1c4997b",
   "interval-editor.js": "1204a7de29a26f7c534ad0556f34c6b7b3fabdc9df5a7b45971e04355efeb6f5",
   "interval-plan.js": "fe7319ff6c02b397033b3ffcd6b60231da2c8157798d6d4910f71fc3707af0c6",
@@ -156,7 +156,7 @@
   "studio/vendor/batch-documents/pdf.worker.mjs": "597dbe60b20ce4835f2fed0ed312b2536c78735f05bf3762edf7482d001f8c35",
   "studio/vendor/batch-documents/PDFJS-LICENSE.txt": "eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549",
   "studio/vendor/batch-documents/README.md": "217e2bd2e879d89bdec2e38aabd46883ba8a713838240ac3ef56e4fa2d2c093a",
-  "studio/version.json": "ad05717600347939010fd5b2e38097f2764cb5cc27c5c91fbc56fa52589bbc4b",
+  "studio/version.json": "7356c35b89afd6bef9a384ddf7644bf8057b980dd00926c52746b725e29f4101",
   "studio/video-comparison-dialog.js": "caa72d2481bf9c6e1b7ce6a833d24e332192962f5e2c2d9274b65b8b9e949445",
   "studio/video-comparison.css": "2eb0f1c044744ce1cb88ea327f1096b90073a352f4740bbb1cda3c64f39c0042",
   "studio/video-comparison.js": "802b5ee63badadfe1e22636c9e4658e166980895602ca1295b7071933427fb4d",
@@ -187,7 +187,7 @@
   "studio/workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "studio/workflow-guides.js": "59c9573c075c725d655ffd2ae3f875f9ea93edafc1b40f9d6c1f8ef3654db6e9",
   "studio/workflow-picker.css": "15692665b46cb6824572217e76dea31355427eef4e4ef4d2881b434c7700243f",
-  "studio/workflow-picker.js": "aa7106059b6640e8398fc01ebccd8b4cb2476481a2a683d800e0e615dbe9d1d3",
+  "studio/workflow-picker.js": "6842eeaa4de1794593fec5035ae8c8fa4885c175861de2485332fead3f373bc2",
   "studio/works-batch.css": "74e6312e5c3b20bfd17cf3b88f9202872d1f167ae3ac69c7ba150d665994fb7d",
   "studio/works-batch.js": "4040503da04e81970dee858eaffea40fc8e17fdc73d93cf3123002c272123bc0",
   "studio/works-inspector.js": "9a59c21d738077785b98b4f4209aff1ab2baf56f0c9bc41378057f134d16e74f",
@@ -222,5 +222,5 @@
   "workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
   "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
-  "workflow-picker.js": "80d4451810715e24f9817be40773b2cc7f3e5fb49e9ceedb2d59095889987261"
+  "workflow-picker.js": "f8b7127a9d28344a07ec85454ab70b5ddffce3d608babb8125c9841be74e25cc"
 }

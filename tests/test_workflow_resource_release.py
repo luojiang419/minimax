@@ -36,3 +36,15 @@ def test_optional_restricted_resource_does_not_block_available_workflows(center)
     atomic_json(instance.root/'scripts/clone-depth-runtime.json', {})
     report = collect(instance.root)
     assert report['unavailable_optional'] == ['purchased-optional']
+
+
+def test_incomplete_parts_cannot_pass_source_release_gate(center):
+    instance, _, _ = center
+    catalog = instance.catalog()
+    for item in catalog['resources']:
+        item['urls'] = ['https://modelscope.cn/models/fixture/model/resolve/master/'+item['filename']]
+    catalog['resources'][0]['parts'] = [{'size': 1, 'sha256': '0'*64,
+        'urls': ['https://modelscope.cn/models/fixture/model/resolve/master/missing-part']}]
+    atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+    with pytest.raises(ValueError, match='分卷总大小'):
+        collect(instance.root)

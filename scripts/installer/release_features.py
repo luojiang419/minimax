@@ -12,7 +12,7 @@ from pathlib import Path
 FEATURES = {
     'complete-workflow-resource-downloads': {
         'app/model_download_network.py': ('def valid_partial_response(',),
-        'app/workflow_center.py': ('valid_partial_response(response.status_code', "items[id]['urls'] = list(dict.fromkeys"),
+        'app/workflow_center.py': ('valid_partial_response(response.status_code', "items[id]['urls'] = list(dict.fromkeys", 'def _piece_sha256(', '资源分卷 SHA-256 校验失败'),
         'app/workflow_preparation.py': ('MB/s', "elif task.get('error')"),
         'scripts/verify_workflow_resources.py': ('def collect(', 'def verify_remote(', '可用预设引用了未公开资源'),
         'scripts/installer/build_workbench.ps1': ('scripts/verify_workflow_resources.py',),

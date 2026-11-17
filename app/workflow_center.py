@@ -106,6 +106,10 @@ class Center:
         for id, local in data['resources'].items():
             catalog_item = items.get(id, {})
             items[id] = {**catalog_item, **local, 'id': id}
+            if (catalog_item.get('parts') and 'parts' not in local
+                    and (local.get('sha256', catalog_item.get('sha256')) != catalog_item.get('sha256')
+                         or local.get('bytes', catalog_item.get('bytes')) != catalog_item.get('bytes'))):
+                items[id].pop('parts', None)
             # 升级来源时保留用户路径；相同内容的旧注册记录不能遮住新增国内源。
             if (catalog_item.get('urls') and catalog_item.get('sha256')
                     and local.get('sha256', catalog_item['sha256']) == catalog_item['sha256']
@@ -114,6 +118,10 @@ class Center:
                 items[id]['urls'] = list(dict.fromkeys([*catalog_item['urls'], *local.get('urls', [])]))
                 if local.get('sha256') == catalog_item['sha256'] and local.get('bytes') == catalog_item.get('bytes'):
                     items[id]['blocked'] = bool(catalog_item.get('blocked'))
+            if (catalog_item.get('parts') and local.get('sha256') == catalog_item.get('sha256')
+                    and local.get('bytes') == catalog_item.get('bytes')):
+                items[id]['parts'] = catalog_item['parts']
+                items[id]['blocked'] = bool(catalog_item.get('blocked'))
             if catalog_item.get('files') and local.get('files'):
                 merged = dict(local['files'])
                 for name, spec in catalog_item['files'].items():
@@ -796,6 +804,20 @@ def download_directory(center, id, task, item):
         session.close()
 
 
+def _piece_sha256(path, offset, size):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        stream.seek(offset)
+        remaining = size
+        while remaining:
+            block = stream.read(min(8*1024*1024, remaining))
+            if not block:
+                raise ValueError('资源分卷未完整保存')
+            digest.update(block)
+            remaining -= len(block)
+    return digest.hexdigest()
+
+
 def download_worker(center, id):
     """单资源进程锁覆盖写入和最终登记，UI 控制使用独立短锁。"""
     import requests
@@ -824,6 +846,10 @@ def download_worker(center, id):
             offset = 0
             for piece in pieces:
                 retries = 0
+                if (piece.get('sha256') and partial.exists() and partial.stat().st_size >= offset+piece['size']
+                        and _piece_sha256(partial, offset, piece['size']) != piece['sha256'].lower()):
+                    with partial.open('r+b') as stream:
+                        stream.truncate(offset)
                 while (partial.stat().st_size if partial.exists() else 0) < offset + piece['size']:
                     if update(state='downloading', speed=0):
                         update(state='paused'); return
@@ -860,6 +886,10 @@ def download_worker(center, id):
                                             update(state='paused', speed=0); return
                         if partial.stat().st_size < offset + piece['size']:
                             raise ValueError('连接提前结束，正在续传')
+                        if piece.get('sha256') and _piece_sha256(partial, offset, piece['size']) != piece['sha256'].lower():
+                            with partial.open('r+b') as stream:
+                                stream.truncate(offset)
+                            raise ValueError('资源分卷 SHA-256 校验失败，保留此前已完成内容并重试')
                     except (requests.RequestException, ValueError) as error:
                         retries += 1
                         if isinstance(error, requests.Timeout):

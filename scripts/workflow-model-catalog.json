@@ -173,8 +173,8 @@
       "family": "Krea2",
       "version": "V9.1 · INT8",
       "size": 12.84,
-      "source": "魔搭 / 原作者来源",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
       "category_dir": "diffusion_models",
       "filename": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors",
       "aliases": [
@@ -183,8 +183,423 @@
       "bytes": 13789287384,
       "sha256": "1a69116e8cc2c8ba4997e3ae5f006ae4f4f1dd754e06b2fdd23ac6b8fcdcdf9d",
       "source_url": "https://civitai.red/api/download/models/3427699?fileId=3322982",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors"
+      "parts": [
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0000",
+          "size": 268435456,
+          "sha256": "8770189195bd6cd6bf6aed743b7a609607ac9aea576f998e98f571a2b8496bab",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0000"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0001",
+          "size": 268435456,
+          "sha256": "e8325c08540d1b79bd888059862658faa9c875e48858e83d1f7d71711c25fdd5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0001"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0002",
+          "size": 268435456,
+          "sha256": "d29dcc3c6f54591b7b5fe07e6a0cc45ec848ef0a3968f353ba0e4cd384b345a7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0002"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0003",
+          "size": 268435456,
+          "sha256": "d3d5edd60ff9f0e682f99de31dfbecf37bfd922cb884e57b482e7064e45b0c89",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0003"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0004",
+          "size": 268435456,
+          "sha256": "138e905fba553c8ff8fc3d7b706f94f7f9472159def5759402df061166840de6",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0004"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0005",
+          "size": 268435456,
+          "sha256": "81adfbead642c651c5cfcb270f6cdd04447e334b3e72bdd8e2fbf4a0dd718e85",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0005"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0006",
+          "size": 268435456,
+          "sha256": "ac11af1e0b04a2b2fcb80f19c07505fa25f85245eb2848d604344b35fe27cc35",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0006"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0007",
+          "size": 268435456,
+          "sha256": "860ac165c1fcd960443e4327e5a284b5c25d9456eb40f0b537462cafc3f1bae5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0007"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0008",
+          "size": 268435456,
+          "sha256": "a2aa153c3f3e9a9e85c1a63f0fd4b4dd405b6bc83269987558660bbe3eac6650",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0008"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0009",
+          "size": 268435456,
+          "sha256": "1f331674ac4fc43bdd6496e7ae62a1a81113619feb70c9e5d5680792ce51f359",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0009"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0010",
+          "size": 268435456,
+          "sha256": "9ace90303c5517d6d9637adc6e15b1cc046d933c68ad4b5c940a42e6ab90c3a0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0010"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0011",
+          "size": 268435456,
+          "sha256": "e9c5d14419565ef22a9ae1336be178769c0db6d04c9211ff87fef396693cc474",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0011"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0012",
+          "size": 268435456,
+          "sha256": "7009bd15b54177e0d9b28aeb034629e091f214eb6928cdd61fc99af99cbb9688",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0012"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0013",
+          "size": 268435456,
+          "sha256": "04a528d6a901667aee315c10bef1cafacf0156ddd5771f35afe3bb99a2d90b7c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0013"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0014",
+          "size": 268435456,
+          "sha256": "5841efa20f44bd7d7538b3907318d17826724ed9e34365e0e23a1abcb2088142",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0014"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0015",
+          "size": 268435456,
+          "sha256": "902f32396069e46cbf06f0f32806eccb242ed9a104664c7fdcb745e2ab0c140d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0015"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0016",
+          "size": 268435456,
+          "sha256": "133d999c444d6924382018dbbd942dd88fec0e3e3db127abf850e1bc51f6a2f9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0016"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0017",
+          "size": 268435456,
+          "sha256": "067897cc886ca7ce45fdd64f5e8867c3c18bd9a71584245b537e228e9adee38e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0017"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0018",
+          "size": 268435456,
+          "sha256": "9fd0853485c61d95a7aaec5269e0511dfbf1009add06f80a32f9bb9df2913cd8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0018"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0019",
+          "size": 268435456,
+          "sha256": "b32225dcdbc73df1b52488ea4732711ee880c8821395b69ee5d86f77fd686fc5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0019"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0020",
+          "size": 268435456,
+          "sha256": "d3e09378a5747836687b80c823ebe7d7b0ba9360dedade0ac1b8d5f3c09bf8ab",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0020"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0021",
+          "size": 268435456,
+          "sha256": "59dfc2e3f11a43f050ee6be7a132982603c310bd1f026b4a8819ac97d5853463",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0021"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0022",
+          "size": 268435456,
+          "sha256": "6090e147bdac8e666d064328c1bd9f5a0d99612ed99eff66f2ee6b5ca7505568",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0022"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0023",
+          "size": 268435456,
+          "sha256": "bf81c0009766d1cc6474ad51f4ca16c8576149c950f4fa4983e985876105ce8d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0023"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0024",
+          "size": 268435456,
+          "sha256": "6cdce8b36643f072490aa15fd621111d05e77f814961bc409988b6a25d1caeac",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0024"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0025",
+          "size": 268435456,
+          "sha256": "3e2a53355130fcce6b60d1fa9de516515a09954cf1b021fd890293432eab9c77",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0025"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0026",
+          "size": 268435456,
+          "sha256": "46454351351e3c04ed09618a3ae7ca6e590457991f6c94f5f94256997aa15972",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0026"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0027",
+          "size": 268435456,
+          "sha256": "ccdfe53cb7016d56e9ad657b923c7f085051b7335a35266d3ec0473bc5237a51",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0027"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0028",
+          "size": 268435456,
+          "sha256": "9ca60a6454cc8f733dbd8048adcf2208e8e353e599adb65c4f1c0ea6739a82f6",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0028"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0029",
+          "size": 268435456,
+          "sha256": "f53e2608b89a2cae407cd3dd8d9d47136a4ce5f8eed578861ffb6d580884278b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0029"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0030",
+          "size": 268435456,
+          "sha256": "970489bab341b9a7363e8cda1cfb963de4bca7543472a59f23aa136e9240712e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0030"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0031",
+          "size": 268435456,
+          "sha256": "0949adaaf90538a391d697288c43b1c3da95a797a648377830c069dea32d774c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0031"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0032",
+          "size": 268435456,
+          "sha256": "d8d28727e7268b93bd3c6661d6b20c1adda84379a08b6b284168e390370663a7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0032"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0033",
+          "size": 268435456,
+          "sha256": "c25114b338ed25a24e009adc8b661d3cd7265ae81a9c7acdb7383f00435d2540",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0033"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0034",
+          "size": 268435456,
+          "sha256": "17ecce6a20c5fc6d0c4febbcf42d89064a7331fac9083cbbe8fc7c3824b820c5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0034"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0035",
+          "size": 268435456,
+          "sha256": "8ccacfe80741c0d89f376c8826cf699ace73f24a9a6aaaa6a8fc53305e08f10a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0035"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0036",
+          "size": 268435456,
+          "sha256": "e5a2d152c5a4c23a89489cf232ed8db8d5a4655cb9825101f083e8142577f712",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0036"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0037",
+          "size": 268435456,
+          "sha256": "7dd7851f0255d541ed8c9a542e71e4086242569038bc77be5a72255b81e30d74",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0037"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0038",
+          "size": 268435456,
+          "sha256": "0281ca2fa5619bae0a297abc3881bf0694e9a8eb373331e8a8c61d6aed66ab82",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0038"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0039",
+          "size": 268435456,
+          "sha256": "cb4d71fcb62d46082378d6cb3c84c0474f6d53e1d12812c5faab268dc19a9f5d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0039"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0040",
+          "size": 268435456,
+          "sha256": "e75790fe9e156ffc23e24ba3084030c02e58c6a5c147f6eef9d07e057ed6d2b7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0040"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0041",
+          "size": 268435456,
+          "sha256": "53701649d2305f22a90d1728e4f65e02d9c5261542c7a46914cc3b60b5cdfcef",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0041"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0042",
+          "size": 268435456,
+          "sha256": "a98e6b9f757d7eb5436ebf4e67b0940513e0bf50076e031631597b93392c0f1a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0042"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0043",
+          "size": 268435456,
+          "sha256": "178af054f2c50a1961e3118d9a6bf5b7a428a4b59c60cbf5f33481388b7da6ce",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0043"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0044",
+          "size": 268435456,
+          "sha256": "23b439e348b9d0035ebdae4e2f068dcbe1a9e681f38fb864c47a9e3911ebcb92",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0044"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0045",
+          "size": 268435456,
+          "sha256": "7a95f4c11cf9806618aec56201b77cdbef7a799d93e59dda5284e6f427d4e4b0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0045"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0046",
+          "size": 268435456,
+          "sha256": "9b2ce0b212db3185c2354d4b73a394300d3731b9ad724ffc8be168e1dfcff7b0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0046"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0047",
+          "size": 268435456,
+          "sha256": "5746df29787cf124a6b718aea8acdb9d5035b414b790653e579c9b979470b101",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0047"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0048",
+          "size": 268435456,
+          "sha256": "708e40beb68489c88e6ad98e808b26b72330f56c6d568ba0802802ebe1ed3097",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0048"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0049",
+          "size": 268435456,
+          "sha256": "64a34f9c3d5d713b4a050043b28501129b5a373e69921f1e2394ef457f7bb320",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0049"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0050",
+          "size": 268435456,
+          "sha256": "ecd9816b9da98a5e55180e5f86485a02329fbc72bda93fec95eeac25154ace25",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0050"
+          ]
+        },
+        {
+          "name": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0051",
+          "size": 99079128,
+          "sha256": "17ce89d03b33991d37f56fad8446185fffc4f3c162a5a2cd211d3d92978638a7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors.part0051"
+          ]
+        }
       ]
     },
     {
@@ -257,17 +672,199 @@
       "family": "ZImage",
       "version": "典藏版 · INT8",
       "size": 5.73,
-      "source": "魔搭 / 原作者来源",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
       "filename": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
-        "https://hf-mirror.net/catlover1937/Moody-Pro-Mix/resolve/main/moody-pro-signature-004_00001__clean_convrot_int8.safetensors"
-      ],
       "bytes": 6156068464,
       "sha256": "09f195d83732bbe22e1bc1eb73fd276a70744ea0c89055453029f573869fee21",
       "network": "direct",
-      "category_dir": "diffusion_models"
+      "category_dir": "diffusion_models",
+      "parts": [
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0000",
+          "size": 268435456,
+          "sha256": "6674ae6bbf97b346a034eecfa8ef93df29b67fd3be2342fbdaa906506fd7db79",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0000"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0001",
+          "size": 268435456,
+          "sha256": "e3ffd818d91fff1fd0f57d43529907c784c157174f3c6bd1064f46e4fbc66bcf",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0001"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0002",
+          "size": 268435456,
+          "sha256": "07ec120d794d172fc402a9c3a5f0d4adfc0f336479191b4e9ee636c4b974edf2",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0002"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0003",
+          "size": 268435456,
+          "sha256": "6d29460028ee7f620e0afbcd83f8d62265bf7b57d2e12086b1de1f2f2253225a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0003"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0004",
+          "size": 268435456,
+          "sha256": "9c5d30f169c8a1d90660fbe794d951d175ad2f3767269adc0703053e64bbed02",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0004"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0005",
+          "size": 268435456,
+          "sha256": "a598549654cf080dbccd364bbe9b45b87f0524e549988382e3daf52831805012",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0005"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0006",
+          "size": 268435456,
+          "sha256": "80569c025faf9caf0ce0e10257798798de431b424aaa040090fbbb92f11ad36b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0006"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0007",
+          "size": 268435456,
+          "sha256": "58d389330a5dd5041e7edc5051b7c46c6f857ff24ce4e448a2a436690a2e8216",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0007"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0008",
+          "size": 268435456,
+          "sha256": "741266b486b9100f78ed46a26e0d9c4760ea835d1f847fdef2b7371a278ff3c4",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0008"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0009",
+          "size": 268435456,
+          "sha256": "81b58058ad144a8ba5cc96015abf9474ede4627a64e220bc711f8c81fa3ce55a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0009"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0010",
+          "size": 268435456,
+          "sha256": "2a8cec45edbb3bbb921f41a958cec94801ac6153fe2d53234eef52e0d1272594",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0010"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0011",
+          "size": 268435456,
+          "sha256": "116e6f5a2ed367d8859547db3cd45d09cb68fc8d4e7cf3b66723c9c88cffffae",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0011"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0012",
+          "size": 268435456,
+          "sha256": "11286bc1c575d0ee5e99d6aa77216410b9bda19d683b37a87039d4fefdb6b871",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0012"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0013",
+          "size": 268435456,
+          "sha256": "fbc0bb03372abbe3019191821e1b7b3112cfa2ff18fa64c764a254dd8a2968a0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0013"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0014",
+          "size": 268435456,
+          "sha256": "e1312c4a577ce7f6ff896704067f3ef21e97c9bdd318dcb81648f568a7350167",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0014"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0015",
+          "size": 268435456,
+          "sha256": "fc1b82fd6fe3cb0b296d30e0650eb13139a0c8914eb4be31eeecdc333aa88e17",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0015"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0016",
+          "size": 268435456,
+          "sha256": "06dcdf04e5df40e5a4fc836db34e3be718a7e90c923bda5819c53f48e09fb333",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0016"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0017",
+          "size": 268435456,
+          "sha256": "ad326199dde0d77e9a13419716d37e5368a4864df9e8ebf06450ce099e2bc96f",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0017"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0018",
+          "size": 268435456,
+          "sha256": "9ca464a07d232d0e50504bd649b2a2ab7bfc175566df1a68ee22b0905536a41d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0018"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0019",
+          "size": 268435456,
+          "sha256": "4b4570025384dca22e6425fe335f74241d00acfc20f11b62ad9f7f877aa4d90d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0019"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0020",
+          "size": 268435456,
+          "sha256": "1534e8d16d8de7cba174918dcb44dafd8664c9b2990d50d0266e689fc03f573a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0020"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0021",
+          "size": 268435456,
+          "sha256": "95f241e8362246eeb3b00caf3cecdccd999b7fcb213dc8a71909a5e51092b859",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0021"
+          ]
+        },
+        {
+          "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0022",
+          "size": 250488432,
+          "sha256": "0360eb3899abf0a73ba294ad3faa76a1f60634188a403ce6105651c33ae89e1f",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors.part0022"
+          ]
+        }
+      ]
     },
     {
       "id": "real7",
@@ -276,17 +873,199 @@
       "family": "ZImage",
       "version": "V7 Global · FP8",
       "size": 6.15,
-      "source": "魔搭 / 原作者来源",
+      "source": "魔搭",
       "filename": "moody-real-V7Global_00004__fp8.safetensors",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/real7/moody-real-V7Global_00004__fp8.safetensors",
-        "https://hf-mirror.net/catlover1937/Moody-Real-Mix/resolve/main/moody-real-V7Global_00004__fp8.safetensors"
-      ],
       "bytes": 6154968736,
       "sha256": "8dc0b066fa5c0365bf5a5057511b996c76fc91c83d5a52e4ac2e0aa96d339289",
       "network": "direct",
       "category_dir": "diffusion_models",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。"
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
+      "parts": [
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0000",
+          "size": 268435456,
+          "sha256": "f7c6f2ff1d1ca588d7905112efd4dc6c69aeb00b448a339abe5a3c1c0d7db9f3",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0000"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0001",
+          "size": 268435456,
+          "sha256": "1f3d347768f29b7b481bfe954fa2b1398ca9d9cd0a5002d3978b8b42b737f8f4",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0001"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0002",
+          "size": 268435456,
+          "sha256": "b82013b9b01f16d30a90f1ad13e697d51f4c20eb76ba310facbc031b335d5157",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0002"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0003",
+          "size": 268435456,
+          "sha256": "66337b135503102197e75237006bc128d14a005f002f5231c01761c8b589ee1b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0003"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0004",
+          "size": 268435456,
+          "sha256": "4fe079d461ae6b76e53ae1d8fb8d02d0e5fe4c721e1a437b73a8b2c95716bca2",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0004"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0005",
+          "size": 268435456,
+          "sha256": "a80d7e20d5500e460b9f6ceb8aac86350c18b7dce3f85c9c3647ed04ec052ee3",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0005"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0006",
+          "size": 268435456,
+          "sha256": "ff0a5443d53acd6409bf7126a28aaa89abd82f1349820a7d6127a032bb340fb3",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0006"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0007",
+          "size": 268435456,
+          "sha256": "ed76bf3ed1e12efec257dbe7a86d0f1bd170e8a4682b8aac0893546e10323d8b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0007"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0008",
+          "size": 268435456,
+          "sha256": "eeb81de50660d8e0eb49980dbd33b20c4565a7b029c5d190f16862e2f686440f",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0008"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0009",
+          "size": 268435456,
+          "sha256": "551849033415470c01186ed3db3dae7a52eab730ae09729ec929824f3b4512b1",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0009"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0010",
+          "size": 268435456,
+          "sha256": "26d180bb679a010771a9e8dbc9db1e067fdbaa2d03919c172ffce91d5d3221f1",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0010"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0011",
+          "size": 268435456,
+          "sha256": "3e12236f8238f4daae46e0f6c2ab8eb4bb3836214bbb48ef57fe7b852cc41131",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0011"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0012",
+          "size": 268435456,
+          "sha256": "23c34e075f72ced913ebebaa5c7d90585208150396ef66c924c176276fe8e669",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0012"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0013",
+          "size": 268435456,
+          "sha256": "9776a5e64bbc7144a87e9315fbd60fb3df8fed6e6ae1d7eab58f810fa3c479dd",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0013"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0014",
+          "size": 268435456,
+          "sha256": "8db00331f75358d897a168ff771fc8143b3235da0fb7510ee885729d51fdec9e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0014"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0015",
+          "size": 268435456,
+          "sha256": "7544f5933c297ccb1114d935a5e97a9abab42577533bdd60b39c93255d4487dc",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0015"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0016",
+          "size": 268435456,
+          "sha256": "b4d6cb714078118065304c849ed40398677146b0719f151977b17b9550a32b31",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0016"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0017",
+          "size": 268435456,
+          "sha256": "1a6590a3c2f3a34d9ca01a428b497036cca63874addb7379a36138682e0a2cd8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0017"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0018",
+          "size": 268435456,
+          "sha256": "db6dc93850d688afd1cca5d32b0702de472b27a83e04d1400d349def87e2b2ee",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0018"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0019",
+          "size": 268435456,
+          "sha256": "dede35d43b988dc1ee32e8cf361b0c6cd486ebb0699db4649640bfae74b7c2fd",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0019"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0020",
+          "size": 268435456,
+          "sha256": "3c85b923caaac4e74f95bf5e69ccdd779af36c63a4370ae9aa5e6c7eb4049c19",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0020"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0021",
+          "size": 268435456,
+          "sha256": "23c651c8b50b02286e7a0ea23480fc2fd577f78a81e230dbbe29ca3258f51d98",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0021"
+          ]
+        },
+        {
+          "name": "moody-real-V7Global_00004__fp8.safetensors.part0022",
+          "size": 249388704,
+          "sha256": "ee1ecc29734d0f6562897dd1be9382bded5d8f79ec618e75d9a0bb69de8192ed",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/real7/moody-real-V7Global_00004__fp8.safetensors.part0022"
+          ]
+        }
+      ]
     },
     {
       "id": "krea-enc-bf16",
@@ -594,18 +1373,384 @@
       "family": "ZImageBase",
       "version": "V4 Base FP16（非 Turbo）",
       "size": null,
-      "source": "魔搭 / 原作者来源",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
       "category_dir": "diffusion_models",
       "filename": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
       "bytes": 12309876384,
       "sha256": "1fb8ea1a60e372d2223092d61db4f76e21f7cc001e7e6ca63e07d70886fca5b8",
       "source_url": "https://civitai.com/api/download/models/2939920?fileId=2819041",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
-        "https://huggingface.co/werobronsz/Moody-Wild-Mix/resolve/6032250f67672186138b707ade7606dfb1d7bc29/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors"
-      ],
-      "network": "proxy"
+      "network": "proxy",
+      "parts": [
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0000",
+          "size": 268435456,
+          "sha256": "53a12a1f0b662926a67c533bd9c4e05e9182097ad21f8ea19ced81d1701afc96",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0000"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0001",
+          "size": 268435456,
+          "sha256": "125ee51c007465959f61e79d5b3b1ae04e9ffb79a4a91c176d67e71739402ff5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0001"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0002",
+          "size": 268435456,
+          "sha256": "53cd306eed33d5c20097f88818c94a8deea4368c7c7ddcca8c01fa909ffd4e08",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0002"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0003",
+          "size": 268435456,
+          "sha256": "14080c78215b3e13dc8bccb55de77f8b6732dcbf742e5562bc831998bfe4aaf0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0003"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0004",
+          "size": 268435456,
+          "sha256": "93561fdb20b039887c935d383e215feece05e52624759741a76b02518e224d15",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0004"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0005",
+          "size": 268435456,
+          "sha256": "ba4553a62eda182ca05ecc5baae6082977fff12e4f86ade336d1a2a79607bbde",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0005"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0006",
+          "size": 268435456,
+          "sha256": "c0ce5acbb8aaeafa3be6e27210d4c2ab2df1edd3b280bd4923338f9e8b309ad0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0006"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0007",
+          "size": 268435456,
+          "sha256": "469373f7ccfd68b06bda00ee3c2a0e5d47bb9b52d027801ccc70a27ea3933a8d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0007"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0008",
+          "size": 268435456,
+          "sha256": "dce8c548bd85a64437bd73b4f55960067b16f35d26534277a844ba8a0d0e700b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0008"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0009",
+          "size": 268435456,
+          "sha256": "7a7301ed590cd36526372362447237b6f121464f75116ae836f4ef6615aa552e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0009"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0010",
+          "size": 268435456,
+          "sha256": "56dda6544ad1ea02d15c057eda20281f973dc038e98ec25acd51e8a8702f7bd0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0010"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0011",
+          "size": 268435456,
+          "sha256": "f9ff288314434785c22721402d1dfb4fb8e6477c3035d2b8e2e6c5bf6c4aaa9a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0011"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0012",
+          "size": 268435456,
+          "sha256": "6a640bf5d077cdfbd96352256bb06541fdcb5449413ef626ef7889534e992ade",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0012"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0013",
+          "size": 268435456,
+          "sha256": "a4fcacfcf6eab84f4402bd60a48eb1ab77c68fe3b153d35e2e7dd3ec6aa38c7d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0013"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0014",
+          "size": 268435456,
+          "sha256": "bbf19694457c6a4397320ca89ebe0159fbcc6f64a30302708018966476614fb0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0014"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0015",
+          "size": 268435456,
+          "sha256": "9f16e520299861747c7d0715f6b283197f89d0d183605df3849a9a1537e46110",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0015"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0016",
+          "size": 268435456,
+          "sha256": "26c3b19cc4e9d105c46af2075f7bb1915355ece47bd01a2ee590f35e81906136",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0016"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0017",
+          "size": 268435456,
+          "sha256": "0eeb0385ce2a1e50cb141c7a62c28c054c443ac7cef9573d802afe632ba99a61",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0017"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0018",
+          "size": 268435456,
+          "sha256": "5e37a8aeadb4de4858c3d38097857184025a6dfaa95a1348b8673c734bdf51be",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0018"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0019",
+          "size": 268435456,
+          "sha256": "8f5b5f710121d00a6444abedb9047c1ded28652efb9e3483da2f3e5e59f6ab87",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0019"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0020",
+          "size": 268435456,
+          "sha256": "2dfb47f3db7aee641f39da3bd4d65fc80839401de70bb182422609983b8be648",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0020"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0021",
+          "size": 268435456,
+          "sha256": "0d4ab56644f0b92cf00c5c83fec495e6b9836cc67bc978fac771a4f21f64443a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0021"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0022",
+          "size": 268435456,
+          "sha256": "c0d703dc637a86dc72d88ad4762d0ea8c2d8accd60d387653c327531f40408b9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0022"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0023",
+          "size": 268435456,
+          "sha256": "4cf9a910ebf8a69dfb80a332f2a8668d0b5ecbb8302e2d7ffb8f2b2092e0c4c7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0023"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0024",
+          "size": 268435456,
+          "sha256": "4c6a7d58898e5592d2a95134d40233fd335972666edd4dd6f552562abb08f6f5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0024"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0025",
+          "size": 268435456,
+          "sha256": "3301a36e895206d7f32947a3a62eec359a811d4ce153cb8438964fee3bab3b94",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0025"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0026",
+          "size": 268435456,
+          "sha256": "22636994501a2dbdf462a908f26be6a62160cfad8e2eed7fca82bf0766db68e5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0026"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0027",
+          "size": 268435456,
+          "sha256": "7b10036a053c18096002e1437b9077103d731b9b91f9905c769584fbdd67c129",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0027"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0028",
+          "size": 268435456,
+          "sha256": "e1eb8b98f06bc661b4def3a2e3c023e30b1b9d1276a75c913b861578079e7be4",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0028"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0029",
+          "size": 268435456,
+          "sha256": "fb8cf33044d3c3005e3e5e49efcb112e3987c58f6fff8ab310f82ebf9332ccb5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0029"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0030",
+          "size": 268435456,
+          "sha256": "737d2862b1a5cfc112f07b9b1dbb00faa6d1b5ce836fe14fc274798e804cf947",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0030"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0031",
+          "size": 268435456,
+          "sha256": "e65402a63a0d679c968f3386d3decfbd8fd63d5360dd80da977d72b37d527af7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0031"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0032",
+          "size": 268435456,
+          "sha256": "7fe28016e53da46d4b3f0f50005eecef4d5a3bf987460e888edcd6958d817278",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0032"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0033",
+          "size": 268435456,
+          "sha256": "bfa46369bf89747f264748ca0ee8bfcab8b2fd1cf93d4cee61ff82f7ee7a413f",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0033"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0034",
+          "size": 268435456,
+          "sha256": "7309ff76601960bd7380eb87e50be73f821e980e4633070fbf4f6706f5c8754b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0034"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0035",
+          "size": 268435456,
+          "sha256": "04891bc4af80bb9ebcc3d83090020d943ca1ce76d167f8dd0296df392ec93870",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0035"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0036",
+          "size": 268435456,
+          "sha256": "17a6b04f1bade4655b7c39f090cd7bd3ba51e88f514c2b3f0a64454722c53cf4",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0036"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0037",
+          "size": 268435456,
+          "sha256": "0e97763fe8e3605e93cffb66d62c345f4b5bda77e6a04bf86bbc8bc42b9b6f30",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0037"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0038",
+          "size": 268435456,
+          "sha256": "8abb0742494c1b1233e555a38e5db49534d92234511c9c5bbc24843745680fa1",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0038"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0039",
+          "size": 268435456,
+          "sha256": "980c8dc8d9c47ad952d4ebb89d74f0d7b70125f1eab00957dc40cc2620541be9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0039"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0040",
+          "size": 268435456,
+          "sha256": "b2f0f0ea3ed268be7fb2fdff2f98c0e9f29c29ee48a7d94ca02820024597e624",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0040"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0041",
+          "size": 268435456,
+          "sha256": "55b636eea4acbea48bef2d90fd0de3babb730630ae57eeef8dd2710d929cb4bf",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0041"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0042",
+          "size": 268435456,
+          "sha256": "bf251196260500ef8e2bd4647392a92caead2248dec29ffde65ab771b5cd0608",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0042"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0043",
+          "size": 268435456,
+          "sha256": "5dd7b2c9a354f68c64a0493377efbc6675c98de9f7979d8ad7f1feb1bdc2a0df",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0043"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0044",
+          "size": 268435456,
+          "sha256": "5d5bcc40ac3e23e7c3247ec51be4839f8cc23fdbdeed02064125b727bbd5c9ee",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0044"
+          ]
+        },
+        {
+          "name": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0045",
+          "size": 230280864,
+          "sha256": "1e262f18f29361f8e2d6fd59239566c7ee1593d19b35bca5a16b5480ab8e5b5c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors.part0045"
+          ]
+        }
+      ]
     },
     {
       "id": "gufeng",
@@ -704,15 +1849,382 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "魔搭 / 原作者来源",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
       "category_dir": "loras",
       "filename": "RedLSP_extracted_lora_full_rank.safetensors",
       "bytes": 12309856888,
       "sha256": "5dfa619a7260cd7048d883da356598a7cb5b0e88fff4d984272b66b2b4aa1c1a",
       "source_url": "https://huggingface.co/torestinbar/z-image-turbo/resolve/bd82eb86395d0854331ff5f72ba891654b46e538/loras/RedLSP_extracted_lora_full_rank.safetensors",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/lsp/RedLSP_extracted_lora_full_rank.safetensors"
+      "parts": [
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0000",
+          "size": 268435456,
+          "sha256": "d1f05e05fb1301d56d4ea89b47a0868d5fe86c14dc2de54a9683e3bb253bd64f",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0000"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0001",
+          "size": 268435456,
+          "sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0001"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0002",
+          "size": 268435456,
+          "sha256": "bcff1478a9c21d7abafee3912d679b1a38308da5daaf470c6486f456863c93bc",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0002"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0003",
+          "size": 268435456,
+          "sha256": "31e8e34246fc4f81a373551e5b9125232382d0fe05bcd510c28ebde69ddf62b8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0003"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0004",
+          "size": 268435456,
+          "sha256": "673966b0df3c2cf4f847b701b0f27398e337b68466c5c19224cf2770833a1c8d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0004"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0005",
+          "size": 268435456,
+          "sha256": "8fe55f83fb5d361874b399465fef06562653808ee7da90eaf1f85f27042dba67",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0005"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0006",
+          "size": 268435456,
+          "sha256": "82bb7be3353ad0410dfdbc518f4ea4e3f80f6a9a21c5ddb5e77c68f82523f5b2",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0006"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0007",
+          "size": 268435456,
+          "sha256": "89b55348a37d6037f82116f1f262efe1d197df8a1e356cbeeb779b01efc91dd9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0007"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0008",
+          "size": 268435456,
+          "sha256": "69c22234d266e30d94cb29e08503ccaab4f8f19a9eb4aa7d0f37e2f07b5ee589",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0008"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0009",
+          "size": 268435456,
+          "sha256": "8ed8e989688baae6ca7da2344989707270544da50156891621e6727fe88933a5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0009"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0010",
+          "size": 268435456,
+          "sha256": "67fe6d3e8bd182bb0e57c0dc96cbffb2aadba67f76080a5c065a9b990b041154",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0010"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0011",
+          "size": 268435456,
+          "sha256": "56fbeeec12340581a4a07c83ccd0bc0edfeaeb773bb25b85f43b9ddaade68e70",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0011"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0012",
+          "size": 268435456,
+          "sha256": "e584740484216d52f2d11fd7256aee365a9cde6eeaa97a6c95487d393d76c22c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0012"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0013",
+          "size": 268435456,
+          "sha256": "26d528b59b075075cb09a75737c1611114a03b449e616a6251d4e7b4262eb572",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0013"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0014",
+          "size": 268435456,
+          "sha256": "0700297b14c670e6f5efff2329a0c17e8cbb3bd9f3da1633fe28af69ffc21e05",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0014"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0015",
+          "size": 268435456,
+          "sha256": "873ddab30cee397474a51813554cf458c21aa2594846864fc26e538e146f9f8a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0015"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0016",
+          "size": 268435456,
+          "sha256": "8e56b7685b7df4afd9ef11513a68443e7bda816b0c4a6bef2bd8ce538ac992fe",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0016"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0017",
+          "size": 268435456,
+          "sha256": "e81e95daddda92c183d380cd6b4b59e2a6c02714dfa80a48cba5c7a3f6c8676a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0017"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0018",
+          "size": 268435456,
+          "sha256": "70bf96931ded0b2de7813abc2ca85e9603f338a914db005bb4757561f2f1dc8d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0018"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0019",
+          "size": 268435456,
+          "sha256": "4804aefa728e280ae9503f387d1d6b414c47498be97e83cc05029a7ffdd30bf5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0019"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0020",
+          "size": 268435456,
+          "sha256": "ebfb6548c8e1563660eead63f3ef41987ad31cf3a172c38b8d969b8439ad9a26",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0020"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0021",
+          "size": 268435456,
+          "sha256": "d38fa698617c2772b541be1a016d93e3d5e4dbe071e2afb0b2f0b610cfa18b56",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0021"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0022",
+          "size": 268435456,
+          "sha256": "d6e9402094475382406a48283c6ce88fe80e1630cb9226788f537a81f0eb7909",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0022"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0023",
+          "size": 268435456,
+          "sha256": "a697756ab972880b7a07363d2ac6bdeb4f71e4cf067b508398eaf0877150e465",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0023"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0024",
+          "size": 268435456,
+          "sha256": "d4dd690ad2ec9559a3df9af143bbc6599285de079f85efc4be11e1849243cc9c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0024"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0025",
+          "size": 268435456,
+          "sha256": "d96952edea3be93bb4fe696e99621bb27df66cac2a48e81c77f9dbe3c24fe133",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0025"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0026",
+          "size": 268435456,
+          "sha256": "43a32a8defeb5613464c7f3253a77bdd59d7ab872f20be0775289f1888cf077e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0026"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0027",
+          "size": 268435456,
+          "sha256": "bdb73286bbf3ed44bea751b9f2c1d2efdc1461ec24cb56a46b7fd7238bc285d1",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0027"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0028",
+          "size": 268435456,
+          "sha256": "dfcd482c0cde5f75b7c003c8d0dcc638933e4e4d9785d2f60e324bb9b4f78791",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0028"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0029",
+          "size": 268435456,
+          "sha256": "1ca247a0bd5d5663b189ade286891d7353d7054ba3500d13dd82d03b415cf880",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0029"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0030",
+          "size": 268435456,
+          "sha256": "3ccaedcaf098b6d2492a62e93539413ca4e1763b98986e43e6edd1f14eaa49a5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0030"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0031",
+          "size": 268435456,
+          "sha256": "c3a54a2d28d4812079b9a2aec4c99798905863a49ea4d93882fdd3574f91554b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0031"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0032",
+          "size": 268435456,
+          "sha256": "9faac7e5c44653b2325bf0e10c9a02c9dc877a06df23dc40abc42c36e0d40289",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0032"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0033",
+          "size": 268435456,
+          "sha256": "8405ba0861c636cc834b867581c92c895a82def3ba8018843d2d813da9afa408",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0033"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0034",
+          "size": 268435456,
+          "sha256": "ccba6582c1be0316a00816efacfc04873a20b007870d5bcca43df0d38eae46e6",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0034"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0035",
+          "size": 268435456,
+          "sha256": "ccf0d59ede94cd68bf1da4779bc4bc7820c8950a7ce1f915d670252487ae5c6d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0035"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0036",
+          "size": 268435456,
+          "sha256": "c78eaab2f18a76fb0089f9e6156901934da10b2f6b4f5bd8ccc1ffb4a5fc3ab2",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0036"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0037",
+          "size": 268435456,
+          "sha256": "03a5209b89b9ca1f2dd969f677cd1aeed7eeba154b30c92a23acd6fc20e99306",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0037"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0038",
+          "size": 268435456,
+          "sha256": "467a66a2dcf04c0320a8837247cc6f27de860644a88b6bc2e552ff2bdd2a2163",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0038"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0039",
+          "size": 268435456,
+          "sha256": "ddca51b059635bef53b7f6991970605846bce82785b1dc2914c3050d92a73e48",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0039"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0040",
+          "size": 268435456,
+          "sha256": "0f1f7ddf449eedc0ae4be6cc204243c3e4035c4ef6f2578c627e15a58a10f5e7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0040"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0041",
+          "size": 268435456,
+          "sha256": "a363fee0cad307e0b1aebeafe07d7ad90c6da4f3449ab3e251008d968de340be",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0041"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0042",
+          "size": 268435456,
+          "sha256": "34441d6565884856b6d817e7738d51aae4508b56dddae9093469658d1aa4a92a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0042"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0043",
+          "size": 268435456,
+          "sha256": "74013c96a1a7faf5b6323986d92ea336db8aa719df625bc9faa55afc291fd65b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0043"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0044",
+          "size": 268435456,
+          "sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0044"
+          ]
+        },
+        {
+          "name": "RedLSP_extracted_lora_full_rank.safetensors.part0045",
+          "size": 230261368,
+          "sha256": "9a9f63278388a1b2b6b1e3eb8293d87927806ab511913e8081ac888b21ca2e19",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/lsp/RedLSP_extracted_lora_full_rank.safetensors.part0045"
+          ]
+        }
       ]
     },
     {
@@ -959,17 +2471,199 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "魔搭 / 原作者来源",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
       "category_dir": "diffusion_models",
       "filename": "moodyPornMix_v10DPO_q6_k.gguf",
       "bytes": 5910505536,
       "sha256": "308789ea7149cf922223da66bbe63d5026def98e568e46ea4520321002472192",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf",
-        "https://huggingface.co/Gthalmie1/moody-porn-mix-v10-dpo-gguf/resolve/e1c407f1590703535b1a7abb036ba7035192549c/moodyPornMix_v10DPO_q6_k.gguf"
-      ],
-      "network": "proxy"
+      "network": "proxy",
+      "parts": [
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0000",
+          "size": 268435456,
+          "sha256": "06c80c09afad668d187e1895274fb184a061f7a31397c252d3e61237fd7b7a89",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0000"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0001",
+          "size": 268435456,
+          "sha256": "5d0b285a9721b62d4f54a2970e05c4e60ce74f1ace6620fa20e5c3180e0dd44c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0001"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0002",
+          "size": 268435456,
+          "sha256": "faefff666d705ec585472ac2d15f9eed7c6607b0ec6e759d79243f5b0dfeb42e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0002"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0003",
+          "size": 268435456,
+          "sha256": "d1e128dcad9d0245260314d7fdbcab3a6c39d3ee3e3fdfe2e69229f569827719",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0003"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0004",
+          "size": 268435456,
+          "sha256": "eb6d7635d3b649a32a5b1b3819ffc4462286588a873b1f7c146d011594f0732c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0004"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0005",
+          "size": 268435456,
+          "sha256": "6dc1a8cb0daac008945e4eebe91977690e629fdd7548c131bc3ff9935f498498",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0005"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0006",
+          "size": 268435456,
+          "sha256": "1825ca2c83d7c3f5ab5e0500e9d6a06d5c96348608c14899e65c700aec87f4bf",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0006"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0007",
+          "size": 268435456,
+          "sha256": "752b8e355c778b67195ed1a1d32587aef7364b0a8b904db123f8c763810cbbaf",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0007"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0008",
+          "size": 268435456,
+          "sha256": "2b4a170f15371b7e3f9bb5079070aeba824081f10c5cd1abce25279b4c46e741",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0008"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0009",
+          "size": 268435456,
+          "sha256": "4dff354a75c41decb96865c4827a71ef1cd5596e5bc638661341cf97116b3fa9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0009"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0010",
+          "size": 268435456,
+          "sha256": "0de2405c1a06d433c2709444926407e9d9668f97b3cc596f1894c7cd3a9dfefc",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0010"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0011",
+          "size": 268435456,
+          "sha256": "f9e85def92b9e09581514302d720914484d69ff09394ba400ade9f1d44163d7c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0011"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0012",
+          "size": 268435456,
+          "sha256": "d144cfecc4099a46c91bfed4fc5e652a613bf904dc4e6c42a07b1c91130809f8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0012"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0013",
+          "size": 268435456,
+          "sha256": "363a7632e128b783b5b5f1b217c17aa6110a61eeedcaefa32a485a64659e7d69",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0013"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0014",
+          "size": 268435456,
+          "sha256": "36831e93055c03696f86eebed0072aceac06c8dd2c88aa8823ebf440c6c25d9d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0014"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0015",
+          "size": 268435456,
+          "sha256": "1e4b198cd42667e0c52f47fa6614ff9f95e0bec89decf08fb024c10ee3f74edb",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0015"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0016",
+          "size": 268435456,
+          "sha256": "0df891a8a8d50ada884034c01831ed9162c3f6e21e1c86a9fa8e73eb9c68dd1b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0016"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0017",
+          "size": 268435456,
+          "sha256": "03bd3284a9f5ec944c5ca3b77574668c4fe869654f6ac2484d55c87eccd52e2e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0017"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0018",
+          "size": 268435456,
+          "sha256": "0650df4318591b5e12bea47d29a0a29412c1cb44138ad77277772981a46a21ac",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0018"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0019",
+          "size": 268435456,
+          "sha256": "478c6fc37dc7103d66f149acc9fb1b39d25a7c7d024301fbff9b41beb33b32ec",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0019"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0020",
+          "size": 268435456,
+          "sha256": "db0a0a581a715641fd18f196007bea0f343e5aa8208da591767d376e05720457",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0020"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0021",
+          "size": 268435456,
+          "sha256": "ca0ba1e5a8af796e6b1ec4512c9a7005b5e8d915e29f7027346e1452585008d1",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0021"
+          ]
+        },
+        {
+          "name": "moodyPornMix_v10DPO_q6_k.gguf.part0022",
+          "size": 4925504,
+          "sha256": "8628d18dea2a150fd6fc81820210b153687bf231cd82868bdf51da8853b5870b",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf.part0022"
+          ]
+        }
+      ]
     },
     {
       "id": "gguf-zimage",
@@ -978,17 +2672,199 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "魔搭 / 原作者来源",
-      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
       "category_dir": "diffusion_models",
       "filename": "moodyPornMix_zitV9-Q6_K.gguf",
       "bytes": 5910505536,
       "sha256": "0437aa37fb621ee35f2a1e0ceb910bdfff02893f2b13ecae924dc783b7ec4b8f",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf",
-        "https://huggingface.co/prolma/Z-Image-Turbo-Finetune-GGUFs/resolve/c9caf5ffc7e6342ba9cff109f988e23d857ee576/moodyPornMix_zitV9-Q6_K.gguf"
-      ],
-      "network": "proxy"
+      "network": "proxy",
+      "parts": [
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0000",
+          "size": 268435456,
+          "sha256": "1885b6e3ba5f0f57d88be78be7140167e14cad1315c942537263d4d81d618349",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0000"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0001",
+          "size": 268435456,
+          "sha256": "37f2ba364225fbfa1b4783c799d001005ec22dcdbf42d4a47483c1e7764a72ec",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0001"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0002",
+          "size": 268435456,
+          "sha256": "b1f89818faba7036f04b7955e187e76fd66eea703e6458915ff959318e81a487",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0002"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0003",
+          "size": 268435456,
+          "sha256": "35786cfa5a05752778bc43a4f802f6822f6958ce232fd36ae54bb478984d3f3e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0003"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0004",
+          "size": 268435456,
+          "sha256": "5ea57208f5a4238bed37f2a873c4e927ca13acea4f3aa07e6049521a722540fa",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0004"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0005",
+          "size": 268435456,
+          "sha256": "dc94b241da59d7270e99fa6a402a074f9dcf3ddb9eadddc45ccfa460a3cb01b8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0005"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0006",
+          "size": 268435456,
+          "sha256": "dc7b9853a6c702fecdcfa9500297346e57e39b177fe63ef6031d158db5392801",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0006"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0007",
+          "size": 268435456,
+          "sha256": "b34f442c0f4f9a112f2483c0271dbd634122b9708283f6130e1ef74a38ae4f03",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0007"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0008",
+          "size": 268435456,
+          "sha256": "059620e632f5558656f6013f462e24b088ec4aa346725e87dcb0499b3ebd8dc0",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0008"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0009",
+          "size": 268435456,
+          "sha256": "79479bf8796fa995da50ac59ec9acc12e9d1d1b4fa55af3ad4b67292e25ce904",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0009"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0010",
+          "size": 268435456,
+          "sha256": "4bab2d3d9117a5ca9bfc7b40ba6fb32ebbbd4eac6d3cceafa1e1b52695b69c8d",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0010"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0011",
+          "size": 268435456,
+          "sha256": "2799eb109bb9790a9744798e39bf63b6f195c62460e98d222e4c37fdda20e6f4",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0011"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0012",
+          "size": 268435456,
+          "sha256": "65d0b9df1266df8e9cce1c7ff14a2cc93b0516af3f71f134ba0ad4509ef69f75",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0012"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0013",
+          "size": 268435456,
+          "sha256": "884db015f14fcca25f8f34c07d72e72219fabb72bd328182191435ab73db30ec",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0013"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0014",
+          "size": 268435456,
+          "sha256": "e109dda7b0ccc772d620a002b505aca835397fb27ca3b50017b05ab4e613c8e3",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0014"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0015",
+          "size": 268435456,
+          "sha256": "879c4d05fa7d24e996d22d9d82e860da551c4e9d412383e9a9f0368062733eb8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0015"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0016",
+          "size": 268435456,
+          "sha256": "95024804e534d06837ce63e5cb77ff132afe26b982d5e0a8c43e0c162d7102fa",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0016"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0017",
+          "size": 268435456,
+          "sha256": "b061d25550640f52b82cff6323f5e9fa28fcb1cf57e61d376046bd5390458950",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0017"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0018",
+          "size": 268435456,
+          "sha256": "f0a7747d1914e255f920aaade6a0f9635c507aee59bacc7a68612afa97985e12",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0018"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0019",
+          "size": 268435456,
+          "sha256": "88f27dbe2d458b6ba0cb28300b47b2165c81e79cdd6e36256ade754941a7768c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0019"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0020",
+          "size": 268435456,
+          "sha256": "2155fe12c821576939e6826776d5bd897cf271c4734821e650186b9fa1200a1a",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0020"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0021",
+          "size": 268435456,
+          "sha256": "8ba8e35853c8fccb6536bcc21533f217bec1316a835beb280fa9ee615644a3d2",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0021"
+          ]
+        },
+        {
+          "name": "moodyPornMix_zitV9-Q6_K.gguf.part0022",
+          "size": 4925504,
+          "sha256": "9ac809490b91949194d67be2e575688b6254d748e9c141b68fa00aa185c2507c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf.part0022"
+          ]
+        }
+      ]
     },
     {
       "id": "workflow-zit",
@@ -1337,11 +3213,162 @@
       "source_url": "https://civitai.red/models/3007871/moody-moss-mix-free-download?modelVersionId=3435978",
       "family": "MOSS",
       "version": "20261101",
-      "source": "魔搭 / 原作者来源",
-      "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors"
-      ],
-      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
+      "source": "魔搭",
+      "note": "支持分卷恢复；下载完成后校验原始完整模型。",
+      "parts": [
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0000",
+          "size": 268435456,
+          "sha256": "287fe07dc5306134a77c8023223d31705d0584ed0d37484e83ad81cd50714fc9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0000"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0001",
+          "size": 268435456,
+          "sha256": "347ebe266250c8e233900e745779d1f26f6c74f23792a1366f32ad8319fcef61",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0001"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0002",
+          "size": 268435456,
+          "sha256": "7b4e0b942a8783b10eb2c728e930094910931c014fa2ce589dcee5a13ad07200",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0002"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0003",
+          "size": 268435456,
+          "sha256": "c092c7211b7b95065c161f9e27a4f06b35bea823bc97f872183560848b622ea5",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0003"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0004",
+          "size": 268435456,
+          "sha256": "ad710b5a985930f732feba8ec52bce7cf335852dfff3ad0ada604da51b64b1bb",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0004"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0005",
+          "size": 268435456,
+          "sha256": "597823e379fa2641a2b9d69252abaa7b32a982be00c4445f28a1404d3652e7a3",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0005"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0006",
+          "size": 268435456,
+          "sha256": "16c542d8569159878d558179630b3bd9efbb1949248ca91bbddba2da39cc52a9",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0006"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0007",
+          "size": 268435456,
+          "sha256": "2e47d9ee40ffc7863bec58750235f41db4fc0d1cd153cd963a3a823b120b30ef",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0007"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0008",
+          "size": 268435456,
+          "sha256": "ee16dd9f6b17156f79f2315270723552b386e0b25bb5041c8fd404a9df8f1979",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0008"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0009",
+          "size": 268435456,
+          "sha256": "2ec6ffc3fcbc05b966d480fbdda9416898381ef28b8397bc656c7e7edc2c03b1",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0009"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0010",
+          "size": 268435456,
+          "sha256": "dec9b2c14c5d87f274ed84fa8780755ba9b61cb9b640fb1246e1aeec2ef7ad33",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0010"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0011",
+          "size": 268435456,
+          "sha256": "604d8f707a9baedd66dd311802c44403ae2557978ea1f3184328f817e2323e74",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0011"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0012",
+          "size": 268435456,
+          "sha256": "ac66c74e4d37dddea5f139f61bafae611608eec7c542a832e90012b3780ab72e",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0012"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0013",
+          "size": 268435456,
+          "sha256": "de2cfaabb0f178745e05d52c282993ac4f7d5333378017d3b204d39b2ecba9d8",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0013"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0014",
+          "size": 268435456,
+          "sha256": "b9c790076f191d852ecc39bdd2d89d101643d570e6eef62fd2103694a02e646c",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0014"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0015",
+          "size": 268435456,
+          "sha256": "200c5f57a99e47fb36763db7e81e48ed053518e38d1fba4775c934a1d2c76674",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0015"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0016",
+          "size": 268435456,
+          "sha256": "f4dc4cbcea5a8eefe1a982742d5bfb47715ca18f63995ae363f98fedf26fa2a7",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0016"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0017",
+          "size": 268435456,
+          "sha256": "0a50b7333497468828d6dbb5007a849df073cf884ca358eb86b900a0a7491b94",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0017"
+          ]
+        },
+        {
+          "name": "moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0018",
+          "size": 257063696,
+          "sha256": "fd9dad6ca5aa1ff023707236c98a02f7f12cd358ea0c1bafeed4e880ee925365",
+          "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-2/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors.part0018"
+          ]
+        }
+      ]
     },
     {
       "id": "moss-encoder",

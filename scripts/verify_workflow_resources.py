@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import time
 from urllib.parse import unquote, urlsplit
 
 import requests
@@ -81,6 +82,21 @@ def collect(root=ROOT):
             'bundled': bundled, 'unavailable_optional': unavailable, 'assets': assets}
 
 
+def verify_asset_range(asset):
+    """仅对网络中断限次重试；大小、SHA或Range不符仍直接拒绝。"""
+    from scripts.publish_workflow_resources import verify_range
+    for attempt in range(3):
+        try:
+            verify_range(asset['url'], asset['size'], asset['sha256'])
+            return
+        except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError) as error:
+            if attempt == 2:
+                raise ValueError(f'魔塔匿名下载网络校验失败：{asset["id"]}；'
+                                 f'{urlsplit(asset["url"]).hostname}；{error}') from error
+            print(f'公开下载网络中断，正在重试（{attempt + 1}/2）：{asset["id"]}', flush=True)
+            time.sleep(0.5 * (attempt + 1))
+
+
 def verify_remote(report):
     grouped = {}
     for asset in report['assets']:
@@ -106,8 +122,7 @@ def verify_remote(report):
                 remote = files.get(name)
                 if not remote or remote.get('Size') != asset['size'] or remote.get('Sha256') != asset['sha256']:
                     raise ValueError('魔塔文件不存在或大小/SHA 不符：' + asset['id'])
-                from scripts.publish_workflow_resources import verify_range
-                verify_range(asset['url'], asset['size'], asset['sha256'])
+                verify_asset_range(asset)
                 verified.append(asset['id'])
         return verified
 

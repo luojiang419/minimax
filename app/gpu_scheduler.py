@@ -119,7 +119,53 @@ def mark_video_models(directory: Path) -> None:
 
 
 def release_image_models(directory: Path, comfy) -> bool:
-    return _release_models(directory, comfy, "image")
+    # 独立图片后端的缓存不在主 ComfyUI 进程里；旧标记还可能在重启后丢失。
+    # 调用方已持有 GPU 锁，先清理已登记且归属确认的图片后端，再交接主后端。
+    released = _release_standalone_image_models(directory)
+    return _release_models(directory, comfy, "image") or released
+
+
+def _release_standalone_image_models(directory: Path) -> bool:
+    from .config import COMFY_HOST
+    from .comfy_client import ComfyClient
+
+    if COMFY_HOST not in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+        return False
+    directory = Path(directory)
+    root = directory.parent.resolve()
+    released = False
+    for backend, module, settings_file in (
+        ("workflow-backend", "app.workflow_runtime", "workflow-extensions.json"),
+        ("moss-backend", "app.moss_runtime", "moss-runtime.json"),
+    ):
+        try:
+            saved = json.loads((directory / f"runtime/{backend}/process.json").read_text(encoding="utf-8"))
+            process = psutil.Process(saved["pid"])
+            command = process.cmdline()
+            if (process.create_time() != saved["created"] or module not in command
+                    or "--root" not in command
+                    or Path(command[command.index("--root") + 1]).resolve() != root):
+                continue
+            port = saved.get("port")
+            if port is None:
+                port = json.loads((root / "config" / settings_file).read_text(encoding="utf-8"))["port"]
+            if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535:
+                continue
+            if not any(row.pid == process.pid and row.status == psutil.CONN_LISTEN
+                       and row.laddr.port == port for row in psutil.net_connections(kind="tcp")):
+                continue
+        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError, ValueError, KeyError, TypeError, IndexError):
+            # 不启动已停止的后端，也不操作PID复用、其他项目或无归属的服务。
+            continue
+        client = ComfyClient()
+        client.base_url = f"http://127.0.0.1:{port}"
+        try:
+            # 方法会先确认队列空闲，再等待两次清理图完成；失败时禁止开始视频。
+            client.release_models_for_switch()
+            released = True
+        finally:
+            client._startup_executor.shutdown(wait=False)
+    return released
 
 
 def release_video_models(directory: Path, comfy) -> bool:

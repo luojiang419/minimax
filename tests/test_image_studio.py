@@ -36,12 +36,22 @@ def test_image_page_relative_assets_are_served_without_starting_gpu(studio, monk
     monkeypatch.setattr(module, 'ImageStudio', lambda _comfy: studio)
     app = FastAPI()
     module.install_routes(app, Mock())
+    from app.browser_assets import asset_prefix
+    from fastapi.staticfiles import StaticFiles
+    prefix = asset_prefix(module.WEB_DIR)
+    app.mount(prefix, StaticFiles(directory=str(module.WEB_DIR)))
     with TestClient(app) as client:
-        assert client.get('/image-studio/').status_code == 200
+        page = client.get('/image-studio/')
+        assert page.status_code == 200
+        assert f'<base href="{prefix}/image-studio/">' in page.text
+        assert page.headers['cache-control'] == 'no-store'
         for name, content_type in [('styles.css','text/css'), ('app.js','javascript'), ('viewport.js','javascript')]:
             response = client.get('/image-studio/' + name)
             assert response.status_code == 200, name
             assert content_type in response.headers['content-type']
+        for name in ('image-studio/app.js', 'workflow-picker.js', 'workflow-picker.css',
+                     'workflow-guides.js', 'workflow-examples.js', 'workflow-guide-assets/steps-image.svg'):
+            assert client.get(prefix+'/'+name).status_code == 200, name
         assert client.get('/image-studio/../../config/control-panel-settings.json').status_code == 404
     studio.execute.assert_not_called()
 

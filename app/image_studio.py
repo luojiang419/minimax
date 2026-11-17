@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field, model_validator
@@ -975,7 +975,11 @@ def install_routes(app, jobs):
 
     @router.get("/image-studio/")
     def page():
-        return FileResponse(WEB_DIR / "image-studio/index.html")
+        from .browser_assets import asset_prefix
+        document = (WEB_DIR / "image-studio/index.html").read_text(encoding='utf-8')
+        # 独立入口与嵌入页共用完整、带内容版本的模块目录。
+        document = document.replace('<head>', f'<head><base href="{asset_prefix(WEB_DIR)}/image-studio/">', 1)
+        return HTMLResponse(document, headers={'Cache-Control': 'no-store'})
 
     @router.get('/api/image-studio/workflows')
     def workflows(principal: QwenPrincipal = Depends(browser_session.principal)):

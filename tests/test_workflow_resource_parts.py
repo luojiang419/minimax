@@ -27,6 +27,24 @@ def test_registered_resource_receives_new_parts_only_for_same_content(center):
     assert not changed.get('parts') and changed['blocked']
 
 
+def test_delayed_public_metadata_is_rechecked_without_uploading(monkeypatch):
+    from unittest.mock import Mock
+    from scripts.publish_workflow_resource_parts import wait_public_part
+    lookup = Mock(side_effect=[{}, {'part': {'Size': 10, 'Sha256': 'a'*64}}])
+    verify = Mock()
+    monkeypatch.setattr('scripts.publish_workflow_resources.remote_files', lookup)
+    monkeypatch.setattr('scripts.publish_workflow_resources.verify_range', verify)
+    monkeypatch.setattr('scripts.publish_workflow_resource_parts.time.sleep', lambda *_: None)
+    wait_public_part('part', {'size': 10, 'sha256': 'a'*64, 'urls': ['https://modelscope.cn/part']})
+    assert lookup.call_count == 2 and verify.call_count == 1
+    lookup.reset_mock()
+    lookup.side_effect = None
+    lookup.return_value = {'part': {'Size': 10, 'Sha256': 'b'*64}}
+    with pytest.raises(ValueError, match='不同内容，禁止覆盖'):
+        wait_public_part('part', {'size': 10, 'sha256': 'a'*64, 'urls': ['https://modelscope.cn/part']})
+    assert lookup.call_count == 1
+
+
 def test_publishing_requires_complete_source_hash_and_restores_only_missing_piece(tmp_path):
     source = tmp_path/'original.bin'
     payload = bytes(range(256))*4096

@@ -106,7 +106,7 @@ def verify_remote(report):
                 remote = files.get(name)
                 if not remote or remote.get('Size') != asset['size'] or remote.get('Sha256') != asset['sha256']:
                     raise ValueError('魔塔文件不存在或大小/SHA 不符：' + asset['id'])
-                from publish_workflow_resources import verify_range
+                from scripts.publish_workflow_resources import verify_range
                 verify_range(asset['url'], asset['size'], asset['sha256'])
                 verified.append(asset['id'])
         return verified

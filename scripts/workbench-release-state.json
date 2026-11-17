@@ -1,18 +1,19 @@
 {
   "schema": 1,
-  "version": "0.4.176",
-  "release_branch": "release/workbench-0.4.176-video-memory",
-  "source_commit": "511a79838de87557c0a72c641a1e4cbe47f0af34",
-  "verified_at": "2026-11-17T11:17:05.807379+08:00",
+  "version": "0.4.177",
+  "release_branch": "release/workbench-0.4.177-minimax-reference",
+  "source_commit": "5e1efa0aefe832e273bb34ddecb76456a8fc4f9f",
+  "verified_at": "2026-11-17T13:37:19.173679+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.176.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.176/MiniMax-H3-Workbench-Setup-0.4.176.exe",
-    "size": 34357588,
-    "sha256": "432a13c4d89214d7dcafa8ad3ea17dac68434d135ce0584f7abefe8e02ccd4ea"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.177.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.177/MiniMax-H3-Workbench-Setup-0.4.177.exe",
+    "size": 34354673,
+    "sha256": "e0a827f41135abbc054c337d617c4f2a284621f17d4dc00f1bbf9bfe30b6df6c"
   },
   "feature_groups": [
+    "minimax-reference-auto-resize-and-click-help",
     "video-reference-memory-and-image-handoff",
     "source-video-io-selection",
     "selected-upscale-resource-auto-preparation",
@@ -44,9 +45,11 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_cases_verified": 172,
+    "source_cases_verified": 124,
+    "source_backend_cases_verified": 112,
+    "source_browser_cases_verified": 12,
     "source_cases_skipped": 0,
-    "packaged_backend_cases_verified": 155,
+    "packaged_backend_cases_verified": 211,
     "packaged_upscale_cases_verified": 18,
     "packaged_api_browser_verified": true,
     "payload_sources_verified": 567,
@@ -54,20 +57,20 @@
     "public_download_sha256_verified": true,
     "latest_verified": true,
     "range_verified": true,
-    "feature_groups_verified": 23,
+    "feature_groups_verified": 24,
     "inference_dependency_snapshot_changed": false,
     "live_gpu_generation_in_this_publication": false,
-    "prior_same_backend_gpu_acceptance_verified": true,
     "maximized_play_button_checks": 8,
     "browser_errors": 0,
-    "video_reference_forced_memory_protection_verified": true,
-    "image_only_fast_path_verified": true,
-    "standalone_image_cache_handoff_verified": true,
+    "minimax_large_reference_json_and_multipart_verified": true,
+    "minimax_reference_aspect_exif_and_bounds_verified": true,
+    "workflow_hover_intro_removed_and_click_help_verified": true,
+    "video_reference_memory_and_image_handoff_regression_verified": true,
     "reference_duration_limits_and_first15_verified": true
   },
-  "task_document": "开发任务/304-视频参考复用克隆分块显存保护.md",
-  "receipt": "release/workbench-upgrade-0.4.176/h3-build-receipt.json",
-  "evidence_directory": "outputs/release304",
+  "task_document": "开发任务/305-MiniMax参考图自动缩放与工作流说明精简.md",
+  "receipt": "release/workbench-upgrade-0.4.177/h3-build-receipt.json",
+  "evidence_directory": "outputs/release305",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -79,7 +82,8 @@
     "web_manifest_files": 224,
     "public_download_sha256_verified": true,
     "normal_and_cache_busting_latest_match": true,
-    "packaged_native_file_version": "0.4.176.0",
+    "range_status": 206,
+    "packaged_native_file_version": "0.4.177.0",
     "packaged_mode_switch_verified": true,
     "packaged_fixed_progress_verified": true,
     "packaged_timeline_dispatch_verified": true,
@@ -88,7 +92,12 @@
     "packaged_automatic_upscale_download_and_resume_verified": true,
     "packaged_reference_duration_policy_verified": true,
     "generation_request_controlled_rejection": true,
+    "packaged_workflow_click_help_without_hover_intro": {
+      "video": true,
+      "image": true,
+      "minimax_tutorial": true
+    },
     "browser_errors": 0,
-    "evidence": "outputs/release304"
+    "evidence": "outputs/release305"
   }
 }

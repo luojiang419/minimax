@@ -172,7 +172,7 @@ def http_weight(center):
                 return
             start = int(self.headers.get('Range', 'bytes=0-').split('=')[1].split('-')[0])
             ranges.append(start)
-            self.send_response(206 if start else 200)
+            self.send_response(206 if start and self.path != '/range200' else 200)
             self.send_header('Content-Length', str(len(payload)-start))
             if start:
                 self.send_header('Content-Range', f'bytes {start}-{len(payload)-1}/{len(payload)}')
@@ -225,10 +225,11 @@ def test_catalog_source_upgrade_survives_saved_registration(center):
     old = 'https://old-source.invalid/model'
     instance.change(lambda data: data['resources'].update({'main': {
         'path': str(instance.root/'offline/model.safetensors'), 'urls': [old],
-        'sha256': item['sha256'], 'bytes': item['bytes'], 'external': True}}))
+        'sha256': item['sha256'], 'bytes': item['bytes'], 'external': True, 'blocked': True}}))
     upgraded = instance.resources()['main']
     assert upgraded['urls'] == [*item['urls'], old]
     assert upgraded['path'].endswith('model.safetensors')
+    assert upgraded['downloadable'] and not upgraded['blocked']
     # 同 ID 的其他内容不可混用清单中的来源。
     instance.change(lambda data: data['resources']['main'].update(sha256='0'*64))
     assert instance.resources()['main']['urls'] == [old]
@@ -269,6 +270,35 @@ def test_all_sources_failed_report_host_and_reason(http_weight, monkeypatch, fai
     assert '127.0.0.1' in result['error']
     assert ('HTTP 404' if failure == 'http' else '连接或读取超时') in result['error']
     assert not instance.resources()['main']['ready']
+
+
+@pytest.mark.parametrize('kind', ['file', 'directory', 'shared-downloader'])
+def test_modelscope_range_with_status_200_preserves_partial(http_weight, kind):
+    instance, payload, ranges = http_weight
+    catalog = instance.catalog()
+    item = catalog['resources'][0]
+    item['urls'] = [item['urls'][0].rsplit('/', 1)[0]+'/range200']
+    if kind == 'shared-downloader':
+        from app.clone_depth_runtime import download_verified
+        target = instance.root/'shared/config.json'
+        target.parent.mkdir(parents=True)
+        Path(str(target)+'.part').write_bytes(payload[:65536])
+        download_verified(item['urls'], target, {'size': item['bytes'], 'sha256': item['sha256']})
+    else:
+        if kind == 'directory':
+            item.update(kind='directory', filename='directory-model', required_files=['config.json'],
+                        files={'config.json': {'size': item['bytes'], 'sha256': item['sha256'], 'urls': item['urls']}})
+        atomic_json(instance.root/'scripts/workflow-model-catalog.json', catalog)
+        instance.start('main', spawn=False)
+        target = Path(read(instance.task('main'), {})['target'])
+        if kind == 'directory':
+            target = target/'config.json'
+            target.parent.mkdir(parents=True, exist_ok=True)
+        Path(str(target)+'.part').write_bytes(payload[:65536])
+        download_worker(instance, 'main')
+        assert read(instance.task('main'), {})['state'] == 'completed'
+        assert instance.resources()['main']['ready']
+    assert target.read_bytes() == payload and ranges == [65536]
 
 
 def test_download_process_survives_request_lifetime(http_weight):

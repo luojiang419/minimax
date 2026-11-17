@@ -112,6 +112,15 @@ class Center:
                     and local.get('bytes', catalog_item.get('bytes')) == catalog_item.get('bytes')
                     and not catalog_item.get('parts') and not local.get('parts')):
                 items[id]['urls'] = list(dict.fromkeys([*catalog_item['urls'], *local.get('urls', [])]))
+                if local.get('sha256') == catalog_item['sha256'] and local.get('bytes') == catalog_item.get('bytes'):
+                    items[id]['blocked'] = bool(catalog_item.get('blocked'))
+            if catalog_item.get('files') and local.get('files'):
+                merged = dict(local['files'])
+                for name, spec in catalog_item['files'].items():
+                    saved = merged.get(name, {})
+                    if saved.get('sha256') == spec.get('sha256') and saved.get('size') == spec.get('size'):
+                        merged[name] = {**saved, 'urls': list(dict.fromkeys([*spec.get('urls', []), *saved.get('urls', [])]))}
+                items[id]['files'] = merged
         for item in items.values():
             item.pop('availability_error', None)
             try:
@@ -712,7 +721,7 @@ def download_runtime(center, id, task):
 
 def download_directory(center, id, task, item):
     import requests
-    from .model_download_network import configure_session
+    from .model_download_network import configure_session, valid_partial_response
     taskfile = center.task(id)
     target = Path(task['target'])
     session = requests.Session()
@@ -749,9 +758,11 @@ def download_directory(center, id, task, item):
                     if offset < spec['size']:
                         with session.get(url, headers=headers, stream=True, timeout=(15, 30)) as response:
                             response.raise_for_status()
-                            if offset and response.status_code == 200:
+                            if offset and valid_partial_response(response.status_code, response.headers, offset, spec['size']):
+                                pass
+                            elif offset and response.status_code == 200 and not response.headers.get('Content-Range'):
                                 offset = 0
-                            elif offset and response.headers.get('Content-Range') != f'bytes {offset}-{spec["size"]-1}/{spec["size"]}':
+                            elif offset:
                                 raise ValueError('模型断点响应不符')
                             start = tick = time.monotonic(); transferred = 0
                             with partial.open('ab' if offset else 'wb') as output:
@@ -799,7 +810,7 @@ def download_worker(center, id):
         target = Path(task['target'])
         partial = Path(str(target) + '.part')
         session = requests.Session()
-        from .model_download_network import configure_session
+        from .model_download_network import configure_session, valid_partial_response
         def update(**changes):
             with InterProcessLock(taskfile.with_suffix('.lock'), 30):
                 control = read(taskfile, {})
@@ -828,7 +839,7 @@ def download_worker(center, id):
                             headers['Range'] = f'bytes={local}-'
                         with session.get(url, headers=headers, stream=True, timeout=(15, 20)) as response:
                             response.raise_for_status()
-                            if local and (response.status_code != 206 or not response.headers.get('Content-Range', '').startswith(f'bytes {local}-')):
+                            if local and not valid_partial_response(response.status_code, response.headers, local, piece['size']):
                                 # 源不支持续传，回到当前分卷起点；绝不追加整文件造成损坏。
                                 with partial.open('r+b') as stream:
                                     stream.truncate(offset)

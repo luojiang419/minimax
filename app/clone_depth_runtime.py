@@ -92,9 +92,9 @@ def download_verified(urls, target, spec, emit=lambda *_: None, canceled=lambda:
             try:
                 request = urllib.request.Request(url, headers=headers)
                 with urllib.request.urlopen(request, timeout=30) as response:
-                    if response.status == 206:
-                        content_range = response.headers.get("Content-Range", "")
-                        if not content_range.startswith(f"bytes {offset}-") or not content_range.endswith(f"/{spec['size']}"):
+                    if response.status == 206 or response.headers.get('Content-Range'):
+                        from .model_download_network import valid_partial_response
+                        if not valid_partial_response(response.status, response.headers, offset, spec['size']):
                             raise ValueError("下载断点响应不匹配")
                     elif response.status == 200:
                         offset = 0

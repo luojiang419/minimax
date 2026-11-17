@@ -40,6 +40,8 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 # 跨版本完整依赖必须先公开可用；已发布且内容相同的依赖只校验、不重传。
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -VerificationPath (Join-Path $OutputPath 'h3-dependencies-verification.json')
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature shot -VerificationPath (Join-Path $OutputPath 'shot-dependencies-verification.json')
+& $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root --verify-remote --output (Join-Path $OutputPath 'workflow-resources-verification.json')
+if ($LASTEXITCODE -ne 0) { throw '工作流模型与依赖尚未全部公开可下载，禁止发布安装包或更新 latest.json' }
 
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn

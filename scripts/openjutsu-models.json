@@ -4,6 +4,7 @@
   "models": {
     "checkpoints/sam3.1_multiplex_fp16.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/checkpoints/sam3.1_multiplex_fp16.safetensors",
         "https://huggingface.co/Comfy-Org/sam3/resolve/main/checkpoints/sam3.1_multiplex_fp16.safetensors"
       ],
       "size": 1745546848,
@@ -11,6 +12,7 @@
     },
     "loras/solarrenderer_4step_lora_rank64.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/loras/solarrenderer_4step_lora_rank64.safetensors",
         "https://huggingface.co/mdevoz/SolarRendererRank64/resolve/main/solarrenderer_4step_lora_rank64.safetensors"
       ],
       "size": 691873992,
@@ -18,6 +20,7 @@
     },
     "loras/solarrenderer_control_lora_rank64.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/loras/solarrenderer_control_lora_rank64.safetensors",
         "https://huggingface.co/mdevoz/SolarRendererRank64/resolve/main/solarrenderer_control_lora_rank64.safetensors"
       ],
       "size": 691873968,
@@ -25,6 +28,7 @@
     },
     "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
         "https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/main/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors"
       ],
       "size": 366647000,
@@ -32,6 +36,7 @@
     },
     "ultralytics/bbox/face_yolov8m.pt": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/ultralytics/bbox/face_yolov8m.pt",
         "https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov8m.pt"
       ],
       "size": 52026019,
@@ -39,6 +44,7 @@
     },
     "ultralytics/segm/person_yolov8m-seg.pt": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/ultralytics/segm/person_yolov8m-seg.pt",
         "https://huggingface.co/Bingsu/adetailer/resolve/main/person_yolov8m-seg.pt"
       ],
       "size": 54827683,
@@ -46,6 +52,7 @@
     },
     "diffusion_models/flux3_image_klein_sd_int8_convrot.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/ml-resources/flux-3-image-klein-comfy/resolve/master/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
         "https://huggingface.co/ml-resources/flux-3-image-klein-comfy/resolve/main/diffusion_models/flux3-image-klein-int8-convrot.safetensors"
       ],
       "size": 5827874779,
@@ -53,6 +60,7 @@
     },
     "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/ml-resources/flux-3-image-klein-comfy/resolve/master/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
         "https://huggingface.co/ml-resources/flux-3-image-klein-comfy/resolve/main/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors"
       ],
       "size": 9748113996,
@@ -60,6 +68,7 @@
     },
     "vae/flux2-vae.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/ml-resources/flux-3-image-klein-comfy/resolve/master/vae/flux2-vae.safetensors",
         "https://huggingface.co/ml-resources/flux-3-image-klein-comfy/resolve/main/vae/flux2-vae.safetensors"
       ],
       "size": 336211292,
@@ -67,6 +76,7 @@
     },
     "text_encoders/qwen3vl_4b_fp8_scaled.safetensors": {
       "urls": [
+        "https://modelscope.cn/models/Comfy-Org/Qwen3-VL/resolve/master/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
         "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/main/text_encoders/qwen3vl_4b_fp8_scaled.safetensors"
       ],
       "size": 5242467968,
@@ -74,6 +84,7 @@
     },
     "sams/sam_vit_b_01ec64.pth": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/sams/sam_vit_b_01ec64.pth",
         "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth"
       ],
       "size": 375042383,
@@ -81,6 +92,7 @@
     },
     "insightface/models/buffalo_l/det_10g.onnx": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/insightface/models/buffalo_l/det_10g.onnx",
         "https://huggingface.co/immich-app/buffalo_l/resolve/main/detection/model.onnx"
       ],
       "size": 16923827,
@@ -88,6 +100,7 @@
     },
     "insightface/models/buffalo_l/w600k_r50.onnx": {
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/openjutsu-models/insightface/models/buffalo_l/w600k_r50.onnx",
         "https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx"
       ],
       "size": 174383860,

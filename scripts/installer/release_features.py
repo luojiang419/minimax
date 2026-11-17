@@ -10,6 +10,14 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'complete-workflow-resource-downloads': {
+        'app/model_download_network.py': ('def valid_partial_response(',),
+        'app/workflow_center.py': ('valid_partial_response(response.status_code', "items[id]['urls'] = list(dict.fromkeys"),
+        'app/workflow_preparation.py': ('MB/s', "elif task.get('error')"),
+        'scripts/verify_workflow_resources.py': ('def collect(', 'def verify_remote(', '可用预设引用了未公开资源'),
+        'scripts/installer/build_workbench.ps1': ('scripts/verify_workflow_resources.py',),
+        'scripts/installer/publish_modelscope_update.ps1': ('workflow-resources-verification.json',),
+    },
     'compact-image-panel-layout': {
         'desktop-workbench/src/image-studio/styles.css': ('grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', '.composer-scroll, .composer-bottom { min-width:0; overflow-wrap:anywhere; }', '.field-grid label { margin: 0; min-width:0; }', 'grid-template-rows:44px minmax(0,1fr) auto;', '.preview-actions { width:100%; flex-wrap:wrap; }'),
         'web/image-studio/styles.css': ('grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', '.composer-scroll, .composer-bottom { min-width:0; overflow-wrap:anywhere; }', '.field-grid label { margin: 0; min-width:0; }', 'grid-template-rows:44px minmax(0,1fr) auto;', '.preview-actions { width:100%; flex-wrap:wrap; }'),

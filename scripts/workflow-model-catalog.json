@@ -173,8 +173,8 @@
       "family": "Krea2",
       "version": "V9.1 · INT8",
       "size": 12.84,
-      "source": "原站",
-      "note": "V9.1 已购用户可引用原文件，已有文件不重复下载；不会自动购买。",
+      "source": "魔搭 / 原作者来源",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
       "category_dir": "diffusion_models",
       "filename": "Moody-Krea2-Mix-V9.1_int8_convrot.safetensors",
       "aliases": [
@@ -183,7 +183,9 @@
       "bytes": 13789287384,
       "sha256": "1a69116e8cc2c8ba4997e3ae5f006ae4f4f1dd754e06b2fdd23ac6b8fcdcdf9d",
       "source_url": "https://civitai.red/api/download/models/3427699?fileId=3322982",
-      "blocked": true
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/krea9-int8/Moody-Krea2-Mix-V9.1_int8_convrot.safetensors"
+      ]
     },
     {
       "id": "krea9-int4",
@@ -214,10 +216,11 @@
       "family": "Krea2",
       "version": "V7 · FP8",
       "size": null,
-      "source": "国内镜像",
-      "note": "旧版 V7，不等于 V9.1；容量待核实。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "filename": "Moody-Krea-Mix-v7_00002__clean_fp8.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/krea7/Moody-Krea-Mix-v7_00002__clean_fp8.safetensors",
         "https://hf-mirror.net/catlover1937/moody-krea-mix/resolve/main/Moody-Krea-Mix-v7_00002__clean_fp8.safetensors"
       ],
       "bytes": 14125457032,
@@ -254,10 +257,11 @@
       "family": "ZImage",
       "version": "典藏版 · INT8",
       "size": 5.73,
-      "source": "国内镜像",
-      "note": "已核实 hf-mirror.net 文件直连；第三方镜像。",
+      "source": "魔搭 / 原作者来源",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
       "filename": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/pro-int8/moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
         "https://hf-mirror.net/catlover1937/Moody-Pro-Mix/resolve/main/moody-pro-signature-004_00001__clean_convrot_int8.safetensors"
       ],
       "bytes": 6156068464,
@@ -272,15 +276,17 @@
       "family": "ZImage",
       "version": "V7 Global · FP8",
       "size": 6.15,
-      "source": "国内镜像",
+      "source": "魔搭 / 原作者来源",
       "filename": "moody-real-V7Global_00004__fp8.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/real7/moody-real-V7Global_00004__fp8.safetensors",
         "https://hf-mirror.net/catlover1937/Moody-Real-Mix/resolve/main/moody-real-V7Global_00004__fp8.safetensors"
       ],
       "bytes": 6154968736,
       "sha256": "8dc0b066fa5c0365bf5a5057511b996c76fc91c83d5a52e4ac2e0aa96d339289",
       "network": "direct",
-      "category_dir": "diffusion_models"
+      "category_dir": "diffusion_models",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。"
     },
     {
       "id": "krea-enc-bf16",
@@ -291,7 +297,13 @@
       "size": 8.88,
       "source": "魔搭",
       "category_dir": "text_encoders",
-      "note": " 下载地址或完整性信息待核实。"
+      "note": "公开文件大小、SHA-256 已核实。",
+      "filename": "qwen3vl_4b_bf16.safetensors",
+      "bytes": 8875719384,
+      "sha256": "36f3ff447ef59201722e8f9ce6020c9819fdcfba6aa2608c4e09b1c0ce114e34",
+      "urls": [
+        "https://modelscope.cn/models/Comfy-Org/Qwen3-VL/resolve/master/text_encoders/qwen3vl_4b_bf16.safetensors"
+      ]
     },
     {
       "id": "krea-enc-fp8",
@@ -319,7 +331,13 @@
       "size": 4.86,
       "source": "魔搭",
       "category_dir": "text_encoders",
-      "note": " 下载地址或完整性信息待核实。"
+      "note": "公开文件大小、SHA-256 已核实。",
+      "filename": "qwen3vl_4b_int8_convrot.safetensors",
+      "bytes": 4858559240,
+      "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
+      "urls": [
+        "https://modelscope.cn/models/ml-resources/flux-3-image-klein-comfy/resolve/master/text_encoders/qwen3vl_4b_int8_convrot.safetensors"
+      ]
     },
     {
       "id": "krea-vae",
@@ -363,8 +381,14 @@
       "version": "BF16",
       "size": 8.04,
       "source": "魔搭",
-      "note": "仓库列有此版本；前一会话未逐文件直连验证。 下载地址或完整性信息待核实。",
-      "category_dir": "text_encoders"
+      "note": "公开文件大小、SHA-256 已核实。",
+      "category_dir": "text_encoders",
+      "filename": "qwen_3_4b.safetensors",
+      "bytes": 8044982048,
+      "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+      "urls": [
+        "https://modelscope.cn/models/Comfy-Org/z_image/resolve/master/split_files/text_encoders/qwen_3_4b.safetensors"
+      ]
     },
     {
       "id": "z-vae",
@@ -409,7 +433,13 @@
       "size": 6.78,
       "source": "魔搭",
       "category_dir": "SEEDVR2",
-      "note": " 下载地址或完整性信息待核实。"
+      "note": "公开文件大小、SHA-256 已核实。",
+      "filename": "seedvr2_ema_3b_fp16.safetensors",
+      "bytes": 6783018808,
+      "sha256": "2fd0e03a3dad24e07086750360727ca437de4ecd456f769856e960ae93e2b304",
+      "urls": [
+        "https://modelscope.cn/models/numz/SeedVR2_comfyUI/resolve/master/seedvr2_ema_3b_fp16.safetensors"
+      ]
     },
     {
       "id": "seed7fp8",
@@ -437,7 +467,13 @@
       "size": 16.5,
       "source": "魔搭",
       "category_dir": "SEEDVR2",
-      "note": " 下载地址或完整性信息待核实。"
+      "note": "公开文件大小、SHA-256 已核实。",
+      "filename": "seedvr2_ema_7b_fp16.safetensors",
+      "bytes": 16479334424,
+      "sha256": "7b8241aa957606ab6cfb66edabc96d43234f9819c5392b44d2492d9f0b0bbe4a",
+      "urls": [
+        "https://modelscope.cn/models/numz/SeedVR2_comfyUI/resolve/master/seedvr2_ema_7b_fp16.safetensors"
+      ]
     },
     {
       "id": "seed-vae",
@@ -463,15 +499,17 @@
       "family": "H3",
       "version": "收藏对应版本",
       "size": 0.2958,
-      "source": "国内镜像",
+      "source": "魔搭 / 原作者来源",
       "filename": "slop_bounce_h3.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/bounce/slop_bounce_h3.safetensors",
         "https://hf-mirror.net/kalyaskye/h3-loras/resolve/main/slop_bounce_h3.safetensors"
       ],
       "bytes": 310169992,
       "sha256": "7d33bad138945f2b5daed83b692babb87b2f843a77d92bfc23d38bfe20eeedcf",
       "network": "direct",
-      "category_dir": "loras"
+      "category_dir": "loras",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "twerk",
@@ -480,15 +518,17 @@
       "family": "H3",
       "version": "V0.2 · epoch 7",
       "size": 0.2958,
-      "source": "国内镜像",
+      "source": "魔搭 / 原作者来源",
       "filename": "slop_twerk_v02_e7.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/twerk/slop_twerk_v02_e7.safetensors",
         "https://hf-mirror.net/kalyaskye/h3-loras/resolve/main/slop_twerk_v02_e7.safetensors"
       ],
       "bytes": 310170000,
       "sha256": "e2f6170772da94d89177673be307757e7bc4f01647849ff11e9d3e07c7c11bd8",
       "network": "direct",
-      "category_dir": "loras"
+      "category_dir": "loras",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "mystic-fl",
@@ -535,15 +575,17 @@
       "family": "H3",
       "version": "v1.1_H3",
       "size": 0.14792,
-      "source": "国内镜像",
+      "source": "魔搭 / 原作者来源",
       "filename": "fingering_pussy_v11.safetensors",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/special/fingering_pussy_v11.safetensors",
         "https://hf-mirror.net/kalyaskye/h3-loras/resolve/main/fingering_pussy_v11.safetensors"
       ],
       "bytes": 155110312,
       "sha256": "8aeb24f44ec0648cc1cec654da0d0a48fe02eec5ac45e0d112796ec460a829f7",
       "network": "direct",
-      "category_dir": "loras"
+      "category_dir": "loras",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "wild",
@@ -552,15 +594,15 @@
       "family": "ZImageBase",
       "version": "V4 Base FP16（非 Turbo）",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
       "category_dir": "diffusion_models",
       "filename": "moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
       "bytes": 12309876384,
       "sha256": "1fb8ea1a60e372d2223092d61db4f76e21f7cc001e7e6ca63e07d70886fca5b8",
       "source_url": "https://civitai.com/api/download/models/2939920?fileId=2819041",
-      "blocked": false,
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/wild/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
         "https://huggingface.co/werobronsz/Moody-Wild-Mix/resolve/6032250f67672186138b707ade7606dfb1d7bc29/moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors"
       ],
       "network": "proxy"
@@ -604,17 +646,17 @@
       "family": "ZImage",
       "version": "V2952639",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "loras",
       "filename": "Dori-zib-v2_clean.safetensors",
       "bytes": 170127808,
       "sha256": "46fb1581bff27237240fcff0d472175bebc478e3783ec6d458dcfc192a010d4b",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/dori/Dori-zib-v2_clean.safetensors",
         "https://civitai.com/api/download/models/2952639?fileId=2831940"
       ],
-      "network": "proxy",
-      "blocked": false
+      "network": "proxy"
     },
     {
       "id": "detail",
@@ -623,15 +665,15 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "loras",
       "filename": "REDZ15_DetailDaemonZ_lora_v1.1.safetensors",
       "bytes": 140160128,
       "sha256": "1ae0841fd86a1e95f2610f5ad3ede5c5b2dab4279eb7bbaa14df0a190b6d0dd9",
       "source_url": "https://civitai.com/api/download/models/2487375?fileId=2375740",
-      "blocked": false,
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/detail/REDZ15_DetailDaemonZ_lora_v1.1.safetensors",
         "https://huggingface.co/torestinbar/z-image-turbo/resolve/bd82eb86395d0854331ff5f72ba891654b46e538/loras/REDZ15_DetailDaemonZ_lora_v1.1.safetensors"
       ],
       "network": "proxy"
@@ -643,17 +685,17 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "loras",
       "filename": "zit_fdpo_v1.safetensors",
       "bytes": 169691320,
       "sha256": "1fd3c728ade7e1dec52f26ab5f860e7efd57abb06f740788f13b5b68bd94edc2",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/dpo/zit_fdpo_v1.safetensors",
         "https://huggingface.co/F16/z-image-turbo-flow-dpo/resolve/d7c7d1b24a143a79d68a2426a49e81c42f777359/zit_fdpo_v1.safetensors"
       ],
-      "network": "proxy",
-      "blocked": false
+      "network": "proxy"
     },
     {
       "id": "lsp",
@@ -662,14 +704,16 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "原站",
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。",
+      "source": "魔搭 / 原作者来源",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
       "category_dir": "loras",
       "filename": "RedLSP_extracted_lora_full_rank.safetensors",
-      "bytes": 3719922296,
+      "bytes": 12309856888,
       "sha256": "5dfa619a7260cd7048d883da356598a7cb5b0e88fff4d984272b66b2b4aa1c1a",
       "source_url": "https://huggingface.co/torestinbar/z-image-turbo/resolve/bd82eb86395d0854331ff5f72ba891654b46e538/loras/RedLSP_extracted_lora_full_rank.safetensors",
-      "blocked": true
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/lsp/RedLSP_extracted_lora_full_rank.safetensors"
+      ]
     },
     {
       "id": "zitmystic",
@@ -678,15 +722,15 @@
       "family": "ZImage",
       "version": "V2855359",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "loras",
       "filename": "Mystic-XXX-ZIT-V7.safetensors",
       "bytes": 207384968,
       "sha256": "f764a428f0f6331eb70dd10ae6927d5366040eb0ceeeb10b1acf236ed11d27b3",
       "source_url": "https://civitai.com/api/download/models/2855359?fileId=2741454",
-      "blocked": false,
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/zitmystic/Mystic-XXX-ZIT-V7.safetensors",
         "https://civitai.com/api/download/models/2855359?fileId=2741454"
       ],
       "network": "proxy"
@@ -698,14 +742,16 @@
       "family": "Krea2",
       "version": "V3065628",
       "size": null,
-      "source": "原站",
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "loras",
       "filename": "SummerVibesHM_krea2_epoch8.safetensors",
       "bytes": 228587200,
       "sha256": "c6677a265f3e469a6e1521cf46ae66c9ae3b0f1569dfee13394a22f3cafcf791",
       "source_url": "https://civitai.com/api/download/models/3065628?fileId=2944265",
-      "blocked": true
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/realism/SummerVibesHM_krea2_epoch8.safetensors"
+      ]
     },
     {
       "id": "outfit",
@@ -714,14 +760,16 @@
       "family": "Krea2",
       "version": "V3186986",
       "size": null,
-      "source": "原站",
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "loras",
       "filename": "yijinggufeng.safetensors",
       "bytes": 228587720,
       "sha256": "e753592644896cd54891f8f8981ad77e0e712d174e01e336f852cc3e1784a79d",
       "source_url": "https://civitai.red/api/download/models/3186986?fileId=3067570",
-      "blocked": true
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/outfit/yijinggufeng.safetensors"
+      ]
     },
     {
       "id": "krea-style",
@@ -782,17 +830,17 @@
       "family": "Krea2",
       "version": "V3309448",
       "size": 8.476e-05,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "workflows",
       "filename": "moodyKrea2Simple_v40.json",
       "bytes": 86796,
       "sha256": "7d81ebe738b2a8ccdb6ea1c9abeb22332a83a95d41c2c643c7160e389f47a298",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-krea/moodyKrea2Simple_v40.json",
         "https://civitai.red/api/download/models/3309448?fileId=3194781"
       ],
-      "network": "proxy",
-      "blocked": false
+      "network": "proxy"
     },
     {
       "id": "workflow-fps",
@@ -801,14 +849,16 @@
       "family": "后处理",
       "version": "V3063889",
       "size": 4.25e-06,
-      "source": "原站",
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "workflows",
       "filename": "moodyVideoUpscaleFPSBoost_v10.zip",
       "bytes": 4352,
       "sha256": "e8d450a4682f7a0ce965875833b7f43310207c26d5992809700b2530fb3cc783",
       "source_url": "https://civitai.red/api/download/models/3063889?fileId=2949743",
-      "blocked": true
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-fps/moodyVideoUpscaleFPSBoost_v10.zip"
+      ]
     },
     {
       "id": "workflow-mystic-fl",
@@ -817,15 +867,15 @@
       "family": "H3",
       "version": "V3416478",
       "size": 3.916e-05,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "workflows",
       "filename": "WorkFlow.json",
       "bytes": 40099,
       "sha256": "b37b1bb67e040c594f8ec3f7d0a539d5b2bdad08dcd8a44c62ebd7468670d773",
       "source_url": "https://civitai.red/api/download/models/3416478?fileId=3309562",
-      "blocked": false,
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-mystic-fl/WorkFlow.json",
         "https://civitai.red/api/download/models/3416478?fileId=3309562"
       ],
       "network": "proxy"
@@ -837,15 +887,15 @@
       "family": "H3",
       "version": "V3416478",
       "size": 3.295e-05,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "category_dir": "workflows",
       "filename": "REF2VA-Workflow.json",
       "bytes": 33739,
       "sha256": "77b4b136c065ddfe49ea5a3e7f83687d66816fbbd80c1b425121e2a00c373783",
       "source_url": "https://civitai.red/api/download/models/3416478?fileId=3311449",
-      "blocked": false,
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-mystic-ref/REF2VA-Workflow.json",
         "https://civitai.red/api/download/models/3416478?fileId=3311449"
       ],
       "network": "proxy"
@@ -909,17 +959,17 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
       "category_dir": "diffusion_models",
       "filename": "moodyPornMix_v10DPO_q6_k.gguf",
       "bytes": 5910505536,
       "sha256": "308789ea7149cf922223da66bbe63d5026def98e568e46ea4520321002472192",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/gguf-moody/moodyPornMix_v10DPO_q6_k.gguf",
         "https://huggingface.co/Gthalmie1/moody-porn-mix-v10-dpo-gguf/resolve/e1c407f1590703535b1a7abb036ba7035192549c/moodyPornMix_v10DPO_q6_k.gguf"
       ],
-      "network": "proxy",
-      "blocked": false
+      "network": "proxy"
     },
     {
       "id": "gguf-zimage",
@@ -928,17 +978,17 @@
       "family": "ZImage",
       "version": "V引用会话核实版本",
       "size": null,
-      "source": "原站 / 代理",
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。",
+      "source": "魔搭 / 原作者来源",
+      "note": "魔塔镜像按完整 SHA-256 校验；发布前必须通过匿名公开下载门禁。",
       "category_dir": "diffusion_models",
       "filename": "moodyPornMix_zitV9-Q6_K.gguf",
       "bytes": 5910505536,
       "sha256": "0437aa37fb621ee35f2a1e0ceb910bdfff02893f2b13ecae924dc783b7ec4b8f",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/gguf-zimage/moodyPornMix_zitV9-Q6_K.gguf",
         "https://huggingface.co/prolma/Z-Image-Turbo-Finetune-GGUFs/resolve/c9caf5ffc7e6342ba9cff109f988e23d857ee576/moodyPornMix_zitV9-Q6_K.gguf"
       ],
-      "network": "proxy",
-      "blocked": false
+      "network": "proxy"
     },
     {
       "id": "workflow-zit",
@@ -950,10 +1000,12 @@
       "filename": "moodySimpleZimageTurbo_v70SDA.zip",
       "bytes": 22496,
       "sha256": "61b4e9b821746e026a91448c63c0e0fe412b76dfb984d95794de42e8d3f7c881",
-      "source": "原站",
+      "source": "魔搭 / 原作者来源",
       "source_url": "https://civitai.com/api/download/models/2963441?fileId=2865639",
-      "blocked": true,
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。"
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-zit/moodySimpleZimageTurbo_v70SDA.zip"
+      ]
     },
     {
       "id": "workflow-zib-zit",
@@ -965,10 +1017,12 @@
       "filename": "moodyZIBZimageBaseZIT_v70ZIBZIT.zip",
       "bytes": 22247,
       "sha256": "67b8bf4f60a1388558da01dc100cc5ab6bc72ded5df5718d1dcb9ec24f5c4dea",
-      "source": "原站",
+      "source": "魔搭 / 原作者来源",
       "source_url": "https://civitai.com/api/download/models/2938998?fileId=2818128",
-      "blocked": true,
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。"
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-zib-zit/moodyZIBZimageBaseZIT_v70ZIBZIT.zip"
+      ]
     },
     {
       "id": "workflow-zit-i2i",
@@ -980,10 +1034,12 @@
       "filename": "moodyI2iImage2imageZITZimage_v10DualSampler.zip",
       "bytes": 14231,
       "sha256": "c9d903f82e479c404537027b719ff2dd3802e28a43d59fbd56bb00e9f51312c6",
-      "source": "原站",
+      "source": "魔搭 / 原作者来源",
       "source_url": "https://civitai.red/api/download/models/2748483?fileId=2634975",
-      "blocked": true,
-      "note": "原站需登录或访问受限，请在原站获取后导入；不自动绕过登录。"
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-zit-i2i/moodyI2iImage2imageZITZimage_v10DualSampler.zip"
+      ]
     },
     {
       "id": "extra-0-4x-clearrealityv1",
@@ -996,12 +1052,12 @@
       "bytes": 9016074,
       "sha256": "a4cd3a25b00e0be949d4302fc774eb4d7f2ed5f47cdb51551e2d75fa6562e51e",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/extra-0-4x-clearrealityv1/4x-ClearRealityV1.pth",
         "https://huggingface.co/Kim2091/ClearRealityV1/resolve/6bfd32e08342ad5d8ae5ac2fd6629a72d525c76e/4x-ClearRealityV1.pth"
       ],
       "network": "proxy",
-      "source": "原站 / 代理",
-      "blocked": false,
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。"
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "extra-1-1xskincontrast-high-superultracompact",
@@ -1014,12 +1070,12 @@
       "bytes": 181474,
       "sha256": "7bbea62563203f099ea1cf60ce483ac60d22eb93d30f11be4cb1a229e3585e9e",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/extra-1-1xskincontrast-high-superultracompact/1xSkinContrast-High-SuperUltraCompact.pth",
         "https://huggingface.co/notkenski/upscalers/resolve/b7da2e9be0d6ebb304e12ac3995c4606a5f71ea4/1xSkinContrast-High-SuperUltraCompact.pth"
       ],
       "network": "proxy",
-      "source": "原站 / 代理",
-      "blocked": false,
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。"
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "extra-2-face_yolov8m",
@@ -1032,12 +1088,12 @@
       "bytes": 52026019,
       "sha256": "717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/extra-2-face_yolov8m/face_yolov8m.pt",
         "https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov8m.pt"
       ],
       "network": "proxy",
-      "source": "原站 / 代理",
-      "blocked": false,
-      "note": "已验证下载地址及 SHA-256；代理路由可在下载设置中选择。"
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "upscale-ultrasharp",
@@ -1048,9 +1104,10 @@
       "category_dir": "upscale_models",
       "version": "已实测配套",
       "bytes": 66961958,
-      "source": "原站 / 用户代理",
-      "note": "已校验的多阶段配套模型，可自动下载",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/upscale-ultrasharp/4x-UltraSharp.pth",
         "https://huggingface.co/Kim2091/UltraSharp/resolve/920fe218c211f831b43cb30327f203e2b59f5dab/4x-UltraSharp.pth"
       ],
       "sha256": "a5812231fc936b42af08a5edba784195495d303d5b3248c24489ef0c4021fe01",
@@ -1065,9 +1122,10 @@
       "category_dir": "upscale_models",
       "version": "已实测配套",
       "bytes": 81689540,
-      "source": "原站 / 用户代理",
-      "note": "已校验的多阶段配套模型，可自动下载",
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/upscale-nomos/4xNomos8k_atd_jpg.safetensors",
         "https://huggingface.co/Phips/4xNomos8k_atd_jpg/resolve/72164fb5f1195bfd146ebf8ffcf302e1e0e6b937/4xNomos8k_atd_jpg.safetensors"
       ],
       "sha256": "009671cec5a384db31052b52e344e5989b0c51a5ad4d25a8c2c629f658754d13",
@@ -1096,6 +1154,7 @@
           "size": 22410,
           "sha256": "ba67457c577895525996e7a42d7da60a05856506ea4fd25ff9a023a64662f74b",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/added_tokens.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/added_tokens.json"
           ]
         },
@@ -1103,6 +1162,7 @@
           "size": 3827,
           "sha256": "9fe6f2fd99b1386693e6cf35283d8b0a0ca89d610d5355a0bad54d551a5d397e",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/config.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/config.json"
           ]
         },
@@ -1110,6 +1170,7 @@
           "size": 15125,
           "sha256": "653bafddc9651eaff1583a16db4a2bb27d33ec7d541dfab7201aaa4ecaa1cfbf",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/configuration_florence2.py",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/configuration_florence2.py"
           ]
         },
@@ -1117,6 +1178,7 @@
           "size": 292,
           "sha256": "021e952dfa5194ac92a0bcfca7216362a31ba3883e90de301100c132dfdcd217",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/generation_config.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/generation_config.json"
           ]
         },
@@ -1124,6 +1186,7 @@
           "size": 456318,
           "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/merges.txt",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/merges.txt"
           ]
         },
@@ -1131,6 +1194,7 @@
           "size": 1083916964,
           "sha256": "3858ba6adc5b02458015dc61d0f7a30a4fb351d2f23e4414a24d3a86c42b1100",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/model.safetensors",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/model.safetensors"
           ]
         },
@@ -1138,6 +1202,7 @@
           "size": 127219,
           "sha256": "fd86847d3b39cc084a43361d603343e1f189c17c1eb8a23426a496b50985b616",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/modeling_florence2.py",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/modeling_florence2.py"
           ]
         },
@@ -1145,6 +1210,7 @@
           "size": 603,
           "sha256": "1396ec5a0a7adfe1c04fb777b09e8ba753be6dbb5868212ab3c3ef39d91fe031",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/preprocessor_config.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/preprocessor_config.json"
           ]
         },
@@ -1152,6 +1218,7 @@
           "size": 46372,
           "sha256": "4bd7158536cbf1c7891fc8efd94437d79fd09f07f539c7398fab8a885d7d8bca",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/processing_florence2.py",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/processing_florence2.py"
           ]
         },
@@ -1159,6 +1226,7 @@
           "size": 146627,
           "sha256": "72ff172dc769bc1551b1b4211628ce3271643bc60379e4da45d85a9be9332c39",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/special_tokens_map.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/special_tokens_map.json"
           ]
         },
@@ -1166,6 +1234,7 @@
           "size": 2297961,
           "sha256": "d69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/tokenizer.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/tokenizer.json"
           ]
         },
@@ -1173,6 +1242,7 @@
           "size": 197658,
           "sha256": "d8e64607233cb53b619fb46664f6cad08176c26e0e8735b2d30d888364f19600",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/tokenizer_config.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/tokenizer_config.json"
           ]
         },
@@ -1180,6 +1250,7 @@
           "size": 798293,
           "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e",
           "urls": [
+            "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/florence-promptgen/vocab.json",
             "https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0/resolve/59b6e4bf75d0f3e8a6b1a14211f6a50fcdd48d63/vocab.json"
           ]
         }
@@ -1197,10 +1268,12 @@
       "bytes": 21345274,
       "sha256": "e55fd00f3cc184e3c65961f4bb827a9da022e78eed36b055242c0ac30000d533",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/rife49/rife49.pth",
         "https://huggingface.co/marduk191/rife/resolve/70fef46b392cf712a6d18cd9bd0505e40f1175f0/rife49.pth"
       ],
       "version": "4.9",
-      "source": "Hugging Face"
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "skill-moss",
@@ -1231,7 +1304,12 @@
       "category_dir": "workflows",
       "bytes": 166663,
       "sha256": "e762b17f523f37acb3df0cf85bbc604d4a19f78b329375bf0ad4b32caccc3ae2",
-      "source_url": "https://civitai.red/api/download/models/3428557?fileId=3323983"
+      "source_url": "https://civitai.red/api/download/models/3428557?fileId=3323983",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-krea-v5/moodyKrea2Simple_v50.json"
+      ],
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "heel-wildcards",
@@ -1259,7 +1337,11 @@
       "source_url": "https://civitai.red/models/3007871/moody-moss-mix-free-download?modelVersionId=3435978",
       "family": "MOSS",
       "version": "20261101",
-      "source": "原站 / 官方模型"
+      "source": "魔搭 / 原作者来源",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/moss-moody/moodyMossMixFreeDownload_v3325STEPSCFG3_int8.safetensors"
+      ],
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "moss-encoder",
@@ -1312,7 +1394,12 @@
       "version": "3414985",
       "bytes": 36858,
       "sha256": "59f3b22e25f20d74277411573a944d43c62fab0bf63d692ee9945880ad34dc0f",
-      "source_url": "https://civitai.red/api/v1/model-versions/3414985"
+      "source_url": "https://civitai.red/api/v1/model-versions/3414985",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-moss-minimal/moodyMossMinimal_v10Standard25Steps.json"
+      ],
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "workflow-moss-hd",
@@ -1324,7 +1411,12 @@
       "version": "3419146",
       "bytes": 149910,
       "sha256": "165921332e275574d0436a1272d308b604cfa166bd3207b0834454c3a9447be0",
-      "source_url": "https://civitai.red/api/v1/model-versions/3419146"
+      "source_url": "https://civitai.red/api/v1/model-versions/3419146",
+      "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/workflow-moss-hd/moodyMoss4KHD_v1025Steps.json"
+      ],
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "h3-turbo4",
@@ -1352,10 +1444,12 @@
       "bytes": 9016074,
       "sha256": "08f74a031c26444ec9d6c6750ea88df04fc91207dc0eb6973fa1881ac5a15b21",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/clear-soft/4x-ClearRealityV1_Soft.pth",
         "https://huggingface.co/Kim2091/ClearRealityV1/resolve/main/4x-ClearRealityV1_Soft.pth"
       ],
       "version": "V1 Soft",
-      "source": "作者原仓库"
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "seed7mixed",
@@ -1367,10 +1461,12 @@
       "bytes": 8466296338,
       "sha256": "3d68b5ec0b295ae28092e355c8cad870edd00b817b26587d0cb8f9dd2df19bb2",
       "urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/workflow-models/20261117-workflow-resources-1/seed7mixed/seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors",
         "https://huggingface.co/AInVFX/SeedVR2_comfyUI/resolve/12db851cd1defced7ad37d9ff499800669187b86/seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors"
       ],
       "version": "Mixed Block35 FP16",
-      "source": "节点作者指定仓库"
+      "source": "魔搭 / 原作者来源",
+      "note": "按完整 SHA-256 补齐魔塔原文件，公开更新前逐项验证匿名下载。"
     },
     {
       "id": "workflow-slop",

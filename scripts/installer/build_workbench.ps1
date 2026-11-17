@@ -20,6 +20,8 @@ if ($TargetPlatform -eq 'linux') {
 }
 & $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root
 if ($LASTEXITCODE -ne 0) { throw '跨版本自动补齐约束检查失败，已停止构建' }
+& $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root
+if ($LASTEXITCODE -ne 0) { throw '内置工作流资源缺少魔塔来源或引用不可用资源，已停止构建' }
 $SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
 if (-not $ReleaseNotes) { $ReleaseNotes = "MiniMax H3 Workbench $SetupVersion 更新" }
 $env:CARGO_TARGET_DIR = Join-Path $Root ".tmp\workbench-release-target"

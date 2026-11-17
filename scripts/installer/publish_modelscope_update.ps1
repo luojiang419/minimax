@@ -48,6 +48,8 @@ if ($LASTEXITCODE -ne 0) { throw 'MOSS 完整依赖未公开验证，禁止发�
 if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image依赖未公开验证' }
 & $Python (Join-Path $Root 'scripts/verify_minimax_image_models.py')
 if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image模型未公开验证' }
+& $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root --verify-remote --output (Join-Path $OutputPath 'workflow-resources-verification.json')
+if ($LASTEXITCODE -ne 0) { throw '工作流模型与依赖尚未全部公开可下载，禁止发布安装包或更新 latest.json' }
 
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn

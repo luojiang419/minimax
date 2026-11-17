@@ -20,6 +20,8 @@ if ($TargetPlatform -eq 'linux') {
 }
 & $Python (Join-Path $PSScriptRoot 'check_h3_release.py') --root $Root
 if ($LASTEXITCODE -ne 0) { throw '跨版本自动补齐约束检查失败，已停止构建' }
+& $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root
+if ($LASTEXITCODE -ne 0) { throw '内置工作流资源缺少魔塔来源或引用不可用资源，已停止构建' }
 $SetupVersion = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
 $PackageVersion = (Get-Content (Join-Path $Root "desktop-workbench\package.json") -Raw | ConvertFrom-Json).version
 $WorkbenchTitle = (Get-Content (Join-Path $Root "desktop-workbench\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).app.windows[0].title

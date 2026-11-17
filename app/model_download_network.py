@@ -9,6 +9,14 @@ from urllib.parse import urlsplit
 from urllib.request import getproxies
 
 
+def valid_partial_response(status, headers, start, size):
+    """魔塔 Git 小文件可能用 200 返回 Range；只接受完整匹配的字节范围。"""
+    if status not in {200, 206} or headers.get('Content-Range') != f'bytes {start}-{size-1}/{size}':
+        return False
+    length = headers.get('Content-Length')
+    return length is None or length == str(size-start)
+
+
 def user_proxy(settings):
     candidate = str(settings.get('proxy') or '').strip()
     if not candidate and os.environ.get('APPDATA'):

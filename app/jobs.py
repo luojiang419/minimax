@@ -157,8 +157,11 @@ class JobManager:
         streaming = (use_reference_streaming(req, workflow, capacity, configured_mode)
                      and (self._comfy.supports_reference_streaming() is True
                           or (expected_native_runtime(ROOT_DIR) and not self._comfy._is_ready())))
+        # 参考视频的 latent 会参与每一步采样，不能按输出尺寸或总显存放行。
+        # 小显存主机复用克隆中心的分块 QKV 与零权重驻留保护，不改生成规格。
         sage_default = ((workflow is None or workflow['id'] == 'h3-default') and capacity is not None and capacity >= 15.5
-                        and configured_mode == 'sage_attention' and not req.depth_control)
+                        and configured_mode == 'sage_attention' and not req.depth_control
+                        and not req.reference_videos)
         if not streaming and not sage_default and (capacity is None or capacity <= LOW_VRAM_GPU_LIMIT_GB):
             req = replace(req, memory_chunk_rows=low_vram_depth_chunk_rows(req) or 2048)
         adjustment = (

@@ -38,7 +38,7 @@ def backend(tmp_path, monkeypatch):
 @pytest.mark.parametrize('marked', [False, True])
 def test_standalone_cache_is_released_without_starting_backend_even_if_marker_was_lost(backend, marked):
     output, _, _, _, events = backend
-    primary = Mock()
+    primary = Mock(base_url='http://127.0.0.1:8188')
     primary.release_models_for_switch.side_effect = lambda: events.append(('primary', 'shared'))
     if marked:
         mark_image_models(output)
@@ -50,7 +50,7 @@ def test_standalone_cache_is_released_without_starting_backend_even_if_marker_wa
         primary.ensure_running.assert_not_called()
 
 
-@pytest.mark.parametrize('invalid', ['dead', 'reused-pid', 'other-root', 'other-module', 'other-listener', 'bad-port', 'remote'])
+@pytest.mark.parametrize('invalid', ['dead', 'reused-pid', 'other-root', 'other-module', 'other-listener', 'bad-port', 'remote', 'remote-client'])
 def test_unowned_stopped_or_remote_backend_is_never_cleaned(backend, monkeypatch, invalid):
     output, record, process, listeners, events = backend
     if invalid == 'dead':
@@ -65,9 +65,10 @@ def test_unowned_stopped_or_remote_backend_is_never_cleaned(backend, monkeypatch
         listeners[0].pid = 67890
     elif invalid == 'bad-port':
         record.write_text(json.dumps({'pid': 12345, 'created': 100, 'port': '18191'}))
-    else:
+    elif invalid == 'remote':
         monkeypatch.setattr('app.config.COMFY_HOST', 'node.example.com')
-    assert not release_image_models(output, Mock())
+    primary = Mock(base_url='http://node.example.com:8188' if invalid == 'remote-client' else 'http://127.0.0.1:8188')
+    assert not release_image_models(output, primary)
     assert not events
 
 
@@ -79,7 +80,7 @@ def test_video_cannot_cross_failed_or_busy_image_cleanup_barrier(backend, monkey
         monkeypatch.setattr(ComfyClient, '_get_json', lambda *_a, **_k: {'queue_running': [[0, 'image']]})
     else:
         monkeypatch.setattr(ComfyClient, 'release_cache_between_jobs', Mock(side_effect=ComfyError('清理失败')))
-    primary = Mock()
+    primary = Mock(base_url='http://127.0.0.1:8188')
     with pytest.raises(ComfyError):
         release_image_models(output, primary)
     assert (output/'runtime/image-model-resident.json').exists()
@@ -99,5 +100,5 @@ def test_moss_uses_registered_port_from_settings_and_same_cleanup_barrier(backen
     config.parent.mkdir()
     config.write_text(json.dumps({'port': 18191}))
     process.cmdline.return_value[2] = 'app.moss_runtime'
-    assert release_image_models(output, Mock())
+    assert release_image_models(output, Mock(base_url='http://127.0.0.1:8188'))
     assert [event[0] for event in events] == ['queue', 'free', 'barrier', 'barrier']

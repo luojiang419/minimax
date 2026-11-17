@@ -25,7 +25,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
   trigger.type='button';trigger.setAttribute('aria-label',label);trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');trigger.append(caption,arrow);
   const help=node('button','?','workflow-help-button');help.type='button';help.setAttribute('aria-label',`${label}使用说明`);help.title='查看当前工作流的用法与示例';wrapper.append(trigger);if(showHelp)wrapper.append(help);
   const menu=node('div',null,'workflow-picker-menu');menu.id=`workflow-menu-${++serial}`;menu.hidden=true;menu.setAttribute('role','dialog');menu.setAttribute('aria-label',`选择${label}`);trigger.setAttribute('aria-controls',menu.id);
-  const tip=node('div',null,'workflow-picker-tooltip');tip.id=`workflow-tip-${serial}`;tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(menu,tip);
+  document.body.append(menu);
   let expanded=false;
   const optionData=option=>resolve(option.value)||{name:option.textContent.replace(/ · (可用|缺少资源|缺件|待适配)$/,''),description:option.title};
   const guideFor=option=>workflowGuide(optionData(option),kind);
@@ -37,15 +37,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     menu.style.maxHeight=`${Math.max(100,Math.min(460,useBelow?below:above))}px`;
     menu.style.top=useBelow?`${box.bottom+6}px`:'';menu.style.bottom=useBelow?'':`${innerHeight-box.top+6}px`;
   }
-  function hideTip(){tip.hidden=true;}
-  function showTip(button,option){
-    theme(tip);
-    tip.textContent=(option.title||guideFor(option).short).split(/[。；]/)[0]+'。';tip.hidden=false;
-    const box=button.getBoundingClientRect(),width=Math.min(320,innerWidth-24);tip.style.maxWidth=`${width}px`;
-    tip.style.left=`${Math.max(12,Math.min(box.left,innerWidth-width-12))}px`;
-    const height=tip.getBoundingClientRect().height;tip.style.top=`${box.bottom+height+14<innerHeight?box.bottom+7:Math.max(8,box.top-height-7)}px`;
-  }
-  function close(focus=false){expanded=false;menu.hidden=true;trigger.setAttribute('aria-expanded','false');hideTip();if(focus)trigger.focus();}
+  function close(focus=false){expanded=false;menu.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus();}
   function stageComparison(data){
     const section=node('section',null,'workflow-stage-comparison');section.append(node('h3','同图阶段对比 · 本机实测'),node('p',data.summary,'workflow-guide-muted'));
     const controls=node('div',null,'workflow-compare-controls'),pairs=node('div',null,'workflow-compare-pairs'),zoom=node('button','查看局部细节');zoom.type='button';zoom.setAttribute('aria-pressed','false');controls.append(pairs,zoom);section.append(controls);
@@ -121,22 +113,19 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
     exit.onclick=done.onclick=()=>{controller.abort();dialog.close();};dialog.addEventListener('cancel',()=>controller.abort());dialog.addEventListener('close',()=>{controller.abort();dialog.remove();(previous?.isConnected&&!menu.contains(previous)?previous:trigger).focus();afterClose?.();});dialog.showModal();
   }
   function rows(){
-    menu.replaceChildren();const heading=node('div','选择工作流 · 悬停看简介，点击 ? 看教程','workflow-picker-menu-heading');menu.append(heading);
+    menu.replaceChildren();const heading=node('div','选择工作流 · 点击 ? 看教程','workflow-picker-menu-heading');menu.append(heading);
     for(const option of select.options){if(option.hidden)continue;
       const row=node('div',null,'workflow-picker-row');row.dataset.workflowValue=option.value;row.classList.toggle('is-selected',option.selected);
       const choose=node('button',option.textContent,'workflow-picker-choice');choose.type='button';choose.disabled=option.disabled;choose.setAttribute('aria-pressed',String(option.selected));
       // 不禁用整行，资源未就绪时也能查看教程和用途。
-      row.addEventListener('pointerenter',()=>showTip(row,option));row.addEventListener('pointerleave',hideTip);
-      row.addEventListener('focusin',()=>showTip(row,option));row.addEventListener('focusout',hideTip);
       choose.onclick=()=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();close(true);};
       const info=node('button','?','workflow-help-button');info.type='button';info.setAttribute('aria-label',`${optionData(option).name}使用说明`);info.title='使用教程与生成示例';info.onclick=()=>tutorial(option);
       row.append(choose,info);menu.append(row);
     }
   }
-  function refresh(){for(const option of select.options){const text=chineseLabel(option.textContent);if(text!==option.textContent)option.textContent=text;}caption.textContent=select.selectedOptions[0]?.textContent||'选择工作流';trigger.disabled=select.disabled;trigger.title=select.title||'';if(expanded){rows();position();}}
+  function refresh(){for(const option of select.options){const text=chineseLabel(option.textContent);if(text!==option.textContent)option.textContent=text;}caption.textContent=select.selectedOptions[0]?.textContent||'选择工作流';trigger.disabled=select.disabled;if(expanded){rows();position();}}
   function open(){if(select.disabled)return;expanded=true;rows();theme(menu);menu.hidden=false;trigger.setAttribute('aria-expanded','true');position();menu.querySelector('.is-selected .workflow-picker-choice:not(:disabled),.workflow-picker-choice:not(:disabled)')?.focus();}
   trigger.onclick=()=>expanded?close():open();help.onclick=()=>{const option=select.selectedOptions[0];if(option)tutorial(option);};
-  trigger.addEventListener('pointerenter',()=>{const option=select.selectedOptions[0];if(option)showTip(trigger,option);});trigger.addEventListener('pointerleave',hideTip);
   trigger.addEventListener('keydown',event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();open();}});
   menu.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.preventDefault();close(true);return;}
@@ -148,7 +137,7 @@ export function attachWorkflowPicker(select,{kind='图片',resolve=()=>null,onUs
   });
   document.addEventListener('keydown',event=>{if(expanded&&event.key==='Escape'){event.preventDefault();close(true);}});
   document.addEventListener('pointerdown',event=>{if(!wrapper.contains(event.target)&&!menu.contains(event.target))close();});
-  window.addEventListener('resize',()=>close());window.addEventListener('scroll',event=>{hideTip();if(expanded&&event.target!==menu&&!menu.contains(event.target))position();},true);
+  window.addEventListener('resize',()=>close());window.addEventListener('scroll',event=>{if(expanded&&event.target!==menu&&!menu.contains(event.target))position();},true);
   select.addEventListener('change',refresh);new MutationObserver(refresh).observe(select,{childList:true,subtree:true,attributes:true});
   const picker={refresh,close};mounted.set(select,picker);refresh();return picker;
 }

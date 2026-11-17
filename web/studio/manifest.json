@@ -186,8 +186,8 @@
   "studio/workflow-guide-assets/steps-video.svg": "f99583ba93f3bed212775d65ba7646a0c86b3fa3a55ba9ad6c8161091c3c3493",
   "studio/workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "studio/workflow-guides.js": "59c9573c075c725d655ffd2ae3f875f9ea93edafc1b40f9d6c1f8ef3654db6e9",
-  "studio/workflow-picker.css": "dde07fec037e89a644d123dee08a73339236458ebf9b725be94f5c91d5120ead",
-  "studio/workflow-picker.js": "21734bc0e2340aff4548502dd33574590ea7979871db4b5432c0d3d09bb11627",
+  "studio/workflow-picker.css": "15692665b46cb6824572217e76dea31355427eef4e4ef4d2881b434c7700243f",
+  "studio/workflow-picker.js": "aa7106059b6640e8398fc01ebccd8b4cb2476481a2a683d800e0e615dbe9d1d3",
   "studio/works-batch.css": "74e6312e5c3b20bfd17cf3b88f9202872d1f167ae3ac69c7ba150d665994fb7d",
   "studio/works-batch.js": "4040503da04e81970dee858eaffea40fc8e17fdc73d93cf3123002c272123bc0",
   "studio/works-inspector.js": "9a59c21d738077785b98b4f4209aff1ab2baf56f0c9bc41378057f134d16e74f",
@@ -221,6 +221,6 @@
   "workflow-guide-assets/steps-video.svg": "f99583ba93f3bed212775d65ba7646a0c86b3fa3a55ba9ad6c8161091c3c3493",
   "workflow-guide-assets/zimage.webp": "1a72a78b3245f815bd7665c011c0c724171e1115c7e8f93b46a2c07fd144f3e4",
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
-  "workflow-picker.css": "6270db04f3647f9a6ac5173a4a731085454ba979011772e392267e58e32c2f6e",
-  "workflow-picker.js": "fedd00aca8fcbf362c309003e6896f8086cac6da5cb79715676befc014f73933"
+  "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
+  "workflow-picker.js": "80d4451810715e24f9817be40773b2cc7f3e5fb49e9ceedb2d59095889987261"
 }

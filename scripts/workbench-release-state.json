@@ -1,18 +1,19 @@
 {
   "schema": 1,
-  "version": "0.4.179",
-  "release_branch": "release/workbench-0.4.179-all-resources",
-  "source_commit": "7dc9c680ce360ec827ee072fc2a22e1e3e25f8c4",
-  "verified_at": "2026-11-17T22:30:18.435010+08:00",
+  "version": "0.4.180",
+  "release_branch": "release/workbench-0.4.180-image-auto-prepare",
+  "source_commit": "60d7c7dc035920e7081c5b7b885661fa5a769f73",
+  "verified_at": "2026-11-18T00:25:17.325732+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.179.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.179/MiniMax-H3-Workbench-Setup-0.4.179.exe",
-    "size": 34369365,
-    "sha256": "d6223a06b66fed376568c395ba60d790d19a9ce4fc61a45bfd4c1c5e2cbcc109"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.180.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.180/MiniMax-H3-Workbench-Setup-0.4.180.exe",
+    "size": 34368911,
+    "sha256": "338f4a402f95ed3cb426b2f6bf91ca4b797ee4a18fe72bcbaa53802b099a44a8"
   },
   "feature_groups": [
+    "selected-image-workflow-auto-preparation",
     "complete-workflow-resource-downloads",
     "compact-image-panel-layout",
     "minimax-reference-auto-resize-and-click-help",
@@ -47,12 +48,11 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_cases_verified": 45,
-    "source_download_cases_verified": 72,
-    "supplementary_source_contract_cases_verified": 9,
-    "source_browser_cases_verified": 0,
+    "source_contract_cases_verified": 80,
+    "source_image_page_cases_verified": 47,
+    "source_browser_cases_verified": 50,
     "source_cases_skipped": 0,
-    "packaged_backend_cases_verified": 248,
+    "packaged_backend_cases_verified": 306,
     "packaged_upscale_cases_verified": 18,
     "packaged_api_browser_verified": true,
     "payload_sources_verified": 567,
@@ -60,7 +60,7 @@
     "public_download_sha256_verified": true,
     "latest_verified": true,
     "range_verified": true,
-    "feature_groups_verified": 26,
+    "feature_groups_verified": 27,
     "inference_dependency_snapshot_changed": false,
     "live_gpu_generation_in_this_publication": false,
     "browser_errors": 0,
@@ -68,7 +68,9 @@
     "supported_workflows": 18,
     "public_download_entries_verified": 416,
     "unique_public_download_urls": 386,
-    "model_parts_verified": 255,
+    "model_parts_verified": 266,
+    "workflow_mirror_parts_verified": 255,
+    "v9_int8_parts_verified": 52,
     "unavailable_optional_resources": [
       "krea9-bf16",
       "krea9-fp8",
@@ -79,14 +81,12 @@
       "gufeng",
       "redcraft"
     ],
-    "packaged_real_model_downloads": 5,
-    "packaged_directory_files_verified": 13,
-    "directory_http200_range_resume_verified": true,
-    "mystic_presets_resolved_after_download": 2
+    "previous_full_model_download_evidence": "outputs/release307/packaged-resource-downloads.json",
+    "previous_directory_download_evidence": "outputs/release307/packaged-directory-download.json"
   },
-  "task_document": "开发任务/307-成人工作流资源魔塔补齐修复.md",
-  "receipt": "release/workbench-upgrade-0.4.179/h3-build-receipt.json",
-  "evidence_directory": "outputs/release307",
+  "task_document": "开发任务/308-图片工作流自动补齐与魔塔资源复用.md",
+  "receipt": "release/workbench-upgrade-0.4.180/h3-build-receipt.json",
+  "evidence_directory": "outputs/release308",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -99,7 +99,7 @@
     "public_download_sha256_verified": true,
     "normal_and_cache_busting_latest_match": true,
     "range_status": 206,
-    "packaged_native_file_version": "0.4.179.0",
+    "packaged_native_file_version": "0.4.180.0",
     "packaged_timeline_dispatch_verified": true,
     "packaged_maximized_play_hitbox_verified": true,
     "packaged_single_standard_video_entry_verified": true,
@@ -154,11 +154,19 @@
         "clipped_elements": 0
       }
     ],
-    "packaged_resource_preparation_verified": true,
+    "packaged_image_auto_preparation": {
+      "missing_choices_enabled": 11,
+      "selected_workflow": "krea-v5",
+      "sampling_steps": 12,
+      "status_api_auto_prepare": true,
+      "progress": 37,
+      "generation_requests_controlled": true,
+      "real_api_downloads_verified_by_packaged_tests": true
+    },
+    "standalone_image_shared_assets_verified": true,
     "packaged_model_part_assembly_verified": true,
-    "packaged_directory_model_download_verified": true,
     "browser_errors": 0,
-    "evidence": "outputs/release307"
+    "evidence": "outputs/release308"
   },
   "model_delivery_version": "20261117-workflow-resources-2"
 }

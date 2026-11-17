@@ -438,10 +438,15 @@ class Center:
             raise ValueError('工作流不存在、类型不符或尚未适配')
         if kind == '视频' and mode and mode != 'references' and w.get('route') == 'REF2VA':
             raise ValueError('REF2VA 工作流仅适用于参考素材模式')
+        preparing = prepare_missing and kind in {'图片', '视频'}
+        # Krea 多阶段参考图还需官方 Style LoRA，纳入同一资源快照自动准备。
+        if preparing and mode == 'references' and w.get('recipe') in {'krea', 'krea-v5'} and not w.get('style'):
+            w = copy.deepcopy(w)
+            w['style'] = 'krea-style'
+            w['missing'] = [key for key in references(w) if not resources.get(key, {}).get('ready')]
         from .workflow_prompt_resources import profile
         prompt_profile = profile(w, self.root)
         missing = list(w['missing'])
-        preparing = prepare_missing and kind == '视频'
         if missing and not preparing:
             raise ValueError('工作流资源缺失，请先补齐：' + '、'.join(resources.get(i, {}).get('name', i) for i in w['missing']))
         pending = {}
@@ -459,7 +464,7 @@ class Center:
                     roles.append('lora')
                 pending[key] = {**{field: item.get(field) for field in ('path', 'sha256', 'bytes', 'version', 'kind')},
                                 'family': w['family'], 'route': w.get('route'), 'component_roles': roles}
-        if w.get('recipe') and not w.get('runtime_ready') and not preparing:
+        if w.get('recipe') and not w.get('runtime_ready') and 'workflow-runtime' not in pending:
             raise ValueError('缺少本机扩展工作流运行环境，请点击补齐资源自动安装节点与 Python 依赖')
         settings = {'path': '', 'components': {}, 'loras': [], 'workflow_id': id, 'workflow_name': w['name'],
                     'workflow_steps': w['steps'], 'workflow_cfg': w['cfg'], 'workflow_route': w.get('route')}

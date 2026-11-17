@@ -158,7 +158,7 @@ def test_large_seeds_reach_samplers_without_rgthree_limits(tmp_path, monkeypatch
 
 def test_recipe_cannot_become_ready_without_registered_runtime(tmp_path):
     catalog = {'resources': [], 'presets': [{'id': 'r', 'name': 'Recipe', 'type': '图片', 'family': 'Krea2',
-        'recipe': 'krea', 'supported': True, 'loras': []}]}
+        'recipe': 'krea', 'prompt_skill': '', 'supported': True, 'loras': []}]}
     atomic_json(tmp_path/'scripts/workflow-model-catalog.json', catalog)
     c = Center(tmp_path, model_root=tmp_path/'models')
     assert not c.workflows()[0]['ready'] and not c.workflows()[0]['runtime_ready']

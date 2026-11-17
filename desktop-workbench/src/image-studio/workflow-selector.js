@@ -44,11 +44,11 @@ export function bindImageWorkflowSelector(select, model, steps,{onUseExample}={}
     workflows=(data.workflows||[]).filter(row=>row.type==='图片');defaultId=data.defaults?.['图片']||'';allowed=data.allowed_families||null;
     const def=workflows.find(row=>row.id===defaultId);
     const fallback=MODELS.find(permitted)||MODELS[0];
-    const first=new Option(def?`默认：${def.name} · ${def.ready?'可用':'缺件'}`:`默认：${fallback.name}`,'');
-    first.title=def?.description||'使用默认图片工作流';select.replaceChildren(first);
+    const first=new Option(def?`默认：${def.name} · ${def.ready?'可用':def.supported?'首次生成自动补齐':'待适配'}`:`默认：${fallback.name}`,'');
+    first.disabled=Boolean(def&&!def.supported);first.title=def?.description||'使用默认图片工作流';select.replaceChildren(first);
     for(const row of workflows){
-      const option=new Option(`${row.name} · ${row.ready?'可用':row.supported?'缺少资源':'待适配'}`,row.id);
-      option.disabled=!row.ready&&row.family!=='MiniMaxImage';option.title=row.description||row.name;select.add(option);
+      const option=new Option(`${row.name} · ${row.ready?'可用':row.supported?'首次生成自动补齐':'待适配'}`,row.id);
+      option.disabled=!row.supported;option.title=row.description||row.name;select.add(option);
     }
     // 兼容只提供原生模型的旧服务；已有对应工作流时不重复列出模型类型。
     for(const row of MODELS)if(permitted(row)&&!workflows.some(w=>w.family===row.family))addNative(row);

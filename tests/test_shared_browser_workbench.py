@@ -131,7 +131,7 @@ def install(studio,*,admin=True,compatibility=False,public=False,managed=False):
     page.route('**/api/**',api)
     page.route('**/api/image-studio/images/*/file',lambda route:route.fulfill(body=b'browser-download-test',content_type='image/png'))
     page.goto(base+'/')
-    page.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
+    page.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select")?.options.length === 1')
     OUT.mkdir(exist_ok=True,parents=True)
     return page,base,data,errors,dialogs
 

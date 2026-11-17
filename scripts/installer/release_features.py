@@ -10,6 +10,13 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'selected-image-workflow-auto-preparation': {
+        'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
+        'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),
+        'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True"),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
+        'web/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
+    },
     'complete-workflow-resource-downloads': {
         'app/model_download_network.py': ('def valid_partial_response(',),
         'app/workflow_center.py': ('valid_partial_response(response.status_code', "items[id]['urls'] = list(dict.fromkeys", 'def _piece_sha256(', '资源分卷 SHA-256 校验失败'),

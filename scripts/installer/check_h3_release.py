@@ -196,7 +196,7 @@ def validate_image_reference_routing(root: Path) -> None:
     direct = any(isinstance(node.func, ast.Attribute) and node.func.attr == 'resolve'
                  and any(keyword.arg == 'mode' for keyword in node.keywords) for node in create_calls)
     delegated = any(isinstance(node.func, ast.Name) and node.func.id == 'resolve_workflow'
-                    and len(node.args) == 3 and ast.unparse(node.args[2]) == 'len(references)'
+                    and len(node.args) == 3 and ast.unparse(node.args[2]) in {'len(references)', 'len(values)'}
                     for node in create_calls)
     helper = root / 'app/image_model_api.py'
     if delegated and helper.is_file():

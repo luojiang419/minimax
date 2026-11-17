@@ -1,4 +1,4 @@
-"""真实列表的悬停简介、独立教程、统一图片入口及持久化提交回归。"""
+"""真实列表无悬浮介绍、独立问号教程、统一图片入口及持久化提交回归。"""
 import json
 from pathlib import Path
 
@@ -53,7 +53,12 @@ def test_single_image_picker_help_and_submission_preserve_workflow(studio,deskto
     menu=page.get_by_role('dialog',name='选择图片生成工作流',exact=True)
     row=menu.locator('[data-workflow-value="krea-v5"]')
     row.hover()
-    expect(page.get_by_role('tooltip')).to_contain_text('分阶段生成')
+    row.locator('.workflow-picker-choice').focus()
+    expect(page.get_by_role('tooltip')).to_have_count(0)
+    expect(trigger).not_to_have_attribute('title')
+    expect(menu).not_to_contain_text('悬停')
+    OUT.mkdir(parents=True,exist_ok=True)
+    page.screenshot(path=str(OUT/f'{"desktop" if desktop else "web"}-image-menu.png'))
     before=page.locator('#imageWorkflow').input_value()
     row.get_by_role('button',name='双阶段细节增强（Krea2 V5）使用说明',exact=True).click()
     tutorial=page.get_by_role('dialog',name='双阶段细节增强（Krea2 V5）使用教程',exact=True)
@@ -104,7 +109,7 @@ def test_single_image_picker_help_and_submission_preserve_workflow(studio,deskto
     assert not errors,errors
 
 
-def test_video_hover_and_unavailable_workflow_help_do_not_select(studio):
+def test_video_without_hover_intro_and_unavailable_workflow_help_do_not_select(studio):
     page,_,_,errors,_=install(studio)
     rows=catalog('视频')
     page.route('**/api/workflows',lambda route:route.fulfill(json={'defaults':{'视频':''},'workflows':rows}))
@@ -120,7 +125,12 @@ def test_video_hover_and_unavailable_workflow_help_do_not_select(studio):
     expect(row.locator('.workflow-picker-choice')).to_be_enabled()
     expect(row.locator('.workflow-picker-choice')).to_contain_text('自动补齐')
     row.hover()
-    expect(page.get_by_role('tooltip')).to_contain_text('胸部弹动')
+    row.locator('.workflow-picker-choice').focus()
+    expect(page.get_by_role('tooltip')).to_have_count(0)
+    expect(trigger).not_to_have_attribute('title')
+    expect(menu).not_to_contain_text('悬停')
+    OUT.mkdir(parents=True,exist_ok=True)
+    page.screenshot(path=str(OUT/'video-menu.png'))
     row.get_by_role('button',name='胸部弹动增强（Slop）使用说明',exact=True).click()
     tutorial=page.get_by_role('dialog',name='胸部弹动增强（Slop）使用教程',exact=True)
     expect(tutorial).to_contain_text('缺少资源')

@@ -2,6 +2,8 @@
 MODEL = 'minimax_h3_image_pruned_w4a8.safetensors'
 CLIP = 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors'
 VAE = 'minimax_h3_image_vae_fp16.safetensors'
+# 与 MiniMaxH3ImageConditioning 的 IMAGE_REF_VAE_MAX_SHORT_EDGE 保持一致。
+REFERENCE_MAX_SHORT_EDGE = 2048
 
 def comfy_prompt(prompt, width, height, steps, seed, reference_names, *, native_references=True):
     if len(reference_names) > 16:

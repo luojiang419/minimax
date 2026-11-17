@@ -139,16 +139,25 @@ def validate_model(model: str) -> None:
         raise HTTPException(422, f"当前仅安装 {MODEL}")
 
 
-def png_bytes(raw: bytes) -> bytes:
+def png_bytes(raw: bytes, *, max_short_edge: int | None = None) -> bytes:
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "单张参考图不得超过 20MB")
     try:
         with Image.open(io.BytesIO(raw)) as source:
-            if source.width * source.height > 16_000_000:
+            if max_short_edge is None and source.width * source.height > 16_000_000:
                 raise HTTPException(413, "参考图像素过大")
             source.load()
+            image = ImageOps.exif_transpose(source)
+            if max_short_edge is not None:
+                # MiniMax 的原生参考管线最多使用 2048 短边；提前缩小，避免大图上传与解码拒绝。
+                scale = min(
+                    1.0, max_short_edge / min(image.size),
+                    (16_000_000 / (image.width * image.height)) ** 0.5,
+                )
+                if scale < 1:
+                    image = image.resize(tuple(max(1, int(side * scale)) for side in image.size), Image.Resampling.LANCZOS)
             output = io.BytesIO()
-            ImageOps.exif_transpose(source).convert("RGBA").save(output, format="PNG")
+            image.convert("RGBA").save(output, format="PNG")
             return output.getvalue()
     except HTTPException:
         raise
@@ -156,13 +165,14 @@ def png_bytes(raw: bytes) -> bytes:
         raise HTTPException(422, "参考图无法解码") from exc
 
 
-def decode_reference(value: str) -> bytes:
+def decode_reference(value: str, *, max_short_edge: int | None = None) -> bytes:
     if value.startswith("data:image/") and ";base64," in value:
         if len(value) > (MAX_UPLOAD_BYTES + 2) // 3 * 4 + 100:
             raise HTTPException(413, "单张参考图不得超过 24MiB")
         try:
             return png_bytes(
-                base64.b64decode(value.split(";base64,", 1)[1], validate=True)
+                base64.b64decode(value.split(";base64,", 1)[1], validate=True),
+                max_short_edge=max_short_edge,
             )
         except (ValueError, base64.binascii.Error) as exc:
             raise HTTPException(422, "参考图 base64 无效") from exc

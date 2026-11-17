@@ -406,15 +406,17 @@ class ImageStudio:
             or not all(isinstance(item, str) for item in values)
         ):
             raise HTTPException(422, "支持最多 20 张 data URL 参考图")
-        references = [decode_reference(value) for value in values]
         try:
-            workflow = resolve_workflow(request, ROOT_DIR, len(references))
+            workflow = resolve_workflow(request, ROOT_DIR, len(values))
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error)) from error
         try:
             family = workflow['family'] if workflow else model_family(request.model)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
+        from .minimax_image_workflow import REFERENCE_MAX_SHORT_EDGE
+        max_short_edge = REFERENCE_MAX_SHORT_EDGE if family == 'minimax-image' else None
+        references = [decode_reference(value, max_short_edge=max_short_edge) for value in values]
         try:
             Center(ROOT_DIR).check_family({'qwen21':'Qwen2.1', 'krea2':'Krea2', 'zimage':'ZImage', 'moss':'MOSS','minimax-image':'MiniMaxImage'}[family])
         except ValueError as error:
@@ -1179,7 +1181,8 @@ def install_routes(app, jobs):
         for upload in uploads:
             raw = await upload.read(24 * 1024 * 1024 + 1)
             references.append(
-                "data:image/png;base64," + base64.b64encode(png_bytes(raw)).decode()
+                # 由 create 解析实际工作流后统一解码，避免在此提前按其他模型限制拒绝大图。
+                "data:image/png;base64," + base64.b64encode(raw).decode()
             )
         try:
             advanced_values = json.loads(advanced)

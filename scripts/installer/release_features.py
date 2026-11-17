@@ -10,6 +10,14 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'minimax-reference-auto-resize-and-click-help': {
+        'app/minimax_image_workflow.py': ('REFERENCE_MAX_SHORT_EDGE = 2048',),
+        'app/qwen_workflow.py': ('max_short_edge: int | None = None', 'max_short_edge / min(image.size)', 'Image.Resampling.LANCZOS', 'max_short_edge=max_short_edge'),
+        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(values))', "max_short_edge = REFERENCE_MAX_SHORT_EDGE if family == 'minimax-image' else None", 'decode_reference(value, max_short_edge=max_short_edge)', 'base64.b64encode(raw).decode()'),
+        'desktop-workbench/src/workflow-picker.js': ('选择工作流 · 点击 ? 看教程', 'info.onclick=()=>tutorial(option)', 'document.body.append(menu);'),
+        'web/workflow-picker.js': ('选择工作流 · 点击 ? 看教程', 'info.onclick=()=>tutorial(option)', 'document.body.append(menu);'),
+        'web/studio/workflow-picker.js': ('选择工作流 · 点击 ? 看教程', 'info.onclick=()=>tutorial(option)', 'document.body.append(menu);'),
+    },
     'video-reference-memory-and-image-handoff': {
         'app/jobs.py': ('if req.reference_videos or (', 'sage_images = (', "configured_mode in {'sage_attention', 'turbo_8step_sage'}"),
         'app/h3_workflow.py': ('"class_type": "H3MemoryOptimization"', '"qkv_streaming_mode": "Forced"', '"residency": "0 blocks"'),
@@ -52,7 +60,7 @@ FEATURES = {
     },
     'external-image-workflow-api': {
         'app/image_model_api.py': ('def workflow_models(', 'def resolve_workflow(', 'def sampling_settings(', 'normalize_advanced('),
-        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(references))', 'workflow_models(ROOT_DIR)', 'sampling_settings(', 'generation_endpoint'),
+        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(values))', 'workflow_models(ROOT_DIR)', 'sampling_settings(', 'generation_endpoint'),
         'app/browser_settings.py': ("command == 'set_default_steps'", 'type(value) is int and value >= 4'),
     },
     'desktop-multi-compute-load-balancing': {
@@ -190,6 +198,10 @@ def validate_features(root: Path) -> dict:
         selector = (root/name).read_text(encoding='utf-8').split('export function bindVideoWorkflowSelector', 1)[1]
         if re.search(r'steps\.disabled\s*=', selector):
             raise ValueError(f'累计功能回退：视频步数须由统一运行时控制 / {name}')
+    for name in ('desktop-workbench/src/workflow-picker.js', 'web/workflow-picker.js', 'web/studio/workflow-picker.js'):
+        text = (root/name).read_text(encoding='utf-8')
+        if any(token in text for token in ('workflow-picker-tooltip', 'showTip(', 'trigger.title=')):
+            raise ValueError(f'累计功能回退：工作流介绍须通过问号查看 / {name}')
     return result
 
 

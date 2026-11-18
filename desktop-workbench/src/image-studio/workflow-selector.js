@@ -1,7 +1,7 @@
 import {attachWorkflowPicker} from '../workflow-picker.js';
 // 工作流是唯一可见选择；旧模型字段仅保留为任务协议和历史回填状态。
 const MODELS = [
-  {model:'qwen-image-2.1',family:'Qwen2.1',name:'QWEN 2.1',steps:20},
+  {model:'qwen-image-2.1',family:'Qwen2.1',name:'Qwen 2.1 图片生成',steps:20},
   {model:'minimax-image',family:'MiniMaxImage',name:'原生生图与编辑（MiniMax）',steps:6},
   {model:'krea2',family:'Krea2',name:'基础文生图（Krea2）',steps:8},
   {model:'zimage',family:'ZImage',name:'基础文生图（Z图像）',steps:20},

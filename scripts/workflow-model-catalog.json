@@ -3581,7 +3581,7 @@
   "presets": [
     {
       "id": "qwen-default",
-      "name": "Qwen2.1 · 默认图片",
+      "name": "Qwen 2.1 图片生成",
       "type": "图片",
       "family": "Qwen2.1",
       "description": "工作台现有文生图与图片编辑。",

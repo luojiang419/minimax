@@ -681,7 +681,7 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
                     return JSONResponse(await asyncio.to_thread(runtime.rpc, 'POST', '/api/cluster/internal/view', {'path': path, 'query': dict(request.query_params)}))
                 return JSONResponse(await asyncio.to_thread(build_view, runtime, path, dict(request.query_params)))
             if method == 'DELETE' and path.startswith('/api/works/'):
-                identifier = unquote(path[len('/api/works/'):])
+                identifier = path[len('/api/works/'):]
                 item = await asyncio.to_thread(runtime.get_record, identifier)
                 if item:
                     if not runtime.coordinator:
@@ -710,7 +710,7 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
     @app.post('/api/cluster/internal/worker-delete/{identifier}')
     def worker_delete(request: Request, identifier: str):
         runtime.guard(request)
-        return {'deleted': jobs.delete_work(identifier)}
+        return {'deleted': delete_worker_work(jobs, identifier)}
 
     app.router.add_event_handler('startup', runtime.start)
     app.router.add_event_handler('shutdown', runtime.stop)
@@ -728,6 +728,17 @@ class ClusterCors:
             allow_methods=['GET', 'HEAD', 'OPTIONS'], allow_headers=['Range'],
             expose_headers=['Content-Length', 'Content-Range', 'Accept-Ranges', 'Content-Disposition'])
         await middleware(scope, receive, send)
+
+
+def delete_worker_work(jobs, identifier):
+    try:
+        return jobs.delete_work(identifier)
+    except PermissionError as exc:
+        raise HTTPException(409, '节点作品被占用或无删除权限，关闭播放器后可重试') from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, '节点暂时无法完成作品删除，请检查节点输出目录和作品库') from exc
 
 
 def delete_cluster_work(runtime, identifier):
@@ -749,14 +760,14 @@ def delete_cluster_work(runtime, identifier):
                 db.execute('DELETE FROM cluster_peer_jobs WHERE id=?', (identifier,))
                 db.execute('DELETE FROM cluster_catalog WHERE id=?', (identifier,))
             return result
-        if runtime.jobs.delete_work(identifier):
+        if delete_worker_work(runtime.jobs, identifier):
             return {'deleted': True}
         raise HTTPException(404, '集群作品不存在')
     if json.loads(row['record'])['status'] != 'done':
         raise HTTPException(409, '生成完成后才能删除作品')
     node = row['node']
     if node == runtime.node_id:
-        runtime.jobs.delete_work(identifier)
+        delete_worker_work(runtime.jobs, identifier)
     else:
         runtime._request(node, 'POST', '/api/cluster/internal/worker-delete/' + quote(identifier, safe=''))
     runtime.store.delete(identifier)

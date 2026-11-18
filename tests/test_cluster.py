@@ -345,14 +345,28 @@ def test_no_gpu_startup_policy(tmp_path):
 
 
 def test_cluster_cors_allows_source_download_from_other_workbench(tmp_path):
+    from app.server import DesktopCors
+
     (tmp_path / 'config').mkdir()
     (tmp_path / 'config/cluster.json').write_text(json.dumps(config('B')), encoding='utf-8')
     app = FastAPI()
     install_cluster(app, FakeJobs(), root=tmp_path, archive=None, prepare=None)
+    origin = 'http://tauri.localhost'
+    app.add_middleware(DesktopCors, allow_origins=[origin], allow_methods=['GET', 'POST', 'DELETE'], allow_headers=['*'])
     @app.get('/outputs/source.mp4')
     def source():
         return {'fixture': True}
     with TestClient(app) as client:
+        preflight = client.options('/api/works/example', headers={
+            'Origin': origin, 'Access-Control-Request-Method': 'DELETE',
+        })
+        assert preflight.status_code == 200
+        assert preflight.headers['access-control-allow-origin'] == origin
+        assert 'DELETE' in preflight.headers['access-control-allow-methods']
+        rejected = client.options('/api/works/example', headers={
+            'Origin': 'https://a.example', 'Access-Control-Request-Method': 'DELETE',
+        })
+        assert rejected.status_code == 400
         response = client.get('/outputs/source.mp4', headers={'Origin': 'https://a.example'})
         assert response.headers['access-control-allow-origin'] == 'https://a.example'
         assert 'Content-Range' in response.headers['access-control-expose-headers']

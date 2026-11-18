@@ -506,8 +506,8 @@ class JobManager:
         return page
 
     @staticmethod
-    def _output_is_available(output: str) -> bool:
-        normalized = unquote(str(output)).strip().replace("\\", "/")
+    def _output_is_available(output: str | None) -> bool:
+        normalized = unquote(output or "").strip().replace("\\", "/")
         prefix = "/outputs/"
         if not normalized.startswith(prefix):
             return False
@@ -523,18 +523,17 @@ class JobManager:
         return path.is_file()
 
     def delete_work(self, work_id: str) -> bool:
-        saved = self._store.get(work_id)
         fallback = None
-        if saved and saved.get("status") == "done" and (saved.get("output") or "").startswith("/outputs/"):
-            filename = unquote(saved["output"][len("/outputs/"):])
-            path = (WEB_OUTPUT_DIR / filename).resolve()
-            if path.parent == WEB_OUTPUT_DIR.resolve() and path.is_file():
-                fallback = {"id": work_id, "filename": filename}
-        elif work_id.startswith("file:"):
-            filename = work_id[len("file:"):]
-            path = (WEB_OUTPUT_DIR / filename).resolve()
-            if path.parent == WEB_OUTPUT_DIR.resolve() and path.is_file() and path.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}:
-                fallback = {"id": work_id, "filename": filename}
+        filename = work_id[len("file:"):] if work_id.startswith("file:") else ""
+        if not filename:
+            saved = self._store.get(work_id)
+            if saved and saved.get("status") == "done" and (saved.get("output") or "").startswith("/outputs/"):
+                filename = saved["output"][len("/outputs/"):]
+                # 兼容旧记录中的 URL 编码以及直接保存的文件名。
+                if Path(filename).name != filename or not (WEB_OUTPUT_DIR / filename).is_file():
+                    filename = unquote(filename)
+        if filename and Path(filename).name == filename and (WEB_OUTPUT_DIR / filename).is_file():
+            fallback = {"id": work_id, "filename": filename}
         return self._library.delete(work_id, fallback=fallback)
 
     def _migrate_legacy_history(self) -> int:

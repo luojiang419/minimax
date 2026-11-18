@@ -2,9 +2,11 @@
 import copy
 import threading
 import time
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.image_studio import ImageJobCanceled, ImageRequest, ImageStudio
@@ -168,6 +170,25 @@ def test_delete_partial_image_cannot_return_in_worker_snapshot(studio):
     studio.save('jobs', stale)
     assert studio.get('jobs', job['id'])['images'] == []
     assert not (studio.directory / f'{item["id"]}.png').exists()
+
+
+def test_image_deletion_rolls_back_when_file_is_occupied(studio, monkeypatch):
+    image = {'id': 'a' * 32, 'job_id': 'job'}
+    studio.save('images', image)
+    studio.save('jobs', {'id': 'job', 'status': 'done', 'images': [image]})
+    path = studio.directory / f'{image["id"]}.png'
+    path.write_bytes(png())
+    with monkeypatch.context() as mocked:
+        mocked.setattr(Path, 'unlink', Mock(side_effect=PermissionError('fixture file is busy')))
+        with pytest.raises(HTTPException) as error:
+            studio.delete_image(image['id'])
+    assert error.value.status_code == 409
+    assert path.is_file()
+    assert studio.get('images', image['id']) == image
+    assert studio.get('jobs', 'job')['images'] == [image]
+    studio.delete_image(image['id'])
+    assert studio.get('jobs', 'job')['images'] == []
+    assert not path.exists()
 
 
 def test_cancel_after_first_output_keeps_it_and_stops_rest_of_batch(studio):

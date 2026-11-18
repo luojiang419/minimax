@@ -1616,7 +1616,7 @@ async function loadTasks() {
     if (ownerId) {
       const serverJobs = await platformApi.request('/jobs').catch(() => []);
       for (const job of (platformApi.userId()===ownerId ? serverJobs : [])) {
-        if (savedCloudTasks(true).some(row => row.id === job.id)) continue;
+        if (allCloudTasks().some(row => row.id === job.id)) continue;
         saveCloudTask(normalizeCloudTask({task:{...job,content:{url:job.result_url||''}}},
           {id:job.id,cloud:true,provider:'platform',ownerId}));
       }
@@ -1628,13 +1628,19 @@ async function loadTasks() {
     await Promise.all(remoteActive.map(async row => {
       try {
         const result = await queryCloud(row);
+        // 删除期间发出的状态请求可能晚于删除返回。
+        if (!savedCloudTasks(true).some(current => current.id === row.id)) return;
         const next = normalizeCloudTask(result, row);
         scheduleCloudSave(next);
         saveCloudTask(next);renderCachedTasks();
         if (cloudTaskVisible(next) && next.cloneRequest?.upscale && next.status === 'done' && next.output && !upscaleRecord(next.id)) {
           queueMicrotask(() => upscaleWork(next).catch(notifyError));
         }
-      } catch (error) { saveCloudTask({...row,message:cloudErrorText(error),query_error_raw:String(error)}); }
+      } catch (error) {
+        if (savedCloudTasks(true).some(current => current.id === row.id)) {
+          saveCloudTask({...row,message:cloudErrorText(error),query_error_raw:String(error)});
+        }
+      }
     }));
     sendCloneState();
     let localItems = null;
@@ -1645,6 +1651,7 @@ async function loadTasks() {
         const activeSignature = JSON.stringify(activeItems.map(job => [job.id,job.status]));
         if (activeSignature !== runtime.activeSignature || Date.now() - runtime.tasksLoadedAt > 30000) {
           const history = await api("/api/job-history?limit=100&order=desc");
+          if (historyGeneration !== taskHistoryGeneration) return;
           runtime.taskItems = history.items || [];
           runtime.tasksLoadedAt = Date.now();
           runtime.activeSignature = activeSignature;
@@ -2358,28 +2365,19 @@ function positionTaskMenu(trigger) {
 }
 
 async function deleteTaskVideo(job) {
-  if (!job?.output || job.output_available === false) return;
-  if(job.remoteNode){if(!window.confirm('删除这条任务已保存到本机的作品？节点原文件将保留。'))return;await deleteLibraryWork(job);runtime.taskSignature='';renderCachedTasks();return;}
-  if (job.cloud) {
-    if (!window.confirm('删除这条云端任务的本地原片、超分视频和作品记录？')) return;
-    if (job.filename) await invoke('delete_unified_work', {filename:job.filename});
-    const variant = upscaleRecord(job.id);
-    if (variant?.name) await invoke('delete_unified_work', {filename:variant.name});
-    removeUpscaleRecord(job.id);
-    removeCloudTask(job.id);
-    runtime.taskSignature = '';
+  if (!job?.output || job.output_available === false || job.archivedDeleted) return;
+  const message = job.remoteNode
+    ? '删除这条任务保存在本机的作品？'
+    : job.cloud && !window.MinimaxCloudPortal
+      ? '删除这条云端任务的本地原片、超分视频和作品记录？'
+      : '确定删除这个视频吗？视频将从作品库移除。';
+  if (!window.confirm(message)) return;
+  try {
+    await deleteLibraryWork(job, {includeUpscale:true});
     await loadTasks();
-    return;
+  } catch (error) {
+    showWorkDeleteError(error, true);
   }
-  if (!window.confirm("确定删除这个视频吗？视频文件和对应作品记录都会被移除。")) return;
-  await api(`/api/works/${encodeURIComponent(job.id)}`, { method: "DELETE" });
-  if (runtime.previewJobId === job.id) {
-    setPreview("Minimax H3 导演工作台", "开始创造你的想法");
-    qs(".preview").classList.add("is-welcome");
-  }
-  runtime.tasksLoadedAt = 0;
-  runtime.taskSignature = "";
-  await loadTasks();
 }
 
 function openTaskMenu(job, trigger) {
@@ -2394,7 +2392,7 @@ function openTaskMenu(job, trigger) {
     { label: "重新编辑", run: () => editWork(job) },
     { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
     { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(job) },
-    { label: "删除视频", disabled: !outputAvailable, danger: true, run: () => deleteTaskVideo(job) },
+    { label: "删除视频", disabled: !outputAvailable || job.archivedDeleted, danger: true, run: () => deleteTaskVideo(job) },
   ];
   if (active) {
     actions.push({
@@ -2481,11 +2479,8 @@ function bindWorkViewer() {
   qs('[data-inspector-action="delete"]').addEventListener("click", async () => {
     const work = runtime.selectedWork;
     if (!work || !window.confirm("确定删除这个作品吗？")) return;
-    if (work.isUpscaleVariant) { await invoke('delete_unified_work', {filename:work.filename}); removeUpscaleRecord(work.sourceId); }
-    else if (work.cloud) { await invoke('delete_unified_work', {filename:work.filename}); removeCloudTask(work.id); }
-    else await deleteLibraryWork(work);
-    clearSelectedWork();
-    await loadWorks({ force: true });
+    try { await deleteWorkFromGallery(work); }
+    catch (error) { showWorkDeleteError(error, true); }
   });
 
   document.addEventListener("keydown", (event) => {
@@ -2842,18 +2837,11 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
             if (action === "edit") { selectWork(work, card); await editSelectedWork(); }
             if (action === "delete" && window.confirm("确定删除这个作品吗？")) {
               button.disabled = true;
-              if (work.isUpscaleVariant) {
-                if ((isNode() || globalThis.MinimaxBrowser) && !work.cloud) await api(`/api/works/${encodeURIComponent(`file:${work.filename}`)}`, {method:'DELETE'});
-                else await invoke('delete_unified_work', {filename:work.filename});
-                removeUpscaleRecord(work.sourceId);
-              }
-              else if (work.cloud) { await invoke('delete_unified_work', {filename:work.filename}); removeCloudTask(work.id); }
-              else await deleteLibraryWork(work);
-              if (runtime.selectedWork?.id === work.id) clearSelectedWork();
-              await loadWorks({ force: true });
+              await deleteWorkFromGallery(work);
             }
           } catch (error) {
-            status.textContent = `操作失败：${error.message || error}`;
+            if (action === 'delete') showWorkDeleteError(error);
+            else status.textContent = `操作失败：${error.message || error}`;
             if (action === "open-path") notifyError(error);
           }
           finally { button.disabled = false; }
@@ -4111,13 +4099,89 @@ setInterval(() => {
   }
 }, 1000);
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notifyError(event.reason); });
-async function deleteLibraryWork(work) {
-  if(work.remoteNode){await invoke('remote_archive_delete',{archiveKey:work.archiveKey});remoteArchive.removeLocal(work.archiveKey);return;}
-  if (isImageWork(work)) {
-    const service = await invoke('service_status');
-    if (!isNode() && service?.running === false) await invoke('delete_local_image_work', {imageId:work.id});
-    else await api(`/api/image-studio/images/${encodeURIComponent(work.id)}`, {method:'DELETE'});
-  } else await api(`/api/works/${encodeURIComponent(work.id)}`, {method:'DELETE'});
+const pendingWorkDeletes = new Map();
+
+function showWorkDeleteError(error, dialog = false) {
+  const message = `删除作品失败：${error.message || error}`;
+  qs('.works-status').textContent = message;
+  if (dialog) window.alert(message);
+}
+
+async function deleteWorkFromGallery(work) {
+  await deleteLibraryWork(work);
+  if (runtime.selectedWork?.id === work.id) clearSelectedWork();
+  if (runtime.page === 'works') await loadWorks({force:true});
+}
+
+async function requestWorkDelete(base, path) {
+  let response;
+  try {
+    response = await fetch(base + path, {method:'DELETE',signal:AbortSignal.timeout(30000)});
+  } catch (error) {
+    throw new Error('未收到删除结果，请先刷新作品列表确认状态。', {cause:error});
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !(data?.ok === true || data?.deleted === true)) {
+    throw new Error(typeof data?.detail === 'string' ? data.detail : `服务未确认作品已删除（HTTP ${response.status}）。`);
+  }
+}
+
+function deleteLibraryWork(work, {includeUpscale = false} = {}) {
+  const key = JSON.stringify([work.sourceBase || '', Boolean(work.cloud), work.remoteNode && !work.isUpscaleVariant ? work.archiveKey : work.filename || work.id]);
+  if (pendingWorkDeletes.has(key)) return pendingWorkDeletes.get(key);
+  const deletion = (async () => {
+    if ((work.remoteNode && !work.isUpscaleVariant && resultSaves.keys.has(work.archiveKey))
+        || (work.cloud && !work.isUpscaleVariant && allCloudTasks().some(row => row.id === work.id && resultSaves.keys.has(`cloud:${row.provider}:${row.id}`)))) {
+      throw new Error('作品正在保存，请等保存完成后再删除。');
+    }
+    if (runtime.playerWork?.id === work.id) closePlayer();
+    if (runtime.previewJobId === work.id && (!runtime.previewTaskKey || runtime.previewTaskKey === work.archiveKey)) {
+      setPreview('Minimax H3 导演工作台', '开始创造你的想法');
+      qs('.preview').classList.add('is-welcome');
+    }
+    if (window.MinimaxCloudPortal && work.cloud) {
+      await invoke('hide_cloud_work', {id:work.id});
+    } else if (work.remoteNode && !work.isUpscaleVariant) {
+      await invoke('remote_archive_delete', {archiveKey:work.archiveKey});
+      remoteArchive.removeLocal(work.archiveKey);
+    } else if (work.cloud) {
+      if (work.filename) await invoke('delete_unified_work', {filename:work.filename});
+      const variant = includeUpscale ? upscaleRecord(work.id) : null;
+      if (variant?.name) await invoke('delete_unified_work', {filename:variant.name});
+      if (variant) removeUpscaleRecord(work.id);
+    } else {
+      const image = isImageWork(work);
+      const filename = work.filename || taskVideoName(work);
+      const browser = Boolean(window.MinimaxBrowser);
+      const source = work.offline ? '' : work.sourceBase;
+      if (source && !normalizeApiBase(source)) throw new Error('作品所属节点地址无效。');
+      const service = !browser && !source ? await invoke('service_status') : null;
+      if (service?.running === false) {
+        if (work.cluster) throw new Error('请启动本地服务后再删除集群作品。');
+        if (image) await invoke('delete_local_image_work', {imageId:work.id});
+        else await invoke('delete_local_video_work', {filename});
+      } else {
+        const base = browser ? API : normalizeApiBase(source) || normalizeApiBase(service?.web_url) || LOCAL_API;
+        const id = !image && !work.cluster && filename ? `file:${filename}` : work.id;
+        await requestWorkDelete(base, `${image ? '/api/image-studio/images/' : '/api/works/'}${encodeURIComponent(id)}`);
+      }
+    }
+    if (work.isUpscaleVariant) removeUpscaleRecord(work.sourceId);
+    else if (work.cloud) {
+      const row = allCloudTasks().find(item => item.id === work.id);
+      if (row?.provider === 'platform') saveCloudTask({...row,historyHidden:true,filename:'',localPath:''});
+      else removeCloudTask(work.id);
+      await flushCloudTasks();
+    }
+    taskHistoryGeneration++;
+    runtime.tasksLoadedAt = 0;
+    runtime.taskSignature = '';
+    runtime.visibleLocalTasks = (runtime.visibleLocalTasks || [])
+      .map(row => taskKey(row) === taskKey(work) ? {...row,output_available:false} : row);
+    renderCachedTasks();
+  })().finally(() => pendingWorkDeletes.delete(key));
+  pendingWorkDeletes.set(key,deletion);
+  return deletion;
 }
 
 async function downloadWork(work) {

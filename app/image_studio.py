@@ -323,14 +323,20 @@ class ImageStudio:
         # 同样允许清理文件已丢失的历史记录。
         if len(image_id) != 32 or any(char not in "0123456789abcdef" for char in image_id):
             raise HTTPException(404, "图片不存在")
-        (self.directory / f"{image_id}.png").unlink(missing_ok=True)
         with closing(self.db()) as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM images WHERE id=?", (image_id,))
             row = db.execute("SELECT data FROM jobs WHERE id=?", (image.get("job_id"),)).fetchone()
             if row:
                 job = json.loads(row[0])
                 job["images"] = [item for item in job.get("images", []) if item["id"] != image_id]
                 db.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(job, ensure_ascii=False), job["id"]))
+            try:
+                (self.directory / f"{image_id}.png").unlink(missing_ok=True)
+            except PermissionError as exc:
+                raise HTTPException(409, "图片被其他程序占用或无删除权限，关闭预览后可重试") from exc
+            except OSError as exc:
+                raise HTTPException(500, "无法删除图片文件，请检查输出目录后重试") from exc
             db.commit()
 
     def reference_path(self, job_id, index):

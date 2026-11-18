@@ -53,6 +53,46 @@ class WorkbenchPaginationTests(unittest.TestCase):
             item.stop()
         self.temp.cleanup()
 
+    def test_delete_by_exact_filename_preserves_record_on_disk_error(self):
+        import asyncio
+        import json
+        from urllib.parse import quote
+
+        from httpx import ASGITransport, AsyncClient
+
+        name = "作品%20片段.MOV"
+        target = self.output / name
+        neighbor = self.output / "作品 片段.MOV"
+        target.touch()
+        neighbor.touch()
+        catalog = self.root / "works.json"
+        records = [{"filename": name, "id": "target"}, {"filename": neighbor.name, "id": "neighbor"}]
+        catalog.write_text(json.dumps(records), encoding="utf-8")
+        endpoint = "/api/works/" + quote(f"file:{name}", safe="")
+        headers = {"Origin": "http://tauri.localhost"}
+        original_unlink = Path.unlink
+
+        async def delete():
+            # TestClient 会对已经解码的路径再解码一次，与实际 ASGI 服务器不同。
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+                return await client.delete(endpoint, headers=headers)
+
+        def occupied(path, *args, **kwargs):
+            if path == target:
+                raise PermissionError("fixture file is busy")
+            return original_unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", occupied):
+            response = asyncio.run(delete())
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.headers["access-control-allow-origin"], headers["Origin"])
+        self.assertEqual(json.loads(catalog.read_text(encoding="utf-8")), records)
+        self.assertTrue(target.exists())
+        self.assertEqual(asyncio.run(delete()).status_code, 200)
+        self.assertFalse(target.exists())
+        self.assertTrue(neighbor.exists())
+        self.assertEqual(json.loads(catalog.read_text(encoding="utf-8")), records[1:])
+
     def test_all_251_works_accessible_without_recent_json(self):
         for size in (12, 24, 48, 100, 200):
             ids = []

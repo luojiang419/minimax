@@ -12,6 +12,7 @@ from urllib.parse import quote
 from .config import WEB_OUTPUT_DIR, WORK_LIBRARY_FILE
 from .directory_watch import DirectoryWatch
 from .media_access import media_source_lock
+from .process_lock import InterProcessLock
 
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
 
@@ -97,8 +98,8 @@ class WorkLibrary:
         WORK_LIBRARY_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     def add(self, item: WorkItem) -> None:
-        with self._lock:
-            items = self._read()
+        with self._lock, self._write_lock():
+            items = self._read(recover=True)
             items.insert(0, asdict(item))
             self._write(items[:200])
         invalidate_video_index(WEB_OUTPUT_DIR)
@@ -116,38 +117,59 @@ class WorkLibrary:
         return count_video_files(WEB_OUTPUT_DIR)
 
     def delete(self, work_id: str, fallback: dict | None = None) -> bool:
+        filename = work_id.removeprefix("file:") if work_id.startswith("file:") else None
         with self._lock:
             items = self._read()
-            removed = next((item for item in items if item.get("id") == work_id), None) or fallback
+            field, identity = ("filename", filename) if filename is not None else ("id", work_id)
+            removed = next((item for item in items if item.get(field) == identity), None) or fallback
         if not removed:
             return False
-        output_name = Path(str(removed.get("filename", ""))).name
-        if output_name:
-            output_file = (WEB_OUTPUT_DIR / output_name).resolve()
-            # 等待本文件转码时不持有作品库锁，其他列表和写入仍可继续。
-            with media_source_lock(output_file):
-                if _is_inside(output_file, WEB_OUTPUT_DIR.resolve()) and output_file.exists():
-                    output_file.unlink()
-        with self._lock:
-            self._write([item for item in self._read() if item.get("id") != work_id])
+        output_name = str(removed.get("filename", ""))
+        if not output_name or Path(output_name).name != output_name or Path(output_name).suffix.lower() not in VIDEO_SUFFIXES:
+            raise ValueError("作品文件名无效")
+        output_file = WEB_OUTPUT_DIR / output_name
+        if output_file.is_symlink():
+            raise ValueError("作品文件路径无效")
+        # 等待转码时不持有作品库锁。取得文件锁后重新读取，保留并发新增的记录。
+        with media_source_lock(output_file), self._lock, self._write_lock():
+            remaining = self._read(recover=True)
+            if output_file.is_symlink() or not _is_inside(output_file.resolve(), WEB_OUTPUT_DIR.resolve()):
+                raise ValueError("作品文件路径无效")
+            updated = [item for item in remaining if item.get("filename") != output_name]
+            if updated != remaining:
+                temporary = self._prepare_write(updated)
+                try:
+                    output_file.unlink(missing_ok=True)
+                    temporary.replace(WORK_LIBRARY_FILE)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            else:
+                output_file.unlink(missing_ok=True)
         invalidate_video_index(WEB_OUTPUT_DIR)
         return True
 
-    def _read(self) -> list[dict]:
+    def _write_lock(self) -> InterProcessLock:
+        return InterProcessLock(WORK_LIBRARY_FILE.with_suffix(".lock"), timeout_seconds=5)
+
+    def _read(self, *, recover: bool = False) -> list[dict]:
         if not WORK_LIBRARY_FILE.exists():
             return []
         try:
             data = json.loads(WORK_LIBRARY_FILE.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
-            backup = WORK_LIBRARY_FILE.with_name(f"works-corrupt-{int(time.time())}.json")
-            WORK_LIBRARY_FILE.replace(backup)
+            if recover:
+                backup = WORK_LIBRARY_FILE.with_name(f"works-corrupt-{int(time.time())}.json")
+                WORK_LIBRARY_FILE.replace(backup)
             return []
         return data if isinstance(data, list) else []
 
     def _write(self, items: list[dict]) -> None:
+        self._prepare_write(items).replace(WORK_LIBRARY_FILE)
+
+    def _prepare_write(self, items: list[dict]) -> Path:
         tmp = WORK_LIBRARY_FILE.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(WORK_LIBRARY_FILE)
+        return tmp
 
 
 def _is_inside(path: Path, root: Path) -> bool:

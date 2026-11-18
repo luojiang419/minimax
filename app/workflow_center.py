@@ -133,7 +133,9 @@ class Center:
                         merged[name] = {**saved, 'urls': list(dict.fromkeys([*spec.get('urls', []), *saved.get('urls', [])]))}
                 items[id]['files'] = merged
         if only is not None:
-            items = {id: items[id] for id in only if id in items}
+            ids = set(only)
+            dependencies = {items[id].get('recovery_id') for id in ids if id in items}
+            items = {id: item for id, item in items.items() if id in ids or id in dependencies}
         for item in items.values():
             item.pop('availability_error', None)
             try:
@@ -201,7 +203,28 @@ class Center:
                     item['download_reason'] = item.get('note') or '下载地址或校验信息待核实，请导入已取得的文件。'
             if item.get('availability_error'):
                 item['state'] = '读取失败'
-        return items
+        self.apply_recovery_sources(items)
+        return items if only is None else {id: items[id] for id in only if id in items}
+
+    @staticmethod
+    def apply_recovery_sources(items):
+        for item in items.values():
+            source_id = item.get('recovery_id')
+            source = items.get(source_id)
+            if (not item.get('external') or item.get('detached') or item['ready'] or item['downloadable']
+                    or not source or source.get('external') or source_id.startswith('local-')
+                    or source.get('blocked') or source.get('detached') or source.get('kind')
+                    or not (source['ready'] or source['downloadable'])
+                    or not re.fullmatch('[0-9a-f]{64}', str(item.get('sha256', '')))
+                    or any(item.get(key) != source.get(key) for key in ('filename', 'bytes', 'sha256'))):
+                continue
+            # 保留旧资源 ID 和原始路径。下载、分片、位置和状态沿用同一目录资源。
+            item['original_path'] = item['path']
+            for key in ('path', 'category_dir', 'directory', 'task', 'state', 'ready', 'download_id', 'downloadable', 'source'):
+                item[key] = source.get(key)
+            item['recovered_from'] = source_id
+            item['note'] = '使用已核实的同一文件，下载与公开资源共用进度。'
+            item.pop('download_reason', None)
 
     def workflows(self, data=None, resources=None, *, catalog=None):
         data = self.load() if data is None else data
@@ -338,6 +361,32 @@ class Center:
         self.change(save)
         return {'ids': [r['id'] for r in imported], 'warnings': warnings}
 
+    def relink(self, id, value):
+        previous = self.load()['resources'].get(id)
+        if not previous or not previous.get('external') or not id.startswith('local-'):
+            raise ValueError('这条记录不是可重定位的自定义模型引用')
+        path = Path(value).expanduser().resolve()
+        if path.name.casefold() != previous.get('filename', '').casefold() or not path.is_file():
+            raise ValueError('请选择与原记录同名的模型文件')
+        stat = path.stat()
+        if previous.get('bytes') != stat.st_size:
+            raise ValueError('文件大小与原记录不一致，请核对模型版本')
+        from .external_models import _header
+        _header(str(path), stat.st_size, stat.st_mtime_ns)
+        if previous.get('sha256'):
+            from .clone_depth_runtime import matches
+            if not matches(path, {'size': stat.st_size, 'sha256': previous['sha256']}, verify_hash=True):
+                raise ValueError('SHA-256 与原记录不符，请选择同版本文件')
+        family = FAMILIES.get(previous.get('family'))
+        if family and not identify(path, family):
+            raise ValueError('模型文件与原记录的架构不符')
+
+        def save(data):
+            if data['resources'].get(id) != previous:
+                raise ValueError('模型引用已更新，请刷新后重试')
+            data['resources'][id].update(path=str(path), detached=False)
+        self.change(save)
+
     def save_workflow(self, value, *, update=False):
         if not isinstance(value, dict) or value.get('family') not in FAMILIES:
             raise ValueError('请选择支持的生成模型架构')
@@ -432,6 +481,12 @@ class Center:
         if family == 'H3' and route and item.get('route') and item['route'] != route:
             raise ValueError('H3 FL2VA / REF2VA 组件不能混用')
         if item.get('ready'):
+            if item.get('recovered_from'):
+                from .workflow_dependencies import _hash_file
+                path = Path(item['path'])
+                stat = path.stat()
+                if _hash_file(str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns) != item['sha256']:
+                    raise ValueError('恢复文件 SHA-256 与原记录不符：' + item['filename'])
             roles = identify(Path(item['path']), FAMILIES[family])
             if role == 'base_model':
                 role = 'model'
@@ -550,7 +605,7 @@ class Center:
         if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
             folder_name = 'moss-downloads' if item['kind'] == 'moss-runtime' else 'workflow-downloads'
             return (self.root / 'outputs/runtime' / folder_name / item['version'] / item['filename']).resolve()
-        old = read(self.task(item['id']), {})
+        old = read(self.task(item.get('recovered_from') or item['id']), {})
         if old.get('target'):
             saved = Path(old['target'])
             if Path(old['target'] + '.part').is_file() or item.get('kind') == 'directory' and saved.is_dir():
@@ -564,6 +619,8 @@ class Center:
             raise ValueError('资源不存在')
         if item['ready']:
             return
+        if item.get('recovered_from'):
+            return self.start(item['recovered_from'], directory, spawn=spawn)
         if not item['downloadable']:
             raise ValueError(item['download_reason'])
         path = self.task(id)
@@ -622,6 +679,8 @@ class Center:
         item = resources.get(id)
         if not item:
             raise ValueError('资源不存在')
+        if item.get('recovered_from'):
+            raise ValueError('该引用复用目录资源，请在对应的目录资源条目管理下载或文件')
         if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
             raise ValueError('共享扩展环境按版本管理，不通过模型移除操作删除')
         if item.get('bundled') or item.get('kind') == 'bundled-wildcards':
@@ -679,6 +738,9 @@ class Center:
             return {'tasks': self.download_status()}
         if action == 'queue_downloads':
             return self.queue_downloads(request.get('ids'))
+        if action == 'relink':
+            self.relink(request['id'], request['path'])
+            return self.state(overview=overview)
         if action == 'resource_content':
             from .workflow_prompt_resources import resource_content
             return resource_content(request['id'], self.root)

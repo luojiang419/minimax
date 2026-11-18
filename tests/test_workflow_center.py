@@ -181,6 +181,63 @@ def test_queue_status_preserves_existing_bytes_and_reads_no_catalog(http_weight,
     assert instance.command({'action': 'download_status'})['tasks']['main']['state'] == 'completed'
 
 
+def test_missing_verified_reference_shares_the_catalog_download_and_resume(http_weight, monkeypatch):
+    instance, payload, ranges = http_weight
+    source = instance.resources()['main']
+    id = 'local-verified'
+    old_path = instance.root/'offline-drive'/source['filename']
+    legacy = {key: source[key] for key in ('filename', 'bytes', 'sha256', 'name', 'family', 'category')}
+    legacy.update(id=id, path=str(old_path), external=True, category_dir='diffusion_models', recovery_id='main')
+    instance.change(lambda data: data['resources'].update({id:legacy, 'local-other':{
+        **legacy, 'id':'local-other', 'sha256':'0'*64}}))
+    resources = instance.resources(only=[id,'local-other'])
+    assert set(resources) == {id,'local-other'}
+    alias = resources[id]
+    assert alias['downloadable'] and alias['download_id'] == 'main'
+    assert not resources['local-other']['downloadable']
+    assert instance.download_target(alias) == instance.download_target(source)
+
+    target = instance.download_target(source)
+    target.parent.mkdir(parents=True)
+    Path(str(target)+'.part').write_bytes(payload[:1048576])
+    spawn = Mock()
+    monkeypatch.setattr('app.workflow_center.subprocess.Popen', spawn)
+    response = instance.queue_downloads([id,'main'])
+    assert not response['errors'] and set(response['tasks']) == {'main'}
+    assert response['tasks']['main']['downloaded'] == 1048576
+    assert spawn.call_count == 1
+    download_worker(instance,'main')
+    assert ranges == [1048576] and target.read_bytes() == payload
+    restored = instance.resources(only=[id])[id]
+    assert restored['ready'] and restored['path'] == str(target)
+    assert instance.load()['resources'][id]['path'] == str(old_path)
+    assert not instance.task(id).exists()
+    with pytest.raises(ValueError, match='复用目录资源'):
+        instance.remove(id, confirmed=True, delete_file=True)
+    assert target.is_file()
+
+
+def test_relink_model_keeps_workflow_identity_and_rejects_different_content(center):
+    instance, files, preset = center
+    original = weight(instance.root/'old-drive','custom_model.safetensors','txtfusion.projector.weight')
+    registration = instance.register(original, 'Krea2', 'model')['ids'][0]
+    expected = hashlib.sha256(original.read_bytes()).hexdigest()
+    instance.change(lambda data: data['resources'][registration].update(sha256=expected))
+    workflow = instance.save_workflow({**preset, 'name':'本地组合', 'main':registration})
+    renamed_drive = instance.root/'new-drive'
+    renamed_drive.mkdir()
+    relocated = renamed_drive/original.name
+    original.rename(relocated)
+    invalid = weight(instance.root/'other', relocated.name, 'txtfusion.projector.weight', b'1'*4)
+    with pytest.raises(ValueError, match='SHA-256'):
+        instance.relink(registration, str(invalid))
+    assert instance.load()['resources'][registration]['path'] == str(original)
+    result = instance.command({'action':'relink', 'id':registration, 'path':str(relocated), 'overview':True})
+    resource = next(r for r in result['resources'] if r['id'] == registration)
+    assert resource['ready'] and resource['path'] == str(relocated)
+    assert next(w for w in result['workflows'] if w['id'] == workflow['id'])['main'] == registration
+
+
 @pytest.fixture
 def http_weight(center):
     instance, _, _ = center

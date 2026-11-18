@@ -169,20 +169,28 @@ export function bindWorkflowCenter(root,invoke){
         network==='auto'?'自动：魔塔直连 / 外部源用用户代理':network==='proxy'?'代理':'直连';
       origin.append(el('small',sourceHint));origin.title=(r.urls||[]).join('\n');
       const progress=el('td');progress.dataset.progress=r.id;updateProgress(progress,r);
-      const location=el('td',null,'wc-location');location.append(el('small',r.path||r.task?.target||r.directory||'跟随默认位置'),btn('选择位置',()=>run(async()=>{const path=await browse(r.directory||state.settings.directory||state.model_root);if(path)await mutate({action:'location',id:r.id,directory:path});})));location.title=r.path||r.task?.target||'';
-      const actions=el('td');if(r.can_relink)actions.append(btn('重新引用',()=>run(()=>mutate({action:'import',path:r.path}))));
+      const location=el('td',null,'wc-location');location.append(el('small',r.path||r.task?.target||r.directory||'跟随默认位置'),btn('选择位置',()=>run(async()=>{const path=await browse(r.directory||state.settings.directory||state.model_root);if(path)await mutate({action:'location',id:r.recovered_from||r.id,directory:path});})));location.title=r.path||r.task?.target||'';
+      const relink=r.external&&r.id.startsWith('local-');
+      const actions=el('td');if(r.can_relink)actions.append(btn('重新引用',()=>run(()=>mutate({action:relink?'relink':'import',id:r.id,path:r.path}))));
       if((!r.ready||r.task?.state==='completed')&&r.downloadable)actions.append(downloadButton(`resource:${r.id}`,'下载',()=>[r.id]));
       if(!r.ready&&!r.downloadable){
         actions.append(el('small',r.download_reason||r.note||'暂无已核实的下载来源','wc-download-reason'));
-        if(!r.bundled&&!r.can_relink)actions.append(btn('导入本地文件',()=>run(async()=>{
+      }
+      if(r.recovered_from)actions.append(el('small','复用已核实资源，与目录条目共享进度。','wc-download-reason'));
+      if(!r.ready&&!r.downloadable||relink&&(!r.ready||r.recovered_from)){
+        if(!r.bundled&&!r.can_relink)actions.append(btn(relink?'定位原文件':'导入本地文件',()=>run(async()=>{
           let path;
           try{path=await invoke('pick_external_model_path',{kind:'file'});}catch{path=await browse(r.directory||state.model_root,true);}
           if(!path)return;
+          if(relink){
+            await mutate({action:'relink',id:r.id,path});status.textContent='模型引用已恢复，原工作流可继续使用。';
+            return;
+          }
           const result=await mutate({action:'import',path});status.textContent=result.warnings?.join('；')||'已登记本地资源';
         })));
       }
       if(r.downloadable){const pause=btn('暂停',()=>pauseDownload(r));pause.dataset.pause=r.id;actions.append(pause);}
-      if((r.ready||r.task?.target)&&!r.bundled&&!['bundled-wildcards','moss-runtime','workflow-runtime'].includes(r.kind))actions.append(btn(r.ready?'删除模型':'移除',()=>run(()=>remove(r))));
+      if(!r.recovered_from&&(r.ready||r.task?.target)&&!r.bundled&&!['bundled-wildcards','moss-runtime','workflow-runtime'].includes(r.kind))actions.append(btn(r.ready?'删除模型':'移除',()=>run(()=>remove(r))));
       if(r.id==='skill-moss'&&r.ready)actions.append(btn('用 Moss 技巧编译需求',()=>{const {body,footer,d}=dialog('Moody MOSS · Caption / Layout');const brief=el('textarea');brief.setAttribute('aria-label','MOSS 图片需求');brief.placeholder='描述图片或精确排版需求，技巧会选择 Caption 或 Layout 并按原规范编译';brief.style.cssText='width:100%;min-height:120px';const result=el('textarea');result.readOnly=true;result.setAttribute('aria-label','MOSS 编译结果');result.style.cssText='width:100%;min-height:240px';const width=input('MOSS 画布宽度',1024,'number'),height=input('MOSS 画布高度',1024,'number');for(const n of [width,height]){n.min=256;n.max=4096;n.step=16;}const message=el('p');message.setAttribute('role','status');body.append(brief,label('画布宽度',width),label('画布高度',height),el('small','可独立编译提示词；在图片创作中选择 Moody MOSS 工作流，可直接按此技巧生成。'),result,message);const generate=btn('按原技巧编译',async()=>{generate.disabled=true;message.textContent='正在调用真实 AI 助手与 Moss 原始技巧…';try{const data=await command({action:'prepare_moss_prompt',prompt:brief.value,width:Number(width.value),height:Number(height.value)});result.value=data.prompt;message.textContent='已完成 · '+data.optimizer.workflow_prompt.name+' · '+data.optimizer.workflow_prompt.sha256;}catch(e){message.textContent=e.message||String(e);}finally{generate.disabled=false;}});footer.append(generate,btn('关闭',()=>d.close()));}));
       if(r.source_url)actions.append(btn('来源',()=>window.open(r.source_url,'_blank','noopener')));
       appendRow(body,row,cell,name,el('td',`${r.category} · ${r.family}`),origin,el('td',size(r.bytes)),progress,location,actions);

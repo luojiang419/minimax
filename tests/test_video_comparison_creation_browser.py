@@ -76,24 +76,44 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
         args['resultVideo']='https://example.com/video.mp4';assert api.post('/api/workbench/video/video-297/comparison',json=args).status_code==400
 
 
-def test_native_export_preserves_source_and_result_variants(tmp_path):
+def test_native_export_preserves_source_and_result_variants():
     fixture=ROOT/'tests/fixtures/mock-upstream-video.mp4'
+    media=fixture.read_bytes()
+    media_origins=[]
     class Handler(PreviewHandler):
         def do_GET(self):
             if self.path=='/native-test':
                 return self.send_data(b'<html><body><main id="minimax-plan"></main><script>window.__TAURI__={core:{}};</script></body></html>','text/html')
-            if self.path.startswith('/outputs/') or self.path.startswith('/api/reference-input/'):return self.file(fixture)
+            if self.path.startswith('/api/reference-input/'):
+                origin=self.headers.get('Origin')
+                media_origins.append(origin)
+                self.send_response(200)
+                self.send_header('Content-Type','video/mp4')
+                self.send_header('Content-Length',str(len(media)))
+                self.send_header('Cache-Control','max-age=600')
+                if origin:
+                    self.send_header('Access-Control-Allow-Origin',origin)
+                    self.send_header('Vary','Origin')
+                self.end_headers()
+                return self.wfile.write(media)
+            if self.path.startswith('/outputs/'):return self.file(fixture)
             return super().do_GET()
+
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='msedge',headless=True);page=browser.new_page();page.goto(f'http://127.0.0.1:{server.server_port}/native-test')
-            page.evaluate('''async()=>{
-              const {bindVideoComparison,saveComparisonSources}=await import('/video-comparison.js');window.calls=[];
-              window.player=bindVideoComparison({root:document.querySelector('main'),getApiBase:()=>location.origin,onError:message=>{throw new Error(message)},resultUrl:job=>location.origin+job.output,upscaleRecord:()=>({status:'done',output:'/outputs/upscaled.mp4'}),invoke:async(name,args)=>{window.calls.push({name,args});return {saved:true}}});
-              window.job={id:'native-297',status:'done',output:'/outputs/original.mp4',reference_videos:['h3_refs/one.mp4','h3_refs/two.mp4']};await window.player.open(window.job);
-            }''')
-            expect(page.locator('#videoCompareVariants')).to_be_visible();page.locator('#videoCompareSources').select_option('1');page.locator('#videoCompareOriginal').click();page.locator('#videoCompareSources').select_option('0');expect(page.locator('#videoCompareOriginal')).to_have_attribute('aria-pressed','true');page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length===1')
+            page.evaluate('''async sourceBase=>{
+              const {bindVideoComparison}=await import('/video-comparison.js');window.calls=[];window.errors=[];
+              window.player=bindVideoComparison({root:document.querySelector('main'),getApiBase:()=>location.origin,onError:message=>window.errors.push(message),resultUrl:job=>location.origin+job.output,upscaleRecord:()=>({status:'done',output:'/outputs/upscaled.mp4'}),invoke:async(name,args)=>{window.calls.push({name,args});return {saved:true}}});
+              window.job={id:'native-297',status:'done',output:'/outputs/original.mp4',sourceBase,reference_videos:['h3_refs/one.mp4','h3_refs/two.mp4']};await window.player.open(window.job);
+            }''',f'http://localhost:{server.server_port}')
+            expect(page.locator('#videoCompareVariants')).to_be_visible();page.locator('#videoCompareSources').select_option('1');page.locator('#videoCompareOriginal').click();page.locator('#videoCompareSources').select_option('0');expect(page.locator('#videoCompareOriginal')).to_have_attribute('aria-pressed','true')
+            page.wait_for_function('document.querySelector("#videoCompareSource").videoWidth > 0')
+            assert media_origins and all(origin is None for origin in media_origins)
+            page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length || window.errors.length')
+            assert page.evaluate('window.errors')==[]
+            assert f'http://127.0.0.1:{server.server_port}' in media_origins
             calls=page.evaluate('window.calls');assert calls[0]['name']=='export_clone_comparison';assert calls[0]['args']['resultVideo']=='/outputs/original.mp4';assert calls[0]['args']['sourceDataUrl'].startswith('data:video/mp4;base64,')
             page.locator('#videoCompareUpscaled').click();page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length===2');assert page.evaluate('window.calls[1].args.resultVideo')=='/outputs/upscaled.mp4'
             page.evaluate('''async()=>{window.player.close();const {saveComparisonSources}=await import('/video-comparison.js');const file=new File([await(await fetch('/outputs/original.mp4')).blob()],'云端原片.mp4',{type:'video/mp4'});await saveComparisonSources(location.origin,'cloud-297',[{video:true,file}]);await window.player.open({id:'cloud-297',cloud:true,status:'done',output:'/outputs/original.mp4'});}''')

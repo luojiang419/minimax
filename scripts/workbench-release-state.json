@@ -1,18 +1,22 @@
 {
   "schema": 1,
-  "version": "0.4.181",
-  "release_branch": "release/workbench-0.4.181-video-comparison",
-  "source_commit": "78c68fcfe9e463cf2f86cb18f70ad4420e296c11",
-  "verified_at": "2026-11-18T15:31:45.459714+08:00",
+  "version": "0.4.182",
+  "release_branch": "release/workbench-0.4.182-resource-recovery",
+  "source_commit": "823c94434176acbe88dd4967e19b1be239d74d8f",
+  "verified_at": "2026-11-18T22:09:37.818517+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.181.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.181/MiniMax-H3-Workbench-Setup-0.4.181.exe",
-    "size": 34369427,
-    "sha256": "4dea4802f17af5930ff91fcdda15c2c80432b99d7192cb904b5f95de245c19bc"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.182.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.182/MiniMax-H3-Workbench-Setup-0.4.182.exe",
+    "size": 34385170,
+    "sha256": "a01dcba81e549a94d99035d71ab94d440e46564fbac2ee7d80f4b4d72a6092be"
   },
   "feature_groups": [
+    "offline-work-deletion",
+    "responsive-model-download-progress",
+    "verified-model-reference-recovery",
+    "clear-qwen-image-workflow-label",
     "video-comparison-export-after-preview",
     "selected-image-workflow-auto-preparation",
     "complete-workflow-resource-downloads",
@@ -49,127 +53,32 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_contract_cases_verified": 81,
-    "source_cases_skipped": 0,
-    "packaged_backend_cases_verified": 310,
-    "packaged_upscale_cases_verified": 18,
+    "source_contract_cases_verified": 80,
+    "packaged_backend_cases_verified": 393,
     "packaged_api_browser_verified": true,
+    "packaged_comparison_export_verified": true,
     "payload_sources_verified": 567,
     "web_manifest_hashes_verified": 224,
-    "public_download_sha256_verified": true,
-    "latest_verified": true,
-    "range_verified": true,
-    "feature_groups_verified": 28,
-    "inference_dependency_snapshot_changed": false,
-    "live_gpu_generation_in_this_publication": false,
-    "browser_errors": 0,
-    "model_resource_entries": 87,
-    "supported_workflows": 18,
+    "feature_groups_verified": 32,
     "public_download_entries_verified": 416,
-    "unique_public_download_urls": 386,
-    "model_parts_verified": 266,
-    "workflow_mirror_parts_verified": 255,
-    "v9_int8_parts_verified": 52,
-    "unavailable_optional_resources": [
-      "krea9-bf16",
-      "krea9-fp8",
-      "krea9-int4",
-      "krea9-nvfp4",
-      "pro-bf16",
-      "pro-fp8",
-      "gufeng",
-      "redcraft"
-    ],
-    "previous_full_model_download_evidence": "outputs/release307/packaged-resource-downloads.json",
-    "previous_directory_download_evidence": "outputs/release307/packaged-directory-download.json",
-    "packaged_comparison_export_verified": true,
-    "previous_public_release_evidence": "outputs/release308"
+    "previous_public_release_evidence": "outputs/release309"
   },
-  "task_document": "开发任务/309-对比视频导出修复累计发布.md",
-  "receipt": "release/workbench-upgrade-0.4.181/h3-build-receipt.json",
-  "evidence_directory": "outputs/release309",
+  "task_document": "开发任务/313-工作流补齐与作品删除累计发布.md",
+  "receipt": "release/workbench-upgrade-0.4.182/h3-build-receipt.json",
+  "evidence_directory": "outputs/release313",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
     "archive_size": 138330
   },
   "verification": {
-    "installer_extracted": true,
-    "application_payload_files": 567,
-    "web_manifest_files": 224,
-    "public_download_sha256_verified": true,
-    "normal_and_cache_busting_latest_match": true,
-    "range_status": 206,
-    "packaged_native_file_version": "0.4.181.0",
-    "packaged_timeline_dispatch_verified": true,
-    "packaged_maximized_play_hitbox_verified": true,
-    "packaged_single_standard_video_entry_verified": true,
-    "packaged_automatic_upscale_download_and_resume_verified": true,
-    "packaged_workflow_click_help_without_hover_intro": {
-      "video": true,
-      "image": true,
-      "minimax_tutorial": true
-    },
-    "packaged_compact_image_layout_verified": true,
-    "compact_image_window_checks": [
-      {
-        "window_width": 349,
-        "window_height": 840,
-        "frame_width": 325,
-        "clipped_elements": 0
-      },
-      {
-        "window_width": 320,
-        "window_height": 640,
-        "frame_width": 296,
-        "clipped_elements": 0
-      },
-      {
-        "window_width": 560,
-        "window_height": 720,
-        "frame_width": 536,
-        "clipped_elements": 0
-      },
-      {
-        "window_width": 681,
-        "window_height": 720,
-        "frame_width": 657,
-        "clipped_elements": 0
-      },
-      {
-        "window_width": 720,
-        "window_height": 720,
-        "frame_width": 678,
-        "clipped_elements": 0
-      },
-      {
-        "window_width": 874,
-        "window_height": 720,
-        "frame_width": 832,
-        "clipped_elements": 0
-      },
-      {
-        "window_width": 1280,
-        "window_height": 720,
-        "frame_width": 1238,
-        "clipped_elements": 0
-      }
-    ],
-    "packaged_image_auto_preparation": {
-      "missing_choices_enabled": 11,
-      "selected_workflow": "krea-v5",
-      "sampling_steps": 12,
-      "status_api_auto_prepare": true,
-      "progress": 37,
-      "generation_requests_controlled": true,
-      "real_api_downloads_verified_by_packaged_tests": true
-    },
-    "standalone_image_shared_assets_verified": true,
-    "packaged_model_part_assembly_verified": true,
-    "browser_errors": 0,
-    "evidence": "outputs/release309",
+    "packaged_native_file_version": "0.4.182.0",
+    "packaged_qwen_image_workflow_label": "Qwen 2.1 图片生成",
+    "packaged_model_download_button_progress": "37%",
+    "packaged_model_resource_viewport": 760,
+    "packaged_video_deletion_verified": true,
     "packaged_comparison_export": {
-      "version": "0.4.181",
+      "version": "0.4.182",
       "ui_and_api_export": true,
       "module_from_payload": true,
       "browser_errors": [],
@@ -182,7 +91,10 @@
       "artifact": "packaged-comparison-366.mp4",
       "size": 2716190
     },
-    "native_save_dialog_verified": false
+    "standalone_image_shared_assets_verified": true,
+    "browser_errors": 0,
+    "native_save_dialog_verified": false,
+    "evidence": "outputs/release313"
   },
   "model_delivery_version": "20261117-workflow-resources-2"
 }

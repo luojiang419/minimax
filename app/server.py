@@ -66,12 +66,17 @@ REFERENCE_AUDIO_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 
 app = FastAPI(title="MiniMax H3 Local Web")
 app.add_middleware(WorkbenchAssetCache)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
+
+
+class DesktopCors(CORSMiddleware):
+    async def __call__(self, scope, receive, send):
+        # 桌面预检由本层处理，集群媒体的跨域规则仍由集群中间件处理。
+        if scope["type"] == "http" and Request(scope).headers.get("origin") in self.allow_origins:
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
 from .h3_auto_acceleration import ensure_policy, public_policy
 try:
     ensure_policy(ROOT_DIR)
@@ -577,6 +582,11 @@ def delete_work(work_id: str) -> dict:
             raise HTTPException(status_code=404, detail="作品不存在")
     except PermissionError as exc:
         raise HTTPException(status_code=409, detail="视频被其他程序占用或无删除权限，请关闭外部播放器后重试；作品记录已保留") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        logging.exception("删除视频作品失败")
+        raise HTTPException(status_code=500, detail="无法完成作品删除，请检查输出目录和作品库后刷新") from exc
     return {"ok": True}
 
 
@@ -1430,6 +1440,12 @@ app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), 
 from .cluster import install_cluster
 cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_reference_payload,
                           prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings)
+app.add_middleware(
+    DesktopCors,
+    allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 if __name__ == "__main__":
     main()

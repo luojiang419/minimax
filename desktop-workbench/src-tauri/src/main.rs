@@ -14,6 +14,7 @@ mod remote_archive;
 mod compute_nodes;
 mod video_names;
 mod video_index;
+mod video_works;
 mod image_works;
 mod work_ratings;
 mod external_models;
@@ -568,6 +569,12 @@ async fn delete_local_image_work(image_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn delete_local_video_work(filename: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || video_works::delete_local(&project_root()?, &filename))
+        .await.map_err(|err| format!("删除本地视频异常结束：{err}"))?
+}
+
+#[tauri::command]
 async fn start_service(
     app: tauri::AppHandle,
     state: tauri::State<'_, ServiceState>,
@@ -992,13 +999,7 @@ async fn start_aux_service(
 
 #[tauri::command]
 fn delete_unified_work(filename: String) -> Result<(), String> {
-    if Path::new(&filename).file_name().and_then(|name| name.to_str()) != Some(filename.as_str())
-        || !filename.to_ascii_lowercase().ends_with(".mp4") {
-        return Err("作品文件名无效".into());
-    }
-    let path = project_root()?.join("outputs/web").join(filename);
-    if path.exists() { fs::remove_file(path).map_err(|e| format!("删除作品失败：{e}"))?; }
-    Ok(())
+    video_works::remove_unified(&project_root()?, &filename)
 }
 
 #[tauri::command]
@@ -2916,6 +2917,7 @@ fn main() {
             persist_work_ratings,
             delete_local_image_work,
             delete_unified_work,
+            delete_local_video_work,
             fetch_assistant_models,
             assistant_api::chat_assistant_api,
             test_assistant_connection,

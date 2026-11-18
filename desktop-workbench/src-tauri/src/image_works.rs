@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 
 pub fn directory(root: &Path) -> PathBuf {
@@ -42,26 +42,28 @@ pub fn items(directory: &Path) -> Result<Vec<Value>, String> {
 
 pub fn delete(directory: &Path, id: &str) -> Result<(), String> {
     let path = image_path(directory, id)?;
-    let connection = Connection::open_with_flags(directory.join("jobs.sqlite3"), OpenFlags::SQLITE_OPEN_READ_WRITE)
+    let mut connection = Connection::open_with_flags(directory.join("jobs.sqlite3"), OpenFlags::SQLITE_OPEN_READ_WRITE)
         .map_err(|err| err.to_string())?;
     connection.busy_timeout(std::time::Duration::from_secs(5)).map_err(|err| err.to_string())?;
-    let exists: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM images WHERE id=?)", [id], |row| row.get(0))
-        .map_err(|err| err.to_string())?;
-    if !exists { return Err("图片作品不存在".into()); }
-    let data: String = connection.query_row("SELECT data FROM images WHERE id=?", [id], |row| row.get(0)).map_err(|err| err.to_string())?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|err| err.to_string())?;
+    let data: String = transaction.query_row("SELECT data FROM images WHERE id=?", [id], |row| row.get(0))
+        .optional().map_err(|err| err.to_string())?.ok_or("图片作品不存在")?;
     let image: Value = serde_json::from_str(&data).map_err(|err| err.to_string())?;
     if let Some(job_id) = image["job_id"].as_str() {
-        use rusqlite::OptionalExtension;
-        let row = connection.query_row("SELECT data FROM jobs WHERE id=?", [job_id], |row| row.get::<_, String>(0)).optional().map_err(|err| err.to_string())?;
+        let row = transaction.query_row("SELECT data FROM jobs WHERE id=?", [job_id], |row| row.get::<_, String>(0)).optional().map_err(|err| err.to_string())?;
         if let Some(data) = row {
             let mut job: Value = serde_json::from_str(&data).map_err(|err| err.to_string())?;
             if let Some(images) = job["images"].as_array_mut() { images.retain(|image| image["id"].as_str() != Some(id)); }
-            connection.execute("UPDATE jobs SET data=? WHERE id=?", [job.to_string(), job_id.to_string()]).map_err(|err| err.to_string())?;
+            transaction.execute("UPDATE jobs SET data=? WHERE id=?", [job.to_string(), job_id.to_string()]).map_err(|err| err.to_string())?;
         }
     }
-    if path.is_file() { std::fs::remove_file(path).map_err(|err| err.to_string())?; }
-    connection.execute("DELETE FROM images WHERE id=?", [id]).map_err(|err| err.to_string())?;
-    Ok(())
+    transaction.execute("DELETE FROM images WHERE id=?", [id]).map_err(|err| err.to_string())?;
+    if let Err(error) = std::fs::remove_file(path) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            return Err(format!("删除图片文件失败，请关闭预览并检查文件权限：{error}"));
+        }
+    }
+    transaction.commit().map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -86,6 +88,14 @@ mod tests {
         assert_eq!(items[0]["resolution"], "512x768");
         assert_eq!(items[0]["prompt"], "旧图片");
         assert!(delete(&directory, "../outside").is_err());
+        let selected = image_path(&directory, &id).unwrap();
+        std::fs::remove_file(&selected).unwrap();
+        std::fs::create_dir(&selected).unwrap();
+        assert!(delete(&directory, &id).is_err());
+        let job: String = db.query_row("SELECT data FROM jobs", [], |row| row.get(0)).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&job).unwrap()["images"].as_array().unwrap().len(), 2);
+        std::fs::remove_dir(&selected).unwrap();
+        std::fs::write(&selected, b"fixture").unwrap();
         delete(&directory, &id).unwrap();
         assert!(self::items(&directory).unwrap().is_empty());
         let count: i64 = db.query_row("SELECT COUNT(*) FROM images", [], |row| row.get(0)).unwrap();

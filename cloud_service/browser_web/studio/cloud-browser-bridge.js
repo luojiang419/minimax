@@ -72,6 +72,7 @@ async function invoke(name,args={}){
   if(name==='restore_workbench_state')return boot.state;
   if(name==='list_local_works')return request('/api/works/page?'+new URLSearchParams({offset:args.offset||0,limit:args.limit||24,query:args.query||'',order:args.order||'desc',media_type:args.mediaType||'all',...(args.rating==null?{}:{rating:args.rating})}));
   if(name==='cloud_h3_browser_download')return downloadLink(await resultUrl(args.taskId));
+  if(name==='hide_cloud_work')return command(name,args);
   if(name==='export_clone_comparison'){
     // 新原片只存在浏览器；对比导出仅上传同一选区的压缩片段。
     const owner=platformApi.userId();

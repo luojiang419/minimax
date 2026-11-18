@@ -101,11 +101,18 @@ def prepare(root=ROOT, emit=lambda *_: None, canceled=lambda: False):
         return target
 
 
-def default_profile(root=ROOT):
+def default_profile(root=ROOT, *, verify_integrity=True):
     root = Path(root)
     manifest = load(root)
     folder = destination(root, manifest)
-    if not valid(folder, manifest):
+    if verify_integrity:
+        installed = valid(folder, manifest)
+    else:
+        installed = (folder/'custom_nodes').is_dir() and all((folder/name).is_file() for name in (
+            'backend/main.py', 'backend/comfy/text_encoders/moss_image.py',
+            'python_packages/comfy_kitchen/__init__.py',
+        ))
+    if not installed:
         raise ValueError('缺少完整 MOSS 兼容环境，请在资源中心点击补齐资源')
     from .config import COMFY_DIR
     return {'schema': 1, 'version': manifest['version'], 'port': 18193, 'python': str(root/'runtime/python/python.exe'),

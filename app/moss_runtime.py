@@ -18,20 +18,21 @@ from .external_models import ROOT, atomic_json
 from .process_lock import InterProcessLock
 
 
-def profile(root=ROOT):
+def profile(root=ROOT, *, verify_integrity=True):
     path = Path(root) / 'config/moss-runtime.json'
     if not path.is_file():
         from .moss_dependencies import default_profile
-        data = default_profile(root)
+        data = default_profile(root, verify_integrity=verify_integrity)
     else:
         data = json.loads(path.read_text(encoding='utf-8'))
         if (Path(root)/'scripts/moss-dependencies.json').is_file():
             from .moss_dependencies import load, default_profile
             if data.get('version') != load(root)['version']:
                 previous = data
-                data = default_profile(root)
+                data = default_profile(root, verify_integrity=verify_integrity)
                 data.update({key: previous[key] for key in ('port', 'models', 'python') if key in previous})
-                atomic_json(path, data)
+                if verify_integrity:
+                    atomic_json(path, data)
     if data.get('schema') != 1 or not 1024 <= data.get('port', 0) <= 65535:
         raise ValueError('MOSS 环境配置无效')
     for key in ('python', 'backend', 'python_packages', 'models'):
@@ -39,14 +40,14 @@ def profile(root=ROOT):
             raise ValueError('MOSS 环境组件缺失：' + key)
     if not (Path(data['backend']) / 'comfy/text_encoders/moss_image.py').is_file():
         raise ValueError('MOSS 环境缺少原生编码器支持')
-    if not path.is_file():
+    if verify_integrity and not path.is_file():
         atomic_json(path, data)
     return data
 
 
-def available(root=ROOT):
+def available(root=ROOT, *, verify_integrity=True):
     try:
-        profile(root)
+        profile(root, verify_integrity=verify_integrity)
         return True
     except (ValueError, OSError, KeyError, TypeError):
         return False

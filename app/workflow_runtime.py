@@ -17,7 +17,7 @@ from .external_models import ROOT, atomic_json
 from .process_lock import InterProcessLock
 
 
-def profile(root=ROOT):
+def profile(root=ROOT, *, verify_integrity=True):
     root = Path(root)
     path = Path(root) / 'config/workflow-extensions.json'
     if path.is_file():
@@ -34,7 +34,10 @@ def profile(root=ROOT):
     from .workflow_dependencies import destination, load_manifest, valid_tree
     manifest = load_manifest(root)
     directory = destination(root, manifest)
-    if not valid_tree(directory, manifest):
+    # 设置页仅探测安装入口。
+    installed = valid_tree(directory, manifest) if verify_integrity else (
+        directory / 'python_packages/diffusers/__init__.py').is_file()
+    if not installed:
         raise ValueError('缺少本机扩展工作流环境，请点击补齐资源自动安装')
     python = next((p for p in (root / 'runtime/python/python.exe', root / '.venv/Scripts/python.exe', root / '.venv/bin/python') if p.is_file()), Path(sys.executable))
     data = {'schema': 1, 'port': 18191, 'python': str(python), 'project_root': str(root.resolve()),

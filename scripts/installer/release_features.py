@@ -10,6 +10,11 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'video-comparison-export-after-preview': {
+        'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
+        'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),
+        'app/browser_workbench.py': ("@router.post('/api/workbench/video/{task_id}/comparison')", 'export_comparison(source, generated, destination'),
+    },
     'selected-image-workflow-auto-preparation': {
         'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
         'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),

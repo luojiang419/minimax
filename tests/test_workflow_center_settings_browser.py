@@ -14,7 +14,8 @@ const makeResource = (id,name,bytes) => ({id,name,bytes,version:'测试版本',f
   ready:false,state:'未下载',directory:'F:/模型目录/极长的模型资源目录名称/进一步的模型子目录/用于测试路径完整换行'});
 const resources = [makeResource('main','宽窗口中需要完整阅读的模型名称',1000), makeResource('extra','第二个模型',3000),
   {...makeResource('blocked','仅供手动导入的模型',0),downloadable:false,urls:[],source:'原站',
-    download_reason:'原站需要登录，自动下载来源待核实。'}];
+    download_reason:'原站需要登录，自动下载来源待核实。'},
+  {...makeResource('local-legacy','失效的本地引用',1000),downloadable:false,external:true,urls:[],path:'F:/原模型/fixture.safetensors'}];
 const workflow = {id:'preset',name:'测试组合',type:'图片',family:'Krea2',builtin:true,supported:true,
   main:'main',steps:8,cfg:1,loras:[],missing:['main','extra']};
 window.testActions = [];
@@ -23,12 +24,16 @@ window.setTransfer = (id,state,downloaded) => {
   window.testTasks[id] = {id,state,downloaded,total:resources.find(r=>r.id===id).bytes,updated:Date.now()/1000};
 };
 window.__TAURI__.core.invoke = async (name,args) => {
+  if(name==='pick_external_model_path')return 'G:/新位置/fixture.safetensors';
   if(name !== 'workflow_center')return previousInvoke(name,args);
-  const {action,ids,id} = args.request;
-  window.testActions.push({action,ids,id});
-  if(action==='state'){
+  const {action,ids,id,path} = args.request;
+  window.testActions.push({action,ids,id,path});
+  if(action==='state'||action==='relink'){
+    if(action==='relink'){
+      const model=resources.find(r=>r.id===id);model.path=path;model.ready=true;model.state='已下载（外部引用）';
+    }
     await new Promise(resolve=>setTimeout(resolve,650));
-    const rows=resources.map(r=>({...r,task:window.testTasks[r.id],ready:window.testRemoved!==r.id&&window.testTasks[r.id]?.state==='completed'}));
+    const rows=resources.map(r=>({...r,task:window.testTasks[r.id],ready:r.ready||(window.testRemoved!==r.id&&window.testTasks[r.id]?.state==='completed')}));
     const missing=workflow.missing.filter(id=>!rows.find(r=>r.id===id).ready);
     return {resources:rows,workflows:[{...workflow,missing,ready:!missing.length}],
       defaults:{'图片':'','视频':''},settings:{network:'auto',directory:''},model_root:'F:/models'};
@@ -92,6 +97,12 @@ def test_settings_shared_snapshot_and_inline_download_progress(tmp_path):
             expect(blocked).to_contain_text('原站需要登录')
             expect(blocked.get_by_role('button', name='导入本地文件')).to_be_enabled()
             expect(blocked.get_by_role('button', name='下载', exact=True)).to_have_count(0)
+            legacy = models.locator('[data-resource-id="local-legacy"]')
+            legacy.get_by_role('button',name='定位原文件').click()
+            expect(legacy).to_contain_text('G:/新位置/fixture.safetensors')
+            assert page.evaluate("window.testActions.filter(r=>r.action==='relink').map(r=>[r.id,r.path])") == [
+                ['local-legacy','G:/新位置/fixture.safetensors'],
+            ]
             for width in (1280, 760, 550):
                 page.set_viewport_size({'width': width, 'height': 840})
                 assert models.locator('.wc-table-wrap').evaluate('e=>e.scrollWidth<=e.clientWidth+1')

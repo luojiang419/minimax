@@ -19,6 +19,7 @@ from .process_lock import InterProcessLock
 
 FAMILIES = {'MiniMaxImage': 'minimax-image', 'Qwen2.1': 'qwen21', 'Krea2': 'krea2', 'H3': 'h3', 'ZImage': 'zimage', 'MOSS': 'moss'}
 FIELDS = {'main': 'model', 'base': 'base_model', 'encoder': 'clip', 'vae': 'vae', 'audio': 'audio_vae', 'style': 'style'}
+ACTIVE_DOWNLOADS = {'queued', 'downloading', 'verifying'}
 
 
 def read(path, default):
@@ -100,9 +101,11 @@ class Center:
             atomic_json(self.file, data)
             return result
 
-    def resources(self, data=None):
-        data = data or self.load()
-        items = {r['id']: r for r in self.catalog()['resources']}
+    def resources(self, data=None, *, catalog=None, overview=False, only=None, checks=None):
+        data = self.load() if data is None else data
+        catalog = self.catalog() if catalog is None else catalog
+        checks = {} if checks is None else checks
+        items = {r['id']: r for r in catalog['resources']}
         for id, local in data['resources'].items():
             catalog_item = items.get(id, {})
             items[id] = {**catalog_item, **local, 'id': id}
@@ -129,6 +132,8 @@ class Center:
                     if saved.get('sha256') == spec.get('sha256') and saved.get('size') == spec.get('size'):
                         merged[name] = {**saved, 'urls': list(dict.fromkeys([*spec.get('urls', []), *saved.get('urls', [])]))}
                 items[id]['files'] = merged
+        if only is not None:
+            items = {id: items[id] for id in only if id in items}
         for item in items.values():
             item.pop('availability_error', None)
             try:
@@ -155,11 +160,17 @@ class Center:
                                  all((path / name).is_file() and (path / name).stat().st_size == spec['size']
                                      for name, spec in item.get('files', {}).items()))
                 if item.get('kind') == 'workflow-runtime':
-                    from .workflow_runtime import available
-                    ready = available(self.root)
+                    if 'extensions_ready' not in checks:
+                        from .workflow_runtime import available
+                        if overview:
+                            checks['extensions'] = self.extension_profile(overview=True)
+                            checks['extensions_ready'] = bool(checks['extensions'])
+                        else:
+                            checks['extensions_ready'] = available(self.root)
+                    ready = checks['extensions_ready']
                 if item.get('kind') == 'moss-runtime':
                     from .moss_runtime import available
-                    ready = available(self.root)
+                    ready = available(self.root, verify_integrity=False) if overview else available(self.root)
                 if item.get('kind') == 'bundled-wildcards':
                     folder = self.root/'app/workflow_resources/wildcards'
                     groups = read(folder/'groups.json', {})
@@ -176,25 +187,28 @@ class Center:
             except OSError as error:
                 ready = False
                 item.update(ready=False, can_relink=False, availability_error=str(error))
-            task = read(self.runtime / (item['id'] + '.json'), {})
-            if task.get('state') in {'queued', 'downloading', 'verifying'}:
-                # 下载工作进程退出或主机重启后，保留续传文件并明确标为中断。
-                if time.time() - task.get('updated', 0) > 90:
-                    task.update(state='interrupted', speed=0, error='下载已中断，可继续下载')
+            item['download_id'] = 'workflow-runtime' if item.get('kind') == 'workflow-runtime' else item['id']
+            task = self.download_task(item['download_id']) or self.download_task(item['id'])
             item['task'] = task
             item['state'] = ('已下载（外部引用）' if item.get('external') else '已下载') if ready else {
                 'queued': '排队中', 'downloading': '下载中', 'verifying': '校验中', 'paused': '已暂停',
                 'failed': '下载失败', 'interrupted': '已中断'}.get(task.get('state'), '未引用' if item.get('detached') else '未下载')
             item['downloadable'] = bool(((item.get('urls') or item.get('parts')) and item.get('sha256') or item.get('files')) and item.get('bytes') and not item.get('blocked'))
+            if not item['downloadable']:
+                if item.get('external'):
+                    item['download_reason'] = '仅有本地引用，请定位模型文件后重新导入。'
+                else:
+                    item['download_reason'] = item.get('note') or '下载地址或校验信息待核实，请导入已取得的文件。'
             if item.get('availability_error'):
                 item['state'] = '读取失败'
         return items
 
-    def workflows(self, data=None, resources=None):
-        data = data or self.load()
-        resources = resources or self.resources(data)
+    def workflows(self, data=None, resources=None, *, catalog=None):
+        data = self.load() if data is None else data
+        catalog = self.catalog() if catalog is None else catalog
+        resources = self.resources(data, catalog=catalog) if resources is None else resources
         workflows = [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})}
-                     for w in self.catalog()['presets']] + [copy.deepcopy(w) for w in data['workflows']]
+                     for w in catalog['presets']] + [copy.deepcopy(w) for w in data['workflows']]
         workflows = [w for w in workflows if self.allowed(w)]
         for w in workflows:
             if w.get('recipe'):
@@ -223,7 +237,14 @@ class Center:
             w['default'] = w['id'] in data['defaults'].values()
         return [w for w in workflows if w['ready']] if self.policy().get('ready_only') else workflows
 
-    def state(self):
+    def extension_profile(self, *, overview):
+        from .workflow_runtime import profile
+        try:
+            return profile(self.root, verify_integrity=False) if overview else profile(self.root)
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def state(self, *, overview=False):
         data = self.load()
         if not data.get('legacy_imported'):
             # 升级后保留既有外部模型选择，并将实际文件加入新组合下拉。
@@ -239,10 +260,12 @@ class Center:
                     warnings.extend(result['warnings'])
             self.change(lambda current: current.update(legacy_imported=True, migration_warnings=warnings))
             data = self.load()
-        resources = self.resources(data)
-        from .workflow_runtime import available, profile
-        extensions = str(Path(profile(self.root)['custom_nodes']).parent) if available(self.root) else ''
-        workflows = self.workflows(data, resources)
+        catalog, checks = self.catalog(), {}
+        resources = self.resources(data, catalog=catalog, overview=overview, checks=checks)
+        if 'extensions' not in checks and (checks.get('extensions_ready') or (self.root / 'config/workflow-extensions.json').is_file()):
+            checks['extensions'] = self.extension_profile(overview=overview)
+        extensions = str(Path(checks['extensions']['custom_nodes']).parent) if checks.get('extensions') else ''
+        workflows = self.workflows(data, resources, catalog=catalog)
         return {'resources': list(resources.values()), 'workflows': workflows,
                 'defaults': self.visible_defaults(data, workflows), 'settings': data['settings'], 'model_root': str(self.model_root),
                 **({'allowed_families': self.policy()['allowed_families']} if self.policy().get('allowed_families') else {}),
@@ -258,7 +281,7 @@ class Center:
             ('id', 'name', 'description', 'family', 'type', 'ready', 'steps', 'cfg', 'supported', 'route', 'recipe', 'runtime_ready', 'min_references', 'max_references', 'prompt_skill', 'prompt_profile')} for w in workflows]}
 
     def register(self, value, family=None, role=None):
-        catalog = self.resources()
+        catalog = self.resources(overview=True)
         known = {r.get('filename', '').lower(): r for r in catalog.values() if r.get('filename')}
         paths = walk_weights(str(value), []) if Path(value).is_dir() else [Path(value).expanduser().resolve()]
         if Path(value).is_dir():
@@ -508,29 +531,45 @@ class Center:
             raise ValueError('资源 ID 无效')
         return self.runtime / (id + '.json')
 
+    def download_task(self, id):
+        task = read(self.task(id), {})
+        if task.get('state') in ACTIVE_DOWNLOADS and time.time() - task.get('updated', 0) > 90:
+            task.update(state='interrupted', speed=0, error='下载已中断，可继续下载')
+        return task
+
+    def download_status(self):
+        fields = ('id', 'state', 'downloaded', 'total', 'speed', 'route', 'message', 'error', 'updated', 'pause_requested')
+        return {path.stem: {key: task[key] for key in fields if key in task}
+                for path in self.runtime.glob('*.json') if re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', path.stem)
+                and (task := self.download_task(path.stem))}
+
     def download_target(self, item, directory=''):
         settings = self.load()['settings']
         folder = str(directory or item.get('directory') or settings['directory']).strip()
         target = (Path(folder).expanduser() if folder else self.model_root / item['category_dir']) / item['filename']
         if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
-            target = self.root / 'outputs/runtime/workflow-downloads' / item['version'] / item['filename']
+            folder_name = 'moss-downloads' if item['kind'] == 'moss-runtime' else 'workflow-downloads'
+            return (self.root / 'outputs/runtime' / folder_name / item['version'] / item['filename']).resolve()
         old = read(self.task(item['id']), {})
-        if old.get('target') and Path(old['target'] + '.part').exists():
-            target = Path(old['target'])
+        if old.get('target'):
+            saved = Path(old['target'])
+            if Path(old['target'] + '.part').is_file() or item.get('kind') == 'directory' and saved.is_dir():
+                target = saved
         return target.resolve()
 
-    def start(self, id, directory='', *, spawn=True):
-        item = self.resources().get(id)
+    def start(self, id, directory='', *, spawn=True, item=None):
+        if item is None:
+            item = self.resources(only=[id]).get(id)
         if not item:
             raise ValueError('资源不存在')
         if item['ready']:
             return
         if not item['downloadable']:
-            raise ValueError('此资源的下载地址或校验信息尚未核实，请导入已有文件')
+            raise ValueError(item['download_reason'])
         path = self.task(id)
-        with InterProcessLock(path.with_suffix('.lock'), 30):
-            old = read(path, {})
-            if old.get('state') in {'queued', 'downloading', 'verifying'} and time.time() - old.get('updated', 0) < 90:
+        with InterProcessLock(self.runtime / 'targets.lock', 30), InterProcessLock(path.with_suffix('.lock'), 30):
+            old = self.download_task(id)
+            if old.get('state') in ACTIVE_DOWNLOADS:
                 return
             settings = self.load()['settings']
             target = self.download_target(item, directory)
@@ -539,10 +578,14 @@ class Center:
             target.parent.mkdir(parents=True, exist_ok=True)
             # 同一目标不允许两个不同资源同时写入。
             for other in self.runtime.glob('*.json') if self.runtime.exists() else []:
-                task = read(other, {})
-                if task.get('id') != id and task.get('target') == str(target) and task.get('state') in {'queued', 'downloading', 'verifying'}:
+                task = self.download_task(other.stem)
+                if task.get('id') != id and task.get('target') == str(target) and task.get('state') in ACTIVE_DOWNLOADS:
                     raise ValueError('此目标已有下载任务')
-            task = {'id': id, 'target': str(target), 'state': 'queued', 'downloaded': 0, 'speed': 0,
+            partial = Path(str(target) + '.part')
+            downloaded = partial.stat().st_size if partial.is_file() else 0
+            if item.get('kind') == 'directory' and old.get('target') == str(target):
+                downloaded = old.get('downloaded', 0)
+            task = {'id': id, 'target': str(target), 'state': 'queued', 'downloaded': min(downloaded, item['bytes']), 'speed': 0,
                     'total': item['bytes'], 'updated': time.time(), 'error': '', 'network': settings['network'], 'proxy': settings['proxy']}
             atomic_json(path, task)
         if spawn:
@@ -553,6 +596,26 @@ class Center:
             except OSError as error:
                 task.update(state='failed', error=str(error)); atomic_json(path, task)
                 raise ValueError('无法启动下载进程') from error
+
+    def queue_downloads(self, ids):
+        if not isinstance(ids, list) or len(ids) > 512 or any(not isinstance(id, str) for id in ids):
+            raise ValueError('下载资源列表无效')
+        resources = self.resources(only=ids)
+        errors = {}
+        for id in dict.fromkeys(ids):
+            item = resources.get(id)
+            try:
+                if not item:
+                    raise ValueError('资源不存在')
+                key = item['download_id']
+                # 旧版本可能以别名启动同一套扩展运行时；继续跟踪原进程。
+                if item['task'].get('id') and item['task'].get('state') in ACTIVE_DOWNLOADS:
+                    continue
+                self.start(key, item={**item, 'id': key})
+            except (OSError, ValueError) as error:
+                errors[id] = str(error)
+        return {'tasks': self.download_status(), 'errors': errors,
+                'ready': [id for id, item in resources.items() if item['ready']]}
 
     def remove(self, id, *, confirmed=False, delete_file=False):
         resources = self.resources()
@@ -602,6 +665,7 @@ class Center:
 
     def command(self, request):
         action = request.get('action', 'state')
+        overview = request.get('overview') is True
         if action == 'hardware_policy':
             from .h3_auto_acceleration import ensure_policy, public_policy, cleanup_retired_vsa
             state = ensure_policy(self.root, desktop=bool(request.get('desktop')))
@@ -610,7 +674,11 @@ class Center:
                 cleanup_retired_vsa(self.root, ComfyClient())
             return public_policy(state)
         if action == 'state':
-            return self.state()
+            return self.state(overview=overview)
+        if action == 'download_status':
+            return {'tasks': self.download_status()}
+        if action == 'queue_downloads':
+            return self.queue_downloads(request.get('ids'))
         if action == 'resource_content':
             from .workflow_prompt_resources import resource_content
             return resource_content(request['id'], self.root)
@@ -619,14 +687,15 @@ class Center:
             return prepare_moss_prompt(request, self.root)
         if action == 'import':
             result = self.register(request['path'], request.get('family'), request.get('role'))
-            return {**result, 'state': self.state()}
+            return {**result, 'state': self.state(overview=overview)}
         if action == 'resolve_drop':
             files = request.get('files', [])
             if not isinstance(files, list) or len(files) > 256:
                 raise ValueError('一次最多拖入 256 个文件')
             found = []
+            resources = self.resources(overview=True)
             for file in files:
-                for item in self.resources().values():
+                for item in resources.values():
                     path = Path(item['path']) if item.get('path') else None
                     if path and path.is_file() and path.name == file.get('name') and path.stat().st_size == file.get('size'):
                         with path.open('rb') as stream:
@@ -638,7 +707,7 @@ class Center:
                 found, _ = resolve_dropped_files(files, self.root)
             return {'paths': list(dict.fromkeys(found))}
         if action in {'save', 'update'}:
-            return {'workflow': self.save_workflow(request['workflow'], update=action == 'update'), 'state': self.state()}
+            return {'workflow': self.save_workflow(request['workflow'], update=action == 'update'), 'state': self.state(overview=overview)}
         if action == 'default':
             kind, id = request['kind'], request.get('id', '')
             if kind not in {'图片', '视频'}:
@@ -672,8 +741,11 @@ class Center:
             path = self.task(request['id'])
             with InterProcessLock(path.with_suffix('.lock'), 30):
                 task = read(path, {})
-                task.update(pause_requested=True)
-                atomic_json(path, task)
+                if task.get('state') in ACTIVE_DOWNLOADS:
+                    task.update(pause_requested=True, updated=time.time())
+                    atomic_json(path, task)
+            if overview:
+                return {'tasks': self.download_status()}
         elif action == 'replenish':
             w = next((w for w in self.workflows() if w['id'] == request['id']), None)
             if not w:
@@ -684,7 +756,7 @@ class Center:
                     self.start(id)
                 except (ValueError, OSError) as error:
                     errors.append(f'{id}：{error}')
-            return {'state': self.state(), 'warnings': errors}
+            return {'state': self.state(overview=overview), 'warnings': errors}
         elif action in {'remove', 'delete_model'}:
             return self.remove(request['id'], confirmed=request.get('confirmed') is True, delete_file=action == 'delete_model')
         elif action == 'browse':
@@ -698,7 +770,7 @@ class Center:
                     'files': [p.name for p in path.iterdir() if p.suffix.lower() in {'.safetensors', '.gguf'} and p.is_file()]}
         else:
             raise ValueError('不支持的模型中心操作')
-        return self.state()
+        return self.state(overview=overview)
 
 
 def references(w):
@@ -829,7 +901,7 @@ def download_worker(center, id):
     taskfile = center.task(id)
     with InterProcessLock(taskfile.with_suffix('.worker.lock'), 1):
         task = read(taskfile, {})
-        item = center.resources()[id]
+        item = center.resources(overview=True, only=[id])[id]
         if item.get('kind') in {'workflow-runtime', 'moss-runtime'}:
             return download_runtime(center, id, task)
         if item.get('kind') == 'directory':
@@ -856,9 +928,9 @@ def download_worker(center, id):
                     with partial.open('r+b') as stream:
                         stream.truncate(offset)
                 while (partial.stat().st_size if partial.exists() else 0) < offset + piece['size']:
-                    if update(state='downloading', speed=0):
-                        update(state='paused'); return
                     current = partial.stat().st_size if partial.exists() else 0
+                    if update(state='downloading', speed=0, downloaded=current):
+                        update(state='paused'); return
                     local = max(0, current - offset)
                     url = piece['urls'][retries % len(piece['urls'])]
                     try:
@@ -889,6 +961,8 @@ def download_worker(center, id):
                                         tick = now
                                         if update(downloaded=stream.tell(), speed=transferred / max(.01, now-start)):
                                             update(state='paused', speed=0); return
+                                if update(downloaded=stream.tell()):
+                                    update(state='paused', speed=0); return
                         if partial.stat().st_size < offset + piece['size']:
                             raise ValueError('连接提前结束，正在续传')
                         if piece.get('sha256') and _piece_sha256(partial, offset, piece['size']) != piece['sha256'].lower():
@@ -911,7 +985,7 @@ def download_worker(center, id):
                         if retries >= 6:
                             raise ValueError(f'下载失败，可继续重试：{detail}') from error
                         message = f'下载源失败，正在切换或续传（{retries}/6） · {detail}'
-                        if update(error=detail, message=message, speed=0):
+                        if update(error=detail, message=message, speed=0, downloaded=partial.stat().st_size if partial.exists() else 0):
                             update(state='paused'); return
                 offset += piece['size']
             if update(state='verifying', speed=0, downloaded=item['bytes']):

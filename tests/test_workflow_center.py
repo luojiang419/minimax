@@ -157,6 +157,30 @@ def test_location_priority_and_queued_target_remain_fixed(center):
     assert read(instance.task('main'), {})['target'] == first['target']
 
 
+def test_queue_status_preserves_existing_bytes_and_reads_no_catalog(http_weight, monkeypatch):
+    instance, payload, ranges = http_weight
+    instance.start('main', spawn=False)
+    task_path = instance.task('main')
+    task = read(task_path, {})
+    partial = Path(task['target'] + '.part')
+    offset = 1048576
+    partial.write_bytes(payload[:offset])
+    atomic_json(task_path, {**task, 'state': 'paused'})
+    with monkeypatch.context() as fixture:
+        fixture.setattr('app.workflow_center.subprocess.Popen', Mock())
+        response = instance.command({'action': 'queue_downloads', 'ids': ['main', 'main', 'missing']})
+        assert response['errors'] == {'missing': '资源不存在'}
+        assert response['tasks']['main']['downloaded'] == offset
+        assert response['tasks']['main']['state'] == 'queued'
+        assert 'proxy' not in response['tasks']['main']
+        fixture.setattr(instance, 'resources', Mock(side_effect=AssertionError('下载轮询不扫描资源')))
+        assert instance.command({'action': 'download_status'})['tasks'] == response['tasks']
+    download_worker(instance, 'main')
+    assert ranges == [offset]
+    assert Path(task['target']).read_bytes() == payload
+    assert instance.command({'action': 'download_status'})['tasks']['main']['state'] == 'completed'
+
+
 @pytest.fixture
 def http_weight(center):
     instance, _, _ = center

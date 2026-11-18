@@ -226,6 +226,11 @@ def test_startup_embedded_recovery_stops_legacy_once_and_keeps_current_service(d
                        encoding='utf-8')
     binary = tmp_path / 'recovery.exe'
     subprocess.run([str(rustc), '--edition=2021', str(harness), '-o', str(binary)], capture_output=True, check=True)
+    runtime = deployment / 'runtime/python'
+    runtime.parent.mkdir()
+    subprocess.run(['cmd.exe', '/c', 'mklink', '/J', str(runtime), str(Path(sys.executable).parent)],
+                   check=True, capture_output=True)
+    assert (runtime / 'python.exe').is_file()
     old = start(['-m', 'app.server'], deployment)
     current = None
     try:

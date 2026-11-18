@@ -10,6 +10,29 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'offline-work-deletion': {
+        'desktop-workbench/src/demo-runtime.js': ('delete_local_video_work', 'pendingWorkDeletes', 'requestWorkDelete'),
+        'desktop-workbench/src-tauri/src/main.rs': ('delete_local_video_work', 'video_works::delete_local'),
+        'desktop-workbench/src-tauri/src/video_works.rs': ('catalogue.with_extension("lock")', 'fs::rename(&temporary, &catalogue)'),
+        'app/server.py': ('class DesktopCors', '@app.delete("/api/works/{work_id}")'),
+        'app/image_studio.py': ('def _delete_image', 'BEGIN IMMEDIATE'),
+    },
+    'responsive-model-download-progress': {
+        'app/workflow_center.py': ('def download_status(', 'def queue_downloads(', "min(downloaded, item['bytes'])"),
+        'desktop-workbench/src/workflow-center.js': ('download_status', 'queue_downloads', '--wc-progress'),
+        'desktop-workbench/src/workflow-center.css': ('@container (max-width:880px)', '--wc-progress'),
+        'web/studio/workflow-center.js': ('download_status', 'queue_downloads', '--wc-progress'),
+    },
+    'verified-model-reference-recovery': {
+        'app/workflow_center.py': ('def apply_recovery_sources(', 'def relink(', '恢复文件 SHA-256 与原记录不符'),
+        'desktop-workbench/src/workflow-center.js': ('定位原文件', "action:'relink'"),
+        'web/studio/workflow-center.js': ('定位原文件', "action:'relink'"),
+    },
+    'clear-qwen-image-workflow-label': {
+        'app/workflow_labels.py': ('Qwen 2.1 图片生成',),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ('Qwen 2.1 图片生成',),
+        'web/image-studio/workflow-selector.js': ('Qwen 2.1 图片生成',),
+    },
     'video-comparison-export-after-preview': {
         'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),

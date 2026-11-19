@@ -18,7 +18,6 @@ import stat
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -275,10 +274,15 @@ def install_python(root, mode, user, node_env):
     python=venv/'bin/python'
     if not python.is_file():
         as_user(user,sys.executable,'-m','venv',venv)
-    pip=[python,'-m','pip','--disable-pip-version-check','install','--no-cache-dir']
+    cache=root/'outputs/runtime/portable-pip-cache'
+    cache.mkdir(parents=True,exist_ok=True)
+    os.chown(cache,user.pw_uid,user.pw_gid)
+    pip=[python,'-m','pip','--disable-pip-version-check','--timeout','90','--retries','6',
+         '--cache-dir',cache,'install']
+    as_user(user,*pip,'pip>=25.3,<27')
     flavor='cpu' if mode=='cpu' else 'cu130'
     constraints=root/'deployment/portable-python-constraints.txt'
-    torch_versions=[f'torch==2.12.1+{flavor}',f'torchvision==0.27.1+{flavor}']
+    torch_versions=[f'torch==2.12.1+{flavor}',f'torchvision==0.27.1+{flavor}',f'torchaudio==2.11.0+{flavor}']
     atomic(constraints,'\n'.join(torch_versions)+'\n')
     as_user(user,*pip,'--index-url',f'https://download.pytorch.org/whl/{flavor}',*torch_versions)
     requirements=root/'deployment/requirements-portable.txt'

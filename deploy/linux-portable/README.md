@@ -14,7 +14,7 @@ cd MiniMax-H3-Linux-Portable-0.1.20
 sudo bash install.sh --model-dir /srv/minimax-models
 ```
 
-默认安装到 `/opt/minimax-workbench`。安装程序为模型目录建立符号链接。省略 `--model-dir` 时，可在解包目录旁放置 `models` 或 `model` 文件夹，也可把权重复制进 `/opt/minimax-workbench/models`。应用配置和生成结果写到安装目录内。
+默认安装到 `/opt/minimax-workbench`。安装程序为模型目录建立符号链接。省略 `--model-dir` 时，可把 `models` 或 `model` 文件夹放在解包后与 `install.sh` 同一目录，也可把权重复制进 `/opt/minimax-workbench/models`。应用配置和生成结果写到安装目录内。
 
 工作台默认监听服务器回环地址 `127.0.0.1:7890`。从另一台电脑访问时，建立 SSH 转发并打开该地址。
 

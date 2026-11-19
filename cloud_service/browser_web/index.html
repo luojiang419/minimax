@@ -313,7 +313,9 @@
       flex-wrap: wrap;
       gap: 8px;
     }
-    #minimax-plan .service-refresh-state { flex-basis:100%; text-align:right; font-size:11px; color:var(--mm-muted); }
+    #minimax-plan .service-panel-meta { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    #minimax-plan .service-refresh-state { font-size:11px; color:var(--mm-muted); }
+    #minimax-plan .service-refresh-state:empty { display:none; }
     #minimax-plan .hero-status strong {
       display: block;
       margin-bottom: 5px;
@@ -2922,7 +2924,10 @@
         <section class="panel service-panel">
           <div class="panel-head">
             <h2>服务状态</h2>
-            <span class="badge">检查中</span>
+            <div class="service-panel-meta">
+              <span class="badge">检查中</span>
+              <span class="service-refresh-state" aria-live="off"></span>
+            </div>
           </div>
           <div class="hero-status">
             <div>
@@ -2934,7 +2939,6 @@
               <button class="secondary stop-service" type="button">停止服务</button>
               <button class="secondary restart-service" type="button">重启服务</button>
               <button class="secondary refresh-service-status" type="button" aria-busy="false">刷新状态</button>
-              <span class="service-refresh-state" aria-live="off"></span>
             </div>
           </div>
           <div class="service-actions">

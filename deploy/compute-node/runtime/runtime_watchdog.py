@@ -49,9 +49,9 @@ def idle():
 
 def check():
     sys.path.insert(0,str(ROOT))
-    from app.cluster_config import coordinator_only
-    if coordinator_only(ROOT):return
+    from app.cluster_config import local_gpu_disabled
     env=dict(os.environ,**json.loads((ROOT/'deployment/node-env.json').read_text()))
+    if local_gpu_disabled(ROOT,env):return
     lockpath=ROOT/'outputs/runtime/clone-gpu.lock';lockpath.parent.mkdir(parents=True,exist_ok=True)
     with lockpath.open('a+b') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

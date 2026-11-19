@@ -1,8 +1,8 @@
 import {bindVideoComparison,saveComparisonSources} from './video-comparison.js';
-import {mountCloneHeader} from './clone-toolbar.js';
 import {loadExampleMaterials} from './workflow-examples.js';
+import {mountCloneHeader} from './clone-toolbar.js';
 import {bindClusterSettings,clusterLabel} from './cluster-settings.js';
-import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js';
+import {bindWorkflowCenter,bindVideoWorkflowSelector} from './workflow-center.js?v=0.4.182';
 import {bindImageDownloads} from './image-download.js';
 import {bindWorksBatch} from './works-batch.js';
 let worksBatch;
@@ -1298,6 +1298,7 @@ function installAssetPicker() {
     root.dispatchEvent(new Event('video-generation-mode-changed'));
   }, updateCompiledState);
 }
+
 async function useVideoWorkflowExample({workflow,value,example,signal}){
   if(!assetPicker)throw Error('创作编辑器仍在初始化，请稍后重试');
   if(isCloud())throw Error('此案例对应本地工作流，请先切换到本地或算力节点模式');

@@ -1,4 +1,4 @@
-import {bindImageWorkflowSelector} from './workflow-selector.js';
+import {bindImageWorkflowSelector} from './workflow-selector.js?v=0.4.182';
 import {loadExampleMaterials} from '../workflow-examples.js';
 import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';

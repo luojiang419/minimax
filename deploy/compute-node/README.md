@@ -4,7 +4,9 @@
 
 完整自用节点使用 `full-models.json`，包括 H3 基础/多参考、Turbo、VSA、Qwen 图片及透明背景模型。优先对 AutoDL 公共模型逐文件校验后建立链接；`public_only` 权重缺失时明确提示挂载，禁止把数十 GB 权重重复下载到系统盘。公开视频版继续使用自己的精简清单。
 
-先用标准构建入口生成当前 Linux 完整应用包。新机器还需单独安装 `runtime/supervisord.ini`、`gateway-supervisord.ini`、`repair-node.py`、`cache-policy.json` 等初始托管配置、`node_monitor/` 的动态地址读取模块和 `gateway-runtime/` 锁定依赖；升级包不会覆盖这些主机配置。部署后设置 `deployment/node-env.json`、独立 Python 及 ComfyUI 目录，以完整依赖清单校验并补齐后再启动。
+先用标准构建入口生成当前 Linux 完整应用包。新机器还需单独安装 `runtime/supervisord.ini`、`gateway-supervisord.ini`、`cache-policy.json` 等初始托管配置、`node_monitor/` 的动态地址读取模块和 `gateway-runtime/` 锁定依赖；升级包不会覆盖这些主机配置。部署后设置 `deployment/node-env.json`、独立 Python 及 ComfyUI 目录，以完整依赖清单校验并补齐后再启动。
+
+无卡启动时 API 仍校验完整 Linux 依赖，ComfyUI 启动器正常退出，网关和 API 继续提供工作台和集群接口。既有节点升级后需把 `minimax-comfy` 的 Supervisor 参数同步为 `startsecs=0`、`autorestart=unexpected` 和 `exitcodes=0`，并重新加载该服务配置。有卡启动继续使用现有 CUDA 探测与补齐流程。节点配置中的 GPU 调度资格及生成服务手动停止状态会保留。
 
 Linux 依赖清单的 `portable_nodes` 可引用已有校验包中的平台无关 Python 节点子集，VSA 只安装列出的源码与许可，不混用 Windows 后端或二进制。启动后端前同步应用自带输入限制、诊断和外部模型桥接；每次重启仍保留当前功能。缓存清理器支持 `check_interval_seconds`，新节点采用 21600 秒，跳过运行中任务、安装器、模型、用户素材、结果及打开的文件。
 

@@ -14,11 +14,13 @@ web/clone-center/app.js text eol=lf
 web/clone-center/media-upload.js text eol=lf
 web/image-studio/media-upload.js text eol=lf
 web/image-studio/app.js text eol=lf
+web/image-studio/index.html text eol=lf
 web/task-time.js text eol=lf
 web/clone-center/browser-clip.js text eol=lf
 web/clone-center/vendor/** text eol=lf
 desktop-workbench/src/task-time.js text eol=lf
 desktop-workbench/src/image-studio/app.js text eol=lf
+desktop-workbench/src/image-studio/index.html text eol=lf
 desktop-workbench/src/clone-center/browser-clip.js text eol=lf
 desktop-workbench/src/clone-center/vendor/** text eol=lf
 # ONNX Runtime 上游胶水保持原始字节，含其发布文件中的空白行。

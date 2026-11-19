@@ -16,13 +16,15 @@ import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from .cluster_config import local_gpu_disabled
+
 CHANNEL='https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/linux/latest.json'
 REPO_PATH='/models/jiangjiang419/minimaxh3/resolve/master/'
 ACTIVE={'queued','running','pending','preparing','submitting'}
 ALLOWED_ROOTS={'app','web','scripts','comfy_extensions','third_party','tools'}
 DEPLOY_FILES={'run_service.py','gpu_runtime.py','runtime_watchdog.py','cache_janitor.py','linux_updater.py',
               'prepare_models.py','build-llama.py','install_llama.py','models.json','native-repair.txt','llama-assets.json',
-              'start-node.sh','gateway.cjs','platform-origin.cjs','install_linux_updater.py'}
+              'start-node.sh','gateway.cjs','platform-origin.cjs','install_linux_updater.py','repair-node.py'}
 
 
 def read_json(path: Path, default):
@@ -172,8 +174,9 @@ class UpdateEngine:
             if route.startswith('/api/image') and (self.root/'config/public-release.json').is_file():continue
             data=self.get_json('http://127.0.0.1:7890'+route)
             if any(item.get('status') in ACTIVE for item in data[key]):return False
-        queue=self.get_json('http://127.0.0.1:8188/queue')
-        if queue.get('queue_running') or queue.get('queue_pending'):return False
+        if not local_gpu_disabled(self.root):
+            queue=self.get_json('http://127.0.0.1:8188/queue')
+            if queue.get('queue_running') or queue.get('queue_pending'):return False
         for path in (self.folder/'active-requests').glob('*.json'):
             # Windows的os.kill(pid,0)不具有POSIX探测语义；仅Linux清理失效请求。
             if os.name=='nt':return False
@@ -256,7 +259,7 @@ class UpdateEngine:
             site=Path(sysconfig.get_paths()['purelib'])
             _,missing=dependency_plan(stage,comfy,python_root=self.root)
             if missing:prefetch_linux_dependencies(stage,comfy,self.root)
-            services=['minimax-comfy','minimax-api'] if missing else ['minimax-api']
+            services=['minimax-comfy','minimax-api'] if missing and not local_gpu_disabled(self.root) else ['minimax-api']
             transaction={'version':manifest['version'],'backup':str(backup),'services':services,'files':{},'dependencies':[],'phase':'prepared',
                          'comfy':str(comfy),'site':str(site)}
             application={name:stage/name for name in receipt['files']}
@@ -308,11 +311,12 @@ class UpdateEngine:
         finally:marker.unlink(missing_ok=True)
 
     def healthy(self):
+        cpu_only=local_gpu_disabled(self.root)
         for _ in range(60):
             try:
                 status=self.get_json('http://127.0.0.1:7890/api/status')
                 runtime=self.get_json('http://127.0.0.1:7890/api/server-updates/runtime')
-                if status.get('ready') and runtime.get('version')==self.current():return
+                if (cpu_only or status.get('ready')) and runtime.get('version')==self.current():return
             except (OSError,ValueError):pass
             time.sleep(1)
         raise RuntimeError('新版服务启动校验失败')

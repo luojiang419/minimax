@@ -1397,8 +1397,9 @@ def main() -> None:
     from .service_endpoints import bind_available, save_endpoints
 
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
+    from .cluster_config import local_gpu_disabled
     from .config import COMFY_DIR
-    if (COMFY_DIR / "main.py").is_file() and (cluster is None or cluster.nodes[cluster.node_id].get('gpu')):
+    if (COMFY_DIR / "main.py").is_file() and not local_gpu_disabled(ROOT_DIR):
         from .h3_auto_acceleration import startup_maintenance
         Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
                          name='h3-upgrade-maintenance').start()

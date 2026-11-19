@@ -1,4 +1,4 @@
-import {bindImageWorkflowSelector} from './workflow-selector.js';
+import {bindImageWorkflowSelector} from './workflow-selector.js?v=0.4.182';
 import {loadExampleMaterials} from '../workflow-examples.js';
 import {taskSeconds,durationText} from './task-time.js';
 import {SubmissionQueue} from './submission-queue.js';
@@ -15,6 +15,7 @@ const $ = id => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).get('embedded') === '1';
 document.body.classList.toggle('embedded', embedded);
 const state = {references:[], images:[], jobs:[], selected:null, selection:new Set(), currentJob:'', submitting:false, progressVisible:false};
+let modelPreparing=false,modelPrepareToken=0;
 let referenceQueue=Promise.resolve(), referencesLoading=0, referenceEpoch=0;
 let imageExampleRequest=0;
 const imageReferenceEntries = () => referenceEntries(state.references.map(ref => ({...ref,file:{name:ref.name}})));
@@ -39,9 +40,26 @@ function applyImageWorkflow(reset=false){
   if(previousModel!==$('imageModel').value)$('resolution').dispatchEvent(new Event('change'));
   renderReferences();
 }
-$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();});
+$('imageWorkflow').addEventListener('change',()=>{applyImageWorkflow(true);updateFields();checkBackend();prepareSelectedModel();});
 window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='workflow-center-changed')refreshWorkflows();});
 window.addEventListener('focus',refreshWorkflows);const initialWorkflowsReady=new Promise(resolve=>setTimeout(()=>refreshWorkflows().finally(resolve),0));
+async function prepareSelectedModel(){
+  const token=++modelPrepareToken,panel=$('modelPreparation');
+  if($('imageModel').value!=='minimax-image'){modelPreparing=false;if(panel)panel.hidden=true;updateReferenceLoading(0);return;}
+  modelPreparing=true;updateReferenceLoading(0);if(panel){panel.hidden=false;panel.textContent='正在检查MiniMax Image模型和依赖…';}
+  try{
+    let data=await api('/api/image-studio/minimax-image/prepare',{method:'POST'});
+    while(token===modelPrepareToken){
+      if(panel)panel.textContent=`${data.message||'正在准备MiniMax Image'}${data.state==='preparing'?' · '+Math.round(data.progress||0)+'%':''}`;
+      if(data.state==='failed')throw new Error(data.message||'资源准备失败，请重新选择MiniMax Image重试');
+      if(data.state==='ready'){modelPreparing=false;updateReferenceLoading(0);checkBackend();return;}
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      if(token!==modelPrepareToken)return;
+      data=await api('/api/image-studio/minimax-image/prepare');
+    }
+  }catch(error){if(token===modelPrepareToken){modelPreparing=false;updateReferenceLoading(0);if(panel)panel.textContent='准备失败：'+error.message+'。重新选择MiniMax Image可续传重试';}}
+}
+initialWorkflowsReady.then(()=>{if($('imageModel').value==='minimax-image')prepareSelectedModel();});
 let noticeTimer;
 let editorRevision = 0;
 let useWorkbenchServiceCheck = embedded && ['local','node'].includes(new URLSearchParams(location.search).get('endpointMode'));
@@ -113,7 +131,7 @@ function updateReferenceLoading(delta) {
   let error='';
   try { validateReferences($('prompt').value,'references',imageReferenceEntries()); normalizeUserReferences($('prompt').value,imageReferenceEntries()); }
   catch(reason) { error=reason.message; }
-  $('generate').disabled=state.submitting||referencesLoading>0||Boolean(error);
+  $('generate').disabled=state.submitting||referencesLoading>0||modelPreparing||Boolean(error);
   if($('referenceError')){$('referenceError').textContent=error;$('referenceError').hidden=!error;}
   $('generate').title=error||'Ctrl+Enter 提交，任务在后台运行';
   $('referenceHint').textContent=referencesLoading?'正在读取参考图片…':'添加或拖入图片 · 输入 @ 或点击图片名称引用';

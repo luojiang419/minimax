@@ -11,14 +11,15 @@ LEGACY_MODEL = 'qwen-image-2.1-UC-Q6_K.gguf'
 MANAGED = os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1'
 
 
-def detect_gpu():
+def detect_gpu(environment=None):
+    environment = os.environ if environment is None else environment
     try:
         output = subprocess.check_output(
             ['nvidia-smi', '--query-gpu=index,uuid,name,memory.total,compute_cap,driver_version', '--format=csv,noheader,nounits'],
-            text=True, timeout=5,
+            text=True, timeout=5, env=environment, stderr=subprocess.DEVNULL,
         )
         devices = list(csv.reader(io.StringIO(output)))
-        visible = os.environ.get('CUDA_VISIBLE_DEVICES', '').split(',')[0].strip()
+        visible = environment.get('CUDA_VISIBLE_DEVICES', '').split(',')[0].strip()
         rows = [row for row in devices if not visible or row[0].strip() == visible or row[1].strip().startswith(visible)]
         if not rows:
             raise ValueError('No matching visible GPU')

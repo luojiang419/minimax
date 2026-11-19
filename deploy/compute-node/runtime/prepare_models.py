@@ -11,6 +11,10 @@ fcntl.flock(process_lock,fcntl.LOCK_EX)
 if '--qwen-only' in sys.argv:
  manifest={k:v for k,v in manifest.items() if k.startswith('comfy/') and ('qwen-image' in k or 'qwen3vl_8b' in k or 'qwen_image_2.1_' in k)}
  state=state.parent/'qwen-model-audit.json'
+if '--openjutsu-only' in sys.argv:
+ wanted=set(json.loads((ROOT/'scripts/openjutsu-models.json').read_text())['models'])
+ manifest={k:v for k,v in manifest.items() if k.startswith('comfy/') and k[6:] in wanted}
+ state=state.parent/'openjutsu-model-audit.json'
 cache={}
 cache_lock=threading.Lock()
 try:cache=json.loads((state.parent/'model-hash-cache.json').read_text())

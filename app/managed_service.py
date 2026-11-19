@@ -12,6 +12,7 @@ from pathlib import Path
 import psutil
 from starlette.requests import Request
 
+from .cluster_config import local_gpu_disabled
 from .process_lock import InterProcessLock
 
 ACTIVE={'queued','running','pending','preparing','submitting'}
@@ -96,6 +97,7 @@ class ManagedService:
     def ensure_running(self):
         if manually_stopped(self.root):raise RuntimeError('生成后端已手动停止，请先在首页点击启动服务')
         if self.comfy._is_ready():return
+        if local_gpu_disabled(self.root):raise RuntimeError('当前节点无可用的本地 GPU')
         with InterProcessLock(self.root/'outputs/runtime/supervisor-control.lock',180):
             self.control('start');self._wait_ready()
 
@@ -104,6 +106,7 @@ class ManagedService:
 
     def request(self,action):
         if action not in {'start','stop','restart'}:raise ValueError('生成服务操作无效')
+        if action!='stop' and local_gpu_disabled(self.root):raise RuntimeError('当前节点无可用的本地 GPU')
         with self.lock:
             if self.future and not self.future.done():
                 if self.state.get('action')==action or (action in {'start','restart'} and self.state.get('action') in {'start','restart'}):return self.status()

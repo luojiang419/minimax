@@ -28,7 +28,8 @@ REQUIRED={'app/server.py','app/comfy_client.py','app/managed_service.py','app/h3
 REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py','web/shot-model.js','web/shot-model-worker.js',
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
-REQUIRED.add('web/studio/status-refresh.js')
+REQUIRED.update({'web/studio/status-refresh.js', 'web/studio/manifest.json',
+                 'deployment/repair-node.py', 'deployment/start-node.sh'})
 REQUIRED.add('app/camera_guide.py')
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',
@@ -49,6 +50,15 @@ def validate_dependencies(manifest):
         if not required.issubset(spec['files']):raise ValueError('Linux依赖必须是完整兼容快照：'+bundle)
         if not spec.get('urls') or not spec.get('sha256') or not spec.get('size'):raise ValueError('依赖下载信息不完整')
     return manifest
+
+
+def refresh_web_manifest(files):
+    manifest=json.loads(files['web/studio/manifest.json'])
+    for name in manifest:
+        target='web/'+name
+        if target not in files:raise ValueError('Linux Web清单资源缺失：'+name)
+        manifest[name]=hashlib.sha256(files[target]).hexdigest()
+    files['web/studio/manifest.json']=(json.dumps(manifest,indent=2)+'\n').encode()
 
 
 def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
@@ -86,6 +96,7 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
                               lambda match:match[1]+'?v=linux-'+release_version,document)
         if count!=1:raise ValueError('Linux页面缺少唯一可更新入口：'+asset)
     files['web/index.html']=document.encode('utf-8')
+    refresh_web_manifest(files)
     if not REQUIRED.issubset(files):raise ValueError('完整Linux升级包缺失：'+str(REQUIRED-files.keys()))
     for name,data in files.items():
         if not managed_path(name) or len(data)>32*1024**2:raise ValueError('应用包包含非应用文件：'+name)

@@ -72,6 +72,23 @@ def test_complete_update_keeps_user_data_and_mirrors_web(updater):
     assert u.engine.state()['phase']=='complete'
 
 
+def test_cpu_node_can_update_with_comfy_offline(updater,monkeypatch):
+    u=updater
+    monkeypatch.setattr('app.linux_updates.local_gpu_disabled',lambda root:True)
+    original=u.engine.get_json
+
+    def get_json(url):
+        if url.endswith('/queue'):raise ConnectionRefusedError('ComfyUI intentionally offline')
+        if url.endswith('/api/status'):return {'ready':False}
+        return original(url)
+
+    u.engine.get_json=get_json
+    u.engine.check(install=True)
+    assert u.engine.apply()
+    assert u.engine.current()=='0.1.0'
+    assert not any('minimax-comfy' in command for command in u.controls)
+
+
 @pytest.mark.parametrize('busy_kind',['busy','comfy_busy'])
 def test_waits_for_all_real_queues(updater,busy_kind):
     u=updater;u.state[busy_kind]=True;u.engine.check(install=True)

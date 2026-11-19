@@ -14,6 +14,11 @@ def run(name,cmd):
  return p.returncode==0
 from gpu_runtime import ensure_runtime,ensure_llama
 env=dict(os.environ,**json.loads((ROOT/'deployment/node-env.json').read_text()))
+sys.path.insert(0,str(ROOT))
+from app.cluster_config import local_gpu_disabled
+if local_gpu_disabled(ROOT,env):
+ print('当前未启用本地 GPU，跳过 CUDA 和模型修复',flush=True)
+ sys.exit(0)
 api_runtime=ensure_runtime(env,'api')
 comfy_runtime=ensure_runtime(env,'comfy')
 results.update(api_runtime=api_runtime['ready'],comfy_runtime=comfy_runtime['ready'])

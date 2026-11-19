@@ -196,7 +196,9 @@ class UpdateEngine:
         return True
 
     def control(self,action,*services):
-        return self.run(['/root/miniconda3/bin/supervisorctl','-c',str(self.root/'deployment/supervisord.ini'),action,*services])
+        from .managed_service import supervisor_command
+
+        return self.run(supervisor_command(self.root)+[action,*services])
 
     def target(self,name):
         checked='web/'+name.removeprefix('public-web/') if name.startswith('public-web/') else name

@@ -9,6 +9,15 @@ BF16_MODEL = 'qwen_image_2.1_bf16.safetensors'
 INT8_MODEL = 'qwen_image_2.1_int8_convrot.safetensors'
 LEGACY_MODEL = 'qwen-image-2.1-UC-Q6_K.gguf'
 MANAGED = os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1'
+PORTABLE = os.environ.get('MINIMAX_PORTABLE_NODE') == '1'
+
+
+def portable_weights(model):
+    return {
+        'diffusion_models': model,
+        'text_encoders': 'qwen3vl_8b_bf16.safetensors' if model == BF16_MODEL else 'qwen3vl_8b_int8_convrot.safetensors',
+        'vae': 'qwen_image_2.1_vae_bf16.safetensors',
+    }
 
 
 def visible_gpus(environment=None):
@@ -62,17 +71,24 @@ def capability(gpu):
 def model_for_gpu(gpu):
     # Turing lacks native BF16; use unquantized weights with FP32 CPU offload.
     if 7.5 <= capability(gpu) < 8.0:
-        return BF16_MODEL
-    # The 5090 always uses the tested 32GB profile, including unusual VRAM reports.
-    if '5090' in gpu['name']:
-        return INT8_MODEL
-    return BF16_MODEL if gpu['memory_mib'] >= 80 * 1024 else INT8_MODEL
+        preferred = BF16_MODEL
+    elif '5090' in gpu['name']:
+        preferred = INT8_MODEL
+    else:
+        preferred = BF16_MODEL if gpu['memory_mib'] >= 80 * 1024 else INT8_MODEL
+    if PORTABLE:
+        models = Path(os.environ['MINIMAX_COMFY_DIR']) / 'models'
+        for model in (preferred, LEGACY_MODEL, BF16_MODEL if preferred == INT8_MODEL else INT8_MODEL):
+            if all((models / category / name).is_file()
+                   for category, name in portable_weights(model).items()):
+                return model
+    return preferred
 
 
 GPU = detect_gpu() if MANAGED else {'name': 'unmanaged', 'memory_mib': 0}
 MODEL = model_for_gpu(GPU) if MANAGED else LEGACY_MODEL
 CLIP = 'qwen3vl_8b_bf16.safetensors' if MODEL == BF16_MODEL else 'qwen3vl_8b_int8_convrot.safetensors'
-LOADER = 'UNETLoader' if MANAGED else 'UnetLoaderGGUF'
+LOADER = 'UNETLoader' if MODEL != LEGACY_MODEL else 'UnetLoaderGGUF'
 MODEL_FIELD = 'unet_name'
 LOW_VRAM = MANAGED and 0 < GPU['memory_mib'] <= 18 * 1024
 LEGACY_PRECISION = MANAGED and 7.5 <= capability(GPU) < 8.0
@@ -80,6 +96,15 @@ LEGACY_PRECISION = MANAGED and 7.5 <= capability(GPU) < 8.0
 
 def prepare_shared_models(comfy_dir, emit):
     """Link existing public-library weights; never copy multi-GB assets to the system disk."""
+    if PORTABLE:
+        models = Path(comfy_dir) / 'models'
+        weights = portable_weights(MODEL)
+        missing = [f'{category}/{name}' for category, name in weights.items()
+                   if not (models/category/name).is_file() or (models/category/name).stat().st_size < 1024**2]
+        if missing:
+            raise RuntimeError('模型目录缺少 Qwen 权重：' + '、'.join(missing))
+        emit(100, '现有目录中的 Qwen 模型已就绪')
+        return True
     assets = {
         ('diffusion_models', MODEL): Path('/root/ComfyUI/models/diffusion_models/qwen') / MODEL,
         ('text_encoders', CLIP): Path('/root/ComfyUI/models/text_encoders') / CLIP,

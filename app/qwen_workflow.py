@@ -190,7 +190,7 @@ def comfy_prompt(
     native_references: bool = True,
 ) -> dict[str, Any]:
     graph: dict[str, Any] = {
-        "1": {"class_type": LOADER, "inputs": {"unet_name": MODEL, **({"weight_dtype": "default"} if MANAGED else {})}},
+        "1": {"class_type": LOADER, "inputs": {"unet_name": MODEL, **({"weight_dtype": "default"} if LOADER == "UNETLoader" else {})}},
         "2": {
             "class_type": "CLIPLoader",
             "inputs": {"clip_name": CLIP, "type": "qwen_image", "device": "cpu" if LEGACY_PRECISION else "default"},

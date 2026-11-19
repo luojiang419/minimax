@@ -45,7 +45,8 @@ def main():
     environment = dict(os.environ)
     devices = [] if coordinator_only(ROOT) else visible_gpus(environment)[:MAX_GPU_WORKERS]
     comfy = Path(configured['MINIMAX_COMFY_DIR'])
-    if role != 'api' and (not devices or manually_stopped(ROOT)):
+    cpu_comfy = configured.get('MINIMAX_COMFY_CPU') == '1'
+    if role != 'api' and (not (devices or cpu_comfy) or manually_stopped(ROOT)):
         print('跳过 ComfyUI 启动：当前未启用本地 GPU 或生成服务已手动停止', flush=True)
         return
 
@@ -96,9 +97,12 @@ def main():
         _install_h3_diagnostics()
     port = int(sys.argv[2]) if worker else worker_port(0)
     primary = not worker or sys.argv[3] == 'primary'
-    output = worker_output(Path(configured.get('MINIMAX_COMFY_OUTPUT_DIR', comfy / 'output')), device['uuid'], primary)
+    output = worker_output(Path(configured.get('MINIMAX_COMFY_OUTPUT_DIR', comfy / 'output')),
+                           device['uuid'] if device else 'cpu', primary)
     output.mkdir(parents=True, exist_ok=True)
-    args = ['--disable-cuda-malloc'] if configured.get('MINIMAX_CUDA_ALLOCATOR') == 'native' else []
+    args = comfy_args(device) if device else ['--cpu']
+    if device and configured.get('MINIMAX_CUDA_ALLOCATOR') == 'native':
+        args.append('--disable-cuda-malloc')
     if MANIFEST.is_file():
         args += json.loads(MANIFEST.read_text(encoding='utf-8')).get('launch_args', [])
     if not primary:
@@ -109,7 +113,7 @@ def main():
     input_dir = Path(configured.get('MINIMAX_COMFY_INPUT_DIR', comfy / 'input'))
     os.chdir(comfy)
     os.execv(python, [python, str(comfy / 'main.py'), '--listen', '127.0.0.1', '--port', str(port),
-                      *comfy_args(device), *args, '--disable-auto-launch',
+                      *args, '--disable-auto-launch',
                       '--input-directory', str(input_dir), '--output-directory', str(output)])
 
 

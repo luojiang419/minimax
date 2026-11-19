@@ -66,6 +66,14 @@ def prepare_managed_clone_models(root, comfy, required, manifest, emit, check):
         path = Path(comfy)/'models'/relative
         return path.is_file() and path.resolve().is_relative_to(public) and path.stat().st_size == manifest['models'][relative]['size']
     check()
+    if os.environ.get('MINIMAX_PORTABLE_NODE') == '1':
+        models = Path(comfy) / 'models'
+        missing = sorted(name for name in required if not (models/name).is_file()
+                         or (models/name).stat().st_size != manifest['models'][name]['size'])
+        if missing:
+            raise RuntimeError('模型目录缺少完整的 Openjutsu 权重：' + '、'.join(missing))
+        emit(100, '现有目录中的 Openjutsu 模型已就绪')
+        return
     if not all(ready(relative) for relative in required):
         emit(0, '正在验证并引用AutoDL公共克隆模型')
         log = Path(root)/'logs/openjutsu-model-repair.log'

@@ -33,6 +33,12 @@ def supported(root):
     return os.name!='nt' and os.environ.get('MINIMAX_MANAGED_NODE')=='1' and (root/'deployment/supervisord.ini').is_file()
 
 
+def supervisor_command(root):
+    local = Path(root) / 'venv/bin/supervisorctl'
+    binary = local if local.is_file() else '/root/miniconda3/bin/supervisorctl'
+    return [str(binary), '-c', str(Path(root) / 'deployment/supervisord.ini')]
+
+
 def manually_stopped(root):
     return read_json(root/'config/backend-service.json',{}).get('desired')=='stopped'
 
@@ -81,7 +87,7 @@ class ManagedService:
 
     def control(self,action):
         if action not in {'start','stop','restart'}:raise ValueError('生成服务操作无效')
-        command=['/root/miniconda3/bin/supervisorctl','-c',str(self.root/'deployment/supervisord.ini'),action,'minimax-comfy']
+        command=supervisor_command(self.root)+[action,'minimax-comfy']
         result=subprocess.run(command,capture_output=True,text=True,timeout=150)
         output=(result.stdout+result.stderr).lower()
         harmless=(action=='start' and ('already_started' in output or 'already started' in output)) or (action=='stop' and ('not_running' in output or 'not running' in output)) or (action=='restart' and 'minimax-comfy: started' in output)

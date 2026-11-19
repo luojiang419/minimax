@@ -2,6 +2,8 @@
 import fcntl,json,os,subprocess,sys,time,urllib.request
 from pathlib import Path
 from gpu_runtime import ROOT,ensure_runtime
+sys.path.insert(0,str(ROOT))
+from app.managed_service import supervisor_command
 
 
 def get(path,port):
@@ -45,7 +47,7 @@ def idle():
             if any(j.get('status') in ('queued','running','pending','preparing') for j in get(path,7890).get(field,[])):return False
         except (OSError,ValueError):
             # Never restart a live, unresponsive API with unknown job state.
-            ctl=['/root/miniconda3/bin/supervisorctl','-c',str(ROOT/'deployment/supervisord.ini'),'status','minimax-api']
+            ctl=supervisor_command(ROOT)+['status','minimax-api']
             result=subprocess.run(ctl,capture_output=True,text=True,timeout=10)
             if 'RUNNING' in result.stdout:return False
     return True
@@ -68,7 +70,7 @@ def check():
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return
         if not idle():return
-        ctl=['/root/miniconda3/bin/supervisorctl','-c',str(ROOT/'deployment/supervisord.ini')]
+        ctl=supervisor_command(ROOT)
         for role,name,port,path in [('comfy','minimax-comfy',8188,'/system_stats'),('api','minimax-api',7890,'/api/status')]:
             if role=='comfy':
                 sys.path.insert(0,str(ROOT))

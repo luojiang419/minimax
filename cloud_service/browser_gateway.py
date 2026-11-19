@@ -10,12 +10,14 @@ import os
 from pathlib import Path
 import re
 import ssl
+from time import monotonic
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 import httpx
 
+SERVICE_STARTED = monotonic()
 MAX_BODY = 73 * 1024 * 1024
 COOKIE = 'minimax_cloud_refresh'
 PERSIST = 'minimax_cloud_persist'
@@ -137,7 +139,8 @@ def create_gateway(*, upstream: str | None = None, origin: str | None = None,
         if result.status_code != 200:
             raise HTTPException(503, '云端任务服务暂不可用')
         jobs = result.json()
-        return {'ready': True, 'engine': 'platform_h3', 'works_count': sum(row['status'] == 'succeeded' for row in jobs),
+        return {'ready': True, 'engine': 'platform_h3', 'uptime_seconds': monotonic() - SERVICE_STARTED,
+                'works_count': sum(row['status'] == 'succeeded' for row in jobs),
                 'queue': {'running_count': sum(row['status'] in {'running','submitting'} for row in jobs),
                           'queued_count': sum(row['status'] == 'queued' for row in jobs)}}
 

@@ -20,6 +20,7 @@ from io import BytesIO
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock, Thread
+from time import monotonic, time
 from typing import Any
 from urllib.parse import unquote
 from uuid import uuid4
@@ -52,6 +53,8 @@ from .assistant_settings import load_assistant_settings
 from .submission_prompt import prepare_submission_prompt
 from .thumbnails import video_thumbnail
 from .web_assets import WorkbenchAssetCache
+
+SERVICE_STARTED = monotonic() - max(0, time() - psutil.Process().create_time())
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -259,9 +262,13 @@ def config() -> dict:
     }
 
 
+def service_uptime() -> float:
+    return max(0.0, monotonic() - SERVICE_STARTED)
+
+
 @app.get("/api/status")
 def status() -> dict:
-    return jobs.status_summary()
+    return {**jobs.status_summary(), "uptime_seconds": service_uptime()}
 
 @app.get('/api/runtime-health')
 def runtime_health() -> dict:
@@ -1453,7 +1460,8 @@ app.mount("/clone-center", StaticFiles(directory=str(WEB_DIR / "clone-center"), 
 
 from .cluster import install_cluster
 cluster = install_cluster(app, jobs, root=ROOT_DIR, archive=_archive_api_reference_payload,
-                          prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings)
+                          prepare=prepare_submission_prompt, image_studio=image_studio, work_ratings=work_ratings,
+                          service_uptime=service_uptime)
 app.add_middleware(
     DesktopCors,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],

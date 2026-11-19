@@ -2909,8 +2909,34 @@ function renderServiceAddress() {
   qs('.service-copy-address').setAttribute('aria-label', `复制${label}地址`);
   qs('.about-api-address').textContent = `Python API · ${address}`;
 }
+function renderServiceUptime() {
+  const sample = runtime.serviceUptime;
+  const elapsed = sample?.generation === runtime.overviewGeneration && sample.base === API
+    ? sample.seconds + (performance.now() - sample.sampledAt) / 1000 : 0;
+  const seconds = Math.max(0, Math.floor(elapsed));
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(part => String(part).padStart(2, '0')).join(':');
+  qs('.service-uptime').textContent = `已运行 ${clock}`;
+}
+
+function syncServiceUptime(service, apiStatus) {
+  if (!service?.running || service.status_error || service.manually_stopped || apiStatus?.backend_start?.manually_stopped) {
+    runtime.serviceUptime = null;
+  } else {
+    const reported = apiStatus?.uptime_seconds;
+    const started = service.started_at_ms;
+    const seconds = Number.isFinite(reported) && reported >= 0 ? reported
+      : Number.isFinite(started) && started > 0 ? Math.max(0, Date.now() - started) / 1000 : null;
+    if (seconds !== null) runtime.serviceUptime = {
+      seconds, sampledAt: performance.now(), generation: runtime.overviewGeneration, base: API,
+    };
+  }
+  renderServiceUptime();
+}
+
 function renderOverview(service, apiStatus = null, resources = null) {
     syncLocalEndpoint(service);
+    syncServiceUptime(service, apiStatus);
     const wasRunning = Boolean(runtime.serviceStatus?.running);
     runtime.serviceStatus = service;
     runtime.apiStatus = apiStatus;
@@ -3017,7 +3043,6 @@ async function refreshOverview({force = false} = {}) {
   const currentSource = () => generation === runtime.overviewGeneration && node === isNode() && (!node || API === base);
   return overviewRefresh.run(`${node}:${base}:${generation}`, async request => {
    qs('.refresh-service-status').setAttribute('aria-busy', 'true');
-   qs('.service-refresh-state').textContent = '正在刷新…';
    try {
     const service = node
       ? await boundedStatus(probeNode(base, (url, options) => fetch(url, {...options, cache:'no-store', signal:AbortSignal.any([request.signal, options.signal])})), request.signal)
@@ -3040,12 +3065,10 @@ async function refreshOverview({force = false} = {}) {
     }
     if (request.current() && currentSource() && !runtime.serviceCommandRunning) {
       renderOverview(service, apiStatus, resources);
-      qs('.service-refresh-state').textContent = `更新于 ${new Date().toLocaleTimeString()}`;
     }
   } catch (error) {
     if (!request.current() || !currentSource()) return;
     renderOverview({running:false,web_url:base,status_error:true,message:`${node?'节点':'服务'}状态读取失败：${error.message || error}`}, {ready:false,queue:{}}, null);
-    qs('.service-refresh-state').textContent = '刷新失败，可重试';
   } finally {
     if (request.current()) qs('.refresh-service-status').setAttribute('aria-busy', 'false');
   }
@@ -4092,7 +4115,7 @@ setInterval(() => {
   tip.hidden = false;
   tip.textContent = currentH3Tip(qs(".preview-title").textContent);
 }, 5200);
-setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview')renderCurrentTaskTimer();if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
+setInterval(() => { if (!document.hidden) {if(runtime.page === 'overview'){renderCurrentTaskTimer();renderServiceUptime();}if(runtime.page === 'workbench')updateTaskTimes();} }, 1000);
 setInterval(() => {
   if (!document.hidden && runtime.page === 'workbench' && !qs('.preview-copy').hidden) {
     globalThis.GenerationEta.render(qs('.generation-eta'), runtime.previewEtaJob);

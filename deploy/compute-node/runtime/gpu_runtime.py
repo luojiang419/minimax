@@ -43,9 +43,8 @@ print('GPU_RUNTIME_JSON='+json.dumps(result))
 
 def gpu_info(env):
     sys.path.insert(0, str(ROOT))
-    os.environ.update(env)
     from app.qwen_node_profile import detect_gpu
-    return detect_gpu()
+    return detect_gpu(env)
 
 
 def runtime_plan(gpu):
@@ -136,32 +135,50 @@ def install_runtime(plan, base_python, env, role):
     return str(python),result
 
 
-def ensure_runtime(env, role, repair=True):
+def ensure_runtime(env, role, repair=True, *, device=None):
     STATE.parent.mkdir(parents=True,exist_ok=True)
     with (STATE.parent/'gpu-runtime.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         try:state=json.loads(STATE.read_text())
         except (OSError,ValueError):state={'roles':{}}
-        state.update(updated=time.time(),gpu=gpu_info(env))
-        current=state.setdefault('roles',{}).get(role,{})
+        gpu=gpu_info(env)
+        roles=state.setdefault('roles',{})
+        records=roles if device is None else state.setdefault('workers',{})
+        key=role if device is None else device
+        if device is None:
+            state.update(updated=time.time(),gpu=gpu)
+        current=records.get(key,{})
         default=env['MINIMAX_COMFY_PYTHON'] if role=='comfy' else str(ROOT/'venv/bin/python')
-        candidates=list(dict.fromkeys([current.get('python',default),default]))
+        candidates=list(dict.fromkeys([current.get('python'),roles.get(role,{}).get('python'),default]))
         diagnostics=[]
-        for python in candidates:
+        for python in filter(None,candidates):
             result=probe(python,env,role);diagnostics.append(result)
             if result['ready']:
-                state['roles'][role]=dict(result,python=python)
+                records[key]=dict(result,python=python)
                 save(state)
-                return state['roles'][role]
+                return records[key]
         try:
-            plan=runtime_plan(state['gpu'])
+            plan=runtime_plan(gpu)
             if not repair:raise RuntimeError('运行时异常，修复模式未启用')
             python,result=install_runtime(plan,env['MINIMAX_COMFY_PYTHON'],env,role)
-            state['roles'][role]=dict(result,python=python,repaired=True,family=plan['family'])
+            records[key]=dict(result,python=python,repaired=True,family=plan['family'])
         except Exception as error:
-            state['roles'][role]={'ready':False,'python':default,'error':str(error),'diagnostics':diagnostics}
+            records[key]={'ready':False,'python':default,'error':str(error),'diagnostics':diagnostics}
         save(state)
-        return state['roles'][role]
+        return records[key]
+
+
+def ensure_worker_runtime(env, device):
+    # 已有可用环境按卡并行验证，坏卡的安装修复不会阻塞其他卡启动。
+    try:state=json.loads(STATE.read_text())
+    except (OSError,ValueError):state={}
+    paths=[state.get('workers',{}).get(device,{}).get('python'),
+           state.get('roles',{}).get('comfy',{}).get('python'),
+           env['MINIMAX_COMFY_PYTHON']]
+    for python in dict.fromkeys(filter(None,paths)):
+        result=probe(python,env,'comfy')
+        if result['ready']:return dict(result,python=python)
+    return ensure_runtime(env,'comfy',device=device)
 
 
 def comfy_args(gpu):

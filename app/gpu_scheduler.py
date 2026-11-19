@@ -119,12 +119,12 @@ def mark_video_models(directory: Path) -> None:
     (directory / "runtime/image-model-resident.json").unlink(missing_ok=True)
 
 
-def release_image_models(directory: Path, comfy) -> bool:
+def release_image_models(directory: Path, comfy, *, include_auxiliary=True) -> bool:
     # 独立图片后端的缓存不在主 ComfyUI 进程里；旧标记还可能在重启后丢失。
     # 调用方已持有 GPU 锁，先清理已登记且归属确认的图片后端，再交接主后端。
     endpoint = getattr(comfy, "base_url", None)
     local = isinstance(endpoint, str) and urlsplit(endpoint).hostname in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
-    released = _release_standalone_image_models(directory) if local else False
+    released = _release_standalone_image_models(directory) if local and include_auxiliary else False
     return _release_models(directory, comfy, "image") or released
 
 

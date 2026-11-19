@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -170,13 +171,22 @@ class UpdateEngine:
 
     def idle(self):
         # API存活但无法查询时保持等待，不能把请求失败当成空闲。
-        for route,key in [('/api/jobs','items'),('/api/clone/tasks','items'),('/api/image-studio/jobs','jobs')]:
+        for route,key in [('/api/jobs','items'),('/api/clone/tasks','items'),('/api/clone/openjutsu/tasks','items'),
+                          ('/api/image-studio/jobs','jobs'),('/api/batch-tasks','items')]:
             if route.startswith('/api/image') and (self.root/'config/public-release.json').is_file():continue
             data=self.get_json('http://127.0.0.1:7890'+route)
             if any(item.get('status') in ACTIVE for item in data[key]):return False
         if not local_gpu_disabled(self.root):
-            queue=self.get_json('http://127.0.0.1:8188/queue')
-            if queue.get('queue_running') or queue.get('queue_pending'):return False
+            try:
+                pool=self.get_json('http://127.0.0.1:7890/api/gpu-pool')
+            except urllib.error.HTTPError as error:
+                if error.code!=404:raise
+                pool={}
+            if pool.get('mode')=='pool':
+                if pool.get('queues_busy'):return False
+            else:
+                queue=self.get_json('http://127.0.0.1:8188/queue')
+                if queue.get('queue_running') or queue.get('queue_pending'):return False
         for path in (self.folder/'active-requests').glob('*.json'):
             # Windows的os.kill(pid,0)不具有POSIX探测语义；仅Linux清理失效请求。
             if os.name=='nt':return False
@@ -259,7 +269,10 @@ class UpdateEngine:
             site=Path(sysconfig.get_paths()['purelib'])
             _,missing=dependency_plan(stage,comfy,python_root=self.root)
             if missing:prefetch_linux_dependencies(stage,comfy,self.root)
-            services=['minimax-comfy','minimax-api'] if missing and not local_gpu_disabled(self.root) else ['minimax-api']
+            worker_files={'deployment/run_service.py','deployment/gpu_runtime.py','app/linux_gpu_workers.py','app/gpu_pool.py'}
+            restart_workers=any(not (self.root/name).is_file() or sha256(self.root/name)!=receipt['files'][name]
+                                for name in worker_files & receipt['files'].keys())
+            services=['minimax-comfy','minimax-api'] if (missing or restart_workers) and not local_gpu_disabled(self.root) and (self.root/'deployment/node-env.json').is_file() else ['minimax-api']
             transaction={'version':manifest['version'],'backup':str(backup),'services':services,'files':{},'dependencies':[],'phase':'prepared',
                          'comfy':str(comfy),'site':str(site)}
             application={name:stage/name for name in receipt['files']}

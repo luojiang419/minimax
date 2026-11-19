@@ -271,6 +271,19 @@ def runtime_health() -> dict:
         return {'roles': {}, 'message': '运行时检测尚未完成'}
 
 
+@app.get('/api/gpu-pool')
+def gpu_pool_status() -> dict:
+    pool = jobs.gpu_pool
+    if pool.enabled:
+        return {'mode': 'pool', 'workers': pool.snapshot(), 'queues_busy': pool.busy_queues()}
+    workers = []
+    if pool.devices:
+        device = pool.devices[0]
+        workers.append({'index': device['index'], 'name': device['name'], 'memory_mib': device['memory_mib'],
+                        'primary': True, 'state': 'ready' if jobs._comfy._is_ready() else 'offline'})
+    return {'mode': 'single' if workers else 'disabled', 'workers': workers}
+
+
 
 @app.get("/api/prompt-optimizer/status")
 def prompt_optimizer_status() -> dict:
@@ -1399,7 +1412,7 @@ def main() -> None:
     # 后台先补齐依赖，Web 立即可连接并显示进度；轻量客户端跳过。
     from .cluster_config import local_gpu_disabled
     from .config import COMFY_DIR
-    if (COMFY_DIR / "main.py").is_file() and not local_gpu_disabled(ROOT_DIR):
+    if (COMFY_DIR / "main.py").is_file() and not jobs.gpu_pool.enabled and not local_gpu_disabled(ROOT_DIR):
         from .h3_auto_acceleration import startup_maintenance
         Thread(target=startup_maintenance, args=(ROOT_DIR, jobs._comfy), daemon=True,
                          name='h3-upgrade-maintenance').start()

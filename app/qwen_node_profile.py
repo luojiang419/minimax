@@ -11,23 +11,40 @@ LEGACY_MODEL = 'qwen-image-2.1-UC-Q6_K.gguf'
 MANAGED = os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1'
 
 
-def detect_gpu(environment=None):
+def visible_gpus(environment=None):
     environment = os.environ if environment is None else environment
     try:
         output = subprocess.check_output(
             ['nvidia-smi', '--query-gpu=index,uuid,name,memory.total,compute_cap,driver_version', '--format=csv,noheader,nounits'],
             text=True, timeout=5, env=environment, stderr=subprocess.DEVNULL,
         )
-        devices = list(csv.reader(io.StringIO(output)))
-        visible = environment.get('CUDA_VISIBLE_DEVICES', '').split(',')[0].strip()
-        rows = [row for row in devices if not visible or row[0].strip() == visible or row[1].strip().startswith(visible)]
-        if not rows:
-            raise ValueError('No matching visible GPU')
-        row = rows[0]
-        return {'index': row[0].strip(), 'uuid': row[1].strip(), 'name': row[2].strip(), 'memory_mib': int(row[3]),
-                'compute_cap': row[4].strip() if len(row)>4 else '', 'driver': row[5].strip() if len(row)>5 else ''}
+        devices = []
+        for row in csv.reader(io.StringIO(output)):
+            if len(row) != 6 or not row[0].strip().isdigit():
+                continue
+            try:
+                devices.append(dict(zip(('index', 'uuid', 'name', 'memory_mib', 'compute_cap', 'driver'),
+                                        (row[0].strip(), row[1].strip(), row[2].strip(), int(row[3]), row[4].strip(), row[5].strip()))))
+            except ValueError:
+                continue
+        visible = environment.get('CUDA_VISIBLE_DEVICES')
+        if visible is None:
+            return devices
+        selected = []
+        for value in visible.split(','):
+            value = value.strip()
+            matches = [gpu for gpu in devices if gpu['index'] == value or value.startswith('GPU-') and gpu['uuid'].startswith(value)]
+            if len(matches) != 1:
+                break
+            if matches[0] not in selected:
+                selected.append(matches[0])
+        return selected
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-        return {'name': 'unknown', 'memory_mib': 0}
+        return []
+
+
+def detect_gpu(environment=None):
+    return next(iter(visible_gpus(environment)), {'name': 'unknown', 'memory_mib': 0})
 
 
 def capability(gpu):

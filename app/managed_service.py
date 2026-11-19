@@ -45,8 +45,9 @@ def control_pending(root):
 
 
 class ManagedService:
-    def __init__(self,root,comfy,busy,*,timeout=600):
+    def __init__(self,root,comfy,busy,*,timeout=600,gpu_pool=None):
         self.root=Path(root);self.comfy=comfy;self.busy=busy;self.timeout=timeout
+        self.gpu_pool=gpu_pool
         self.lock=threading.RLock();self.submissions=0;self.future=None
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='managed-comfy')
         self.state_path=self.root/'outputs/runtime/backend-control.json'
@@ -62,7 +63,7 @@ class ManagedService:
 
     def status(self):
         with self.lock:state=dict(self.state)
-        running=self.comfy._is_ready()
+        running=self.comfy._is_ready() or bool(self.gpu_pool and self.gpu_pool.enabled and self.gpu_pool.ready_client())
         if not state['restarting'] and state['state']!='failed':
             state.update(state='ready' if running else 'stopped',message='生成服务运行正常' if running else '生成后端已停止，网页保持在线')
         return {**state,'backend_running':running,'manually_stopped':manually_stopped(self.root),'managed':True}
@@ -102,7 +103,15 @@ class ManagedService:
             self.control('start');self._wait_ready()
 
     def stop_for_repair(self):
-        with InterProcessLock(self.root/'outputs/runtime/supervisor-control.lock',180):self.control('stop')
+        with InterProcessLock(self.root/'outputs/runtime/supervisor-control.lock',180):
+            if self.gpu_pool and self.gpu_pool.enabled:
+                client=self.gpu_pool.ready_client(primary_only=True)
+                if client:
+                    client._stop_exclusive_local_backend()
+                else:
+                    raise RuntimeError('无法确认主卡 worker 的进程身份')
+            else:
+                self.control('stop')
 
     def request(self,action):
         if action not in {'start','stop','restart'}:raise ValueError('生成服务操作无效')
@@ -154,6 +163,7 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
     from fastapi import HTTPException
     from fastapi.responses import JSONResponse
     from .qwen_keys import check_management_request
+    gpu_pool=getattr(jobs,'gpu_pool',None)
 
     def busy():
         if jobs.list_active_jobs():return True
@@ -166,13 +176,14 @@ def install_routes(app,jobs,clone_manager,image_studio,*,root):
             with openjutsu.lock:
                 if any(t['status'] in ACTIVE or t.get('upscale_status')=='running' for t in openjutsu.tasks.values()):return True
         if image_studio and any(j['status'] in ACTIVE for j in image_studio.list('jobs')):return True
+        if gpu_pool and gpu_pool.enabled:return gpu_pool.busy_queues()
         # 原生ComfyUI任务不一定登记在工作台队列中。
         try:
             q=jobs._comfy._get_json('/queue',timeout=5)
             return bool(q.get('queue_running') or q.get('queue_pending'))
         except (OSError,ValueError):return False
 
-    control=ManagedService(root,jobs._comfy,busy);jobs._comfy._managed_service=control
+    control=ManagedService(root,jobs._comfy,busy,gpu_pool=gpu_pool);jobs._comfy._managed_service=control
     app.state.managed_service=control
 
     def manage(request):

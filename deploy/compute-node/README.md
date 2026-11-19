@@ -8,6 +8,14 @@
 
 无卡启动时 API 仍校验完整 Linux 依赖，ComfyUI 启动器正常退出，网关和 API 继续提供工作台和集群接口。既有节点升级后需把 `minimax-comfy` 的 Supervisor 参数同步为 `startsecs=0`、`autorestart=unexpected` 和 `exitcodes=0`，并重新加载该服务配置。有卡启动继续使用现有 CUDA 探测与补齐流程。节点配置中的 GPU 调度资格及生成服务手动停止状态会保留。
 
+### 同机多卡计算
+
+检测到至少两张可见 NVIDIA GPU 时，托管服务按 UUID 为每卡启动一个 ComfyUI worker，最多 16 个。主卡保留原端口，其他卡使用从 18200 开始的回环端口。端口重叠时可在 `deployment/node-env.json` 中设置 `MINIMAX_GPU_WORKER_PORT_BASE`。worker 共用模型和已归档输入，各自拥有输出目录、临时目录和 ComfyUI 用户状态。
+
+普通 H3 视频、Qwen 2.1 图片及 Openjutsu 克隆任务在空闲的可用卡之间轮转。每卡同时执行一个工作台任务。异构卡的 H3 图按可见卡中的最低显存采用分块保护。Qwen 图片使用与主卡兼容的模型和精度档位。VSA、导演、透明背景、独立扩展运行时及辅助超分继续使用主卡。显卡进程退出后可独立恢复，其余卡继续服务。已提交后端的任务按原任务记录报告结果或失败。
+
+集群服务器页面显示各节点的空闲卡数，`GET /api/gpu-pool` 返回分卡状态。任务记录可通过 `gpu_index` 和 `gpu_name` 核对实际分配。已运行任务和原生 ComfyUI 队列参与停机与升级检查。
+
 Linux 依赖清单的 `portable_nodes` 可引用已有校验包中的平台无关 Python 节点子集，VSA 只安装列出的源码与许可，不混用 Windows 后端或二进制。启动后端前同步应用自带输入限制、诊断和外部模型桥接；每次重启仍保留当前功能。缓存清理器支持 `check_interval_seconds`，新节点采用 21600 秒，跳过运行中任务、安装器、模型、用户素材、结果及打开的文件。
 
 `gateway.cjs` 对应节点系统盘 `/root/minimax-node/deployment/gateway.cjs`，由现有 `gateway-supervisord.ini` 管理，接收平台应用入口并转发到本地 API 7890。公开版使用独立 `gateway-runtime` 中锁定的 `http-proxy-middleware`；旧私用镜像兼容复用原底座依赖。

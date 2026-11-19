@@ -927,6 +927,8 @@ class ComfyClient:
             "--query-gpu=memory.free",
             "--format=csv,noheader,nounits",
         ]
+        if gpu_uuid := getattr(self, 'gpu_uuid', None):
+            command.extend(['-i', gpu_uuid])
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True,
                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
@@ -950,6 +952,7 @@ class ComfyClient:
         WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         # 优先使用本任务history登记的文件，避免其他Comfy任务的新文件串入结果。
         history = self._get_json(f"/history/{prompt_id}").get(prompt_id, {})
+        directory = getattr(self, 'output_directory', COMFY_OUTPUT_DIR)
         outputs = history.get("outputs", {})
         records = [outputs["92"]] if "92" in outputs else outputs.values()
         for record in records:
@@ -957,9 +960,9 @@ class ComfyClient:
                 filename = item.get("filename", "")
                 if item.get("type") != "output" or Path(filename).suffix.lower() not in {".mp4", ".webm", ".mov", ".mkv"}:
                     continue
-                source = (COMFY_OUTPUT_DIR / item.get("subfolder", "") / filename).resolve()
+                source = (directory / item.get("subfolder", "") / filename).resolve()
                 try:
-                    source.relative_to(COMFY_OUTPUT_DIR.resolve())
+                    source.relative_to(directory.resolve())
                 except ValueError as exc:
                     raise ComfyError("ComfyUI返回了无效视频路径") from exc
                 if not source.is_file():
@@ -967,9 +970,11 @@ class ComfyClient:
                 target = WEB_OUTPUT_DIR / f"{prompt_id}{source.suffix}"
                 shutil.copy2(source, target)
                 return target
+        if getattr(self, 'strict_output', False):
+            raise ComfyError("GPU worker 未在当前任务的 history 登记视频输出")
         candidates = []
         for suffix in ("*.mp4", "*.webm", "*.mov", "*.mkv"):
-            candidates.extend(COMFY_OUTPUT_DIR.rglob(suffix))
+            candidates.extend(directory.rglob(suffix))
         fresh = [p for p in candidates if p.stat().st_mtime >= started_at - 2]
         if not fresh:
             raise ComfyError("ComfyUI 已完成任务，但未找到视频输出文件")

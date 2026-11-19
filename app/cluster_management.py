@@ -120,7 +120,8 @@ class ClusterDirectory:
                          'generated_count': state.get('generated_count', sum(j['status'] == 'done' for j in assigned)),
                          'running': sum(j['status'] == 'running' for j in assigned),
                          'queued': sum(j['status'] == 'queued' for j in assigned),
-                         'coordinator': node['id'] == runtime.node_id})
+                         'coordinator': node['id'] == runtime.node_id,
+                         **({'gpu_workers': state['gpu_workers']} if 'gpu_workers' in state else {})})
         return {'enabled': True, 'items': sorted(rows, key=lambda n: n['sequence'])}
 
     def change(self, action, payload):

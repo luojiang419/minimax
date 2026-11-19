@@ -29,7 +29,8 @@ REQUIRED.update({'scripts/shot-dependencies.json','scripts/shot_dependencies.py'
                  'web/shot-model-manifest.js','web/studio/shot-model-manifest.js','web/clone-center/vendor/ort/ort.wasm.min.mjs','web/clone-center/vendor/ort/ort-wasm-simd-threaded.mjs'})
 REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.update({'web/studio/status-refresh.js', 'web/studio/manifest.json',
-                 'deployment/repair-node.py', 'deployment/start-node.sh'})
+                 'deployment/repair-node.py', 'deployment/start-node.sh',
+                 'app/gpu_pool.py', 'app/linux_gpu_workers.py'})
 REQUIRED.add('app/camera_guide.py')
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',

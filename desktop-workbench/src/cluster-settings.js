@@ -38,6 +38,10 @@ export function bindClusterSettings(root, base) {
       card.append(element('strong',row.code,'cluster-code'));
       const identity = element('div',null,'cluster-identity');
       identity.append(element('strong',row.name),element('span',row.public_url,'cluster-address'));
+      if (row.online && row.gpu_workers?.length) {
+        const idle = row.gpu_workers.filter(worker=>worker.state==='idle').length;
+        identity.append(element('span',`GPU ${idle}/${row.gpu_workers.length} 空闲`,'cluster-address'));
+      }
       card.append(identity);
       const status = element('span',row.online ? '在线' : '离线','cluster-online');
       status.classList.toggle('is-online',Boolean(row.online));

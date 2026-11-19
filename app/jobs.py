@@ -38,6 +38,7 @@ from .h3_workflow import (
 )
 from .job_store import JobStore
 from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
+from .gpu_pool import GpuPool
 from .library import WorkItem, WorkLibrary
 from .video_names import promote_generated_video
 
@@ -81,26 +82,36 @@ class Job:
     external_models: dict = field(default_factory=dict)
     workflow: dict | None = None
     model_preparation: dict | None = None
+    gpu_index: str | None = None
+    gpu_name: str | None = None
 
 
 LONG_RUN_SECONDS = 20 * 60
 
 
 class JobManager:
+    gpu_pool: GpuPool | None = None
+
     def __init__(
         self,
         store: JobStore | None = None,
         library: WorkLibrary | None = None,
         migrate_legacy: bool = True,
     ) -> None:
+        from .config import OUTPUT_DIR
+
         self._jobs: dict[str, Job] = {}
         self._job_order: dict[str, int] = {}
         self._next_order = 0
         self._lock = Lock()
         self._request_lock = Lock()
         self._prompt_ids: dict[str, str] = {}
-        self._executor = ThreadPoolExecutor(max_workers=1)
+        self._job_clients: dict[str, ComfyClient] = {}
+        self.gpu_pool = GpuPool(ROOT_DIR, OUTPUT_DIR)
+        self._executor = ThreadPoolExecutor(max_workers=self.gpu_pool.parallelism)
         self._comfy = ComfyClient()
+        if self.gpu_pool.devices:
+            self._comfy.gpu_uuid = self.gpu_pool.devices[0]['uuid']
         self._library = library or WorkLibrary()
         self._store = store or JobStore()
         if migrate_legacy:
@@ -124,7 +135,9 @@ class JobManager:
             raise ValueError('正在切换加速方案并重启 ComfyUI，请等待首页显示就绪后再提交新任务')
         from .workflow_center import Center
         from .h3_auto_acceleration import ensure_policy, automatic_default, expected_native_runtime
-        capacity = gpu_memory_total_gb()
+        pool = self.gpu_pool
+        capacity = (min(gpu['memory_mib'] for gpu in pool.devices) / 1024
+                    if pool and pool.devices else gpu_memory_total_gb())
         policy = ensure_policy(ROOT_DIR, vram_gb=capacity)
         configured_mode = acceleration_mode()
         automatic = not data.get('workflow_id') and policy.get('automatic')
@@ -154,7 +167,7 @@ class JobManager:
             req.resolution, req.duration, capacity, verified_depth=req.depth_control,
         )
         req = replace(req, resolution=safe_resolution)
-        streaming = (use_reference_streaming(req, workflow, capacity, configured_mode)
+        streaming = (not (pool and pool.enabled) and use_reference_streaming(req, workflow, capacity, configured_mode)
                      and (self._comfy.supports_reference_streaming() is True
                           or (expected_native_runtime(ROOT_DIR) and not self._comfy._is_ready())))
         # 视频参考始终启用分块保护；纯图片在16GB及以上保留Sage快速路径，
@@ -247,7 +260,7 @@ class JobManager:
         from .config import OUTPUT_DIR
         self._store.save(asdict(job))
         with self._lock:
-            if not external_models.get('pending_workflow_resources'):
+            if not external_models.get('pending_workflow_resources') and not self._pool_job(job):
                 reserve_video(OUTPUT_DIR, job.id)
             self._job_order[job.id] = self._next_order
             self._next_order += 1
@@ -271,6 +284,7 @@ class JobManager:
 
     def cancel(self, job_id: str) -> Job | None:
         prompt_id = None
+        client = None
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
@@ -287,6 +301,8 @@ class JobManager:
                 job.completed_at = time()
                 job.updated_at = time()
                 prompt_id = self._prompt_ids.get(job_id)
+                if self._pool_job(job):
+                    client = self._job_clients.get(job_id)
                 record = asdict(job)
         if job is None:
             stored = self._store.get(job_id)
@@ -296,7 +312,7 @@ class JobManager:
         finish_video(OUTPUT_DIR, job_id)
         if prompt_id:
             try:
-                self._client_for_job(job_id).cancel_prompt(prompt_id)
+                (client or self._client_for_job(job_id)).cancel_prompt(prompt_id)
             except Exception:
                 logging.exception("Failed to cancel ComfyUI prompt %s for job %s", prompt_id, job_id)
         return job
@@ -352,7 +368,10 @@ class JobManager:
             }
 
     def status_summary(self) -> dict:
-        backend = self._comfy.probe()
+        pool = self.gpu_pool if self.gpu_pool and self.gpu_pool.enabled else None
+        pool_workers = pool.snapshot() if pool else []
+        status_client = (pool.ready_client() if pool else None) or self._comfy
+        backend = status_client.probe()
         ready = backend["ready"]
         startup = self._comfy.startup_status()
         if startup.get("state") in {"checking_dependencies", "preparing_dependencies", "failed", "restarting"} or startup.get("restarting"):
@@ -372,7 +391,7 @@ class JobManager:
             node_check = {"ok": False, "missing": [acceleration_error]}
         elif ready:
             try:
-                node_check = self._comfy.check_h3_nodes(
+                node_check = status_client.check_h3_nodes(
                     acceleration_mode=selected_mode,
                     nsfw_enabled=selected_nsfw,
                     nsfw_profile=selected_nsfw_profile,
@@ -386,6 +405,7 @@ class JobManager:
             running_count = sum(1 for item in self._jobs.values() if item.status == "running")
         return {
             "ready": ready,
+            "gpu_workers": pool_workers,
             "backend": backend,
             "backend_start": startup,
             "h3_nodes": node_check,
@@ -406,6 +426,8 @@ class JobManager:
             running_count = sum(1 for item in self._jobs.values() if item.status == "running")
         if running_count:
             raise RuntimeError("当前有任务正在生成，请等待任务结束后再释放后端缓存")
+        if self.gpu_pool and self.gpu_pool.enabled:
+            return self.gpu_pool.free_memory()
         return self._comfy.free_memory()
 
     def start_backend(self) -> dict:
@@ -550,6 +572,7 @@ class JobManager:
         from .config import OUTPUT_DIR
         from .clone_depth_runtime import check_canceled
         preparing = False
+        pooled = self._pool_job(self._jobs[job_id])
         try:
             pending = self._jobs[job_id].external_models.get('pending_workflow_resources')
             if pending:
@@ -562,25 +585,44 @@ class JobManager:
                 preparing = False
             if self._is_canceled(job_id):
                 return
-            if pending:
+            if pending and not pooled:
                 reserve_video(OUTPUT_DIR, job_id)
             lock_wait = 6 * 3600 if memory_chunk_rows(req) else 7200
-            with video_gpu_slot(OUTPUT_DIR, lambda: self._update(
-                job_id, message="等待图片任务完成后继续视频生成",
-            ), timeout=lock_wait, check=lambda: check_canceled(lambda: self._is_canceled(job_id))):
-                self._run_locked(job_id, prompt, req)
+            def check():
+                check_canceled(lambda: self._is_canceled(job_id))
+            if pooled:
+                with self.gpu_pool.lease(lambda: self._update(job_id, message='等待空闲 GPU'),
+                                         check, timeout=lock_wait) as (client, directory, gpu):
+                    with self._lock:
+                        self._job_clients[job_id] = client
+                    self._update(job_id, gpu_index=gpu['index'], gpu_name=gpu['name'])
+                    self._run_locked(job_id, prompt, req, directory)
+            else:
+                with video_gpu_slot(OUTPUT_DIR, lambda: self._update(
+                    job_id, message="等待图片任务完成后继续视频生成",
+                ), timeout=lock_wait, check=check):
+                    self._run_locked(job_id, prompt, req)
         except Exception as exc:
             if not self._is_canceled(job_id):
                 self._update(job_id, status='error', message='工作流资源准备失败' if preparing else '等待GPU执行失败', error=str(exc))
         finally:
+            if pooled:
+                with self._lock:
+                    self._job_clients.pop(job_id, None)
             finish_video(OUTPUT_DIR, job_id)
+
+    def _pool_job(self, job):
+        return bool(self.gpu_pool and self.gpu_pool.enabled and not job.external_models.get('director')
+                    and job.acceleration_mode != 'vsa_4step')
 
     def _model_progress(self, job_id: str, model: str, percent: int, message: str) -> None:
         phase = 'verify' if any(word in message for word in ('校验', '验证')) else 'download' if '下载' in message else 'prepare'
         self._update(job_id, progress=percent, message=message, model_preparation={
             'model': model, 'phase': phase, 'percent': max(0, min(100, percent)), 'message': message})
 
-    def _run_locked(self, job_id: str, prompt: dict, req: H3Request) -> None:
+    def _run_locked(self, job_id: str, prompt: dict, req: H3Request, directory=None) -> None:
+        from .config import OUTPUT_DIR
+        directory = OUTPUT_DIR if directory is None else directory
         if self._is_canceled(job_id):
             return
         self._update(
@@ -591,14 +633,16 @@ class JobManager:
         )
         comfy = self._client_for_job(job_id)
         try:
-            from .config import OUTPUT_DIR
             if self._jobs[job_id].external_models.get('director'):
                 from .gpu_scheduler import release_local_models_for_auxiliary
                 release_local_models_for_auxiliary(OUTPUT_DIR, self._comfy)
                 comfy.prepare_runtime()
                 comfy.ensure_running()
                 comfy.stage_inputs(req)
-            release_image_models(OUTPUT_DIR, comfy)
+            if directory == OUTPUT_DIR:
+                release_image_models(OUTPUT_DIR, comfy)
+            else:
+                release_image_models(directory, comfy, include_auxiliary=False)
             with self._lock:
                 selected_mode = self._jobs[job_id].acceleration_mode
                 selected_nsfw = bool(self._jobs[job_id].nsfw_enabled)
@@ -623,7 +667,7 @@ class JobManager:
                     expected_nsfw_profile=selected_nsfw_profile,
                     on_model_preparation=lambda percent, message: self._model_progress(job_id, 'H3 基础模型', percent, message),
                     canceled=lambda: self._is_canceled(job_id),
-                    on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id),
+                    on_submitted=lambda prompt_id: self._on_prompt_submitted(job_id, prompt_id, directory),
                     on_progress=lambda percent, message: self._update(job_id, progress=percent, message=message),
                     on_timing=lambda timing, reference_model=req.reference_model: self._update(
                         job_id, sampling_timing={**timing, "reference_model": reference_model},
@@ -709,9 +753,9 @@ class JobManager:
             with self._lock:
                 self._prompt_ids.pop(job_id, None)
 
-    def _on_prompt_submitted(self, job_id: str, prompt_id: str) -> None:
+    def _on_prompt_submitted(self, job_id: str, prompt_id: str, directory=None) -> None:
         from .config import OUTPUT_DIR
-        mark_video_models(OUTPUT_DIR)
+        mark_video_models(OUTPUT_DIR if directory is None else directory)
         with self._lock:
             self._prompt_ids[job_id] = prompt_id
             canceled = self._jobs[job_id].status == "canceled"
@@ -721,6 +765,8 @@ class JobManager:
         self._update(job_id, message="H3 已接收任务，正在生成视频", model_preparation=None, progress=0)
 
     def _client_for_job(self, job_id):
+        if self._pool_job(self._jobs[job_id]) and (client := self._job_clients.get(job_id)):
+            return client
         if self._jobs[job_id].external_models.get('director'):
             from .favorite_director import FavoriteDirectorClient
             return FavoriteDirectorClient(ROOT_DIR)

@@ -120,8 +120,9 @@ class ImageRequest(BaseModel):
 
 
 class ImageStudio:
-    def __init__(self, comfy, directory: Path | None = None):
+    def __init__(self, comfy, directory: Path | None = None, *, gpu_pool=None):
         self.comfy = comfy
+        self.gpu_pool = gpu_pool
         from .minimax_image_runtime import Preparation
         self.minimax_preparation = Preparation(ROOT_DIR)
         self.directory = directory or Path(
@@ -135,7 +136,7 @@ class ImageStudio:
         self._futures = {}
         self._executions = {}
         self.executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="image-studio"
+            max_workers=gpu_pool.parallelism if gpu_pool else 1, thread_name_prefix="image-studio"
         )
         with closing(self.db()) as db:
             db.execute(
@@ -611,10 +612,23 @@ class ImageStudio:
                 job.update(phase="queued", message="等待视频任务完成后继续图片生成")
                 self.save("jobs", job)
 
-            with self.gpu_slot(waiting_for_video, lambda: self.check_canceled(job)):
+            pool = self.gpu_pool
+            use_pool = (pool and pool.enabled and family == 'qwen21' and not job.get('transparent')
+                        and not getattr(self, '_recipe_session', False))
+            def check():
+                self.check_canceled(job)
+            slot = (pool.lease(waiting_for_video, check, qwen=True) if use_pool
+                    else self.gpu_slot(waiting_for_video, check))
+            with slot as assignment:
+                directory = OUTPUT_DIR
+                if assignment:
+                    client, directory, gpu = assignment
+                    self = copy.copy(self)
+                    self.comfy = client
+                    job.update(gpu_index=gpu['index'], gpu_name=gpu['name'])
                 self.check_canceled(job)
                 if not getattr(self, '_recipe_session', False):
-                    release_video_models(OUTPUT_DIR, self.comfy)
+                    release_video_models(directory, self.comfy)
                 prepare_backend = getattr(self.comfy, "prepare_image_backend", None)
                 if prepare_backend and family != 'minimax-image':
                     prepare_backend(emit)
@@ -628,7 +642,7 @@ class ImageStudio:
                 state = self.status(job.get('model', MODEL), settings=external_settings)
                 if not state["ready"]:
                     raise RuntimeError(state["message"])
-                mark_image_models(OUTPUT_DIR)
+                mark_image_models(directory)
                 job.update(
                     status="running",
                     phase="preparing",
@@ -958,7 +972,8 @@ class ImageStudio:
 
 
 def install_routes(app, jobs):
-    studio = ImageStudio(jobs._comfy)
+    pool = getattr(jobs, 'gpu_pool', None)
+    studio = ImageStudio(jobs._comfy, gpu_pool=pool) if pool and pool.enabled is True else ImageStudio(jobs._comfy)
     source = ROOT_DIR.parent / 'qwen2.1/data/gallery.sqlite3'
     if not os.environ.get('MINIMAX_IMAGE_STUDIO_DIR') and studio.directory.resolve() == (OUTPUT_DIR / 'image-studio').resolve() and source.is_file():
         from .qwen_key_migration import migrate_legacy

@@ -389,12 +389,24 @@ class ClusterRuntime:
         node = self.nodes[self.node_id]
         # 无卡协调器永远不占执行槽；已有单机队列也计入负载。
         active = self.jobs.list_active_jobs()
-        ready = bool(node.get('gpu')) and node.get('enabled', True) and not node.get('deleted') and self.jobs._comfy._is_ready()
+        slots, free, cards = self._execution_capacity(node, len(active))
+        ready = bool(node.get('gpu')) and node.get('enabled', True) and not node.get('deleted') and (
+            bool(slots) if cards else self.jobs._comfy._is_ready())
         return {'node_id': self.node_id, 'protocol': 1, 'gpu': bool(node.get('gpu')),
                 'public_url': node['public_url'], 'mesh': True,
                 'ready': ready, 'active_ids': [j['id'] for j in active],
                 'generated_count': self.jobs.completed_since(0),
-                'slots': max(1, min(16, int(node.get('slots', 1))))}
+                'slots': slots, 'free_slots': free if ready else 0, **({'gpu_workers': cards} if cards else {})}
+
+    def _execution_capacity(self, node, active_count):
+        pool = getattr(self.jobs, 'gpu_pool', None)
+        if pool is not None and pool.enabled is True:
+            cards = pool.snapshot()
+            slots = sum(card['state'] != 'offline' for card in cards)
+            free = min(sum(card['state'] == 'idle' for card in cards), slots - active_count)
+            return slots, max(0, free), cards
+        slots = max(1, min(16, int(node.get('slots', 1))))
+        return slots, max(0, slots - active_count), []
 
     def execute(self, identifier, payload):
         # 锁贯穿“检查持久记录→创建”，HTTP 超时后用相同 ID 查询/重试。
@@ -404,7 +416,8 @@ class ClusterRuntime:
                 return asdict(existing)
             if not self.nodes[self.node_id].get('gpu'):
                 raise HTTPException(409, '当前节点禁止执行 GPU 任务')
-            if len(self.jobs.list_active_jobs()) >= max(1, int(self.nodes[self.node_id].get('slots', 1))):
+            _, free, _ = self._execution_capacity(self.nodes[self.node_id], len(self.jobs.list_active_jobs()))
+            if not free:
                 raise HTTPException(409, '执行槽已满')
             origin = payload.get('_cluster_origin', self.node_id)
             payload = {k: v for k, v in payload.items() if k != '_cluster_origin'}
@@ -484,6 +497,8 @@ class ClusterRuntime:
         active = [r for r in self.store.rows() if r['node'] == node_id and json.loads(r['record'])['status'] not in FINAL]
         external = set(health.get('active_ids', [])) - {r['id'] for r in active}
         free = int(health.get('slots', 1)) - len(active) - len(external)
+        if isinstance(health.get('free_slots'), int):
+            free = min(free, health['free_slots'])
         if not health.get('ready') or not self.nodes[node_id].get('gpu') or self.nodes[node_id].get('enabled') is False:
             return
         pending = sorted((r for r in self.store.rows() if not r['node'] and not r['cancel'] and json.loads(r['record'])['status'] == 'queued'), key=lambda r: json.loads(r['record'])['created_at'])

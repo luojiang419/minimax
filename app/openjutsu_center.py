@@ -31,9 +31,13 @@ class OpenjutsuManager:
         self.store = CloneTaskStore(self.root)
         self.tasks = self.store.load()
         self.lock = threading.RLock()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='openjutsu')
+        pool = getattr(getattr(clone, 'jobs', None), 'gpu_pool', None)
+        self.gpu_pool = pool if pool and pool.enabled is True else None
+        self.executor = ThreadPoolExecutor(max_workers=self.gpu_pool.parallelism if self.gpu_pool else 1,
+                                           thread_name_prefix='openjutsu')
         self.upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='openjutsu-upscale')
         self.futures = {}
+        self.execution_clients = {}
         for task in self.tasks.values():
             if task['status'] not in ('done', 'error', 'canceled'):
                 self.update(task['id'], status='error', message='服务重启，任务执行已停止，可重新提交')
@@ -129,7 +133,12 @@ class OpenjutsuManager:
         if task.get('prompt_id'):
             # 后端定向取消；只有执行循环确认退出后才写canceled终态。
             try:
-                self.comfy.cancel_prompt(task['prompt_id'])
+                with self.lock:
+                    client = self.execution_clients.get(key)
+                if client:
+                    client.cancel_prompt(task['prompt_id'])
+                elif not (self.gpu_pool and self.gpu_pool.enabled):
+                    self.comfy.cancel_prompt(task['prompt_id'])
             except Exception as exc:
                 self.update(key, message='停止尚未确认，将继续重试：' + str(exc))
         return self.get(key)
@@ -151,37 +160,53 @@ class OpenjutsuManager:
     def run(self, key):
         from .gpu_scheduler import finish_video, mark_video_models, release_image_models, reserve_video, video_gpu_slot
         observer = None
-        reserve_video(OUTPUT_DIR, key)
+        pooled = self.gpu_pool and self.gpu_pool.enabled
+        if not pooled:
+            reserve_video(OUTPUT_DIR, key)
         try:
             self.check(key)
-            with video_gpu_slot(OUTPUT_DIR, lambda: self.update(key, message='等待其他生成任务释放GPU'), check=lambda: self.check(key)):
+            def waiting():
+                self.update(key, message='等待空闲 GPU')
+            def check():
+                self.check(key)
+            slot = self.gpu_pool.lease(waiting, check) if pooled else video_gpu_slot(OUTPUT_DIR, waiting, check=check)
+            with slot as assignment:
+                comfy, directory = self.comfy, OUTPUT_DIR
+                if assignment:
+                    comfy, directory, gpu = assignment
+                    with self.lock:
+                        self.execution_clients[key] = comfy
+                    self.update(key, gpu_index=gpu['index'], gpu_name=gpu['name'])
                 self.check(key)
                 self.update(key, status='running', started_at=time.time(), message='检查克隆模型和节点')
                 data = self.get(key)['request']
-                self.comfy.ensure_running()
-                release_image_models(OUTPUT_DIR, self.comfy)
+                comfy.ensure_running()
+                if directory == OUTPUT_DIR:
+                    release_image_models(directory, comfy)
+                else:
+                    release_image_models(directory, comfy, include_auxiliary=False)
                 video, pictures = self.prepare_files(key, data)
                 graph = build(data, video, pictures, key)
-                self.comfy.prepare_h3_models(graph, lambda p, m: self.update(key, message=m),
-                                             lambda: self.get(key).get('cancel_requested', False))
+                comfy.prepare_h3_models(graph, lambda p, m: self.update(key, message=m),
+                                        lambda: self.get(key).get('cancel_requested', False))
                 self.prepare_models(graph, lambda p, m: self.update(key, message=m), lambda: self.check(key))
                 # 下载模型后重取枚举；避免后端首次扫描时尚无新模型。
-                report = inspect(graph, self.comfy._get_json('/object_info', timeout=120))
+                report = inspect(graph, comfy._get_json('/object_info', timeout=120))
                 if not report['ok']:
                     raise ValueError('克隆依赖未齐全：' + json.dumps(report, ensure_ascii=False))
                 folder = self.root / key
                 folder.mkdir(exist_ok=True)
                 (folder / 'workflow.json').write_text(json.dumps(graph, ensure_ascii=False, indent=2), encoding='utf-8')
                 self.check(key)
-                self.comfy._ensure_generation_budget()
+                comfy._ensure_generation_budget()
                 client_id = uuid.uuid4().hex
                 try:
                     from .comfy_progress import ProgressObserver
-                    observer = ProgressObserver(self.comfy.base_url.replace('http', 'ws', 1) + '/ws?clientId=' + client_id,
+                    observer = ProgressObserver(comfy.base_url.replace('http', 'ws', 1) + '/ws?clientId=' + client_id,
                                                 lambda p, m: self.update(key, progress=p, message=m))
                 except (OSError, TimeoutError):
                     pass
-                response = self.comfy._post_json('/prompt', json.dumps({'prompt': graph, 'client_id': client_id}).encode())
+                response = comfy._post_json('/prompt', json.dumps({'prompt': graph, 'client_id': client_id}).encode())
                 prompt_id = response.get('prompt_id')
                 if not prompt_id or response.get('node_errors'):
                     raise RuntimeError('后端拒绝克隆工作流：' + json.dumps(response, ensure_ascii=False))
@@ -192,10 +217,10 @@ class OpenjutsuManager:
                 while time.monotonic() < deadline:
                     task = self.get(key)
                     try:
-                        history = self.comfy._get_json('/history/' + prompt_id, timeout=30).get(prompt_id)
-                        queue = self.comfy._get_json('/queue')
+                        history = comfy._get_json('/history/' + prompt_id, timeout=30).get(prompt_id)
+                        queue = comfy._get_json('/queue')
                     except OSError as exc:
-                        if self.comfy.probe().get('state') == 'offline':
+                        if comfy.probe().get('state') == 'offline':
                             raise RuntimeError('生成后端已退出，请启动服务后重新提交') from exc
                         self.update(key, message='正在恢复与生成后端的连接')
                         time.sleep(2)
@@ -203,7 +228,7 @@ class OpenjutsuManager:
                     present = any(item[1] == prompt_id for name in ('queue_running', 'queue_pending') for item in queue.get(name, []))
                     if task['cancel_requested']:
                         if present:
-                            self.comfy.cancel_prompt(prompt_id)
+                            comfy.cancel_prompt(prompt_id)
                         else:
                             raise Canceled('后端已停止，任务已取消')
                     elif history:
@@ -213,13 +238,14 @@ class OpenjutsuManager:
                             errors = [message[1] for message in status.get('messages', []) if message[0] == 'execution_error']
                             detail = errors[-1] if errors else {}
                             raise RuntimeError('克隆执行失败：' + str(detail.get('exception_message', status.get('status_str', '未知错误'))))
-                        output = self.result_file(history, graph, folder)
+                        output = (self.result_file(history, graph, folder, comfy.output_directory)
+                                  if assignment else self.result_file(history, graph, folder))
                         from .clone_center import probe
                         media = probe(output)
                         published = self.publish_work(key, output, media)
                         self.update(key, status='done', progress=100, message='生成完成', completed_at=time.time(),
                                     result={'video': f'/api/clone/openjutsu/tasks/{key}/media', 'output': published, **media})
-                        mark_video_models(OUTPUT_DIR)
+                        mark_video_models(directory)
                         if data.get('upscale') and data['mode'] != 'mask':
                             self.request_upscale(key)
                         return
@@ -234,12 +260,12 @@ class OpenjutsuManager:
                 # 确认精确prompt已退队后才释放GPU锁，避免后续辅助模型与它并发。
                 while True:
                     try:
-                        self.comfy.cancel_prompt(prompt_id)
-                        queue = self.comfy._get_json('/queue')
+                        comfy.cancel_prompt(prompt_id)
+                        queue = comfy._get_json('/queue')
                         if not any(item[1] == prompt_id for name in ('queue_running', 'queue_pending') for item in queue.get(name, [])):
                             break
                     except OSError:
-                        if self.comfy.probe().get('state') == 'offline':
+                        if comfy.probe().get('state') == 'offline':
                             break
                     time.sleep(2)
                 raise TimeoutError('克隆任务执行超时，后端已停止')
@@ -251,7 +277,9 @@ class OpenjutsuManager:
             if observer:
                 observer.close()
             finish_video(OUTPUT_DIR, key)
-            self.futures.pop(key, None)
+            with self.lock:
+                self.execution_clients.pop(key, None)
+                self.futures.pop(key, None)
 
     def publish_work(self, key, output, media):
         task = self.get(key)
@@ -382,8 +410,9 @@ class OpenjutsuManager:
                               manifest['models'][relative], emit, canceled)
 
     @staticmethod
-    def result_file(history, graph, folder):
+    def result_file(history, graph, folder, output_directory=None):
         # 只认本prompt最终输出节点，禁止按全局最新文件或中间片段推断结果。
+        output_directory = COMFY_OUTPUT_DIR if output_directory is None else output_directory
         finals = [key for key, n in graph.items() if n['class_type'] == 'MiniMaxH3ChainAssemble'
                   or n['class_type'] == 'VHS_VideoCombine' and n['inputs'].get('save_output')]
         for key in finals:
@@ -397,8 +426,8 @@ class OpenjutsuManager:
                     name = item.get('filename', '')
                     if Path(name).suffix.lower() not in ('.mp4', '.webm', '.mov'):
                         continue
-                    source = (COMFY_OUTPUT_DIR / item.get('subfolder', '') / name).resolve()
-                    if not source.is_relative_to(COMFY_OUTPUT_DIR.resolve()) or not source.is_file():
+                    source = (output_directory / item.get('subfolder', '') / name).resolve()
+                    if not source.is_relative_to(output_directory.resolve()) or not source.is_file():
                         raise ValueError('后端成片路径无效或文件缺失')
                     target = folder / 'result.mp4'
                     shutil.copy2(source, target)

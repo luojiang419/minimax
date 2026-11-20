@@ -149,6 +149,19 @@ def test_old_video_only_peer_never_receives_image_payload(images):
     assert not images['C'].jobs.calls
 
 
+def test_remote_gallery_preserves_image_dimensions_and_source(images):
+    from types import SimpleNamespace
+    runtime = images['B']
+    runtime.image_studio = SimpleNamespace(work_items=lambda: [])
+    runtime.federated_records = lambda: [{'id': 'remote-image-job', '_cluster_kind': 'image',
+        'status': 'done', 'images': [{'id': 'remote-image', 'width': 512, 'height': 768,
+            'created_at': 1, 'source_node': 'C', 'url': '/api/image-studio/images/remote-image/file'}]}]
+    runtime.jobs.page_works = lambda **kw: {'items': kw.get('image_items', []), 'has_more': False}
+    item = build_view(runtime, '/api/works/page', {'media_type': 'image'})['items'][0]
+    assert item['resolution'] == '512x768' and item['has_metadata'] is True
+    assert item['mode'] == '图片创作' and item['source_name'] == 'C'
+
+
 def test_gpu_assignment_survives_persistent_history_and_restart(tmp_path):
     from app.job_store import JobStore
     from dataclasses import asdict

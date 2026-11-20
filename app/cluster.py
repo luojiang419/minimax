@@ -906,7 +906,8 @@ def build_view(runtime, path, query):
                         for image in job.get('images', []):
                             if image['id'] not in known:
                                 known.add(image['id'])
-                                image_items.append(dict(image, media_type='image', image_id=image['id'], output=image['url']))
+                                image_items.append(dict(image, media_type='image', image_id=image['id'], output=image['url'],
+                                    resolution=f"{image.get('width', 0)}x{image.get('height', 0)}", mode='图片创作', has_metadata=True))
         items, start = [], 0
         while True:
             page = runtime.jobs.page_works(offset=start, limit=200, image_items=image_items, include_videos=media != 'image', upscaled_only=media == 'upscaled')
@@ -916,7 +917,9 @@ def build_view(runtime, path, query):
                 if j.get('media_type') == 'image':
                     image_id = j.get('image_id') or j['id']
                     source = j.get('source_node', runtime.node_id)
-                    items.append(dict(j, source_node=source, output=f'/api/image-studio/images/{image_id}/file'))
+                    node = runtime.nodes[source]
+                    items.append(dict(j, source_node=source, source_name=node.get('name', source),
+                                      source_code=node.get('code', source), output=f'/api/image-studio/images/{image_id}/file'))
                 else:
                     items.append(runtime.present(j, runtime.node_id))
             if not page['has_more']:

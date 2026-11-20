@@ -88,6 +88,7 @@ class ClusterDirectory:
             if runtime.jobs.list_active_jobs() or any(json.loads(r['record'])['status'] not in {'done', 'error', 'canceled'} for r in runtime.store.rows()):
                 raise HTTPException(409, '请先结束镜像中的未完成任务')
             config = copy.deepcopy(runtime.config)
+            previous_id = runtime.node_id
             identifier = 'N' + hashlib.sha256(address.encode()).hexdigest()[:16]
             own = next((n for n in config['nodes'] if n['public_url'] == address), None)
             if own is None:
@@ -98,6 +99,12 @@ class ClusterDirectory:
                        'urls': [], 'gpu': bool(previous.get('gpu')), 'slots': previous.get('slots', 1),
                        'enabled': True, 'pending': False, 'updated_at': time.time_ns()}
                 config['nodes'].append(own)
+            if config.pop('image_standalone', False):
+                own.update(sequence=1, ordinal=1, code='S001', name='S001')
+                config['nodes'] = [own]
+                config['next_sequence'] = 2
+            if config.get('queue_node_id') == previous_id:
+                config['queue_node_id'] = own['id']
             config.update(node_id=own['id'], instance_host=socket.gethostname(), revision=config['revision'] + 1)
             self.apply(config)
 

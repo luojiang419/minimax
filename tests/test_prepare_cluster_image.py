@@ -51,6 +51,24 @@ def test_preview_is_read_only(tmp_path):
         assert source.execute('SELECT COUNT(*) FROM jobs').fetchone()[0]==1
 
 
+def test_bytecode_without_source_is_retained_for_packaged_plugins(tmp_path):
+    root,comfy,_=fixture(tmp_path)
+    cache=root/'app/__pycache__';cache.mkdir()
+    (cache/'plugin.cpython-312.pyc').write_bytes(b'only installed plugin')
+    result=prepare_image(root,comfy,apply=True)
+    assert (cache/'plugin.cpython-312.pyc').exists()
+    assert str(cache/'plugin.cpython-312.pyc') in result['retained_bytecode']
+
+
+def test_rebuildable_bytecode_is_removed(tmp_path):
+    root,comfy,_=fixture(tmp_path)
+    cache=root/'app/__pycache__';cache.mkdir()
+    (root/'app/plugin.py').write_text('# rebuild source')
+    (cache/'plugin.cpython-312.pyc').write_bytes(b'rebuildable')
+    result=prepare_image(root,comfy,apply=True)
+    assert not cache.exists() and result['retained_bytecode']==[]
+
+
 def test_symlink_does_not_delete_its_target(tmp_path):
     root,comfy,_=fixture(tmp_path)
     external=tmp_path/'outside';external.mkdir();(external/'important').write_text('keep')

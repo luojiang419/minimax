@@ -50,7 +50,7 @@ def prepare_image(root, comfy, *, apply=False, system_caches=False):
     data_config = {'work-ratings.sqlite3', 'work-ratings.sqlite3-wal', 'work-ratings.sqlite3-shm', 'native-batch-runs.json', 'cloud-h3-tasks.json', 'cloud-h3-tasks.json.bak', 'workbench-upscales.json', 'workbench-upscales.json.bak'}
     protected = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files_under(root / 'config') if p.name not in data_config}
     report = {'started_at': time.time(), 'dry_run': not apply, 'removed_files': 0, 'removed_bytes': 0,
-              'free_before': shutil.disk_usage(root).free, 'auth_before': auth_before, 'targets': []}
+              'free_before': shutil.disk_usage(root).free, 'auth_before': auth_before, 'targets': [], 'retained_bytecode': []}
 
     def remove(path, allowed):
         path, allowed = Path(path), Path(allowed).resolve()
@@ -133,7 +133,15 @@ def prepare_image(root, comfy, *, apply=False, system_caches=False):
             for directory, dirs, _ in os.walk(base, followlinks=False):
                 dirs[:] = [n for n in dirs if n != 'models' and not (Path(directory) / n).is_symlink()]
                 if '__pycache__' in dirs:
-                    remove(Path(directory) / '__pycache__', base)
+                    cache = Path(directory) / '__pycache__'
+                    for path in list(cache.iterdir()):
+                        source = cache.parent / (path.name.split('.cpython-', 1)[0] + '.py')
+                        if path.is_file() and not path.is_symlink() and path.suffix == '.pyc' and source.is_file():
+                            remove(path, base)
+                        else:
+                            report['retained_bytecode'].append(str(path))
+                    if apply and not any(cache.iterdir()):
+                        cache.rmdir()
                     dirs.remove('__pycache__')
     if system_caches:
         caches = [Path(p) for p in ('/root/.cache/pip', '/root/.cache/uv', '/root/.cache/torch/inductor', '/root/.cache/torch/torch_extensions', '/root/.cache/matplotlib', '/root/.cache/YAPF', '/root/.triton/cache', '/root/.nv/ComputeCache', '/root/.npm/_cacache', '/var/cache/apt/archives', '/var/lib/apt/lists')]

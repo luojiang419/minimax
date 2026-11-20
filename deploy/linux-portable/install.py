@@ -191,7 +191,9 @@ def supervisor_config(root):
 
 def model_location(args):
     if args.model_dir:
-        path=args.model_dir.expanduser().resolve(strict=True)
+        path=args.model_dir.expanduser()
+        path.mkdir(parents=True,exist_ok=True)
+        path=path.resolve(strict=True)
         if not path.is_dir():
             raise ValueError('--model-dir 必须是现有模型目录')
         return path
@@ -231,7 +233,7 @@ def configure(args, models, user):
         if link.exists():
             raise ValueError('ComfyUI models 已有内容，请使用 --model-dir 接入')
         link.symlink_to(models,target_is_directory=True)
-    if models==root/'models':
+    if models==root/'models' or not any(models.iterdir()):
         os.chown(models,user.pw_uid,user.pw_gid)
     # 检查运行账号有权遍历、读取模型目录，避免只在 root 下查到模型。
     run('runuser','-u',user.pw_name,'--','test','-r',models)

@@ -6,7 +6,7 @@
 
 宿主机先安装能在 `nvidia-smi -L` 中识别四张完整 A100 的驱动。此包 GPU 模式使用与源部署匹配的 PyTorch CUDA 13.0 wheel，使用支持 CUDA 13.0 的 NVIDIA 驱动，版本至少 580.65.06。参考 [NVIDIA CUDA 兼容性](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html) 和 [PyTorch wheel 索引](https://download.pytorch.org/whl/cu130/torch/)。
 
-可以将 Windows 的 ComfyUI `models` 文件夹复制到目标机，也可以先创建空的模型目录，后续生成时自动补齐。保留 `diffusion_models`、`text_encoders`、`vae`、`loras` 等类别目录与文件名。以下示例使用 `/srv/minimax-models`，目录和文件需允许 `minimax` 服务账号读取；自动下载还需写入权限。省略 `--model-dir` 则使用安装目录内、由安装器创建的可写模型目录。
+可以将 Windows 的 ComfyUI `models` 文件夹复制到目标机，也可以使用空目录，后续生成时自动补齐。保留 `diffusion_models`、`text_encoders`、`vae`、`loras` 等类别目录与文件名。以下示例使用 `/srv/minimax-models`；目录不存在时安装器自动创建，空目录会赋予 `minimax` 服务账号写入权限。已有模型目录保留原文件及其权限，需要允许服务账号读取；后续自动下载还需写入权限。省略 `--model-dir` 则使用安装目录内、由安装器创建的可写模型目录。
 
 ```bash
 tar -xzf MiniMax-H3-Linux-Portable-0.1.21.tar.gz

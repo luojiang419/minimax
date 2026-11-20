@@ -1,4 +1,6 @@
 ; 所有后续升级持续携带，用户无需先安装任何中间版本。
+Source: "{#ProjectRoot}\scripts\repair_arm64.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\h3-arm64-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\favorite_director.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\workflow_wildcards.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\app\workflow_prompt_resources.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

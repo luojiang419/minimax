@@ -1068,6 +1068,9 @@ def _clean_network_env() -> dict[str, str]:
     env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    from .arm64_runtime import active, backend_environment
+    if active(ROOT_DIR):
+        return backend_environment(env)
     from .h3_dependencies import backend_python_path
     overlay = backend_python_path(ROOT_DIR)
     if overlay:
@@ -1076,19 +1079,28 @@ def _clean_network_env() -> dict[str, str]:
 
 
 def _build_comfy_command() -> list[str]:
+    from .arm64_runtime import active
+    native = active(ROOT_DIR)
     command = [
-        os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
+        str(native['python']) if native else os.environ.get('MINIMAX_COMFY_PYTHON', sys.executable),
         "-u", "-X", "faulthandler",
         str(COMFY_DIR / "main.py"),
         "--listen",
         COMFY_HOST,
         "--port",
         str(COMFY_PORT),
-        "--lowvram",
+        "--normalvram" if native else "--lowvram",
         "--disable-auto-launch",
         "--output-directory",
         str(COMFY_OUTPUT_DIR),
     ]
+    if native:
+        from .arm64_runtime import launch_args
+        command.extend(launch_args())
+        reserve = comfy_vram_reserve_gb()
+        if reserve > 0:
+            command.extend(['--reserve-vram', _format_cli_float(reserve)])
+        return command
     from .h3_dependencies import load_manifest
     # 0.43的新分配编译器不能捕获VSA的流式QKV生产器；保持原来的即时执行路径。
     if '--disable-comfy-compiler' in load_manifest(ROOT_DIR).get('launch_args', []):

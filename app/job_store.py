@@ -49,6 +49,8 @@ JOB_COLUMNS = (
     "external_models_json",
     "workflow_json",
     "reference_model",
+    "gpu_index",
+    "gpu_name",
 )
 
 
@@ -312,6 +314,9 @@ class JobStore:
             for column, default in (("external_models_json", "{}"), ("workflow_json", "null"), ("reference_model", "ref2va")):
                 if column not in columns:
                     connection.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'")
+            for column in ('gpu_index', 'gpu_name'):
+                if column not in columns:
+                    connection.execute(f'ALTER TABLE jobs ADD COLUMN {column} TEXT')
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs(status, created_at DESC)"
             )
@@ -375,6 +380,8 @@ def _job_values(job: dict, source: str) -> tuple:
         json.dumps(job.get("external_models") or {}, ensure_ascii=False, allow_nan=False),
         json.dumps(job.get("workflow"), ensure_ascii=False, allow_nan=False),
         str(job.get("reference_model") or "ref2va"),
+        _optional_text(job.get('gpu_index')),
+        _optional_text(job.get('gpu_name')),
     )
 
 
@@ -415,6 +422,8 @@ def _row_to_job(row: sqlite3.Row) -> dict:
         "external_models": json.loads(row["external_models_json"]),
         "workflow": json.loads(row["workflow_json"]),
         "reference_model": row["reference_model"],
+        "gpu_index": row['gpu_index'],
+        "gpu_name": row['gpu_name'],
     }
 
 

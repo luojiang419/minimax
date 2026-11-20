@@ -169,6 +169,7 @@ class ImageStudio:
         with self._control, closing(self.db()) as db:
             self.check_canceled(item if table == 'jobs' else {'id': item.get('job_id')})
             if table == 'jobs':
+                item['updated_at'] = time.time()
                 # 生成线程可能还持有删除前的图片快照，不允许重新放回任务详情。
                 ids = {row[0] for row in db.execute('SELECT id FROM images')}
                 item['images'] = [image for image in item.get('images', []) if image['id'] in ids]
@@ -223,6 +224,7 @@ class ImageStudio:
             time.sleep(0.1)
 
     def _save_control(self, job):
+        job['updated_at'] = time.time()
         with closing(self.db()) as db:
             db.execute('UPDATE jobs SET data=? WHERE id=?', (json.dumps(job, ensure_ascii=False), job['id']))
             db.commit()
@@ -331,6 +333,7 @@ class ImageStudio:
             if row:
                 job = json.loads(row[0])
                 job["images"] = [item for item in job.get("images", []) if item["id"] != image_id]
+                job['updated_at'] = time.time()
                 db.execute("UPDATE jobs SET data=? WHERE id=?", (json.dumps(job, ensure_ascii=False), job["id"]))
             try:
                 (self.directory / f"{image_id}.png").unlink(missing_ok=True)
@@ -343,8 +346,8 @@ class ImageStudio:
     def reference_path(self, job_id, index):
         job = self.get("jobs", job_id)
         if (
-            len(job_id) != 32
-            or any(char not in "0123456789abcdef" for char in job_id)
+            len(job_id.replace('-', '')) != 32
+            or any(char not in "0123456789abcdef-" for char in job_id)
             or index < 0
             or index >= len(job.get("references", []))
         ):
@@ -402,7 +405,9 @@ class ImageStudio:
             else "环境依赖由魔塔补齐；外部权重请在外部模型管理中检查。当前缺少：" + "、".join(missing),
         }
 
-    def create(self, request: ImageRequest, principal: QwenPrincipal | None = None):
+    def create(self, request: ImageRequest, principal: QwenPrincipal | None = None, *, request_id=None, local=False):
+        if getattr(self, 'cluster', None) and not local:
+            return self.cluster.create(request, principal or QwenPrincipal())
         from .workflow_center import Center
         from .image_model_api import resolve_workflow, sampling_settings
         values = request.image or request.extra_body.get("image") or []
@@ -491,7 +496,7 @@ class ImageStudio:
             raise HTTPException(422, "蒙版需要至少一张参考图")
         if mask:
             validate_mask(mask)
-        job_id = uuid.uuid4().hex
+        job_id = request_id or uuid.uuid4().hex
         saved_references = []
         if references:
             reference_dir = self.directory / "references" / job_id
@@ -613,11 +618,11 @@ class ImageStudio:
                 self.save("jobs", job)
 
             pool = self.gpu_pool
-            use_pool = (pool and pool.enabled and family == 'qwen21' and not job.get('transparent')
+            use_pool = (pool and pool.enabled and family in {'qwen21', 'krea2', 'zimage', 'minimax-image'} and not job.get('transparent')
                         and not getattr(self, '_recipe_session', False))
             def check():
                 self.check_canceled(job)
-            slot = (pool.lease(waiting_for_video, check, qwen=True) if use_pool
+            slot = (pool.lease(waiting_for_video, check, qwen=family == 'qwen21') if use_pool
                     else self.gpu_slot(waiting_for_video, check))
             with slot as assignment:
                 directory = OUTPUT_DIR
@@ -625,6 +630,9 @@ class ImageStudio:
                     client, directory, gpu = assignment
                     self = copy.copy(self)
                     self.comfy = client
+                    job.update(gpu_index=gpu['index'], gpu_name=gpu['name'])
+                elif pool and pool.devices:
+                    gpu = pool.devices[0]
                     job.update(gpu_index=gpu['index'], gpu_name=gpu['name'])
                 self.check_canceled(job)
                 if not getattr(self, '_recipe_session', False):
@@ -1038,6 +1046,8 @@ def install_routes(app, jobs):
 
     @router.get("/api/image-studio/jobs")
     def list_jobs(principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            return {'jobs': studio.cluster.list('jobs', principal)}
         return {"jobs": studio.list('jobs', key_id=principal.id if principal.role == 'api' else None)}
 
     @router.post('/api/image-studio/jobs/clear-abnormal')
@@ -1047,43 +1057,64 @@ def install_routes(app, jobs):
 
     @router.get("/api/image-studio/jobs/{job_id}")
     def get_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            return studio.cluster.job(job_id, principal)
         item = studio.get("jobs", job_id)
         assert_visible(item, principal)
         return item
 
     @router.get("/api/image-studio/jobs/{job_id}/references/{index}")
     def reference(job_id: str, index: int, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            item = studio.cluster.job(job_id, principal)
+            return Response(studio.cluster.blob(item['source_node'], 'reference', job_id, index), media_type='image/png')
         assert_visible(studio.get('jobs', job_id), principal)
         return FileResponse(studio.reference_path(job_id, index), media_type="image/png")
 
     @router.get("/api/image-studio/images")
     def images(principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            return {'images': studio.cluster.list('images', principal)}
         return {"images": studio.list('images', key_id=principal.id if principal.role == 'api' else None)}
 
     @router.get("/api/image-studio/images/{image_id}")
     def image(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            return studio.cluster.image(image_id, principal)
         item = studio.get("images", image_id)
         assert_visible(item, principal)
         return item
 
     @router.post('/api/image-studio/jobs/{job_id}/cancel')
     def cancel_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            studio.cluster.job(job_id, principal)
+            from .cluster_images import public_job
+            return public_job(studio.cluster.runtime.cancel(job_id))
         assert_visible(studio.get('jobs', job_id), principal)
         return studio.cancel(job_id)
 
     @router.delete('/api/image-studio/jobs/{job_id}')
     def delete_job(job_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            return studio.cluster.delete(job_id, principal)
         assert_visible(studio.get('jobs', job_id), principal)
         studio.delete_job(job_id)
         return {'deleted': True}
 
     @router.get("/api/image-studio/images/{image_id}/file")
     def file(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            item = studio.cluster.image(image_id, principal)
+            return Response(studio.cluster.blob(item.get('source_node', studio.cluster.runtime.node_id), 'image', image_id),
+                            media_type='image/png', headers={'Vary': 'Origin'})
         assert_visible(studio.get('images', image_id), principal)
         return FileResponse(studio.image_path(image_id), media_type="image/png", headers={"Vary": "Origin"})
 
     @router.delete("/api/image-studio/images/{image_id}")
     def delete_image(image_id: str, principal: QwenPrincipal = Depends(browser_session.principal)):
+        if getattr(studio, 'cluster', None):
+            return studio.cluster.delete_image(image_id, principal)
         assert_visible(studio.get('images', image_id), principal)
         studio.delete_image(image_id)
         return {"deleted": True}
@@ -1160,10 +1191,11 @@ def install_routes(app, jobs):
         )
         if response_format not in {"url", "b64_json"}:
             raise HTTPException(422, "response_format 仅支持 url 或 b64_json")
-        job = studio.create(payload, studio.keys.principal(request))
+        principal = studio.keys.principal(request)
+        job = studio.create(payload, principal)
         while job["status"] in {"queued", "running"}:
             await asyncio.sleep(0.5)
-            job = studio.get("jobs", job["id"])
+            job = await asyncio.to_thread(studio.cluster.job, job['id'], principal) if getattr(studio, 'cluster', None) else studio.get("jobs", job["id"])
         if job["status"] != "completed":
             raise HTTPException(502, job.get("error", "图片生成失败"))
         data = []
@@ -1171,7 +1203,8 @@ def install_routes(app, jobs):
             result = (
                 {
                     "b64_json": base64.b64encode(
-                        studio.image_path(item["id"]).read_bytes()
+                        await asyncio.to_thread(studio.cluster.blob, item.get('source_node', studio.cluster.runtime.node_id), 'image', item['id'])
+                        if getattr(studio, 'cluster', None) else studio.image_path(item["id"]).read_bytes()
                     ).decode()
                 }
                 if response_format == "b64_json"

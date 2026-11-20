@@ -625,6 +625,9 @@ class JobManager:
         directory = OUTPUT_DIR if directory is None else directory
         if self._is_canceled(job_id):
             return
+        if self.gpu_pool and self.gpu_pool.devices and self._jobs[job_id].gpu_index is None:
+            gpu = self.gpu_pool.devices[0]
+            self._update(job_id, gpu_index=gpu['index'], gpu_name=gpu['name'])
         self._update(
             job_id,
             status="running",

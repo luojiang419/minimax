@@ -96,6 +96,12 @@ class WorkerClient(ComfyClient):
         if 'MiniMaxExternalModels' not in self._get_json('/object_info'):
             raise ComfyError('当前 GPU worker 缺少外部模型路径桥')
 
+    def prepare_minimax_image_backend(self):
+        # worker 共享不可变依赖，运行中禁止从单卡入口安装并重启其他执行器。
+        self.ensure_running()
+        if 'MiniMaxH3ImageConditioning' not in self._get_json('/object_info'):
+            raise ComfyError('当前 GPU worker 缺少 MiniMax Image 依赖，请先补齐并重启生成服务')
+
     def _stop_exclusive_local_backend(self, *, source='exclusive_backend_recovery'):
         process = self._process_or_fail()
         children = process.children(recursive=True)

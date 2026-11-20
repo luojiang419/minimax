@@ -981,7 +981,8 @@ class ImageStudio:
 
 def install_routes(app, jobs):
     pool = getattr(jobs, 'gpu_pool', None)
-    studio = ImageStudio(jobs._comfy, gpu_pool=pool) if pool and pool.enabled is True else ImageStudio(jobs._comfy)
+    single_gpu = isinstance(getattr(pool, 'devices', None), list) and bool(pool.devices)
+    studio = ImageStudio(jobs._comfy, gpu_pool=pool) if pool and (pool.enabled is True or single_gpu) else ImageStudio(jobs._comfy)
     source = ROOT_DIR.parent / 'qwen2.1/data/gallery.sqlite3'
     if not os.environ.get('MINIMAX_IMAGE_STUDIO_DIR') and studio.directory.resolve() == (OUTPUT_DIR / 'image-studio').resolve() and source.is_file():
         from .qwen_key_migration import migrate_legacy

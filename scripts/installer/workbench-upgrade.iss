@@ -41,7 +41,8 @@ Name: "{app}\models\image-background"; Permissions: users-modify
 Name: "{app}\generated-images"; Permissions: users-modify
 Name: "{app}\logs"; Permissions: users-modify
 ; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
-Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy
+Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy or IsArm64Local
+Name: "{app}\runtime\ffmpeg"; Permissions: users-modify; Check: IsArm64Local
 
 [INI]
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
@@ -112,6 +113,28 @@ begin
   if (UpdateProgressFile <> '') and (MaxProgress > 0) then
     SaveStringToFile(UpdateProgressFile,
       IntToStr(CurProgress) + '|' + IntToStr(MaxProgress), False);
+end;
+
+function IsArm64Local(): Boolean;
+begin
+  Result := ((CompareText(GetEnv('PROCESSOR_ARCHITECTURE'), 'ARM64') = 0) or
+             (CompareText(GetEnv('PROCESSOR_ARCHITEW6432'), 'ARM64') = 0)) and
+    FileExists(ExpandConstant('{app}\runtime\python\python.exe'));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var ExitCode: Integer; Parameters: String;
+begin
+  if (CurStep = ssPostInstall) and IsArm64Local() then begin
+    WizardForm.StatusLabel.Caption := '正在为 ARM64 自动下载资源并执行 H3 生成验收；首次补齐可能较久…';
+    Parameters := '-X utf8 "' + ExpandConstant('{app}\scripts\repair_arm64.py') +
+      '" --root "' + ExpandConstant('{app}') + '" --auto';
+    if not Exec(ExpandConstant('{app}\runtime\python\python.exe'), Parameters,
+      ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ExitCode) then
+      RaiseException('无法启动 ARM64 自动补齐程序，请检查工作台基础运行时。');
+    if ExitCode <> 0 then
+      RaiseException('ARM64 资源补齐或实际生成未通过。已保留断点和诊断，请检查磁盘、网络及驱动后重跑本更新包；不会标记生成就绪。');
+  end;
 end;
 
 function UsableRoot(Dir: String): Boolean;

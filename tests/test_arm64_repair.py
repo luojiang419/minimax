@@ -83,6 +83,9 @@ def test_offline_backend_repair_and_healthy_reuse(environment, monkeypatch):
     before = Mock()
     forbidden = Mock(side_effect=AssertionError('must not download x64 dependencies'))
     monkeypatch.setattr(h3_dependencies, 'download_verified', forbidden)
+    from app import arm64_dependencies
+    monkeypatch.setattr(arm64_dependencies, 'ensure', lambda root, emit, before_install, **kwargs:
+                        native.prepare_dependencies(root, comfy, emit, before_install))
     assert h3_dependencies.prepare_h3_dependencies(root, comfy, before_install=before)
     assert (comfy / 'main.py').read_bytes() == b'# verified backend\n'
     before.assert_called_once()

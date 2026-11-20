@@ -10,6 +10,13 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'arm64-resource-bootstrap': {
+        'app/arm64_dependencies.py': ('download_resources', 'verify_environment', 'repair(root, cache', 'online=True'),
+        'app/arm64_runtime.py': ('is_windows_arm64', 'backend_environment', 'whitelist-custom-nodes'),
+        'scripts/repair_arm64.py': ('--auto', 'video_generation_verified', 'full_decode', 'repair_corrupt_models'),
+        'scripts/installer/workbench-upgrade.iss': ('IsArm64Local()', '--auto', 'CurStepChanged'),
+        'scripts/installer/publish_modelscope_update.ps1': ('-Feature arm64', 'arm64-dependencies-verification.json'),
+    },
     'offline-work-deletion': {
         'desktop-workbench/src/demo-runtime.js': ('delete_local_video_work', 'pendingWorkDeletes', 'requestWorkDelete'),
         'desktop-workbench/src-tauri/src/main.rs': ('delete_local_video_work', 'video_works::delete_local'),

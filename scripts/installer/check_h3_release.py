@@ -53,6 +53,7 @@ VOSR_SOURCE_FILES = (
     'third_party/vosr2/models/pos_embed.py', 'third_party/vosr2/models/rmsnorm.py',
     'third_party/vosr2/models/swiglu_ffn.py', 'third_party/vosr2/LICENSE', 'third_party/vosr2/UPSTREAM.md',
 )
+ARM64_FILES = ('app/arm64_runtime.py', 'app/arm64_dependencies.py', 'scripts/repair_arm64.py', 'scripts/h3-arm64-dependencies.json')
 BOOTSTRAP_FILES = (
     'app/openjutsu_center.py', 'app/openjutsu_workflow.py',
     'scripts/openjutsu-models.json', 'scripts/openjutsu-runtime.json',
@@ -71,7 +72,7 @@ BOOTSTRAP_FILES = (
     "third_party/qwen-image21/prompt_rewrite/system_prompt_t2i.txt",
     "third_party/qwen-image21/prompt_rewrite/system_prompt_edit.txt",
     "third_party/qwen-image21/prompt_rewrite/LICENSE",
-) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES + SHOT_FILES + PROMPT_INTENT_FILES
+) + BACKGROUND_FILES + VOSR_FILES + VOSR_SOURCE_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES + SHOT_FILES + PROMPT_INTENT_FILES + ARM64_FILES
 NODE_REQUIRED = {
     "custom_nodes/ComfyUI-KJNodes/__init__.py",
     "custom_nodes/ComfyUI-KJNodes/nodes/model_optimization_nodes.py",
@@ -216,6 +217,8 @@ def validate_image_reference_routing(root: Path) -> None:
 
 
 def validate_source(root: Path, stage: Path | None = None) -> dict:
+    from app.arm64_dependencies import load as load_arm64
+    arm64 = load_arm64(root)
     for name in BOOTSTRAP_FILES:
         if not (root/name).is_file():
             raise ValueError('缺少跨版本自动补齐文件：' + name)
@@ -309,7 +312,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     for directory in ('models\\image-background', 'generated-images'):
         if f'Name: "{{app}}\\{directory}"; Permissions: users-modify' not in installer:
             raise ValueError(f'升级安装器遗漏图片资源目录写入权限：{directory}')
-    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2] + SHOT_FILES + PROMPT_INTENT_FILES:
+    for name in BOOTSTRAP_FILES[:3] + ("scripts/h3-dependencies.json", "app/qwen_dependencies.py", "scripts/qwen21-models.json", "scripts/qwen21-dependencies.json") + BACKGROUND_FILES + VOSR_FILES + EXTERNAL_MODEL_FILES + H3_MODEL_FILES[:2] + SHOT_FILES + PROMPT_INTENT_FILES + ARM64_FILES:
         if '{#ProjectRoot}\\' + name.replace("/", "\\") not in bootstrap:
             raise ValueError(f"升级包遗漏自动补齐文件：{name}")
     for source in re.findall(r'^Source:\s*"([^\"]+)"', installer + "\n" + bootstrap, re.MULTILINE):
@@ -329,6 +332,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
     if any(name.startswith("comfy_extensions/minimax_image_compat/") for name in payload_snapshot(root)):
         raise ValueError("升级包不得夹带MiniMax图片后端依赖，必须从魔搭按需补齐")
     return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
+            'arm64_dependency_version': arm64['version'], 'arm64_manifest_sha256': sha256(root/'scripts/h3-arm64-dependencies.json'),
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
                                          for name in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss')},
@@ -354,6 +358,8 @@ def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:
 
 
 def public_manifest_url(manifest: dict) -> str:
+    if manifest.get('feature') == 'h3-arm64':
+        return manifest['manifest_url']
     asset = manifest['archive'] if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else manifest['nodes']
     return asset['urls'][0].rsplit('/', 1)[0] + '/manifest.json'
 
@@ -369,6 +375,9 @@ def background_manifests(root: Path) -> tuple[dict, dict]:
 
 
 def archive_items(manifest: dict):
+    if manifest.get('feature') == 'h3-arm64':
+        from app.arm64_dependencies import assets
+        return assets(manifest)
     keys = ('archive',) if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'} else ('nodes', 'backend')
     return [(key, manifest[key]) for key in keys]
 
@@ -435,6 +444,9 @@ def verify_remote(manifest: dict) -> dict:
     for key, spec in archive_items(manifest):
         print(f"正在公开下载并校验 {key} 依赖包", flush=True)
         verify_remote_asset(spec)
+    if manifest.get('feature') == 'h3-arm64':
+        return {'dependency_version': manifest['version'], 'public_manifest_matches': True,
+                'assets_verified': len(archive_items(manifest))}
     if manifest.get('feature') in {'qwen-background', 'launcher', 'workflow', 'minimax-image'}:
         return {'dependency_version': manifest['version'], 'public_manifest_matches': True, 'archive_verified': True}
     return {"dependency_version": manifest["version"], "public_manifest_matches": True,
@@ -444,7 +456,10 @@ def verify_remote(manifest: dict) -> dict:
 def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: Path | None = None) -> dict:
     manifest_file = manifest_file or manifest_path(root)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if manifest.get('feature') == 'minimax-image':
+    if manifest.get('feature') == 'h3-arm64':
+        from app.arm64_dependencies import validate as validate_arm64
+        validate_arm64(manifest)
+    elif manifest.get('feature') == 'minimax-image':
         from app.minimax_image_dependencies import load
         load(root)
     elif manifest.get('feature') == 'workflow':
@@ -468,7 +483,7 @@ def publish_dependencies(root: Path, directory: Path, repo: str, manifest_file: 
     local_assets = []
     for key, spec in archive_items(manifest):
         filename = urllib.parse.urlsplit(spec["urls"][0]).path.rsplit("/", 1)[1]
-        asset = directory / filename
+        asset = directory / (spec['name'] if manifest.get('feature') == 'h3-arm64' else filename)
         if not asset.is_file() or asset.stat().st_size != spec["size"] or sha256(asset) != spec["sha256"]:
             raise ValueError(f"待上传依赖缺失或校验不符：{asset}")
         local_assets.append((spec, asset))
@@ -518,7 +533,7 @@ def main() -> None:
     parser.add_argument("--publish-dependencies", action="store_true")
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--repo", default="jiangjiang419/minimaxh3")
-    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow", "minimax-image"], help="单独发布/核验完整兼容快照")
+    parser.add_argument("--feature", choices=["qwen", "qwen-background", "launcher", "workflow", "minimax-image", "arm64"], help="单独发布/核验完整兼容快照")
     args = parser.parse_args()
     root = args.root.resolve()
     result = check_receipt(root, args.receipt, args.installer) if args.receipt else validate_source(root, args.stage)
@@ -527,6 +542,8 @@ def main() -> None:
     selected_manifest = (root / ('scripts/minimax-image-dependencies.json' if args.feature == 'minimax-image' else 'scripts/workflow-dependencies.json' if args.feature == 'workflow' else 'scripts/launcher-dependencies.json' if args.feature == 'launcher' else 'scripts/qwen21-background-dependencies.json' if args.feature == 'qwen-background'
                                 else 'scripts/qwen21-dependencies.json')) if args.feature else manifest_path(root)
     manifest = json.loads(selected_manifest.read_text(encoding="utf-8"))
+    if args.feature == 'arm64':
+        selected_manifest = root / 'scripts/h3-arm64-dependencies.json'
     if args.publish_dependencies:
         directory = args.bundle_dir or root / "release/h3-deps" / manifest["version"]
         result["remote"] = publish_dependencies(root, directory, args.repo, selected_manifest)

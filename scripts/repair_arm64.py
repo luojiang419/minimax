@@ -28,6 +28,10 @@ except ModuleNotFoundError as error:
     from process_lock import InterProcessLock
 
 
+class H3GenerationError(RuntimeError):
+    pass
+
+
 def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + '.arm64-writing')
@@ -53,13 +57,16 @@ def validate_root(root):
     return root.resolve()
 
 
-def preflight(root):
+def preflight(root, *, maintenance=False):
     validate_root(root)
     version_file = root / 'web/studio/version.json'
     if version_file.is_file():
         version = json.loads(version_file.read_text(encoding='utf-8-sig'))['version']
-        if tuple(map(int, version.split('.'))) > (0, 4, 182):
-            raise RuntimeError('目标工作台高于 0.4.182，已拒绝降级；需要从该版本累计基线重建修复包')
+        manifest_file = root / 'scripts/h3-arm64-dependencies.json'
+        manifest = json.loads(manifest_file.read_text(encoding='utf-8')) if manifest_file.is_file() else {}
+        maximum = manifest.get('application_version') or (None if manifest.get('feature') == 'h3-arm64' else '0.4.182')
+        if maximum and tuple(map(int, version.split('.'))) > tuple(map(int, maximum.split('.'))):
+            raise RuntimeError('目标工作台高于本修复清单版本，已拒绝降级；需要使用匹配的累计更新包')
     if not is_windows_arm64():
         raise RuntimeError('此修复包仅适用于 Windows ARM64 NVIDIA 创14/N1X，不适用于 x64 或骁龙')
     import psutil
@@ -70,19 +77,30 @@ def preflight(root):
         try:
             info = process.info
             name = (info['name'] or '').lower()
-            if name.startswith('minimax-h3-workbench'):
-                raise RuntimeError('请先退出所有工作台，再运行修复包')
             arguments = (info['cmdline'] or []) + [info['exe'] or '']
             belongs = any(root.as_posix().lower() in str(value).replace('\\', '/').lower() for value in arguments)
+            if name.startswith('minimax-h3-workbench') and not (maintenance and belongs):
+                raise RuntimeError('请先退出工作台，再运行修复包')
             if belongs and name in {'python.exe', 'pythonw.exe'}:
                 raise RuntimeError('安装目录仍有后台服务或生成任务，请先正常停止：PID ' + str(process.pid))
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
-    result = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
-                            capture_output=True, text=True, timeout=20, check=True)
-    if not result.stdout.strip():
+    try:
+        result = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
+                                capture_output=True, text=True, timeout=20, check=True,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if result.stdout.strip():
+            return {'gpu_driver': result.stdout.strip()}
+    except (OSError, subprocess.SubprocessError):
+        pass
+    # 某些 OEM ARM64 驱动未把 nvidia-smi 加入 PATH；原生 CUDA 运算仍由后续真实检查决定。
+    command = "$ErrorActionPreference='Stop'; @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' -or $_.PNPDeviceID -match 'VEN_10DE' } | Select-Object Name,DriverVersion) | ConvertTo-Json -Compress"
+    result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+                            capture_output=True, text=True, timeout=30, check=True,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if not result.stdout.strip() or not json.loads(result.stdout):
         raise RuntimeError('没有检测到 NVIDIA GPU，请先安装华硕对应的 ARM64 NVIDIA 驱动')
-    return {'gpu_driver': result.stdout.strip()}
+    return {'gpu_driver': json.loads(result.stdout)}
 
 
 def verify(file, spec):
@@ -132,10 +150,20 @@ print(json.dumps({'architecture':platform.machine(),'torch':torch.__version__,'c
 '''
 
 
-def smoke_prompt(root):
+def smoke_prompt(root, *, all_models=False):
     from app.h3_workflow import H3Request, build_prompt
     from app.external_models import apply_models, load_settings
     from app.h3_models import prepare_models
+    if all_models:
+        from app.h3_models import load_manifest
+        catalog = load_manifest(root)
+        graph = {}
+        for index, name in enumerate(catalog['models']):
+            directory, filename = name.split('/', 1)
+            loader, field = {'diffusion_models': ('UNETLoader', 'unet_name'), 'text_encoders': ('CLIPLoader', 'clip_name'),
+                             'vae': ('VAELoader', 'vae_name'), 'loras': ('LoraLoaderModelOnly', 'lora_name')}[directory]
+            graph[str(index)] = {'class_type': loader, 'inputs': {field: filename}}
+        prepare_models(root, root / 'vendor/ComfyUI', graph, lambda percent, message: print(f'[{percent}%] {message}', flush=True))
     request = H3Request(mode='keyframes', prompt='[Shot 1] A red ball rests on a plain wooden table. Fixed camera, soft daylight.\noverall_soundscape: quiet room.\nnon_diegetic_music: none.',
                         resolution='0.2MP 16:9 - 608x352', duration=2, steps=4, seed=20261120)
     prompt = build_prompt(request, acceleration_mode='standard', nsfw_enabled=False)
@@ -191,7 +219,7 @@ def smoke_video(root, opener, port, prompt, log_dir):
     raise RuntimeError('H3 实际生成超过30分钟，未激活新环境；请查看生成日志与内存占用')
 
 
-def probe(python, root, log_dir):
+def probe(python, root, log_dir, *, all_models=False):
     env = backend_environment(os.environ)
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     result = subprocess.run([str(python), '-I', '-c', CUDA_PROBE], capture_output=True, text=True,
@@ -200,7 +228,7 @@ def probe(python, root, log_dir):
     if result.returncode:
         raise RuntimeError('ARM64 CUDA 运算或原生依赖检查失败，请查看 cuda-probe.log；没有激活新环境')
     report = json.loads(result.stdout.strip().splitlines()[-1])
-    prompt = smoke_prompt(root)
+    prompt = smoke_prompt(root, all_models=all_models)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -228,7 +256,10 @@ def probe(python, root, log_dir):
                 if missing:
                     raise RuntimeError('ARM64 后端缺少 H3 节点：' + ', '.join(sorted(missing)))
                 report['h3_nodes'] = sorted(required)
-                report.update(smoke_video(root, opener, port, prompt, log_dir))
+                try:
+                    report.update(smoke_video(root, opener, port, prompt, log_dir))
+                except Exception as error:
+                    raise H3GenerationError(str(error)) from error
                 return report
             raise RuntimeError('ARM64 H3 后端启动超时，请查看 comfy-probe.log')
         finally:
@@ -241,8 +272,29 @@ def probe(python, root, log_dir):
                     process.wait(timeout=10)
 
 
-def repair(root, offline, extractor):
-    hardware = preflight(root)
+def repair_corrupt_models(root, emit):
+    from app.h3_models import load_manifest
+    from app.clone_depth_runtime import matches, download_verified
+    models = (root / 'vendor/ComfyUI/models').resolve()
+    changed = False
+    for name, spec in load_manifest(root)['models'].items():
+        target = confined(models, name)
+        if matches(target, spec, verify_hash=True, emit=emit):
+            continue
+        if shutil.disk_usage(models).free < spec['size']:
+            raise RuntimeError('空间不足，无法在保留原模型的同时修复：' + name)
+        emit(0, '正在修复缺失或内容损坏的 H3 模型：' + name)
+        replacement = target.with_name(target.name + '.arm64-replacement')
+        download_verified(spec['urls'], replacement, spec, emit)
+        if target.exists():
+            target.rename(target.with_name(target.name + '.arm64-corrupt-' + uuid.uuid4().hex[:8]))
+        replacement.replace(target)
+        changed = True
+    return changed
+
+
+def repair(root, offline, extractor, *, maintenance=False, online=False, emit=lambda *_: None):
+    hardware = preflight(root, maintenance=maintenance) if maintenance else preflight(root)
     manifest_path = root / 'scripts/h3-arm64-dependencies.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     runtime_root = root / 'outputs/runtime/h3-arm64'
@@ -309,7 +361,14 @@ def repair(root, offline, extractor):
                     destination.write_bytes(data)
             atomic_json(log_dir / 'transaction.json', {'changed': changed,
                         'original_configs': {name: data is not None for name, data in originals.items()}})
-            report = {**hardware, **probe(python, root, log_dir)}
+            emit(0, '正在执行原生 CUDA、完整 H3 基础模型、实际视频生成及解码验收')
+            try:
+                report = {**hardware, **(probe(python, root, log_dir, all_models=True) if online else probe(python, root, log_dir))}
+            except H3GenerationError:
+                # 普通复用按大小检查；真实生成失败才完整扫描权重，避免同大小坏文件永久复用。
+                if not online or not repair_corrupt_models(root, emit):
+                    raise
+                report = {**hardware, **probe(python, root, log_dir, all_models=True)}
             if not all(report.get(name) is True for name in ('cuda_tensor', 'sdpa', 'video_generation_verified', 'full_decode')):
                 raise RuntimeError('CUDA 或实际视频生成验收未完整通过，拒绝激活新环境')
             if staged:
@@ -391,7 +450,15 @@ def main():
     parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--rollback', action='store_true')
     parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--auto', action='store_true', help='自动识别 ARM64，从魔塔补齐并生成验收；其他架构不执行')
     args = parser.parse_args()
+    if args.auto:
+        if not is_windows_arm64():
+            print('当前为非 ARM64 系统，继续使用既有运行环境。')
+            return
+        from app.arm64_dependencies import ensure
+        ensure(args.root, lambda percent, message: print(f'[{percent}%] {message}', flush=True))
+        return
     root = validate_root(args.root)
     if args.rollback:
         rollback(root)

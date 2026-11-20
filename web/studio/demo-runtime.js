@@ -1677,9 +1677,29 @@ const remoteArchive = new RemoteTaskArchive(invoke, async (base,path) => {
   if(runtime.page==='works')loadWorks({force:true,background:true}).catch(()=>{});
 }, resultSaves);
 window.addEventListener('task-persistence-error', event => {qs('.workbench-subtitle').textContent=`任务记录保存失败：${event.detail}。请暂时保持工作台运行。`;});
+function taskDisplayPriority(job) {
+  const status=String(job.status||'').toLowerCase();
+  const waiting=['queued','pending','waiting','submitted'].includes(status);
+  if(job.cloud&&cloudTaskNeedsRefresh(job))return waiting||job.pendingSubmission?1:0;
+  if(!job.pendingSubmission&&['running','processing','generating','rendering','in_progress'].includes(status))return 0;
+  if(waiting||job.pendingSubmission&&!['error','failed','canceled','cancelled'].includes(status))return 1;
+  return 2;
+}
+function compareTaskDisplay(a,b) {
+  const group=taskDisplayPriority(a)-taskDisplayPriority(b);
+  if(group)return group;
+  if(taskDisplayPriority(a)<2){
+    if(a.queue_node&&a.queue_node===b.queue_node&&Number.isFinite(a.submission_sequence)&&Number.isFinite(b.submission_sequence)){
+      const sequence=a.submission_sequence-b.submission_sequence;
+      if(sequence)return sequence;
+    }
+    return (Number(a.created_at)||0)-(Number(b.created_at)||0)||String(a.id||'').localeCompare(String(b.id||''));
+  }
+  return (Number(b.created_at)||0)-(Number(a.created_at)||0)||String(a.id||'').localeCompare(String(b.id||''));
+}
 function cachedTaskItems(){
   const rows=[...visiblePendingTasks().filter(row=>!row.clone&&(!isPlatform()||row.cloud)),...savedCloudTasks(true),...(!isPlatform()?[...remoteArchive.rows().filter(row=>row.kind!=='image'),...(runtime.visibleLocalTasks||[])]:[])];
-  return [...new Map(rows.map(row=>[taskKey(row),row])).values()].sort((a,b)=>(b.created_at||0)-(a.created_at||0)).slice(0,100);
+  return [...new Map(rows.map(row=>[taskKey(row),row])).values()].sort(compareTaskDisplay).slice(0,100);
 }
 function renderCachedTasks(){renderTaskItems(cachedTaskItems());}
 function scheduleCloudSave(row){
@@ -1809,6 +1829,7 @@ function updateTaskTimes() {
   for (const element of qsa('.task-elapsed')) element.textContent=taskTimeLabel(taskTimeJobs.get(element.dataset.taskTimeId)||{});
 }
 function renderTaskItems(items) {
+  items=[...items].sort(compareTaskDisplay);
   taskTimeJobs.clear();items.forEach(job=>taskTimeJobs.set(taskKey(job),job));updateTaskTimes();
   updateCurrentTask(items);
   const completedActive = items.some(job => runtime.activeJobIds.has(taskKey(job)) && (job.status === 'done' || job.status === 'succeeded'));

@@ -37,7 +37,7 @@ class ClusterImages:
                    'model': request.model, 'size': request.size, 'steps': request.steps,
                    'phase': 'queued', 'reference_count': len(request.image) if isinstance(request.image, list) else int(bool(request.image)),
                    'key_id': principal.id if principal.role == 'api' else None}
-        record = self.runtime.store.submit(str(uuid.uuid4()), payload)
+        record = self.runtime.submit(payload)
         return public_job(record)
 
     def local(self, identifier):

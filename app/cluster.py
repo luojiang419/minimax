@@ -54,7 +54,7 @@ class ClusterStore:
             db.row_factory = sqlite3.Row
             yield db
 
-    def submit(self, identifier, payload):
+    def submit(self, identifier, payload, *, entry_node=None, queue_node=None):
         # 请求 ID 绑定内容；不接受同一 ID 的不同任务。
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         canonical = dict(payload)
@@ -72,6 +72,8 @@ class ClusterStore:
                   'status': 'queued', 'message': '等待集群 GPU 节点', 'created_at': now,
                   'updated_at': now, 'progress': 0, 'output': None, 'error': None,
                   'cluster': True, 'source_node': None}
+        if entry_node is not None:
+            record.update(entry_node=entry_node, queue_node=queue_node)
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             row = db.execute('SELECT fingerprint,record,queue_sequence FROM cluster_jobs WHERE id=?', (identifier,)).fetchone()
@@ -102,7 +104,7 @@ class ClusterStore:
                 return
             record = dict(record, submission_sequence=previous['queue_sequence'])
             metadata = json.loads(previous['record'])
-            for key in ('dispatch_order', 'dispatched_at'):
+            for key in ('dispatch_order', 'dispatched_at', 'entry_node', 'queue_node'):
                 if key in metadata:
                     record[key] = metadata[key]
             db.execute('UPDATE cluster_jobs SET record=? WHERE id=?', (json.dumps(record, ensure_ascii=False), identifier))
@@ -147,6 +149,8 @@ class ClusterRuntime:
                     raise ValueError('HTTP 内网传输需显式启用 allow_private_http')
         if config['coordinator_id'] not in self.nodes:
             raise ValueError('缺少协调器节点')
+        if config.get('queue_node_id') and config['queue_node_id'] not in self.nodes:
+            raise ValueError('全局队列节点不存在')
         self.archive, self.prepare = archive, prepare
         self.store = ClusterStore(self.root / 'outputs/cluster/jobs.sqlite3')
         self.health = {}
@@ -164,6 +168,25 @@ class ClusterRuntime:
     def authorized(self, request):
         value = request.headers.get('x-minimax-cluster-key', '')
         return hmac.compare_digest(value, self.secret)
+
+    @property
+    def queue_node_id(self):
+        return self.config.get('queue_node_id') or self.node_id
+
+    def enqueue(self, identifier, payload, entry_node=None):
+        entry_node = entry_node or self.node_id
+        if entry_node not in self.nodes:
+            raise ValueError('任务入口节点不存在')
+        if self.queue_node_id == self.node_id:
+            return self.store.submit(identifier, payload, entry_node=entry_node, queue_node=self.node_id)
+        record = self._request(self.queue_node_id, 'POST', '/api/cluster/internal/submit',
+            {'id': identifier, 'payload': payload, 'entry_node': entry_node}, timeout=180)
+        # 入口立即可见，随后以全局队列的完整快照更新；不在入口创建第二份待派发任务。
+        cached = dict(self.present(record, record.get('source_node')), origin_node=self.queue_node_id)
+        with self.store.connect() as db:
+            db.execute('INSERT OR REPLACE INTO cluster_peer_jobs(peer,id,record) VALUES(?,?,?)',
+                       (self.queue_node_id, identifier, json.dumps(cached, ensure_ascii=False)))
+        return record
 
     def guard(self, request):
         if not self.authorized(request):
@@ -241,7 +264,7 @@ class ClusterRuntime:
         identifier = str(uuid.UUID(request_id)) if request_id else str(uuid.uuid4())
         packed = self.pack(payload)
         if self.coordinator:
-            return self.store.submit(identifier, packed)
+            return self.enqueue(identifier, packed)
         return self.rpc('POST', '/api/cluster/internal/submit', {'id': identifier, 'payload': packed})
 
     def create(self, payload, *, request_id=None):
@@ -271,6 +294,13 @@ class ClusterRuntime:
             if record.get('_cluster_kind') == 'image':
                 record = next((j for j in self.federated_records() if j['id'] == identifier), record)
             return record
+        if self.queue_node_id != self.node_id:
+            try:
+                queued = self._request(self.queue_node_id, 'GET', '/api/cluster/internal/record/' + quote(identifier, safe='')).get('job')
+                if queued:
+                    return queued
+            except ClusterUnavailable:
+                pass  # 已执行的本机任务仍可查看；新提交不会绕过全局队列。
         image = self.images.local(identifier) if getattr(self, 'images', None) else None
         if image:
             with self.store.connect() as db:
@@ -579,6 +609,8 @@ class ClusterRuntime:
 
     def _dispatch_pending(self):
         # 一个入口只有一个派发者。节点探测可并行，出队、投递及开始确认保持FIFO。
+        if self.queue_node_id != self.node_id:
+            return
         if not self._dispatch_lock.acquire(blocking=False):
             return
         try:
@@ -720,7 +752,7 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
         if not runtime.coordinator:
             raise HTTPException(409, '当前节点不是协调器')
         try:
-            return runtime.store.submit(str(uuid.UUID(payload['id'])), payload['payload'])
+            return runtime.enqueue(str(uuid.UUID(payload['id'])), payload['payload'], payload.get('entry_node'))
         except (ValueError, KeyError, TypeError) as exc:
             raise HTTPException(400, str(exc)) from exc
 
@@ -776,6 +808,8 @@ def install_cluster(app, jobs, *, root, archive, prepare, image_studio=None, wor
     def status_data():
         items = runtime.federated_records()
         return {'enabled': True, 'mode': 'mesh', 'node_id': runtime.node_id,
+                'queue_node_id': runtime.queue_node_id,
+                'queue_order': 'global_fifo' if runtime.config.get('queue_node_id') else 'entry_fifo',
                 'nodes': [{'id': n['id'], 'name': n.get('name', n['id']), 'gpu': bool(n.get('gpu')), **runtime.health.get(n['id'], {})} for n in runtime.nodes.values()],
                 'queued': sum(j['status'] == 'queued' for j in items), 'running': sum(j['status'] == 'running' for j in items)}
 

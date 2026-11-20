@@ -271,7 +271,8 @@ class UpdateEngine:
             site=Path(sysconfig.get_paths()['purelib'])
             _,missing=dependency_plan(stage,comfy,python_root=self.root)
             if missing:prefetch_linux_dependencies(stage,comfy,self.root)
-            worker_files={'deployment/run_service.py','deployment/gpu_runtime.py','app/linux_gpu_workers.py','app/gpu_pool.py'}
+            worker_files={'deployment/run_service.py','deployment/gpu_runtime.py','app/linux_gpu_workers.py','app/gpu_pool.py',
+                          'app/comfy_thread_host.py','app/comfy_thread_state.py'}
             restart_workers=any(not (self.root/name).is_file() or sha256(self.root/name)!=receipt['files'][name]
                                 for name in worker_files & receipt['files'].keys())
             services=['minimax-comfy','minimax-api'] if (missing or restart_workers) and not local_gpu_disabled(self.root) and (self.root/'deployment/node-env.json').is_file() else ['minimax-api']

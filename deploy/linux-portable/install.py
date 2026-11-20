@@ -78,11 +78,15 @@ def parse():
     parser.add_argument('--prefix', type=Path, default=Path('/opt/minimax-workbench'))
     parser.add_argument('--model-dir', type=Path, help='现有 ComfyUI 模型目录，直接用符号链接接入')
     parser.add_argument('--mode', choices=('gpu','cpu'), default='gpu', help='默认 GPU，cpu 用于无卡测试')
+    parser.add_argument('--gpu-workers',choices=('processes','threads'),default='processes',
+                        help='threads 为同进程实验模式')
     parser.add_argument('--listen', type=ipaddress.ip_address, default=ipaddress.ip_address('127.0.0.1'))
     parser.add_argument('--public-url', type=endpoint, help='集群中登记的工作台访问地址')
     parser.add_argument('--cluster-key-file', type=Path, help='多主机同集群使用的同一份随机密钥文件')
     parser.add_argument('--name', default=socket.gethostname(), help='集群节点的显示名称')
     args = parser.parse_args()
+    if args.mode=='cpu' and args.gpu_workers=='threads':
+        parser.error('threads 需要 GPU 模式')
     if not args.listen.is_loopback and not args.public_url:
         parser.error('监听非回环地址时需要提供 --public-url')
     if not re.fullmatch(r'/[A-Za-z0-9._/-]+',str(args.prefix)) or args.prefix.is_symlink():
@@ -211,6 +215,7 @@ def configure(args, models, user):
         'MINIMAX_COMFY_INPUT_DIR':str(comfy/'input'),'MINIMAX_COMFY_OUTPUT_DIR':str(comfy/'output'),
         'MINIMAX_COMFY_HOST':'127.0.0.1','MINIMAX_COMFY_PORT':'8188',
         'MINIMAX_WEB_HOST':str(args.listen),'MINIMAX_WEB_PORT':str(PORT),
+        'MINIMAX_GPU_WORKER_MODE':args.gpu_workers,
         'MINIMAX_COMFY_CPU':'1' if args.mode=='cpu' else '0','PYTHONUNBUFFERED':'1',
     }
     if args.mode=='cpu':
@@ -377,10 +382,12 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX)
         state_path=root/'.portable-install.json'
         expected={'app_sha256':package['files']['application.zip'],'mode':args.mode,
+                  'gpu_workers':args.gpu_workers,
                   'model_dir':str(model_dir),'listen':str(args.listen),'public_url':args.public_url,
                   'name':args.name}
         if state_path.exists():
             state=json.loads(state_path.read_text())
+            state.setdefault('gpu_workers','processes')
             if any(state.get(key)!=value for key,value in expected.items()):
                 raise RuntimeError('该目录已用不同参数初始化，请使用原安装参数或新目录')
         else:

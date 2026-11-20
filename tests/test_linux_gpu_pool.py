@@ -149,6 +149,19 @@ def test_excludes_raw_busy_dead_and_incompatible_workers(rig):
             assert gpu['index'] == '1'
 
 
+def test_threaded_worker_cannot_kill_shared_backend(rig):
+    pool, _, records, publish = rig
+    for record in records:
+        record['execution_mode'] = 'threads'
+    publish()
+
+    with pool.lease(lambda: None, lambda: None, timeout=1) as (client, _, _):
+        assert client.worker.execution_mode == 'threads'
+        with pytest.raises(ComfyError, match='共用进程'):
+            client._stop_exclusive_local_backend()
+    assert [card['state'] for card in pool.snapshot()] == ['idle', 'idle']
+
+
 def test_worker_history_cannot_pick_another_cards_output(rig, tmp_path, monkeypatch):
     pool, states, _, _ = rig
     monkeypatch.setattr('app.comfy_client.WEB_OUTPUT_DIR', tmp_path/'web')

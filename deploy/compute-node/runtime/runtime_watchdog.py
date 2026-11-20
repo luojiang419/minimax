@@ -83,7 +83,7 @@ def check():
                 if pid:
                     try: command=Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
                     except OSError: continue
-                    if any(arg.endswith(b'/deployment/run_service.py') for arg in command) and (
+                    if any(arg.endswith((b'/deployment/run_service.py', b'/app/comfy_thread_host.py')) for arg in command) and (
                             inventory is None or [item['uuid'] for item in inventory]==device_ids):
                         continue  # 池自身负责单个 worker 的恢复。
                 if idle():

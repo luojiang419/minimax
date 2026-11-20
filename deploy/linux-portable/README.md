@@ -47,3 +47,25 @@ sudo /opt/minimax-workbench/venv/bin/python /opt/minimax-workbench/deployment/ch
 ```
 
 H3 基础流程需要主模型、文本编码器和匹配的音视频 VAE。安装完成后，`check.py` 会列出缺失的 H3 权重。普通 Qwen 2.1 可复用目录中的原生权重或兼容 GGUF 组合。单独下载的 Openjutsu 或其他工作流也需要各自配套权重。Windows Python 环境、工作流运行库和二进制插件由各自平台管理。
+
+## 同进程多卡预览
+
+同型号、同显存容量的 NVIDIA Ampere 或更新架构显卡，可在新机安装时显式启用同进程模式。
+
+```bash
+sudo bash install.sh --gpu-workers threads --model-dir /srv/minimax-models
+```
+
+工作台通过原有多个回环端口管理执行槽。端口共用一个 ComfyUI PID，每个执行线程绑定自己的 GPU，各自维护任务队列、历史、输出、进度和模型卸载状态。安装仍可选择 processes 模式。
+
+预览模式适用 ComfyUI 0.43.0 的标准 H3 文本、首尾帧及图片参考流程。请使用工作台的标准生成方案、safetensors 权重和 Euler 或 RES Multistep 采样。初始节点清单覆盖这些流程和 CPU 超分验收。需要 GGUF、VSA、其他加速插件、视频或音频参考、独立工作流及自定义节点时，使用 processes 模式。线程模式按 SHA-256 校验目标 ComfyUI 模块和已开放的自定义节点。
+
+safetensors CPU 权重按写时复制文件映射读取。原始权重页可共享，权重被改写时使用私有页。每个执行槽仍各自持有模型对象、显存权重以及推理缓存。旧版 PyTorch 权重沿用原有加载方式。显存管理采用普通估算加载，关闭动态显存、异步卸载和内存锁页。释放模型时限定当前执行槽，PyTorch 进程级空闲显存缓存由分配器管理。进程故障会影响整组槽位。
+
+安装后核对四卡就绪、共用 PID 和 CUDA 设备绑定。
+
+```bash
+sudo /opt/minimax-workbench/venv/bin/python /opt/minimax-workbench/deployment/check.py --expect-gpus 4
+```
+
+在 GPU 主机用五条标准 H3 任务评估并发、排队、取消及主机内存峰值。WSL 的 CPU 验证可覆盖线程隔离与文件映射，不能代替四卡 CUDA 生成验收。

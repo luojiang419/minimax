@@ -64,6 +64,22 @@ def smoke(comfy, model):
     raise TimeoutError('CPU 最小图超分超时')
 
 
+def threaded_devices(expected):
+    inventory = json.loads((ROOT/'outputs/runtime/gpu-workers.json').read_text(encoding='utf-8'))
+    workers = inventory['workers']
+    if (len(workers) != expected or {w['pid'] for w in workers} != {inventory['pid']}
+            or any(w.get('execution_mode') != 'threads' for w in workers)):
+        raise RuntimeError('执行槽没有共用一个 ComfyUI 进程')
+    result = []
+    for index, worker in enumerate(workers):
+        port = worker['port']
+        devices = request(f'http://127.0.0.1:{port}/system_stats')['devices']
+        if len(devices) != 1 or devices[0]['type'] != 'cuda' or devices[0]['index'] != index:
+            raise RuntimeError(f'端口 {port} 的 CUDA 设备绑定与执行槽不匹配')
+        result.append({'cuda_index':index,'uuid':worker['uuid'],'port':port})
+    return {'pid':inventory['pid'],'devices':result}
+
+
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--cpu-smoke',action='store_true')
@@ -96,6 +112,8 @@ def main():
         ready=sum(row['state'] in {'idle','busy','ready'} for row in status['workers'])
         if ready!=args.expect_gpus:
             raise RuntimeError(f'就绪 GPU 数量为 {ready}，预期 {args.expect_gpus}。请检查日志和 nvidia-smi')
+        if env.get('MINIMAX_GPU_WORKER_MODE') == 'threads' and ready > 1:
+            checks['threaded_runtime']=threaded_devices(ready)
     if args.cpu_smoke:
         if env.get('MINIMAX_COMFY_CPU')!='1':
             raise ValueError('请在 --mode cpu 安装的实例中运行')

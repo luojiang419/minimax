@@ -63,6 +63,7 @@ class Worker:
     pid: int
     created: float
     primary: bool
+    execution_mode: str = 'processes'
 
 
 class WorkerClient(ComfyClient):
@@ -97,6 +98,8 @@ class WorkerClient(ComfyClient):
             raise ComfyError('当前 GPU worker 缺少外部模型路径桥')
 
     def _stop_exclusive_local_backend(self, *, source='exclusive_backend_recovery'):
+        if self.worker.execution_mode == 'threads':
+            raise ComfyError('这个执行槽与其他卡共用进程。请先取消该任务，整组重启会等待队列空闲。')
         process = self._process_or_fail()
         children = process.children(recursive=True)
         for child in children:
@@ -134,7 +137,8 @@ class GpuPool:
             uuid = device['uuid']
             row = by_id.get(uuid)
             if row and row['ready'] and row['port'] == worker_port(position) and live_process(row['pid'], row['created']):
-                workers[uuid] = Worker(uuid, row['port'], row['pid'], row['created'], position == 0)
+                workers[uuid] = Worker(uuid, row['port'], row['pid'], row['created'], position == 0,
+                                       row.get('execution_mode', 'processes'))
         return workers
 
     def ready_client(self, *, primary_only=False):

@@ -39,7 +39,7 @@ def main():
     from app.cluster_config import coordinator_only
     from app.gpu_pool import MAX_GPU_WORKERS, worker_output, worker_port
     from app.managed_service import manually_stopped
-    from app.qwen_node_profile import visible_gpus
+    from app.qwen_node_profile import capability, visible_gpus
     from gpu_runtime import comfy_args, ensure_runtime, ensure_worker_runtime
 
     environment = dict(os.environ)
@@ -52,11 +52,42 @@ def main():
 
     if role == 'comfy' and len(devices) > 1:
         from app.comfy_client import _install_h3_diagnostics
-        from app.linux_gpu_workers import supervise
 
-        prepare_dependencies(configured['MINIMAX_COMFY_PYTHON'], comfy)
-        _install_h3_diagnostics()
-        supervise(ROOT, environment, devices)
+        mode = configured.get('MINIMAX_GPU_WORKER_MODE', 'processes')
+        if mode == 'threads':
+            from gpu_runtime import probe
+
+            profiles = {(d['name'], capability(d), d['memory_mib']) for d in devices}
+            if len(profiles) != 1 or capability(devices[0]) < 8:
+                raise RuntimeError('线程模式需要同型号、同显存容量的 NVIDIA Ampere 或更新架构 GPU')
+            runtime = ensure_runtime(environment,'comfy')
+            if not runtime['ready']:
+                raise RuntimeError(runtime.get('error','CUDA 环境不可用'))
+            python = runtime['python']
+            prepare_dependencies(python,comfy)
+            for device in devices:
+                result = probe(python,{**environment,'CUDA_VISIBLE_DEVICES':device['uuid']})
+                if not result['ready']:
+                    raise RuntimeError(f"线程模式 CUDA 验证失败 {device['uuid']}：{result.get('error','')}")
+            _install_h3_diagnostics()
+            paths = Path(configured.get('MINIMAX_COMFY_OUTPUT_DIR',comfy/'output'))
+            lanes = [{'uuid':d['uuid'],'port':worker_port(index),
+                      'output':str(worker_output(paths,d['uuid'],index==0))}
+                     for index,d in enumerate(devices)]
+            spec = {'root':str(ROOT),'input':configured.get('MINIMAX_COMFY_INPUT_DIR',str(comfy/'input')),
+                    'lanes':lanes,'args':comfy_args(devices[0])}
+            environment.update(CUDA_VISIBLE_DEVICES=','.join(d['uuid'] for d in devices),
+                               MINIMAX_THREADED_SPEC=json.dumps(spec))
+            os.chdir(comfy)
+            os.execve(python,[python,str(ROOT/'app/comfy_thread_host.py')],environment)
+        elif mode == 'processes':
+            from app.linux_gpu_workers import supervise
+
+            prepare_dependencies(configured['MINIMAX_COMFY_PYTHON'], comfy)
+            _install_h3_diagnostics()
+            supervise(ROOT, environment, devices)
+        else:
+            raise ValueError('MINIMAX_GPU_WORKER_MODE 需要是 processes 或 threads')
         return
 
     if role == 'api':

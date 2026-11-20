@@ -122,13 +122,16 @@ def prepare(reference, environment, output):
         if not file.is_file() or '__pycache__' in file.parts or file.suffix in {'.pyc', '.pyo'}:
             continue
         name = file.relative_to(runtime).as_posix()
-        if name in excluded or '.dist-info/' in name:
+        if name in excluded or name.startswith(('Lib/site-packages/comfy_kitchen-0.2.39.dist-info/',
+                                               'Lib/site-packages/comfy_aimdo-0.5.6.dist-info/')):
             continue
         inventory['standalone-env/' + name] = {'size': file.stat().st_size, 'sha256': digest(file)}
     critical_names = ('standalone-env/python.exe', 'standalone-env/python313.dll',
                       'standalone-env/Lib/site-packages/torch/_C.cp313-win_arm64.pyd',
                       'standalone-env/Lib/site-packages/comfy_kitchen/backends/cuda/_C.abi3.pyd',
-                      'standalone-env/Lib/site-packages/comfy_aimdo/aimdo.dll')
+                      'standalone-env/Lib/site-packages/comfy_aimdo/aimdo.dll',
+                      'standalone-env/Lib/site-packages/comfy_kitchen-0.2.40.dist-info/METADATA',
+                      'standalone-env/Lib/site-packages/comfy_aimdo-0.6.0.dist-info/METADATA')
     manifest = {'schema': 1, 'version': '20261120-n1x-py313-cu134-1', 'platform': 'win_arm64',
                 'python': '3.13.12', 'comfy_version': source_manifest['comfy_version'],
                 'source_commit': '823c94434176acbe88dd4967e19b1be239d74d8f',

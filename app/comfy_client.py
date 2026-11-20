@@ -287,7 +287,8 @@ class ComfyClient:
             self._node_info_cache = None
 
     def prepare_h3_models(self, prompt: dict, emit=lambda *_: None, canceled=lambda: False) -> None:
-        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or COMFY_DIR != ROOT_DIR / 'vendor/ComfyUI':
+        portable = os.environ.get('MINIMAX_PORTABLE_NODE') == '1' and COMFY_DIR.resolve() == (ROOT_DIR / 'comfy').resolve()
+        if COMFY_HOST not in {'localhost', '127.0.0.1', '::1', '0.0.0.0'} or (COMFY_DIR != ROOT_DIR / 'vendor/ComfyUI' and not portable):
             return  # 自定义/远程后端的模型目录由其所有者管理。
         from .h3_models import prepare_models
         if prepare_models(ROOT_DIR, COMFY_DIR, prompt, emit, canceled):

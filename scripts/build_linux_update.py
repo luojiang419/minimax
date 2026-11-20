@@ -33,6 +33,7 @@ REQUIRED.update({'web/studio/status-refresh.js', 'web/studio/manifest.json',
                  'app/gpu_pool.py', 'app/linux_gpu_workers.py'})
 REQUIRED.add('app/camera_guide.py')
 REQUIRED.add('app/cluster_images.py')
+REQUIRED.add('app/portable_models.py')
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',
                  'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json'})
@@ -70,6 +71,7 @@ def validate_cluster_capabilities(files):
         'running-tasks-first':('web/studio/demo-runtime.js',('function taskDisplayPriority(', 'function compareTaskDisplay(', '.sort(compareTaskDisplay)')),
         'mirror-queue-identity':('app/cluster_management.py',("config.pop('image_standalone', False)", "config['queue_node_id'] = own['id']")),
         'compiled-module-protection':('scripts/prepare_cluster_image.py',('retained_bytecode', 'source.is_file()')),
+        'portable-modelscope-models':('app/portable_models.py',('def modelscope_urls(', 'def prepare_models(', "'.minimax-downloads'")),
     }
     for feature,(path,required) in checks.items():
         source=files.get(path,b'').decode('utf-8')

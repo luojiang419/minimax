@@ -68,7 +68,7 @@ def capability(gpu):
         return 0.0
 
 
-def model_for_gpu(gpu):
+def model_for_gpu(gpu, model_root=None):
     # Turing lacks native BF16; use unquantized weights with FP32 CPU offload.
     if 7.5 <= capability(gpu) < 8.0:
         preferred = BF16_MODEL
@@ -76,12 +76,13 @@ def model_for_gpu(gpu):
         preferred = INT8_MODEL
     else:
         preferred = BF16_MODEL if gpu['memory_mib'] >= 80 * 1024 else INT8_MODEL
-    if PORTABLE:
-        models = Path(os.environ['MINIMAX_COMFY_DIR']) / 'models'
+    if PORTABLE or model_root is not None:
+        models = Path(model_root) if model_root is not None else Path(os.environ['MINIMAX_COMFY_DIR']) / 'models'
         for model in (preferred, LEGACY_MODEL, BF16_MODEL if preferred == INT8_MODEL else INT8_MODEL):
-            if all((models / category / name).is_file()
+            if all((models / category / name).is_file() and (models / category / name).stat().st_size >= 1024**2
                    for category, name in portable_weights(model).items()):
                 return model
+        return LEGACY_MODEL  # 空目录使用已有完整魔塔清单的GGUF组合，可自动补齐。
     return preferred
 
 
@@ -97,14 +98,9 @@ LEGACY_PRECISION = MANAGED and 7.5 <= capability(GPU) < 8.0
 def prepare_shared_models(comfy_dir, emit):
     """Link existing public-library weights; never copy multi-GB assets to the system disk."""
     if PORTABLE:
-        models = Path(comfy_dir) / 'models'
-        weights = portable_weights(MODEL)
-        missing = [f'{category}/{name}' for category, name in weights.items()
-                   if not (models/category/name).is_file() or (models/category/name).stat().st_size < 1024**2]
-        if missing:
-            raise RuntimeError('模型目录缺少 Qwen 权重：' + '、'.join(missing))
-        emit(100, '现有目录中的 Qwen 模型已就绪')
-        return True
+        from .qwen_dependencies import prepare_qwen_models
+        root=Path(os.environ.get('MINIMAX_PROJECT_ROOT',Path(__file__).resolve().parents[1]))
+        return prepare_qwen_models(root,Path(comfy_dir),emit)
     assets = {
         ('diffusion_models', MODEL): Path('/root/ComfyUI/models/diffusion_models/qwen') / MODEL,
         ('text_encoders', CLIP): Path('/root/ComfyUI/models/text_encoders') / CLIP,

@@ -9,11 +9,11 @@ from scripts.build_portable_linux import build
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES=['app/cluster.py','app/cluster_images.py','web/studio/demo-runtime.js',
-       'app/cluster_management.py','scripts/prepare_cluster_image.py']
+       'app/cluster_management.py','scripts/prepare_cluster_image.py','app/portable_models.py']
 
 
 def test_cumulative_cluster_capabilities_are_present():
-    assert len(validate_cluster_capabilities({name:(ROOT/name).read_bytes() for name in FILES}))==5
+    assert len(validate_cluster_capabilities({name:(ROOT/name).read_bytes() for name in FILES}))==6
 
 
 @pytest.mark.parametrize('missing',FILES)

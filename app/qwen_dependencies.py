@@ -38,6 +38,11 @@ def prepare_qwen_models(root: Path, comfy_dir: Path, emit=lambda *_: None) -> bo
     if external.get('path') or external.get('components'):
         emit(100, '使用已配置的外部 Qwen2.1 权重，不下载模型')
         return False
+    if os.environ.get('MINIMAX_PORTABLE_NODE') == '1':
+        from .portable_models import prepare_models, qwen_specs
+        from .qwen_node_profile import MODEL, portable_weights
+        specs = qwen_specs(root, portable_weights(MODEL))
+        return prepare_models(root, comfy_dir/'models', specs, emit=emit)
     if os.name != 'nt' and os.environ.get('MINIMAX_MANAGED_NODE') == '1':
         from .linux_native import prepare_managed_qwen
         return prepare_managed_qwen(root, emit)

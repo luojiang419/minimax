@@ -67,6 +67,10 @@ def prepare_models(root: Path, comfy_dir: Path, prompt: dict, emit=lambda *_: No
     names = required_models(prompt, manifest)
     if not names:
         return False
+    import os
+    if os.environ.get('MINIMAX_PORTABLE_NODE') == '1':
+        from .portable_models import prepare_models as prepare_portable
+        return prepare_portable(root, comfy_dir/'models', manifest['models'], names, emit, canceled)
     runtime = root / 'outputs/runtime'
     while True:
         check_canceled(canceled)

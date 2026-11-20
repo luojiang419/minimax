@@ -1,7 +1,16 @@
 """Reuse shared model files by SHA-256, download only missing exact assets."""
-import concurrent.futures,hashlib,json,os,shutil,sys,time,urllib.request,threading,fcntl
+import concurrent.futures,hashlib,json,os,shutil,sys,urllib.request,threading,fcntl
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+node_env=json.loads((ROOT/'deployment/node-env.json').read_text()) if (ROOT/'deployment/node-env.json').is_file() else {}
+if os.environ.get('MINIMAX_PORTABLE_NODE',node_env.get('MINIMAX_PORTABLE_NODE'))=='1':
+ sys.path.insert(0,str(ROOT))
+ from app.portable_models import main as prepare_portable
+ group='qwen' if '--qwen-only' in sys.argv else 'openjutsu' if '--openjutsu-only' in sys.argv else 'h3-all'
+ audit='--audit-only' in sys.argv
+ sys.argv=[sys.argv[0],'--root',str(ROOT),'--group',group,'--model-dir',str(Path(os.environ.get('MINIMAX_COMFY_DIR',node_env.get('MINIMAX_COMFY_DIR',str(ROOT/'comfy'))))/'models')]
+ if audit:sys.argv.append('--check-only')
+ prepare_portable();raise SystemExit(0)
 COMFY=Path(os.environ.get('MINIMAX_COMFY_DIR','/root/ComfyUI'))
 manifest=json.loads((ROOT/'deployment/models.json').read_text())['assets']
 state=ROOT/'outputs/runtime/model-audit.json'

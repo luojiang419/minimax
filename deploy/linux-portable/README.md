@@ -1,12 +1,12 @@
 # MiniMax H3 Linux 便携部署包
 
-适用 Ubuntu 24.04 LTS x86_64，使用 systemd 和 Python 3.12。安装期间需要访问系统软件源、PyPI 和 PyTorch 官方 wheel 仓库。压缩包包含工作台应用、已校验的 ComfyUI 后端与节点快照和安装脚本。模型权重由本机模型目录提供。
+适用 Ubuntu 24.04 LTS x86_64，使用 systemd 和 Python 3.12。安装期间需要访问系统软件源、PyPI 和 PyTorch 官方 wheel 仓库。压缩包包含工作台应用、已校验的 ComfyUI 后端与节点快照和安装脚本。模型不依赖公共模型库：可按需从魔塔补齐，也可直接读取用户放入本机目录的完整权重。
 
 ## 四张 A100 一键安装
 
 宿主机先安装能在 `nvidia-smi -L` 中识别四张完整 A100 的驱动。此包 GPU 模式使用与源部署匹配的 PyTorch CUDA 13.0 wheel，使用支持 CUDA 13.0 的 NVIDIA 驱动，版本至少 580.65.06。参考 [NVIDIA CUDA 兼容性](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html) 和 [PyTorch wheel 索引](https://download.pytorch.org/whl/cu130/torch/)。
 
-将 Windows 的 ComfyUI `models` 文件夹复制到目标机一次，保留 `diffusion_models`、`text_encoders`、`vae`、`loras` 等类别目录与文件名。以下示例将该目录放在 `/srv/minimax-models`，目录和权重文件需要允许 `minimax` 服务账号读取。
+可以将 Windows 的 ComfyUI `models` 文件夹复制到目标机，也可以先创建空的模型目录，后续生成时自动补齐。保留 `diffusion_models`、`text_encoders`、`vae`、`loras` 等类别目录与文件名。以下示例使用 `/srv/minimax-models`，目录和文件需允许 `minimax` 服务账号读取；自动下载还需写入权限。省略 `--model-dir` 则使用安装目录内、由安装器创建的可写模型目录。
 
 ```bash
 tar -xzf MiniMax-H3-Linux-Portable-0.1.21.tar.gz
@@ -55,3 +55,36 @@ sudo /opt/minimax-workbench/venv/bin/python /opt/minimax-workbench/deployment/ch
 ```
 
 H3 基础流程需要主模型、文本编码器和匹配的音视频 VAE。安装完成后，`check.py` 会列出缺失的 H3 权重。普通 Qwen 2.1 可复用目录中的原生权重或兼容 GGUF 组合。单独下载的 Openjutsu 或其他工作流也需要各自配套权重。Windows Python 环境、工作流运行库和二进制插件由各自平台管理。
+
+## 自动补齐与手动模型目录
+
+安装阶段不下载全部大模型。首次生成会按所选工作流下载缺少的已核实模型，支持断点续传、下载SHA-256校验和分卷合并。已有完整文件优先复用，不重复下载；自定义权重可在设置页的模型管理中导入。H3 文生/首尾帧所需模型合计约54GB，多参考主模型另约21GB，需为所用模型预留空间。Qwen 空目录默认采用已有完整魔塔来源的GGUF组合，合计约16GB；已有完整的原生BF16/INT8组合也可直接使用。
+
+默认模型目录是 `/opt/minimax-workbench/models`，ComfyUI 的 `comfy/models` 会链接到该目录。指定 `--model-dir` 后，自动下载和手动放置都使用指定目录；无需公共模型库。标准目录示例：
+
+```text
+models/
+  diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors
+  diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors
+  diffusion_models/qwen-image-2.1-UC-Q6_K.gguf
+  text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors
+  text_encoders/qwen3vl_8b_int8_convrot.safetensors
+  vae/minimax_h3_video_vae_fp16.safetensors
+  vae/minimax_h3_audio_vae_fp32.safetensors
+  vae/qwen_image_2.1_vae_bf16.safetensors
+  loras/
+  upscale_models/
+```
+
+手动放入对应文件后刷新模型/工作流页面即可识别；文件名不同或自定义组合可通过模型管理导入。Qwen原生完整组合可在模型管理中选择，若要把新增原生组合用作默认精度，重启服务重新选择本地组合。分卷及下载断点保存在所选模型目录的 `.minimax-downloads`，成功合并后移除临时分卷。补齐前可手动运行以下命令，适合先下载再生成：
+
+```bash
+cd /opt/minimax-workbench
+sudo -u minimax venv/bin/python -m app.portable_models --group h3-text
+sudo -u minimax venv/bin/python -m app.portable_models --group h3-reference
+sudo -u minimax venv/bin/python -m app.portable_models --group qwen
+# 只列出缺失文件，完全离线检查：
+sudo -u minimax venv/bin/python -m app.portable_models --group h3-all --check-only
+```
+
+可选组还包括 `openjutsu` 和 `minimax-image`（仅准备模型）。模型补齐不会把Windows专用Python环境安装到Linux；特定扩展工作流仍需相应Linux兼容运行时。

@@ -225,3 +225,16 @@ def test_generation_failure_is_terminal_and_not_resubmitted(tmp_path):
     with pytest.raises(RuntimeError, match='实际生成失败'):
         repair.smoke_video(tmp_path, opener, 8188, {}, tmp_path)
     assert len(opener.calls) == 2
+
+
+def test_missing_package_metadata_triggers_environment_repair(environment):
+    root, directory, manifest = environment
+    name = 'standalone-env/Lib/site-packages/comfy_kitchen-0.2.40.dist-info/METADATA'
+    file = directory / name
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b'Name: comfy-kitchen\nVersion: 0.2.40\n')
+    manifest['runtime_files'] = {name: {'size': file.stat().st_size, 'sha256': native.digest(file)}}
+    assert repair.verify_environment(directory, manifest).is_file()
+    file.unlink()
+    with pytest.raises(ValueError, match='资源缺失'):
+        repair.verify_environment(directory, manifest)

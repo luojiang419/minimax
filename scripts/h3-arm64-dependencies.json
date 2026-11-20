@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "20261120-n1x-py313-cu134-2",
+  "version": "20261120-n1x-py313-cu134-3",
   "platform": "win_arm64",
   "python": "3.13.12",
   "comfy_version": "0.43.0",
@@ -32,7 +32,7 @@
       "sha256": "42f0a74a5d82d74d338d105a961efe63780782a27bdfe7e44e92af9acc1343e1",
       "upstream_url": "https://github.com/Comfy-Org/ComfyUI-Standalone-Environments/releases/download/v0.42.1-env1/comfyui-standalone-beta-win-nvidia-arm64-v0.42.1-env1.7z.001",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/comfyui-standalone-beta-win-nvidia-arm64-v0.42.1-env1.7z.001"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/comfyui-standalone-beta-win-nvidia-arm64-v0.42.1-env1.7z.001"
       ]
     },
     {
@@ -41,7 +41,7 @@
       "sha256": "e5e1b38d6ae06c5131d5ed02538f14e4e15798936750aa7b8e6bf11a3f72e372",
       "upstream_url": "https://github.com/Comfy-Org/ComfyUI-Standalone-Environments/releases/download/v0.42.1-env1/comfyui-standalone-beta-win-nvidia-arm64-v0.42.1-env1.7z.002",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/comfyui-standalone-beta-win-nvidia-arm64-v0.42.1-env1.7z.002"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/comfyui-standalone-beta-win-nvidia-arm64-v0.42.1-env1.7z.002"
       ]
     }
   ],
@@ -52,7 +52,7 @@
       "sha256": "58085b087be9a08c8c5217f0665488fb5a9aaa128f7c207148a5e69c4cb07c95",
       "upstream_url": "https://files.pythonhosted.org/packages/2b/26/9c6974f96e86ff346c37040e42696d9e5316403cb555ae9b1778e56b11c2/comfy_aimdo-0.6.0-cp39-abi3-win_arm64.whl",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/wheels/comfy_aimdo-0.6.0-cp39-abi3-win_arm64.whl"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/wheels/comfy_aimdo-0.6.0-cp39-abi3-win_arm64.whl"
       ]
     },
     {
@@ -61,7 +61,7 @@
       "sha256": "9ca9cb1518604498f914b6419fa3c07d89c9c1d0676dd39ec64bc603820489a2",
       "upstream_url": "https://files.pythonhosted.org/packages/c7/5e/09daa3f84dd1ad3fde034c9b5148417e998ce8d39c79fa9790b2089667c5/comfy_kitchen-0.2.40-cp312-abi3-win_arm64.whl",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/wheels/comfy_kitchen-0.2.40-cp312-abi3-win_arm64.whl"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/wheels/comfy_kitchen-0.2.40-cp312-abi3-win_arm64.whl"
       ]
     }
   ],
@@ -1033,7 +1033,7 @@
     },
     "upstream_url": null,
     "urls": [
-      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/h3-arm64-support.zip"
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/h3-arm64-support.zip"
     ]
   },
   "critical_files": {
@@ -157755,14 +157755,14 @@
   "scope": "H3 basic video with native SDPA; SageAttention/VSA/depth/upscale require separate device acceptance",
   "hardware_verified": false,
   "feature": "h3-arm64",
-  "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/manifest.json",
+  "manifest_url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/manifest.json",
   "tools": [
     {
       "name": "tools/7z.exe",
       "size": 576000,
       "sha256": "83967f1b02b43c4efeda302795722c809e0e81b8307de73558d10484d5676a7d",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/tools/7z.exe"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/tools/7z.exe"
       ]
     },
     {
@@ -157770,15 +157770,15 @@
       "size": 1906688,
       "sha256": "69fd4df057985c40e510e2fac182881c7f85e90aa13ec703f763a8fdb2ce61f8",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/tools/7z.dll"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/tools/7z.dll"
       ]
     },
     {
       "name": "tools/7zip-License.txt",
-      "size": 6031,
-      "sha256": "519ac0a4bded9c18ea02e0afb71f663d8c47373bd9facd3ac96a79f51d77765d",
+      "size": 5885,
+      "sha256": "32369594a3a9f7c643d124035120eaa6a7707e75e57c4386ef509f801447bc49",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/tools/7zip-License.txt"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/tools/7zip-License.txt"
       ]
     },
     {
@@ -157786,7 +157786,7 @@
       "size": 101457920,
       "sha256": "228d7a8556258de907fdb55f36850078ebc7680b84ec30d84ea02e99bec1d1eb",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/tools/ffmpeg.exe"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/tools/ffmpeg.exe"
       ]
     },
     {
@@ -157794,15 +157794,15 @@
       "size": 101251072,
       "sha256": "0fde260f5abd35c9cafd96f594cc76365a780c1b73a90e35b6a3409ea1db1bf0",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/tools/ffprobe.exe"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/tools/ffprobe.exe"
       ]
     },
     {
       "name": "tools/THIRD_PARTY_NOTICES.md",
-      "size": 5367,
-      "sha256": "13e935df0ab242acdde80622011a58e478433a42d8c3a23f665ea0ff14485520",
+      "size": 5331,
+      "sha256": "6802f9512284c40099b820169411e058018512ee45852a8cc0979c8ea4274ed3",
       "urls": [
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-2/tools/THIRD_PARTY_NOTICES.md"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261120-n1x-py313-cu134-3/tools/THIRD_PARTY_NOTICES.md"
       ]
     }
   ]

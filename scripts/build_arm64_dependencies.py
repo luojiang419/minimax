@@ -5,6 +5,15 @@ import shutil
 from pathlib import Path
 
 
+def copy_tool(source, destination):
+    """魔塔小文本按 Git LF 存储；先规范化再计算发布哈希。二进制保持原样。"""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if source.suffix.lower() in {'.txt', '.md'}:
+        destination.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
+    else:
+        shutil.copy2(source, destination)
+
+
 def build(root, output, manifest_path, version, repo, source_bundle, media_root):
     from app.arm64_runtime import digest, confined
     from app.arm64_dependencies import validate
@@ -39,9 +48,9 @@ def build(root, output, manifest_path, version, repo, source_bundle, media_root)
     for source, name in tools:
         destination = output / 'tools' / name
         destination.parent.mkdir(exist_ok=True)
-        shutil.copy2(source, destination)
-        manifest['tools'].append({'name': 'tools/' + name, 'size': source.stat().st_size,
-                                  'sha256': digest(source), 'urls': [prefix + 'tools/' + name]})
+        copy_tool(source, destination)
+        manifest['tools'].append({'name': 'tools/' + name, 'size': destination.stat().st_size,
+                                  'sha256': digest(destination), 'urls': [prefix + 'tools/' + name]})
     validate(manifest)
     data = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
     manifest_path.write_text(data, encoding='utf-8')

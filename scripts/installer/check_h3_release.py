@@ -434,7 +434,9 @@ def verify_remote_asset(spec: dict, allow_missing: bool = False) -> bool:
             return False
         raise
     if size != spec["size"] or digest.hexdigest() != spec["sha256"]:
-        raise ValueError("魔塔依赖包的大小或 SHA-256 不符；已有版本不得覆盖，请使用新依赖版本")
+        name = spec.get('name') or urllib.parse.urlsplit(spec['urls'][0]).path.rsplit('/', 1)[-1]
+        raise ValueError(f"魔塔依赖包的大小或 SHA-256 不符：{name}；实收{size}/预期{spec['size']}；"
+                         f"SHA256实收{digest.hexdigest()}/预期{spec['sha256']}；已有版本不得覆盖，请使用新依赖版本")
     return True
 
 

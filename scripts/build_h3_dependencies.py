@@ -333,7 +333,7 @@ if __name__ == "__main__":
         sys.path.insert(0, str(ROOT))
         from scripts.build_arm64_dependencies import build
         build(ROOT, args.output.resolve(), (args.manifest or ROOT/'scripts/h3-arm64-dependencies.json').resolve(),
-              args.version or '20261120-n1x-py313-cu134-2', args.repo, args.arm64_source_bundle.resolve(), args.media_root.resolve())
+              args.version or '20261120-n1x-py313-cu134-3', args.repo, args.arm64_source_bundle.resolve(), args.media_root.resolve())
     elif args.minimax_image:
         build_minimax_image(args.output.resolve(),args.manifest or ROOT/'scripts/minimax-image-dependencies.json',args.version or '20261114-minimax-image-1',args.repo)
     elif args.workflow_source:

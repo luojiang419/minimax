@@ -26,13 +26,19 @@ def install_qwen_api(app, studio, request_type, generate, edit, models):
                 'batch_index': item.get('batch_index', index or 1),
                 'url': f'/qwen/api/images/{item["id"]}/file'}
 
+    def get_image(identifier, principal):
+        return studio.cluster.image(identifier, principal) if getattr(studio, 'cluster', None) else studio.get('images', identifier)
+
+    def get_job(identifier, principal):
+        return studio.cluster.job(identifier, principal) if getattr(studio, 'cluster', None) else studio.get('jobs', identifier)
+
     def job_result(job, principal):
         assert_visible(job, principal)
         active = job['status'] in {'queued', 'running'}
         images = []
         for index, image in enumerate(job.get('images', []), 1):
             try:
-                image = studio.get('images', image['id'])
+                image = get_image(image['id'], principal)
                 assert_visible(image, principal)
                 images.append(image_result(image, index))
             except HTTPException as exc:
@@ -72,6 +78,10 @@ def install_qwen_api(app, studio, request_type, generate, edit, models):
 
     @compat.get('/api/jobs')
     def jobs(principal: QwenPrincipal = Depends(studio.keys.principal)):
+        if getattr(studio, 'cluster', None):
+            items = studio.cluster.list('jobs', principal)
+            return {'jobs': [job_result(job, principal) for job in items], 'limit': 100,
+                    'counts': {state: sum(j['status'] == state for j in items) for state in ('running', 'queued')}}
         items = studio.list('jobs', key_id=principal.id if principal.role == 'api' else None)
         with closing(studio.db()) as db:
             query = "SELECT data FROM jobs" + (" WHERE json_extract(data,'$.key_id')=?" if principal.role == 'api' else '')
@@ -81,13 +91,13 @@ def install_qwen_api(app, studio, request_type, generate, edit, models):
 
     @compat.get('/api/jobs/{job_id}')
     def job(job_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
-        return job_result(studio.get('jobs', job_id.removeprefix('history-')), principal)
+        return job_result(get_job(job_id.removeprefix('history-'), principal), principal)
 
     @compat.get('/api/images')
     def images(q: str = '', favorite: bool = False, limit: int = 100, account_id: str = '', key_id: str = '', principal: QwenPrincipal = Depends(studio.keys.principal)):
         if account_id and account_id != 'legacy':
             raise HTTPException(422, '旧账号尚未迁移，请使用 Key 来源筛选')
-        items = studio.work_items()
+        items = studio.cluster.list('images', principal) if getattr(studio, 'cluster', None) else studio.work_items()
         selected_key = principal.id if principal.role == 'api' else key_id
         if selected_key:
             items = [item for item in items if item.get('key_id') == selected_key]
@@ -100,27 +110,35 @@ def install_qwen_api(app, studio, request_type, generate, edit, models):
 
     @compat.get('/api/images/{image_id}')
     def image(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
-        item = studio.get('images', image_id)
+        item = get_image(image_id, principal)
         assert_visible(item, principal)
-        job = studio.get('jobs', item['job_id']) if item.get('job_id') else {}
+        job = get_job(item['job_id'], principal) if item.get('job_id') else {}
         return {**image_result(item), 'references': [f'/qwen/api/images/{image_id}/references/{index}'
                                                    for index, _ in enumerate(job.get('references', []))]}
 
     @compat.get('/api/images/{image_id}/references/{index}')
     def reference(image_id: str, index: int, principal: QwenPrincipal = Depends(studio.keys.principal)):
-        item = studio.get('images', image_id)
+        item = get_image(image_id, principal)
         assert_visible(item, principal)
         if not item.get('job_id'):
             raise HTTPException(404, '参考图不存在')
+        if getattr(studio, 'cluster', None):
+            job = studio.cluster.job(item['job_id'], principal)
+            return Response(studio.cluster.blob(job['source_node'], 'reference', item['job_id'], index), media_type='image/png')
         return FileResponse(studio.reference_path(item['job_id'], index), media_type='image/png')
 
     @compat.get('/api/images/{image_id}/file')
     def file(image_id: str, token: str = '', principal: QwenPrincipal = Depends(studio.keys.principal)):
-        assert_visible(studio.get('images', image_id), principal)
+        item = get_image(image_id, principal)
+        assert_visible(item, principal)
+        if getattr(studio, 'cluster', None):
+            return Response(studio.cluster.blob(item.get('source_node', studio.cluster.runtime.node_id), 'image', image_id), media_type='image/png')
         return FileResponse(studio.image_path(image_id), media_type='image/png')
 
     @compat.post('/api/images/{image_id}/favorite')
     def favorite(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        if getattr(studio, 'cluster', None):
+            return image_result(studio.cluster.favorite(image_id, principal))
         with closing(studio.db()) as db:
             db.execute('BEGIN IMMEDIATE')
             row = db.execute('SELECT data FROM images WHERE id=?', (image_id,)).fetchone()
@@ -135,6 +153,9 @@ def install_qwen_api(app, studio, request_type, generate, edit, models):
 
     @compat.delete('/api/images/{image_id}', status_code=204)
     def delete(image_id: str, principal: QwenPrincipal = Depends(studio.keys.principal)):
+        if getattr(studio, 'cluster', None):
+            studio.cluster.delete_image(image_id, principal)
+            return Response(status_code=204)
         assert_visible(studio.get('images', image_id), principal)
         studio.delete_image(image_id)
         return Response(status_code=204)

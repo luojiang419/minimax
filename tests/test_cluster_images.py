@@ -58,7 +58,7 @@ def images(cluster):
         if '/job/' in path:
             return {'job': peer.execution(identifier)}
         if '/image-cancel/' in path:
-            return peer.images.cancel_local(identifier)
+            return peer.images.cancel_local(identifier, data.get('record'))
         return original(node, method, path, data, timeout)
 
     for runtime in nodes.values():
@@ -105,7 +105,8 @@ def test_mixed_video_and_image_share_capacity_and_do_not_duplicate(images):
 
 def test_cancel_before_delivery_blocks_late_image_execute(images):
     origin = images['B']
-    identifier = origin.images.create(ImageRequest(prompt='cancel'), QwenPrincipal())['id']
+    owner = QwenPrincipal('cancel-owner', 'owner', 'api')
+    identifier = origin.images.create(ImageRequest(prompt='cancel'), owner)['id']
     row = origin.store.get(identifier)
     import json
     payload = json.loads(row['payload'])
@@ -114,6 +115,7 @@ def test_cancel_before_delivery_blocks_late_image_execute(images):
     origin._sync_node('C')
     assert images['C'].execute(identifier, payload)['status'] == 'canceled'
     assert not images['C'].images.studio.calls
+    assert images['C'].execution(identifier)['key_id'] == owner.id
 
 
 def test_private_reference_payload_not_exported_and_key_isolation(images):
@@ -127,11 +129,24 @@ def test_private_reference_payload_not_exported_and_key_isolation(images):
         origin.images.job(identifier, QwenPrincipal('other', 'other', 'api'))
     assert exc.value.status_code == 404
     assert origin.images.list('jobs', QwenPrincipal('other', 'other', 'api')) == []
+    import json
+    queued = json.loads(origin.store.get(identifier)['payload'])
+    assert 'model' not in queued['image_request']  # 保留“未指定模型，使用默认工作流”的原始语义。
 
 
 def test_image_status_normalization_is_reversible():
     for state in ['queued', 'running', 'completed', 'failed', 'canceled']:
         assert public_job(normalize({'status': state}))['status'] == state
+
+
+def test_old_video_only_peer_never_receives_image_payload(images):
+    origin = images['B']
+    identifier = origin.images.create(ImageRequest(prompt='image only'), QwenPrincipal())['id']
+    images['C'].images = None
+    for _ in range(2):
+        origin._sync_node('C')
+    assert origin.store.get(identifier)['node'] is None
+    assert not images['C'].jobs.calls
 
 
 def test_gpu_assignment_survives_persistent_history_and_restart(tmp_path):
@@ -150,7 +165,7 @@ def test_gpu_assignment_survives_persistent_history_and_restart(tmp_path):
 def test_real_image_routes_keep_reference_file_and_internal_auth(tmp_path, monkeypatch):
     import base64
     from unittest.mock import Mock
-    from fastapi import FastAPI
+    from fastapi import FastAPI, Request
     from fastapi.testclient import TestClient
     from app.cluster import ClusterRuntime
     from app.cluster_images import install
@@ -162,7 +177,10 @@ def test_real_image_routes_keep_reference_file_and_internal_auth(tmp_path, monke
     runtime = ClusterRuntime(tmp_path, cluster_tests.FakeJobs(), cluster_tests.config('B'))
     try:
         monkeypatch.setattr(module, 'ImageStudio', lambda _comfy: studio)
-        studio.keys.principal = Mock(return_value=QwenPrincipal())
+        identity = {'value': QwenPrincipal()}
+        def principal(request: Request):
+            return identity['value']
+        studio.keys.principal = principal
         app = FastAPI()
         module.install_routes(app, Mock())
         install(app, runtime, studio)
@@ -191,8 +209,15 @@ def test_real_image_routes_keep_reference_file_and_internal_auth(tmp_path, monke
         allowed = client.post('/api/cluster/internal/image-blob', json={'kind': 'image', 'id': image_id},
                               headers={'X-Minimax-Cluster-Key': runtime.secret})
         assert base64.b64decode(allowed.json()['data']) == media.content
-        studio.keys.principal.return_value = QwenPrincipal('other', 'other', 'api')
+        legacy = client.get('/qwen/api/jobs/' + identifier)
+        assert legacy.status_code == 200 and legacy.json()['images'][0]['id'] == image_id
+        assert client.get(f'/qwen/api/images/{image_id}/file').content == media.content
+        assert client.post(f'/qwen/api/images/{image_id}/favorite').json()['favorite'] is True
+        assert client.get('/qwen/api/images').json()['images'][0]['favorite'] is True
+        assert client.get(f'/qwen/api/images/{image_id}/references/0').status_code == 200
+        identity['value'] = QwenPrincipal('other', 'other', 'api')
         assert client.get(f'/api/image-studio/images/{image_id}/file').status_code == 404
+        assert client.get(f'/qwen/api/images/{image_id}/file').status_code == 404
     finally:
         runtime.stop()
         try:

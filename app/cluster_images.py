@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import uuid
 from dataclasses import asdict
 
@@ -30,11 +31,11 @@ class ClusterImages:
 
     def create(self, request, principal):
         # 数据 URL 参考与蒙版随队列持久化，工作流仍由执行主机校验和准备。
-        payload = {KIND: 'image', 'image_request': request.model_dump(),
+        payload = {KIND: 'image', 'image_request': request.model_dump(exclude_unset=True),
                    'image_principal': asdict(principal), 'prompt': request.prompt,
                    'total': request.n, 'images': [], 'completed': 0,
                    'model': request.model, 'size': request.size, 'steps': request.steps,
-                   'phase': 'queued', 'reference_count': len(request.image or []),
+                   'phase': 'queued', 'reference_count': len(request.image) if isinstance(request.image, list) else int(bool(request.image)),
                    'key_id': principal.id if principal.role == 'api' else None}
         record = self.runtime.store.submit(str(uuid.uuid4()), payload)
         return public_job(record)
@@ -98,12 +99,14 @@ class ClusterImages:
             {'kind': kind, 'id': identifier, 'index': index}, timeout=120)
         return base64.b64decode(result['data'], validate=True)
 
-    def cancel_local(self, identifier):
+    def cancel_local(self, identifier, metadata=None):
         job = self.local(identifier)
         if job:
             return normalize(self.studio.cancel(identifier))
         # 接收前取消墓碑，不让迟到 execute 重新生成。
-        job = {'id': identifier, 'status': 'canceled', KIND: 'image', 'images': [], 'created_at': 0}
+        job = {**(metadata or {}), 'id': identifier, 'status': 'canceled', 'phase': 'canceled',
+               KIND: 'image', 'images': [], 'created_at': (metadata or {}).get('created_at', 0),
+               'total': (metadata or {}).get('total', 0), 'completed': 0}
         self.studio.save('jobs', job)
         return normalize(job)
 
@@ -135,6 +138,31 @@ class ClusterImages:
             self.runtime._request(node, 'POST', '/api/cluster/internal/image-item-delete/' + identifier)
         return {'deleted': True}
 
+    def favorite_local(self, identifier, desired=None):
+        from contextlib import closing
+
+        with self.studio._control, closing(self.studio.db()) as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT data FROM images WHERE id=?', (identifier,)).fetchone()
+            if not row:
+                raise HTTPException(404, '图片不存在')
+            item = json.loads(row[0])
+            item['favorite'] = not item.get('favorite', False) if desired is None else desired
+            db.execute('UPDATE images SET data=? WHERE id=?', (json.dumps(item, ensure_ascii=False), identifier))
+            db.commit()
+            if item.get('job_id'):
+                job = self.studio.get('jobs', item['job_id'])
+                job['images'] = [item if image['id'] == identifier else image for image in job['images']]
+                self.studio._save_control(job)
+        return item
+
+    def favorite(self, identifier, principal):
+        item = self.image(identifier, principal)
+        node = item.get('source_node', self.runtime.node_id)
+        return (self.favorite_local(identifier) if node == self.runtime.node_id else
+                self.runtime._request(node, 'POST', '/api/cluster/internal/image-favorite/' + identifier,
+                                      {'favorite': not item.get('favorite', False)}))
+
 
 def install(app, runtime, studio):
     images = runtime.images = ClusterImages(runtime, studio)
@@ -154,10 +182,10 @@ def install(app, runtime, studio):
         return images.delete_local(identifier)
 
     @app.post('/api/cluster/internal/image-cancel/{identifier}')
-    def cancel(request: Request, identifier: str):
+    def cancel(request: Request, identifier: str, payload: dict):
         runtime.guard(request)
         with runtime._create_lock:
-            return images.cancel_local(str(uuid.UUID(identifier)))
+            return images.cancel_local(str(uuid.UUID(identifier)), payload.get('record'))
 
     @app.post('/api/cluster/internal/image-delete-origin/{identifier}')
     def delete_origin(request: Request, identifier: str):
@@ -170,3 +198,10 @@ def install(app, runtime, studio):
         runtime.guard(request)
         studio.delete_image(identifier)
         return {'deleted': True}
+
+    @app.post('/api/cluster/internal/image-favorite/{identifier}')
+    def favorite(request: Request, identifier: str, payload: dict):
+        runtime.guard(request)
+        if not isinstance(payload.get('favorite'), bool):
+            raise HTTPException(422, '收藏状态必须为布尔值')
+        return images.favorite_local(identifier, payload['favorite'])

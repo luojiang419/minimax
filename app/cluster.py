@@ -408,13 +408,16 @@ class ClusterRuntime:
         node = self.nodes[self.node_id]
         # 无卡协调器永远不占执行槽；已有单机队列也计入负载。
         active = self.active_executions()
+        image_count = (sum(j['status'] == 'completed' for j in self.images.studio.list('jobs', limit=10000))
+                       if getattr(self, 'images', None) else 0)
         slots, free, cards = self._execution_capacity(node, len(active))
         ready = bool(node.get('gpu')) and node.get('enabled', True) and not node.get('deleted') and (
             bool(slots) if cards else self.jobs._comfy._is_ready())
         return {'node_id': self.node_id, 'protocol': 1, 'gpu': bool(node.get('gpu')),
+                'job_kinds': ['video', 'image'] if getattr(self, 'images', None) else ['video'],
                 'public_url': node['public_url'], 'mesh': True,
                 'ready': ready, 'active_ids': [j['id'] for j in active],
-                'generated_count': self.jobs.completed_since(0),
+                'generated_count': self.jobs.completed_since(0) + image_count,
                 'slots': slots, 'free_slots': free if ready else 0, **({'gpu_workers': cards} if cards else {})}
 
     def active_executions(self):
@@ -536,7 +539,11 @@ class ClusterRuntime:
             free = min(free, health['free_slots'])
         if not health.get('ready') or not self.nodes[node_id].get('gpu') or self.nodes[node_id].get('enabled') is False:
             return
-        pending = sorted((r for r in self.store.rows() if not r['node'] and not r['cancel'] and json.loads(r['record'])['status'] == 'queued'), key=lambda r: json.loads(r['record'])['created_at'])
+        kinds = health.get('job_kinds', ['video'])
+        pending = sorted((r for r in self.store.rows() if not r['node'] and not r['cancel']
+                          and json.loads(r['record'])['status'] == 'queued'
+                          and json.loads(r['record']).get('_cluster_kind', 'video') in kinds),
+                         key=lambda r: json.loads(r['record'])['created_at'])
         for row in pending[:max(0, free)]:
             if self.store.assign(row['id'], node_id):
                 record = json.loads(row['record'])
@@ -548,11 +555,11 @@ class ClusterRuntime:
         image = bool(row and json.loads(row['record']).get('_cluster_kind') == 'image')
         if node_id != self.node_id:
             if image:
-                return self._request(node_id, 'POST', '/api/cluster/internal/image-cancel/' + identifier)
+                return self._request(node_id, 'POST', '/api/cluster/internal/image-cancel/' + identifier, {'record': json.loads(row['record'])})
             return self._request(node_id, 'POST', '/api/cluster/internal/worker-cancel/' + identifier)
         if image:
             with self._create_lock:
-                return self.images.cancel_local(identifier)
+                return self.images.cancel_local(identifier, json.loads(row['record']))
         return self.worker_cancel(identifier)
 
     def worker_cancel(self, identifier):

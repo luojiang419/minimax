@@ -358,6 +358,10 @@ class ComfyClient:
 
     def prepare_minimax_image_backend(self):
         """在GPU锁内启用图片兼容包；无后端时直接安装，有后端时先核验空闲和归属。"""
+        if os.environ.get('MINIMAX_PORTABLE_NODE')=='1' and COMFY_DIR.resolve()==(ROOT_DIR/'comfy').resolve():
+            if 'MiniMaxH3ImageConditioning' not in self._get_json('/object_info'):
+                raise ComfyError('当前Linux后端缺少MiniMax Image兼容节点')
+            return
         if COMFY_HOST not in {'localhost','127.0.0.1','::1','0.0.0.0'} or COMFY_DIR != ROOT_DIR/'vendor/ComfyUI':
             raise ComfyError('MiniMax Image自动补齐需要在托管算力节点本机执行')
         self._prepare_dependencies()

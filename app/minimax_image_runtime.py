@@ -1,10 +1,17 @@
 """MiniMax图片模型及依赖自动准备，选择时后台下载，生成时在GPU锁内启用。"""
-import json,threading,time
+import json,threading,time,os
 from pathlib import Path
 from .clone_depth_runtime import download_verified
 from .process_lock import InterProcessLock
 
 def prepare_models(root,emit=lambda *_:None):
+    if os.environ.get('MINIMAX_PORTABLE_NODE')=='1':
+        from .comfy_client import ComfyClient
+        client=ComfyClient()
+        try:
+            if 'MiniMaxH3ImageConditioning' not in client._get_json('/object_info'):
+                raise ValueError('当前Linux后端未提供MiniMax Image兼容节点；可先接入兼容后端，或使用命令行仅准备模型')
+        finally:client._startup_executor.shutdown(wait=False)
     from .config import COMFY_DIR,ROOT_DIR
     root=Path(root);models=COMFY_DIR/'models' if root==ROOT_DIR else root/'vendor/ComfyUI/models'
     data=json.loads((root/'scripts/minimax-image-models.json').read_text(encoding='utf-8'))
@@ -41,7 +48,9 @@ class Preparation:
             from .config import COMFY_DIR,ROOT_DIR
             from .minimax_image_dependencies import cached,cache_base
             comfy=COMFY_DIR if self.root==ROOT_DIR else self.root/'vendor/ComfyUI'
-            prepare_models(self.root,self.emit);cached(self.root,self.emit);cache_base(self.root,comfy,self.emit)
+            prepare_models(self.root,self.emit)
+            if os.environ.get('MINIMAX_PORTABLE_NODE')!='1':
+                cached(self.root,self.emit);cache_base(self.root,comfy,self.emit)
             with self.lock:self.value.update(state='ready',progress=100,message='MiniMax Image资源已就绪，生成时自动启用后端')
         except Exception as e:
             with self.lock:self.value.update(state='failed',message=str(e),error=str(e))

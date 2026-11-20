@@ -122,3 +122,14 @@ def test_manual_folder_is_recognized_by_workflow_center_without_network(tmp_path
     fetch=Mock(side_effect=AssertionError('manual models must stay offline'));monkeypatch.setattr(module,'download_verified',fetch)
     assert not qwen_dependencies.prepare_qwen_models(tmp_path,comfy)
     fetch.assert_not_called()
+
+
+def test_portable_image_preflight_does_not_download_windows_runtime(tmp_path,monkeypatch):
+    from app import minimax_image_runtime
+    monkeypatch.setenv('MINIMAX_PORTABLE_NODE','1')
+    monkeypatch.setattr(comfy_client.ComfyClient,'_get_json',lambda *_args,**_kw:{})
+    fetch=Mock(side_effect=AssertionError('unsupported backend must not download models'))
+    monkeypatch.setattr(minimax_image_runtime,'download_verified',fetch)
+    with pytest.raises(ValueError,match='Linux后端'):
+        minimax_image_runtime.prepare_models(tmp_path)
+    fetch.assert_not_called()

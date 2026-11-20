@@ -32,6 +32,7 @@ REQUIRED.update({'web/studio/status-refresh.js', 'web/studio/manifest.json',
                  'deployment/repair-node.py', 'deployment/start-node.sh',
                  'app/gpu_pool.py', 'app/linux_gpu_workers.py'})
 REQUIRED.add('app/camera_guide.py')
+REQUIRED.add('app/cluster_images.py')
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',
                  'app/workflow_templates/zit-i2i.json', 'app/workflow_templates/zib-zit.json'})
@@ -60,6 +61,20 @@ def refresh_web_manifest(files):
         if target not in files:raise ValueError('Linux Web清单资源缺失：'+name)
         manifest[name]=hashlib.sha256(files[target]).hexdigest()
     files['web/studio/manifest.json']=(json.dumps(manifest,indent=2)+'\n').encode()
+
+
+def validate_cluster_capabilities(files):
+    checks={
+        'global-fifo':('app/cluster.py',('def enqueue(', 'queue_sequence', 'fifo_gpu_start', 'def _dispatch_pending(')),
+        'cluster-images':('app/cluster_images.py',('class ClusterImages:', 'self.runtime.submit(payload)')),
+        'running-tasks-first':('web/studio/demo-runtime.js',('function taskDisplayPriority(', 'function compareTaskDisplay(', '.sort(compareTaskDisplay)')),
+        'mirror-queue-identity':('app/cluster_management.py',("config.pop('image_standalone', False)", "config['queue_node_id'] = own['id']")),
+        'compiled-module-protection':('scripts/prepare_cluster_image.py',('retained_bytecode', 'source.is_file()')),
+    }
+    for feature,(path,required) in checks.items():
+        source=files.get(path,b'').decode('utf-8')
+        if not all(token in source for token in required):raise ValueError('Linux累计能力缺失：'+feature)
+    return list(checks)
 
 
 def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
@@ -99,13 +114,14 @@ def build(output: Path,release_version: str,notes: str,root: Path=ROOT):
     files['web/index.html']=document.encode('utf-8')
     refresh_web_manifest(files)
     if not REQUIRED.issubset(files):raise ValueError('完整Linux升级包缺失：'+str(REQUIRED-files.keys()))
+    capabilities=validate_cluster_capabilities(files)
     for name,data in files.items():
         if not managed_path(name) or len(data)>32*1024**2:raise ValueError('应用包包含非应用文件：'+name)
         if name.endswith('.py'):compile(data,name,'exec')
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
     hashes={name:hashlib.sha256(data).hexdigest() for name,data in sorted(files.items())}
     receipt={'schema':1,'version':release_version,'platform':'linux_x86_64','source_commit':commit,'updater_protocol':1,
-             'dependency_version':dependency['version'],'files':hashes}
+             'dependency_version':dependency['version'],'capabilities':capabilities,'files':hashes}
     output.mkdir(parents=True)
     target=output/f'minimax-server-linux-{release_version}.zip'
     with zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:

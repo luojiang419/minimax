@@ -9,8 +9,8 @@
 将 Windows 的 ComfyUI `models` 文件夹复制到目标机一次，保留 `diffusion_models`、`text_encoders`、`vae`、`loras` 等类别目录与文件名。以下示例将该目录放在 `/srv/minimax-models`，目录和权重文件需要允许 `minimax` 服务账号读取。
 
 ```bash
-tar -xzf MiniMax-H3-Linux-Portable-0.1.20.tar.gz
-cd MiniMax-H3-Linux-Portable-0.1.20
+tar -xzf MiniMax-H3-Linux-Portable-0.1.21.tar.gz
+cd MiniMax-H3-Linux-Portable-0.1.21
 sudo bash install.sh --model-dir /srv/minimax-models
 ```
 
@@ -36,6 +36,14 @@ sudo /opt/minimax-workbench/venv/bin/python /opt/minimax-workbench/deployment/ch
 ```
 
 安装完成后服务随 systemd 开机启动。GPU 模式下无卡开机可先使用网页，租卡后按 GPU 模式开机由 Supervisor 启动可见显卡的 worker。实际 A100 上用五条标准 H3 任务验证四条同时执行、余下一条排队。
+
+## 0.1.21 的全局顺序与镜像修复
+
+图片和标准H3视频可跨机分配到空闲显卡；每卡一次执行一项。任务列表按生成中、排队、历史分组，活动任务优先按提交序号显示。
+
+需要把多台机器的入口合并为全局FIFO时，先按上文配置相同密钥并在设置页互加服务器，再在各机的`config/cluster.json`中设置同一个`queue_node_id`。该值是选定排序节点的真实ID，可从该节点`/api/cluster/status`的`node_id`读取；所有机器空闲后重启服务。两个入口会共用排序节点的持久队列，依次取得显卡后继续派发，实际生成保持多卡并行。排序节点不可达时，新提交不会旁路创建另一份队列。单机安装及未配置此字段时使用本机队列。
+
+本版本包含镜像克隆时的独立节点/队列身份迁移，以及清理缓存时保护无源码编译模块的修复。安装包不包含B/C私有配置、密钥、上传素材或任务库。实际显卡验证为B单卡与C双卡的三张RTX 4080 SUPER：六条0.6MP、10秒、20步视频全局顺序及三卡并行通过；四卡A100仍需在接收设备验收。
 
 ## CPU 最小验收
 

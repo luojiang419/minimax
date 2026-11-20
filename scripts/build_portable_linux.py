@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import io
 import json
@@ -25,6 +26,11 @@ def build(application, dependencies, output):
         for name, expected in receipt['files'].items():
             if hashlib.sha256(archive.read(name)).hexdigest()!=expected:
                 raise ValueError('应用资产哈希不匹配：'+name)
+    installer=ast.parse((LAYOUT/'install.py').read_text(encoding='utf-8'))
+    installer_version=next((node.value.value for node in installer.body if isinstance(node,ast.Assign)
+        and any(isinstance(target,ast.Name) and target.id=='VERSION' for target in node.targets)
+        and isinstance(node.value,ast.Constant)),None)
+    if installer_version!=receipt['version']:raise ValueError('应用包版本与便携安装器不一致')
     node=dependencies/'nodes.zip'
     backend=dependencies/'backend.zip'
     for path,key in ((node,'nodes'),(backend,'backend')):

@@ -241,3 +241,24 @@ def test_missing_package_metadata_triggers_environment_repair(environment):
     file.unlink()
     with pytest.raises(ValueError, match='资源缺失'):
         repair.verify_environment(directory, manifest)
+
+
+def test_failed_device_validation_reuses_verified_staging_without_extracting_again(environment, monkeypatch, tmp_path):
+    root,directory,manifest=environment
+    prepared=directory.with_name('test.preparing-previous')
+    directory.rename(prepared)
+    manifest.update(resources=[],wheels=[])
+    write_json(root/'scripts/h3-arm64-dependencies.json',manifest)
+    offline=tmp_path/'offline';offline.mkdir()
+    import shutil
+    shutil.copy2(prepared/'h3-arm64-support.zip',offline/'h3-arm64-support.zip')
+    monkeypatch.setattr(repair,'preflight',lambda root:{'gpu_driver':'N1X'})
+    probe=Mock(side_effect=RuntimeError('driver not ready'))
+    monkeypatch.setattr(repair,'probe',probe)
+    extract=Mock(side_effect=AssertionError('verified environment must not be extracted again'))
+    monkeypatch.setattr(repair.subprocess,'run',extract)
+    for attempt in range(2):
+        with pytest.raises(RuntimeError,match='driver not ready'):repair.repair(root,offline,Path('not-needed.exe'))
+    extract.assert_not_called()
+    assert probe.call_count==2
+    assert len(list(prepared.parent.glob('test.preparing-*')))==1

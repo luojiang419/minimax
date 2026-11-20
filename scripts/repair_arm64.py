@@ -131,6 +131,18 @@ def verify_environment(directory, manifest):
     return python
 
 
+def reusable_environment(runtime_root, manifest):
+    version = manifest['version']
+    candidates = [runtime_root / version, *sorted(runtime_root.glob(version + '.preparing-*'), reverse=True)]
+    for candidate in candidates:
+        try:
+            candidate = confined(runtime_root, candidate.name)
+            return candidate, verify_environment(candidate, manifest), candidate.name != version
+        except (OSError, ValueError):
+            continue
+    raise ValueError('没有完整可复用的 ARM64 环境')
+
+
 CUDA_PROBE = r'''
 import json, platform, torch, torch.nn.functional as F
 import comfy_kitchen.backends.cuda._C, comfy_aimdo.control, cv2, av, safetensors, transformers
@@ -306,8 +318,7 @@ def repair(root, offline, extractor, *, maintenance=False, online=False, emit=la
         log_dir.mkdir(parents=True)
         target = runtime_root / manifest['version']
         try:
-            python = verify_environment(target, manifest)
-            staged = False
+            target, python, staged = reusable_environment(runtime_root, manifest)
         except (OSError, ValueError):
             required_bytes = sum(spec['size'] for spec in manifest['runtime_files'].values()) + 2 * 1024**3
             if shutil.disk_usage(runtime_root).free < required_bytes:

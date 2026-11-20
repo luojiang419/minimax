@@ -43,6 +43,10 @@ class ClusterStore:
             db.execute('CREATE TABLE IF NOT EXISTS cluster_catalog (node TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY(node,id))')
             db.execute('CREATE TABLE IF NOT EXISTS cluster_peer_jobs (peer TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY(peer,id))')
             db.execute('CREATE TABLE IF NOT EXISTS cluster_executions (id TEXT PRIMARY KEY, origin TEXT NOT NULL)')
+            columns = {row[1] for row in db.execute('PRAGMA table_info(cluster_jobs)')}
+            if 'queue_sequence' not in columns:
+                db.execute('ALTER TABLE cluster_jobs ADD COLUMN queue_sequence INTEGER NOT NULL DEFAULT 0')
+            db.execute('UPDATE cluster_jobs SET queue_sequence=rowid WHERE queue_sequence=0')
 
     @contextmanager
     def connect(self):
@@ -70,18 +74,21 @@ class ClusterStore:
                   'cluster': True, 'source_node': None}
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            row = db.execute('SELECT fingerprint,record FROM cluster_jobs WHERE id=?', (identifier,)).fetchone()
+            row = db.execute('SELECT fingerprint,record,queue_sequence FROM cluster_jobs WHERE id=?', (identifier,)).fetchone()
             if row:
                 if row['fingerprint'] != fingerprint:
                     raise ValueError('请求 ID 已用于不同的生成内容')
-                return json.loads(row['record'])
-            db.execute('INSERT INTO cluster_jobs(id,fingerprint,payload,record) VALUES(?,?,?,?)',
-                       (identifier, fingerprint, encoded, json.dumps(record, ensure_ascii=False)))
+                return dict(json.loads(row['record']), submission_sequence=row['queue_sequence'])
+            sequence = db.execute('SELECT COALESCE(MAX(queue_sequence),0)+1 FROM cluster_jobs').fetchone()[0]
+            now = time.time()
+            record.update(submission_sequence=sequence, created_at=now, updated_at=now)
+            db.execute('INSERT INTO cluster_jobs(id,fingerprint,payload,record,queue_sequence) VALUES(?,?,?,?,?)',
+                       (identifier, fingerprint, encoded, json.dumps(record, ensure_ascii=False), sequence))
         return record
 
     def rows(self, include_deleted=False):
         with self.connect() as db:
-            return [dict(row) for row in db.execute('SELECT * FROM cluster_jobs' + ('' if include_deleted else ' WHERE deleted=0'))]
+            return [dict(row) for row in db.execute('SELECT * FROM cluster_jobs' + ('' if include_deleted else ' WHERE deleted=0') + ' ORDER BY queue_sequence,id')]
 
     def get(self, identifier):
         with self.connect() as db:
@@ -90,6 +97,14 @@ class ClusterStore:
 
     def update(self, identifier, record):
         with self.connect() as db:
+            previous = db.execute('SELECT record,queue_sequence FROM cluster_jobs WHERE id=?', (identifier,)).fetchone()
+            if previous is None:
+                return
+            record = dict(record, submission_sequence=previous['queue_sequence'])
+            metadata = json.loads(previous['record'])
+            for key in ('dispatch_order', 'dispatched_at'):
+                if key in metadata:
+                    record[key] = metadata[key]
             db.execute('UPDATE cluster_jobs SET record=? WHERE id=?', (json.dumps(record, ensure_ascii=False), identifier))
 
     def assign(self, identifier, node):
@@ -140,6 +155,7 @@ class ClusterRuntime:
         self._directory_sent = {}
         self._create_lock = threading.Lock()
         self._tick_lock = threading.Lock()
+        self._dispatch_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
         self._pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix='cluster-peer')
@@ -250,7 +266,8 @@ class ClusterRuntime:
             return None
         row = self.store.get(identifier)
         if row:
-            record = dict(self.present(json.loads(row['record']), row['node']), origin_node=self.node_id)
+            record = dict(self.present(json.loads(row['record']), row['node']), origin_node=self.node_id,
+                          submission_sequence=row['queue_sequence'])
             if record.get('_cluster_kind') == 'image':
                 record = next((j for j in self.federated_records() if j['id'] == identifier), record)
             return record
@@ -269,8 +286,9 @@ class ClusterRuntime:
     def records(self):
         if not self.coordinator:
             return self.rpc('GET', '/api/cluster/internal/records')['items']
-        items = [dict(self.present(json.loads(row['record']), row['node']), origin_node=self.node_id) for row in self.store.rows()]
-        queue = sorted((item for item in items if item['status'] == 'queued'), key=lambda j: j['created_at'])
+        items = [dict(self.present(json.loads(row['record']), row['node']), origin_node=self.node_id,
+                      submission_sequence=row['queue_sequence']) for row in self.store.rows()]
+        queue = sorted((item for item in items if item['status'] == 'queued'), key=lambda j: j['submission_sequence'])
         for index, item in enumerate(queue):
             item.update(queue_position=index + 1, jobs_ahead=index)
         return items
@@ -284,7 +302,8 @@ class ClusterRuntime:
             from .cluster_images import normalize
             for record in self.images.studio.list('jobs', limit=10000):
                 if record['id'] not in deleted:
-                    items[record['id']] = dict(self.present(normalize(record), self.node_id), origin_node=origins.get(record['id'], self.node_id))
+                    items[record['id']] = {**items.get(record['id'], {}), **self.present(normalize(record), self.node_id),
+                                           'origin_node': origins.get(record['id'], self.node_id)}
         offset = 0
         while True:
             page = self.jobs.list_job_history(offset=offset, limit=100)
@@ -293,7 +312,8 @@ class ClusterRuntime:
                     continue
                 existing = items.get(record['id'])
                 if existing is None or (record.get('updated_at') or 0) > (existing.get('updated_at') or 0):
-                    items[record['id']] = dict(self.present(record, self.node_id), origin_node=origins.get(record['id'], self.node_id))
+                    items[record['id']] = {**(existing or {}), **self.present(record, self.node_id),
+                                           'origin_node': origins.get(record['id'], self.node_id)}
             if not page.get('has_more'):
                 break
             offset += 100
@@ -306,7 +326,9 @@ class ClusterRuntime:
                 record = json.loads(row['record'])
                 existing = items.get(record['id'])
                 if existing is None or (record.get('updated_at') or 0) > (existing.get('updated_at') or 0):
-                    items[record['id']] = record
+                    items[record['id']] = {**(existing or {}), **record}
+                else:
+                    items[record['id']] = {**record, **existing}
         for record in items.values():
             node = self.nodes.get(record.get('source_node'))
             if node:
@@ -415,6 +437,8 @@ class ClusterRuntime:
             bool(slots) if cards else self.jobs._comfy._is_ready())
         return {'node_id': self.node_id, 'protocol': 1, 'gpu': bool(node.get('gpu')),
                 'job_kinds': ['video', 'image'] if getattr(self, 'images', None) else ['video'],
+                'fifo_gpu_start': isinstance(getattr(getattr(self.jobs, 'gpu_pool', None), 'devices', None), list)
+                                  and bool(self.jobs.gpu_pool.devices),
                 'public_url': node['public_url'], 'mesh': True,
                 'ready': ready, 'active_ids': [j['id'] for j in active],
                 'generated_count': self.jobs.completed_since(0) + image_count,
@@ -469,7 +493,7 @@ class ClusterRuntime:
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
 
-    def _sync_node(self, node_id):
+    def _sync_node(self, node_id, dispatch=True):
         try:
             node = self.nodes.get(node_id)
             if not node:
@@ -496,13 +520,12 @@ class ClusterRuntime:
                     if row['cancel']:
                         # 必须先在执行端落一个取消墓碑，阻止在途的 execute 再启动。
                         record = self._worker_cancel(node_id, identifier)
-                    elif health.get('ready'):
-                        payload = {**json.loads(row['payload']), '_cluster_origin': self.node_id}
-                        record = self.execute(identifier, payload) if node_id == self.node_id else self._request(node_id, 'POST', '/api/cluster/internal/execute/' + identifier, payload, timeout=180)
                 elif row['cancel'] and record['status'] not in FINAL:
                     record = self._worker_cancel(node_id, identifier)
                 if record:
                     record['created_at'] = json.loads(row['record'])['created_at']
+                    record.setdefault('dispatch_order', row['queue_sequence'])
+                    record.setdefault('dispatched_at', time.time())
                     self.store.update(identifier, record)
                     if record['status'] in FINAL:
                         # 成片从不复制；完成后释放请求体中暂存的参考素材。
@@ -531,24 +554,82 @@ class ClusterRuntime:
                 self._catalog_at[node_id] = time.monotonic()
             except ClusterUnavailable:
                 pass
-        # 正在执行和处于未知投递状态的任务都占槽，绝不超时迁移。
+        if dispatch:
+            self._dispatch_pending()
+
+    def _node_capacity(self, node_id):
+        health = self.health.get(node_id, {})
+        node = self.nodes[node_id]
+        if (not health.get('online') or not health.get('ready') or not node.get('gpu')
+                or not node.get('enabled', True) or node.get('deleted')):
+            return 0, 0
         active = [r for r in self.store.rows() if r['node'] == node_id and json.loads(r['record'])['status'] not in FINAL]
         external = set(health.get('active_ids', [])) - {r['id'] for r in active}
-        free = int(health.get('slots', 1)) - len(active) - len(external)
-        if isinstance(health.get('free_slots'), int):
-            free = min(free, health['free_slots'])
-        if not health.get('ready') or not self.nodes[node_id].get('gpu') or self.nodes[node_id].get('enabled') is False:
+        slots = int(health.get('slots', 1))
+        used = len(active) + len(external)
+        free = min(slots - used, health.get('free_slots', slots))
+        return max(0, free), used / max(1, slots)
+
+    def _gpu_started(self, node_id, record):
+        if record['status'] in FINAL:
+            return True
+        if self.health.get(node_id, {}).get('fifo_gpu_start'):
+            return record.get('gpu_index') is not None and record.get('started_at') is not None
+        return record['status'] == 'running' or record.get('started_at') is not None
+
+    def _dispatch_pending(self):
+        # 一个入口只有一个派发者。节点探测可并行，出队、投递及开始确认保持FIFO。
+        if not self._dispatch_lock.acquire(blocking=False):
             return
-        kinds = health.get('job_kinds', ['video'])
-        pending = sorted((r for r in self.store.rows() if not r['node'] and not r['cancel']
-                          and json.loads(r['record'])['status'] == 'queued'
-                          and json.loads(r['record']).get('_cluster_kind', 'video') in kinds),
-                         key=lambda r: json.loads(r['record'])['created_at'])
-        for row in pending[:max(0, free)]:
-            if self.store.assign(row['id'], node_id):
+        try:
+            for row in self.store.rows():
                 record = json.loads(row['record'])
-                record.update(message=f'已分配到 {node_id}，等待执行节点接收', updated_at=time.time())
-                self.store.update(row['id'], record)
+                if row['cancel'] or record['status'] in FINAL:
+                    continue
+                node_id = row['node']
+                if node_id and self._gpu_started(node_id, record):
+                    continue
+                # 已接收但仍在准备资源/等待GPU的队首不允许被后续任务越过。
+                if record.get('dispatch_order') is not None:
+                    return
+                if not node_id:
+                    kind = record.get('_cluster_kind', 'video')
+                    available = []
+                    for index, candidate in enumerate(self.nodes):
+                        free, load = self._node_capacity(candidate)
+                        if free and kind in self.health.get(candidate, {}).get('job_kinds', ['video']):
+                            available.append((load, index, candidate))
+                    if not available:
+                        return
+                    node_id = min(available)[2]
+                    if not self.store.assign(row['id'], node_id):
+                        return
+                if not self.health.get(node_id, {}).get('online') or not self.health[node_id].get('ready'):
+                    return
+                try:
+                    payload = {**json.loads(row['payload']), '_cluster_origin': self.node_id}
+                    accepted = (self.execute(row['id'], payload) if node_id == self.node_id else
+                                self._request(node_id, 'POST', '/api/cluster/internal/execute/' + row['id'], payload, timeout=180))
+                    accepted.update(created_at=record['created_at'], dispatch_order=row['queue_sequence'], dispatched_at=time.time())
+                    self.store.update(row['id'], accepted)
+                    if not self._gpu_started(node_id, accepted):
+                        return
+                except ClusterUnavailable:
+                    # 结果未知时保留原分配，确认队首状态后才继续派发。
+                    return
+                except HTTPException as exc:
+                    if exc.status_code == 409 and exc.detail == '执行槽已满':
+                        self.store.release(row['id'], node_id)
+                        record.update(message='等待空闲执行节点', updated_at=time.time())
+                        self.store.update(row['id'], record)
+                        return
+                    if exc.status_code in {400, 422}:
+                        record.update(status='error', error=str(exc.detail), message='执行节点拒绝任务', updated_at=time.time())
+                        self.store.update(row['id'], record)
+                        continue
+                    raise
+        finally:
+            self._dispatch_lock.release()
 
     def _worker_cancel(self, node_id, identifier):
         row = self.store.get(identifier)
@@ -580,12 +661,13 @@ class ClusterRuntime:
         if not self.coordinator or not self._tick_lock.acquire(blocking=False):
             return
         try:
-            futures = [self._pool.submit(self._sync_node, identifier) for identifier in self.nodes]
+            futures = [self._pool.submit(self._sync_node, identifier, False) for identifier in self.nodes]
             for future in futures:
                 try:
                     future.result()
                 except Exception:
                     LOG.exception('集群节点同步失败')
+            self._dispatch_pending()
         finally:
             self._tick_lock.release()
 

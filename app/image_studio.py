@@ -634,6 +634,9 @@ class ImageStudio:
                 elif pool and pool.devices:
                     gpu = pool.devices[0]
                     job.update(gpu_index=gpu['index'], gpu_name=gpu['name'])
+                job.update(status='running', phase='preparing', started_at=job.get('started_at') or time.time(),
+                           message='正在准备图片执行环境')
+                self.save('jobs', job)
                 self.check_canceled(job)
                 if not getattr(self, '_recipe_session', False):
                     release_video_models(directory, self.comfy)
@@ -655,7 +658,7 @@ class ImageStudio:
                     status="running",
                     phase="preparing",
                     message="正在准备图片模型与参考图",
-                    started_at=time.time(),
+                    started_at=job.get('started_at') or time.time(),
                 )
                 self.save("jobs", job)
                 width, height = parse_size(job["size"])

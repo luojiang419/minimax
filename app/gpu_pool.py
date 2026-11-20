@@ -13,6 +13,7 @@ import psutil
 
 from .comfy_client import ComfyClient, ComfyError
 from .config import COMFY_OUTPUT_DIR
+from .linux_process_identity import linux_start_ticks
 from .process_lock import InterProcessLock
 from .qwen_node_profile import capability, model_for_gpu
 
@@ -36,12 +37,14 @@ def worker_output(output, uuid, primary):
     return output if primary else output.with_name(output.name + '-gpu-workers') / uuid
 
 
-def live_process(pid, created):
+def live_process(pid, created, start_ticks=None):
     try:
         process = psutil.Process(pid)
-        if process.create_time() == created and process.status() != psutil.STATUS_ZOMBIE:
+        matches_start = (linux_start_ticks(pid) == start_ticks if start_ticks is not None
+                         else process.create_time() == created)
+        if matches_start and process.status() != psutil.STATUS_ZOMBIE:
             return process
-    except (TypeError, ValueError, psutil.Error):
+    except (OSError, TypeError, ValueError, psutil.Error):
         pass
     return None
 
@@ -49,7 +52,8 @@ def live_process(pid, created):
 def read_inventory(root):
     try:
         value = json.loads((root / INVENTORY).read_text(encoding='utf-8'))
-        if time.time() - value['updated'] <= 10 and live_process(value['pid'], value['created']) is not None:
+        if time.time() - value['updated'] <= 10 and live_process(
+                value['pid'], value['created'], value.get('start_ticks')) is not None:
             return value['workers']
     except (OSError, ValueError, TypeError, KeyError):
         pass
@@ -64,6 +68,7 @@ class Worker:
     created: float
     primary: bool
     execution_mode: str = 'processes'
+    start_ticks: int | None = None
 
 
 class WorkerClient(ComfyClient):
@@ -76,7 +81,7 @@ class WorkerClient(ComfyClient):
         self.gpu_uuid = worker.uuid
 
     def _process_or_fail(self):
-        process = live_process(self.worker.pid, self.worker.created)
+        process = live_process(self.worker.pid, self.worker.created, self.worker.start_ticks)
         if process is None:
             raise ConnectionError('任务绑定的 GPU worker 已退出，请重新提交')
         return process
@@ -136,9 +141,10 @@ class GpuPool:
         for position, device in enumerate(self.devices):
             uuid = device['uuid']
             row = by_id.get(uuid)
-            if row and row['ready'] and row['port'] == worker_port(position) and live_process(row['pid'], row['created']):
+            if row and row['ready'] and row['port'] == worker_port(position) and live_process(
+                    row['pid'], row['created'], row.get('start_ticks')):
                 workers[uuid] = Worker(uuid, row['port'], row['pid'], row['created'], position == 0,
-                                       row.get('execution_mode', 'processes'))
+                                       row.get('execution_mode', 'processes'), row.get('start_ticks'))
         return workers
 
     def ready_client(self, *, primary_only=False):

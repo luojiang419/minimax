@@ -149,10 +149,13 @@ def test_excludes_raw_busy_dead_and_incompatible_workers(rig):
             assert gpu['index'] == '1'
 
 
-def test_threaded_worker_cannot_kill_shared_backend(rig):
+def test_threaded_worker_cannot_kill_shared_backend(rig, monkeypatch):
     pool, _, records, publish = rig
+    monkeypatch.setattr(gpu_pool, 'linux_start_ticks', lambda pid: 314)
     for record in records:
         record['execution_mode'] = 'threads'
+        record['created'] -= 22
+        record['start_ticks'] = 314
     publish()
 
     with pool.lease(lambda: None, lambda: None, timeout=1) as (client, _, _):

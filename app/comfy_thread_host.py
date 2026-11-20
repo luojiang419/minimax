@@ -14,6 +14,7 @@ import time
 from types import SimpleNamespace
 
 from comfy_thread_state import CheckedModules, CURRENT, Lane, file_matches, use_lane, verify_core
+from linux_process_identity import linux_start_ticks
 
 # 仅开放经过代码检查的初始图。节点会在普通进程模式中照常安装。
 NODES = frozenset({
@@ -36,12 +37,14 @@ def unsupported(prompt):
         if not isinstance(node, dict):
             return '任务节点格式无效'
         name, inputs = node.get('class_type'), node.get('inputs', {})
-        if name not in NODES:
+        if not isinstance(name, str) or name not in NODES:
             return f'线程模式暂未开放节点 {name}'
         if not isinstance(inputs, dict):
             return '任务节点参数格式无效'
-        if name in {'KSampler', 'KSamplerSelect'} and inputs.get('sampler_name') not in SAMPLERS:
-            return '线程模式当前支持 Euler 和 RES Multistep 采样'
+        if name in {'KSampler', 'KSamplerSelect'}:
+            sampler = inputs.get('sampler_name')
+            if not isinstance(sampler, str) or sampler not in SAMPLERS:
+                return '线程模式当前支持 Euler 和 RES Multistep 采样'
         # PyTorch 权重文件仅用于 CPU 超分验收，H3 权重用独立的写时复制映射。
         for key in ('unet_name', 'clip_name', 'vae_name'):
             if key in inputs and (not isinstance(inputs[key], str) or
@@ -91,11 +94,12 @@ def install_server_scope(server):
     server.PromptServer = ScopedServer
 
 
-def publish(path, pid, created, lanes):
+def publish(path, pid, created, start_ticks, lanes):
     rows = [{'uuid':lane.uuid,'port':lane.port,'ready':True,'pid':pid,
-             'created':created,'execution_mode':'threads'} for lane in lanes]
+             'created':created,'start_ticks':start_ticks,'execution_mode':'threads'} for lane in lanes]
     temporary = path.with_suffix('.threads-new')
-    temporary.write_text(json.dumps({'schema':1,'pid':pid,'created':created,'updated':time.time(),
+    temporary.write_text(json.dumps({'schema':1,'pid':pid,'created':created,
+                                     'start_ticks':start_ticks,'updated':time.time(),
                                      'workers':rows}), encoding='utf-8')
     temporary.replace(path)
 
@@ -210,9 +214,10 @@ def run():
         for lane in lanes:
             threading.Thread(target=execute,args=(lane,),name=f'comfy-{lane.uuid}',daemon=True).start()
         created=psutil.Process().create_time()
+        start_ticks=linux_start_ticks(os.getpid())
         logging.info('ComfyUI 同进程线程已启动，共 %s 个执行槽，PID %s',len(lanes),os.getpid())
         while not stop.is_set():
-            publish(inventory,os.getpid(),created,lanes)
+            publish(inventory,os.getpid(),created,start_ticks,lanes)
             try:
                 await asyncio.wait_for(stop.wait(),1)
             except asyncio.TimeoutError:

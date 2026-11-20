@@ -31,7 +31,7 @@ REQUIRED.update({'app/prompt_intent.py', 'app/prompt_rules/user-intent.json'})
 REQUIRED.update({'web/studio/status-refresh.js', 'web/studio/manifest.json',
                  'deployment/repair-node.py', 'deployment/start-node.sh',
                  'app/gpu_pool.py', 'app/linux_gpu_workers.py',
-                 'app/comfy_thread_host.py', 'app/comfy_thread_state.py'})
+                 'app/comfy_thread_host.py', 'app/comfy_thread_state.py', 'app/linux_process_identity.py'})
 REQUIRED.add('app/camera_guide.py')
 REQUIRED.update({'app/workflow_center.py', 'app/workflow_recipes.py', 'app/workflow_runtime.py',
                  'scripts/workflow-model-catalog.json', 'app/workflow_templates/krea.json',

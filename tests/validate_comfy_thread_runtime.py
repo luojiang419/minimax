@@ -3,7 +3,10 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import io
 import json
+import os
 from pathlib import Path
+import sys
+from threading import Barrier, Event
 import time
 import uuid
 import urllib.error
@@ -58,7 +61,41 @@ def output(port,prompt):
         return list(image.size)
 
 
-def verify(root):
+def verify_dispatch(root, workbench, slots, image, label):
+    sys.path.insert(0, str(workbench))
+    from app.gpu_pool import GpuPool
+
+    os.environ['MINIMAX_COMFY_PORT'] = str(slots[0]['port'])
+    os.environ['MINIMAX_GPU_WORKER_PORT_BASE'] = str(slots[1]['port'])
+    devices = [{'uuid': slot['uuid']} for slot in slots]
+    pool = GpuPool(root, root/'outputs', devices=devices)
+    occupied = Barrier(5)
+    start = Event()
+    waiting = Event()
+
+    def run(index):
+        with pool.lease(waiting.set, lambda: None, timeout=30) as (client, _, device):
+            if index < 4:
+                occupied.wait(10)
+                assert start.wait(10)
+            port = client.worker.port
+            submitted = fetch(port,'/prompt',{'prompt':graph(image,f'{label}-dispatch-{index}')})
+            assert output(port,submitted['prompt_id']) == [96,96]
+            return device['uuid']
+
+    with ThreadPoolExecutor(5) as executor:
+        first = [executor.submit(run,i) for i in range(4)]
+        occupied.wait(10)
+        fifth = executor.submit(run,4)
+        try:
+            assert waiting.wait(5) and not fifth.done()
+        finally:
+            start.set()
+        assert {future.result() for future in first} == {device['uuid'] for device in devices}
+        assert fifth.result() in {device['uuid'] for device in devices}
+
+
+def verify(root, workbench=None):
     inv=until(lambda: json.loads((root/'outputs/runtime/gpu-workers.json').read_text()))
     slots=inv['workers']
     assert len(slots)==4 and all(w['execution_mode']=='threads' for w in slots)
@@ -104,12 +141,17 @@ def verify(root):
     record=until(lambda: fetch(ports[0],'/history/'+cancelled).get(cancelled))
     assert any(message[0]=='execution_interrupted' for message in record['status']['messages']),record
     assert output(ports[1],parallel)==[640,640]
+    if workbench:
+        verify_dispatch(root,workbench,slots,small,label)
     return {'pid':inv['pid'],'ports':ports,'device':'cpu','observed_simultaneous':overlap,
             'four_real_outputs':sizes,'history_isolated':True,'targeted_cancel':True,
-            'sibling_survived_cancel_and_free':True,'unknown_node_rejected':True}
+            'sibling_survived_cancel_and_free':True,'unknown_node_rejected':True,
+            'fifth_waits_then_uses_free_slot':bool(workbench)}
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root',type=Path)
-    print(json.dumps(verify(parser.parse_args().root),ensure_ascii=False,indent=2))
+    parser.add_argument('--workbench',type=Path)
+    args=parser.parse_args()
+    print(json.dumps(verify(args.root,args.workbench),ensure_ascii=False,indent=2))

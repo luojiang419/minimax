@@ -74,6 +74,8 @@ def test_watchdog_does_not_restart_intentionally_stopped_comfy(watchdog,monkeypa
     (watchdog.ROOT/'deployment').mkdir();(watchdog.ROOT/'deployment/node-env.json').write_text('{}')
     (watchdog.ROOT/'outputs/runtime').mkdir(parents=True)
     monkeypatch.setattr(watchdog,'idle',lambda:True)
+    monkeypatch.setattr('app.cluster_config.local_gpu_disabled',lambda *_:False)
+    monkeypatch.setattr('app.qwen_node_profile.visible_gpus',lambda *_:[])
     roles=[];monkeypatch.setattr(watchdog,'ensure_runtime',lambda env,role:(roles.append(role) or {'ready':True,'python':'python'}))
     monkeypatch.setattr(watchdog,'get',lambda *args:{})
     monkeypatch.setattr(watchdog.subprocess,'run',lambda *args,**kwargs:SimpleNamespace(stdout='0'))

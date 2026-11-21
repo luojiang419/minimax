@@ -97,5 +97,29 @@
     ],
     "public_verification": "release/workbench-upgrade-0.4.183/final-public-verification.json"
   },
-  "model_delivery_version": "20261117-workflow-resources-2"
+  "model_delivery_version": "20261117-workflow-resources-2",
+  "publication_status": "withdrawn",
+  "update_channel": {
+    "version": "0.4.182",
+    "release_branch": "release/workbench-0.4.182-resource-recovery",
+    "source_commit": "823c9443",
+    "asset": {
+      "name": "MiniMax-H3-Workbench-Setup-0.4.182.exe",
+      "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.182/MiniMax-H3-Workbench-Setup-0.4.182.exe",
+      "size": 34385170,
+      "sha256": "a01dcba81e549a94d99035d71ab94d440e46564fbac2ee7d80f4b4d72a6092be"
+    },
+    "verified_at": "2026-11-22T01:20:05.777352+08:00"
+  },
+  "withdrawal": {
+    "version": "0.4.183",
+    "reason": "用户反馈最新更新包存在 bug，按要求撤回；具体缺陷尚未提供。",
+    "withdrawn_at": "2026-11-22T01:20:05.777352+08:00",
+    "modelscope_commit": "78affd14e19869b801c9ec0798e3f8c5354b37ff",
+    "removed_path": "updates/releases/0.4.183/MiniMax-H3-Workbench-Setup-0.4.183.exe",
+    "replacement_version": "0.4.182",
+    "public_installer_status": 404,
+    "evidence_directory": "outputs/withdraw318-20261122",
+    "cumulative_source_baseline_preserved": true
+  }
 }

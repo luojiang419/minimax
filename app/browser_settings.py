@@ -120,7 +120,7 @@ def assistant_request(command: str, args: dict, root: Path):
         from .local_assistant import chat, catalog
         if command == 'fetch_assistant_models':
             return {'normalizedBaseUrl': 'local://assistant',
-                    'models': [row['id'] for row in catalog()['models'] if row['ready'] and row['engine'] != 'runtime']}
+                    'models': [row['id'] for row in catalog()['models'] if row['ready'] and row['engine'] == 'llama']}
         return chat(request)
     if not isinstance(request, dict):
         raise TypeError('助手请求必须是对象')

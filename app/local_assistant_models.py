@@ -36,31 +36,55 @@ ASSETS = {
         "name": "Qwen3.5 9B · Q4_K_M · 推荐", "filename": "Qwen3.5-9B-Q4_K_M.gguf", "size": 5680522464,
         "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
         "modelscope": ("unsloth/Qwen3.5-9B-GGUF", "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b"),
-        "description": "已实测中文剧本分场分镜，约 5.7 GB。", "license": "Apache-2.0",
+        "description": "已实测图片、视频提示词优化与长上下文；主模型约 5.7 GB。", "license": "Apache-2.0",
+        "dependencies": ["qwen35-9b-mmproj"],
     },
     "qwen35-9b-q8": {
         "name": "Qwen3.5 9B · Q8_0", "filename": "Qwen3.5-9B-Q8_0.gguf", "size": 9527501216,
         "sha256": "096a84703a334662086e4b46b6a4dd896bad10a46f67cd84a53cfe1420b24717",
         "modelscope": ("lmstudio-community/Qwen3.5-9B-GGUF", "f80030cb4e11685609d0fd3bd87b75f2e98075b0"),
         "description": "较高精度版本，约 9.5 GB，需要更多运行内存。", "license": "Apache-2.0",
+        "dependencies": ["qwen35-9b-mmproj"],
     },
     "qwen3vl-4b-q4": {
         "name": "Qwen3-VL 4B · Q4_K_M", "filename": "Qwen3-VL-4B-Instruct-Q4_K_M.gguf", "size": 2497281568,
         "sha256": "aa18af1fdda59081005319536eebff9406d556ce8a753d9a3aa81cf635eadde7",
         "modelscope": ("lmstudio-community/Qwen3-VL-4B-Instruct-GGUF", "a7554261b858ba0f9a85d7602e9e3f370884035e"),
         "description": "轻量的中文剧本助手模型，约 2.5 GB；配套 mmproj 就绪后支持参考图片观察。", "license": "Apache-2.0",
+        "dependencies": ["qwen3vl-4b-mmproj"],
     },
     "qwen3vl-4b-q8": {
         "name": "Qwen3-VL 4B · Q8_0", "filename": "Qwen3-VL-4B-Instruct-Q8_0.gguf", "size": 4280406048,
         "sha256": "bb77131c3fa39a1e8edce1bd9a65f49cfaa4502d5fda7bbee2671dcca468f206",
         "modelscope": ("lmstudio-community/Qwen3-VL-4B-Instruct-GGUF", "a7554261b858ba0f9a85d7602e9e3f370884035e"),
         "description": "较高精度的 4B 助手模型，约 4.3 GB。", "license": "Apache-2.0",
+        "dependencies": ["qwen3vl-4b-mmproj"],
     },
     "glm46v-flash-q6": {
         "name": "GLM-4.6V Flash · Q6_K", "filename": "GLM-4.6V-Flash-Q6_K.gguf", "size": 8266646240,
         "sha256": "3b5f1fdb9fe9879072ad65bdcdaca1c9c3cfebbf1e735f4cdc6f8d4516dcdfad",
         "modelscope": ("lmstudio-community/GLM-4.6V-Flash-GGUF", "e2ac8d7cbff4a681c34a2f7f117578d2b32b5251"),
         "description": "中文叙事与文本分析模型，约 8.3 GB。", "license": "MIT",
+        "dependencies": ["glm46v-mmproj"],
+    },
+    "qwen35-9b-mmproj": {
+        "name": "Qwen3.5 9B 视觉组件", "filename": "Qwen3.5-9B-mmproj-F16.gguf",
+        "remote_filename": "mmproj-F16.gguf", "size": 918166080,
+        "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+        "modelscope": ("unsloth/Qwen3.5-9B-GGUF", "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b"),
+        "description": "与 Qwen3.5 9B 配套，用于理解参考图片和视频抽帧。", "license": "Apache-2.0", "kind": "projector",
+    },
+    "qwen3vl-4b-mmproj": {
+        "name": "Qwen3-VL 4B 视觉组件", "filename": "mmproj-Qwen3-VL-4B-Instruct-F16.gguf",
+        "size": 836180160, "sha256": "1b70e983d69dd424eb16e0ed2104d0b2a58bf01d866657f4de5da6c963620f19",
+        "modelscope": ("lmstudio-community/Qwen3-VL-4B-Instruct-GGUF", "a7554261b858ba0f9a85d7602e9e3f370884035e"),
+        "description": "与 Qwen3-VL 4B 配套，用于理解参考图片和视频抽帧。", "license": "Apache-2.0", "kind": "projector",
+    },
+    "glm46v-mmproj": {
+        "name": "GLM-4.6V Flash 视觉组件", "filename": "mmproj-GLM-4.6V-Flash-F16.gguf",
+        "size": 1786959488, "sha256": "da368b2f2283087aba599dba61afa7631f987d0140afc6dba4ea869a3d6d7c02",
+        "modelscope": ("lmstudio-community/GLM-4.6V-Flash-GGUF", "e2ac8d7cbff4a681c34a2f7f117578d2b32b5251"),
+        "description": "与 GLM-4.6V Flash 配套，用于理解参考图片和视频抽帧。", "license": "MIT", "kind": "projector",
     },
     "llama-runtime": {
         "name": "本地推理组件", "filename": "llama-b12559-bin-win-cpu-x64.zip", "size": 24876565,
@@ -264,13 +288,15 @@ def catalog(refresh=False):
             partial = _target(asset_id).with_suffix(_target(asset_id).suffix + ".part")
             has_files = _target(asset_id).exists() or partial.exists() or (asset_id == "llama-runtime" and (ROOT / "runtime").exists())
             rows.append({"id": asset_id, "name": spec["name"], "size": spec["size"], "source": "本机下载",
-                "description": spec["description"], "license": spec["license"], "engine": "runtime" if asset_id == "llama-runtime" else "llama",
+                "description": spec["description"], "license": spec["license"], "engine": "runtime" if asset_id == "llama-runtime" else spec.get("kind", "llama"),
                 "path": str(_target(asset_id)), "downloadable": True, "downloaded": downloaded, "ready": ready,
                 "state": state, "received": saved.get("received", 0), "error": saved.get("error", ""),
                 "deletable": bool(has_files) and asset_id not in _tasks, "managed_copy": True,
                 "recommended": asset_id == "qwen35-9b-q4",
                 "download_source": "魔搭" if spec.get("modelscope") else "GitHub",
                 "source_url": "https://modelscope.cn/models/" + spec["modelscope"][0] if spec.get("modelscope") else "https://github.com/ggml-org/llama.cpp",
+                "supports_vision": bool(spec.get('dependencies')), "dependencies": spec.get('dependencies', []),
+                "vision_ready": bool(spec.get('dependencies')) and all(_verified(key) for key in spec['dependencies']),
                 "reason": "请先下载本地推理组件" if verified and not ready else ""})
         for row in _directory_models(refresh):
             item = dict(row)
@@ -286,12 +312,12 @@ def catalog(refresh=False):
 
 
 def ready_models():
-    rows = [row for row in catalog()["models"] if row["ready"] and row["engine"] != "runtime"]
+    rows = [row for row in catalog()["models"] if row["ready"] and row["engine"] == "llama"]
     return sorted(rows, key=lambda row: not row.get("recommended", False))
 
 
 def get_model(model_id):
-    if model_id in ASSETS and model_id != "llama-runtime":
+    if model_id in ASSETS and model_id != "llama-runtime" and ASSETS[model_id].get('kind') != 'projector':
         if not _verified(model_id):
             raise ValueError("本地模型未下载完整或校验失效，请到助手模型管理重新下载")
         if not runtime():
@@ -368,13 +394,48 @@ class DownloadCancelled(Exception):
 
 def download_urls(spec):
     urls = []
+    filename = spec.get('remote_filename', spec['filename'])
     if spec.get("modelscope"):
         repo, revision = spec["modelscope"]
-        urls.append(f"https://modelscope.cn/models/{repo}/resolve/{revision}/{spec['filename']}")
+        urls.append(f"https://modelscope.cn/models/{repo}/resolve/{revision}/{filename}")
     urls.extend(spec.get("urls") or [])
     if spec.get("repo"):
-        urls.extend(f"https://{host}/{spec['repo']}/resolve/{spec['revision']}/{spec['filename']}" for host in ("hf-mirror.com", "huggingface.co"))
+        urls.extend(f"https://{host}/{spec['repo']}/resolve/{spec['revision']}/{filename}" for host in ("hf-mirror.com", "huggingface.co"))
     return list(dict.fromkeys(urls))
+
+
+def bundle_assets(asset_id):
+    if asset_id not in ASSETS:
+        raise ValueError('未知可下载模型')
+    ids = [asset_id, *ASSETS[asset_id].get('dependencies', [])]
+    if asset_id != 'llama-runtime' and ASSETS[asset_id].get('kind') != 'projector' and not runtime():
+        ids.append('llama-runtime')
+    return list(dict.fromkeys(ids))
+
+
+def download_bundle(asset_id):
+    ids = bundle_assets(asset_id)
+    if 'llama-runtime' in ids and os.name != 'nt':
+        raise ValueError('请先安装兼容本机的 llama.cpp 推理组件；内置组件适用于 Windows x64')
+    ROOT.mkdir(parents=True, exist_ok=True)
+    remaining = 0
+    for key in ids:
+        if not _verified(key):
+            part = _target(key).with_suffix(_target(key).suffix + '.part')
+            remaining += max(0, ASSETS[key]['size'] - (part.stat().st_size if part.is_file() else 0))
+    if shutil.disk_usage(ROOT).free < remaining + 128 * 1024**2:
+        raise ValueError('模型与配套组件所需磁盘空间不足，请释放空间后重试')
+    for key in ids:
+        start_download(key)
+    return {'accepted': True, 'assets': ids}
+
+
+def cancel_bundle(asset_id):
+    # 暂停尚未结束的配套下载，已校验的文件保留，后续可续传。
+    ids = bundle_assets(asset_id)
+    for key in ids:
+        cancel_download(key)
+    return {'accepted': True, 'assets': ids}
 
 
 def delete_copy(asset_id):

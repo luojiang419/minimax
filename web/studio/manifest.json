@@ -111,7 +111,7 @@
   "studio/compute-node.js": "677910435f7a1d71def8470273e7dcbf555db8187f4c71f36086d572bd3f1bf4",
   "studio/compute-pool.css": "f8791993c293e18b7dbda4c6b277c61a6cce6dc8e984216d0027dd875dc225c8",
   "studio/compute-pool.js": "a5774108516c7dae68104f522b1f1988797681a6e8e28764b57cd90555c4b935",
-  "studio/demo-runtime.js": "199a00d3427d399131bc10707e14e0a1561a496b63056b0a8318eb35bdfea8c2",
+  "studio/demo-runtime.js": "46a3dbcdb5ef496a2af4519abff9b3c410a40240170975480fcf2eb5a0165240",
   "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
   "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
   "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -223,8 +223,10 @@
   "workflow-guides.js": "44cea0f035e2f031248774fb32ace6105158c53480de342f3b76ba7ce22fe66b",
   "workflow-picker.css": "9440c9fda6799c40b0a571fc7b542fcb028e01665e79bf3eb9bbb558ba4ca518",
   "workflow-picker.js": "6842eeaa4de1794593fec5035ae8c8fa4885c175861de2485332fead3f373bc2",
-  "local-assistant.css": "12f9a349c0697bcc343beef37ee1b90e52afb18d399b7519adc361cc28342e7b",
-  "local-assistant.js": "38e05f1e6640065d8b7a59330a270707bc118c88b54eb7ed9055ea5817fa2f0d",
-  "studio/local-assistant.css": "12f9a349c0697bcc343beef37ee1b90e52afb18d399b7519adc361cc28342e7b",
-  "studio/local-assistant.js": "38e05f1e6640065d8b7a59330a270707bc118c88b54eb7ed9055ea5817fa2f0d"
+  "local-assistant.css": "91661c50724eda84406e6311f732232527b48cd5b3ba527b283de2580fb06276",
+  "local-assistant.js": "4c065cf3bf2f006e4ea70048395b46eb568a02df640d7f4d784f8d7470216f72",
+  "studio/local-assistant.css": "91661c50724eda84406e6311f732232527b48cd5b3ba527b283de2580fb06276",
+  "studio/local-assistant.js": "4c065cf3bf2f006e4ea70048395b46eb568a02df640d7f4d784f8d7470216f72",
+  "local-assistant-downloads.js": "e7dcaeed5a9df3cd05d34b4741b130fdbc50573ce6780d47b21fb5a41141fe25",
+  "studio/local-assistant-downloads.js": "e7dcaeed5a9df3cd05d34b4741b130fdbc50573ce6780d47b21fb5a41141fe25"
 }

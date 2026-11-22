@@ -150,3 +150,63 @@ def test_runtime_releases_owned_server_on_success_and_failure(configured,monkeyp
 def test_shared_model_cannot_be_deleted(configured):
     with pytest.raises(ValueError,match='共享模型'):
         models.delete_copy('local-gguf-shared')
+
+
+def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(configured,monkeypatch):
+    import hashlib
+    payloads={'/weight':b'GGUF'+b'model'*1024,'/projector':b'GGUF'+b'vision'*512}
+    specs={
+        'fixture':{'name':'测试模型','filename':'fixture.gguf','urls':['https://download.test/weight'],
+                   'dependencies':['fixture-mmproj'],'description':'测试','license':'Apache-2.0'},
+        'fixture-mmproj':{'name':'视觉组件','filename':'fixture-mmproj.gguf','urls':['https://download.test/projector'],
+                         'kind':'projector','description':'测试组件','license':'Apache-2.0'},
+    }
+    for key,path in [('fixture','/weight'),('fixture-mmproj','/projector')]:
+        specs[key].update(size=len(payloads[path]),sha256=hashlib.sha256(payloads[path]).hexdigest())
+    monkeypatch.setattr(models,'ASSETS',specs)
+    monkeypatch.setattr(models,'_tasks',{})
+    monkeypatch.setattr(models,'runtime',lambda:{'gpu':False,'source':'测试组件'})
+    requests=[]
+    def upstream(request):
+        raw=payloads[request.url.path];offset=int(request.headers.get('Range','bytes=0-')[6:-1]);requests.append((request.url.path,offset))
+        return httpx.Response(206 if offset else 200,content=raw[offset:],
+                              headers={'Content-Range':f'bytes {offset}-{len(raw)-1}/{len(raw)}'})
+    client=httpx.Client;transport=httpx.MockTransport(upstream)
+    monkeypatch.setattr(models.httpx,'Client',lambda **kwargs:client(transport=transport,**kwargs))
+    models.ROOT.mkdir();models._target('fixture').with_suffix('.gguf.part').write_bytes(payloads['/weight'][:128])
+    result=api.execute({'action':'download','id':'fixture','include_dependencies':True})
+    assert result['assets']==['fixture','fixture-mmproj']
+    with models._lock:threads=[item['thread'] for item in models._tasks.values()]
+    for thread in threads:thread.join(timeout=5)
+    assert not models._tasks
+    assert ('/weight',128) in requests
+    assert all(models._verified(key) for key in specs)
+    assert models._target('fixture').read_bytes()==payloads['/weight']
+    assert [row['id'] for row in models.ready_models()]==['fixture']
+    found=browser_settings.assistant_request('fetch_assistant_models',{'request':{'baseUrl':'local://assistant'}},configured)
+    assert found['models']==['fixture']
+    assert next(row for row in models.catalog()['models'] if row['id']=='fixture')['vision_ready'] is True
+
+
+def test_bundle_disk_budget_and_cancellation_cover_components(configured,monkeypatch):
+    from collections import namedtuple
+    monkeypatch.setattr(models,'runtime',lambda:{'gpu':False})
+    ids=['qwen35-9b-q4','qwen35-9b-mmproj']
+    assert models.bundle_assets(ids[0])==ids
+    disk=namedtuple('Disk','total used free')
+    monkeypatch.setattr(models.shutil,'disk_usage',lambda _:disk(10**10,0,models.ASSETS[ids[0]]['size']+128*1024**2))
+    start=Mock();monkeypatch.setattr(models,'start_download',start)
+    with pytest.raises(ValueError,match='配套组件'):
+        models.download_bundle(ids[0])
+    start.assert_not_called()
+    cancel=Mock();monkeypatch.setattr(models,'cancel_download',cancel)
+    assert api.execute({'action':'cancel','id':ids[0],'include_dependencies':True})['assets']==ids
+    assert [call.args[0] for call in cancel.call_args_list]==ids
+
+
+def test_missing_runtime_and_remote_projector_filename(configured,monkeypatch):
+    monkeypatch.setattr(models,'runtime',lambda:None)
+    assert models.bundle_assets('qwen35-9b-q4')==['qwen35-9b-q4','qwen35-9b-mmproj','llama-runtime']
+    projector=models.ASSETS['qwen35-9b-mmproj']
+    assert models.download_urls(projector)[0].endswith('/'+projector['remote_filename'])
+    assert projector['filename']!='mmproj-F16.gguf'

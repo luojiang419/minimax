@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
 FILES = (
-    'local-assistant.js', 'local-assistant.css',
+    'local-assistant.js', 'local-assistant.css', 'local-assistant-downloads.js',
     'video-source-editor.js', 'video-source-editor.css', 'clone-center/clip-timeline.js',
     'compute-pool.js', 'compute-pool.css',
     'cluster-settings.js', 'cluster-settings.css',
@@ -76,7 +76,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
         if path.is_file():
             for directory in (web,web/'studio'):
                 data[directory/'vendor/batch-documents'/path.name]=path.read_bytes()
-    for name in ('local-assistant.js','local-assistant.css','batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
+    for name in ('local-assistant.js','local-assistant.css','local-assistant-downloads.js','batch-draft-store.js','batch-assistant.js','batch-documents.js','batch-execution.js','assistant-providers.js','workflow-picker.js','workflow-picker.css','workflow-guides.js','workflow-examples.js'):
         data[web/name]=(source/name).read_bytes()
     for path in (source/'workflow-guide-assets').iterdir():
         if path.is_file():

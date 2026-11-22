@@ -28,9 +28,13 @@ def execute(request):
         models.add_directory(request.get('path', ''))
         return catalog(True)
     if action == 'download':
+        if request.get('include_dependencies') is True:
+            return models.download_bundle(request.get('id'))
         models.start_download(request.get('id'))
         return {'accepted': True}
     if action == 'cancel':
+        if request.get('include_dependencies') is True:
+            return models.cancel_bundle(request.get('id'))
         models.cancel_download(request.get('id'))
         return {'accepted': True}
     if action == 'release':

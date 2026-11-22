@@ -68,6 +68,7 @@ const SETTINGS_GROUP_PANES = {
   generation: ['engine', 'performance', 'upscale', 'clone'],
   connection: ['service'],
   assistant: ['assistant'],
+  'assistant-models': ['assistant-models'],
   'qwen-api': ['qwen-api'],
   'workflows': ['workflows'],
   'model-composer': ['model-composer'],
@@ -3667,6 +3668,7 @@ function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
   const localAssistantUI = bindLocalAssistant(root, invoke, {
+    navigate:group=>showSettingsGroup(group),
     providers:savedProviders,
     save:async providers => {
       const saved = await persistAssistantProviders(providers);

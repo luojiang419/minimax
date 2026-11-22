@@ -148,6 +148,7 @@ app.mount("/outputs", StaticFiles(directory=str(WEB_OUTPUT_DIR)), name="outputs"
 @app.get('/batch-documents.js')
 @app.get('/assistant-providers.js')
 @app.get('/local-assistant.js')
+@app.get('/local-assistant-downloads.js')
 def batch_support_script(request:Request):
     return FileResponse(WEB_DIR/request.url.path.lstrip('/'),media_type='text/javascript')
 

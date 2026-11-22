@@ -1,5 +1,6 @@
 // 需求归属与图片用途由助手判断；代码只验证引用、来源和结构，不猜测文件名编号。
 import {normalizedAssistantUrl} from './assistant-providers.js';
+import {localAssistantCommand} from './local-assistant.js';
 import {assetManifest,validateReferences} from './references.js';
 
 const normalized = value => String(value).replace(/\s+/g,' ').trim();
@@ -81,7 +82,10 @@ async function imageData(file) {
   }finally{bitmap.close?.();revoke?.();}
 }
 export class BatchAssistant {
-  constructor(invoke=(...args)=>globalThis.__TAURI__.core.invoke(...args)){this.invoke=invoke;}
+  constructor(invoke=(...args)=>globalThis.__TAURI__.core.invoke(...args)){
+    this.invoke=(name,args)=>!window.MinimaxBrowser&&(args?.request?.baseUrl==='local://assistant'||args?.request?.providerId==='local-assistant')
+      ?localAssistantCommand(invoke,name,args):invoke(name,args);
+  }
   async providers(){
     const settings=await this.invoke('get_assistant_settings');
     if(settings.enabled===false)throw new Error('请先在设置中启用 AI 助手；批量匹配不会退回硬编码规则。');
@@ -118,7 +122,7 @@ export class BatchAssistant {
     for(const provider of await this.providers()){
       check();try{
         const request={...await this.credentials(provider),...common};check();
-        const result=await this.invoke(provider.serverManaged?'optimize_server_prompt':'optimize_assistant_prompt',{request});check();
+        const result=await this.invoke(provider.serverManaged||provider.baseUrl==='local://assistant'?'optimize_server_prompt':'optimize_assistant_prompt',{request});check();
         if(['disabled','passthrough'].includes(result?.optimizer?.source))throw new Error('服务端未实际调用 AI 助手优化');
         return {prompt:checkedBatchPrompt(typeof result==='string'?result:result.prompt,row),bindings,manifest};
       }catch(error){check();failures.push(`${provider.name||provider.defaultModel}：${error.message||error}`);}

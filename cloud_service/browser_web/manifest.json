@@ -1,7 +1,7 @@
 {
   "sha256": {
-    "assistant-providers.js": "55105799372ad3fa1401c0f8be6269db5532fb116d077d2c714b949c316bee68",
-    "batch-assistant.js": "febcbc3e1b431a71ef7c5b24609d57eed87a1ffa8508b9e836cc207b62d7cf11",
+    "assistant-providers.js": "e2310638e4726bdcc7f507833431364f073f93dea91ed9bf98cf616ed9836447",
+    "batch-assistant.js": "b9782d547d982ad8882ac4799dd5ac5f92fa90e5f664327c929f76beba4a872b",
     "batch-documents.js": "a3f969144b74ffea17e28b8d9ec5d3149a89407a2a5e3957c20b3121ad1d7a5a",
     "batch-draft-store.js": "ab8e1ce2fde89e05e55fb2604e0efeeef505f6945a5e28b392071cabca35f90b",
     "batch-execution.js": "05aa70aa71bad7072b3475874539ac6f0edcf7b4bf6f91c52dd9426b1236b098",
@@ -79,8 +79,8 @@
     "studio/acceleration-status.js": "172ee6ef2daab9b142e2c62b1080a83c2f9b80c1ab0f5bc8adb0068b2fc4b323",
     "studio/assets.js": "0272e00b9faca85a8df24b6957984c4f82fa4a00cdbee48292c28847b6814dd4",
     "studio/assistant-chat.js": "3a122d1c8b0b43c9e90e04d07f0826bf7bc361ddecf179c50dfa5a5599f690e4",
-    "studio/assistant-providers.js": "55105799372ad3fa1401c0f8be6269db5532fb116d077d2c714b949c316bee68",
-    "studio/batch-assistant.js": "febcbc3e1b431a71ef7c5b24609d57eed87a1ffa8508b9e836cc207b62d7cf11",
+    "studio/assistant-providers.js": "e2310638e4726bdcc7f507833431364f073f93dea91ed9bf98cf616ed9836447",
+    "studio/batch-assistant.js": "b9782d547d982ad8882ac4799dd5ac5f92fa90e5f664327c929f76beba4a872b",
     "studio/batch-documents.js": "a3f969144b74ffea17e28b8d9ec5d3149a89407a2a5e3957c20b3121ad1d7a5a",
     "studio/batch-draft-store.js": "ab8e1ce2fde89e05e55fb2604e0efeeef505f6945a5e28b392071cabca35f90b",
     "studio/batch-execution.js": "05aa70aa71bad7072b3475874539ac6f0edcf7b4bf6f91c52dd9426b1236b098",
@@ -109,7 +109,7 @@
     "studio/cloud-scope.js": "5499cadefecb20d72088345ec16fc980f6da7eaa1211adda3742d0579dd37dc9",
     "studio/cloud-workbench.css": "f8b5d658f097cbbfc0556f1eedf7e60265416a0657f0fd85be7a3f4c73656f81",
     "studio/compute-node.js": "61448b27b4e3e39752a4891f58792549be6923fec07d8354bf74e2725307133c",
-    "studio/demo-runtime.js": "dc7c21e50bf6e99298007cd99d1c3f332299938745c294e2d6a3b7fa3aa80c17",
+    "studio/demo-runtime.js": "7e6f87759f8fba54f175fbc5ada7f595880b563ef781f5f651f89a960f45607d",
     "studio/external-model-settings.css": "18fa56b3810c77041d561c7c896e3553a2dca26df285cf5627292f5c52368f48",
     "studio/external-model-settings.js": "6647550f25d29445e23d15e005598eac471aa16053db0ce43c677e5d1cc4387e",
     "studio/generation-eta.js": "f5e9d6c38bfc0f5719b3a164e5da7699aaa32e272af549a803ef8bf31349cf4e",
@@ -169,6 +169,10 @@
     "vendor/batch-documents/pdf.mjs": "57456c8e0c81e46be31174b499ef77f2b9f5ee46d04412ba627320a36755d4c2",
     "vendor/batch-documents/pdf.worker.mjs": "9536359f1b8367850d485731ca1d5e45c159a7b7a0912325e539937aa21ceb18",
     "studio/interval-creation.js": "5d095a1df3499dc329001a05c8320a6790249c4f4b23dc614d6f71e8608acad1",
-    "studio/preview-video-controls.js": "1341fc4082f6ae89bc29ee53d516110e8e05d3a47cdb74e443919f923cb7cc0d"
+    "studio/preview-video-controls.js": "1341fc4082f6ae89bc29ee53d516110e8e05d3a47cdb74e443919f923cb7cc0d",
+    "local-assistant.css": "12f9a349c0697bcc343beef37ee1b90e52afb18d399b7519adc361cc28342e7b",
+    "local-assistant.js": "38e05f1e6640065d8b7a59330a270707bc118c88b54eb7ed9055ea5817fa2f0d",
+    "studio/local-assistant.css": "12f9a349c0697bcc343beef37ee1b90e52afb18d399b7519adc361cc28342e7b",
+    "studio/local-assistant.js": "38e05f1e6640065d8b7a59330a270707bc118c88b54eb7ed9055ea5817fa2f0d"
   }
 }

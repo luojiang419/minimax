@@ -6,6 +6,7 @@ import {cloudTaskVisible,currentCloudScope,workVisible} from './cloud-scope.js';
 import {cloudErrorText, taskFailureText} from './cloud-error-zh.js';
 import {RemoteTaskArchive, ResultSaveQueue} from './remote-tasks.js?v=20261028-node-progress';
 import { bindAssistantChat } from "./assistant-chat.js";
+import { bindLocalAssistant, localAssistantCommand } from './local-assistant.js';
 import { bindQwenKeySettings } from './qwen-key-settings.js';
 import { readNativeMaterial, isNativeMaterial } from './clone-center/native-materials.js';
 import { prepareCloudReferenceVideo } from './clone-center/cloud-video.js';
@@ -36,7 +37,13 @@ const qs = (selector) => root.querySelector(selector);
 const qsa = (selector) => [...root.querySelectorAll(selector)];
 const resolutionControls = bindResolutionSelectors(qs('.resolution-select'), qs('.aspect-select'), qs('.resolution-size-select'));
 const nativeInvoke = window.__TAURI__.core.invoke;
-const invoke = (name,args) => nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
+const invoke = (name,args) => {
+  if (!window.MinimaxBrowser && (name === 'local_assistant' || args?.request?.baseUrl === 'local://assistant' ||
+      (name === 'optimize_server_prompt' && args?.request?.providerId === 'local-assistant'))) {
+    return localAssistantCommand(nativeInvoke, name, args);
+  }
+  return nativeInvoke(name,name==='list_local_works'?{...args,cloudScope:currentCloudScope()}:args);
+};
 const assistantSettings = {enabled:true, error:null, ready:null};
 const upscaleSettingsUI = bindUpscaleSettings(root, invoke);
 const workflowCenterUI = bindWorkflowCenter(root, invoke);
@@ -1265,6 +1272,7 @@ function enabledPromptProviders() {
   if (assistantSettings.enabled === false) return [];
   return savedProviders().filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
+    if (provider.baseUrl === 'local://assistant') return true;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
     if ((typeof provider.encryptedKey === 'string' && provider.encryptedKey.trim()) || (typeof provider.apiKey === 'string' && provider.apiKey.trim())) return true;
     try { return ['localhost','127.0.0.1','[::1]'].includes(new URL(provider.baseUrl).hostname); }
@@ -1329,7 +1337,7 @@ async function compileVideoSnapshot(draft) {
     for (const provider of providers) {
       try {
         const apiKey = provider.serverManaged ? '' : provider.encryptedKey ? await invoke('unprotect_assistant_key', {encrypted:provider.encryptedKey}) : (provider.apiKey || '');
-        const result = provider.serverManaged
+        const result = provider.serverManaged || provider.baseUrl === 'local://assistant'
           ? await invoke('optimize_server_prompt', {request:{...request,providerId:provider.id}})
           : await invoke('optimize_assistant_prompt', {request:{baseUrl:provider.baseUrl, apiKey, model:provider.defaultModel, apiType:provider.apiType, ...request}});
         if (['passthrough','disabled'].includes(result?.optimizer?.source))
@@ -3658,6 +3666,14 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
+  const localAssistantUI = bindLocalAssistant(root, invoke, {
+    providers:savedProviders,
+    save:async providers => {
+      const saved = await persistAssistantProviders(providers);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(Array.isArray(saved) ? saved : providers));
+      updateChoices();
+    },
+  });
   const masterToggle = qs('.assistant-master-toggle');
   const toggleState = qs('.assistant-toggle-state');
   const renderMasterToggle = () => {
@@ -3719,11 +3735,13 @@ function bindAssistantSettings() {
       meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
       card.append(name, status, meta);
       card.addEventListener('click', () => {
+        if (item.baseUrl === 'local://assistant') { localAssistantUI.open(); return; }
         displayProvider(item);
         updatePreview();
         qs('.provider-dialog').showModal();
       });
       card.addEventListener('dblclick', () => {
+        if (item.baseUrl === 'local://assistant') { localAssistantUI.open(); return; }
         displayProvider(item);
         updatePreview();
         setAssistantCardCollapsed(false);

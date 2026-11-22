@@ -34,6 +34,7 @@ export function preferredAssistantModel(models, baseUrl, selected='') {
 }
 
 export function normalizedAssistantUrl(raw) {
+  if (raw === 'local://assistant') return raw;
   let value = raw.trim().replace(/\/+$/, '');
   if (!value) return '';
   if (!/^https?:\/\//i.test(value)) value = `${/^(localhost|127\.|\[::1\])/i.test(value) ? 'http' : 'https'}://${value}`;

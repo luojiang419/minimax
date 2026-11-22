@@ -95,7 +95,9 @@ def load_assistant_providers(path: Path | None = None) -> list[dict]:
             continue
         if not isinstance(base_url, str) or not base_url.strip() or not isinstance(model, str) or not model.strip():
             continue
-        if not str(item.get("encryptedKey") or "").strip():
+        if base_url == 'local://assistant':
+            pass  # 本机 GGUF，无需服务地址或密钥。
+        elif not str(item.get("encryptedKey") or "").strip():
             from urllib.parse import urlparse
             if urlparse(base_url).hostname not in {"localhost", "127.0.0.1", "::1"}:
                 continue
@@ -111,6 +113,8 @@ def load_assistant_providers(path: Path | None = None) -> list[dict]:
 
 
 def _normalize_provider_base_url(raw: str) -> str:
+    if raw == 'local://assistant':
+        return raw
     value = raw.strip().rstrip("/")
     if not value:
         raise ValueError('AI 助手服务地址为空')
@@ -142,6 +146,14 @@ def _responses_body(chat_body: dict, model: str) -> dict:
 
 
 def _provider_completion(provider: dict, api_key: str) -> Completion:
+    if provider['baseUrl'] == 'local://assistant':
+        from .local_assistant_runtime import complete as local_complete
+        def complete_local(_stage: str, body: dict, _multimodal: bool) -> str:
+            return local_complete(provider['defaultModel'], body.get('messages', []),
+                                  max_tokens=body.get('max_tokens', 8192),
+                                  temperature=body.get('temperature', 0),
+                                  json_mode=(body.get('response_format') or {}).get('type') == 'json_object')
+        return complete_local
     responses = provider["apiType"] == "OpenAI Responses API"
     endpoint = f"{_normalize_provider_base_url(provider['baseUrl'])}/{'responses' if responses else 'chat/completions'}"
 

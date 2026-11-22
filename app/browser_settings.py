@@ -96,13 +96,14 @@ def save_providers(providers, root: Path) -> list[dict]:
                 raise TypeError('API Key 无效')
             if not isinstance(item.get('baseUrl'), str):
                 raise TypeError('服务地址必须是文本')
-            base_url = _normalize_provider_base_url(item['baseUrl'])
+            local = item['baseUrl'] == 'local://assistant'
+            base_url = 'local://assistant' if local else _normalize_provider_base_url(item['baseUrl'])
             old = existing.get(identifier, {})
             if not key.strip() and old.get('encryptedKey') and base_url != _normalize_provider_base_url(old['baseUrl']):
                 raise ValueError('修改服务地址后请填写新 API Key')
             encrypted = (encrypt_key(key.strip(), root) if key.strip()
                          else existing.get(identifier, {}).get('encryptedKey', ''))
-            if not encrypted and urlsplit(base_url).hostname not in ('localhost', '127.0.0.1', '::1'):
+            if not local and not encrypted and urlsplit(base_url).hostname not in ('localhost', '127.0.0.1', '::1'):
                 raise ValueError('请输入 API Key')
             saved.append({'id': identifier, 'name': str(item.get('name') or 'AI 接口')[:100],
                           'baseUrl': base_url,
@@ -115,6 +116,12 @@ def save_providers(providers, root: Path) -> list[dict]:
 
 def assistant_request(command: str, args: dict, root: Path):
     request = args.get('request', {})
+    if request.get('baseUrl') == 'local://assistant':
+        from .local_assistant import chat, catalog
+        if command == 'fetch_assistant_models':
+            return {'normalizedBaseUrl': 'local://assistant',
+                    'models': [row['id'] for row in catalog()['models'] if row['ready'] and row['engine'] != 'runtime']}
+        return chat(request)
     if not isinstance(request, dict):
         raise TypeError('助手请求必须是对象')
     if not isinstance(request.get('baseUrl'), str):
@@ -174,6 +181,9 @@ def assistant_request(command: str, args: dict, root: Path):
 
 
 def execute(command: str, args: dict, root: Path, *, service_control=None):
+    if command == 'local_assistant':
+        from .local_assistant import execute as local_execute
+        return local_execute(args.get('request', {}))
     if command == 'workflow_center':
         from .workflow_center import Center
         return Center(root).command(args.get('request', {}))

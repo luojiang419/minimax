@@ -151,6 +151,13 @@ config/remote-node-sources.json.bak
 config/remote-node-tasks.json
 config/remote-node-tasks.json.bak
 config/service-upgrade-version.txt
-# 每台机器的硬件迁移/清理状态，不进入源码或升级载荷。
-/config/h3-auto-acceleration.json
-/config/h3-auto-acceleration.lock
+
+# 本机临时工作台程序和自动检测状态不属于源码。
+/MiniMax-H3-Workbench.session-*.exe
+config/h3-auto-acceleration.json
+config/h3-auto-acceleration.lock
+config/moss-runtime.json
+
+# 本机助手配置与独立下载，不提交用户模型和运行日志。
+/data/assistant-models/
+config/local-assistant.json

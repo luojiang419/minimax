@@ -1,0 +1,66 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from app.config import SAGE_ATTENTION_NODE_CLASS, sage_attention_enabled
+from app.h3_workflow import H3Request, build_prompt
+
+
+def sample_request() -> H3Request:
+    return H3Request(
+        mode="keyframes",
+        prompt="A quiet test shot with clear ambient sound.",
+        resolution="0.2MP 16:9 - 608x352",
+        duration=2.0,
+        steps=8,
+        seed=1234,
+    )
+
+
+class SageAttentionSettingsTests(unittest.TestCase):
+    def test_missing_or_invalid_settings_default_to_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "settings.json"
+            self.assertTrue(sage_attention_enabled(path))
+            path.write_text("not json", encoding="utf-8")
+            self.assertTrue(sage_attention_enabled(path))
+
+    def test_boolean_setting_is_respected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "settings.json"
+            path.write_text(json.dumps({"sage_attention_enabled": False}), encoding="utf-8")
+            self.assertFalse(sage_attention_enabled(path))
+            path.write_text(json.dumps({"sage_attention_enabled": True}), encoding="utf-8")
+            self.assertTrue(sage_attention_enabled(path))
+
+
+class SageAttentionWorkflowTests(unittest.TestCase):
+    def test_cloud_environment_forces_default_api_prompt_to_use_sage(self) -> None:
+        with patch.dict(os.environ, {"MINIMAX_SAGE_ATTENTION_ENABLED": "true"}):
+            prompt = build_prompt(sample_request())
+
+        self.assertEqual(prompt["7"]["class_type"], SAGE_ATTENTION_NODE_CLASS)
+        self.assertEqual(prompt["16"]["inputs"]["model"], ["7", 0])
+
+    def test_enabled_inserts_patch_only_on_guider_path(self) -> None:
+        prompt = build_prompt(sample_request(), use_sage_attention=True)
+
+        self.assertEqual(prompt["7"]["class_type"], SAGE_ATTENTION_NODE_CLASS)
+        self.assertEqual(prompt["7"]["inputs"]["model"], ["6", 0])
+        self.assertEqual(prompt["7"]["inputs"]["sage_attention"], "auto")
+        self.assertEqual(prompt["16"]["inputs"]["model"], ["7", 0])
+        self.assertEqual(prompt["9"]["inputs"]["model"], ["6", 0])
+
+    def test_disabled_keeps_original_model_connections(self) -> None:
+        prompt = build_prompt(sample_request(), use_sage_attention=False)
+
+        self.assertNotIn("7", prompt)
+        self.assertEqual(prompt["16"]["inputs"]["model"], ["6", 0])
+        self.assertEqual(prompt["9"]["inputs"]["model"], ["6", 0])
+
+
+if __name__ == "__main__":
+    unittest.main()

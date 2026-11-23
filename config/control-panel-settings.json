@@ -1,0 +1,5 @@
+{
+  "close_behavior": "minimize_to_tray",
+  "sage_attention_enabled": true,
+  "vram_headroom_gb": 0.0
+}

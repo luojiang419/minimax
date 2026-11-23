@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from app.job_store import JobStore
+
+
+def sample_job(job_id: str = "job-1", **overrides) -> dict:
+    job = {
+        "id": job_id,
+        "status": "queued",
+        "message": "等待开始",
+        "created_at": 100.0,
+        "started_at": None,
+        "updated_at": 100.0,
+        "output": None,
+        "error": None,
+        "completed_at": None,
+        "elapsed_seconds": None,
+        "mode": "keyframes",
+        "prompt": "test prompt",
+        "resolution": "0.2MP 16:9 - 608x352",
+        "duration": 2.0,
+        "steps": 12,
+        "seed": 123,
+        "first_frame": None,
+        "last_frame": None,
+        "reference_images": [],
+        "reference_videos": [],
+    }
+    job.update(overrides)
+    return job
+
+
+class JobStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = Path(self.temp_dir.name) / "jobs.sqlite3"
+        self.store = JobStore(self.database)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def test_job_survives_store_recreation(self) -> None:
+        self.store.save(sample_job(reference_images=["h3_refs/one.png"]))
+
+        restored = JobStore(self.database).get("job-1")
+
+        self.assertIsNotNone(restored)
+        self.assertEqual(restored["id"], "job-1")
+        self.assertEqual(restored["reference_images"], ["h3_refs/one.png"])
+
+    def test_newer_updates_win_and_older_updates_are_ignored(self) -> None:
+        self.store.save(sample_job(status="running", updated_at=200.0))
+        self.store.save(sample_job(status="queued", updated_at=150.0))
+
+        restored = self.store.get("job-1")
+
+        self.assertEqual(restored["status"], "running")
+        self.assertEqual(restored["updated_at"], 200.0)
+
+    def test_history_pagination_and_status_filter(self) -> None:
+        self.store.save(sample_job("job-1", created_at=100.0, updated_at=100.0))
+        self.store.save(sample_job("job-2", status="done", created_at=200.0, updated_at=200.0))
+        self.store.save(sample_job("job-3", status="done", created_at=300.0, updated_at=300.0))
+
+        page = self.store.list(offset=0, limit=1, status="done")
+
+        self.assertEqual(page["total"], 2)
+        self.assertEqual(page["items"][0]["id"], "job-3")
+        self.assertTrue(page["has_more"])
+
+    def test_import_completed_does_not_overwrite_existing_job(self) -> None:
+        self.store.save(sample_job(status="error", updated_at=500.0))
+
+        imported = self.store.import_completed([
+            {
+                "id": "job-1",
+                "output": "/outputs/video.mp4",
+                "created_at": 100.0,
+                "completed_at": 200.0,
+            },
+            {
+                "id": "legacy-job",
+                "output": "/outputs/legacy.mp4",
+                "created_at": 50.0,
+            },
+        ])
+
+        self.assertEqual(imported, 1)
+        self.assertEqual(self.store.get("job-1")["status"], "error")
+        self.assertEqual(self.store.get("legacy-job")["status"], "done")
+
+    def test_incomplete_jobs_become_queryable_errors_after_restart(self) -> None:
+        self.store.save(sample_job("queued-job"))
+        self.store.save(sample_job("running-job", status="running", started_at=90.0))
+        self.store.save(sample_job("done-job", status="done"))
+
+        changed = self.store.fail_incomplete()
+
+        self.assertEqual(changed, 2)
+        self.assertEqual(self.store.get("queued-job")["status"], "error")
+        self.assertIn("服务重启", self.store.get("running-job")["message"])
+        self.assertEqual(self.store.get("done-job")["status"], "done")
+
+    def test_invalid_history_parameters_are_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            self.store.list(offset=-1)
+        with self.assertRaises(ValueError):
+            self.store.list(limit=101)
+        with self.assertRaises(ValueError):
+            self.store.list(status="unknown")
+
+
+if __name__ == "__main__":
+    unittest.main()

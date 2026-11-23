@@ -162,3 +162,4 @@ config/moss-runtime.json
 # 本机助手配置与独立下载，不提交用户模型和运行日志。
 /data/assistant-models/
 config/local-assistant.json
+config/hardware-profile.json

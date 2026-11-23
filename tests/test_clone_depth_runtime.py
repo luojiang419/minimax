@@ -142,7 +142,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_gpu_variants_and_cpu_requires_explicit_opt_in(self):
         manifest = json.loads((ROOT / "scripts/clone-depth-runtime.json").read_text(encoding="utf-8"))
-        with patch.object(runtime.platform, "system", return_value="Windows"), patch.object(runtime.platform, "machine", return_value="AMD64"), patch.dict(os.environ, {"MINIMAX_ALLOW_CPU_INFERENCE": ""}):
+        with patch.object(runtime, "windows_x64_python", return_value=True), patch.dict(os.environ, {"MINIMAX_ALLOW_CPU_INFERENCE": ""}):
             for capability, driver, expected in [(7.5, (580, 1), "cuda126"), (8.6, (580, 1), "cuda126"), (8.9, (580, 1), "cuda126"), (12.0, (580, 1), "cuda128")]:
                 variant = runtime.select_variant(manifest, [{"capability": capability, "memory": 16 * 1024**3, "driver": driver}])
                 self.assertTrue(variant["id"].endswith(expected))
@@ -150,7 +150,7 @@ class RuntimeTests(unittest.TestCase):
                 runtime.select_variant(manifest, [{"capability": 8.9, "memory": 16 * 1024**3, "driver": (550, 0)}])
             with self.assertRaisesRegex(RuntimeError, "未检测到"):
                 runtime.select_variant(manifest, [])
-        with patch.object(runtime.platform, "system", return_value="Windows"), patch.object(runtime.platform, "machine", return_value="AMD64"), patch.dict(os.environ, {"MINIMAX_ALLOW_CPU_INFERENCE": "1"}):
+        with patch.object(runtime, "windows_x64_python", return_value=True), patch.dict(os.environ, {"MINIMAX_ALLOW_CPU_INFERENCE": "1"}):
             self.assertTrue(runtime.select_variant(manifest, [])["id"].endswith("cpu"))
 
     def test_zip_traversal_is_rejected(self):

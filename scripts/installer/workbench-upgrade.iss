@@ -54,6 +54,7 @@ Source: "{#ProjectRoot}\scripts\installer\close-workbench.ps1"; Flags: dontcopy 
 Source: "{#ProjectRoot}\app\service_process.py"; Flags: dontcopy noencryption
 Source: "{#WorkbenchExe}"; DestDir: "{app}"; DestName: "MiniMax-H3-Workbench.exe"; Flags: ignoreversion
 Source: "{#ProjectRoot}\scripts\start_compute_node.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\configure_hardware.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 #include "h3-bootstrap-files.iss"
 Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Excludes: "h3_models.py,h3_dependencies.py,clone_depth_runtime.py,process_lock.py"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\desktop-workbench\src-tauri\prompts\*.txt"; DestDir: "{app}\desktop-workbench\src-tauri\prompts"; Flags: ignoreversion uninsneveruninstall
@@ -83,6 +84,22 @@ Filename: "{app}\MiniMax-H3-Workbench.exe"; Description: "打开 MiniMax H3 工�
 [Code]
 var
   UpdateProgressFile: String;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExitCode: Integer;
+begin
+  if CurStep = ssPostInstall then begin
+    WizardForm.StatusLabel.Caption := '正在检测系统架构并配置兼容运行方案...';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
+      ExpandConstant('{app}\scripts\configure_hardware.ps1') + '" -Root "' + ExpandConstant('{app}') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+      RaiseException('无法启动系统架构检测，安装配置未完成。');
+    if ExitCode <> 0 then
+      RaiseException(Format('系统架构适配失败（错误码 %d），请查看安装日志并重新安装。', [ExitCode]));
+  end;
+end;
 
 function HasLocalComfy(): Boolean;
 begin

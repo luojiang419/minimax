@@ -12,5 +12,6 @@ if (-not $nodePython) { throw '未找到运行时 Python，请先安装完整节
 $env:MINIMAX_WEB_HOST = '0.0.0.0'
 $env:MINIMAX_WEB_PORT = [string]$Port
 Set-Location -LiteralPath $projectRoot
+& (Join-Path $projectRoot 'scripts\configure_hardware.ps1') -Root $projectRoot | Out-Null
 Write-Host "MiniMax 算力节点：http://<本机局域网 IP>:$Port"
 & $nodePython -m app.server

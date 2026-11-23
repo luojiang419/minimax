@@ -1015,6 +1015,7 @@ async function applyConfig() {
     if(!videoWorkflowUI?.selected())qs(".steps-input").value = runtime.settings?.default_steps || config.defaults.steps;
   }
   runtime.config = config;
+  renderRuntimeCompatibility();
   if (config.hardware_acceleration) videoWorkflowUI?.setPolicy(config.hardware_acceleration);
   restoreDraft();
   videoWorkflowUI?.commitUpgradeDefaults();
@@ -3253,6 +3254,26 @@ function setToggleState(toggle, enabled) {
   toggle.setAttribute("aria-pressed", String(enabled));
 }
 
+function renderRuntimeCompatibility() {
+  const field=qs('.performance-acceleration');
+  if(!field)return;
+  const profile=runtime.config?.runtime_architecture;
+  const compatible=profile?.strategy==='windows-arm64-x64-compat';
+  const unavailable=compatible&&profile.sage_attention_supported===false;
+  for(const option of field.options){
+    if (['sage_attention','turbo_8step_sage'].includes(option.value)) option.disabled=unavailable;
+    if (option.value==='vsa_4step') option.disabled=compatible;
+  }
+  let note=qs('.runtime-compatibility-state');
+  if(!note){note=document.createElement('p');note.className='subtitle runtime-compatibility-state';note.setAttribute('role','status');qs('[data-setting-pane="performance"]').append(note)}
+  note.hidden=!compatible||isCloud();
+  if(compatible&&!isCloud()){
+    if (field.selectedOptions[0]?.disabled) field.value=runtime.config.acceleration_mode;
+    const label=field.selectedOptions[0]?.textContent||runtime.config.acceleration_mode;
+    note.textContent=`已检测到 Windows ARM，自动使用 x64 兼容运行方案。当前生效：${label}。`;
+  }
+}
+
 function renderPerformanceSettings(settings) {
   runtime.settings = settings;
   localStorage.setItem('minimax-active-generation-engine', settings.generation_engine);
@@ -3262,6 +3283,7 @@ function renderPerformanceSettings(settings) {
   qs('.performance-cloud-clone-reference').value = settings.cloud_clone_reference_type || 'source';
   qs('.performance-reference-model').value = settings.workbench_reference_model || 'fl2va';
   qs(".performance-acceleration").value = settings.acceleration_mode;
+  renderRuntimeCompatibility();
   qs(".performance-default-steps").value = String(settings.default_steps);
   qs(".performance-vram-reserve").value = String(settings.vram_reserve_gb);
   qs(".performance-nsfw-profile").value = settings.nsfw_profile;

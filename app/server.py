@@ -241,6 +241,9 @@ def motion_style() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
+    from .arm_compat import runtime_profile
+    from .h3_memory import sage_attention_supported
+
     hardware = public_policy(ensure_policy(ROOT_DIR))
     try:
         selected_mode = acceleration_mode()
@@ -255,6 +258,7 @@ def config() -> dict:
         },
         "acceleration_mode": selected_mode,
         "hardware_acceleration": hardware,
+        "runtime_architecture": {**runtime_profile(), "sage_attention_supported": sage_attention_supported()},
         "vram_reserve_gb": comfy_vram_reserve_gb(),
         "nsfw_enabled": nsfw_enabled(),
         "nsfw_profile": nsfw_profile(),

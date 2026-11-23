@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import urllib.request
 from pathlib import Path
 
 import psutil
@@ -36,7 +37,26 @@ def owned_listener(root: Path, port: int, kind: str) -> bool:
                 return True
     except (psutil.Error, OSError):
         pass
-    return False
+    return compat_backend_pid(root, port) is not None if kind == 'comfy' else False
+
+
+def compat_backend_pid(root: Path, port: int) -> int | None:
+    """仅 ARM 兼容服务可补充证明归属，普通 HTTP 200 不能被当成本项目后端。"""
+    from .arm_compat import arm_compat_enabled
+    if not arm_compat_enabled():
+        return None
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f'http://127.0.0.1:{port}/minimax/arm-compat', timeout=1) as response:
+            data = json.loads(response.read(8192))
+        pid = data.get('pid')
+        if (type(pid) is int and pid > 0 and data.get('compatibility_version') == '1.0.0'
+                and Path(data.get('project_root', '')).resolve() == root.resolve()
+                and inspect_service(pid, root, os.environ.get('MINIMAX_COMFY_DIR'))):
+            return pid
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
 
 
 def bind_available(host: str, preferred: int) -> socket.socket:

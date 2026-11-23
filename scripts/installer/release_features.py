@@ -46,6 +46,15 @@ FEATURES = {
         'desktop-workbench/src/image-studio/workflow-selector.js': ('Qwen 2.1 图片生成',),
         'web/image-studio/workflow-selector.js': ('Qwen 2.1 图片生成',),
     },
+    'windows-arm64-x64-compatibility': {
+        'app/arm_compat.py': ('def windows_arm_host(', 'def arm_compat_enabled(', 'def preserved_backend(', 'def prepare_optional_dependencies('),
+        'app/python_runtime.py': ('sysconfig.get_platform()',),
+        'app/comfy_client.py': ('install_compat_node(ROOT_DIR, COMFY_DIR)', "env['MINIMAX_ARM_COMPAT'] = '1'", "'--disable-dynamic-vram' if arm_compat_enabled() else '--lowvram'"),
+        'app/config.py': ('def compatible_acceleration_mode(', "'turbo_8step' if mode == 'turbo_8step_sage' else 'standard'"),
+        'comfy_extensions/minimax_arm_compat/__init__.py': ('SDPBackend.CUDNN_ATTENTION', '/minimax/arm-compat'),
+        'scripts/configure_hardware.ps1': ('Get-H3HostArchitecture', 'Get-H3PEArchitecture', 'hardware-profile.json'),
+        'scripts/installer/workbench-upgrade.iss': ('configure_hardware.ps1', 'CurStep = ssPostInstall'),
+    },
     'video-comparison-export-after-preview': {
         'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),

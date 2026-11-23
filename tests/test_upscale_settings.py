@@ -45,6 +45,19 @@ def test_settings_defaults_atomic_replace_and_invalid_input(tmp_path):
     assert not list((tmp_path / 'config').glob('*.tmp'))
 
 
+def test_dlss_scale_migrates_and_validates_settings(tmp_path):
+    from app.upscale_settings import validate_upscale_settings
+
+    assert validate_upscale_settings({'engine': 'dlss'})['dlss_scale'] == 2
+    with patch('app.dlss_upscale.inspect_dlss', return_value={'installed': True}):
+        for value in (1.25, 1.67, 4):
+            save_upscale_settings({'engine': 'dlss', 'dlss_scale': value}, tmp_path)
+            assert load_upscale_settings(tmp_path)['dlss_scale'] == value
+    for value in (None, True, '2', 1.24, 1.999, 4.01, float('nan')):
+        with pytest.raises(ValueError, match='DLSS 放大倍数'):
+            validate_upscale_settings({'engine': 'dlss', 'dlss_scale': value})
+
+
 def test_topaz_parameters_migrate_old_config_and_round_trip(tmp_path, installation):
     config = tmp_path / 'config/upscale-settings.json'
     config.parent.mkdir()

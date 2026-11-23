@@ -1429,7 +1429,7 @@ class CloneManager:
                     result["unaligned_video"] = f"/outputs/{unaligned.name}"
                 if p.get("upscale"):
                     self.update(
-                        id, phase="upscale", percent=0, message="准备进行2×超分"
+                        id, phase="upscale", percent=0, message="准备进行视频超分"
                     )
                     src = trimmed
                     out = trimmed.with_name(f"{trimmed.stem}{upscale_output_suffix(upscale_settings)}.mp4")

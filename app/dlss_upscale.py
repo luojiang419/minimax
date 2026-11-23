@@ -11,6 +11,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .clone_depth_runtime import FLAGS, find_tool
+from .upscale_settings import DLSS_DEFAULT_SCALE, dlss_scale_percent
 from .worker_lifetime import WorkerLifetime
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,7 +96,9 @@ def _spawn(stack: ExitStack, args: list, **kwargs) -> subprocess.Popen:
     return process
 
 
-def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: Path = ROOT) -> dict:
+def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: Path = ROOT,
+                     scale: float = DLSS_DEFAULT_SCALE) -> dict:
+    percent = dlss_scale_percent(scale)
     worker = _backend(root)
     ffmpeg, ffprobe = find_tool(root, "ffmpeg"), find_tool(root, "ffprobe")
     if not ffmpeg or not ffprobe:
@@ -114,8 +117,10 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
         sar = "/".join(reversed(sar.split("/")))
     if not (16 <= width <= 4096 and 16 <= height <= 4096):
         raise ValueError("DLSS 支持宽高在 16 到 4096 像素之间的原片")
+    # H.264 的 yuv420p 输出需要偶数宽高，四舍五入到最近的偶数像素。
+    output_width, output_height = (2 * ((dimension * percent + 100) // 200) for dimension in (width, height))
     rate, expected_frames = _frame_rate(ffprobe, source, video)
-    output_size = f"{width * 2}x{height * 2}"
+    output_size = f"{output_width}x{output_height}"
     start = float(Fraction(video.get("start_pts", 0)) * Fraction(video["time_base"]))
     matrix = video.get("color_space")
     scale_matrix = {"bt709": "bt709", "smpte170m": "bt601", "bt470bg": "bt601",
@@ -141,14 +146,16 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
     if output_filters:
         encode.extend(["-vf", ",".join(output_filters)])
 
-    emit(0, "正在初始化 NVIDIA DLSS Super Resolution")
+    emit(0, f"正在初始化 NVIDIA DLSS {scale:g}×（{output_size}）")
     with tempfile.TemporaryDirectory(prefix=".dlss-", dir=target.parent) as staging, ExitStack() as stack:
         directory = Path(staging)
         output = directory / "output.mp4"
         logs = [stack.enter_context((directory / f"{stage}.log").open("w+b")) for stage in ("decode", "ngx", "encode")]
         decoder = _spawn(stack, decode, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=logs[0])
-        gpu = _spawn(stack, [str(worker), str(width), str(height)], stdin=decoder.stdout,
-                     stdout=subprocess.PIPE, stderr=logs[1])
+        worker_command = [str(worker), str(width), str(height)]
+        if percent != 200:
+            worker_command.extend([str(output_width), str(output_height)])
+        gpu = _spawn(stack, worker_command, stdin=decoder.stdout, stdout=subprocess.PIPE, stderr=logs[1])
         stack.callback(WorkerLifetime(gpu.pid).close)
         decoder.stdout.close()
         encoder = _spawn(stack, [*encode, str(output)], stdin=gpu.stdout, stdout=subprocess.PIPE,
@@ -171,10 +178,10 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
             raise RuntimeError("DLSS 超分失败：" + " | ".join(part[-1000:] for part in details if part))
         rendered = _media_info(ffprobe, output)
         if (rendered["width"], rendered["height"], int(rendered.get("nb_frames", 0))) != (
-            width * 2, height * 2, expected_frames
+            output_width, output_height, expected_frames
         ):
             raise RuntimeError("DLSS 输出尺寸或帧数与原片不符")
         output.replace(target)
-    emit(100, "DLSS 2× 视频已生成")
+    emit(100, f"DLSS {scale:g}× 视频已生成")
     return {"engine": "dlss", "device": "nvidia-d3d11", "frames": expected_frames,
-            "width": width * 2, "height": height * 2, "ngx": details[1]}
+            "width": output_width, "height": output_height, "scale": percent / 100, "ngx": details[1]}

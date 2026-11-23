@@ -1,6 +1,7 @@
 // 作品多选与批量操作。GPU 任务提交到服务端队列，离开页面不影响执行。
 import {bindWorkRatings} from './works-ratings.js';
 import {bindWorkInspector} from './works-inspector.js';
+import {isUpscaleVideo, upscaleVideoLabel} from './upscale-records.js';
 export function bindWorksBatch({root, api, context, reload, downloadSingle, currentWork, playerWork, filterChanged, cacheRatings}) {
   const $ = selector => root.querySelector(selector);
   const selected = new Map();
@@ -83,7 +84,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     <p class="works-upscale-scope"></p><div class="works-dialog-actions"><button class="secondary" value="cancel">取消</button><button class="primary" value="confirm">开始超分</button></div></form>`;
   root.append(dialog);
   const isVideo = work => work.media_type !== 'image';
-  const isVariant = work => work.isUpscaleVariant || /-2x\.mp4$/i.test(work.filename || '');
+  const isVariant = work => work.isUpscaleVariant || isUpscaleVideo(work.filename);
   const original = work => isVideo(work) && !isVariant(work) && /\.mp4$/i.test(work.filename || '');
   const key = work => work.filename;
   const storageKey = () => `minimax-works-batch:${context().base}`;
@@ -147,7 +148,7 @@ export function bindWorksBatch({root, api, context, reload, downloadSingle, curr
     if (isVariant(work)) {
       const badge = document.createElement('span');
       badge.className = 'work-upscale-badge';
-      badge.textContent = '2× 超分';
+      badge.textContent = upscaleVideoLabel(work.filename);
       card.querySelector('.work-image').append(badge);
     }
     card.addEventListener('dragstart', event => { if (selecting || event.shiftKey) event.preventDefault(); });

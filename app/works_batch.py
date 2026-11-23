@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from .library import VIDEO_SUFFIXES, is_upscaled_video
+from .video_names import upscaled_source_stem
 
 
 def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *, work_ratings=None):
@@ -71,14 +72,20 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
                  and item["filename"].lower().endswith(".mp4")]
         from .upscale_settings import load_upscale_settings, upscale_output_suffix
         suffix = upscale_output_suffix(load_upscale_settings(output_dir.parent.parent))
+        existing = set()
+        if mode == "skip":
+            for path in output_dir.glob("*.mp4"):
+                source_stem = upscaled_source_stem(path.stem)
+                try:
+                    if source_stem is not None and path.is_file() and path.stat().st_size > 0:
+                        existing.add(source_stem)
+                except OSError:
+                    continue
         records = []
         for item in items:
             name = item["filename"]
             source = Path(name)
-            targets = [output_dir / f"{source.stem}{ending}.mp4"
-                       for ending in ("-2x", "-vosr2-2x", "-dlss-2x")]
-            targets.extend(p for p in output_dir.iterdir() if p.name.startswith(f"{source.stem}-topaz-") and p.name.endswith("-2x.mp4"))
-            if mode == "skip" and any(p.is_file() and p.stat().st_size > 0 for p in targets):
+            if source.stem in existing:
                 records.append({"filename": name, "status": "skipped"})
                 continue
             try:

@@ -719,13 +719,14 @@ def realesrgan_frame(model, rgb, device, profile):
 def upscale(task):
     # Topaz 使用自己的运行时，必须在导入 CUDA/PyTorch 之前分流。
     sys.path.insert(0, str(ROOT))
-    from app.upscale_settings import load_upscale_settings
+    from app.upscale_settings import DLSS_DEFAULT_SCALE, load_upscale_settings
     settings = task.get("upscale_settings") or load_upscale_settings(ROOT)
     from app.workflow_preparation import prepare_upscale_resources
     prepare_upscale_resources(ROOT, settings, emit=emit)
     if settings["engine"] == "dlss":
         from app.dlss_upscale import run_dlss_upscale
-        return run_dlss_upscale(Path(task["source"]), Path(task["output"]), root=ROOT, emit=emit)
+        return run_dlss_upscale(Path(task["source"]), Path(task["output"]), root=ROOT, emit=emit,
+                                scale=settings.get("dlss_scale", DLSS_DEFAULT_SCALE))
     if settings["engine"] == "topaz":
         from app.topaz_upscale import run_topaz_upscale
         return run_topaz_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)

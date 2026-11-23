@@ -43,7 +43,8 @@ struct Dlss {
         if (initialized) NVSDK_NGX_D3D11_Shutdown1(device.Get());
     }
 
-    void open(const std::filesystem::path& runtime, unsigned width, unsigned height) {
+    void open(const std::filesystem::path& runtime, unsigned width, unsigned height,
+            unsigned output_width, unsigned output_height) {
         ComPtr<IDXGIFactory1> factory;
         check_hr(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
         ComPtr<IDXGIAdapter1> adapter;
@@ -76,14 +77,15 @@ struct Dlss {
         NVSDK_NGX_DLSS_Create_Params create{};
         create.Feature.InWidth = width;
         create.Feature.InHeight = height;
-        create.Feature.InTargetWidth = width * 2;
-        create.Feature.InTargetHeight = height * 2;
+        create.Feature.InTargetWidth = output_width;
+        create.Feature.InTargetHeight = output_height;
         create.Feature.InPerfQualityValue = NVSDK_NGX_PerfQuality_Value_MaxPerf;
         create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;
         check_ngx(NGX_D3D11_CREATE_DLSS_EXT(context.Get(), &feature, params, &create), "NGX create DLSS Super Resolution");
         DXGI_ADAPTER_DESC1 desc{};
         check_hr(adapter->GetDesc1(&desc), "GetDesc1");
-        std::fprintf(stderr, "NGX DLSS Super Resolution ready (NVIDIA device %04x)\n", desc.DeviceId);
+        std::fprintf(stderr, "NGX DLSS Super Resolution ready (NVIDIA device %04x, %ux%u -> %ux%u)\n",
+            desc.DeviceId, width, height, output_width, output_height);
     }
 
     ComPtr<ID3D11Texture2D> texture(unsigned width, unsigned height, DXGI_FORMAT format,
@@ -103,13 +105,12 @@ struct Dlss {
     }
 };
 
-static void process(Dlss& dlss, unsigned width, unsigned height) {
+static void process(Dlss& dlss, unsigned width, unsigned height, unsigned output_width, unsigned output_height) {
     const unsigned input_pitch = width * 4;
-    const unsigned output_pitch = input_pitch * 2;
-    const unsigned output_height = height * 2;
+    const unsigned output_pitch = output_width * 4;
     const auto pixels = static_cast<size_t>(width) * height;
     std::vector<unsigned char> input(pixels * 4);
-    std::vector<unsigned char> output(pixels * 16);
+    std::vector<unsigned char> output(static_cast<size_t>(output_pitch) * output_height);
     std::vector<float> constant(pixels * 2, 0.0f);
     const auto color_format = DXGI_FORMAT_R8G8B8A8_UNORM;
     const auto color = dlss.texture(width, height, color_format, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE);
@@ -117,9 +118,9 @@ static void process(Dlss& dlss, unsigned width, unsigned height) {
         D3D11_BIND_SHADER_RESOURCE, constant.data(), width * 8);
     const auto depth = dlss.texture(width, height, DXGI_FORMAT_R32_FLOAT, D3D11_USAGE_IMMUTABLE,
         D3D11_BIND_SHADER_RESOURCE, constant.data(), width * 4);
-    const auto target = dlss.texture(width * 2, output_height, color_format, D3D11_USAGE_DEFAULT,
+    const auto target = dlss.texture(output_width, output_height, color_format, D3D11_USAGE_DEFAULT,
         D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
-    const auto readback = dlss.texture(width * 2, output_height, color_format, D3D11_USAGE_STAGING, 0);
+    const auto readback = dlss.texture(output_width, output_height, color_format, D3D11_USAGE_STAGING, 0);
 
     NVSDK_NGX_D3D11_DLSS_Eval_Params params{};
     params.Feature.pInColor = color.Get();
@@ -157,14 +158,18 @@ static void process(Dlss& dlss, unsigned width, unsigned height) {
 int wmain(int argc, wchar_t** argv) {
     try {
         const bool probe = argc == 2 && std::wstring(argv[1]) == L"--probe";
-        require(probe || argc == 3, "Usage: minimax-dlss --probe | WIDTH HEIGHT");
+        require(probe || argc == 3 || argc == 5, "Usage: minimax-dlss --probe | WIDTH HEIGHT [OUTPUT_WIDTH OUTPUT_HEIGHT]");
         const auto width = probe ? 320ul : std::stoul(argv[1]);
         const auto height = probe ? 240ul : std::stoul(argv[2]);
         require(width >= 16 && height >= 16 && width <= 4096 && height <= 4096,
             "Input must be 16 to 4096 pixels per side");
+        const auto output_width = argc == 5 ? std::stoul(argv[3]) : width * 2;
+        const auto output_height = argc == 5 ? std::stoul(argv[4]) : height * 2;
+        require(output_width >= width && output_height >= height && output_width <= 8192 && output_height <= 8192,
+            "Output must be at least the input size and at most 8192 pixels per side");
         Dlss dlss;
-        dlss.open(std::filesystem::absolute(argv[0]).parent_path(), width, height);
-        if (!probe) process(dlss, width, height);
+        dlss.open(std::filesystem::absolute(argv[0]).parent_path(), width, height, output_width, output_height);
+        if (!probe) process(dlss, width, height, output_width, output_height);
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "DLSS: %s\n", error.what());

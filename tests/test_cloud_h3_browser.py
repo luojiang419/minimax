@@ -144,7 +144,7 @@ def test_cloud_without_local_service():
             page.wait_for_function("document.querySelector('.task-variants')?.textContent.includes('原片')")
             page.wait_for_function("document.querySelector('.task-list').innerText.includes('优云H3-000001-LWai-20260923-220001.mp4')")
             assert '优云H3-000001-LWai-20260923-220001.mp4' in page.locator('.task-list').inner_text()
-            page.locator('.task-variants button').filter(has_text='生成 2× 超分').click()
+            page.locator('.task-variants button').filter(has_text='生成超分').click()
             page.wait_for_function("window.__upscaled && document.querySelector('.task-variants')?.textContent.includes('2× 超分')")
             page.locator('.dock [data-target="works"]').click()
             page.wait_for_function("document.querySelectorAll('.works-grid .work-card').length === 2")

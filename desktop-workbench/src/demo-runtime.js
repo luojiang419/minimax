@@ -24,7 +24,7 @@ import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks, allCloudTasks } from "./cloud-h3.js";
 import { platformApi } from './platform-api.js';
-import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord } from './upscale-records.js';
+import { upscaleRecords, upscaleRecord, saveUpscaleRecord, removeUpscaleRecord, isUpscaleVideo, upscaleVideoLabel } from './upscale-records.js';
 import { bindUpscaleSettings } from './upscale-settings.js';
 import { assetManifest, normalizeUserReferences, validateReferences } from "./references.js";
 import { isH3Prompt, assistantPromptText } from "./prompt-format.js?v=20261028-assistant242";
@@ -1789,7 +1789,7 @@ async function loadTasks() {
     if (!localItems && !isNode()) {
       try {
         const offline = await invoke('list_local_works', {offset:0,limit:100,order:'desc',query:''});
-        localItems = (offline.items || []).filter(work => !work.cloud && !work.remoteNode && !work.isUpscaleVariant && !work.filename?.endsWith('-2x.mp4'))
+        localItems = (offline.items || []).filter(work => !work.cloud && !work.remoteNode && !work.isUpscaleVariant && !isUpscaleVideo(work.filename))
           .map(work => ({...work,status:'done',output_available:true}));
       } catch { localItems = []; }
     }
@@ -1897,14 +1897,14 @@ function renderTaskItems(items) {
       const record = upscaleRecord(job.id);
       if (record?.status === 'done') {
         const upscaled = document.createElement('button');
-        upscaled.type = 'button'; upscaled.textContent = '2× 超分';
-        upscaled.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview({...job,output:record.output,localPath:record.path,cloud:false,resolution:`${job.resolution} · 2×`}); });
+        upscaled.type = 'button'; upscaled.textContent = upscaleVideoLabel(record.name || record.output);
+        upscaled.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview({...job,output:record.output,localPath:record.path,cloud:false,resolution:`${job.resolution} · ${upscaleVideoLabel(record.name || record.output)}`}); });
         variants.append(upscaled);
       } else if (record?.status === 'running') {
         const pending = document.createElement('span'); pending.textContent = '超分中…'; variants.append(pending);
       } else {
         const create = document.createElement('button');
-        create.type = 'button'; create.textContent = '生成 2× 超分';
+        create.type = 'button'; create.textContent = '生成超分';
         create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
         variants.append(create);
       }
@@ -2747,7 +2747,7 @@ function enrichUnifiedWorks(works) {
       const source = savedCloudTasks().find(task => task.id === variant.sourceId) || runtime.taskItems.find(task => task.id === variant.sourceId);
       return {...work,id:`${variant.sourceId}:2x`,sourceId:variant.sourceId,isUpscaleVariant:true,localPath:variant.path || work.localPath,
         cloud:Boolean(source?.cloud),prompt:source?.prompt || work.prompt || '',duration:source?.duration || work.duration,
-        resolution:`${source?.resolution || work.resolution || ''} · 2×`};
+        resolution:`${source?.resolution || work.resolution || ''} · ${upscaleVideoLabel(variant.name || variant.output)}`};
     }
     return work;
   });
@@ -2960,12 +2960,12 @@ async function loadWorks({ offset = runtime.worksTargetOffset, force = false, ba
       }
       const actions = document.createElement("div");
       actions.className = "work-actions";
-      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['2× 超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
+      const workActions = [[isImageWork(work) ? '打开图片路径' : '打开视频路径', 'open-path'], ['下载', 'download'], ...(!isImageWork(work)&&!window.MinimaxCloudPortal ? [['超分','upscale']] : []), ['复制提示词','copy'], ['重新编辑','edit'], ['删除','delete']];
       for (const [label, action] of workActions) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
-        if (action === 'upscale' && (work.isUpscaleVariant || String(work.filename || work.output).toLowerCase().endsWith('-2x.mp4'))) button.disabled = true;
+        if (action === 'upscale' && (work.isUpscaleVariant || isUpscaleVideo(work.filename || work.output))) button.disabled = true;
         button.addEventListener("click", async (event) => {
           event.stopPropagation();
           try {

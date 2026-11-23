@@ -10,7 +10,8 @@ from .clone_aux_runtime import prepare_auxiliary
 from .config import ROOT_DIR
 from .gpu_scheduler import release_local_models_for_auxiliary
 from .process_lock import InterProcessLock
-from .upscale_settings import load_upscale_settings, upscale_output_suffix
+from .upscale_settings import DLSS_DEFAULT_SCALE, load_upscale_settings, upscale_output_suffix
+from .video_names import upscaled_source_stem
 
 
 def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: dict | None = None, force: bool = False) -> Path:
@@ -21,7 +22,7 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
         raise ValueError("仅支持输出目录中的 MP4 原片")
     if not source.is_file():
         raise FileNotFoundError(f"原片不存在：{source_name}")
-    if source.stem.casefold().endswith("-2x"):
+    if upscaled_source_stem(source.stem) is not None:
         raise ValueError("不能重复超分已处理的视频")
     settings = settings or load_upscale_settings(root)
     suffix = upscale_output_suffix(settings)
@@ -67,7 +68,7 @@ def _upscale_locked(source: Path, target: Path, root: Path, settings: dict) -> P
                              emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         elif settings["engine"] == "dlss":
             from .dlss_upscale import run_dlss_upscale
-            run_dlss_upscale(source, temporary, root=root,
+            run_dlss_upscale(source, temporary, root=root, scale=settings.get("dlss_scale", DLSS_DEFAULT_SCALE),
                              emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         else:
             prepare_auxiliary(root, upscale=True, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))

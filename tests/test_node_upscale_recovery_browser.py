@@ -59,7 +59,7 @@ def test_refresh_keeps_task_receipt_and_resumes_polling(studio):
     page.route('**/api/upscale**',upscale)
     page.locator('.dock [data-target="workbench"]').click()
     card=page.locator('.task-card[data-job-id="refresh-source"]')
-    card.get_by_role('button',name='生成 2× 超分',exact=True).click()
+    card.get_by_role('button',name='生成超分',exact=True).click()
     page.wait_for_function("JSON.parse(localStorage.getItem('minimax-upscale-records'))[0].taskId==='persistent-task'")
     state['done']=True
     page.reload()

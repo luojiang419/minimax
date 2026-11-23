@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -13,12 +12,13 @@ from .config import WEB_OUTPUT_DIR, WORK_LIBRARY_FILE
 from .directory_watch import DirectoryWatch
 from .media_access import media_source_lock
 from .process_lock import InterProcessLock
+from .video_names import upscaled_source_stem
 
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
 
 
 def is_upscaled_video(filename: str) -> bool:
-    return Path(filename).stem.casefold().endswith("-2x")
+    return upscaled_source_stem(Path(filename).stem) is not None
 
 
 _VIDEO_INDEX_LOCK = Lock()
@@ -223,10 +223,10 @@ def paginate_video_files(
     indexed = _indexed_video_files(output_dir) if include_videos else ()
     upscaled_sources = set()
     for path, _ in indexed:
-        if is_upscaled_video(path.name):
+        if (source_stem := upscaled_source_stem(path.stem)) is not None:
             try:
                 if path.stat().st_size > 0:
-                    upscaled_sources.add(re.sub(r"(?:-dlss|-vosr2|-topaz-.+)?-2x$", "", path.stem))
+                    upscaled_sources.add(source_stem)
             except OSError:
                 continue
     for path, modified_at in indexed:

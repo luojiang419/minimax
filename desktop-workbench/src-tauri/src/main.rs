@@ -495,7 +495,7 @@ fn local_work_items_rated(root: &Path, offset: usize, limit: usize, order: &str,
     let query = query.trim().to_lowercase();
     let mut files = Vec::new();
     for (path,filename,modified_at) in if media_type == "image" { vec![] } else { video_index::files(&output_dir,false) } {
-        if media_type == "upscaled" && !path.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase().ends_with("-2x")) { continue; }
+        if media_type == "upscaled" && !path.file_stem().and_then(|s| s.to_str()).is_some_and(video_names::is_upscaled_stem) { continue; }
         let metadata=metadata_by_filename.get(&filename);
         if !cloud_scope::visible(&metadata.cloned().unwrap_or_else(||serde_json::json!({"filename":filename})),cloud_scope){continue;}
         let prompt=metadata.and_then(|v|v.get("prompt")).and_then(Value::as_str).unwrap_or("");
@@ -510,7 +510,7 @@ fn local_work_items_rated(root: &Path, offset: usize, limit: usize, order: &str,
             .cloned()
             .unwrap_or_else(|| serde_json::json!({}));
         let mut item = metadata.as_object().cloned().unwrap_or_default();
-        item.insert("isUpscaleVariant".into(), Value::Bool(path.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase().ends_with("-2x"))));
+        item.insert("isUpscaleVariant".into(), Value::Bool(path.file_stem().and_then(|s| s.to_str()).is_some_and(video_names::is_upscaled_stem)));
         item.insert("id".to_string(), item.get("id").cloned().unwrap_or_else(|| Value::String(format!("file:{filename}"))));
         item.insert("filename".to_string(), Value::String(filename));
         item.insert("output".to_string(), Value::String(format!("/outputs/{}", path.file_name().unwrap().to_string_lossy())));

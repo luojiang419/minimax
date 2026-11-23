@@ -82,7 +82,7 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     expect(page.locator('.work-card')).to_have_count(115)
     expect(page.locator('.works-page-info')).to_contain_text('第 1 / 1 页')
     assert requests[-1]['media_type'] == ['image'] and requests[-1]['offset'] == ['0']
-    assert page.locator('.work-card button', has_text='2× 超分').count() == 0
+    assert page.locator('.work-card button', has_text='超分').count() == 0
     assert page.locator('.work-card video').count() == 0
     page.locator('.work-card').first.click()
     expect(page.locator('[data-work-detail="spec"]')).to_have_text('512 × 768')
@@ -115,7 +115,7 @@ def test_types_200_pagination_image_operations_and_edit(studio):
     assert not any(work['id'] == image_id for work in works)
     page.locator('[data-works-type="video"]').click()
     expect(page.locator('.work-card')).to_have_count(115)
-    assert page.locator('.work-card button', has_text='2× 超分').count() == 115
+    assert page.locator('.work-card button', has_text='超分').count() == 115
     page.locator('.works-search').fill('clip-1.mp4')
     expect(page.locator('.work-card')).to_have_count(1)
     page.locator('.works-search-clear').click()

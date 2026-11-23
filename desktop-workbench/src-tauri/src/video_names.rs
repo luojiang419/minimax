@@ -1,5 +1,17 @@
 use chrono::Local;
 use std::{fs::{self, OpenOptions}, io::Write, path::{Path, PathBuf}, thread, time::{Duration, Instant, SystemTime}};
+use std::sync::LazyLock;
+
+pub fn dlss_source_stem(stem: &str) -> Option<&str> {
+    static SUFFIX: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)-dlss-[0-9]+(?:\.[0-9]{1,2})?x$").unwrap()
+    });
+    SUFFIX.find(stem).map(|suffix| &stem[..suffix.start()])
+}
+
+pub fn is_upscaled_stem(stem: &str) -> bool {
+    stem.to_ascii_lowercase().ends_with("-2x") || dlss_source_stem(stem).is_some()
+}
 
 struct SequenceLock(PathBuf);
 impl Drop for SequenceLock {
@@ -32,18 +44,27 @@ pub fn canonical_number(name: &str) -> Option<u64> {
     let name = name.strip_prefix("本地H3-").or_else(|| name.strip_prefix("优云H3-")).unwrap_or(name);
     let (prefix, rest) = name.split_once("-LWai-")?;
     if prefix.is_empty() || !prefix.bytes().all(|ch| ch.is_ascii_digit()) { return None; }
-    let rest = rest.strip_suffix("-2x.mp4").or_else(|| rest.strip_suffix(".mp4"))?;
-    let rest = if let Some((timestamp, model)) = rest.split_once("-topaz-") {
-        if !name.ends_with("-2x.mp4") || model.is_empty() || !model.bytes().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-') { return None; }
+    let rest = rest.strip_suffix(".mp4")?;
+    let rest = if let Some(timestamp) = dlss_source_stem(rest) {
         timestamp
-    } else { rest };
+    } else if let Some(stem) = rest.strip_suffix("-2x") {
+        if let Some((timestamp, model)) = stem.split_once("-topaz-") {
+            if model.is_empty() || !model.bytes().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-') { return None; }
+            timestamp
+        } else {
+            stem.strip_suffix("-vosr2").or_else(|| stem.strip_suffix("-seedvr2")).unwrap_or(stem)
+        }
+    } else {
+        rest
+    };
     let bytes = rest.as_bytes();
     if bytes.len() != 15 || bytes[8] != b'-' || !bytes[..8].iter().chain(bytes[9..].iter()).all(u8::is_ascii_digit) { return None; }
     prefix.parse().ok()
 }
 
 pub fn reusable_cloud_name(name: &str) -> bool {
-    canonical_number(name).is_some() && !name.starts_with("本地H3-") && !name.ends_with("-2x.mp4")
+    canonical_number(name).is_some() && !name.starts_with("本地H3-")
+        && !name.strip_suffix(".mp4").is_some_and(is_upscaled_stem)
 }
 
 pub fn reserve_video_name(directory: &Path) -> Result<String, String> {
@@ -79,6 +100,8 @@ mod tests {
         assert_eq!(canonical_number("本地H3-000025-LWai-20260923-220001.mp4"), Some(25));
         assert_eq!(canonical_number("优云H3-000026-LWai-20260923-220001-2x.mp4"), Some(26));
         assert_eq!(canonical_number("优云H3-000027-LWai-20260923-220001-topaz-prob-4-2x.mp4"), Some(27));
+        assert_eq!(canonical_number("优云H3-000028-LWai-20260923-220001-dlss-1.67x.mp4"), Some(28));
+        assert!(!reusable_cloud_name("优云H3-000028-LWai-20260923-220001-dlss-1.67x.mp4"));
         assert!(reusable_cloud_name("优云H3-000026-LWai-20260923-220001.mp4"));
         assert!(reusable_cloud_name("000020-LWai-20260923-220001.mp4"));
         assert!(!reusable_cloud_name("本地H3-000025-LWai-20260923-220001.mp4"));

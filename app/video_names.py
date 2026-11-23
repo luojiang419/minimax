@@ -8,7 +8,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-_NAME = re.compile(r"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{8}-\d{6}(?:(?:-topaz-[a-z0-9-]+|-vosr2|-dlss)?-2x)?\.mp4$", re.IGNORECASE)
+_UPSCALE_SUFFIX = r"(?:-dlss-[0-9]+(?:\.[0-9]{1,2})?x|(?:-topaz-[a-z0-9-]+|-vosr2|-seedvr2)?-2x)"
+_UPSCALED = re.compile(_UPSCALE_SUFFIX + r"$", re.IGNORECASE)
+_NAME = re.compile(rf"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{{8}}-\d{{6}}{_UPSCALE_SUFFIX}?\.mp4$", re.IGNORECASE)
+
+
+def upscaled_source_stem(stem: str) -> str | None:
+    match = _UPSCALED.search(stem)
+    return stem[:match.start()] if match else None
 
 
 def _next_number(directory: Path) -> int:

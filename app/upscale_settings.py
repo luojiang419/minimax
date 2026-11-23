@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 from copy import deepcopy
+from decimal import Decimal
 from pathlib import Path
 
 from .topaz_parameters import TOPAZ_PARAMETER_DEFAULTS, TOPAZ_PARAMETER_FIELDS, validate_topaz_parameters
@@ -12,6 +13,20 @@ from .topaz_parameters import TOPAZ_PARAMETER_DEFAULTS, TOPAZ_PARAMETER_FIELDS, 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = {"engine": "realesrgan", "topaz_path": "", "topaz_model": "prob-4",
             "topaz_parameters": TOPAZ_PARAMETER_DEFAULTS.copy()}
+DLSS_DEFAULT_SCALE = 2
+
+
+def dlss_scale_percent(value) -> int:
+    message = "DLSS 放大倍数须在 1.25 到 4 之间，最多两位小数"
+    if type(value) not in (int, float):
+        raise ValueError(message)
+    scale = Decimal(str(value))
+    if not scale.is_finite() or not Decimal("1.25") <= scale <= 4:
+        raise ValueError(message)
+    percent = scale * 100
+    if percent != int(percent):
+        raise ValueError(message)
+    return int(percent)
 
 
 def load_upscale_settings(root: Path = ROOT) -> dict:
@@ -33,6 +48,8 @@ def validate_upscale_settings(data: dict) -> dict:
     if result['engine'] == 'moody_fps':
         from .moody_video import parameters
         result['moody_fps'] = parameters(data.get('moody_fps'))
+    if result["engine"] == "dlss" or "dlss_scale" in data:
+        result["dlss_scale"] = dlss_scale_percent(data.get("dlss_scale", DLSS_DEFAULT_SCALE)) / 100
     if not isinstance(result["topaz_path"], str) or not isinstance(result["topaz_model"], str):
         raise TypeError("Topaz 路径和模型必须是文本")
     result["topaz_path"] = result["topaz_path"].strip().strip('"')
@@ -105,7 +122,8 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
 
 def upscale_output_suffix(settings: dict) -> str:
     if settings["engine"] == "dlss":
-        return "-dlss-2x"
+        scale = dlss_scale_percent(settings.get("dlss_scale", DLSS_DEFAULT_SCALE)) / 100
+        return f"-dlss-{scale:g}x"
     if settings['engine'] == 'seedvr2':
         return '-seedvr2-2x'
     if settings['engine'] == 'moody_fps':

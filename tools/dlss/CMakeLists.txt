@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.20)
+project(minimax_dlss LANGUAGES CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "DLSS worker requires MSVC x64")
+endif()
+set(DLSS_SDK_DIR "" CACHE PATH "NVIDIA DLSS SDK directory")
+find_library(NGX_LIBRARY nvsdk_ngx_s PATHS "${DLSS_SDK_DIR}/lib/Windows_x86_64/x64" "${DLSS_SDK_DIR}/lib" NO_DEFAULT_PATH REQUIRED)
+find_file(DLSS_DLL nvngx_dlss.dll PATHS "${DLSS_SDK_DIR}/lib/Windows_x86_64/rel" "${DLSS_SDK_DIR}/lib" NO_DEFAULT_PATH REQUIRED)
+
+add_executable(minimax-dlss main.cpp)
+target_compile_features(minimax-dlss PRIVATE cxx_std_17)
+target_compile_definitions(minimax-dlss PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+set_property(TARGET minimax-dlss PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_include_directories(minimax-dlss PRIVATE "${DLSS_SDK_DIR}/include")
+target_link_libraries(minimax-dlss PRIVATE "${NGX_LIBRARY}" d3d11 dxgi shlwapi)
+install(TARGETS minimax-dlss DESTINATION .)
+install(FILES "${DLSS_DLL}" "${DLSS_SDK_DIR}/LICENSE.txt" DESTINATION .)

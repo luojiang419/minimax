@@ -226,7 +226,7 @@ def paginate_video_files(
         if is_upscaled_video(path.name):
             try:
                 if path.stat().st_size > 0:
-                    upscaled_sources.add(re.sub(r"(?:-vosr2|-topaz-.+)?-2x$", "", path.stem))
+                    upscaled_sources.add(re.sub(r"(?:-dlss|-vosr2|-topaz-.+)?-2x$", "", path.stem))
             except OSError:
                 continue
     for path, modified_at in indexed:

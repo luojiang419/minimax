@@ -723,6 +723,9 @@ def upscale(task):
     settings = task.get("upscale_settings") or load_upscale_settings(ROOT)
     from app.workflow_preparation import prepare_upscale_resources
     prepare_upscale_resources(ROOT, settings, emit=emit)
+    if settings["engine"] == "dlss":
+        from app.dlss_upscale import run_dlss_upscale
+        return run_dlss_upscale(Path(task["source"]), Path(task["output"]), root=ROOT, emit=emit)
     if settings["engine"] == "topaz":
         from app.topaz_upscale import run_topaz_upscale
         return run_topaz_upscale(Path(task["source"]), Path(task["output"]), settings, emit=emit)

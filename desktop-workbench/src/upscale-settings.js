@@ -18,14 +18,16 @@ export function bindUpscaleSettings(root, invoke) {
   let busy = false;
   let ready = false;
   let detectedPath = null;
-  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2'}[engine.value] || 'Real-ESRGAN');
+  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
     const info = qs('.vosr2-install-info');
     if (info) info.hidden = engine.value !== 'vosr2';
+    const dlss = qs('.dlss-install-info');
+    if (dlss) dlss.hidden = engine.value !== 'dlss';
     const moody=qs('.moody-fps-settings');if(moody)moody.hidden=engine.value!=='moody_fps';
     for (const row of [qs('.topaz-path-row'), model.closest('.setting'), qs('.topaz-status-row')]) {
-      if (row) row.hidden = ['vosr2','moody_fps','seedvr2'].includes(engine.value);
+      if (row) row.hidden = ['vosr2','moody_fps','seedvr2','dlss'].includes(engine.value);
     }
   }
   function render(data, restoreSettings = false) {
@@ -47,9 +49,12 @@ export function bindUpscaleSettings(root, invoke) {
       ? `${data.topaz.version || '本机 Topaz'} · ${data.topaz.install_dir} · ${data.models.length} 个模型；缺失权重由 Topaz 自动下载`
       : data.topaz.error || '没有可用的经典模型';
     qs('.topaz-starlight').textContent = data.starlight.message;
+    const dlssStatus = qs('.dlss-runtime-state');
+    if (dlssStatus) dlssStatus.textContent = data.dlss?.message || 'DLSS 由服务主机管理';
     status.textContent = ready ? 'Topaz 已就绪' : 'Topaz 未就绪';
     if (engine.value === 'vosr2') status.textContent = 'VOSR 2.0 · 使用时自动校验并补齐';
     if (engine.value === 'moody_fps') status.textContent = 'Moody 原工作流 · Lanczos 放大 → RIFE 4.9 补帧 → 音轨同步';
+    if (engine.value === 'dlss') status.textContent = data.dlss?.installed ? 'DLSS 本地组件已安装' : 'DLSS 未就绪';
     showEngine();
     loaded = true;
   }

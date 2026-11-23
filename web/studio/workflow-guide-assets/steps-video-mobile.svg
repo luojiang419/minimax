@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="678" viewBox="0 0 320 678" role="img" aria-labelledby="title">
+<title id="title">视频生成三步：选择流程、准备动作和素材、生成短片</title>
+<rect width="320" height="678" rx="14" fill="#16211e"/>
+<g font-family="Segoe UI,Microsoft YaHei,sans-serif" fill="#edf5ef">
+<g transform="translate(19 12)"><rect width="282" height="190" rx="10" fill="#22342c"/><text x="15" y="28" fill="#89d3ae" font-size="16">01　选生成流程</text><rect x="16" y="51" width="250" height="43" rx="6" fill="#15231b" stroke="#75bd98"/><text x="29" y="78" font-size="15">多参考视频 · 四步　⌄　?</text><text x="17" y="129" font-size="14">按用途选择：首尾帧 / 多参考</text><text x="17" y="158" fill="#afc5b7" font-size="13">先看简介，再按需要添加素材</text></g>
+<text x="148" y="230" fill="#89d3ae" font-size="24">↓</text>
+<g transform="translate(19 236)"><rect width="282" height="190" rx="10" fill="#22342c"/><text x="15" y="28" fill="#89d3ae" font-size="16">02　描述动作与声音</text><rect x="16" y="51" width="250" height="64" rx="6" fill="#15231b"/><text x="28" y="77" font-size="14">先转头 → 再抬手 → 轻轻点头</text><text x="28" y="101" font-size="13" fill="#afc5b7">镜头缓慢推进，安静的环境声</text><text x="17" y="158" fill="#afc5b7" font-size="13">注明参考对象与需要保留的特征</text></g>
+<text x="148" y="454" fill="#89d3ae" font-size="24">↓</text>
+<g transform="translate(19 460)"><rect width="282" height="190" rx="10" fill="#22342c"/><text x="15" y="28" fill="#89d3ae" font-size="16">03　确认并试片</text><rect x="16" y="51" width="250" height="74" rx="6" fill="#15231b"/><path d="M127 68L127 105 158 86Z" fill="#89d3ae"/><text x="17" y="158" fill="#afc5b7" font-size="13">先用短时长验证，再细调参数</text></g>
+</g></svg>

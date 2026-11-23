@@ -1,0 +1,419 @@
+{
+  "732": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "zib-zit/732",
+      "images": [
+        "711",
+        0
+      ]
+    }
+  },
+  "711": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "blend_factor": 0.4,
+      "blend_mode": "normal",
+      "image1": [
+        "735",
+        0
+      ],
+      "image2": [
+        "735",
+        0
+      ]
+    }
+  },
+  "735": {
+    "class_type": "PreviewBridge",
+    "inputs": {
+      "image": "workbench-preview",
+      "block": false,
+      "restore_mask": "if_same_size",
+      "images": [
+        "663",
+        0
+      ]
+    }
+  },
+  "663": {
+    "class_type": "UltimateSDUpscale",
+    "inputs": {
+      "upscale_by": [
+        "637",
+        0
+      ],
+      "seed": [
+        "695",
+        0
+      ],
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "denoise": 0.23,
+      "mode_type": "Linear",
+      "tile_width": [
+        "631",
+        0
+      ],
+      "tile_height": [
+        "630",
+        0
+      ],
+      "mask_blur": 64,
+      "tile_padding": 32,
+      "seam_fix_mode": "None",
+      "seam_fix_denoise": 1,
+      "seam_fix_width": 64,
+      "seam_fix_mask_blur": 8,
+      "seam_fix_padding": 16,
+      "force_uniform_tiles": true,
+      "tiled_decode": false,
+      "batch_size": 1,
+      "image": [
+        "610",
+        0
+      ],
+      "model": [
+        "667",
+        0
+      ],
+      "positive": [
+        "608",
+        0
+      ],
+      "negative": [
+        "619",
+        0
+      ],
+      "vae": [
+        "641",
+        0
+      ],
+      "upscale_model": [
+        "644",
+        0
+      ]
+    }
+  },
+  "610": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "638",
+        0
+      ],
+      "vae": [
+        "641",
+        0
+      ]
+    }
+  },
+  "638": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "688",
+        0
+      ],
+      "steps": 11,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "start_at_step": 5,
+      "end_at_step": 999,
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "667",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "626",
+        0
+      ],
+      "latent_image": [
+        "647",
+        0
+      ]
+    }
+  },
+  "667": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3,
+      "model": [
+        "750",
+        0
+      ]
+    }
+  },
+  "750": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "model": [
+        "673",
+        0
+      ],
+      "clip": [
+        "634",
+        0
+      ]
+    }
+  },
+  "673": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "z_image\\moody-real-V7Global_00004__fp8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "634": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "z_image\\qwen_3_4b_fp8_mixed.safetensors",
+      "type": "lumina2",
+      "device": "default"
+    }
+  },
+  "627": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "",
+      "clip": [
+        "634",
+        0
+      ]
+    }
+  },
+  "626": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "627",
+        0
+      ]
+    }
+  },
+  "647": {
+    "class_type": "LatentUpscaleBy",
+    "inputs": {
+      "upscale_method": "bislerp",
+      "scale_by": 1.125,
+      "samples": [
+        "599",
+        0
+      ]
+    }
+  },
+  "599": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "649",
+        0
+      ],
+      "steps": 17,
+      "cfg": 3,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": 12,
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "669",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "674",
+        0
+      ],
+      "latent_image": [
+        "698",
+        0
+      ]
+    }
+  },
+  "669": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3,
+      "model": [
+        "671",
+        0
+      ]
+    }
+  },
+  "671": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "model": [
+        "668",
+        0
+      ],
+      "clip": [
+        "634",
+        0
+      ]
+    }
+  },
+  "668": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "z_image\\moodyWildMixZIBZID_v40BASE40STEPSCFG4.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "674": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "",
+      "clip": [
+        "634",
+        0
+      ]
+    }
+  },
+  "698": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 640,
+      "batch_size": 1
+    }
+  },
+  "649": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 20261031
+    }
+  },
+  "688": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 20261031
+    }
+  },
+  "641": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "z_image\\ae.safetensors"
+    }
+  },
+  "608": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": [
+        "652",
+        0
+      ],
+      "on_true": [
+        "620",
+        0
+      ],
+      "on_false": [
+        "627",
+        0
+      ]
+    }
+  },
+  "620": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": [
+        "635",
+        0
+      ],
+      "clip": [
+        "634",
+        0
+      ]
+    }
+  },
+  "635": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": ""
+    }
+  },
+  "652": {
+    "class_type": "PrimitiveBoolean",
+    "inputs": {
+      "value": false
+    }
+  },
+  "619": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "608",
+        0
+      ]
+    }
+  },
+  "644": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4xNomos8k_atd_jpg.safetensors"
+    }
+  },
+  "637": {
+    "class_type": "FloatConstant",
+    "inputs": {
+      "value": 1.25
+    }
+  },
+  "695": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 20261031
+    }
+  },
+  "631": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (96 * 2))/2",
+      "a": [
+        "618",
+        0
+      ],
+      "b": [
+        "637",
+        0
+      ]
+    }
+  },
+  "618": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "610",
+        0
+      ]
+    }
+  },
+  "630": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (96 * 2))/2",
+      "a": [
+        "618",
+        1
+      ],
+      "b": [
+        "637",
+        0
+      ]
+    }
+  }
+}

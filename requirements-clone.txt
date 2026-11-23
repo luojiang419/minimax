@@ -1,0 +1,10 @@
+# 深度/视觉/超分使用本项目既有CUDA PyTorch环境；不要覆盖当前torch版本。
+easydict==1.13
+opencv-python>=4.10,<5
+einops>=0.8,<1
+timm==1.0.27
+transformers>=5.7,<6
+safetensors>=0.7,<1
+spandrel>=0.4,<1
+websockets>=15,<17
+sam-2 @ https://github.com/facebookresearch/sam2/archive/2b90b9f5ceec907a1c18123530e92e794ad901a4.zip

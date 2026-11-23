@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "date": "2026-10-28",
+  "node": "7931da01c9f9",
+  "engine": "vosr2",
+  "model": "VOSR2-1.4B-onestep",
+  "complete_model_manifest": "scripts/vosr2-models.json",
+  "shared_root": "/.autodl-model/data",
+  "local_root": "models/clone/upscale/VOSR2",
+  "models": [
+    {
+      "relative_path": "checkpoints/ema_model.safetensors",
+      "shared_path": "/.autodl-model/data/97/4d/2e/974d2e8435bdb9fe3b51884bde4e1139",
+      "size": 5576385424,
+      "sha256": "bdcaa81e4c675b6074de643e27daafe73eb8125d4d0264d1bf30a004e9644b71"
+    },
+    {
+      "relative_path": "Qwen-Image-vae-2d/diffusion_pytorch_model.safetensors",
+      "shared_path": "/.autodl-model/data/72/22/d9/7222d934878fcad0f6c14c02e0287f14",
+      "size": 178418892,
+      "sha256": "1dd2c67f3f29734d48709513ed181d4f351966d76ba95f77a5cff8e1daf547fa"
+    },
+    {
+      "relative_path": "dinov2_vitl14_pretrain.pth",
+      "shared_path": "/.autodl-model/data/19/a0/2c/19a02c10947ed50096ce382b46b15662",
+      "size": 1217586395,
+      "sha256": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428"
+    }
+  ],
+  "verification": {
+    "entry": "python -m app.upscale_task",
+    "frames": 3,
+    "input_size": [
+      608,
+      1056
+    ],
+    "output_size": [
+      1216,
+      2112
+    ],
+    "fps": 24,
+    "audio_preserved": true,
+    "full_decode": true,
+    "seconds": 26.395
+  },
+  "duplicate_bytes_removed": 6972390711
+}

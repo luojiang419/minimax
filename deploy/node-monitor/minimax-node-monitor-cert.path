@@ -1,0 +1,10 @@
+[Unit]
+Description=Reload node monitor after existing website certificate renewal
+
+[Path]
+PathChanged=/opt/1panel/www/sites/ee2x.cn/ssl/fullchain.pem
+PathChanged=/opt/1panel/www/sites/ee2x.cn/ssl/privkey.pem
+Unit=minimax-node-monitor-cert.service
+
+[Install]
+WantedBy=multi-user.target

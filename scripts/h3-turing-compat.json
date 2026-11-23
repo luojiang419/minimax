@@ -1,0 +1,24 @@
+{
+  "custom_nodes/H3-Optimizations/h3_optimizations/apply.py": {
+    "before_sha256": "e3b5a00dd0260554b267b42b5d068b6619356d3030bc555fc9a6c108f0206307",
+    "after_sha256": "a12113f9598bc9f76ecfb22d735b4bd1acda2af701f3f366a52352f6877ebffd",
+    "edits": [
+      {
+        "before": "    backend = None\n    projector = None\n    if (\n        dense_sage\n",
+        "after": "    if memory is not None and qkv.provider_id != QKV_STANDARD:\n        execution_dtype = model.get_model_object('manual_cast_dtype')\n        if execution_dtype is None:\n            execution_dtype = model.model.get_dtype_inference()\n        if execution_dtype not in (torch.float16, torch.bfloat16):\n            qkv = QKVProviderResolution(\n                QKV_STANDARD,\n                False,\n                'standard QKV preserves %s execution; ConvRot bindings require BF16/FP16'\n                % execution_dtype,\n            )\n    backend = None\n    projector = None\n    if (\n        dense_sage\n",
+        "count": 1
+      }
+    ]
+  },
+  "custom_nodes/H3-Optimizations/h3_optimizations/kitchen_qkv.py": {
+    "before_sha256": "eefacd603287462e55cbbf6b4b24fc22d431d93a3107f4fc4c343bb0e8749d36",
+    "after_sha256": "a4d68ea0679f59fa453413765737f36c69d65ee8da8682d960dfa7a499bf3098",
+    "edits": [
+      {
+        "before": "        kitchen = resolve_kitchen(x.device)\n        if kitchen is None:\n            return None\n        fmt = describe_linear(module.qkv_proj)\n",
+        "after": "        # The caller can preserve a FP32 H3 residual path on SM75 (RTX 20).\n        # Decline the optimized provider so its existing standard fallback runs.\n        if x.dtype not in (torch.float16, torch.bfloat16):\n            return None\n        kitchen = resolve_kitchen(x.device)\n        if kitchen is None:\n            return None\n        fmt = describe_linear(module.qkv_proj)\n",
+        "count": 1
+      }
+    ]
+  }
+}

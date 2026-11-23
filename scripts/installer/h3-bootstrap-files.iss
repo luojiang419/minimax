@@ -1,0 +1,51 @@
+; 所有后续升级持续携带，用户无需先安装任何中间版本。
+Source: "{#ProjectRoot}\scripts\h3-arm-compat.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\validate_h3_minimal_generation.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\openjutsu_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\openjutsu_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\openjutsu-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\openjutsu-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\openjutsu\*"; DestDir: "{app}\third_party\openjutsu"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\app\prompt_intent.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\prompt_rules\user-intent.json"; DestDir: "{app}\app\prompt_rules"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\shot-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\shot_dependencies.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\h3_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\h3-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+; 大型节点和 Python/ComfyUI 兼容依赖由该清单在启动时从魔塔补齐。
+Source: "{#ProjectRoot}\app\external_models.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_center.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\job_store.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\zimage_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_recipes.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\krea.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\zit-i2i.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\workflow_templates\zib-zit.json"; DestDir: "{app}\app\workflow_templates"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\workflow-model-catalog.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\krea_workflow.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\comfy_extensions\minimax_external_models\__init__.py"; DestDir: "{app}\comfy_extensions\minimax_external_models"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\h3_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\clone_depth_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\process_lock.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\h3-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\qwen_dependencies.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\qwen21-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\qwen21-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\qwen-image21\*"; DestDir: "{app}\third_party\qwen-image21"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+Source: "{#ProjectRoot}\app\image_background.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\image_background_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\tools\image_background\worker.py"; DestDir: "{app}\tools\image_background"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\qwen21-background-model.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\qwen21-background-dependencies.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\birefnet\LICENSE"; DestDir: "{app}\third_party\birefnet"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\requirements-image.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\vosr2-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\vosr_runtime.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\vosr_upscale.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\vosr_worker.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\third_party\vosr2\*"; DestDir: "{app}\third_party\vosr2"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
+
+Source: "{#ProjectRoot}\app\h3_vsa.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\h3-vsa-models.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\assistant_settings.py"; DestDir: "{app}\app"; Flags: ignoreversion uninsneveruninstall

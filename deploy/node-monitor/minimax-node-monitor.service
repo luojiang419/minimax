@@ -1,0 +1,29 @@
+[Unit]
+Description=MiniMax compute node monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/minimax-node-monitor
+StateDirectory=minimax-node-monitor
+LoadCredential=monitor-config:/opt/minimax-node-monitor/config.json
+LoadCredential=tls-cert:/opt/1panel/www/sites/ee2x.cn/ssl/fullchain.pem
+LoadCredential=tls-key:/opt/1panel/www/sites/ee2x.cn/ssl/privkey.pem
+ExecStart=/opt/minimax-node-monitor/venv/bin/python -m node_monitor.server --config %d/monitor-config --port 18443 --certfile %d/tls-cert --keyfile %d/tls-key
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

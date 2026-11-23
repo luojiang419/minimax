@@ -1,0 +1,568 @@
+{
+  "notice": "实际执行的分镜提示词与参数；关键帧/结构条件是已验证方法的一部分，不能把这些文字单独视为保证人物迁移的模板。",
+  "image_keyframes": "生成前画面身份编辑使用内置ImageGen；图像已复制项目outputs，未通过CLI或备用图片API。SHOT21另用原相机位移构建全场景输入参考；视频输出无人脸/人物区域蒙版合成。",
+  "new_video_engine": "AutoDL nativeMiniMaxH3ReferenceToVideo,20steps1056x608; original passed50stepstagegroups reused",
+  "prompts": [
+    {
+      "shot": 6,
+      "trial": "C06",
+      "actual_job_or_native_prompt": "2d6b82b2-5546-4904-9b9c-965292b6da96",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\trial-C06-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the same confirmed Chinese woman shown in <Picture 1>, with original front and side identity detail in <Picture 2>, <Picture 3> and <Picture 4>. Her natural age, full cheeks, oval jaw, eyes, brows, nose, lips and straight centre-parted dark hair define her identity only. The pictures do not impose a static expression, pose, exposure or camera distance.\n<Subject 2> is the original concert spectator's body and head performance carried by the separate structural control stream: both palms at the ears, fingers at the temples, outward elbows, emotional head bobbing and side turns, changing eye and mouth expressions. The structure stream also defines the original camera zoom and crowd geometry; its old actor appearance is not an identity reference.\n\nsummary:\n[keyframe completion + reference generation] Generate Subject1 in the original concert crowd, performing Subject2 at the original times. Follow the supplied structural control for camera movement, body/head motion, hand contact, framing and scene layout. The only central woman visible is the confirmed Picture1 woman, with the source concert clothes and wristwatch.\n\nretention_analysis:\n<Subject 1>: fully_preserved - retain her exact confirmed identity, natural facial proportions, age and straight hair through freely changing expressions, angles and head movement.\n<Subject 2>: attribute_transfer - transfer the complete original palms-at-ears reaction, head movement, source costume, camera progression and crowd geometry from the structure control stream, while replacing the old head identity with Subject1.\n\ndetailed_description:\n[Shot 1] Use the supplied first-frame anchor at0.00seconds, motion-blurred close-up anchor at0.833333seconds, and turned-face anchor at2.708333seconds. They show the SAME confirmed woman at exact original poses and camera scales. Reproduce the continuous source movement between these anchors; do not turn them into static slides or dissolve them. Begin in the original wider crowd view defined by the structural control. Subject1 is centrally positioned, her face small in the frame, surrounded by the original crowd layout and gray-shirt spectators. Both palms are already beside the ears with fingertips at the temples and elbows bent outward; her hands remain separate. The same confirmed Chinese woman's face is present from the first frame. During0.00to0.80seconds the lens rapidly zooms along the structural-control camera path from the wider audience into her face. Every surrounding body and head enlarges according to the same changing perspective. Subject1 bobs, tilts and turns her head with the original overwhelmed reaction during this zoom. Her hands follow the sides of her head with natural contact. From0.80to2.766667seconds reproduce the control stream's continuous head dips, upward rebounds, sideways turns and camera corrections at the same timestamps. Her eyes squeeze shut and reopen and her mouth opens and closes emotionally with the actual reaction, rather than holding the reference photograph's expression. Her confirmed full cheeks, facial features, jaw, natural age and straight hair remain recognizable through all these motions. Keep the original dark patterned top, wristwatch, shoulder position, surrounding crowd, hand overlaps and frame composition. The target face, neck, shoulders and hands share the same dim cool-purple concert exposure, shadows, soft focus, motion blur and grain. Ignore the original portraits' bright lighting and backgrounds. Maintain coherent head-to-neck attachment and foreground occlusions. Only the final model-padding frames hold the source ending reaction. The full real2.766667seconds must contain the original rapid zoom and actual body/head/hand performance rather than a stationary portrait or a new overhead clapping gesture.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-C4-approved-face-detail.png",
+        "h3_refs/direct276-fan06.png",
+        "h3_refs/direct276-fan06-left-existing.png",
+        "h3_refs/direct276-fan06-right-existing.png"
+      ],
+      "reference_videos": [],
+      "control_video": "h3_refs/direct276-shot06-depth-structure.mp4",
+      "control_strength": 1.0,
+      "native_time_anchors": [
+        {
+          "image": "h3_refs/direct276-keyframe-shot06-approved-identity-firstframe-v1.png",
+          "frame_idx": 0,
+          "original_source_frame": 190,
+          "sha256": "586df7ba289f8b23343dfe7e583ae85c455aade3535e12fb6c9b485b812ef3e9",
+          "method": "built-in ImageGen edits original keyframe with same approved identity; no video output compositing"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot06-approved-identity-frame25-v1.png",
+          "frame_idx": 20,
+          "original_source_frame": 215,
+          "sha256": "ecc1a6525e433ee130ff600e875b7bab9469513e4f8fb3fdfb3dd6f0c65f6986",
+          "method": "built-in ImageGen edits original keyframe with same approved identity; no video output compositing"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot06-approved-identity-frame81-v1.png",
+          "frame_idx": 65,
+          "original_source_frame": 271,
+          "sha256": "8a74dd3829e083c58a2f7dace64f132b454179726f3c3d6d3a301fa2075763de",
+          "method": "built-in ImageGen edits original keyframe with same approved identity; no video output compositing"
+        }
+      ],
+      "visual_limitations": "Microexpressions are regenerated; full-film joins/audio still pending. This is agent visual validation, not user approval of the complete shot."
+    },
+    {
+      "shot": 8,
+      "trial": "E08",
+      "actual_job_or_native_prompt": "d89cc442-f354-47be-a00c-231e48128985",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\trial-E08-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the Chinese man in <Picture 1>, with a broad masculine face, short receding dark hair, thick eyebrows, natural eyes, nose, lips and slight facial stubble. In the target he wears a dark headband and black top at the far-left foreground at the start.\n<Subject 2> is the Chinese man in <Picture 2>, with a broad heavy round face, full cheeks and jaw and very short buzzed black hair. In the target he wears a dark sleeveless concert top in the taller left-centre foreground position.\n<Subject 3> is the young Chinese man in <Picture 3>, with short uneven black fringe, the supplied youthful face, eyes, nose, lips and jaw. In the target he wears the white concert T-shirt in the right-centre foreground position.\n<Subject 4> is the young Chinese man in <Picture 4>, with short tousled dark hair, the supplied youthful eyes, nose, lips, cheek and jaw shapes. In the target he wears a light beige concert shirt at the far right, lifting an arm toward the stage.\n<Subject 5> is the body acting and rightward camera pan of the original source depth-control stream: the crowd cheers toward the stage, raises arms and fists and moves behind the nearest foreground heads.\nthe original source depth-control stream supplies the moving concert crowd composition, target-body positions, camera direction, dim stage light and the timing of <Subject 5>.\n\nsummary:\n[keyframe completion + reference generation] Show <Subject 1>, <Subject 2>, <Subject 3> and <Subject 4> as four distinct Chinese concert spectators performing <Subject 5>. Each man's head, natural face and short hairstyle are the exact man from his own picture, with the specified concert shirt and body position.\n\nretention_analysis:\n<Subject 1>: fully_preserved - his exact Picture1 face, receding short hair, brows and stubble remain on the headband-wearing leftmost man.\n<Subject 2>: fully_preserved - his exact Picture2 full round face, heavy jaw, eyes and short buzz cut remain on the tall left-centre man.\n<Subject 3>: fully_preserved - his exact Picture3 youthful face and uneven short fringe remain on the right-centre white-shirt man.\n<Subject 4>: fully_preserved - his exact Picture4 youthful face and tousled short hair remain on the far-right beige-shirt man.\n<Subject 5>: attribute_transfer - transfer the crowd-facing-stage body reactions, fists, arms, gaze, occlusions and rightward camera pan to the four men.\nThe source depth-control geometry: attribute_transfer - keep the source pan, exact body positions, hand occlusion and head orientation at each original time, while all four assigned heads use their own identity pictures.\n\ndetailed_description:\n[Shot 1] Use the supplied edited-source keyframes at 0.000000seconds, 2.166667seconds as exact pose, identity, crowd layout and camera-scale anchors. Continue the original moving shot between them with the same identities and source gestures; never dissolve between still images.  Live-action concert crowd footage. The camera follows the supplied depth-control frame sequence exactly, panning toward screen right across the four reference men cheering in the packed audience. The opening head sizes, foreground backs of heads and relative spacing match the control, and the visible body/head positions and arm gestures follow the moving control at1:1 time. At0.00seconds <Subject 1>, the broad-faced receding-haired Chinese man from Picture1, is at the far-left foreground wearing the dark headband and black top. <Subject 2>, the full round-faced buzz-cut man from Picture2, looks upward from the taller left-centre position. <Subject 3>, the young man with short uneven fringe from Picture3, reacts in the white T-shirt at right centre. As the pan reaches the right side, <Subject 4>, the young tousled-haired man from Picture4 in the beige shirt, raises his arm toward the stage. Their faces are four different supplied real people, not generic concert crowd faces. Each head follows its assigned body consistently when another head or arm passes in front. Foreground backs of heads remain backs of heads; hidden faces are not painted over the occluders. The men raise their hands, cheer, turn and look up with the phases of <Subject 5> during the original2.466667-second pan. The moving frame reveals and hides the same body positions in the same order. Each new head has a natural neck connection and plausible size for that body. Scene lighting, shadows, skin tone, soft focus, motion blur and grain are coherent across their heads, necks and exposed arms, with no bright portrait patches. Use the dim blue-purple concert setting with the original black, dark, white and beige source concert tops, never the reference outdoor backgrounds or red, gray, denim and red-check portrait clothes. The four identity pictures define four different heads, one head per assigned body. They do not define a static group-photo pose. The far-left man retains the first reference face with short receding hair, second the heavy round face and buzz cut, third the uneven fringe, fourth the tousled short hair. The later padded tail keeps the same four reference identities in their ending positions. One continuous original rightward pan. Man1 in the headband exits screen left around0.9seconds, and the tall buzz-cut Man2 exits screen left around1.5seconds. They remain outside the later frame; do not duplicate their faces on neighboring bodies. Man3 is the original white-T-shirt body that becomes the nearest partially visible white-shirt spectator at lower left near the end. Man4 is the central beige-shirt man entering later with his raised right arm. At the end only Man3 and Man4 among the assigned targets remain visible. The curly-haired spectator between them remains an unselected source neighbor, never a new copy of Man3 or Man2.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-crowd-red-head-existing.png",
+        "h3_refs/direct276-crowd-gray-head-existing.png",
+        "h3_refs/direct276-crowd-denim-head-existing.png",
+        "h3_refs/direct276-crowd-check-head-existing.png"
+      ],
+      "reference_videos": [],
+      "control_video": "h3_refs/direct276-final-depth-08.mp4",
+      "control_strength": 1.0,
+      "native_time_anchors": [
+        {
+          "image": "h3_refs/direct276-keyframe-shot08-identity-firstframe-v1.png",
+          "frame_idx": 0,
+          "original_source_frame": 410,
+          "sha256": "66d2d7f6b669207b941bb59bf4737b3184fb7561c42c0320d55e37cc89a5f739",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot08-identity-frame65-v3.png",
+          "frame_idx": 52,
+          "original_source_frame": 475,
+          "sha256": "28a1752d7685626d5ef09e703da99e99df8afaf56e7fad04f35f8e51d73dc2be",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        }
+      ],
+      "visual_limitations": "Regenerated facialmicroexpressions; finalmoviejoin/playback pending."
+    },
+    {
+      "shot": 9,
+      "trial": "G910",
+      "actual_job_or_native_prompt": "6a5507a0-52ae-465b-b3ba-39266b215f3e",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-G910-source-time-conform.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the ONE approved short-haired Chinese dancer in the four pictures. <Picture 1> shows him wearing the approved sequin stage clothes, headset and aviator sunglasses. <Picture 2> shows the same man's exact bare-eyed full-cheeked face and short upright black buzz cut. <Picture 3> defines his complete approved silver-black sequin jacket, black buckles, silver belt, gold hip panel, white arm wrap, finger tape, black trousers, white socks and black shoes. <Picture 4> is the original portrait of this same man for facial detail. All pictures define one dancer, never extra people.\n<Subject 2> is the original continuous hand-and-glasses performance from <Video 1>: the hands rise from the hips to the temples, remain there while the glasses cover the eyes, then after the original camera change the glasses lower to reveal the eyes and continue down toward the mouth.\n<Video 1> supplies the two original camera views, one original transition at2.066667seconds, stage, hand trajectories, timing, glasses and lighting. The old performer's face and long hair do not define the target.\n\nsummary:\n[reference generation] Show <Subject 1> performing <Subject 2> as one coherent two-view sequence. During the first view the sunglasses cover his eyes for the entire shot; only in the second original close view do they descend and reveal his real reference eyes.\n\nretention_analysis:\n<Subject 1>: fully_preserved - retain the same approved Chinese man's face, short hair, age, reference stage costume and single black headset throughout both views. The sunglasses-wearing appearance comes from Picture1; his uncovered facial details after removal come from the other pictures of the same man.\n<Subject 2>: attribute_transfer - transfer the original raise-touch-hold-then-lower glasses action, finger tape, overlapping hands, head angle and reaction timing to <Subject 1>.\n<Video 1>: weak_reference - use the original stage environment, camera distances, low angle, original transition and motion rhythm. The old face and long hair are not transferred.\n\ndetailed_description:\n[Shot 1] A low-angle medium-long stage shot of <Subject 1>, framed from the top of his short-haired head to below the knees, with his gold hip panel and upper legs visible. This is the original wider body view, not a waist-up portrait. He wears the approved aviator sunglasses over his eyes, the dense silver-black sequin costume and headset. From0.00to0.80seconds both taped hands rise from beside the hips to the temples of the sunglasses. From0.80through2.066667seconds his fingers hold the glasses at the temples in that position. The dark lenses continue covering his eyes throughout this whole first view; the glasses do not descend, lift off or reveal his eyes yet. His feet and body keep the source stance and his head direction matches the source. Stage lights and reflections move with the original concert shot.\n[Shot 2] At00:02.067, follow the original source transition into the tight front face-and-hands close-up. It is the same <Subject 1>, with the exact same short hair, full cheeks, jaw, one headset and one pair of glasses. His hands now lower the aviator glasses at the source times. The lenses move across the nose, the bare eyes become visible, and the glasses continue downward in front of the nose and mouth. His original reference eye shape, brows, nose, cheeks, lips and full jaw remain stable as the glasses descend. Preserve the source finger positions, finger tape, mirrored reflections and the correct depth where hands and glasses cross the face. Complete the real source performance by5.733333seconds; only the last0.141667seconds hold the ending pose as model input padding. Both views retain coherent stage illumination, grain, blur and natural exposure, rather than the portrait background. There is no extra camera cut, duplicated glasses, new gesture or return to eyewear after the eyes are uncovered.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-existing-dancer-glasses-v3.png",
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-shot09-10-original-input.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "fastvalidation; final movie playback/joins pending"
+    },
+    {
+      "shot": 10,
+      "trial": "G910",
+      "actual_job_or_native_prompt": "6a5507a0-52ae-465b-b3ba-39266b215f3e",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-G910-source-time-conform.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the ONE approved short-haired Chinese dancer in the four pictures. <Picture 1> shows him wearing the approved sequin stage clothes, headset and aviator sunglasses. <Picture 2> shows the same man's exact bare-eyed full-cheeked face and short upright black buzz cut. <Picture 3> defines his complete approved silver-black sequin jacket, black buckles, silver belt, gold hip panel, white arm wrap, finger tape, black trousers, white socks and black shoes. <Picture 4> is the original portrait of this same man for facial detail. All pictures define one dancer, never extra people.\n<Subject 2> is the original continuous hand-and-glasses performance from <Video 1>: the hands rise from the hips to the temples, remain there while the glasses cover the eyes, then after the original camera change the glasses lower to reveal the eyes and continue down toward the mouth.\n<Video 1> supplies the two original camera views, one original transition at2.066667seconds, stage, hand trajectories, timing, glasses and lighting. The old performer's face and long hair do not define the target.\n\nsummary:\n[reference generation] Show <Subject 1> performing <Subject 2> as one coherent two-view sequence. During the first view the sunglasses cover his eyes for the entire shot; only in the second original close view do they descend and reveal his real reference eyes.\n\nretention_analysis:\n<Subject 1>: fully_preserved - retain the same approved Chinese man's face, short hair, age, reference stage costume and single black headset throughout both views. The sunglasses-wearing appearance comes from Picture1; his uncovered facial details after removal come from the other pictures of the same man.\n<Subject 2>: attribute_transfer - transfer the original raise-touch-hold-then-lower glasses action, finger tape, overlapping hands, head angle and reaction timing to <Subject 1>.\n<Video 1>: weak_reference - use the original stage environment, camera distances, low angle, original transition and motion rhythm. The old face and long hair are not transferred.\n\ndetailed_description:\n[Shot 1] A low-angle medium-long stage shot of <Subject 1>, framed from the top of his short-haired head to below the knees, with his gold hip panel and upper legs visible. This is the original wider body view, not a waist-up portrait. He wears the approved aviator sunglasses over his eyes, the dense silver-black sequin costume and headset. From0.00to0.80seconds both taped hands rise from beside the hips to the temples of the sunglasses. From0.80through2.066667seconds his fingers hold the glasses at the temples in that position. The dark lenses continue covering his eyes throughout this whole first view; the glasses do not descend, lift off or reveal his eyes yet. His feet and body keep the source stance and his head direction matches the source. Stage lights and reflections move with the original concert shot.\n[Shot 2] At00:02.067, follow the original source transition into the tight front face-and-hands close-up. It is the same <Subject 1>, with the exact same short hair, full cheeks, jaw, one headset and one pair of glasses. His hands now lower the aviator glasses at the source times. The lenses move across the nose, the bare eyes become visible, and the glasses continue downward in front of the nose and mouth. His original reference eye shape, brows, nose, cheeks, lips and full jaw remain stable as the glasses descend. Preserve the source finger positions, finger tape, mirrored reflections and the correct depth where hands and glasses cross the face. Complete the real source performance by5.733333seconds; only the last0.141667seconds hold the ending pose as model input padding. Both views retain coherent stage illumination, grain, blur and natural exposure, rather than the portrait background. There is no extra camera cut, duplicated glasses, new gesture or return to eyewear after the eyes are uncovered.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-existing-dancer-glasses-v3.png",
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-shot09-10-original-input.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "fastvalidation; final movie playback/joins pending"
+    },
+    {
+      "shot": 11,
+      "trial": "C11",
+      "actual_job_or_native_prompt": "251322c2-9102-4df7-9ffc-a47d007d36b2",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\trial-C11-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the exact middle-aged Chinese MAN in <Picture 1>. He has a broad masculine round face, full cheeks and jaw, a high bare forehead, very short buzzed black hair with a receding hairline and close-cropped sides, natural dark eyes, the supplied nose and lips and a small dark mark beside the mouth. The portrait defines his head identity only. In the target he wears a magenta long-sleeved top and a blue-and-gold patterned scarf.\n<Subject 2> is the concert reaction from the original source geometry: the adult beside the green-shirt child looks upward toward the stage and covers the mouth with both hands.\nthe original source geometry supplies the camera, source body positions, green-shirt child, crowd, warm concert light and the reaction timing.\n\nsummary:\n[keyframe completion + reference generation] Show <Subject 1>, the reference Chinese man with very short buzzed hair, beside the child in green. The man performs <Subject 2> in a magenta top and patterned scarf. His actual male face and short hair remain the portrait man's throughout.\n\nretention_analysis:\n<Subject 1>: fully_preserved - keep the man's actual male face, forehead, very short buzz cut, full cheeks and jaw, natural eyes, nose, lips, age and facial mark.\n<Subject 2>: attribute_transfer - transfer the looking-up, hands-to-mouth reaction and adult/child body placement to <Subject 1>.\nthe original source geometry: weak_reference - transfer the camera composition, warm light, scene, neighboring child and action rhythm. The adult's old female face, curly side hair and earrings are not part of the target.\n\ndetailed_description:\n[Shot 1] Use the supplied edited-source keyframes at 0.000000seconds, 1.250000seconds as exact pose, identity, crowd layout and camera-scale anchors. Continue the original moving shot between them with the same identities and source gestures; never dissolve between still images.  Live-action concert audience footage of <Subject 1>, the full-faced Chinese man in the supplied portrait. He stands at screen right beside the child in green, with the child's body just in front at screen left. <Subject 1> has his actual high bare forehead, very short close-cropped hair, thick male jaw and reference eyes above his moving hands. He wears a magenta long-sleeved top and blue-and-gold patterned scarf. He looks upward toward the stage, reacts emotionally, and brings both hands together over his mouth in the rhythm of <Subject 2>. His actual lips and cheeks remain the reference man's as the fingers cover and reveal them. His palms, fingers, head, neck and shoulders overlap naturally. Keep the child's green top, light-brown hair, body position and upward reaction, without transferring the man's face to the child. At0.00seconds begin at Video1's exact original wider scale: the boy's head and green-shirt upper body are visible on the left, and the adult man in magenta stands behind/right with his initial clapping hands below his face. During0.00to1.10seconds reproduce the original continuous push/zoom toward the adult and child, at the exact structural-control scale at every frame. The man's hands rise to cover his mouth, following the original hand path and head movement rather than starting in a static close-up. Keep the same green-shirt child as the source, with the original hair and gaze. Continue the same adult and child reaction through1.633333seconds with the source close framing; end in this same scene. Preserve the original spectator bodies, warm stage exposure, grain, soft focus, camera distance, and real action timing for the first1.633333seconds. Warm stage illumination, facial shadows, soft focus, motion blur and grain are consistent over the man's forehead, face, neck and hands, matching the surrounding crowd. His buzz-cut male head stays joined naturally to the body throughout. The later input padding holds this same man in the final pose, rather than returning to the old adult.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-fan11-head-existing.png"
+      ],
+      "reference_videos": [],
+      "control_video": "h3_refs/direct276-final-depth-11.mp4",
+      "control_strength": 1.0,
+      "native_time_anchors": [
+        {
+          "image": "h3_refs/direct276-keyframe-shot11-identity-firstframe-v1.png",
+          "frame_idx": 0,
+          "original_source_frame": 656,
+          "sha256": "af6c597a38ea85585b7ae0481db62bc94698eac2caeed162fe56f07ec13b4021",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot11-identity-frame37-v1.png",
+          "frame_idx": 30,
+          "original_source_frame": 693,
+          "sha256": "29a0550f89511a1cbf3ecda9a8ce92bd5f864d635a5124099f699da611c125fc",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        }
+      ],
+      "visual_limitations": "Original ending whole-scene dissolve will be restored during final editorial join with generated12; rawshot ends in same adult/child view."
+    },
+    {
+      "shot": 12,
+      "trial": "C12",
+      "actual_job_or_native_prompt": "503d8c69-640a-4e87-a576-2751d559ac79",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\trial-C12-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the group of FOUR real Chinese men in <Picture 1>. From left to right: the broad-faced man with short receding hair, the heavy round-faced buzz-cut man, the younger man with uneven short fringe, and the young man with tousled short hair. <Picture 2>, <Picture 3>, <Picture 4> and <Picture 5> show those same four individual heads in that order. These pictures define identity only, not the outdoor background or static photo pose.\n<Subject 2> is the concert crowd performance of the original source depth-control stream, performed by the front-row spectators holding the white banner: the left large light-shirt body, the dark-top body immediately to its right, the central striped-top body, and the dark-headband body at lower right.\nthe original source depth-control stream supplies the original crowd composition, changing camera view, spectator body poses, clothing, stage light and action timing.\n\nsummary:\n[keyframe completion + reference generation] Show the four supplied men of <Subject 1> performing <Subject 2> in the concert audience. Each new man takes one of the four assigned adult positions and keeps his own actual reference face and hair throughout the movement.\n\nretention_analysis:\n<Subject 1>: fully_preserved - keep all four real men distinct, with their actual face shapes, eyes, brows, noses, lips, natural ages, hairlines and short hairstyles from the group photo and matching head details.\n<Subject 2>: attribute_transfer - transfer the original spectator body poses, clothes, cheering gestures, gaze, arm and head movement to the four men in the assigned order.\nthe original source depth-control stream: weak_reference - use the original camera motion, audience layout, venue light and source timing. The old selected adult identities do not define the four target heads.\n\ndetailed_description:\n[Shot 1] Use the supplied edited-source keyframes at 0.000000seconds, 1.333333seconds as exact pose, identity, crowd layout and camera-scale anchors. Continue the original moving shot between them with the same identities and source gestures; never dissolve between still images.  Live-action concert audience footage of <Subject 1> in the assigned four foreground adult bodies. The camera stays in the original close crowd view with its small side movement. The four men look toward the stage, cheer, smile or cry emotionally, lift hands and hold the white banner at the original heights. Keep the banner across the lower foreground and all hands at their natural depths. The man with receding short hair is the first target, the heavy round-faced buzz-cut man the second, the uneven-fringe young man the third and the tousled-haired young man the fourth. Their real reference heads and natural expressions are recognizable from the start, not gradually morphed from the old faces. Keep each new head attached to its own moving neck, shoulders and body through occlusion and the camera movement. Preserve source concert shirt colors and accessories rather than the portrait background or leaning posture. Other clearly readable faces in the nearest foreground use these same four supplied identities cyclically from screen left to right; indistinct far spectators remain natural crowd, and heads facing away remain backs of heads. Faces never appear on hands, signs, banners or another person's back. The actual scene light, shadow direction, contrast, grain, soft focus and motion blur are coherent over each complete head and body, without separate bright facial patches. Finish the source movement in the first1.433333seconds at its original speed; only the later input padding holds the same ending state. One coherent moving audience shot, not a lineup of static reference portraits.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-four-men-group-existing.png",
+        "h3_refs/direct276-crowd-red-head-existing.png",
+        "h3_refs/direct276-crowd-gray-head-existing.png",
+        "h3_refs/direct276-crowd-denim-head-existing.png",
+        "h3_refs/direct276-crowd-check-head-existing.png"
+      ],
+      "reference_videos": [],
+      "control_video": "h3_refs/direct276-final-depth-12.mp4",
+      "control_strength": 1.0,
+      "native_time_anchors": [
+        {
+          "image": "h3_refs/direct276-keyframe-shot12-identity-firstframe-v1.png",
+          "frame_idx": 0,
+          "original_source_frame": 705,
+          "sha256": "a69172882f00b58b10133938de081519bf95354b15086714380f43f0586921e0",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot12-identity-frame40-v4.png",
+          "frame_idx": 32,
+          "original_source_frame": 745,
+          "sha256": "34b22bab0d53aa7e44d9faff006c426db40f56ee8fd77619ed64331b0afb4e87",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        }
+      ],
+      "visual_limitations": "Distant unreadable crowd remains texture; finalmovie joins/audio pending."
+    },
+    {
+      "shot": 13,
+      "trial": "S13",
+      "actual_job_or_native_prompt": "f25a94f7-8ec3-4a34-9639-966d8d7e6da9",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-S13-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the young Chinese man in <Picture 1> and <Picture 2>, two views of the SAME man. He has a youthful oval face, natural skin marks and texture, dark eyes, full lips and short uneven straight black fringe.\n<Subject 2> is ONLY the crying spectator performance in <Video 1>: looking toward the stage in three-quarter view, closing the eyes, opening the mouth emotionally, tears, and one hand wiping beside the eye. It supplies the acting and hand/head movement, not facial identity.\n<Video 1> supplies the concert audience composition, camera path, lighting and the timing of <Subject 2>.\n\nsummary:\n[reference generation] Generate <Subject 1> in the original audience position, performing <Subject 2>. The person seen reacting is the exact reference man, with the source performance and clothes.\n\nretention_analysis:\n<Subject 1>: fully_preserved - his exact face, hair, natural skin, facial proportions and age from the pictures remain identifiable through the emotional expression.\n<Subject 2>: attribute_transfer - transfer the body pose, gaze, expression, crying or mouth-covering gesture, and source clothes to <Subject 1>.\n<Video 1>: weak_reference - transfer the original camera, crowd arrangement, scene light and action timing; the selected old spectator identity is not used.\n\ndetailed_description:\n[Shot 1] A tight three-quarter concert audience close-up of <Subject 1>, the exact young Chinese man with short uneven black fringe shown in the two portraits. He is crying and reacts toward the stage, closing his eyes, opening his mouth and wiping his eye with the same hand at the source moments. His real youthful face, eye shape, skin details, nose, lips, jaw and short fringe remain recognizable. He wears the original black audience clothing. Keep the original camera angle and face size, the warm reddish audience light and red background fabric. His hand passes in front of his cheek and eye at natural depth; tears glisten in the actual scene light. The new man is emotionally performing the source reaction rather than holding a portrait pose. Follow the first1.2seconds of <Video 1> at real speed and hold the same final pose only during the later input padding. The complete head, ears, hair, neck and shoulders move together. Hands correctly cover the face and fingers do not become part of the skin. All exposed skin shares the scene light, natural contact shadows, grain and motion blur. The reference pictures provide only the man's identity; their indoor background, static pose, coat or daylight exposure never become the scene. This remains one continuous concert audience shot.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-fan13.png",
+        "h3_refs/direct276-fan13-profile-existing.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-source-13.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "0.6MP20step proof; final movie playback and joins remain pending"
+    },
+    {
+      "shot": 14,
+      "trial": "S14",
+      "actual_job_or_native_prompt": "51b458de-db6f-4bed-b66b-45f41b2497c1",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-S14-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the largest central Chinese man in <Picture 1>, wearing a gray T-shirt in the photo. He has a heavy round face, full cheeks and chin, dark eyes, a broad natural nose and short straight dark hair. His real face, age and build define the patient; the small partial bald person at the photo's lower left is not used.\n<Subject 2> is the stretcher-carrying performance in <Video 1>: a patient lying horizontally in a magenta top on a beige canvas stretcher, carried down the stadium aisle by standing rescue workers in white vests.\n<Video 1> supplies the aisle layout, stretcher, workers, clothing, camera tracking and carrying motion.\n\nsummary:\n[reference generation] Show <Subject 1> as the lying patient in <Subject 2>, wearing the source magenta top while the rescue workers carry him out for3.0seconds. His face stays visible and recognizable. No standing worker becomes the replacement man.\n\nretention_analysis:\n<Subject 1>: fully_preserved - the main gray-shirt man's real round face, full cheeks, chin, eyes, nose, lips, short hair, age and build define the lying patient throughout.\n<Subject 2>: attribute_transfer - transfer the horizontal lying pose, magenta clothes, canvas stretcher and natural carrying action to <Subject 1> and the source workers.\n<Video 1>: weak_reference - use the stadium aisle, original rescue-worker roles and clothes, camera perspective and walking rhythm; the original patient's face and hair are not transferred.\n\ndetailed_description:\n[Shot 1] Live-action concert stadium rescue footage. <Subject 1>, the exact full-faced Chinese man from Picture1, lies horizontally on the beige canvas stretcher in the source magenta top. His head is at the right end and stays joined naturally to his neck, shoulders and lying body. The standing white-vest workers hold the stretcher handles and walk forward through the same aisle. Keep at least two carriers and the canvas stretcher visible so it is clear that the man is being carried out, not posing for a portrait. Track alongside the head end at the source camera height and perspective. During the first1.533333seconds follow the source carrying rhythm and camera movement. The same workers then naturally continue taking steps until3.0seconds, with gentle canvas and body movement and realistic weight in the handles. As the nearest helper moves, the lying man's face stays readable; his hand shifts slightly away from the cheek and his eyes open naturally enough to see his actual face. Preserve his supplied full cheeks, short hair, eyes, nose, mouth and heavy chin through the movement. Only the patient is <Subject 1>; every standing worker remains a worker. The scene's warm/magenta concert light, shadows, grain and motion blur fall continuously over his face, neck, arms and source clothes. Do not copy the photograph's daylight, building background or gray shirt. Keep the original aisle crowd and carrying direction. This is one continuing moving shot for the full3.0seconds, with no frozen hold, slowed source loop, portrait cutaway or new scene. The extra final model frames are padding for a final3.0-second delivery.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-fan14.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-source-14.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "0.6MP20step validation; finalmovie joins/audio/playback pending"
+    },
+    {
+      "shot": 15,
+      "trial": "S15",
+      "actual_job_or_native_prompt": "c23ff544-03ed-411d-bdb2-dac169153b8a",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-S15-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the ONE approved Chinese replacement dancer in <Picture 1> and <Picture 2>. Picture1 defines his exact round full-cheeked face, natural eyes, nose, lips, wide jaw and short upright black buzz cut. Picture2 defines the same man's complete densely sequined silver-black stage jacket, diagonal black buckles, silver belt, gold hip panel, white forearm wrap and finger tape, black trousers, white socks, black shoes and single black headset microphone. <Picture 3> is the original portrait of this same man, giving facial detail only.\n<Subject 2> is ONLY the stage performance from <Video 1>: the performer holds the already-removed aviator sunglasses below his eyes in front of his mouth, and lowers them with the same fingers and timing as the source.\n<Video 1> supplies the original stage, shot composition, head/body motion, camera, props, stage light and performance timing.\n\nsummary:\n[reference generation] Show <Subject 1>, the same approved short-haired Chinese dancer from the three pictures, performing <Subject 2> in the original concert scene. His face, hair, stage outfit and headset remain the supplied approved identity.\n\nretention_analysis:\n<Subject 1>: fully_preserved - the exact supplied man's broad round face, full cheeks, natural eyes and nose, lips, full jaw, age, short buzz cut and approved silver-black sequin costume remain consistent.\n<Subject 2>: attribute_transfer - transfer the source head, body, hands, glasses and feet movement to <Subject 1> with the same performance timing.\n<Video 1>: weak_reference - use its camera distance, composition, stage environment, light, props and motion; the original performer's face and long hair do not transfer.\n\ndetailed_description:\n[Shot 1] Live-action archival concert footage. A concert close-up at the same original angle and distance, with his actual bare eyes and the held glasses visible. <Subject 1> is the approved round-faced Chinese man from the pictures, with the same short upright hair, full cheeks, eyes, nose, lips, wide jaw and stage headset through the whole view. His eyes are bare from the first frame. He holds one pair of aviator glasses in front of the mouth and lowers them with both taped hands as in the source. Keep the same glasses, mirrored reflections and overlapping fingers. The glasses are never put back on his face. His head direction and small head movement follow the source performance. He wears the densely sequined silver-black jacket, black fasteners, silver waist belt, gold hip piece, white forearm wrap and finger tape from the approved stage reference. His body, arms, neck, ears and short-haired head move together naturally; fingers and glasses overlap his face at the correct depth. The microphone stays beside his mouth and there is only one headset. Stage spotlights, side bars, grain, lens reflections, shadow direction, motion blur and skin exposure match the source scene, instead of the reference-photo background or a studio portrait. Perform the first1.600000seconds at the source speed; any later source padding keeps the same man in the ending pose. Keep the original camera angle and source scene throughout without a new cut.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-source-15.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "0.6MP20step proof; finaltimeline joins/playback pending"
+    },
+    {
+      "shot": 18,
+      "trial": "S18P",
+      "actual_job_or_native_prompt": "d145a156-a124-4c59-aa84-7a4992de0233",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-S18P-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the SAME short-haired Chinese dancer already present in <Video 1>, matching the approved face and sequin costume in <Picture 1>, <Picture 2> and <Picture 3>. He is the one performer visible on stage before the source transition, with bare eyes and short black hair.\n<Video 1> is the existing target-dancer motion reference on the original movie timeline. It contains the required opening angle, original short foot/body movement, changing stage framing and ending dissolve into the audience. Its complete time structure is preserved at1:1 speed.\n\nsummary:\n[video editing] Faithfully reconstruct <Video 1> with the same <Subject 1>, source movement, camera and scene transition. Preserve the real action in the first0.866667seconds exactly in time; the later repeated ending frames are only model input padding.\n\nretention_analysis:\n<Subject 1> (while visible on stage): fully_preserved - keep the approved short-haired Chinese man, bare eyes, same costume, headset, source body positions, head angle and movement.\n<Video 1>: fully_preserved - preserve every source camera position, changing image scale, stage light, foot and hand movement, opening overlap and ending audience dissolve in its original frame order and original timing. The source already contains the target man; no different actor is introduced.\n\ndetailed_description:\n[Shot 1] Follow the existing Video1 frame sequence faithfully. At the start, retain the original opening stage-angle overlap rather than replacing it with a clean static portrait. The same short-haired <Subject 1> appears in the full-body stage view, with his hands near the waist and the real source head, weight-shift and stepping motion. His feet, torso, arms and head follow the source at the corresponding source timestamps. Keep the original changing camera scale and floor perspective rather than stabilizing the shot. During the final real source frames, approximately0.60to0.866667seconds, retain the existing whole-scene dissolve into the audience. The performer and stage become transparent as the source audience view appears; the ending audience and stage mixture is the same source state. Crowd people do not receive the dancer's face, and the dancer is not held in a new static stage shot through this transition. After0.866667seconds keep only that repeated source ending state for model padding. The man remains the same approved short-haired reference identity whenever visible, with coherent head/neck/body anatomy, original scene illumination, shadows, haze, star-shaped stage lights, blur and grain. No new choreography, camera setup, portrait view or scene is created.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-existing-stage18.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "0.6MP20step visual proof; whole-movie transitions and playback still pending"
+    },
+    {
+      "shot": 19,
+      "trial": "F19",
+      "actual_job_or_native_prompt": "fb3d0f1f-2154-4b78-801e-d3c0a0962fee",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\trial-F19-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the real Chinese man in <Picture 1>, short receding dark hair, broad face, brows and slight stubble.\n<Subject 2> is the real Chinese man in <Picture 2>, heavy round face, full cheeks, very short buzz-cut hair.\n<Subject 3> is the younger Chinese man in <Picture 3>, uneven short dark fringe and his actual slim facial proportions.\n<Subject 4> is the younger Chinese man in <Picture 4>, tousled short hair and his actual face.\nthe supplied wide scene keyframe is the original WIDER concert crowd composition at1.466667seconds, used only as arena/lighting/scene reference: exact source bodies, small face sizes, original shirts, central white lettering poster, yellow-jacket fan and crowded arena layout. Its tiny distant heads do not define target identities. It defines scene and composition only; the readable foreground head identities are recast with Subjects1-4.\n<Subject 5> is the original hand-lettered white poster in <Picture 5>, preserving its actual five lines of text, lettering, border and tilt as the source object.\n<Video 1> shows the SAME supplied four Chinese men already recast in concert crowd footage. It defines their moving facial identities, short hair and natural cheering expressions only, never its old scene, pan direction, banner/glove or clothing.\n\nsummary:\n[reference generation + keyframe completion] Recast every readable foreground spectator in the opening crowd as the four supplied men, using their identities cyclically across existing heads. Reconstruct the original continuous rapid zoom OUT to the arena-wide audience and blue spotlight. The two later scene keyframes lock the real widening camera path; the new men become tiny naturally as the camera pulls back.\n\nretention_analysis:\n<Subject 1>: fully_preserved - actual reference identity and short hair on assigned foreground bodies whenever the face is large enough to read.\n<Subject 2>: fully_preserved - actual round face and buzz cut on assigned existing bodies whenever readable.\n<Subject 3>: fully_preserved - actual younger face and uneven fringe whenever readable.\n<Subject 4>: fully_preserved - actual younger face and tousled hair whenever readable.\nthe supplied wide scene keyframe: partially_preserved - keep original depth-defined opening crowd layout, original individual head scales, shirt colors, poster lettering, lighting and body poses. Replace only readable foreground identities with the supplied men. Do not keep the old readable foreground actors.\n\n<Subject 5>: fully_preserved - keep the exact original poster lettering from Picture5 when large enough to read: MICHAEL / JACKSON / HE'S THE / KING / OF POP. It remains a physical small crowd-held sign, not a face.\n<Video 1>: attribute_transfer - use only the same four real men's facial identities and genuine concert reactions. Original depth and scene anchors define the target geometry, source clothes and zoom-out instead of the video's pan or banner.\n\ndetailed_description:\n[Shot 1] Use the supplied scene keyframes at 1.458333seconds, 3.000000seconds as exact composition and camera-scale anchors. Continue the original moving shot between them with the assigned identities and source gestures; never dissolve between still images.  Begin at the original source close crowd scale, about2.8times CLOSER than the wider Picture5: the central poster is about15percent of the image width and the nearest source heads are roughly5to9percent of image height, with the white hand-lettered poster near the centre and the yellow-jacket spectator above-left. EVERY readable nearest foreground head is a MALE identity from Subjects1-4, never an old female or generic audience identity. The nearest readable foreground spectators are exactly Subjects1-4 from the four head photos AND the verified target-cast video, distributed cyclically across the existing source heads rather than a new four-person lineup. The source white-shirted person leaning forward at lower centre becomes Subject3 with his real short dark fringe; keep the same bent body and white source shirt, with the face naturally partly hidden. The source yellow-jacket fan uses Subject1, preserving that source yellow jacket and raised arms. The readable lower foreground profiles and the faces beside/below the sign use Subjects1-4 cyclically; all readable faces are these actual supplied men. Keep each head small and attached to its existing body, with original concert clothes, glasses/caps, gaze, raised arms and cheering reactions. No one acquires the outdoor photo pose or outfit. Keep the original lettered poster unchanged, not a portrait, and do not put faces on its lettering or on backs of heads. The supplied depth stream defines the real original movement. During the first1.50seconds reproduce the strong continuous optical zoom OUT: the poster, faces, hands and bodies shrink into the wider mass of spectators, with original radial motion blur. Match the source wide keyframe at1.458333seconds. Continue widening and reframing toward the arena and stage-light view; by3.00seconds match the original very-wide crowd under the large blue-white spotlight beam. Distant people have naturally tiny, unreadable faces; never enlarge a face to make identity visible. The new men disappear into the same crowd scale as everyone else. The whole3.10second real shot follows the original expanding field of view, source stage light, dark blue-purple arena exposure, haze and grain. Later input padding holds only the ending wide scene. Do not freeze the opening crowd, stop on a portrait, introduce new camera cuts or replace the arena with the outdoor reference location.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-crowd-red-head-existing.png",
+        "h3_refs/direct276-crowd-gray-head-existing.png",
+        "h3_refs/direct276-crowd-denim-head-existing.png",
+        "h3_refs/direct276-crowd-check-head-existing.png",
+        "h3_refs/direct276-original-poster19.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-accepted-crowd-C12-appearance-only.mp4"
+      ],
+      "control_video": "h3_refs/direct276-final-depth-19.mp4",
+      "control_strength": 1.0,
+      "native_time_anchors": [
+        {
+          "image": "h3_refs/direct276-keyframe-shot19-original-frame44.png",
+          "frame_idx": 35,
+          "original_source_frame": 1094,
+          "sha256": "ef452cae5eaddde2fd0017e8121cce5e87d0c7cbd3e1975c83877f9ae18ae477",
+          "method": "unmodified source wide-scene keyframe; no readable target identity at this distance"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot19-original-frame90.png",
+          "frame_idx": 72,
+          "original_source_frame": 1140,
+          "sha256": "39ef5334367c92a7aa112d075e02008dd472dfebc2071df13233f4c39e2fa512",
+          "method": "unmodified source wide-scene keyframe; no readable target identity at this distance"
+        }
+      ],
+      "visual_limitations": "Small audience faces at0.6MP cannot support high-resolution individual facial-detail assurance; this is full-shot visual fast validation only, not768P approval. Final joins/audio remain pending."
+    },
+    {
+      "shot": 21,
+      "trial": "F21",
+      "actual_job_or_native_prompt": "e6db9de5-21cb-4ff0-8ab0-063d7dfd6b70",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\trial-F21-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the real Chinese man in <Picture 1>, broad face, short receding hair and slight stubble.\n<Subject 2> is the real Chinese man in <Picture 2>, heavy round face and very short buzz cut.\n<Subject 3> is the younger Chinese man in <Picture 3>, actual narrow eyes, slim face and uneven short fringe.\n<Subject 4> is the younger Chinese man in <Picture 4>, actual face and tousled short hair.\n<Picture 5> is the edited ORIGINAL opening frame with all readable foreground heads already recast as the four supplied men. It defines the exact original wide composition, warm amber light, source costumes, each head's small scale, correct left-facing pose and current identity at0.00seconds.\n\nsummary:\n[keyframe completion + reference generation] Generate the original warm-lit wide concert audience view with every readable foreground spectator recast as Subjects1-4 cyclically across the existing source heads. The structural control defines the original rightward camera sweep and crowd body motion, exact opening head sizes, positions and occlusions.\n\nretention_analysis:\n<Subject 1>: fully_preserved - his actual reference identity and hair on assigned foreground heads whenever readable.\n<Subject 2>: fully_preserved - his actual heavy round reference face and buzz cut on assigned foreground heads whenever readable.\n<Subject 3>: fully_preserved - his actual younger reference face and short fringe on assigned foreground heads whenever readable.\n<Subject 4>: fully_preserved - his actual younger reference face and tousled hair on assigned foreground heads whenever readable.\n\n<Picture 5>: fully_preserved - at0.00seconds use this exact edited opening composition and the supplied men already attached to their source bodies. Continue real source motion from this frame; do not copy a different crowd layout or old foreground actors.\n\ndetailed_description:\n[Shot 1] Use the supplied scene keyframes at 0.000000seconds, 1.041667seconds as exact composition and camera-scale anchors. Continue the original moving shot between them with the assigned identities and source gestures; never dissolve between still images.  Start EXACTLY from Picture5 and the supplied native first-frame guide, with the SAME four men in the SAME existing source heads, already looking LEFT toward the stage. Animate the whole actual source crowd and camera from this frame.  A packed concert audience seen from the original source viewing angle. The frame is WIDE from the start, containing many small spectators, not four giant reference portraits. Match every head and body position and the opening source head scale in the supplied depth control. The largest nearest heads are at most about15percent of picture height and many are partly cropped at the bottom. The front readable profiles and nearest crowd faces are the four real supplied Chinese men, distributed cyclically on these existing bodies from left to right. Each new head retains its own actual features and hairstyle while following the source neck/body pose, stage-facing gaze and cheering expression. Preserve source dark concert tops, light shirts and red accents; do not import outdoor portrait jackets or the static leaning pose. Keep the original warm amber stage illumination, dark arena background, dense crowd, soft focus, film grain and source motion blur. The second native scene guide at1.041667seconds is the endpoint of the original measured rightward camera path, about235pixels of lateral scene displacement at1056width. Connect the first and second guides by ONE CONTINUOUS CAMERA MOVE, not a cut, morph, crossfade or frozen photograph. The crowd remains alive: spectators blink, open/close their mouths, turn/bob their heads and wave/clap their raised hands independently while the camera moves, following the supplied original depth motion. During0.00to1.10seconds the camera pans RIGHT along the original control path, making the spectators drift LEFT across the frame while their hands wave and heads turn and bob toward the stage. There is no new cut, fixed portrait shot or zoom into a reference face. Heads are attached naturally to their own bodies through partial hand/head occlusion. Foreground backs of heads remain backs of heads. Faces never appear on hands or clothing. All readable foreground faces belong to the supplied men rather than the old actors; indistinct far people remain small natural crowd texture. Follow the real1.10second source movement at its original speed, then hold only the original ending pose in the later input-padding frames. Keep the same wide camera scale throughout, never enlarging a face for recognition.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/direct276-crowd-red-head-existing.png",
+        "h3_refs/direct276-crowd-gray-head-existing.png",
+        "h3_refs/direct276-crowd-denim-head-existing.png",
+        "h3_refs/direct276-crowd-check-head-existing.png",
+        "h3_refs/direct276-keyframe-shot21-panorama-start-guide.png"
+      ],
+      "reference_videos": [],
+      "control_video": "h3_refs/direct276-final-depth-21-39f.mp4",
+      "control_strength": 1.0,
+      "native_time_anchors": [
+        {
+          "image": "h3_refs/direct276-keyframe-shot21-panorama-start-guide.png",
+          "frame_idx": 0,
+          "original_source_frame": 1189,
+          "sha256": "d20e69657481a77b96223510c11a764cb4a5e787f54d48b9b4ed0f07f7945200",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        },
+        {
+          "image": "h3_refs/direct276-keyframe-shot21-panorama-end-guide.png",
+          "frame_idx": 25,
+          "original_source_frame": 1220,
+          "sha256": "b2e2f431bc71f5d07fb57669740e8287616e1a14e9caebf8e5dd388f275eb1f9",
+          "method": "input keyframe identity edit only; native generation, nooutputpersoncompositing"
+        }
+      ],
+      "visual_limitations": "End reference is a whole-scene camera-field proxy using measured source pan and recast panorama, not exactper-person original microexpression reconstruction. Smallfaces remain0.6MPfastvalidation; fullfilm joins/audio pending."
+    },
+    {
+      "shot": 23,
+      "trial": "S15",
+      "actual_job_or_native_prompt": "c23ff544-03ed-411d-bdb2-dac169153b8a",
+      "steps": 20,
+      "source_file": "G:\\app\\minimax\\outputs\\dancer-clone276\\prompt-template-validation-20261107\\trial-S15-raw.mp4",
+      "resolution": "0.6MP 16:9 - 1056x608",
+      "prompt": "subject_definitions:\n<Subject 1> is the ONE approved Chinese replacement dancer in <Picture 1> and <Picture 2>. Picture1 defines his exact round full-cheeked face, natural eyes, nose, lips, wide jaw and short upright black buzz cut. Picture2 defines the same man's complete densely sequined silver-black stage jacket, diagonal black buckles, silver belt, gold hip panel, white forearm wrap and finger tape, black trousers, white socks, black shoes and single black headset microphone. <Picture 3> is the original portrait of this same man, giving facial detail only.\n<Subject 2> is ONLY the stage performance from <Video 1>: the performer holds the already-removed aviator sunglasses below his eyes in front of his mouth, and lowers them with the same fingers and timing as the source.\n<Video 1> supplies the original stage, shot composition, head/body motion, camera, props, stage light and performance timing.\n\nsummary:\n[reference generation] Show <Subject 1>, the same approved short-haired Chinese dancer from the three pictures, performing <Subject 2> in the original concert scene. His face, hair, stage outfit and headset remain the supplied approved identity.\n\nretention_analysis:\n<Subject 1>: fully_preserved - the exact supplied man's broad round face, full cheeks, natural eyes and nose, lips, full jaw, age, short buzz cut and approved silver-black sequin costume remain consistent.\n<Subject 2>: attribute_transfer - transfer the source head, body, hands, glasses and feet movement to <Subject 1> with the same performance timing.\n<Video 1>: weak_reference - use its camera distance, composition, stage environment, light, props and motion; the original performer's face and long hair do not transfer.\n\ndetailed_description:\n[Shot 1] Live-action archival concert footage. A concert close-up at the same original angle and distance, with his actual bare eyes and the held glasses visible. <Subject 1> is the approved round-faced Chinese man from the pictures, with the same short upright hair, full cheeks, eyes, nose, lips, wide jaw and stage headset through the whole view. His eyes are bare from the first frame. He holds one pair of aviator glasses in front of the mouth and lowers them with both taped hands as in the source. Keep the same glasses, mirrored reflections and overlapping fingers. The glasses are never put back on his face. His head direction and small head movement follow the source performance. He wears the densely sequined silver-black jacket, black fasteners, silver waist belt, gold hip piece, white forearm wrap and finger tape from the approved stage reference. His body, arms, neck, ears and short-haired head move together naturally; fingers and glasses overlap his face at the correct depth. The microphone stays beside his mouth and there is only one headset. Stage spotlights, side bars, grain, lens reflections, shadow direction, motion blur and skin exposure match the source scene, instead of the reference-photo background or a studio portrait. Perform the first1.600000seconds at the source speed; any later source padding keeps the same man in the ending pose. Keep the original camera angle and source scene throughout without a new cut.\n\noverall_soundscape:\nSilence.\n\nnon_diegetic_music:\nN/A",
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-source-15.mp4"
+      ],
+      "control_video": null,
+      "control_strength": null,
+      "native_time_anchors": [],
+      "visual_limitations": "0.6MP20step proof; finaltimeline joins/playback pending"
+    }
+  ],
+  "image_keyframe_assets": [
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot06-approved-identity-firstframe-v1.png",
+      "shot": 6,
+      "native_frame": 0,
+      "sha256": "586df7ba289f8b23343dfe7e583ae85c455aade3535e12fb6c9b485b812ef3e9"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot06-approved-identity-frame25-v1.png",
+      "shot": 6,
+      "native_frame": 20,
+      "sha256": "ecc1a6525e433ee130ff600e875b7bab9469513e4f8fb3fdfb3dd6f0c65f6986"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot06-approved-identity-frame81-v1.png",
+      "shot": 6,
+      "native_frame": 65,
+      "sha256": "8a74dd3829e083c58a2f7dace64f132b454179726f3c3d6d3a301fa2075763de"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot08-identity-firstframe-v1.png",
+      "shot": 8,
+      "native_frame": 0,
+      "sha256": "66d2d7f6b669207b941bb59bf4737b3184fb7561c42c0320d55e37cc89a5f739"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot08-identity-frame65-v3.png",
+      "shot": 8,
+      "native_frame": 52,
+      "sha256": "28a1752d7685626d5ef09e703da99e99df8afaf56e7fad04f35f8e51d73dc2be"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot11-identity-firstframe-v1.png",
+      "shot": 11,
+      "native_frame": 0,
+      "sha256": "af6c597a38ea85585b7ae0481db62bc94698eac2caeed162fe56f07ec13b4021"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot11-identity-frame37-v1.png",
+      "shot": 11,
+      "native_frame": 30,
+      "sha256": "29a0550f89511a1cbf3ecda9a8ce92bd5f864d635a5124099f699da611c125fc"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot12-identity-firstframe-v1.png",
+      "shot": 12,
+      "native_frame": 0,
+      "sha256": "a69172882f00b58b10133938de081519bf95354b15086714380f43f0586921e0"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot12-identity-frame40-v4.png",
+      "shot": 12,
+      "native_frame": 32,
+      "sha256": "34b22bab0d53aa7e44d9faff006c426db40f56ee8fd77619ed64331b0afb4e87"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot19-original-frame44.png",
+      "shot": 19,
+      "native_frame": 35,
+      "sha256": "ef452cae5eaddde2fd0017e8121cce5e87d0c7cbd3e1975c83877f9ae18ae477"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot19-original-frame90.png",
+      "shot": 19,
+      "native_frame": 72,
+      "sha256": "39ef5334367c92a7aa112d075e02008dd472dfebc2071df13233f4c39e2fa512"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot21-panorama-start-guide.png",
+      "shot": 21,
+      "native_frame": 0,
+      "sha256": "d20e69657481a77b96223510c11a764cb4a5e787f54d48b9b4ed0f07f7945200"
+    },
+    {
+      "path": "G:\\app\\minimax\\outputs\\dancer-clone276\\structure-final-validation-20261107\\shot21-panorama-end-guide.png",
+      "shot": 21,
+      "native_frame": 25,
+      "sha256": "b2e2f431bc71f5d07fb57669740e8287616e1a14e9caebf8e5dd388f275eb1f9"
+    }
+  ],
+  "image_keyframe_prompt_template": {
+    "note": "供复用的约束提炼，实际逐头坐标/角色请求见本对话ImageGen调用，不是逐字API请求转录。",
+    "tool": "built-in image_gen",
+    "prompt": "Edit the original source keyframe. Replace only the specified person/head identities with the same supplied reference people. Preserve exact source camera framing, small head size/position, original left/right head angle, source expression, coherent neck connection, costume, hands, occlusions, surrounding crowd and source low stage exposure/blur/grain. References define identity only, never photo pose, lighting, background or clothing. Do not add heads, place faces on hands/signs/backs of heads, brighten or sharpen portrait patches, change the camera, or retain target-location annotations. Output a full source-layout keyframe for native video generation; no video-output person compositing."
+  },
+  "final_panorama_imagegen_prompt_actual": "Repair ONLY the RIGHTMOST QUARTER of image1, the region outlined in red in image2, into a seamless continuation of the same original amber-lit concert crowd. This is a panoramic camera-reference asset, not two panels. Remove the visible vertical join and stretched pixels at far right, preserving the original crowd/body positions and raised-arm gestures in this right region. Recast ALL readable foreground heads in that right-quarter region using the four same men in image3, cyclically; they face SCREEN LEFT toward the stage in the exact source spectator poses and remain small, dim, soft and naturally attached to the source necks/bodies. Keep each original right-region shirt, hand/arm pose and occlusion, not portrait clothing. The entire LEFT THREE QUARTERS, including every already-recast Chinese man, crowd geometry, head size/position, lighting and camera framing, MUST remain unchanged. Do not add heads, copy contact-sheet labels, brighten or sharpen face patches, zoom, crop, shift the existing scene or add borders. Match the existing warm low-light source softness and grain across the repaired join so this is one continuous crowded arena view. Output the same full landscape panoramic canvas, without red box/guide labels and without any panel seam.",
+  "archive_version": 1,
+  "archive_date": "2026-11-07",
+  "source_bundle_sha256": "3b8fbce531aecce0f9116c2b48931d8ed31cd225476dd85ed35e50545b153f49",
+  "source_bundle": "G:\\app\\minimax\\outputs\\dancer-clone276\\complete-fast-validation-20261107\\已验证分镜提示词与参数.json",
+  "reused_stage_generations": [
+    {
+      "shots": [
+        1,
+        2,
+        3
+      ],
+      "source_group": 1,
+      "job_id": "2529822a-7851-4df5-9c83-eed44260de20",
+      "prompt": "subject_definitions\n<Subject 1> is the ONE replacement dancer in <Picture 1> and <Picture 2>. <Picture 1> defines his exact approved face and hair; <Picture 2> defines the same man complete stage outfit. <Picture 3> is the original photographic portrait of the SAME man for facial detail. All three pictures define ONE man: the approved broad round face, full cheeks, wide jaw, natural eyes and brows, broad nose, full lips, short upright textured black buzz cut and natural hairline. Preserve this exact identity and apparent age, without beautification or a new face.\n<Video 1> is the source action/camera reference for this particular shot. It defines the exact composition, source cuts, body/head movement, physical interactions, contacts, environment, lighting and timing. Video1 is an EXISTING low-resolution preview of this SAME approved replacement man, already following the original action and camera. The original performer identity is absent from this input. Preserve the existing target performer and motion; use Picture1/3 to refine his exact approved face/hair and Picture2 for the approved stage costume. The preview is a reference, not the final output.\n\nsummary\n[reference generation] Regenerate the SAME approved Subject1 already shown in Video1 at native high detail, keeping his identity and the entire source motion/camera sequence. Refine consistency to the existing approved pictures; do not invent a different person or performance. Wide/full-body stage performance with the SAME camera cuts as Video1. The approved man is ejected rapidly upward from below the stage by the spring-loaded platform. Preserve the original sudden vertical launch, body trajectory, bent knees, airborne feet, pyrotechnic sparks and landing. At0.633seconds preserve the source cut to the airborne side view; at0.967seconds preserve the next original view and every internal source cut. Keep the performer head-to-toe in frame wherever Video1 does. Complete the landing/crouch/rise sequence by2.233seconds, matching Video1 at its original speed. His arms and hands follow the source launch and landing; he wears the original dark aviator sunglasses throughout this entrance.\n\nretention_analysis\n<Subject 1>: fully_preserved - exact approved identity, face proportions, skin, hairline, short hairstyle, apparent age and approved face/hair from Picture1/3 and complete stage outfit ONLY from Picture2, never the casual shirt or background of Picture3.\n<Video 1>: fully_preserved - preserve the SAME target performer, exact frame timing, body/head movements, source camera cuts, framing, background, contacts and stage performance. Regenerate this preview naturally at the requested native resolution, with improved face/skin/hair and costume detail consistent with Picture1/2/3. Picture3 supplies facial detail only, never its casual clothes or photo background.\n\ndetailed_description\n[Shot 1] Photorealistic archival concert footage. Wide/full-body stage performance with the SAME camera cuts as Video1. The approved man is ejected rapidly upward from below the stage by the spring-loaded platform. Preserve the original sudden vertical launch, body trajectory, bent knees, airborne feet, pyrotechnic sparks and landing. At0.633seconds preserve the source cut to the airborne side view; at0.967seconds preserve the next original view and every internal source cut. Keep the performer head-to-toe in frame wherever Video1 does. Complete the landing/crouch/rise sequence by2.233seconds, matching Video1 at its original speed. His arms and hands follow the source launch and landing; he wears the original dark aviator sunglasses throughout this entrance. Subject1 wears the dense silver-black sequin stage jacket, diagonal black buckles, silver waist belt, gold hip panel, white forearm wrap and finger tape, black trousers, white socks, black shoes and one black headset microphone. The pictures define appearance only, never a camera view, action, pose or still-photo composition. The target person is naturally integrated into the complete generated video and moves continuously with the source performance. The source controls the actual body/head orientation, subject position, perspective, hand movement and camera framing; follow them at the same timestamp without an opening pause or a new gesture. Preserve the exact supplied target identity continuously through every angle and occlusion: the real face shape, full jaw and cheeks, brows, eyes, nose, lips, chin, skin texture, age, hairline and hairstyle remain the reference person. Keep the original scene light direction, highlights, motion blur, grain and depth ordering. Preserve the source black side bars and framing wherever present. Do not create a portrait collage, replace the background with a photo studio, introduce extra people or duplicate body parts. Complete the requested source action by2.233333seconds. Any later repeated still frames in the reference video are only input padding and are not a target pause. The delivered clip contains only this requested source interval.\n\noverall_soundscape\nNatural original concert ambience and movement sounds, without invented intelligible speech. Final audio will come from the source soundtrack.\n\nnon_diegetic_music\nN/A\nTemporal alignment: target time0.00 is Video1 time0.00, and every following frame follows the same source timestamp at the SAME speed. The requested generation duration matches the entire prepared reference length exactly. The original active action ends at2.233333seconds; any later repeated end pose is only padding and will be trimmed in editing. Preserve every source cut at its source timestamp. Produce sharp natural concert footage with the same person and physical motion, not blur, a static portrait, a photo collage or a new gesture. This is a native50-step generation; no face/region compositing will be applied afterwards.",
+      "resolution": "1.0MP 16:9 - 1376x768 (高显存实验)",
+      "steps": 50,
+      "seed": 2026120001,
+      "duration": 2.3333333333333335,
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-existing-opening.mp4"
+      ],
+      "reuse_note": "此前已通过舞台原生结果，本次复用并统一最终画布；不是本轮20步重新生成。"
+    },
+    {
+      "shots": [
+        4,
+        5
+      ],
+      "source_group": 4,
+      "job_id": "58fbd197-cb09-4a64-bc55-41f152e1fba7",
+      "prompt": "subject_definitions\n<Subject 1> is the ONE replacement dancer in <Picture 1> and <Picture 2>. <Picture 1> defines his exact approved face and hair; <Picture 2> defines the same man complete stage outfit. <Picture 3> is the original photographic portrait of the SAME man for facial detail. All three pictures define ONE man: the approved broad round face, full cheeks, wide jaw, natural eyes and brows, broad nose, full lips, short upright textured black buzz cut and natural hairline. Preserve this exact identity and apparent age, without beautification or a new face.\n<Video 1> is the source action/camera reference for this particular shot. It defines the exact composition, source cuts, body/head movement, physical interactions, contacts, environment, lighting and timing. Video1 is an EXISTING low-resolution preview of this SAME approved replacement man, already following the original action and camera. The original performer identity is absent from this input. Preserve the existing target performer and motion; use Picture1/3 to refine his exact approved face/hair and Picture2 for the approved stage costume. The preview is a reference, not the final output.\n\nsummary\n[reference generation] Regenerate the SAME approved Subject1 already shown in Video1 at native high detail, keeping his identity and the entire source motion/camera sequence. Refine consistency to the existing approved pictures; do not invent a different person or performance. The source full-body standing shot and brief alternate camera angle. Match the original full-body stance, lowered hands and subtle left/right head turns for4.10seconds. Preserve the source cut to the alternate angle at4.00seconds. Use the original subject size and full-body framing, stage lights and camera height. He wears dark aviator sunglasses as in Video1; his hands remain in the original standing positions.\n\nretention_analysis\n<Subject 1>: fully_preserved - exact approved identity, face proportions, skin, hairline, short hairstyle, apparent age and approved face/hair from Picture1/3 and complete stage outfit ONLY from Picture2, never the casual shirt or background of Picture3.\n<Video 1>: fully_preserved - preserve the SAME target performer, exact frame timing, body/head movements, source camera cuts, framing, background, contacts and stage performance. Regenerate this preview naturally at the requested native resolution, with improved face/skin/hair and costume detail consistent with Picture1/2/3. Picture3 supplies facial detail only, never its casual clothes or photo background.\n\ndetailed_description\n[Shot 1] Photorealistic archival concert footage. The source full-body standing shot and brief alternate camera angle. Match the original full-body stance, lowered hands and subtle left/right head turns for4.10seconds. Preserve the source cut to the alternate angle at4.00seconds. Use the original subject size and full-body framing, stage lights and camera height. He wears dark aviator sunglasses as in Video1; his hands remain in the original standing positions. Subject1 wears the dense silver-black sequin stage jacket, diagonal black buckles, silver waist belt, gold hip panel, white forearm wrap and finger tape, black trousers, white socks, black shoes and one black headset microphone. The pictures define appearance only, never a camera view, action, pose or still-photo composition. The target person is naturally integrated into the complete generated video and moves continuously with the source performance. The source controls the actual body/head orientation, subject position, perspective, hand movement and camera framing; follow them at the same timestamp without an opening pause or a new gesture. Preserve the exact supplied target identity continuously through every angle and occlusion: the real face shape, full jaw and cheeks, brows, eyes, nose, lips, chin, skin texture, age, hairline and hairstyle remain the reference person. Keep the original scene light direction, highlights, motion blur, grain and depth ordering. Preserve the source black side bars and framing wherever present. Do not create a portrait collage, replace the background with a photo studio, introduce extra people or duplicate body parts. Complete the requested source action by4.100000seconds. Any later repeated still frames in the reference video are only input padding and are not a target pause. The delivered clip contains only this requested source interval.\n\noverall_soundscape\nNatural original concert ambience and movement sounds, without invented intelligible speech. Final audio will come from the source soundtrack.\n\nnon_diegetic_music\nN/A\nTemporal alignment: target time0.00 is Video1 time0.00, and every following frame follows the same source timestamp at the SAME speed. The requested generation duration matches the entire prepared reference length exactly. The original active action ends at4.100000seconds; any later repeated end pose is only padding and will be trimmed in editing. Preserve every source cut at its source timestamp. Produce sharp natural concert footage with the same person and physical motion, not blur, a static portrait, a photo collage or a new gesture. This is a native50-step generation; no face/region compositing will be applied afterwards.",
+      "resolution": "1.0MP 16:9 - 1376x768 (高显存实验)",
+      "steps": 50,
+      "seed": 2026120004,
+      "duration": 4.458333333333333,
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-existing-standing.mp4"
+      ],
+      "reuse_note": "此前已通过舞台原生结果，本次复用并统一最终画布；不是本轮20步重新生成。"
+    },
+    {
+      "shots": [
+        7
+      ],
+      "source_group": 7,
+      "job_id": "91ffe9f9-951d-4031-84f4-93df0d1646b0",
+      "prompt": "subject_definitions\n<Subject 1> is the ONE replacement dancer in <Picture 1> and <Picture 2>. <Picture 1> defines his exact approved face and hair; <Picture 2> defines the same man complete stage outfit. <Picture 3> is the original photographic portrait of the SAME man for facial detail. All three pictures define ONE man: the approved broad round face, full cheeks, wide jaw, natural eyes and brows, broad nose, full lips, short upright textured black buzz cut and natural hairline. Preserve this exact identity and apparent age, without beautification or a new face.\n<Video 1> is the source action/camera reference for this particular shot. It defines the exact composition, source cuts, body/head movement, physical interactions, contacts, environment, lighting and timing. The selected source person's identity does NOT transfer; use the assigned target picture identity instead.\n\nsummary\n[reference generation] Replace the principal performer in Video1 with Subject1, preserving this same target identity through all the original views. The source full-body/mid-body standing stage angle. The approved performer holds the original stance and follows the original small head turns at their exact source times. Preserve the lowered arms, hand positions, stance, perspective, camera movement and spotlights. He wears the original dark aviator sunglasses throughout this shot.\n\nretention_analysis\n<Subject 1>: fully_preserved - exact approved identity, face proportions, skin, hairline, short hairstyle, apparent age and complete approved stage outfit from Picture1/2/3.\n<Video 1>: partially_preserved - preserve the original action, timing, camera, framing, background, contacts, clothing and all untargeted identities. Replace only each selected source face/hair with its assigned target appearance from the pictures. Target reference pictures supply identity and appearance only, never the composition or a static pose.\n\ndetailed_description\n[Shot 1] Photorealistic archival concert footage. The source full-body/mid-body standing stage angle. The approved performer holds the original stance and follows the original small head turns at their exact source times. Preserve the lowered arms, hand positions, stance, perspective, camera movement and spotlights. He wears the original dark aviator sunglasses throughout this shot. Subject1 wears the dense silver-black sequin stage jacket, diagonal black buckles, silver waist belt, gold hip panel, white forearm wrap and finger tape, black trousers, white socks, black shoes and one black headset microphone. The pictures define appearance only, never a camera view, action, pose or still-photo composition. The target person is naturally integrated into the complete generated video and moves continuously with the source performance. The source controls the actual body/head orientation, subject position, perspective, hand movement and camera framing; follow them at the same timestamp without an opening pause or a new gesture. Preserve the exact supplied target identity continuously through every angle and occlusion: the real face shape, full jaw and cheeks, brows, eyes, nose, lips, chin, skin texture, age, hairline and hairstyle remain the reference person. Keep the original scene light direction, highlights, motion blur, grain and depth ordering. Preserve the source black side bars and framing wherever present. Do not create a portrait collage, replace the background with a photo studio, introduce extra people or duplicate body parts. Complete the requested source action by4.566667seconds. Any later repeated still frames in the reference video are only input padding and are not a target pause. The delivered clip contains only this requested source interval.\n\noverall_soundscape\nNatural original concert ambience and movement sounds, without invented intelligible speech. Final audio will come from the source soundtrack.\n\nnon_diegetic_music\nN/A\nInput-reference clarification: Video1 is a low-detail motion/camera reference made by spatially blurring the ORIGINAL source shot, without changing any frame time, camera cut or body trajectory. Use it only for precise movement, position, framing and stage-light layout. Do not reproduce its reduced detail or any original performer face/hair. Render a SHARP realistic target shot with the exact approved face and short hair from Picture1/3 and the complete approved man and costume from Picture2. Preserve the full-body or medium framing requested above, and reconstruct natural sharp scene detail. No photo-studio background.",
+      "resolution": "1.0MP 16:9 - 1376x768 (高显存实验)",
+      "steps": 50,
+      "seed": 2026112307,
+      "duration": 4.566666666666666,
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-motion-stage07.mp4"
+      ],
+      "reuse_note": "此前已通过舞台原生结果，本次复用并统一最终画布；不是本轮20步重新生成。"
+    },
+    {
+      "shots": [
+        17
+      ],
+      "source_group": 17,
+      "job_id": "27997163-bbf8-47da-b00f-fac0dd0e0ea1",
+      "prompt": "subject_definitions\n<Subject 1> is the ONE replacement dancer in <Picture 1> and <Picture 2>. <Picture 1> defines his exact approved face and hair; <Picture 2> defines the same man's complete stage costume. <Picture 3> is the original photographic portrait of the SAME man for additional facial detail. These three pictures depict ONE target person.\n<Video 1> supplies only the camera view and the motion of the head, hands and glasses. The long-haired performer in that reference is NOT the person who appears in the target video.\n\nsummary\n[reference generation] Generate a new concert shot of <Subject 1>, the round-faced short-haired middle-aged Chinese man from <Picture 1>, performing the glasses-lowering action from <Video 1>. The target must visibly be the man in the pictures. Use the source video only for action timing, framing, lighting and the stage environment.\n\nretention_analysis\n<Subject 1>: fully_preserved - the exact target identity, broad round face, full cheeks, wide jaw, natural eyes and brows, broad nose, full lips, short upright black buzz cut, hairline, apparent age and skin texture from <Picture 1> and <Picture 3>; the sequin concert clothes and headset from <Picture 2>.\n<Video 1>: partially_preserved - preserve EXACTLY its camera distance, framing, subject size and position, whole-body and head motion, hand positions, action timing, background and lights. Replace only the source performer identity and hairstyle with Subject1 from the pictures. The video supplies motion and scene, never target identity. No new gesture or close-up framing.\n\ndetailed_description\n[Shot 1] A photorealistic concert shot of <Subject 1>, using exactly the same camera distance and framing as <Video 1>. The man fills the same part of the frame and looks in the same direction as the motion reference. His face is the exact broad, rounded, full-cheeked Chinese man's face in <Picture 1>; his jaw is wide and full, his cheeks are fleshy, his natural dark eyes and eyebrows match the supplied portrait, his nose is broad and his closed lips and chin retain the supplied shape. His short upright black buzz cut and low natural hairline remain the reference hairstyle throughout; there is no long hair, wig, side fringe, receding forehead or different face. He wears the densely sequined silver-black stage jacket and the black headset microphone from <Picture 2>. At0.00seconds he looks back over his left shoulder toward the camera. At0.267seconds his head and torso have turned away; at0.533seconds the back of his short-haired head is visible. At0.800seconds he moves out rapidly toward screen left. By1.067seconds he has left the frame. Match these movements and their timing from Video1, including the shoulder, hand and arm positions. His hands stay down and he never touches his face. His eyes are BARE throughout: NO sunglasses, no putting on glasses and no adjusting glasses. His eyes remain bare throughout. The glasses have been removed already; never add eyewear to his face. Retain the dark concert background and the original side bars, lens view, grain and realistic stage illumination. The camera copies the source shot without a new angle or cut. The replacement man's identity remains exactly consistent as the glasses descend; the target face must not blend with the reference-video performer's face. Keep one headset and one pair of glasses only, with correct hands and no extra fingers. Copy the first1.066667seconds of the motion reference at the original speed. Any later still padding is only for the model input and is not part of the delivered action. Do not stretch or delay the source action. Do not generate a portrait collage, a static pasted head, extra characters, new gestures or speech.\n\noverall_soundscape\nNatural diffuse concert crowd ambience. No intelligible speech.\n\nnon_diegetic_music\nN/A\nAction and camera priority: This is a medium close-up with the torso and original visible stage in frame, NOT a static face close-up. Begin the head and shoulder turn immediately within the first0.10second. Be fully turned away by0.50seconds, then move rapidly out to screen left by1.00seconds. No initial pause, no slow turn, no hands touching face, no glasses on the eyes, no new gesture. Match Video1 at the same source timestamps.",
+      "resolution": "1.0MP 16:9 - 1376x768 (高显存实验)",
+      "steps": 50,
+      "seed": 2026112717,
+      "duration": 1.0666666666666667,
+      "reference_images": [
+        "h3_refs/ref_fe2e666f9e2e49e1a2fb780f8bc36e9b.png",
+        "h3_refs/ref_8ad4f42af7c943279bd71f029d36c6ec.png",
+        "h3_refs/ref_0e7cb5231e6e4bc688ba76c7f6809f58.png"
+      ],
+      "reference_videos": [
+        "h3_refs/direct276-source-17.mp4"
+      ],
+      "reuse_note": "此前已通过舞台原生结果，本次复用并统一最终画布；不是本轮20步重新生成。"
+    }
+  ],
+  "approved16": {
+    "shots": [
+      16
+    ],
+    "job_id": "fb0986e984434390ba208d5e2f9a9b7c",
+    "rule": "用户仅批准这一完整镜头原样采用，不能外推批准其他镜头。",
+    "embedded_text_nodes": [
+      {
+        "node_id": "4",
+        "class_type": "TextGenerate",
+        "field": "prompt",
+        "text": "Describe the Replace only the existing performer head inside this region with exactly the approved Chinese man head in Picture 1: broad round face, full cheeks and a very short close-cropped black buzz cut. No eyewear or long hair. For the first 2.7 seconds keep the head bowed, looking down toward the glasses in his hands, facing screen right in profile. Then follow the original quick head turn and raised gaze. Keep the head centre and size on the source timeline. Preserve the original body, hands, handheld glasses, clothes, headset and camera. No new gestures or extra head. in this picture in about 50 words: shape, colours, materials, patterns and details. Include worn layers outer first. No preamble or unrelated objects."
+      }
+    ],
+    "prompt_scope_note": "视频内嵌TextGenerate等节点的输入文本；并非已找回优化器返回的最终H3提示词，不能冒充最终执行文案。",
+    "media_sha256": "d9bda77192bf6328d1fbf330badb318954c03d2ba7a116309bb519ccfdde1ee9"
+  }
+}

@@ -1,0 +1,23 @@
+subject_definitions:
+<Subject 1>: The same actress seen in <Picture 1>, wearing a purple sweater and yellow trousers, standing full-body on the left side of the frame beside the washing machine. She keeps her feet in place, faces the camera throughout, and explains the product only through natural lip movement, subtle micro-expressions, and small hand gestures; she is the on-screen speaker (S1).
+<Picture 1>: Composition planning anchor for the whole of [Shot 1], providing the same camera viewpoint and the layout with the full-body woman on the left and the complete TCL gray front-loading washing machine on the right, plus her clothing and the room's fixed background anchors: the vertical window frame line on the left, the wooden shelf with a towel basket at the upper right, and the washing machine's outer contour and countertop edge. It is not an actual first or last frame.
+
+summary:
+[reference generation] A single continuous fixed-camera full-body shot in the same naturally bright realistic domestic interior: the same actress from <Picture 1>, in purple sweater and yellow trousers, stands in place on the left beside the complete washing machine on the right, faces the camera, and delivers the full Chinese product script directly to the camera with natural lip movement, micro-expressions, and small hand gestures, settling into a natural stance by the end; no subtitles, no added music, only [Shot 1].
+
+retention_analysis:
+<Subject 1>: fully_preserved — the same actress keeps her identity, purple sweater and yellow trousers, full-body placement on the left beside the washing machine, and camera-facing explanatory posture, allowing only in-place lip movement, micro-expressions, and small hand gestures.
+<Picture 1>: fully_preserved — serves as the composition planning anchor for the entire [Shot 1], keeping the same camera viewpoint, the left-woman/right-washing-machine layout, and the fixed background anchors of the left window frame line, upper-right wooden shelf with towel basket, and the washing machine's outer contour and countertop edge, at constant positions and sizes; it is not claimed to be an actual first or last frame.
+
+detailed_description:
+The camera holds a static shot at one fixed viewpoint and in one fixed frame for the entire fifteen seconds: no cuts, no reframing, no camera movement, no zoom, and no change of lens or angle. The image is a naturally bright, realistic domestic interior. A full-body woman stands in the left portion of the frame, wearing the purple sweater and yellow trousers seen in <Picture 1>, her feet staying in place on the floor the whole time. The complete gray TCL front-loading washing machine occupies the right side of the frame. The vertical window frame line on the left, the wooden shelf with a towel basket at the upper right, and the washing machine's outer contour and countertop edge remain fixed background anchors at constant positions and sizes.
+
+The woman keeps facing the camera directly; she does not turn away, step forward, walk, or leave her spot. She says directly to the camera: <d>[Chinese] 家里洗衣机该换了，看看这款TCL滚筒洗衣机！10公斤大容量，全家衣物一次洗净，一级能效更省电，巴氏除菌搭配高温筒自洁，1200转高速脱水，日常洗衣省时又省心，家用真的很合适！</d> Her mouth articulates the whole Chinese script in real time with a steady, conversational delivery, natural lip movement, and subtle micro-expressions that shift with her phrasing. Her small hand gestures stay modest: the hand nearest the washing machine rests lightly on the countertop or lifts into a slight gesture before returning; her free hand stays relaxed at her side or makes small natural movements. The gestures never become product demonstrations — there is no operating the machine, no laundry process, no display of clothes, bacteria, or drum interior. Her clothing and hair show only gentle natural inertia as her shoulders and hands move subtly.
+
+At the end of the spoken line, she settles back into a natural standing posture beside the machine, still facing the camera. The same full-body framing, the same left-right layout with the woman on the left and the complete washing machine on the right, and the same fixed camera position and viewpoint remain in place through the final frame. The style is natural and realistic rather than an advertising montage, with no on-screen subtitles and no text overlays.
+
+overall_soundscape:
+Natural indoor room tone with soft realistic ambience; the woman's live Chinese speech is clearly audible in the foreground, without voiceover, off-screen narration, or added sound effects.
+
+non_diegetic_music:
+N/A

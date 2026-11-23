@@ -1,0 +1,42 @@
+deploy/cloud-platform/*.sh text eol=lf
+deploy/compute-node/*.sh text eol=lf
+# 保留上游许可原文和已发布的字节哈希。
+third_party/qwen-image21/* text eol=lf -whitespace
+third_party/qwen-image21/prompt_rewrite/** text eol=lf -whitespace
+# Windows 兼容快照源码需在检出后保持已验证的 CRLF。
+scripts/qwen21-backport/files/** text eol=crlf
+# 浏览器生成资源使用固定 LF，保证跨平台同步清单哈希稳定。
+web/studio/** text eol=lf
+cloud_service/browser_web/** text eol=lf
+web/index.html text eol=lf
+web/submission-queue.js text eol=lf
+web/clone-center/app.js text eol=lf
+web/clone-center/media-upload.js text eol=lf
+web/image-studio/media-upload.js text eol=lf
+web/image-studio/app.js text eol=lf
+web/task-time.js text eol=lf
+web/clone-center/browser-clip.js text eol=lf
+web/clone-center/vendor/** text eol=lf
+desktop-workbench/src/task-time.js text eol=lf
+desktop-workbench/src/image-studio/app.js text eol=lf
+desktop-workbench/src/clone-center/browser-clip.js text eol=lf
+desktop-workbench/src/clone-center/vendor/** text eol=lf
+# ONNX Runtime 上游胶水保持原始字节，含其发布文件中的空白行。
+desktop-workbench/src/clone-center/vendor/ort/*.mjs -whitespace
+web/clone-center/vendor/ort/*.mjs -whitespace
+cloud_service/browser_web/clone-center/vendor/ort/*.mjs -whitespace
+web/clone-center/submission-queue.js text eol=lf
+web/clone-center/cloud-error-zh.js text eol=lf
+web/image-studio/submission-queue.js text eol=lf
+web/image-studio/cloud-error-zh.js text eol=lf
+web/image-studio/task-time.js text eol=lf
+desktop-workbench/src/clone-center/submission-queue.js text eol=lf
+desktop-workbench/src/clone-center/cloud-error-zh.js text eol=lf
+desktop-workbench/src/image-studio/submission-queue.js text eol=lf
+desktop-workbench/src/image-studio/cloud-error-zh.js text eol=lf
+desktop-workbench/src/image-studio/task-time.js text eol=lf
+scripts/h3-linux-dependencies.json text eol=lf
+deploy/compute-node/runtime/linux_updater.py text eol=lf
+deploy/compute-node/runtime/install_linux_updater.py text eol=lf
+# 教程图片必须保留原始二进制字节，覆盖 studio 目录的文本换行规则。
+**/workflow-guide-assets/*.webp binary

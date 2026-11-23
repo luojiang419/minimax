@@ -1,0 +1,121 @@
+"""视频创作真实卡片对比、无原片回退及实际导出。"""
+import base64
+import json
+import shutil
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from playwright.sync_api import sync_playwright, expect
+
+from app import config
+from app.browser_workbench import install_routes
+from scripts.segment_workbench_preview import PreviewHandler
+from tests.test_batch_versions_browser import ROOT
+
+
+def test_video_card_comparison_and_export(tmp_path, monkeypatch):
+    if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+        pytest.skip('FFmpeg unavailable')
+    fixture=ROOT/'tests/fixtures/mock-upstream-video.mp4'
+    output=tmp_path/'outputs';output.mkdir();(output/'result.mp4').write_bytes(fixture.read_bytes())
+    monkeypatch.setattr(config,'WEB_OUTPUT_DIR',output)
+    app=FastAPI();install_routes(app,root=tmp_path)
+    with TestClient(app) as api:
+        job={'id':'video-297','status':'done','output':'/outputs/result.mp4','mode':'references','prompt':'测试','reference_videos':['h3_refs/source.mp4'],'duration':1,'created_at':1}
+        class Handler(PreviewHandler):
+            def do_GET(self):
+                if self.path=='/_segment-demo/bridge.js':return self.send_data((ROOT/'scripts/segment-workbench-preview-bridge.js').read_text(encoding='utf-8').replace('window.MinimaxSegmentDemo = true','window.MinimaxSegmentDemo = false').encode(),'text/javascript')
+                if self.path.startswith('/api/job-history') or self.path=='/api/jobs':return self.send_data({'items':[job]})
+                if self.path=='/api/jobs/video-297':return self.send_data(job)
+                if self.path.startswith('/outputs/') or self.path.startswith('/api/reference-input/'):return self.file(fixture)
+                return super().do_GET()
+            def do_POST(self):
+                if '/comparison' in self.path:
+                    response=api.post(self.path,content=self.rfile.read(int(self.headers['Content-Length'])),headers={'Content-Type':'application/json'})
+                    return self.send_data(response.content,response.headers.get('content-type','application/json'),response.status_code)
+                return super().do_POST()
+        server=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                browser=p.chromium.launch(channel='msedge',headless=True);page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(f'http://127.0.0.1:{server.server_port}/?page=clone')
+                expect(page.locator('.page[data-page=workbench]')).to_have_class('page active')
+                expect(page.locator('[data-target=clone],.page[data-page=clone]')).to_have_count(0)
+                card=page.locator('.task-card[data-job-id=video-297]');expect(card).to_be_visible(timeout=15000);card.dblclick()
+                dialog=page.locator('#videoCompareDialog');expect(dialog).to_be_visible()
+                page.wait_for_function('document.querySelector("#videoCompareSource").videoWidth>0&&document.querySelector("#videoCompareResult").videoWidth>0')
+                expect(page.locator('#videoCompareSources option')).to_have_text('source.mp4')
+                page.locator('#videoComparePlay').click();page.wait_for_timeout(180);assert page.locator('#videoCompareResult').evaluate('v=>!v.paused')
+                page.locator('[data-compare-mode=wipe]').click();expect(page.locator('#videoCompareStage')).to_have_class('video-compare-stage wipe')
+                page.locator('#videoCompareWipe').evaluate("el=>{el.value=70;el.dispatchEvent(new Event('input'))}")
+                assert '70%' in page.locator('#videoCompareStage').get_attribute('style')
+                page.locator('#videoCompareStage').hover();page.mouse.wheel(0,-200);expect(page.locator('#videoCompareStage')).to_have_class('video-compare-stage wipe is-zoomed')
+                page.locator('#videoCompareSeek').evaluate("el=>{el.value=400;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))}")
+                with page.expect_download() as download:page.locator('#exportVideoCompare').click()
+                saved=tmp_path/'comparison.mp4';download.value.save_as(saved);assert saved.stat().st_size>1000
+                import subprocess
+                streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(saved)]))['streams'];video=next(v for v in streams if v['codec_type']=='video')
+                original=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(fixture)]))['streams'][0];assert video['width']==original['width']*2
+                page.locator('#closeVideoCompare').click();expect(dialog).not_to_be_visible();assert page.locator('#videoCompareResult').get_attribute('src') is None
+                # 任务没有参考视频时仍然能看成片，并可手动选择比较原片。
+                job['reference_videos']=[];page.reload();card.dblclick();expect(page.locator('.video-compare-empty')).to_be_visible();expect(page.locator('#exportVideoCompare')).to_be_disabled()
+                page.locator('#videoCompareFile').set_input_files(str(fixture));expect(page.locator('#exportVideoCompare')).to_be_enabled()
+                page.set_viewport_size({'width':640,'height':720});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+                out=ROOT/'outputs/video-batch297';out.mkdir(exist_ok=True);page.screenshot(path=str(out/'comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(out/'comparison.png'))
+                page.keyboard.press('Escape');expect(dialog).not_to_be_visible();assert not errors,errors
+                browser.close()
+        finally:server.shutdown()
+    assert not list((tmp_path/'outputs/runtime/browser-exports').iterdir())
+    with TestClient(app) as api:
+        args={'sourceDataUrl':'data:video/mp4;base64,'+base64.b64encode(fixture.read_bytes()).decode(),'resultVideo':'/outputs/../secret.mp4'}
+        assert api.post('/api/workbench/video/video-297/comparison',json=args).status_code==400
+        args['resultVideo']='https://example.com/video.mp4';assert api.post('/api/workbench/video/video-297/comparison',json=args).status_code==400
+
+
+def test_native_export_preserves_source_and_result_variants():
+    fixture=ROOT/'tests/fixtures/mock-upstream-video.mp4'
+    media=fixture.read_bytes()
+    media_origins=[]
+    class Handler(PreviewHandler):
+        def do_GET(self):
+            if self.path=='/native-test':
+                return self.send_data(b'<html><body><main id="minimax-plan"></main><script>window.__TAURI__={core:{}};</script></body></html>','text/html')
+            if self.path.startswith('/api/reference-input/'):
+                origin=self.headers.get('Origin')
+                media_origins.append(origin)
+                self.send_response(200)
+                self.send_header('Content-Type','video/mp4')
+                self.send_header('Content-Length',str(len(media)))
+                self.send_header('Cache-Control','max-age=600')
+                if origin:
+                    self.send_header('Access-Control-Allow-Origin',origin)
+                    self.send_header('Vary','Origin')
+                self.end_headers()
+                return self.wfile.write(media)
+            if self.path.startswith('/outputs/'):return self.file(fixture)
+            return super().do_GET()
+
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel='msedge',headless=True);page=browser.new_page();page.goto(f'http://127.0.0.1:{server.server_port}/native-test')
+            page.evaluate('''async sourceBase=>{
+              const {bindVideoComparison}=await import('/video-comparison.js');window.calls=[];window.errors=[];
+              window.player=bindVideoComparison({root:document.querySelector('main'),getApiBase:()=>location.origin,onError:message=>window.errors.push(message),resultUrl:job=>location.origin+job.output,upscaleRecord:()=>({status:'done',output:'/outputs/upscaled.mp4'}),invoke:async(name,args)=>{window.calls.push({name,args});return {saved:true}}});
+              window.job={id:'native-297',status:'done',output:'/outputs/original.mp4',sourceBase,reference_videos:['h3_refs/one.mp4','h3_refs/two.mp4']};await window.player.open(window.job);
+            }''',f'http://localhost:{server.server_port}')
+            expect(page.locator('#videoCompareVariants')).to_be_visible();page.locator('#videoCompareSources').select_option('1');page.locator('#videoCompareOriginal').click();page.locator('#videoCompareSources').select_option('0');expect(page.locator('#videoCompareOriginal')).to_have_attribute('aria-pressed','true')
+            page.wait_for_function('document.querySelector("#videoCompareSource").videoWidth > 0')
+            assert media_origins and all(origin is None for origin in media_origins)
+            page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length || window.errors.length')
+            assert page.evaluate('window.errors')==[]
+            assert f'http://127.0.0.1:{server.server_port}' in media_origins
+            calls=page.evaluate('window.calls');assert calls[0]['name']=='export_clone_comparison';assert calls[0]['args']['resultVideo']=='/outputs/original.mp4';assert calls[0]['args']['sourceDataUrl'].startswith('data:video/mp4;base64,')
+            page.locator('#videoCompareUpscaled').click();page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length===2');assert page.evaluate('window.calls[1].args.resultVideo')=='/outputs/upscaled.mp4'
+            page.evaluate('''async()=>{window.player.close();const {saveComparisonSources}=await import('/video-comparison.js');const file=new File([await(await fetch('/outputs/original.mp4')).blob()],'云端原片.mp4',{type:'video/mp4'});await saveComparisonSources(location.origin,'cloud-297',[{video:true,file}]);await window.player.open({id:'cloud-297',cloud:true,status:'done',output:'/outputs/original.mp4'});}''')
+            expect(page.locator('#videoCompareSources option')).to_have_text('云端原片.mp4');expect(page.locator('#exportVideoCompare')).to_be_enabled();browser.close()
+    finally:server.shutdown()

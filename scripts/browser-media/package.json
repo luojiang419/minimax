@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=esm --platform=browser --minify --legal-comments=inline --outfile=../../desktop-workbench/src/clone-center/vendor/mediabunny.js && node copy-shot-runtime.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "mediabunny": "1.61.6",
+    "onnxruntime-web": "1.22.0"
+  }
+}

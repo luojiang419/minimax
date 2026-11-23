@@ -1,0 +1,273 @@
+"""累计功能和安装载荷凭据：标准构建与发布共用，拒绝旧实现与构建后换件。"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import json
+import re
+from pathlib import Path
+
+
+# 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
+FEATURES = {
+    'arm64-resource-bootstrap': {
+        'scripts/configure_hardware.ps1': ('Get-H3HostArchitecture', 'Get-H3PEArchitecture', 'windows-arm64-x64-compat'),
+        'scripts/installer/h3-bootstrap-files.iss': ('h3-arm-compat.json', 'validate_h3_minimal_generation.py'),
+        'app/arm_compat.py': ('def preserved_backend(', 'def install_compat_node('),
+    },
+    'windows-arm64-x64-compatibility': {
+        'app/arm_compat.py': ('def windows_arm_host(', 'def arm_compat_enabled(', 'def preserved_backend(', 'def prepare_optional_dependencies('),
+        'app/python_runtime.py': ('sysconfig.get_platform()',),
+        'app/comfy_client.py': ('install_compat_node(ROOT_DIR, COMFY_DIR)', "env['MINIMAX_ARM_COMPAT'] = '1'", "'--disable-dynamic-vram' if arm_compat_enabled() else '--lowvram'"),
+        'app/config.py': ('def compatible_acceleration_mode(', "'turbo_8step' if mode == 'turbo_8step_sage' else 'standard'"),
+        'comfy_extensions/minimax_arm_compat/__init__.py': ('SDPBackend.CUDNN_ATTENTION', '/minimax/arm-compat'),
+        'scripts/configure_hardware.ps1': ('Get-H3HostArchitecture', 'Get-H3PEArchitecture', 'hardware-profile.json'),
+        'scripts/installer/workbench-upgrade.iss': ('configure_hardware.ps1', 'CurStep = ssPostInstall'),
+    },
+    'video-comparison-export-after-preview': {
+        'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
+        'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),
+        'app/browser_workbench.py': ("@router.post('/api/workbench/video/{task_id}/comparison')", 'export_comparison(source, generated, destination'),
+    },
+    'selected-image-workflow-auto-preparation': {
+        'app/workflow_center.py': ("kind in {'图片', '视频'}", "w['style'] = 'krea-style'"),
+        'app/image_model_api.py': ("'图片', mode=mode, prepare_missing=True",),
+        'app/image_studio.py': ("external_settings.get('pending_workflow_resources')", 'prepare_workflow_resources(ROOT_DIR', 'resource_progress', "'auto_prepare': True", 'asset_prefix(WEB_DIR)}/image-studio/'),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
+        'web/image-studio/workflow-selector.js': ('首次生成自动补齐', 'option.disabled=!row.supported'),
+    },
+    'complete-workflow-resource-downloads': {
+        'app/model_download_network.py': ('def valid_partial_response(',),
+        'app/workflow_center.py': ('valid_partial_response(response.status_code', "items[id]['urls'] = list(dict.fromkeys", 'def _piece_sha256(', '资源分卷 SHA-256 校验失败'),
+        'app/workflow_preparation.py': ('MB/s', "elif task.get('error')"),
+        'scripts/verify_workflow_resources.py': ('def collect(', 'def verify_remote(', 'def verify_asset_range(', '可用预设引用了未公开资源'),
+        'scripts/installer/build_workbench.ps1': ('scripts/verify_workflow_resources.py',),
+        'scripts/installer/publish_modelscope_update.ps1': ('workflow-resources-verification.json',),
+    },
+    'compact-image-panel-layout': {
+        'desktop-workbench/src/image-studio/styles.css': ('grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', '.composer-scroll, .composer-bottom { min-width:0; overflow-wrap:anywhere; }', '.field-grid label { margin: 0; min-width:0; }', 'grid-template-rows:44px minmax(0,1fr) auto;', '.preview-actions { width:100%; flex-wrap:wrap; }'),
+        'web/image-studio/styles.css': ('grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px', '.composer-scroll, .composer-bottom { min-width:0; overflow-wrap:anywhere; }', '.field-grid label { margin: 0; min-width:0; }', 'grid-template-rows:44px minmax(0,1fr) auto;', '.preview-actions { width:100%; flex-wrap:wrap; }'),
+    },
+    'minimax-reference-auto-resize-and-click-help': {
+        'app/minimax_image_workflow.py': ('REFERENCE_MAX_SHORT_EDGE = 2048',),
+        'app/qwen_workflow.py': ('max_short_edge: int | None = None', 'max_short_edge / min(image.size)', 'Image.Resampling.LANCZOS', 'max_short_edge=max_short_edge'),
+        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(values))', "max_short_edge = REFERENCE_MAX_SHORT_EDGE if family == 'minimax-image' else None", 'decode_reference(value, max_short_edge=max_short_edge)', 'base64.b64encode(raw).decode()'),
+        'desktop-workbench/src/workflow-picker.js': ('选择工作流 · 点击 ? 看教程', 'info.onclick=()=>tutorial(option)', 'document.body.append(menu);'),
+        'web/workflow-picker.js': ('选择工作流 · 点击 ? 看教程', 'info.onclick=()=>tutorial(option)', 'document.body.append(menu);'),
+        'web/studio/workflow-picker.js': ('选择工作流 · 点击 ? 看教程', 'info.onclick=()=>tutorial(option)', 'document.body.append(menu);'),
+    },
+    'video-reference-memory-and-image-handoff': {
+        'app/jobs.py': ('if req.reference_videos or (', 'sage_images = (', "configured_mode in {'sage_attention', 'turbo_8step_sage'}"),
+        'app/h3_workflow.py': ('"class_type": "H3MemoryOptimization"', '"qkv_streaming_mode": "Forced"', '"residency": "0 blocks"'),
+        'app/gpu_scheduler.py': ('def _release_standalone_image_models(', '"workflow-backend", "app.workflow_runtime"', '"moss-backend", "app.moss_runtime"', 'client.release_models_for_switch()'),
+    },
+    'source-video-io-selection': {
+        'desktop-workbench/src/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=false', '视频参考时长不足', 'end:Math.min(seconds,15)', 'export async function prepareVideoSourceDraft(', '&audio=true'),
+        'web/studio/video-source-editor.js': ('选择参考视频范围', 'bindClipTimeline(', 'durationInput.disabled=false', '视频参考时长不足', 'end:Math.min(seconds,15)', 'export async function prepareVideoSourceDraft(', '&audio=true'),
+        'desktop-workbench/src/demo-runtime.js': ('sourceClip:videoSourceEditor?.snapshot()', 'draft = await prepareVideoSourceDraft(draft,{invoke,context})'),
+        'app/clone_center.py': ('include_audio=False', 'include_audio=audio'),
+    },
+    'selected-upscale-resource-auto-preparation': {
+        'app/workflow_preparation.py': ('def prepare_upscale_resources(', "'moody_fps': ('rife49', 'workflow-runtime')", "'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime')", 'prepare_workflow_resources(root, pending, emit, canceled)'),
+        'app/upscale_task.py': ('prepare_upscale_resources(root, settings',),
+        'app/clone_worker.py': ('prepare_upscale_resources(ROOT, settings',),
+    },
+    'single-standard-video-workflow-entry': {
+        'desktop-workbench/src/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
+        'web/studio/workflow-center.js': ('option[value="h3-default"]', 'standard.hidden=true'),
+    },
+    'maximized-preview-play-hitbox': {
+        'desktop-workbench/src/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
+        'web/studio/page-layout.css': ('#minimax-plan .preview-video-controls input{min-width:0;min-height:0;',),
+    },
+    'editor-generation-and-fixed-playback-controls': {
+        'desktop-workbench/src/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
+        'web/studio/demo-runtime.js': ('function syncVideoGenerationButton(', 'syncVideoGenerationButton(editor)', 'syncVideoGenerationButton();', 'bindPreviewVideoControls('),
+        'desktop-workbench/src/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
+        'web/studio/preview-video-controls.js': ('media.controls=false', 'preview-playback-progress', 'progress.oninput', 'controls.dataset.previewControls'),
+        'desktop-workbench/src/interval-creation.js': ('export function intervalCreationDraft(',),
+        'web/studio/interval-creation.js': ('export function intervalCreationDraft(',),
+    },
+    'minimax-image-on-demand': {
+        'app/minimax_image_dependencies.py': ('complete_backend_files', 'cache_base', 'download_verified'),
+        'app/minimax_image_runtime.py': ('class Preparation', 'prepare_models', 'threading.Thread'),
+        'app/image_studio.py': ('/api/image-studio/minimax-image/prepare', 'self.minimax_preparation'),
+        'desktop-workbench/src/image-studio/app.js': ('prepareSelectedModel', 'modelPreparation', 'modelPreparing'),
+        'scripts/minimax-image-models.json': ('qwen3vl_32b_minimax_h3_int8_convrot.safetensors', 'minimax_h3_image_pruned_w4a8.safetensors'),
+        'scripts/minimax-image-dependencies.json': ('complete_backend_files', 'complete_node_files'),
+    },
+    'external-image-workflow-api': {
+        'app/image_model_api.py': ('def workflow_models(', 'def resolve_workflow(', 'def sampling_settings(', 'normalize_advanced('),
+        'app/image_studio.py': ('resolve_workflow(request, ROOT_DIR, len(values))', 'workflow_models(ROOT_DIR)', 'sampling_settings(', 'generation_endpoint'),
+        'app/browser_settings.py': ("command == 'set_default_steps'", 'type(value) is int and value >= 4'),
+    },
+    'desktop-multi-compute-load-balancing': {
+        'desktop-workbench/src/compute-pool.js': ('class ComputePool', 'async select(requestId)', 'this.assignments[requestId]', 'await this.refresh()', 'normalizedNodes'),
+        'desktop-workbench/src/demo-runtime.js': ('computePool.select(context.requestId)', 'draft.selectedNode', 'request_id:context.requestId'),
+        'web/studio/compute-pool.js': ('class ComputePool', 'async select(requestId)'),
+        'desktop-workbench/src-tauri/src/compute_nodes.rs': ('pub fn set_compute_nodes', 'pub fn normalize'),
+        'desktop-workbench/src-tauri/src/main.rs': ('mod compute_nodes;', 'compute_nodes_configured', 'compute_nodes::set_compute_nodes'),
+        'desktop-workbench/src-tauri/src/remote_archive.rs': ('fn media_response(', '301|302|303|307|308'),
+        'desktop-workbench/src/remote-tasks.js': ('source_code:raw.source_code', 'if(raw.cluster)'),
+    },
+    'decentralized-cluster-directory': {
+        'app/cluster.py': ('def federated_records(', 'def execute(', '执行槽已满', 'ClusterCors'),
+        'app/cluster_management.py': ('class ClusterDirectory', 'def adopt_public_identity(', 'def merge(', 'def enroll('),
+        'app/cluster_config.py': ('def coordinator_only(',),
+        'desktop-workbench/src/cluster-settings.js': ('bindClusterSettings', 'clusterLabel', 'generated_count'),
+        'web/studio/cluster-settings.js': ('bindClusterSettings', 'clusterLabel'),
+    },
+    'canvas-status-and-tray-lifecycle': {
+        'desktop-workbench/src-tauri/src/canvas.rs': ('pub fn ',),
+        'desktop-workbench/src-tauri/src/service_control.rs': ('pub struct StopRequests',),
+        'desktop-workbench/src-tauri/src/main.rs': ('mod canvas;', 'STOP_REQUESTS', 'TRAY_STARTING', 'service_status_snapshot'),
+        'app/service_process.py': ('WaitForSingleObject',),
+        'app/comfy_client.py': ('"/prompt"',),
+        'comfy_extensions/minimax_external_models/__init__.py': ('OSError',),
+    },
+    'image-cancel-and-delete': {
+        'app/image_studio.py': ('def cancel(self, job_id):', 'def stop_prompt(', 'def delete_job(', 'self._executions', "@router.post('/api/image-studio/jobs/{job_id}/cancel')"),
+        'app/process_lock.py': ('self.check()',),
+        'app/gpu_scheduler.py': ('timeout=6 * 3600, check=',),
+        'app/workflow_runtime.py': ('return super().cancel_prompt(prompt_id)',),
+        'desktop-workbench/src/image-studio/app.js': ("$('deleteSelected').onclick", 'async function taskAction(', '/cancel`,', '确认取消这个图片生成任务', 'refreshRevision++'),
+        'web/image-studio/app.js': ("$('deleteSelected').onclick", 'async function taskAction(', '/cancel`,', '确认取消这个图片生成任务', 'refreshRevision++'),
+        'desktop-workbench/src/image-studio/index.html': ('id="deleteSelected"', 'id="cancelGeneration"'),
+        'web/image-studio/index.html': ('id="deleteSelected"', 'id="cancelGeneration"'),
+    },
+    'image-editable-steps': {
+        'app/image_studio.py': ('workflow and request.steps is None', "workflow['steps'] = external_settings['workflow_steps'] = steps"),
+        'desktop-workbench/src/image-studio/app.js': ('imageWorkflowPicker.apply(reset)',),
+        'desktop-workbench/src/image-studio/workflow-selector.js': ("steps.disabled=base.model==='minimax-image'", 'lastKey', 'steps.value=w?.steps??base.steps'),
+        'web/image-studio/app.js': ('imageWorkflowPicker.apply(reset)',),
+        'web/image-studio/workflow-selector.js': ("steps.disabled=base.model==='minimax-image'", 'lastKey', 'steps.value=w?.steps??base.steps'),
+    },
+    'video-editable-steps': {
+        'app/jobs.py': ("workflow['steps'] if data.get('steps') is None else data['steps']", "workflow['steps'] = workflow['settings']['workflow_steps'] = req.steps"),
+        'desktop-workbench/src/demo-runtime.js': ('function renderVideoSteps()', "root.addEventListener('video-workflow-selected'"),
+        'web/studio/demo-runtime.js': ('function renderVideoSteps()', "root.addEventListener('video-workflow-selected'"),
+    },
+    'workflow-stage-controls': {
+        'app/workflow_center.py': ('workflow_overrides', "action == 'update'"),
+        'app/workflow_recipes.py': ('def normalize_advanced(',),
+        'app/image_studio.py': ('sampling_settings(',),
+        'app/image_model_api.py': ('normalize_advanced(',),
+        'app/jobs.py': ('normalize_advanced(',),
+        'desktop-workbench/src/workflow-center.js': ('保存修改', '分块放大'),
+    },
+    'author-workflow-resources': {
+        'app/workflow_prompt_resources.py': ('def for_request(', 'sha256'),
+        'app/workflow_wildcards.py': ('def expand(',),
+        'app/moss_workflow.py': ('def ',),
+        'app/moss_dependencies.py': ('def load(',),
+        'app/favorite_director.py': ('def adapt(',),
+        'app/seedvr_video.py': ('def ',),
+        'app/moody_video.py': ('def ',),
+        'scripts/installer/publish_modelscope_update.ps1': ('-Feature moss', '-Feature workflow'),
+    },
+    'persistent-batch-versions': {
+        'app/batch_versions.py': ('class VersionedBatchTasks(',),
+        'desktop-workbench/src/batch-draft-store.js': ('indexedDB.open',),
+        'app/batch_tasks.py': ('from .batch_versions import VersionedBatchTasks',),
+    },
+    'native-original-image-save': {
+        'desktop-workbench/src/image-download.js': ("invoke('download_node_work'",),
+        'desktop-workbench/src-tauri/src/main.rs': ('fn download_node_work_blocking(', 'image_works'),
+    },
+    'versioned-browser-modules': {
+        'app/browser_assets.py': ('def asset_prefix(', '/assets/releases/'),
+        'app/server.py': ('browser_assets',),
+        'web/desktop-bridge.js': ('import.meta.url',),
+    },
+    'service-runtime-separation': {
+        'desktop-workbench/src-tauri/src/main.rs': ('fn service_runtime_available(', 'fn install_service_runtime('),
+        'desktop-workbench/src/demo-runtime.js': ('service_runtime_available',),
+        'web/desktop-bridge.js': ('service_runtime_available',),
+    },
+    'assistant-failure-feedback': {
+        'app/prompt_optimizer.py': ('failed_attempts',),
+        'app/submission_prompt.py': ('def prepare_submission_prompt(',),
+        'desktop-workbench/src/demo-runtime.js': ("['passthrough','disabled'].includes", 'assistant_prepared:compiled.optimized'),
+    },
+    'gpu-upscale-residency': {
+        'app/vosr_worker.py': ('def select_runtime_profile(', 'keep_models_loaded', 'tile_batch_size'),
+        'third_party/vosr2/tiled_vae.py': ('batch_size',),
+    },
+    'hardware-auto-acceleration-and-vsa-retirement': {
+        'app/h3_auto_acceleration.py': ('POLICY_VERSION = 2', '7.5 <= vram_gb <= 12.5',
+            'cleanup_retired_vsa', 'user-selected-vsa', 'prepare_workflow_resources'),
+        'app/workflow_preparation.py': ('center.start(id)', 'check_canceled', 'center.check_component'),
+        'app/jobs.py': ('automatic_default(', 'prepare_missing=True', 'prepare_workflow_resources('),
+        'app/server.py': ('startup_maintenance',),
+        'app/h3_dependencies.py': ('include_vsa',),
+        'app/h3_vsa.py': ('def prepare_dependencies(',),
+        'desktop-workbench/src/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
+        'web/studio/workflow-center.js': ('setPolicy:', '多参考视频 · 四步快速预览', '首次生成自动补齐', 'video-generation-mode-changed'),
+        'scripts/workflow-model-catalog.json': ('h3-ref-turbo4-flow', 'https://modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/'),
+    },
+}
+FEATURE_FILES = tuple(sorted({name for files in FEATURES.values() for name in files}))
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_features(root: Path) -> dict:
+    published = root / 'scripts/workbench-release-state.json'
+    if published.is_file():
+        required = json.loads(published.read_text(encoding='utf-8-sig')).get('feature_groups', [])
+        missing = set(required) - FEATURES.keys()
+        if missing:
+            raise ValueError('累计检查不得删除已发布能力：' + '、'.join(sorted(missing)))
+    result = {}
+    for feature, files in FEATURES.items():
+        evidence = {}
+        for name, required in files.items():
+            path = root / name
+            if not path.is_file():
+                raise ValueError(f'累计功能缺失：{feature} / {name}')
+            text = path.read_text(encoding='utf-8-sig')
+            if any(token not in text for token in required):
+                raise ValueError(f'累计功能回退：{feature} / {name}')
+            evidence[name] = digest(path)
+        result[feature] = evidence
+    for name in ('desktop-workbench/src/workflow-center.js', 'web/studio/workflow-center.js'):
+        selector = (root/name).read_text(encoding='utf-8').split('export function bindVideoWorkflowSelector', 1)[1]
+        if re.search(r'steps\.disabled\s*=', selector):
+            raise ValueError(f'累计功能回退：视频步数须由统一运行时控制 / {name}')
+    for name in ('desktop-workbench/src/workflow-picker.js', 'web/workflow-picker.js', 'web/studio/workflow-picker.js'):
+        text = (root/name).read_text(encoding='utf-8')
+        if any(token in text for token in ('workflow-picker-tooltip', 'showTip(', 'trigger.title=')):
+            raise ValueError(f'累计功能回退：工作流介绍须通过问号查看 / {name}')
+    return result
+
+
+def payload_snapshot(root: Path) -> dict[str, str]:
+    """按 Inno 实际 Source/递归/排除规则记录应用载荷，EXE 由原凭据单独校验。"""
+    files = {}
+    for script in ('workbench-upgrade.iss', 'h3-bootstrap-files.iss'):
+        text = (root/'scripts/installer'/script).read_text(encoding='utf-8')
+        for line in text.splitlines():
+            match = re.match(r'Source:\s*"\{#ProjectRoot\}\\([^"\n]+)";(.*)', line)
+            if not match:
+                continue
+            pattern, options = match.groups()
+            pattern = pattern.replace('\\', '/')
+            exclusion = re.search(r'Excludes:\s*"([^"]+)"', options)
+            excludes = exclusion[1].replace('\\', '/').split(',') if exclusion else []
+            parent, mask = pattern.rsplit('/', 1) if '/' in pattern else ('', pattern)
+            directory = root/parent
+            candidates = directory.rglob('*') if 'recursesubdirs' in options else directory.glob(mask)
+            for path in candidates:
+                if not path.is_file() or not fnmatch.fnmatch(path.name, mask):
+                    continue
+                relative = path.relative_to(directory).as_posix()
+                if any(fnmatch.fnmatch(relative, rule) or fnmatch.fnmatch(path.name, rule)
+                       or rule == '__pycache__/*' and '__pycache__' in path.parts for rule in excludes):
+                    continue
+                name = path.relative_to(root).as_posix()
+                if path.name.startswith('.env') or path.suffix.lower() in {'.zip', '.whl', '.safetensors', '.bin'}:
+                    raise ValueError(f'应用载荷含不应分发的文件：{name}')
+                files[name] = digest(path)
+    return dict(sorted(files.items()))

@@ -1,0 +1,33 @@
+#minimax-plan .preview-wrap.has-video-source-editor{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+#minimax-plan .video-preview-tabs{display:flex;gap:6px;flex:none;position:relative;z-index:2}
+#minimax-plan .video-preview-tabs button,#minimax-plan .video-source-pane button{border:1px solid var(--mm-line);border-radius:5px;background:var(--mm-surface);color:var(--mm-muted);padding:6px 9px;font:11px "Microsoft YaHei UI",sans-serif;cursor:pointer}
+#minimax-plan .video-preview-tabs button[aria-selected=true],#minimax-plan .video-source-pane .selected{color:var(--mm-green);background:var(--mm-raised)}
+#minimax-plan .video-preview-tabs[hidden],#minimax-plan .video-source-pane[hidden],#minimax-plan .video-source-timeline[hidden],#minimax-plan .workbench .preview.video-preview-result[hidden]{display:none}
+#minimax-plan .workbench .preview.video-preview-result{flex:1;min-height:0;height:auto}
+#minimax-plan .video-source-pane{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;gap:8px;container-type:inline-size}
+#minimax-plan .video-source-stage{position:relative;flex:1;min-height:60px;overflow:hidden;border:1px solid var(--mm-media-line);border-radius:6px;background:var(--mm-preview)}
+#minimax-plan .video-source-media{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
+#minimax-plan .video-source-empty{text-align:center;color:var(--mm-muted);font-size:12px;position:absolute;inset:40% 10px auto}
+#minimax-plan .video-source-pane [hidden]{display:none}
+#minimax-plan .video-source-timeline{flex:none;color:var(--mm-muted);font:10px "Microsoft YaHei UI",sans-serif;min-width:0}
+#minimax-plan .video-source-timeline .transport{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#minimax-plan .video-source-timeline #playtime{font-variant-numeric:tabular-nums}
+#minimax-plan .video-source-timeline #seek{width:100%;height:14px;margin:3px 0;accent-color:var(--mm-green)}
+#minimax-plan .video-source-timeline .timelinewrap{padding:0 10px}
+#minimax-plan .video-source-timeline .timeline{position:relative;height:28px;touch-action:none;cursor:crosshair;background:var(--mm-raised);border:1px solid var(--mm-line);border-radius:3px}
+#minimax-plan .video-source-timeline .trackticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(5% - 1px),var(--mm-line) 5%);pointer-events:none}
+#minimax-plan .video-source-timeline #selectedRange{position:absolute;inset-block:0;border:2px solid var(--mm-green);background:color-mix(in srgb,var(--mm-green) 18%,transparent);pointer-events:none}
+#minimax-plan .video-source-timeline .handle{position:absolute;top:-3px;height:32px;width:16px;transform:translateX(-50%);padding:0;border-color:var(--mm-green);background:color-mix(in srgb,var(--mm-green) 40%,var(--mm-surface));color:var(--mm-text);touch-action:none;cursor:ew-resize;z-index:2}
+#minimax-plan .video-source-timeline #playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--mm-text);pointer-events:none}
+#minimax-plan .video-source-timeline .ticklabels{display:flex;justify-content:space-between;padding:4px 0;font-variant-numeric:tabular-nums}
+#minimax-plan .video-source-timeline .timefields{display:flex;gap:8px;align-items:center}
+#minimax-plan .video-source-timeline .timefields label{display:flex;align-items:center;gap:4px;min-width:0}
+#minimax-plan .video-source-timeline .timefields input{width:65px;min-width:0;border:1px solid var(--mm-line);border-radius:4px;background:var(--mm-surface);color:var(--mm-text);font:11px "Segoe UI",sans-serif;padding:4px}
+#minimax-plan .video-source-timeline #durationBadge{margin-left:auto;color:var(--mm-green);white-space:nowrap}
+#minimax-plan .video-source-timeline #durationBadge.error{color:#ed8b88}
+#minimax-plan .video-source-actions{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+#minimax-plan .video-source-actions>:is(label,button,span){flex-shrink:0;white-space:nowrap}
+#minimax-plan .video-source-actions .video-source-hint{margin-left:auto}
+#minimax-plan .video-source-pane button:disabled{opacity:.45;cursor:default}
+#minimax-plan .video-source-pane :is(button,input):focus-visible,#minimax-plan .video-preview-tabs button:focus-visible{outline:2px solid var(--mm-green);outline-offset:2px}
+@container(max-width:720px){#minimax-plan .video-source-actions .video-source-hint{display:none}#minimax-plan .video-source-timeline .timefields{gap:5px}#minimax-plan .video-source-timeline .timefields input{width:57px}}

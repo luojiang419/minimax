@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "version": "20261021-vsa-1",
+  "filename": "minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors",
+  "size": 22898594920,
+  "sha256": "7221ae65d78780354d51e5048d29728d9f1f8fb9baf50b1dd3df85f5101413d3",
+  "urls": [
+    "https://modelscope.cn/models/Kijai/MiniMax-H3-experimental/resolve/cf077746e92340c65cf13b54f6b4066b23a0b74b/minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors",
+    "https://hf-mirror.com/Kijai/MiniMax-H3-experimental/resolve/137541ff66fbe22d35beb73e09bca5d663b70cc5/minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors",
+    "https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/137541ff66fbe22d35beb73e09bca5d663b70cc5/minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors"
+  ],
+  "revision": "137541ff66fbe22d35beb73e09bca5d663b70cc5",
+  "modelscope_revision": "cf077746e92340c65cf13b54f6b4066b23a0b74b",
+  "nodes": {
+    "version": "20261107-cu130-complete-1",
+    "urls": [
+      "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/h3-deps/20261107-cu130-complete-1/h3-nodes.zip"
+    ],
+    "size": 298212582,
+    "sha256": "560a81bad875767a19c629ebd854a194a967ebbaa15d2181a80b6cbd9a22722f",
+    "files": {
+      "custom_nodes/minimax_fasth3_vsa/LICENSE": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
+      "custom_nodes/minimax_fasth3_vsa/NOTICE": "cca99e7d6fcb1391e284e9b480f93e33390993f80a56bdbfc5af990b7b4949f6",
+      "custom_nodes/minimax_fasth3_vsa/README.md": "454c8ca73c63849ef930ad16d793a91d0f65621d6bacdd7419e8564bbb5410ce",
+      "custom_nodes/minimax_fasth3_vsa/UPSTREAM.md": "e214a75c9af6a2c08034a6ca86996a0242304b8a270b18cac7246552cdbce548",
+      "custom_nodes/minimax_fasth3_vsa/__init__.py": "ecf4e66676adf5ec2ba9d5e3f72cfa7a852b6af878cb1e4ff126830e1f9bfd21",
+      "custom_nodes/minimax_fasth3_vsa/nodes.py": "59bdefdf6df9f396d82fb515a5bb917de2656134d05e89401d2c07e1e116e6e1",
+      "custom_nodes/minimax_fasth3_vsa/patches/comfyui-0.33.1-fasth3-gates.patch": "b56643ca48a07f9a5e2c9db199171836cabebbba8ca4c5efc726e5f9080cff0b",
+      "custom_nodes/minimax_fasth3_vsa/vsa.py": "17b51287666721b776febffe218195729e1c98acb85749e538a56c53cc32784a"
+    }
+  },
+  "retired_node_files": {
+    "custom_nodes/minimax_fasth3_vsa/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "custom_nodes/minimax_fasth3_vsa/NOTICE": "c4a158738d83f870372a2759f76038a333c11b3614ef328a71d7f401c52e0038",
+    "custom_nodes/minimax_fasth3_vsa/README.md": "9509bd0ccd3d3999995631890c83164a0e2c58ab82a377d7f37c90a834ec5f71",
+    "custom_nodes/minimax_fasth3_vsa/UPSTREAM.md": "95b55a5c95cb066d02c869e1b42371e62e081f4530ee4243a088b00e1210fbd5",
+    "custom_nodes/minimax_fasth3_vsa/__init__.py": "4c0f96b0f0006df5a559d09d44b8d521a32d7992383223310b5ba2a3f88e3e42",
+    "custom_nodes/minimax_fasth3_vsa/nodes.py": "6efe80a054b316afa2e558d7372b340db9e1f9f8e1749fab81ca3c6003f67452",
+    "custom_nodes/minimax_fasth3_vsa/patches/comfyui-0.33.1-fasth3-gates.patch": "14369a0ff359cdb7002e4bd2cd4a1b23b2bfc55fe5ddec6191311db719a6c715",
+    "custom_nodes/minimax_fasth3_vsa/vsa.py": "65f940f99f7c3e57bd5316f7ed4e89d17ffbcf8be99042038b9940580301c038"
+  }
+}

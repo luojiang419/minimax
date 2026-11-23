@@ -1,0 +1,6 @@
+{
+  "identifier": "main-window",
+  "description": "主窗口事件与 F11 全屏操作",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-set-fullscreen", "core:window:allow-is-fullscreen"]
+}

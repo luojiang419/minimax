@@ -1,0 +1,12 @@
+--- a/gpu_runtime.py
++++ b/gpu_runtime.py
+@@ -167,7 +167,8 @@
+ def comfy_args(gpu):
+     sys.path.insert(0,str(ROOT))
+     from app.qwen_node_profile import capability
+-    args=['--lowvram','--reserve-vram','2']
++    from app.config import comfy_vram_reserve_gb
++    args=['--lowvram','--reserve-vram',str(comfy_vram_reserve_gb())]
+     if gpu['memory_mib'] <= 18*1024:
+         args+=['--disable-smart-memory','--disable-comfy-compiler','--disable-cuda-graphs','--disable-xformers','--use-split-cross-attention']
+     if 7.5 <= capability(gpu) < 8:

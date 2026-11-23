@@ -1,0 +1,419 @@
+{
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "zit-i2i/9",
+      "images": [
+        "170",
+        0
+      ]
+    }
+  },
+  "170": {
+    "class_type": "UltimateSDUpscale",
+    "inputs": {
+      "upscale_by": [
+        "175",
+        0
+      ],
+      "seed": 677826103351453,
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "denoise": 0.27,
+      "mode_type": "Chess",
+      "tile_width": [
+        "176",
+        0
+      ],
+      "tile_height": [
+        "172",
+        0
+      ],
+      "mask_blur": 64,
+      "tile_padding": 32,
+      "seam_fix_mode": "None",
+      "seam_fix_denoise": 1,
+      "seam_fix_width": 64,
+      "seam_fix_mask_blur": 8,
+      "seam_fix_padding": 16,
+      "force_uniform_tiles": true,
+      "tiled_decode": false,
+      "batch_size": 1,
+      "image": [
+        "129",
+        0
+      ],
+      "model": [
+        "47",
+        0
+      ],
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "vae": [
+        "40",
+        0
+      ],
+      "upscale_model": [
+        "171",
+        0
+      ]
+    }
+  },
+  "129": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "484",
+        0
+      ],
+      "vae": [
+        "40",
+        0
+      ]
+    }
+  },
+  "484": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "488",
+        0
+      ],
+      "steps": 9,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "sgm_uniform",
+      "start_at_step": 4,
+      "end_at_step": 999,
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "47",
+        0
+      ],
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "latent_image": [
+        "485",
+        0
+      ]
+    }
+  },
+  "47": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "shift": 3,
+      "model": [
+        "446",
+        0
+      ]
+    }
+  },
+  "446": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "model": [
+        "46",
+        0
+      ],
+      "clip": [
+        "39",
+        0
+      ]
+    }
+  },
+  "46": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "z_image\\moody-real-V7Global_00004__fp8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "39": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "z_image\\qwen_3_4b_fp8_mixed.safetensors",
+      "type": "lumina2",
+      "device": "default"
+    }
+  },
+  "45": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": [
+        "498",
+        0
+      ],
+      "clip": [
+        "446",
+        1
+      ]
+    }
+  },
+  "498": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_a": [
+        "500",
+        0
+      ],
+      "string_b": [
+        "503",
+        0
+      ],
+      "delimiter": ""
+    }
+  },
+  "500": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": ""
+    }
+  },
+  "503": {
+    "class_type": "StringReplace",
+    "inputs": {
+      "string": [
+        "505",
+        0
+      ],
+      "find": "[LAB]\n[1] ",
+      "replace": ""
+    }
+  },
+  "505": {
+    "class_type": "WildcardPromptFromString",
+    "inputs": {
+      "delimiter": "\\n",
+      "prefix_all": "",
+      "postfix_all": "",
+      "restrict_to_tags": "",
+      "exclude_tags": "1girl, breasts",
+      "string": [
+        "499",
+        2
+      ]
+    }
+  },
+  "499": {
+    "class_type": "Florence2Run",
+    "inputs": {
+      "text_input": "",
+      "task": "prompt_gen_tags",
+      "fill_mask": true,
+      "keep_model_loaded": false,
+      "max_new_tokens": 128,
+      "num_beams": 1,
+      "do_sample": false,
+      "output_mask_select": "",
+      "seed": 520,
+      "image": [
+        "492",
+        0
+      ],
+      "florence2_model": [
+        "495",
+        0
+      ]
+    }
+  },
+  "492": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "portrait.png"
+    }
+  },
+  "495": {
+    "class_type": "DownloadAndLoadFlorence2Model",
+    "inputs": {
+      "model": "MiaoshouAI/Florence-2-base-PromptGen-v2.0",
+      "precision": "fp16",
+      "convert_to_safetensors": false
+    }
+  },
+  "42": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "45",
+        0
+      ]
+    }
+  },
+  "485": {
+    "class_type": "LatentUpscaleBy",
+    "inputs": {
+      "upscale_method": "bislerp",
+      "scale_by": 1.125,
+      "samples": [
+        "483",
+        0
+      ]
+    }
+  },
+  "483": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "454",
+        0
+      ],
+      "steps": 9,
+      "cfg": 1,
+      "sampler_name": "dpmpp_2m_sde",
+      "scheduler": "beta",
+      "start_at_step": 5,
+      "end_at_step": 7,
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "47",
+        0
+      ],
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "latent_image": [
+        "493",
+        0
+      ]
+    }
+  },
+  "493": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "491",
+        0
+      ],
+      "vae": [
+        "40",
+        0
+      ]
+    }
+  },
+  "491": {
+    "class_type": "Image Resize (rgthree)",
+    "inputs": {
+      "measurement": "pixels",
+      "width": 512,
+      "height": 640,
+      "fit": "crop",
+      "method": "nearest-exact",
+      "image": [
+        "492",
+        0
+      ]
+    }
+  },
+  "40": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "z_image\\ae.safetensors"
+    }
+  },
+  "454": {
+    "class_type": "Seed (rgthree)",
+    "inputs": {
+      "seed": 20261031
+    }
+  },
+  "488": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a+b",
+      "a": [
+        "487",
+        0
+      ],
+      "b": [
+        "454",
+        0
+      ]
+    }
+  },
+  "487": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 0
+    }
+  },
+  "171": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4x-UltraSharp.pth"
+    }
+  },
+  "175": {
+    "class_type": "FloatConstant",
+    "inputs": {
+      "value": 1.25
+    }
+  },
+  "176": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (128 * 2))/2",
+      "a": [
+        "450",
+        0
+      ],
+      "b": [
+        "175",
+        0
+      ]
+    }
+  },
+  "450": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "129",
+        0
+      ]
+    }
+  },
+  "172": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "(a*b + (128 * 2))/2",
+      "a": [
+        "450",
+        1
+      ],
+      "b": [
+        "175",
+        0
+      ]
+    }
+  },
+  "471": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "zit-i2i/471",
+      "images": [
+        "170",
+        0
+      ]
+    }
+  }
+}

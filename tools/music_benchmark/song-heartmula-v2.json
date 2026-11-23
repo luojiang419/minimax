@@ -1,0 +1,15 @@
+{
+  "title": "五十万年，火未熄",
+  "seed": 50182027,
+  "duration_seconds": 240,
+  "bpm": 92,
+  "key": "D minor",
+  "lyrics": "[Intro]\n风穿过荒原\n谁还记得第一簇火焰\n\n[Verse 1]\n石刃划破漫长黑夜\n铜鼓惊醒沉睡山巅\n铁骑踏过残阳如血\n城墙刻下无声誓言\n\n[Pre-Chorus]\n旌旗倒下又升起\n姓名化作尘与泥\n谁在废墟中抱紧\n尚未熄灭的晨星\n\n[Chorus]\n五十万年 火未熄\n万千长夜 问天地\n我们把伤痕铸成史诗\n把明天举过战旗\n五十万年 风又起\n谁的归途 谁铭记\n愿最后一声战鼓落地\n是孩子奔向黎明\n\n[Verse 2]\n硝烟遮住钢铁长街\n海上雷鸣撕裂边界\n星空映着无眠双眼\n母亲仍在等你回家\n\n[Bridge]\n从第一把石刃 到最后一道光\n我们征服远方 却渴望故乡\n若文明终要回答 谁值得歌唱\n是放下利刃的人 把火种守望\n\n[Final Chorus]\n五十万年 火未熄\n万千长夜 问天地\n我们把伤痕铸成史诗\n把明天举过战旗\n愿最后一声战鼓落地\n是孩子奔向黎明\n\n[Outro]\n火未熄\n人未离\n让长夜 止于这里",
+  "caption": "Mandarin Chinese epic cinematic orchestral anthem, 92 BPM, D minor. Deep clear male baritone with supporting choir. Acoustic strings, French horns, piano, timpani and marching drums. A solemn journey across human conflict ending in peace and homecoming. Clean studio recording, natural acoustic timbres, clear vocals and restrained high frequencies.",
+  "heartmula_tags": "mandarin,chinese,epic,cinematic,orchestral,symphonic,clean male vocal,baritone,choir,strings,french horn,timpani,acoustic drums,piano,high fidelity,studio recording,clear vocals,warm,solemn,hopeful,92 bpm,d minor",
+  "heartmula_codec_steps": 30,
+  "heartmula_temperature": 0.9,
+  "variant_label": "第二版 · 交响配器",
+  "timing_note": "第二次生成：新随机种子、交响配器、声音合成30步；上一版保留供试听对比。",
+  "previous_audio_file": "heartmula.wav"
+}

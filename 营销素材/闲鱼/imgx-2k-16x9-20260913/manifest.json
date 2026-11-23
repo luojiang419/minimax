@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "provider": "shiying",
+  "mode": "text-to-image",
+  "model": "gemini-3-pro-image-preview",
+  "aspectRatio": "16:9",
+  "resolution": "2K",
+  "countPerPrompt": 1,
+  "promptCount": 6,
+  "referenceImages": [],
+  "totalJobs": 6,
+  "concurrency": 6,
+  "startedAt": "2026-09-13T13:01:20.397Z",
+  "finishedAt": "2026-09-13T13:03:04.626Z",
+  "succeeded": 6,
+  "failed": 0,
+  "results": [
+    {
+      "sequence": 1,
+      "promptIndex": 1,
+      "copyIndex": 1,
+      "prompt": "为闲鱼商品制作高端软件宣传主视觉，产品名“MiniMax H3 本地视频生成器”。深色专业科技风，黑色背景、青绿色主色、少量暖黄色强调。画面中心是一台 Windows 桌面显示器，屏幕展示简洁的视频生成控制面板：提示词输入、参考素材上传、开始生成按钮；左侧以复杂 ComfyUI 节点网络作弱化对比，右侧是清晰三步流程。必须准确显示中文主标题“告别复杂节点”，副标题“填参数 · 传素材 · 出视频”，再显示“无需手动操作 ComfyUI”。16:9 横版广告，层级清楚，商品缩略图也能看清标题，不要人物，不要水印，不要乱码。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\image-00001.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 1886008,
+      "startedAt": "2026-09-13T13:01:20.397Z",
+      "finishedAt": "2026-09-13T13:02:06.418Z"
+    },
+    {
+      "sequence": 2,
+      "promptIndex": 2,
+      "copyIndex": 1,
+      "prompt": "为 MiniMax H3 本地视频生成器制作功能宣传图。深色 Windows 软件界面视觉，青绿色按钮与暖黄色重点信息。画面用清晰的三步流程展示：第一步“写提示词”，第二步“上传素材”，第三步“开始生成”，箭头连接，背景有真实感的中文 Web 工作台窗口和视频预览区。准确显示主标题“三步提交一个视频任务”，副标题“复杂工作流由后台完成”。16:9，现代、克制、专业，中文清晰无乱码，不要人物，不要品牌水印。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\image-00002.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 2059603,
+      "startedAt": "2026-09-13T13:01:20.414Z",
+      "finishedAt": "2026-09-13T13:02:00.845Z"
+    },
+    {
+      "sequence": 3,
+      "promptIndex": 3,
+      "copyIndex": 1,
+      "prompt": "为 MiniMax H3 本地视频生成器制作三种生成模式宣传图。黑色与深灰背景，青绿色线条，暖黄色强调。横向排列三个清晰模块：“文生视频”“首尾帧生成”“多参考素材”；分别配合 TXT 图标、A→B 首尾帧图标、REF 多素材图标。准确显示说明：“只写提示词”“控制开场与收尾”“最多 9 张参考图 / 3 个参考视频”。主标题“三种常用视频生成方式”，副标题“同一个工作台内切换”。16:9 信息图广告，中文必须准确，不要人物，不要水印。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\image-00003.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 2394584,
+      "startedAt": "2026-09-13T13:01:20.414Z",
+      "finishedAt": "2026-09-13T13:02:15.323Z"
+    },
+    {
+      "sequence": 4,
+      "promptIndex": 4,
+      "copyIndex": 1,
+      "prompt": "为 MiniMax H3 本地视频生成器制作多参考能力宣传图。深色电影制作工作台视觉，左侧整齐排列多张参考图片缩略图与三个参考视频胶片缩略图，中央通过简洁连线进入 MiniMax H3 生成面板，右侧输出一个电影感视频画面预览。准确显示主标题“多参考素材，一次统一调用”，卖点“参考图最多 9 张”“参考视频最多 3 个”“视频音轨自动配对”。青绿色主色、暖黄色数字强调，16:9，高端、专业、清晰中文，不要水印。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\image-00004.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 2873519,
+      "startedAt": "2026-09-13T13:01:20.414Z",
+      "finishedAt": "2026-09-13T13:03:04.625Z"
+    },
+    {
+      "sequence": 5,
+      "promptIndex": 5,
+      "copyIndex": 1,
+      "prompt": "为 MiniMax H3 Windows 本地控制面板制作宣传图。深色桌面应用界面，清楚展示服务控制、运行状态、系统资源、CPU、内存、磁盘、GPU、显存监控，以及启动、停止、重启、打开工作台、释放缓存等按钮。右侧浮出设置面板，展示“办公显存预留”和“生成加速”，加速选项包括 Standard、SageAttention、Turbo 8-step。准确显示主标题“服务与资源，一屏管理”，副标题“本地长任务更省心”。16:9 软件产品广告，青绿与暖黄点缀，中文准确，无人物，无水印。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\image-00005.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 2043553,
+      "startedAt": "2026-09-13T13:01:20.415Z",
+      "finishedAt": "2026-09-13T13:02:21.697Z"
+    },
+    {
+      "sequence": 6,
+      "promptIndex": 6,
+      "copyIndex": 1,
+      "prompt": "为 MiniMax H3 本地视频生成器制作核心优势总结宣传图。黑色专业背景，青绿色和暖黄色点缀，中央为精致的 Windows 本地视频生成工作台。周围六个卖点模块：中文图形化、任务自动排队、作品集中管理、资源实时监控、四档生成加速、本地数据保存。准确显示主标题“不用学 ComfyUI，也能快速生成视频”，副标题“从素材到成片，一套面板完成”。底部显示“Windows 本地部署”。16:9 横版，商业软件宣传质感，信息层级清楚，中文无乱码，不要人物，不要水印。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\image-00006.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 1934014,
+      "startedAt": "2026-09-13T13:01:20.415Z",
+      "finishedAt": "2026-09-13T13:02:11.833Z"
+    }
+  ]
+}

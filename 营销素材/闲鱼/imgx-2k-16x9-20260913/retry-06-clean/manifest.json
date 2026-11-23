@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 2,
+  "provider": "shiying",
+  "mode": "text-to-image",
+  "model": "gemini-3-pro-image-preview",
+  "aspectRatio": "16:9",
+  "resolution": "2K",
+  "countPerPrompt": 1,
+  "promptCount": 1,
+  "referenceImages": [],
+  "totalJobs": 1,
+  "concurrency": 1,
+  "startedAt": "2026-09-13T13:05:30.120Z",
+  "finishedAt": "2026-09-13T13:07:35.150Z",
+  "succeeded": 1,
+  "failed": 0,
+  "results": [
+    {
+      "sequence": 1,
+      "promptIndex": 1,
+      "copyIndex": 1,
+      "prompt": "MiniMax H3 本地视频生成器核心优势横版宣传图，16:9，2K。黑色专业科技背景，青绿色与暖黄色点缀，中央是一台精致的 Windows 本地视频生成工作台。顶部只显示两行中文，必须逐字准确：第一行“不用学 ComfyUI，也能快速生成视频”，第二行“从素材到成片，一套面板完成”。画面周围放六个无文字图标，分别表达中文界面、任务队列、作品管理、资源监控、生成加速、本地存储；图标下方不要任何文字。底部只显示“Windows 本地部署”。除这三处指定文字外不得出现任何其他文字、字母或数字。不要人物，不要水印，不要代码画面。商业软件广告质感，构图简洁，标题清晰醒目。",
+      "status": "succeeded",
+      "file": "G:\\app\\minimax\\营销素材\\闲鱼\\imgx-2k-16x9-20260913\\retry-06-clean\\image-00001.jpg",
+      "mimeType": "image/jpeg",
+      "bytes": 2337560,
+      "startedAt": "2026-09-13T13:05:30.121Z",
+      "finishedAt": "2026-09-13T13:07:35.150Z"
+    }
+  ]
+}

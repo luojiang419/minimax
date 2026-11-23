@@ -1,0 +1,86 @@
+{
+  "date": "2026-10-18",
+  "song": "五十万年，火未熄",
+  "hardware": "RTX 4070 Ti SUPER 16GB / i7-14700K / 128GB RAM",
+  "method": "统一歌词与音乐目标；成功一轮耗时含装载，ComfyUI另记后端实际时间。首轮ACE/MiniMax运行时有并行权重下载。YuE2完整轮复用此前生成的245.68秒ABC谱面，首次作曲约43.6秒。没有后期修音或响度归一化，没有宣称逐字歌词核验。",
+  "results": [
+    {
+      "model": "yue2",
+      "seed": 50182026,
+      "requested_seconds": 300.0,
+      "elapsed_seconds": 235.61,
+      "audio_checks": [
+        {
+          "file": "yue2-full.wav",
+          "seconds": 248.079,
+          "sample_rate": 48000,
+          "channels": 2,
+          "peak": 1.0,
+          "rms_dbfs": -15.16,
+          "near_full_scale_percent": 0.0003,
+          "non_silent": true,
+          "decodable": true
+        }
+      ]
+    },
+    {
+      "model": "minimax",
+      "seed": 50182026,
+      "requested_seconds": 180.0,
+      "elapsed_seconds": 1401.56,
+      "backend_seconds": 1390.524,
+      "audio_checks": [
+        {
+          "file": "minimax-180s.flac",
+          "seconds": 133.793,
+          "sample_rate": 44100,
+          "channels": 2,
+          "peak": 0.999939,
+          "rms_dbfs": -16.73,
+          "near_full_scale_percent": 0.0,
+          "non_silent": true,
+          "decodable": true
+        }
+      ]
+    },
+    {
+      "model": "ace",
+      "seed": 50182026,
+      "requested_seconds": 180.0,
+      "elapsed_seconds": 185.17,
+      "backend_seconds": 171.849,
+      "audio_checks": [
+        {
+          "file": "ace-180s.flac",
+          "seconds": 180.0,
+          "sample_rate": 48000,
+          "channels": 2,
+          "peak": 0.987488,
+          "rms_dbfs": -13.98,
+          "near_full_scale_percent": 0.0,
+          "non_silent": true,
+          "decodable": true
+        }
+      ]
+    },
+    {
+      "model": "heartmula",
+      "seed": 50182026,
+      "requested_seconds": 180.0,
+      "elapsed_seconds": 168.85,
+      "audio_checks": [
+        {
+          "file": "heartmula.wav",
+          "seconds": 162.4,
+          "sample_rate": 48000,
+          "channels": 2,
+          "peak": 1.0,
+          "rms_dbfs": -14.58,
+          "near_full_scale_percent": 0.0004,
+          "non_silent": true,
+          "decodable": true
+        }
+      ]
+    }
+  ]
+}

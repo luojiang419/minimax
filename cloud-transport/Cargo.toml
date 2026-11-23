@@ -1,0 +1,11 @@
+[package]
+name = "minimax-cloud-transport"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json", "tls"] }
+url = "2"

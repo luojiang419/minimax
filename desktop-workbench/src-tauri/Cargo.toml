@@ -1,0 +1,31 @@
+[package]
+name = "minimax-h3-workbench"
+version = "0.4.175"
+description = "MiniMax H3 integrated desktop workbench"
+authors = ["MiniMax H3"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+chrono = "0.4"
+tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-single-instance = "2"
+ureq = { version = "2", features = ["json", "tls"] }
+minimax-cloud-transport = { path = "../../cloud-transport" }
+url = "2"
+sha2 = "0.10"
+base64 = "0.22"
+rusqlite = { version = "0.32", features = ["bundled"] }
+rfd = "0.15"
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Threading", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+strip = true

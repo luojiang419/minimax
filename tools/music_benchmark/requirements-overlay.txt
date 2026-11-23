@@ -1,0 +1,23 @@
+# 只安装到 runtime/music-python；共享 torch/CUDA 保持现有版本。
+tiktoken==0.14.0
+soundfile==0.14.0
+torchtune==0.4.0
+torchao==0.9.0
+transformers==4.57.0
+huggingface_hub==0.36.0
+tokenizers==0.22.1
+accelerate==1.12.0
+vector-quantize-pytorch==1.27.15
+einx==0.3.0
+datasets==3.6.0
+pyarrow==19.0.1
+pandas==2.2.3
+dill==0.3.8
+multiprocess==0.70.16
+xxhash==3.5.0
+frozendict==2.4.6
+blobfile==3.0.0
+pycryptodomex==3.23.0
+fsspec==2025.3.0
+pytz==2026.5
+lxml==6.1.3

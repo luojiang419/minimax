@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head><script src="/assets/studio/cloud-frame.js"></script><link rel="stylesheet" href="/assets/studio/cloud-workbench.css"><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><link href="style.css?v=unified-clone" rel="stylesheet"/><title>克隆中心 · MiniMax Studio</title><link href="openjutsu.css" rel="stylesheet"/><link href="comparison.css" rel="stylesheet"/></head>
+<body data-clone-layout="unified">
+
+<main class="layout clone-layout" id="cloneLayout">
+<aside class="panel guide assetsarea controls" id="assetsPanel"><div class="panelhead controls-head"><strong>参考素材</strong><span class="muted">视频 / 图片</span></div>
+<div class="guide-scroll controls-scroll">
+<section><h2><span class="step">1</span>源视频</h2><label class="drop" id="videoDrop"><input accept="video/*" hidden="" id="videoFile" type="file"/><strong>点击或拖入视频</strong><small id="sourceName">保留原片的运镜、动作与声音</small></label><button class="wide" hidden="" id="retryVideoUpload" type="button">重试上传视频</button><input id="start" type="hidden" value="0"/><input id="length" type="hidden" value="0"/></section>
+<section id="pictureSection"><h2><span class="step">2</span><span id="pictureTitle">角色参考</span><button class="quiet" id="addPicture" type="button">＋ 添加</button></h2><input accept="image/*" hidden="" id="pictureFile" multiple="" type="file"/><div id="pictures"></div><button class="drop wide" id="pictureUpload" type="button">＋ 上传参考图片</button><small id="pictureHint">上传清晰的角色照片，自动替换原片中的主要人物</small></section>
+<section hidden="" id="objectSection"><h2><span class="step">3</span>编辑要求</h2><label>编辑方式<select id="editMode"><option value="change">替换物体 / 服饰</option><option value="remove">移除物体</option><option value="background">更换背景（保留主体）</option><option value="add">添加物体（框选位置）</option></select></label><label><span id="targetLabel">跟踪对象</span><input id="target" placeholder="例如 hair、jacket、person" value="person"/></label><label>替换要求<textarea id="changeTo" placeholder="描述新的外观、物体或背景，也可上传参考图" rows="3"></textarea></label><label id="objectActionLabel" hidden>物体如何运动（可选）<input id="objectAction" maxlength="300" placeholder="例如 slowly rotates；静止物体可留空"/></label><label class="check"><input id="biggestOnly" type="checkbox" checked/>只跟踪每类最大的对象</label><button id="editRegion" type="button" class="wide">画笔 / 蒙版编辑</button><small id="regionSummary">尚未绘制区域</small><label class="check"><input id="keepOutline" type="checkbox"/>保留原物体轮廓</label></section>
+</div>
+<div class="submit"><button class="secondary" id="mask" type="button">预览替换范围</button><button class="primary" id="generate" type="button">开始克隆</button><small id="runHint">长视频会自动分段处理；首次加载模型需要稍候</small></div>
+</aside>
+<section class="workspace panel preview"><div class="panelhead sectionhead"><div aria-label="视频预览" class="tabs preview-tabs" role="tablist"><button aria-selected="true" id="previewSource" role="tab">源视频</button><button aria-selected="false" disabled="" id="previewResult" role="tab">生成视频</button><button aria-controls="generationParameters" aria-expanded="false" id="parametersToggle" type="button">生成参数</button><nav aria-label="克隆模式" id="modes"><button class="active" data-mode="simple">角色替换</button><button data-mode="advanced">多角色替换</button><button data-mode="object">局部编辑</button><button data-mode="face">人脸修复</button><button data-mode="color">色彩修复</button></nav></div><span class="muted" id="selection">尚未选择任务</span><button class="quiet" disabled="" id="sync" type="button">视频对比</button><a class="quiet" download="" hidden="" id="download">下载视频 ↗</a><span hidden="" id="resultTitle">克隆结果</span><div aria-live="polite" class="clone-live-status" hidden="" id="status" role="status"><span id="statusText"></span><progress id="progress" max="100" value="0"></progress></div></div><section aria-label="生成参数配置" class="generation-parameters" hidden="" id="generationParameters"><h2>生成设置</h2><div class="pair"><label>输出画幅<select id="resolution"><option>480p</option><option>576p</option><option>736p</option><option>768p</option><option>1080p</option><option value="custom">自定义</option></select></label><label>采样步数<input id="steps" max="100" min="1" type="number" value="6"/></label></div><div class="pair" hidden="" id="customSize"><label>宽度<input id="width" max="2048" min="256" step="32" type="number" value="384"/></label><label>高度<input id="height" max="2048" min="256" step="32" type="number" value="256"/></label></div><div class="pair"><label>每段时长 / 秒<input id="clipSeconds" max="15" min="2.5" step="0.5" type="number" value="6"/></label><label>随机种子<input id="seed" max="4294967295" min="0" type="number" value="42"/></label></div><div id="swapOptions"><label class="check"><input checked="" id="hatFix" type="checkbox"/>一并替换帽子及头饰</label><label class="check"><input checked="" id="noLipSync" type="checkbox"/>保持自然口型，不跟随音乐唱歌</label><label class="check" hidden="" id="maxQualityLabel"><input id="maxQuality" type="checkbox"/>双角色分别生成，提高一致性</label></div><label hidden="" id="faceStyleLabel">表情与口型<select id="faceStyle"><option value="mouth">跟随原片口型</option><option value="photo">依照参考图重新生成</option></select></label><label class="check"><input id="upscale" type="checkbox"/>生成完成后自动 2× 超分</label><small>沿用设置页的超分引擎，保留原片</small><details><summary>高级参数与模型</summary><div class="pair"><label>遮罩边距<select id="margin"><option value="tight">紧贴</option><option selected="" value="normal">标准</option><option value="loose">宽松</option></select></label><label>动作参考尺寸<select id="motion"><option>512</option><option>768</option><option>1376</option></select></label></div><div id="modelFields"></div></details></section><div class="preview-grid single-preview"><article id="sourcePane"><div class="video-shell"><video hidden="" id="sourceVideo" playsinline="" preload="metadata"></video><div class="empty" id="sourceEmpty"><span class="empty-icon">↥</span><strong>从一段视频开始</strong><p>在左侧上传原片，选择角色或需要修改的区域</p></div></div></article><article hidden="" id="resultPane"><div class="video-shell"><video controls="" hidden="" id="resultVideo" playsinline="" preload="metadata"></video><div class="empty" id="resultEmpty"><span class="empty-icon">◇</span><strong>在这里查看生成结果</strong><p>可以先预览替换范围，再提交完整生成</p></div></div></article></div><div class="source-editor" id="sourceEditor"><div class="transport">
+<button disabled="" id="play">播放</button><span id="playtime">00:00.0 / 00:00.0</span><button aria-pressed="true" class="selected" id="loop">
+                  区间循环
+                </button>
+</div><input aria-label="播放进度" disabled="" id="seek" max="1" min="0" step="0.01" type="range" value="0"/><div class="timelinewrap">
+<div class="timeline" id="timeline">
+<div class="trackticks"></div>
+<div id="selectedRange"></div>
+<button aria-label="裁切入点 I" aria-valuemax="0" aria-valuemin="0" aria-valuenow="0" class="handle" disabled="" id="inHandle" role="slider">
+                    I</button><button aria-label="裁切出点 O" aria-valuemax="0" aria-valuemin="0" aria-valuenow="0" class="handle" disabled="" id="outHandle" role="slider">
+                    O
+                  </button>
+<div aria-hidden="true" id="playhead"></div></div>
+<div class="ticklabels">
+<span>00:00</span><span id="midtick">00:00</span><span id="endtick">00:00</span>
+</div>
+</div><div class="timefields">
+<label>I 入点
+                  <input disabled="" id="inTime" min="0" step="0.1" type="number" value="0"/></label><label>O 出点
+                  <input disabled="" id="outTime" min="0" step="0.1" type="number" value="0"/></label><span class="badge" id="durationBadge">选取区间</span>
+<button disabled="" id="setInPoint" type="button">设为入点 I</button><button disabled="" id="setOutPoint" type="button">设为出点 O</button><button disabled="" id="trim" type="button">截取区间</button></div></div><p class="error" hidden="" id="error" role="alert"></p></section>
+<aside class="panel queuepanel history" id="queuePanel"><div class="panelhead sectionhead"><h2>克隆任务</h2><button class="quiet" id="refresh" type="button">刷新</button></div><div id="tasks"><p class="empty-history">生成任务会保存在这里，可随时查看或重新编辑</p></div></aside>
+</main><dialog aria-label="原视频与生成视频对比" class="video-compare-dialog" id="videoCompareDialog">
+<div class="video-compare-head">
+<div><strong>视频对比</strong><small id="videoCompareTitle"></small></div>
+<div aria-label="对比模式" class="video-compare-modes" role="group">
+<button class="active" data-compare-mode="split" type="button">双屏联动</button>
+<button data-compare-mode="wipe" type="button">划像对比</button>
+</div>
+<div aria-label="对比视频版本" class="video-compare-modes video-compare-variants" hidden="" id="videoCompareVariants" role="group">
+<button aria-pressed="false" id="videoCompareOriginal" type="button">未超分</button>
+<button aria-pressed="true" id="videoCompareUpscaled" type="button">超分</button>
+</div>
+<button aria-label="关闭视频对比" class="quiet" id="closeVideoCompare" type="button">关闭</button>
+</div>
+<div class="video-compare-stage" id="videoCompareStage">
+<div class="video-compare-pane source"><video id="videoCompareSource" playsinline="" preload="metadata"></video><span>原视频</span></div>
+<div class="video-compare-pane result"><video id="videoCompareResult" playsinline="" preload="metadata"></video><span id="videoCompareResultLabel">生成视频</span></div>
+<div aria-hidden="true" class="video-compare-divider" hidden="" id="videoCompareDivider"><span>‹ ›</span></div>
+<input aria-label="划像分割位置" class="video-compare-wipe" hidden="" id="videoCompareWipe" max="100" min="0" type="range" value="50"/>
+<button class="video-compare-export" id="exportVideoCompare" type="button">导出对比视频</button>
+</div>
+<div class="video-compare-controls">
+<button aria-label="播放" id="videoComparePlay" type="button">播放</button>
+<input aria-label="播放进度" id="videoCompareSeek" max="1000" min="0" type="range" value="0"/>
+<span id="videoCompareTime">0:00 / 0:00</span>
+</div>
+</dialog><dialog id="regionDialog" class="region-dialog" aria-label="局部编辑区域">
+<div class="region-head"><strong id="regionTitle">涂画编辑区域</strong><button id="closeRegion" type="button">完成</button></div>
+<p id="regionHint"></p><div id="regionPaintTools" class="region-tools"><button id="regionBrush" type="button" aria-pressed="true">画笔</button><button id="regionEraser" type="button" aria-pressed="false">橡皮擦</button><label>大小 <output id="regionSizeValue">32</output><input id="regionSize" type="range" min="4" max="160" step="2" value="32"/></label><label class="check"><input id="regionOverlay" type="checkbox" checked/>显示蒙版</label></div>
+<video id="regionVideo" hidden muted playsinline preload="auto"></video><div class="region-stage"><canvas id="regionCanvas" width="768" height="512" aria-label="绘制局部编辑区域"></canvas></div>
+<label><span id="regionTime">0.00 秒</span><input id="regionSeek" type="range" min="0" max="1" step="1" value="0" aria-label="区域关键帧时间轴"/></label>
+<div class="region-tools"><button id="regionUndo" type="button">撤销</button><button id="regionRedo" type="button">重做</button><button id="regionDelete" type="button">删除当前关键帧</button><button id="regionClear" type="button">清空区域</button></div><div id="regionKeys" class="region-tools"></div>
+<small>拖动时间轴可添加关键帧。修改视频、I/O片段、跟踪对象或输出尺寸会清空绘制区域。</small>
+</dialog><script src="openjutsu.js" type="module"></script></body></html>

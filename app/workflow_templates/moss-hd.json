@@ -1,0 +1,408 @@
+{
+  "732": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "image/%date:yyyy-MM-dd%/Krea2-%date:hhmmss%",
+      "images": [
+        "883",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SaveImage"
+    }
+  },
+  "883": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "blend_factor": 0.4,
+      "blend_mode": "normal",
+      "image1": [
+        "713",
+        0
+      ],
+      "image2": [
+        "885",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SEEDVR2 Intensity - 强度"
+    }
+  },
+  "713": {
+    "class_type": "SeedVR2VideoUpscaler",
+    "inputs": {
+      "seed": 1234567890,
+      "resolution": 4096,
+      "max_resolution": 4096,
+      "batch_size": 1,
+      "uniform_batch_size": false,
+      "color_correction": "lab",
+      "temporal_overlap": 0,
+      "prepend_frames": 0,
+      "input_noise_scale": 0,
+      "latent_noise_scale": 0,
+      "offload_device": "cpu",
+      "enable_debug": false,
+      "image": [
+        "711",
+        0
+      ],
+      "dit": [
+        "714",
+        0
+      ],
+      "vae": [
+        "710",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SeedVR2VideoUpscaler"
+    }
+  },
+  "711": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "blend_factor": 0.2,
+      "blend_mode": "normal",
+      "image1": [
+        "735",
+        0
+      ],
+      "image2": [
+        "735",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Intensity - 强度"
+    }
+  },
+  "735": {
+    "class_type": "PreviewBridge",
+    "inputs": {
+      "image": "$735-0",
+      "block": false,
+      "restore_mask": "if_same_size",
+      "images": [
+        "610",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Mask Inpaint Area 涂抹重绘区域"
+    }
+  },
+  "610": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "858",
+        0
+      ],
+      "vae": [
+        "757",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAEDecode"
+    }
+  },
+  "858": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": [
+        "771",
+        0
+      ],
+      "steps": 25,
+      "cfg": 3,
+      "sampler_name": "er_sde",
+      "scheduler": "beta",
+      "start_at_step": 9,
+      "end_at_step": 25,
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "855",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "859",
+        0
+      ],
+      "latent_image": [
+        "647",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSamplerAdvanced"
+    }
+  },
+  "855": {
+    "class_type": "Power Lora Loader (rgthree)",
+    "inputs": {
+      "divider": {},
+      "PowerLoraLoaderHeaderWidget": {
+        "type": "PowerLoraLoaderHeaderWidget"
+      },
+      "divider#1": {},
+      "➕ Add Lora": "",
+      "model": [
+        "856",
+        0
+      ]
+    }
+  },
+  "856": {
+    "class_type": "ModelAttentionBackend",
+    "inputs": {
+      "attention": "pytorch attention",
+      "model": [
+        "761",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ModelAttentionBackend"
+    }
+  },
+  "761": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ComfyUI\\starnodes-modelconverter\\Moody-Moss-Mix-V1-25STEPS-CFG3_00001__clean-int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "UNETLoader"
+    }
+  },
+  "627": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "A photorealistic full-body cosplay portrait of a young adult woman styled as a fox-eared character, seated in a grand traditional Japanese hall. The camera is placed very low and aimed upward, creating a dramatic low-angle composition that emphasizes the architecture above her and gives the scene a powerful, imposing presence. The mood is quiet, austere, and cinematic, with a restrained palette of black, charcoal, ivory, and muted beige.\n\nShe sits centered on a raised wooden platform with one leg crossed over the other, facing the camera with a calm, unreadable, slightly aloof expression. She wears a short ash-blonde wig cut in a blunt bob, large upright fox ears, and a voluminous fluffy fox tail positioned behind and beside her. Her costume is an asymmetrical black-and-white kimono-inspired outfit: one side draped in a dark robe that falls loosely off the shoulder, the other side revealing a wrapped white bandeau-like chest covering. Her bare legs are visible, and she wears dark traditional platform sandals. The styling is minimalist, elegant, and striking, with a strong balance between exposed skin and structured drapery.\n\nThe cosplay should feel grounded and realistic, with believable garment weight, clean tailoring, natural skin texture, and a poised seated posture. Her gaze is direct and detached, and her hands rest naturally to support her seated position. Preserve the anime-inspired silhouette and fox traits, but render them as a high-end live-action cosplay editorial image with accurate human proportions and a refined dramatic presence.\n\nThe background is a large symmetrical Japanese interior with towering dark wooden pillars, shoji-style window panels, carved decorative ceiling panels, and an open, airy rear view washed in pale light. The hall is mostly shadowed, creating strong contrast between the dim architecture and the softly lit figure. The composition is highly centered and architectural, with deep vertical lines, a vast ceiling overhead, and a solemn atmosphere that frames the fox-eared cosplayer like a mysterious shrine or palace scene.",
+      "clip": [
+        "755",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIPTextEncode"
+    }
+  },
+  "755": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "CLIPLoader"
+    }
+  },
+  "859": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "asian, worst quality, low quality, bad anatomy, deformed hands, extra fingers, malformed limbs, distorted face, plastic skin, overly smooth skin, waxy skin, oversharpening, excessive skin retouching, blurry, jpeg artifacts, watermark, text, logo",
+      "clip": [
+        "755",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIP Text Encode (Prompt) Negative"
+    }
+  },
+  "647": {
+    "class_type": "LatentUpscaleBy",
+    "inputs": {
+      "upscale_method": "bicubic",
+      "scale_by": 2,
+      "samples": [
+        "599",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "LatentUpscaleBy"
+    }
+  },
+  "599": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": 37089569802002,
+      "steps": 16,
+      "cfg": 3,
+      "sampler_name": "er_sde",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": 12,
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "855",
+        0
+      ],
+      "positive": [
+        "627",
+        0
+      ],
+      "negative": [
+        "859",
+        0
+      ],
+      "latent_image": [
+        "698",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "KSamplerAdvanced"
+    }
+  },
+  "698": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "Empty Latent Image (Base Dimensions) 初始大小"
+    }
+  },
+  "771": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a+b",
+      "a": 37089569802002,
+      "b": [
+        "773",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "773": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 88
+    },
+    "_meta": {
+      "title": "Seed (2ND) - Keep 0 by default"
+    }
+  },
+  "757": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "_meta": {
+      "title": "VAELoader"
+    }
+  },
+  "714": {
+    "class_type": "SeedVR2LoadDiTModel",
+    "inputs": {
+      "model": "seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors",
+      "device": "cuda:0",
+      "blocks_to_swap": 36,
+      "swap_io_components": false,
+      "offload_device": "cpu",
+      "cache_model": false,
+      "attention_mode": "sageattn_3"
+    },
+    "_meta": {
+      "title": "SeedVR2LoadDiTModel"
+    }
+  },
+  "710": {
+    "class_type": "SeedVR2LoadVAEModel",
+    "inputs": {
+      "model": "ema_vae_fp16.safetensors",
+      "device": "cuda:0",
+      "encode_tiled": true,
+      "encode_tile_size": 1024,
+      "encode_tile_overlap": 128,
+      "decode_tiled": true,
+      "decode_tile_size": 1024,
+      "decode_tile_overlap": 128,
+      "tile_debug": "false",
+      "offload_device": "cpu",
+      "cache_model": false
+    },
+    "_meta": {
+      "title": "SeedVR2LoadVAEModel"
+    }
+  },
+  "885": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "upscale_method": "lanczos",
+      "width": [
+        "884",
+        0
+      ],
+      "height": [
+        "884",
+        1
+      ],
+      "crop": "disabled",
+      "image": [
+        "881",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ImageScale"
+    }
+  },
+  "881": {
+    "class_type": "ImageUpscaleWithModel",
+    "inputs": {
+      "upscale_model": [
+        "864",
+        0
+      ],
+      "image": [
+        "711",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ImageUpscaleWithModel"
+    }
+  },
+  "864": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4x-ClearRealityV1_Soft.pth"
+    },
+    "_meta": {
+      "title": "UpscaleModelLoader"
+    }
+  },
+  "884": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "713",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "GetImageSize"
+    }
+  }
+}

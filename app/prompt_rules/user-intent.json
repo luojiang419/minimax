@@ -1,0 +1,402 @@
+{
+  "rules": "用户原文是最高约束。用户未写需求时可自由构思故事、动作、镜头和声音；用户有明确需求时只锁定已指定的部分，其余未指定部分仍可合理发挥。先锁定主体、动作幅度、机位、镜头数量、时长、风格、声音、原文对白及所有禁止项；规划、润色和格式修复都不得扩大、缩小或反转这些要求。未指定的细节可以合理发挥，但不能为了电影感、时长或参考图数量反转用户已明确的分镜、运镜、动作、声音或主体要求。若用户明确先固定后移动，则按原文时间顺序执行，不锁死全程。固定拍摄、固定机位、镜头不动等要求在未明确要求切镜时，表示全片同一机位、同一构图的连续单镜头；只用[Shot 1]，人物轻微动作不构成切镜理由，时长增加也不构成切镜理由。不得添加近景插入、产品特写、反打、换机位、推拉摇移、变焦、淡入淡出或转场。只有用户明确要求多个固定镜头时才允许保留固定机位并分镜。用户明确要求轻微动作、自然表情或持续看向镜头时，不能加入起身、走动、大动作、夸张表演或移开视线。对白、歌词、画面文字逐字保留；文案超过时长时不能自行删改、加速塞入或改成配乐。最终英文正文必须直接落实这些要求，不能仅在备注中复述用户原话。 用户要求人物从画面左侧走到右侧时，左右以最终画面的屏幕坐标为准，人物移动与摄影机运动必须分别描述。若要求走到右侧后停下，终点应明确落在右侧区域（未指定具体位置时可取右侧三分之一并留足全身边距，用户指定位置优先），不能把只走到画面中央就停下当作完成。参考图里的静止站姿和扶台面等接触只是起始状态；用户没有要求维持接触时，应自然解除妨碍行走的接触，再用真实交替迈步完成路径，不能为了保留原图姿态而把人物锚在原位。只有用户指定相机固定时才保持固定画框，不以相机横移或推拉替代人物走动，也不为未要求固定机位的任务擅自锁死相机。 所有题材共用需求理解：先分别确定内容题材、可见主体/物体、主体动作、相机运动、景别、镜头数量/剪辑、时长、声音/对白及参考用途，再将各项写进对应镜头。主体运动不是相机运动，固定相机不等于冻结人物或物体；明确的推拉摇移/跟拍/环绕/变焦/手持等按用户要求的方向、路径、速度与时序编排，不能套用固定机位。用户未指定的拍摄方式可合理设计，不用本规则擅自限制。多镜头时每个镜头的机位独立描述；先固定后运动按时间顺序落实。不从题材名称推导不存在的广告剪辑、旁白、字幕或场景。禁止把任何历史验证样例的物品、角色、品牌、配色、左右位置或场景锚点带入新用户需求。 时间统一使用秒或MM:SS.mmm时间码，同一事件各处时间表述必须一致；例如前3秒是0.00–3.00 seconds，不能误写成0.03 seconds。先固定后运动的起点须与用户指定秒数一致，不因一个连续镜头省略中途运镜，也不将中途运镜擅自变成切镜。 拍摄术语必须准确：左右平移/横移用Truck（相机位置平移），左右摇镜头用Pan（机身位置不变、水平旋转）；上下摇用Tilt，升降机位用Pedestal；推近/拉远机位用Push In/Pull Out，焦距变化才是Zoom In/Out；环绕用Arc Shot，跟拍用Tracking Shot，手持晃动用Shake，主观视角用POV。不能因为方向同为左右就把平移改成摇镜头，也不能把物理推近写成变焦。按用户的真实运动类型、方向、路径、速度和时段表达。",
+  "static_direction": "固定机位必须写成可观察的正向画面约束，不能只堆砌no pan/no zoom等否定词。在主画面段[Shot 1]开头先写：A locked-off camera on a rigid tripod holds the same composition and focal length throughout the entire take. 再根据真实素材定义至少两个不动的场景锚点（仅使用当前素材确实存在的静止结构或边界，不能为凑锚点新增布景），明确它们从开头到结尾在画框内的位置和大小保持一致；初始景别和画框边界不因人物动作而自动改变。若用户还要求人物原地不动或仅微动作，再锁定人物头顶留白与相对商品的比例；用户要求人物走动时，允许人物在固定画框内移动及自然遮挡，不能把固定机位误解为固定人物。多参考模式的图片按实际用途分别提供身份、外观、场景或构图参考；仅在用户要求保留原图构图时才将其作为布局锚点，图片只作身份参考时不得锁定照片环境；仍按真实素材角色定义标签，不把普通参考图伪写成实际首帧。主体动作严格依用户原文：用户仅允许嘴部、表情和小手势时，不额外增加身体靠近或远离摄影机、起身、走动、前倾、大幅转头或重心摆动；用户明确要求的动作仍保留。手势或走动都不得带动相机跟随，不以指向商品为理由插入商品特写。保持用户原始对白逐字不变，不为了时长擅自快读或删改。主画面段结尾再次明确最后一帧保持同一景别、相同锚点位置和相同画框边界。固定机位不表示冻结整张画面，不能用静帧、禁止嘴动或取消用户动作来代替固定拍摄。",
+  "static": [
+    "static shot",
+    "static camera",
+    "locked camera",
+    "locked-off",
+    "locked off",
+    "fixed camera",
+    "fixed shot",
+    "no camera movement",
+    "tripod shot",
+    "固定拍摄",
+    "固定机位",
+    "固定镜头",
+    "静态机位",
+    "静止机位",
+    "镜头不动",
+    "机位不动",
+    "定机位"
+  ],
+  "static_negated": [
+    "不要固定拍摄",
+    "不要固定机位",
+    "不要固定镜头",
+    "不固定机位",
+    "不是固定镜头",
+    "not a fixed camera",
+    "not a static shot",
+    "do not use a static camera",
+    "不要定机位",
+    "不要镜头不动",
+    "不固定拍摄",
+    "不固定镜头",
+    "不固定相机",
+    "别固定机位",
+    "别固定拍摄",
+    "别固定镜头",
+    "别定机位",
+    "镜头不要固定",
+    "not a static camera",
+    "not a fixed shot",
+    "do not keep the camera static",
+    "no static camera"
+  ],
+  "single": [
+    "一镜到底",
+    "单镜头",
+    "不切镜",
+    "不要切镜",
+    "不切换镜头",
+    "不要切换镜头",
+    "no cuts",
+    "no cut",
+    "single uninterrupted shot",
+    "one continuous shot",
+    "single continuous shot",
+    "one take"
+  ],
+  "single_negated": [
+    "不要一镜到底",
+    "不是单镜头",
+    "不要单镜头",
+    "not a single shot"
+  ],
+  "cuts": [
+    "切换镜头",
+    "切到",
+    "两个镜头",
+    "三个镜头",
+    "2个镜头",
+    "3个镜头",
+    "分镜拍摄",
+    "cut to",
+    "cuts to",
+    "two shots",
+    "three shots",
+    "multiple shots"
+  ],
+  "motion_output": [
+    "camera pans",
+    "camera slowly pans",
+    "camera tilts",
+    "camera pushes",
+    "camera pulls",
+    "camera tracks",
+    "camera dollies",
+    "camera orbits",
+    "camera zooms",
+    "camera moves",
+    "slow push-in",
+    "slow zoom-in",
+    "handheld camera",
+    "镜头推进",
+    "镜头后拉",
+    "镜头摇摄",
+    "镜头环绕",
+    "镜头变焦"
+  ],
+  "cuts_output": [
+    "cut to",
+    "cuts to",
+    "shot switches",
+    "shot changes",
+    "reverse shot",
+    "insert shot",
+    "cross-dissolve",
+    "fade out",
+    "切换镜头",
+    "切到特写",
+    "反打镜头"
+  ],
+  "walking_direction": "固定机位约束目标视频从第一帧到最后一帧的相机位置、焦距、景别和画框，不把主体锁死。普通参考图片按真实角色提供身份、衣着、人体比例和环境，用户没有要求实际首帧时不锁照片站姿。先选择能完整容纳用户动作路径的开场全身画框，再固定到底；同一画框内左侧起点、中间路线、右侧终点从开场可见。用single continuous take, static camera, identical framing throughout正向表达。主体从左走右时符合主体实际结构的连续移动经过中部，到右侧后按主体自身结构停止位移并保持至最后；用户未指定朝向时按自然前行处理，不额外要求回望镜头或最后转回照片站姿。用户给定的具体动作、速度、时间、朝向优先。两项真实背景锚点位置和大小全程相同。仅保留用户要求的表演，不为时长补走动、折返或结束表演，不用冻结整张图代替用户动作。",
+  "walking_ref_guide": "# 明确单镜头任务的全参考输出合约\n用户明确约束优先，素材只能提供已声明的参考内容。只输出六个英文标头，依次为subject_definitions:、summary:、retention_analysis:、detailed_description:、overall_soundscape:、non_diegetic_music:。\nsubject_definitions: 用<Subject 1>等定义实际复用主体，在定义中写真实来源<Picture 1>等。主体身份、外观与属性沿用图片，服装仅在真实存在时保留。图片提供场景时用自然语言说明。不要把普通参考图写成实际首帧，不新增不存在的Video或Audio。\nsummary: 正文必须以任务类型标记[reference generation]开头，再一句话说明用户的动作、目标时长和相机约束。\nretention_analysis: 按Subject使用fully_preserved/partially_preserved/attribute_transfer标记，说明appearance/environment哪些内容沿用及在哪个Shot出现。用户要求的新动作优先于照片静止姿态。不要重复大段场景。\ndetailed_description: 风格用一个短句，再写唯一的[Shot 1]。本任务不按时长增加镜头。英文画面正文建议90至160词，不包括原文对白。主动作、相机不动、首中尾空间状态写得具体且简洁即可，不补剧情、不重复前面定义。主体一开始就出现在目标起点；主体动作遵循用户。固定机位写成single continuous take, static camera, identical framing throughout；把真实背景的两项锚点在画框的位置和大小保持恒定。用正向画面约束，不铺陈不希望出现的运镜词。\n有对白时，发声角色写(S1)，全部原文逐字置于一个<d>[原文语言标签] 原文</d>段落，原语言保留，不改标点/措辞、不编额外对白。用户有分段或多角色时优先遵循。没有对白时不写d标签。只需用户要求的动作，不额外增加反应/表情/视线变化。\noverall_soundscape: 仅说明用户要求的背景/物理声音，原文台词只在d内写一次。\nnon_diegetic_music: 用户不要配乐时写N/A。\n最终英文提示词保留真实引用标签并不超过7000字符。\n本次按明确单镜头需求编写：summary和detailed_description的英文里禁止出现pan, tilt, zoom, dolly, push, pull, cut, close-up, transition等运镜/剪辑词，即便前面有no也不要写。把同一含义写成static camera, single continuous take, identical framing throughout, the actual fixed scene anchors stay at constant screen positions and sizes。detailed_description第一处主体必须直接引用<Subject 1>，不要只写代词。该字段排除d对白后最多180个英文词；不得为满足长度删除原文对白或用户动作要求。\n\n本次只编排一个明确的连续走动动作，禁止为了填满15秒重复走动或返回照片原位。用户未指定时间时：前约10秒从左经中部走到右侧，后约5秒保持在右侧终点，按主体自身结构停止位移，仅符合该主体的自然微动。整个路径和右侧终点从开场已经可见，相机始终固定。用户有具体步数/速度/时间/朝向时按用户原话，不强加这些默认值。主体停止后继续保持在右侧直到最后一帧，不增加回到起点、重新起步、转向镜头或收尾表演。正文简洁表达起点、真实交替步、右侧停止保持，以及两项背景锚点从开场到结尾位置大小相同。\n",
+  "walking_director_rules": "先读取用户全部明确要求，再组织可见结果。用户指定的相机、动作、起终点、声音、对白和禁止项必须落实。用户要求单镜头时只使用[Shot 1]；固定机位保持从开场到结尾的画框、焦距和静态背景位置恒定，主体可按要求运动。参考图只提供真实角色外貌/衣着和场景，照片中的静止姿势不能阻碍用户要求的动作。起点、主动作、终点连成一个自然动作链；不给未要求的多镜头、运镜、剧情或音轨。禁止为了时长、广告风格或字数要求增加镜头。",
+  "compact_walk_actions": [
+    "走",
+    "迈步",
+    "walk"
+  ],
+  "compact_walk_secondary_actions": [
+    "推着",
+    "拉着",
+    "拿着",
+    "抱着",
+    "跳",
+    "跑",
+    "倒退",
+    "骑",
+    "舞",
+    "扛",
+    "push",
+    "pull",
+    "carry",
+    "run",
+    "dance",
+    "jump",
+    "ride",
+    "backward"
+  ],
+  "compact_walk_disallowed_camera_words": [
+    "pan",
+    "tilt",
+    "zoom",
+    "dolly",
+    "push",
+    "pull",
+    "cut",
+    "close-up",
+    "transition"
+  ],
+  "compact_walk_visual_word_limit": 180,
+  "compact_walk_normalizations": [
+    [
+      "画面",
+      ""
+    ],
+    [
+      "屏幕",
+      ""
+    ],
+    [
+      "侧",
+      ""
+    ],
+    [
+      "边",
+      ""
+    ],
+    [
+      "最",
+      ""
+    ],
+    [
+      "screen-",
+      "screen "
+    ],
+    [
+      "from the left",
+      "from left"
+    ],
+    [
+      "to the right",
+      "to right"
+    ]
+  ],
+  "compact_walk_starts": [
+    "从左",
+    "from left",
+    "from screen left"
+  ],
+  "compact_walk_ends": [
+    "到右",
+    "往右",
+    "向右",
+    "至右",
+    "to right",
+    "to screen right"
+  ],
+  "stationary_direction": "固定摄影机先确定能容纳用户全程动作的开场画框，再锁定到最后一帧。普通参考图按真实角色提供身份、衣着、人体解剖比例和场景物体；只有用户要求原图构图或首帧时才锁定照片画框。人体比例不等于画面像素高度。主体原地表演时，保留主体全身及旁边商品的稳定布局，只描述口型/微表情/小手势；主体走动时，开场全身位于左侧且左右行走空间可见，用真实交替步穿过中部到右侧，再保持右侧静止。参考图原姿态或接触关系应自然解除以完成行走。背景两项真实锚点位置和大小全程相同，允许主体自然遮挡。不要把固定相机误解为固定主体，不要把走动改成摄影机跟拍。主画面正文只写一个[Shot 1]，用简洁正向的single continuous take, static camera, identical framing throughout表达约束。固定机位不能用静帧或取消用户动作来代替，原文对白逐字保留。",
+  "stationary_ref_guide": "# 明确单镜头任务的全参考输出合约\n用户明确约束优先，素材只能提供已声明的参考内容。只输出六个英文标头，依次为subject_definitions:、summary:、retention_analysis:、detailed_description:、overall_soundscape:、non_diegetic_music:。\nsubject_definitions: 用<Subject 1>等定义实际复用主体，在定义中写真实来源<Picture 1>等。主体身份、外观与属性沿用图片，服装仅在真实存在时保留。图片提供场景时用自然语言说明。不要把普通参考图写成实际首帧，不新增不存在的Video或Audio。\nsummary: 正文必须以任务类型标记[reference generation]开头，再一句话说明用户的动作、目标时长和相机约束。\nretention_analysis: 按Subject使用fully_preserved/partially_preserved/attribute_transfer标记，说明appearance/environment哪些内容沿用及在哪个Shot出现。用户要求的新动作优先于照片静止姿态。不要重复大段场景。\ndetailed_description: 风格用一个短句，再写唯一的[Shot 1]。本任务不按时长增加镜头。英文画面正文建议90至160词，不包括原文对白。主动作、相机不动、首中尾空间状态写得具体且简洁即可，不补剧情、不重复前面定义。主体一开始就出现在目标起点；主体动作遵循用户。固定机位写成single continuous take, static camera, identical framing throughout；把真实背景的两项锚点在画框的位置和大小保持恒定。用正向画面约束，不铺陈不希望出现的运镜词。\n有对白时，发声角色写(S1)，全部原文逐字置于一个<d>[原文语言标签] 原文</d>段落，原语言保留，不改标点/措辞、不编额外对白。用户有分段或多角色时优先遵循。没有对白时不写d标签。只需用户要求的动作，不额外增加反应/表情/视线变化。\noverall_soundscape: 仅说明用户要求的背景/物理声音，原文台词只在d内写一次。\nnon_diegetic_music: 用户不要配乐时写N/A。\n最终英文提示词保留真实引用标签并不超过7000字符。\n本次按明确单镜头需求编写：summary和detailed_description的英文里禁止出现pan, tilt, zoom, dolly, push, pull, cut, close-up, transition等运镜/剪辑词，即便前面有no也不要写。把同一含义写成static camera, single continuous take, identical framing throughout, the actual fixed scene anchors stay at constant screen positions and sizes。detailed_description第一处主体必须直接引用<Subject 1>，不要只写代词。该字段排除d对白后最多180个英文词；不得为满足长度删除原文对白或用户动作要求。\n",
+  "compact_stationary_terms": [
+    "原地静止",
+    "全程原地",
+    "站在原地",
+    "保持原地",
+    "站立不动",
+    "stands still",
+    "stand still",
+    "stays in place",
+    "stay in place",
+    "remains in place",
+    "remain in place"
+  ],
+  "compact_stationary_motion": [
+    "走动",
+    "走到",
+    "行走",
+    "迈步",
+    "跳舞",
+    "舞蹈",
+    "跳跃",
+    "起身",
+    "转身",
+    "walk",
+    "run",
+    "dance",
+    "jump",
+    "turn around",
+    "stand up"
+  ],
+  "presenter_on_camera_terms": [
+    "口播",
+    "说话",
+    "讲话",
+    "讲解",
+    "speaks",
+    "speaking",
+    "talks",
+    "talking",
+    "says"
+  ],
+  "presenter_full_body_terms": [
+    "全身",
+    "full-body",
+    "full body"
+  ],
+  "presenter_excluded_terms": [
+    "画外音",
+    "旁白",
+    "voiceover",
+    "voice-over",
+    "off-screen",
+    "两人",
+    "两位",
+    "多人",
+    "多位",
+    "two people",
+    "two speakers",
+    "multiple speakers",
+    "大幅",
+    "挥舞",
+    "蹲下",
+    "坐下",
+    "跪下",
+    "large gestures",
+    "wide gestures",
+    "kneel",
+    "sit down",
+    "画中画",
+    "分屏",
+    "图文",
+    "信息卡",
+    "演示动画",
+    "picture-in-picture",
+    "split screen",
+    "graphic overlay",
+    "product insert",
+    "唱歌",
+    "歌唱",
+    "演唱",
+    "singing",
+    "sings",
+    "夫妻",
+    "夫妇",
+    "互相对话",
+    "分身",
+    "变身",
+    "变形",
+    "消失",
+    "变成",
+    "transform into",
+    "split into"
+  ],
+  "presenter_hand_terms": [
+    "左手",
+    "右手",
+    "left hand",
+    "right hand"
+  ],
+  "presenter_explicit_style_terms": [
+    "电影",
+    "广告",
+    "电商",
+    "cinematic",
+    "commercial",
+    "advertisement"
+  ],
+  "presenter_direction": "固定机位的原地全身画内口播采用详细单镜头合约：沿用原图人物身份、衣着、环境与构图规划，不把普通图写成实际首帧；按用户语言保留全部对白与标点，画内说话按用户原文的角色、视线和朝向编号(S1)等，对镜讲解才写says directly to the camera，不能误写off-screen voiceover。自然英文Static Shot与单连续镜头同时表达，机身位置、镜头方向、焦距、全身边界、真实背景锚点全程不变。只描述用户允许的人物动作，不把台词里的产品功能演成特写、动画、图文卡片或插入画面。除用户明确要求外，不添加字幕/图文/第二画面；原图已有文字仍保留。画面左右按屏幕坐标，未明确指定解剖学左右手时用靠近物体的那只手/另一只手，避免观察文字导致翻转。风格由用户决定，未指定广告剪辑时不能因商品口播添加广告蒙太奇。不能用静帧冻结替代口型和手势。",
+  "presenter_ref_guide": "# 原地全身画内口播的全参考输出合约\n用户明确指令最高优先。英文六段按subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music顺序，真实素材标签与角色保留，不添加不存在的Video/Audio。\nsubject_definitions：<Subject 1>定义原图中的用户要求的出镜说话人、真实衣着、场景关系与位置，不猜测素材。只有原图实际提供构图/场景时，<Picture 1>独立作为[Shot 1]的composition planning anchor；只提供身份/服装时按对应用途引用，不强加照片环境或布局。先按用户的目标场景确定开场画框，再固定到最后。不要称普通参考图为实际首尾帧。其他已确立主体如有则保留并正确引用，不重复定义新的商品焦点主体。\nsummary：以[reference generation]开头，一句话说明原动作、全片时长、单连续固定全身镜头。\nretention_analysis：每个已定义引用项分别有fully_preserved等正确关系，保留原身份、衣着与构图，允许用户要求的人物动作。\ndetailed_description：唯一[Shot 1]，首句The camera holds a static shot。画面正文350至420英文词左右，不机械凑词或增加剧情；明确真实环境、原图左右布局、完整头脚边界和至少两处真实背景锚点，保持位置大小、机身位置、镜头方向和焦距至最后。普通照片不是指定实际首帧。不得按时长加分镜或补其他动作。\n口播是画内<Subject 1> (S1)说出：says directly to the camera，原文与标点逐字置于<d>[原语言标签] 原话</d>。不能写成画外音；不要擅自加速/删词。只有原文指定时才分段。只保留用户动作（如口型、微表情、小手势、原地站立）；全身不等于冻结人体，未要求的走动/表演不添加。手的解剖学左右仅在用户明确要求时指定，否则用the hand nearest the referenced object/her free hand等，不能靠文字观察误翻转原图布局。\n固定机位和剪辑分开约束：one continuous full-body take；no cuts, no dissolves, no insert shots, no close-ups, no reframing, no zooming or panning。不要反复堆砌多段列表。台词描述的功能仅是语言内容，可见画面始终只有同一说话人及原环境。用户未要求时不能把卖点变成新画面、图文叠层、演示动画或字幕；用户明确要求的文字/图形则保留，原图已有标签/文字保留。\n风格沿用用户与真实图片，不因口播商品自动加cinematic/commercial/advertisement蒙太奇风格；如果用户明确指定相关风格仍尊重，但不推导成切镜。若无风格说明，采用原图自然写实记录。\noverall_soundscape：仅实际用户允许的环境/物理声，画内声音同步嘴型；不要额外声源。non_diegetic_music：用户不要配乐时N/A，否则保留原要求。正文全部保留，最终总长度7000字符以内。",
+  "presenter_contract": {
+    "version": "static-presenter-v2",
+    "word_limit": 800,
+    "fields": [
+      "subject_definitions",
+      "summary",
+      "retention_analysis",
+      "detailed_description",
+      "overall_soundscape",
+      "non_diegetic_music"
+    ],
+    "prefix": "The camera holds a static shot for the entire {duration}-second duration. Its physical position, lens direction and focal length remain unchanged in one continuous full-body take. <Subject 1> (S1) is the only visible speaker. The speaker remains fully inside the same frame. This is one uninterrupted recording: no cuts, no dissolves, no insert shots, no close-ups, no reframing, no zooming or panning. The spoken content describes the requested subject verbally; the visible action remains only the speaker performing the requested small movements in the same referenced scene. ",
+    "footer": " The same full-body frame and the target scene anchors keep identical positions and apparent sizes through the final frame.",
+    "normalizations": [],
+    "hand_normalizations": [
+      [
+        "right hand",
+        "hand"
+      ],
+      [
+        "left hand",
+        "hand"
+      ],
+      [
+        "Right hand",
+        "hand"
+      ],
+      [
+        "Left hand",
+        "hand"
+      ]
+    ],
+    "style_normalizations": []
+  },
+  "negative_camera_list_item": "(?:and\\s+|or\\s+)?(?:cuts?|dissolves?|insert shots?|product inserts?|product close-ups?|close-ups?|reframing|zooming|panning|tilting|tracking|handheld movement|transitions?|picture-in-picture|demonstration graphics|on-screen text|subtitles|cards|added effects|extra sound sources|voice[ -]?over|off-screen narration|(?:added )?sound effects)",
+  "camera_motion_contracts": [
+    {
+      "request_pattern": "^\\s*(?:请|让)?(?:镜头|摄影机|摄像机|相机)(?:以正常速度|以缓慢速度|以快速速度|缓慢|慢速|快速|平缓|持续|开始|向左|向右|水平|小幅|大幅|缓缓)*(?:平移|横移)",
+      "required_pattern": "\\bcamera\\s+(?:(?:begins?|starts?|continues?|then|to|is|slowly|smoothly|steadily|gently)\\s+)*truck(?:s|ing)?\\b|\\btrucking\\s+(?:shot|move|motion)\\b",
+      "conflict_pattern": "\\bcamera\\s+(?:(?:begins?|starts?|continues?|then|to|is|slowly|smoothly|steadily|gently)\\s+)*pan(?:s|ning)?\\b|\\bpanning\\s+(?:shot|move|motion)\\b",
+      "message": "用户明确要求相机平移/横移，使用Truck，不得以Pan摇镜头替代",
+      "allow_conflict_request_pattern": "摇镜头|向[左右]摇|水平旋转|\\bpan(?:s|ning)?\\b"
+    }
+  ],
+  "presenter_silent_terms": [
+    "无对白",
+    "无对话",
+    "不说话",
+    "不要说话",
+    "不出声",
+    "默剧",
+    "no dialogue",
+    "no speech",
+    "silent mime"
+  ],
+  "presenter_single_subject_terms": [
+    "同一位",
+    "同一名",
+    "一位",
+    "一名",
+    "单人",
+    "单个主体",
+    "唯一",
+    "一个人",
+    "一个机器人",
+    "a single",
+    "one speaker",
+    "one presenter"
+  ],
+  "presenter_explicit_limit_terms": [
+    "只用",
+    "仅用",
+    "只允许",
+    "仅允许",
+    "仅限",
+    "只做",
+    "仅做",
+    "only",
+    "just"
+  ],
+  "presenter_micro_action_terms": [
+    "小手势",
+    "轻微手势",
+    "微表情",
+    "微动作",
+    "small gestures",
+    "small hand gestures",
+    "micro-expressions",
+    "subtle gestures"
+  ]
+}

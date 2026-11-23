@@ -1,0 +1,6 @@
+{
+  "identifier": "main-window",
+  "description": "主窗口接收托盘服务操作错误",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,13 @@
+ComfyUI-FastH3-VSA
+
+Copyright 2026 exportAnything
+
+This project integrates with ComfyUI and Comfy Kitchen and is distributed under
+GPL-3.0. It is not an official FastVideo, MiniMax, ComfyUI, or NVIDIA release.
+
+The bundled ComfyUI compatibility patch follows the gate-loader work proposed in
+Comfy-Org/ComfyUI pull request 15958. ComfyUI is GPL-3.0 licensed.
+
+Comfy Kitchen is Apache-2.0 licensed. Model weights are not distributed here and
+remain governed by their respective model licenses, including the MiniMax H3
+Community License.

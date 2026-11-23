@@ -1,0 +1,45 @@
+{
+  "upstream": "ComfyUI v0.45.2",
+  "files": [
+    {
+      "path": "comfy/model_base.py",
+      "sha256": "d55e4f32e58d0a4814d0ed5ff30cc66d724192808eeadaad486a6dd080ed7179"
+    },
+    {
+      "path": "comfy/model_detection.py",
+      "sha256": "c755826a3f995c7ed44a2e63d256506698a06b22c265d3f5ea70ecc1f45c13fd"
+    },
+    {
+      "path": "comfy/sd.py",
+      "sha256": "99a29cd9cfefbbb798039162b9c787255492e70b34d6a8c3a82348ce514d3b96"
+    },
+    {
+      "path": "comfy/supported_models.py",
+      "sha256": "ef04389e2d2a4dc10aee3f2e2084d481a0149ecfe57379e11fbe6b78949ab12c"
+    },
+    {
+      "path": "comfy_extras/nodes_minimax_h3.py",
+      "sha256": "f91dd0e4e9d78d8e98ed0ad584dd9e5cec98fe71a1df015b96a2e7b95e1e9fb2"
+    },
+    {
+      "path": "comfy/text_encoders/minimax.py",
+      "sha256": "46683b1cc6fba3ab8aaa181ea1d5cffc991502e0a32a383b9a4fa47188b632ad"
+    },
+    {
+      "path": "comfy/text_encoders/qwen_vl.py",
+      "sha256": "42eb089c6846d84beadb5e4245f5b824a1314d67f4870764412177577d8d351e"
+    },
+    {
+      "path": "comfy/ldm/minimax/model.py",
+      "sha256": "16a9e6ed7a55e03492cdaef7c83eec395ac02b3fb9a64182565e0d036e570c1e"
+    },
+    {
+      "path": "comfy/ldm/minimax/sampling.py",
+      "sha256": "3d12cc739070d0c1c41b4e0bf57fa42af4a2c8304ee630044942d95f35363855"
+    },
+    {
+      "path": "comfy/ldm/minimax/vae.py",
+      "sha256": "6d0444767d609c271bd4b086bb18144d5ab0e00d81ffcea06b5dc94e214fff5a"
+    }
+  ]
+}

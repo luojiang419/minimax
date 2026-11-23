@@ -1,0 +1,12 @@
+{
+  "YuE2-ComfyUI": {
+    "url": "https://github.com/pytraveler/YuE2-ComfyUI",
+    "revision": "38ccd2c45370f2ade975705aeab76112cdbdd5a7",
+    "license": "Apache-2.0"
+  },
+  "heartlib": {
+    "url": "https://github.com/HeartMuLa/heartlib",
+    "revision": "5858ca8f1ffe58d62be7c007ea55f1033c5ca456",
+    "license": "Apache-2.0"
+  }
+}

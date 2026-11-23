@@ -1,0 +1,181 @@
+{
+  "3": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": [
+        "60",
+        1
+      ],
+      "loop_count": 0,
+      "filename_prefix": "fps/result",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "2",
+        0
+      ],
+      "audio": [
+        "57",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VHS_VideoCombine"
+    }
+  },
+  "2": {
+    "class_type": "RIFE VFI",
+    "inputs": {
+      "ckpt_name": "rife49.pth",
+      "clear_cache_after_n_frames": 10,
+      "multiplier": [
+        "10",
+        0
+      ],
+      "fast_mode": true,
+      "ensemble": true,
+      "scale_factor": 1,
+      "frames": [
+        "42",
+        0
+      ],
+      "dtype": "float32",
+      "torch_compile": false,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "RIFE VFI"
+    }
+  },
+  "42": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "upscale_method": "lanczos",
+      "scale_by": 1.75,
+      "image": [
+        "4",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ImageScaleBy"
+    }
+  },
+  "4": {
+    "class_type": "GetVideoComponents",
+    "inputs": {
+      "video": [
+        "1",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "GetVideoComponents"
+    }
+  },
+  "1": {
+    "class_type": "LoadVideo",
+    "inputs": {
+      "file": "reference.mp4"
+    },
+    "_meta": {
+      "title": "LoadVideo"
+    }
+  },
+  "10": {
+    "class_type": "INTConstant",
+    "inputs": {
+      "value": 4
+    },
+    "_meta": {
+      "title": "帧数倍数 / Frame Multiplier"
+    }
+  },
+  "57": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": [
+        "55",
+        1
+      ],
+      "on_false": [
+        "58",
+        0
+      ],
+      "on_true": [
+        "4",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "ComfySwitchNode"
+    }
+  },
+  "58": {
+    "class_type": "EmptyAudio",
+    "inputs": {
+      "duration": 60,
+      "sample_rate": 44100,
+      "channels": 2
+    },
+    "_meta": {
+      "title": "EmptyAudio"
+    }
+  },
+  "55": {
+    "class_type": "ImpactIfNone",
+    "inputs": {
+      "any_input": [
+        "4",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "ImpactIfNone"
+    }
+  },
+  "60": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a * b",
+      "a": [
+        "8",
+        0
+      ],
+      "b": [
+        "62",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "8": {
+    "class_type": "SimpleMath+",
+    "inputs": {
+      "value": "a * b",
+      "a": [
+        "4",
+        2
+      ],
+      "b": [
+        "10",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SimpleMath+"
+    }
+  },
+  "62": {
+    "class_type": "FloatConstant",
+    "inputs": {
+      "value": 1
+    },
+    "_meta": {
+      "title": "Speed control / 速度控制"
+    }
+  }
+}

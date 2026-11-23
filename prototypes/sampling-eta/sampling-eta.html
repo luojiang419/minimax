@@ -1,0 +1,152 @@
+<div id="sampling-eta-demo">
+  <style>
+    #sampling-eta-demo { --eta-bg:light-dark(#eef1f3,#111316); --eta-panel:light-dark(#ffffff,#1b1f24); --eta-raised:light-dark(#f1f5f4,#242b2c); --eta-text:light-dark(#202a2b,#f1f5f9); --eta-muted:light-dark(#59676c,#a7b0ba); --eta-line:light-dark(#d7dfdf,#343c45); --eta-green:light-dark(#127458,#5ee0b5); --eta-soft:light-dark(#e4f5ee,#193c30); color:var(--eta-text); font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif; }
+    #sampling-eta-demo * { box-sizing:border-box; }
+    #sampling-eta-demo [hidden] { display:none!important; }
+    #sampling-eta-demo button,#sampling-eta-demo select { font:inherit; color:var(--eta-text); background:var(--eta-panel); border:1px solid var(--eta-line); border-radius:7px; min-height:38px; padding:7px 12px; }
+    #sampling-eta-demo button { cursor:pointer; }
+    #sampling-eta-demo button:disabled { opacity:.5; cursor:default; }
+    #sampling-eta-demo button[aria-pressed="true"] { color:var(--eta-green); background:var(--eta-soft); border-color:var(--eta-green); }
+    #sampling-eta-demo .eta-chrome { display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:12px 16px; background:var(--eta-panel); border:1px solid var(--eta-line); border-radius:12px 12px 0 0; }
+    #sampling-eta-demo .eta-brand { font-weight:600; margin-right:auto; }
+    #sampling-eta-demo .eta-mode { display:flex; gap:6px; }
+    #sampling-eta-demo .eta-stage { padding:28px 18px; background:var(--eta-bg); border:1px solid var(--eta-line); border-top:0; border-radius:0 0 12px 12px; display:grid; place-items:center; min-height:442px; }
+    #sampling-eta-demo .eta-dialog { width:100%; max-width:448px; padding:24px; border:1px solid var(--eta-line); border-radius:12px; background:var(--eta-panel); box-shadow:0 14px 36px light-dark(#203a3012,#00000040); }
+    #sampling-eta-demo .eta-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+    #sampling-eta-demo .eta-heading strong { font-size:16px; font-weight:600; }
+    #sampling-eta-demo .eta-badge { font-size:11px; color:var(--eta-muted); border:1px solid var(--eta-line); padding:2px 7px; border-radius:5px; }
+    #sampling-eta-demo .eta-status { display:flex; align-items:center; gap:7px; color:var(--eta-muted); font-size:12px; }
+    #sampling-eta-demo .eta-dot { width:7px; height:7px; border-radius:50%; background:var(--eta-green); }
+    #sampling-eta-demo .eta-remaining { margin:7px 0 1px; font-size:30px; line-height:1.35; font-weight:500; font-variant-numeric:tabular-nums; letter-spacing:-.5px; overflow-wrap:anywhere; }
+    #sampling-eta-demo .eta-clock { color:var(--eta-muted); min-height:22px; font-size:12px; }
+    #sampling-eta-demo .eta-separator { border:0; border-top:1px solid var(--eta-line); margin:18px 0; }
+    #sampling-eta-demo .eta-stephead { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12px; }
+    #sampling-eta-demo .eta-percent { color:var(--eta-green); font-variant-numeric:tabular-nums; }
+    #sampling-eta-demo .eta-track { height:5px; overflow:hidden; border-radius:4px; background:var(--eta-raised); margin:9px 0; }
+    #sampling-eta-demo .eta-fill { height:100%; width:50%; background:var(--eta-green); transition:width .25s ease; }
+    #sampling-eta-demo .eta-progressnote { font-size:11px; color:var(--eta-muted); min-height:18px; }
+    #sampling-eta-demo .eta-steps { display:flex; gap:6px; padding:0; list-style:none; margin:17px 0 0; flex-wrap:wrap; font-size:11px; color:var(--eta-muted); }
+    #sampling-eta-demo .eta-steps li { flex:1; min-width:48px; border-top:2px solid var(--eta-line); padding-top:7px; }
+    #sampling-eta-demo .eta-steps li[data-state="done"] { border-color:var(--eta-green); }
+    #sampling-eta-demo .eta-steps li[data-state="active"] { border-color:var(--eta-green); color:var(--eta-green); }
+    #sampling-eta-demo .eta-foot { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:20px; color:var(--eta-muted); font-size:11px; }
+    #sampling-eta-demo .eta-evidence { color:var(--eta-muted); font-size:11px; margin:8px 0 0; overflow-wrap:anywhere; }
+    #sampling-eta-demo .eta-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:14px 0 0; }
+    #sampling-eta-demo .eta-controls label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    #sampling-eta-demo .eta-controls .eta-play { margin-left:auto; background:var(--eta-soft); color:var(--eta-green); }
+    #sampling-eta-demo .eta-result { margin-top:14px; width:100%; background:var(--eta-soft); color:var(--eta-green); }
+    @media(max-width:450px) { #sampling-eta-demo .eta-stage { padding:18px 10px; min-height:450px; } #sampling-eta-demo .eta-dialog { padding:18px 16px; } #sampling-eta-demo .eta-chrome { padding:12px; gap:8px; } #sampling-eta-demo .eta-brand { flex-basis:100%; } #sampling-eta-demo .eta-remaining { font-size:26px; } #sampling-eta-demo .eta-controls .eta-play { margin-left:0; } #sampling-eta-demo .eta-steps { gap:4px; } }
+    @media(prefers-reduced-motion:reduce) { #sampling-eta-demo .eta-fill { transition:none; } }
+  </style>
+  <div class="eta-chrome">
+    <span class="eta-brand">MiniMax Studio</span>
+    <div class="eta-mode" aria-label="生成入口">
+      <button type="button" data-mode="workbench" aria-pressed="true">工作台</button>
+      <button type="button" data-mode="clone" aria-pressed="false">克隆中心</button>
+    </div>
+  </div>
+  <div class="eta-stage viz-dotted-background">
+    <section class="eta-dialog" aria-label="视频生成进度演示">
+      <div class="eta-heading"><strong data-role="title">正在生成视频</strong><span class="eta-badge">演示数据</span></div>
+      <div class="eta-status"><span class="eta-dot" aria-hidden="true"></span><span data-role="status">扩散采样进行中</span></div>
+      <div data-role="announcement" aria-live="polite" aria-atomic="true">
+        <div class="eta-remaining" data-role="remaining">预计还需约 2 分钟</div>
+        <div class="eta-clock" data-role="clock">预计完成时间正在更新</div>
+      </div>
+      <hr class="eta-separator">
+      <div class="eta-stephead"><span data-role="step">采样第 4 / 8 步</span><span class="eta-percent" data-role="percent">50%</span></div>
+      <div class="eta-track" role="progressbar" aria-label="采样进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><div class="eta-fill"></div></div>
+      <div class="eta-progressnote" data-role="progressnote">采样进度 · 完成后继续解码与保存</div>
+      <ol class="eta-steps" aria-label="视频生成阶段"><li>排队</li><li>模型</li><li>素材</li><li>采样</li><li>解码</li><li>保存</li></ol>
+      <div class="eta-foot"><span data-role="elapsed">已用 3 分 06 秒</span><span data-role="hint">时间预估随实际进度更新</span></div>
+      <p class="eta-evidence" data-role="evidence">首步 38 秒 · 后续平均 19 秒</p>
+      <button class="eta-result" type="button" data-role="result" hidden>查看生成视频</button>
+    </section>
+  </div>
+  <div class="eta-controls" aria-label="演示状态控制">
+    <label for="eta-demo-state">演示状态<select id="eta-demo-state">
+      <option value="first">首步采样中</option><option value="one">首步已完成</option><option value="four" selected>采样进行中</option><option value="decode">解码与保存</option><option value="overrun">超过预估</option><option value="done">生成完成</option>
+    </select></label>
+    <button type="button" class="eta-play" data-role="play">播放完整演示</button>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById('sampling-eta-demo');
+      const get = role => root.querySelector(`[data-role="${role}"]`);
+      const selector = root.querySelector('select');
+      const track = root.querySelector('[role="progressbar"]');
+      const bar = root.querySelector('.eta-fill');
+      const steps = [...root.querySelectorAll('.eta-steps li')];
+      const durations = [38, 19, 21, 18, 20, 19, 18, 20];
+      const boundaries = durations.reduce((times, seconds) => [...times, times[times.length - 1] + seconds], [0]);
+      const tail = 35;
+      const settings = { showClock: true, showEvidence: true };
+      let mode = 'workbench';
+      let view = 'four';
+      let elapsed = boundaries[4];
+      let timer = null;
+      let base = Date.now() - elapsed * 1000;
+      const presets = { first: 12, one: boundaries[1], four: boundaries[4], decode: boundaries[8] + 8, overrun: boundaries[4] + 151, done: boundaries[8] + tail };
+      function estimate(count) {
+        if (!count) return null;
+        const recent = durations.slice(Math.max(1, count - 4), count);
+        const mean = recent.length ? recent.reduce((a,b) => a+b,0) / recent.length : durations[0];
+        const firstWeight = 1 / count;
+        return (durations[0] * firstWeight + mean * (1-firstWeight)) * (8-count) + tail;
+      }
+      function approx(seconds) {
+        return seconds >= 60 ? `约 ${Math.max(1, Math.round(seconds/60))} 分钟` : `约 ${Math.max(10, Math.ceil(seconds/10)*10)} 秒`;
+      }
+      function used(seconds) { return `${Math.floor(seconds/60)} 分 ${String(Math.floor(seconds%60)).padStart(2,'0')} 秒`; }
+      function clock(ms) { return new Intl.DateTimeFormat('zh-CN', { timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false }).format(new Date(ms)); }
+      function render() {
+        let count = view === 'overrun' ? 4 : Math.min(8, boundaries.filter(t => t > 0 && t <= elapsed).length);
+        let stage = count < 8 ? 3 : elapsed < boundaries[8] + 25 ? 4 : 5;
+        const done = view === 'done';
+        const late = view === 'overrun';
+        const baseline = count ? boundaries[count] + estimate(count) : null;
+        const remaining = baseline === null ? null : Math.max(0, baseline - elapsed);
+        get('title').textContent = done ? (mode === 'clone' ? '克隆视频已生成' : '视频已生成') : mode === 'clone' ? '正在生成克隆视频' : '正在生成视频';
+        get('status').textContent = done ? '视频已合成并保存' : late ? '仍在采样，等待新的步骤进度' : stage === 3 ? '扩散采样进行中' : stage === 4 ? '正在解码视频画面与音频' : '正在合成并保存视频';
+        get('remaining').textContent = done ? '生成完成' : late || remaining === 0 ? '用时比预期稍长' : remaining === null ? '正在估算完成时间' : `预计还需${approx(remaining)}`;
+        get('clock').textContent = done ? `已于 ${clock(base + elapsed*1000)} 完成` : late || remaining === 0 ? '任务仍在处理，收到新进度后更新预估' : remaining === null ? '第一步完成后显示预计剩余时间' : `预计 ${clock(base + baseline*1000)} 左右完成`;
+        get('clock').hidden = !settings.showClock;
+        get('step').textContent = done ? '音画合成与保存完成' : stage === 3 ? `采样已完成 ${count} / 8 步` : '采样已完成 · 正在处理成片';
+        get('percent').textContent = done ? '已完成' : stage === 3 ? `${Math.round(count/8*100)}%` : '处理中';
+        bar.style.width = `${count/8*100}%`;
+        track.setAttribute('aria-valuenow', String(count/8*100));
+        get('progressnote').textContent = done ? '视频已就绪，可以查看作品' : stage === 3 ? '采样进度 · 完成后继续解码与保存' : '采样 100% · 视频尚未生成完成';
+        get('elapsed').textContent = `已用 ${used(90 + elapsed)}`;
+        get('hint').textContent = done ? '已保存至作品列表' : '时间预估随实际进度更新';
+        get('evidence').textContent = !count ? '正在记录首步实际耗时' : `首步 38 秒${count > 1 ? ` · 后续平均 ${Math.round(durations.slice(1,count).reduce((a,b)=>a+b,0)/(count-1))} 秒` : ''} · 含解码与保存预留`;
+        get('evidence').hidden = !settings.showEvidence || done;
+        get('result').hidden = !done;
+        get('result').disabled = false;
+        get('result').textContent = '查看生成视频';
+        steps.forEach((item,i) => { item.dataset.state = done || i < stage ? 'done' : i === stage ? 'active' : 'pending'; });
+        root.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+      }
+      function stop() { if (timer) clearInterval(timer); timer = null; get('play').textContent = '播放完整演示'; selector.disabled = false; }
+      selector.addEventListener('change', () => { stop(); view = selector.value; elapsed = presets[view]; base = Date.now() - elapsed * 1000; render(); });
+      root.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { mode = button.dataset.mode; render(); }));
+      get('play').addEventListener('click', () => {
+        if (timer) { stop(); return; }
+        elapsed = 0; base = Date.now(); view = 'first'; selector.value = 'first'; selector.disabled = true; get('play').textContent = '暂停演示'; render();
+        timer = setInterval(() => {
+          elapsed += 8;
+          view = elapsed >= boundaries[8]+tail ? 'done' : elapsed >= boundaries[8] ? 'decode' : elapsed >= boundaries[4] ? 'four' : elapsed >= boundaries[1] ? 'one' : 'first';
+          selector.value = view;
+          if (view === 'done') { elapsed = boundaries[8]+tail; stop(); }
+          render();
+        }, 500);
+      });
+      get('result').addEventListener('click', () => { get('result').textContent = '演示完成 · 正式版打开生成作品'; get('result').disabled = true; });
+      render();
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: root.querySelector('.eta-dialog'), onChange: render });
+        tweak.addToggle(settings, 'showClock', { label:'显示预计完成时刻' });
+        tweak.addToggle(settings, 'showEvidence', { label:'显示采样耗时依据' });
+      }
+    })();
+  </script>
+</div>

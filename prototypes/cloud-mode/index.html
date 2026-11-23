@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MiniMax Studio · 云算力模式原型</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-app="client">
+  <div class="app-shell">
+    <header class="titlebar">
+      <div class="brand"><span class="brand-mark">H3</span><strong>MiniMax Studio</strong><span class="version">云算力交互原型</span></div>
+      <div class="title-actions">
+        <div class="run-switch" role="group" aria-label="运行模式"><span>运行模式</span><button type="button" data-mode="local">本地</button><button type="button" data-mode="cloud">✦ 云端</button></div>
+        <span class="connection"><i></i><span id="connectionText">本地模式</span></span>
+        <button class="icon-btn" id="themeBtn" title="切换主题" aria-label="切换主题">◐</button>
+      </div>
+    </header>
+    <main id="main"></main>
+    <nav class="dock" id="dock" aria-label="主要功能"></nav>
+  </div>
+  <div id="modalRoot"></div><div id="toast" role="status"></div>
+  <script src="./shared.js"></script><script src="./client.js"></script>
+</body>
+</html>

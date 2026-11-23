@@ -1,0 +1,208 @@
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{fs, io::{Read, Write}, path::Path, time::Duration};
+
+fn valid_header(bytes: &[u8], image: bool) -> bool {
+    if image { bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff") || (bytes.starts_with(b"RIFF") && bytes.get(8..12)==Some(b"WEBP")) }
+    else { bytes.get(4..8)==Some(b"ftyp") }
+}
+
+pub(super) fn media_response(mut url:url::Url)->Result<ureq::Response,String>{
+    let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(120)).build();
+    for _ in 0..4 {
+        let response=agent.get(url.as_str()).call().map_err(|_|"节点作品连接失败，连接恢复后可重试".to_string())?;
+        if response.status()==200{return Ok(response);}
+        if !matches!(response.status(),301|302|303|307|308){return Err("节点返回了无效的媒体响应".into());}
+        let next=url.join(response.header("Location").ok_or("节点媒体跳转缺少地址")?).map_err(|_|"节点媒体跳转地址无效")?;
+        if !matches!(next.scheme(),"http"|"https")||next.host_str().is_none()||!next.username().is_empty()||next.password().is_some()
+            ||next.query().is_some()||next.fragment().is_some()||(url.scheme()=="https"&&next.scheme()!="https")
+            || !(next.path().starts_with("/outputs/")||next.path().starts_with("/api/image-studio/images/")||next.path().starts_with("/api/cluster/image/")){
+            return Err("节点媒体跳转地址不受支持".into());
+        }
+        url=next;
+    }
+    Err("节点媒体跳转次数过多".into())
+}
+
+fn archive(root: &Path, base: &str, output: &str, key: &str, image: bool) -> Result<String,String> {
+    let (url, _) = super::node_work_url(base,output)?;
+    let digest = format!("{:x}",Sha256::digest(format!("{base}\n{key}\n{output}").as_bytes()));
+    let directory = root.join("outputs/web");
+    fs::create_dir_all(&directory).map_err(|e|format!("创建本机作品目录失败：{e}"))?;
+    let destination = directory.join(format!("node-{}.{}", &digest[..32],if image {"png"} else {"mp4"}));
+    if destination.is_file() {
+        let mut header=[0u8;12];
+        if fs::File::open(&destination).and_then(|mut f|f.read_exact(&mut header)).is_ok() && valid_header(&header,image) {
+            return Ok(destination.to_string_lossy().into());
+        }
+    }
+    let response=media_response(url)?;
+    let expected=response.header("Content-Length").and_then(|s|s.parse::<u64>().ok());
+    let limit=if image {256*1024*1024} else {2*1024*1024*1024u64};
+    if expected.is_some_and(|size|size>limit) {return Err("节点作品超过本机保存容量上限".into());}
+    let temporary=destination.with_extension(format!("{}.download",super::now_ms()));
+    let result=(|| -> Result<(),String> {
+        let mut source=response.into_reader();
+        let mut file=fs::File::create(&temporary).map_err(|e|format!("创建本机作品失败：{e}"))?;
+        let mut size=0u64; let mut buffer=[0u8;64*1024]; let mut header=Vec::new();
+        loop {
+            let count=source.read(&mut buffer).map_err(|_|"节点作品下载中断，将在连接恢复后重试".to_string())?;
+            if count==0 {break;}
+            size+=count as u64; if size>limit {return Err("节点作品超过保存上限".into());}
+            if header.len()<12 {header.extend_from_slice(&buffer[..count.min(12-header.len())]);}
+            file.write_all(&buffer[..count]).map_err(|e|format!("写入本机作品失败：{e}"))?;
+        }
+        if expected.is_some_and(|length|length!=size) || !valid_header(&header,image) {return Err("节点返回的作品不完整或格式无效，未作为成片保存".into());}
+        file.sync_all().map_err(|e|format!("保存本机作品失败：{e}"))?; drop(file);
+        fs::rename(&temporary,&destination).map_err(|e|format!("完成本机作品保存失败：{e}"))?;
+        Ok(())
+    })();
+    if result.is_err() {let _=fs::remove_file(&temporary);} result?;
+    Ok(destination.to_string_lossy().into())
+}
+
+// 内部归档保持作品库可用；另按用户设置导出到下载目录。未设置时使用默认归档目录。
+fn export_download(path: &Path, directory: &str) -> Result<String,String> {
+    if directory.trim().is_empty() {return Ok(path.to_string_lossy().into());}
+    let folder=std::path::PathBuf::from(directory);
+    fs::create_dir_all(&folder).map_err(|e|format!("创建自动下载目录失败：{e}"))?;
+    let filename=path.file_name().ok_or("自动下载文件名无效")?.to_string_lossy();
+    let requested=folder.join(filename.as_ref());
+    if requested==path {return Ok(requested.to_string_lossy().into());}
+    // 相同成片重试不产生重复副本，也不覆盖目录内用户自己的文件。
+    let digest=|p:&Path| -> Result<Vec<u8>,String> {
+        let mut file=fs::File::open(p).map_err(|e|e.to_string())?;
+        let mut hash=Sha256::new();let mut buffer=[0u8;64*1024];
+        loop {let n=file.read(&mut buffer).map_err(|e|e.to_string())?;if n==0{break;}hash.update(&buffer[..n]);}
+        Ok(hash.finalize().to_vec())
+    };
+    if requested.is_file() && digest(&requested)?==digest(path)? {return Ok(requested.to_string_lossy().into());}
+    let destination=super::available_download_path(&folder,&filename);
+    let temporary=destination.with_extension(format!("{}.auto-download",super::now_ms()));
+    let result=(|| -> Result<(),String> {
+        fs::copy(path,&temporary).map_err(|e|format!("自动保存到下载目录失败：{e}"))?;
+        fs::rename(&temporary,&destination).map_err(|e|format!("完成自动下载失败：{e}"))?;Ok(())
+    })();
+    if result.is_err(){let _=fs::remove_file(&temporary);}result?;
+    Ok(destination.to_string_lossy().into())
+}
+
+#[tauri::command]
+pub async fn archive_node_work(mut task: Value, settings: tauri::State<'_,super::SettingsState>) -> Result<Value,String> {
+    let directory=settings.lock().map_err(|_|"无法读取工作台下载目录")?.download_directory.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let base=task["sourceBase"].as_str().ok_or("缺少作品来源节点")?;
+        let output=task["output"].as_str().ok_or("缺少作品路径")?;
+        let key=task["archiveKey"].as_str().filter(|s|!s.is_empty() && s.len()<2048).ok_or("作品编号无效")?;
+        let path=archive(&super::project_root()?,base,output,key,task["media_type"]=="image")?;
+        let download=export_download(Path::new(&path),&directory)?;
+        task["filename"]=json!(Path::new(&path).file_name().unwrap().to_string_lossy());
+        task["localPath"]=json!(path); task["output_available"]=json!(true);
+        task["downloadPath"]=json!(download);
+        task["archiveError"]=json!(""); task["offline"]=json!(true);
+        super::state_store::upsert_workbench_task("remote-tasks".into(),task)
+    }).await.map_err(|e|format!("本机归档任务异常：{e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn follows_cluster_media_redirect_and_preserves_encoded_filename() {
+        use std::net::TcpListener;
+        let target=TcpListener::bind("127.0.0.1:0").unwrap();let target_address=target.local_addr().unwrap();
+        let target_thread=std::thread::spawn(move ||{
+            let (mut stream,_)=target.accept().unwrap();let mut buffer=[0u8;4096];let n=stream.read(&mut buffer).unwrap();
+            assert!(String::from_utf8_lossy(&buffer[..n]).starts_with("GET /outputs/%E4%B8%AD%E6%96%87.mp4 "));
+            let body=b"\0\0\0\x18ftypisom-video";
+            write!(stream,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();stream.write_all(body).unwrap();
+        });
+        let gateway=TcpListener::bind("127.0.0.1:0").unwrap();let base=format!("http://{}",gateway.local_addr().unwrap());
+        let thread=std::thread::spawn(move ||{
+            let (mut stream,_)=gateway.accept().unwrap();let mut buffer=[0u8;4096];let _=stream.read(&mut buffer);
+            write!(stream,"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{}/outputs/%E4%B8%AD%E6%96%87.mp4\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",target_address).unwrap();
+        });
+        let root=std::env::temp_dir().join(format!("minimax-pool-redirect-{}",super::super::now_ms()));
+        let result=archive(&root,&base,"/outputs/cluster-B--%E4%B8%AD%E6%96%87.mp4","redirect-test",false).unwrap();
+        assert_eq!(fs::read(result).unwrap(),b"\0\0\0\x18ftypisom-video");thread.join().unwrap();target_thread.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn rejects_redirects_to_nonmedia_or_credentials() {
+        use std::net::TcpListener;
+        for location in ["http://127.0.0.1/api/config","http://user:secret@127.0.0.1/outputs/a.mp4","file:///outputs/a.mp4"] {
+            let server=TcpListener::bind("127.0.0.1:0").unwrap();let base=format!("http://{}/outputs/clip.mp4",server.local_addr().unwrap());
+            let handle=std::thread::spawn(move ||{
+                let (mut stream,_)=server.accept().unwrap();let mut buffer=[0u8;4096];let _=stream.read(&mut buffer);
+                write!(stream,"HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            });
+            assert!(media_response(url::Url::parse(&base).unwrap()).is_err());handle.join().unwrap();
+        }
+    }
+    #[test]
+    fn automatic_download_honors_directory_and_preserves_existing_files() {
+        let root=std::env::temp_dir().join(format!("minimax-auto-export-{}",super::super::now_ms()));
+        fs::create_dir_all(root.join("internal")).unwrap();let source=root.join("internal/node-fixture.mp4");
+        fs::write(&source,b"\0\0\0\x18ftypisom-video").unwrap();
+        assert_eq!(export_download(&source,"").unwrap(),source.to_string_lossy());
+        let folder=root.join("downloads");let saved=export_download(&source,&folder.to_string_lossy()).unwrap();
+        assert_eq!(fs::read(&saved).unwrap(),fs::read(&source).unwrap());
+        assert_eq!(export_download(&source,&folder.to_string_lossy()).unwrap(),saved);
+        fs::write(&saved,b"user file").unwrap();let another=export_download(&source,&folder.to_string_lossy()).unwrap();
+        assert_ne!(saved,another);assert_eq!(fs::read(&saved).unwrap(),b"user file");
+        assert_eq!(fs::read(&another).unwrap(),fs::read(&source).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    #[ignore = "显式传入隔离目录与已有节点成片，仅验证真实下载，不提交生成"]
+    fn live_node_download_to_configured_directory() {
+        let spec=std::env::var("MINIMAX_LIVE_NODE_DOWNLOAD_SPEC").expect("缺少隔离验收清单");
+        let input:Value=serde_json::from_str(&fs::read_to_string(spec).unwrap()).unwrap();
+        let root=std::path::PathBuf::from(input["root"].as_str().unwrap());
+        let internal=archive(&root,input["base"].as_str().unwrap(),input["output"].as_str().unwrap(),input["archiveKey"].as_str().unwrap(),false).unwrap();
+        let folder=root.join("configured-downloads");let download=export_download(Path::new(&internal),&folder.to_string_lossy()).unwrap();
+        assert!(Path::new(&download).starts_with(&folder));
+        assert_eq!(fs::read(&internal).unwrap(),fs::read(&download).unwrap());
+        let report=json!({"localPath":internal,"downloadPath":download,"bytes":fs::metadata(&download).unwrap().len(),"native_rust_download":true,"real_cloud_media":true});
+        fs::write(root.join("verification.json"),serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+    }
+    #[test]
+    fn rejects_invalid_media_and_validates_source_paths() {
+        assert!(!valid_header(b"<html>error</html>",false));
+        assert!(valid_header(b"\0\0\0\x18ftypisom",false));
+        assert!(valid_header(b"\x89PNG\r\n\x1a\nxxxx",true));
+        assert!(super::super::node_work_url("http://example.com","/outputs/../secret").is_err());
+    }
+    #[test]
+    fn archives_atomically_reuses_file_and_separates_sources() {
+        use std::net::TcpListener;
+        let server=TcpListener::bind("127.0.0.1:0").unwrap();
+        let base=format!("http://{}",server.local_addr().unwrap());
+        let handle=std::thread::spawn(move || {
+            for n in 0..2 {
+                let (mut stream,_) = server.accept().unwrap();let mut buf=[0;2048];let _=stream.read(&mut buf);
+                let body=if n==0 {b"\0\0\0\x18ftypisom".as_slice()} else {b"<html>wrong!".as_slice()};
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();stream.write_all(body).unwrap();
+            }
+        });
+        let root=std::env::temp_dir().join(format!("minimax-node-archive-{}",super::super::now_ms()));
+        let first=archive(&root,&base,"/outputs/clip.mp4","task1",false).unwrap();
+        assert_eq!(first,archive(&root,&base,"/outputs/clip.mp4","task1",false).unwrap());
+        assert!(archive(&root,&base,"/outputs/clip.mp4","task2",false).is_err());
+        handle.join().unwrap();
+        assert_eq!(fs::read_dir(root.join("outputs/web")).unwrap().count(),1);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[tauri::command]
+pub fn remote_archive_delete(archive_key: String) -> Result<(),String> {
+    let state=super::state_store::restore_workbench_state();
+    let mut task=state["remoteTasks"].as_array().and_then(|rows|rows.iter().find(|v|v["archiveKey"].as_str()==Some(&archive_key))).cloned().ok_or("本机归档不存在")?;
+    if let Some(filename)=task["filename"].as_str().filter(|v|v.starts_with("node-") && Path::new(v).file_name().and_then(|n|n.to_str())==Some(*v)) {
+        let path=super::project_root()?.join("outputs/web").join(filename);
+        if path.is_file(){fs::remove_file(path).map_err(|e|format!("删除本机归档失败：{e}"))?;}
+    }
+    task["localPath"]=json!("");task["filename"]=json!("");task["archivedDeleted"]=json!(true);
+    super::state_store::upsert_workbench_task("remote-tasks".into(),task)?;Ok(())
+}

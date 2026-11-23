@@ -10,6 +10,19 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'configurable-dlss-video-upscale': {
+        'app/dlss_upscale.py': ('output_width, output_height', 'worker_command.extend', 'DLSS_DEFAULT_SCALE'),
+        'app/upscale_settings.py': ('dlss_scale_percent', 'dlss_scale'),
+        'desktop-workbench/src/index.html': ('class="dlss-scale"', 'NVIDIA RTX™ DLSS SDK'),
+        'web/index.html': ('class="dlss-scale"', 'NVIDIA RTX™ DLSS SDK'),
+        'scripts/installer/workbench-upgrade.iss': ('runtime\\dlss\\minimax-dlss.exe', 'runtime\\dlss\\nvngx_dlss.dll', 'runtime\\dlss\\LICENSE.txt'),
+    },
+    'local-assistant-model-downloads': {
+        'app/local_assistant_runtime.py': ('def ',),
+        'app/local_assistant_models.py': ('def ',),
+        'desktop-workbench/src/local-assistant-downloads.js': ('export ',),
+        'web/studio/local-assistant-downloads.js': ('export ',),
+    },
     'offline-work-deletion': {
         'desktop-workbench/src/demo-runtime.js': ('delete_local_video_work', 'pendingWorkDeletes', 'requestWorkDelete'),
         'desktop-workbench/src-tauri/src/main.rs': ('delete_local_video_work', 'video_works::delete_local'),

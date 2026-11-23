@@ -27,6 +27,7 @@ UninstallDisplayIcon={app}\MiniMax-H3-Workbench.exe
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 PrivilegesRequired=admin
+LicenseFile={#ProjectRoot}\runtime\dlss\LICENSE.txt
 WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
@@ -42,6 +43,8 @@ Name: "{app}\generated-images"; Permissions: users-modify
 Name: "{app}\logs"; Permissions: users-modify
 ; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
 Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy
+
+Name: "{app}\runtime\dlss\cache"; Permissions: users-modify
 
 [INI]
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
@@ -67,6 +70,9 @@ Source: "{#ProjectRoot}\scripts\clone-models.json"; DestDir: "{app}\scripts"; Fl
 Source: "{#ProjectRoot}\scripts\clone-depth-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-clone.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\installer\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\runtime\dlss\minimax-dlss.exe"; DestDir: "{app}\runtime\dlss"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\runtime\dlss\nvngx_dlss.dll"; DestDir: "{app}\runtime\dlss"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\runtime\dlss\LICENSE.txt"; DestDir: "{app}\runtime\dlss"; Flags: ignoreversion uninsneveruninstall
 [Icons]
 Name: "{autodesktop}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
 Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"

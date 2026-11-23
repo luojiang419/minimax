@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "version": "0.4.185",
-  "release_branch": "release/workbench-0.4.185-dlss",
-  "source_commit": "4654c48a10caa652bae8d3328ba30d2568bcbe13",
-  "verified_at": "2026-11-23T23:03:37.052799+08:00",
+  "version": "0.4.186",
+  "release_branch": "release/workbench-0.4.186-arm-compat",
+  "source_commit": "bf805f3570ca28541ff6ad44e4417aed7cd2178b",
+  "verified_at": "2026-11-24T00:03:27.981504+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.185.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.185/MiniMax-H3-Workbench-Setup-0.4.185.exe",
-    "size": 56896092,
-    "sha256": "b1997512de109aa72efec6e07409dfc54178ade5aac2fffd885498a916e68d1b"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.186.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.186/MiniMax-H3-Workbench-Setup-0.4.186.exe",
+    "size": 56906890,
+    "sha256": "5e41053524a9c3bfdb3c13b160debae40ddf8e085d54c0173195988a519605c1"
   },
   "feature_groups": [
     "configurable-dlss-video-upscale",
@@ -20,6 +20,7 @@
     "responsive-model-download-progress",
     "verified-model-reference-recovery",
     "clear-qwen-image-workflow-label",
+    "windows-arm64-x64-compatibility",
     "video-comparison-export-after-preview",
     "selected-image-workflow-auto-preparation",
     "complete-workflow-resource-downloads",
@@ -56,12 +57,14 @@
     "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "source_contract_cases_verified": 77,
-    "packaged_backend_cases_verified": 77,
-    "packaged_api_browser_verified": true,
-    "payload_sources_verified": 580,
+    "source_contract_cases_verified": 138,
+    "packaged_arm_api_simulation_verified": true,
+    "packaged_arm_ui_simulation_verified": true,
+    "real_x64_generation_verified": true,
+    "arm_hardware_verified_for_this_release": false,
+    "payload_sources_verified": 586,
     "web_manifest_hashes_verified": 230,
-    "feature_groups_verified": 34,
+    "feature_groups_verified": 35,
     "public_download_entries_verified": 416,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
@@ -69,9 +72,9 @@
       1024
     ]
   },
-  "task_document": "开发任务/324-DLSS视频超分适配与实测.md",
-  "receipt": "release/workbench-upgrade-0.4.185-dlss-candidate/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-upgrade-0.4.185-dlss-candidate",
+  "task_document": "开发任务/320-WindowsARM兼容方案集成与安装自适配.md",
+  "receipt": "release/workbench-arm-compat-0.4.186-candidate/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-arm-compat-0.4.186-candidate",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -79,19 +82,14 @@
   },
   "model_delivery_version": "20261117-workflow-resources-2",
   "verification": {
-    "packaged_native_file_version": "0.4.185.0",
+    "packaged_native_file_version": "0.4.186.0",
     "browser_errors": 0,
-    "packaged_gpu": {
-      "scale": 1.67,
-      "width": 1016,
-      "height": 588,
-      "frames": 39,
-      "audio_packets": 52,
-      "full_decode": true
-    },
-    "public_verification": "release/workbench-upgrade-0.4.185-dlss-candidate/final-public-verification.json"
+    "arm_compatibility_version": "1.0.0",
+    "packaged_arm_api_simulation": "outputs/arm-integration320/packaged-arm-api-simulation.json",
+    "x64_generation": "outputs/arm-integration320/x64-generation.json",
+    "public_verification": "release/workbench-arm-compat-0.4.186-candidate/final-public-verification.json"
   },
-  "previous_public_version": "0.4.182",
+  "previous_public_version": "0.4.185",
   "withdrawal_history": [
     {
       "version": "0.4.183",

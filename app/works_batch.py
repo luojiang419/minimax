@@ -75,7 +75,8 @@ def install_routes(app, jobs, output_dir: Path, start_upscale, upscale_status, *
         for item in items:
             name = item["filename"]
             source = Path(name)
-            targets = [output_dir / f"{source.stem}-2x.mp4", output_dir / f"{source.stem}-vosr2-2x.mp4"]
+            targets = [output_dir / f"{source.stem}{ending}.mp4"
+                       for ending in ("-2x", "-vosr2-2x", "-dlss-2x")]
             targets.extend(p for p in output_dir.iterdir() if p.name.startswith(f"{source.stem}-topaz-") and p.name.endswith("-2x.mp4"))
             if mode == "skip" and any(p.is_file() and p.stat().st_size > 0 for p in targets):
                 records.append({"filename": name, "status": "skipped"})

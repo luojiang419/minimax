@@ -42,7 +42,7 @@ def test_upscale_rejects_outside_paths_and_processed_video(tmp_path: Path):
         upscale_saved_video("clip-2x.mp4", root=tmp_path)
 
 
-@pytest.mark.parametrize("engine", ["realesrgan", "vosr2", "topaz"])
+@pytest.mark.parametrize("engine", ["realesrgan", "vosr2", "topaz", "dlss"])
 def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path, engine):
     from app.process_lock import InterProcessLock
 
@@ -66,7 +66,7 @@ def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path
         target.write_bytes(b"upscaled")
 
     worker = {"realesrgan": "app.clone_worker.upscale", "vosr2": "app.vosr_upscale.run_vosr_upscale",
-              "topaz": "app.topaz_upscale.run_topaz_upscale"}[engine]
+              "topaz": "app.topaz_upscale.run_topaz_upscale", "dlss": "app.dlss_upscale.run_dlss_upscale"}[engine]
     with (
         patch("app.upscale_task.release_local_models_for_auxiliary", side_effect=release),
         patch("app.upscale_task.prepare_auxiliary"),
@@ -75,8 +75,19 @@ def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path
         result = upscale_saved_video("node-downloaded.mp4", root=tmp_path,
                                      settings={"engine": engine, "topaz_model": "prob-4"})
     assert result.read_bytes() == b"upscaled"
+    if engine == "dlss":
+        assert result.name == "node-downloaded-dlss-2x.mp4"
     with InterProcessLock(tmp_path / "outputs/runtime/clone-gpu.lock", 0):
         pass
+
+
+def test_clone_dlss_uses_shared_backend(tmp_path):
+    from app.clone_worker import upscale
+
+    source, target = tmp_path / "original.mp4", tmp_path / "output-dlss-2x.mp4"
+    with patch("app.dlss_upscale.run_dlss_upscale", return_value={"engine": "dlss"}) as backend:
+        assert upscale({"source": str(source), "output": str(target), "upscale_settings": {"engine": "dlss"}}) == {"engine": "dlss"}
+    assert backend.call_args.args == (source, target)
 
 
 def test_saved_upscale_stops_before_worker_if_cleanup_fails(tmp_path):

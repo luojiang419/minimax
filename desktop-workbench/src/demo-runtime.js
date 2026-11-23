@@ -1075,7 +1075,7 @@ async function upscaleWork(job) {
       return;
     }
     const upscaleSettings = await invoke('get_upscale_settings', {path:null});
-    if (!['topaz','moody_fps','seedvr2'].includes(upscaleSettings.settings.engine) && !(await ensureAuxRuntime())) {
+    if (!['topaz','moody_fps','seedvr2','dlss'].includes(upscaleSettings.settings.engine) && !(await ensureAuxRuntime())) {
       saveUpscaleRecord({sourceId:job.id,status:'deferred',createdAt:Date.now()});
       return;
     }

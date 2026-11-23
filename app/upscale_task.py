@@ -21,7 +21,7 @@ def upscale_saved_video(source_name: str, *, root: Path = ROOT_DIR, settings: di
         raise ValueError("仅支持输出目录中的 MP4 原片")
     if not source.is_file():
         raise FileNotFoundError(f"原片不存在：{source_name}")
-    if source.stem.endswith("-2x"):
+    if source.stem.casefold().endswith("-2x"):
         raise ValueError("不能重复超分已处理的视频")
     settings = settings or load_upscale_settings(root)
     suffix = upscale_output_suffix(settings)
@@ -64,6 +64,10 @@ def _upscale_locked(source: Path, target: Path, root: Path, settings: dict) -> P
         elif settings["engine"] == "vosr2":
             from .vosr_upscale import run_vosr_upscale
             run_vosr_upscale(source, temporary, settings, root=root,
+                             emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
+        elif settings["engine"] == "dlss":
+            from .dlss_upscale import run_dlss_upscale
+            run_dlss_upscale(source, temporary, root=root,
                              emit=lambda percent, message: print(f"{percent}% {message}", flush=True))
         else:
             prepare_auxiliary(root, upscale=True, emit=lambda percent, message: print(f"{percent}% {message}", flush=True))

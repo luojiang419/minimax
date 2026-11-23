@@ -28,7 +28,7 @@ def validate_upscale_settings(data: dict) -> dict:
     if not isinstance(data, dict):
         raise TypeError("超分设置必须是对象")
     result = {key: data.get(key, value) for key, value in DEFAULTS.items()}
-    if result["engine"] not in {"realesrgan", "topaz", "vosr2", "moody_fps", "seedvr2"}:
+    if result["engine"] not in {"realesrgan", "topaz", "vosr2", "moody_fps", "seedvr2", "dlss"}:
         raise ValueError("不支持的超分引擎")
     if result['engine'] == 'moody_fps':
         from .moody_video import parameters
@@ -43,6 +43,12 @@ def validate_upscale_settings(data: dict) -> dict:
 
 def save_upscale_settings(data: dict, root: Path = ROOT) -> dict:
     result = validate_upscale_settings(data)
+    if result["engine"] == "dlss":
+        from .dlss_upscale import inspect_dlss
+
+        dlss = inspect_dlss(root)
+        if not dlss["installed"]:
+            raise ValueError(dlss["message"])
     if result["engine"] == "topaz":
         from .topaz_video import (
             TopazUpscaleSettings,
@@ -71,6 +77,7 @@ def save_upscale_settings(data: dict, root: Path = ROOT) -> dict:
 
 
 def inspect_upscale_settings(configured_path: str | None = None, root: Path = ROOT) -> dict:
+    from .dlss_upscale import inspect_dlss
     from .topaz_video import (
         available_topaz_models,
         preferred_topaz_model,
@@ -88,7 +95,7 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
                 starlight |= "slp26" in json.dumps(definition).lower() or "2.6" in path.stem
             except (OSError, ValueError):
                 continue
-    return {"settings": settings, "topaz": installation.public(), "models": models,
+    return {"settings": settings, "topaz": installation.public(), "models": models, "dlss": inspect_dlss(root),
             "parameter_fields": TOPAZ_PARAMETER_FIELDS, "parameter_defaults": TOPAZ_PARAMETER_DEFAULTS.copy(),
             "preferred_model": preferred_topaz_model(models),
             "starlight": {"detected": starlight, "supported": False,
@@ -97,6 +104,8 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
 
 
 def upscale_output_suffix(settings: dict) -> str:
+    if settings["engine"] == "dlss":
+        return "-dlss-2x"
     if settings['engine'] == 'seedvr2':
         return '-seedvr2-2x'
     if settings['engine'] == 'moody_fps':

@@ -1,11 +1,11 @@
 # [CODEX_LONG_TASK_CONTINUE_V3] DLSS 视频超分适配与实测
 
-- 当前状态：工作台 0.4.185 候选安装器已构建并通过包内验收。魔塔正式通道实测为 0.4.182。
-- 下一步：确认发行主体已完成 NVIDIA 商业发布通知及商标使用审批，再按标准脚本发布和匿名回下载验收。
-- TODO：依赖公开校验、上传、安装器回下载、更新索引与正式发布状态记录。
+- 当前状态：Windows 工作台 0.4.185 已发布到魔塔，自动更新入口已生效。
+- 下一步：无发布待办。
+- TODO：无。
 - 最近验证：RTX 4070 Ti SUPER、驱动 580.97。新 H3 火车样片 608×352 放大到 1216×704，原片与成片均 73 帧、24 FPS、视频时长 3.041667 秒。逐帧时间戳一致，97 个 AAC 包的 SHA-256、时间戳与时长一致。两个文件完整解码通过。工作台接口超分 7.65 秒。
-- Git：`feat/dlss-video-super-resolution`，起点 `ca6a6919`。
-- 阻塞：现有 Topaz 窄窗用例将关闭的对话框元素计入溢出检测，`HEAD` 基线同样失败。本轮 DLSS 设置页真实 Edge 验证通过，页面脚本错误为 0。桌面 Rust `cargo check --locked` 通过。
+- Git：发布分支 `release/workbench-0.4.185-dlss`，构建源码 `4654c48a`。开发分支 `feat/dlss-video-super-resolution`。
+- 阻塞：无发布阻塞。现有 Topaz 窄窗用例的基线问题见下文。
 
 ## 实现
 
@@ -33,4 +33,8 @@ RTX 4070 Ti SUPER 通过 Edge 设置页保存后，对同一 608×352 原片实�
 
 构建源码 `4654c48a`。标准安装器为 56,896,092 字节，SHA-256 `b1997512de109aa72efec6e07409dfc54178ade5aac2fffd885498a916e68d1b`。经 Inno 实际解包，580 项应用载荷、230 项 Web 资源、34 组累计能力和原生版本 0.4.185 核对通过。源码和包内均通过 77 项定向测试。解包版通过实际 Edge 交互以及 RTX 4070 Ti SUPER 的 1.67× GPU 超分，输出 1016×588、39 帧、24 FPS，逐帧时间戳和 52 个音频包一致，完整解码成功。凭据位于 `release/workbench-upgrade-0.4.185-dlss-candidate/`。
 
-候选包含 NVIDIA DLSS SDK 310.7.0 的二进制组件和许可。该版本 SDK 补充条款第 4 节要求商业发布前书面通知 NVIDIA，第 7 节规定应用归属标注及 NVIDIA Marks 使用审批。现有记录未找到本项目的通知和审批凭据。公开上传和更新索引待发行主体确认。未联系 NVIDIA，也未上传候选。官方许可为 <https://github.com/NVIDIA/DLSS/blob/v310.7.0/LICENSE.txt>。
+安装器包含 NVIDIA DLSS SDK 310.7.0 的二进制组件和许可。用户确认已有 NVIDIA 商业发布通知和商标使用审批记录。官方许可为 <https://github.com/NVIDIA/DLSS/blob/v310.7.0/LICENSE.txt>。
+
+标准脚本复用已发布依赖，校验了 416 个可公开下载条目后上传安装器，匿名完整回下载通过后更新 `updates/latest.json`。2026-11-23 23:03:37（北京时间）复验普通和去缓存索引均为 0.4.185，匿名完整下载与安装包大小和 SHA-256 一致，偏移 0 和 1024 的 Range 均返回 206 且内容一致。记录见 `final-public-verification.json`。
+
+[魔塔 Windows 安装包](https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.185/MiniMax-H3-Workbench-Setup-0.4.185.exe)

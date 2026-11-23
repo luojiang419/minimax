@@ -1,19 +1,21 @@
 {
   "schema": 1,
-  "version": "0.4.183",
-  "release_branch": "release/workbench-0.4.183-arm64-autorepair",
-  "source_commit": "d63eaf2c037a644ea4a0e75cf935491e4cfe4376",
-  "verified_at": "2026-11-20T22:39:15.199324+08:00",
+  "version": "0.4.185",
+  "release_branch": "release/workbench-0.4.185-dlss",
+  "source_commit": "4654c48a10caa652bae8d3328ba30d2568bcbe13",
+  "verified_at": "2026-11-23T23:03:37.052799+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
+  "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.183.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.183/MiniMax-H3-Workbench-Setup-0.4.183.exe",
-    "size": 36120917,
-    "sha256": "545581439af76e2bdea24f1b946013e00b8d43d4e1fa20db6e5d4a8a0603f73c"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.185.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.185/MiniMax-H3-Workbench-Setup-0.4.185.exe",
+    "size": 56896092,
+    "sha256": "b1997512de109aa72efec6e07409dfc54178ade5aac2fffd885498a916e68d1b"
   },
   "feature_groups": [
-    "arm64-resource-bootstrap",
+    "configurable-dlss-video-upscale",
+    "local-assistant-model-downloads",
     "offline-work-deletion",
     "responsive-model-download-progress",
     "verified-model-reference-recovery",
@@ -51,75 +53,56 @@
     "h3": "20261107-cu130-complete-1",
     "qwen": "20261107-cu130-complete-1",
     "workflow": "20261107-workflow-cu130-2",
-    "moss": "20261107-moss-cu130-2",
-    "arm64": "20261120-n1x-py313-cu134-3"
+    "moss": "20261107-moss-cu130-2"
   },
   "validation": {
-    "final_arm64_runtime_cases_verified": 33,
+    "source_contract_cases_verified": 77,
     "packaged_backend_cases_verified": 77,
     "packaged_api_browser_verified": true,
-    "payload_sources_verified": 571,
-    "web_manifest_hashes_verified": 224,
-    "feature_groups_verified": 33,
-    "public_download_entries_verified": 427,
-    "arm64_public_assets_verified": 11,
+    "payload_sources_verified": 580,
+    "web_manifest_hashes_verified": 230,
+    "feature_groups_verified": 34,
+    "public_download_entries_verified": 416,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
       0,
       1024
-    ],
-    "previous_public_release_evidence": "outputs/release313",
-    "initial_online_source_cases_verified": 111,
-    "text_and_release_contract_cases_verified": 69
+    ]
   },
-  "task_document": "开发任务/318-华硕创14ARM64运行环境修复包.md",
-  "receipt": "release/workbench-upgrade-0.4.183/h3-build-receipt.json",
-  "evidence_directory": "outputs/arm64-repair318",
+  "task_document": "开发任务/324-DLSS视频超分适配与实测.md",
+  "receipt": "release/workbench-upgrade-0.4.185-dlss-candidate/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-upgrade-0.4.185-dlss-candidate",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
     "archive_size": 138330
   },
-  "verification": {
-    "packaged_native_file_version": "0.4.183",
-    "browser_errors": 0,
-    "http_endpoints_verified": 6,
-    "arm64_native_runtime_files": 39171,
-    "arm64_runtime_resource_bytes": 2441103414,
-    "h3_base_models_total_bytes": 76851357688,
-    "target_arm64_hardware_verified": false,
-    "device_activation_requires": [
-      "native-arm64-cuda",
-      "sdpa",
-      "h3-node-registration",
-      "actual-h3-video",
-      "full-video-decode"
-    ],
-    "public_verification": "release/workbench-upgrade-0.4.183/final-public-verification.json"
-  },
   "model_delivery_version": "20261117-workflow-resources-2",
-  "publication_status": "withdrawn",
-  "update_channel": {
-    "version": "0.4.182",
-    "release_branch": "release/workbench-0.4.182-resource-recovery",
-    "source_commit": "823c9443",
-    "asset": {
-      "name": "MiniMax-H3-Workbench-Setup-0.4.182.exe",
-      "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.182/MiniMax-H3-Workbench-Setup-0.4.182.exe",
-      "size": 34385170,
-      "sha256": "a01dcba81e549a94d99035d71ab94d440e46564fbac2ee7d80f4b4d72a6092be"
+  "verification": {
+    "packaged_native_file_version": "0.4.185.0",
+    "browser_errors": 0,
+    "packaged_gpu": {
+      "scale": 1.67,
+      "width": 1016,
+      "height": 588,
+      "frames": 39,
+      "audio_packets": 52,
+      "full_decode": true
     },
-    "verified_at": "2026-11-22T01:20:05.777352+08:00"
+    "public_verification": "release/workbench-upgrade-0.4.185-dlss-candidate/final-public-verification.json"
   },
-  "withdrawal": {
-    "version": "0.4.183",
-    "reason": "用户反馈最新更新包存在 bug，按要求撤回；具体缺陷尚未提供。",
-    "withdrawn_at": "2026-11-22T01:20:05.777352+08:00",
-    "modelscope_commit": "78affd14e19869b801c9ec0798e3f8c5354b37ff",
-    "removed_path": "updates/releases/0.4.183/MiniMax-H3-Workbench-Setup-0.4.183.exe",
-    "replacement_version": "0.4.182",
-    "public_installer_status": 404,
-    "evidence_directory": "outputs/withdraw318-20261122",
-    "cumulative_source_baseline_preserved": true
-  }
+  "previous_public_version": "0.4.182",
+  "withdrawal_history": [
+    {
+      "version": "0.4.183",
+      "reason": "用户反馈最新更新包存在 bug，按要求撤回；具体缺陷尚未提供。",
+      "withdrawn_at": "2026-11-22T01:20:05.777352+08:00",
+      "modelscope_commit": "78affd14e19869b801c9ec0798e3f8c5354b37ff",
+      "removed_path": "updates/releases/0.4.183/MiniMax-H3-Workbench-Setup-0.4.183.exe",
+      "replacement_version": "0.4.182",
+      "public_installer_status": 404,
+      "evidence_directory": "outputs/withdraw318-20261122",
+      "cumulative_source_baseline_preserved": true
+    }
+  ]
 }

@@ -1,21 +1,23 @@
 {
   "schema": 1,
-  "version": "0.4.188",
-  "release_branch": "release/workbench-0.4.188-dlss5",
-  "source_commit": "4a9491b9e99a8dab39b97bded518f27a60fda6d2",
-  "verified_at": "2026-11-24T13:02:47.054745+08:00",
+  "version": "0.4.189",
+  "release_branch": "release/workbench-0.4.189-assistant",
+  "source_commit": "7a328bd8e3fcfdadb3ae1e7c7fdd651047bab21f",
+  "verified_at": "2026-11-24T15:32:02.900700+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.188.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.188/MiniMax-H3-Workbench-Setup-0.4.188.exe",
-    "size": 34469782,
-    "sha256": "0ac19e5284215e0d6d1cbe71296f5bc1aed3abcfb17b0cb63c4c5ea5c97781b4"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.189.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.189/MiniMax-H3-Workbench-Setup-0.4.189.exe",
+    "size": 34471170,
+    "sha256": "a421fa1e6d93ef05bd9283e5f5f0e62531c2aee90bfac92d980fe9118bf9c00b"
   },
   "feature_groups": [
     "configurable-dlss-video-upscale",
     "dlss5-first-use-runtime",
+    "assistant-mode-exclusion",
+    "local-assistant-download-selection",
     "local-assistant-model-downloads",
     "offline-work-deletion",
     "responsive-model-download-progress",
@@ -59,25 +61,23 @@
     "dlss5": "dlss5-v3.0"
   },
   "validation": {
-    "source_contract_cases_verified": 115,
-    "pre_existing_clone_reference_assertion_failures": 2,
-    "packaged_dlss5_clean_first_use_verified": true,
-    "packaged_dlss5_existing_runtime_reused": true,
-    "packaged_dlss5_max_scale_verified": 4,
-    "arm_hardware_verified_for_this_release": false,
+    "source_contract_cases_verified": 128,
+    "packaged_assistant_mode_exclusion_verified": true,
+    "packaged_assistant_download_selection_verified": true,
+    "packaged_shared_download_pause_verified": true,
     "payload_sources_verified": 596,
     "web_manifest_hashes_verified": 232,
-    "feature_groups_verified": 36,
-    "public_download_entries_verified": 418,
+    "feature_groups_verified": 38,
+    "public_download_entries_verified": 420,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
       0,
       1024
     ]
   },
-  "task_document": "开发任务/329-工作台0.4.188-DLSS5自动补齐魔塔发布.md",
-  "receipt": "release/workbench-dlss5-0.4.188/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-dlss5-0.4.188",
+  "task_document": "开发任务/330-工作台0.4.189本地助手修复魔塔发布.md",
+  "receipt": "release/workbench-assistant-0.4.189/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-assistant-0.4.189",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -108,12 +108,12 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.188.0",
-    "packaged_dlss5": "release/workbench-dlss5-0.4.188/packaged-dlss5-verification.json",
-    "dlss5_dependencies": "release/workbench-dlss5-0.4.188/dlss5-dependencies-verification.json",
-    "public_verification": "release/workbench-dlss5-0.4.188/final-public-verification.json"
+    "packaged_native_file_version": "0.4.189.0",
+    "packaged_assistant": "release/workbench-assistant-0.4.189/packaged-assistant-verification.json",
+    "dlss5_dependencies": "release/workbench-assistant-0.4.189/dlss5-dependencies-verification.json",
+    "public_verification": "release/workbench-assistant-0.4.189/final-public-verification.json"
   },
-  "previous_public_version": "0.4.187",
+  "previous_public_version": "0.4.188",
   "withdrawal_history": [
     {
       "version": "0.4.183",

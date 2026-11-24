@@ -1,19 +1,22 @@
 {
   "schema": 1,
-  "version": "0.4.189",
-  "release_branch": "release/workbench-0.4.189-assistant",
-  "source_commit": "7a328bd8e3fcfdadb3ae1e7c7fdd651047bab21f",
-  "verified_at": "2026-11-24T15:32:02.900700+08:00",
+  "version": "0.4.190",
+  "release_branch": "release/workbench-0.4.190-rtx-assistant",
+  "source_commit": "c8cb758326f3608bcd1005dcfb5bf1d00752a3cf",
+  "verified_at": "2026-11-24T21:11:52+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.189.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.189/MiniMax-H3-Workbench-Setup-0.4.189.exe",
-    "size": 34471170,
-    "sha256": "a421fa1e6d93ef05bd9283e5f5f0e62531c2aee90bfac92d980fe9118bf9c00b"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.190.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.190/MiniMax-H3-Workbench-Setup-0.4.190.exe",
+    "size": 34517073,
+    "sha256": "709926958f6b82c10c1999b9306652be0c3caa2b3c557ff298062900a98d3649"
   },
   "feature_groups": [
+    "local-image-edit-resize-and-focus",
+    "assistant-managed-model-lifecycle",
+    "rtx-local-assistant-gpu-only",
     "configurable-dlss-video-upscale",
     "dlss5-first-use-runtime",
     "assistant-mode-exclusion",
@@ -58,26 +61,26 @@
     "qwen": "20261107-cu130-complete-1",
     "workflow": "20261107-workflow-cu130-2",
     "moss": "20261107-moss-cu130-2",
-    "dlss5": "dlss5-v3.0"
+    "dlss5": "dlss5-v3.0",
+    "assistant_gpu": "b12559-win-vulkan-x64-1"
   },
   "validation": {
-    "source_contract_cases_verified": 128,
-    "packaged_assistant_mode_exclusion_verified": true,
-    "packaged_assistant_download_selection_verified": true,
-    "packaged_shared_download_pause_verified": true,
-    "payload_sources_verified": 596,
-    "web_manifest_hashes_verified": 232,
-    "feature_groups_verified": 38,
-    "public_download_entries_verified": 420,
+    "source_contract_cases_verified": 134,
+    "payload_sources_verified": 601,
+    "web_manifest_hashes_verified": 235,
+    "feature_groups_verified": 41,
+    "packaged_existing_assistant_model_gpu_migration_verified": true,
+    "packaged_resize_and_focus_verified": true,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
       0,
       1024
-    ]
+    ],
+    "public_download_entries_verified": 420
   },
-  "task_document": "开发任务/330-工作台0.4.189本地助手修复魔塔发布.md",
-  "receipt": "release/workbench-assistant-0.4.189/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-assistant-0.4.189",
+  "task_document": "开发任务/334-RTX20至50本地助手GPU自动补齐.md",
+  "receipt": "release/workbench-rtx-assistant-0.4.190/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-rtx-assistant-0.4.190",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -108,12 +111,38 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.189.0",
-    "packaged_assistant": "release/workbench-assistant-0.4.189/packaged-assistant-verification.json",
-    "dlss5_dependencies": "release/workbench-assistant-0.4.189/dlss5-dependencies-verification.json",
-    "public_verification": "release/workbench-assistant-0.4.189/final-public-verification.json"
+    "packaged_native_file_version": "0.4.190.0",
+    "packaged_gpu_migration": {
+      "existing_model_reused": true,
+      "downloaded_from": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/assistant-deps/b12559-win-vulkan-x64-1/llama-b12559-bin-win-vulkan-x64.zip",
+      "sha256": "8456c8e5e95800017e7ab77e97be6445b0962faa962aadbba9a0a8159560a02e",
+      "device": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "offloaded_layers": 33,
+      "version": "0.4.190"
+    },
+    "public_verification": {
+      "version": "0.4.190",
+      "verified_at": "2026-11-24T21:11:52+08:00",
+      "latest_urls": [
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json",
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json?verify=1795525910628454400"
+      ],
+      "installer_full_download": {
+        "version": "0.4.190",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.190/MiniMax-H3-Workbench-Setup-0.4.190.exe",
+        "size": 34517073,
+        "sha256": "709926958f6b82c10c1999b9306652be0c3caa2b3c557ff298062900a98d3649",
+        "verified": true
+      },
+      "range_verified_offsets": [
+        0,
+        1024
+      ],
+      "verified": true
+    },
+    "packaged_selection_resize_log": "release/workbench-rtx-assistant-0.4.190/packaged-resize.log"
   },
-  "previous_public_version": "0.4.188",
+  "previous_public_version": "0.4.189",
   "withdrawal_history": [
     {
       "version": "0.4.183",
@@ -126,5 +155,28 @@
       "evidence_directory": "outputs/withdraw318-20261122",
       "cumulative_source_baseline_preserved": true
     }
-  ]
+  ],
+  "assistant_gpu_dependency": {
+    "version": "b12559-win-vulkan-x64-1",
+    "assets": [
+      {
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/assistant-deps/b12559-win-vulkan-x64-1/llama-b12559-bin-win-vulkan-x64.zip",
+        "size": 38701328,
+        "sha256": "8456c8e5e95800017e7ab77e97be6445b0962faa962aadbba9a0a8159560a02e",
+        "verified": true
+      },
+      {
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/assistant-deps/b12559-win-vulkan-x64-1/LICENSE-llama.cpp",
+        "size": 1078,
+        "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+        "verified": true
+      },
+      {
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/assistant-deps/b12559-win-vulkan-x64-1/manifest.json",
+        "size": 792,
+        "sha256": "78758b31ffb1ee674dc8be35bfa143f7839b0b3ab65bd617957a7a5a68364e00",
+        "verified": true
+      }
+    ]
+  }
 }

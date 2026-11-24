@@ -10,10 +10,18 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'original-image-clipboard': {
+        'desktop-workbench/src/image-studio/index.html': ('id="copyImage"',),
+        'desktop-workbench/src/image-studio/app.js': ('fetchOriginalImage(image.url)', 'navigator.clipboard.write([new ClipboardItem('),
+        'web/image-studio/index.html': ('id="copyImage"',),
+        'web/image-studio/app.js': ('fetchOriginalImage(image.url)', 'navigator.clipboard.write([new ClipboardItem('),
+    },
     'local-image-edit-resize-and-focus': {
-        'desktop-workbench/src/image-studio/local-edit.js': ('function resizeOperations(', 'this.commitResize(', 'this.regionAt(first)'),
+        'desktop-workbench/src/image-studio/local-edit.js': ('function resizeOperations(', 'this.commitResize(', 'this.regionAt(first)',
+                                                            'moveBounds(before,', "event.key === 'Delete'"),
         'desktop-workbench/src/image-studio/index.html': ('id="localEditHandles"',),
-        'web/image-studio/local-edit.js': ('function resizeOperations(', 'this.commitResize(', 'this.regionAt(first)'),
+        'web/image-studio/local-edit.js': ('function resizeOperations(', 'this.commitResize(', 'this.regionAt(first)',
+                                                            'moveBounds(before,', "event.key === 'Delete'"),
         'web/image-studio/index.html': ('id="localEditHandles"',),
     },
     'assistant-managed-model-lifecycle': {

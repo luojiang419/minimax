@@ -42,6 +42,8 @@ if ($ActualSize -ne $Manifest.asset.size -or $ActualHash -ne $Manifest.asset.sha
 & (Join-Path $PSScriptRoot 'publish_h3_dependencies.ps1') -RepoId $RepoId -Feature shot -VerificationPath (Join-Path $OutputPath 'shot-dependencies-verification.json')
 & $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root --verify-remote --output (Join-Path $OutputPath 'workflow-resources-verification.json')
 if ($LASTEXITCODE -ne 0) { throw '工作流模型与依赖尚未全部公开可下载，禁止发布安装包或更新 latest.json' }
+& $Python (Join-Path $Root 'scripts/publish_assistant_gpu_runtime.py') --output (Join-Path $OutputPath 'assistant-gpu-runtime-verification.json')
+if ($LASTEXITCODE -ne 0) { throw 'RTX 助手运行时未通过公开下载校验，禁止发布安装包或更新 latest.json' }
 
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn

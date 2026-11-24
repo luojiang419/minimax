@@ -120,7 +120,7 @@
     "studio/interval-plan.js": "9ad1958ddc69acb34cd37f7c052968a6fe2086986ac2913f6e128c9ef2be7c4f",
     "studio/interval-submission.js": "8a0b20535206ad8d268c97c6dc59cb0872e22d6e64c038a5099b39ba835ef59a",
     "studio/interval-timeline.js": "38e2a5841acc7ed46fc05f1d7f0fe0aa21c6d5e2f3c937ada3d781477955cf60",
-    "studio/manifest.json": "9388773689775fc5b05a10025b96d010c571a30095962e3b128810a0c76671c7",
+    "studio/manifest.json": "027d03b7fe809f1b726a2c037b110b72d7f181c336efa9583b86d4ac67338495",
     "studio/media-upload.js": "b1f01ab399f00fe6766922be980e66b1214da6c286ac2f944472000cb394fdcf",
     "studio/mobile.css": "1038c4cf8905323c09b72d30bd18da47abc3f2661753f3e62ce434a894392c68",
     "studio/motion.css": "329709f2f8dd611962cc9a98cba7d03876b54f6cf182ec7b152b9d54e14aff00",
@@ -173,9 +173,9 @@
     "local-assistant.css": "12b15b620d10ba7c8511437d4946707351f5497e1bb3213d4f14cd3dc75e5d79",
     "local-assistant.js": "77dd5a066fd6f4df1b5af0fb96bf5193b6445d4f2f52cc6652b687d3dfab77ca",
     "studio/local-assistant.css": "12b15b620d10ba7c8511437d4946707351f5497e1bb3213d4f14cd3dc75e5d79",
-    "studio/local-assistant.js": "77dd5a066fd6f4df1b5af0fb96bf5193b6445d4f2f52cc6652b687d3dfab77ca",
+    "studio/local-assistant.js": "766812c0c85133b59e42a03eb5f6aa537fe7aecb7ef67ae4e35370b54c12659a",
     "local-assistant-downloads.js": "d489a6b36d80050a446e793abbbc2046b91db47d40d250b7226b92b720b8529b",
-    "studio/local-assistant-downloads.js": "d489a6b36d80050a446e793abbbc2046b91db47d40d250b7226b92b720b8529b",
+    "studio/local-assistant-downloads.js": "1545a936ef27ef5c3dae8a34c1058906fb3d0d31602300eba53f0ecaa0c01740",
     "reference-image.js": "fb76526aa8050346465ab48d222f5f54439da67767b1655474a871f3fb67254b",
     "studio/reference-image.js": "fb76526aa8050346465ab48d222f5f54439da67767b1655474a871f3fb67254b"
   }

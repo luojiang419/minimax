@@ -63,12 +63,12 @@ export function bindLocalAssistant(root, invoke, {providers, save, navigate, tes
     if (current) q('model').value=rows.some(row=>row.id===current)?current:'';
     if (!loaded) q('context').value=data.config.context_tokens;
     loaded=true;
-    q('directories').textContent=`已登记：${data.directories.join('；') || '无'} · 推理组件：${data.runtime.source}`;
+    q('directories').textContent=`已登记：${data.directories.join('；') || '无'} · 推理组件：${data.runtime.source}${data.runtime.device_name?` · ${data.runtime.device_name}`:''}`;
     const runtime=data.inference;
     message(runtime.busy?`${runtime.message}${runtime.context_tokens?` · 上下文 ${runtime.context_tokens} tokens`:''}`:
       `${rows.length} 个可用模型。`);
     clearTimeout(timer);
-    if (details.open && runtime.busy) timer=setTimeout(()=>run(refresh),2000);
+    if (details.open && (runtime.busy || data.runtime.preparing)) timer=setTimeout(()=>run(refresh),2000);
   };
   const refresh = async () => draw(await call({action:'catalog',refresh:true}));
   async function run(work) {

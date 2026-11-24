@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from app import browser_settings, browser_workbench, image_prompt_optimizer, prompt_optimizer
+from app import assistant_gpu_runtime as gpu_runtime, browser_settings, browser_workbench, image_prompt_optimizer, prompt_optimizer
 from app import local_assistant as api, local_assistant_models as models, local_assistant_runtime as runtime
 
 PROVIDER = {'id':'local-assistant','name':'本地助手','baseUrl':'local://assistant',
@@ -25,6 +25,7 @@ def configured(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime, 'ROOT_DIR', tmp_path)
     monkeypatch.setattr(models, 'ROOT', tmp_path/'models')
     monkeypatch.setattr(models, 'directories', lambda: [])
+    monkeypatch.setattr(gpu_runtime, 'rtx_names', lambda: ())
     monkeypatch.setattr(runtime, '_server', None)
     monkeypatch.setattr(runtime, '_process', None)
     runtime._release_requested.clear()
@@ -147,6 +148,62 @@ def test_only_confirmed_memory_errors_reduce_gpu_layers(configured,monkeypatch):
     attempt=Mock(side_effect=RuntimeError('HTTP 400'));monkeypatch.setattr(runtime,'_llama_attempt',attempt)
     with pytest.raises(RuntimeError,match='HTTP 400'):runtime._llama(row,[],8192,0,False,configured)
     assert attempt.call_count==1
+
+
+@pytest.mark.parametrize("name,capability", [
+    ("NVIDIA GeForce RTX 2060", "7.5"),
+    ("NVIDIA GeForce RTX 3060 Laptop GPU", "8.6"),
+    ("NVIDIA GeForce RTX 4070 Ti SUPER", "8.9"),
+    ("NVIDIA GeForce RTX 5090 D", "12.0"),
+])
+def test_rtx_generations_choose_gpu_only(name, capability, configured, monkeypatch):
+    assert gpu_runtime.supported_rtx(name, capability)
+    assert not gpu_runtime.supported_rtx("NVIDIA GeForce GTX 1660 Ti", "7.5")
+    monkeypatch.setattr(gpu_runtime, "rtx_names", lambda: (name,))
+    monkeypatch.setattr(models, "_verified", lambda asset_id: asset_id in {"llama-runtime", "qwen35-9b-q4"})
+    monkeypatch.setattr(models, "_lmstudio_runtime", lambda: {"gpu":False, "path":"old-cpu.exe"})
+    assert models.runtime() is None
+    assert models.bundle_assets("qwen35-9b-q4")[-1] == gpu_runtime.ASSET_ID
+
+
+def test_existing_weights_trigger_gpu_download_without_replacing_model(configured, monkeypatch):
+    identifier = "qwen35-9b-q4"
+    monkeypatch.setattr(gpu_runtime, "rtx_names", lambda: ("NVIDIA GeForce RTX 5070",))
+    monkeypatch.setattr(models, "_verified", lambda asset_id: asset_id in {identifier, "llama-runtime"})
+    monkeypatch.setattr(models, "_tasks", {})
+    kickoff = Mock()
+    monkeypatch.setattr(models, "start_download", kickoff)
+    data = models.catalog()
+    kickoff.assert_called_once_with(gpu_runtime.ASSET_ID)
+    assert data["runtime"]["asset_id"] == gpu_runtime.ASSET_ID
+    assert "llama-runtime" not in [row["id"] for row in data["models"]]
+    assert models.get_model(identifier)["path"] == str(models._target(identifier))
+
+
+def test_vulkan_device_selection_requires_reported_nvidia_device(tmp_path, monkeypatch):
+    result = Mock(returncode=0, stdout="Available devices:\n  Vulkan0: Radeon Graphics (4096 MiB, 2400 MiB free)\n"
+                 "  Vulkan1: NVIDIA GeForce RTX 5070 Ti Laptop GPU (12282 MiB, 11000 MiB free)\n")
+    monkeypatch.setattr(gpu_runtime, "_run", Mock(return_value=result))
+    selected = gpu_runtime._find_device(str(tmp_path/"llama-server.exe"), 1, ("NVIDIA GeForce RTX 5070 Ti Laptop GPU",), 0)
+    assert selected["device"] == "Vulkan1"
+    assert gpu_runtime._find_device(str(tmp_path/"llama-server.exe"), 1, ("NVIDIA GeForce RTX 5070",), 0) is None
+
+
+def test_rtx_memory_retries_use_full_offload_without_cpu(configured, monkeypatch):
+    row = setup_llama(monkeypatch, configured)
+    monkeypatch.setattr(models, "runtime", lambda: {"gpu":True, "require_gpu":True, "path":"fixture.exe", "device":"Vulkan1"})
+    attempts = []
+    def out_of_memory(*args, **_kwargs):
+        attempts.append((args[8], args[9]))
+        raise runtime._ModelMemoryError()
+
+    monkeypatch.setattr(runtime, "_llama_attempt", out_of_memory)
+    with pytest.raises(RuntimeError, match="显存不足以全层加载"):
+        runtime._llama(row, [], 8192, 0, False, configured)
+    assert attempts == [(32768,999), (16384,999), (8704,999)]
+    assert runtime._confirmed_gpu_layers("load_tensors: offloaded 33/33 layers to GPU") == 33
+    assert runtime._confirmed_gpu_layers("load_tensors: offloaded 0/33 layers to GPU") == 0
+    assert runtime._confirmed_gpu_layers("load_tensors: offloaded 30/33 layers to GPU") == 0
 
 
 def test_template_tokenizer_sees_full_prompt_and_images_bypass_text_estimates():

@@ -23,7 +23,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
   const visible = () => pane.classList.contains('active') && root.querySelector('[data-page="settings"]')?.classList.contains('active');
   function parts(row) {
     const ids=[row.id,...(row.dependencies||[])];
-    if(row.engine==='llama'&&!data.runtime.ready)ids.push('llama-runtime');
+    if(row.engine==='llama'&&!data.runtime.ready)ids.push(data.runtime.asset_id||'llama-runtime');
     return [...new Set(ids)].map(id=>data.models.find(item=>item.id===id)).filter(Boolean);
   }
   const downloaded = row => Boolean(row.downloaded ?? row.ready);

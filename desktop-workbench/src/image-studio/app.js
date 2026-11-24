@@ -286,6 +286,50 @@ function selectImage(image, options={}) {
   document.querySelectorAll('[data-image-id]').forEach(button=>{button.classList.toggle('selected',state.selection.has(button.dataset.imageId));button.setAttribute('aria-pressed',String(state.selection.has(button.dataset.imageId)));});
 }
 let downloading=false;
+let copyingImage=false;
+async function fetchOriginalImage(url){
+  const response=await fetch(url,{signal:AbortSignal.timeout(60000)});
+  if(!response.ok){
+    if(response.status===401)imageConnection.required();
+    throw new Error(`无法读取原图（HTTP ${response.status}）`);
+  }
+  return response.blob();
+}
+async function clipboardPng(blob){
+  if(blob.type==='image/png')return blob;
+  const bitmap=await createImageBitmap(blob);
+  try{
+    const canvas=document.createElement('canvas');
+    canvas.width=bitmap.width;
+    canvas.height=bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap,0,0);
+    const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!png)throw new Error('无法将原图转换为 PNG');
+    return png;
+  }finally{bitmap.close();}
+}
+$('copyImage').onclick=async()=>{
+  const image=state.selected;
+  if(!image||copyingImage||deletingImages)return;
+  const button=$('copyImage');
+  copyingImage=true;button.disabled=true;button.textContent='复制中…';
+  let readError;
+  try{
+    if(!navigator.clipboard?.write||typeof ClipboardItem!=='function'){
+      throw new Error('当前页面无法访问图片剪贴板，请使用桌面工作台或在 HTTPS 页面中重试');
+    }
+    // 在点击事件内立即请求写入，原图读取和格式转换由 ClipboardItem 等待。
+    const png=fetchOriginalImage(image.url).then(clipboardPng);
+    png.catch(error=>{readError=error;});
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+    notice('图片已复制到剪贴板');
+  }catch(error){
+    const detail=readError?.message||(error.name==='NotAllowedError'?'请允许此页面写入剪贴板后重试':error.message);
+    notice(`图片复制失败：${detail}`,true);
+  }finally{
+    copyingImage=false;button.textContent='复制';updateSelection();
+  }
+};
 let nativeDownload=embedded&&location.hostname.endsWith('tauri.localhost');
 function saveOriginalNative(image,filename){
   return new Promise((resolve,reject)=>{
@@ -311,12 +355,7 @@ $('download').onclick=async()=>{
       return;
     }
     // 跨域原图的 download 属性会被浏览器忽略，先取原始字节再用同源 Blob 下载。
-    const response=await fetch(image.url,{signal:AbortSignal.timeout(60000)});
-    if(!response.ok){
-      if(response.status===401)imageConnection.required();
-      throw new Error(`无法读取原图（HTTP ${response.status}）`);
-    }
-    const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+    const url=URL.createObjectURL(await fetchOriginalImage(image.url)),link=document.createElement('a');
     link.href=url;link.download=filename;link.hidden=true;
     document.body.append(link);
     try{link.click();}
@@ -327,6 +366,7 @@ $('download').onclick=async()=>{
 function updateSelection(){
   const count=state.selection.size;
   $('localEdit').disabled=!state.selected||deletingImages;
+  $('copyImage').disabled=!state.selected||copyingImage||deletingImages;
   $('selectionCount').textContent=`已选 ${count} 张`;
   $('clearSelection').disabled=!count;
   $('deleteSelected').disabled=!count||deletingImages;

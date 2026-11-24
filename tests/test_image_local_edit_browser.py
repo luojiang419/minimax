@@ -41,6 +41,8 @@ def test_local_editor_models_regions_and_workbench_fullscreen(studio):
     assert frame.locator('#localEdit').evaluate("el=>el.nextElementSibling.id") == 'useReference'
     frame.locator('#localEdit').click()
     expect(frame.locator('#localEditImage')).to_be_visible()
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
+    expect(frame.locator('.local-edit-inspector #localEditPrompt')).to_have_count(0)
     expect(frame.locator('#localEditModel')).to_have_value('minimax-image')
     page.wait_for_function('document.querySelector("#minimax-plan").classList.contains("image-viewer-open")')
     full = page.locator('.image-studio-frame').bounding_box()
@@ -63,6 +65,7 @@ def test_local_editor_models_regions_and_workbench_fullscreen(studio):
     expect(run).to_be_disabled()
     frame.locator('#localEditModel').select_option('minimax-image')
     frame.locator('#localEditAdd').click()
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
     frame.locator('[data-edit-tool=paint]').click()
     gesture(page, art, (.65,.60), (.86,.70))
     frame.locator('[data-edit-tool=erase]').click()
@@ -104,10 +107,10 @@ def test_local_editor_web_mobile_controls_and_draft(studio):
     button = frame.locator('#localEditRun').bounding_box()
     assert button['x'] + button['width'] <= 390 and button['y'] > 655
     assert frame.locator('#localEditDialog').evaluate('el=>el.clientWidth===el.scrollWidth')
-    frame.locator('#localEditPrompt').fill('保留这份草稿')
-    frame.locator('#localEditBack').click()
-    frame.locator('#localEdit').click()
-    expect(frame.locator('#localEditPrompt')).to_have_value('保留这份草稿')
+    expect(frame.locator('#localEditDetails')).not_to_be_visible()
+    expect(frame.locator('.local-edit-inspector #localEditDetails')).to_have_count(0)
+    frame.get_by_role('button',name='移除待标定的修改点 1').click()
+    expect(frame.locator('#localEditCount')).to_have_text('0/8')
     gesture(page, frame.locator('#localEditArt'), (.22,.22), (.53,.46))
     editor = frame.locator('#localEditDetails')
     expect(editor).to_have_class('local-edit-details is-anchored')
@@ -115,6 +118,10 @@ def test_local_editor_web_mobile_controls_and_draft(studio):
     panel = editor.bounding_box()
     assert 0 <= panel['x'] <= panel['x'] + panel['width'] <= 390
     assert panel['y'] + panel['height'] < button['y']
+    frame.locator('#localEditPrompt').fill('保留这份草稿')
+    frame.locator('#localEditBack').click()
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditPrompt')).to_have_value('保留这份草稿')
     assert not errors, errors
 
 

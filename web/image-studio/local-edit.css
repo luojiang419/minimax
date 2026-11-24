@@ -85,11 +85,12 @@
 .local-edit-inspector-head h3 { font-size: 13px; white-space: nowrap; }
 #localEditCount { font-weight: normal; color: var(--muted); margin-left: 3px; }
 .local-edit-regions { display: grid; gap: 6px; margin: 10px 0; }
+.local-edit-region-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; min-width: 0; }
 .local-edit-regions button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; text-align: left; min-width: 0; }
+.local-edit-region-row button[data-remove-unmarked] { justify-content: center; width: 30px; color: var(--muted); }
 .local-edit-regions button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-edit-region-number { color: var(--green); min-width: 16px; text-align: center; }
 .local-edit button[aria-pressed="true"] { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--field)); }
-.local-edit-details { border-top: 1px solid var(--line); padding-top: 10px; }
 .local-edit-details-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
 .local-edit-details-head label { margin: 0; font-size: 12px; font-weight: 600; }
 .local-edit-details-head button { min-height: 25px; padding: 0 8px; color: var(--muted); }
@@ -135,6 +136,7 @@
   .local-edit-layout { grid-template-columns: 100%; grid-template-rows: minmax(145px, 1fr) minmax(100px, .58fr); }
   .local-edit-inspector { border-left: 0; border-top: 1px solid var(--line); padding: 8px; }
   .local-edit-regions { display: flex; overflow-x: auto; }
+  .local-edit-region-row { flex: 0 0 auto; }
   .local-edit-regions button { min-width: max-content; max-width: 190px; }
   .local-edit-tools, .local-edit-view { padding: 4px; gap: 4px; }
 }

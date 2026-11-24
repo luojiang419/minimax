@@ -102,14 +102,7 @@ export class LocalImageEditor {
       if (['erase','pan'].includes(this.tool)) this.changeTool('rect');
       this.status('在画布上框选或涂抹修改范围');
     };
-    $('Delete').onclick = () => {
-      this.remember();
-      const index = this.regions.indexOf(this.active);
-      this.regions.splice(index, 1);
-      this.active = byIndex(this.regions, index);
-      this.editorOpen = Boolean(this.active);
-      this.animateSelection(() => this.render(true));
-    };
+    $('Delete').onclick = () => this.deleteRegion(this.active);
     $('Fold').onclick = () => this.foldEditor();
     $('Undo').onclick = () => this.restore(this.undo, this.redo);
     $('Redo').onclick = () => this.restore(this.redo, this.undo);
@@ -127,7 +120,7 @@ export class LocalImageEditor {
     this.tools.forEach(button => {button.onclick = () => this.changeTool(button.dataset.editTool);});
     this.dialog.addEventListener('cancel', event => {
       event.preventDefault();
-      if (this.editorOpen && this.details.classList.contains('is-anchored')) this.foldEditor();
+      if (!this.details.hidden) this.foldEditor();
       else this.close();
     });
     this.dialog.addEventListener('keydown', event => this.keydown(event));
@@ -231,7 +224,7 @@ export class LocalImageEditor {
   }
 
   snapshot() {
-    return {regions:this.regions.map(region => ({...region, ops:[...region.ops], references:[...region.references]})), index:this.regions.indexOf(this.active)};
+    return {regions:this.regions.map(region => ({...region, references:[...region.references]})), index:this.regions.indexOf(this.active)};
   }
 
   remember() {
@@ -264,11 +257,23 @@ export class LocalImageEditor {
     this.animateSelection(() => this.render(true));
   }
 
+  deleteRegion(region) {
+    const index = this.regions.indexOf(region);
+    if (index === -1 || this.locked()) return;
+    this.remember();
+    this.regions.splice(index, 1);
+    if (region === this.active) {
+      this.active = byIndex(this.regions, index);
+      this.editorOpen = Boolean(this.active);
+    }
+    this.animateSelection(() => this.render(true));
+  }
+
   foldEditor() {
     this.editorOpen = false;
     this.positionEditor();
     const index = this.regions.indexOf(this.active);
-    $('Regions').children[index]?.focus({preventScroll:true});
+    $('Regions').children[index]?.querySelector('button')?.focus({preventScroll:true});
   }
 
   animateSelection(update) {
@@ -276,8 +281,7 @@ export class LocalImageEditor {
       update();
       return;
     }
-    const previous = !this.details.hidden && this.details.parentElement === this.stage
-      ? this.details.getBoundingClientRect() : null;
+    const previous = this.details.hidden ? null : this.details.getBoundingClientRect();
     this.canvas.getAnimations().forEach(animation => animation.cancel());
     this.fade.getAnimations().forEach(animation => animation.cancel());
     this.details.getAnimations().forEach(animation => animation.cancel());
@@ -297,7 +301,7 @@ export class LocalImageEditor {
     } else if (!this.canvas.hidden) {
       this.canvas.animate([{opacity:.35},{opacity:1}], SELECTION_MOTION);
     }
-    if (this.details.hidden || this.details.parentElement !== this.stage) return;
+    if (this.details.hidden) return;
     const current = this.details.getBoundingClientRect();
     const x = previous ? previous.left - current.left : 0;
     const y = previous ? previous.top - current.top : -7;
@@ -361,26 +365,41 @@ export class LocalImageEditor {
     $('AddReference').textContent = limit ? `添加参考图 ${this.active?.references.length || 0}/${limit}` : '当前模型仅使用原图';
     for (const button of this.tools) button.disabled = locked && button.dataset.editTool !== 'pan';
     for (const button of $('References').querySelectorAll('button')) button.disabled = locked;
+    for (const button of $('Regions').querySelectorAll('[data-remove-unmarked]')) button.disabled = locked;
   }
 
   renderRegions() {
     $('Count').textContent = `${this.regions.length}/${LIMIT}`;
     $('Regions').replaceChildren(...this.regions.map((region, index) => {
+      const row = document.createElement('div');
       const button = document.createElement('button');
       const number = document.createElement('span');
       const label = document.createElement('span');
+      const unmarked = !region.ops.length || this.bounds.get(region.ops) === null;
+      row.className = 'local-edit-region-row';
       button.type = 'button';
       button.ariaPressed = String(region === this.active);
       number.textContent = String(index + 1);
       number.className = 'local-edit-region-number';
-      label.textContent = region.prompt.trim() || (region.ops.length ? '填写修改要求' : '待标定范围');
+      label.textContent = unmarked ? '待标定范围' : (region.prompt.trim() || '填写修改要求');
       button.append(number, label);
       button.onclick = () => this.select(region);
-      return button;
+      row.append(button);
+      if (unmarked) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.dataset.removeUnmarked = '';
+        remove.ariaLabel = `移除待标定的修改点 ${index + 1}`;
+        remove.textContent = '×';
+        remove.onclick = () => this.deleteRegion(region);
+        row.append(remove);
+      }
+      return row;
     }));
   }
 
   render(reveal = false) {
+    this.drawOverlay();
     this.renderRegions();
     if (this.active) {
       const region = this.active;
@@ -405,7 +424,6 @@ export class LocalImageEditor {
         return card;
       }));
     }
-    this.drawOverlay();
     this.controls();
     this.positionEditor(reveal);
   }
@@ -432,19 +450,10 @@ export class LocalImageEditor {
 
   positionEditor(reveal = false) {
     const bounds = this.bounds.get(this.active?.ops);
-    this.details.hidden = !this.active || !this.editorOpen || Boolean(this.result);
+    this.details.hidden = !bounds || !this.editorOpen || Boolean(this.result);
     this.details.classList.toggle('is-drawing', Boolean(this.gesture?.operation));
     this.connector.setAttribute('hidden', '');
     if (this.details.hidden) return;
-    const anchored = Boolean(bounds);
-    const host = anchored ? this.stage : $('Dock');
-    if (this.details.parentElement !== host) host.append(this.details);
-    this.details.classList.toggle('is-anchored', anchored);
-    if (!anchored) {
-      this.details.style.removeProperty('left');
-      this.details.style.removeProperty('top');
-      return;
-    }
     const {scale,x,y} = this.view;
     const {clientWidth:width,clientHeight:height} = this.stage;
     const margin = 10, gap = 13;

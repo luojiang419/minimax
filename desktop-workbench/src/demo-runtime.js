@@ -19,7 +19,7 @@ import { bindResolutionSelectors } from "./resolution-selectors.js";
 import {taskTimeLabel} from './task-time.js';
 import { SubmissionQueue } from './submission-queue.js';
 import {uploadJson,uploadText} from './media-upload.js';
-import { ASSISTANT_PRESETS, normalizedAssistantUrl, preferredAssistantModel } from "./assistant-providers.js";
+import { ASSISTANT_PRESETS, activeLocalAssistant, assistantModeProviders, normalizedAssistantUrl, preferredAssistantModel } from "./assistant-providers.js";
 import { AssetPicker, appendAssetFiles } from "./assets.js";
 import './generation-eta.js';
 import { CLOUD_SPEC, cloudOptions, mapLocalResolution, cloudSourcePrompt, lightweightSourcePrompt, buildCloudPayload, fileDataUrl, savedCloudTasks, saveCloudTask, removeCloudTask, normalizeCloudTask, mergeCloudTasks, cloudTaskNeedsRefresh, flushCloudTasks, allCloudTasks } from "./cloud-h3.js";
@@ -1379,7 +1379,7 @@ async function assistantImages(mode, source = assetPicker) {
 const compileState = {fingerprint:'', plan:null, optimized:false};
 function enabledPromptProviders() {
   if (assistantSettings.enabled === false) return [];
-  return savedProviders().filter(provider => {
+  return assistantModeProviders(savedProviders()).filter(provider => {
     if (!provider || provider.enabled === false || typeof provider.baseUrl !== 'string' || !provider.baseUrl.trim() || typeof provider.defaultModel !== 'string' || !provider.defaultModel.trim()) return false;
     if (provider.baseUrl === 'local://assistant') return true;
     if (window.MinimaxBrowser && provider.serverManaged === true) return true;
@@ -3774,11 +3774,9 @@ async function runAssistantRequest(command, button) {
     els.preview.textContent = `${result.normalizedBaseUrl}/models`;
     renderAssistantModels(result.models, els.defaultModel.value);
     els.state.textContent = result.models.length ? `已获取 ${result.models.length} 个模型` : result.message;
-    qs(".assistant-global-state").textContent = "可用";
     return result;
   } catch (error) {
     els.state.textContent = String(error);
-    qs(".assistant-global-state").textContent = "连接失败";
     throw error;
   } finally {
     button.disabled = false;
@@ -3789,21 +3787,13 @@ async function runAssistantRequest(command, button) {
 function bindAssistantSettings() {
   const els = assistantElements();
   if (!els.card) return;
-  const localAssistantUI = bindLocalAssistant(root, invoke, {
-    navigate:group=>showSettingsGroup(group),
-    providers:savedProviders,
-    save:async providers => {
-      const saved = await persistAssistantProviders(providers);
-      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(Array.isArray(saved) ? saved : providers));
-      updateChoices();
-    },
-  });
   const masterToggle = qs('.assistant-master-toggle');
   const toggleState = qs('.assistant-toggle-state');
   const renderMasterToggle = () => {
     masterToggle.classList.toggle('off', !assistantSettings.enabled);
     masterToggle.setAttribute('aria-checked', String(assistantSettings.enabled));
     toggleState.textContent = assistantSettings.enabled ? '已开启 · 设置自动保存' : '已关闭 · 直接使用填写的提示词，设置自动保存';
+    updateAssistantMode();
   };
   assistantSettings.ready = invoke('get_assistant_settings').then(settings => {
     if (typeof settings.enabled !== 'boolean') throw new Error('AI 助手开关状态无效');
@@ -3829,10 +3819,23 @@ function bindAssistantSettings() {
     }).finally(() => { masterToggle.disabled = false; });
   });
   let activeId = '';
-  const openChat = bindAssistantChat(root, invoke, savedProviders, () => assetPicker?.referenceMenu.entries() || []);
+  const apiProviders = () => savedProviders().filter(item => item?.baseUrl !== 'local://assistant');
+  const openChat = bindAssistantChat(root, invoke, apiProviders, () => assetPicker?.referenceMenu.entries() || []);
   const picker = qs('.provider-picker');
+  const apiDescription = qs('.provider-toolbar .subtitle');
+  const apiDescriptionDefault = apiDescription.textContent;
+  const apiButtons = [qs('.test-api-chat'), qs('.add-provider')];
+  const updateAssistantMode = () => {
+    const local = Boolean(activeLocalAssistant(savedProviders()));
+    apiDescription.textContent = local ? '本地模型已开启，关闭后可使用 API 配置。' : apiDescriptionDefault;
+    for (const button of apiButtons) button.disabled = local;
+    qs('.assistant-global-state').textContent = !assistantSettings.enabled ? '已关闭'
+      : local ? '本地模型' : enabledPromptProviders().length ? 'API 模式' : '未配置';
+    return local;
+  };
   const updateChoices = () => {
-    const providers = savedProviders();
+    const local = updateAssistantMode();
+    const providers = apiProviders();
     picker.replaceChildren();
     if (!providers.length) {
       const empty = document.createElement('div');
@@ -3844,7 +3847,8 @@ function bindAssistantSettings() {
     for (const item of providers) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${item.enabled === false ? ' disabled' : ''}`;
+      card.disabled = local;
+      card.className = `provider-choice-card${item.id === activeId ? ' active' : ''}${local || item.enabled === false ? ' disabled' : ''}`;
       card.setAttribute('role', 'listitem');
       card.setAttribute('aria-pressed', String(item.id === activeId));
       card.title = '编辑 API 配置';
@@ -3853,19 +3857,17 @@ function bindAssistantSettings() {
       name.textContent = item.name || '未命名接口';
       const status = document.createElement('span');
       status.className = 'provider-choice-status';
-      status.textContent = item.enabled === false ? '已停用' : '已启用';
+      status.textContent = item.enabled === false ? '已停用' : local ? '暂不可用' : '已启用';
       const meta = document.createElement('span');
       meta.className = 'provider-choice-meta';
       meta.textContent = item.defaultModel || item.apiType || '尚未选择模型';
       card.append(name, status, meta);
       card.addEventListener('click', () => {
-        if (item.baseUrl === 'local://assistant') { localAssistantUI.open(); return; }
         displayProvider(item);
         updatePreview();
         qs('.provider-dialog').showModal();
       });
       card.addEventListener('dblclick', () => {
-        if (item.baseUrl === 'local://assistant') { localAssistantUI.open(); return; }
         displayProvider(item);
         updatePreview();
         setAssistantCardCollapsed(false);
@@ -3881,6 +3883,20 @@ function bindAssistantSettings() {
       picker.append(card);
     }
   };
+  bindLocalAssistant(root, invoke, {
+    navigate:group=>showSettingsGroup(group),
+    providers:savedProviders,
+    test:openChat,
+    save:async providers => {
+      const saved = await persistAssistantProviders(providers);
+      localStorage.setItem(PROVIDERS_KEY, JSON.stringify(saved));
+      if (activeLocalAssistant(saved)) {
+        for (const dialog of [qs('.provider-dialog'), qs('.assistant-chat-dialog')]) if (dialog.open) dialog.close();
+      }
+      updateChoices();
+      updateCompiledState();
+    },
+  });
   const displayProvider = saved => {
   activeId = saved?.id || crypto.randomUUID();
   els.card.dataset.providerId = saved?.id || '';
@@ -3899,7 +3915,6 @@ function bindAssistantSettings() {
     else els.apiKey.value = saved.apiKey || '';
     els.state.textContent = window.MinimaxBrowser ? "已加载服务器配置，已有 Key 不回传" : "已加载本机配置";
     qs(".provider-name").textContent = saved.name || "AI 接口";
-    qs(".assistant-global-state").textContent = saved.enabled === false ? "已停用" : "已配置";
     setAssistantCardCollapsed(true);
   } else {
     els.name.value = ''; els.baseUrl.value = ''; els.apiType.value = 'OpenAI Chat Completions API'; qs('.provider-preset').value = '0'; els.autoModels.checked = true;
@@ -3920,7 +3935,7 @@ function bindAssistantSettings() {
     renderAssistantModels(preset.model ? [preset.model] : []);
     updatePreview();
   });
-  displayProvider(savedProviders()[0]);
+  displayProvider(apiProviders()[0]);
   persistAssistantProviders().catch(error => { els.state.textContent = `共享 AI 助手配置失败：${error}`; });
   const updatePreview = () => {
     try {
@@ -3951,7 +3966,9 @@ function bindAssistantSettings() {
   const discover=()=>{
     clearTimeout(discoveryTimer);
     if(!els.autoModels.checked||els.apiKey.value.trim().length<8||!els.baseUrl.value.trim())return;
-    discoveryTimer=setTimeout(()=>runAssistantRequest('fetch_assistant_models',qs('.fetch-models')).catch(()=>{}),900);
+    discoveryTimer=setTimeout(()=>{
+      if (!activeLocalAssistant(savedProviders())) runAssistantRequest('fetch_assistant_models',qs('.fetch-models')).catch(()=>{});
+    },900);
   };
   els.apiKey.addEventListener('input',discover);
   els.defaultModel.addEventListener('change',()=>{els.autoModels.checked=false});
@@ -3995,7 +4012,6 @@ function bindAssistantSettings() {
       els.baseUrl.value = savedProvider.baseUrl;
       qs(".provider-name").textContent = savedProvider.name || "AI 接口";
       els.state.textContent = "配置已保存";
-      qs(".assistant-global-state").textContent = savedProvider.enabled ? "已配置" : "已停用";
       setAssistantCardCollapsed(true);
       qs('.provider-dialog').close();
     } catch (error) { els.state.textContent = String(error); }
@@ -4010,9 +4026,8 @@ function bindAssistantSettings() {
       renderAssistantModels([]); updatePreview();
       els.state.textContent = "请填写并保存 API 配置";
       qs(".provider-name").textContent = "未配置接口";
-      qs(".assistant-global-state").textContent = "未配置";
       setAssistantCardCollapsed(false);
-      displayProvider(savedProviders()[0]); updatePreview();
+      displayProvider(apiProviders()[0]); updatePreview();
       qs('.provider-dialog').close();
     } catch (error) { els.state.textContent = String(error); }
   });

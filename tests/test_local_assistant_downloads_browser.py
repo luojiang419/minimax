@@ -47,6 +47,7 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     expect(card.locator('[data-lad-action="download"]')).to_have_text('继续下载')
     assert {'action':'cancel','id':'qwen35','include_dependencies':True} in requests
     page.reload()
+    page.locator('.local-assistant-downloads').wait_for(state='attached')
     page.locator('.dock [data-target="settings"]').click()
     page.locator('[data-setting="assistant-models"]').click()
     expect(card.locator('[data-lad-action="download"]')).to_have_text('继续下载')

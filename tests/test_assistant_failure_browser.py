@@ -56,6 +56,7 @@ def test_explicit_disabled_assistant_still_submits_original(studio):
     page,data,errors,dialogs=setup(studio)
     data['assistant_enabled']=False
     page.reload()
+    expect(page.locator('.assistant-master-toggle')).to_have_attribute('aria-checked','false')
     page.locator('.dock [data-target="workbench"]').click()
     page.locator('.generate').click()
     expect(page.locator('.task-list')).to_contain_text('browser-')

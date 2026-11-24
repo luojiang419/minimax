@@ -35,7 +35,32 @@ def test_local_provider_round_trip_without_key_or_remote_url(configured):
     assert loaded[0]['baseUrl']=='local://assistant' and loaded[0]['encryptedKey']==''
     assert browser_settings.public_providers()[0]['hasKey'] is False
     assert prompt_optimizer._normalize_provider_base_url('local://assistant')=='local://assistant'
-    assert 'apiKey' not in json.loads((configured/'providers.json').read_text())[0]
+    assert 'apiKey' not in json.loads((configured/'providers.json').read_text(encoding='utf-8'))[0]
+
+
+def test_enabled_local_provider_prevents_api_fallback(configured, monkeypatch):
+    remote = {**PROVIDER, 'id': 'api', 'name': 'API', 'baseUrl': 'http://127.0.0.1:1234/v1'}
+    browser_settings.save_providers([remote, PROVIDER], configured)
+    assert [p['id'] for p in prompt_optimizer.load_assistant_providers()] == ['local-assistant']
+    assert [p['id'] for p in browser_settings.public_providers()] == ['api', 'local-assistant']
+    monkeypatch.setattr(prompt_optimizer, 'load_assistant_settings', lambda: {'enabled': True})
+    monkeypatch.setattr(image_prompt_optimizer, 'load_assistant_settings', lambda: {'enabled': True})
+    fail = Mock(side_effect=ValueError('本地模型无法启动'))
+    monkeypatch.setattr(prompt_optimizer, '_provider_completion', fail)
+    monkeypatch.setattr(image_prompt_optimizer, '_provider_completion', fail)
+
+    request = {'prompt': '猫走到窗边', 'mode': 'keyframes', 'duration': 5}
+    with pytest.raises(ValueError, match='刷新设置后重试'):
+        prompt_optimizer.optimize_preferred_prompt({**request, 'providerId': 'api'})
+    result = prompt_optimizer.optimize_preferred_prompt(request)
+    assert [attempt['id'] for attempt in result['optimizer']['failed_attempts']] == ['local-assistant']
+    with pytest.raises(ValueError, match='本地模型无法启动'):
+        image_prompt_optimizer.optimize_image_prompt('一只红色杯子', [], width=512, height=512)
+    assert [call.args[0]['id'] for call in fail.call_args_list] == ['local-assistant', 'local-assistant']
+
+    browser_settings.save_providers([remote, {**PROVIDER, 'enabled': False}], configured)
+    assert [p['id'] for p in prompt_optimizer.load_assistant_providers()] == ['api']
+    assert browser_settings.public_providers()[0]['enabled'] is True
 
 
 def test_shared_completion_and_chat_preserve_entire_history(configured,monkeypatch):

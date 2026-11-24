@@ -1,11 +1,14 @@
 #minimax-plan .local-assistant{border:1px solid var(--mm-line);border-radius:12px;padding:16px;margin:16px 0;background:var(--mm-surface)}
+#minimax-plan .setting.la-mode{grid-template-columns:minmax(0,1fr) auto;gap:12px;min-height:0;padding:0 0 12px;border:0}
 #minimax-plan .local-assistant summary{cursor:pointer;font-weight:650;font-size:16px}
 #minimax-plan .local-assistant p{font-size:13px;line-height:1.65;overflow-wrap:anywhere;opacity:.85;margin:12px 0}
+#minimax-plan .local-assistant [data-la-status]:empty{display:none}
 #minimax-plan .la-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:12px}
 #minimax-plan .local-assistant label{display:grid;gap:6px;font-size:13px;min-width:0}
 #minimax-plan .local-assistant input,#minimax-plan .local-assistant select{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid var(--mm-line);border-radius:7px;background:var(--mm-field);color:inherit}
-#minimax-plan .local-assistant button{padding:8px 12px;border:1px solid var(--mm-line);border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+#minimax-plan .local-assistant button:not(.toggle){padding:8px 12px;border:1px solid var(--mm-line);border-radius:7px;background:transparent;color:inherit;cursor:pointer}
 #minimax-plan .local-assistant button:disabled{opacity:.5;cursor:default}
+#minimax-plan .provider-toolbar button:disabled,#minimax-plan .provider-choice-card:disabled{opacity:.5;cursor:default}
 #minimax-plan .la-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #minimax-plan .la-directory{display:flex;align-items:end;gap:8px}.la-directory label{flex:1}
 #minimax-plan .la-asset{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--mm-line);font-size:13px}

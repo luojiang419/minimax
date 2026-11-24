@@ -1,19 +1,20 @@
 {
   "schema": 1,
-  "version": "0.4.190",
-  "release_branch": "release/workbench-0.4.190-rtx-assistant",
-  "source_commit": "c8cb758326f3608bcd1005dcfb5bf1d00752a3cf",
-  "verified_at": "2026-11-24T21:11:52+08:00",
+  "version": "0.4.191",
+  "release_branch": "release/workbench-0.4.191-image-clipboard",
+  "source_commit": "076602aa5d0f66b7a2485e0795f58f01fe47ada1",
+  "verified_at": "2026-11-25T07:44:58+08:00",
   "platform": "windows",
   "modelscope_repo": "jiangjiang419/minimaxh3",
   "publication_status": "published",
   "asset": {
-    "name": "MiniMax-H3-Workbench-Setup-0.4.190.exe",
-    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.190/MiniMax-H3-Workbench-Setup-0.4.190.exe",
-    "size": 34517073,
-    "sha256": "709926958f6b82c10c1999b9306652be0c3caa2b3c557ff298062900a98d3649"
+    "name": "MiniMax-H3-Workbench-Setup-0.4.191.exe",
+    "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.191/MiniMax-H3-Workbench-Setup-0.4.191.exe",
+    "size": 34522775,
+    "sha256": "430a66bef4e38ed258467f31744168f90d28fb0d1f1355b68426728e3a2b1edd"
   },
   "feature_groups": [
+    "original-image-clipboard",
     "local-image-edit-resize-and-focus",
     "assistant-managed-model-lifecycle",
     "rtx-local-assistant-gpu-only",
@@ -65,12 +66,15 @@
     "assistant_gpu": "b12559-win-vulkan-x64-1"
   },
   "validation": {
-    "source_contract_cases_verified": 134,
+    "source_contract_cases_verified": 97,
+    "source_cases_failing_on_previous_public_baseline": [
+      "tests/test_image_studio_download_browser.py::test_new_page_defaults_to_qwen_and_other_models_require_selection"
+    ],
     "payload_sources_verified": 601,
     "web_manifest_hashes_verified": 235,
-    "feature_groups_verified": 41,
-    "packaged_existing_assistant_model_gpu_migration_verified": true,
-    "packaged_resize_and_focus_verified": true,
+    "feature_groups_verified": 42,
+    "packaged_original_image_clipboard_verified": true,
+    "packaged_region_movement_delete_undo_verified": true,
     "anonymous_installer_full_download_verified": true,
     "installer_range_offsets_verified": [
       0,
@@ -78,9 +82,9 @@
     ],
     "public_download_entries_verified": 420
   },
-  "task_document": "开发任务/334-RTX20至50本地助手GPU自动补齐.md",
-  "receipt": "release/workbench-rtx-assistant-0.4.190/h3-build-receipt.json",
-  "evidence_directory": "release/workbench-rtx-assistant-0.4.190",
+  "task_document": "开发任务/335-工作台0.4.191原图复制魔塔发布.md",
+  "receipt": "release/workbench-image-clipboard-0.4.191/h3-build-receipt.json",
+  "evidence_directory": "release/workbench-image-clipboard-0.4.191",
   "minimax_image_dependency": {
     "version": "20261114-minimax-image-1",
     "manifest_sha256": "1c7a63d310cdabc64907420634a19877c534e0a3d78586431cbcfde7c7c08c2b",
@@ -111,27 +115,23 @@
     ]
   },
   "verification": {
-    "packaged_native_file_version": "0.4.190.0",
-    "packaged_gpu_migration": {
-      "existing_model_reused": true,
-      "downloaded_from": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/assistant-deps/b12559-win-vulkan-x64-1/llama-b12559-bin-win-vulkan-x64.zip",
-      "sha256": "8456c8e5e95800017e7ab77e97be6445b0962faa962aadbba9a0a8159560a02e",
-      "device": "NVIDIA GeForce RTX 4070 Ti SUPER",
-      "offloaded_layers": 33,
-      "version": "0.4.190"
-    },
+    "packaged_native_file_version": "0.4.191.0",
+    "packaged_clipboard_log": "release/workbench-image-clipboard-0.4.191/packaged-copy.log",
+    "packaged_region_editing_log": "release/workbench-image-clipboard-0.4.191/packaged-region-edit.log",
+    "previous_public_baseline_test_log": "release/workbench-image-clipboard-0.4.191/public190-baseline-test.log",
+    "complete_dependency_manifest_unchanged": true,
     "public_verification": {
-      "version": "0.4.190",
-      "verified_at": "2026-11-24T21:11:52+08:00",
+      "version": "0.4.191",
+      "verified_at": "2026-11-25T07:44:58+08:00",
       "latest_urls": [
         "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json",
-        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json?verify=1795525910628454400"
+        "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/latest.json?verify=1795563897038731000"
       ],
       "installer_full_download": {
-        "version": "0.4.190",
-        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.190/MiniMax-H3-Workbench-Setup-0.4.190.exe",
-        "size": 34517073,
-        "sha256": "709926958f6b82c10c1999b9306652be0c3caa2b3c557ff298062900a98d3649",
+        "version": "0.4.191",
+        "url": "https://modelscope.cn/models/jiangjiang419/minimaxh3/resolve/master/updates/releases/0.4.191/MiniMax-H3-Workbench-Setup-0.4.191.exe",
+        "size": 34522775,
+        "sha256": "430a66bef4e38ed258467f31744168f90d28fb0d1f1355b68426728e3a2b1edd",
         "verified": true
       },
       "range_verified_offsets": [
@@ -139,10 +139,9 @@
         1024
       ],
       "verified": true
-    },
-    "packaged_selection_resize_log": "release/workbench-rtx-assistant-0.4.190/packaged-resize.log"
+    }
   },
-  "previous_public_version": "0.4.189",
+  "previous_public_version": "0.4.190",
   "withdrawal_history": [
     {
       "version": "0.4.183",

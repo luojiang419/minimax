@@ -33,12 +33,13 @@
 .local-edit-model { white-space: nowrap; color: var(--muted); }
 .local-edit-model select { width: auto; }
 .local-edit-layout {
+  --local-edit-tools-width: 128px;
   min-height: 0;
   display: grid;
-  grid-template-columns: 111px minmax(0, 1fr) clamp(282px, 28vw, 366px);
+  grid-template-columns: var(--local-edit-tools-width) minmax(0, 1fr) clamp(282px, 28vw, 366px);
   grid-template-areas: "tools canvas inspector";
 }
-.local-edit-layout.is-sidebar-collapsed { grid-template-columns: 111px minmax(0, 1fr) 66px; }
+.local-edit-layout.is-sidebar-collapsed { grid-template-columns: var(--local-edit-tools-width) minmax(0, 1fr) 66px; }
 .local-edit-toolbar {
   grid-area: tools;
   min-width: 0;
@@ -52,16 +53,26 @@
 }
 .local-edit-toolbar button {
   display: grid;
-  grid-template-columns: 17px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr) 13px;
   align-items: center;
   text-align: left;
-  gap: 3px;
-  padding: 0 5px;
-  font-size: 10px;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 11px;
   white-space: nowrap;
 }
-.local-edit-toolbar span { font-size: 15px; text-align: center; }
-.local-edit-toolbar kbd { color: var(--muted); font: inherit; }
+.local-edit-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1;
+}
+.local-edit-ellipse-icon::before { content: ''; width: 12px; height: 9px; border: 1px solid currentColor; border-radius: 50%; }
+.local-edit-tool-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.local-edit-toolbar kbd { color: var(--muted); font: inherit; justify-self: end; }
 .local-edit-workspace { grid-area: canvas; }
 .local-edit-workspace { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .local-edit-tools, .local-edit-view { padding: 7px 11px; flex-wrap: wrap; }
@@ -249,8 +260,8 @@
   }
   .local-edit-layout.is-sidebar-collapsed { grid-template-rows: minmax(145px, 1fr) auto; }
   .local-edit-toolbar { padding: 4px; gap: 3px; }
-  .local-edit-toolbar button { display: flex; justify-content: center; font-size: 0; min-height: 28px; padding: 0; }
-  .local-edit-toolbar kbd { display: none; }
+  .local-edit-toolbar button { display: flex; justify-content: center; min-height: 28px; padding: 0; }
+  .local-edit-tool-name, .local-edit-toolbar kbd { display: none; }
   .local-edit-inspector, .is-sidebar-collapsed .local-edit-inspector {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

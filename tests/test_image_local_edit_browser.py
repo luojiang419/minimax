@@ -265,3 +265,29 @@ def test_tool_rail_and_independent_layer_version_panels(studio):
     frame.locator('#localEditReturnDraft').click()
     expect(frame.locator('#localEditPrompt')).to_have_value('椭圆范围的要求')
     assert not errors, errors
+
+
+def test_toolbar_labels_and_shortcuts_keep_separate_columns(studio):
+    page, frame, _, errors = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    session = page.context.new_cdp_session(page)
+    for width, scale in ((1280,1), (820,1.25), (700,1.5)):
+        session.send('Emulation.setDeviceMetricsOverride', {
+            'width':width, 'height':820, 'deviceScaleFactor':scale, 'mobile':False,
+        })
+        problems = frame.evaluate('''() => [...document.querySelectorAll('#localEditToolbar button')].flatMap(button => {
+          const icon = button.querySelector('.local-edit-tool-icon').getBoundingClientRect();
+          const label = button.querySelector('.local-edit-tool-name');
+          const name = label.getBoundingClientRect();
+          const shortcut = button.querySelector('kbd')?.getBoundingClientRect();
+          return name.left - icon.right >= 4 && label.scrollWidth <= label.clientWidth
+            && (!shortcut || shortcut.left - name.right >= 4) ? [] : [button.ariaLabel];
+        })''')
+        assert not problems, (width, scale, problems)
+    session.send('Emulation.clearDeviceMetricsOverride')
+    page.set_viewport_size({'width':390,'height':720})
+    tool = frame.get_by_role('button', name='椭圆选区', exact=True)
+    expect(tool.locator('.local-edit-tool-icon')).to_be_visible()
+    expect(tool.locator('.local-edit-tool-name')).not_to_be_visible()
+    assert not errors, errors

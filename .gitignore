@@ -46,6 +46,8 @@ runtime/clone-depth/
 runtime/clone-depth-downloads/
 runtime/clone-depth-install.lock
 /runtime/dlss/
+/runtime/dlss5-v3.0/
+/runtime/dlss5-v3.0.install.lock
 control-panel/node_modules/
 desktop-workbench/node_modules/
 scripts/browser-media/node_modules/

@@ -123,7 +123,7 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
 def upscale_output_suffix(settings: dict) -> str:
     if settings["engine"] == "dlss":
         scale = dlss_scale_percent(settings.get("dlss_scale", DLSS_DEFAULT_SCALE)) / 100
-        return f"-dlss-{scale:g}x"
+        return f"-dlss5-{scale:g}x"
     if settings['engine'] == 'seedvr2':
         return '-seedvr2-2x'
     if settings['engine'] == 'moody_fps':

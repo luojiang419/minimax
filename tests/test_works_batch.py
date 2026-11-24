@@ -24,7 +24,8 @@ def client_for(folder, start, status):
 def test_all_pages_skip_any_engine_and_continue_after_failure(tmp_path):
     for i in range(235):
         (tmp_path / f"clip-{i:03d}.mp4").write_bytes(b"original")
-    for name in ["clip-000-2x.mp4", "clip-001-vosr2-2x.mp4", "clip-002-topaz-prob-4-2x.mp4", "clip-004-dlss-1.67x.mp4"]:
+    for name in ["clip-000-2x.mp4", "clip-001-vosr2-2x.mp4", "clip-002-topaz-prob-4-2x.mp4",
+                 "clip-004-dlss-1.67x.mp4", "clip-005-dlss5-1.67x.mp4"]:
         (tmp_path / name).write_bytes(b"upscaled")
     calls = []
 
@@ -38,9 +39,9 @@ def test_all_pages_skip_any_engine_and_continue_after_failure(tmp_path):
     response = client.post("/api/upscale-batches", json={"mode": "skip"})
     assert response.status_code == 200
     data = response.json()
-    assert (data["total"], data["skipped"], data["failed"], data["done"]) == (235, 4, 1, 230)
-    assert len(calls) == 231 and not any(call["force"] for call in calls)
-    assert client.get(f'/api/upscale-batches/{data["batch_id"]}').json()["done"] == 230
+    assert (data["total"], data["skipped"], data["failed"], data["done"]) == (235, 5, 1, 229)
+    assert len(calls) == 230 and not any(call["force"] for call in calls)
+    assert client.get(f'/api/upscale-batches/{data["batch_id"]}').json()["done"] == 229
     calls.clear()
     result = client.post("/api/upscale-batches", json={"filenames": ["clip-000.mp4", "clip-000.mp4"], "mode": "all"}).json()
     assert result["total"] == 1 and calls == [{"filename": "clip-000.mp4", "force": True}]

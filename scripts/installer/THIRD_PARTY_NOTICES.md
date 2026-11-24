@@ -10,6 +10,7 @@ H3 显存优化插件来自 https://github.com/Zironic/H3-Optimizations ，固�
 - KJNodes：vendor/ComfyUI/custom_nodes/ComfyUI-KJNodes，源码 https://github.com/kijai/ComfyUI-KJNodes
 - Python：runtime/python/LICENSE.txt，https://www.python.org/
 - FFmpeg：runtime/ffmpeg/LICENSE，构建来源 https://www.gyan.dev/ffmpeg/builds/ ，源码 https://ffmpeg.org/download.html
+- DLSS 5 客户端：Blueforcer/ComfyUI-DLSS5-Enhancer 固定提交 `796ed5927a202ba50b5c929cd08e16b365041162`，MIT，原文见 `app/dlss5_vendor/LICENSE`。可选的原生运行时取自 https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v3.0 ，按上游各组件条款提供，需另行在本地安装。
 - PyTorch、Triton、SageAttention 等：runtime/python/Lib/site-packages 中对应 dist-info/licenses 或 LICENSE；版本以锁定清单为准。
 - Microsoft VC++ Redistributable / WebView2：由 Microsoft 官方离线安装程序安装，适用 Microsoft 对应许可条款。
 

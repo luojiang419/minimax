@@ -10,6 +10,17 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'configurable-dlss-video-upscale': {
+        'app/dlss_upscale.py': ('output_width, output_height', 'DLSS_DEFAULT_SCALE', 'session.feature_report()'),
+        'app/upscale_settings.py': ('dlss_scale_percent', 'dlss_scale'),
+        'app/dlss5_vendor/session.py': ('def submit(', 'def feature_report('),
+        'app/dlss5_vendor/motion.py': ('DISOpticalFlow_create',),
+        'app/dlss5_vendor/LICENSE': ('MIT License', 'Blueforcer'),
+        'scripts/install_dlss5_runtime.py': ('RELEASE_SHA256', 'REQUIRED_RUNTIME_FILES'),
+        'desktop-workbench/src/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
+        'web/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
+        'scripts/installer/workbench-upgrade.iss': ('dlss5_vendor', 'install_dlss5_runtime.py'),
+    },
     'video-comparison-export-after-preview': {
         'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),

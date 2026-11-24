@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-_UPSCALE_SUFFIX = r"(?:-dlss-[0-9]+(?:\.[0-9]{1,2})?x|(?:-topaz-[a-z0-9-]+|-vosr2|-seedvr2)?-2x)"
+_UPSCALE_SUFFIX = r"(?:-dlss5?-[0-9]+(?:\.[0-9]{1,2})?x|(?:-topaz-[a-z0-9-]+|-vosr2|-seedvr2)?-2x)"
 _UPSCALED = re.compile(_UPSCALE_SUFFIX + r"$", re.IGNORECASE)
 _NAME = re.compile(rf"^(?:(?:本地H3|优云H3)-)?(\d+)-LWai-\d{{8}}-\d{{6}}{_UPSCALE_SUFFIX}?\.mp4$", re.IGNORECASE)
 

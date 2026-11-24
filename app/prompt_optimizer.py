@@ -86,6 +86,7 @@ def load_assistant_providers(path: Path | None = None) -> list[dict]:
     if not isinstance(value, list) or len(value) > 20:
         raise ValueError("AI 助手共享配置无效")
     providers = []
+    local_enabled = False
     for item in value:
         if not isinstance(item, dict) or "apiKey" in item:
             raise ValueError("AI 助手共享配置包含无效或明文密钥字段")
@@ -93,6 +94,8 @@ def load_assistant_providers(path: Path | None = None) -> list[dict]:
         model = item.get("defaultModel")
         if item.get("enabled", True) is False:
             continue
+        if base_url == "local://assistant":
+            local_enabled = True
         if not isinstance(base_url, str) or not base_url.strip() or not isinstance(model, str) or not model.strip():
             continue
         if base_url == 'local://assistant':
@@ -109,6 +112,8 @@ def load_assistant_providers(path: Path | None = None) -> list[dict]:
             "defaultModel": model.strip()[:300],
             "encryptedKey": str(item.get("encryptedKey") or "")[:8192],
         })
+    if local_enabled:
+        return [provider for provider in providers if provider["baseUrl"] == "local://assistant"]
     return providers
 
 

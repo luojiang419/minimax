@@ -30,6 +30,19 @@ FEATURES = {
         'desktop-workbench/src/upscale-settings.js': ('首次超分自动补齐',),
         'web/studio/upscale-settings.js': ('首次超分自动补齐',),
     },
+    'assistant-mode-exclusion': {
+        'app/prompt_optimizer.py': ('local_enabled = True', 'if local_enabled:'),
+        'desktop-workbench/src/assistant-providers.js': ('activeLocalAssistant', 'assistantModeProviders'),
+        'desktop-workbench/src/demo-runtime.js': ('button.disabled = local', 'assistantModeProviders(savedProviders())'),
+        'desktop-workbench/src/local-assistant.js': ('data-la-toggle', 'data-la-test'),
+        'web/studio/demo-runtime.js': ('button.disabled = local', 'assistantModeProviders(savedProviders())'),
+        'web/studio/local-assistant.js': ('data-la-toggle', 'data-la-test'),
+    },
+    'local-assistant-download-selection': {
+        'app/local_assistant_models.py': ('download_requested', 'start_download(key, owner=asset_id)', 'owners.remove(asset_id)'),
+        'desktop-workbench/src/local-assistant-downloads.js': ('row.download_requested', '由其他任务下载'),
+        'web/studio/local-assistant-downloads.js': ('row.download_requested', '由其他任务下载'),
+    },
     'local-assistant-model-downloads': {
         'app/local_assistant_runtime.py': ('def ',),
         'app/local_assistant_models.py': ('def ',),

@@ -274,6 +274,10 @@ def catalog(refresh=False):
     engine = runtime()
     rows = []
     with _lock:
+        active_downloads = {
+            owner for task in _tasks.values() if not task["cancel"].is_set()
+            for owner in task["owners"]
+        }
         for asset_id, spec in ASSETS.items():
             verified = _verified(asset_id)
             task = _tasks.get(asset_id)
@@ -290,7 +294,8 @@ def catalog(refresh=False):
             rows.append({"id": asset_id, "name": spec["name"], "size": spec["size"], "source": "本机下载",
                 "description": spec["description"], "license": spec["license"], "engine": "runtime" if asset_id == "llama-runtime" else spec.get("kind", "llama"),
                 "path": str(_target(asset_id)), "downloadable": True, "downloaded": downloaded, "ready": ready,
-                "state": state, "received": saved.get("received", 0), "error": saved.get("error", ""),
+                "state": state, "download_requested": asset_id in active_downloads,
+                "received": saved.get("received", 0), "error": saved.get("error", ""),
                 "deletable": bool(has_files) and asset_id not in _tasks, "managed_copy": True,
                 "recommended": asset_id == "qwen35-9b-q4",
                 "download_source": "魔搭" if spec.get("modelscope") else "GitHub",
@@ -425,16 +430,24 @@ def download_bundle(asset_id):
             remaining += max(0, ASSETS[key]['size'] - (part.stat().st_size if part.is_file() else 0))
     if shutil.disk_usage(ROOT).free < remaining + 128 * 1024**2:
         raise ValueError('模型与配套组件所需磁盘空间不足，请释放空间后重试')
-    for key in ids:
-        start_download(key)
+    with _lock:
+        if any(key in _tasks and _tasks[key]["cancel"].is_set() for key in ids):
+            raise ValueError('文件正在暂停，请稍后继续下载')
+        for key in ids:
+            start_download(key, owner=asset_id)
     return {'accepted': True, 'assets': ids}
 
 
 def cancel_bundle(asset_id):
-    # 暂停尚未结束的配套下载，已校验的文件保留，后续可续传。
-    ids = bundle_assets(asset_id)
-    for key in ids:
-        cancel_download(key)
+    if asset_id not in ASSETS:
+        raise ValueError('未知可下载模型')
+    with _lock:
+        ids = [key for key, task in _tasks.items() if asset_id in task["owners"]]
+        for key in ids:
+            owners = _tasks[key]["owners"]
+            owners.remove(asset_id)
+            if not owners:
+                cancel_download(key)
     return {'accepted': True, 'assets': ids}
 
 
@@ -577,16 +590,23 @@ def _download(asset_id, task):
             _tasks.pop(asset_id, None)
 
 
-def start_download(asset_id):
+def start_download(asset_id, *, owner=None):
     if asset_id not in ASSETS:
         raise ValueError("未知可下载模型")
     if asset_id == "llama-runtime" and os.name != "nt":
         raise ValueError("此推理组件适用于 Windows x64")
     with _lock:
-        if _verified(asset_id) or asset_id in _tasks:
+        if asset_id in _tasks:
+            task = _tasks[asset_id]
+            if task["cancel"].is_set():
+                raise ValueError('文件正在暂停，请稍后继续下载')
+            task["owners"].add(owner or asset_id)
+            return
+        if _verified(asset_id):
             return
         (ROOT / (asset_id + ".cancel")).unlink(missing_ok=True)
-        task = {"cancel": threading.Event(), "status": {"state": "downloading", "received": 0}}
+        task = {"cancel": threading.Event(), "owners": {owner or asset_id},
+                "status": {"state": "downloading", "received": 0}}
         _tasks[asset_id] = task
         thread = threading.Thread(target=_download, args=(asset_id, task), daemon=True, name="analysis-model-download")
         task["thread"] = thread

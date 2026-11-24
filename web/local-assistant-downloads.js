@@ -29,10 +29,13 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
   const downloaded = row => Boolean(row.downloaded ?? row.ready);
   function card(row) {
     const related=parts(row),total=related.reduce((n,item)=>n+item.size,0);
-    const received=related.reduce((n,item)=>n+(downloaded(item)?item.size:Math.min(item.received||0,item.size)),0);
-    const running=related.some(item=>ACTIVE.has(item.state));
+    const running=row.download_requested??ACTIVE.has(row.state);
+    const shared=!running&&ACTIVE.has(row.state);
+    const continuing=Boolean(row.received||downloaded(row));
+    const received=related.filter(item=>item===row||running||continuing)
+      .reduce((n,item)=>n+(downloaded(item)?item.size:Math.min(item.received||0,item.size)),0);
     const complete=related.every(downloaded);
-    const failed=related.find(item=>item.error);
+    const failed=related.find(item=>item.error&&(item===row||running||continuing));
     const article=document.createElement('article');article.className='lad-card';article.dataset.modelId=row.id;
     const head=document.createElement('div');head.className='lad-card-head';
     const title=document.createElement('h3');title.textContent=row.name;
@@ -43,19 +46,25 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     meta.textContent=`${size(row.size)}${row.dependencies?.length?` · 含配套组件共 ${size(total)}`:''} · ${row.license||'本地模型'}`;
     const progress=document.createElement('progress');progress.max=Math.max(total,1);progress.value=received;progress.setAttribute('aria-label',`${row.name}下载进度`);
     const status=document.createElement('p');status.className='lad-progress-label';
-    const state=running?(related.some(item=>item.state==='verifying')?'正在校验文件':'下载中'):failed?'下载失败':complete?'下载完成，校验通过':STATES[row.state]||'未下载';
+    const state=running?(related.some(item=>item.state==='verifying')?'正在校验文件':'下载中'):
+      shared?'等待文件处理完成':failed?'下载失败':complete?'下载完成，校验通过':STATES[row.state]||'未下载';
     status.textContent=`${state} · ${size(received)} / ${size(total)}${running?` · ${Math.min(100,Math.floor(received/Math.max(total,1)*100))}%`:''}`;
     article.append(head,description,meta,progress,status);
     if(row.dependencies?.length){
       const list=document.createElement('ul');list.className='lad-parts';
-      for(const item of related){const li=document.createElement('li');li.textContent=`${item.name} · ${downloaded(item)?'已校验':STATES[item.state]||'未下载'}`;list.append(li)}
+      for(const item of related){
+        const li=document.createElement('li');
+        const otherDownload=item!==row&&!running&&ACTIVE.has(item.state);
+        li.textContent=`${item.name} · ${otherDownload?'由其他任务下载':downloaded(item)?'已校验':STATES[item.state]||'未下载'}`;
+        list.append(li);
+      }
       article.append(list);
     }
     if(failed){const error=document.createElement('p');error.className='lad-error';error.textContent=failed.error;article.append(error)}
     const actions=document.createElement('div');actions.className='la-actions';
     const download=document.createElement('button');download.type='button';download.dataset.ladAction='download';
-    download.textContent=running?'暂停下载':complete?'已下载':received>0?'继续下载':row.dependencies?.length?'下载模型与配套组件':'下载';
-    download.disabled=pending.has(row.id)||complete;
+    download.textContent=running?'暂停下载':shared?'等待文件处理':complete?'已下载':continuing?'继续下载':row.dependencies?.length?'下载模型与配套组件':'下载';
+    download.disabled=pending.has(row.id)||complete||shared;
     download.addEventListener('click',()=>action(row.id,async()=>{
       await call({action:running?'cancel':'download',id:row.id,include_dependencies:true});
       notice=running?'已请求暂停，已下载内容会保留。':'下载已开始，切换页面后任务仍会继续。';

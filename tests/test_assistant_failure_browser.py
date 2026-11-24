@@ -56,6 +56,7 @@ def test_explicit_disabled_assistant_still_submits_original(studio):
     page,data,errors,dialogs=setup(studio)
     data['assistant_enabled']=False
     page.reload()
+    expect(page.locator('.assistant-master-toggle')).to_have_attribute('aria-checked','false')
     page.wait_for_function('window.MinimaxBrowser && document.querySelector(".resolution-select").options.length === 1')
     page.locator('.dock [data-target="workbench"]').click()
     # 本用例验证关闭助手后的提交，不依赖刷新前的防抖草稿写入。

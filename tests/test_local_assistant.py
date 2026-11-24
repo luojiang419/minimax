@@ -35,7 +35,32 @@ def test_local_provider_round_trip_without_key_or_remote_url(configured):
     assert loaded[0]['baseUrl']=='local://assistant' and loaded[0]['encryptedKey']==''
     assert browser_settings.public_providers()[0]['hasKey'] is False
     assert prompt_optimizer._normalize_provider_base_url('local://assistant')=='local://assistant'
-    assert 'apiKey' not in json.loads((configured/'providers.json').read_text())[0]
+    assert 'apiKey' not in json.loads((configured/'providers.json').read_text(encoding='utf-8'))[0]
+
+
+def test_enabled_local_provider_prevents_api_fallback(configured, monkeypatch):
+    remote = {**PROVIDER, 'id': 'api', 'name': 'API', 'baseUrl': 'http://127.0.0.1:1234/v1'}
+    browser_settings.save_providers([remote, PROVIDER], configured)
+    assert [p['id'] for p in prompt_optimizer.load_assistant_providers()] == ['local-assistant']
+    assert [p['id'] for p in browser_settings.public_providers()] == ['api', 'local-assistant']
+    monkeypatch.setattr(prompt_optimizer, 'load_assistant_settings', lambda: {'enabled': True})
+    monkeypatch.setattr(image_prompt_optimizer, 'load_assistant_settings', lambda: {'enabled': True})
+    fail = Mock(side_effect=ValueError('本地模型无法启动'))
+    monkeypatch.setattr(prompt_optimizer, '_provider_completion', fail)
+    monkeypatch.setattr(image_prompt_optimizer, '_provider_completion', fail)
+
+    request = {'prompt': '猫走到窗边', 'mode': 'keyframes', 'duration': 5}
+    with pytest.raises(ValueError, match='刷新设置后重试'):
+        prompt_optimizer.optimize_preferred_prompt({**request, 'providerId': 'api'})
+    result = prompt_optimizer.optimize_preferred_prompt(request)
+    assert [attempt['id'] for attempt in result['optimizer']['failed_attempts']] == ['local-assistant']
+    with pytest.raises(ValueError, match='本地模型无法启动'):
+        image_prompt_optimizer.optimize_image_prompt('一只红色杯子', [], width=512, height=512)
+    assert [call.args[0]['id'] for call in fail.call_args_list] == ['local-assistant', 'local-assistant']
+
+    browser_settings.save_providers([remote, {**PROVIDER, 'enabled': False}], configured)
+    assert [p['id'] for p in prompt_optimizer.load_assistant_providers()] == ['api']
+    assert browser_settings.public_providers()[0]['enabled'] is True
 
 
 def test_shared_completion_and_chat_preserve_entire_history(configured,monkeypatch):
@@ -188,7 +213,7 @@ def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(c
     assert next(row for row in models.catalog()['models'] if row['id']=='fixture')['vision_ready'] is True
 
 
-def test_bundle_disk_budget_and_cancellation_cover_components(configured,monkeypatch):
+def test_bundle_disk_budget_covers_components(configured,monkeypatch):
     from collections import namedtuple
     monkeypatch.setattr(models,'runtime',lambda:{'gpu':False})
     ids=['qwen35-9b-q4','qwen35-9b-mmproj']
@@ -199,9 +224,6 @@ def test_bundle_disk_budget_and_cancellation_cover_components(configured,monkeyp
     with pytest.raises(ValueError,match='配套组件'):
         models.download_bundle(ids[0])
     start.assert_not_called()
-    cancel=Mock();monkeypatch.setattr(models,'cancel_download',cancel)
-    assert api.execute({'action':'cancel','id':ids[0],'include_dependencies':True})['assets']==ids
-    assert [call.args[0] for call in cancel.call_args_list]==ids
 
 
 def test_missing_runtime_and_remote_projector_filename(configured,monkeypatch):
@@ -210,3 +232,33 @@ def test_missing_runtime_and_remote_projector_filename(configured,monkeypatch):
     projector=models.ASSETS['qwen35-9b-mmproj']
     assert models.download_urls(projector)[0].endswith('/'+projector['remote_filename'])
     assert projector['filename']!='mmproj-F16.gguf'
+
+
+def test_bundle_download_and_pause_only_affect_requested_models(configured, monkeypatch):
+    monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False})
+    monkeypatch.setattr(models, '_tasks', {})
+    monkeypatch.setattr(models.shutil, 'disk_usage', lambda _: Mock(free=100 * 1024**3))
+    thread = Mock()
+    monkeypatch.setattr(models.threading, 'Thread', thread)
+    q4, q8, projector = 'qwen35-9b-q4', 'qwen35-9b-q8', 'qwen35-9b-mmproj'
+
+    def requested():
+        return {row['id'] for row in api.catalog()['models'] if row.get('download_requested')}
+
+    assert models.download_bundle(q4)['assets'] == [q4, projector]
+    assert set(models._tasks) == {q4, projector}
+    assert requested() == {q4}
+    assert models.cancel_bundle(q8)['assets'] == []
+    assert not models._tasks[projector]['cancel'].is_set()
+
+    assert models.download_bundle(q8)['assets'] == [q8, projector]
+    assert thread.call_count == 3
+    # 主模型下载结束后，发起任务的卡片仍跟踪尚未完成的配套组件。
+    models._tasks.pop(q4)
+    assert requested() == {q4, q8}
+    assert models.cancel_bundle(q4)['assets'] == [projector]
+    assert not models._tasks[projector]['cancel'].is_set()
+    assert requested() == {q8}
+    assert set(models.cancel_bundle(q8)['assets']) == {q8, projector}
+    assert not requested()
+    assert all(task['cancel'].is_set() for task in models._tasks.values())

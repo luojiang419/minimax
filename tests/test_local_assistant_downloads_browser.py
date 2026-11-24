@@ -19,7 +19,9 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
         {'id':'mmproj','name':'Qwen3.5 9B 视觉组件','size':918166080,'engine':'projector','description':'理解参考图片。'},
         {'id':'llama-runtime','name':'本地推理组件','size':24876565,'engine':'runtime','description':'CPU 推理。'},
     ]
-    for row in rows:row.update(ready=False,downloaded=False,downloadable=True,state='not_downloaded',received=0,license='Apache-2.0')
+    for row in rows:
+        row.update(ready=False,downloaded=False,downloadable=True,download_requested=False,
+                   state='not_downloaded',received=0,license='Apache-2.0')
     catalog={'models':rows,'directory':'G:\\models\\assistant','directories':[],
              'runtime':{'ready':False,'source':'尚未安装'},'config':{'context_tokens':0},'inference':{'busy':False}}
     requests=[]
@@ -27,8 +29,10 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
         request=route.request.post_data_json['request'];requests.append(request)
         action=request['action']
         if action in ('download','cancel'):
+            assert request['id']=='qwen35'
             for row in (rows[0],rows[2],rows[3]):
                 row.update(state='downloading' if action=='download' else 'cancelled',received=row['size']//4)
+            rows[0]['download_requested']=action=='download'
             return route.fulfill(json={'accepted':True})
         if action=='config':return route.fulfill(json={'context_tokens':request['context_tokens']})
         return route.fulfill(json=catalog)
@@ -43,10 +47,15 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     expect(card.locator('[data-lad-action="download"]')).to_have_text('暂停下载')
     assert {'action':'download','id':'qwen35','include_dependencies':True} in requests
     expect(card.locator('progress')).to_have_attribute('value',str(sum(row['size']//4 for row in (rows[0],rows[2],rows[3]))))
+    other=page.locator('[data-model-id="qwen3"]')
+    expect(other.locator('[data-lad-action="download"]')).to_have_text('下载')
+    expect(other.locator('[data-lad-action="download"]')).to_be_enabled()
+    expect(other.locator('progress')).to_have_attribute('value','0')
     card.locator('[data-lad-action="download"]').click()
     expect(card.locator('[data-lad-action="download"]')).to_have_text('继续下载')
     assert {'action':'cancel','id':'qwen35','include_dependencies':True} in requests
     page.reload()
+    page.locator('.local-assistant-downloads').wait_for(state='attached')
     page.locator('.dock [data-target="settings"]').click()
     page.locator('[data-setting="assistant-models"]').click()
     expect(card.locator('[data-lad-action="download"]')).to_have_text('继续下载')

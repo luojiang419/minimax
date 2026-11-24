@@ -1,7 +1,7 @@
 // 独立本地助手模型下载页；下载任务在服务端运行，切换页面后仍可继续。
-const ACTIVE = new Set(['downloading', 'verifying']);
+const ACTIVE = new Set(['downloading', 'verifying', 'cancelling']);
 const STATES = {not_downloaded:'未下载', downloading:'下载中', verifying:'校验中', ready:'已校验',
-  cancelled:'已暂停', interrupted:'下载中断', failed:'下载失败', unsupported:'待安装推理组件'};
+  cancelling:'正在取消下载', cancelled:'已取消下载', interrupted:'下载中断', failed:'下载失败', unsupported:'待安装推理组件'};
 const size = bytes => bytes >= 1024**3 ? `${(bytes/1024**3).toFixed(2)} GB` : `${(bytes/1024**2).toFixed(1)} MB`;
 
 export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
@@ -18,7 +18,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
   const nav=document.createElement('button');nav.type='button';nav.dataset.setting='assistant-models';nav.textContent='助手模型下载';
   root.querySelector('[data-setting="assistant"]').after(nav);
   const q = key => pane.querySelector(`[data-lad-${key}]`);
-  let data, timer, loading=false, notice='', disposed=false;
+  let data, timer, loading, notice='', disposed=false;
   const pending = new Set();
   const visible = () => pane.classList.contains('active') && root.querySelector('[data-page="settings"]')?.classList.contains('active');
   function parts(row) {
@@ -29,8 +29,9 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
   const downloaded = row => Boolean(row.downloaded ?? row.ready);
   function card(row) {
     const related=parts(row),total=related.reduce((n,item)=>n+item.size,0);
-    const running=row.download_requested??ACTIVE.has(row.state);
-    const shared=!running&&ACTIVE.has(row.state);
+    const running=row.download_requested??(ACTIVE.has(row.state)&&row.state!=='cancelling');
+    const cancelling=!running&&related.some(item=>item.state==='cancelling');
+    const shared=!running&&!cancelling&&ACTIVE.has(row.state);
     const continuing=Boolean(row.received||downloaded(row));
     const received=related.filter(item=>item===row||running||continuing)
       .reduce((n,item)=>n+(downloaded(item)?item.size:Math.min(item.received||0,item.size)),0);
@@ -47,7 +48,7 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     const progress=document.createElement('progress');progress.max=Math.max(total,1);progress.value=received;progress.setAttribute('aria-label',`${row.name}下载进度`);
     const status=document.createElement('p');status.className='lad-progress-label';
     const state=running?(related.some(item=>item.state==='verifying')?'正在校验文件':'下载中'):
-      shared?'等待文件处理完成':failed?'下载失败':complete?'下载完成，校验通过':STATES[row.state]||'未下载';
+      row.state==='cancelling'?STATES.cancelling:shared?'等待文件处理完成':failed?'下载失败':complete?'下载完成，校验通过':STATES[row.state]||'未下载';
     status.textContent=`${state} · ${size(received)} / ${size(total)}${running?` · ${Math.min(100,Math.floor(received/Math.max(total,1)*100))}%`:''}`;
     article.append(head,description,meta,progress,status);
     if(row.dependencies?.length){
@@ -63,18 +64,32 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     if(failed){const error=document.createElement('p');error.className='lad-error';error.textContent=failed.error;article.append(error)}
     const actions=document.createElement('div');actions.className='la-actions';
     const download=document.createElement('button');download.type='button';download.dataset.ladAction='download';
-    download.textContent=running?'暂停下载':shared?'等待文件处理':complete?'已下载':continuing?'继续下载':row.dependencies?.length?'下载模型与配套组件':'下载';
-    download.disabled=pending.has(row.id)||complete||shared;
+    download.textContent=running?'取消下载':cancelling?'等待取消完成':shared?'等待文件处理':complete?'已下载':continuing?'继续下载':row.dependencies?.length?'下载模型与配套组件':'下载';
+    download.disabled=pending.has(row.id)||(!running&&(complete||shared||cancelling));
     download.addEventListener('click',()=>action(row.id,async()=>{
       await call({action:running?'cancel':'download',id:row.id,include_dependencies:true});
-      notice=running?'已请求暂停，已下载内容会保留。':'下载已开始，切换页面后任务仍会继续。';
-      await load();
+      notice=running?'已请求取消下载，保留下载断点。':'下载已开始，切换页面后任务仍会继续。';
+      await refreshAfterCommand();
     }));
     actions.append(download);
     if(row.engine==='llama'){
       const use=document.createElement('button');use.type='button';use.dataset.ladAction='use';use.textContent=row.supports_vision&&!complete?'使用文字优化':'使用此模型';
       use.disabled=!row.ready||pending.has(row.id)||running;
       use.addEventListener('click',()=>action(row.id,()=>onUse(row)));actions.append(use);
+    }
+    if(row.managed_copy&&row.deletable&&row.engine==='llama'){
+      const remove=document.createElement('button');remove.type='button';remove.dataset.ladAction='delete';remove.textContent='删除模型';
+      remove.disabled=pending.has(row.id);
+      remove.addEventListener('click',()=>{
+        if(!window.confirm(`删除「${row.name}」的本地模型文件和下载断点？删除后可以重新下载。`))return;
+        action(row.id,async()=>{
+          await call({action:'delete',id:row.id});
+          notice=`已删除「${row.name}」，可重新下载。`;
+          if(q('filter').value==='downloaded')q('filter').value='all';
+          await refreshAfterCommand();
+        });
+      });
+      actions.append(remove);
     }
     if(row.source_url){
       const source=document.createElement('a');source.textContent=`来源：${row.download_source||'模型仓库'}`;
@@ -104,12 +119,20 @@ export function bindLocalAssistantDownloads(root, {call, navigate, onUse}) {
     clearTimeout(timer);
     if(!disposed&&visible()&&data?.models.some(row=>ACTIVE.has(row.state)))timer=setTimeout(()=>load(),1500);
   }
-  async function load(refresh=false) {
-    if(loading||disposed)return;
-    loading=true;q('refresh').disabled=true;
-    try{data=await call({action:'catalog',refresh});render()}
-    catch(error){notice=`读取模型失败：${error.message||error}，可点击刷新重试。`;q('status').textContent=notice}
-    finally{loading=false;q('refresh').disabled=false;schedule()}
+  function load(refresh=false) {
+    if(disposed)return;
+    if(loading)return loading;
+    q('refresh').disabled=true;
+    loading=Promise.resolve().then(async()=>{
+      try{data=await call({action:'catalog',refresh});render()}
+      catch(error){notice=`读取模型失败：${error.message||error}，可点击刷新重试。`;q('status').textContent=notice}
+      finally{loading=undefined;q('refresh').disabled=false;schedule()}
+    });
+    return loading;
+  }
+  async function refreshAfterCommand() {
+    await loading;
+    await load();
   }
   async function action(id,work) {
     if(pending.has(id))return;

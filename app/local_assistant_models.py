@@ -285,18 +285,22 @@ def catalog(refresh=False):
             state = saved.get("state", "not_downloaded")
             if not task and state in {"downloading", "verifying"}:
                 state = "interrupted"
-            if verified:
+            if task and task["cancel"].is_set():
+                state = "cancelling"
+            elif verified:
                 state = "verifying" if task else "ready"
             downloaded = verified and not task
             ready = downloaded and (asset_id == "llama-runtime" or bool(engine))
-            partial = _target(asset_id).with_suffix(_target(asset_id).suffix + ".part")
-            has_files = _target(asset_id).exists() or partial.exists() or (asset_id == "llama-runtime" and (ROOT / "runtime").exists())
+            target = _target(asset_id)
+            kind = "runtime" if asset_id == "llama-runtime" else spec.get("kind", "llama")
+            partial = target.with_suffix(target.suffix + ".part")
+            deletable = kind == "llama" and not task and asset_id not in active_downloads and (target.exists() or partial.exists())
             rows.append({"id": asset_id, "name": spec["name"], "size": spec["size"], "source": "本机下载",
-                "description": spec["description"], "license": spec["license"], "engine": "runtime" if asset_id == "llama-runtime" else spec.get("kind", "llama"),
-                "path": str(_target(asset_id)), "downloadable": True, "downloaded": downloaded, "ready": ready,
+                "description": spec["description"], "license": spec["license"], "engine": kind,
+                "path": str(target), "downloadable": True, "downloaded": downloaded, "ready": ready,
                 "state": state, "download_requested": asset_id in active_downloads,
                 "received": saved.get("received", 0), "error": saved.get("error", ""),
-                "deletable": bool(has_files) and asset_id not in _tasks, "managed_copy": True,
+                "deletable": deletable, "managed_copy": True,
                 "recommended": asset_id == "qwen35-9b-q4",
                 "download_source": "魔搭" if spec.get("modelscope") else "GitHub",
                 "source_url": "https://modelscope.cn/models/" + spec["modelscope"][0] if spec.get("modelscope") else "https://github.com/ggml-org/llama.cpp",
@@ -419,20 +423,24 @@ def bundle_assets(asset_id):
 
 
 def download_bundle(asset_id):
-    ids = bundle_assets(asset_id)
-    if 'llama-runtime' in ids and os.name != 'nt':
-        raise ValueError('请先安装兼容本机的 llama.cpp 推理组件；内置组件适用于 Windows x64')
-    ROOT.mkdir(parents=True, exist_ok=True)
-    remaining = 0
-    for key in ids:
-        if not _verified(key):
-            part = _target(key).with_suffix(_target(key).suffix + '.part')
-            remaining += max(0, ASSETS[key]['size'] - (part.stat().st_size if part.is_file() else 0))
-    if shutil.disk_usage(ROOT).free < remaining + 128 * 1024**2:
-        raise ValueError('模型与配套组件所需磁盘空间不足，请释放空间后重试')
     with _lock:
+        ids = bundle_assets(asset_id)
+        if 'llama-runtime' in ids and os.name != 'nt':
+            raise ValueError('请先安装兼容本机的 llama.cpp 推理组件；内置组件适用于 Windows x64')
         if any(key in _tasks and _tasks[key]["cancel"].is_set() for key in ids):
-            raise ValueError('文件正在暂停，请稍后继续下载')
+            raise ValueError('文件正在取消下载，请稍后继续下载')
+        ROOT.mkdir(parents=True, exist_ok=True)
+        remaining = 0
+        for key in ids:
+            if not _verified(key):
+                part = _target(key).with_suffix(_target(key).suffix + '.part')
+                try:
+                    received = part.stat().st_size
+                except FileNotFoundError:
+                    received = 0
+                remaining += max(0, ASSETS[key]['size'] - received)
+        if shutil.disk_usage(ROOT).free < remaining + 128 * 1024**2:
+            raise ValueError('模型与配套组件所需磁盘空间不足，请释放空间后重试')
         for key in ids:
             start_download(key, owner=asset_id)
     return {'accepted': True, 'assets': ids}
@@ -445,31 +453,23 @@ def cancel_bundle(asset_id):
         ids = [key for key, task in _tasks.items() if asset_id in task["owners"]]
         for key in ids:
             owners = _tasks[key]["owners"]
-            owners.remove(asset_id)
-            if not owners:
+            if len(owners) == 1:
                 cancel_download(key)
+            owners.remove(asset_id)
     return {'accepted': True, 'assets': ids}
 
 
 def delete_copy(asset_id):
-    """只删除固定清单下载到本软件目录的副本；共享模型 ID 不接受删除。"""
-    if asset_id not in ASSETS:
-        raise ValueError("只能删除本软件下载的副本，共享模型不会删除")
+    """删除固定清单中的主模型、下载断点及校验状态。"""
+    if asset_id not in ASSETS or asset_id == "llama-runtime" or ASSETS[asset_id].get("kind") == "projector":
+        raise ValueError("只能删除本软件下载的模型副本，共享模型和配套组件会保留")
     from .local_assistant_runtime import idle_model_files
     with idle_model_files(), _lock:
-        if asset_id in _tasks:
-            raise ValueError("模型仍在下载或校验，请先暂停并等待完成后再删除")
+        if asset_id in _tasks or any(asset_id in task["owners"] for task in _tasks.values()):
+            raise ValueError("模型下载任务仍在运行，请先取消下载，等任务退出后再删除")
         target = _target(asset_id)
         files = [target, target.with_suffix(target.suffix + ".part"), target.with_suffix(".verified.json"),
                  ROOT / (asset_id + ".download.json"), ROOT / (asset_id + ".cancel")]
-        runtime_dir = ROOT / "runtime"
-        if asset_id == "llama-runtime" and runtime_dir.exists():
-            if runtime_dir.is_symlink() or runtime_dir.is_junction() or runtime_dir.resolve().parent != ROOT.resolve():
-                raise ValueError("推理组件目录指向外部位置，未删除")
-            for path in runtime_dir.iterdir():
-                if path.is_dir():
-                    raise ValueError("组件目录含额外子目录，未删除；请核对文件")
-                files.append(path)
         # 先核对全部目标，再删除任何文件，拒绝重解析点和越界路径。
         for path in files:
             if path.is_symlink() or path.is_junction() or not path.resolve().is_relative_to(ROOT.resolve()):
@@ -479,11 +479,12 @@ def delete_copy(asset_id):
         removed = 0
         for path in files:
             if path.is_file():
-                size = path.stat().st_size
-                path.unlink()
+                try:
+                    size = path.stat().st_size
+                    path.unlink()
+                except OSError as exc:
+                    raise ValueError("删除模型文件失败，请检查文件占用和目录权限后重试") from exc
                 removed += size
-        if asset_id == "llama-runtime" and runtime_dir.is_dir():
-            runtime_dir.rmdir()
         return {"deleted": True, "deleted_bytes": removed}
 
 
@@ -571,20 +572,26 @@ def _download(asset_id, task):
             for block in iter(lambda: file.read(4 * 1024**2), b""):
                 check()
                 digest.update(block)
-        if digest.hexdigest() != spec["sha256"]:
-            partial.unlink()
-            raise ValueError("模型 SHA-256 校验失败，已丢弃损坏的下载，请重新下载")
-        check()
-        if asset_id == "llama-runtime":
-            _unpack_runtime(partial)
-        partial.replace(target)
-        stat = target.stat()
-        _write(target.with_suffix(".verified.json"), {"sha256": spec["sha256"], "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
-        update("ready", spec["size"])
+        with _lock:
+            check()
+            if digest.hexdigest() != spec["sha256"]:
+                partial.unlink()
+                raise ValueError("模型 SHA-256 校验失败，已丢弃损坏的下载，请重新下载")
+            if asset_id == "llama-runtime":
+                _unpack_runtime(partial)
+            partial.replace(target)
+            stat = target.stat()
+            _write(target.with_suffix(".verified.json"), {"sha256": spec["sha256"], "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
+            update("ready", spec["size"])
     except DownloadCancelled:
         update("cancelled", partial.stat().st_size if partial.exists() else 0)
     except Exception as exc:
-        update("failed", partial.stat().st_size if partial.exists() else 0, str(exc)[:240])
+        with _lock:
+            received = partial.stat().st_size if partial.exists() else 0
+            if task["cancel"].is_set():
+                update("cancelled", received)
+            else:
+                update("failed", received, str(exc)[:240])
     finally:
         with _lock:
             _tasks.pop(asset_id, None)
@@ -599,7 +606,7 @@ def start_download(asset_id, *, owner=None):
         if asset_id in _tasks:
             task = _tasks[asset_id]
             if task["cancel"].is_set():
-                raise ValueError('文件正在暂停，请稍后继续下载')
+                raise ValueError('文件正在取消下载，请稍后继续下载')
             task["owners"].add(owner or asset_id)
             return
         if _verified(asset_id):

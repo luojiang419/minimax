@@ -1,7 +1,9 @@
 """本地助手跨入口、真实上下文预算及资源退出契约。"""
 from contextlib import contextmanager
+import hashlib
 import json
 from pathlib import Path
+import threading
 from unittest.mock import Mock
 
 from fastapi import FastAPI
@@ -173,12 +175,12 @@ def test_runtime_releases_owned_server_on_success_and_failure(configured,monkeyp
 
 
 def test_shared_model_cannot_be_deleted(configured):
-    with pytest.raises(ValueError,match='共享模型'):
-        models.delete_copy('local-gguf-shared')
+    for model_id in ('local-gguf-shared', 'qwen35-9b-mmproj', 'llama-runtime'):
+        with pytest.raises(ValueError,match='共享模型'):
+            api.execute({'action':'delete','id':model_id})
 
 
 def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(configured,monkeypatch):
-    import hashlib
     payloads={'/weight':b'GGUF'+b'model'*1024,'/projector':b'GGUF'+b'vision'*512}
     specs={
         'fixture':{'name':'测试模型','filename':'fixture.gguf','urls':['https://download.test/weight'],
@@ -196,8 +198,8 @@ def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(c
         raw=payloads[request.url.path];offset=int(request.headers.get('Range','bytes=0-')[6:-1]);requests.append((request.url.path,offset))
         return httpx.Response(206 if offset else 200,content=raw[offset:],
                               headers={'Content-Range':f'bytes {offset}-{len(raw)-1}/{len(raw)}'})
-    client=httpx.Client;transport=httpx.MockTransport(upstream)
-    monkeypatch.setattr(models.httpx,'Client',lambda **kwargs:client(transport=transport,**kwargs))
+    http_client=httpx.Client;transport=httpx.MockTransport(upstream)
+    monkeypatch.setattr(models.httpx,'Client',lambda **kwargs:http_client(transport=transport,**kwargs))
     models.ROOT.mkdir();models._target('fixture').with_suffix('.gguf.part').write_bytes(payloads['/weight'][:128])
     result=api.execute({'action':'download','id':'fixture','include_dependencies':True})
     assert result['assets']==['fixture','fixture-mmproj']
@@ -211,6 +213,83 @@ def test_download_bundle_resumes_checksums_and_excludes_projectors_from_models(c
     found=browser_settings.assistant_request('fetch_assistant_models',{'request':{'baseUrl':'local://assistant'}},configured)
     assert found['models']==['fixture']
     assert next(row for row in models.catalog()['models'] if row['id']=='fixture')['vision_ready'] is True
+
+    app = FastAPI()
+    browser_workbench.install_routes(app, root=configured)
+    with TestClient(app, client=('127.0.0.1', 1234)) as client:
+        def command(action, **options):
+            return client.post('/api/workbench/command/local_assistant', json={'request': {'action': action, **options}})
+
+        with runtime._lock:
+            assert command('delete', id='fixture').status_code == 400
+        assert models._verified('fixture')
+        assert command('delete', id='fixture').json()['deleted'] is True
+        row = next(row for row in command('catalog').json()['models'] if row['id'] == 'fixture')
+        assert (row['state'], row['received'], row['downloaded'], row['deletable']) == ('not_downloaded', 0, False, False)
+        assert command('delete', id='fixture-mmproj').status_code == 400
+        assert models._verified('fixture-mmproj')
+        assert not models._target('fixture').with_suffix('.verified.json').exists()
+
+        requests.clear()
+        assert command('download', id='fixture', include_dependencies=True).json()['accepted']
+        with models._lock:
+            threads = [task['thread'] for task in models._tasks.values()]
+        for worker in threads:
+            worker.join(timeout=5)
+        assert not models._tasks
+        assert requests == [('/weight', 0)]
+        assert all(models._verified(key) for key in specs)
+        assert [row['id'] for row in models.ready_models()] == ['fixture']
+
+
+def test_cancel_stream_and_delete_partial_model(configured, monkeypatch):
+    asset_id = 'fixture'
+    chunk = b'a' * 1024**2
+    content = chunk * 2
+    reached_second_chunk = threading.Event()
+    release_stream = threading.Event()
+
+    class SlowDownload(httpx.SyncByteStream):
+        def __iter__(self):
+            yield chunk
+            reached_second_chunk.set()
+            if release_stream.wait(5):
+                yield chunk
+
+    monkeypatch.setattr(models, 'ASSETS', {asset_id: {
+        'name': '测试模型', 'filename': 'fixture.gguf', 'urls': ['https://download.test/weight'],
+        'description': '测试', 'license': 'Apache-2.0', 'size': len(content),
+        'sha256': hashlib.sha256(content).hexdigest(),
+    }})
+    monkeypatch.setattr(models, '_tasks', {})
+    monkeypatch.setattr(models, 'runtime', lambda: {'gpu': False, 'source': '测试组件'})
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=SlowDownload()))
+    client = httpx.Client
+    monkeypatch.setattr(models.httpx, 'Client', lambda **kwargs: client(transport=transport, **kwargs))
+
+    def row():
+        return models.catalog()['models'][0]
+
+    models.download_bundle(asset_id)
+    worker = models._tasks[asset_id]['thread']
+    try:
+        assert reached_second_chunk.wait(5)
+        assert api.execute({'action': 'cancel', 'id': asset_id, 'include_dependencies': True})['assets'] == [asset_id]
+        assert row()['state'] == 'cancelling'
+        assert not row()['deletable']
+        with pytest.raises(ValueError, match='任务退出'):
+            api.execute({'action': 'delete', 'id': asset_id})
+        with pytest.raises(ValueError, match='正在取消下载'):
+            models.download_bundle(asset_id)
+    finally:
+        release_stream.set()
+        worker.join(timeout=5)
+
+    assert (row()['state'], row()['received'], row()['deletable']) == ('cancelled', len(chunk), True)
+    assert models._target(asset_id).with_suffix('.gguf.part').read_bytes() == chunk
+    assert api.execute({'action': 'delete', 'id': asset_id})['deleted']
+    assert (row()['state'], row()['received'], row()['deletable']) == ('not_downloaded', 0, False)
+    assert not list(models.ROOT.iterdir())
 
 
 def test_bundle_disk_budget_covers_components(configured,monkeypatch):
@@ -256,6 +335,8 @@ def test_bundle_download_and_pause_only_affect_requested_models(configured, monk
     # 主模型下载结束后，发起任务的卡片仍跟踪尚未完成的配套组件。
     models._tasks.pop(q4)
     assert requested() == {q4, q8}
+    with pytest.raises(ValueError, match='下载任务仍在运行'):
+        models.delete_copy(q4)
     assert models.cancel_bundle(q4)['assets'] == [projector]
     assert not models._tasks[projector]['cancel'].is_set()
     assert requested() == {q8}

@@ -1,4 +1,4 @@
-"""下载页真实交互：成套下载、暂停续传、重载恢复、筛选与下载后使用。"""
+"""下载页真实交互：成套下载、取消、删除、重新下载及使用。"""
 import re
 import pytest
 from tests.test_shared_browser_workbench import install
@@ -9,7 +9,8 @@ pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
 @pytest.mark.parametrize('width,theme',[(1280,'theme-graphite'),(540,'theme-ivory')])
 def test_model_download_page_and_use_after_verification(studio,width,theme):
-    page,base,state,errors,_=install(studio)
+    confirm_delete=False
+    page,base,state,errors,dialogs=install(studio,accept_dialog=lambda message: confirm_delete and '下载断点' in message)
     page.set_viewport_size({'width':width,'height':1000})
     page.evaluate('(theme)=>localStorage.setItem("minimax-theme",theme)', 'ivory' if theme=='theme-ivory' else 'night')
     rows=[
@@ -21,7 +22,7 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     ]
     for row in rows:
         row.update(ready=False,downloaded=False,downloadable=True,download_requested=False,
-                   state='not_downloaded',received=0,license='Apache-2.0')
+                   state='not_downloaded',received=0,license='Apache-2.0',managed_copy=True,deletable=False)
     catalog={'models':rows,'directory':'G:\\models\\assistant','directories':[],
              'runtime':{'ready':False,'source':'尚未安装'},'config':{'context_tokens':0},'inference':{'busy':False}}
     requests=[]
@@ -31,11 +32,19 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
         if action in ('download','cancel'):
             assert request['id']=='qwen35'
             for row in (rows[0],rows[2],rows[3]):
-                row.update(state='downloading' if action=='download' else 'cancelled',received=row['size']//4)
+                if not row['downloaded']:
+                    row.update(state='downloading' if action=='download' else 'cancelling',received=row['size']//4,deletable=False)
             rows[0]['download_requested']=action=='download'
             return route.fulfill(json={'accepted':True})
+        if action=='delete':
+            assert request['id']=='qwen35'
+            rows[0].update(ready=False,downloaded=False,state='not_downloaded',received=0,deletable=False)
+            return route.fulfill(json={'deleted':True})
         if action=='config':return route.fulfill(json={'context_tokens':request['context_tokens']})
-        return route.fulfill(json=catalog)
+        route.fulfill(json=catalog)
+        for row in rows:
+            if row['state']=='cancelling':
+                row.update(state='cancelled',deletable=row['engine']=='llama')
     page.route('**/api/workbench/command/local_assistant',commands)
     page.locator('.dock [data-target="settings"]').click()
     page.locator('[data-setting="assistant-models"]').click()
@@ -44,7 +53,7 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     card=page.locator('[data-model-id="qwen35"]')
     expect(card).to_contain_text('视觉组件')
     card.locator('[data-lad-action="download"]').click()
-    expect(card.locator('[data-lad-action="download"]')).to_have_text('暂停下载')
+    expect(card.locator('[data-lad-action="download"]')).to_have_text('取消下载')
     assert {'action':'download','id':'qwen35','include_dependencies':True} in requests
     expect(card.locator('progress')).to_have_attribute('value',str(sum(row['size']//4 for row in (rows[0],rows[2],rows[3]))))
     other=page.locator('[data-model-id="qwen3"]')
@@ -52,7 +61,10 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     expect(other.locator('[data-lad-action="download"]')).to_be_enabled()
     expect(other.locator('progress')).to_have_attribute('value','0')
     card.locator('[data-lad-action="download"]').click()
+    expect(card.locator('[data-lad-action="download"]')).to_have_text('等待取消完成')
+    expect(card.locator('[data-lad-action="delete"]')).to_have_count(0)
     expect(card.locator('[data-lad-action="download"]')).to_have_text('继续下载')
+    expect(card.locator('[data-lad-action="delete"]')).to_be_visible()
     assert {'action':'cancel','id':'qwen35','include_dependencies':True} in requests
     page.reload()
     page.locator('.local-assistant-downloads').wait_for(state='attached')
@@ -67,7 +79,8 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     page.locator('[data-lad-filter]').select_option('vision')
     expect(page.locator('.lad-card')).to_have_count(1)
     page.locator('[data-lad-filter]').select_option('all')
-    for row in (rows[0],rows[2],rows[3]):row.update(ready=True,downloaded=True,state='ready',received=row['size'])
+    for row in (rows[0],rows[2],rows[3]):
+        row.update(ready=True,downloaded=True,state='ready',received=row['size'],deletable=row['engine']=='llama')
     catalog['runtime'].update(ready=True,source='已下载的本地推理组件')
     page.locator('[data-lad-refresh]').click()
     expect(card).to_contain_text('下载完成，校验通过')
@@ -76,10 +89,31 @@ def test_model_download_page_and_use_after_verification(studio,width,theme):
     if theme=='theme-ivory':
         expect(page.locator('#minimax-plan')).to_have_class('theme-ivory')
     OUT.mkdir(exist_ok=True,parents=True)
-    page.screenshot(path=str(OUT/f'assistant-downloads319-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT/f'assistant-model-delete319-{width}.png'),full_page=True)
     card.locator('[data-lad-action="use"]').click()
     expect(page.locator('[data-setting-pane="assistant"]')).to_be_visible()
     expect(page.locator('[data-la-status]')).to_contain_text(re.compile('已保存|本地助手已启用'))
     expect(page.locator('[data-la-model]')).to_have_value('qwen35')
     assert state['providers'][0]['defaultModel']=='qwen35'
+
+    page.locator('[data-setting="assistant-models"]').click()
+    page.locator('[data-lad-filter]').select_option('downloaded')
+    remove=card.locator('[data-lad-action="delete"]')
+    remove.click()
+    expect(card.locator('[data-lad-action="use"]')).to_be_enabled()
+    assert {'action':'delete','id':'qwen35'} not in requests
+
+    confirm_delete=True
+    remove.click()
+    expect(page.locator('[data-lad-status]')).to_contain_text('可重新下载')
+    expect(page.locator('[data-lad-filter]')).to_have_value('all')
+    expect(card.locator('[data-lad-action="download"]')).to_have_text('下载模型与配套组件')
+    expect(card.locator('[data-lad-action="use"]')).to_be_disabled()
+    expect(card.locator('progress')).to_have_attribute('value','0')
+    expect(remove).to_have_count(0)
+    assert {'action':'delete','id':'qwen35'} in requests
+    card.locator('[data-lad-action="download"]').click()
+    expect(card.locator('[data-lad-action="download"]')).to_have_text('取消下载')
+    assert requests.count({'action':'download','id':'qwen35','include_dependencies':True})==2
+    assert len(dialogs)==2 and all('下载断点' in message for message in dialogs)
     assert not errors

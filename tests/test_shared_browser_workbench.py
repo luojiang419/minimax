@@ -14,7 +14,7 @@ OUT=Path(__file__).resolve().parents[1]/'outputs/shared-browser-workbench'
 SPEC='0.2MP 16:9 - 608x352'
 
 
-def install(studio,*,admin=True,compatibility=False,public=False,managed=False):
+def install(studio,*,admin=True,compatibility=False,public=False,managed=False,accept_dialog=None):
     page,base,_,errors=studio
     page.emulate_media(reduced_motion='reduce')
     items=[{'id':f'{index:032x}','filename':f'{index:032x}.png' if index%2==0 else f'clip-{index}.mp4',
@@ -25,7 +25,13 @@ def install(studio,*,admin=True,compatibility=False,public=False,managed=False):
           'jobs':[],'providers':[],'requests':[],'owner':False}
     data.update(backend_running=True,service_actions=[])
     dialogs=[]
-    page.on('dialog',lambda dialog:(dialogs.append(dialog.message),dialog.dismiss()))
+    def handle_dialog(dialog):
+        dialogs.append(dialog.message)
+        if accept_dialog and accept_dialog(dialog.message):
+            dialog.accept()
+        else:
+            dialog.dismiss()
+    page.on('dialog',handle_dialog)
 
     def api(route):
         path=urlparse(route.request.url).path

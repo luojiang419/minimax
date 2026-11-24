@@ -441,10 +441,10 @@ def complete(model_id, messages, *, max_tokens=8192, temperature=0, json_mode=Fa
         raise ValueError("请填写优化消息")
     if type(max_tokens) is not int or not 128 <= max_tokens <= 16384:
         raise ValueError("本地助手输出上限须为 128–16384 tokens")
-    row = local_assistant_models.get_model(model_id)
-    if _has_images(messages):
-        row = {**row, "mmproj": local_assistant_models.vision_projector(row)}
     with _lock:
+        row = local_assistant_models.get_model(model_id)
+        if _has_images(messages):
+            row = {**row, "mmproj": local_assistant_models.vision_projector(row)}
         _release_requested.clear()
         with _state_lock:
             _state.update(phase="waiting", model=row.get("name", model_id), prompt_tokens=None,

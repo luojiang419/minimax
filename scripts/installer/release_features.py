@@ -10,6 +10,12 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'local-image-edit-resize-and-focus': {
+        'desktop-workbench/src/image-studio/local-edit.js': ('function resizeOperations(', 'this.commitResize(', 'this.regionAt(first)'),
+        'desktop-workbench/src/image-studio/index.html': ('id="localEditHandles"',),
+        'web/image-studio/local-edit.js': ('function resizeOperations(', 'this.commitResize(', 'this.regionAt(first)'),
+        'web/image-studio/index.html': ('id="localEditHandles"',),
+    },
     'assistant-managed-model-lifecycle': {
         'app/local_assistant.py': ("action == 'delete'", 'models.delete_copy('),
         'app/local_assistant_models.py': ('def delete_copy(', 'def cancel_bundle('),

@@ -291,3 +291,59 @@ def test_toolbar_labels_and_shortcuts_keep_separate_columns(studio):
     expect(tool.locator('.local-edit-tool-icon')).to_be_visible()
     expect(tool.locator('.local-edit-tool-name')).not_to_be_visible()
     assert not errors, errors
+
+
+def test_resize_updates_the_submitted_mask_and_click_focus(studio):
+    page, _, data, errors = studio
+    submitted = []
+
+    def accept(route):
+        submitted.append(route.request.post_data_json)
+        job = {'id':'resized-job', 'status':'queued', 'phase':'queued', 'images':[], 'total':1, 'completed':0}
+        data['jobs'].append(job)
+        route.fulfill(status=202, json=job)
+
+    page.route('**/api/image-studio/local-edits', accept)
+    _, frame, _, _ = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    art = frame.locator('#localEditArt')
+    gesture(page, art, (.14,.19), (.35,.37))
+    frame.locator('#localEditPrompt').fill('修改左边')
+    handle = frame.locator('#localEditHandles [data-edge=se]')
+    expect(handle).to_be_visible()
+    expect(frame.locator('#localEditHandles button')).to_have_count(8)
+    original = frame.locator('.local-edit-resize-outline').bounding_box()
+    corner = handle.bounding_box()
+    x = corner['x'] + corner['width']/2
+    y = corner['y'] + corner['height']/2
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+64,y+35,steps=8)
+    page.mouse.up()
+    changed = frame.locator('.local-edit-resize-outline').bounding_box()
+    assert changed['width'] > original['width'] + 55
+    assert changed['height'] > original['height'] + 27
+    frame.locator('#localEditUndo').click()
+    assert abs(frame.locator('.local-edit-resize-outline').bounding_box()['width'] - original['width']) < 3
+    frame.locator('#localEditRedo').click()
+    assert abs(frame.locator('.local-edit-resize-outline').bounding_box()['width'] - changed['width']) < 3
+
+    frame.locator('#localEditAdd').click()
+    gesture(page, art, (.62,.15), (.84,.33))
+    frame.locator('#localEditPrompt').fill('修改右边')
+    frame.locator('[data-edit-tool=paint]').click()
+    box = art.bounding_box()
+    page.mouse.click(box['x'] + box['width']*.24, box['y'] + box['height']*.29)
+    expect(frame.locator('#localEditPrompt')).to_have_value('修改左边')
+    expect(frame.locator('#localEditLabels button').first).to_have_attribute('aria-pressed','true')
+    expect(handle).to_be_visible()
+    frame.locator('#localEditRun').click()
+    expect(frame.locator('#gallery [data-job-id="resized-job"]')).to_be_visible()
+    left_mask = submitted[0]['regions'][0]['mask'].split(',')[1]
+    with Image.open(io.BytesIO(base64.b64decode(left_mask))) as mask:
+        assert mask.size == (800,600)
+        assert mask.convert('L').getpixel((304,202)) == 255
+        assert mask.convert('L').getpixel((303,239)) == 255
+        assert mask.convert('L').getpixel((190,285)) == 0
+    assert not errors, errors

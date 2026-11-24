@@ -384,3 +384,79 @@ def test_resize_updates_the_submitted_mask_and_click_focus(studio):
         assert mask.convert('L').getpixel((303,239)) == 255
         assert mask.convert('L').getpixel((190,285)) == 0
     assert not errors, errors
+
+
+def test_drag_moves_the_mark_and_submitted_masks_without_resizing(studio):
+    page, _, data, errors = studio
+    submitted = []
+
+    def accept(route):
+        submitted.append(route.request.post_data_json)
+        job = {'id':'moved-job', 'status':'queued', 'phase':'queued', 'images':[], 'total':1, 'completed':0}
+        data['jobs'].append(job)
+        route.fulfill(status=202, json=job)
+
+    page.route('**/api/image-studio/local-edits', accept)
+    _, frame, _, _ = open_page(studio)
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    art = frame.locator('#localEditArt')
+    outline = frame.locator('.local-edit-resize-outline')
+    marker = frame.locator('#localEditLabels button').first
+    gesture(page, art, (.12,.16), (.32,.33))
+    frame.locator('#localEditPrompt').fill('移动后仍保留这条要求')
+    before = outline.bounding_box()
+    x = before['x'] + before['width']/2
+    y = before['y'] + before['height']/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x+120, y+30, steps=6)
+    preview = outline.bounding_box()
+    assert abs(preview['x']-before['x']-120) < 2
+    assert abs(preview['y']-before['y']-30) < 2
+    assert abs(preview['width']-before['width']) < 2
+    assert abs(preview['height']-before['height']) < 2
+    assert 0 < marker.bounding_box()['x'] - preview['x'] < 20
+    page.keyboard.press('Escape')
+    page.mouse.up()
+    assert abs(outline.bounding_box()['x']-before['x']) < 2
+
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x+120, y+30, steps=6)
+    page.mouse.up()
+    assert abs(outline.bounding_box()['x']-preview['x']) < 2
+    expect(frame.locator('#localEditPrompt')).to_have_value('移动后仍保留这条要求')
+    frame.locator('#localEditUndo').click()
+    assert abs(outline.bounding_box()['x']-before['x']) < 2
+    frame.locator('#localEditRedo').click()
+    assert abs(outline.bounding_box()['x']-preview['x']) < 2
+
+    # 从编号拖走贴边的画笔标定，原先被边界裁掉的像素不会出现在新位置。
+    frame.locator('#localEditAdd').click()
+    frame.locator('[data-edit-tool=paint]').click()
+    box = art.bounding_box()
+    page.mouse.click(box['x'] + 4, box['y'] + box['height']*.45)
+    frame.locator('#localEditPrompt').fill('保留贴边画笔的形状')
+    badge = frame.locator('#localEditLabels button').nth(1).bounding_box()
+    x = badge['x'] + badge['width']/2
+    y = badge['y'] + badge['height']/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x+180, y-24, steps=6)
+    page.mouse.up()
+    expect(frame.locator('#localEditStatus')).to_have_text('已移动选区')
+    frame.locator('#localEditRun').click()
+    expect(frame.locator('#gallery [data-job-id="moved-job"]')).to_be_visible()
+
+    def read_mask(region):
+        content = base64.b64decode(region['mask'].split(',')[1])
+        with Image.open(io.BytesIO(content)) as mask:
+            return mask.convert('L')
+
+    first, second = [read_mask(region) for region in submitted[0]['regions']]
+    assert first.getpixel((140,150)) == 0
+    assert first.getpixel((275,165)) == 255
+    left, _, right, _ = second.getbbox()
+    assert left > 150 and 17 <= right-left <= 24
+    assert not errors, errors

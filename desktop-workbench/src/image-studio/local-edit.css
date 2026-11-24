@@ -97,6 +97,7 @@
 .local-edit-stage[data-tool="pan"] .local-edit-art { cursor: inherit; }
 .local-edit-stage[data-tool="select"] .local-edit-art { cursor: default; }
 .local-edit-stage[data-tool="zoom"] .local-edit-art { cursor: zoom-in; }
+.local-edit-stage.is-moving-region, .local-edit-stage.is-moving-region .local-edit-art { cursor: move; }
 .local-edit-art img, .local-edit-art canvas, #localEditLabels, #localEditHandles { position: absolute; inset: 0; width: 100%; height: 100%; }
 .local-edit-art canvas { pointer-events: none; }
 .local-edit-art img {
@@ -121,6 +122,8 @@
   color: #142328;
   outline: 1px solid #fff;
 }
+#localEditLabels button[title] { cursor: grab; }
+.local-edit-stage.is-moving-region #localEditLabels button[title] { cursor: move; }
 #localEditConnector { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 #localEditHandles { pointer-events: none; }
 .local-edit-resize-outline {

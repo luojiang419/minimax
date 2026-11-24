@@ -37,7 +37,13 @@ function resizeBounds(bounds, edge, dx, dy, width, height) {
   };
 }
 
-function resizeOperations(operations, before, after) {
+function moveBounds(bounds, dx, dy, width, height) {
+  const x = clamp(dx, -bounds.left, width - bounds.right);
+  const y = clamp(dy, -bounds.top, height - bounds.bottom);
+  return {left:bounds.left+x, top:bounds.top+y, right:bounds.right+x, bottom:bounds.bottom+y};
+}
+
+function resizeOperations(operations, before, after, width, height) {
   if (Object.keys(before).every(key => before[key] === after[key])) return operations;
   const sx = (after.right-after.left) / (before.right-before.left);
   const sy = (after.bottom-after.top) / (before.bottom-before.top);
@@ -45,7 +51,9 @@ function resizeOperations(operations, before, after) {
   const ty = after.top-before.top*sy;
   return operations.map(operation => {
     const [x,y,left,top] = operation.transform || [1,1,0,0];
-    return {...operation, transform:[x*sx,y*sy,left*sx+tx,top*sy+ty]};
+    // 画笔可能伸出原图，移动后保留最初被图像边界裁掉的部分。
+    const clip = operation.clip || [-left/x, -top/y, width/x, height/y];
+    return {...operation, clip, transform:[x*sx,y*sy,left*sx+tx,top*sy+ty]};
   });
 }
 
@@ -55,11 +63,16 @@ function draw(context, operations, scale = 1) {
   context.fillStyle = context.strokeStyle = '#fff';
   context.lineCap = context.lineJoin = 'round';
   for (const operation of operations) {
-    const {tool, points, size, transform} = operation;
+    const {tool, points, size, transform, clip} = operation;
     const [start] = points;
     const end = points.at(-1);
     context.save();
     if (transform) context.transform(transform[0], 0, 0, transform[1], transform[2], transform[3]);
+    if (clip) {
+      context.beginPath();
+      context.rect(...clip);
+      context.clip();
+    }
     context.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
     if (isBox(tool) || tool === 'lasso') {
       context.beginPath();
@@ -194,11 +207,10 @@ export class LocalImageEditor {
     this.tools.forEach(button => {button.onclick = () => this.changeTool(button.dataset.editTool);});
     this.dialog.addEventListener('cancel', event => {
       event.preventDefault();
-      if (this.gesture?.resize) {
+      if (this.gesture?.transform) {
         const {id} = this.gesture;
-        this.gesture = null;
+        this.endGesture({pointerId:id}, false);
         if (this.stage.hasPointerCapture(id)) this.stage.releasePointerCapture(id);
-        this.render();
         return;
       }
       if (!this.details.hidden) this.foldEditor();
@@ -213,9 +225,9 @@ export class LocalImageEditor {
     this.stage.addEventListener('pointerdown', event => this.beginGesture(event));
     this.stage.addEventListener('pointermove', event => this.moveGesture(event));
     this.stage.addEventListener('pointerup', event => {
-      const resizing = Boolean(this.gesture?.resize);
+      const transforming = Boolean(this.gesture?.transform);
       this.endGesture(event, true);
-      if (!resizing && !this.sidebar.pinned && this.sidebar.pane && event.button === 0
+      if (!transforming && !this.sidebar.pinned && this.sidebar.pane && event.button === 0
         && !event.target.closest('button, #localEditDetails')) this.sidebar.showPane(null);
     });
     this.stage.addEventListener('pointercancel', event => this.endGesture(event, false));
@@ -229,7 +241,7 @@ export class LocalImageEditor {
       if (!entries.some(entry => entry.target === this.stage)) return;
       if (this.fitting) this.fit();
       else this.position();
-      this.positionEditor(true);
+      if (!this.gesture) this.positionEditor(true);
     });
     resizeObserver.observe(this.stage);
     resizeObserver.observe(this.details);
@@ -271,6 +283,7 @@ export class LocalImageEditor {
     if (!this.dialog.open || this.saving) return;
     this.clearRegionFocus();
     this.gesture = null;
+    this.stage.classList.remove('is-moving-region');
     this.dialog.close();
     this.onOpen(false);
   }
@@ -320,7 +333,7 @@ export class LocalImageEditor {
   }
 
   hint() {
-    return '点击标定区聚焦，拖动边角调整尺寸。滚轮缩放，中键拖动平移。';
+    return '轻点选区聚焦，拖动选区移动，拖动边角调整尺寸。滚轮缩放，中键平移画布。';
   }
 
   status(text, error = false) {
@@ -345,7 +358,7 @@ export class LocalImageEditor {
   }
 
   restore(from, to) {
-    if (!from.length || this.locked()) return;
+    if (!from.length || this.locked() || this.gesture) return;
     to.push(this.snapshot());
     const snapshot = from.pop();
     this.regions = snapshot.regions;
@@ -363,6 +376,7 @@ export class LocalImageEditor {
   }
 
   select(region) {
+    if (this.gesture) return;
     this.active = region;
     if (region.enabled === false) {
       this.status('此图层已隐藏，可在图层面板重新显示');
@@ -566,7 +580,7 @@ export class LocalImageEditor {
   }
 
   fit(animate = false) {
-    if (!this.width) return;
+    if (!this.width || this.gesture) return;
     const wasFocused = Boolean(this.focusedRegion);
     this.clearRegionFocus();
     this.fitting = true;
@@ -637,15 +651,17 @@ export class LocalImageEditor {
       transform:`translate(${x - width/2}px, ${y - height/2}px)`,
     });
     $('Scale').textContent = Math.round(scale * 100) + '%';
+    this.positionActiveMarker();
     this.positionEditor();
   }
 
   positionEditor(reveal = false) {
     const bounds = this.bounds.get(this.active?.ops);
+    const manipulating = Boolean(this.gesture?.operation || this.gesture?.transform?.started);
     this.details.hidden = !bounds || this.active.enabled === false || !this.editorOpen || Boolean(this.currentResult());
-    this.details.classList.toggle('is-drawing', Boolean(this.gesture?.operation || this.gesture?.resize));
+    this.details.classList.toggle('is-drawing', manipulating);
     this.connector.setAttribute('hidden', '');
-    if (this.details.hidden) return;
+    if (this.details.hidden || manipulating) return;
     const {scale,x,y} = this.view;
     const {clientWidth:width,clientHeight:height} = this.stage;
     const margin = 10, gap = EDITOR_GAP;
@@ -673,7 +689,6 @@ export class LocalImageEditor {
     this.details.style.setProperty('--local-selection', color);
     this.details.style.left = left+'px';
     this.details.style.top = panelTop+'px';
-    if (this.gesture?.operation || this.gesture?.resize) return;
     const from = clamp(mid, margin, width-margin);
     const to = clamp(mid, left+20, left+panelWidth-20);
     const start = clamp(above ? top : bottom, margin, height-margin);
@@ -709,17 +724,18 @@ export class LocalImageEditor {
     const context = this.canvas.getContext('2d');
     const scratch = this.scratchContext;
     const {width,height} = this.canvas;
+    const transform = this.gesture?.transform;
     context.clearRect(0, 0, width, height);
     const order = this.active ? [this.active,...this.regions.filter(region => region !== this.active)] : this.regions;
     for (const region of order) {
       const active = region === this.active;
       const operation = active ? this.gesture?.operation : null;
-      const resize = active ? this.gesture?.resize : null;
-      const ops = resize?.operations || (operation ? [...region.ops, operation] : region.ops);
+      const preview = transform?.region === region ? transform : null;
+      const ops = preview?.operations || (operation ? [...region.ops, operation] : region.ops);
       if (!ops.length) continue;
       scratch.clearRect(0, 0, width, height);
       draw(scratch, ops, this.previewRatio);
-      if (!resize && !operation && !this.bounds.has(ops)) this.bounds.set(ops, maskBounds(scratch, width, height, this.previewRatio));
+      if (!preview && !operation && !this.bounds.has(ops)) this.bounds.set(ops, maskBounds(scratch, width, height, this.previewRatio));
       if (region.enabled === false) continue;
       const drawing = operation && (!isBox(operation.tool) || operation.points.length > 1);
       if (active && (drawing || this.bounds.get(region.ops))) {
@@ -742,7 +758,7 @@ export class LocalImageEditor {
     }
     if (this.gesture?.operation) return;
     const markers = this.regions.flatMap((region, index) => {
-      const bounds = this.bounds.get(region.ops);
+      const bounds = transform?.region === region ? transform.target : this.bounds.get(region.ops);
       if (!bounds || region.enabled === false) return [];
       const button = document.createElement('button');
       button.type = 'button';
@@ -753,16 +769,42 @@ export class LocalImageEditor {
       button.style.top = (bounds.top / this.height * 100) + '%';
       button.style.setProperty('--local-selection', COLORS[index]);
       button.onclick = () => this.select(region);
+      if (!this.locked()) {
+        button.title = '轻点聚焦 · 拖动移动';
+        button.onpointerdown = event => {
+          if (event.button === 0 && !event.ctrlKey && !this.gesture) this.beginTransform(event, region);
+        };
+      }
       return [button];
     });
     layer.replaceChildren(...markers);
     this.drawHandles();
-    if (!$('Handles').hidden) layer.querySelector('[aria-pressed="true"]')?.style.setProperty('transform','translate(14px, 14px)');
+    this.positionActiveMarker();
+  }
+
+  positionActiveMarker() {
+    const marker = $('Labels').querySelector('[aria-pressed="true"]');
+    if (!marker || $('Handles').hidden) return;
+    const transform = this.gesture?.transform;
+    const bounds = transform?.started ? transform.target : this.bounds.get(this.active?.ops);
+    if (!bounds) return;
+    const {left, right, top, bottom} = bounds;
+    const {scale, x} = this.view;
+    const compact = (right-left)*scale < 64 || (bottom-top)*scale < 64;
+    const stageWidth = this.stage.clientWidth;
+    const roomOnRight = stageWidth/2 - x - (right-this.width/2)*scale;
+    // 小选区把编号移到手柄旁边，避免编号与缩放手柄争抢同一个触点。
+    const markerX = compact && roomOnRight >= 42 ? right : left;
+    const markerY = compact ? (top+bottom)/2 : top;
+    marker.style.left = markerX/this.width*100 + '%';
+    marker.style.top = markerY/this.height*100 + '%';
+    marker.style.transform = compact ? (markerX === right ? 'translate(14px, -50%)' : 'translate(calc(-100% - 14px), -50%)')
+      : 'translate(14px, 14px)';
   }
 
   drawHandles() {
-    const resize = this.gesture?.resize;
-    const bounds = resize?.target || this.bounds.get(this.active?.ops);
+    const transform = this.gesture?.transform;
+    const bounds = transform && transform.region === this.active ? transform.target : this.bounds.get(this.active?.ops);
     if (!bounds || this.active.enabled === false || this.locked() || !$('ShowMask').checked) return;
     const {left,right,top,bottom} = bounds;
     const color = COLORS[this.regions.indexOf(this.active)];
@@ -787,16 +829,16 @@ export class LocalImageEditor {
     event.stopPropagation();
     const step = event.shiftKey ? 10 : 1;
     const target = resizeBounds(bounds, edge, direction[0]*step, direction[1]*step, this.width, this.height);
-    this.commitResize(resizeOperations(this.active.ops, bounds, target));
+    this.commitResize(resizeOperations(this.active.ops, bounds, target, this.width, this.height));
   }
 
-  commitResize(operations) {
+  commitResize(operations, moving = false) {
     if (operations === this.active.ops) return false;
     this.remember();
     this.active.ops = operations;
     this.editorOpen = true;
-    this.status(this.referenceIssue() || '已调整选区尺寸');
-    this.render(true);
+    this.status(this.referenceIssue() || (moving ? '已移动选区' : '已调整选区尺寸'));
+    this.render(!moving);
     return true;
   }
 
@@ -840,18 +882,11 @@ export class LocalImageEditor {
   beginGesture(event) {
     if (!this.width || this.gesture || ![0,1].includes(event.button)) return;
     const handle = event.target.closest('.local-edit-resize-handle');
-    if (handle && event.button === 0 && !this.locked()) {
-      const before = this.bounds.get(this.active?.ops);
-      if (!before) return;
-      this.clearRegionFocus();
-      const resize = {edge:handle.dataset.edge, before, target:before, start:this.point(event),operations:this.active.ops};
-      this.gesture = {id:event.pointerId, resize};
-      this.stage.setPointerCapture(event.pointerId);
-      event.preventDefault();
-      this.positionEditor();
+    if (handle && event.button === 0 && !event.ctrlKey && !this.locked()) {
+      this.beginTransform(event, this.active, handle.dataset.edge);
       return;
     }
-    if (event.target.closest('button, #localEditDetails')) return;
+    if (!handle && event.target.closest('button, #localEditDetails')) return;
     if (this.tool === 'zoom' && event.button === 0 && !event.ctrlKey) {
       event.preventDefault();
       this.zoom(this.view.scale * (event.altKey ? .8 : 1.25), event);
@@ -865,16 +900,17 @@ export class LocalImageEditor {
     }
     else {
       if (this.locked() || !this.art.contains(event.target)) return;
-      if (this.tool === 'select') {
-        const selected = this.regionAt(this.point(event));
-        if (selected) this.select(selected);
-        return;
-      }
+      const first = this.point(event);
+      const canMove = this.tool === 'select' || (this.bounds.get(this.active?.ops) && $('ShowMask').checked
+        && (isBox(this.tool) || this.tool === 'lasso'));
+      const selected = canMove ? this.regionAt(first) : null;
+      if (selected) {this.beginTransform(event, selected); return;}
+      if (this.tool === 'select') return;
       this.clearRegionFocus();
       if (!this.active) this.addRegion(false);
       if (this.tool === 'erase' && !this.active.ops.length) return;
       $('ShowMask').checked = true;
-      this.gesture = {id:event.pointerId, operation:{tool:this.tool, points:[this.point(event)], size:Number($('Brush').value)}};
+      this.gesture = {id:event.pointerId, operation:{tool:this.tool, points:[first], size:Number($('Brush').value)}};
     }
     event.preventDefault();
     this.stage.setPointerCapture(event.pointerId);
@@ -882,13 +918,36 @@ export class LocalImageEditor {
     this.positionEditor();
   }
 
+  beginTransform(event, region, edge) {
+    if (this.locked() || this.gesture) return;
+    const before = this.bounds.get(region?.ops);
+    if (!before) return;
+    this.clearRegionFocus();
+    this.fitting = false;
+    this.gesture = {id:event.pointerId, transform:{region, edge, before, target:before, operations:region.ops,
+      x:event.clientX, y:event.clientY, started:Boolean(edge)}};
+    event.preventDefault();
+    this.stage.setPointerCapture(event.pointerId);
+    this.positionEditor();
+  }
+
   moveGesture(event) {
     if (this.gesture?.id !== event.pointerId) return;
-    const {operation,resize,x,y} = this.gesture;
-    if (resize) {
-      const point = this.point(event);
-      resize.target = resizeBounds(resize.before, resize.edge, point.x-resize.start.x, point.y-resize.start.y, this.width, this.height);
-      resize.operations = resizeOperations(this.active.ops, resize.before, resize.target);
+    const {operation,transform,x,y} = this.gesture;
+    if (transform) {
+      const dx = event.clientX - transform.x, dy = event.clientY - transform.y;
+      if (!transform.started) {
+        if (Math.hypot(dx, dy) < 4) return;
+        transform.started = true;
+        this.active = transform.region;
+        this.stage.classList.add('is-moving-region');
+        this.positionEditor();
+      }
+      const {region, edge, before} = transform;
+      const {scale} = this.view;
+      transform.target = edge ? resizeBounds(before, edge, dx/scale, dy/scale, this.width, this.height)
+        : moveBounds(before, dx/scale, dy/scale, this.width, this.height);
+      transform.operations = resizeOperations(region.ops, before, transform.target, this.width, this.height);
       this.drawOverlay();
       return;
     }
@@ -909,10 +968,14 @@ export class LocalImageEditor {
 
   endGesture(event, commit) {
     if (this.gesture?.id !== event.pointerId) return;
-    if (commit && (this.gesture.operation || this.gesture.resize)) this.moveGesture(event);
-    const {operation,resize} = this.gesture;
+    if (commit && (this.gesture.operation || this.gesture.transform)) this.moveGesture(event);
+    const {operation,transform} = this.gesture;
     this.gesture = null;
-    if (resize && commit && this.commitResize(resize.operations)) return;
+    if (transform) {
+      this.stage.classList.remove('is-moving-region');
+      if (commit && !transform.started) {this.select(transform.region); return;}
+      if (commit && this.commitResize(transform.operations, !transform.edge)) return;
+    }
     if (operation && commit) {
       const [first] = operation.points;
       const last = operation.points.at(-1);

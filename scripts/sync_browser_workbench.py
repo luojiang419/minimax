@@ -22,7 +22,7 @@ FILES = (
     'works-batch.js', 'works-batch.css', 'works-ratings.js', 'works-inspector.js',
     'cloud-mode/index.html', 'cloud-mode/main.js', 'cloud-mode/style.css', 'cloud-mode/browser-views.js', 'cloud-mode/browser.css',
     'mobile.css', 'page-layout.css', 'viewport.js',
-    'assets.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
+    'assets.js', 'reference-image.js', 'assistant-chat.js', 'assistant-providers.js', 'cloud-h3.js', 'cloud-scope.js', 'compute-node.js', 'cloud-errors.css', 'cloud-error-zh.js', 'remote-tasks.js',
     'demo-runtime.js', 'preview-video-controls.js', 'image-video-import.js', 'generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'motion.css', 'motion.js',
     'performance.js', 'status-refresh.js', 'acceleration-status.js', 'platform-api.js', 'platform-mode.css', 'prompt-format.js', 'media-upload.js',
     'qwen-key-settings.js', 'references.js', 'references.css', 'resolution-selectors.js', 'submission-queue.js', 'task-cleanup.js',
@@ -88,7 +88,7 @@ def outputs(root: Path = ROOT) -> dict[Path, bytes]:
             if path.is_file() and not any(part in ('__pycache__', 'node_modules') for part in path.parts):
                 data[web / folder / path.relative_to(source / folder)] = path.read_bytes()
     for name in ('generation-eta.js', 'generation-service.js', 'service-endpoint.js', 'task-time.js', 'submission-queue.js',
-                 'resolution-selectors.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
+                 'resolution-selectors.js', 'reference-image.js', 'motion.js', 'motion.css', 'cloud-error-zh.js', 'interval-editor.js', 'interval-editor.css', 'batch-tasks.js', 'batch-tasks.css', 'references.js', 'interval-plan.js', 'interval-submission.js', 'shot-detection.js', 'shot-model.js', 'shot-model-worker.js', 'shot-model-manifest.js', 'interval-timeline.js', 'media-upload.js'):
         data[web / name] = generated if name=='shot-model-manifest.js' else (source / name).read_bytes()
     for name in ('clone-center','image-studio'):
         data[web / name / 'viewport.js'] = (source / 'viewport.js').read_bytes()

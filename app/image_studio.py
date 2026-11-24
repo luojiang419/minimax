@@ -958,6 +958,9 @@ class ImageStudio:
 
 
 def install_routes(app, jobs):
+    from .browser_assets import asset_prefix
+
+    static_prefix = asset_prefix(WEB_DIR)
     studio = ImageStudio(jobs._comfy)
     source = ROOT_DIR.parent / 'qwen2.1/data/gallery.sqlite3'
     if not os.environ.get('MINIMAX_IMAGE_STUDIO_DIR') and studio.directory.resolve() == (OUTPUT_DIR / 'image-studio').resolve() and source.is_file():
@@ -981,10 +984,9 @@ def install_routes(app, jobs):
 
     @router.get("/image-studio/")
     def page():
-        from .browser_assets import asset_prefix
         document = (WEB_DIR / "image-studio/index.html").read_text(encoding='utf-8')
         # 独立入口与嵌入页共用完整、带内容版本的模块目录。
-        document = document.replace('<head>', f'<head><base href="{asset_prefix(WEB_DIR)}/image-studio/">', 1)
+        document = document.replace('<head>', f'<head><base href="{static_prefix}/image-studio/">', 1)
         return HTMLResponse(document, headers={'Cache-Control': 'no-store'})
 
     @router.get('/api/image-studio/workflows')

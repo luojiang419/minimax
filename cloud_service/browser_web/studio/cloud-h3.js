@@ -1,5 +1,6 @@
 import {cloudTaskVisible, currentCloudScope} from './cloud-scope.js';
 import {cloudErrorText, cloudErrorRaw} from './cloud-error-zh.js';
+import {prepareReferenceImage} from './reference-image.js';
 export const CLOUD_SPEC = Object.freeze({ resolution: '480P', ratio: '16:9', duration: 5 });
 export const CLOUD_RESOLUTIONS = ['480P', '768P', '1080P', '2K', '4K'];
 export const CLOUD_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
@@ -63,29 +64,8 @@ async function cloudVideoDataUrl(file, maxBytes = CLOUD_MEDIA_LIMITS.video) {
 }
 
 async function cloudImage(file, maxBytes) {
-  if (file.size<=maxBytes) return {url:await fileDataUrl(file),size:file.size};
-  const bitmap = await createImageBitmap(file);
-  try {
-    let scale=Math.min(1,1080/Math.min(bitmap.width,bitmap.height),8192/Math.max(bitmap.width,bitmap.height));
-    const canvas=document.createElement('canvas');
-    while (scale>0.02) {
-      canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-      const context=canvas.getContext('2d');context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      const encode=(type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality));
-      if (file.type==='image/png') {
-        const lossless=await encode('image/png');
-        if (lossless && lossless.size<=maxBytes) return {url:await fileDataUrl(lossless),size:lossless.size};
-        scale*=0.8;
-        continue;
-      }
-      for (const quality of [0.96,0.93,0.9,0.85,0.8]) {
-        const blob=await encode('image/jpeg',quality);
-        if (blob && blob.size<=maxBytes) return {url:await fileDataUrl(blob),size:blob.size};
-      }
-      scale*=0.8;
-    }
-    throw new Error(`${file.name} 无法压缩到本次请求的容量预算，请减少参考素材`);
-  } finally {bitmap.close();}
+  const prepared = await prepareReferenceImage(file, maxBytes);
+  return {url:await fileDataUrl(prepared), size:prepared.size};
 }
 
 export async function buildCloudPayload({prompt, resolution, duration, mode, references = [], frames = {}}) {
@@ -97,15 +77,21 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
   const content = [{ type: 'text', text: prompt.trim() }];
   if (mode === 'references') {
     const counts = { image: 0, video: 0, audio: 0 };
-    const desired=references.reduce((sum,item)=>sum+Math.min(item.file.size,CLOUD_MEDIA_LIMITS[item.audio?'audio':item.video?'video':'image']),0);
-    const ratio=Math.min(1,RAW_REQUEST_BUDGET/Math.max(1,desired));
-    const prepared=new Map();
-    let fixedBytes=0;
-    for (const item of references.filter(item=>!item.video)) {
-      if (item.audio && item.file.size>CLOUD_MEDIA_LIMITS.audio) throw new Error(`${item.file.name} 超过云端 15 MiB 限制`);
-      const value=item.audio ? {url:await fileDataUrl(item.file),size:item.file.size}
-        : await cloudImage(item.file,Math.min(CLOUD_MEDIA_LIMITS.image,Math.max(512*1024,Math.floor(item.file.size*ratio))));
-      prepared.set(item,value.url);fixedBytes+=value.size;
+    const audios = references.filter(item => item.audio);
+    for (const {file} of audios) {
+      if (file.size > CLOUD_MEDIA_LIMITS.audio) throw new Error(`${file.name} 超过云端 15 MiB 限制`);
+    }
+    const audioBytes = audios.reduce((sum, item) => sum + item.file.size, 0);
+    const desired = references.filter(item => !item.audio).reduce((sum, item) =>
+      sum + Math.min(item.file.size, CLOUD_MEDIA_LIMITS[item.video ? 'video' : 'image']), 0);
+    const ratio = Math.min(1, Math.max(0, RAW_REQUEST_BUDGET - audioBytes) / Math.max(1, desired));
+    const prepared = new Map();
+    let fixedBytes = 0;
+    for (const item of references.filter(item => !item.video)) {
+      const budget = Math.max(1, Math.floor(Math.min(item.file.size, CLOUD_MEDIA_LIMITS.image) * ratio));
+      const value = item.audio ? {url:await fileDataUrl(item.file), size:item.file.size} : await cloudImage(item.file, budget);
+      prepared.set(item, value.url);
+      fixedBytes += value.size;
     }
     const videos=references.filter(item=>item.video);
     const desiredVideos=videos.reduce((sum,item)=>sum+Math.min(item.file.size,CLOUD_MEDIA_LIMITS.video),0);
@@ -123,10 +109,13 @@ export async function buildCloudPayload({prompt, resolution, duration, mode, ref
     if (counts.image > 9 || counts.video > 3 || counts.audio > 3 || Object.values(counts).reduce((a,b) => a+b, 0) > 12) throw new Error('参考素材超过云端数量限制');
     if (counts.audio && !counts.image && !counts.video) throw new Error('参考音频需要同时提供参考图片或视频');
   } else {
-    for (const role of ['first_frame', 'last_frame']) {
-      const item = frames[role];
-      if (!item) continue;
-      const image=await cloudImage(item.file,CLOUD_MEDIA_LIMITS.image);
+    const roles = ['first_frame', 'last_frame'].filter(role => frames[role]);
+    const requested = roles.reduce((sum, role) => sum + Math.min(frames[role].file.size, CLOUD_MEDIA_LIMITS.image), 0);
+    const ratio = Math.min(1, RAW_REQUEST_BUDGET / Math.max(1, requested));
+    for (const role of roles) {
+      const file = frames[role].file;
+      const budget = Math.max(1, Math.floor(Math.min(file.size, CLOUD_MEDIA_LIMITS.image) * ratio));
+      const image = await cloudImage(file, budget);
       content.push({type:'image_url', image_url:{url:image.url}, role});
     }
   }

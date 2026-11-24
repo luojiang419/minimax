@@ -1,12 +1,14 @@
 import { assetManifest, referenceEntries, remapReferences, ReferenceMenu } from "./references.js";
 import {bindFileDrop} from './media-upload.js';
+import {prepareLocalVideoImage} from './reference-image.js';
 
-export function appendAssetFiles(body, mode, references, frames) {
-  const append = (field, file) => body.append(field, file, file.name.replace(/\.jfif$/i, ".jpg"));
-  if (mode === "references") {
-    references.forEach(({ file, video, audio }) => append(audio ? "reference_audios" : video ? "reference_videos" : "reference_images", file));
-  } else {
-    for (const role of ["first_frame", "last_frame"]) if (frames[role]) append(role, frames[role].file);
+export async function appendAssetFiles(body, mode, references, frames) {
+  const assets = mode === 'references'
+    ? references.map(({file,video,audio}) => ({file, field:audio ? 'reference_audios' : video ? 'reference_videos' : 'reference_images', image:!video && !audio}))
+    : ['first_frame','last_frame'].filter(role => frames[role]).map(role => ({file:frames[role].file, field:role, image:true}));
+  for (const asset of assets) {
+    const file = asset.image ? await prepareLocalVideoImage(asset.file) : asset.file;
+    body.append(asset.field, file, file.name.replace(/\.jfif$/i, '.jpg'));
   }
 }
 

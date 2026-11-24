@@ -2,6 +2,9 @@ import {cloudErrorText, cloudErrorRaw} from '../desktop-workbench/src/cloud-erro
 import assert from 'node:assert/strict';
 import { CLOUD_SPEC, buildCloudPayload, cloudOptions, mapLocalResolution, cloudSourcePrompt, normalizeCloudTask, mergeCloudTasks, saveCloudTask, savedCloudTasks, cloudTaskNeedsRefresh } from '../desktop-workbench/src/cloud-h3.js';
 
+globalThis.window = {};
+globalThis.createImageBitmap = async () => ({width:32, height:32, close() {}});
+
 globalThis.FileReader = class {
   readAsDataURL(file) {
     this.result = `data:${file.type};base64,AAAA`;

@@ -82,10 +82,27 @@ try:
     ensure_policy(ROOT_DIR)
 except (OSError, ValueError, RuntimeError):
     logging.exception('Automatic acceleration migration deferred')
-jobs = JobManager()
 _upscale_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="node-upscale")
 _upscale_tasks: dict[str, tuple[str, Future[Path]]] = {}
 _upscale_lock = Lock()
+
+
+def _submit_upscale(filename: str, settings: dict, *, force: bool = False) -> tuple[str, Future[Path]]:
+    from .upscale_task import upscale_saved_video
+
+    engine_settings = {key: value for key, value in settings.items() if key != 'auto_upscale'}
+    fingerprint = json.dumps([filename, engine_settings], sort_keys=True)
+    with _upscale_lock:
+        for task_id, (source, future) in _upscale_tasks.items():
+            if source == fingerprint and not future.done():
+                return task_id, future
+        task_id = str(uuid4())
+        future = _upscale_executor.submit(upscale_saved_video, filename, root=ROOT_DIR, settings=engine_settings, force=force)
+        _upscale_tasks[task_id] = (fingerprint, future)
+        return task_id, future
+
+
+jobs = JobManager(queue_upscale=lambda filename, settings: _submit_upscale(filename, settings)[1])
 
 
 @app.get("/api/node-info")
@@ -102,17 +119,8 @@ def start_node_upscale(request: dict) -> dict:
         raise HTTPException(status_code=400, detail="超分原片文件名无效")
     if not (WEB_OUTPUT_DIR / filename).is_file():
         raise HTTPException(status_code=404, detail="节点上不存在该原片")
-    from .upscale_task import upscale_saved_video
     from .upscale_settings import load_upscale_settings
-    settings = load_upscale_settings(ROOT_DIR)
-    fingerprint = json.dumps([filename, settings], sort_keys=True)
-
-    with _upscale_lock:
-        for task_id, (source, future) in _upscale_tasks.items():
-            if source == fingerprint and not future.done():
-                return {"task_id": task_id, "status": "running"}
-        task_id = str(uuid4())
-        _upscale_tasks[task_id] = (fingerprint, _upscale_executor.submit(upscale_saved_video, filename, settings=settings, force=request.get("force") is True))
+    task_id, _ = _submit_upscale(filename, load_upscale_settings(ROOT_DIR), force=request.get("force") is True)
     return {"task_id": task_id, "status": "running"}
 
 

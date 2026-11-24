@@ -1916,6 +1916,12 @@
     #minimax-plan .topaz-controls .topaz-path { flex: 1 1 260px; min-width: 0; height: 34px; padding: 0 9px; border: 1px solid var(--mm-line); border-radius: 5px; color: var(--mm-text); background: var(--mm-field); font-size: 11px; }
     #minimax-plan .topaz-controls button, #minimax-plan .upscale-actions button { flex: 0 0 auto; white-space: nowrap; }
     #minimax-plan .upscale-actions small { color: var(--mm-muted); }
+    #minimax-plan .upscale-auto[aria-checked="true"] { background: var(--mm-green); }
+    #minimax-plan .upscale-auto[aria-checked="true"]:before { background: var(--mm-bg); }
+    #minimax-plan .upscale-number-fields { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
+    #minimax-plan .upscale-number-field { display: grid; align-content: start; gap: 6px; flex: 0 1 100px; min-width: 0; font-size: 13px; }
+    #minimax-plan .upscale-number-field input { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 9px; border: 1px solid var(--mm-line); border-radius: 5px; background: var(--mm-field); color: var(--mm-text); font: inherit; }
+    #minimax-plan .upscale-number-field small { margin-top: 0; }
     #minimax-plan .topaz-parameters-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box; padding: 0; overflow: auto; border: 1px solid var(--mm-line); border-radius: 12px; background: var(--mm-bg); color: var(--mm-text); box-shadow: 0 24px 80px #0008; }
     #minimax-plan .topaz-parameters-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--mm-line); background: var(--mm-bg); }
     #minimax-plan .topaz-parameters-head h2 { margin: 0; font-size: 18px; }
@@ -3554,15 +3560,26 @@
           </div>
 
           <div class="settings-pane active" data-setting-pane="upscale">
-            <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机作品超分及本地克隆生成后超分；算力节点使用节点自身配置</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
+            <div class="settings-pane-head"><div><h2>视频超分</h2><p>应用于本机生成的视频、作品和克隆超分。算力节点使用节点自身配置。</p></div><span class="badge upscale-settings-state" role="status">尚未检测</span></div>
             <section class="settings-section">
+              <div class="setting"><div><strong>生成完毕自动超分</strong><small>保存后，本服务生成的 H3 视频完成即按下方设置排队超分，原片会保留。</small></div><button class="toggle off upscale-auto" type="button" role="switch" aria-label="生成完毕自动超分" aria-checked="false" disabled></button></div>
               <div class="setting"><div><strong>超分引擎</strong><small>应用于作品和克隆视频</small></div><select class="upscale-engine" aria-label="超分引擎"><option value="realesrgan">Real-ESRGAN 2×</option><option value="topaz">Topaz Video 2×</option><option value="vosr2">VOSR 2.0 2×</option><option value="moody_fps">Moody 放大 + RIFE 补帧</option><option value="seedvr2">SeedVR2 视频 2×</option><option value="dlss">NVIDIA DLSS 5</option></select></div>
-              <div class="setting dlss-install-info" hidden><div><strong>NVIDIA DLSS 5 Neural Rendering</strong><p class="subtitle">需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡。支持固定帧率 SDR 视频，保留原音轨。</p><p class="subtitle dlss-runtime-state"></p></div><label>放大倍数<input class="dlss-scale" aria-label="DLSS 放大倍数" type="number" min="1.25" max="4" step="0.01" value="2" required><small>1.25–4×</small></label></div>
+              <div class="setting dlss-install-info" hidden>
+                <div><strong>NVIDIA DLSS 5 Neural Rendering</strong><p class="subtitle">需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡。支持固定帧率 SDR 视频，保留原音轨。</p><p class="subtitle dlss-runtime-state"></p></div>
+                <div class="upscale-number-fields"><label class="upscale-number-field"><span>放大倍数</span><input class="dlss-scale" aria-label="DLSS 放大倍数" aria-describedby="dlss-scale-range" type="number" min="1.25" max="4" step="0.01" value="2" required><small id="dlss-scale-range">1.25×–4×</small></label></div>
+              </div>
               <div class="setting topaz-path-row"><div><strong>Topaz 安装路径</strong><small>选择包含 ffmpeg.exe 的安装目录，或留空自动识别</small></div><div class="topaz-controls"><input class="topaz-path" aria-label="Topaz 安装路径" type="text" placeholder="自动识别本机 Topaz" /><button type="button" class="secondary topaz-pick">选择目录</button><button type="button" class="secondary topaz-detect">检测路径</button><button type="button" class="secondary topaz-auto">自动识别</button></div></div>
               <div class="setting"><div><strong>Topaz 模型</strong><small class="topaz-install-info">检测后显示当前安装中的经典模型；首次使用缺失权重时由 Topaz 下载</small></div><select class="topaz-model" aria-label="Topaz 模型" disabled><option value="">请先检测 Topaz</option></select></div>
               <div class="setting topaz-status-row"><div><strong>星光 2.6 / Starlight Precise</strong><small class="topaz-starlight">检测后显示兼容情况</small></div></div>
               <div class="setting vosr2-install-info" hidden><div><strong>VOSR 2.0 · 单步细节修复</strong><p class="subtitle">首次使用从魔塔自动下载约 6.49 GiB 配套模型，校验并修复缺失文件；已有模型不重复下载。使用 NVIDIA CUDA，512px 分块逐帧超分，保留原片与音频。该模型不提供多帧时序修复。</p></div></div>
-              <div class="setting moody-fps-settings" hidden><div><strong>Moody Video Upscale + FPS Boost V1</strong><small>原工作流：Lanczos 放大、RIFE 4.9 补帧和音轨变速；保留原视频。</small></div><label>放大倍数<input data-moody-fps="scale" aria-label="Moody 放大倍数" type="number" min="1" max="4" step="0.05" value="1.75"></label><label>补帧倍数<input data-moody-fps="multiplier" aria-label="Moody 补帧倍数" type="number" min="2" max="8" step="1" value="4"></label><label>播放速度<input data-moody-fps="speed" aria-label="Moody 播放速度" type="number" min="0.25" max="4" step="0.05" value="1"></label></div>
+              <div class="setting moody-fps-settings" hidden>
+                <div><strong>Moody Video Upscale + FPS Boost V1</strong><small>原工作流：Lanczos 放大、RIFE 4.9 补帧和音轨变速；保留原视频。</small></div>
+                <div class="upscale-number-fields">
+                  <label class="upscale-number-field"><span>放大倍数</span><input data-moody-fps="scale" aria-label="Moody 放大倍数" type="number" min="1" max="4" step="0.05" value="1.75"></label>
+                  <label class="upscale-number-field"><span>补帧倍数</span><input data-moody-fps="multiplier" aria-label="Moody 补帧倍数" type="number" min="2" max="8" step="1" value="4"></label>
+                  <label class="upscale-number-field"><span>播放速度</span><input data-moody-fps="speed" aria-label="Moody 播放速度" type="number" min="0.25" max="4" step="0.05" value="1"></label>
+                </div>
+              </div>
                 <div class="upscale-actions"><button type="button" class="secondary topaz-parameters-open" hidden>默认超分参数设置</button><button type="button" class="primary upscale-save">保存超分设置</button><small>新设置用于后续超分，原片与已生成版本分别保留</small></div>
               <dialog class="topaz-parameters-dialog" aria-labelledby="topaz-parameters-title" aria-describedby="topaz-parameters-note">
                 <form class="topaz-parameters-form">

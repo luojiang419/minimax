@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from concurrent.futures import Future
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.parse import unquote
 
 from app.job_store import JobStore
 from app.jobs import Job, JobManager
+from app.upscale_settings import save_upscale_settings
 
 
 REQUEST = {
@@ -214,6 +218,95 @@ class JobPersistenceTests(unittest.TestCase):
         self.assertEqual(history["total"], 2)
         self.assertEqual(JobStore(self.database).get("original-job-id")["prompt"], "recent prompt")
         self.assertEqual(JobStore(self.database).get("file:old.mp4")["status"], "done")
+
+    def test_completed_generation_queues_automatic_upscale_outside_gpu_slot(self) -> None:
+        root = Path(self.temp_dir.name)
+        output_dir = root / 'outputs/web'
+        output_dir.mkdir(parents=True)
+        locked = False
+        submitted = []
+        worker = Future()
+
+        @contextmanager
+        def gpu_slot(*args, **kwargs):
+            nonlocal locked
+            locked = True
+            try:
+                yield
+            finally:
+                locked = False
+
+        def enqueue(filename, settings):
+            self.assertFalse(locked)
+            self.assertEqual(settings['engine'], 'seedvr2')
+            self.assertTrue(settings['auto_upscale'])
+            self.assertEqual((output_dir / filename).read_bytes(), b'original-video')
+            self.assertEqual(JobStore(self.database).get(job.id)['upscale'], {'status': 'running'})
+            submitted.append(filename)
+            return worker
+
+        save_upscale_settings({'engine': 'seedvr2', 'auto_upscale': True}, root)
+        manager = JobManager(store=JobStore(self.database), library=FakeLibrary(), migrate_legacy=False, queue_upscale=enqueue)
+        self.managers.append(manager)
+        with patch.object(manager._executor, 'submit') as submit:
+            job = manager.create(REQUEST)
+        source = root / 'generated.mp4'
+        source.write_bytes(b'original-video')
+        with patch.object(manager._comfy, 'run_prompt', return_value=source), \
+                patch('app.jobs.WEB_OUTPUT_DIR', output_dir), patch('app.jobs.video_gpu_slot', gpu_slot), \
+                patch('app.jobs.release_image_models'):
+            target, *args = submit.call_args.args
+            target(*args)
+            self.assertEqual(manager.get(job.id).status, 'done')
+            self.assertEqual(submitted, [Path(job.output).name])
+            enhanced = output_dir / '自动超分.mp4'
+            enhanced.write_bytes(b'upscaled-video')
+            worker.set_result(enhanced)
+            record = self.manager().list_job_history()['items'][0]
+            self.assertEqual(record['upscale']['status'], 'done')
+            self.assertEqual(unquote(record['upscale']['output']), '/outputs/自动超分.mp4')
+            self.assertEqual((output_dir / submitted[0]).read_bytes(), b'original-video')
+            enhanced.unlink()
+            self.assertIsNone(manager.list_job_history()['items'][0]['upscale'])
+
+    def test_disabled_done_and_failed_generations_do_not_enqueue_auto_upscale(self) -> None:
+        root = Path(self.temp_dir.name)
+        enqueue = Mock()
+        manager = JobManager(store=JobStore(self.database), library=FakeLibrary(), migrate_legacy=False, queue_upscale=enqueue)
+        self.managers.append(manager)
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                save_upscale_settings({'auto_upscale': enabled}, root)
+                with patch.object(manager._executor, 'submit') as submit:
+                    job = manager.create(REQUEST)
+                source = root / 'generated.mp4'
+                source.write_bytes(b'original-video')
+                with patch.object(manager._comfy, 'run_prompt', return_value=source,
+                                  side_effect=RuntimeError('生成测试错误') if enabled else None), \
+                        patch('app.jobs.WEB_OUTPUT_DIR', root), patch('app.jobs.release_image_models'):
+                    target, *args = submit.call_args.args
+                    target(*args)
+                self.assertEqual(manager.get(job.id).status, 'error' if enabled else 'done')
+                self.assertIsNone(manager.get(job.id).upscale)
+        enqueue.assert_not_called()
+
+    def test_upscale_failure_and_interruption_keep_original_job_completed(self) -> None:
+        worker = Future()
+        manager = JobManager(store=JobStore(self.database), library=FakeLibrary(), migrate_legacy=False,
+                             queue_upscale=lambda *_: worker)
+        self.managers.append(manager)
+        with patch.object(manager._executor, 'submit'):
+            job = manager.create(REQUEST)
+        manager._update(job.id, status='done', output='/outputs/original.mp4', upscale={'status': 'running'})
+        manager._enqueue_completed_upscale(job.id, {'engine': 'realesrgan'})
+        worker.set_exception(RuntimeError('超分测试错误'))
+        self.assertEqual(manager.get(job.id).upscale, {'status': 'failed', 'error': '超分测试错误'})
+        manager._update(job.id, upscale={'status': 'running'})
+        restored = self.manager().get(job.id)
+        self.assertEqual(restored.status, 'done')
+        self.assertEqual(restored.output, '/outputs/original.mp4')
+        self.assertEqual(restored.upscale['status'], 'failed')
+        self.assertIn('可手动重试', restored.upscale['error'])
 
 
 if __name__ == "__main__":

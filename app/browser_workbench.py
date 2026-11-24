@@ -74,7 +74,7 @@ def install_routes(app, *, root: Path = config.ROOT_DIR, clone_manager=None) -> 
                 'serviceControl':bool(getattr(app.state,'managed_service',None)),
                 'serverUpdates':{'supported':supported(root),'version':read_json(root/'linux-version.json',{'version':'0.0.0'})['version']},
                 **({'publicRelease':{'enabled':True}} if public_edition else {}),
-                'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model']}}
+                'upscale':{'engine':upscale['engine'],'topaz_model':upscale['topaz_model'],'auto_upscale':upscale['auto_upscale']}}
 
     @router.post('/api/workbench/command/{command}')
     def command_route(command: str, args: dict, request: Request):

@@ -70,6 +70,7 @@ def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path
     with (
         patch("app.upscale_task.release_local_models_for_auxiliary", side_effect=release),
         patch("app.upscale_task.prepare_auxiliary"),
+        patch("app.workflow_preparation.prepare_upscale_resources"),
         patch(worker, side_effect=render),
     ):
         result = upscale_saved_video("node-downloaded.mp4", root=tmp_path,
@@ -103,7 +104,8 @@ def test_saved_dlss_archives_each_scale_separately(tmp_path):
     def render(source, target, *, scale, **kwargs):
         target.write_text(str(scale))
 
-    with patch("app.dlss_upscale.run_dlss_upscale", side_effect=render) as worker:
+    with patch("app.workflow_preparation.prepare_upscale_resources"), \
+            patch("app.dlss_upscale.run_dlss_upscale", side_effect=render) as worker:
         for scale in (2, 1.67, 4, 1.67):
             result = upscale_saved_video(source.name, root=tmp_path, settings={"engine": "dlss", "dlss_scale": scale})
             assert result.name == f"clip-dlss5-{scale:g}x.mp4"

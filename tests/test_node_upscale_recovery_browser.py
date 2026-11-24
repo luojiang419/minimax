@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 import pytest
 
 from tests.test_shared_browser_workbench import install
-from tests.test_image_studio_viewer_browser import expect
+from tests.test_image_studio_viewer_browser import ROOT, expect
 
 pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
@@ -68,3 +68,31 @@ def test_refresh_keeps_task_receipt_and_resumes_polling(studio):
     expect(card.get_by_role('button',name='2× 超分',exact=True)).to_be_visible(timeout=10000)
     assert len(starts)==1
     assert not errors and not dialogs
+
+
+def test_background_auto_upscale_updates_completed_card_without_new_submission(studio):
+    page,base,data,errors,dialogs=install(studio)
+    row={'id':'auto-upscale','created_at':1000,'status':'running','mode':'keyframes','duration':1,'reference_videos':[]}
+    data['jobs']=[row]
+    page.route('**/api/jobs', lambda route:route.fulfill(json={'items':[row] if row['status']=='running' else []}))
+    movie=(ROOT/'tests/fixtures/mock-upstream-video.mp4').read_bytes()
+    page.route('**/outputs/*.mp4', lambda route:route.fulfill(body=movie,content_type='video/mp4'))
+    starts=[]
+    page.route('**/api/upscale', lambda route:(starts.append(route.request.post_data_json),route.fulfill(status=409)))
+    page.locator('.dock [data-target="workbench"]').click()
+    card=page.locator('.task-card[data-job-id="auto-upscale"]')
+    expect(card).to_contain_text('生成中')
+    row.update(status='done',output='/outputs/original.mp4',upscale={'status':'running'})
+    page.locator('.refresh-tasks').click()
+    expect(card).to_contain_text('自动超分中…')
+    expect(card.get_by_role('button',name='原片',exact=True)).to_be_enabled()
+
+    row['upscale']={'status':'done','output':'/outputs/original-dlss5-4x.mp4'}
+    upscaled=card.get_by_role('button',name='DLSS 5 4× 超分',exact=True)
+    expect(upscaled).to_be_visible(timeout=10000)
+    upscaled.click()
+    expect(page.locator('.preview-media')).to_have_attribute('src',base+row['upscale']['output'])
+    card.dblclick()
+    expect(page.locator('#videoCompareSource')).to_have_attribute('src',base+row['output'])
+    expect(page.locator('#videoCompareResult')).to_have_attribute('src',base+row['upscale']['output'])
+    assert not starts and not errors and not dialogs

@@ -6,6 +6,7 @@ export function bindUpscaleSettings(root, invoke) {
   const path = qs('.topaz-path');
   const model = qs('.topaz-model');
   const dlssScale = qs('.dlss-scale');
+  const autoUpscale = qs('.upscale-auto');
   const parameterButton = qs('.topaz-parameters-open');
   const dialog = qs('.topaz-parameters-dialog');
   const form = qs('.topaz-parameters-form');
@@ -20,6 +21,10 @@ export function bindUpscaleSettings(root, invoke) {
   let ready = false;
   let detectedPath = null;
   let savedDlssScale;
+  function setAutoUpscale(enabled) {
+    autoUpscale.setAttribute('aria-checked', String(enabled));
+    autoUpscale.classList.toggle('off', !enabled);
+  }
   const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS 5'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
@@ -39,6 +44,7 @@ export function bindUpscaleSettings(root, invoke) {
     if (restoreSettings) parameters = {...parameterDefaults, ...settings.topaz_parameters};
     if (restoreSettings) { engine.value = settings.engine; path.value = settings.topaz_path; }
     if (restoreSettings) {
+      setAutoUpscale(settings.auto_upscale === true);
       savedDlssScale = settings.dlss_scale;
       dlssScale.value = savedDlssScale ?? 2;
     }
@@ -70,6 +76,7 @@ export function bindUpscaleSettings(root, invoke) {
     buttons.forEach(button => { button.disabled = true; });
     engine.disabled = path.disabled = model.disabled = true;
     dlssScale.disabled = true;
+    autoUpscale.disabled = true;
     form.querySelectorAll('input, select').forEach(control => { control.disabled = true; });
     status.textContent = '正在检测并处理…';
     try { await work(); }
@@ -82,6 +89,7 @@ export function bindUpscaleSettings(root, invoke) {
       buttons.forEach(button => { button.disabled = false; });
       engine.disabled = path.disabled = false;
       dlssScale.disabled = false;
+      autoUpscale.disabled = !loaded;
       model.disabled = !ready;
       form.querySelectorAll('input, select').forEach(control => { control.disabled = false; });
       dialogModel.disabled = !ready;
@@ -90,6 +98,10 @@ export function bindUpscaleSettings(root, invoke) {
   }
   const detect = async () => render(await invoke('get_upscale_settings', {path: path.value.trim()}));
   engine.addEventListener('change', showEngine);
+  autoUpscale.addEventListener('click', () => {
+    setAutoUpscale(autoUpscale.getAttribute('aria-checked') !== 'true');
+    status.textContent = '自动超分设置已修改，保存后生效';
+  });
   qs('.topaz-detect').addEventListener('click', () => action(detect));
   qs('.topaz-auto').addEventListener('click', () => action(async () => { path.value = ''; await detect(); }));
   qs('.topaz-pick').addEventListener('click', () => action(async () => {
@@ -103,6 +115,7 @@ export function bindUpscaleSettings(root, invoke) {
     const scale = engine.value === 'dlss' ? dlssScale.valueAsNumber : savedDlssScale;
     const data = await invoke('save_upscale_settings', {settings: {
       engine: engine.value, topaz_path: path.value.trim(), topaz_model: nextModel || model.value || 'prob-4',
+      auto_upscale: autoUpscale.getAttribute('aria-checked') === 'true',
       topaz_parameters: nextParameters,
       ...(scale === undefined ? {} : {dlss_scale: scale}),
       ...(engine.value==='moody_fps'?{moody_fps:Object.fromEntries([...root.querySelectorAll('[data-moody-fps]')].map(n=>[n.dataset.moodyFps,Number(n.value)]))}:{}),

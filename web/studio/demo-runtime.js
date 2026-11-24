@@ -208,7 +208,7 @@ function taskUpscaledWork(job) {
   const record = upscaleRecord(job.id);
   const saved = record?.status === 'done' && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
   const localPath = saved?.path || '';
-  const output = saved?.output || job.result?.upscaled_video;
+  const output = saved?.output || (job.upscale?.status === 'done' ? job.upscale.output : job.result?.upscaled_video);
   if (!output && !localPath) return null;
   const sourceBase = saved?.nodeBase || (localPath ? undefined : job.sourceBase);
   const filename = saved?.name || (localPath ? localPath.split(/[\\/]/).pop() : decodeURIComponent(new URL(output, (sourceBase || API)+'/').pathname.split('/').pop()));
@@ -304,6 +304,7 @@ const runtime = {
   configLoading: null,
   draftRestored: false,
   activeJobIds: new Set(),
+  autoUpscalesPending: false,
   platformPricing: null,
   platformPage: 'overview',
 };
@@ -1796,7 +1797,7 @@ async function loadTasks() {
         const activeData = await api("/api/jobs");
         const activeItems = activeData.items || [];
         const activeSignature = JSON.stringify(activeItems.map(job => [job.id,job.status]));
-        if (activeSignature !== runtime.activeSignature || Date.now() - runtime.tasksLoadedAt > 30000) {
+        if (activeSignature !== runtime.activeSignature || runtime.taskItems.some(job => job.upscale?.status === 'running') || Date.now() - runtime.tasksLoadedAt > 30000) {
           const history = await api("/api/job-history?limit=100&order=desc");
           if (historyGeneration !== taskHistoryGeneration) return;
           runtime.taskItems = history.items || [];
@@ -1846,8 +1847,11 @@ function renderTaskItems(items) {
     if (runtime.page === 'works') loadWorks({force:true,background:true}).catch(() => {});
   }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map(taskKey));
+  const wasUpscaling = runtime.autoUpscalesPending;
+  runtime.autoUpscalesPending = items.some(job => job.upscale?.status === 'running');
+  if (runtime.autoUpscalesPending && !wasUpscaling) queueMicrotask(() => tasksPoller.wake());
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -1858,7 +1862,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, job.upscale, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -1929,11 +1933,14 @@ function renderTaskItems(items) {
       addVersion('原片', false);
       if (upscaled) {
         addVersion(upscaleVideoLabel(upscaled.filename), true);
-      } else if (record?.status === 'running') {
-        const pending = document.createElement('span'); pending.textContent = '超分中…'; variants.append(pending);
+      } else if (job.upscale?.status === 'running' || record?.status === 'running') {
+        const pending = document.createElement('span');
+        pending.textContent = job.upscale?.status === 'running' ? '自动超分中…' : '超分中…';
+        variants.append(pending);
       } else {
         const create = document.createElement('button');
-        create.type = 'button'; create.textContent = '生成超分';
+        create.type = 'button'; create.textContent = job.upscale?.status === 'failed' ? '重试超分' : '生成超分';
+        if (job.upscale?.error) create.title = job.upscale.error;
         create.addEventListener('click', event => { event.stopPropagation(); upscaleWork(job).catch(notifyError); });
         variants.append(create);
       }
@@ -4230,7 +4237,7 @@ const tasksPoller = createPoller(async()=>{
   if(isNode())await Promise.all(computePool.nodes.filter(n=>n.enabled).map(n=>remoteArchive.watch(n.address))).catch(notifyError);
   remoteArchive.sync().catch(()=>{});
   await loadTasks();
-}, () => runtime.activeJobIds.size ? 3000 : 15000, () => true);
+}, () => runtime.activeJobIds.size || runtime.autoUpscalesPending ? 3000 : 15000, () => true);
 const previewPoller=createPoller(refreshNodeTaskPreview,()=>3000,()=>!document.hidden&&runtime.page==='workbench'&&isNode());
 setInterval(() => { if (isCloud() && !document.hidden) refreshCloudBalance().catch(() => {}); }, 60000);
 const worksPoller = createPoller(() => Date.now() - runtime.worksLoadedAt >= 5000 ? loadWorks({ background: true }) : Promise.resolve(), () => 5000, () => !document.hidden && runtime.page === "works");

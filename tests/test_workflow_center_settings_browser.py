@@ -49,6 +49,18 @@ window.__TAURI__.core.invoke = async (name,args) => {
 """
 
 
+def assert_pane_layout(pane, *, wide=False):
+    assert pane.evaluate('''(pane, wide) => {
+        const content = pane.closest('.settings-content');
+        const layout = content.closest('.settings-layout');
+        const bounds = pane.getBoundingClientRect();
+        if (wide && (bounds.width < 1400 || layout.getBoundingClientRect().right - bounds.right > 25)) return false;
+        const parts = pane.querySelectorAll('.wc-toolbar, .wc-table-wrap, .wc-composer, .wc-components');
+        return content.scrollWidth <= content.clientWidth + 1 &&
+            [...parts].every(part => part.scrollWidth <= part.clientWidth + 1);
+    }''', wide)
+
+
 def test_settings_shared_snapshot_and_inline_download_progress(tmp_path):
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     Thread(target=server.serve_forever, daemon=True).start()
@@ -77,8 +89,28 @@ def test_settings_shared_snapshot_and_inline_download_progress(tmp_path):
             assert page.evaluate("window.testActions.filter(r=>r.action==='state').length") == 1
             page.locator('[data-setting="model-composer"]').click()
             expect(page.get_by_role('combobox', name='基础工作流')).to_be_visible()
+            composer = page.locator('[data-setting-pane="model-composer"]')
+            for width in (1920, 1440, 1050, 760, 550, 420):
+                page.set_viewport_size({'width': width, 'height': 960})
+                assert_pane_layout(composer, wide=width==1920)
+                if width in (1920, 420):
+                    assert composer.locator('.wc-composer').first.evaluate('''grid => {
+                        const [models, loras] = grid.children;
+                        return models.getBoundingClientRect().top === loras.getBoundingClientRect().top;
+                    }''') == (width==1920)
+                    page.screenshot(path=str(tmp_path/f'workflow-editor-{width}.png'))
+
             page.locator('[data-setting="workflows"]').click()
             presets = page.locator('[data-setting-pane="workflows"]')
+            for width in (1920, 1440, 1050, 760, 550, 420):
+                page.set_viewport_size({'width': width, 'height': 960})
+                assert_pane_layout(presets, wide=width==1920)
+                if width in (1920, 420):
+                    page.screenshot(path=str(tmp_path/f'workflow-presets-{width}.png'))
+            page.set_viewport_size({'width': 1920, 'height': 960})
+            page.locator('[data-setting="generation"]').click()
+            expect(page.locator('.settings-content')).to_have_css('max-width', '1100px')
+            page.locator('[data-setting="workflows"]').click()
             button = presets.locator('[data-download-key="workflow:preset"]')
             button.click()
             expect(button).to_have_text('正在提交 0%')
@@ -103,11 +135,14 @@ def test_settings_shared_snapshot_and_inline_download_progress(tmp_path):
             assert page.evaluate("window.testActions.filter(r=>r.action==='relink').map(r=>[r.id,r.path])") == [
                 ['local-legacy','G:/新位置/fixture.safetensors'],
             ]
-            for width in (1280, 760, 550):
-                page.set_viewport_size({'width': width, 'height': 840})
-                assert models.locator('.wc-table-wrap').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+            for width in (1920, 1440, 1280, 1050, 760, 550, 420):
+                page.set_viewport_size({'width': width, 'height': 960})
+                assert_pane_layout(models, wide=width==1920)
                 expect(main.get_by_role('button', name='暂停')).to_be_visible()
-            page.screenshot(path=str(tmp_path/'narrow-model-downloads.png'))
+                if width == 1920:
+                    assert main.locator('.wc-location').evaluate('cell=>cell.clientWidth>=300')
+                if width in (1920, 420):
+                    page.screenshot(path=str(tmp_path/f'model-resources-{width}.png'))
 
             main.get_by_role('button', name='暂停').click()
             expect(main.locator('[data-download-key]')).to_have_text('继续下载 40%')

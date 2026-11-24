@@ -460,3 +460,37 @@ def test_drag_moves_the_mark_and_submitted_masks_without_resizing(studio):
     left, _, right, _ = second.getbbox()
     assert left > 150 and 17 <= right-left <= 24
     assert not errors, errors
+
+
+def test_delete_key_removes_only_the_selected_mark_and_leaves_text_editing_intact(studio):
+    page, frame, _, errors = open_page(studio)
+    page.emulate_media(reduced_motion='reduce')
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    art = frame.locator('#localEditArt')
+    prompt = frame.locator('#localEditPrompt')
+    count = frame.locator('#localEditCount')
+    gesture(page, art, (.15,.16), (.32,.32))
+    prompt.fill('左边的修改要求')
+    frame.locator('#localEditAdd').click()
+    gesture(page, art, (.62,.15), (.80,.31))
+    prompt.fill('右边的修改要求')
+    prompt.press('Home')
+    prompt.press('Delete')
+    expect(prompt).to_have_value('边的修改要求')
+    expect(count).to_have_text('2/8')
+
+    box = art.bounding_box()
+    page.mouse.click(box['x']+box['width']*.22, box['y']+box['height']*.23)
+    expect(frame.locator('#localEditStage')).to_be_focused()
+    expect(prompt).to_have_value('左边的修改要求')
+    page.keyboard.down('Delete')
+    page.keyboard.down('Delete')
+    page.keyboard.up('Delete')
+    expect(count).to_have_text('1/8')
+    expect(prompt).to_have_value('边的修改要求')
+    page.keyboard.press('Control+z')
+    expect(count).to_have_text('2/8')
+    expect(prompt).to_have_value('左边的修改要求')
+    expect(frame.locator('#localEditLabels button').first).to_have_attribute('aria-pressed', 'true')
+    assert not errors, errors

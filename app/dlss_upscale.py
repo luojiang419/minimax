@@ -1,4 +1,4 @@
-"""通过独立 D3D11 进程对普通视频执行 NVIDIA NGX DLSS SR。"""
+"""使用 Blueforcer 的 D3D12 DLSS 5 神经渲染客户端处理普通视频。"""
 
 from __future__ import annotations
 
@@ -10,31 +10,48 @@ from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
 
-from .clone_depth_runtime import FLAGS, find_tool
+from .clone_depth_runtime import FLAGS
+from .dlss5_runtime import check_host, find_media_tools, runtime_directory
+from .dlss5_vendor.paths import RuntimeLayout
+from .dlss5_vendor.settings import UPSCALING_MODES, DlssOptions, resolve_output_size
+from .process_lock import InterProcessLock
 from .upscale_settings import DLSS_DEFAULT_SCALE, dlss_scale_percent
 from .worker_lifetime import WorkerLifetime
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = Path("runtime/dlss")
 
 
-def _backend(root: Path) -> Path:
+def _backend(root: Path) -> RuntimeLayout:
     if os.name != "nt":
-        raise RuntimeError("DLSS 视频超分需要 Windows 和支持 DLSS 的 NVIDIA RTX 显卡")
-    worker = root / RUNTIME / "minimax-dlss.exe"
-    if not worker.is_file() or not worker.with_name("nvngx_dlss.dll").is_file():
-        raise RuntimeError("缺少 DLSS 本地组件，请运行 scripts/build_dlss_worker.ps1")
-    return worker
+        raise RuntimeError("DLSS 5 视频超分需要 Windows 和 NVIDIA RTX 30/40/50 系列显卡")
+    directory = runtime_directory(root)
+    try:
+        return RuntimeLayout(directory.resolve()).validate()
+    except RuntimeError as error:
+        raise RuntimeError(
+            f"DLSS 5 本地运行时缺失或不完整（{directory}）"
+        ) from error
 
 
 def inspect_dlss(root: Path) -> dict:
     try:
-        worker = _backend(root)
-        if not all(find_tool(root, name) for name in ("ffmpeg", "ffprobe")):
-            raise RuntimeError("DLSS 视频超分需要 FFmpeg 和 FFprobe")
-        return {"installed": True, "message": "DLSS 本地组件已安装，处理时检查 GPU 和驱动"}
-    except RuntimeError as error:
-        return {"installed": False, "message": str(error)}
+        gpu = check_host()
+        layout = RuntimeLayout(runtime_directory(root))
+        from .dlss5_vendor.diagnostics import inspect_bundle
+        from .dlss5_vendor.paths import REQUIRED_RUNTIME_FILES
+
+        complete = all((layout.root / name).is_file() for name in REQUIRED_RUNTIME_FILES)
+        external = bool(os.environ.get("DLSS5_RUNTIME_DIR"))
+        if external and not complete:
+            raise RuntimeError(f"DLSS5_RUNTIME_DIR 指定的运行时不完整（{layout.root}）")
+        if external and gpu["beta"] and not inspect_bundle(layout)["known_ampere_pair"]:
+            raise RuntimeError("RTX 30 系列需要上游验证过的 RenoDX 和 DLSS NR 运行时配对")
+        if complete and all(find_media_tools(root)):
+            return {"installed": True, "can_prepare": True, "message": f"DLSS 5 运行时已安装 · {gpu['name']}"}
+        return {"installed": False, "can_prepare": True,
+                "message": f"首次超分时自动下载并校验 DLSS 5 运行时（约 467 MB） · {gpu['name']}"}
+    except (RuntimeError, ImportError) as error:
+        return {"installed": False, "can_prepare": False, "message": str(error)}
 
 
 def _media_info(ffprobe: str, source: Path) -> dict:
@@ -88,6 +105,11 @@ def _stop(process: subprocess.Popen) -> None:
     process.wait()
     if process.stdout:
         process.stdout.close()
+    if process.stdin:
+        try:
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
 
 
 def _spawn(stack: ExitStack, args: list, **kwargs) -> subprocess.Popen:
@@ -96,11 +118,69 @@ def _spawn(stack: ExitStack, args: list, **kwargs) -> subprocess.Popen:
     return process
 
 
+def _native_options(width: int, height: int, scale: float) -> DlssOptions:
+    # 以最接近的上游模式执行神经渲染，再按原有设置导出精确倍率。
+    for factor in sorted(UPSCALING_MODES, key=lambda factor: (factor == 1.0, abs(factor - scale))):
+        try:
+            resolve_output_size(width, height, factor)
+        except ValueError:
+            continue
+        return DlssOptions(upscaling_factor=factor)
+    resolve_output_size(width, height, 1.0)  # 报告上游支持的最大尺寸。
+    raise AssertionError("未找到可用的 DLSS 5 模式")
+
+
+def _log_stamp(path: Path) -> tuple[int, int, int] | None:
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_mtime_ns, stat.st_ino, stat.st_size
+
+
+def _stream_frames(decoder, encoder, session, width, height, expected_frames, emit) -> None:
+    import cv2
+    import numpy as np
+
+    from .dlss5_vendor.motion import TemporalGuide
+
+    render_size = session.render_width, session.render_height
+    guide = TemporalGuide(
+        *render_size, flow_width=session.options.flow_width,
+        scene_change_threshold=session.options.scene_change_threshold,
+        enabled=session.options.wants_motion(expected_frames),
+    )
+    frame_size = width * height * 4
+    last_percent = 0
+    interpolation = cv2.INTER_AREA if render_size[0] < width else cv2.INTER_LANCZOS4
+    for index in range(expected_frames):
+        raw = decoder.read(frame_size)
+        if len(raw) != frame_size:
+            raise RuntimeError(f"DLSS 5 解码仅取得 {index}/{expected_frames} 帧")
+        rgba = np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 4)
+        if render_size != (width, height):
+            # 协商尺寸有像素对齐约束，填满画面以保留工作台输出的显示比例。
+            rgba = cv2.resize(rgba, render_size, interpolation=interpolation)
+        motion = guide.process(rgba)
+        enhanced, pts = session.submit(index=index, rgba=rgba, motion=motion.motion, reset=motion.reset, pts=index)
+        if pts != index:
+            raise RuntimeError(f"DLSS 5 返回的帧顺序异常（第 {index + 1} 帧）")
+        encoder.write(memoryview(enhanced).cast("B"))
+        percent = min(98, (index + 1) * 100 // expected_frames)
+        if percent > last_percent:
+            emit(percent, f"DLSS 5 已处理 {index + 1}/{expected_frames} 帧")
+            last_percent = percent
+    if decoder.read(1):
+        raise RuntimeError("DLSS 5 解码帧数超过原片探测结果")
+
+
 def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: Path = ROOT,
                      scale: float = DLSS_DEFAULT_SCALE) -> dict:
     percent = dlss_scale_percent(scale)
-    worker = _backend(root)
-    ffmpeg, ffprobe = find_tool(root, "ffmpeg"), find_tool(root, "ffprobe")
+    layout = _backend(root)
+    from .dlss5_vendor.session import DlssSession
+
+    ffmpeg, ffprobe = find_media_tools(root)
     if not ffmpeg or not ffprobe:
         raise RuntimeError("DLSS 视频超分需要 FFmpeg 和 FFprobe")
     source, target = source.resolve(strict=True), target.resolve()
@@ -117,6 +197,8 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
         sar = "/".join(reversed(sar.split("/")))
     if not (16 <= width <= 4096 and 16 <= height <= 4096):
         raise ValueError("DLSS 支持宽高在 16 到 4096 像素之间的原片")
+    options = _native_options(width, height, percent / 100)
+    render_width, render_height = resolve_output_size(width, height, options.upscaling_factor)
     # H.264 的 yuv420p 输出需要偶数宽高，四舍五入到最近的偶数像素。
     output_width, output_height = (2 * ((dimension * percent + 100) // 200) for dimension in (width, height))
     rate, expected_frames = _frame_rate(ffprobe, source, video)
@@ -125,7 +207,11 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
     matrix = video.get("color_space")
     scale_matrix = {"bt709": "bt709", "smpte170m": "bt601", "bt470bg": "bt601",
                     "smpte240m": "smpte240m", "bt2020nc": "bt2020"}.get(matrix)
-    output_filters = [f"scale=out_color_matrix={scale_matrix}"] if scale_matrix else []
+    resize = (output_width, output_height) != (render_width, render_height)
+    scale_options = [f"w={output_width}:h={output_height}:flags=lanczos"] if resize else []
+    if scale_matrix:
+        scale_options.append(f"out_color_matrix={scale_matrix}")
+    output_filters = ["scale=" + ":".join(scale_options)] if scale_options else []
     if sar not in {"N/A", "0/1", "1/0"}:
         output_filters.append(f"setsar={sar}")
     color_args = []
@@ -137,51 +223,52 @@ def run_dlss_upscale(source: Path, target: Path, emit=lambda *_: None, *, root: 
     common = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin"]
     decode = [*common, "-i", str(source), "-map", "0:v:0", "-fps_mode", "passthrough",
               "-c:v", "rawvideo", "-threads:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"]
-    encode = [*common, "-y", "-nostats", "-progress", "pipe:1", "-copyts",
+    encode = [*common, "-y", "-copyts",
               "-itsoffset", str(start), "-f", "rawvideo", "-pixel_format", "rgba",
-              "-video_size", output_size, "-framerate", str(rate), "-i", "pipe:0", "-i", str(source),
+              "-video_size", f"{render_width}x{render_height}", "-framerate", str(rate), "-i", "pipe:0", "-i", str(source),
               "-map", "0:v:0", "-map", "1:a?", "-map_metadata", "1", "-c:a", "copy",
               "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", *color_args,
               "-fps_mode", "passthrough", "-movflags", "+faststart"]
     if output_filters:
         encode.extend(["-vf", ",".join(output_filters)])
 
-    emit(0, f"正在初始化 NVIDIA DLSS {scale:g}×（{output_size}）")
+    emit(0, f"正在初始化 NVIDIA DLSS 5（{options.mode['name']}，导出 {scale:g}× / {output_size}）")
     with tempfile.TemporaryDirectory(prefix=".dlss-", dir=target.parent) as staging, ExitStack() as stack:
         directory = Path(staging)
         output = directory / "output.mp4"
-        logs = [stack.enter_context((directory / f"{stage}.log").open("w+b")) for stage in ("decode", "ngx", "encode")]
+        logs = [stack.enter_context((directory / f"{stage}.log").open("w+b")) for stage in ("decode", "encode")]
+        stack.enter_context(InterProcessLock(layout.root / ".minimax-render.lock", 6 * 3600))
+        previous_log = _log_stamp(layout.reshade_log)
+        session = DlssSession(layout, options, input_width=width, input_height=height, frame_count=expected_frames)
+        stack.callback(session.abort)
+        stack.callback(WorkerLifetime(session.pid).close)
         decoder = _spawn(stack, decode, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=logs[0])
-        worker_command = [str(worker), str(width), str(height)]
-        if percent != 200:
-            worker_command.extend([str(output_width), str(output_height)])
-        gpu = _spawn(stack, worker_command, stdin=decoder.stdout, stdout=subprocess.PIPE, stderr=logs[1])
-        stack.callback(WorkerLifetime(gpu.pid).close)
-        decoder.stdout.close()
-        encoder = _spawn(stack, [*encode, str(output)], stdin=gpu.stdout, stdout=subprocess.PIPE,
-                         stderr=logs[2], text=True, encoding="ascii", errors="replace")
-        gpu.stdout.close()
-        last_percent = 0
-        for line in encoder.stdout:
-            if line.startswith("frame="):
-                frames = int(line.split("=", 1)[1])
-                percent = min(99, frames * 100 // expected_frames)
-                if percent > last_percent:
-                    emit(percent, f"DLSS 已处理 {frames}/{expected_frames} 帧")
-                    last_percent = percent
-        codes = [process.wait() for process in (encoder, gpu, decoder)]
-        details = []
-        for log in logs:
-            log.seek(0)
-            details.append(log.read().decode("utf-8", errors="replace").strip())
+        encoder = _spawn(stack, [*encode, str(output)], stdin=subprocess.PIPE, stderr=logs[1])
+        try:
+            _stream_frames(decoder.stdout, encoder.stdin, session, width, height, expected_frames, emit)
+            encoder.stdin.close()
+        except BrokenPipeError as error:
+            encoder.wait()
+            logs[1].seek(0)
+            raise RuntimeError(f"DLSS 5 编码失败：{logs[1].read().decode(errors='replace')[-1000:]}") from error
+        session.close()
+        codes = [decoder.wait(), encoder.wait()]
         if any(codes) or not output.is_file() or not output.stat().st_size:
-            raise RuntimeError("DLSS 超分失败：" + " | ".join(part[-1000:] for part in details if part))
+            for log in logs:
+                log.seek(0)
+            details = " | ".join(log.read().decode(errors="replace")[-1000:].strip() for log in logs)
+            raise RuntimeError(f"DLSS 5 视频处理失败（解码/编码退出码 {codes}）：{details}")
+        if _log_stamp(layout.reshade_log) == previous_log:
+            raise RuntimeError("DLSS 5 本次运行没有写入 ReShade 日志，无法验证 NGX Feature 18")
+        feature = session.feature_report()
+        emit(99, "已验证 DLSS 5 NGX Feature 18 神经渲染，正在检查成片")
         rendered = _media_info(ffprobe, output)
         if (rendered["width"], rendered["height"], int(rendered.get("nb_frames", 0))) != (
             output_width, output_height, expected_frames
         ):
             raise RuntimeError("DLSS 输出尺寸或帧数与原片不符")
         output.replace(target)
-    emit(100, f"DLSS {scale:g}× 视频已生成")
-    return {"engine": "dlss", "device": "nvidia-d3d11", "frames": expected_frames,
-            "width": output_width, "height": output_height, "scale": percent / 100, "ngx": details[1]}
+    emit(100, f"DLSS 5 {scale:g}× 视频已生成")
+    return {"engine": "dlss", "device": "nvidia-d3d12", "frames": expected_frames,
+            "width": output_width, "height": output_height, "scale": percent / 100,
+            "native_scale": options.upscaling_factor, "ngx": "\n".join(feature["evidence"]), "feature_18": feature}

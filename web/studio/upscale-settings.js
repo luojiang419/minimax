@@ -20,7 +20,7 @@ export function bindUpscaleSettings(root, invoke) {
   let ready = false;
   let detectedPath = null;
   let savedDlssScale;
-  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS'}[engine.value] || 'Real-ESRGAN');
+  const engineLabel = () => ({topaz:'Topaz',vosr2:'VOSR 2.0',moody_fps:'Moody 放大补帧',seedvr2:'SeedVR2',dlss:'NVIDIA DLSS 5'}[engine.value] || 'Real-ESRGAN');
   function showEngine() {
     parameterButton.hidden = engine.value !== 'topaz';
     const info = qs('.vosr2-install-info');
@@ -60,7 +60,10 @@ export function bindUpscaleSettings(root, invoke) {
     status.textContent = ready ? 'Topaz 已就绪' : 'Topaz 未就绪';
     if (engine.value === 'vosr2') status.textContent = 'VOSR 2.0 · 使用时自动校验并补齐';
     if (engine.value === 'moody_fps') status.textContent = 'Moody 原工作流 · Lanczos 放大 → RIFE 4.9 补帧 → 音轨同步';
-    if (engine.value === 'dlss') status.textContent = data.dlss?.installed ? 'DLSS 本地组件已安装' : 'DLSS 未就绪';
+    if (engine.value === 'dlss') {
+      if (data.dlss?.installed) status.textContent = 'DLSS 5 本地组件已安装';
+      else status.textContent = data.dlss?.can_prepare ? '首次超分自动补齐' : 'DLSS 5 未就绪';
+    }
     showEngine();
     loaded = true;
   }

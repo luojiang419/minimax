@@ -1062,6 +1062,14 @@ class CloneManager:
                 needs_qwen = not lightweight and (p.get("auto_prompt") or p.get("supplement")) and not p.get("_reuse_prompt")
                 upscale_settings = load_upscale_settings(ROOT_DIR) if p.get("upscale") else {"engine": "realesrgan"}
                 self.update(id, phase="preparing", percent=0, message="正在准备复刻所需模型")
+                if upscale_settings["engine"] == "dlss":
+                    from .workflow_preparation import prepare_upscale_resources
+
+                    prepare_upscale_resources(
+                        ROOT_DIR, upscale_settings,
+                        emit=lambda percent, message: self.update(id, percent=percent, message=message),
+                        canceled=lambda: self.canceled(id),
+                    )
                 prepare_auxiliary(
                     ROOT_DIR, qwen=bool(needs_qwen), upscale=bool(p.get("upscale")) and upscale_settings["engine"] == "realesrgan", reference=False,
                     comfy_dir=COMFY_DIR,

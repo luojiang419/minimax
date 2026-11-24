@@ -70,13 +70,14 @@ def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path
     with (
         patch("app.upscale_task.release_local_models_for_auxiliary", side_effect=release),
         patch("app.upscale_task.prepare_auxiliary"),
+        patch("app.dlss5_runtime.prepare_runtime"),
         patch(worker, side_effect=render),
     ):
         result = upscale_saved_video("node-downloaded.mp4", root=tmp_path,
                                      settings={"engine": engine, "topaz_model": "prob-4"})
     assert result.read_bytes() == b"upscaled"
     if engine == "dlss":
-        assert result.name == "node-downloaded-dlss-2x.mp4"
+        assert result.name == "node-downloaded-dlss5-2x.mp4"
     with InterProcessLock(tmp_path / "outputs/runtime/clone-gpu.lock", 0):
         pass
 
@@ -84,12 +85,14 @@ def test_saved_upscale_holds_generation_lock_through_cleanup_and_render(tmp_path
 def test_clone_dlss_uses_shared_backend(tmp_path):
     from app.clone_worker import upscale
 
-    source, target = tmp_path / "original.mp4", tmp_path / "output-dlss-1.67x.mp4"
-    with patch("app.dlss_upscale.run_dlss_upscale", return_value={"engine": "dlss"}) as backend:
+    source, target = tmp_path / "original.mp4", tmp_path / "output-dlss5-1.67x.mp4"
+    with (patch("app.dlss5_runtime.prepare_runtime") as preparation,
+          patch("app.dlss_upscale.run_dlss_upscale", return_value={"engine": "dlss"}) as backend):
         assert upscale({"source": str(source), "output": str(target),
                         "upscale_settings": {"engine": "dlss", "dlss_scale": 1.67}}) == {"engine": "dlss"}
     assert backend.call_args.args == (source, target)
     assert backend.call_args.kwargs["scale"] == 1.67
+    preparation.assert_called_once()
 
 
 def test_saved_dlss_archives_each_scale_separately(tmp_path):
@@ -97,18 +100,23 @@ def test_saved_dlss_archives_each_scale_separately(tmp_path):
     folder.mkdir(parents=True)
     source = folder / "clip.mp4"
     source.write_bytes(b"original")
+    legacy = folder / "clip-dlss-2x.mp4"
+    legacy.write_bytes(b"previous DLSS release")
 
     def render(source, target, *, scale, **kwargs):
         target.write_text(str(scale))
 
-    with patch("app.dlss_upscale.run_dlss_upscale", side_effect=render) as worker:
+    with (patch("app.dlss5_runtime.prepare_runtime") as preparation,
+          patch("app.dlss_upscale.run_dlss_upscale", side_effect=render) as worker):
         for scale in (2, 1.67, 4, 1.67):
             result = upscale_saved_video(source.name, root=tmp_path, settings={"engine": "dlss", "dlss_scale": scale})
-            assert result.name == f"clip-dlss-{scale:g}x.mp4"
+            assert result.name == f"clip-dlss5-{scale:g}x.mp4"
             assert result.read_text() == str(scale)
         with pytest.raises(ValueError, match="不能重复超分"):
             upscale_saved_video(result.name, root=tmp_path)
     assert worker.call_count == 3
+    assert preparation.call_count == 3
+    assert legacy.read_bytes() == b"previous DLSS release"
 
 
 def test_saved_upscale_stops_before_worker_if_cleanup_fails(tmp_path):

@@ -55,6 +55,8 @@ def main() -> None:
             if (ROOT / name).is_dir():
                 copy_tree(ROOT / name, stage / name)
     (stage / "scripts").mkdir()
+    shutil.copy2(ROOT / 'scripts/install_dlss5_runtime.py', stage / 'scripts/install_dlss5_runtime.py')
+    shutil.copy2(ROOT / 'scripts/dlss5-runtime.json', stage / 'scripts/dlss5-runtime.json')
     for name in ('configure_hardware.ps1', 'h3-arm-compat.json', 'validate_h3_minimal_generation.py', 'clone_model_download.py', 'setup_clone_runtime.py', 'setup_clone_control.py', 'download_clone_reference_model.py', 'clone-models.json', 'clone-depth-runtime.json', 'h3-dependencies.json', 'h3-models.json', 'qwen21-models.json', 'qwen21-dependencies.json', 'workflow-model-catalog.json'):
         shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
     shutil.copy2(ROOT / 'requirements-clone.txt', stage / 'requirements-clone.txt')

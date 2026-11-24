@@ -27,7 +27,6 @@ UninstallDisplayIcon={app}\MiniMax-H3-Workbench.exe
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 PrivilegesRequired=admin
-LicenseFile={#ProjectRoot}\runtime\dlss\LICENSE.txt
 WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
@@ -44,7 +43,7 @@ Name: "{app}\logs"; Permissions: users-modify
 ; 本地依赖管理器需要更新项目自带的后端；云端轻量客户端不创建此目录。
 Name: "{app}\vendor\ComfyUI"; Permissions: users-modify; Check: HasLocalComfy
 
-Name: "{app}\runtime\dlss\cache"; Permissions: users-modify
+Name: "{app}\runtime\dlss5-v3.0"; Permissions: users-modify; Check: HasLocalComfy
 
 [INI]
 Filename: "{app}\config\installer-source.ini"; Section: "AuxRuntime"; Key: "SourceDir"; String: "{src}"
@@ -57,6 +56,9 @@ Source: "{#ProjectRoot}\scripts\start_compute_node.ps1"; DestDir: "{app}\scripts
 Source: "{#ProjectRoot}\scripts\configure_hardware.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 #include "h3-bootstrap-files.iss"
 Source: "{#ProjectRoot}\app\*.py"; DestDir: "{app}\app"; Excludes: "h3_models.py,h3_dependencies.py,clone_depth_runtime.py,process_lock.py"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\app\dlss5_vendor\*"; DestDir: "{app}\app\dlss5_vendor"; Excludes: "*.pyc"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\install_dlss5_runtime.py"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
+Source: "{#ProjectRoot}\scripts\dlss5-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\desktop-workbench\src-tauri\prompts\*.txt"; DestDir: "{app}\desktop-workbench\src-tauri\prompts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\comfy_extensions\*"; DestDir: "{app}\comfy_extensions"; Excludes: "minimax_image_compat\*,__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 Source: "{#ProjectRoot}\web\*"; DestDir: "{app}\web"; Excludes: "__pycache__\*,*.pyc,reference-assets-demo.html"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
@@ -71,9 +73,6 @@ Source: "{#ProjectRoot}\scripts\clone-models.json"; DestDir: "{app}\scripts"; Fl
 Source: "{#ProjectRoot}\scripts\clone-depth-runtime.json"; DestDir: "{app}\scripts"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\requirements-clone.txt"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 Source: "{#ProjectRoot}\scripts\installer\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
-Source: "{#ProjectRoot}\runtime\dlss\minimax-dlss.exe"; DestDir: "{app}\runtime\dlss"; Flags: ignoreversion uninsneveruninstall
-Source: "{#ProjectRoot}\runtime\dlss\nvngx_dlss.dll"; DestDir: "{app}\runtime\dlss"; Flags: ignoreversion uninsneveruninstall
-Source: "{#ProjectRoot}\runtime\dlss\LICENSE.txt"; DestDir: "{app}\runtime\dlss"; Flags: ignoreversion uninsneveruninstall
 [Icons]
 Name: "{autodesktop}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"
 Name: "{group}\MiniMax H3 工作台"; Filename: "{app}\MiniMax-H3-Workbench.exe"; WorkingDir: "{app}"

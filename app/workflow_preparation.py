@@ -8,6 +8,11 @@ from .workflow_center import Center
 
 def prepare_upscale_resources(root, settings, emit=lambda *_: None, canceled=lambda: False):
     """点击超分即准备所选引擎，手动资源管理与此入口共用下载任务。"""
+    if settings.get('engine') == 'dlss':
+        from .dlss5_runtime import prepare_runtime
+
+        prepare_runtime(Path(root), emit=emit, canceled=canceled)
+        return
     required = {
         'moody_fps': ('rife49', 'workflow-runtime'),
         'seedvr2': ('seed3fp8', 'seed-vae', 'moss-runtime'),

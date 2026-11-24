@@ -223,7 +223,10 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
         if not (root/name).is_file():
             raise ValueError('缺少跨版本自动补齐文件：' + name)
     from scripts.installer.release_features import validate_features, payload_snapshot
+    from app.dlss5_runtime import load_manifest as load_dlss5_manifest
+
     features = validate_features(root)
+    load_dlss5_manifest(root)
     validate_image_reference_routing(root)
     manifest = json.loads(manifest_path(root).read_text(encoding="utf-8"))
     validate_manifest(manifest)
@@ -329,8 +332,12 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
                     for path in resource_root.rglob('*') if path.is_file()})
     from app.minimax_image_dependencies import load as load_minimax_image
     load_minimax_image(root)
-    if any(name.startswith("comfy_extensions/minimax_image_compat/") for name in payload_snapshot(root)):
+    payload = payload_snapshot(root)
+    if any(name.startswith("comfy_extensions/minimax_image_compat/") for name in payload):
         raise ValueError("升级包不得夹带MiniMax图片后端依赖，必须从魔搭按需补齐")
+    if ('scripts/dlss5-runtime.json' not in payload
+            or any(name.startswith('runtime/dlss') for name in payload)):
+        raise ValueError('升级包必须包含 DLSS 5 校验清单，运行时由独立来源按需补齐')
     return {"schema": 1, "app_version": json.loads((root / "desktop-workbench/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
             "dependency_version": manifest["version"], "manifest_sha256": sha256(manifest_path(root)),
             'installer_sources_sha256': {name: sha256(root / 'scripts/installer' / name)
@@ -340,7 +347,7 @@ def validate_source(root: Path, stage: Path | None = None) -> dict:
             'node_client_sources_sha256': {name: sha256(root / name) for name in NODE_CLIENT_FILES},
             'shot_dependency_version':shot['version'],'shot_client_sources_sha256':{name:sha256(root/name) for name in SHOT_CLIENT_FILES},
             "bootstrap_sha256": sources, "complete_snapshot": True,
-            "release_features": features, "application_payload_sha256": payload_snapshot(root)}
+            "release_features": features, "application_payload_sha256": payload}
 
 
 def check_receipt(root: Path, receipt: Path, installer: Path) -> dict:

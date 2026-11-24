@@ -1,12 +1,14 @@
 const KEY = 'minimax-upscale-records';
-const DLSS_SUFFIX = /-dlss-([0-9]+(?:\.[0-9]{1,2})?)x\.mp4$/i;
+const DLSS_SUFFIX = /-(dlss5?)-([0-9]+(?:\.[0-9]{1,2})?)x\.mp4$/i;
 
 export function isUpscaleVideo(filename) {
   return /-2x\.mp4$/i.test(filename) || DLSS_SUFFIX.test(filename);
 }
 
 export function upscaleVideoLabel(filename) {
-  const scale = DLSS_SUFFIX.exec(filename)?.[1];
+  const match = DLSS_SUFFIX.exec(filename);
+  const scale = match?.[2];
+  if (match?.[1].toLowerCase() === 'dlss5') return `DLSS 5 ${scale}× 超分`;
   return `${scale || '2'}× 超分`;
 }
 function persistRecords(records) {

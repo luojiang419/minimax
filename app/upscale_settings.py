@@ -64,7 +64,7 @@ def save_upscale_settings(data: dict, root: Path = ROOT) -> dict:
         from .dlss_upscale import inspect_dlss
 
         dlss = inspect_dlss(root)
-        if not dlss["installed"]:
+        if not dlss["installed"] and not dlss.get("can_prepare"):
             raise ValueError(dlss["message"])
     if result["engine"] == "topaz":
         from .topaz_video import (
@@ -123,7 +123,7 @@ def inspect_upscale_settings(configured_path: str | None = None, root: Path = RO
 def upscale_output_suffix(settings: dict) -> str:
     if settings["engine"] == "dlss":
         scale = dlss_scale_percent(settings.get("dlss_scale", DLSS_DEFAULT_SCALE)) / 100
-        return f"-dlss-{scale:g}x"
+        return f"-dlss5-{scale:g}x"
     if settings['engine'] == 'seedvr2':
         return '-seedvr2-2x'
     if settings['engine'] == 'moody_fps':

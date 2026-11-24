@@ -11,11 +11,24 @@ from pathlib import Path
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
     'configurable-dlss-video-upscale': {
-        'app/dlss_upscale.py': ('output_width, output_height', 'worker_command.extend', 'DLSS_DEFAULT_SCALE'),
+        'app/dlss_upscale.py': ('output_width, output_height', 'DLSS_DEFAULT_SCALE', 'session.feature_report()'),
         'app/upscale_settings.py': ('dlss_scale_percent', 'dlss_scale'),
-        'desktop-workbench/src/index.html': ('class="dlss-scale"', 'NVIDIA RTX™ DLSS SDK'),
-        'web/index.html': ('class="dlss-scale"', 'NVIDIA RTX™ DLSS SDK'),
-        'scripts/installer/workbench-upgrade.iss': ('runtime\\dlss\\minimax-dlss.exe', 'runtime\\dlss\\nvngx_dlss.dll', 'runtime\\dlss\\LICENSE.txt'),
+        'app/dlss5_vendor/session.py': ('def submit(', 'def feature_report('),
+        'app/dlss5_vendor/motion.py': ('DISOpticalFlow_create',),
+        'app/dlss5_vendor/LICENSE': ('MIT License', 'Blueforcer'),
+        'scripts/install_dlss5_runtime.py': ('install_runtime', '--archive'),
+        'desktop-workbench/src/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
+        'web/index.html': ('class="dlss-scale"', 'NVIDIA DLSS 5 Neural Rendering'),
+        'scripts/installer/workbench-upgrade.iss': ('dlss5_vendor', 'install_dlss5_runtime.py'),
+    },
+    'dlss5-first-use-runtime': {
+        'app/dlss5_runtime.py': ('def install_runtime(', 'download_verified(', 'verify_hash=True', 'InterProcessLock('),
+        'app/workflow_preparation.py': ("settings.get('engine') == 'dlss'", 'prepare_runtime('),
+        'app/upscale_settings.py': ('dlss.get("can_prepare")',),
+        'scripts/dlss5-runtime.json': ('nvngx_dlssnr.dll', 'renodx-dlss5.addon64', 'sha256'),
+        'scripts/installer/workbench-upgrade.iss': ('runtime\\dlss5-v3.0', 'scripts\\dlss5-runtime.json'),
+        'desktop-workbench/src/upscale-settings.js': ('首次超分自动补齐',),
+        'web/studio/upscale-settings.js': ('首次超分自动补齐',),
     },
     'local-assistant-model-downloads': {
         'app/local_assistant_runtime.py': ('def ',),

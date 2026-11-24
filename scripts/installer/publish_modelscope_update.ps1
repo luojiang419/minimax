@@ -50,6 +50,8 @@ if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image依赖未公开验证' }
 if ($LASTEXITCODE -ne 0) { throw 'MiniMax Image模型未公开验证' }
 & $Python (Join-Path $Root 'scripts/verify_workflow_resources.py') --root $Root --verify-remote --output (Join-Path $OutputPath 'workflow-resources-verification.json')
 if ($LASTEXITCODE -ne 0) { throw '工作流模型与依赖尚未全部公开可下载，禁止发布安装包或更新 latest.json' }
+& $Python -m scripts.publish_dlss5_manifest --repo $RepoId --output (Join-Path $OutputPath 'dlss5-dependencies-verification.json') --publish
+if ($LASTEXITCODE -ne 0) { throw 'DLSS 5 上游下载或魔塔清单校验未通过，禁止发布更新' }
 
 $VersionPath = "updates/releases/$($Manifest.version)/$($Manifest.asset.name)"
 & modelscope upload $RepoId $Installer $VersionPath --repo-type model --commit-message "release: publish workbench $($Manifest.version)" --endpoint https://modelscope.cn

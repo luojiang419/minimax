@@ -97,7 +97,7 @@
 .local-edit-stage[data-tool="pan"] .local-edit-art { cursor: inherit; }
 .local-edit-stage[data-tool="select"] .local-edit-art { cursor: default; }
 .local-edit-stage[data-tool="zoom"] .local-edit-art { cursor: zoom-in; }
-.local-edit-art img, .local-edit-art canvas, #localEditLabels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.local-edit-art img, .local-edit-art canvas, #localEditLabels, #localEditHandles { position: absolute; inset: 0; width: 100%; height: 100%; }
 .local-edit-art canvas { pointer-events: none; }
 .local-edit-art img {
   background: conic-gradient(var(--raised) 25%, var(--field) 0 50%, var(--raised) 0 75%, var(--field) 0) 0 0 / 16px 16px;
@@ -122,6 +122,37 @@
   outline: 1px solid #fff;
 }
 #localEditConnector { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#localEditHandles { pointer-events: none; }
+.local-edit-resize-outline {
+  position: absolute;
+  border: 1px dashed var(--local-selection);
+  pointer-events: none;
+}
+.local-edit-resize-handle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  min-height: 22px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+.local-edit-resize-handle:hover { background: transparent; }
+.local-edit-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid #202524;
+  border-radius: 2px;
+  background: var(--local-selection);
+  box-shadow: 0 0 0 1px #fff8;
+}
+.local-edit-resize-handle:hover::after, .local-edit-resize-handle:focus-visible::after { inset: 5px; }
+.local-edit-resize-handle[data-edge="nw"], .local-edit-resize-handle[data-edge="se"] { cursor: nwse-resize; }
+.local-edit-resize-handle[data-edge="ne"], .local-edit-resize-handle[data-edge="sw"] { cursor: nesw-resize; }
+.local-edit-resize-handle[data-edge="n"], .local-edit-resize-handle[data-edge="s"] { cursor: ns-resize; }
+.local-edit-resize-handle[data-edge="e"], .local-edit-resize-handle[data-edge="w"] { cursor: ew-resize; }
 #localEditConnector path { fill: none; stroke: var(--local-selection, #48ceb5); stroke-width: 1.5; opacity: .85; }
 .local-edit-inspector {
   grid-area: inspector;

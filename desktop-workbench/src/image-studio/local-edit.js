@@ -8,6 +8,32 @@ const SELECTION_MOTION = {duration:280, easing:'cubic-bezier(.22, 1, .36, 1)'};
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const byIndex = (list, index) => list[index] ?? list.at(-1);
 const isBox = tool => tool === 'rect' || tool === 'ellipse';
+const RESIZE_EDGES = {
+  nw:'左上角', n:'上边', ne:'右上角', e:'右边', se:'右下角', s:'下边', sw:'左下角', w:'左边',
+};
+
+function resizeBounds(bounds, edge, dx, dy, width, height) {
+  const minWidth = Math.min(4, bounds.right - bounds.left);
+  const minHeight = Math.min(4, bounds.bottom - bounds.top);
+  return {
+    left:edge.includes('w') ? clamp(bounds.left+dx, 0, bounds.right-minWidth) : bounds.left,
+    right:edge.includes('e') ? clamp(bounds.right+dx, bounds.left+minWidth, width) : bounds.right,
+    top:edge.includes('n') ? clamp(bounds.top+dy, 0, bounds.bottom-minHeight) : bounds.top,
+    bottom:edge.includes('s') ? clamp(bounds.bottom+dy, bounds.top+minHeight, height) : bounds.bottom,
+  };
+}
+
+function resizeOperations(operations, before, after) {
+  if (Object.keys(before).every(key => before[key] === after[key])) return operations;
+  const sx = (after.right-after.left) / (before.right-before.left);
+  const sy = (after.bottom-after.top) / (before.bottom-before.top);
+  const tx = after.left-before.left*sx;
+  const ty = after.top-before.top*sy;
+  return operations.map(operation => {
+    const [x,y,left,top] = operation.transform || [1,1,0,0];
+    return {...operation, transform:[x*sx,y*sy,left*sx+tx,top*sy+ty]};
+  });
+}
 
 function draw(context, operations, scale = 1) {
   context.save();
@@ -15,9 +41,11 @@ function draw(context, operations, scale = 1) {
   context.fillStyle = context.strokeStyle = '#fff';
   context.lineCap = context.lineJoin = 'round';
   for (const operation of operations) {
-    const {tool, points, size} = operation;
+    const {tool, points, size, transform} = operation;
     const [start] = points;
     const end = points.at(-1);
+    context.save();
+    if (transform) context.transform(transform[0], 0, 0, transform[1], transform[2], transform[3]);
     context.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
     if (isBox(tool) || tool === 'lasso') {
       context.beginPath();
@@ -31,6 +59,7 @@ function draw(context, operations, scale = 1) {
         context.closePath();
       }
       context.fill();
+      context.restore();
       continue;
     }
     context.beginPath();
@@ -41,6 +70,7 @@ function draw(context, operations, scale = 1) {
     context.moveTo(start.x, start.y);
     for (const point of points.slice(1)) context.lineTo(point.x, point.y);
     context.stroke();
+    context.restore();
   }
   context.restore();
 }
@@ -107,6 +137,19 @@ export class LocalImageEditor {
     this.view = {scale:1, x:0, y:0};
     this.tool = 'rect';
     this.sidebar = new LocalEditSidebar(this, {fetchVersions,composite,cancelJob});
+    this.resizeOutline = document.createElement('div');
+    this.resizeOutline.className = 'local-edit-resize-outline';
+    this.resizeOutline.ariaHidden = 'true';
+    this.handles = Object.entries(RESIZE_EDGES).map(([edge,label]) => {
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'local-edit-resize-handle';
+      handle.dataset.edge = edge;
+      handle.title = handle.ariaLabel = '拖动' + label + '调整尺寸';
+      handle.onkeydown = event => this.resizeByKey(event, edge);
+      return handle;
+    });
+    $('Handles').append(this.resizeOutline, ...this.handles);
     $('Back').onclick = () => this.close();
     $('Run').onclick = () => this.run();
     $('Compare').onclick = () => {this.towardResult = !this.towardResult; this.showImage();};
@@ -135,6 +178,13 @@ export class LocalImageEditor {
     this.tools.forEach(button => {button.onclick = () => this.changeTool(button.dataset.editTool);});
     this.dialog.addEventListener('cancel', event => {
       event.preventDefault();
+      if (this.gesture?.resize) {
+        const {id} = this.gesture;
+        this.gesture = null;
+        if (this.stage.hasPointerCapture(id)) this.stage.releasePointerCapture(id);
+        this.render();
+        return;
+      }
       if (!this.details.hidden) this.foldEditor();
       else this.close();
     });
@@ -147,8 +197,9 @@ export class LocalImageEditor {
     this.stage.addEventListener('pointerdown', event => this.beginGesture(event));
     this.stage.addEventListener('pointermove', event => this.moveGesture(event));
     this.stage.addEventListener('pointerup', event => {
+      const resizing = Boolean(this.gesture?.resize);
       this.endGesture(event, true);
-      if (!this.sidebar.pinned && this.sidebar.pane && event.button === 0
+      if (!resizing && !this.sidebar.pinned && this.sidebar.pane && event.button === 0
         && !event.target.closest('button, #localEditDetails')) this.sidebar.showPane(null);
     });
     this.stage.addEventListener('pointercancel', event => this.endGesture(event, false));
@@ -244,7 +295,7 @@ export class LocalImageEditor {
   }
 
   hint() {
-    return '框选或涂抹修改范围，逐区填写要求。滚轮缩放，中键拖动平移。';
+    return '点击标定区聚焦，拖动边角调整尺寸。滚轮缩放，中键拖动平移。';
   }
 
   status(text, error = false) {
@@ -392,6 +443,7 @@ export class LocalImageEditor {
 
   controls() {
     const locked = this.locked();
+    if (locked) $('Handles').hidden = true;
     const visible = this.enabledRegions();
     $('Add').disabled = locked || this.regions.length >= LIMIT;
     $('Undo').disabled = locked || !this.undo.length;
@@ -494,7 +546,7 @@ export class LocalImageEditor {
   positionEditor(reveal = false) {
     const bounds = this.bounds.get(this.active?.ops);
     this.details.hidden = !bounds || this.active.enabled === false || !this.editorOpen || Boolean(this.currentResult());
-    this.details.classList.toggle('is-drawing', Boolean(this.gesture?.operation));
+    this.details.classList.toggle('is-drawing', Boolean(this.gesture?.operation || this.gesture?.resize));
     this.connector.setAttribute('hidden', '');
     if (this.details.hidden) return;
     const {scale,x,y} = this.view;
@@ -524,7 +576,7 @@ export class LocalImageEditor {
     this.details.style.setProperty('--local-selection', color);
     this.details.style.left = left+'px';
     this.details.style.top = panelTop+'px';
-    if (this.gesture?.operation) return;
+    if (this.gesture?.operation || this.gesture?.resize) return;
     const from = clamp(mid, margin, width-margin);
     const to = clamp(mid, left+20, left+panelWidth-20);
     const start = clamp(above ? top : bottom, margin, height-margin);
@@ -551,6 +603,7 @@ export class LocalImageEditor {
     const show = this.width && !this.currentResult();
     this.canvas.hidden = !show || !$('ShowMask').checked;
     layer.hidden = !show || !$('ShowNumbers').checked;
+    $('Handles').hidden = true;
     if (!show) {
       this.fade.hidden = true;
       return;
@@ -563,11 +616,12 @@ export class LocalImageEditor {
     for (const region of order) {
       const active = region === this.active;
       const operation = active ? this.gesture?.operation : null;
-      const ops = operation ? [...region.ops, operation] : region.ops;
+      const resize = active ? this.gesture?.resize : null;
+      const ops = resize?.operations || (operation ? [...region.ops, operation] : region.ops);
       if (!ops.length) continue;
       scratch.clearRect(0, 0, width, height);
       draw(scratch, ops, this.previewRatio);
-      if (!operation && !this.bounds.has(ops)) this.bounds.set(ops, maskBounds(scratch, width, height, this.previewRatio));
+      if (!resize && !operation && !this.bounds.has(ops)) this.bounds.set(ops, maskBounds(scratch, width, height, this.previewRatio));
       if (region.enabled === false) continue;
       const drawing = operation && (!isBox(operation.tool) || operation.points.length > 1);
       if (active && (drawing || this.bounds.get(region.ops))) {
@@ -604,6 +658,48 @@ export class LocalImageEditor {
       return [button];
     });
     layer.replaceChildren(...markers);
+    this.drawHandles();
+    if (!$('Handles').hidden) layer.querySelector('[aria-pressed="true"]')?.style.setProperty('transform','translate(14px, 14px)');
+  }
+
+  drawHandles() {
+    const resize = this.gesture?.resize;
+    const bounds = resize?.target || this.bounds.get(this.active?.ops);
+    if (!bounds || this.active.enabled === false || this.locked() || !$('ShowMask').checked) return;
+    const {left,right,top,bottom} = bounds;
+    const color = COLORS[this.regions.indexOf(this.active)];
+    const x = value => value/this.width*100 + '%';
+    const y = value => value/this.height*100 + '%';
+    $('Handles').hidden = false;
+    $('Handles').style.setProperty('--local-selection',color);
+    Object.assign(this.resizeOutline.style, {left:x(left),top:y(top),width:x(right-left),height:y(bottom-top)});
+    for (const handle of this.handles) {
+      const edge = handle.dataset.edge;
+      handle.style.left = x(edge.includes('w') ? left : edge.includes('e') ? right : (left+right)/2);
+      handle.style.top = y(edge.includes('n') ? top : edge.includes('s') ? bottom : (top+bottom)/2);
+    }
+  }
+
+  resizeByKey(event, edge) {
+    const bounds = this.bounds.get(this.active?.ops);
+    const offsets = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const direction = offsets[event.key];
+    if (!bounds || !direction || this.locked() || this.gesture) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.shiftKey ? 10 : 1;
+    const target = resizeBounds(bounds, edge, direction[0]*step, direction[1]*step, this.width, this.height);
+    this.commitResize(resizeOperations(this.active.ops, bounds, target));
+  }
+
+  commitResize(operations) {
+    if (operations === this.active.ops) return false;
+    this.remember();
+    this.active.ops = operations;
+    this.editorOpen = true;
+    this.status(this.referenceIssue() || '已调整选区尺寸');
+    this.render(true);
+    return true;
   }
 
   drawContour(context, color, width, height) {
@@ -644,7 +740,19 @@ export class LocalImageEditor {
   }
 
   beginGesture(event) {
-    if (!this.width || this.gesture || event.target.closest('button, #localEditDetails') || ![0,1].includes(event.button)) return;
+    if (!this.width || this.gesture || ![0,1].includes(event.button)) return;
+    const handle = event.target.closest('.local-edit-resize-handle');
+    if (handle && event.button === 0 && !this.locked()) {
+      const before = this.bounds.get(this.active?.ops);
+      if (!before) return;
+      const resize = {edge:handle.dataset.edge, before, target:before, start:this.point(event),operations:this.active.ops};
+      this.gesture = {id:event.pointerId, resize};
+      this.stage.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      this.positionEditor();
+      return;
+    }
+    if (event.target.closest('button, #localEditDetails')) return;
     if (this.tool === 'zoom' && event.button === 0 && !event.ctrlKey) {
       event.preventDefault();
       this.zoom(this.view.scale * (event.altKey ? .8 : 1.25), event);
@@ -672,7 +780,14 @@ export class LocalImageEditor {
 
   moveGesture(event) {
     if (this.gesture?.id !== event.pointerId) return;
-    const {operation,x,y} = this.gesture;
+    const {operation,resize,x,y} = this.gesture;
+    if (resize) {
+      const point = this.point(event);
+      resize.target = resizeBounds(resize.before, resize.edge, point.x-resize.start.x, point.y-resize.start.y, this.width, this.height);
+      resize.operations = resizeOperations(this.active.ops, resize.before, resize.target);
+      this.drawOverlay();
+      return;
+    }
     if (!operation) {
       this.fitting = false;
       Object.assign(this.view, {x:event.clientX - x, y:event.clientY - y});
@@ -690,12 +805,20 @@ export class LocalImageEditor {
 
   endGesture(event, commit) {
     if (this.gesture?.id !== event.pointerId) return;
-    if (commit && this.gesture.operation) this.moveGesture(event);
-    const {operation} = this.gesture;
+    if (commit && (this.gesture.operation || this.gesture.resize)) this.moveGesture(event);
+    const {operation,resize} = this.gesture;
     this.gesture = null;
+    if (resize && commit && this.commitResize(resize.operations)) return;
     if (operation && commit) {
       const [first] = operation.points;
       const last = operation.points.at(-1);
+      if (operation.points.every(point => Math.hypot(point.x-first.x, point.y-first.y)*this.view.scale < 4)) {
+        const region = this.regionAt(first);
+        if (region && (region !== this.active || isBox(operation.tool) || operation.tool === 'lasso')) {
+          this.select(region);
+          return;
+        }
+      }
       const valid = isBox(operation.tool) ? Math.abs(first.x-last.x) >= 2 && Math.abs(first.y-last.y) >= 2
         : operation.tool === 'lasso' ? operation.points.length >= 3 : true;
       if (valid) {

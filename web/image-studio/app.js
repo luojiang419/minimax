@@ -8,7 +8,7 @@ import {fetchApiResource,requestGenerationService} from '../generation-service.j
 import {normalizeApiBase,submissionBase,rebaseServiceUrl,rebaseServiceMedia} from '../service-endpoint.js';
 import {prepareReferenceImage, IMAGE_STUDIO_REFERENCE_BYTES} from '../reference-image.js';
 import {ImageViewer} from './image-viewer.js?v=0.4.141';
-import {LocalImageEditor} from './local-edit.js?v=editor-panels';
+import {LocalImageEditor} from './local-edit.js?v=resize-handles';
 import {ImageConnection} from './browser-connection.js';
 import {bindImageSizeSelectors} from './size-selectors.js';
 import {enhanceReferenceInput, referenceEntries, remapReferences, normalizeUserReferences, validateReferences} from './references.js';

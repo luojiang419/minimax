@@ -141,6 +141,8 @@ export class LocalImageEditor {
     Object.assign(this, {submit, onOpen, onResult, readReference});
     this.dialog = $('Dialog');
     this.stage = $('Stage');
+    this.stage.tabIndex = -1;
+    this.stage.ariaLabel = '局部编辑画布';
     this.art = $('Art');
     this.image = $('Image');
     this.canvas = $('Mask');
@@ -189,6 +191,8 @@ export class LocalImageEditor {
       this.status('在画布上框选或涂抹修改范围');
     };
     $('Delete').onclick = () => this.deleteRegion(this.active);
+    $('Delete').title = '移除此修改点（Del）';
+    $('Delete').ariaKeyShortcuts = 'Delete';
     $('Fold').onclick = () => this.foldEditor();
     $('Undo').onclick = () => this.restore(this.undo, this.redo);
     $('Redo').onclick = () => this.restore(this.redo, this.undo);
@@ -333,7 +337,7 @@ export class LocalImageEditor {
   }
 
   hint() {
-    return '轻点选区聚焦，拖动选区移动，拖动边角调整尺寸。滚轮缩放，中键平移画布。';
+    return '轻点选区聚焦，拖动选区移动，拖动边角调整尺寸。Del 删除选区，滚轮缩放，中键平移画布。';
   }
 
   status(text, error = false) {
@@ -389,6 +393,7 @@ export class LocalImageEditor {
     }
     this.animateSelection(() => this.render(!focus), focus);
     if (focus) this.focusRegion();
+    this.stage.focus({preventScroll:true});
   }
 
   deleteRegion(region) {
@@ -401,6 +406,7 @@ export class LocalImageEditor {
       this.editorOpen = Boolean(this.active);
     }
     this.animateSelection(() => this.render(true));
+    this.status(this.referenceIssue() || '已移除修改点，可撤销。');
   }
 
   foldEditor() {
@@ -927,6 +933,7 @@ export class LocalImageEditor {
     this.gesture = {id:event.pointerId, transform:{region, edge, before, target:before, operations:region.ops,
       x:event.clientX, y:event.clientY, started:Boolean(edge)}};
     event.preventDefault();
+    this.stage.focus({preventScroll:true});
     this.stage.setPointerCapture(event.pointerId);
     this.positionEditor();
   }
@@ -1005,7 +1012,7 @@ export class LocalImageEditor {
 
   keydown(event) {
     event.stopPropagation();
-    if (event.target.closest('textarea,input,select')) return;
+    if (event.target.isContentEditable || event.target.closest('textarea,input,select')) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       if (event.shiftKey) $('Redo').click();
@@ -1013,6 +1020,14 @@ export class LocalImageEditor {
       return;
     }
     if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key === 'Delete' && !event.shiftKey) {
+        if (!event.repeat && !this.gesture && !this.locked() && this.bounds.get(this.active?.ops)) {
+          event.preventDefault();
+          this.deleteRegion(this.active);
+          this.stage.focus({preventScroll:true});
+        }
+        return;
+      }
       const shortcut = this.tools.find(button => button.getAttribute('aria-keyshortcuts') === event.key.toUpperCase());
       if (shortcut && !shortcut.disabled) {event.preventDefault(); shortcut.click();}
       else if (event.key.toLowerCase() === 'f') {event.preventDefault(); this.fit(true);}

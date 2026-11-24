@@ -1,7 +1,9 @@
 """视频创作真实卡片对比、无原片回退及实际导出。"""
 import base64
 import json
+import re
 import shutil
+import subprocess
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -15,13 +17,19 @@ from app import config
 from app.browser_workbench import install_routes
 from scripts.segment_workbench_preview import PreviewHandler
 from tests.test_batch_versions_browser import ROOT
+from tests.test_shared_browser_workbench import install
+
+pytest_plugins=('tests.test_image_studio_viewer_browser',)
 
 
 def test_video_card_comparison_and_export(tmp_path, monkeypatch):
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         pytest.skip('FFmpeg unavailable')
-    fixture=ROOT/'tests/fixtures/mock-upstream-video.mp4'
-    output=tmp_path/'outputs';output.mkdir();(output/'result.mp4').write_bytes(fixture.read_bytes())
+    output=tmp_path/'outputs';output.mkdir()
+    fixture=output/'result.mp4'
+    subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24','-t','2','-c:v','libx264',str(fixture)],check=True)
+    upscaled=output/'result-dlss5-4x.mp4'
+    subprocess.run(['ffmpeg','-v','error','-i',str(fixture),'-vf','scale=iw*2:ih*2','-c:v','libx264',str(upscaled)],check=True)
     monkeypatch.setattr(config,'WEB_OUTPUT_DIR',output)
     app=FastAPI();install_routes(app,root=tmp_path)
     with TestClient(app) as api:
@@ -31,6 +39,7 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
                 if self.path=='/_segment-demo/bridge.js':return self.send_data((ROOT/'scripts/segment-workbench-preview-bridge.js').read_text(encoding='utf-8').replace('window.MinimaxSegmentDemo = true','window.MinimaxSegmentDemo = false').encode(),'text/javascript')
                 if self.path.startswith('/api/job-history') or self.path=='/api/jobs':return self.send_data({'items':[job]})
                 if self.path=='/api/jobs/video-297':return self.send_data(job)
+                if self.path==f'/outputs/{upscaled.name}':return self.file(upscaled)
                 if self.path.startswith('/outputs/') or self.path.startswith('/api/reference-input/'):return self.file(fixture)
                 return super().do_GET()
             def do_POST(self):
@@ -57,15 +66,31 @@ def test_video_card_comparison_and_export(tmp_path, monkeypatch):
                 page.locator('#videoCompareSeek').evaluate("el=>{el.value=400;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))}")
                 with page.expect_download() as download:page.locator('#exportVideoCompare').click()
                 saved=tmp_path/'comparison.mp4';download.value.save_as(saved);assert saved.stat().st_size>1000
-                import subprocess
                 streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(saved)]))['streams'];video=next(v for v in streams if v['codec_type']=='video')
                 original=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(fixture)]))['streams'][0];assert video['width']==original['width']*2
                 page.locator('#closeVideoCompare').click();expect(dialog).not_to_be_visible();assert page.locator('#videoCompareResult').get_attribute('src') is None
                 # 任务没有参考视频时仍然能看成片，并可手动选择比较原片。
                 job['reference_videos']=[];page.reload();card.dblclick();expect(page.locator('.video-compare-empty')).to_be_visible();expect(page.locator('#exportVideoCompare')).to_be_disabled()
+                expect(page.locator('#videoCompareSources')).to_be_hidden()
                 page.locator('#videoCompareFile').set_input_files(str(fixture));expect(page.locator('#exportVideoCompare')).to_be_enabled()
+                page.keyboard.press('Escape');expect(dialog).not_to_be_visible()
+
+                page.evaluate('(record)=>localStorage.setItem("minimax-upscale-records",JSON.stringify([record]))',
+                    {'sourceId':job['id'],'status':'done','name':upscaled.name,'output':f'/outputs/{upscaled.name}'})
+                page.locator('.refresh-tasks').click()
+                expect(card.get_by_role('button',name='DLSS 5 4× 超分')).to_be_visible()
+                card.dblclick();expect(dialog).to_be_visible()
+                expect(page.locator('.video-compare-pane.source span')).to_have_text('原片 · 未超分')
+                expect(page.locator('#videoCompareSource')).to_have_attribute('src',re.compile(r'/outputs/result\.mp4$'))
+                expect(page.locator('#videoCompareResult')).to_have_attribute('src',re.compile(r'/outputs/result-dlss5-4x\.mp4$'))
+                for selector in ('#videoCompareSources','#videoComparePickSource','#videoCompareVariants'):
+                    expect(page.locator(selector)).to_be_hidden()
+                page.wait_for_function('document.querySelector("#videoCompareResult").videoWidth===2*document.querySelector("#videoCompareSource").videoWidth && document.querySelector("#videoCompareSource").videoWidth>0')
+                with page.expect_download() as download:page.locator('#exportVideoCompare').click()
+                download.value.save_as(tmp_path/'upscale-comparison.mp4')
+                assert (tmp_path/'upscale-comparison.mp4').stat().st_size>1000
                 page.set_viewport_size({'width':640,'height':720});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-                out=ROOT/'outputs/video-batch297';out.mkdir(exist_ok=True);page.screenshot(path=str(out/'comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(out/'comparison.png'))
+                out=ROOT/'outputs/video-batch297';out.mkdir(exist_ok=True);page.screenshot(path=str(out/'upscale-comparison-mobile.png'));page.set_viewport_size({'width':1440,'height':900});page.screenshot(path=str(out/'upscale-comparison.png'))
                 page.keyboard.press('Escape');expect(dialog).not_to_be_visible();assert not errors,errors
                 browser.close()
         finally:server.shutdown()
@@ -105,7 +130,7 @@ def test_native_export_preserves_source_and_result_variants():
             browser=p.chromium.launch(channel='msedge',headless=True);page=browser.new_page();page.goto(f'http://127.0.0.1:{server.server_port}/native-test')
             page.evaluate('''async sourceBase=>{
               const {bindVideoComparison}=await import('/video-comparison.js');window.calls=[];window.errors=[];
-              window.player=bindVideoComparison({root:document.querySelector('main'),getApiBase:()=>location.origin,onError:message=>window.errors.push(message),resultUrl:job=>location.origin+job.output,upscaleRecord:()=>({status:'done',output:'/outputs/upscaled.mp4'}),invoke:async(name,args)=>{window.calls.push({name,args});return {saved:true}}});
+              window.player=bindVideoComparison({root:document.querySelector('main'),getApiBase:()=>location.origin,onError:message=>window.errors.push(message),resultUrl:job=>location.origin+job.output,upscaledWork:job=>({...job,output:'/outputs/upscaled.mp4'}),invoke:async(name,args)=>{window.calls.push({name,args});return name==='archive_node_work'?{localPath:'C:/outputs/archived-upscale.mp4'}:{saved:true}}});
               window.job={id:'native-297',status:'done',output:'/outputs/original.mp4',sourceBase,reference_videos:['h3_refs/one.mp4','h3_refs/two.mp4']};await window.player.open(window.job);
             }''',f'http://localhost:{server.server_port}')
             expect(page.locator('#videoCompareVariants')).to_be_visible();page.locator('#videoCompareSources').select_option('1');page.locator('#videoCompareOriginal').click();page.locator('#videoCompareSources').select_option('0');expect(page.locator('#videoCompareOriginal')).to_have_attribute('aria-pressed','true')
@@ -117,5 +142,66 @@ def test_native_export_preserves_source_and_result_variants():
             calls=page.evaluate('window.calls');assert calls[0]['name']=='export_clone_comparison';assert calls[0]['args']['resultVideo']=='/outputs/original.mp4';assert calls[0]['args']['sourceDataUrl'].startswith('data:video/mp4;base64,')
             page.locator('#videoCompareUpscaled').click();page.locator('#exportVideoCompare').click();page.wait_for_function('window.calls.length===2');assert page.evaluate('window.calls[1].args.resultVideo')=='/outputs/upscaled.mp4'
             page.evaluate('''async()=>{window.player.close();const {saveComparisonSources}=await import('/video-comparison.js');const file=new File([await(await fetch('/outputs/original.mp4')).blob()],'云端原片.mp4',{type:'video/mp4'});await saveComparisonSources(location.origin,'cloud-297',[{video:true,file}]);await window.player.open({id:'cloud-297',cloud:true,status:'done',output:'/outputs/original.mp4'});}''')
-            expect(page.locator('#videoCompareSources option')).to_have_text('云端原片.mp4');expect(page.locator('#exportVideoCompare')).to_be_enabled();browser.close()
+            expect(page.locator('#videoCompareSources option')).to_have_text('云端原片.mp4')
+            expect(page.locator('#videoCompareSource')).to_have_attribute('src',re.compile(r'^blob:'))
+            expect(page.locator('#videoCompareVariants')).to_be_visible()
+            expect(page.locator('#exportVideoCompare')).to_be_enabled()
+            page.evaluate('''async()=>{window.player.close();await window.player.open({id:'node-297',status:'done',remoteNode:true,archiveKey:'node|video|node-297',output:'/outputs/original.mp4',reference_videos:[]});}''')
+            expect(page.locator('#videoCompareVariants')).to_be_hidden()
+            page.locator('#exportVideoCompare').click()
+            page.wait_for_function('window.calls.length===4')
+            archived, exported=page.evaluate('window.calls.slice(-2)')
+            assert archived['args']['task']['archiveKey']=='node|video|node-297|upscaled'
+            assert archived['args']['task']['output']=='/outputs/upscaled.mp4'
+            assert exported['args']['resultVideo']=='C:/outputs/archived-upscale.mp4'
+            assert page.evaluate('window.errors')==[]
+            browser.close()
     finally:server.shutdown()
+
+
+def test_task_download_follows_selected_version(studio, tmp_path):
+    page,base,data,errors,dialogs=install(studio)
+    original='original.mp4'
+    enhanced='original-dlss5-4x.mp4'
+    video=(ROOT/'tests/fixtures/mock-upstream-video.mp4').read_bytes()
+    media={original:video,enhanced:video+b'\0\0\0\x08free'}
+    page.route('**/outputs/*.mp4',lambda route:route.fulfill(body=media[route.request.url.rsplit('/',1)[-1]],content_type='video/mp4'))
+    job={'id':'versions-test','status':'done','output':f'/outputs/{original}','filename':original,'resolution':'16:9',
+         'created_at':1,'duration':1,'reference_videos':[]}
+    data['jobs']=[job]
+    page.evaluate('(record)=>localStorage.setItem("minimax-upscale-records",JSON.stringify([record]))',
+                  {'sourceId':job['id'],'status':'done','name':enhanced,'output':f'/outputs/{enhanced}','nodeBase':base})
+    page.locator('.dock [data-target="workbench"]').click()
+    card=page.locator('.task-card[data-job-id="versions-test"]')
+    original_button=card.get_by_role('button',name='原片',exact=True)
+    enhanced_button=card.get_by_role('button',name='DLSS 5 4× 超分')
+    expect(original_button).to_have_attribute('aria-pressed','true')
+    enhanced_button.click()
+    page.locator('.task-summary').hover()
+    expect(enhanced_button).to_have_attribute('aria-pressed','true')
+    expect(original_button).to_have_attribute('aria-pressed','false')
+    assert enhanced_button.evaluate('el=>getComputedStyle(el).color') != original_button.evaluate('el=>getComputedStyle(el).color')
+
+    job['steps']=12
+    page.locator('.refresh-tasks').click()
+    expect(card.locator('.task-meta')).to_contain_text('12 Steps')
+    card.locator('strong').click()
+    expect(enhanced_button).to_have_attribute('aria-pressed','true')
+    expect(page.locator('.preview-media')).to_have_attribute('src',base+f'/outputs/{enhanced}')
+
+    def download_selected(name):
+        card.locator('.task-menu-trigger').click()
+        with page.expect_download() as download:
+            page.get_by_role('menuitem',name='下载视频').click()
+        assert download.value.suggested_filename==name
+        destination=tmp_path/name
+        download.value.save_as(destination)
+        assert destination.read_bytes()==media[name]
+
+    download_selected(enhanced)
+    expect(enhanced_button).to_have_attribute('aria-pressed','true')
+    original_button.click()
+    expect(original_button).to_have_attribute('aria-pressed','true')
+    expect(page.locator('.preview-media')).to_have_attribute('src',base+f'/outputs/{original}')
+    download_selected(original)
+    assert not errors and not dialogs

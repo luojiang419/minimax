@@ -202,6 +202,24 @@ const cancelCloud = row => row.provider === 'platform' ? platformApi.cancel(row.
 const remoteMediaUrl = work => work.externalUrl || (/^https?:\/\//.test(work.output || '') ? work.output : `${work.sourceBase || API}${work.output || ''}`);
 const mediaUrl = work => work.localPath ? localWorkUrl(work) : remoteMediaUrl(work);
 const taskKey = job => job.archiveKey || job.id;
+const upscaledTaskKeys = new Set();
+
+function taskUpscaledWork(job) {
+  const record = upscaleRecord(job.id);
+  const saved = record?.status === 'done' && (!record.nodeBase || record.nodeBase === (job.sourceBase || API)) ? record : null;
+  const localPath = saved?.path || '';
+  const output = saved?.output || job.result?.upscaled_video;
+  if (!output && !localPath) return null;
+  const sourceBase = saved?.nodeBase || (localPath ? undefined : job.sourceBase);
+  const filename = saved?.name || (localPath ? localPath.split(/[\\/]/).pop() : decodeURIComponent(new URL(output, (sourceBase || API)+'/').pathname.split('/').pop()));
+  return {...job, filename, output:output || `/outputs/${encodeURIComponent(filename)}`, localPath, sourceBase,
+    externalUrl:'', cloud:false, remoteNode:!localPath && Boolean(saved?.nodeBase || job.remoteNode), isUpscaleVariant:true,
+    resolution:`${job.resolution} · ${upscaleVideoLabel(filename)}`};
+}
+
+function selectedTaskWork(job) {
+  return (upscaledTaskKeys.has(taskKey(job)) && taskUpscaledWork(job)) || job;
+}
 let localResolutionOptions = null;
 function renderVideoSteps() {
   const workflow = videoWorkflowUI?.apply();
@@ -289,7 +307,8 @@ const runtime = {
   platformPricing: null,
   platformPage: 'overview',
 };
-const videoComparison=bindVideoComparison({root,getApiBase:()=>API,invoke,onError:notifyError,upscaleRecord,resultUrl:job=>job.localPath?localWorkUrl(job):job.externalUrl||new URL(job.output||job.result?.video,(job.sourceBase||API)+'/').href});
+const videoComparison=bindVideoComparison({root,getApiBase:()=>API,invoke,onError:notifyError,upscaledWork:taskUpscaledWork,
+  resultUrl:job=>job.localPath?localWorkUrl(job):job.externalUrl||new URL(job.output||job.result?.video,(job.sourceBase||API)+'/').href});
 let imageVideoImporting = false;
 
 function syncPlatformShell() {
@@ -1827,7 +1846,7 @@ function renderTaskItems(items) {
   }
   runtime.activeJobIds = new Set(items.filter((job) => job.cloud ? cloudTaskNeedsRefresh(job) : ["queued", "running"].includes(job.status)).map(taskKey));
 
-  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]));
+  const signature = JSON.stringify(items.map((job) => [taskKey(job), job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, upscaleRecord(job.id)]));
   const active = items.filter((job) => job.cloud ? !['done','failed','error','canceled','cancelled'].includes(job.status) : ["queued", "running"].includes(job.status)).length;
   if (!["overview", "workbench"].includes(runtime.page)) return;
   qs(".task-count").textContent = active ? String(active) : "";
@@ -1838,7 +1857,7 @@ function renderTaskItems(items) {
   const previous = new Map([...list.children].map((card) => [card.dataset.taskKey, card]));
   const cards = [];
   for (const job of (runtime.page === "workbench" ? items : [])) {
-    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, upscaleRecord(job.id)]);
+    const cardSignature = JSON.stringify([job.id, job.status, job.phase, job.upload?.phase, job.output, job.localPath, job.archiveError, job.output_available, job.mode, job.resolution, job.duration, job.steps, job.seed, job.elapsed_seconds, job.message, job.resolution_adjustment, job.prompt, job.result?.upscaled_video, upscaleRecord(job.id)]);
     const key = taskKey(job);
     const old = previous.get(key);
     if (old?.dataset.signature === cardSignature) { cards.push(old); previous.delete(key); continue; }
@@ -1891,16 +1910,24 @@ function renderTaskItems(items) {
     if (job.status === 'done' && outputAvailable) {
       const variants = document.createElement('div');
       variants.className = 'task-variants';
-      const original = document.createElement('button');
-      original.type = 'button'; original.textContent = '原片';
-      original.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview(job); });
-      variants.append(original);
       const record = upscaleRecord(job.id);
-      if (record?.status === 'done') {
-        const upscaled = document.createElement('button');
-        upscaled.type = 'button'; upscaled.textContent = upscaleVideoLabel(record.name || record.output);
-        upscaled.addEventListener('click', event => { event.stopPropagation(); playTaskInPreview({...job,output:record.output,localPath:record.path,cloud:false,resolution:`${job.resolution} · ${upscaleVideoLabel(record.name || record.output)}`}); });
-        variants.append(upscaled);
+      const upscaled = taskUpscaledWork(job);
+      function addVersion(label, isUpscaled) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.textContent = label;
+        button.setAttribute('aria-pressed', String(isUpscaled === Boolean(upscaled && upscaledTaskKeys.has(key))));
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          if (isUpscaled) upscaledTaskKeys.add(key);
+          else upscaledTaskKeys.delete(key);
+          for (const version of variants.querySelectorAll('[aria-pressed]')) version.setAttribute('aria-pressed', String(version === button));
+          playTaskInPreview(isUpscaled ? upscaled : job);
+        });
+        variants.append(button);
+      }
+      addVersion('原片', false);
+      if (upscaled) {
+        addVersion(upscaleVideoLabel(upscaled.filename), true);
       } else if (record?.status === 'running') {
         const pending = document.createElement('span'); pending.textContent = '超分中…'; variants.append(pending);
       } else {
@@ -2051,7 +2078,7 @@ function showTaskInPreview(job) {
     return;
   }
   if (job.status === 'done' && job.output && job.output_available !== false) {
-    playTaskInPreview(job);
+    playTaskInPreview(selectedTaskWork(job));
   } else if (job.status === 'done' && job.output) {
     setPreview('视频文件已不存在', '该任务已完成，但历史输出文件已被移除，无法播放。任务参数和提示词仍会保留。');
   } else {
@@ -2529,7 +2556,7 @@ function openTaskMenu(job, trigger) {
     { label: "重新编辑", run: () => editWork(job) },
     { label: "查看生成提示词", disabled: !job.prompt, run: () => openPromptDialog(job.prompt, '实际生成提示词') },
     { label: "复制提示词", run: async (button) => { await navigator.clipboard.writeText(job.prompt || ""); button.textContent = "已复制"; } },
-    { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(job) },
+    { label: "下载视频", disabled: !outputAvailable, run: () => downloadWork(selectedTaskWork(job)) },
     { label: "删除视频", disabled: !outputAvailable || job.archivedDeleted, danger: true, run: () => deleteTaskVideo(job) },
   ];
   if (active) {
@@ -4352,9 +4379,17 @@ async function downloadWork(work) {
     renderDownloadSettings(await invoke("pick_download_directory"));
     if (!runtime.settings.download_directory) return;
   }
-  const sourceFilename = isImageWork(work) ? work.filename : decodeURIComponent(String(work.output || "").split('/').pop());
+  const sourceFilename = work.isUpscaleVariant && work.localPath ? work.localPath.split(/[\\/]/).pop()
+    : isImageWork(work) || work.isUpscaleVariant ? work.filename : decodeURIComponent(String(work.output || "").split('/').pop());
   if (!sourceFilename) throw new Error("作品文件名无效");
-  isNode()
-    ? await invoke('download_node_work', {baseUrl:API,output:isImageWork(work) ? work.output : `/outputs/${sourceFilename}`,suggestedFilename:work.filename || sourceFilename})
-    : await invoke("download_work", {sourceFilename,suggestedFilename:work.filename || sourceFilename});
+  const fromNode = (isNode() || work.remoteNode) && !(work.isUpscaleVariant && work.localPath);
+  const suggestedFilename = work.filename || sourceFilename;
+  if (fromNode) {
+    const baseUrl = work.sourceBase || API;
+    const output = work.isUpscaleVariant ? new URL(work.output, baseUrl+'/').pathname
+      : isImageWork(work) ? work.output : `/outputs/${encodeURIComponent(sourceFilename)}`;
+    await invoke('download_node_work', {baseUrl,output,suggestedFilename});
+  } else {
+    await invoke('download_work', {sourceFilename,suggestedFilename});
+  }
 }

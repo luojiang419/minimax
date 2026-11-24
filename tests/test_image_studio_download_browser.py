@@ -1,10 +1,12 @@
-"""下载原图必须保存原始字节，跨域或失败时不得导航掉图片工作台。"""
+"""验证图片工作台下载原始字节和复制原图像素。"""
 
+import io
 import threading
 from http.server import ThreadingHTTPServer
 from urllib.request import urlopen
 
 import pytest
+from PIL import Image
 from playwright.sync_api import expect
 
 from tests.test_image_studio_viewer_browser import Handler, open_page
@@ -88,6 +90,68 @@ def test_no_image_disables_original_download(studio):
     data['images'] = []
     page.goto(base + '/image-studio/')
     expect(page.locator('#download')).to_be_disabled()
+    expect(page.locator('#copyImage')).to_be_disabled()
+    assert not errors, errors
+
+
+@pytest.mark.parametrize('embedded,original_format', [(False, 'PNG'), (True, 'JPEG')])
+def test_copies_original_pixels_to_clipboard(studio, remote_images, embedded, original_format):
+    page, base, data, errors = studio
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=base)
+    original = Image.new('RGBA', (800, 600), (30, 70, 180, 128))
+    source = base
+    if original_format == 'JPEG':
+        original = original.convert('RGB')
+        source = remote_images
+    url = source + '/test-image/copy.' + original_format.lower()
+    data['images'][0]['url'] = url
+    encoded = io.BytesIO()
+    original.save(encoded, original_format)
+    page.route(url, lambda route: route.fulfill(
+        content_type=f'image/{original_format.lower()}',
+        headers={'Access-Control-Allow-Origin': '*'}, body=encoded.getvalue(),
+    ))
+    page, frame, _, _ = open_page(studio, embedded)
+
+    if embedded:
+        page.set_viewport_size({'width': 860, 'height': 820})
+    expect(frame.locator('#copyImage + #download')).to_be_visible()
+    actions = frame.locator('.preview-actions').bounding_box()
+    panel = frame.locator('.preview-panel').bounding_box()
+    assert actions['x'] + actions['width'] <= panel['x'] + panel['width']
+    frame.locator('#copyImage').click()
+    expect(frame.locator('#notice')).to_have_text('图片已复制到剪贴板')
+    payload = frame.evaluate('''async () => {
+        const [item] = await navigator.clipboard.read();
+        return Array.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()));
+    }''')
+
+    with Image.open(io.BytesIO(bytes(payload))) as copied:
+        assert copied.format == 'PNG'
+        assert copied.size == original.size
+        with Image.open(encoded) as decoded:
+            expected = decoded.convert('RGBA').getpixel((400, 300))
+        actual = copied.convert('RGBA').getpixel((400, 300))
+        assert actual[3] == expected[3]
+        assert all(abs(a - b) <= 1 for a, b in zip(actual[:3], expected[:3]))
+    assert not errors, errors
+
+
+def test_copy_failure_recovers_after_original_is_available(studio):
+    page, base, _, _ = studio
+    page.context.grant_permissions(['clipboard-write'], origin=base)
+    page, frame, _, errors = open_page(studio)
+
+    def unavailable(route):
+        route.fulfill(status=404)
+
+    page.route('**/test-image/a.png', unavailable)
+    frame.locator('#copyImage').click()
+    expect(frame.locator('#notice')).to_contain_text('图片复制失败：无法读取原图（HTTP 404）')
+    expect(frame.locator('#copyImage')).to_be_enabled()
+    page.unroute('**/test-image/a.png', unavailable)
+    frame.locator('#copyImage').click()
+    expect(frame.locator('#notice')).to_have_text('图片已复制到剪贴板')
     assert not errors, errors
 
 

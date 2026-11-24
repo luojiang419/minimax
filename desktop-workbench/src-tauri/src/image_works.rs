@@ -32,7 +32,7 @@ pub fn items(directory: &Path) -> Result<Vec<Value>, String> {
         item["output"] = json!(format!("/api/image-studio/images/{id}/file"));
         item["resolution"] = json!(format!("{}x{}", item["width"], item["height"]));
         item["media_type"] = json!("image");
-        item["mode"] = json!("图片创作");
+        item["mode"] = json!(if item["local_edit"].is_object() { "局部编辑" } else { "图片创作" });
         item["localPath"] = json!(path.to_string_lossy());
         item["offline"] = json!(true);
         items.push(item);

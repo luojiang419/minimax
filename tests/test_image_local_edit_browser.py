@@ -1,0 +1,111 @@
+"""用真实工作台页面验证局部编辑交互和任务状态。"""
+import base64
+import io
+from pathlib import Path
+
+from PIL import Image
+
+from tests.test_image_studio_viewer_browser import expect, image, open_page
+
+pytest_plugins = ('tests.test_image_studio_viewer_browser',)
+OUT = Path(__file__).resolve().parents[1] / '.tmp/local-edit-validation'
+
+
+def gesture(page, locator, first, last):
+    box = locator.bounding_box()
+    page.mouse.move(box['x'] + first[0]*box['width'], box['y'] + first[1]*box['height'])
+    page.mouse.down()
+    page.mouse.move(box['x'] + last[0]*box['width'], box['y'] + last[1]*box['height'], steps=8)
+    page.mouse.up()
+
+
+def test_local_editor_models_regions_and_workbench_fullscreen(studio):
+    page, base, data, errors = studio
+    identifier = 'a' * 32
+    data['images'].insert(0, {**image('a', 110), 'id': identifier})
+    payloads = []
+    job = {'id':'local-job', 'status':'queued', 'phase':'queued', 'created_at':120,
+           'size':'800x600', 'images':[], 'total':1, 'completed':0}
+
+    def submit(route):
+        payloads.append(route.request.post_data_json)
+        data['jobs'].insert(0, job)
+        route.fulfill(status=202, json=job)
+
+    page.route('**/api/image-studio/local-edits', submit)
+    page.route('**/api/node-info', lambda route: route.fulfill(json={'api':'minimax-compute-node','version':1}))
+    page.goto(base + '/desktop/index.html')
+    page.locator('.dock [data-target="image"]').click()
+    frame = page.frame_locator('.image-studio-frame')
+    expect(frame.locator('#localEdit')).to_be_enabled()
+    assert frame.locator('#localEdit').evaluate("el=>el.nextElementSibling.id") == 'useReference'
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    expect(frame.locator('#localEditModel')).to_have_value('minimax-image')
+    page.wait_for_function('document.querySelector("#minimax-plan").classList.contains("image-viewer-open")')
+    full = page.locator('.image-studio-frame').bounding_box()
+    assert full == {'x':0,'y':0,'width':1280,'height':820}
+    assert frame.locator('#localEditBack').bounding_box()['x'] > 1100
+    run = frame.locator('#localEditRun')
+    assert run.bounding_box()['x'] > 1100 and run.bounding_box()['y'] > 750
+    art = frame.locator('#localEditArt')
+    gesture(page, art, (.10, .15), (.36,.42))
+    frame.locator('#localEditPrompt').fill('替换左上角')
+    raw = page.request.get(base + '/test-image/b.png').body()
+    frame.locator('#localEditReference').set_input_files([
+        {'name':f'ref-{index}.png','mimeType':'image/png','buffer':raw} for index in (1,2)
+    ])
+    expect(frame.locator('#localEditReferences img')).to_have_count(2)
+    frame.locator('#localEditModel').select_option('qwen-image-2.1')
+    expect(run).to_be_disabled()
+    expect(frame.locator('#localEditReferences img')).to_have_count(2)
+    frame.locator('#localEditModel').select_option('zimage')
+    expect(run).to_be_disabled()
+    frame.locator('#localEditModel').select_option('minimax-image')
+    frame.locator('#localEditAdd').click()
+    frame.locator('[data-edit-tool=paint]').click()
+    gesture(page, art, (.65,.60), (.86,.70))
+    frame.locator('[data-edit-tool=erase]').click()
+    gesture(page, art, (.80,.67), (.84,.69))
+    frame.locator('#localEditUndo').click()
+    frame.locator('#localEditRedo').click()
+    frame.locator('#localEditPrompt').fill('修改右下角')
+    expect(frame.locator('#localEditLabels button')).to_have_count(2)
+    OUT.mkdir(exist_ok=True, parents=True)
+    page.screenshot(path=str(OUT/'workbench-editor.png'))
+    run.click()
+    expect(frame.locator('#localEditStatus')).to_contain_text('等待')
+    payload, = payloads
+    assert payload['model'] == 'minimax-image' and payload['source_image_id'] == identifier
+    assert [region['prompt'] for region in payload['regions']] == ['替换左上角','修改右下角']
+    assert len(payload['regions'][0]['references']) == 2
+    def decode(region):
+        return Image.open(io.BytesIO(base64.b64decode(region['mask'].split(',')[1]))).convert('L')
+    first, second = [decode(region) for region in payload['regions']]
+    assert first.size == second.size == (800,600)
+    assert first.getpixel((150,150)) == 255 and first.getpixel((500,150)) == 0
+    assert second.getpixel((535,367)) > 200 and second.getpixel((655,408)) < 20
+    job.update(status='completed', phase='completed', completed=1, images=[image('b',130)])
+    expect(frame.locator('#localEditCompare')).to_be_visible(timeout=10000)
+    expect(frame.locator('#localEditImage')).to_have_attribute('src', base + '/test-image/b.png')
+    frame.locator('#localEditCompare').click()
+    expect(frame.locator('#localEditImage')).to_have_attribute('src', base + '/test-image/a.png')
+    frame.locator('#localEditBack').click()
+    page.wait_for_function('!document.querySelector("#minimax-plan").classList.contains("image-viewer-open")')
+    expect(frame.locator('#preview')).to_have_attribute('src', base + '/test-image/b.png')
+    assert not errors, errors
+
+
+def test_local_editor_web_mobile_controls_and_draft(studio):
+    page, frame, _, errors = open_page(studio)
+    page.set_viewport_size({'width':390, 'height':720})
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditImage')).to_be_visible()
+    button = frame.locator('#localEditRun').bounding_box()
+    assert button['x'] + button['width'] <= 390 and button['y'] > 655
+    assert frame.locator('#localEditDialog').evaluate('el=>el.clientWidth===el.scrollWidth')
+    frame.locator('#localEditPrompt').fill('保留这份草稿')
+    frame.locator('#localEditBack').click()
+    frame.locator('#localEdit').click()
+    expect(frame.locator('#localEditPrompt')).to_have_value('保留这份草稿')
+    assert not errors, errors

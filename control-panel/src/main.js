@@ -324,15 +324,18 @@ async function refreshApiStatus() {
   if (!latestStatus) return;
   if (!latestStatus?.running) {
     latestApiStatus = null;
+    document.querySelector('#adultVideoSettings').hidden = true;
     renderStatus(latestStatus);
     return;
   }
   apiRefreshInFlight = true;
   try {
     latestApiStatus = await invoke("api_status");
+    document.querySelector('#adultVideoSettings').hidden = latestApiStatus?.adult_video_unlocked !== true;
     renderStatus(latestStatus);
   } catch (err) {
     latestApiStatus = null;
+    document.querySelector('#adultVideoSettings').hidden = true;
     els.nodesText.textContent = "检查失败";
     els.messageText.textContent = String(err);
   } finally {

@@ -182,6 +182,10 @@ def acceleration_mode(settings_file: Path | None = None) -> str:
 
 
 def nsfw_enabled(settings_file: Path | None = None) -> bool:
+    from .adult_video_access import unlocked
+
+    if not unlocked():
+        return False
     override = os.environ.get("MINIMAX_NSFW_ENABLED")
     if override and override.strip():
         normalized = override.strip().lower()
@@ -201,6 +205,10 @@ def nsfw_enabled(settings_file: Path | None = None) -> bool:
 
 
 def nsfw_profile(settings_file: Path | None = None) -> str:
+    from .adult_video_access import unlocked
+
+    if not unlocked():
+        return DEFAULT_NSFW_PROFILE
     override = os.environ.get("MINIMAX_NSFW_PROFILE")
     if override and override.strip():
         value = override.strip().lower()

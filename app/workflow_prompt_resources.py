@@ -51,16 +51,18 @@ def profile(workflow, root=ROOT, *, include_text=False):
 
 def for_request(request, kind='视频', root=ROOT):
     """以工作流身份解析技巧，不接受客户端任意文件路径或指南正文。"""
-    from .workflow_center import Center
+    from . import adult_video_access
+    from .workflow_center import Center, restricted_workflow
     center = Center(root)
     data = center.load()
     id = request.get('workflow_id', request.get('workflowId'))
     if not id or id == '__legacy__':
         return None
-    workflows = [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})} for w in center.catalog()['presets']] + data['workflows']
-    workflow = next((w for w in workflows if w['id'] == id), None)
+    workflow = next((w for w in center.saved_workflows(data) if w['id'] == id), None)
     if not workflow or workflow['type'] != kind:
         raise ValueError('提示词优化的工作流不存在或类型不符')
+    if not adult_video_access.unlocked() and restricted_workflow(workflow, data['resources']):
+        raise ValueError(adult_video_access.LOCKED_MESSAGE)
     if 'prompt_skill' not in workflow:
         workflow = {**workflow, 'prompt_skill': skill_id(workflow, center.resources(data).get(workflow.get('main')))}
     result = profile(workflow, root, include_text=True)
@@ -89,6 +91,10 @@ def h3_rules(resource, mode):
 
 def resource_content(id, root=ROOT):
     """仅导出随应用校验的资源，拒绝客户端提供路径。"""
+    from . import adult_video_access
+
+    if id in adult_video_access.RESOURCE_IDS and not adult_video_access.unlocked():
+        raise ValueError(adult_video_access.LOCKED_MESSAGE)
     manifest = catalog(root)
     if id in manifest:
         entry = manifest[id]

@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import adult_video_access
 from .external_models import ROOT, atomic_json, identify, load_settings, walk_weights
 from .process_lock import InterProcessLock
 
@@ -48,10 +49,23 @@ class Center:
             word.lower() in str(workflow.get('name', '')).lower() for word in policy.get('excluded_names', []))
 
     def visible_defaults(self, data, workflows):
-        if not self.policy():
-            return data['defaults']
         ids = {w['id'] for w in workflows}
         return {kind: id if id in ids else '' for kind, id in data['defaults'].items()}
+
+    def saved_workflows(self, data, catalog=None):
+        catalog = self.catalog() if catalog is None else catalog
+        return [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})}
+                for w in catalog['presets']] + copy.deepcopy(data['workflows'])
+
+    def require_video_access(self, id):
+        if not isinstance(id, str) or not id or id == '__legacy__' or adult_video_access.unlocked():
+            return
+        if id in adult_video_access.WORKFLOW_IDS:
+            raise ValueError(adult_video_access.LOCKED_MESSAGE)
+        data = self.load()
+        saved = data.get('workflow_overrides', {}).get(id) or next((w for w in data['workflows'] if w['id'] == id), None)
+        if saved and restricted_workflow(saved, data['resources']):
+            raise ValueError(adult_video_access.LOCKED_MESSAGE)
 
     def check_family(self, family):
         if not self.allowed({'family': family}):
@@ -132,6 +146,8 @@ class Center:
                     if saved.get('sha256') == spec.get('sha256') and saved.get('size') == spec.get('size'):
                         merged[name] = {**saved, 'urls': list(dict.fromkeys([*spec.get('urls', []), *saved.get('urls', [])]))}
                 items[id]['files'] = merged
+        if not adult_video_access.unlocked():
+            items = {id: item for id, item in items.items() if not adult_video_access.restricted_resource(id, item)}
         if only is not None:
             ids = set(only)
             dependencies = {items[id].get('recovery_id') for id in ids if id in items}
@@ -230,8 +246,9 @@ class Center:
         data = self.load() if data is None else data
         catalog = self.catalog() if catalog is None else catalog
         resources = self.resources(data, catalog=catalog) if resources is None else resources
-        workflows = [{**w, **data.get('workflow_overrides', {}).get(w['id'], {})}
-                     for w in catalog['presets']] + [copy.deepcopy(w) for w in data['workflows']]
+        workflows = self.saved_workflows(data, catalog)
+        if not adult_video_access.unlocked():
+            workflows = [w for w in workflows if not restricted_workflow(w, data['resources'])]
         workflows = [w for w in workflows if self.allowed(w)]
         for w in workflows:
             if w.get('recipe'):
@@ -319,7 +336,10 @@ class Center:
                            and not getattr(Path(current) / name, 'is_junction', lambda: False)()]
                 paths.extend(Path(current) / name for name in files if name.lower() in known and Path(name).suffix.lower() not in {'.safetensors', '.gguf'})
         imported, warnings = [], []
+        unlocked = adult_video_access.unlocked()
         for path in paths:
+            if not unlocked and adult_video_access.restricted_model(path):
+                continue
             if path.suffix.lower() not in {'.safetensors', '.gguf'} and path.name.lower() not in known:
                 continue
             try:
@@ -396,6 +416,8 @@ class Center:
         if not 1 <= len(name) <= 80:
             raise ValueError('工作流名称须为 1～80 字')
         family = value['family']
+        if not adult_video_access.unlocked() and restricted_workflow(value, self.load()['resources']):
+            raise ValueError(adult_video_access.LOCKED_MESSAGE)
         existing = next((w for w in self.workflows() if w['id'] == value.get('id')), None) if update else None
         if update and existing is None:
             raise ValueError('工作流不存在，请刷新后重试')
@@ -503,8 +525,15 @@ class Center:
         id = id or data['defaults'].get(kind)
         if not id:
             return None
-        resources = self.resources(data)
-        w = next((w for w in self.workflows(data, resources) if w['id'] == id), None)
+        catalog = self.catalog()
+        if kind == '视频' and not adult_video_access.unlocked():
+            saved = next((w for w in self.saved_workflows(data, catalog) if w['id'] == id), {'id': id})
+            if restricted_workflow(saved, data['resources']):
+                if explicit:
+                    raise ValueError(adult_video_access.LOCKED_MESSAGE)
+                return None
+        resources = self.resources(data, catalog=catalog)
+        w = next((w for w in self.workflows(data, resources, catalog=catalog) if w['id'] == id), None)
         if w is None and prepare_missing and id == 'h3-ref-turbo4-flow':
             w = next((w for w in self.catalog()['presets'] if w['id'] == id and self.allowed(w)), None)
             if w:
@@ -594,8 +623,11 @@ class Center:
 
     def download_status(self):
         fields = ('id', 'state', 'downloaded', 'total', 'speed', 'route', 'message', 'error', 'updated', 'pause_requested')
+        unlocked = adult_video_access.unlocked()
+        registered = {} if unlocked else self.load()['resources']
         return {path.stem: {key: task[key] for key in fields if key in task}
                 for path in self.runtime.glob('*.json') if re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', path.stem)
+                and (unlocked or not adult_video_access.restricted_resource(path.stem, registered.get(path.stem, {})))
                 and (task := self.download_task(path.stem))}
 
     def download_target(self, item, directory=''):
@@ -838,6 +870,12 @@ class Center:
 def references(w):
     return list(dict.fromkeys([w[k] for k in FIELDS if w.get(k)] +
         [l['id'] for l in w.get('loras', []) if l.get('enabled', True)] + w.get('dependencies', [])))
+
+
+def restricted_workflow(workflow, registered):
+    return workflow.get('id') in adult_video_access.WORKFLOW_IDS or (
+        workflow.get('family') == 'H3' and any(
+            adult_video_access.restricted_resource(id, registered.get(id, {})) for id in references(workflow)))
 
 
 def download_runtime(center, id, task):

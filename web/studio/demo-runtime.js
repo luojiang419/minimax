@@ -156,7 +156,7 @@ function bindSettingsSearch() {
     results.replaceChildren();
     if (!query) { results.hidden = true; return; }
     const matches = rows.filter(row => {
-      if (row.hidden || row.closest('.settings-mode-only[hidden]')) return false;
+      if (row.hidden || row.closest('.settings-mode-only[hidden], .adult-video-settings[hidden]')) return false;
       if (row.closest('[data-browser-unavailable]')) return false;
       if (root.dataset.publicEdition === 'video-clone' && row.closest('[data-setting-pane="qwen-api"]')) return false;
       return row.textContent.toLocaleLowerCase().includes(query);
@@ -213,6 +213,7 @@ function renderVideoSteps() {
 }
 function renderEngineControls() {
   const cloud = isCloud();
+  qs('.adult-video-settings').hidden = cloud || isNode() || runtime.config?.adult_video_unlocked !== true;
   const select = qs('.resolution-select');
   if (!localResolutionOptions) localResolutionOptions = [...select.options].map(option => ({value:option.value,label:option.textContent}));
   const previous = select.value;

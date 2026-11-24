@@ -67,6 +67,11 @@ BASE_NODES = {
 
 
 class NsfwSettingsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        access = patch('app.adult_video_access.unlocked', return_value=True)
+        access.start()
+        self.addCleanup(access.stop)
+
     def test_download_is_pinned_to_domestic_mirror_revision_and_checksum(self) -> None:
         self.assertEqual(download_h3_models.NSFW_REVISION, NSFW_LORA_REVISION)
         self.assertEqual(download_h3_models.NSFW_SHA256, NSFW_LORA_SHA256)
@@ -355,6 +360,7 @@ class NsfwPersistenceTests(unittest.TestCase):
                 args = submit.call_args.args
                 with (
                     patch("app.jobs.nsfw_enabled", return_value=False),
+                    patch("app.adult_video_access.unlocked", return_value=True),
                     patch.object(
                         manager._comfy,
                         "run_prompt",

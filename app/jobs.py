@@ -172,6 +172,9 @@ class JobManager:
         )
         from .external_models import load_settings
         external_models = workflow['settings'] if workflow else load_settings(ROOT_DIR)['h3']
+        from .adult_video_access import LOCKED_MESSAGE, restricted_settings, unlocked
+        if restricted_settings(external_models) and not unlocked():
+            raise ValueError(LOCKED_MESSAGE)
         selected_mode = configured_mode
         if external_models.get('director'):
             selected_mode = 'standard'
@@ -547,11 +550,15 @@ class JobManager:
             offset = page["next_offset"]
 
     def _run(self, job_id: str, prompt: dict, req: H3Request) -> None:
+        from .adult_video_access import LOCKED_MESSAGE, restricted_settings, unlocked
         from .config import OUTPUT_DIR
         from .clone_depth_runtime import check_canceled
         preparing = False
         try:
-            pending = self._jobs[job_id].external_models.get('pending_workflow_resources')
+            job = self._jobs[job_id]
+            if (job.nsfw_enabled or restricted_settings(job.external_models)) and not unlocked():
+                raise ValueError(LOCKED_MESSAGE)
+            pending = job.external_models.get('pending_workflow_resources')
             if pending:
                 preparing = True
                 from .h3_auto_acceleration import prepare_workflow_resources

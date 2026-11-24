@@ -459,6 +459,11 @@ def alias_path(category: str, path: str, root: Path = ROOT):
 def apply_models(graph: dict, family: str, root: Path = ROOT, *, settings=None):
     """图仅替换本模型家族的组件；H3 根据当前模式只校验实际用到的组件。"""
     settings = settings if settings is not None else load_settings(root)[family]
+    if family == 'h3':
+        from .adult_video_access import LOCKED_MESSAGE, restricted_settings, unlocked
+
+        if restricted_settings(settings) and not unlocked():
+            raise ValueError(LOCKED_MESSAGE)
     if settings.get('workflow_cfg') is not None:
         for node in graph.values():
             if node.get('class_type') == 'KSampler':

@@ -10,6 +10,14 @@ from pathlib import Path
 
 # 只增加已集成能力；具体行为由对应浏览器/后端回归验证。
 FEATURES = {
+    'device-authorized-adult-video-workflows': {
+        'app/adult_video_access.py': ('def verify(', 'def unlocked(', 'adult-video-v1.sig'),
+        'app/workflow_center.py': ('def require_video_access(', 'restricted_workflow(w, data[\'resources\'])'),
+        'app/jobs.py': ('restricted_settings(external_models)',),
+        'app/server.py': ('require_video_access(workflow_id)', '"adult_video_unlocked": unlocked()'),
+        'desktop-workbench/src/index.html': ('adult-video-settings" hidden',),
+        'web/index.html': ('adult-video-settings" hidden',),
+    },
     'video-comparison-export-after-preview': {
         'desktop-workbench/src/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", "invoke('export_clone_comparison'", '/comparison'),
         'web/studio/video-comparison.js': ("fetch(source.url,{cache:'no-store'})", '/comparison'),

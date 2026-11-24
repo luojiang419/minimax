@@ -33,6 +33,7 @@ def read_json(path: Path, default):
 
 
 def panel_settings() -> dict:
+    from .adult_video_access import unlocked
     from .h3_auto_acceleration import ensure_policy
     ensure_policy(config.ROOT_DIR)
     data = read_json(config.CONTROL_PANEL_SETTINGS_FILE, {})
@@ -40,6 +41,7 @@ def panel_settings() -> dict:
         raise TypeError('控制面板配置必须是对象')
     # 浏览器连接当前 Web 服务；不继承桌面当前选择的外部计算或云端账号。
     return {**DEFAULTS, **{key:data[key] for key in DEFAULTS if key in data},
+            **({} if unlocked() else {key: DEFAULTS[key] for key in ('nsfw_enabled', 'nsfw_profile')}),
             'generation_engine':'local', 'download_mode':'manual', 'download_directory':''}
 
 

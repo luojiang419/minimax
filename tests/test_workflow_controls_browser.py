@@ -15,6 +15,7 @@ OUT = Path(__file__).resolve().parents[1] / 'outputs/workflow-controls-validatio
 
 @pytest.fixture
 def sampling_center(center, monkeypatch):
+    monkeypatch.setattr('app.adult_video_access.unlocked', lambda: True)
     instance = import_all(center)
     root = Path(__file__).resolve().parents[1]
     shutil.copytree(root/'app/workflow_resources', instance.root/'app/workflow_resources', dirs_exist_ok=True)
@@ -68,6 +69,23 @@ def editor(page):
     pane = page.locator('[data-setting-pane="model-composer"]')
     expect(pane.get_by_label('工作流采样步数')).to_be_visible()
     return pane
+
+
+def test_video_picker_hides_locked_workflow_and_old_default(studio, sampling_center, monkeypatch):
+    monkeypatch.setattr('app.adult_video_access.unlocked', lambda: False)
+    page, _, data, errors, _ = connect(studio, sampling_center)
+    page.locator('.dock [data-target="workbench"]').click()
+    select = page.locator('.video-workflow-select')
+    expect(select.locator('option[value="mystic-fl-flow"]')).to_have_count(0)
+    expect(select.locator('option[value=""]')).to_have_text('默认：标准视频生成（H3）')
+    page.locator('.dock [data-target="settings"]').click()
+    page.locator('.settings-search').fill('NSFW')
+    expect(page.locator('.settings-search-results')).to_have_text('没有找到设置项')
+    monkeypatch.setattr('app.adult_video_access.unlocked', lambda: True)
+    page.reload()
+    page.locator('.dock [data-target="workbench"]').click()
+    expect(select.locator('option[value="mystic-fl-flow"]')).to_have_count(1)
+    assert not errors, errors
 
 
 def test_editor_updates_existing_workflow_and_shows_actual_stages(studio, sampling_center):

@@ -52,6 +52,7 @@ from .assistant_settings import load_assistant_settings
 from .submission_prompt import prepare_submission_prompt
 from .thumbnails import video_thumbnail
 from .web_assets import WorkbenchAssetCache
+from .workflow_center import Center
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 WEB_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -241,6 +242,7 @@ def motion_style() -> FileResponse:
 
 @app.get("/api/config")
 def config() -> dict:
+    from .adult_video_access import unlocked
     hardware = public_policy(ensure_policy(ROOT_DIR))
     try:
         selected_mode = acceleration_mode()
@@ -256,6 +258,7 @@ def config() -> dict:
         "acceleration_mode": selected_mode,
         "hardware_acceleration": hardware,
         "vram_reserve_gb": comfy_vram_reserve_gb(),
+        "adult_video_unlocked": unlocked(),
         "nsfw_enabled": nsfw_enabled(),
         "nsfw_profile": nsfw_profile(),
     }
@@ -263,7 +266,9 @@ def config() -> dict:
 
 @app.get("/api/status")
 def status() -> dict:
-    return jobs.status_summary()
+    from .adult_video_access import unlocked
+
+    return {**jobs.status_summary(), 'adult_video_unlocked': unlocked()}
 
 @app.get('/api/runtime-health')
 def runtime_health() -> dict:
@@ -347,6 +352,7 @@ def restart_comfy(request: Request) -> dict:
 @app.post("/api/generate")
 def generate(payload: dict) -> dict:
     try:
+        Center(ROOT_DIR).require_video_access(payload.get('workflow_id'))
         payload = _archive_api_reference_payload(cluster.pack(payload) if cluster is not None else payload)
         payload = prepare_submission_prompt(payload)
         job = cluster.create(payload) if cluster is not None else jobs.create(payload)
@@ -407,6 +413,10 @@ async def generate_upload(
     reference_videos: list[UploadFile] | None = File(None),
     reference_audios: list[UploadFile] | None = File(None),
 ) -> dict:
+    try:
+        Center(ROOT_DIR).require_video_access(workflow_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     payload = {
         "mode": mode,
         "reference_model": reference_model,

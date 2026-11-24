@@ -198,6 +198,11 @@ def execute(command: str, args: dict, root: Path, *, service_control=None):
         return load_assistant_settings(path)
     if command in SETTING_COMMANDS:
         field, argument, choices = SETTING_COMMANDS[command]
+        if field in {'nsfw_enabled', 'nsfw_profile'}:
+            from .adult_video_access import LOCKED_MESSAGE, unlocked
+
+            if not unlocked():
+                raise ValueError(LOCKED_MESSAGE)
         value = args.get(argument)
         valid = type(value) is bool if choices is bool else (
             not isinstance(value, bool) and value in choices)
